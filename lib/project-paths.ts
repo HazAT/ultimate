@@ -10,6 +10,8 @@ export function discoveryRoots(ultimateRoot: string, projectRoot: string, userHo
     { source: 'project' as const, path: join(projectRoot, '.ultimate') },
   ]
 }
+export const privateModelsStore = (userHome: string) =>
+  join(userHome, '.ultimate', 'models-store.json')
 export function projectHome(projectRoot: string, userHome = homedir()) {
   const hash = createHash('sha256').update(projectRoot).digest('hex').slice(0, 8)
   return join(userHome, '.ultimate', 'projects', `${basename(projectRoot)}-${hash}`)

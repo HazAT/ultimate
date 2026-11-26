@@ -20,7 +20,9 @@ import { basename, dirname, isAbsolute, join, resolve as resolvePath } from 'nod
 import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@earendil-works/chord/context'
 import { int, nullable, obj, opt, str } from '@earendil-works/pi-schema'
+import { getAgentDir } from '@earendil-works/pi-coding-agent'
 import { strEnum } from '../../lib/schema.ts'
+import { privateModelsStore } from '../../lib/project-paths.ts'
 import { defineExtension, defineTool, section } from '@earendil-works/pi-durable'
 import type { ExtensionAction } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -112,6 +114,9 @@ export async function seedUserHome(from: string, to: string) {
         force: false,
       })
     }
+    const userCatalog = join(getAgentDir(), 'models-store.json')
+    if (await lstat(userCatalog).catch(ignoring(isMissing)))
+      await cp(userCatalog, privateModelsStore(staging), { dereference: true })
     await makeOwnerWritable(target)
     await symlink(join(source, 'tailscale.json'), join(target, 'tailscale.json'))
     await rename(staging, to)
