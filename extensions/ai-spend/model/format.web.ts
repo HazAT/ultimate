@@ -1,4 +1,4 @@
-import type { Dimension } from './dimensions.ts'
+import type { Dimension } from './dimensions.web.ts'
 
 export function usd(value: number) {
   const abs = Math.abs(value)

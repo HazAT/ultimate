@@ -9,9 +9,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.solid.tsx'
 import { cn } from '@/sdk/solid'
-import { DIMENSIONS } from '../../model/dimensions.ts'
-import type { Dimension } from '../../model/dimensions.ts'
-import { dimensions } from '../../model/view.ts'
+import { DIMENSIONS } from '../../model/dimensions.web.ts'
+import type { Dimension } from '../../model/dimensions.web.ts'
+import { dimensions } from '../../model/view.web.ts'
 import { quiet } from '../parts.solid.tsx'
 
 export function DimensionPicker(props: {

@@ -4,8 +4,8 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { cn } from '@/sdk/solid'
-import { usdShort, whole } from '../../model/format.ts'
-import type { Budget } from '../../model/view.ts'
+import { usdShort, whole } from '../../model/format.web.ts'
+import type { Budget } from '../../model/view.web.ts'
 import { quiet } from '../parts.solid.tsx'
 
 const parse = (text: string) => {

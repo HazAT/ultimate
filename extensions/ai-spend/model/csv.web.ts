@@ -1,4 +1,4 @@
-import type { Group } from './groups.ts'
+import type { Group } from './groups.web.ts'
 
 const cell = (value: string | number) => {
   const text = String(value)

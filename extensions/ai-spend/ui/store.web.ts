@@ -8,8 +8,8 @@ import {
   useExternal,
   usePageVisible,
 } from '@/sdk/solid'
-import { merge } from '../model/data.ts'
-import type { SnapshotAnswer, SnapshotArgs, SpendData } from '../model/types.ts'
+import { merge } from '../model/data.web.ts'
+import type { SnapshotAnswer, SnapshotArgs, SpendData } from '../model/types.shared.ts'
 
 export const SnapshotAction = actionRef<SnapshotArgs, SnapshotAnswer>('ai-spend', 'snapshot')
 

@@ -1,6 +1,6 @@
-import { dayKey, hourKey, startOfWeek } from './calendar.ts'
-import { KINDS } from './types.ts'
-import type { Conversation, Row } from './types.ts'
+import { dayKey, hourKey, startOfWeek } from './calendar.web.ts'
+import { KINDS } from './types.shared.ts'
+import type { Conversation, Row } from './types.shared.ts'
 
 export const DIMENSIONS = {
   conversation: 'Conversation',

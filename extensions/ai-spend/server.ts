@@ -11,9 +11,9 @@ import type {
   Harness,
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { meansNone, rebuiltOnOpen } from '../../lib/errors.ts'
-import { batch, deadline } from '../../lib/timers.ts'
-import type { Cancel } from '../../lib/timers.ts'
+import { meansNone, rebuiltOnOpen } from '../../lib/errors.shared.ts'
+import { batch, deadline } from '../../lib/timers.shared.ts'
+import type { Cancel } from '../../lib/timers.shared.ts'
 import {
   earlier,
   emptyHistory,
@@ -34,7 +34,7 @@ import type {
   Snapshot,
   SnapshotAnswer,
   SnapshotArgs,
-} from './model/types.ts'
+} from './model/types.shared.ts'
 
 export const COALESCE_MS = 2000
 export const SAVE_MS = 60_000

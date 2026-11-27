@@ -6,9 +6,9 @@ import { Input } from '@/components/ui/input.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import { cn } from '@/sdk/solid'
-import { dayKey } from '../../model/calendar.ts'
-import { RANGES } from '../../model/view.ts'
-import type { RangeKind, View } from '../../model/view.ts'
+import { dayKey } from '../../model/calendar.web.ts'
+import { RANGES } from '../../model/view.web.ts'
+import type { RangeKind, View } from '../../model/view.web.ts'
 
 export const segment =
   'h-6 rounded-md px-2 font-mono text-[11.5px] whitespace-nowrap transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring'

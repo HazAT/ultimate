@@ -1,7 +1,7 @@
-import { dayKey } from './calendar.ts'
-import type { Filter } from './dimensions.ts'
-import { amount, days, itemsIn, rangeOf } from './filter.ts'
-import type { SpendData } from './types.ts'
+import { dayKey } from './calendar.web.ts'
+import type { Filter } from './dimensions.web.ts'
+import { amount, days, itemsIn, rangeOf } from './filter.web.ts'
+import type { SpendData } from './types.shared.ts'
 
 export function daily(
   data: SpendData,

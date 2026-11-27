@@ -8,7 +8,7 @@ import type { History } from '../history.ts'
 import type { Op } from '@earendil-works/chord/delta'
 import { chapterDatabase, chaptersToImport, readChapter } from '../import.ts'
 import { advance, createState } from '../model/rows.ts'
-import type { Conversation } from '../model/types.ts'
+import type { Conversation } from '../model/types.shared.ts'
 import { assistant, entries, OWN, PARENT, toolResult, userInput } from './fixture.ts'
 
 const T = new Date(2026, 10, 18, 20, 46).getTime()

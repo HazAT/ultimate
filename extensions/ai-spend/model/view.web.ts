@@ -1,7 +1,7 @@
-import { DIMENSIONS } from './dimensions.ts'
-import type { Dimension, Filter } from './dimensions.ts'
-import { DAY_MS, shiftDays, startOfDay } from './calendar.ts'
-import { dateLabel, parseDay } from './format.ts'
+import { DIMENSIONS } from './dimensions.web.ts'
+import type { Dimension, Filter } from './dimensions.web.ts'
+import { DAY_MS, shiftDays, startOfDay } from './calendar.web.ts'
+import { dateLabel, parseDay } from './format.web.ts'
 
 export const RANGES = { today: 'today', '7d': '7 days', '30d': '30 days', all: 'all' } as const
 export type RangeKind = keyof typeof RANGES | 'custom'

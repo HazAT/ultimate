@@ -1,4 +1,4 @@
-import { DAY_MS, dayKey } from './calendar.ts'
+import { DAY_MS, dayKey } from './calendar.web.ts'
 
 export const READY_DAYS = 7
 export const BAND_DAYS = 14

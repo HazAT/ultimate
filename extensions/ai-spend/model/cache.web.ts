@@ -1,9 +1,9 @@
-import { HOUR_MS } from './calendar.ts'
-import { CACHE, cacheClass, keyOf, prompt } from './dimensions.ts'
-import type { Dimension, Filter } from './dimensions.ts'
-import { amount, itemsIn } from './filter.ts'
-import { leak, rate } from './pricing.ts'
-import type { SpendData } from './types.ts'
+import { HOUR_MS } from './calendar.web.ts'
+import { CACHE, cacheClass, keyOf, prompt } from './dimensions.web.ts'
+import type { Dimension, Filter } from './dimensions.web.ts'
+import { amount, itemsIn } from './filter.web.ts'
+import { leak, rate } from './pricing.web.ts'
+import type { SpendData } from './types.shared.ts'
 
 export const GAP_BANDS = [
   { below: 10, key: '5–10 min' },

@@ -1,8 +1,8 @@
-import { prompt } from './dimensions.ts'
-import type { Filter } from './dimensions.ts'
-import { amount, itemsIn } from './filter.ts'
-import { rate } from './pricing.ts'
-import type { SpendData } from './types.ts'
+import { prompt } from './dimensions.web.ts'
+import type { Filter } from './dimensions.web.ts'
+import { amount, itemsIn } from './filter.web.ts'
+import { rate } from './pricing.web.ts'
+import type { SpendData } from './types.shared.ts'
 
 export type Summary = {
   usd: number

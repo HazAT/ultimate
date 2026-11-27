@@ -1,7 +1,7 @@
 import { emptyHistory, saveHistory } from '../history.ts'
 import { advance, createState, overheadRows, usageTotal } from '../model/rows.ts'
 import type { EntryLike, RowState, UsageBucket, UsageLike } from '../model/rows.ts'
-import type { Conversation, Price, Row } from '../model/types.ts'
+import type { Conversation, Price, Row } from '../model/types.shared.ts'
 
 const path = process.argv[2]
 if (!path) {

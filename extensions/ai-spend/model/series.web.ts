@@ -1,9 +1,9 @@
-import { addDays, startOfDay, startOfHour, startOfWeek } from './calendar.ts'
-import { OTHER } from './dimensions.ts'
-import type { Dimension, Filter } from './dimensions.ts'
-import { itemsIn, rangeOf, selected } from './filter.ts'
-import { labelOf, namesOf } from './labels.ts'
-import type { SpendData } from './types.ts'
+import { addDays, startOfDay, startOfHour, startOfWeek } from './calendar.web.ts'
+import { OTHER } from './dimensions.web.ts'
+import type { Dimension, Filter } from './dimensions.web.ts'
+import { itemsIn, rangeOf, selected } from './filter.web.ts'
+import { labelOf, namesOf } from './labels.web.ts'
+import type { SpendData } from './types.shared.ts'
 
 const step = {
   hour: (at: number) => at + 3_600_000,
