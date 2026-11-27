@@ -1,8 +1,8 @@
-import { cacheClass, prompt } from './dimensions.ts'
-import type { Filter } from './dimensions.ts'
-import { amount, itemsIn } from './filter.ts'
-import { leak } from './pricing.ts'
-import type { Conversation, Row, SpendData } from './types.ts'
+import { cacheClass, prompt } from './dimensions.web.ts'
+import type { Filter } from './dimensions.web.ts'
+import { amount, itemsIn } from './filter.web.ts'
+import { leak } from './pricing.web.ts'
+import type { Conversation, Row, SpendData } from './types.shared.ts'
 
 export type Turn = {
   row: Row

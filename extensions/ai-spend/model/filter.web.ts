@@ -1,9 +1,9 @@
-import { addDays, startOfDay } from './calendar.ts'
-import { itemsOf } from './data.ts'
-import type { Item } from './data.ts'
-import { DIMENSIONS, SPLIT, keyOf, parts } from './dimensions.ts'
-import type { Dimension, Filter, Part } from './dimensions.ts'
-import type { Row, SpendData } from './types.ts'
+import { addDays, startOfDay } from './calendar.web.ts'
+import { itemsOf } from './data.web.ts'
+import type { Item } from './data.web.ts'
+import { DIMENSIONS, SPLIT, keyOf, parts } from './dimensions.web.ts'
+import type { Dimension, Filter, Part } from './dimensions.web.ts'
+import type { Row, SpendData } from './types.shared.ts'
 
 function shareOf(item: Item, dimension: Dimension, values: readonly string[]) {
   const all = parts(item.row, item.conversation, dimension)

@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import type { Op } from '@earendil-works/chord/delta'
 import { advance, createState, rowsOf } from './model/rows.ts'
 import type { EntryLike, UsageLike } from './model/rows.ts'
-import type { Row } from './model/types.ts'
+import type { Row } from './model/types.shared.ts'
 
 export const CHAPTERS_FILE = 'chapters.json'
 export const FIRST_CHAPTER = 'the-beginning'

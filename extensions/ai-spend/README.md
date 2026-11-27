@@ -49,7 +49,7 @@ while shown; `readAt` makes each answer new, so an unchanged one still reaches i
 Versions are wall-clock, so they only mean something within one server instance: `epoch` is that instance, and a
 number from another one — the surface's version after a reload, or a reload's after a restart — says nothing about
 this data. With no version, or one of another `epoch`, the server returns everything (`from: 0`). The surface folds
-each answer into what it holds with `merge` from `model/data.ts`, which replaces what it holds rather than folding
+each answer into what it holds with `merge` from `model/data.web.ts`, which replaces what it holds rather than folding
 into it when the answer is another instance's; every aggregate function reads that `SpendData`.
 
 ## Spend by tool
@@ -113,7 +113,7 @@ at the cursor, so a draft stays: the range and filters, the leak and both what-i
 with their pauses, the five conversations and the five models that leak the most (`cacheBy`), what keep-warm really
 does, and where each setting lives (agent models and families, Pi's `compaction` with `modelOverrides`, keep-warm,
 `PI_CACHE_RETENTION`). It names no one's settings, only where they are, and asks the agent to propose changes on a
-question card and change nothing without a yes. `model/brief.ts` builds it.
+question card and change nothing without a yes. `model/brief.web.ts` builds it.
 
 **Model** labels a router's model with the model that answered it (`responseModel`, kept as `served`) when all its
 responses name one: `proxy/shopify/dev → claude-opus-5-5`. Rows saved before this have no `served`.

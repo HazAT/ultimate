@@ -1,5 +1,5 @@
-import { KINDS } from './types.ts'
-import type { Cost, Row, Tokens, ToolShare } from './types.ts'
+import { KINDS } from './types.shared.ts'
+import type { Cost, Row, Tokens, ToolShare } from './types.shared.ts'
 
 export type EntryLike = {
   id: number

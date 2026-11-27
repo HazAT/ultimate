@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { forecast } from '../model/forecast.ts'
+import { forecast } from '../model/forecast.web.ts'
 
 // Thursday 19 Nov 2026, noon local: the week runs Mon 16 – Sun 22, today has half of itself left.
 const NOW = new Date(2026, 10, 19, 12).getTime()

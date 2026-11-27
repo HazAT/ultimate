@@ -1,5 +1,5 @@
-import { CACHE, cacheClass } from './dimensions.ts'
-import type { Kind, Row, SpendData } from './types.ts'
+import { CACHE, cacheClass } from './dimensions.web.ts'
+import type { Kind, Row, SpendData } from './types.shared.ts'
 
 export function rate(row: Row, kind: Kind, prices: SpendData['prices']): number {
   if (row.tokens[kind] > 0) return row.cost[kind] / row.tokens[kind]

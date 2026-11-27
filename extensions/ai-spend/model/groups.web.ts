@@ -1,11 +1,11 @@
-import { dayKey } from './calendar.ts'
-import { bandOrder } from './dimensions.ts'
-import type { Dimension, Filter } from './dimensions.ts'
-import type { Item } from './data.ts'
-import { days, itemsIn, rangeOf, selected } from './filter.ts'
-import { labelOf, namesOf } from './labels.ts'
-import type { Names } from './labels.ts'
-import type { SpendData } from './types.ts'
+import { dayKey } from './calendar.web.ts'
+import { bandOrder } from './dimensions.web.ts'
+import type { Dimension, Filter } from './dimensions.web.ts'
+import type { Item } from './data.web.ts'
+import { days, itemsIn, rangeOf, selected } from './filter.web.ts'
+import { labelOf, namesOf } from './labels.web.ts'
+import type { Names } from './labels.web.ts'
+import type { SpendData } from './types.shared.ts'
 
 export type Group = {
   key: string

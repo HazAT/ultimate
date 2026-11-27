@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import { brief } from '../model/brief.ts'
-import { cacheBy } from '../model/cache.ts'
-import { KINDS } from '../model/types.ts'
-import type { Conversation, Row, SpendData } from '../model/types.ts'
+import { brief } from '../model/brief.web.ts'
+import { cacheBy } from '../model/cache.web.ts'
+import { KINDS } from '../model/types.shared.ts'
+import type { Conversation, Row, SpendData } from '../model/types.shared.ts'
 import { OWN, PARENT, PRICE } from './fixture.ts'
 
 const MIN = 60_000

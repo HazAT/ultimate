@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import type { Conversation, Price, Row } from './model/types.ts'
+import type { Conversation, Price, Row } from './model/types.shared.ts'
 
 export const HISTORY_FILE = 'costs-history.json'
 

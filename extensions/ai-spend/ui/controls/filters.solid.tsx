@@ -11,12 +11,12 @@ import {
 } from '@/components/ui/command.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { cn } from '@/sdk/solid'
-import { DIMENSIONS } from '../../model/dimensions.ts'
-import type { Dimension, Filter } from '../../model/dimensions.ts'
-import { usd } from '../../model/format.ts'
-import { group } from '../../model/groups.ts'
-import type { SpendData } from '../../model/types.ts'
-import { dimensions } from '../../model/view.ts'
+import { DIMENSIONS } from '../../model/dimensions.web.ts'
+import type { Dimension, Filter } from '../../model/dimensions.web.ts'
+import { usd } from '../../model/format.web.ts'
+import { group } from '../../model/groups.web.ts'
+import type { SpendData } from '../../model/types.shared.ts'
+import { dimensions } from '../../model/view.web.ts'
 import { quiet } from '../parts.solid.tsx'
 
 export function Chip(props: { dimension: Dimension; values: string[]; onRemove: () => void }) {

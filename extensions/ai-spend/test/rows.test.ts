@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { advance, createState, overheadRows, rowsOf, usageTotal } from '../model/rows.ts'
 import type { UsageLike } from '../model/rows.ts'
-import { parts } from '../model/dimensions.ts'
+import { parts } from '../model/dimensions.web.ts'
 import { assistant, entries, OWN, PRICE, toolResult } from './fixture.ts'
 
 const close = (actual: number, expected: number, within = 1e-12) =>

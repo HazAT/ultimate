@@ -1,7 +1,7 @@
-import { NO_TOOL, OVERHEAD, prompt } from './dimensions.ts'
-import type { Filter } from './dimensions.ts'
-import { itemsIn, scaleOf, selected } from './filter.ts'
-import type { SpendData } from './types.ts'
+import { NO_TOOL, OVERHEAD, prompt } from './dimensions.web.ts'
+import type { Filter } from './dimensions.web.ts'
+import { itemsIn, scaleOf, selected } from './filter.web.ts'
+import type { SpendData } from './types.shared.ts'
 
 export type ToolCost = {
   tool: string

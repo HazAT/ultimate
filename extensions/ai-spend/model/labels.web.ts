@@ -1,7 +1,7 @@
-import { SHOPIFY_PROXY, vendor } from './dimensions.ts'
-import type { Dimension } from './dimensions.ts'
-import { keyLabel } from './format.ts'
-import type { Conversation, SpendData } from './types.ts'
+import { SHOPIFY_PROXY, vendor } from './dimensions.web.ts'
+import type { Dimension } from './dimensions.web.ts'
+import { keyLabel } from './format.web.ts'
+import type { Conversation, SpendData } from './types.shared.ts'
 
 export type Names = { byId: Map<number, Conversation>; served: Map<string, string> }
 

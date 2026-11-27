@@ -2,9 +2,9 @@ import type { JSX } from '@solidjs/web'
 import { For, Show, createMemo, createSignal, onSettled } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { cn } from '@/sdk/solid'
-import { OTHER } from '../model/dimensions.ts'
-import { dateLabel, dayLabel, hourLabel, usd, usdShort } from '../model/format.ts'
-import type { Bucket } from '../model/view.ts'
+import { OTHER } from '../model/dimensions.web.ts'
+import { dateLabel, dayLabel, hourLabel, usd, usdShort } from '../model/format.web.ts'
+import type { Bucket } from '../model/view.web.ts'
 
 export const SWATCHES = [
   { fill: 'fill-brand', bg: 'bg-brand' },

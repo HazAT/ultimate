@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { earlier, emptyHistory, historyOf, loadHistory, saveHistory } from '../history.ts'
 import type { Origin } from '../history.ts'
-import type { Conversation, Price, Row } from '../model/types.ts'
+import type { Conversation, Price, Row } from '../model/types.shared.ts'
 
 const conversation = (id: number, over: Partial<Conversation> = {}): Conversation => ({
   id,

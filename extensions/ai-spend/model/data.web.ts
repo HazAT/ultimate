@@ -1,4 +1,4 @@
-import type { Conversation, Row, Snapshot, SpendData } from './types.ts'
+import type { Conversation, Row, Snapshot, SpendData } from './types.shared.ts'
 
 export type Item = { row: Row; conversation: Conversation }
 
