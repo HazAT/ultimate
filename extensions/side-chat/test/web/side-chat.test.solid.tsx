@@ -108,7 +108,7 @@ import {
 import type { TurnView } from '../../dock.solid.tsx'
 import { speech } from '../../../read-aloud/ui.solid.tsx'
 import { openSideChat, SideChatPanel, SideChatOverlay } from '../../panel.solid.tsx'
-import { SideComposer } from '../../frame.solid.tsx'
+import { SideComposer, SideModeControls } from '../../frame.solid.tsx'
 import { PinnedQuestion } from '../../pinned.solid.tsx'
 import { StoredTurn } from '../../turns.solid.tsx'
 import { CaughtUpLine } from '../../handoff.solid.tsx'
@@ -582,7 +582,12 @@ it('re-selecting Side chat in Panels leaves exactly one docked copy', async () =
 })
 
 it('the Normal / Side chat segment and Tab switch @ultimate’s box into side chat mode as the person', async () => {
-  const view = renderSolid(() => <SideComposer core={<textarea id="composer-input" />} />)
+  const view = renderSolid(() => (
+    <>
+      <SideModeControls />
+      <SideComposer core={<textarea id="composer-input" />} />
+    </>
+  ))
   await root({ sessions: {} })
   const mode = () => view.querySelector('[data-side-mode]')?.getAttribute('data-side-mode')
   expect(mode()).toBe('normal')

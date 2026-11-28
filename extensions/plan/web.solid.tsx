@@ -10,7 +10,6 @@ import {
   useConversationId,
   useDoc,
   useDocOf,
-  useSurface,
   useUiState,
   writingAs,
 } from '@/sdk/solid'
@@ -33,7 +32,7 @@ import { ConversationTaskChip as TaskChipOf } from './task-chip.solid.tsx'
 import { TaskChip, useOpenTask, useTaskOf } from './ui.solid.tsx'
 
 const pill =
-  'pointer-events-auto flex h-7 max-w-(--plan-pill) min-w-0 items-center gap-1.5 rounded-full border border-border/70 bg-card/90 px-2.5 font-mono text-[11px] text-muted-foreground shadow-sm backdrop-blur hover:text-foreground'
+  'flex h-5 min-w-0 shrink items-center gap-1 rounded-full bg-muted/60 px-2 font-mono text-[10.5px] text-muted-foreground hover:text-foreground'
 
 function Panel(props: {
   plan: Plan | null | undefined
@@ -44,7 +43,7 @@ function Panel(props: {
 }) {
   return (
     <div
-      class="pointer-events-auto flex max-h-[60vh] w-[420px] max-w-full flex-col overflow-hidden rounded-lg border border-border/80 bg-popover shadow-lg"
+      class="absolute bottom-full left-0 z-30 mb-1.5 flex max-h-[60vh] w-[420px] max-w-full flex-col overflow-hidden rounded-lg border border-border/80 bg-popover shadow-lg"
       data-plan-panel
     >
       <div class="flex h-8 shrink-0 items-center gap-1.5 border-b border-border/70 px-3 font-mono text-[11px] text-muted-foreground">
@@ -82,84 +81,8 @@ function Panel(props: {
   )
 }
 
-type Anchor =
-  | { left: number; width: number; pill: number; bottom: number }
-  | { right: number; bottom: number }
-
-const overlayStyle = (anchor: Anchor) =>
-  'left' in anchor
-    ? {
-        left: `${anchor.left}px`,
-        bottom: `${anchor.bottom}px`,
-        'max-width': `${anchor.width}px`,
-        '--plan-pill': `${anchor.pill}px`,
-      }
-    : {
-        right: `${anchor.right}px`,
-        bottom: `${anchor.bottom}px`,
-        'max-width': 'calc(100vw - 1.5rem)',
-        '--plan-pill': '100%',
-      }
-
-function useAnchor(conversationId: Accessor<ConversationId | undefined>) {
-  const [anchor, setAnchor] = createSignal<Anchor>()
-  createEffect(conversationId, () => {
-    let form: HTMLFormElement | null | undefined
-    const measure = () => {
-      if (!form?.isConnected) return
-      const rect = form.getBoundingClientRect()
-      const toggle = form
-        .closest(':has(> * > [data-ui="side-chat-switch"])')
-        ?.querySelector(':scope > * > [data-ui="side-chat-switch"]')
-      const end = toggle?.getBoundingClientRect()
-      const row = toggle?.parentElement
-      if (!row || !end || end.width === 0) {
-        setAnchor({ right: innerWidth - rect.right, bottom: innerHeight - rect.top + 6 })
-        return
-      }
-      const left = Math.max(
-        rect.left,
-        row.getBoundingClientRect().left + parseFloat(getComputedStyle(row).paddingLeft),
-      )
-      setAnchor({
-        left,
-        width: end.right - left,
-        pill: end.left - 8 - left,
-        bottom: innerHeight - rect.top + 6,
-      })
-    }
-    const columnResizeObserver = new ResizeObserver(measure)
-    const attach = () => {
-      const container = document.querySelector('[data-composer-target="conversation"]')
-      form = container?.querySelector('form')
-      if (!container?.parentElement || !form) return false
-      columnResizeObserver.disconnect()
-      columnResizeObserver.observe(container.parentElement)
-      columnResizeObserver.observe(form)
-      measure()
-      return true
-    }
-    const appeared = new MutationObserver(() => {
-      if (!form?.isConnected) attach()
-    })
-    if (!attach()) setAnchor(undefined)
-    appeared.observe(document.body, { childList: true, subtree: true })
-    addEventListener('resize', measure)
-    return () => {
-      appeared.disconnect()
-      columnResizeObserver.disconnect()
-      removeEventListener('resize', measure)
-    }
-  })
-  return anchor
-}
-
-function PlanOverlay() {
-  const surface = useSurface()
-  const conversationId = useConversationId()
-  const task = useTaskOf(conversationId)
-  const anchor = useAnchor(conversationId)
-  const [request, setRequest] = useUiState<PlanOpen>(PLAN_OPEN, null)
+function PlanLink() {
+  const [, setRequest] = useUiState<PlanOpen>(PLAN_OPEN, null)
   onSettled(() => {
     const url = new URL(location.href)
     const key = url.searchParams.get('task')
@@ -170,29 +93,28 @@ function PlanOverlay() {
     if (Number.isSafeInteger(conversation) && conversation > 0)
       writingAs('app', () => setRequest({ conversation, key }))
   })
+  return null
+}
+
+function PlanRow() {
+  const conversationId = useConversationId()
+  const task = useTaskOf(conversationId)
+  const [request, setRequest] = useUiState<PlanOpen>(PLAN_OPEN, null)
   return (
-    <Show when={surface() === 'agent' && anchor() && conversationId()} keyed>
+    <Show when={conversationId()} keyed>
       {(conversation) => (
-        <div
-          class={cn(
-            'pointer-events-none fixed z-30 flex flex-col gap-1.5',
-            'left' in anchor()! ? 'items-start' : 'items-end',
-          )}
-          style={overlayStyle(anchor()!)}
+        <Show
+          when={task()}
+          fallback={
+            <CoordinatorPlan
+              conversation={conversation}
+              request={request()?.conversation === conversation ? request() : null}
+              settle={() => setRequest(null)}
+            />
+          }
         >
-          <Show
-            when={task()}
-            fallback={
-              <CoordinatorPlan
-                conversation={conversation}
-                request={request()?.conversation === conversation ? request() : null}
-                settle={() => setRequest(null)}
-              />
-            }
-          >
-            {(linked) => <WorkerPlan task={linked()} />}
-          </Show>
-        </div>
+          {(linked) => <WorkerPlan task={linked()} />}
+        </Show>
       )}
     </Show>
   )
@@ -245,7 +167,7 @@ function CoordinatorPlan(props: {
             title={`${progress().epic.key} · ${progress().epic.title}`}
             variant={null}
           >
-            <ClipboardList class="size-3.5 shrink-0" />
+            <ClipboardList class="size-3 shrink-0" />
             <span class="text-foreground/80">{progress().epic.key}</span>
             <span class="min-w-0 truncate">
               · <PillProgress coordinator={props.conversation} epic={progress().epic} />
@@ -380,7 +302,7 @@ function useConversationEpic(id: Accessor<ConversationId>) {
 
 export default defineWebExtension({
   tools: { plan: PlanCall },
-  slots: { overlay: PlanOverlay },
+  slots: { overlay: PlanLink, 'composer.top': { component: PlanRow, order: -1 } },
   provides: [
     provide(ConversationTask, useConversationTask),
     provide(ConversationTaskChip, TaskChipOf),

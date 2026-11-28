@@ -44,7 +44,7 @@ export function CompactAnswer(props: AnswerProps) {
           when={item().stopReason === 'stop'}
           fallback={<ScriptMessages core={props.core} entry={props.entry} shown={tools()} />}
         >
-          <ReplyFold at={item().timestamp} core={props.core} entry={props.entry} text={text()} />
+          <Answer at={item().timestamp} core={props.core} entry={props.entry} text={text()} />
         </Show>
       )}
     </Show>
@@ -95,45 +95,16 @@ function ScriptMessages(props: {
   )
 }
 
-function ReplyFold(props: AnswerProps & { text: string; at: number }) {
-  const log = useDocOf(() => ROOT, MessagesDoc)
-  const answered = createMemo(() =>
-    answeredMessages(log()?.messages ?? [], props.entry.conversationId, props.entry.id),
-  )
-  const agentReply = () =>
-    answered().length > 0 && answered().every((m) => m.reply && m.from !== 'user')
+function Answer(props: AnswerProps & { text: string; at: number }) {
   return (
-    <Show
-      when={agentReply()}
-      fallback={
-        <Show fallback={props.core} when={props.text}>
-          <Bubble
-            at={props.at}
-            entry={props.entry}
-            from={props.entry.conversationId}
-            running={false}
-            text={props.text}
-          />
-        </Show>
-      }
-    >
-      <Collapsible class="group/reply">
-        <CollapsibleTrigger
-          aria-label={`Read agent replies in entry ${props.entry.id}`}
-          class={`${triggerClass} flex-wrap`}
-        >
-          replied to
-          <For each={answered()} keyed={(item) => item.id}>
-            {(message) => (
-              <span class="flex min-w-0">
-                <Address id={message().from} remote={message().remote} />
-              </span>
-            )}
-          </For>
-          <ChevronRight class="size-3 transition-transform group-data-open/reply:rotate-90" />
-        </CollapsibleTrigger>
-        <CollapsibleContent class="mt-3">{props.core}</CollapsibleContent>
-      </Collapsible>
+    <Show fallback={props.core} when={props.text}>
+      <Bubble
+        at={props.at}
+        entry={props.entry}
+        from={props.entry.conversationId}
+        running={false}
+        text={props.text}
+      />
     </Show>
   )
 }
