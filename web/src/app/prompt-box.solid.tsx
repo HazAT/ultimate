@@ -439,7 +439,10 @@ export function PromptBox(props: PromptBoxProps) {
             data-ui="prompt-heard"
             ref={(element) => {
               const follow = () => {
-                if (editor) element.scrollTop = editor.scrollTop
+                element.scrollTop =
+                  editor && editor.scrollHeight > editor.clientHeight
+                    ? editor.scrollTop
+                    : element.scrollHeight
               }
               createEffect(() => [text(), words().text, words().pending], follow)
               onSettled(() => {
