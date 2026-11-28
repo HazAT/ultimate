@@ -275,10 +275,12 @@ function createSink(fromMainBox: boolean): Sink {
       if (paused !== undefined) dock.player.resume()
     },
     error: dock.setError,
-    finish: async (recorded, retaking) => {
-      if (fromMainBox && sink !== mainBoxSink && !typedIn(state())) return sink.cancel!()
-      await finishRecording(recorded, retaking || newerTake(sink), fromMainBox)
-    },
+    finish: (recorded, retaking) =>
+      finishRecording(
+        recorded,
+        retaking || newerTake(sink),
+        fromMainBox ? (sink === mainBoxSink ? 'main' : 'stale') : 'panel',
+      ),
   }
   return sink
 }
@@ -314,16 +316,20 @@ const showSideChat = () => {
 
 const taken = new WeakSet<Typed>()
 
-async function finishRecording(recorded: Recorded, retaking: boolean, fromMainBox: boolean) {
+async function finishRecording(
+  recorded: Recorded,
+  retaking: boolean,
+  from: 'main' | 'stale' | 'panel',
+) {
   const who = writerNow()
   const destination = sourced()
   const before = state()
   const interrupted = before.phase === 'recording' && before.busy
-  const typed = typedIn(before)
+  const typed = retaking ? undefined : typedIn(before)
   if (typed && recorded.spoke) taken.add(typed)
   const paused = !recorded.spoke && ours().paused ? ours().key : undefined
   const pausedHere = paused !== undefined && paused !== draining
-  const mainBox = fromMainBox ? destination.source : undefined
+  const mainBox = from === 'main' ? destination.source : undefined
   const leaveSideMode = () =>
     writingAs(who, () => {
       if (dock.sideMode()) dock.setSideMode(false)
@@ -346,7 +352,7 @@ async function finishRecording(recorded: Recorded, retaking: boolean, fromMainBo
         }),
   })
   if (!recorded.spoke) {
-    const tried = !retaking && !typed && recorded.seconds >= MIN_SPOKEN_SECONDS
+    const tried = from !== 'stale' && !retaking && !typed && recorded.seconds >= MIN_SPOKEN_SECONDS
     if (tried && mainBox !== undefined && sendable(composerDraft(mainBox))) leaveSideMode()
     const sent =
       tried &&
@@ -360,7 +366,7 @@ async function finishRecording(recorded: Recorded, retaking: boolean, fromMainBo
     if (!sent && paused !== undefined) dock.player.resume()
     return
   }
-  if (retaking) showSideChat()
+  if (retaking || from === 'stale') showSideChat()
   else leaveSideMode()
   await sendTurn({
     who,
@@ -369,7 +375,9 @@ async function finishRecording(recorded: Recorded, retaking: boolean, fromMainBo
     interrupted,
     ...(typed
       ? { typed: typed.text.trim(), images: typed.images, fromComposer: true }
-      : { wholeBox: true, mainBox }),
+      : from === 'stale'
+        ? { images: [] }
+        : { wholeBox: true, mainBox }),
   })
 }
 

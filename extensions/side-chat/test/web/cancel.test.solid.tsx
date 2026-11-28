@@ -25,6 +25,7 @@ vi.mock('@/sdk/solid', async () => {
       action: (ref: { name: string }, args: Record<string, unknown>) => {
         actions.push(ref.name)
         if (ref.name === 'turn') turns.push(args)
+        if (ref.name === 'record') return Promise.resolve({ audio: 'rec' })
         return Promise.resolve({})
       },
     },
@@ -58,7 +59,10 @@ class FakeRecorder extends EventTarget {
   }
   stop() {
     this.state = 'inactive'
-    const stopped = () => this.dispatchEvent(new Event('stop'))
+    const stopped = () => {
+      this.dispatchEvent(Object.assign(new Event('dataavailable'), { data: new Blob(['a']) }))
+      this.dispatchEvent(new Event('stop'))
+    }
     stopping?.()
     if (holdStop) holdStop.then(stopped, stopped)
     else stopped()
@@ -174,7 +178,9 @@ async function releaseHeld(sink: Sink, spoken: boolean) {
   }
 }
 
-it('a main-box take whose recorder is still stopping when side mode is left sends nothing, even after side mode returns and the mic is pressed again', async () => {
+it('a main-box take still stopping when side mode is left sends its audio alone, never the main box or a newer take’s Enter text', async () => {
+  draftText = 'main box text'
+  setSideChatSource(7 as ConversationId)
   dock.setSideMode(7)
   flush()
   const finish = await releaseHeld(sideModeSink(), true)
@@ -183,12 +189,15 @@ it('a main-box take whose recorder is still stopping when side mode is left send
   dock.setSideMode(7)
   flush()
   const retake = capture.press(sideModeSink())
+  dispatch({ type: 'enter', typed: { text: 'for the newer take', images: [] } })
   await finish()
+  expect(turns).toEqual([expect.objectContaining({ text: '', audio: 'rec' })])
+  expect(dock.sideMode()).toBe(7)
   await retake?.started
-  expect(actions).toEqual([])
-  expect(dock.state().phase).toBe('recording')
   await retake?.cancel()
   dock.setSideMode(false)
+  setSideChatSource(undefined)
+  draftText = ''
 })
 
 it('Enter while the main-box recorder is still stopping sends the recording with the typed text', async () => {
@@ -210,7 +219,22 @@ it('Enter while the main-box recorder is still stopping sends the recording with
   flush()
   stop.resolve()
   await sent
-  expect(turns).toEqual([expect.objectContaining({ text: 'typed with it', seconds: 2 })])
+  expect(turns).toEqual([expect.objectContaining({ text: 'typed with it', audio: 'rec' })])
+  setSideChatSource(undefined)
+})
+
+it('Enter after Stop, while the recorder is still stopping, still sends the recording', async () => {
+  setSideChatSource(7 as ConversationId)
+  dock.setSideMode(7)
+  flush()
+  const finish = await releaseHeld(sideModeSink(), true)
+  const sent = sendTyped('typed after stop')
+  dock.setSideMode(false)
+  flush()
+  await finish()
+  await sent
+  expect(turns).toEqual(expect.arrayContaining([expect.objectContaining({ audio: 'rec' })]))
+  expect(turns.map((turn) => turn.text).join(' ')).toContain('typed after stop')
   setSideChatSource(undefined)
 })
 
