@@ -261,26 +261,35 @@ export async function reported(
   return { branches, askers }
 }
 
-export async function answersAgentOnlyRun(
+export async function inputsFrom(
   host: ExtensionHost,
   tx: Tx,
   id: ConversationId,
   to: ConversationId,
 ) {
-  if ((await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== id) return false
-  if ((await tx.doc(Started, to)).by !== id) return false
   const inputs: { entry: EntryId; submission: SubmissionId }[] = []
+  let alone = true
   for (const submission of (await tx.doc(LiveDoc, id)).run?.inputs ?? []) {
     const record = await tx.submission(submission)
-    if (record?.type !== 'input' || record.entry === undefined) return false
-    const entry = await tx.entry(record.entry)
+    const entry =
+      record?.type === 'input' && record.entry !== undefined
+        ? await tx.entry(record.entry)
+        : undefined
     const data: { from?: unknown; source?: unknown } | undefined =
       MessageEntry.is(entry) || ReplyEntry.is(entry) || NoteEntry.is(entry) ? entry.data : undefined
-    if (data?.from !== to || data.source === 'lander' || data.source === 'main') return false
-    inputs.push({ entry: record.entry, submission })
+    if (entry && data?.from === to && data.source !== 'lander' && data.source !== 'main')
+      inputs.push({ entry: entry.id, submission })
+    else alone = false
   }
-  if (!inputs.length) return false
-  return (await reported(host, tx, id, inputs)).askers.length === 0
+  const branch =
+    inputs.length > 0 &&
+    (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === id &&
+    (await tx.doc(Started, to)).by === id
+  return {
+    alone: alone && inputs.length > 0,
+    branch,
+    ends: branch && alone && (await reported(host, tx, id, inputs)).askers.length === 0,
+  }
 }
 
 interface Route {

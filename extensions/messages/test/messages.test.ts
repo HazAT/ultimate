@@ -406,6 +406,17 @@ async function fixture(
         { stopReason: 'toolUse' },
       )
     const fromBranch = /^(Reply|Message) from #(\d+)/.exec(text)
+    const userAlongside = /^USERWITH #(\d+)/.exec(text)
+    if (last.role === 'user' && userAlongside)
+      return fauxAssistantMessage(
+        [
+          fauxToolCall('message', {
+            to: `#${userAlongside[1]}`,
+            text: 'Ask the user. My picks: 1a',
+          }),
+        ],
+        { stopReason: 'toolUse' },
+      )
     if (last.role === 'user' && fromBranch && fromBranch[2] !== '1' && text.includes('MSGBACK'))
       return fauxAssistantMessage(
         [fauxToolCall('message', { to: `#${fromBranch[2]}`, text: 'Ask the user. My picks: 1a' })],
@@ -2474,10 +2485,38 @@ it("keeps @ultimate's run when its message answers only one of two branches whos
   )
   await b.settled()
   const toBranches = (await f.log())!.messages.filter((m) => m.from === 1 && m.id > asked)
-  expect(toBranches.map((m) => [m.to, m.routed !== undefined, m.text])).toEqual([
-    [b.id, false, 'Ask the user. My picks: 1a'],
-    [a.id, true, 'Done'],
+  expect(toBranches.map((m) => [m.to, m.reply, m.routed !== undefined, m.text])).toEqual([
+    [b.id, false, false, 'Ask the user. My picks: 1a'],
+    [a.id, false, true, 'Done'],
   ])
+})
+it("keeps @ultimate's run for the user's input when its message answers a branch's request in it", async () => {
+  // Review of 8f163a0: a message paying a branch's request ended a run the user's input shared.
+  const f = await fixture()
+  const b = await branched(f)
+  await sendMessage(f.host, b.id as ConversationId, { to: '#1', text: 'Decide?\nHOLD' }, context)
+  await until(f.holding)
+  await f.opened.root.submit(
+    { type: 'input', content: `USERWITH #${b.id}`, whenBusy: 'steer' },
+    context,
+  )
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(InboxDoc, f.opened.root.id, context))!.items.length === 1,
+  )
+  f.hold.release()
+  await f.opened.root.waitForIdle(context)
+  await b.settled()
+  const view = await f.opened.root.context(context)
+  const sent = view.entries.findIndex(
+    (e) =>
+      e.kind === 'pi.tool-result' &&
+      (e.model?.[0] as { toolName?: string })?.toolName === 'message',
+  )
+  expect(view.entries.slice(sent + 1).find((e) => e.kind !== 'pi.system')).toMatchObject({
+    kind: 'pi.assistant',
+    model: [expect.objectContaining({ stopReason: 'stop' })],
+  })
 })
 it("routes @ultimate's final answer to a branch whose reply shared its run with other inputs", async () => {
   // #567641: #566457's reply shared @ultimate's run with a landing card and two one-way messages from another
@@ -3069,7 +3108,7 @@ it('a cancelled queued fire does not fail the request while the first fire can a
   ).toEqual([])
 })
 
-it('fails an owned request once when a message tool terminates the run that read the fire', async () => {
+it('answers an owned request when a message pays a local request in the run that read the fire', async () => {
   const other = await otherUltimate(() => [200, { result: 1 }])
   const f = await remoteFixture(other.url)
   const key = 'tool-terminated'
@@ -3095,12 +3134,12 @@ it('fails an owned request once when a message tool terminates the run that read
   )
   expect(other.posted[1].body).toMatchObject({
     key,
-    failed: true,
-    text: expect.stringContaining('ended without an answer'),
+    failed: false,
+    text: expect.stringContaining('Result of automation A1'),
   })
   expect(
     (await f.log())!.messages.filter((m) => m.remote?.key === key && m.state === 'failed'),
-  ).toHaveLength(1)
+  ).toHaveLength(0)
 })
 
 it('lets a pending branch report settle a concluded branch without failing on earlier progress', async () => {
