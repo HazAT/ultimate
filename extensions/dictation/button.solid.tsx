@@ -97,7 +97,10 @@ export function VoiceButton(props: DictationProps) {
     mine: () => !box || boxFor(sink())?.root === box,
     placer: (edited) => props.place(edited),
     edited: () => {
-      if (props.sink) void capture.take(sink())?.cancel()
+      const running = capture.take(sink())
+      if (!running) return
+      if (soundCues()) stopCue()
+      void running.cancel()
     },
     sendsOnStop: () => !!props.sink,
     failed: (failure) => setError(errorMessage(failure)),

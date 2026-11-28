@@ -1,3 +1,4 @@
+import type { Dictation } from '@/sdk/solid'
 import { retryAfter } from '../../lib/timers.shared.ts'
 import type { Samples, Sink, TakeEvent } from './capture.web.ts'
 import { createSegmenter, wav } from './segmenter.web.ts'
@@ -12,12 +13,7 @@ type Capture = {
   onTake: (listener: (sink: Sink, event: TakeEvent) => void) => () => void
 }
 
-export type Placer = {
-  place: (text: string) => boolean
-  edited: () => boolean
-  done: () => void
-  at: () => { editor: HTMLTextAreaElement; offset: number } | undefined
-}
+export type Placer = ReturnType<NonNullable<typeof Dictation.input>['place']>
 
 export function createStreaming(
   capture: Capture,
@@ -65,13 +61,16 @@ export function createStreaming(
       },
       (failure: unknown) => {
         if (!live(take)) return
-        if (attempt >= SEGMENT_ATTEMPTS) return options.failed(failure)
+        if (attempt >= SEGMENT_ATTEMPTS) {
+          options.failed(failure)
+          dispatch({ type: 'heard', take, index, text: '' })
+          return
+        }
         const cancel = retryAfter(RETRY_MS * attempt, () => {
           retries.delete(cancel)
           if (live(take)) send(take, index, audio, attempt + 1)
         })
         retries.add(cancel)
-        return undefined
       },
     )
   }
@@ -80,6 +79,7 @@ export function createStreaming(
     const take = crypto.randomUUID()
     placer = options.placer(() => {
       stopWork()
+      options.changed?.()
       options.edited?.()
     })
     set(stream(state, { type: 'start', take }))
@@ -129,7 +129,7 @@ export function createStreaming(
     keep: () => settle(),
     dispose() {
       unsubscribe()
-      settle()
+      settle(state.phase === 'recording' || state.phase === 'finalizing')
     },
   }
 }

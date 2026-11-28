@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from '@earendil-works/chord/context'
 import { defineDoc, defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -59,7 +59,8 @@ function dictationSettings(settings: JsonObject): DictationSettings {
   }
 }
 
-type Segment = { task?: TaskId<EffectOutcome<string>>; text?: string }
+type Segment = { task?: TaskId<EffectOutcome<string>>; file?: string; text?: string }
+type Input = { take: string; index: number; file: string }
 type Segments = { takes: Record<string, { at: number; segments: Record<string, Segment> }> }
 
 export const SegmentsState = defineDoc<Segments>({
@@ -74,19 +75,34 @@ export const SegmentsState = defineDoc<Segments>({
 export const docs = [SegmentsState]
 
 const takes = (host: ExtensionHost) => join(host.home, 'dictation')
-const segmentFile = (host: ExtensionHost, take: string, index: number) =>
-  join(takes(host), take, `${index}.wav`)
+const segmentFile = (host: ExtensionHost, take: string, file: string) =>
+  join(takes(host), take, file)
 
-const effects = new WeakMap<ExtensionHost, ReturnType<typeof segmentEffect>>()
+const effects = new WeakMap<
+  ExtensionHost,
+  { Segment: ReturnType<typeof segmentEffect>; Remove: ReturnType<typeof removeEffect> }
+>()
+
+const removeEffect = (host: ExtensionHost) =>
+  defineEffect<Input, null>('dictation.segment-audio-remove', async ({ take, file }) => {
+    await rm(segmentFile(host, take, file), { force: true })
+    return null
+  })
 
 const segmentEffect = (host: ExtensionHost) =>
-  defineEffect<{ take: string; index: number }, string>(
+  defineEffect<Input, string>(
     'dictation.segment',
-    async ({ take, index }, { signal }) => {
-      const audio = await readFile(segmentFile(host, take, index))
+    async ({ take, file }, { signal }) => {
+      const audio = await readFile(segmentFile(host, take, file))
       return transcribe(host, new Blob([audio], { type: 'audio/wav' }), signal, { silence: true })
     },
-    async (tx, { take, index }, outcome) => {
+    async (tx, input, outcome) => {
+      const { take, index } = input
+      await tx.createTask(effects.get(host)!.Remove, input, {
+        conversationId: ROOT_CONVERSATION_ID,
+        ownership: { kind: 'conversation' },
+        background: true,
+      })
       const doc = await tx.doc(SegmentsState, ROOT_CONVERSATION_ID)
       const entry = doc.takes[take]
       if (!entry) return
@@ -112,14 +128,10 @@ async function transcribeSegment(
   const known = (await harness.snapshot(SegmentsState, ROOT_CONVERSATION_ID, context))?.takes[take]
     ?.segments[index]
   if (known?.text !== undefined) return known.text
-  const file = segmentFile(host, take, index)
-  if (known?.task === undefined) {
-    const partial = `${file}.${randomUUID()}`
-    await mkdir(join(takes(host), take), { recursive: true })
-    await writeFile(partial, audio, { mode: 0o600 })
-    await rename(partial, file)
-  }
-  const { text, task } = await harness.commit(async (tx) => {
+  const file = `${index}.${randomUUID()}.wav`
+  await mkdir(join(takes(host), take), { recursive: true })
+  await writeFile(segmentFile(host, take, file), audio, { mode: 0o600 })
+  const { text, task, mine } = await harness.commit(async (tx) => {
     const doc = await tx.doc(SegmentsState, ROOT_CONVERSATION_ID)
     const now = Date.now()
     const kept = Object.fromEntries(
@@ -128,10 +140,10 @@ async function transcribeSegment(
     const entry = kept[take] ?? { at: now, segments: {} }
     const segment = entry.segments[index]
     if (segment?.text !== undefined || segment?.task !== undefined)
-      return { text: segment.text, task: segment.task }
+      return { text: segment.text, task: segment.task, mine: false }
     const created = await tx.createTask(
-      effects.get(host)!,
-      { take, index },
+      effects.get(host)!.Segment,
+      { take, index, file },
       {
         conversationId: ROOT_CONVERSATION_ID,
         ownership: { kind: 'conversation' },
@@ -140,13 +152,13 @@ async function transcribeSegment(
     )
     doc.takes = {
       ...kept,
-      [take]: { ...entry, segments: { ...entry.segments, [index]: { task: created } } },
+      [take]: { ...entry, segments: { ...entry.segments, [index]: { task: created, file } } },
     }
-    return { task: created }
+    return { task: created, mine: true }
   }, context)
-  const heard = text ?? (await effectResult(harness, task!, withAbortSignal(signal, context)))
-  await rm(file, { force: true })
-  return heard
+  if (!mine) await rm(segmentFile(host, take, file), { force: true })
+  if (text === undefined) return effectResult(harness, task!, withAbortSignal(signal, context))
+  return text
 }
 
 const pending = (take: Segments['takes'][string]) =>
@@ -163,7 +175,9 @@ async function sweep(host: ExtensionHost) {
     return Object.fromEntries(
       Object.entries(kept).map(([id, each]) => [
         id,
-        Object.keys(each.segments).filter((index) => each.segments[index].task !== undefined),
+        Object.values(each.segments).flatMap((segment) =>
+          segment.task !== undefined && segment.file ? [segment.file] : [],
+        ),
       ]),
     )
   }, context)
@@ -175,23 +189,34 @@ async function sweep(host: ExtensionHost) {
   for (const take of folders) {
     const folder = join(takes(host), take)
     if (!TAKE_ID.test(take) || !(await lstat(folder)).isDirectory()) continue
-    const waiting = (segments[take] ?? []).map((index) => `${index}.wav`)
+    const waiting = segments[take] ?? []
     let kept = waiting.length
     for (const file of await readdir(folder)) {
       if (waiting.includes(file)) continue
       const path = join(folder, file)
-      if ((await lstat(path)).mtimeMs > staging) kept++
+      const staged = await lstat(path).then(
+        (found) => found.mtimeMs > staging,
+        (error: { code?: string }) => {
+          if (error.code === 'ENOENT') return false
+          throw error
+        },
+      )
+      if (staged) kept++
       else await rm(path, { force: true })
     }
-    if (!kept) await rm(folder, { recursive: true, force: true })
+    if (!kept)
+      await rmdir(folder).catch((error: { code?: string }) => {
+        if (error.code !== 'ENOTEMPTY' && error.code !== 'ENOENT') throw error
+      })
   }
 }
 
 export default function dictationExtension(host: ExtensionHost) {
   const Segment = segmentEffect(host)
-  effects.set(host, Segment)
+  const Remove = removeEffect(host)
+  effects.set(host, { Segment, Remove })
   host.onOpen(() => sweep(host))
-  return defineExtension({ name: 'dictation', tasks: [Segment] })
+  return defineExtension({ name: 'dictation', tasks: [Segment, Remove] })
 }
 
 const audioBytes = (audio: string) => {

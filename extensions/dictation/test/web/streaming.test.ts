@@ -19,9 +19,12 @@ function fixture({ on = true, sendsOnStop = false } = {}) {
   )
   let draft = 'Note: '
   let edited = false
-  const placer = (): Placer => {
+  let onEdit = () => {}
+  const onEdited = vi.fn<() => void>()
+  const placer = (editedNow: () => void): Placer => {
     const before = draft
     let placed = ''
+    onEdit = editedNow
     return {
       place: (text) => {
         if (edited) return false
@@ -54,6 +57,7 @@ function fixture({ on = true, sendsOnStop = false } = {}) {
       sendsOnStop: () => sendsOnStop,
       failed: () => {},
       segment,
+      edited: onEdited,
     },
   )
   const feed = (seconds: number, level: number) => {
@@ -71,9 +75,11 @@ function fixture({ on = true, sendsOnStop = false } = {}) {
     feed,
     take: (event: TakeEvent) => takes?.(sink, event),
     draft: () => draft,
+    onEdited,
     edit: (next: string) => {
       draft = next
       edited = true
+      onEdit()
     },
     flush: () => new Promise<void>((resolve) => queueMicrotask(resolve)),
   }
@@ -121,6 +127,7 @@ it('an edit inside the streamed words stops segment work and keeps the edit, ins
   test.answers[0].resolve('helo')
   await test.flush()
   test.edit('Note: hello (fixed by hand)')
+  expect(test.onEdited).toHaveBeenCalledOnce()
   test.say()
   expect(test.segment).toHaveBeenCalledTimes(1)
   test.take('stopping')

@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { ActionContext } from '../../../server/actions.ts'
 import { prepareHarness } from '../../../server/harness.ts'
 import type { OpenHost } from '../../../server/harness.ts'
-import { createTestExtensionHost, openers, temp } from '../../../test/helpers.ts'
+import { createTestExtensionHost, openers, temp, until } from '../../../test/helpers.ts'
 import dictationExtension, { actions } from '../server.ts'
 
 const transcribed = vi.hoisted(() => ({
@@ -73,7 +73,20 @@ it('transcribes a take and index once: a repeat, also while the first runs, retu
     text: 'heard one',
   })
   expect(transcribed.calls).toEqual(['one'])
-  expect(await readdir(join(home, 'dictation', take))).toEqual([])
+  await until(async () => (await readdir(join(home, 'dictation', take))).length === 0)
+})
+
+it('removes a failed segment’s audio with no request waiting for it', async () => {
+  const { action, home } = await fixture()
+  transcribed.answer = () => Promise.reject(new Error('Superwhisper is not running'))
+  const controller = new AbortController()
+  const gone = actions
+    .segment({ take, index: 3, audio: wav('four') }, { ...action, signal: controller.signal })
+    .catch((error: unknown) => error)
+  controller.abort()
+  await gone
+  await until(async () => (await readdir(join(home, 'dictation', take))).length === 0)
+  expect(transcribed.calls).toEqual(['four'])
 })
 
 it('a segment running when the host restarts finishes once in the new process', async () => {

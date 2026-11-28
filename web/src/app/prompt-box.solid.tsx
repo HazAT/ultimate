@@ -176,8 +176,8 @@ export function PromptBox(props: PromptBoxProps) {
       attach.busy()
     )
       return
-    const dropped = !!props.dictation && dropPreview(current)
-    if (!dropped && empty()) return
+    const dropped = dropPreview(current)
+    if (empty() && !(dropped && props.dictation)) return
     const submitted = current.get()
     const who = writerNow()
     current.set({ sending: true, error: undefined })

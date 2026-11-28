@@ -238,13 +238,13 @@ export function draftPlacer(
   const follow = (now: string) => {
     if (detached || dropped) return false
     if (now === written) return true
-    const leftmost = changedRange(written, now, true)
-    const rightmost = changedRange(written, now, false)
-    if (leftmost.to <= start && rightmost.to <= start) {
+    const greedyPrefix = changedRange(written, now, true)
+    const greedySuffix = changedRange(written, now, false)
+    if (greedyPrefix.to <= start && greedySuffix.to <= start) {
       const shift = now.length - written.length
       start += shift
       end += shift
-    } else if (leftmost.from < end || rightmost.from < end) {
+    } else if (greedyPrefix.from < end || greedySuffix.from < end) {
       detached = true
       done()
       edited()
@@ -260,12 +260,19 @@ export function draftPlacer(
     const next = text
       ? spliced(before + after, start, start, text)
       : { text: before + original + after, cursor: start + original.length }
+    const oldEnd = end
     end = next.text.length - after.length
     if (next.text === written) return true
+    const focused = editor && document.activeElement === editor
+    const caret = focused ? [editor.selectionStart, editor.selectionEnd] : undefined
     written = next.text
     setDraftText(draft, next.text)
-    if (editor && document.activeElement === editor)
-      requestAnimationFrame(() => editor.setSelectionRange(next.cursor, next.cursor))
+    if (focused && caret) {
+      const moved = (at: number) =>
+        at < start ? at : at >= oldEnd ? at + end - oldEnd : next.cursor
+      const [from, to] = [moved(caret[0]), moved(caret[1])]
+      requestAnimationFrame(() => editor.setSelectionRange(from, to))
+    }
     return true
   }
   const unfollow = draft.subscribe(() => void follow(draft.get().text))

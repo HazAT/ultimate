@@ -44,6 +44,17 @@ it('follows edits before or after its words, and detaches on an edit inside them
   expect(text()).toBe('Typed same more WORDS tail same!')
 })
 
+it('tells its owner at once when the user edits inside its words', () => {
+  const store = getDraft(`placer-test-${drafts++}`)
+  setDraftText(store, '')
+  let told = 0
+  const placer = draftPlacer(store, undefined, () => told++)
+  placer.place('hello world')
+  setDraftText(store, 'hello there world')
+  expect(told).toBe(1)
+  expect(placer.edited()).toBe(true)
+})
+
 it('detaches when deleting a repeated word could mean its own words or the user’s', () => {
   const { store, placer, text } = draft('go ', [0, 0])
   placer.place('go')
