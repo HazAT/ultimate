@@ -276,10 +276,15 @@ async function fixture(
         }),
         defineTool({
           name: 'noop',
-          description: 'Do nothing, like a remember call beside an ask',
+          description: 'Like a remember call beside an ask; a background entry lands mid-round',
           parameters: obj({}),
           replay: 'safe',
-          execute: async () => ({ output: [{ type: 'text', text: 'ok' }] }),
+          execute: async (_input, api, ctx) => {
+            await opened.harness.commit(async (tx) => {
+              await tx.appendEntry(api.conversationId, { kind: 'test.background' })
+            }, ctx)
+            return { output: [{ type: 'text', text: 'ok' }] }
+          },
         }),
       ],
     }),
@@ -332,11 +337,20 @@ async function fixture(
         ],
         { stopReason: 'toolUse' },
       )
+    if (last.role === 'user' && text.startsWith('Message from') && text.includes('ASKHOLD'))
+      return fauxAssistantMessage(
+        [
+          fauxToolCall('ask', { text: 'Held card', questions: [{ text: 'Ok?', kind: 'confirm' }] }),
+          fauxToolCall('hold', {}),
+        ],
+        { stopReason: 'toolUse' },
+      )
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('ASKTWICE'))
       return fauxAssistantMessage(
         [
           // A provider that numbers calls by slot reuses an earlier admitted ask's id.
           fauxToolCall('ask', { text: 'Rejected card', questions: [] }, { id: 'slot0' }),
+          fauxToolCall('noop', {}),
           fauxToolCall('ask', {
             text: 'Shown card',
             questions: [{ text: 'Ship?', kind: 'confirm' }],
@@ -953,6 +967,23 @@ it.each([
   const log = (await f.log())!.messages
   expect(log.filter((m) => m.to === 'user').map((m) => m.text)).toEqual([card])
   expect(log.filter((m) => m.to === 1).map((m) => m.text)).toEqual([card])
+})
+// Review of 01ad71f4: input queued during the ask's round landed after its results, and a transcript scan for them
+// sent the waking agent "ended its turn without an answer".
+it('answers the waking agent with the ask when input queued during its round lands after it', async () => {
+  const f = await fixture()
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = f.recipient.id
+  }, context)
+  await f.send(`#${f.recipient.id}`, 'ASKHOLD')
+  await until(f.holding)
+  await f.recipient.submit({ type: 'input', content: 'Later input' }, context)
+  f.hold.release()
+  await until(async () => (await replies(f)).length === 1)
+  expect((await f.log())!.messages.find((m) => m.to === 1)).toMatchObject({
+    text: 'Held card',
+    state: expect.not.stringMatching(/failed/),
+  })
 })
 it('atomically admits only one answer-card reply through the Messages service', async () => {
   const f = await fixture()

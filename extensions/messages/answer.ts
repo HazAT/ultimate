@@ -1,27 +1,21 @@
 import type { ConversationId, EntryId, Tx } from '@earendil-works/pi-durable'
+import { defineDoc } from '@earendil-works/pi-durable'
+import { checkpointEvery } from '../../shared/checkpoint.ts'
 
-import { ASK } from './ask.shared.ts'
-
-const ROUND_PAGE = 64
+export const AskAnswers = defineDoc<{ answers: Record<number, string> }>({
+  kind: 'board.ask-answers',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({ answers: {} }),
+})
 
 export async function answerText(tx: Tx, conversationId: ConversationId, answer: EntryId) {
+  const asked = (await tx.doc(AskAnswers, conversationId)).answers[answer]
+  if (asked !== undefined) return asked
   const message = (await tx.entry(answer))?.model?.[0]
   if (message?.role !== 'assistant') return ''
-  const asks = message.content.flatMap((part) =>
-    part.type === 'toolCall' && part.name === ASK ? [part] : [],
-  )
-  if (!asks.length)
-    return message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('')
-  const round = await tx.scanEntries(
-    { conversationId, minEntryId: (answer + 1) as EntryId },
-    ROUND_PAGE,
-  )
-  for (const entry of round.items) {
-    const result = entry.model?.[0]
-    if (result?.role !== 'toolResult') break
-    if (result.toolName !== ASK || result.isError) continue
-    const text = (asks.find((call) => call.id === result.toolCallId)?.arguments ?? {}).text
-    return typeof text === 'string' ? text : ''
-  }
-  return ''
+  return message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('')
 }

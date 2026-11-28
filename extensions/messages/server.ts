@@ -29,7 +29,7 @@ import { LineageApi, Replies } from '../lineage/api.ts'
 import { Judgements, Messages, MessagesApi, MessageSent } from './api.ts'
 import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
 import { callerOf } from './caller.shared.ts'
-import { answerText } from './answer.ts'
+import { AskAnswers, answerText } from './answer.ts'
 import { ASK } from './ask.shared.ts'
 import { CallerAction, SettleAction } from './refs.ts'
 import type { Via } from './refs.ts'
@@ -374,12 +374,23 @@ export default function messages(host: ExtensionHost) {
           await observeRun(api.conversationId, api.taskId, ctx)
           return undefined
         },
-        afterTools: async (_assistant, results, api, ctx) => {
+        afterTools: async (assistant, results, api, ctx) => {
           const asked = await host.harness().commit(async (tx) => {
+            const calls = (await tx.entry(assistant))?.model?.[0]
             for (const id of results) {
               const message = (await tx.entry(ToolResultEntry, id))?.model?.[0]
-              if (message?.role === 'toolResult' && message.toolName === ASK && !message.isError)
-                return true
+              if (message?.role !== 'toolResult' || message.toolName !== ASK || message.isError)
+                continue
+              const call =
+                calls?.role === 'assistant'
+                  ? calls.content.find(
+                      (part) => part.type === 'toolCall' && part.id === message.toolCallId,
+                    )
+                  : undefined
+              const text = call?.type === 'toolCall' ? call.arguments.text : undefined
+              ;(await tx.doc(AskAnswers, api.conversationId)).answers[assistant] =
+                typeof text === 'string' ? text : ''
+              return true
             }
             return false
           }, ctx)
