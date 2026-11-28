@@ -14,7 +14,7 @@ import {
 } from '@/sdk/solid'
 import type { Dictation } from '@/sdk/solid'
 import { deadline } from '../../lib/timers.shared.ts'
-import { base64, capture, unsupported } from './capture.web.ts'
+import { base64, capture, MIN_SPOKEN_SECONDS, unsupported } from './capture.web.ts'
 import { startCue, stopCue } from '../../lib/cues.web.ts'
 import type { Sink, Take } from './capture.web.ts'
 import { StatusAction, TranscribeAction } from './refs.ts'
@@ -67,11 +67,13 @@ export function VoiceButton(props: DictationProps) {
       pending = undefined
     },
     error: setError,
-    async finish({ blob }) {
+    async finish({ blob, seconds }) {
       const take = pending
       pending = undefined
       if (soundCues()) stopCue()
-      if (take && blob.size) await transcribe(take.conversation, blob, take.source, take.insert)
+      if (!take) return
+      if (seconds < MIN_SPOKEN_SECONDS) setError('Too short to transcribe')
+      else if (blob.size) await transcribe(take.conversation, blob, take.source, take.insert)
     },
   }
   const sink = () => props.sink ?? defaultSink
