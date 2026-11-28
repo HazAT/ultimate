@@ -1,7 +1,8 @@
-import { readdir, realpath } from 'node:fs/promises'
+import { readdir, realpath, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { exec } from './exec.ts'
-import { meansNone } from './errors.shared.ts'
+import { ignoring, isMissing, meansNone } from './errors.shared.ts'
+import { formatDuration } from './format.shared.ts'
 
 export type GitOptions = { cwd: string; timeout?: number; maxBuffer?: number; signal?: AbortSignal }
 
@@ -9,6 +10,28 @@ export async function git(cwd: string | GitOptions, ...args: string[]) {
   const options = typeof cwd === 'string' ? { cwd } : cwd
   const { stdout } = await exec('git', args, { timeout: 30000, maxBuffer: 1024 * 1024, ...options })
   return stdout.trim()
+}
+
+const staleIndexLockMs = 2 * 60_000
+
+export async function removeStaleIndexLock(gitFailure: unknown) {
+  const text = gitFailure instanceof Error ? gitFailure.message : String(gitFailure)
+  const lock = /Unable to create '([^']*\/index\.lock)': File exists/.exec(text)?.[1]
+  if (!lock) return undefined
+  const modified = (await stat(lock).catch(ignoring(isMissing)))?.mtimeMs
+  if (modified === undefined || Date.now() - modified < staleIndexLockMs) return undefined
+  const holders = await exec('lsof', ['-t', '--', lock]).then(
+    ({ stdout }) => stdout.trim(),
+    (lsof: Error & { code?: unknown; stdout?: string; stderr?: string }) => {
+      if (lsof.code === 1 && !lsof.stdout?.trim() && !lsof.stderr?.trim()) return ''
+      throw new Error(`${text}\nCould not check whether a process holds ${lock}: ${lsof.message}`, {
+        cause: lsof,
+      })
+    },
+  )
+  if (holders) return undefined
+  await rm(lock, { force: true })
+  return `Removed ${lock}: ${formatDuration(Date.now() - modified)} old and held by no process`
 }
 
 export async function refFiles(cwd: string, branch?: string) {

@@ -200,6 +200,10 @@ both are optional. Anything that must follow every landing (a deploy, a notifica
 Each attempt starts from a reset checkout, and the integrated commit is memoized after the checks, so a crash resumes
 safely. Failed submissions are dropped from the queue after their report.
 
+When the checkout holding the target refuses the fast-forward because its `index.lock` exists, the lander removes the
+lock if it is over two minutes old and `lsof` shows no process holding it (a git process that was killed leaves one
+behind), logs that as a step and retries once. A younger or held lock still fails the landing.
+
 The fast-forward records `landed: { sha, base, commits, paths, flaky }` on the queue entry in the same commit as the
 workspace's `landed`. A lander task that ends after that and before its report, for example one faulted because a
 reload of this extension changed the Workspaces document, loses its memos but not that record: whichever task picks

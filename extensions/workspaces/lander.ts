@@ -15,7 +15,7 @@ import type { Context } from '@earendil-works/chord/context'
 import { withAbortSignal } from '@earendil-works/chord/context'
 import { defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { debounce, deadline } from '../../lib/timers.shared.ts'
-import { git } from '../../lib/git.ts'
+import { git, removeStaleIndexLock } from '../../lib/git.ts'
 import { overshadowed, retriedLater } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
 import { formatDuration } from '../../lib/format.shared.ts'
@@ -791,8 +791,15 @@ export function createLander(
                 .map((record) => record.split('\n'))
                 .find((record) => record.includes(`branch refs/heads/${target}`))?.[0]
                 .slice('worktree '.length)
+              const fastForwardCheckout = (checkout: string) =>
+                git(checkout, 'merge', '-q', '--ff-only', integrated)
               if (checkoutHoldingTargetBranch)
-                await git(checkoutHoldingTargetBranch, 'merge', '-q', '--ff-only', integrated)
+                await fastForwardCheckout(checkoutHoldingTargetBranch).catch(async (error) => {
+                  const removed = await removeStaleIndexLock(error)
+                  if (!removed) throw error
+                  await step(removed)
+                  await fastForwardCheckout(checkoutHoldingTargetBranch)
+                })
               else await git(source, 'update-ref', `refs/heads/${target}`, integrated, base)
             } catch (error) {
               refused = failure(error)

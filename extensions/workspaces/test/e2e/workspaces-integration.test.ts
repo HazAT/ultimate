@@ -1,5 +1,15 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
-import { cp, mkdir, readdir, readFile, writeFile, access, realpath, unlink } from 'node:fs/promises'
+import {
+  cp,
+  mkdir,
+  readdir,
+  readFile,
+  writeFile,
+  access,
+  realpath,
+  unlink,
+  utimes,
+} from 'node:fs/promises'
 import { join } from 'node:path'
 import { obj } from '@earendil-works/pi-schema'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
@@ -1775,6 +1785,26 @@ it.concurrent('fast-forwards the worktree that has the target checked out, past 
   expect(reports.at(-1)).toContain('refused the fast-forward')
   expect(reports.at(-1)).toContain('overlap.txt')
   expect(await git(elsewhere, 'rev-parse', 'HEAD')).toBe(tip)
+})
+it.concurrent('removes an index.lock left by a dead git process once it is old, and lands', async () => {
+  const f = await lander({})
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const tip = await commit((await f.service.get(id, context))!.path)
+  const lock = join(f.projectRoot, '.git', 'index.lock')
+  await writeFile(lock, '')
+  await f.service.submit(id, 'None', context)
+  expect((await submitted(f, id)).at(-1)).toContain('refused the fast-forward')
+  await access(lock)
+  const killedThreeMinutesAgo = new Date(Date.now() - 3 * 60_000)
+  await utimes(lock, killedThreeMinutesAgo, killedThreeMinutesAgo)
+  await f.service.submit(id, 'None', context)
+  expect((await submitted(f, id)).at(-1)).toContain('landed as')
+  expect(await git(f.projectRoot, 'rev-parse', 'HEAD')).toBe(tip)
+  await expect(access(lock)).rejects.toThrow('ENOENT')
+  expect((await landerLog(f)).log.map((line) => line.step)).toContainEqual(
+    expect.stringMatching(/^Removed .*index\.lock: 3m( \d+s)? old and held by no process$/),
+  )
 })
 it.concurrent('counts checkouts by state, commits and uncommitted changes, and measures their disk once a minute', async () => {
   const f = await fixture()
