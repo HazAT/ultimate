@@ -447,7 +447,7 @@ export function PromptBox(props: PromptBoxProps) {
         const field = details.event?.target
         if (field instanceof HTMLTextAreaElement) field.value = text()
       }}
-      placeholder={props.placeholder}
+      placeholder={level() === undefined ? props.placeholder : undefined}
       readonly={!!props.loading || sending()}
       ref={(element) => {
         editor = element
