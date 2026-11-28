@@ -70,7 +70,7 @@ export function StatusLine() {
           </>
         }
       >
-        <div class="flex min-w-0 flex-1 items-center gap-3 overflow-hidden whitespace-nowrap">
+        <div class="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">
           <ComposerStatusTarget />
           <Slot fallback={inlineFailure} name="statusline.left" phone />
           <Slot fallback={inlineFailure} name="statusline.right" phone />

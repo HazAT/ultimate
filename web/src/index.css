@@ -41,6 +41,7 @@
   --diff-add: oklch(0.5 0.14 160);
   --diff-del: oklch(0.53 0.18 25);
   --terminal: oklch(0.955 0.003 270);
+  /* The title bar's colour; the phone's status bar takes it as theme-color #f2f3f5 (index.html, client.ts). */
   --sidebar: oklch(0.965 0.003 270);
   --sidebar-foreground: var(--foreground);
   --sidebar-border: var(--border);
@@ -80,6 +81,7 @@
   --diff-add: oklch(0.78 0.14 160);
   --diff-del: oklch(0.72 0.16 25);
   --terminal: oklch(0.155 0.003 270);
+  /* theme-color #0e0e10 (index.html, client.ts, manifest). */
   --sidebar: oklch(0.165 0.003 270);
   --sidebar-foreground: var(--foreground);
   --sidebar-border: var(--border);
@@ -88,6 +90,11 @@
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-ring: var(--ring);
+}
+
+/* An unfolded foldable (755 px portrait) is a tablet, not a stretched phone: `md:` matches `tablet` in viewport.ts. */
+@theme {
+  --breakpoint-md: 45rem;
 }
 
 @theme inline {
@@ -218,9 +225,12 @@
     color-scheme: light;
   }
   /* An app, not a page: swipes and scrolls past an end never navigate back or pull to refresh. */
+  /* Clipped sideways: on Android anything wider than the screen widens the layout viewport and zooms the whole app out,
+     leaving it stuck short and narrow. */
   html,
   body {
     overscroll-behavior: none;
+    overflow-x: clip;
   }
   html.dark {
     color-scheme: dark;
@@ -238,7 +248,7 @@
   }
   /* Installed on a phone, the status line's ends sit in from the rounded corners, so it reaches down into the
      home-indicator band: no empty strip under it, its items still 14px clear of the bottom edge and the indicator. */
-  @media (display-mode: standalone) and (width < 48rem) {
+  @media (display-mode: standalone) and (width < 45rem) {
     .status-line {
       box-sizing: content-box;
       margin-bottom: calc(-1 * var(--inset-bottom));
@@ -276,7 +286,7 @@
  * to edge as rows split by hairlines, and the composer is the one raised surface, a sheet on the status line.
  * Unlayered, so it wins over the components' utility classes; it hangs on `data-ui` hooks only.
  */
-@media (width < 48rem) {
+@media (width < 45rem) {
   [data-ui='transcript'] {
     --gutter: 0.75rem;
     padding-inline: var(--gutter);
