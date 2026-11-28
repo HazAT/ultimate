@@ -1,24 +1,28 @@
 import { parseEntryId, offsetEntryId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
+  TaskId,
   Cursor,
   SubmissionRecord,
   TaskRecord,
   Tx,
 } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import type { Context } from '@earendil-works/chord/context'
 import { onCommit } from '../../lib/commits.ts'
 import type { JsonValue } from '@earendil-works/chord/json'
-import type { AssistantMessage } from '@earendil-works/pi-ai'
+import type { AssistantMessage, Models } from '@earendil-works/pi-ai'
 import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
 import {
   defineDoc,
   defineExtension,
+  defineSignal,
   defineTask,
   GenerationTask,
   LiveDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
+import { oneOf } from '@earendil-works/pi-schema'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { rateLimited } from '../../lib/rate-limit.ts'
 import { Messages } from '../messages/api.ts'
@@ -27,8 +31,8 @@ import { ChildFailures, Standing, SubagentsApi } from '../subagents/api.ts'
 import { Roots, Tally } from '../lineage/api.ts'
 import { WatchdogApi } from './api.ts'
 import type { ReportedFailure } from './api.ts'
-import type { Failure } from './refs.ts'
-import { FailureEntry, StandingFailureEntry } from './entries.shared.ts'
+import type { Failure, Outage } from './refs.ts'
+import { FailureEntry, OutageEntry, StandingFailureEntry } from './entries.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
 async function isTally(tx: Tx, id: ConversationId) {
@@ -38,6 +42,11 @@ async function isTally(tx: Tx, id: ConversationId) {
 
 export const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000]
 export const FAILURE_LIMIT = 20
+export const OUTAGE_SIZE = 3
+export const OUTAGE_WINDOW_MS = 5 * 60_000
+export const PROBE_MS = 30_000
+export const OUTAGE_LIMIT_MS = RETRY_DELAYS_MS.reduce((total, delay) => total + delay, 0)
+const HELD_UNTIL_OUTAGE_ENDS_MS = OUTAGE_LIMIT_MS + 5 * 60_000
 
 const RETRY = 'watchdog-retry:'
 const continuedFailure = (input: SubmissionRecord) =>
@@ -66,6 +75,70 @@ const Receipts = defineDoc<{ highWater?: number; tasks: Record<string, true> }>(
   checkpointWhen: checkpointEvery(100),
   initial: () => ({ tasks: {} }),
 })
+type Member = { conversation: ConversationId; failedTask: number; task: TaskId; at: number }
+
+const Outages = defineDoc<{ models: Record<string, { failures: Member[]; outage?: TaskId }> }>({
+  kind: 'watchdog.outages',
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  checkpointWhen: checkpointEvery(100),
+  initial: () => ({ models: {} }),
+})
+
+const OutageOver = defineSignal({
+  name: 'watchdog.outage-over',
+  version: 1,
+  schema: oneOf(['resumed', 'gave-up']),
+})
+
+async function outageOpen(tx: Tx, model: string) {
+  const outage = (await tx.doc(Outages, ROOT_CONVERSATION_ID)).models[model]?.outage
+  return outage !== undefined && (await tx.task(outage))?.state.status !== 'terminal'
+}
+
+async function stillStopped(tx: Tx, conversation: ConversationId, failedTask: number) {
+  if (await tx.submissionByRequest(conversation, `${RETRY}${failedTask}`)) return false
+  const newest = (
+    await tx.scanTasks(
+      { conversationId: conversation, kind: GenerationTask.definition.name, order: 'descending' },
+      1,
+    )
+  ).items[0]
+  return (
+    (await tx.doc(LiveDoc, conversation)).run === undefined &&
+    (newest === undefined || newest.id <= failedTask)
+  )
+}
+
+const continuation = (error: string, failedTask: number) =>
+  ({
+    type: 'input',
+    content: `Your previous run stopped with a provider error (${error}). Continue from where you left off; check what you already did and do not redo it.`,
+    requestId: `${RETRY}${failedTask}`,
+    whenBusy: 'followUp',
+  }) as const
+
+const newestPerConversation = (members: Member[]) => [
+  ...new Map(members.map((member) => [member.conversation, member])).values(),
+]
+
+async function answers(
+  models: Models,
+  input: { provider: string; model: string },
+  signal: AbortSignal,
+) {
+  const model = models.getModel(input.provider, input.model)
+  if (!model) return true
+  const reply = await models.completeSimple(
+    model,
+    { messages: [{ role: 'user', content: 'Reply with OK.', timestamp: Date.now() }] },
+    { maxTokens: 16, maxRetries: 0, timeoutMs: PROBE_MS, signal },
+  )
+  return reply.stopReason !== 'error' || !diagnose(reply.errorMessage ?? '', reply).temporary
+}
+
 const terminal = { status: 'terminal', outcome: { status: 'completed', result: null } } as const
 const reportedReasons = ['model_error', 'no_model', 'interrupted', 'restart_limit']
 const failed = (task: TaskRecord<JsonValue, JsonValue, JsonValue>) =>
@@ -238,13 +311,37 @@ type WatchdogInput = Failure & {
   temporary: boolean
   until: number
   delivery?: true
+  model?: string
+  replied?: true
 }
+
+type OutageInput = { provider: string; model: string; error: string; since: number }
+const refOf = ({ provider, model }: { provider: string; model: string }) => `${provider}/${model}`
 
 export default function watchdog(host: ExtensionHost) {
   const subagents = host.need(SubagentsApi)
+  const card = async (
+    tx: Tx,
+    input: OutageInput,
+    state: Outage['state'],
+    members: Member[],
+    at: number,
+  ): Promise<Outage> => ({
+    model: refOf(input),
+    error: input.error,
+    state,
+    since: input.since,
+    at,
+    conversations: await Promise.all(
+      newestPerConversation(members).map(async ({ conversation }) => ({
+        conversation,
+        title: (await tx.doc(host.metadata, conversation)).title ?? 'Untitled',
+      })),
+    ),
+  })
   const Watchdog = defineTask<
     WatchdogInput,
-    { phase: 'wait' } | { phase: 'retry' } | { phase: 'report' },
+    { phase: 'wait' } | { phase: 'retry' } | { phase: 'report'; outage?: true },
     null
   >({
     name: 'watchdog.failure',
@@ -255,41 +352,42 @@ export default function watchdog(host: ExtensionHost) {
     phases: {
       wait: (task, runtime, ctx) => runtime.sleepUntil(task.input.until, { phase: 'retry' }, ctx),
       retry: async (task, runtime, ctx) => {
-        const { conversation, failedTask, error } = task.input
-        const request = `${RETRY}${failedTask}`
-        const child = (await runtime.conversation(conversation, ctx))!
-        let retryAlreadySubmitted = false
-        let movedOn = false
+        const { conversation, failedTask, error, model, replied } = task.input
+        const over = await runtime.readSignal(OutageOver, String(task.id), ctx)
+        const outcome = over === undefined ? undefined : 'value' in over ? over.value : 'expired'
+        if (outcome === 'gave-up' && !replied)
+          return runtime.commit(
+            () => ({ status: 'running', checkpoint: { phase: 'report', outage: true } }),
+            ctx,
+          )
+        let held = false
+        let stopped = false
         await runtime.commit(async (tx) => {
-          retryAlreadySubmitted = !!(await tx.submissionByRequest(child.id, request))
-          const newest = (
-            await tx.scanTasks(
-              {
-                conversationId: child.id,
-                kind: GenerationTask.definition.name,
-                order: 'descending',
-              },
-              1,
-            )
-          ).items[0]
-          movedOn =
-            (await tx.doc(LiveDoc, child.id)).run !== undefined ||
-            (newest !== undefined && newest.id > failedTask)
+          if (outcome === undefined && model !== undefined && (await outageOpen(tx, model))) {
+            held = true
+            return {
+              status: 'sleeping',
+              until: runtime.now() + HELD_UNTIL_OUTAGE_ENDS_MS,
+              signals: [OutageOver.key(String(task.id))],
+              checkpoint: { phase: 'retry' },
+            }
+          }
+          stopped = !replied && (await stillStopped(tx, conversation, failedTask))
+          return undefined
         }, ctx)
-        if (!retryAlreadySubmitted && !movedOn)
-          await child.submit(
-            {
-              type: 'input',
-              content: `Your previous run stopped with a provider error (${error}). Continue from where you left off; check what you already did and do not redo it.`,
-              requestId: request,
-              whenBusy: 'followUp',
-            },
+        if (held) return
+        if (stopped)
+          await (await runtime.conversation(conversation, ctx))!.submit(
+            continuation(error, failedTask),
             ctx,
           )
         await runtime.commit(() => terminal, ctx)
       },
       report: async (task, runtime, ctx) => {
         const { conversation, title, error, step, hint, failedTask, recipient } = task.input
+        const ultimate = (await runtime.snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate
+        const onOutageCard =
+          !!task.state.checkpoint.outage && (recipient === conversation || recipient === ultimate)
         const retries = retriesOf(task.input)
         const data: Failure = {
           conversation,
@@ -301,7 +399,7 @@ export default function watchdog(host: ExtensionHost) {
           ...(hint ? { hint } : {}),
         }
         const content = `[run failed] #${conversation} "${title}": ${error}. Last step: ${step}.${retries ? ` After ${retries === 1 ? 'one automatic retry' : `${retries} automatic retries`}.` : ''}${hint ? ` ${hint}.` : ''}`
-        if (recipient === conversation && !task.input.delivery) {
+        if (recipient === conversation && !task.input.delivery && !onOutageCard) {
           const own = (await runtime.conversation(conversation, ctx))!
           await own.submit(
             {
@@ -311,7 +409,7 @@ export default function watchdog(host: ExtensionHost) {
             },
             ctx,
           )
-        } else {
+        } else if (!onOutageCard) {
           const target = (await runtime.conversation(recipient, ctx))!
           await target.submit(
             {
@@ -340,6 +438,162 @@ export default function watchdog(host: ExtensionHost) {
     abort: (_task, runtime, ctx) =>
       runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
   })
+
+  const signalMembers = async (
+    runtime: { commit: (change: (tx: Tx) => Promise<undefined>, ctx: Context) => Promise<void> },
+    members: Member[],
+    outcome: 'resumed' | 'gave-up',
+    ctx: Context,
+  ) => {
+    const newest = new Set(newestPerConversation(members))
+    for (const member of members)
+      await runtime.commit(async (tx) => {
+        await tx.signal(
+          member.task,
+          OutageOver,
+          String(member.task),
+          newest.has(member) ? outcome : 'resumed',
+        )
+        return undefined
+      }, ctx)
+  }
+
+  const Outage = defineTask<
+    OutageInput,
+    | { phase: 'announce' }
+    | { phase: 'probe' }
+    | { phase: 'resume'; members: Member[]; resume: Member[]; at: number }
+    | { phase: 'give-up'; members: Member[]; at: number },
+    null
+  >({
+    name: 'watchdog.outage',
+    version: 1,
+    initial: () => ({ phase: 'announce' }),
+    phases: {
+      announce: async (task, runtime, ctx) => {
+        let data: Outage | undefined
+        await runtime.commit(async (tx) => {
+          const members =
+            (await tx.doc(Outages, ROOT_CONVERSATION_ID)).models[refOf(task.input)]?.failures ?? []
+          data = await card(tx, task.input, 'down', members, runtime.now())
+        }, ctx)
+        await (await runtime.conversation(runtime.conversationId, ctx))!.submit(
+          {
+            type: 'write',
+            requestId: `watchdog-outage:${task.id}`,
+            entry: { kind: OutageEntry.kind, data: data! },
+          },
+          ctx,
+        )
+        await runtime.sleepUntil(runtime.now() + PROBE_MS, { phase: 'probe' }, ctx)
+      },
+      probe: async (task, runtime, ctx) => {
+        const back = await answers(runtime.models, task.input, runtime.signal).catch(
+          (error: unknown) => {
+            runtime.report(error)
+            return false
+          },
+        )
+        const now = runtime.now()
+        await runtime.commit(async (tx) => {
+          if (!back && now < task.input.since + OUTAGE_LIMIT_MS)
+            return { status: 'sleeping', until: now + PROBE_MS, checkpoint: { phase: 'probe' } }
+          const outages = await tx.doc(Outages, ROOT_CONVERSATION_ID)
+          const members = outages.models[refOf(task.input)]?.failures ?? []
+          const resume = []
+          for (const member of back ? newestPerConversation(members) : [])
+            if (
+              (await tx.task(member.task))?.state.status !== 'terminal' &&
+              (await stillStopped(tx, member.conversation, member.failedTask))
+            )
+              resume.push(member)
+          delete outages.models[refOf(task.input)]
+          return {
+            status: 'running',
+            checkpoint: back
+              ? { phase: 'resume', members, resume, at: now }
+              : { phase: 'give-up', members, at: now },
+          }
+        }, ctx)
+      },
+      resume: async (task, runtime, ctx) => {
+        const { members, resume, at } = task.state.checkpoint
+        for (const member of resume)
+          await (await runtime.conversation(member.conversation, ctx))!.submit(
+            continuation(task.input.error, member.failedTask),
+            ctx,
+          )
+        await signalMembers(runtime, members, 'resumed', ctx)
+        let data: Outage | undefined
+        await runtime.commit(async (tx) => {
+          data = await card(tx, task.input, 'back', resume, at)
+        }, ctx)
+        await (await runtime.conversation(runtime.conversationId, ctx))!.submit(
+          {
+            type: 'write',
+            requestId: `watchdog-outage-back:${task.id}`,
+            entry: { kind: OutageEntry.kind, data: data! },
+          },
+          ctx,
+        )
+        await runtime.commit(() => terminal, ctx)
+      },
+      'give-up': async (task, runtime, ctx) => {
+        const { members, at } = task.state.checkpoint
+        await signalMembers(runtime, members, 'gave-up', ctx)
+        let data: Outage | undefined
+        await runtime.commit(async (tx) => {
+          data = await card(tx, task.input, 'gave-up', members, at)
+        }, ctx)
+        const list = data!.conversations
+          .map(({ conversation, title }) => `#${conversation} "${title}"`)
+          .join(', ')
+        await (await runtime.conversation(runtime.conversationId, ctx))!.submit(
+          {
+            type: 'input',
+            content: `[provider outage] ${refOf(task.input)} still fails after ${Math.round((at - task.input.since) / 60_000)} minutes (${task.input.error}). It stopped ${list}. Resume them with a message once it works again, or tell the user if it needs them.`,
+            entry: { kind: OutageEntry.kind, data: data! },
+            requestId: `watchdog-outage-gave-up:${task.id}`,
+            whenBusy: 'steer',
+          },
+          ctx,
+        )
+        await runtime.commit(() => terminal, ctx)
+      },
+    },
+    abort: (_task, runtime, ctx) =>
+      runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
+  })
+
+  async function track(
+    tx: Tx,
+    assistant: AssistantMessage,
+    error: string,
+    member: Member,
+    open: boolean,
+  ) {
+    const { ultimate } = await tx.doc(Standing, ROOT_CONVERSATION_ID)
+    const ref = refOf(assistant)
+    const { models } = await tx.doc(Outages, ROOT_CONVERSATION_ID)
+    const earlier = models[ref]?.failures ?? []
+    const failures = [
+      ...(open ? earlier : earlier.filter((failure) => failure.at > member.at - OUTAGE_WINDOW_MS)),
+      member,
+    ]
+    if (open) {
+      models[ref] = { ...models[ref], failures }
+      return
+    }
+    const outage =
+      new Set(failures.map((failure) => failure.conversation)).size < OUTAGE_SIZE
+        ? undefined
+        : await tx.createTask(
+            Outage,
+            { provider: assistant.provider, model: assistant.model, error, since: failures[0].at },
+            { conversationId: ultimate, ownership: { kind: 'conversation' }, background: true },
+          )
+    models[ref] = { failures, ...(outage === undefined ? {} : { outage }) }
+  }
 
   async function detectFaultedDelivery(task: TaskRecord<JsonValue, JsonValue, JsonValue>) {
     await host.harness().commit(async (tx) => {
@@ -409,26 +663,26 @@ export default function watchdog(host: ExtensionHost) {
       )
       receipts.tasks[String(task.id)] = true
       const messages = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages
-      if (
-        runInputs.some((input) => {
-          const match = /^board:(\d+)$/.exec(input.requestId ?? '')
-          return (
-            match && messages.some((message) => message.id === Number(match[1]) && message.reply)
-          )
-        })
-      )
-        return
+      const replied = runInputs.some((input) => {
+        const match = /^board:(\d+)$/.exec(input.requestId ?? '')
+        return match && messages.some((message) => message.id === Number(match[1]) && message.reply)
+      })
+      if (task.state.status !== 'terminal' || task.state.outcome.status !== 'failed') return
+      const error = task.state.outcome.error.message
+      const { hint, temporary } = diagnose(error, info.assistant)
+      const outageCandidate = temporary ? info.assistant : undefined
+      if (replied && !outageCandidate) return
       const child = (await tx.conversation(task.conversationId))!
       const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
       const owner = child.owner?.conversationId
       const recipient = owner !== undefined && !(await isTally(tx, owner)) ? owner : ultimate
       if (recipient === undefined)
         throw new Error('Watchdog needs @ultimate to report a failed run')
-      if (task.state.status !== 'terminal' || task.state.outcome.status !== 'failed') return
-      const error = task.state.outcome.error.message
-      const { hint, temporary } = diagnose(error, info.assistant)
-      const retries = await retriesBefore(tx, recipient, runInputs)
-      await tx.createTask(
+      const retries = replied ? 0 : await retriesBefore(tx, recipient, runInputs)
+      const at = task.endedAt ?? Date.now()
+      const openBeforeTableWrites =
+        outageCandidate !== undefined && (await outageOpen(tx, refOf(outageCandidate)))
+      const id = await tx.createTask(
         Watchdog,
         {
           failedTask: task.id,
@@ -441,10 +695,20 @@ export default function watchdog(host: ExtensionHost) {
           retried: retries > 0,
           retries,
           temporary,
-          until: (task.endedAt ?? Date.now()) + retryDelay(retries),
+          until: at + (replied ? OUTAGE_WINDOW_MS : retryDelay(retries)),
+          ...(outageCandidate ? { model: refOf(outageCandidate) } : {}),
+          ...(replied ? { replied: true } : {}),
         },
         { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },
       )
+      if (outageCandidate)
+        await track(
+          tx,
+          outageCandidate,
+          error,
+          { conversation: child.id, failedTask: task.id, task: id, at },
+          openBeforeTableWrites,
+        )
     }, context)
   }
 
@@ -536,6 +800,6 @@ export default function watchdog(host: ExtensionHost) {
   })
   return defineExtension({
     name: 'watchdog',
-    tasks: [Watchdog],
+    tasks: [Watchdog, Outage],
   })
 }

@@ -27,7 +27,7 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { afterEach, expect, it } from 'vitest'
-import watchdog, { diagnose, RETRY_DELAYS_MS } from '../server.ts'
+import watchdog, { diagnose, OUTAGE_LIMIT_MS, PROBE_MS, RETRY_DELAYS_MS } from '../server.ts'
 import { WatchdogApi } from '../api.ts'
 import { Messages } from '../../messages/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
@@ -1021,4 +1021,90 @@ it.each([
 ] as const)('diagnoses %s', (text, temporary, hint) => {
   const message = error(text)
   expect(diagnose(text, message)).toEqual(hint ? { hint, temporary } : { temporary })
+})
+
+async function outage() {
+  const provider = { down: true }
+  const seen: string[] = []
+  const f = await fixture((transcript) => {
+    const text = inputText(transcript)
+    seen.push(text)
+    const reportReachesAParentThatWorks = text.startsWith('[')
+    return provider.down && !reportReachesAParentThatWorks
+      ? error('Connection error.: getaddrinfo ENOTFOUND proxy')
+      : fauxAssistantMessage('ok')
+  })
+  const continuations = () => seen.filter((text) => text.startsWith('Your previous run'))
+  const outageCards = async (kind = 'watchdog.outage') =>
+    (await f.entries(f.ultimate, kind)).map(
+      (entry) => entry.data as { state: string; conversations: { conversation: ConversationId }[] },
+    )
+  return { f, provider, seen, continuations, outageCards }
+}
+
+// 2026-11-27: a six-minute proxy DNS outage stopped 42 conversations; each retried on its own timer, and the six whose
+// run answered a reply-expecting message were never retried and had to be resumed by hand.
+it('holds the conversations a provider outage stopped, posts one card, and resumes each once when it answers', async () => {
+  const { f, provider, continuations, outageCards } = await outage()
+  const first = await f.conversation('First')
+  const second = await f.conversation('Second')
+  const messaged = await f.conversation('Messaged')
+  const late = await f.conversation('Late')
+  await f.harness.commit(async (tx) => {
+    ;(await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.push({
+      id: 7,
+      from: f.ultimate,
+      to: messaged,
+      text: 'fail',
+      at: 0,
+      reply: true,
+      state: 'delivered',
+    })
+  }, context)
+  await (await f.submit(first, 'fail')).wait(context)
+  await (await f.submit(second, 'fail')).wait(context)
+  await (await f.submit(messaged, 'fail', 'board:7')).wait(context)
+  await until(async () => (await outageCards()).length === 1)
+  expect((await outageCards())[0]).toMatchObject({
+    state: 'down',
+    conversations: [{ conversation: first }, { conversation: second }, { conversation: messaged }],
+  })
+  await (await f.submit(late, 'fail')).wait(context)
+  f.advance(RETRY_DELAYS_MS[0])
+  await f.harness.waitForIdle(context)
+  expect(continuations()).toEqual([])
+  provider.down = false
+  f.advance(PROBE_MS)
+  await until(async () => (await outageCards()).length === 2)
+  await until(async () => continuations().length === 4)
+  expect((await outageCards())[1]).toMatchObject({ state: 'back' })
+  expect((await outageCards())[1].conversations).toHaveLength(4)
+  f.advance(OUTAGE_LIMIT_MS)
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  await f.reopen()
+  await f.harness.waitForIdle(context)
+  expect(continuations()).toHaveLength(4)
+  expect(f.notices).toEqual([])
+  expect(await f.entries()).toHaveLength(0)
+})
+
+it('reports an outage that outlasts the retries once to @ultimate, and a child’s failure still to its parent', async () => {
+  const { f, continuations, outageCards } = await outage()
+  const coordinator = await f.conversation('Coordinator')
+  const child = await f.conversation('Scout', coordinator)
+  const first = await f.conversation('First')
+  const second = await f.conversation('Second')
+  for (const id of [child, first, second]) await (await f.submit(id, 'fail')).wait(context)
+  await until(async () => (await outageCards()).length === 1)
+  f.advance(OUTAGE_LIMIT_MS)
+  await until(async () => (await outageCards()).length === 2)
+  expect((await outageCards())[1]).toMatchObject({ state: 'gave-up' })
+  await until(async () => (await f.entries(coordinator)).length === 1)
+  expect((await f.entries(coordinator))[0].data).toMatchObject({ conversation: child })
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  expect(await f.entries()).toHaveLength(0)
+  expect(continuations()).toEqual([])
+  expect(
+    (await f.failures(0)).map((failure) => failure.conversation).toSorted((a, b) => a - b),
+  ).toEqual([child, first, second])
 })
