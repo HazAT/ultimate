@@ -201,6 +201,7 @@ export function settleTranscripts(
   }
 }
 
+export const composingIn = () => session().id
 export const sideChatOpen = () => dock.open()
 export const setSideChatOpen = (open: boolean) => {
   if (!open) void capture.take(sideChatSink)?.cancel()

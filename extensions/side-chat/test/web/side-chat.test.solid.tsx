@@ -292,6 +292,7 @@ it('after it ends, shows the previous fork above a closing line naming the reaso
 it('X ends the open side chat as the person and hides it; the closing line follows; a refusal brings it back with the error, unless the window moved on', async () => {
   const view = renderSolid(() => <SideChatPanel />)
   await root({ sessions: { [ultimate]: { id: fork, startedAt: 1 } } })
+  composeIn(fork)
   setSideChatOpen(true)
   await expectDistinctAgentNames(agent)
   expect(view.textContent).not.toContain('start fresh')
@@ -313,12 +314,14 @@ it('X ends the open side chat as the person and hides it; the closing line follo
   close()
   flush()
   await root({ sessions: { [ultimate]: { id: parseConversationId(91), startedAt: 2 } } })
+  composeIn(parseConversationId(91))
   held.resolve()
   await settle()
   flush()
   expect(dock.open()).toBe(false)
   harness.endGate = undefined
   await root({ sessions: { [ultimate]: { id: fork, startedAt: 1 } } })
+  composeIn(fork)
   setSideChatOpen(true)
   flush()
   harness.refuse.clear()
@@ -1001,4 +1004,47 @@ it('below the docking width the floating window offers no Dock', async () => {
   expect(view.querySelector('[data-side-chat-panel]')).not.toBeNull()
   expect(view.querySelector('[aria-label="Dock side chat"]')).toBeNull()
   expect(view.querySelector('[aria-label="Close side chat"]')).not.toBeNull()
+})
+
+it('a refusal that arrives after the window moved to another source’s side chat leaves that chat closed', async () => {
+  const branch = parseConversationId(46)
+  const other = parseConversationId(92)
+  harness.sources[0].send('conversations', [
+    { id: parseConversationId(ultimate), busy: false, answerAt: 1 },
+    { id: branch, busy: false, answerAt: 1, title: 'Rename tabs', label: 'coordinator' },
+  ])
+  const view = renderSolid(() => (
+    <ExtensionName value="side-chat">
+      <SideChatOverlay />
+    </ExtensionName>
+  ))
+  await root({
+    sessions: {
+      [ultimate]: { id: fork, startedAt: 1 },
+      [branch]: { id: other, startedAt: 2 },
+    },
+  })
+  setSideChatOpen(true)
+  await settle()
+  flush()
+  harness.refuse.add('end')
+  const held = Promise.withResolvers<void>()
+  harness.endGate = held.promise
+  view.querySelector<HTMLButtonElement>('[aria-label="Close side chat"]')!.click()
+  flush()
+  expect(dock.open()).toBe(false)
+  store.show(branch)
+  await settle()
+  harness.server!.of(branch)?.send('view', { conversation: { id: branch }, entries: [], docs: {} })
+  await settle()
+  flush()
+  expect(uiState.get('ext.side-chat.source')).toBe(branch)
+  held.resolve()
+  await settle()
+  flush()
+  expect(harness.actions.filter((call) => call.name === 'end')).toEqual([
+    { name: 'end', args: { source: ultimate, fork }, source: 'person' },
+  ])
+  expect(dock.open()).toBe(false)
+  expect(dock.error()).toBeUndefined()
 })
