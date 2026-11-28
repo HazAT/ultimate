@@ -98,6 +98,13 @@ function createMic(keepOpen: () => boolean, wantSamples: () => boolean) {
     from.connect(tapped)
   }
 
+  function stopTap() {
+    if (!tapped) return
+    source?.disconnect(tapped)
+    tapped.port.close()
+    tapped = undefined
+  }
+
   async function release() {
     stream?.getTracks().forEach((track) => track.stop())
     stream = undefined
@@ -123,11 +130,6 @@ function createMic(keepOpen: () => boolean, wantSamples: () => boolean) {
         source.connect(analyser)
       }
       if (wantSamples() && source) await startTap(audio, source)
-      else if (tapped) {
-        source?.disconnect(tapped)
-        tapped.port.close()
-        tapped = undefined
-      }
     }
     const mimeType = recordingMimeOrder.find((type) => MediaRecorder.isTypeSupported(type))
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {})
@@ -145,6 +147,7 @@ function createMic(keepOpen: () => boolean, wantSamples: () => boolean) {
       'stop',
       () => {
         stopFrames?.()
+        stopTap()
         const seconds = (performance.now() - started) / 1000
         const unexpected = !requestedStop
         stopped.resolve({
@@ -175,6 +178,7 @@ function createMic(keepOpen: () => boolean, wantSamples: () => boolean) {
       })
     }
     return async () => {
+      stopTap()
       if (recorder.state !== 'inactive') {
         requestedStop = true
         recorder.stop()

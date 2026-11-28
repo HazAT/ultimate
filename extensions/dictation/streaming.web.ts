@@ -1,4 +1,3 @@
-import type { Dictation } from '@/sdk/solid'
 import { retryAfter } from '../../lib/timers.shared.ts'
 import type { Samples, Sink, TakeEvent } from './capture.web.ts'
 import { createSegmenter, wav } from './segmenter.web.ts'
@@ -13,8 +12,6 @@ type Capture = {
   onTake: (listener: (sink: Sink, event: TakeEvent) => void) => () => void
 }
 
-export type Placer = ReturnType<NonNullable<typeof Dictation.input>['place']>
-
 export function createStreaming(
   capture: Capture,
   options: {
@@ -22,37 +19,26 @@ export function createStreaming(
     on: () => boolean
     pauseMs: () => number
     mine: () => boolean
-    placer: (edited: () => void) => Placer
-    sendsOnStop: () => boolean
+    preview: (words: { text: string; pending: boolean } | undefined) => void
+    endsOnStop: () => boolean
     failed: (failure: unknown) => void
     segment: (take: string, index: number, audio: Blob) => Promise<string>
-    changed?: () => void
-    edited?: () => void
   },
 ) {
   let state: StreamState = { phase: 'idle' }
-  const set = (next: StreamState) => {
-    state = next
-    options.changed?.()
-  }
-  let placer: Placer | undefined
   let stopSamples: (() => void) | undefined
   const retries = new Set<() => void>()
 
-  const stopWork = () => {
-    stopSamples?.()
-    stopSamples = undefined
-    for (const cancel of retries) cancel()
-    retries.clear()
-  }
+  const show = () =>
+    options.preview(
+      state.phase === 'idle' ? undefined : { text: streamed(state), pending: transcribing(state) },
+    )
   const dispatch = (event: StreamEvent) => {
-    set(stream(state, event))
-    if (placer && !placer.place(streamed(state))) stopWork()
+    state = stream(state, event)
+    show()
   }
   const live = (take: string) =>
-    (state.phase === 'recording' || state.phase === 'finalizing') &&
-    state.take === take &&
-    !placer?.edited()
+    (state.phase === 'recording' || state.phase === 'finalizing') && state.take === take
 
   function send(take: string, index: number, audio: Blob, attempt = 1) {
     void options.segment(take, index, audio).then(
@@ -75,61 +61,51 @@ export function createStreaming(
     )
   }
 
+  function stopSampling() {
+    stopSamples?.()
+    stopSamples = undefined
+  }
+
+  function end() {
+    stopSampling()
+    for (const cancel of retries) cancel()
+    retries.clear()
+    state = { phase: 'idle' }
+    show()
+  }
+
   function begin() {
     const take = crypto.randomUUID()
-    placer = options.placer(() => {
-      stopWork()
-      options.changed?.()
-      options.edited?.()
-    })
-    set(stream(state, { type: 'start', take }))
+    dispatch({ type: 'start', take })
     let cut: ReturnType<typeof createSegmenter> | undefined
     stopSamples = capture.onSamples((chunk, sampleRate) => {
       cut ??= createSegmenter(sampleRate, options.pauseMs())
       const segment = cut(chunk)
-      if (!segment || state.phase !== 'recording' || !live(take)) return
+      if (!segment || state.phase !== 'recording' || state.take !== take) return
       const index = state.cut
       dispatch({ type: 'cut', take })
       send(take, index, wav(segment, sampleRate))
     })
   }
 
-  function settle(restore = false) {
-    stopWork()
-    if (restore) placer?.place('')
-    placer?.done()
-    placer = undefined
-    set({ phase: 'idle' })
-  }
-
   const unsubscribe = capture.onTake((sink, event) => {
     if (sink !== options.sink()) return
     if (event === 'recording') {
-      settle()
+      end()
       if (options.on() && options.mine()) begin()
-    } else if (state.phase === 'recording') {
-      if (event === 'cancelling' || options.sendsOnStop()) settle(true)
-      else {
-        stopSamples?.()
-        stopSamples = undefined
-        dispatch({ type: 'stop', take: state.take })
-      }
+    } else if (event === 'cancelling' || options.endsOnStop()) end()
+    else if (state.phase === 'recording') {
+      stopSampling()
+      dispatch({ type: 'stop', take: state.take })
     }
   })
 
   return {
-    pendingAt: () => (transcribing(state) && !placer?.edited() ? placer?.at() : undefined),
-    finish(text: string): 'placed' | 'edited' | 'off' {
-      if (state.phase !== 'finalizing' || !placer) return 'off'
-      state = stream(state, { type: 'final', take: state.take, text })
-      const outcome = placer.edited() ? 'edited' : placer.place(streamed(state)) ? 'placed' : 'off'
-      settle()
-      return outcome
-    },
-    keep: () => settle(),
+    streaming: () => state.phase === 'recording',
+    end,
     dispose() {
       unsubscribe()
-      settle(state.phase === 'recording' || state.phase === 'finalizing')
+      end()
     },
   }
 }

@@ -35,8 +35,6 @@ import {
   clearDraft,
   createLocalDraft,
   getDraft,
-  draftPlacer,
-  dropPreview,
   insertIntoDraft,
   setDraftText,
   storedText,
@@ -139,6 +137,7 @@ export function PromptBox(props: PromptBoxProps) {
     unmount()
   })
   const [level, setLevel] = createSignal<number>()
+  const [heard, setHeard] = createSignal<{ text: string; pending: boolean }>()
   const [recording, setRecording] = createSignal(false)
   const [dragging, setDragging] = createSignal(false)
 
@@ -170,14 +169,13 @@ export function PromptBox(props: PromptBoxProps) {
     if (
       props.loading ||
       props.disabled ||
+      empty() ||
       props.blocked ||
       uploading() ||
       current.get().sending ||
       attach.busy()
     )
       return
-    const dropped = dropPreview(current)
-    if (empty() && !(dropped && props.dictation)) return
     const submitted = current.get()
     const who = writerNow()
     current.set({ sending: true, error: undefined })
@@ -331,8 +329,8 @@ export function PromptBox(props: PromptBoxProps) {
               return (words: string) =>
                 insertIntoDraft(target, draft() === target ? editor : undefined, words)
             },
-            place: (edited: () => void) => draftPlacer(draft(), editor, edited),
             level: setLevel,
+            preview: setHeard,
             get sink() {
               return props.dictation || undefined
             },
@@ -425,6 +423,39 @@ export function PromptBox(props: PromptBoxProps) {
     </Button>
   )
   const status = () => value().error ?? props.blocked ?? props.hint
+  const editorWithHeard = () => (
+    <div class={cn('relative', minimal() && 'min-w-48 flex-1')}>
+      {textarea()}
+      <Show when={heard()}>
+        {(words) => (
+          <div
+            aria-hidden="true"
+            class={cn(
+              'pointer-events-none absolute inset-0 overflow-hidden font-sans leading-relaxed break-words whitespace-pre-wrap',
+              minimal() ? 'px-3 py-1.5 text-[13px]' : 'px-3.5 pt-3 pb-1 text-[14px]',
+            )}
+            data-ui="prompt-heard"
+            ref={(element) => {
+              createEffect(
+                () => [text(), words().text],
+                () => {
+                  if (editor) element.scrollTop = editor.scrollTop
+                },
+              )
+            }}
+          >
+            <span class="text-transparent">{text()}</span>
+            <span class="text-muted-foreground/70">
+              {`${text() && !/\s$/.test(text()) && words().text ? ' ' : ''}${words().text}`}
+            </span>
+            <Show when={words().pending}>
+              <LoaderCircle class="ml-1 inline size-3 align-[-1px] text-muted-foreground motion-safe:animate-spin" />
+            </Show>
+          </div>
+        )}
+      </Show>
+    </div>
+  )
   const textarea = () => (
     <Textarea
       aria-label={label()}
@@ -501,7 +532,7 @@ export function PromptBox(props: PromptBoxProps) {
           >
             {chips()}
             <div class="flex flex-wrap items-end justify-end gap-1">
-              {textarea()}
+              {editorWithHeard()}
               <div class="flex min-w-0 shrink-0 items-center gap-0.5 pr-1 pb-1">{controls()}</div>
             </div>
             <Hairline level={level()} signal={signal()} />
@@ -524,7 +555,7 @@ export function PromptBox(props: PromptBoxProps) {
         ref={keepOn}
       >
         {chips()}
-        {textarea()}
+        {editorWithHeard()}
         <div class="@container flex items-center justify-between gap-2 px-2 pt-1 pb-2">
           <div class="flex min-w-0 items-center gap-1 overflow-hidden">{props.toolbar}</div>
           <div class="flex max-w-full min-w-0 shrink-0 items-center gap-0.5">

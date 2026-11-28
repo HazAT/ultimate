@@ -1,7 +1,6 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { LoaderCircle, Mic, Square, X } from '@lucide/solid'
 import { createEffect, createSignal, onCleanup, onSettled, Show } from 'solid-js'
-import { Portal } from '@solidjs/web'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   api,
@@ -21,7 +20,6 @@ import type { Sink, Take } from './capture.web.ts'
 import { SegmentAction, StatusAction, TranscribeAction } from './refs.ts'
 import { boxFor, pauseMs, registerBox, soundCues, streamingOn, talkMode } from './routing.solid.tsx'
 import { DictationSettings } from './settings.solid.tsx'
-import { caretPoint } from './caret.web.ts'
 import { createStreaming } from './streaming.web.ts'
 import { createTalk } from './talk.web.ts'
 
@@ -75,34 +73,22 @@ export function VoiceButton(props: DictationProps) {
       const take = pending
       pending = undefined
       if (soundCues()) stopCue()
-      if (!take) return streaming.keep()
+      if (!take) return streaming.end()
       if (seconds < MIN_SPOKEN_SECONDS) {
-        streaming.keep()
+        streaming.end()
         setError('Too short to transcribe')
       } else if (blob.size) await transcribe(take.conversation, blob, take.source, take.insert)
-      else streaming.keep()
+      else streaming.end()
     },
   }
   const sink = () => props.sink ?? defaultSink
-  const [pendingPoint, setPendingPoint] = createSignal<{ x: number; y: number; height: number }>()
-  const locate = () => {
-    const at = streaming.pendingAt()
-    setPendingPoint(at && caretPoint(at.editor, at.offset))
-  }
   const streaming = createStreaming(capture, {
-    changed: () => queueMicrotask(locate),
     sink,
     on: streamingOn,
     pauseMs,
     mine: () => !box || boxFor(sink())?.root === box,
-    placer: (edited) => props.place(edited),
-    edited: () => {
-      const running = capture.take(sink())
-      if (!running) return
-      if (soundCues()) stopCue()
-      void running.cancel()
-    },
-    sendsOnStop: () => !!props.sink,
+    preview: (words) => props.preview(words),
+    endsOnStop: () => !!props.sink,
     failed: (failure) => setError(errorMessage(failure)),
     segment: async (take, index, audio) => {
       const args = { take, index, audio: await base64(audio) }
@@ -110,15 +96,6 @@ export function VoiceButton(props: DictationProps) {
     },
   })
   onCleanup(() => streaming.dispose())
-  createEffect(pendingPoint, (point) => {
-    if (!point) return undefined
-    window.addEventListener('scroll', locate, true)
-    window.addEventListener('resize', locate)
-    return () => {
-      window.removeEventListener('scroll', locate, true)
-      window.removeEventListener('resize', locate)
-    }
-  })
   const take = () => capture.take(sink())
   const recording = () => capture.capturing(sink())
   const now = useNow(250, recording)
@@ -163,11 +140,11 @@ export function VoiceButton(props: DictationProps) {
       const { text } = await writingAs(source, () =>
         api.action(TranscribeAction, args, { conversationId: conversation }),
       )
-      if (writingAs(source, () => streaming.finish(text)) !== 'off') return
+      streaming.end()
       if (text) writingAs(source, () => insert(text))
       else setError('No speech heard')
     } catch (failure) {
-      streaming.keep()
+      streaming.end()
       setError(errorMessage(failure))
     } finally {
       setTranscribing(false)
@@ -186,13 +163,21 @@ export function VoiceButton(props: DictationProps) {
     const root = row.closest('[data-ui="prompt-box"]')
     if (!root) return undefined
     box = root
-    return registerBox({
+    const typed = () => {
+      if (!props.sink && streaming.streaming()) void take()?.release()
+    }
+    root.addEventListener('input', typed)
+    const unregister = registerBox({
       root,
       get sink() {
         return sink()
       },
       ready,
     })
+    return () => {
+      root.removeEventListener('input', typed)
+      unregister()
+    }
   })
 
   function pressMic() {
@@ -250,21 +235,6 @@ export function VoiceButton(props: DictationProps) {
       onPointerUp={stopTouch}
       ref={row}
     >
-      <Show when={pendingPoint()}>
-        {(point) => (
-          <Portal>
-            <LoaderCircle
-              aria-hidden="true"
-              class="pointer-events-none fixed z-50 size-3 text-muted-foreground motion-safe:animate-spin"
-              data-dictation-pending
-              style={{
-                left: `${point().x + 4}px`,
-                top: `${point().y + (point().height - 12) / 2}px`,
-              }}
-            />
-          </Portal>
-        )}
-      </Show>
       <Show
         when={recording()}
         fallback={

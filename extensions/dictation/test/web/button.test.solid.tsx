@@ -135,12 +135,7 @@ async function showConversation(id: number) {
 }
 
 const inserted: string[] = []
-const noPlacer = () => ({
-  place: () => false,
-  edited: () => false,
-  done: () => {},
-  at: () => undefined,
-})
+const noPreview = () => {}
 
 async function mount(id: number, status: VoiceStatus, shown = () => id) {
   harness.status = status
@@ -154,7 +149,7 @@ async function mount(id: number, status: VoiceStatus, shown = () => id) {
         }}
         level={() => {}}
         name={`conversation #${id}`}
-        place={noPlacer}
+        preview={noPreview}
       />
     </div>
   ))
@@ -454,7 +449,7 @@ it('the recording clock keeps counting when the box it shows in is mounted again
           insert={() => {}}
           level={() => {}}
           name="conversation #14"
-          place={noPlacer}
+          preview={noPreview}
           sink={shared}
         />
       </div>

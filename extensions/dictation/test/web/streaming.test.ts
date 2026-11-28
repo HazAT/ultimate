@@ -1,12 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import type { Samples, Sink, TakeEvent } from '../../capture.web.ts'
 import { createStreaming } from '../../streaming.web.ts'
-import type { Placer } from '../../streaming.web.ts'
 
 const RATE = 16_000
 const chunk = (seconds: number, level: number) => new Float32Array(RATE * seconds).fill(level)
 
-function fixture({ on = true, sendsOnStop = false } = {}) {
+function fixture({ on = true, endsOnStop = false } = {}) {
   const sink: Sink = { finish: async () => {} }
   const samples = new Set<Samples>()
   let takes: ((sink: Sink, event: TakeEvent) => void) | undefined
@@ -17,26 +16,7 @@ function fixture({ on = true, sendsOnStop = false } = {}) {
         answers.push({ index, resolve })
       }),
   )
-  let draft = 'Note: '
-  let edited = false
-  let onEdit = () => {}
-  const onEdited = vi.fn<() => void>()
-  const placer = (editedNow: () => void): Placer => {
-    const before = draft
-    let placed = ''
-    onEdit = editedNow
-    return {
-      place: (text) => {
-        if (edited) return false
-        placed = text
-        draft = before + placed
-        return true
-      },
-      edited: () => edited,
-      done: () => {},
-      at: () => undefined,
-    }
-  }
+  let shown: { text: string; pending: boolean } | undefined
   const streaming = createStreaming(
     {
       onSamples: (listener) => {
@@ -53,39 +33,31 @@ function fixture({ on = true, sendsOnStop = false } = {}) {
       on: () => on,
       pauseMs: () => 700,
       mine: () => true,
-      placer,
-      sendsOnStop: () => sendsOnStop,
+      preview: (words) => (shown = words),
+      endsOnStop: () => endsOnStop,
       failed: () => {},
       segment,
-      edited: onEdited,
     },
   )
   const feed = (seconds: number, level: number) => {
     for (const listener of samples) listener(chunk(seconds, level), RATE)
   }
-  const say = () => {
-    feed(1, 0.3)
-    feed(0.8, 0)
-  }
   return {
     streaming,
     segment,
     answers,
-    say,
     feed,
-    take: (event: TakeEvent) => takes?.(sink, event),
-    draft: () => draft,
-    onEdited,
-    edit: (next: string) => {
-      draft = next
-      edited = true
-      onEdit()
+    say: () => {
+      feed(1, 0.3)
+      feed(0.8, 0)
     },
+    take: (event: TakeEvent) => takes?.(sink, event),
+    shown: () => shown,
     flush: () => new Promise<void>((resolve) => queueMicrotask(resolve)),
   }
 }
 
-it('cuts at each pause, fills words in by index, and the final pass replaces them', async () => {
+it('cuts at each pause and previews the words in order, pending until each arrives', async () => {
   const test = fixture()
   test.take('recording')
   test.say()
@@ -94,15 +66,17 @@ it('cuts at each pause, fills words in by index, and the final pass replaces the
     [0, 'audio/wav'],
     [1, 'audio/wav'],
   ])
+  expect(test.shown()).toEqual({ text: '', pending: true })
   test.answers[1].resolve('world.')
   await test.flush()
-  expect(test.draft()).toBe('Note: world.')
+  expect(test.shown()).toEqual({ text: 'world.', pending: true })
   test.answers[0].resolve('Hello')
   await test.flush()
-  expect(test.draft()).toBe('Note: Hello world.')
+  expect(test.shown()).toEqual({ text: 'Hello world.', pending: false })
   test.take('stopping')
-  expect(test.streaming.finish('Hello, world!')).toBe('placed')
-  expect(test.draft()).toBe('Note: Hello, world!')
+  expect(test.shown()).toEqual({ text: 'Hello world.', pending: true })
+  test.streaming.end()
+  expect(test.shown()).toBeUndefined()
 })
 
 it('sends nothing for a pause without speech, and nothing at all with the toggle off', () => {
@@ -115,39 +89,21 @@ it('sends nothing for a pause without speech, and nothing at all with the toggle
   off.take('recording')
   off.say()
   expect(off.segment).not.toHaveBeenCalled()
-  off.take('stopping')
-  expect(off.streaming.finish('Inserted as before')).toBe('off')
-  expect(off.draft()).toBe('Note: ')
+  expect(off.shown()).toBeUndefined()
 })
 
-it('an edit inside the streamed words stops segment work and keeps the edit, inserting nothing', async () => {
-  const test = fixture()
-  test.take('recording')
-  test.say()
-  test.answers[0].resolve('helo')
-  await test.flush()
-  test.edit('Note: hello (fixed by hand)')
-  expect(test.onEdited).toHaveBeenCalledOnce()
-  test.say()
-  expect(test.segment).toHaveBeenCalledTimes(1)
-  test.take('stopping')
-  expect(test.streaming.finish('helo again')).toBe('edited')
-  expect(test.draft()).toBe('Note: hello (fixed by hand)')
-})
-
-it('a cancel, or a sink that sends on stop, takes the streamed words back out of the box', async () => {
+it('a cancel, or a stop of a sink that sends its own turn, clears the preview for good', async () => {
   for (const [options, event] of [
     [{}, 'cancelling'],
-    [{ sendsOnStop: true }, 'stopping'],
+    [{ endsOnStop: true }, 'stopping'],
   ] as const) {
     const test = fixture(options)
     test.take('recording')
     test.say()
-    test.answers[0].resolve('spoken')
-    await test.flush()
-    expect(test.draft()).toBe('Note: spoken')
     test.take(event)
-    expect(test.draft()).toBe('Note: ')
-    expect(test.streaming.finish('spoken')).toBe('off')
+    expect(test.shown()).toBeUndefined()
+    test.answers[0].resolve('late')
+    await test.flush()
+    expect(test.shown()).toBeUndefined()
   }
 })
