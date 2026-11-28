@@ -396,7 +396,7 @@ export async function createWeb(options: {
       else if (stale)
         inProcess(
           'a stale bundle is found stale again on the next request',
-          buildUntilFreshSerially(),
+          Promise.resolve(buildUntilFreshSerially()),
         )
       const bundleForEntireRequest = manifest
       if (!bundleForEntireRequest && options.held()) {
