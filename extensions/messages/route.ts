@@ -23,7 +23,7 @@ import { isOpen } from '../../lib/message-state.shared.ts'
 import { terminal } from './log.ts'
 import type { Message } from './api.ts'
 import type { DeliveredMessage, Judged, Serves } from './refs.ts'
-import { FiredEntry, FinishedEntry, MessageEntry, NoteEntry, ReplyEntry } from '../entries/api.ts'
+import { FiredEntry, FinishedEntry, MessageEntry, ReplyEntry } from '../entries/api.ts'
 import { LanderReportEntry } from '../workspaces/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { send } from './send.ts'
@@ -275,18 +275,20 @@ export async function inputsFrom(
       record?.type === 'input' && record.entry !== undefined
         ? await tx.entry(record.entry)
         : undefined
-    const data: { from?: unknown; source?: unknown } | undefined =
-      MessageEntry.is(entry) || ReplyEntry.is(entry) || NoteEntry.is(entry) ? entry.data : undefined
-    if (entry && data?.from === to && data.source !== 'lander' && data.source !== 'main')
-      inputs.push({ entry: entry.id, submission })
+    const data: { from?: unknown } | undefined =
+      MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
+    if (entry && data?.from === to) inputs.push({ entry: entry.id, submission })
     else alone = false
   }
   const standing = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === id
-  const branch = inputs.length > 0 && standing && (await tx.doc(Started, to)).by === id
+  alone &&= inputs.length > 0
   return {
-    alone: !standing || (alone && inputs.length > 0),
-    branch,
-    ends: branch && alone && (await reported(host, tx, id, inputs)).askers.length === 0,
+    alone: !standing || alone,
+    ends:
+      standing &&
+      alone &&
+      (await tx.doc(Started, to)).by === id &&
+      (await reported(host, tx, id, inputs)).askers.length === 0,
   }
 }
 

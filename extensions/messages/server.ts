@@ -371,8 +371,7 @@ export default function messages(host: ExtensionHost) {
       const run = await inputsFrom(host, tx, from, branch)
       const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
       const paysRequest = log.messages.some((m) => m.from === branch && m.to === from && isOwed(m))
-      if (paysRequest || input.reply === true || !run.branch) return { alone: run.alone }
-      if (!run.ends) return { alone: false, oneWay: true }
+      if (paysRequest || input.reply === true || !run.ends) return { alone: run.alone }
       const newestFirst = (await tx.scanEntries({ conversationId: from }, SCAN_PAGE)).items
       const routed = callerOf(newestFirst.toReversed(), callId)?.id
       return { alone: true, oneWay: true, ...(routed === undefined ? {} : { routed }) }
@@ -446,7 +445,7 @@ export default function messages(host: ExtensionHost) {
           input.conversationId
             ? ' Except: when the reply, report or note of one branch you started is all that woke your run and you have nothing for the user, answer it with message to that branch alone in its round: that is your answer, it ends your run and stays out of the user’s view.'
             : ''
-        return `Use message to contact #id or @name.${asking} Messages wake their recipient; its answer returns as a reply and wakes you. End your turn instead of waiting. A one-way message (reply: false) gets no answer; use reply: true when you need one. Inputs identify their sender; answer here and your answer is sent to the sender automatically; do not use message to reply.${branchAnswer} A message to an agent whose message you still owe an answer becomes that answer, and ends your run when that agent alone woke it; use it only to attach images.${upward}\n${agents.map((a) => `@${a.name} — ${a.description}`).join('\n')}`
+        return `Use message to contact #id or @name.${asking} Messages wake their recipient; its answer returns as a reply and wakes you. End your turn instead of waiting. A one-way message (reply: false) gets no answer; use reply: true when you need one. Inputs identify their sender; answer here and your answer is sent to the sender automatically; do not use message to reply.${branchAnswer} A message to an agent whose message you still owe an answer becomes that answer and ends your run; use it only to attach images.${upward}\n${agents.map((a) => `@${a.name} — ${a.description}`).join('\n')}`
       }),
 
       section('projects', async (input, ctx) => {
@@ -462,7 +461,7 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: 'message',
         description:
-          'Send a message to another agent, #id or @name; it does not wait for the recipient to answer. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate). images forwards screenshots or other images from your conversation. To an agent whose message you owe an answer, or as @ultimate to a branch whose reply or note alone woke your run, it is that answer; it ends your run without a final answer when that agent alone woke the run (and not from codemode or beside other calls in its tool round). The user reads your final answer; ask them a decision with ask.',
+          'Send a message to another agent, #id or @name; it does not wait for the recipient to answer. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate). images forwards screenshots or other images from your conversation. To an agent whose message you owe an answer, or as @ultimate to a branch whose reply or note alone woke your run, it is that answer and ends your run (unless sent from codemode or beside other calls in its tool round). The user reads your final answer; ask them a decision with ask.',
         parameters: obj({
           to: str(),
           text: str({ minLength: 1 }),
@@ -478,7 +477,7 @@ export default function messages(host: ExtensionHost) {
             throw new Error(
               'Write to the user in your final answer; it also reaches whoever woke you. To ask them a decision, call ask.',
             )
-          type Run = { alone: boolean; oneWay?: boolean; routed?: number }
+          type Run = { alone: boolean; routed?: number }
           const run: Run =
             (await api.memo<Run>('run', ctx)) ??
             (await api.memo<Run>(
@@ -495,7 +494,7 @@ export default function messages(host: ExtensionHost) {
                 api.conversationId,
                 {
                   ...input,
-                  ...(run.oneWay ? { reply: false } : {}),
+                  ...(routed === undefined ? {} : { reply: false }),
                   images:
                     typeof input.images === 'number' ? parseEntryId(input.images) : input.images,
                 },
