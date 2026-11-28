@@ -96,6 +96,7 @@ import {
   setSideChatSource,
   sideChatShown,
   sideChatSink,
+  sideModeSink,
   useSpeaking,
 } from '../../dock.solid.tsx'
 import type { TurnView } from '../../dock.solid.tsx'
@@ -570,7 +571,7 @@ it('the Normal / Side chat segment and Tab switch @ultimate’s box into side ch
 it('side mode dictates into the side chat only while Conversation mode is on', async () => {
   const Probe = () => {
     const target = useContext(ComposerRedirect)
-    return <output data-sink={target()?.dictation === sideChatSink ? 'side-chat' : 'box'} />
+    return <output data-sink={target()?.dictation === sideModeSink ? 'side-chat' : 'box'} />
   }
   const view = renderSolid(() => <SideComposer core={<Probe />} />)
   await root({ sessions: {} })

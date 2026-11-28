@@ -203,7 +203,7 @@ export function settleTranscripts(
 
 export const sideChatOpen = () => dock.open()
 export const setSideChatOpen = (open: boolean) => {
-  if (!open) void capture.take(sideChatSink)?.cancel()
+  if (!open) void ourTake()?.cancel()
   dock.setOpen(open)
 }
 export const hideSideChat = () => {
@@ -242,8 +242,10 @@ export const retire = (key: string) =>
   }))
 
 function listening() {
-  return capture.capturing(sideChatSink)
+  return capture.capturing(sideChatSink) || capture.capturing(sideModeSink)
 }
+
+const ourTake = () => capture.take(sideChatSink) ?? capture.take(sideModeSink)
 
 export const sideChatSink: Sink = {
   get signal() {
@@ -266,7 +268,15 @@ export const sideChatSink: Sink = {
     if (paused !== undefined) dock.player.resume()
   },
   error: dock.setError,
-  finish: finishRecording,
+  finish: (recorded, retaking) => finishRecording(recorded, retaking, false),
+}
+
+export const sideModeSink: Sink = {
+  ...sideChatSink,
+  get signal() {
+    return session().live.signal
+  },
+  finish: (recorded, retaking) => finishRecording(recorded, retaking, true),
 }
 
 export function registerSideChatFallback(ready: () => boolean) {
@@ -286,7 +296,7 @@ const showSideChat = () => {
 
 const taken = new WeakSet<Typed>()
 
-async function finishRecording(recorded: Recorded, retaking: boolean) {
+async function finishRecording(recorded: Recorded, retaking: boolean, fromMainBox: boolean) {
   const who = writerNow()
   const destination = sourced()
   const before = state()
@@ -295,7 +305,7 @@ async function finishRecording(recorded: Recorded, retaking: boolean) {
   if (typed && recorded.spoke) taken.add(typed)
   const paused = !recorded.spoke && ours().paused ? ours().key : undefined
   const pausedHere = paused !== undefined && paused !== draining
-  const sideMode = destination.source !== undefined && dock.sideMode() === destination.source
+  const mainBox = fromMainBox ? destination.source : undefined
   const leaveSideMode = () =>
     writingAs(who, () => {
       if (dock.sideMode()) dock.setSideMode(false)
@@ -319,17 +329,17 @@ async function finishRecording(recorded: Recorded, retaking: boolean) {
   })
   if (!recorded.spoke) {
     const tried = !retaking && !typed && recorded.seconds >= MIN_SPOKEN_SECONDS
-    const sent =
+    const outcome =
       tried &&
       (await sendTurn({
         who,
         destination,
         interrupted: interrupted || pausedHere,
         wholeBox: true,
-        sideMode,
-      })) !== 'empty'
-    if (sent && sideMode) leaveSideMode()
-    if (!sent && paused !== undefined) dock.player.resume()
+        mainBox,
+      }))
+    if (outcome === true && mainBox !== undefined) leaveSideMode()
+    if ((!tried || outcome === 'empty') && paused !== undefined) dock.player.resume()
     return
   }
   leaveSideMode()
@@ -340,14 +350,14 @@ async function finishRecording(recorded: Recorded, retaking: boolean) {
     interrupted,
     ...(typed
       ? { typed: typed.text.trim(), images: typed.images, fromComposer: true }
-      : { wholeBox: true, sideMode }),
+      : { wholeBox: true, mainBox }),
   })
 }
 
 export async function sendTyped(text: string, images: readonly Image[] = []) {
   const destination = sourced()
   const who = writerNow()
-  const take = capture.take(sideChatSink)
+  const take = ourTake()
   if (take) {
     const { signal } = session().live
     const typed = { text, images }
@@ -386,7 +396,7 @@ async function sendTurn(input: {
   interrupted: boolean
   fromComposer?: boolean
   wholeBox?: boolean
-  sideMode?: boolean
+  mainBox?: ConversationId
   who: UiWho
   destination: { source?: ConversationId }
 }) {
@@ -401,10 +411,7 @@ async function sendTurn(input: {
   if (signal.aborted) return cancelled()
   const cold =
     destination.source === undefined ? undefined : composerDraft(coldDraft(destination.source))
-  const main =
-    input.sideMode && destination.source !== undefined
-      ? composerDraft(destination.source)
-      : undefined
+  const main = input.mainBox === undefined ? undefined : composerDraft(input.mainBox)
   const fromMain = !!main && coldHolds(main)
   const fromCold =
     !fromMain && !!cold && !input.fromComposer && (owner === undefined || coldHolds(cold))
@@ -457,6 +464,7 @@ async function sendTurn(input: {
     voiceSends.delete(input)
     releaseBox?.(delivered ? (carried ? 'all' : 'attachments') : undefined)
   }
+  return delivered
 
   async function deliver(): Promise<boolean> {
     const seconds = input.recorded?.seconds ?? 0
@@ -706,6 +714,7 @@ export function useSpeaking(
 
 function endLocally(reason: string, drain = false) {
   void capture.end(sideChatSink)
+  void capture.end(sideModeSink)
   if (drain && owned()) {
     const key = voiced
     draining = key

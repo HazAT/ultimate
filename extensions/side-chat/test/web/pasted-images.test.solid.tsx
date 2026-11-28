@@ -16,6 +16,7 @@ import {
   setSideChatSource,
   settleTranscripts,
   sideChatSink,
+  sideModeSink,
 } from '../../dock.solid.tsx'
 
 const harness = vi.hoisted(() => ({
@@ -308,20 +309,23 @@ it('stopping a recording sends what was typed and pasted into the live box with 
   expect(getDraft(session).get()).toMatchObject({ text: '', images: [], sending: false })
 })
 
-it('stopping a recording in side mode sends what was typed and pasted into the main box with it, and clears both boxes', async () => {
+it('stopping a recording from the main box in side mode sends that box with it and clears it, leaving the side chat box', async () => {
   await serverEndedSession(composeIn)
-  getDraft(session).set({ images: [] })
+  getDraft(cold).set({ text: 'for the side chat box' })
   getDraft(primary).set({ text: 'from the main box', images: [shot] })
   dock.setSideMode(primary)
   flush()
   try {
-    await speak()
+    await sideModeSink.finish(
+      { blob: new Blob(['a'], { type: 'audio/webm' }), seconds: 2, spoke: true, envelope: [] },
+      false,
+    )
     await settle()
     expect(harness.turns).toEqual([
       expect.objectContaining({ text: 'from the main box', audio: 'rec-1', images: [shot] }),
     ])
     expect(getDraft(primary).get()).toMatchObject({ text: '', images: [], sending: false })
-    expect(getDraft(cold).get()).toMatchObject({ text: '', images: [] })
+    expect(getDraft(cold).get().text).toBe('for the side chat box')
     expect(dock.sideMode()).toBe(false)
   } finally {
     dock.setSideMode(false)
@@ -329,18 +333,23 @@ it('stopping a recording in side mode sends what was typed and pasted into the m
   }
 })
 
-it('a recording outside side mode leaves the main box alone', async () => {
+it('stopping a recording from the side chat box leaves the main box alone, even in side mode', async () => {
   getDraft(primary).set({ text: 'for the main conversation', images: [shot] })
+  getDraft(session).set({ text: 'side chat context', images: [] })
+  dock.setSideMode(primary)
+  flush()
   try {
     await speak()
     await settle()
-    expect(harness.turns).toEqual([expect.objectContaining({ audio: 'rec-1', images: [shot] })])
-    expect(harness.turns[0].text).toBe('')
+    expect(harness.turns).toEqual([
+      expect.objectContaining({ text: 'side chat context', audio: 'rec-1', images: [] }),
+    ])
     expect(getDraft(primary).get()).toMatchObject({
       text: 'for the main conversation',
       images: [shot],
     })
   } finally {
+    dock.setSideMode(false)
     getDraft(primary).set({ text: '', images: [], sending: false })
   }
 })
