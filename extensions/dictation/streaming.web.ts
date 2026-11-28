@@ -26,6 +26,7 @@ export function createStreaming(
   },
 ) {
   let state: StreamState = { phase: 'idle' }
+  let owner: Sink | undefined
   let stopSamples: (() => void) | undefined
   const retries = new Set<() => void>()
 
@@ -70,12 +71,14 @@ export function createStreaming(
     stopSampling()
     for (const cancel of retries) cancel()
     retries.clear()
+    owner = undefined
     state = { phase: 'idle' }
     show()
   }
 
-  function begin() {
+  function begin(sink: Sink) {
     const take = crypto.randomUUID()
+    owner = sink
     dispatch({ type: 'start', take })
     let cut: ReturnType<typeof createSegmenter> | undefined
     stopSamples = capture.onSamples((chunk, sampleRate) => {
@@ -89,11 +92,12 @@ export function createStreaming(
   }
 
   const unsubscribe = capture.onTake((sink, event) => {
-    if (sink !== options.sink()) return
     if (event === 'recording') {
+      if (sink !== options.sink()) return
       end()
-      if (options.on() && options.mine()) begin()
-    } else if (event === 'cancelling' || options.endsOnStop()) end()
+      if (options.on() && options.mine()) begin(sink)
+    } else if (sink !== owner) return
+    else if (event === 'cancelling' || options.endsOnStop()) end()
     else if (state.phase === 'recording') {
       stopSampling()
       dispatch({ type: 'stop', take: state.take })
@@ -103,6 +107,7 @@ export function createStreaming(
   return {
     streaming: () => state.phase === 'recording',
     end,
+    owner: () => owner,
     dispose() {
       unsubscribe()
       end()

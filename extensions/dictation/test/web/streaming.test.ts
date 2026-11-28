@@ -6,7 +6,7 @@ const RATE = 16_000
 const chunk = (seconds: number, level: number) => new Float32Array(RATE * seconds).fill(level)
 
 function fixture({ on = true, endsOnStop = false } = {}) {
-  const sink: Sink = { finish: async () => {} }
+  let sink: Sink = { finish: async () => {} }
   const samples = new Set<Samples>()
   let takes: ((sink: Sink, event: TakeEvent) => void) | undefined
   const answers: { index: number; resolve: (text: string) => void }[] = []
@@ -51,7 +51,12 @@ function fixture({ on = true, endsOnStop = false } = {}) {
       feed(1, 0.3)
       feed(0.8, 0)
     },
-    take: (event: TakeEvent) => takes?.(sink, event),
+    take: (event: TakeEvent, from = sink) => takes?.(from, event),
+    switchSink: () => {
+      const previous = sink
+      sink = { finish: async () => {} }
+      return previous
+    },
     shown: () => shown,
     flush: () => new Promise<void>((resolve) => queueMicrotask(resolve)),
   }
@@ -90,6 +95,20 @@ it('sends nothing for a pause without speech, and nothing at all with the toggle
   off.say()
   expect(off.segment).not.toHaveBeenCalled()
   expect(off.shown()).toBeUndefined()
+})
+
+it('after the box switches sinks mid-take, a later recording sends no segment under the first take', () => {
+  const test = fixture()
+  test.take('recording')
+  test.say()
+  const first = test.segment.mock.calls[0][0]
+  const previous = test.switchSink()
+  test.take('cancelling', previous)
+  test.take('recording', { finish: async () => {} })
+  test.say()
+  test.say()
+  const later = test.segment.mock.calls.slice(1).map(([take]) => take)
+  expect(later).not.toContain(first)
 })
 
 it('a cancel, or a stop of a sink that sends its own turn, clears the preview for good', async () => {

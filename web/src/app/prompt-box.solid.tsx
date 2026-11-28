@@ -438,12 +438,14 @@ export function PromptBox(props: PromptBoxProps) {
             )}
             data-ui="prompt-heard"
             ref={(element) => {
-              createEffect(
-                () => [text(), words().text, words().pending],
-                () => {
-                  element.scrollTop = element.scrollHeight
-                },
-              )
+              const follow = () => {
+                if (editor) element.scrollTop = editor.scrollTop
+              }
+              createEffect(() => [text(), words().text, words().pending], follow)
+              onSettled(() => {
+                editor?.addEventListener('scroll', follow)
+                return () => editor?.removeEventListener('scroll', follow)
+              })
             }}
           >
             <span>{text()}</span>
@@ -481,7 +483,7 @@ export function PromptBox(props: PromptBoxProps) {
         const field = details.event?.target
         if (field instanceof HTMLTextAreaElement) field.value = text()
       }}
-      placeholder={level() === undefined ? props.placeholder : undefined}
+      placeholder={level() === undefined && !heard() ? props.placeholder : undefined}
       readonly={!!props.loading || sending()}
       ref={(element) => {
         editor = element

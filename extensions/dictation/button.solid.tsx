@@ -67,6 +67,7 @@ export function VoiceButton(props: DictationProps) {
     },
     cancel() {
       pending = undefined
+      streaming.end()
     },
     error: setError,
     async finish({ blob, seconds }) {
@@ -96,6 +97,10 @@ export function VoiceButton(props: DictationProps) {
     },
   })
   onCleanup(() => streaming.dispose())
+  createEffect(sink, (current) => {
+    const owner = streaming.owner()
+    if (owner && owner !== current) streaming.end()
+  })
   const take = () => capture.take(sink())
   const recording = () => capture.capturing(sink())
   const now = useNow(250, recording)
@@ -163,8 +168,9 @@ export function VoiceButton(props: DictationProps) {
     const root = row.closest('[data-ui="prompt-box"]')
     if (!root) return undefined
     box = root
-    const typed = () => {
-      if (!props.sink && streaming.streaming()) void take()?.release()
+    const typed = (event: Event) => {
+      if (event.target instanceof HTMLTextAreaElement && !props.sink && streaming.streaming())
+        void take()?.release()
     }
     root.addEventListener('input', typed)
     const unregister = registerBox({

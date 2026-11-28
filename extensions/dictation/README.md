@@ -40,9 +40,11 @@ Dictation: a mic button in every prompt box records speech and puts its transcri
   (`stream.web.ts`, a pure reducer, so a slow segment still lands at its spot) as muted text after the draft, with a
   small spinner while a segment or the final pass is out. They are drawn over the box (the Dictation point's
   `preview`) and never enter the draft, so nothing that reads or sends the draft sees them. On stop the whole take is
-  transcribed once more and inserted at the cursor exactly as without streaming, and the preview goes. Typing in the
-  box while it records stops the take as Stop does, with the stop cue. A sink (Side chat) shows the preview while
-  recording and clears it at stop, since its turn carries the full transcript. Each segment is a durable `dictation.segment` effect keyed by take and index in the
+  transcribed once more and inserted at the cursor exactly as without streaming, and the preview goes. Typing in a
+  prompt box's text while it records stops the take as Stop does, with the stop cue. A sink (Side chat) shows the
+  preview while recording and clears it at stop, since its turn carries the full transcript; typing there does not stop
+  the take, because stopping a Side chat take sends a voice turn. A take belongs to the sink that started it, so a box
+  that switches sinks mid-take (Tab between the composer and Side chat) drops its preview and segment work. Each segment is a durable `dictation.segment` effect keyed by take and index in the
   `dictation.segments` document: a repeat (a retry after a dropped connection, a reload or a host restart) returns the
   stored text or waits for the running one. That is one committed result per key, not one transcriber run: an attempt
   cut off by a restart, or one that failed, runs again. Silence answers `''`. Segment audio waits in
