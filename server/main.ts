@@ -360,7 +360,7 @@ if (process.argv[1] && resolvePath(process.argv[1]) === fileURLToPath(import.met
             }
             if (message.type === 'release') {
               await server!.release()
-              send({ type: 'released' })
+              send({ type: 'released', requestId: message.requestId })
             }
             if (message.type === 'exit') {
               await close()
