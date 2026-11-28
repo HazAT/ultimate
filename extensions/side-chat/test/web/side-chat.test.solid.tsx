@@ -667,7 +667,7 @@ it('Talk is not advertised and its fallback cannot start a take while the source
 })
 
 it('Talk outside both boxes stops a main-box recording in side mode', async () => {
-  const release = vi.fn(async () => undefined)
+  const release = vi.fn<() => Promise<void>>(async () => undefined)
   const take = vi
     .spyOn(capture, 'take')
     .mockImplementation((owner) =>
