@@ -8,9 +8,11 @@ import { Switch } from '@/components/ui/switch.solid.tsx'
 import {
   setShortcut,
   setSoundCues,
+  setStreaming,
   setTalkMode,
   shortcut,
   soundCues,
+  streamingOn,
   talkMode,
 } from './routing.solid.tsx'
 
@@ -65,6 +67,15 @@ export function DictationOptions(props: { name: string }) {
           <Switch
             aria-label={`Dictation sound cues for ${props.name}`}
             bind={[soundCues, setSoundCues]}
+          />
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span title="Experimental: words appear at each pause; the whole take replaces them on stop">
+            Stream words <span class="text-muted-foreground/60">· beta</span>
+          </span>
+          <Switch
+            aria-label={`Stream dictation words for ${props.name}`}
+            bind={[streamingOn, setStreaming]}
           />
         </div>
         <p class="text-[10.5px] leading-snug text-muted-foreground/70">

@@ -56,7 +56,13 @@ export async function openaiError(failedResponse: Response): Promise<OpenAiError
 }
 
 export const audioExtension = (mimeType: string) =>
-  mimeType.includes('mp4') ? 'mp4' : mimeType.includes('ogg') ? 'ogg' : 'webm'
+  mimeType.includes('mp4')
+    ? 'mp4'
+    : mimeType.includes('ogg')
+      ? 'ogg'
+      : mimeType.includes('wav')
+        ? 'wav'
+        : 'webm'
 
 export async function openaiTranscribe(
   key: string,

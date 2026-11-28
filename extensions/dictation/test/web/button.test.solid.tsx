@@ -13,7 +13,7 @@ import { store as clientStore } from '../../../../web/src/sdk/client.ts'
 import { events } from '@/sdk/solid'
 import { VoiceButton } from '../../button.solid.tsx'
 import { capture } from '../../capture.web.ts'
-import type { VoiceStatus } from '../../refs.ts'
+import type { DictationSettings, VoiceStatus } from '../../refs.ts'
 import { startCue, stopCue } from '../../../../lib/cues.web.ts'
 import { setSoundCues, setTalkMode, talkMode } from '../../routing.solid.tsx'
 
@@ -26,7 +26,13 @@ const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
   server: undefined as ReturnType<typeof fakeSubscriptions> | undefined,
   status: { available: true } as VoiceStatus,
-  settings: { talk: 'tap', shortcut: 'mod+shift+space', cues: true },
+  settings: {
+    talk: 'tap',
+    shortcut: 'mod+shift+space',
+    cues: true,
+    streaming: false,
+    pauseMs: 700,
+  } satisfies DictationSettings,
   transcribe: vi.fn<(request: unknown, source: string | null) => void>(),
 }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
@@ -129,6 +135,7 @@ async function showConversation(id: number) {
 }
 
 const inserted: string[] = []
+const noPreview = () => {}
 
 async function mount(id: number, status: VoiceStatus, shown = () => id) {
   harness.status = status
@@ -142,6 +149,7 @@ async function mount(id: number, status: VoiceStatus, shown = () => id) {
         }}
         level={() => {}}
         name={`conversation #${id}`}
+        preview={noPreview}
       />
     </div>
   ))
@@ -441,6 +449,7 @@ it('the recording clock keeps counting when the box it shows in is mounted again
           insert={() => {}}
           level={() => {}}
           name="conversation #14"
+          preview={noPreview}
           sink={shared}
         />
       </div>
