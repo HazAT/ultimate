@@ -83,7 +83,7 @@ export function StatusLine() {
 
 function ComposerStatusTarget() {
   const target = (
-    <div class="flex min-w-0 shrink items-center gap-3 empty:hidden" />
+    <div class="flex min-w-0 shrink items-center gap-3 overflow-hidden empty:hidden" />
   ) as HTMLDivElement
   createRenderEffect(
     () => target,
