@@ -2331,9 +2331,9 @@ describe('subagents', () => {
     ).rejects.toThrow('An overlay cannot allow bash again')
   })
   it("saves a cache policy change as an overlay that merges into the base's cache", async () => {
-    const { prepared, opened, userHome, ultimateRoot } = await fixture()
+    const { prepared, resource, opened, userHome, ultimateRoot } = await fixture()
     const ctx = {
-      host: { ...prepared, harness: () => opened.harness },
+      host: { ...prepared, resource, harness: () => opened.harness },
     } as unknown as ActionContext
     await writeFile(
       join(ultimateRoot, 'agents/scout.md'),

@@ -863,12 +863,12 @@ export default function keepWarm(host: ExtensionHost) {
           const doc = await api.snapshot(State, api.conversationId, ctx)
           if (doc?.compaction?.task !== api.taskId) return undefined
           const kept = await api.memo<string>('keep-warm.summary', ctx)
-          if (kept !== undefined) return { summary: kept }
+          if (kept !== undefined) return { kind: 'summary' as const, summary: kept }
           if ((await api.snapshot(LiveDoc, api.conversationId, ctx))?.run) return undefined
           const summary = await summaryFromCache(host, api.conversationId, api.taskId, (fresh) =>
             api.memo('keep-warm.summary', fresh, ctx),
           )
-          return summary === undefined ? undefined : { summary }
+          return summary === undefined ? undefined : { kind: 'summary' as const, summary }
         },
       }),
     ],
