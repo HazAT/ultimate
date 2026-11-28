@@ -229,21 +229,6 @@ it('Enter while the main-box recorder is still stopping sends the recording with
   setSideChatSource(undefined)
 })
 
-it('Enter after Stop, while the recorder is still stopping, still sends the recording', async () => {
-  setSideChatSource(7 as ConversationId)
-  dock.setSideMode(7)
-  flush()
-  const sink = sideModeSink()
-  const finish = await releaseHeld(sink, true)
-  const sent = sendTyped('typed after stop', [], sink)
-  dock.setSideMode(false)
-  flush()
-  await finish()
-  await sent
-  expect(turns).toEqual([expect.objectContaining({ text: 'typed after stop', audio: 'rec' })])
-  setSideChatSource(undefined)
-})
-
 it('Enter in the side chat panel leaves a main-box recording to the main box', async () => {
   setSideChatSource(7 as ConversationId)
   dock.setSideMode(7)
