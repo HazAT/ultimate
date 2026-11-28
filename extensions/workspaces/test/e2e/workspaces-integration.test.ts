@@ -1349,37 +1349,6 @@ it.concurrent('concludes a branch that landed while busy once a run ended by its
   ).toContain('Nothing left.')
   expect(await concludedIds(f)).toContain(id)
 })
-it.concurrent('tells the asker a landed branch that ends by messaging the user will not report', async () => {
-  const { f, id, open, branchRuns } = await landedWhileBusy()
-  const asker = await f.opened.harness.createConversation(
-    { ownership: { kind: 'ownerless' } },
-    context,
-  )
-  const request = await f.opened.harness.commit(async (tx) => {
-    const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-    log.messages.find((m) => m.id === open)!.state = 'answered'
-    const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-    const message = log.next++
-    const assignedBy = (await tx.appendEntry(ROOT_CONVERSATION_ID, { kind: 'test.request' })).id
-    owners[message] = {
-      request: { message, from: asker.id },
-      owner: { kind: 'branch', id },
-      assignedBy,
-      pending: [],
-    }
-    return message
-  }, context)
-  f.prepared.registry.install(defineExtension({ name: 'test-writing' }))
-  await branchRuns(
-    `CALL ${JSON.stringify({ tool: 'message', args: { to: 'user', text: 'Done here.', reply: false } })}`,
-  )
-  expect(await concludedIds(f)).toContain(id)
-  await until(async () => (await messageLog(f)).some((m) => m.to === asker.id && m.re === request))
-  expect((await messageLog(f)).find((m) => m.to === asker.id && m.re === request)).toMatchObject({
-    state: 'failed',
-    text: expect.stringContaining('was concluded without reporting'),
-  })
-})
 it.concurrent('leaves a branch open when a newer submission was queued before the busy landing reported', async () => {
   const { f, id } = await concluding()
   await f.opened.harness.commit(async (tx) => {
@@ -2877,7 +2846,7 @@ it.concurrent('a conversation whose checkout is gone can still message', async (
   // Every tool is blocked, with a reason that names the way out; `message` goes through.
   expect(blocked?.role === 'toolResult' && blocked.isError).toBe(true)
   expect(JSON.stringify(blocked)).toContain('Workspace checkout is missing or unregistered:')
-  expect(JSON.stringify(blocked)).toContain('`message` still works')
+  expect(JSON.stringify(blocked)).toContain('Report it in your final answer')
   expect(sent?.role === 'toolResult' && sent.isError).toBe(false)
   expect(JSON.stringify(sent)).toContain('Message 1 sent.')
   expect(f.writes).toBe(0)

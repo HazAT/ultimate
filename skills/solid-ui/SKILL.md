@@ -124,9 +124,9 @@ Icons come from `@lucide/solid`. `extensions/keep-warm/chip.solid.tsx` is a smal
   `<Switch bind={digest} />`. Never call a hook inside a JSX prop: a Solid prop is a getter, so it runs again at every
   read. For an action: `bind={[() => state().on, (on) => void toggle(on)]}`.
 - **Whose key:** `useExtensionUiState` takes the extension name of where it renders, so a part rendered through another
-  extension's point (a System tab, the sidebar's `UnderUltimate`) writes under that extension's name: wire's tab once
+  extension's point (a System tab, the sidebar's `UnderUltimate`) writes under that extension's name: a System tab once
   wrote its own state over `ext.system.tab`. Such a part uses `useUiState` with an explicit `ext.<own name>.<key>`
-  from a shared `.ts` file (`extensions/wire/state.web.ts`).
+  from a shared `.ts` file (`extensions/lineage/memory-chip.web.ts`).
 - **A durable selection names what is shown.** When the selected row leaves, store the row that took its place, not
   just a rule for finding it again, or a later arrival takes over the pane under the person's cursor
   (`selectionAfterChange` in `extensions/inbox/items.web.ts`). Order rows with a tie-breaker, never by time alone. An

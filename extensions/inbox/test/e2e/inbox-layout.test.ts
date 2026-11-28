@@ -61,8 +61,7 @@ async function setup() {
       return fauxAssistantMessage(
         [
           fauxText(`${body}Five decisions before I go on.`),
-          fauxToolCall('message', {
-            to: 'user',
+          fauxToolCall('ask', {
             text: `${body}Five decisions before I go on.`,
             images: 'latest',
             questions: Array.from({ length: 5 }, (_, index): JsonValue => ({

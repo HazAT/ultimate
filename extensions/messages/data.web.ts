@@ -7,6 +7,7 @@ import { isOpen, isOwed, openQuestion } from '../../lib/message-state.shared.ts'
 import type { MessagesData, Message, Remote, RemoteProgress } from './refs.ts'
 import { MessageEntry, NoteEntry, ReplyEntry } from '../entries/refs.ts'
 import { LanderReportEntry } from '../workspaces/refs.ts'
+import { ASK } from './ask.shared.ts'
 
 export { isOpen, isOwed, openQuestion }
 
@@ -155,13 +156,13 @@ const agentTrafficKinds = new Set([
   'workspaces.lander-report',
 ])
 
-export function backgroundRow(
-  {
-    entry,
-    calls,
-  }: { entry: EntryRecord; calls: readonly { id: string; name: string; arguments: unknown }[] },
-  log: Readonly<MessagesData> | null | undefined,
-): boolean | 'hidden' {
+export function backgroundRow({
+  entry,
+  calls,
+}: {
+  entry: EntryRecord
+  calls: readonly { id: string; name: string; arguments: unknown }[]
+}): boolean | 'hidden' {
   if (hiddenUncountedCompactKinds.has(entry.kind)) return 'hidden'
   if (landed(entry)) return false
   if (agentTrafficKinds.has(entry.kind)) return true
@@ -178,10 +179,7 @@ export function backgroundRow(
         (call.name === 'message' &&
           (call.arguments as { to?: unknown } | undefined)?.to !== 'user'),
     )
-  if (message.stopReason !== 'stop') return false
-  if (routedTo(log?.messages ?? [], entry).length) return true
-  const answered = answeredMessages(log?.messages ?? [], entry.conversationId, entry.id)
-  return answered.length > 0 && answered.every((m) => m.reply && m.from !== 'user')
+  return false
 }
 
 const routedTo = (messages: readonly Message[], entry: EntryRecord) =>
@@ -203,11 +201,12 @@ export function threadRow(
     const data: { from?: unknown } | undefined = entry.data
     return data?.from === 'user'
   }
-  if (entry.kind !== 'pi.assistant' || backgroundRow(row, log) !== false) return false
+  if (entry.kind !== 'pi.assistant' || backgroundRow(row) !== false) return false
   if (calls.length)
     return calls.some(
       (call) =>
         scriptMessaged(call, log) ||
+        call.name === ASK ||
         (call.name === 'message' &&
           (call.arguments as { to?: unknown } | undefined)?.to === 'user'),
     )

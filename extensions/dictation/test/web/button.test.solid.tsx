@@ -1,7 +1,7 @@
 import { Blob as NodeBlob } from 'node:buffer'
 import { settle } from '@ui-sdk/core/testing'
 import { createAgent } from '@ui-sdk/solid/agent'
-import { createRoot, createSignal, flush } from 'solid-js'
+import { createRoot, createSignal, flush, Show } from 'solid-js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
 import type { StreamedView } from '../../../../shared/protocol.ts'
@@ -433,4 +433,42 @@ it('spaces inserted words from their neighbours and puts the cursor after them',
   expect(spliced('Fixbug', 3, 3, 'the')).toEqual({ text: 'Fix the bug', cursor: 8 })
   expect(spliced('Fix  bug', 4, 4, 'the')).toEqual({ text: 'Fix the bug', cursor: 7 })
   expect(spliced('Fix XXX bug', 4, 7, 'the')).toEqual({ text: 'Fix the bug', cursor: 7 })
+})
+
+it('the recording clock keeps counting when the box it shows in is mounted again', async () => {
+  const [shown, setShown] = createSignal(true)
+  const shared = { finish: async () => {} }
+  harness.status = { available: true }
+  await showConversation(14)
+  const container = renderSolid(() => (
+    <Show when={shown()}>
+      <div data-ui="prompt-box">
+        <VoiceButton
+          conversation={parseConversationId(14)}
+          insert={() => {}}
+          level={() => {}}
+          name="conversation #14"
+          sink={shared}
+        />
+      </div>
+    </Show>
+  ))
+  await settle()
+  flush()
+  vi.useFakeTimers()
+  await press('Dictate into conversation #14')
+  expect(capture.capturing(shared)).toBe(true)
+  await vi.advanceTimersByTimeAsync(5_000)
+  flush()
+  const clock = () => container.querySelector('.tabular-nums')?.textContent
+  expect(clock()).toBe('0:05')
+  setShown(false)
+  flush()
+  await vi.advanceTimersByTimeAsync(3_000)
+  setShown(true)
+  flush()
+  await vi.advanceTimersByTimeAsync(250)
+  flush()
+  expect(clock()).toBe('0:08')
+  await capture.take()?.cancel()
 })

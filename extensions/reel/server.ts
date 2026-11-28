@@ -120,7 +120,7 @@ export function collapse(shots: Shot[]) {
 }
 
 function questionsOf(call: { id: string; name: string }, logged: ReadonlySet<string>) {
-  if (call.name === 'message') return logged.has(call.id) ? [call.id] : []
+  if (call.name === 'message' || call.name === 'ask') return logged.has(call.id) ? [call.id] : []
   const position = (id: string) => Number(id.split('/')[1].replace(/^c/, ''))
   return [...logged]
     .filter((id) => id.startsWith(`${call.id}/`))

@@ -345,7 +345,7 @@ const spokeSince = (transcript: readonly EntryRecord[], entry: EntryRecord) =>
       message.content.some(
         (block) =>
           (block.type === 'text' && block.text.trim()) ||
-          (block.type === 'toolCall' && block.name === 'message'),
+          (block.type === 'toolCall' && (block.name === 'message' || block.name === 'ask')),
       )
     )
   })

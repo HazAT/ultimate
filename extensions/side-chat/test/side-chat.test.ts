@@ -186,7 +186,7 @@ async function secondSource(f: Awaited<ReturnType<typeof fixture>>, title: strin
   return { source: source.id, submit, entries: async () => (await source.context(context)).entries }
 }
 
-it('two sources keep independent forks and last summaries; Start fresh preserves only its source summary', async () => {
+it('two sources keep independent forks and last summaries; X preserves only its source summary, and an X on an ended fork leaves its successor open', async () => {
   const f = await fixture()
   const other = await secondSource(f, 'Second source')
   const main = await f.turn({ key: 'main', text: 'small talk' })
@@ -207,7 +207,7 @@ it('two sources keep independent forks and last summaries; Start fresh preserves
     `Meanwhile in ${name}'s conversation`,
   )
 
-  expect((await f.action('end', { source: other.source })).data.result).toEqual({
+  expect((await f.action('end', { source: other.source, fork: talk.id })).data.result).toEqual({
     conversation: talk.id,
   })
   expect((await f.server.host.uiState(context))['ext.conversations.concluded']).toContain(talk.id)
@@ -220,16 +220,20 @@ it('two sources keep independent forks and last summaries; Start fresh preserves
   })
   expect((await f.session())?.id).toBe(main.id)
   expect((await f.session())?.last).toBeUndefined()
-  expect((await f.action('end', null)).status).toBe(200)
+  expect((await f.action('end', { fork: main.id })).status).toBe(200)
   expect((await f.session())?.last).toMatchObject({ id: main.id, reason: 'fresh' })
   expect((await f.session(other.source))?.last).toEqual(last)
   expect((await f.action('end', { source: other.source })).data.error).toContain(
-    'No side chat is open',
+    'Expected the fork to end',
   )
 
   const next = await f.turn({ source: other.source, key: 'fresh', text: 'back again' })
   expect(next.id).not.toBe(talk.id)
   expect((await f.session(other.source))?.last).toBeUndefined()
+  expect((await f.action('end', { source: other.source, fork: talk.id })).data.result).toEqual({
+    conversation: talk.id,
+  })
+  expect((await f.session(other.source))?.id).toBe(next.id)
   expect((await f.session())?.last?.id).toBe(main.id)
   expect(JSON.stringify(f.requests.at(-1)!.messages)).toContain(
     `The previous side chat (#${talk.id}) handed this back to ${name}:\\nDecided: a quiet toggle.`,
@@ -242,9 +246,8 @@ it('Talk it through forks the asker at the card, drafts without sending, then su
   const original = await f.turn({ source: asker.source, key: 'before', text: 'Just checking' })
   await asker.submit(
     `CALL ${JSON.stringify({
-      name: 'message',
+      name: 'ask',
       args: {
-        to: 'user',
         text: 'Pick for me',
         questions: [
           {
@@ -503,7 +506,14 @@ it('after a long gap the fork catches up on the newest of what @ultimate did, no
   expect(digest).toContain('echo NEWEST')
   expect(digest).toContain('In: ANSWER 120')
   expect(digest).not.toContain('In: ANSWER 1\\n')
-  expect((await f.forkOf(first.id))?.caughtUp).toEqual(expect.any(Number))
+  const fork = (await f.server.harness.conversation(first.id, context))!
+  const entries = (await fork.context(context)).entries
+  const kinds = entries.map((entry) => entry.kind)
+  expect(kinds[kinds.indexOf('side-chat.caught-up') + 1]).toBe('side-chat.turn')
+  const caught = entries.filter((entry) => entry.kind === 'side-chat.caught-up')
+  expect(caught).toHaveLength(1)
+  expect(caught[0].data).toEqual({ counts: { answer: 10, message: 1, reply: 1 }, more: true })
+  expect(JSON.stringify(caught[0].model)).toContain('In: ANSWER 120')
 })
 
 it('switching to a model that does not hear audio sends it the transcript instead', async () => {
@@ -989,7 +999,7 @@ it('rejects a final handoff if Start fresh wins before the handoff can submit', 
     context,
   )
   await read.promise
-  const fresh = f.action('end', { source: f.main })
+  const fresh = f.action('end', { source: f.main, fork: id })
   try {
     await until(() => f.summaries.length > 0)
     expect((await f.forkOf(id))?.ending).toEqual({ reason: 'fresh' })
@@ -1049,7 +1059,7 @@ it("side_chat_handoff carries the user's own turns of this session in order, wit
   await f.turn({ key: 'again', text: call('Second') })
   await until(async () => (await cards()).length === 2)
   expect((await cards())[1].data).toMatchObject({ words: ['a new thought', call('Second')] })
-  expect((await f.action('end', null)).status).toBe(200)
+  expect((await f.action('end', { fork: first.id })).status).toBe(200)
   expect((await f.session())?.last).toMatchObject({ reason: 'fresh', handedOff: true })
 })
 

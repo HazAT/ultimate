@@ -217,6 +217,7 @@ export function createCapture(keepOpen = () => false, wantSamples = () => false)
   )
   const [active, setActive] = createSignal<Sink>()
   const [pending, setPending] = createSignal(false)
+  const [since, setSince] = createSignal<number>()
   const takeListeners = new Set<TakeListener>()
   const told = (sink: Sink, event: TakeEvent) => {
     for (const listener of takeListeners) listener(sink, event)
@@ -246,6 +247,7 @@ export function createCapture(keepOpen = () => false, wantSamples = () => false)
     const clear = () => {
       current = undefined
       setActive(undefined)
+      setSince(undefined)
       setPending(false)
       signal?.removeEventListener('abort', abort)
       cap?.()
@@ -288,6 +290,7 @@ export function createCapture(keepOpen = () => false, wantSamples = () => false)
         if (!take.active()) return
         cap = deadline(MAX_RECORDING_MS, () => onPage(take.release()))
         setActive(sink)
+        setSince(Date.now())
         sink.recording?.()
         told(sink, 'recording')
       }),
@@ -312,6 +315,7 @@ export function createCapture(keepOpen = () => false, wantSamples = () => false)
     take,
     talking: (owner?: Sink) => take(owner) !== undefined,
     pending,
+    since,
     capturing: (owner?: Sink) => {
       const sink = active()
       return !!sink && (!owner || owner === sink)
