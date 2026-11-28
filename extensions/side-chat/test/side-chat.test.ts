@@ -186,7 +186,7 @@ async function secondSource(f: Awaited<ReturnType<typeof fixture>>, title: strin
   return { source: source.id, submit, entries: async () => (await source.context(context)).entries }
 }
 
-it('two sources keep independent forks and last summaries; Start fresh preserves only its source summary', async () => {
+it('two sources keep independent forks and last summaries; X preserves only its source summary, and an X on an ended fork leaves its successor open', async () => {
   const f = await fixture()
   const other = await secondSource(f, 'Second source')
   const main = await f.turn({ key: 'main', text: 'small talk' })
@@ -230,6 +230,10 @@ it('two sources keep independent forks and last summaries; Start fresh preserves
   const next = await f.turn({ source: other.source, key: 'fresh', text: 'back again' })
   expect(next.id).not.toBe(talk.id)
   expect((await f.session(other.source))?.last).toBeUndefined()
+  expect((await f.action('end', { source: other.source, fork: talk.id })).data.result).toEqual({
+    conversation: talk.id,
+  })
+  expect((await f.session(other.source))?.id).toBe(next.id)
   expect((await f.session())?.last?.id).toBe(main.id)
   expect(JSON.stringify(f.requests.at(-1)!.messages)).toContain(
     `The previous side chat (#${talk.id}) handed this back to ${name}:\\nDecided: a quiet toggle.`,

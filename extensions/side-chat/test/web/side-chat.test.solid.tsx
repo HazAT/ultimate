@@ -303,7 +303,7 @@ it('X ends the open side chat as the person and hides it; the closing line follo
   )
   expect(dock.open()).toBe(true)
   expect(harness.actions.filter((call) => call.name !== 'status')).toEqual([
-    { name: 'end', args: { source: ultimate }, source: 'person' },
+    { name: 'end', args: { source: ultimate, fork }, source: 'person' },
   ])
   harness.refuse.clear()
   close()
@@ -921,9 +921,13 @@ it('a catch-up shows as a folded line that expands to the digest the model read'
   expect(line.textContent).toContain('In: Landed: side chat fixes')
 })
 
-it('Dock and Pop out move the window between the right panel and floating, and close the panel they opened', async () => {
+it('Dock and Pop out move the window between the right panel and floating, and Pop out restores the panel that was open', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(min-width: 1280px)',
+    addEventListener() {},
+    removeEventListener() {},
+  }))
   harness.desktop = true
-  closePanel()
   await registry.setLoaders({
     '/extensions/side-chat/web.solid.tsx': async () => ({
       default: {
@@ -931,6 +935,9 @@ it('Dock and Pop out move the window between the right panel and floating, and c
       },
     }),
   })
+  uiState.set('shell.panel', null)
+  openPanel()
+  await uiState.flush()
   const view = renderSolid(() => (
     <ExtensionName value="side-chat">
       <Panels />
@@ -940,25 +947,27 @@ it('Dock and Pop out move the window between the right panel and floating, and c
   await root({ sessions: { [ultimate]: { id: fork, startedAt: 1 } } })
   setSideChatOpen(true)
   await settle()
+  await uiState.flush()
   const floating = () => view.querySelector('[data-side-chat-panel]:not([data-side-chat-docked])')
-  expect(floating()).not.toBeNull()
-  expect(regionOpen('panels')).toBe(false)
+  const docked = () => view.querySelector('[data-side-chat-docked]')
+  expect([!!floating(), !!docked()]).toEqual([false, true])
   await expectDistinctAgentNames(agent)
-  expect(await agent.act({ steps: [{ ref: 'Dock side chat', action: 'press' }] })).toMatchObject({
-    ok: true,
-  })
-  await settle()
-  await uiState.flush()
-  expect(floating()).toBeNull()
-  expect(view.querySelector('[data-side-chat-docked]')).not.toBeNull()
-  expect([regionOpen('panels'), uiState.get('shell.panel')]).toEqual([true, 'side-chat'])
-  expect(await agent.act({ steps: [{ ref: 'Pop out side chat', action: 'press' }] })).toMatchObject(
-    { ok: true },
-  )
-  await settle()
-  await uiState.flush()
-  expect(floating()).not.toBeNull()
-  expect(regionOpen('panels')).toBe(false)
+  const press = async (ref: string) => {
+    expect(await agent.act({ steps: [{ ref, action: 'press' }] })).toMatchObject({ ok: true })
+    await settle()
+    await uiState.flush()
+  }
+  await press('Pop out side chat')
+  expect([!!floating(), !!docked()]).toEqual([true, false])
+  expect([regionOpen('panels'), uiState.get('shell.panel')]).toEqual([true, null])
+  await press('Dock side chat')
+  expect([!!floating(), !!docked()]).toEqual([false, true])
+  expect(uiState.get('shell.panel')).toBe('side-chat')
+  await press('Pop out side chat')
+  expect([!!floating(), !!docked()]).toEqual([true, false])
+  expect([regionOpen('panels'), uiState.get('shell.panel')]).toEqual([true, null])
   expect(dock.open()).toBe(true)
+  closePanel()
+  await uiState.flush()
   await registry.setLoaders({})
 })

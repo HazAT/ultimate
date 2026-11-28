@@ -175,11 +175,14 @@ export const OpenAction = actionRef<SideChatSource | null, { conversation: Conve
   'open',
 )
 
-/** `{source?}` → `{conversation}`: the side chat's X. Summarize and conclude the open side chat; refuse if none is open. */
-export const EndAction = actionRef<SideChatSource | null, { conversation: ConversationId }>(
-  'side-chat',
-  'end',
-)
+/**
+ * `{source?, fork?}` → `{conversation}`: the side chat's X. Summarize and conclude the source's open side chat; refuse if
+ * none is open. With `fork`, end only that fork: one that already ended succeeds, and a newer fork stays open.
+ */
+export const EndAction = actionRef<
+  (SideChatSource & { fork?: ConversationId }) | null,
+  { conversation: ConversationId }
+>('side-chat', 'end')
 
 /** `{message}` → `{conversation, source}`: open or reuse a side chat about this question, forked from its asker. */
 export const QuestionAction = actionRef<

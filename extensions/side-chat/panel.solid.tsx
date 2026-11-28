@@ -367,17 +367,18 @@ function Header(props: {
   name?: string
   fork?: ConversationId
   move?: Move
+  ends: boolean
   onClose: () => void
   onDrag?: (event: PointerEvent & { currentTarget: HTMLElement }) => void
 }) {
   const id = () => props.fork
   const close = () => {
-    const open = id() !== undefined
+    const fork = props.ends ? id() : undefined
     const source = props.source
     dock.setError(undefined)
     props.onClose()
-    if (open)
-      void api.action(EndAction, { source }).catch((error: unknown) => {
+    if (fork !== undefined)
+      void api.action(EndAction, { source, fork }).catch((error: unknown) => {
         dock.setError(errorMessage(error).replace(/^side-chat\/end: /, ''))
         setSideChatOpen(true)
       })
@@ -437,7 +438,7 @@ function Header(props: {
             onClick={close}
             size={null}
             title={
-              id() === undefined
+              !props.ends || id() === undefined
                 ? `Close · ${keys()}`
                 : 'End this side chat; a summary goes back only if something was decided'
             }
@@ -479,6 +480,7 @@ export function SideChatBody(props: {
       <span class="hidden" ref={anchor} />
       <Header
         docked={!!props.docked}
+        ends={props.source === undefined}
         fork={id()}
         name={name()}
         onClose={close}
@@ -589,10 +591,7 @@ export function SideChatOverlay() {
   const panels = usePanels()
   const [selectedPanel, selectPanel] = useUiState<string | null>('shell.panel', null)
   const [released, setReleased] = createSignal(false)
-  const [pinned, setPinned] = createSignal(false)
-  const phone = () => viewport() === 'phone'
-  const wantsDock = () => split() || (pinned() && !phone())
-  const docked = () => sideChatOpen() && wantsDock() && !released()
+  const docked = () => sideChatOpen() && split() && !released()
   useEvent('secrets:changed', () => void status.refetch())
   createEffect(
     () => {
@@ -628,12 +627,9 @@ export function SideChatOverlay() {
   let before: Region | undefined
   let restored: Region | undefined
   let was: { want: boolean; open: boolean; holds: boolean } | undefined
-  createEffect(sideChatOpen, (open) => {
-    if (!open) setPinned(false)
-  })
   createEffect(
     () => ({
-      want: sideChatOpen() && wantsDock(),
+      want: sideChatOpen() && split(),
       open: sideChatOpen(),
       selected: selectedPanel(),
       shown: panels.open(),
@@ -692,25 +688,19 @@ export function SideChatOverlay() {
     },
   )
   const dockIn = () => {
-    if (!wantsDock()) {
-      setPinned(true)
-      return
-    }
-    before = {
-      panel: selectedPanel() === PANEL ? null : selectedPanel(),
-      open: panels.open(),
-    }
+    const selected = selectedPanel()
+    before ??= { panel: selected === PANEL ? null : selected, open: panels.open() }
     openPanel(PANEL)
   }
   const popOut = () => {
-    setPinned(false)
-    if (!split()) return
     const back = before
-    if (back?.open && back.panel !== null) selectPanel(back.panel)
-    else closePanel()
+    before = undefined
+    setReleased(true)
+    selectPanel(back?.panel ?? null)
+    if (!back?.open) closePanel()
   }
   createEffect(
-    () => (inboxChat() === undefined ? docked() : undefined),
+    () => (inboxChat() === undefined && split() ? docked() : undefined),
     (now) => {
       setMove(
         now === undefined
@@ -722,6 +712,7 @@ export function SideChatOverlay() {
     },
   )
   onSettled(() => registerSideChatFallback(() => id() !== undefined || forkable() === true))
+  const phone = () => viewport() === 'phone'
   const floating = () => sideChatOpen() && !docked() && inboxChat() === undefined
   const [place, setPlace] = useExtensionUiState<{
     right: number

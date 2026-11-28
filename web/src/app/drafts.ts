@@ -218,33 +218,18 @@ export function composerDraft(id: number | string) {
       if (draft.get().sending) return undefined
       draft.set({ sending: true })
       return (sent?: 'all' | 'attachments') => {
-        const took = {
-          text: sent === 'all' && draft.get().text === text,
-          images: !!sent && draft.get().images === images,
-          files: sent ? finished : [],
-        }
-        if (took.text) {
+        if (sent === 'all' && draft.get().text === text) {
           if (draft.key && localStorage.getItem(draft.key) === text)
             localStorage.removeItem(draft.key)
           draft.set({ text: '', revision: draft.get().revision + 1 })
         }
-        if (took.images) draft.set({ images: [] })
-        if (took.files.length)
+        if (sent && draft.get().images === images) draft.set({ images: [] })
+        if (sent && finished.length)
           draft.set({
             files: draft.get().files.filter((file) => !finished.includes(file)),
             revision: draft.get().revision + 1,
           })
         draft.set({ sending: false })
-        return () => {
-          const now = draft.get()
-          if (took.text) setDraftText(draft, now.text ? `${text}\n\n${now.text}` : text)
-          if (took.images) draft.set({ images: [...images, ...draft.get().images] })
-          if (took.files.length)
-            draft.set({
-              files: [...took.files, ...draft.get().files],
-              revision: draft.get().revision + 1,
-            })
-        }
       }
     },
   }

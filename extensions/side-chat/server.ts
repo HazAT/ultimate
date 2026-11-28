@@ -840,7 +840,9 @@ export const actions = {
     conversation: await openSession(host, await sourceOf(host, args)),
   })),
   end: implementAction(EndAction, async (args, { host }) => {
+    const shown = conversationArg(unwrap<{ fork: unknown }>(args).fork, 'fork')
     const id = await currentFork(host, await sourceOf(host, args))
+    if (shown !== undefined && shown !== id) return { conversation: shown }
     if (id === undefined) throw new Error('No side chat is open')
     await endSession(host, id, { reason: 'fresh' })
     return { conversation: id }
