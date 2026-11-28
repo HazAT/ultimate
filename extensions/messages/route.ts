@@ -281,12 +281,10 @@ export async function inputsFrom(
       inputs.push({ entry: entry.id, submission })
     else alone = false
   }
-  const branch =
-    inputs.length > 0 &&
-    (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === id &&
-    (await tx.doc(Started, to)).by === id
+  const standing = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === id
+  const branch = inputs.length > 0 && standing && (await tx.doc(Started, to)).by === id
   return {
-    alone: alone && inputs.length > 0,
+    alone: !standing || (alone && inputs.length > 0),
     branch,
     ends: branch && alone && (await reported(host, tx, id, inputs)).askers.length === 0,
   }
