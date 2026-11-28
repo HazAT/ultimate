@@ -244,15 +244,13 @@ export const retire = (key: string) =>
   }))
 
 function listening() {
-  return capture.capturing(sideChatSink) || capture.capturing(sideModeSink)
+  return capture.capturing(sideChatSink) || capture.capturing(mainBoxSink)
 }
 
-const ourTake = () => capture.take(sideChatSink) ?? capture.take(sideModeSink)
+const ourTake = () => capture.take(sideChatSink) ?? capture.take(mainBoxSink)
 let presses = 0
-let modeChanges = 0
-const pressedAt = new Map<Sink, { press: number; mode: number }>()
-const newerTake = (sink: Sink) => (pressedAt.get(sink)?.press ?? presses) !== presses
-const modeChanged = (sink: Sink) => (pressedAt.get(sink)?.mode ?? modeChanges) !== modeChanges
+const pressedAt = new WeakMap<Sink, number>()
+const newerTake = (sink: Sink) => (pressedAt.get(sink) ?? presses) !== presses
 
 function createSink(fromMainBox: boolean): Sink {
   const sink: Sink = {
@@ -260,7 +258,7 @@ function createSink(fromMainBox: boolean): Sink {
       return session().live.signal
     },
     start() {
-      pressedAt.set(sink, { press: ++presses, mode: modeChanges })
+      pressedAt.set(sink, ++presses)
       dock.setError(undefined)
       const busy = cuttingIn()
       dock.player.pause()
@@ -278,7 +276,7 @@ function createSink(fromMainBox: boolean): Sink {
     },
     error: dock.setError,
     finish: async (recorded, retaking) => {
-      if (fromMainBox && modeChanged(sink)) return sink.cancel!()
+      if (fromMainBox && sink !== mainBoxSink && !typedIn(state())) return sink.cancel!()
       await finishRecording(recorded, retaking || newerTake(sink), fromMainBox)
     },
   }
@@ -286,13 +284,18 @@ function createSink(fromMainBox: boolean): Sink {
 }
 
 export const sideChatSink = createSink(false)
-export const sideModeSink = createSink(true)
-createRoot(() =>
-  createEffect(dock.sideMode, () => {
-    modeChanges++
-    void capture.take(sideModeSink)?.cancel()
-  }),
-)
+let mainBoxSink = createSink(true)
+export const sideModeSink = createRoot(() => {
+  const sink = createMemo(() => {
+    dock.sideMode()
+    return createSink(true)
+  })
+  createEffect(sink, (current) => {
+    mainBoxSink = current
+    return () => void capture.take(current)?.cancel()
+  })
+  return sink
+})
 
 export function registerSideChatFallback(ready: () => boolean) {
   setFallback({
@@ -728,7 +731,7 @@ export function useSpeaking(
 }
 
 function endLocally(reason: string, drain = false) {
-  void capture.end(capture.take(sideModeSink) ? sideModeSink : sideChatSink)
+  void capture.end(capture.take(mainBoxSink) ? mainBoxSink : sideChatSink)
   if (drain && owned()) {
     const key = voiced
     draining = key

@@ -36,7 +36,7 @@ function ComposerFrame(props: SolidComposerProps) {
       ? {
           placeholder: `Ask on the side — ${name()} keeps running…`,
           images: true,
-          ...(dock.conversation() ? { dictation: sideModeSink } : {}),
+          ...(dock.conversation() ? { dictation: sideModeSink() } : {}),
           send: async (text, images) => {
             const who = writerNow()
             const sent = sendTyped(text, images)

@@ -316,7 +316,7 @@ it('stopping a recording from the main box in side mode sends that box with it a
   dock.setSideMode(primary)
   flush()
   try {
-    await sideModeSink.finish(
+    await sideModeSink().finish(
       { blob: new Blob(['a'], { type: 'audio/webm' }), seconds: 2, spoke: true, envelope: [] },
       false,
     )
@@ -341,7 +341,7 @@ it('a silent main-box stop delivered after side mode moved to another conversati
   let answer = () => {}
   harness.status = new Promise((resolve) => (answer = resolve))
   try {
-    const stopped = sideModeSink.finish(
+    const stopped = sideModeSink().finish(
       { blob: new Blob(['a'], { type: 'audio/webm' }), seconds: 2, spoke: false, envelope: [] },
       false,
     )
