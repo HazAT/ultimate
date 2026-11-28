@@ -2461,7 +2461,7 @@ it("keeps @ultimate's run when its message answers only one of two branches whos
     })
   await ask(a.id, 'STALL')
   await until(f.holding)
-  await ask(b.id, 'MSGBACK WEIGH')
+  const asked = await ask(b.id, 'MSGBACK WEIGH')
   await until(
     async () =>
       (await f.opened.harness.snapshot(InboxDoc, f.opened.root.id, context))!.items.length > 0,
@@ -2473,7 +2473,7 @@ it("keeps @ultimate's run when its message answers only one of two branches whos
       1,
   )
   await b.settled()
-  const toBranches = (await f.log())!.messages.filter((m) => m.from === 1 && m.id > 8)
+  const toBranches = (await f.log())!.messages.filter((m) => m.from === 1 && m.id > asked)
   expect(toBranches.map((m) => [m.to, m.routed !== undefined, m.text])).toEqual([
     [b.id, false, 'Ask the user. My picks: 1a'],
     [a.id, true, 'Done'],
