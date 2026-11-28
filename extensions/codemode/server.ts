@@ -45,7 +45,16 @@ import type { ActionContext } from '../../server/actions.ts'
 import { READS, readProject } from './projects.ts'
 import { REMOTE_BYTES } from '../../lib/remote.ts'
 import type { Read } from './projects.ts'
-import { closedChapter, compactEntry, id, limit, readChapter, searchHit } from './chapters.ts'
+import {
+  closedChapter,
+  compactEntry,
+  concludedWithOwners,
+  id,
+  limit,
+  readChapter,
+  searchHit,
+} from './chapters.ts'
+import { chapterHolding } from '../../lib/chapters.ts'
 import type { EntriesOptions, HistoryRead, SearchOptions } from './chapters.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { MessagesApi } from '../messages/api.ts'
@@ -101,9 +110,17 @@ function localReads(host: ExtensionHost, context: Context) {
       } while (cursor)
       return items
     }, context)
+  const unknownConversation = async (conversation: ConversationId) => {
+    const chapter = await chapterHolding(host.home, host.chapter.name, conversation)
+    return new Error(
+      chapter
+        ? `Unknown conversation #${conversation}: chapter ${chapter} holds it. Read it with the chapter option, as in entries(${conversation}, { chapter: '${chapter}' }) or search(text, { conversationId: ${conversation}, chapter: '${chapter}' }).`
+        : `Unknown conversation #${conversation}`,
+    )
+  }
   const entries = async (conversation: unknown, options: EntriesOptions = {}) => {
     const found = await host.harness().conversation(id(conversation), context)
-    if (!found) throw new Error('Unknown conversation')
+    if (!found) throw await unknownConversation(id(conversation))
     const items: unknown[] = []
     let cursor: Cursor | undefined
     const count = limit(options.limit)
@@ -139,7 +156,7 @@ function localReads(host: ExtensionHost, context: Context) {
       let cursor: Cursor | undefined
       do {
         const found = await host.harness().conversation(conversation.id, context)
-        if (!found) throw new Error('Unknown conversation')
+        if (!found) throw await unknownConversation(conversation.id)
         const page = await found.entries({}, 100, cursor, context)
         for (const entry of page.items) {
           const hit = searchHit(entry, text, options)
@@ -154,8 +171,9 @@ function localReads(host: ExtensionHost, context: Context) {
   const listed = async () => {
     const summaries = new Map(host.conversations().map((summary) => [summary.id, summary]))
     const concluded = (await host.uiState(context))['ext.conversations.concluded']
-    const done = new Set(Array.isArray(concluded) ? concluded : [])
-    return (await conversations()).map((record) => {
+    const records = await conversations()
+    const done = concludedWithOwners(records, concluded)
+    return records.map((record) => {
       const summary = summaries.get(record.id)
       return {
         ...record,

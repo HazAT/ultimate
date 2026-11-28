@@ -2,7 +2,9 @@ import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { readFile } from 'node:fs/promises'
 import { expect, it } from 'vitest'
+import type { ConversationRecord } from '@earendil-works/pi-durable'
 import { actions } from '../server.ts'
+import { concludedWithOwners } from '../chapters.ts'
 import { chapterFiles, FIRST_CHAPTER, prepareChapterRequest } from '../../../lib/chapters.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import { context, prepareHarness } from '../../../server/harness.ts'
@@ -113,7 +115,13 @@ it('reads closed chapter records exactly like live fork-aware history, with titl
     expect(listing).toContainEqual(expect.objectContaining({ id: parent.id, title: 'After' }))
     expect(await read('conversations', [{ chapter: 'next' }])).toEqual(listing)
     expect(await readFile(database)).toEqual(bytes)
-    await expect(read('entries', [fork.id])).rejects.toThrow('Unknown conversation')
+    // The live chapter does not know the fork: the error names the chapter that holds it and the option that reads it.
+    await expect(read('entries', [fork.id])).rejects.toThrow(
+      `Unknown conversation #${fork.id}: chapter next holds it. Read it with the chapter option, as in entries(${fork.id}, { chapter: 'next' }) or search(text, { conversationId: ${fork.id}, chapter: 'next' }).`,
+    )
+    await expect(read('search', ['chapter-needle', { conversationId: fork.id }])).rejects.toThrow(
+      `Unknown conversation #${fork.id}: chapter next holds it`,
+    )
     expect(await read('entries', [fork.id, { chapter: 'next', limit: 5000 }])).toEqual(live)
     expect(
       await read('entries', [fork.id, { chapter: 'next', kinds: ['chapter.note'], limit: 0 }]),
@@ -145,4 +153,18 @@ it('reads closed chapter records exactly like live fork-aware history, with titl
   } finally {
     await opened.close()
   }
+})
+
+it('lists subagents of a concluded coordinator as concluded, down the whole owner chain', () => {
+  const owned = (id: number, owner: number) =>
+    ({ id, owner: { conversationId: owner, taskId: id - 1 } }) as unknown as ConversationRecord
+  const records = [
+    { id: 10 } as ConversationRecord,
+    owned(12, 10),
+    owned(14, 12),
+    { id: 20 } as ConversationRecord,
+    owned(22, 20),
+  ]
+  expect([...concludedWithOwners(records, [10])].toSorted((a, b) => a - b)).toEqual([10, 12, 14])
+  expect(concludedWithOwners(records, undefined).size).toBe(0)
 })
