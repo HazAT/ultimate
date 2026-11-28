@@ -170,16 +170,15 @@ export function PromptBox(props: PromptBoxProps) {
     if (
       props.loading ||
       props.disabled ||
-      empty() ||
       props.blocked ||
       uploading() ||
       current.get().sending ||
       attach.busy()
     )
       return
-    dropPreview(current)
+    const dropped = !!props.dictation && dropPreview(current)
+    if (!dropped && empty()) return
     const submitted = current.get()
-    if (!submitted.text.trim() && !submitted.images.length && !submitted.files.length) return
     const who = writerNow()
     current.set({ sending: true, error: undefined })
     const input = {
@@ -332,7 +331,7 @@ export function PromptBox(props: PromptBoxProps) {
               return (words: string) =>
                 insertIntoDraft(target, draft() === target ? editor : undefined, words)
             },
-            place: () => draftPlacer(draft(), editor),
+            place: (edited: () => void) => draftPlacer(draft(), editor, edited),
             level: setLevel,
             get sink() {
               return props.dictation || undefined

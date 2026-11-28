@@ -199,11 +199,35 @@ export function insertIntoDraft(
   requestAnimationFrame(() => editor?.setSelectionRange(cursor, cursor))
 }
 
-const previews = new WeakMap<DraftStore, () => void>()
+function changedRange(before: string, after: string, prefixFirst: boolean) {
+  const limit = Math.min(before.length, after.length)
+  const common = (fromStart: boolean, room: number) => {
+    let count = 0
+    while (
+      count < room &&
+      (fromStart
+        ? before[count] === after[count]
+        : before[before.length - 1 - count] === after[after.length - 1 - count])
+    )
+      count++
+    return count
+  }
+  const first = common(prefixFirst, limit)
+  const second = common(!prefixFirst, limit - first)
+  const prefix = prefixFirst ? first : second
+  const suffix = prefixFirst ? second : first
+  return { from: prefix, to: before.length - suffix }
+}
 
-export const dropPreview = (draft: DraftStore) => previews.get(draft)?.()
+const previews = new WeakMap<DraftStore, () => boolean>()
 
-export function draftPlacer(draft: DraftStore, editor: HTMLTextAreaElement | null | undefined) {
+export const dropPreview = (draft: DraftStore) => previews.get(draft)?.() ?? false
+
+export function draftPlacer(
+  draft: DraftStore,
+  editor: HTMLTextAreaElement | null | undefined,
+  edited: () => void = () => {},
+) {
   const initial = draft.get().text
   let start = editor?.selectionStart ?? initial.length
   let end = editor?.selectionEnd ?? initial.length
@@ -214,23 +238,16 @@ export function draftPlacer(draft: DraftStore, editor: HTMLTextAreaElement | nul
   const follow = (now: string) => {
     if (detached || dropped) return false
     if (now === written) return true
-    let prefix = 0
-    while (prefix < now.length && prefix < written.length && now[prefix] === written[prefix])
-      prefix++
-    let suffix = 0
-    while (
-      suffix < now.length - prefix &&
-      suffix < written.length - prefix &&
-      now[now.length - 1 - suffix] === written[written.length - 1 - suffix]
-    )
-      suffix++
-    const changedTo = written.length - suffix
-    if (changedTo <= start) {
+    const leftmost = changedRange(written, now, true)
+    const rightmost = changedRange(written, now, false)
+    if (leftmost.to <= start && rightmost.to <= start) {
       const shift = now.length - written.length
       start += shift
       end += shift
-    } else if (prefix < end) {
+    } else if (leftmost.from < end || rightmost.from < end) {
       detached = true
+      done()
+      edited()
       return false
     }
     written = now
@@ -258,8 +275,9 @@ export function draftPlacer(draft: DraftStore, editor: HTMLTextAreaElement | nul
   }
   const drop = () => {
     done()
-    place('')
+    const restored = place('')
     dropped = true
+    return restored
   }
   previews.set(draft, drop)
   const at = () =>

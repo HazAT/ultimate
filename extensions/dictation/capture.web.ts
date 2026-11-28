@@ -124,7 +124,8 @@ function createMic(keepOpen: () => boolean, wantSamples: () => boolean) {
       }
       if (wantSamples() && source) await startTap(audio, source)
       else if (tapped) {
-        tapped.disconnect()
+        source?.disconnect(tapped)
+        tapped.port.close()
         tapped = undefined
       }
     }

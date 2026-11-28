@@ -44,6 +44,15 @@ it('follows edits before or after its words, and detaches on an edit inside them
   expect(text()).toBe('Typed same more WORDS tail same!')
 })
 
+it('detaches when deleting a repeated word could mean its own words or the user’s', () => {
+  const { store, placer, text } = draft('go ', [0, 0])
+  placer.place('go')
+  expect(text()).toBe('go go ')
+  setDraftText(store, 'go ')
+  expect(placer.place('go further')).toBe(false)
+  expect(text()).toBe('go ')
+})
+
 it('a send takes the streamed words out of the box first', () => {
   const { store, placer, text } = draft('typed ', [6, 6])
   placer.place('streaming')

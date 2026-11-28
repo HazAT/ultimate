@@ -34,8 +34,9 @@ export const TranscribeAction = actionRef<{ audio: string; mimeType: string }, {
 )
 /**
  * One streamed segment of a take: `take` (a UUID) and `index` (0, 1, …) key it, `audio` is base64 `audio/wav` → its
- * text, `''` for silence. A durable effect: the same take and index transcribes once, and a repeat (a retry after a
- * reload or a restart) returns the stored text or waits for the running transcription.
+ * text, `''` for silence. A durable effect with one committed result per take and index: a repeat (a retry after a
+ * reload or a restart) returns the stored text or waits for the running transcription; an interrupted or failed
+ * attempt may run again.
  */
 export const SegmentAction = actionRef<
   { take: string; index: number; audio: string },

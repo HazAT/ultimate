@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from '@earendil-works/chord/context'
 import { defineDoc, defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -24,6 +24,8 @@ import type { DictationSettings } from './refs.ts'
 const action12MbAudioLimit = 8 * 1024 * 1024
 export { action12MbAudioLimit as MAX_AUDIO_BYTES }
 const KEPT_TAKE_MS = 60 * 60_000
+const STAGING_MS = 60_000
+const TAKE_ID = /^[0-9a-f-]{36}$/
 const MAX_SEGMENTS = 1000
 
 export const secrets = [
@@ -81,15 +83,8 @@ const segmentEffect = (host: ExtensionHost) =>
   defineEffect<{ take: string; index: number }, string>(
     'dictation.segment',
     async ({ take, index }, { signal }) => {
-      const file = segmentFile(host, take, index)
-      try {
-        const audio = await readFile(file)
-        return await transcribe(host, new Blob([audio], { type: 'audio/wav' }), signal, {
-          silence: true,
-        })
-      } finally {
-        if (!signal.aborted) await rm(file, { force: true })
-      }
+      const audio = await readFile(segmentFile(host, take, index))
+      return transcribe(host, new Blob([audio], { type: 'audio/wav' }), signal, { silence: true })
     },
     async (tx, { take, index }, outcome) => {
       const doc = await tx.doc(SegmentsState, ROOT_CONVERSATION_ID)
@@ -149,11 +144,9 @@ async function transcribeSegment(
     }
     return { task: created }
   }, context)
-  if (text !== undefined) {
-    await rm(file, { force: true })
-    return text
-  }
-  return effectResult(harness, task!, withAbortSignal(signal, context))
+  const heard = text ?? (await effectResult(harness, task!, withAbortSignal(signal, context)))
+  await rm(file, { force: true })
+  return heard
 }
 
 const pending = (take: Segments['takes'][string]) =>
@@ -178,11 +171,19 @@ async function sweep(host: ExtensionHost) {
     if (error.code === 'ENOENT') return []
     throw error
   })
+  const staging = Date.now() - STAGING_MS
   for (const take of folders) {
+    const folder = join(takes(host), take)
+    if (!TAKE_ID.test(take) || !(await lstat(folder)).isDirectory()) continue
     const waiting = (segments[take] ?? []).map((index) => `${index}.wav`)
-    for (const file of await readdir(join(takes(host), take)))
-      if (!waiting.includes(file)) await rm(join(takes(host), take, file), { force: true })
-    if (!waiting.length) await rm(join(takes(host), take), { recursive: true, force: true })
+    let kept = waiting.length
+    for (const file of await readdir(folder)) {
+      if (waiting.includes(file)) continue
+      const path = join(folder, file)
+      if ((await lstat(path)).mtimeMs > staging) kept++
+      else await rm(path, { force: true })
+    }
+    if (!kept) await rm(folder, { recursive: true, force: true })
   }
 }
 
@@ -251,7 +252,7 @@ export const actions = {
       args && typeof args === 'object' && !Array.isArray(args) ? args : {}
     if (
       typeof take !== 'string' ||
-      !/^[0-9a-f-]{36}$/.test(take) ||
+      !TAKE_ID.test(take) ||
       typeof index !== 'number' ||
       !Number.isInteger(index) ||
       index < 0 ||

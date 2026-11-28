@@ -1,4 +1,4 @@
-import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ActionContext } from '../../../server/actions.ts'
@@ -92,8 +92,11 @@ it('a segment running when the host restarts finishes once in the new process', 
   await fixtureHost.close()
   expect(await lost).toMatchObject({ message: 'Harness is closed' })
   transcribed.answer = async (heard) => `heard ${heard}`
-  await mkdir(join(fixtureHost.home, 'dictation', 'abandoned'), { recursive: true })
-  await writeFile(join(fixtureHost.home, 'dictation', 'abandoned', '0.wav'), 'left by a crash')
+  const abandoned = join(fixtureHost.home, 'dictation', '9c1e5f0a-2b3d-4e5f-8a9b-0c1d2e3f4a5b')
+  await mkdir(abandoned, { recursive: true })
+  await writeFile(join(abandoned, '0.wav'), 'left by a crash')
+  const longAgo = new Date(Date.now() - 10 * 60_000)
+  await utimes(join(abandoned, '0.wav'), longAgo, longAgo)
   await fixtureHost.open()
   expect(await readdir(join(fixtureHost.home, 'dictation'))).toEqual([take])
   expect(await actions.segment({ take, index: 1, audio: wav('two') }, fixtureHost.action)).toEqual({

@@ -26,11 +26,12 @@ export function createStreaming(
     on: () => boolean
     pauseMs: () => number
     mine: () => boolean
-    placer: () => Placer
+    placer: (edited: () => void) => Placer
     sendsOnStop: () => boolean
     failed: (failure: unknown) => void
     segment: (take: string, index: number, audio: Blob) => Promise<string>
     changed?: () => void
+    edited?: () => void
   },
 ) {
   let state: StreamState = { phase: 'idle' }
@@ -77,7 +78,10 @@ export function createStreaming(
 
   function begin() {
     const take = crypto.randomUUID()
-    placer = options.placer()
+    placer = options.placer(() => {
+      stopWork()
+      options.edited?.()
+    })
     set(stream(state, { type: 'start', take }))
     let cut: ReturnType<typeof createSegmenter> | undefined
     stopSamples = capture.onSamples((chunk, sampleRate) => {
