@@ -250,6 +250,9 @@ export const sideChatSink: Sink = {
     return session().live.signal
   },
   start() {
+    const { source } = sourced()
+    pressedIn =
+      source !== undefined && dock.sideMode() === source && !sideChatShown() ? source : undefined
     dock.setError(undefined)
     const busy = cuttingIn()
     dock.player.pause()
@@ -285,10 +288,26 @@ const showSideChat = () => {
 }
 
 const taken = new WeakSet<Typed>()
+let pressedIn: ConversationId | undefined
+createRoot(() =>
+  createEffect(
+    () => [dock.sideMode(), sideChatShown()] as const,
+    ([mode, shown]) => {
+      if (pressedIn !== undefined && (mode !== pressedIn || shown)) pressedIn = undefined
+    },
+  ),
+)
 
 async function finishRecording(recorded: Recorded, retaking: boolean) {
   const who = writerNow()
   const destination = sourced()
+  const mainBox =
+    pressedIn !== undefined &&
+    pressedIn === destination.source &&
+    dock.sideMode() === pressedIn &&
+    !sideChatShown()
+      ? pressedIn
+      : undefined
   const before = state()
   const interrupted = before.phase === 'recording' && before.busy
   const typed = typedIn(before)
@@ -320,6 +339,7 @@ async function finishRecording(recorded: Recorded, retaking: boolean) {
         destination,
         interrupted: interrupted || pausedHere,
         wholeBox: true,
+        mainBox,
       })) !== 'empty'
     if (!sent && paused !== undefined) dock.player.resume()
     return
@@ -335,7 +355,7 @@ async function finishRecording(recorded: Recorded, retaking: boolean) {
     interrupted,
     ...(typed
       ? { typed: typed.text.trim(), images: typed.images, fromComposer: true }
-      : { wholeBox: true }),
+      : { wholeBox: true, mainBox }),
   })
 }
 
@@ -381,6 +401,7 @@ async function sendTurn(input: {
   interrupted: boolean
   fromComposer?: boolean
   wholeBox?: boolean
+  mainBox?: ConversationId
   who: UiWho
   destination: { source?: ConversationId }
 }) {
@@ -395,15 +416,19 @@ async function sendTurn(input: {
   if (signal.aborted) return cancelled()
   const cold =
     destination.source === undefined ? undefined : composerDraft(coldDraft(destination.source))
-  const fromCold = !!cold && !input.fromComposer && (owner === undefined || coldHolds(cold))
+  const main = input.mainBox === undefined ? undefined : composerDraft(input.mainBox)
+  const fromCold =
+    !main && !!cold && !input.fromComposer && (owner === undefined || coldHolds(cold))
   const box = input.images
     ? undefined
-    : fromCold
-      ? cold
-      : owner === undefined
-        ? undefined
-        : composerDraft(owner)
-  const withText = fromCold || !!input.wholeBox
+    : main
+      ? main
+      : fromCold
+        ? cold
+        : owner === undefined
+          ? undefined
+          : composerDraft(owner)
+  const withText = !!main || fromCold || !!input.wholeBox
   const takes =
     !!box &&
     (box.images.length > 0 || box.attachments.length > 0 || (withText && !!box.text.trim()))

@@ -15,6 +15,7 @@ import {
   sendTyped,
   setSideChatSource,
   settleTranscripts,
+  sideChatShown,
   sideChatSink,
 } from '../../dock.solid.tsx'
 
@@ -306,6 +307,91 @@ it('stopping a recording sends what was typed and pasted into the live box with 
     expect.objectContaining({ text: 'more context', audio: 'rec-1', images: [shot] }),
   ])
   expect(getDraft(session).get()).toMatchObject({ text: '', images: [], sending: false })
+})
+
+const pressAndSpeak = async () => {
+  sideChatSink.start!()
+  await speak()
+  await settle()
+}
+
+it('dictating from the main box in side mode sends that box with the recording as one turn and clears it', async () => {
+  await serverEndedSession(composeIn)
+  getDraft(cold).set({ text: 'for the side chat box' })
+  getDraft(primary).set({ text: 'from the main box', images: [shot] })
+  setSideChatSource(primary)
+  dock.setOpen(false)
+  dock.setSideMode(primary)
+  flush()
+  try {
+    expect(sideChatShown()).toBe(false)
+    await pressAndSpeak()
+    expect(harness.turns).toEqual([
+      expect.objectContaining({ text: 'from the main box', audio: 'rec-1', images: [shot] }),
+    ])
+    expect(getDraft(primary).get()).toMatchObject({ text: '', images: [], sending: false })
+    expect(getDraft(cold).get().text).toBe('for the side chat box')
+    expect(dock.sideMode()).toBe(false)
+  } finally {
+    dock.setSideMode(false)
+    getDraft(primary).set({ text: '', images: [], sending: false })
+  }
+})
+
+for (const [name, between] of [
+  ['the side chat window opens', () => dock.setOpen(true)],
+  [
+    'side mode is left and entered again',
+    () => {
+      dock.setSideMode(false)
+      flush()
+      getDraft(primary).set({ text: 'typed in Normal' })
+      dock.setSideMode(primary)
+    },
+  ],
+] as const)
+  it(`a recording from the main box leaves it alone when ${name} before the stop`, async () => {
+    getDraft(primary).set({ text: 'from the main box', images: [shot] })
+    getDraft(session).set({ images: [] })
+    setSideChatSource(primary)
+    dock.setOpen(false)
+    dock.setSideMode(primary)
+    flush()
+    try {
+      sideChatSink.start!()
+      between()
+      flush()
+      await speak()
+      await settle()
+      expect(harness.turns).toEqual([expect.objectContaining({ audio: 'rec-1', images: [] })])
+      expect(getDraft(primary).get().images).toEqual([shot])
+    } finally {
+      dock.setSideMode(false)
+      dock.setOpen(false)
+      getDraft(primary).set({ text: '', images: [], sending: false })
+    }
+  })
+
+it('dictating while the side chat window is open leaves the main box alone, even in side mode', async () => {
+  getDraft(primary).set({ text: 'for the main conversation', images: [shot] })
+  getDraft(session).set({ text: 'side chat context', images: [] })
+  dock.setSideMode(primary)
+  dock.setOpen(true)
+  flush()
+  try {
+    await pressAndSpeak()
+    expect(harness.turns).toEqual([
+      expect.objectContaining({ text: 'side chat context', audio: 'rec-1', images: [] }),
+    ])
+    expect(getDraft(primary).get()).toMatchObject({
+      text: 'for the main conversation',
+      images: [shot],
+    })
+  } finally {
+    dock.setSideMode(false)
+    dock.setOpen(false)
+    getDraft(primary).set({ text: '', images: [], sending: false })
+  }
 })
 
 it('a recording that heard nothing still sends what was typed and pasted into the box', async () => {

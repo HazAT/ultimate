@@ -1,6 +1,6 @@
 import { settle } from '@ui-sdk/core/testing'
 import { createAgent } from '@ui-sdk/solid/agent'
-import { createRoot, createSignal, flush } from 'solid-js'
+import { createRoot, createSignal, flush, useContext } from 'solid-js'
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
 import type { StreamedView } from '../../../../shared/protocol.ts'
@@ -80,6 +80,7 @@ import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import {
   closePanel,
   Composer,
+  ComposerRedirect,
   ExtensionName,
   openPanel,
   Panels,
@@ -564,6 +565,28 @@ it('the Normal / Side chat segment and Tab switch @ultimate’s box into side ch
   })
   expect(toggle).toMatchObject({ ok: true })
   expect(mode()).toBe('normal')
+})
+
+it('side mode dictates into the side chat only while Conversation mode is on', async () => {
+  const Probe = () => {
+    const target = useContext(ComposerRedirect)
+    const sink = () => {
+      const dictation = target()?.dictation
+      return dictation === sideChatSink ? 'side-chat' : dictation === undefined ? 'box' : 'other'
+    }
+    return <output data-sink={sink()} />
+  }
+  const view = renderSolid(() => <SideComposer core={<Probe />} />)
+  await root({ sessions: {} })
+  const sink = () => view.querySelector('output')?.getAttribute('data-sink')
+  dock.setSideMode(ultimate)
+  uiState.set('ext.side-chat.source', ultimate)
+  flush()
+  expect(sink()).toBe('side-chat')
+  dock.setConversation(false)
+  flush()
+  expect(sink()).toBe('box')
+  dock.setConversation(true)
 })
 
 it('waits for status and offers no switch or box when the only assistant entry is a tool call', async () => {
