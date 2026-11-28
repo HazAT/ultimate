@@ -1108,3 +1108,29 @@ it('reports an outage that outlasts the retries once to @ultimate, and a childâ€
     (await f.failures(0)).map((failure) => failure.conversation).toSorted((a, b) => a - b),
   ).toEqual([child, first, second])
 })
+
+it('resumes @ultimate with the rest, and never a subagent stopped during the outage', async () => {
+  const { f, provider, seen, outageCards } = await outage()
+  const coordinator = await f.conversation('Coordinator')
+  const child = await f.conversation('Scout', coordinator)
+  const other = await f.conversation('Other')
+  for (const id of [child, other, f.ultimate]) await (await f.submit(id, 'fail')).wait(context)
+  await until(async () => (await outageCards()).length === 1)
+  f.advance(RETRY_DELAYS_MS[0])
+  await f.harness.waitForIdle(context)
+  await f.stop(child, coordinator)
+  provider.down = false
+  f.advance(PROBE_MS)
+  await until(async () => (await outageCards()).length === 2)
+  await until(async () => seen.filter((text) => text.startsWith('Your previous run')).length === 2)
+  f.advance(OUTAGE_LIMIT_MS)
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  expect((await outageCards())[1].conversations.map((item) => item.conversation)).toEqual([
+    other,
+    f.ultimate,
+  ])
+  const childInputs = (
+    await f.host.scanSubmissions({ conversationId: child }, 100, undefined, context)
+  ).items
+  expect(childInputs.some((input) => input.requestId?.startsWith('watchdog-retry:'))).toBe(false)
+})
