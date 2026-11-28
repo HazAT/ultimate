@@ -352,7 +352,9 @@ it('forks @ultimate once per session, hears the newest recording and keeps histo
   const kept = recorded.data.result.audio as string
   const first = await f.turn({ key: 'one', text: '', audio: kept, seconds: 2 })
   await until(async () => (await f.forkOf(first.id))?.failed?.[kept] !== undefined)
-  expect((await f.forkOf(first.id))?.failed?.[kept]).toContain('HTTP 429')
+  expect((await f.forkOf(first.id))?.failed?.[kept]).toContain(
+    'OpenAI is rate-limiting transcription',
+  )
   expect(first.route).toBe('audio')
   const fork = f.requests.at(-1)!
   expect(fork.model).toBe('gemini-faux')
