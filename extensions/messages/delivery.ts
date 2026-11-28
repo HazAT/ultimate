@@ -374,7 +374,7 @@ export function delivery(host: ExtensionHost) {
             const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
               (item) => item.id === m.id,
             )
-            if (stored) {
+            if (stored?.state === 'sent') {
               stored.state = error
                 ? 'failed'
                 : stopped
@@ -461,7 +461,7 @@ export function delivery(host: ExtensionHost) {
             const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
               (item) => item.id === m.id,
             )
-            if (stored && !failed) stored.state = 'delivered'
+            if (stored?.state === 'sent' && !failed) stored.state = 'delivered'
             return terminal
           }, ctx)
           return
@@ -470,7 +470,7 @@ export function delivery(host: ExtensionHost) {
           const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
             (item) => item.id === m.id,
           )
-          if (stored && !failed) stored.state = 'delivered'
+          if (stored?.state === 'sent' && !failed) stored.state = 'delivered'
           return {
             status: 'terminal',
             outcome: { status: 'completed', result: null },

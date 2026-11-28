@@ -38,7 +38,8 @@ import type { ActionContext } from '../../../server/actions.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { emit } from '../../../server/events.ts'
 import messagesExtension, { actions } from '../server.ts'
-import { sendResult } from '../delivery.ts'
+import { delivery as deliveryTask, sendResult } from '../delivery.ts'
+import { append } from '../log.ts'
 import { Serving, Started } from '../addresses.ts'
 import pauseExtension, { actions as pauseActions } from '../../pause/server.ts'
 import { AskedCalls, Judge, Judgements, Messages, MessageSent } from '../api.ts'
@@ -3606,4 +3607,66 @@ it('lets @ultimate dismiss its open request to another project, and a late reply
   await expect(settle({ messageId: told.message, text: 'Again', dismiss: true })).rejects.toThrow(
     'These questions are no longer open',
   )
+})
+it('never reverts a settled reply back to delivered when reply delivery commits', async () => {
+  const f = await fixture()
+  const cases = [
+    { input: { state: 'sent' as const }, expected: { state: 'delivered' as const } },
+    { input: { state: 'answered' as const }, expected: { state: 'answered' as const } },
+    {
+      input: { state: 'failed' as const, error: 'already failed' },
+      expected: { state: 'failed' as const, error: 'already failed' },
+    },
+    {
+      input: { state: 'stopped' as const, error: 'already stopped' },
+      expected: { state: 'stopped' as const, error: 'already stopped' },
+    },
+    {
+      input: { state: 'dismissed' as const, error: 'already dismissed' },
+      expected: { state: 'dismissed' as const, error: 'already dismissed' },
+    },
+  ]
+  const targets: (ConversationId | 'user')[] = [f.opened.root.id, 'user']
+  const ids: { id: number; expected: (typeof cases)[number]['expected'] }[] = []
+  await f.opened.harness.commit(async (tx) => {
+    for (const target of targets) {
+      for (const { input, expected } of cases) {
+        const reply = await append(tx, {
+          from: f.recipient.id,
+          to: target,
+          text: `reply (${input.state})`,
+          reply: false,
+          re: 1,
+          ...input,
+        })
+        ids.push({ id: reply.id, expected })
+        await tx.createTask(
+          deliveryTask(f.host),
+          {
+            message: reply,
+            steer: false,
+            note: false,
+            fromLabel: `#${f.recipient.id}`,
+            toLabel: target === 'user' ? 'user' : `#${target}`,
+            reply: { message: reply, failed: false },
+          },
+          {
+            conversationId: ROOT_CONVERSATION_ID,
+            ownership: { kind: 'conversation' },
+            background: true,
+          },
+        )
+      }
+    }
+  }, context)
+  await until(async () =>
+    (await f.opened.harness.inspect(context)).tasks.every(
+      ({ record }) => record.kind !== 'board.delivery' || record.state.status === 'terminal',
+    ),
+  )
+  const log = (await f.log())!
+  for (const { id, expected } of ids) {
+    const stored = log.messages.find((m) => m.id === id)
+    expect(stored).toMatchObject(expected)
+  }
 })
