@@ -38,7 +38,16 @@ export async function openaiSecretOrNonOAuthKey(
   return (await runtime.getAuth('openai', { signal }))?.auth.apiKey
 }
 
-export async function openaiError(failedResponse: Response): Promise<OpenAiError> {
+const REDACTED = '[redacted]'
+const OPENAI_KEY_TOKEN =
+  /\bsk-(?:proj-|svcacct-)?(?:[A-Za-z0-9_-]*(?:\.{2,3}|\*+)[A-Za-z0-9_*-]*|[A-Za-z0-9_-]{6,})/g
+
+function redactOpenAiError(message: string, key?: string): string {
+  const withoutLiteral = key ? message.replaceAll(key, REDACTED) : message
+  return withoutLiteral.replace(OPENAI_KEY_TOKEN, REDACTED)
+}
+
+export async function openaiError(failedResponse: Response, key?: string): Promise<OpenAiError> {
   let body: unknown
   try {
     body = await failedResponse.json()
@@ -50,7 +59,9 @@ export async function openaiError(failedResponse: Response): Promise<OpenAiError
   const code = typeof error?.code === 'string' ? error.code : error?.type
   return {
     status: failedResponse.status,
-    ...(typeof error?.message === 'string' ? { message: error.message } : {}),
+    ...(typeof error?.message === 'string'
+      ? { message: redactOpenAiError(error.message, key) }
+      : {}),
     ...(typeof code === 'string' ? { code } : {}),
   }
 }
@@ -80,7 +91,7 @@ export async function openaiTranscribe(
     signal,
   })
   if (!response.ok) {
-    const { status, message } = await openaiError(response)
+    const { status, message } = await openaiError(response, key)
     return { status, detail: message }
   }
   let answer: { text?: unknown } | undefined
