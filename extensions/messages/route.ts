@@ -268,18 +268,18 @@ export async function answersAgentOnlyRun(
   to: ConversationId,
 ) {
   if ((await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== id) return false
-  const inputs: { entry: EntryId; submission: SubmissionId; from: ConversationId }[] = []
+  if ((await tx.doc(Started, to)).by !== id) return false
+  const inputs: { entry: EntryId; submission: SubmissionId }[] = []
   for (const submission of (await tx.doc(LiveDoc, id)).run?.inputs ?? []) {
     const record = await tx.submission(submission)
     if (record?.type !== 'input' || record.entry === undefined) return false
     const entry = await tx.entry(record.entry)
     const data: { from?: unknown; source?: unknown } | undefined =
       MessageEntry.is(entry) || ReplyEntry.is(entry) || NoteEntry.is(entry) ? entry.data : undefined
-    if (typeof data?.from !== 'number' || data.source === 'lander' || data.source === 'main')
-      return false
-    inputs.push({ entry: record.entry, submission, from: data.from as ConversationId })
+    if (data?.from !== to || data.source === 'lander' || data.source === 'main') return false
+    inputs.push({ entry: record.entry, submission })
   }
-  if (!inputs.some((input) => input.from === to)) return false
+  if (!inputs.length) return false
   return (await reported(host, tx, id, inputs)).askers.length === 0
 }
 

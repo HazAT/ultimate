@@ -2450,6 +2450,35 @@ it("routes @ultimate's final answer to every branch whose reply shared its run",
   expect(new Set(routed.map((m) => m.to))).toEqual(new Set([a.id, b.id]))
   expect(routed[0].text).toContain(`answers #${a.id} and #${b.id} together`)
 })
+it("keeps @ultimate's run when its message answers only one of two branches whose replies woke it", async () => {
+  // Review of 2e1582d: a message to one branch ended a run that also owed another branch its answer.
+  const f = await fixture()
+  const a = await branched(f)
+  const b = await branched(f)
+  const ask = (to: number, text: string) =>
+    sendMessage(f.host, 1 as ConversationId, { to: `#${to}`, text, reply: true }, context, {
+      requestId: `ask:${to}`,
+    })
+  await ask(a.id, 'STALL')
+  await until(f.holding)
+  await ask(b.id, 'MSGBACK WEIGH')
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(InboxDoc, f.opened.root.id, context))!.items.length > 0,
+  )
+  f.hold.release()
+  await until(
+    async () =>
+      (await f.log())!.messages.filter((m) => m.from === 1 && m.to === a.id && m.routed).length ===
+      1,
+  )
+  await b.settled()
+  const toBranches = (await f.log())!.messages.filter((m) => m.from === 1 && m.id > 8)
+  expect(toBranches.map((m) => [m.to, m.routed !== undefined, m.text])).toEqual([
+    [b.id, false, 'Ask the user. My picks: 1a'],
+    [a.id, true, 'Done'],
+  ])
+})
 it("routes @ultimate's final answer to a branch whose reply shared its run with other inputs", async () => {
   // #567641: #566457's reply shared @ultimate's run with a landing card and two one-way messages from another
   // project's Ultimate; the weigh-in reached no one and the branch waited 36 minutes.
