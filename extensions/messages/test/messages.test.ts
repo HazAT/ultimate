@@ -332,6 +332,28 @@ async function fixture(
         ],
         { stopReason: 'toolUse' },
       )
+    if (last.role === 'user' && text.startsWith('Message from') && text.includes('ASKTWICE'))
+      return fauxAssistantMessage(
+        [
+          fauxToolCall('ask', { text: 'Rejected card', questions: [] }),
+          fauxToolCall('ask', {
+            text: 'Shown card',
+            questions: [{ text: 'Ship?', kind: 'confirm' }],
+          }),
+        ],
+        { stopReason: 'toolUse' },
+      )
+    if (last.role === 'user' && text.startsWith('Message from') && text.includes('ASKANDREPLY'))
+      return fauxAssistantMessage(
+        [
+          fauxToolCall('message', { to: '#1', text: 'Sibling reply' }),
+          fauxToolCall('ask', {
+            text: 'Card text',
+            questions: [{ text: 'Ship?', kind: 'confirm' }],
+          }),
+        ],
+        { stopReason: 'toolUse' },
+      )
     if (last.role === 'user' && (text === 'HOLD' || text.includes('\nHOLD')))
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
     // A branch answers its starter's request by message and keeps working in the same round, as with a submit.
@@ -825,10 +847,10 @@ it('answers questions to the user through answer cards or input in the sender co
   await f.opened.harness.commit(async (tx) => {
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = f.recipient.id
   }, context)
-  const ask = async (text: string, reply = true) => {
+  const ask = async (text: string) => {
     await (
       await f.recipient.submit(
-        { type: 'input', content: 'SEND ' + JSON.stringify({ to: 'user', text, reply }) },
+        { type: 'input', content: 'SEND ' + JSON.stringify({ to: 'user', text }) },
         context,
       )
     ).wait(context)
@@ -843,8 +865,10 @@ it('answers questions to the user through answer cards or input in the sender co
   await f.opened.harness.waitForIdle(context)
   expect(await state(replied.id)).toBe('answered')
 
-  const report = await ask('Landed', false)
-  expect(await state(report.id)).toBe('delivered')
+  // A report is a plain final answer: it leaves nothing open in the Inbox.
+  const before = (await f.log())!.messages.length
+  await (await f.recipient.submit({ type: 'input', content: 'Landed' }, context)).wait(context)
+  expect((await f.log())!.messages).toHaveLength(before)
 
   // Two open questions: answering one leaves the other open, and typing anywhere answers neither.
   const first = await ask('Which command?')
@@ -913,6 +937,18 @@ it('ends the run with an ask beside other calls, and its text answers the agent 
   const view = await f.recipient.context(context)
   expect(view.entries.at(-1)?.kind).toBe('pi.tool-result')
   expect(f.observed.filter((t) => t === 'Done')).toEqual([])
+})
+it.each([
+  ['ASKTWICE', 'Shown card'],
+  ['ASKANDREPLY', 'Card text'],
+])('answers the waking agent with the card the user saw (%s)', async (command, card) => {
+  const f = await fixture()
+  await f.send(`#${f.recipient.id}`, command)
+  await until(async () => (await replies(f)).length === 1)
+  await f.opened.harness.waitForIdle(context)
+  const log = (await f.log())!.messages
+  expect(log.filter((m) => m.to === 'user').map((m) => m.text)).toEqual([card])
+  expect(log.filter((m) => m.to === 1).map((m) => m.text)).toEqual([card])
 })
 it('atomically admits only one answer-card reply through the Messages service', async () => {
   const f = await fixture()

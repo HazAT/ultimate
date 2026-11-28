@@ -3,6 +3,7 @@
  * messages and answer the user's open questions here.
  */
 import type {
+  EntryId,
   ConversationHandle,
   InputSubmissionDraft,
   SubmissionId,
@@ -102,6 +103,11 @@ export type MessagesService = {
     input: InputSubmissionDraft,
     automation: { id: string; name: string },
   ): Promise<SubmissionId>
+  /**
+   * The text conversation `id`'s answer `entry` gave: the text of the `ask` that ended the run, else its text blocks.
+   * Empty for an entry that is not an answer.
+   */
+  answerText(tx: Tx, id: ConversationId, entry: EntryId): Promise<string>
   /** In `tx`, fail any requests the automation still owns, naming the source and why it ended. */
   dropped(tx: Tx, automation: string, source: string, why: string): Promise<void>
 }

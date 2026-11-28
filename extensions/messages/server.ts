@@ -26,10 +26,10 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { LineageApi, Replies } from '../lineage/api.ts'
-import { Judgements, Messages, MessagesApi, MessageSent } from './api.ts'
+import { AskedCalls, Judgements, Messages, MessagesApi, MessageSent } from './api.ts'
 import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
 import { callerOf } from './caller.shared.ts'
-import { ASK } from './answer.shared.ts'
+import { answerText, ASK } from './answer.shared.ts'
 import { CallerAction, SettleAction } from './refs.ts'
 import type { Via } from './refs.ts'
 import { implementAction } from '../../lib/actions.ts'
@@ -316,6 +316,12 @@ export default function messages(host: ExtensionHost) {
     submitFire: (tx, to, input, { id, name }) =>
       submitOutput(host, tx, to, input, { kind: 'automation', id }, `automation ${id} "${name}"`),
     dropped: (tx, id, source, why) => dropped(host, tx, { kind: 'automation', id }, source, why),
+    answerText: async (tx, id, entry) => {
+      const message = (await tx.entry(entry))?.model?.[0]
+      return message?.role === 'assistant'
+        ? answerText(message, (await tx.doc(AskedCalls, id)).calls)
+        : ''
+    },
   })
   const observeRun = async (
     conversationId: ConversationId,
@@ -453,7 +459,15 @@ export default function messages(host: ExtensionHost) {
                     typeof input.images === 'number' ? parseEntryId(input.images) : input.images,
                 },
                 ctx,
-                { taskId: api.taskId, callId: api.callId },
+                {
+                  taskId: api.taskId,
+                  callId: api.callId,
+                  ...((
+                    await host.harness().snapshot(LiveDoc, api.conversationId, ctx)
+                  )?.tools?.some((slot) => slot.name === ASK)
+                    ? { besideAsk: true as const }
+                    : {}),
+                },
               ),
               ctx,
             ))

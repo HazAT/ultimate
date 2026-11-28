@@ -24,7 +24,7 @@ import type { LandingOutput, Owner, Serves } from './addresses.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { locate, postAction } from '../../lib/remote.ts'
-import { Messages, MessageSent } from './api.ts'
+import { AskedCalls, Messages, MessageSent } from './api.ts'
 import type { Message } from './api.ts'
 import { imagesOf } from '../../lib/entries.shared.ts'
 import { append, terminal } from './log.ts'
@@ -251,7 +251,10 @@ export function delivery(host: ExtensionHost) {
           }
           const model =
             answer === undefined ? undefined : (await tx.entry(AssistantEntry, answer))?.model?.[0]
-          const text = model?.role === 'assistant' ? answerText(model) : ''
+          const text =
+            model?.role === 'assistant'
+              ? answerText(model, (await tx.doc(AskedCalls, settled.conversationId)).calls)
+              : ''
           const failed =
             !text.trim() ||
             model?.role !== 'assistant' ||

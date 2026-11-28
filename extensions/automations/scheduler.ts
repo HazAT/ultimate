@@ -1,9 +1,4 @@
-import {
-  AssistantEntry,
-  AgentDoc,
-  defineTask,
-  ROOT_CONVERSATION_ID,
-} from '@earendil-works/pi-durable'
+import { AgentDoc, defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { SubagentsApi } from '../subagents/api.ts'
@@ -124,14 +119,9 @@ export function scheduler(
         try {
           const result = await settledSubmission(runtime, context)
           await runtime.commit(async (tx) => {
-            const entry =
-              result.status === 'done' && result.type === 'input'
-                ? await tx.entry(AssistantEntry, result.answer)
-                : undefined
-            const answer = entry?.model?.[0]
             const text =
-              answer?.role === 'assistant'
-                ? answer.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
+              result.status === 'done' && result.type === 'input'
+                ? await host.need(MessagesApi).answerText(tx, result.conversationId, result.answer)
                 : result.status === 'unanswered'
                   ? `ended without an answer (${result.reason})`
                   : undefined

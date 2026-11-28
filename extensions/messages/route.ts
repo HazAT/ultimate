@@ -15,7 +15,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { Subagents } from '../subagents/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
-import { Judgements, Messages } from './api.ts'
+import { AskedCalls, Judgements, Messages } from './api.ts'
 import type { JudgeState } from './api.ts'
 import { judge } from './judge.ts'
 import { answerText } from './answer.shared.ts'
@@ -377,7 +377,7 @@ export function route(host: ExtensionHost) {
               message?.role === 'assistant' &&
               message.stopReason !== 'error' &&
               message.stopReason !== 'aborted'
-                ? answerText(message)
+                ? answerText(message, (await tx.doc(AskedCalls, id)).calls)
                 : ''
             if (!text.trim()) return []
             if (down) {

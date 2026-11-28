@@ -79,6 +79,7 @@ export async function send(
     judged?: Judged
     stillReports?: (tx: Tx) => Promise<boolean>
     serveBranch?: true
+    besideAsk?: true
   } = {},
 ) {
   const { taskId, callId, requestId, answerId, device, via } = options
@@ -161,6 +162,10 @@ export async function send(
         readMessageOwedToRecipient.state = 'answered'
         re = readMessageOwedToRecipient.id
       } else if (readMessageOwedToRecipient) {
+        if (options.besideAsk)
+          throw new Error(
+            `Your ask in this round is your answer to ${toLabel}, which gets its text; leave this message out.`,
+          )
         readMessageOwedToRecipient.state = 'answered'
         const response = await append(tx, {
           from,
