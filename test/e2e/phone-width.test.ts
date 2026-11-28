@@ -18,7 +18,7 @@ afterEach(async () => {
 })
 
 const range = '6b64a4b8943f86cdfdad81b79ce43348bc77f9d1..78d60efe6b64a4b8943f86cdfdad81b79ce4'
-const failure = `400: {"message":"invalid_request_body_for_this_model_see_https://example.com/docs/errors/${'x'.repeat(60)}","type":"api_error","param":null}`
+const failure = `400: {"message":"invalid_request_body_for_this_model_see_https://example.com/docs/errors/${'x'.repeat(60)}","type":"invalid_request_error","param":null}`
 
 it('keeps the page and the transcript within a 375 px phone', async () => {
   const home = await temp('ultimate-phone-width-')
