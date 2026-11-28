@@ -302,7 +302,9 @@ export const sideModeSink = createRoot(() => {
 
 export function registerSideChatFallback(ready: () => boolean) {
   setFallback({
-    sink: sideChatSink,
+    get sink() {
+      return capture.take(mainBoxSink) ? mainBoxSink : sideChatSink
+    },
     ready,
     wake: () => {
       showSideChat()

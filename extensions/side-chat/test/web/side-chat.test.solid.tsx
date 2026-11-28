@@ -666,6 +666,42 @@ it('Talk is not advertised and its fallback cannot start a take while the source
   }
 })
 
+it('Talk outside both boxes stops a main-box recording in side mode', async () => {
+  const release = vi.fn(async () => undefined)
+  const take = vi
+    .spyOn(capture, 'take')
+    .mockImplementation((owner) =>
+      owner === sideModeSink() ? ({ release, active: () => true } as never) : undefined,
+    )
+  renderSolid(() => (
+    <ExtensionName value="side-chat">
+      <DictationShortcuts />
+      <SideChatOverlay />
+    </ExtensionName>
+  ))
+  try {
+    await root({ sessions: {} })
+    dock.setSideMode(ultimate)
+    flush()
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: ' ',
+        code: 'Space',
+        ctrlKey: true,
+        shiftKey: true,
+        cancelable: true,
+        bubbles: true,
+      }),
+    )
+    await settle()
+    expect(take).toHaveBeenCalledWith(sideModeSink())
+    expect(release).toHaveBeenCalledOnce()
+  } finally {
+    take.mockRestore()
+    dock.setSideMode(false)
+  }
+})
+
 it('the pinned card sends its answer through the side chat, and a refusal keeps the card with the error', async () => {
   const message = {
     id: 5,
