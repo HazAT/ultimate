@@ -503,7 +503,14 @@ it('after a long gap the fork catches up on the newest of what @ultimate did, no
   expect(digest).toContain('echo NEWEST')
   expect(digest).toContain('In: ANSWER 120')
   expect(digest).not.toContain('In: ANSWER 1\\n')
-  expect((await f.forkOf(first.id))?.caughtUp).toEqual(expect.any(Number))
+  const fork = (await f.server.harness.conversation(first.id, context))!
+  const entries = (await fork.context(context)).entries
+  const kinds = entries.map((entry) => entry.kind)
+  expect(kinds[kinds.indexOf('side-chat.caught-up') + 1]).toBe('side-chat.turn')
+  const caught = entries.filter((entry) => entry.kind === 'side-chat.caught-up')
+  expect(caught).toHaveLength(1)
+  expect(caught[0].data).toEqual({ counts: { answer: 10, message: 1, reply: 1 }, more: true })
+  expect(JSON.stringify(caught[0].model)).toContain('In: ANSWER 120')
 })
 
 it('switching to a model that does not hear audio sends it the transcript instead', async () => {

@@ -1,6 +1,6 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { LoaderCircle, Mic, Square, X } from '@lucide/solid'
-import { createEffect, createMemo, createSignal, onSettled, Show } from 'solid-js'
+import { createEffect, createSignal, onSettled, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   api,
@@ -79,7 +79,6 @@ export function VoiceButton(props: DictationProps) {
   const sink = () => props.sink ?? defaultSink
   const take = () => capture.take(sink())
   const recording = () => capture.capturing(sink())
-  const started = createMemo(() => (recording() ? Date.now() : undefined))
   const now = useNow(250, recording)
 
   createEffect(
@@ -272,7 +271,7 @@ export function VoiceButton(props: DictationProps) {
           </Button>
           <span class="flex h-6 items-center gap-1.5 rounded-md bg-error/10 px-2 font-mono text-[11px] text-error tabular-nums pointer-coarse:h-9 pointer-fine:group-data-minimal/keel:h-5">
             <span class="size-1.5 rounded-full bg-error motion-safe:animate-pulse" />
-            {clock(now() - (started() ?? now()))}
+            {clock(now() - (capture.since() ?? now()))}
           </span>
           <Button
             aria-label={

@@ -449,6 +449,7 @@ async function sendTurn(input: {
   }
   if (dock.conversation()) speech.warm()
   let delivered = false
+  let putBack: (() => void) | undefined
   const key = crypto.randomUUID()
   if (input.recorded) voiceSends.add(input)
   try {
@@ -466,7 +467,8 @@ async function sendTurn(input: {
     delivered = await deliver()
   } finally {
     voiceSends.delete(input)
-    releaseBox?.(delivered ? (carried ? 'all' : 'attachments') : undefined)
+    if (!putBack) releaseBox?.()
+    else if (!delivered) putBack()
   }
 
   async function deliver(): Promise<boolean> {
@@ -483,6 +485,7 @@ async function sendTurn(input: {
       },
       images,
     })
+    putBack = releaseBox?.(carried ? 'all' : 'attachments')
     if (owner !== undefined) events.emit('ultimate:sent', { conversationId: owner })
     dispatch({ type: 'send', key, voice })
     if (input.interrupted) dock.cues.steer()

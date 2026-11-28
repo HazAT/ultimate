@@ -519,7 +519,8 @@ export { uncoveredComposer } from './actions.ts'
  * and `attachments`, the prompt lines of the files that finished uploading;
  * `reserve()` marks the draft as being sent, which locks the box and Enter (undefined when a send already holds it),
  * and returns `release(sent)`: `'all'` or `'attachments'` removes the images and finished files that were sent (and with
- * `'all'` the text) unless they changed meanwhile, nothing keeps it; `subscribe(listener)` hears every change to that draft.
+ * `'all'` the text) unless they changed meanwhile, nothing keeps it, and returns `putBack()`, which returns what it
+ * removed; `subscribe(listener)` hears every change to that draft.
  */
 export { composerDraft, fillComposer, insertIntoComposer } from '../app/drafts.ts'
 

@@ -132,7 +132,7 @@ it('switching to an open fork cancels the first take and leaves the cold draft w
     ['record', primary],
   ])
   expect(Object.values(dock.local())).toMatchObject([{ audio: 'rec-1' }])
-  expect(draftA.get().sending).toBe(true)
+  expect(draftA.get()).toMatchObject({ text: '', images: [], sending: false })
   const second = parseConversationId(43)
   setSideChatSource(second)
   composeIn(session)
@@ -254,7 +254,7 @@ it('a spoken turn that ends without sending leaves the cold text and screenshot 
   harness.status = new Promise((resolve) => (answer = resolve))
   const spoken = speak()
   await vi.waitFor(() => expect(harness.asked).toBe(1))
-  expect(getDraft(cold).get()).toMatchObject({ text: 'look', images: [shot], sending: true })
+  expect(getDraft(cold).get()).toMatchObject({ text: '', images: [], sending: false })
   await serverEndedSession(composeIn)
   answer()
   await spoken
@@ -332,6 +332,32 @@ it('dictating from the main box in side mode sends that box with the recording a
     expect(getDraft(primary).get()).toMatchObject({ text: '', images: [], sending: false })
     expect(getDraft(cold).get().text).toBe('for the side chat box')
     expect(dock.sideMode()).toBe(false)
+  } finally {
+    dock.setSideMode(false)
+    getDraft(primary).set({ text: '', images: [], sending: false })
+  }
+})
+
+it('dictating from the main box clears it as soon as the turn shows, before the transcript, and a failed turn puts it back', async () => {
+  harness.route = 'text'
+  const links = 'https://example.com/a https://example.com/b'
+  getDraft(session).set({ images: [] })
+  getDraft(primary).set({ text: links })
+  setSideChatSource(primary)
+  dock.setOpen(false)
+  dock.setSideMode(primary)
+  flush()
+  try {
+    sideChatSink.start!()
+    const spoken = speak()
+    await vi.waitFor(() => expect(harness.asked).toBe(1))
+    await settle()
+    expect(getDraft(primary).get()).toMatchObject({ text: '', sending: false })
+    getDraft(primary).set({ text: 'typed meanwhile' })
+    settleTranscripts({ of: primary, failed: { 'rec-1': 'no speech' } }, session)
+    await spoken
+    expect(harness.turns).toEqual([])
+    expect(getDraft(primary).get().text).toBe(`${links}\n\ntyped meanwhile`)
   } finally {
     dock.setSideMode(false)
     getDraft(primary).set({ text: '', images: [], sending: false })
