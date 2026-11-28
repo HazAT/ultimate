@@ -374,7 +374,7 @@ export default function messages(host: ExtensionHost) {
       if (paysRequest || input.reply === true || !run.ends) return { alone: run.alone }
       const newestFirst = (await tx.scanEntries({ conversationId: from }, SCAN_PAGE)).items
       const routed = callerOf(newestFirst.toReversed(), callId)?.id
-      return { alone: true, oneWay: true, ...(routed === undefined ? {} : { routed }) }
+      return { alone: true, ...(routed === undefined ? {} : { routed }) }
     }, ctx)
   }
   const terminateRun = async (conversationId: ConversationId, ctx: Context) => {

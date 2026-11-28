@@ -2490,6 +2490,27 @@ it("keeps @ultimate's run when its message answers only one of two branches whos
     [a.id, false, true, 'Done'],
   ])
 })
+it("ends @ultimate's run when its message pays a branch's lone request", async () => {
+  // Review of e004ace: the request no longer counted as the run's only input, so @ultimate went on to a final answer.
+  const f = await fixture()
+  const b = await branched(f)
+  await sendMessage(f.host, b.id as ConversationId, { to: '#1', text: 'MSGBACK?' }, context)
+  await f.opened.root.waitForIdle(context)
+  await b.settled()
+  const answers = (await f.log())!.messages.filter(
+    (m) => m.from === 1 && m.to === b.id && m.re !== undefined,
+  )
+  expect(answers.map((m) => [m.text, m.routed])).toEqual([
+    ['Ask the user. My picks: 1a', undefined],
+  ])
+  const view = await f.opened.root.context(context)
+  const sent = view.entries.findIndex(
+    (e) => e.kind === 'pi.tool-result' && JSON.stringify(e.model).includes('Sent as your answer'),
+  )
+  expect(view.entries.slice(sent + 1).find((e) => e.kind !== 'pi.system')?.kind).toBe(
+    'board.message',
+  )
+})
 it("keeps @ultimate's run for the user's input when its message answers a branch's request in it", async () => {
   // Review of 8f163a0: a message paying a branch's request ended a run the user's input shared.
   const f = await fixture()

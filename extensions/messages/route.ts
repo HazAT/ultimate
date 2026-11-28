@@ -269,6 +269,7 @@ export async function inputsFrom(
 ) {
   const inputs: { entry: EntryId; submission: SubmissionId }[] = []
   let alone = true
+  let asked = false
   for (const submission of (await tx.doc(LiveDoc, id)).run?.inputs ?? []) {
     const record = await tx.submission(submission)
     const entry =
@@ -277,9 +278,9 @@ export async function inputsFrom(
         : undefined
     const data: { from?: unknown; reply?: boolean } | undefined =
       MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
-    const asks = MessageEntry.is(entry) && data?.reply === true
-    if (entry && data?.from === to && !asks) inputs.push({ entry: entry.id, submission })
+    if (entry && data?.from === to) inputs.push({ entry: entry.id, submission })
     else alone = false
+    if (MessageEntry.is(entry) && data?.reply === true) asked = true
   }
   const standing = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === id
   alone &&= inputs.length > 0
@@ -288,6 +289,7 @@ export async function inputsFrom(
     ends:
       standing &&
       alone &&
+      !asked &&
       (await tx.doc(Started, to)).by === id &&
       (await reported(host, tx, id, inputs)).askers.length === 0,
   }
