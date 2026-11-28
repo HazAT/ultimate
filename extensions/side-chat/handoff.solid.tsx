@@ -1,5 +1,5 @@
 import type { ConversationId, EntryRecord } from '@earendil-works/pi-durable'
-import { GitForkIcon, ChevronRight, SquareArrowOutUpRightIcon } from '@lucide/solid'
+import { GitForkIcon, ChevronRight, RefreshCw, SquareArrowOutUpRightIcon } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { For, Show, useContext } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
@@ -13,6 +13,7 @@ import { ToolStatusIcon } from '@/components/ai/tool.solid.tsx'
 import {
   Card,
   ConversationScope,
+  Fold,
   formatTime,
   ROOT,
   showSurface,
@@ -22,10 +23,15 @@ import {
   type ToolCallView,
 } from '@/sdk/solid'
 import { QUIET_MINUTES } from './entries.shared.ts'
-import { SideChatForkDoc, type SideChatHandoff, type SideChatSummary } from './refs.ts'
+import {
+  SideChatForkDoc,
+  type SideChatCaughtUp,
+  type SideChatHandoff,
+  type SideChatSummary,
+} from './refs.ts'
 import { StandingDoc } from '../subagents/refs.ts'
 import { useSourceName } from './side.solid.tsx'
-import { closingReason } from './side.web.ts'
+import { caughtUpLine, closingReason } from './side.web.ts'
 
 type Brief = Omit<SideChatHandoff, 'from'>
 
@@ -233,6 +239,32 @@ export function SummaryCard(props: { entry: EntryRecord & { data: SideChatSummar
         </CollapsibleContent>
       </Collapsible>
     </Card>
+  )
+}
+
+export function CaughtUpLine(props: { entry: EntryRecord & { data: SideChatCaughtUp } }) {
+  const digest = () => {
+    const content = props.entry.model?.[0]?.content
+    return typeof content === 'string' ? content : ''
+  }
+  return (
+    <div class="mt-3 first:mt-0" data-side-chat-caught-up={props.entry.id}>
+      <Fold
+        always
+        card={`side-chat-caught-up:${props.entry.id}`}
+        label={`What side chat caught up on at entry #${props.entry.id}`}
+        summary={
+          <>
+            <RefreshCw aria-hidden="true" class="size-3 shrink-0" />
+            <span class="truncate">{caughtUpLine(props.entry.data)}</span>
+          </>
+        }
+      >
+        <p class="font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
+          {digest()}
+        </p>
+      </Fold>
+    </div>
   )
 }
 

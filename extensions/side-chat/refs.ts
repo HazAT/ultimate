@@ -7,7 +7,7 @@ import type { Reply } from '../questions/refs.ts'
 /** How one turn reached the model: the recording itself (`audio`) or its transcript (`text`). */
 export type SideChatRoute = 'audio' | 'text'
 
-/** What ended a side chat: inactivity, Start fresh, sending the pinned answer, or a final handoff. */
+/** What ended a side chat: inactivity, closing it (`fresh`), sending the pinned answer, or a final handoff. */
 export type SideChatEndReason = 'quiet' | 'fresh' | 'answered' | 'handoff'
 
 /** One source's open fork, or its last ended fork until the next one opens. */
@@ -72,6 +72,18 @@ export type SideChatSummary = {
   text: string
 }
 
+/** What the source did since the fork last looked, by kind. */
+export type SideChatCatchUpKind = 'landing' | 'summary' | 'answer' | 'message' | 'reply'
+
+/**
+ * The catch-up on the source's newest entries, written in the fork before the turn that took it up: its `model` is the
+ * digest the fork reads, `counts` how many entries of each kind it covers, `more` that earlier ones were left out.
+ */
+export type SideChatCaughtUp = {
+  counts: Partial<Record<SideChatCatchUpKind, number>>
+  more: boolean
+}
+
 /** A handoff from the fork, written as a `side-chat.handoff` input in the target conversation. */
 export type SideChatHandoff = {
   title: string
@@ -105,8 +117,6 @@ export type SideChatFork = {
   handedOff?: EntryId
   /** The conversation on the user's screen at the latest turn, the one a handoff `to` may name. */
   screen?: ConversationId
-  /** When the fork last read what its source did: at the fork, then at the start of each turn. */
-  caughtUp?: number
 }
 
 /** How a turn reaches a busy model: `steer` interrupts the run, `followUp` waits until it ends. */
@@ -165,11 +175,14 @@ export const OpenAction = actionRef<SideChatSource | null, { conversation: Conve
   'open',
 )
 
-/** `{source?}` → `{conversation}`: Start fresh. Summarize and conclude the open side chat; refuse if none is open. */
-export const EndAction = actionRef<SideChatSource | null, { conversation: ConversationId }>(
-  'side-chat',
-  'end',
-)
+/**
+ * `{source?, fork}` → `{conversation}`: the side chat's X. Summarize and conclude `fork`, the source's open side chat;
+ * one that already ended succeeds, and a newer fork stays open.
+ */
+export const EndAction = actionRef<
+  SideChatSource & { fork: ConversationId },
+  { conversation: ConversationId }
+>('side-chat', 'end')
 
 /** `{message}` → `{conversation, source}`: open or reuse a side chat about this question, forked from its asker. */
 export const QuestionAction = actionRef<

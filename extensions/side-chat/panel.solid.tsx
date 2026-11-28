@@ -4,6 +4,8 @@ import {
   GitFork,
   Play,
   Settings2,
+  PanelRight,
+  PictureInPicture2,
   SquareArrowOutUpRight,
   X,
 } from '@lucide/solid'
@@ -30,7 +32,6 @@ import {
   ComposerRedirect,
   ConversationTranscript,
   errorMessage,
-  formatAgo,
   formatKeys,
   formatTime,
   openPanel,
@@ -43,7 +44,6 @@ import {
   useDocOf,
   useEvent,
   useExtensionUiState,
-  useNow,
   usePanels,
   useSurface,
   useUiState,
@@ -56,6 +56,7 @@ import { QUIET_MINUTES } from './entries.shared.ts'
 import {
   coldDraft,
   composeIn,
+  composingIn,
   dock,
   hideSideChat,
   KEYS,
@@ -68,7 +69,7 @@ import {
   sideChatOpen,
   sideChatSink,
 } from './dock.solid.tsx'
-import { EndAction, PickAction, StatusAction, SideChatForkDoc, SideChatSessionDoc } from './refs.ts'
+import { EndAction, PickAction, StatusAction, SideChatSessionDoc } from './refs.ts'
 import type { SideChatSourceSession } from './refs.ts'
 import { PickControl } from '../models/ui.solid.tsx'
 import type { ModelPick } from '../models/ui.solid.tsx'
@@ -358,41 +359,37 @@ function Bottom(props: {
   )
 }
 
+type Move = { to: 'dock' | 'float'; run: () => void }
+
 function Header(props: {
   docked: boolean
   phone: boolean
   source?: ConversationId
   name?: string
   fork?: ConversationId
+  move?: Move
+  ends: boolean
   onClose: () => void
   onDrag?: (event: PointerEvent & { currentTarget: HTMLElement }) => void
 }) {
   const id = () => props.fork
-  const fork = useDocOf(id, SideChatForkDoc)
-  const now = useNow(30_000, () => id() !== undefined)
-  const [ending, setEnding] = createSignal(false)
-  const [failure, setFailure] = createSignal<string>()
-  const startFresh = async () => {
-    setEnding(true)
-    setFailure(undefined)
-    try {
-      await api.action(EndAction, { source: props.source })
-    } catch (error) {
-      setFailure(errorMessage(error).replace(/^side-chat\/end: /, ''))
-    } finally {
-      setEnding(false)
-    }
-  }
-  const meta = () => {
-    const caught = fork()?.caughtUp
-    return caught ? `caught up ${formatAgo(caught, now(), { ago: true })}` : 'hot'
+  const close = () => {
+    const fork = props.ends ? id() : undefined
+    const source = props.source
+    dock.setError(undefined)
+    props.onClose()
+    if (fork !== undefined)
+      void api.action(EndAction, { source, fork }).catch((error: unknown) => {
+        if (composingIn() !== fork || sideChatOpen()) return
+        dock.setError(errorMessage(error).replace(/^side-chat\/end: /, ''))
+        setSideChatOpen(true)
+      })
   }
   return (
     <>
       <header
         class={cn(
-          'flex shrink-0 items-center gap-1.5 pr-1 pl-3 select-none',
-          id() === undefined && 'border-b border-border/60',
+          'flex shrink-0 items-center gap-1.5 border-b border-border/60 pr-1 pl-3 select-none',
           props.phone ? 'h-9' : 'h-10',
           props.onDrag && !props.phone && 'cursor-grab touch-none active:cursor-grabbing',
         )}
@@ -419,42 +416,40 @@ function Header(props: {
               <SquareArrowOutUpRight class="size-3.5" />
             </Button>
           </Show>
+          <Show when={!props.phone && props.move}>
+            {(move) => (
+              <Button
+                aria-label={move().to === 'dock' ? 'Dock side chat' : 'Pop out side chat'}
+                class={iconButton}
+                onClick={() => move().run()}
+                size={null}
+                title={
+                  move().to === 'dock' ? 'Dock beside the conversation' : 'Pop out as a window'
+                }
+                variant={null}
+              >
+                <Show when={move().to === 'dock'} fallback={<PictureInPicture2 class="size-3.5" />}>
+                  <PanelRight class="size-3.5" />
+                </Show>
+              </Button>
+            )}
+          </Show>
           <Button
             aria-label="Close side chat"
             class={iconButton}
-            onClick={() => props.onClose()}
+            onClick={close}
             size={null}
-            title={`Close · ${keys()}`}
+            title={
+              !props.ends || id() === undefined
+                ? `Close · ${keys()}`
+                : 'End this side chat; a summary goes back only if something was decided'
+            }
             variant={null}
           >
             <X class="size-3.5" />
           </Button>
         </span>
       </header>
-      <Show when={id() !== undefined}>
-        <div class="flex h-7 shrink-0 items-center gap-2 border-b border-border/60 px-3 font-mono text-[11px] text-muted-foreground">
-          <span class="min-w-0 flex-1 truncate">{meta()}</span>
-          <Button
-            aria-label={`Start fresh: end side chat #${id()}`}
-            class="h-6 px-1 font-mono text-[11px] font-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-            disabled={ending()}
-            onClick={startFresh}
-            size={null}
-            title="End this side chat now; a summary goes back only if something was decided or left open"
-            variant={null}
-          >
-            {ending() ? 'ending…' : 'start fresh'}
-          </Button>
-        </div>
-      </Show>
-      <Show when={failure()}>
-        <p
-          class="border-b border-border/60 px-3 py-1.5 font-mono text-[11px] break-words text-error"
-          role="alert"
-        >
-          {failure()}
-        </p>
-      </Show>
     </>
   )
 }
@@ -487,9 +482,11 @@ export function SideChatBody(props: {
       <span class="hidden" ref={anchor} />
       <Header
         docked={!!props.docked}
+        ends={props.source === undefined}
         fork={id()}
         name={name()}
         onClose={close}
+        move={props.source === undefined ? move() : undefined}
         onDrag={props.onDrag}
         phone={!!props.phone}
         source={source()}
@@ -692,6 +689,30 @@ export function SideChatOverlay() {
       })
     },
   )
+  const dockIn = () => {
+    const selected = selectedPanel()
+    before ??= { panel: selected === PANEL ? null : selected, open: panels.open() }
+    openPanel(PANEL)
+  }
+  const popOut = () => {
+    const back = before
+    before = undefined
+    setReleased(true)
+    selectPanel(back?.panel ?? null)
+    if (!back?.open) closePanel()
+  }
+  createEffect(
+    () => (inboxChat() === undefined && split() ? docked() : undefined),
+    (now) => {
+      setMove(
+        now === undefined
+          ? undefined
+          : now
+            ? { to: 'float', run: popOut }
+            : { to: 'dock', run: dockIn },
+      )
+    },
+  )
   onSettled(() => registerSideChatFallback(() => id() !== undefined || forkable() === true))
   const phone = () => viewport() === 'phone'
   const floating = () => sideChatOpen() && !docked() && inboxChat() === undefined
@@ -867,6 +888,7 @@ export function SideChatOverlay() {
 }
 
 const [focusWanted, wantFocus] = createRoot(() => createSignal(false))
+const [move, setMove] = createRoot(() => createSignal<Move>())
 const [, setSource] = createRoot(() => useUiState<number | null>(SOURCE_KEY, null))
 
 export function openSideChat(source?: ConversationId) {

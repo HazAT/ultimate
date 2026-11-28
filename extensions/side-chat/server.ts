@@ -64,12 +64,14 @@ import { Branch } from '../lineage/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { PageAgentPages } from '../page-agent/api.ts'
 import { VideoApi } from '../video/api.ts'
+import { LanderReportEntry } from '../workspaces/api.ts'
 import type { ResponseReceipt } from '../conversations/summary.ts'
 import {
   LegacySummaryEntry,
   LegacyVoiceForkDoc,
   LegacyVoiceSummaryEntry,
   QUIET_MINUTES,
+  SideChatCaughtUpEntry,
   SideChatHandoffEntry,
   SideChatSummaryEntry,
   SideChatTurnEntry,
@@ -88,6 +90,8 @@ import {
   SideChatSessionDoc,
 } from './refs.ts'
 import type {
+  SideChatCatchUpKind,
+  SideChatCaughtUp,
   SideChatFork,
   SideChatHandoff,
   SideChatRoute,
@@ -407,7 +411,6 @@ async function forkSession(
     of: source,
     at,
     seen: at,
-    caughtUp: startedAt,
     opened: { model: modelName(model), source: modelSource },
     ...(previous?.summary ? { previous: { id: previous.id, summary: previous.summary } } : {}),
     ...(question ? { question: question.id } : {}),
@@ -606,6 +609,14 @@ const PASSIVE_SIGNALS = new Set([
   LegacySummaryEntry.kind,
 ])
 
+function catchUpKind(entry: EntryRecord): SideChatCatchUpKind {
+  if (LanderReportEntry.is(entry))
+    return entry.data.outcome.outcome === 'landed' ? 'landing' : 'message'
+  if (entry.kind === 'board.answered') return 'answer'
+  if (PASSIVE_SIGNALS.has(entry.kind)) return 'summary'
+  return entry.model?.[0]?.role === 'assistant' ? 'reply' : 'message'
+}
+
 function signalLine(entry: EntryRecord, sourceName: string) {
   const message = entry.model?.[0]
   if (!message || message.role === 'toolResult') return undefined
@@ -624,6 +635,7 @@ function signalLine(entry: EntryRecord, sourceName: string) {
 
 async function sinceFork(tx: Tx, source: ConversationId, sourceName: string, after: EntryId) {
   const lines: string[] = []
+  const counts: SideChatCaughtUp['counts'] = {}
   let cursor: Cursor | undefined
   do {
     const page = await tx.scanEntries(
@@ -633,16 +645,20 @@ async function sinceFork(tx: Tx, source: ConversationId, sourceName: string, aft
     )
     for (const entry of page.items) {
       const line = signalLine(entry, sourceName)
-      if (line) lines.push(line)
+      if (!line) continue
+      lines.push(line)
+      const kind = catchUpKind(entry)
+      counts[kind] = (counts[kind] ?? 0) + 1
       if (lines.length === CATCH_UP_LINES)
         return {
           lines: lines.toReversed(),
+          counts,
           more: entry !== page.items.at(-1) || page.next !== undefined,
         }
     }
     cursor = page.next
   } while (cursor)
-  return { lines: lines.toReversed(), more: false }
+  return { lines: lines.toReversed(), counts, more: false }
 }
 
 function spoken(turn: SideChatTurn, fork: SideChatFork) {
@@ -826,8 +842,10 @@ export const actions = {
     conversation: await openSession(host, await sourceOf(host, args)),
   })),
   end: implementAction(EndAction, async (args, { host }) => {
+    const shown = conversationArg(unwrap<{ fork: unknown }>(args).fork, 'fork')
+    if (shown === undefined) throw new Error('Expected the fork to end')
     const id = await currentFork(host, await sourceOf(host, args))
-    if (id === undefined) throw new Error('No side chat is open')
+    if (shown !== id) return { conversation: shown }
     await endSession(host, id, { reason: 'fresh' })
     return { conversation: id }
   }),
@@ -1025,7 +1043,12 @@ function summaryPrompt(sourceName: string, question: number | undefined) {
 function transcriptLine(entry: EntryRecord) {
   if (SideChatTurnEntry.is(entry)) return undefined
   const message = entry.model?.[0]
-  if (!message || message.role === 'toolResult' || entry.kind === 'conversations.identity')
+  if (
+    !message ||
+    message.role === 'toolResult' ||
+    entry.kind === 'conversations.identity' ||
+    SideChatCaughtUpEntry.is(entry)
+  )
     return undefined
   if (message.role === 'user')
     return typeof message.content === 'string'
@@ -1123,7 +1146,7 @@ type SummaryReason = NonNullable<SideChatSummary['reason']>
 
 const reasonText = {
   quiet: `ended after ${QUIET_MINUTES} quiet minutes`,
-  fresh: 'ended when the user started fresh',
+  fresh: 'ended when the user closed it',
   answered: 'ended when the user sent their answer',
 } satisfies Record<SummaryReason, string>
 
@@ -1376,11 +1399,12 @@ export default function sideChatExtension(host: ExtensionHost) {
           } else {
             const latest = (await tx.scanEntries({ conversationId: fork.of }, 1)).items[0]?.id
             if (latest !== undefined && latest > seen) {
-              const { lines, more } = await sinceFork(tx, fork.of, sourceName, seen)
+              const { lines, counts, more } = await sinceFork(tx, fork.of, sourceName, seen)
               fork.seen = latest
               if (lines.length)
                 entries.push({
-                  kind: 'conversations.identity',
+                  kind: SideChatCaughtUpEntry.kind,
+                  data: { counts, more } satisfies SideChatCaughtUp,
                   model: [
                     {
                       role: 'user' as const,
@@ -1391,7 +1415,6 @@ export default function sideChatExtension(host: ExtensionHost) {
                 })
             }
           }
-          fork.caughtUp = Date.now()
           return entries.length ? { entries } : undefined
         },
         beforeRequest: async (request, api, ctx) => {
