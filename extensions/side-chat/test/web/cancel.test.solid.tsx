@@ -1,7 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { serverEndedSession } from './session.ts'
 import { capture } from '../../../dictation/ui.solid.tsx'
-import { composeIn, dispatch, dock, sideChatSink, sideModeSink } from '../../dock.solid.tsx'
+import type { ConversationId } from '@earendil-works/pi-durable'
+import {
+  composeIn,
+  dispatch,
+  dock,
+  setSideChatSource,
+  sideChatSink,
+  sideModeSink,
+} from '../../dock.solid.tsx'
 import { flush } from 'solid-js'
 
 const actions = vi.hoisted(() => [] as string[])
@@ -17,7 +25,7 @@ vi.mock('@/sdk/solid', async () => {
       },
     },
     composerDraft: () => ({
-      text: '',
+      text: draftText,
       images: [],
       files: 0,
       attachments: [],
@@ -34,6 +42,8 @@ vi.mock('@/sdk/solid', async () => {
   }
 })
 
+let holdStop: Promise<void> | undefined
+let draftText = ''
 class FakeRecorder extends EventTarget {
   static isTypeSupported = () => true
   mimeType = 'audio/webm'
@@ -43,7 +53,9 @@ class FakeRecorder extends EventTarget {
   }
   stop() {
     this.state = 'inactive'
-    this.dispatchEvent(new Event('stop'))
+    const stopped = () => this.dispatchEvent(new Event('stop'))
+    if (holdStop) holdStop.then(stopped, stopped)
+    else stopped()
   }
 }
 vi.stubGlobal('speechSynthesis', { cancel() {}, speak() {} })
@@ -134,6 +146,46 @@ it('switching the main box back to Normal ends its side chat recording', async (
   flush()
   await vi.waitFor(() => expect(dock.state().phase).not.toBe('recording'))
   expect(capture.talking(sideModeSink)).toBe(false)
+})
+
+it('a main-box take released before a switch to Normal sends nothing once the recorder stops', async () => {
+  dock.setSideMode(7)
+  flush()
+  await capture.press(sideModeSink)?.started
+  now += 2000
+  for (let frame = 0; frame < 8; frame++) for (const tick of frames.splice(0)) tick()
+  const stop = Promise.withResolvers<void>()
+  holdStop = stop.promise
+  const released = capture.take(sideModeSink)?.release()
+  dock.setSideMode(false)
+  flush()
+  holdStop = undefined
+  stop.resolve()
+  await released
+  expect(actions).toEqual([])
+  expect(dock.state().phase).not.toBe('recording')
+})
+
+it('a silent panel take finishing after a newer main-box take was cancelled sends nothing', async () => {
+  draftText = 'panel text'
+  setSideChatSource(7 as ConversationId)
+  dock.setSideMode(7)
+  flush()
+  await capture.press(sideChatSink)?.started
+  now += 2000
+  const stop = Promise.withResolvers<void>()
+  holdStop = stop.promise
+  const released = capture.take(sideChatSink)?.release()
+  const retake = capture.press(sideModeSink)
+  const cancelled = retake?.cancel()
+  holdStop = undefined
+  stop.resolve()
+  await Promise.all([retake?.started, cancelled])
+  await released
+  expect(actions).toEqual([])
+  dock.setSideMode(false)
+  setSideChatSource(undefined)
+  draftText = ''
 })
 
 it('cancelling a retake before its mic starts resumes the reply the first take paused', async () => {
