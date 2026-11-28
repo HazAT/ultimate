@@ -216,9 +216,10 @@ async function runAction(
     ...(id === undefined ? {} : { conversation: id }),
   })
   if (!extensions.action(name, key)) {
-    const current = publish({ error: 'Unknown extension action', status: 404 })
+    const error = extensions.actionError(name, key)
+    const current = publish({ error, status: 404 })
     reply(response, 404, {
-      error: 'Unknown extension action',
+      error,
       rev,
       ...(current ? {} : { superseded: true }),
     })
@@ -275,7 +276,7 @@ export async function createApi(
   const connections = new Map<string, Connection>()
   const reads = createReads(async (spec, signal) => {
     if (!extensions.action(spec.extension, spec.action))
-      throw new HttpError(404, 'Unknown extension action')
+      throw new HttpError(404, extensions.actionError(spec.extension, spec.action))
     return await extensions.invoke(
       spec.extension,
       spec.action,

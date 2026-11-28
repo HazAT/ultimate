@@ -1067,7 +1067,11 @@ export const actions = {
       { error: 'probe failed', status: 500, rev: expect.any(Number) },
     ])
     expect(answers(first, 3)).toEqual([
-      { error: 'Unknown extension action', status: 404, rev: expect.any(Number) },
+      {
+        error: 'Unknown action probe/missing (available: runs, set, tick, value)',
+        status: 404,
+        rev: expect.any(Number),
+      },
     ])
     const failed = await post(server, '/api/extensions/probe/actions/value', {
       args: { fail: true },
@@ -1517,11 +1521,14 @@ export const actions = {
     const missing = await post(server, '/api/extensions/race/actions/value', { args: null })
     expect(missing).toEqual({
       status: 404,
-      data: { error: 'Unknown extension action', rev: expect.any(Number) },
+      data: {
+        error: 'Unknown action race/value (available: abortError, mode, release, status, value)',
+        rev: expect.any(Number),
+      },
     })
     await until(() => answers().length === 2)
     expect(answers()[1]).toEqual({
-      error: 'Unknown extension action',
+      error: 'Unknown action race/value (available: abortError, mode, release, status, value)',
       status: 404,
       rev: missing.data.rev,
     })
@@ -1671,5 +1678,56 @@ export const actions = { value: async () => 'ok' }`,
     expect(
       (await reopened.harness.snapshot(Logins, 1 as ConversationId, context))?.flows.dead,
     ).toEqual({ provider: 'stub', type: 'api_key', status: 'cancel', events: [] })
+  })
+
+  it('returns distinct actionable errors for unknown, disabled, failed, web-only and misspelled extension actions', async () => {
+    const { server, options } = await fixture(true, {
+      good: `import { defineExtension } from '@earendil-works/pi-durable'
+export default defineExtension({ name: 'good' })
+export const actions = { status: () => 'ok', ping: () => 'pong' }`,
+      empty: `import { defineExtension } from '@earendil-works/pi-durable'
+export default defineExtension({ name: 'empty' })`,
+      broken: `throw new Error('boom during load')`,
+      off: `import { defineExtension } from '@earendil-works/pi-durable'
+export default defineExtension({ name: 'off' })
+export const actions = { run: () => 'ok' }`,
+      waiting: `import { defineExtension } from '@earendil-works/pi-durable'
+export default defineExtension({ name: 'waiting' })
+export const actions = { run: () => 'ok' }`,
+    })
+    const waitingApi = join(options.projectRoot, 'extensions/waiting/api.ts')
+    await writeFile(waitingApi, "export const requires = ['off']\n")
+    server.vite.watcher.emit('add', waitingApi)
+    const settings = join(options.projectRoot, '.ultimate/settings.json')
+    await writeFile(
+      settings,
+      JSON.stringify({
+        extensions: { enable: ['good', 'empty', 'broken', 'waiting'], disable: ['off'] },
+      }),
+    )
+    server.vite.watcher.emit('change', settings)
+    await until(() => {
+      const info = (name: string) => server.extensions.info().find((entry) => entry.name === name)
+      return !server.extensions.action('off', 'run') && Boolean(info('waiting')?.offForMissing)
+    })
+
+    const cases: [string, string, string][] = [
+      ['ghost', 'run', 'Unknown extension: ghost (cannot call ghost/run)'],
+      ['off', 'run', 'Extension off is disabled: cannot call off/run'],
+      ['waiting', 'run', 'Extension waiting is disabled (requires off): cannot call waiting/run'],
+      ['broken', 'run', 'Extension broken failed to load: Error: boom during load'],
+      ['web-only', 'run', 'Extension web-only has no server facet (cannot call web-only/run)'],
+      ['good', 'typo', 'Unknown action good/typo (available: ping, status)'],
+      ['empty', 'run', 'Unknown action empty/run (extension defines no actions)'],
+    ]
+    const signal = new AbortController().signal
+    for (const [ext, action, expected] of cases) {
+      const response = await post(server, `/api/extensions/${ext}/actions/${action}`, {
+        args: null,
+      })
+      expect(response.status).toBe(404)
+      expect(response.data.error).toContain(expected)
+      await expect(server.extensions.invoke(ext, action, null, signal)).rejects.toThrow(expected)
+    }
   })
 })

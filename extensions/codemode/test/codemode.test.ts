@@ -389,9 +389,9 @@ it('calls extension actions with caller context and rejects missing or disabled 
   )
   expect(defaults.value).toMatchObject({ args: null })
   for (const [extension, action, error] of [
-    ['missing', 'echo', 'Unknown extension action: missing/echo'],
-    ['action-test', 'missing', 'Unknown extension action: action-test/missing'],
-    ['action-test', 'toString', 'Unknown extension action: action-test/toString'],
+    ['missing', 'echo', 'Unknown extension: missing (cannot call missing/echo)'],
+    ['action-test', 'missing', 'Unknown action action-test/missing (available: echo, fail)'],
+    ['action-test', 'toString', 'Unknown action action-test/toString (available: echo, fail)'],
     ['action-test', 'fail', 'Action failed'],
   ]) {
     const failed = await run(
@@ -412,7 +412,7 @@ it('calls extension actions with caller context and rejects missing or disabled 
     `return await tools.action({extension: 'action-test', action: 'echo'});`,
   )
   expect(disabled.data.isError).toBe(true)
-  expect(disabled.text).toContain('Unknown extension action: action-test/echo')
+  expect(disabled.text).toContain('Extension action-test is disabled: cannot call action-test/echo')
   for (const name of ['action', 'tell']) {
     server.host.faux!.setResponses([
       fauxAssistantMessage([fauxToolCall(name, { extension: 'action-test', action: 'echo' })], {
