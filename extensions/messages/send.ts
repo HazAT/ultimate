@@ -79,7 +79,7 @@ export async function send(
     judged?: Judged
     stillReports?: (tx: Tx) => Promise<boolean>
     serveBranch?: true
-    informs?: () => Promise<boolean>
+    besideAsk?: true
   } = {},
 ) {
   const { taskId, callId, requestId, answerId, device, via } = options
@@ -112,7 +112,6 @@ export async function send(
       `Subagents report to the conversation that started them: message only #${parent}. Your final answer reaches it anyway.`,
     )
   const to = await resolveRecipient(host, input.to, from, ctx)
-  const informs = (await options.informs?.()) ?? false
   const fromLabel = via
     ? `user (settled for them by @ultimate, from what they said in its chat)`
     : await senderName(host, from, ctx)
@@ -163,6 +162,10 @@ export async function send(
         readMessageOwedToRecipient.state = 'answered'
         re = readMessageOwedToRecipient.id
       } else if (readMessageOwedToRecipient) {
+        if (options.besideAsk)
+          throw new Error(
+            `An ask in this round answers ${toLabel}: it gets the ask's text, so leave this message out.`,
+          )
         readMessageOwedToRecipient.state = 'answered'
         const response = await append(tx, {
           from,
@@ -206,7 +209,7 @@ export async function send(
       from,
       to,
       text: input.text,
-      reply: !informs && (input.reply ?? true),
+      reply: input.reply ?? true,
       state: to === 'user' ? 'delivered' : 'sent',
       ...(re === undefined ? {} : { re }),
       ...(callId === undefined ? {} : { call: callId }),

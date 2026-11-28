@@ -11,8 +11,8 @@ variants and demo, and a checkbox and a play button for each notification; the c
 
 Only the primary standing agent sounds, read from the root's documents:
 
-- **Needs input:** any reply-expected `message` to the user (`messages`), from @ultimate or a branch.
-- **Finished:** its one-way `message` to the user, or its answer to your typed input.
+- **Needs input:** any `ask` to the user (`messages`), from @ultimate or a branch.
+- **Finished:** its answer to your typed input.
 - **Failed:** its run ended in an error (`ultimate.conversation-overview`); a stop or a reset does not.
 - **Landed:** a submission landed on the project's target branch (the `workspaces.landed` event), from any branch.
 

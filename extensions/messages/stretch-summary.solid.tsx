@@ -16,12 +16,11 @@ export function StretchSummary(props: CompactSummaryProps) {
     const ids = new Set(props.entries.map((entry) => entry.id))
     return [...ids].reduce((sum, id) => sum + (byEntry.get(id)?.written ?? 0), 0)
   })
-  const rows = createMemo(() => {
-    const log = board() ?? emptyMessages
-    return props.rows
-      .map((row) => ({ row, background: backgroundRow(row, log) }))
-      .filter(({ row, background }) => background !== 'hidden' && row.entry.kind !== 'pi.system')
-  })
+  const rows = createMemo(() =>
+    props.rows
+      .map((row) => ({ row, background: backgroundRow(row) }))
+      .filter(({ row, background }) => background !== 'hidden' && row.entry.kind !== 'pi.system'),
+  )
   const shas = createMemo(() => [
     ...new Set(rows().flatMap(({ row: { entry } }) => (landed(entry) ? [landedSha(entry)] : []))),
   ])

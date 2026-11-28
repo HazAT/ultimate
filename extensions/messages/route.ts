@@ -18,6 +18,7 @@ import { WorkspacesApi } from '../workspaces/api.ts'
 import { Judgements, Messages } from './api.ts'
 import type { JudgeState } from './api.ts'
 import { judge } from './judge.ts'
+import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
 import { terminal } from './log.ts'
 import type { Message } from './api.ts'
@@ -376,7 +377,7 @@ export function route(host: ExtensionHost) {
               message?.role === 'assistant' &&
               message.stopReason !== 'error' &&
               message.stopReason !== 'aborted'
-                ? message.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
+                ? await answerText(tx, id, answer)
                 : ''
             if (!text.trim()) return []
             if (down) {

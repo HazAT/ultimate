@@ -242,9 +242,8 @@ it('Talk it through forks the asker at the card, drafts without sending, then su
   const original = await f.turn({ source: asker.source, key: 'before', text: 'Just checking' })
   await asker.submit(
     `CALL ${JSON.stringify({
-      name: 'message',
+      name: 'ask',
       args: {
-        to: 'user',
         text: 'Pick for me',
         questions: [
           {

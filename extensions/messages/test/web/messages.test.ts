@@ -275,59 +275,42 @@ describe("background in @ultimate's compact transcript", () => {
   const messagesLog = { messages: log, next: 5 }
 
   it('is what agents say to each other, never what you and @ultimate say', () => {
-    expect(backgroundRow(row('board.message', { from: 4 }), messagesLog)).toBe(true)
-    expect(backgroundRow(row('board.reply', { from: 'remote' }), messagesLog)).toBe(true)
-    expect(backgroundRow(row('board.message', { from: 'user' }), messagesLog)).toBe(false)
-    expect(backgroundRow(row('lineage.note', { from: 4 }), messagesLog)).toBe(true)
-    expect(backgroundRow(row('pi.user'), messagesLog)).toBe(false)
-    expect(backgroundRow(row('some.new-kind'), messagesLog)).toBe(false)
-    expect(backgroundRow(row('board.wake'), messagesLog)).toBe('hidden')
+    expect(backgroundRow(row('board.message', { from: 4 }))).toBe(true)
+    expect(backgroundRow(row('board.reply', { from: 'remote' }))).toBe(true)
+    expect(backgroundRow(row('board.message', { from: 'user' }))).toBe(false)
+    expect(backgroundRow(row('lineage.note', { from: 4 }))).toBe(true)
+    expect(backgroundRow(row('pi.user'))).toBe(false)
+    expect(backgroundRow(row('some.new-kind'))).toBe(false)
+    expect(backgroundRow(row('board.wake'))).toBe('hidden')
   })
 
   it('keeps landings in the compact transcript, and a report of a failed landing in the background', () => {
-    expect(backgroundRow(row('lineage.note', { from: 4, source: 'lander' }), messagesLog)).toBe(
+    expect(backgroundRow(row('lineage.note', { from: 4, source: 'lander' }))).toBe(false)
+    expect(backgroundRow(row('workspaces.lander-report', { outcome: { outcome: 'landed' } }))).toBe(
       false,
     )
-    expect(
-      backgroundRow(
-        row('workspaces.lander-report', { outcome: { outcome: 'landed' } }),
-        messagesLog,
-      ),
-    ).toBe(false)
-    expect(
-      backgroundRow(
-        row('workspaces.lander-report', { outcome: { outcome: 'failed' } }),
-        messagesLog,
-      ),
-    ).toBe(true)
-    expect(backgroundRow(row('lineage.note', { from: 4, source: 'main' }), messagesLog)).toBe(true)
+    expect(backgroundRow(row('workspaces.lander-report', { outcome: { outcome: 'failed' } }))).toBe(
+      true,
+    )
+    expect(backgroundRow(row('lineage.note', { from: 4, source: 'main' }))).toBe(true)
   })
 
-  it('takes in branches and messages to agents, but not a message to you or an answer to you', () => {
+  it('takes in branches and messages to agents, but never an ask or a final answer', () => {
     const branch = { id: 'b', name: 'branch', arguments: {} }
     const toAgent = { id: 'tell', name: 'message', arguments: { to: '#5' } }
-    const toUser = { id: 'ask', name: 'message', arguments: { to: 'user' } }
-    expect(
-      backgroundRow(
-        row('pi.assistant', undefined, said('toolUse'), [branch, toAgent]),
-        messagesLog,
-      ),
-    ).toBe(true)
-    expect(
-      backgroundRow(
-        row('pi.assistant', undefined, said('toolUse'), [toAgent, toUser]),
-        messagesLog,
-      ),
-    ).toBe(false)
-    // The answer went back to #4, which asked.
-    expect(backgroundRow(row('pi.assistant', undefined, said('stop')), messagesLog)).toBe(true)
-    expect(
-      backgroundRow(row('pi.assistant', undefined, said('stop')), { messages: [], next: 1 }),
-    ).toBe(false)
+    const toUser = { id: 'ask', name: 'ask', arguments: {} }
+    expect(backgroundRow(row('pi.assistant', undefined, said('toolUse'), [branch, toAgent]))).toBe(
+      true,
+    )
+    expect(backgroundRow(row('pi.assistant', undefined, said('toolUse'), [toAgent, toUser]))).toBe(
+      false,
+    )
+    // A final answer is the user's, also when it went back to #4, which asked.
+    expect(backgroundRow(row('pi.assistant', undefined, said('stop')))).toBe(false)
   })
 
   it('reads as the thread only what you and @ultimate say to each other', () => {
-    const toUser = { id: 'ask', name: 'message', arguments: { to: 'user' } }
+    const toUser = { id: 'ask', name: 'ask', arguments: {} }
     const toAgent = { id: 'tell', name: 'message', arguments: { to: '#5' } }
     const empty = { messages: [], next: 1 }
     expect(threadRow(row('pi.user'), messagesLog)).toBe(true)
@@ -336,8 +319,9 @@ describe("background in @ultimate's compact transcript", () => {
       true,
     )
     expect(threadRow(row('pi.assistant', undefined, said('stop')), empty)).toBe(true)
-    // An answer that went back to the agent that asked, a message to an agent, a landing, a reload.
-    expect(threadRow(row('pi.assistant', undefined, said('stop')), messagesLog)).toBe(false)
+    // A landing report that also went back to the agent that woke the run stays in the thread.
+    expect(threadRow(row('pi.assistant', undefined, said('stop')), messagesLog)).toBe(true)
+    // A message to an agent, a landing, a reload.
     expect(threadRow(row('pi.assistant', undefined, said('toolUse'), [toAgent]), messagesLog)).toBe(
       false,
     )
@@ -345,7 +329,7 @@ describe("background in @ultimate's compact transcript", () => {
     expect(threadRow(row('prompt.build'), messagesLog)).toBe(false)
   })
 
-  it('folds a final answer routed down to branches, naming them', () => {
+  it('keeps a final answer routed down to branches in the thread, naming them', () => {
     // @ultimate's weigh-in to #477200's decisions rendered as a message to the user, above the branch's question card.
     const routed = {
       messages: [
@@ -385,8 +369,8 @@ describe("background in @ultimate's compact transcript", () => {
       next: 5,
     }
     const answer = row('pi.assistant', undefined, said('stop'))
-    expect(backgroundRow(answer, routed)).toBe(true)
-    expect(threadRow(answer, routed)).toBe(false)
+    expect(backgroundRow(answer)).toBe(false)
+    expect(threadRow(answer, routed)).toBe(true)
     expect(counterparts(answer, routed)).toEqual([8, 9])
   })
 

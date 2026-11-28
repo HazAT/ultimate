@@ -18,6 +18,7 @@ import type {
 import { ConversationsApi } from '../conversations/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { scanNonterminalTasks } from './tasks.ts'
+import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
 import type { LandingOutput, Owner, Serves } from './addresses.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -251,9 +252,7 @@ export function delivery(host: ExtensionHost) {
           const model =
             answer === undefined ? undefined : (await tx.entry(AssistantEntry, answer))?.model?.[0]
           const text =
-            model?.role === 'assistant'
-              ? model.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
-              : ''
+            answer === undefined ? '' : await answerText(tx, settled.conversationId, answer)
           const failed =
             !text.trim() ||
             model?.role !== 'assistant' ||

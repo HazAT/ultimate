@@ -199,10 +199,14 @@ export default function workspaceExtension(host: ExtensionHost) {
     hooks: [
       hook(ToolTask, {
         beforeTool: async (call, api, caller) => {
-          const reportsWithoutTouchingCheckout = call.name === 'message'
+          const reportsWithoutTouchingCheckout = call.name === 'message' || call.name === 'ask'
           if (reportsWithoutTouchingCheckout) return undefined
           const reason = await service.unavailable(api.conversationId, caller)
-          return reason ? { block: `${reason}. \`message\` still works, to report it.` } : undefined
+          return reason
+            ? {
+                block: `${reason}. Report it in your final answer, or with \`message\` or \`ask\`.`,
+              }
+            : undefined
         },
       }),
       hook(GenerationTask, {

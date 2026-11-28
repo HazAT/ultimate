@@ -13,8 +13,8 @@ import messagesExtension, {
   gist,
 } from '../extensions/messages/server.ts'
 import { Started } from '../extensions/messages/addresses.ts'
-import { Judge, Messages } from '../extensions/messages/api.ts'
-import type { JudgeService, Question } from '../extensions/messages/api.ts'
+import { Messages } from '../extensions/messages/api.ts'
+import type { Message, Question } from '../extensions/messages/api.ts'
 import { checkQuestions } from '../extensions/messages/questions.ts'
 import questionsExtension, {
   actions,
@@ -99,11 +99,6 @@ async function fixture() {
     get: async () => undefined,
   })
   services.set('conversations', { concludedIn: async () => new Set() })
-  // A card-less question stays open only when the judge says it asks something.
-  services.set(Judge.name, {
-    report: async () => 1,
-    asks: async () => 1,
-  } satisfies JudgeService)
   prepared.registry.install(messagesExtension(host))
   prepared.registry.install(questionsExtension(host))
   const observed: string[] = []
@@ -115,10 +110,13 @@ async function fixture() {
     const text = typeof last.content === 'string' ? last.content : ''
     observed.push(text)
     await heard?.(text)
-    if (last.role === 'user' && text.startsWith('SEND '))
-      return fauxAssistantMessage([fauxToolCall('message', JSON.parse(text.slice(5)))], {
-        stopReason: 'toolUse',
-      })
+    if (last.role === 'user' && text.startsWith('SEND ')) {
+      const { to, ...args } = JSON.parse(text.slice(5))
+      return fauxAssistantMessage(
+        [to === 'user' ? fauxToolCall('ask', args) : fauxToolCall('message', { to, ...args })],
+        { stopReason: 'toolUse' },
+      )
+    }
     return fauxAssistantMessage([fauxText('Sent.')])
   }
   prepared.faux!.setResponses([route])
@@ -158,7 +156,7 @@ async function fixture() {
     const conversation = (await opened.harness.conversation(id, context))!
     return (await conversation.submit({ type: 'input', content }, context)).wait(context)
   }
-  /** @ultimate's `message` call with `args`; the message it sent, or the tool's error. */
+  /** @ultimate's `ask` call with `args`; the message it sent, or the tool's error. */
   const ask = async (id: ConversationId, args: Record<string, unknown>) => {
     await type(id, `SEND ${JSON.stringify({ to: 'user', ...args })}`)
     await settled()
@@ -177,6 +175,22 @@ async function fixture() {
   const dismiss = (messageId: number) => actions.dismiss({ messageId }, action())
   const settle = (by: number, args: { messageId: number; text: string; dismiss?: boolean }) =>
     messageActions.settle(args, action(by))
+  /** An open card-less question, as one asked before ask required questions. */
+  const plain = (from: ConversationId, text: string) =>
+    opened.harness.commit(async (tx) => {
+      const doc = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+      const message: Message = {
+        id: doc.next++,
+        from,
+        to: 'user' as const,
+        text,
+        at: Date.now(),
+        reply: true,
+        state: 'delivered' as const,
+      }
+      doc.messages.push(message)
+      return message
+    }, context)
   /** A branch that @ultimate `by` started. */
   const branch = async (by: ConversationId) => {
     const conversation = await opened.harness.createConversation(
@@ -197,6 +211,7 @@ async function fixture() {
     branch,
     type,
     ask,
+    plain,
     answer,
     dismiss,
     settle,
@@ -208,22 +223,21 @@ async function fixture() {
 }
 
 describe('questions on a message', () => {
-  it('are stored as the tool validated them, only on reply-expected messages to the user', async () => {
+  it('are stored as the tool validated them, only on an ask', async () => {
     const f = await fixture()
     const id = await f.ultimate()
     const sent = await f.ask(id, { text: 'Decide these.', questions: decisions })
     expect(sent.error).toBeUndefined()
-    expect(sent.message).toMatchObject({ state: 'delivered', questions: decisions })
-    const oneWay = await f.ask(id, { text: 'FYI', reply: false, questions: decisions })
-    expect(oneWay.error).toContain('reply-expected message to the user')
-    expect(oneWay.message?.text).toBe('Decide these.')
+    expect(sent.message).toMatchObject({ state: 'delivered', reply: true, questions: decisions })
+    const cardless = await f.ask(id, { text: 'FYI' })
+    expect(cardless.error).toContain('questions')
     // To a conversation, never: questions are the user's card.
     const other = await f.opened.harness.createConversation(
       { ownership: { kind: 'ownerless' } },
       context,
     )
     const toConversation = await f.ask(id, { to: `#${other.id}`, text: 'Hi', questions: decisions })
-    expect(toConversation.error).toContain('reply-expected message to the user')
+    expect(toConversation.error).toContain('questions')
     expect((await f.log()).messages.filter((m) => m.questions)).toHaveLength(1)
   })
 
@@ -345,7 +359,7 @@ describe('questions on a message', () => {
     expect((await f.log()).messages.find((m) => m.re === message!.id)?.text).toBe(
       'Later, after the demo.',
     )
-    const plain = (await f.ask(id, { text: 'What should the tab be called?' })).message!
+    const plain = await f.plain(id, 'What should the tab be called?')
     expect(plain.questions).toBeUndefined()
     await expect(f.answer({ messageId: plain.id, text: '  ' })).rejects.toThrow('Invalid answers')
     await expect(f.answer({ messageId: plain.id, text: 'x', note: 'y' })).rejects.toThrow(
@@ -396,7 +410,9 @@ describe('questions on a message', () => {
     const id = await f.ultimate()
     const first = (await f.ask(id, { text: 'Keep it running?', questions: [decisions[2]] }))
       .message!
-    const second = (await f.ask(id, { text: 'Which layout?' })).message!
+    const second = (
+      await f.ask(id, { text: 'Which layout?', questions: [{ text: 'Layout?', kind: 'text' }] })
+    ).message!
     const before = (await f.entries(id)).filter((entry) => entry.kind === 'pi.assistant').length
     const { id: note } = await f.dismiss(first.id)
     await f.settled()
