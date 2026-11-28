@@ -39,7 +39,7 @@ function ComposerFrame(props: SolidComposerProps) {
           ...(dock.conversation() ? { dictation: sideModeSink() } : {}),
           send: async (text, images) => {
             const who = writerNow()
-            const sent = sendTyped(text, images)
+            const sent = sendTyped(text, images, sideModeSink())
             writingAs(who, () => {
               dock.setSideMode(false)
               openSideChat()

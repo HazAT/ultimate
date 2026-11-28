@@ -250,6 +250,11 @@ function listening() {
 const ourTake = () => capture.take(sideChatSink) ?? capture.take(mainBoxSink)
 let presses = 0
 const pressedAt = new WeakMap<Sink, number>()
+const unfinished = new WeakMap<Sink, PromiseWithResolvers<void>>()
+const settle = (sink: Sink, which = unfinished.get(sink)) => {
+  which?.resolve()
+  if (which && unfinished.get(sink) === which) unfinished.delete(sink)
+}
 const newerTake = (sink: Sink) => (pressedAt.get(sink) ?? presses) !== presses
 
 function createSink(fromMainBox: boolean): Sink {
@@ -258,6 +263,8 @@ function createSink(fromMainBox: boolean): Sink {
       return session().live.signal
     },
     start() {
+      settle(sink)
+      unfinished.set(sink, Promise.withResolvers())
       pressedAt.set(sink, ++presses)
       dock.setError(undefined)
       const busy = cuttingIn()
@@ -269,18 +276,25 @@ function createSink(fromMainBox: boolean): Sink {
       dock.cues.press()
     },
     cancel() {
+      settle(sink)
       if (newerTake(sink) || state().phase !== 'recording') return
       const paused = ours().paused ? ours().key : undefined
       dispatch({ type: 'cancel', ...(paused !== undefined ? { paused } : {}) })
       if (paused !== undefined) dock.player.resume()
     },
     error: dock.setError,
-    finish: (recorded, retaking) =>
-      finishRecording(
-        recorded,
-        retaking || newerTake(sink),
-        fromMainBox ? (sink === mainBoxSink ? 'main' : 'stale') : 'panel',
-      ),
+    finish: async (recorded, retaking) => {
+      const which = unfinished.get(sink)
+      try {
+        await finishRecording(
+          recorded,
+          retaking || newerTake(sink),
+          fromMainBox ? (sink === sideModeSink() ? 'main' : 'stale') : 'panel',
+        )
+      } finally {
+        settle(sink, which)
+      }
+    },
   }
   return sink
 }
@@ -294,7 +308,7 @@ export const sideModeSink = createRoot(() => {
   })
   createEffect(sink, (current) => {
     mainBoxSink = current
-    return () => void capture.take(current)?.cancel()
+    return () => void capture.take(current)?.release()
   })
   return sink
 })
@@ -375,22 +389,27 @@ async function finishRecording(
     interrupted,
     ...(typed
       ? { typed: typed.text.trim(), images: typed.images, fromComposer: true }
-      : from === 'stale'
+      : from === 'stale' || retaking
         ? { images: [] }
         : { wholeBox: true, mainBox }),
   })
 }
 
-export async function sendTyped(text: string, images: readonly Image[] = []) {
+export async function sendTyped(
+  text: string,
+  images: readonly Image[] = [],
+  sink: Sink = sideChatSink,
+) {
   const destination = sourced()
   const who = writerNow()
-  const take = ourTake()
-  if (take) {
+  const take = capture.take(sink)
+  const stopping = take ? undefined : unfinished.get(sink)?.promise
+  if (take || stopping) {
     const { signal } = session().live
     const typed = { text, images }
     dispatch({ type: 'enter', typed })
     try {
-      await take.release()
+      await (take ? take.release() : stopping)
     } finally {
       if (typedIn(state()) === typed) dispatch({ type: 'enter' })
     }
@@ -439,12 +458,12 @@ async function sendTurn(input: {
   const cold =
     destination.source === undefined ? undefined : composerDraft(coldDraft(destination.source))
   const main = input.mainBox === undefined ? undefined : composerDraft(input.mainBox)
-  const fromMain = !!main && sendable(main)
+  const fromMain = !!main
   const fromCold =
     !fromMain && !!cold && !input.fromComposer && (owner === undefined || coldHolds(cold))
   const box = input.images
     ? undefined
-    : fromMain
+    : main
       ? main
       : fromCold
         ? cold

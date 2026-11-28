@@ -148,16 +148,22 @@ it('a spoken panel take released while the main box starts recording leaves side
   dock.setSideMode(false)
 })
 
-it('switching the main box back to Normal ends its side chat recording', async () => {
+it('switching the main box back to Normal ends its recording and sends the spoken audio without the box', async () => {
+  draftText = 'normal draft'
+  setSideChatSource(7 as ConversationId)
   dock.setSideMode(7)
   flush()
   const sink = sideModeSink()
   await capture.press(sink)?.started
-  expect(capture.talking(sink)).toBe(true)
+  now += 2000
+  for (let frame = 0; frame < 8; frame++) for (const tick of frames.splice(0)) tick()
   dock.setSideMode(false)
   flush()
-  await vi.waitFor(() => expect(dock.state().phase).not.toBe('recording'))
+  await vi.waitFor(() => expect(turns).toHaveLength(1))
+  expect(turns[0]).toMatchObject({ text: '', audio: 'rec' })
   expect(capture.talking(sink)).toBe(false)
+  setSideChatSource(undefined)
+  draftText = ''
 })
 
 async function releaseHeld(sink: Sink, spoken: boolean) {
@@ -211,7 +217,7 @@ it('Enter while the main-box recorder is still stopping sends the recording with
   const inStop = Promise.withResolvers<void>()
   holdStop = stop.promise
   stopping = inStop.resolve
-  const sent = sendTyped('typed with it')
+  const sent = sendTyped('typed with it', [], sideModeSink())
   await inStop.promise
   holdStop = undefined
   stopping = undefined
@@ -227,14 +233,29 @@ it('Enter after Stop, while the recorder is still stopping, still sends the reco
   setSideChatSource(7 as ConversationId)
   dock.setSideMode(7)
   flush()
-  const finish = await releaseHeld(sideModeSink(), true)
-  const sent = sendTyped('typed after stop')
+  const sink = sideModeSink()
+  const finish = await releaseHeld(sink, true)
+  const sent = sendTyped('typed after stop', [], sink)
   dock.setSideMode(false)
   flush()
   await finish()
   await sent
-  expect(turns).toEqual(expect.arrayContaining([expect.objectContaining({ audio: 'rec' })]))
-  expect(turns.map((turn) => turn.text).join(' ')).toContain('typed after stop')
+  expect(turns).toEqual([expect.objectContaining({ text: 'typed after stop', audio: 'rec' })])
+  setSideChatSource(undefined)
+})
+
+it('Enter in the side chat panel leaves a main-box recording to the main box', async () => {
+  setSideChatSource(7 as ConversationId)
+  dock.setSideMode(7)
+  flush()
+  const take = capture.press(sideModeSink())
+  await take?.started
+  await sendTyped('panel text')
+  expect(turns).toEqual([expect.objectContaining({ text: 'panel text' })])
+  expect(turns[0]).not.toHaveProperty('audio')
+  expect(capture.talking(sideModeSink())).toBe(true)
+  await take?.cancel()
+  dock.setSideMode(false)
   setSideChatSource(undefined)
 })
 

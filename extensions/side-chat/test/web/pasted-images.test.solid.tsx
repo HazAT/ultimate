@@ -333,6 +333,24 @@ it('stopping a recording from the main box in side mode sends that box with it a
   }
 })
 
+it('a recording from an empty main box leaves the side chat box alone', async () => {
+  await serverEndedSession(composeIn)
+  getDraft(cold).set({ text: 'for the side chat box' })
+  dock.setSideMode(primary)
+  flush()
+  try {
+    await sideModeSink().finish(
+      { blob: new Blob(['a'], { type: 'audio/webm' }), seconds: 2, spoke: true, envelope: [] },
+      false,
+    )
+    await settle()
+    expect(harness.turns).toEqual([expect.objectContaining({ text: '', audio: 'rec-1' })])
+    expect(getDraft(cold).get().text).toBe('for the side chat box')
+  } finally {
+    dock.setSideMode(false)
+  }
+})
+
 it('a silent main-box stop delivered after side mode moved to another conversation leaves that side mode on', async () => {
   const other = parseConversationId(8)
   getDraft(primary).set({ text: 'from the main box' })
