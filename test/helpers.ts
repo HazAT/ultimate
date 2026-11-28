@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { setImmediate as yieldIO } from 'node:timers/promises'
 import { join, resolve, sep } from 'node:path'
@@ -236,6 +236,29 @@ export async function copyApis(root: string) {
       await mkdir(join(root, 'extensions', name), { recursive: true })
       await cp(contract, join(root, 'extensions', name, file))
     }
+}
+async function unusedExtensions(ultimateRoot: string, used: string[]) {
+  const names: string[] = []
+  for (const entry of await readdir(join(ultimateRoot, 'extensions'), { withFileTypes: true })) {
+    if (!entry.isDirectory() || used.includes(entry.name)) continue
+    const core = await readFile(
+      join(ultimateRoot, 'extensions', entry.name, 'api.ts'),
+      'utf8',
+    ).then(
+      (source) => source.includes("tier = 'core'"),
+      // Without an api.ts an extension is never core tier.
+      () => false,
+    )
+    if (!core) names.push(entry.name)
+  }
+  return names
+}
+/** A `sourceCopy` with only the core tier and `used` among its extensions, for servers that need few of them. */
+export async function trimmedSourceCopy(parent: string, used: string[]) {
+  const root = await sourceCopy(parent)
+  for (const name of await unusedExtensions(root, used))
+    await rm(join(root, 'extensions', name), { recursive: true })
+  return root
 }
 export async function sourceCopy(parent: string) {
   await mkdir(parent, { recursive: true })
