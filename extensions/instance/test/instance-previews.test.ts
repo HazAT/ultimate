@@ -197,6 +197,30 @@ it("gives a preview a private copy of the user's linked extensions", async () =>
   expect(await readFile(join(copy, '.ultimate/extensions/shell/server.ts'), 'utf8')).toBe('edited')
 })
 
+// Regression: a linked machine extension's node_modules and .git were dereferenced into the preview
+// staging directory in the tmpdir: 4.6 GB there on one machine, and ENOSPC.
+it("leaves a linked extension's node_modules and git history out of the preview copy", async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ultimate-preview-vendored-'))
+  homes.push(root)
+  const [checkout, user, copy] = ['checkout', 'user', 'preview'].map((name) => join(root, name))
+  await mkdir(join(checkout, 'shell/node_modules/pkg'), { recursive: true })
+  await mkdir(join(checkout, 'shell/.git'), { recursive: true })
+  await writeFile(join(checkout, 'shell/server.ts'), 'live')
+  await writeFile(join(checkout, 'shell/node_modules/pkg/index.js'), 'pkg')
+  await writeFile(join(checkout, 'shell/.git/HEAD'), 'ref: refs/heads/main')
+  await mkdir(join(user, '.ultimate/extensions'), { recursive: true })
+  await symlink(join(checkout, 'shell'), join(user, '.ultimate/extensions/shell'))
+
+  await seedUserHome(user, copy)
+
+  const copied = join(copy, '.ultimate/extensions/shell')
+  expect(await readFile(join(copied, 'server.ts'), 'utf8')).toBe('live')
+  expect(existsSync(join(copied, 'node_modules'))).toBe(false)
+  expect(existsSync(join(copied, '.git'))).toBe(false)
+  expect(await readFile(join(checkout, 'shell/node_modules/pkg/index.js'), 'utf8')).toBe('pkg')
+  expect(await readFile(join(checkout, 'shell/.git/HEAD'), 'utf8')).toBe('ref: refs/heads/main')
+})
+
 // Regression: `home: "~/…"` was resolved against the server's cwd and created a literal `~` in the clone.
 it('refuses a home that is not absolute before creating anything', async () => {
   const name = `ultimate-refused-${randomUUID()}`

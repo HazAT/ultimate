@@ -96,6 +96,8 @@ const PRIVATE_CONFIG_COPIES = [
   'extensions',
 ]
 
+const withoutVendored = (source: string) => !['.git', 'node_modules'].includes(basename(source))
+
 export async function seedUserHome(from: string, to: string) {
   const source = join(from, '.ultimate')
   await mkdir(dirname(to), { recursive: true })
@@ -110,6 +112,7 @@ export async function seedUserHome(from: string, to: string) {
         dereference: true,
         errorOnExist: true,
         force: false,
+        filter: withoutVendored,
       })
     }
     await makeOwnerWritable(target)
