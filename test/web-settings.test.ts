@@ -66,7 +66,7 @@ test('a settings save rebuilds the web UI only when it changes which extensions 
   await save({ fast: true, model: 'other/model' })
   expect(rebuildRequested).not.toHaveBeenCalled()
 
-  await save({ fast: true, extensions: { enable: ['wire'] } })
+  await save({ fast: true, extensions: { enable: ['sounds'] } })
   expect(rebuildRequested).toHaveBeenCalledOnce()
   await web.close()
 })
@@ -80,7 +80,7 @@ test('rebuilds when the settings a build read go back to the published set befor
   const ultimateRoot = fileURLToPath(new URL('..', import.meta.url)).slice(0, -1)
   const projectRoot = join(root, 'project')
   const published = {}
-  const other = { extensions: { enable: ['wire'] } }
+  const other = { extensions: { enable: ['sounds'] } }
   await writeFile(settingsFile, JSON.stringify(published))
   const publishedFacets = await webFacets(ultimateRoot, projectRoot, userHome)
   await writeFile(settingsFile, JSON.stringify(other))

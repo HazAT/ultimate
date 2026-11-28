@@ -1,5 +1,5 @@
 diff --git a/src/claude-cli.ts b/src/claude-cli.ts
-index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b1314f9f14f4 100644
+index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..2678cd8820aff1bb6f22a847f7dd5547d29f5048 100644
 --- a/src/claude-cli.ts
 +++ b/src/claude-cli.ts
 @@ -1,4 +1,5 @@
@@ -8,15 +8,6 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
  import { constants as fsConstants, existsSync } from "node:fs";
  import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
  import { tmpdir } from "node:os";
-@@ -7,7 +8,7 @@ import { fileURLToPath } from "node:url";
- import { createInterface } from "node:readline";
- import { spawn, type ChildProcess } from "node:child_process";
- import { registerSessionResourceCleanup } from "@earendil-works/pi-ai";
--import { TurnRelay } from "./turn-relay.ts";
-+import { TurnRelay, type RelayExchange } from "./turn-relay.ts";
- import { usageCreditsAllowed, usageCreditsChargeError, type RateLimitInfo } from "./billing.ts";
- import { envFlagEnabled } from "./env.ts";
- import type { DiscoveredClaudeModel } from "./model-catalog.ts";
 @@ -242,22 +243,24 @@ export async function getClaudeStatus(
    }
  
@@ -56,7 +47,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
    child.stdin?.write(
      `${JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "initialize" } })}\n`,
    );
-@@ -412,6 +418,24 @@ export async function discoverClaudeModels(
+@@ -412,6 +418,13 @@ export async function discoverClaudeModels(
    }
  }
  
@@ -67,21 +58,10 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
 +  launch = start;
 +}
 +
-+export interface ExchangeTap {
-+  (call: { sessionId?: string; model: string; exchange: RelayExchange }): void;
-+}
-+
-+let tap: ExchangeTap | undefined;
-+
-+/** Hand every relayed request and its raw answer to `next` once the turn ends; undefined stops keeping them. */
-+export function useExchangeTap(next: ExchangeTap | undefined): void {
-+  tap = next;
-+}
-+
  // cmd.exe reparses the whole `/c` string, so tokens need cmd-level escaping in
  // addition to the quoting the receiving program's own command line parser
  // (CommandLineToArgvW) expects. The token rules below follow https://qntm.org/cmd.
-@@ -452,7 +476,7 @@ function spawnPowerShellScript(
+@@ -452,7 +465,7 @@ function spawnPowerShellScript(
      "if (-not $ok) { exit 1 }",
    ].join("; ");
    const encoded = Buffer.from(script, "utf16le").toString("base64");
@@ -90,7 +70,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
      shell,
      ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
      options,
-@@ -469,28 +493,36 @@ export function spawnCommand(
+@@ -469,28 +482,36 @@ export function spawnCommand(
    args: string[],
    options: Parameters<typeof spawn>[2],
  ): ChildProcess {
@@ -134,7 +114,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
    if (process.platform === "win32") {
      const killer = spawn("taskkill", ["/F", "/T", "/PID", String(child.pid)], {
        stdio: "ignore",
-@@ -500,6 +532,11 @@ export function killProcessTree(child: ChildProcess): void {
+@@ -500,6 +521,11 @@ export function killProcessTree(child: ChildProcess): void {
      return;
    }
    try {
@@ -146,7 +126,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
      process.kill(-child.pid, "SIGKILL");
    } catch {
      try {
-@@ -590,7 +627,8 @@ function processEnvironment(
+@@ -590,7 +616,8 @@ function processEnvironment(
      CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1",
      // Claude Code would add these as reminders to user messages and tool
      // results. The relay also strips anything else it adds there.
@@ -156,7 +136,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
      CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
      CLAUDE_CODE_MAX_RETRIES: "0",
      DISABLE_AUTO_COMPACT: "1",
-@@ -599,9 +637,13 @@ function processEnvironment(
+@@ -599,9 +626,13 @@ function processEnvironment(
      DISABLE_ERROR_REPORTING: "1",
    });
    // These flags also disable the feature flags that unlock Claude Code's served
@@ -173,7 +153,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
      env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
      env.DISABLE_TELEMETRY = "1";
    }
-@@ -614,10 +656,7 @@ async function writeFrame(child: ChildProcess, frame: NativeFrame): Promise<stri
+@@ -614,10 +645,7 @@ async function writeFrame(child: ChildProcess, frame: NativeFrame): Promise<stri
    if (!child.stdin?.writable) throw new Error("Claude Code stdin closed during history replay");
    const uuid = randomUUID();
    if (!child.stdin.write(`${JSON.stringify({ ...frame, uuid })}\n`)) {
@@ -185,7 +165,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
    }
    return uuid;
  }
-@@ -713,15 +752,23 @@ function setReplayCacheBreakpoints(messages: NativeRequestMessage[]): void {
+@@ -713,15 +741,23 @@ function setReplayCacheBreakpoints(messages: NativeRequestMessage[]): void {
    const userIndexes = messages
      .map((message, index) => (message.role === "user" ? index : -1))
      .filter((index) => index >= 0);
@@ -216,7 +196,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
    }
    const final = messages.at(-1);
    if (final) setCacheBreakpoint(final);
-@@ -859,7 +906,9 @@ export function rewriteInitialRequest(
+@@ -859,7 +895,9 @@ export function rewriteInitialRequest(
    };
    let messages = payload.messages;
    const first = messages?.[0];
@@ -227,7 +207,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
      throw new Error("Claude Code request is missing its initial user message");
    }
    if (messages) restoreCanonicalUserContent(messages, frames);
-@@ -882,9 +931,11 @@ export function rewriteInitialRequest(
+@@ -882,9 +920,11 @@ export function rewriteInitialRequest(
    if (nativeSystemInjections) {
      messages = injectNativeSystemMessages(messages!, nativeSystemInjections);
      payload.messages = messages;
@@ -240,7 +220,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
  
    return Buffer.from(JSON.stringify(payload));
  }
-@@ -942,6 +993,20 @@ function launchPlan(input: RunClaudeInput): ClaudeLaunchPlan {
+@@ -942,6 +982,20 @@ function launchPlan(input: RunClaudeInput): ClaudeLaunchPlan {
    };
  }
  
@@ -261,7 +241,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
  class ClaudeProcess {
    busy = false;
    readonly createdAt = Date.now();
-@@ -1034,6 +1099,7 @@ class ClaudeProcess {
+@@ -1034,6 +1088,7 @@ class ClaudeProcess {
          windowsHide: true,
          stdio: ["pipe", "pipe", "pipe"],
        });
@@ -269,7 +249,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
        const queue = new AsyncQueue<NativeOutputEvent>();
        const reader = createInterface({ input: child.stdout!, crlfDelay: Infinity });
        const readTask = (async () => {
-@@ -1101,6 +1167,13 @@ class ClaudeProcess {
+@@ -1101,6 +1156,13 @@ class ClaudeProcess {
        this.tipHash = undefined;
        return false;
      }
@@ -283,7 +263,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
      this.tipHash = frameHistoryHash([
        ...input.frames,
        { type: "assistant", message: { role: "assistant", content: message.content } },
-@@ -1124,11 +1197,21 @@ class ClaudeProcess {
+@@ -1124,9 +1186,17 @@ class ClaudeProcess {
        if (event.type === "message_stop") sawMessageStop = true;
        input.onEvent?.(event);
      };
@@ -301,12 +281,8 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
 +      },
        input.betas,
      );
-+    const observe = tap;
-+    if (observe) this.relay.onExchange = (exchange) => observe({ sessionId: input.sessionId, model: input.model, exchange });
  
-     const abort = () => {
-       this.relay.abort();
-@@ -1181,6 +1264,7 @@ class ClaudeProcess {
+@@ -1181,6 +1251,7 @@ class ClaudeProcess {
        }
        await this.relay.settled();
        input.signal?.throwIfAborted();
@@ -314,7 +290,7 @@ index b883a3fd7d9d28f7f7d106801e6f961e6bcf96ee..d6f8deed258071fab376b502f426b131
  
        let message: NativeMessage | undefined;
        if (this.relay.used) {
-@@ -1214,11 +1298,7 @@ class ClaudeProcess {
+@@ -1214,11 +1285,7 @@ class ClaudeProcess {
  
        // Native error assistants are not collected; report their text instead of "Incomplete".
        if (!message && nativeError) throw new Error(`Claude Code API error: ${nativeError}`);
@@ -605,10 +581,10 @@ index 8dd5f884633b118769b06edd73c24f0a19e1d9f0..4eed92c97aeba7ba0e6545d5f589adf8
    };
  }
 diff --git a/src/turn-relay.ts b/src/turn-relay.ts
-index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..f4244adc57e9f23c91531d7aad5d3403ec791d02 100644
+index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..5f8529edbaa49935c228aa0a9f5f8b0b061ddfb8 100644
 --- a/src/turn-relay.ts
 +++ b/src/turn-relay.ts
-@@ -127,7 +127,51 @@ export function describeFailure(error: unknown): string {
+@@ -127,7 +127,18 @@ export function describeFailure(error: unknown): string {
    return text;
  }
  
@@ -620,73 +596,15 @@ index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..f4244adc57e9f23c91531d7aad5d3403
 +  return TRANSPORT_ERROR_CODES.has(code) || code.startsWith("ERR_SSL_") || /socket hang up|SSL routines/u.test(String(error));
 +}
 +
-+/** Request headers never handed to an exchange tap: credentials and anything named like one. */
-+const SECRET_HEADER = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key)$|token|secret|key/iu;
-+
-+function headerRecord(headers: http.OutgoingHttpHeaders | http.IncomingHttpHeaders): Record<string, string> {
-+  const record: Record<string, string> = {};
-+  for (const [name, value] of Object.entries(headers)) {
-+    if (value === undefined) continue;
-+    record[name] = SECRET_HEADER.test(name) ? "[redacted]" : Array.isArray(value) ? value.join(", ") : String(value);
-+  }
-+  return record;
-+}
-+
-+/** One relayed request and its answer, as sent and received upstream; credentials redacted. */
-+export interface RelayExchange {
-+  url: string;
-+  startedAt: number;
-+  endedAt: number;
-+  requestHeaders: Record<string, string>;
-+  /** The body sent upstream, after the turn's transformRequest. */
-+  requestBody: Buffer;
-+  status?: number;
-+  responseHeaders: Record<string, string>;
-+  /** The response bytes as received (the SSE stream, or an error body), capped at RESPONSE_CAP. */
-+  response: Buffer;
-+  failure?: string;
-+  /** The message assembled from the stream, when it got that far. */
-+  message?: NativeMessage;
-+}
-+
-+const RESPONSE_CAP = 32 * 1024 * 1024;
-+
  export class TurnRelay {
 +  /** Backoff before each retry of a request that failed in transport before any response byte reached Claude Code. */
 +  static transportRetryDelaysMs = [250, 1_000, 2_000];
-+  /** Set after beginTurn to receive each of the turn's requests and its answer once its handler ends, also when aborted. */
-+  onExchange?: (exchange: RelayExchange) => void;
 +
    capture: AnthropicCapture;
    used = false;
    denied = 0;
-@@ -196,6 +240,7 @@ export class TurnRelay {
-     this.errorBody = Buffer.alloc(0);
-     this.originalRequestBody = undefined;
-     this.requestBody = undefined;
-+    this.onExchange = undefined;
-     this.transformRequest = transformRequest;
-     this.requestBetas = requestBetas;
-     this.cancelled = false;
-@@ -276,6 +321,13 @@ export class TurnRelay {
-     this.sockets.add(response);
+@@ -303,22 +314,35 @@ export class TurnRelay {
  
-     let upstreamRequest: http.ClientRequest | undefined;
-+    // Bound to this request: a later turn's callback never receives it.
-+    const onExchange = this.onExchange;
-+    const startedAt = Date.now();
-+    let sentHeaders: http.OutgoingHttpHeaders = {};
-+    let receivedHeaders: http.IncomingHttpHeaders = {};
-+    const received: Buffer[] = [];
-+    let receivedBytes = 0;
-     try {
-       let body = await this.readBody(request);
-       this.originalRequestBody = Buffer.from(body);
-@@ -301,26 +353,41 @@ export class TurnRelay {
-         ].join(",");
-       }
- 
-+      sentHeaders = headers;
        const pathPrefix = this.upstream.pathname.replace(/\/$/u, "");
        const transport = this.upstream.protocol === "https:" ? https : http;
 -      upstreamRequest = transport.request({
@@ -736,44 +654,4 @@ index 17d5e02e01e0bc3220a6571c541bc2d39b00123d..f4244adc57e9f23c91531d7aad5d3403
 +      }
        this.sockets.add(upstreamResponse);
        this.status = upstreamResponse.statusCode;
-+      receivedHeaders = upstreamResponse.headers;
        this.requestId =
-         String(upstreamResponse.headers["request-id"] ?? upstreamResponse.headers["x-request-id"] ?? "") || undefined;
- 
-@@ -333,6 +400,10 @@ export class TurnRelay {
- 
-       for await (const rawChunk of upstreamResponse) {
-         const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
-+        if (onExchange && receivedBytes < RESPONSE_CAP) {
-+          received.push(chunk);
-+          receivedBytes += chunk.length;
-+        }
-         if (this.status === 200) this.capture.feed(chunk);
-         else if (this.errorBody.length < 65_536) {
-           this.errorBody = Buffer.concat([this.errorBody, chunk]).subarray(0, 65_536);
-@@ -347,6 +418,25 @@ export class TurnRelay {
-       if (!response.headersSent) response.writeHead(this.cancelled ? 499 : 502).end();
-       else response.destroy();
-     } finally {
-+      if (onExchange && this.requestBody) {
-+        const exchange: RelayExchange = {
-+          url: `${this.upstream.origin}${this.upstream.pathname.replace(/\/$/u, "")}/v1/messages${requestUrl.search}`,
-+          startedAt,
-+          endedAt: Date.now(),
-+          requestHeaders: headerRecord(sentHeaders),
-+          requestBody: this.requestBody,
-+          status: this.status,
-+          responseHeaders: headerRecord(receivedHeaders),
-+          response: Buffer.concat(received),
-+          failure: this.failure,
-+          message: this.capture.message,
-+        };
-+        try {
-+          onExchange(exchange);
-+        } catch {
-+          // An observer must never fail the request it observes.
-+        }
-+      }
-       if (upstreamRequest) this.sockets.delete(upstreamRequest);
-       this.sockets.delete(request);
-       this.sockets.delete(response);

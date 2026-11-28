@@ -6,7 +6,6 @@ import {
 import {
   getClaudeStatus,
   closeClaudeProcesses,
-  useExchangeTap,
   useSpawn,
 } from '@earendil-works/pi-claude-code/src/claude-cli.ts'
 import { defineExtension, GenerationTask, hook, ProviderDoc } from '@earendil-works/pi-durable'
@@ -14,7 +13,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { spawn } from '../../lib/spawn.ts'
 import { rebuiltOnOpen, inProcess } from '../../lib/errors.shared.ts'
-import { ClaudeCodeEnv, ClaudeCodeExchanges } from './api.ts'
+import { ClaudeCodeEnv } from './api.ts'
 import type { ClaudeCodeEnvService } from './api.ts'
 import { StatusAction } from './refs.ts'
 
@@ -54,25 +53,6 @@ const reloadSharedFieldFactories: {
 export default function claudeCode(host: ExtensionHost) {
   // Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/claude-cli.ts useSpawn (patched).
   useSpawn(spawn)
-  // Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/claude-cli.ts useExchangeTap (patched).
-  useExchangeTap(({ sessionId, model, exchange }) => {
-    const exchanges = host.want(ClaudeCodeExchanges)
-    if (!exchanges) return
-    exchanges.record({
-      conversationId: sessionId === undefined ? undefined : shared.sessions.get(sessionId),
-      model,
-      url: exchange.url,
-      startedAt: exchange.startedAt,
-      endedAt: exchange.endedAt,
-      requestHeaders: exchange.requestHeaders,
-      requestBody: exchange.requestBody.toString('utf8'),
-      ...(exchange.status === undefined ? {} : { status: exchange.status }),
-      responseHeaders: exchange.responseHeaders,
-      response: exchange.response.toString('utf8'),
-      ...(exchange.failure === undefined ? {} : { failure: exchange.failure }),
-      ...(exchange.message === undefined ? {} : { message: exchange.message }),
-    })
-  })
   const shared = host.resource('claude-code.provider', () => {
     const state = {} as ReloadSharedProviderState
     host.onClose(async () => {
