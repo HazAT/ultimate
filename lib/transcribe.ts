@@ -3,16 +3,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ExtensionHost } from '../server/extensions.ts'
 import { exec } from './exec.ts'
-import { OPENAI_SECRET, openaiSecretOrNonOAuthKey, openaiTranscribe } from './openai.ts'
+import {
+  audioExtension,
+  OPENAI_SECRET,
+  openaiSecretOrNonOAuthKey,
+  openaiTranscribe,
+} from './openai.ts'
 import { readSettings, userSettingsPath } from './settings.ts'
 
 export const NO_TRANSCRIBER = `Voice needs an OpenAI API key: add ${OPENAI_SECRET} in ⌘K → Secrets`
-export const LOCAL_TIMEOUT_MS = 120_000
+const LOCAL_TIMEOUT_MS = 120_000
 const OPENAI_TIMEOUT_MS = 65_000
 
 type Host = Pick<ExtensionHost, 'userHome' | 'modelRuntime'>
 
-export async function localCommand(userHome: string) {
+async function localCommand(userHome: string) {
   const dictation = (await readSettings(userSettingsPath(userHome))).dictation
   const command =
     dictation && typeof dictation === 'object' && !Array.isArray(dictation)
@@ -31,9 +36,6 @@ export async function transcriber(
   return key ? { key } : undefined
 }
 
-const extensionOf = (mimeType: string) =>
-  mimeType.includes('mp4') ? 'mp4' : mimeType.includes('ogg') ? 'ogg' : 'webm'
-
 export async function transcribeLocally(
   command: string,
   audio: Blob,
@@ -42,16 +44,16 @@ export async function transcribeLocally(
 ) {
   const folder = await mkdtemp(join(tmpdir(), 'ultimate-dictation-'))
   try {
-    const file = join(folder, `recording.${extensionOf(audio.type)}`)
+    const file = join(folder, `recording.${audioExtension(audio.type)}`)
     await writeFile(file, Buffer.from(await audio.arrayBuffer()), { mode: 0o600 })
+    const timeout = AbortSignal.timeout(timeoutMs)
     const { stdout } = await exec('sh', ['-c', `${command} "$1"`, 'sh', file], {
-      signal,
-      timeout: timeoutMs,
+      signal: AbortSignal.any([signal, timeout]),
       killSignal: 'SIGKILL',
-    }).catch((error: { killed?: boolean; code?: unknown; stderr?: string; message: string }) => {
+    }).catch((error: { code?: unknown; stderr?: string; message: string }) => {
       if (signal.aborted) throw error
-      if (error.killed)
-        throw new Error(`Local transcription timed out after ${timeoutMs / 1000} s: ${command}`)
+      if (timeout.aborted)
+        throw new Error(`Local transcription timed out after ${timeoutMs / 1000} s`)
       const reason = error.stderr?.trim() || error.message
       throw new Error(
         typeof error.code === 'number'
@@ -60,7 +62,7 @@ export async function transcribeLocally(
       )
     })
     const text = stdout.trim()
-    if (!text) throw new Error(`Local transcription printed nothing: ${command}`)
+    if (!text) throw new Error('Local transcription printed nothing')
     return text
   } finally {
     await rm(folder, { recursive: true, force: true })

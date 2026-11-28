@@ -1,72 +1,72 @@
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { actions } from '../../server.ts'
 import type { ActionContext } from '../../../../server/actions.ts'
 import { removeTemp, temp } from '../../../../test/helpers.ts'
 import { transcribeLocally } from '../../../../lib/transcribe.ts'
 
 const cleanup: string[] = []
+let recordings = ''
+let scripts = ''
+beforeEach(async () => {
+  const root = await temp()
+  cleanup.push(root)
+  scripts = join(root, 'scripts')
+  await mkdir(scripts)
+  recordings = join(root, 'with space')
+  await mkdir(recordings)
+  vi.stubEnv('TMPDIR', recordings)
+})
 afterEach(async () => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   for (const root of cleanup.splice(0)) await removeTemp(root)
 })
 
-async function fake(name: string, body: string) {
-  const folder = await temp()
-  cleanup.push(folder)
-  const path = join(folder, name)
+async function fake(body: string) {
+  const path = join(scripts, `transcriber-${(await readdir(scripts)).length}`)
   await writeFile(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 })
   return path
 }
-
-const leftovers = async () =>
-  (await readdir(tmpdir())).filter((name) => name.startsWith('ultimate-dictation-'))
 
 const audio = new Blob([Buffer.from('fake audio')], { type: 'audio/webm;codecs=opus' })
 const signal = new AbortController().signal
 
 it('runs dictation.command with the recording path and returns its trimmed stdout', async () => {
-  const userHome = await temp()
-  cleanup.push(userHome)
-  const echo = await fake(
-    'my transcriber',
-    'printf "  heard %s from %s\\n" "$(cat "$1")" "${1##*.}"',
-  )
-  await mkdir(join(userHome, '.ultimate'))
+  const userHome = join(scripts, 'home')
+  const echo = await fake('printf "  heard %s from %s via %s\\n" "$(cat "$2")" "${2##*.}" "$1"')
+  await mkdir(join(userHome, '.ultimate'), { recursive: true })
   await writeFile(
     join(userHome, '.ultimate/settings.json'),
-    JSON.stringify({ dictation: { command: `'${echo}'` } }),
+    JSON.stringify({ dictation: { command: `${echo} --flag` } }),
   )
   const fetch = vi.fn<typeof globalThis.fetch>()
   vi.stubGlobal('fetch', fetch)
   const ctx = { host: { userHome }, signal } as unknown as ActionContext
-  const before = await leftovers()
   expect(await actions.status(null, ctx)).toEqual({ available: true })
   expect(
     await actions.transcribe(
       { audio: Buffer.from('fake audio').toString('base64'), mimeType: 'audio/webm' },
       ctx,
     ),
-  ).toEqual({ text: 'heard fake audio from webm' })
+  ).toEqual({ text: 'heard fake audio from webm via --flag' })
   expect(fetch).not.toHaveBeenCalled()
-  expect(await leftovers()).toEqual(before)
+  expect(await readdir(recordings)).toEqual([])
 })
 
 it('fails loudly on a non-zero exit, empty output and a timeout, cleaning up each time', async () => {
-  const before = await leftovers()
-  const failing = await fake('fails', 'echo "model not found" >&2; exit 3')
+  const failing = await fake('echo "model not found" >&2; exit 3')
   await expect(transcribeLocally(failing, audio, signal)).rejects.toThrow(
     'Local transcription failed (exit 3): model not found',
   )
-  const silent = await fake('silent', 'exit 0')
+  const silent = await fake('exit 0')
   await expect(transcribeLocally(silent, audio, signal)).rejects.toThrow(
-    `Local transcription printed nothing: ${silent}`,
+    'Local transcription printed nothing',
   )
-  const hanging = await fake('hangs', 'sleep 5')
-  await expect(transcribeLocally(hanging, audio, signal, 200)).rejects.toThrow(
-    `Local transcription timed out after 0.2 s: ${hanging}`,
+  const lingering = await fake('echo partial; (sleep 5; echo late) & exit 0')
+  await expect(transcribeLocally(lingering, audio, signal, 300)).rejects.toThrow(
+    'Local transcription timed out after 0.3 s',
   )
-  expect(await leftovers()).toEqual(before)
+  expect(await readdir(recordings)).toEqual([])
 })

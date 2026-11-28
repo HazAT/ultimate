@@ -747,7 +747,7 @@ export const actions = {
         transcription: using
           ? {
               ready: true,
-              detail: `${'local' in using ? `Local transcription (${using.local})` : 'OpenAI transcription'}: your words show as text and reach any model`,
+              detail: `${'local' in using ? 'Local' : 'OpenAI'} transcription: your words show as text and reach any model`,
             }
           : {
               ready: false,

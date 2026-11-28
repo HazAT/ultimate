@@ -31,9 +31,9 @@ Dictation: a mic button in every prompt box records speech and puts its transcri
   never converted: the command reads what it gets. It runs on the machine hosting Ultimate, not the one with the
   microphone, and its temp folder is removed afterwards. A non-zero exit (with its stderr), empty output or 120 s
   without an answer fails the take with that reason; there is no fallback to OpenAI, and no key is needed. The cog's
-  hint points the user at @ultimate to set it up.
+  hint points the user at @ultimate to set it up. Status and errors say "local" without repeating the command.
 - **Key:** the `OPENAI_API_KEY` secret (⌘K → Secrets), else an API key Pi's `openai` provider holds while it points at OpenAI's own endpoint. The key is never
-  logged or returned. Without one, `status` answers `{ available: false, reason }`, the button is dimmed, and tapping it
+  logged or returned. Without one and without a local command, `status` answers `{ available: false, reason }`, the button is dimmed, and tapping it
   opens the secret's row in the Secrets panel.
 
 The ChatGPT login (`openai-codex`) cannot transcribe from a server: `chatgpt.com/backend-api/transcribe` answers every
