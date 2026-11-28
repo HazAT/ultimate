@@ -157,7 +157,8 @@ it('places hook entries before a follow-up queued while an onYield task decides'
               },
             ],
           }),
-          onYield: () => (yields++ === 0 ? { tasks: [hookTask(Decide, null)] } : undefined),
+          onYield: () =>
+            yields++ === 0 ? { kind: 'tasks', tasks: [hookTask(Decide, null)] } : undefined,
         }),
       ],
     }),

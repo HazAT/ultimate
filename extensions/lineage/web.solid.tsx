@@ -22,6 +22,8 @@ import {
   provide,
   showSurface,
   switchConversation,
+  TranscriptMark,
+  TranscriptMarks,
   useDocOf,
   useNow,
   useUiState,
@@ -30,6 +32,7 @@ import {
 import { parseConversationId, parseEntryId } from '../../lib/ids.shared.ts'
 import { ConversationRef, Unsummarized } from '../conversations/ui.solid.tsx'
 import { RootComposer } from './banner.solid.tsx'
+import { ForkedHere, ForkMarker, forkPoints } from './fork.solid.tsx'
 import { MemoryCall, NotifyCall, RememberCall } from './calls.solid.tsx'
 import { ForgetAction, MemoryDoc, TallyDoc } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
@@ -337,11 +340,13 @@ export default defineWebExtension({
       component: MemorySurface,
     },
   ],
-  slots: { overlay: [StreamRootsForCommands] },
+  slots: { overlay: [StreamRootsForCommands], 'transcript.start': [ForkMarker] },
   provides: [
     provide(Unsummarized, (id) => {
       const roots = useRoots()
       return () => roots()?.includes(id()) ?? false
     }),
+    provide(TranscriptMarks, forkPoints),
+    provide(TranscriptMark, ForkedHere),
   ],
 })

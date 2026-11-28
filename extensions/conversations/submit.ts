@@ -9,7 +9,7 @@ export const SubmitAfter = defineTask<{ draft: SubmissionDraft }, { phase: 'subm
     submit: async (task, runtime, ctx) => {
       const to = (await runtime.conversation(runtime.conversationId, ctx))!
       await runtime.commit(async (tx) => {
-        await to.submit(tx, task.input.draft)
+        await to.admit(tx, task.input.draft)
         return { status: 'terminal', outcome: { status: 'completed', result: null } } as const
       }, ctx)
     },

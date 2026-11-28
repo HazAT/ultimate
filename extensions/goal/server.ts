@@ -11,7 +11,6 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
-import { actingAs } from '../../lib/acting-as.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { imagesOf, latestImagesEntry } from '../../lib/entries.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -294,7 +293,7 @@ export default function goalExtension(host: ExtensionHost) {
     tasks: [reminderTask(host, Goals)],
     hooks: [
       hook(GenerationTask, {
-        // Pi upstream: @earendil-works/pi-durable@1.6.0 — patched transactional beforeInput hook.
+        // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook.
         beforeInput: async (input, { tx, conversationId }) => {
           if ((await ultimateOf(tx)) !== conversationId) return undefined
           const goal = await openGoal(tx)
@@ -347,13 +346,12 @@ export default function goalExtension(host: ExtensionHost) {
           summary: opt(str()),
         }),
         async execute(args, api, ctx) {
-          const actingMain = await actingAs(host, api.conversationId, ctx)
           const result = await api.commit(async (tx) => {
-            if ((await ultimateOf(tx)) !== actingMain)
+            if ((await ultimateOf(tx)) !== api.conversationId)
               throw new Error('Only @ultimate keeps the hands-off goal.')
             const acted = await act(
               tx,
-              actingMain,
+              api.conversationId,
               {
                 ...args,
                 conversation:

@@ -4,14 +4,14 @@ import { onCommit } from '../../lib/commits.ts'
 import type { Context } from '@earendil-works/chord/context'
 import { AgentDoc, defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { git } from '../../lib/git.ts'
-import { inProcess, meansNone } from '../../lib/errors.shared.ts'
+import { inProcess, meansNone, settled } from '../../lib/errors.shared.ts'
 import { shortTitle } from '../../lib/title.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
-export const Seen = defineDoc<{ main?: string; at?: number }>({
+export const Seen = defineDoc<{ main?: string; at?: number; placements?: number }>({
   kind: 'lineage.seen',
   checkpointWhen: checkpointEvery(100),
   version: 1,
@@ -47,13 +47,14 @@ export async function seedSeen(tx: Tx, id: ConversationId, main: string, at: num
 export function watchSeen(host: ExtensionHost, ctx: Context) {
   let pending = Promise.resolve()
   const seed = (id: ConversationId) => {
-    pending = pending.then(async () => {
+    const next = pending.then(async () => {
       if ((await host.harness().snapshot(Seen, id, ctx))?.main) return
       const main = await mainOf(host, id, ctx)
       if (!main) return
       await host.harness().commit((tx) => seedSeen(tx, id, main.sha, Date.now()), ctx)
     })
-    return pending
+    pending = settled(next)
+    return next
   }
   host.onOpen(async (opened) => {
     const harness = host.harness()
@@ -199,7 +200,12 @@ async function catchupText(
   ].join('\n\n')
 }
 
-type CatchupPlacedOnlyWhileBaselineHolds = { since: string; main: Main; text?: string }
+type CatchupPlacedOnlyWhileBaselineHolds = {
+  since: string
+  placements: number
+  main: Main
+  text?: string
+}
 
 export function catchupPreparation(
   host: ExtensionHost,
@@ -236,7 +242,12 @@ export function catchupPreparation(
             return undefined
           })
         : undefined
-    prepared.set(id, { since: since ?? '', main, ...(text ? { text } : {}) })
+    prepared.set(id, {
+      since: since ?? '',
+      placements: facts.seen.placements ?? 0,
+      main,
+      ...(text ? { text } : {}),
+    })
   }
   const preparing = new Map<ConversationId, Promise<void>>()
   const prepareOnce = (id: ConversationId, ctx: Context) => {
@@ -253,9 +264,7 @@ export function catchupPreparation(
       placement: { conversationId: ConversationId; tx: NoteBaselineAndInputCommitTogether },
       ctx: Context,
     ) {
-      const ready = prepared.get(placement.conversationId)
-      prepared.delete(placement.conversationId)
-      const placed = await catchup(placement, ready)
+      const placed = await catchup(placement, prepared.get(placement.conversationId))
       if (placed !== 'unprepared') return placed
       inProcess(
         'an input placed without preparation keeps the baseline, so the next input catches up',
@@ -272,7 +281,7 @@ export function catchupPreparation(
 
 type NoteBaselineAndInputCommitTogether = Tx
 
-// Pi upstream: @earendil-works/pi-durable@1.6.0 — patched transactional beforeInput hook. Drop when Pi ships input-placement hooks.
+// Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook. Drop when Pi ships input-placement hooks.
 async function catchup(
   placement: { conversationId: ConversationId; tx: NoteBaselineAndInputCommitTogether },
   prepared: CatchupPlacedOnlyWhileBaselineHolds | undefined,
@@ -281,7 +290,13 @@ async function catchup(
   const record = await tx.conversation(conversationId)
   if (!record || record.owner) return undefined
   const alwaysAdvancedBaseline = await tx.doc(Seen, conversationId)
-  if (!prepared || (alwaysAdvancedBaseline.main ?? '') !== prepared.since) return 'unprepared'
+  if (
+    !prepared ||
+    (alwaysAdvancedBaseline.main ?? '') !== prepared.since ||
+    (alwaysAdvancedBaseline.placements ?? 0) !== prepared.placements
+  )
+    return 'unprepared'
+  alwaysAdvancedBaseline.placements = prepared.placements + 1
   const commits = prepared.text
   alwaysAdvancedBaseline.main = prepared.main.sha
   if (!alwaysAdvancedBaseline.at || commits) alwaysAdvancedBaseline.at = Date.now()

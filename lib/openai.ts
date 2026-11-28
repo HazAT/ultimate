@@ -55,14 +55,16 @@ export async function openaiError(failedResponse: Response): Promise<OpenAiError
   }
 }
 
+export const audioExtension = (mimeType: string) =>
+  mimeType.includes('mp4') ? 'mp4' : mimeType.includes('ogg') ? 'ogg' : 'webm'
+
 export async function openaiTranscribe(
   key: string,
   audio: Blob,
   signal: AbortSignal,
 ): Promise<{ status: number; text?: string; detail?: string }> {
   const form = new FormData()
-  const extension = audio.type.includes('mp4') ? 'mp4' : audio.type.includes('ogg') ? 'ogg' : 'webm'
-  form.set('file', audio, `recording.${extension}`)
+  form.set('file', audio, `recording.${audioExtension(audio.type)}`)
   form.set('model', 'gpt-4o-mini-transcribe')
   form.set('response_format', 'json')
   const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {

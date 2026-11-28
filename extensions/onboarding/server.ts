@@ -230,7 +230,7 @@ export const actions: Record<string, ExtensionAction> = {
           (await answeredSuccessfullySince(tx, conversation.id, sent.entry))
         )
           return
-        await conversation.submit(tx, { type: 'continue' })
+        await conversation.admit(tx, { type: 'continue' })
       }, context)
       return { id: existing }
     }

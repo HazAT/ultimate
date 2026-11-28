@@ -19,14 +19,14 @@ import {
   removeTemp,
   linkDependencies,
   post,
+  createTestExtensionHost,
 } from '../../../test/helpers.ts'
 import { context } from '../../../server/harness.ts'
-import { FIRST_CHAPTER, requestChapter } from '../../../lib/chapters.ts'
+import { FIRST_CHAPTER, prepareChapterRequest } from '../../../lib/chapters.ts'
 import { SummaryDoc, withDefaultTimeout } from '../server.ts'
 import { CodemodeStoreDoc } from '@earendil-works/pi-durable/codemode'
 import { Summarized } from '../refs.ts'
 import planExtension from '../../plan/server.ts'
-import type { ExtensionHost } from '../../../server/extensions.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import type { CallTree } from '../../../server/trace.ts'
 
@@ -107,7 +107,7 @@ it('reads an inactive chapter through the sandbox and rejects project with chapt
   await server.vite.watcher.close()
   await server.close()
   servers.splice(servers.indexOf(server), 1)
-  await requestChapter(options.home, 'next')
+  await prepareChapterRequest(options.home, 'next')()
   const next = await createServer(options)
   servers.push(next)
   const result = await run(
@@ -139,6 +139,16 @@ it('reads an inactive chapter through the sandbox and rejects project with chapt
     `return await ultimate.entries(1, { project: 'anything', chapter: '${FIRST_CHAPTER}' });`,
   )
   expect(conflict.output).toContain('chapter and project cannot be used together')
+})
+
+it('names the fix when a script describes an unknown tool', async () => {
+  const { server } = await fixture()
+  const unknown = await run(server, `return await describeTool('no-such-tool');`)
+  expect(unknown.data.isError).toBe(true)
+  expect(unknown.output).toContain('describeTool("no-such-tool"): no such tool')
+  expect(unknown.output).toContain(
+    'searchTools(query) finds tools by topic; ALL_TOOLS lists every tool',
+  )
 })
 
 it('keeps codemode guidance without repeating top-level tool schemas', async () => {
@@ -601,12 +611,14 @@ it('composes read and bash with private nested results and final JSON details', 
     }),
   )
   server.host.registry.install(
-    planExtension({
-      react: () => {},
-      implement: () => {},
-      metadata: Metadata,
-      onOpen: () => {},
-    } as unknown as ExtensionHost),
+    planExtension(
+      createTestExtensionHost({
+        react: () => {},
+        implement: () => {},
+        metadata: Metadata,
+        onOpen: () => {},
+      }),
+    ),
   )
   // #159728 extended task descriptions from a script; a text result made `shown.description` undefined and wiped them.
   const extended = await run(

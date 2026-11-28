@@ -67,6 +67,9 @@ export function DictationOptions(props: { name: string }) {
             bind={[soundCues, setSoundCues]}
           />
         </div>
+        <p class="text-[10.5px] leading-snug text-muted-foreground/70">
+          Use a local transcriber: ask @ultimate to set it up.
+        </p>
       </div>
     </>
   )

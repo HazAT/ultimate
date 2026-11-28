@@ -39,8 +39,7 @@ export function chapterFiles(home: string, name: string) {
   return { dir, database: join(dir, 'state.sqlite'), trace: join(dir, 'trace.sqlite') }
 }
 
-export async function activeChapter(home: string) {
-  const { active, chapters } = await readChapters(home)
+function describeChapter(home: string, { active, chapters }: Chapters) {
   return {
     name: active,
     number: chapters.findIndex((chapter) => chapter.name === active) + 1,
@@ -49,22 +48,46 @@ export async function activeChapter(home: string) {
   }
 }
 
-export async function requestChapter(home: string, to: string, by?: number) {
+export async function activeChapter(home: string) {
+  return describeChapter(home, await readChapters(home))
+}
+
+export function prepareChapterRequest(home: string, to: string, by?: number) {
   const name = chapterName(to)
   const busy = inFlight(chapterFiles(home, name).database)
   if (busy.length)
     throw new Error(
       `Chapter ${name} has work in flight in ${busy.map((id) => `${name}#${id}`).join(', ')}; it resumes when that chapter opens, so finish or stop it there first`,
     )
-  await writeJson(join(home, PENDING_CHAPTER), {
-    to: name,
-    ...(by === undefined ? {} : { by }),
-  } satisfies PendingChapter)
+  return () =>
+    writeJson(join(home, PENDING_CHAPTER), {
+      to: name,
+      ...(by === undefined ? {} : { by }),
+    } satisfies PendingChapter)
+}
+
+export async function chapterHolding(home: string, active: string, id: number) {
+  for (const chapter of (await readChapters(home)).chapters) {
+    if (chapter.name === active) continue
+    const database = chapterFiles(home, chapter.name).database
+    if (!existsSync(database)) continue
+    const db = new DatabaseSync(database, { readOnly: true })
+    try {
+      const hasConversations = db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'conversations'")
+        .get()
+      if (hasConversations && db.prepare('SELECT 1 FROM conversations WHERE id = ?').get(id))
+        return chapter.name
+    } finally {
+      db.close()
+    }
+  }
+  return undefined
 }
 
 export function inFlight(database: string): number[] {
   if (!existsSync(database)) return []
-  // Pi upstream: @earendil-works/pi-durable@1.6.0 src/storage/sqlite/migrations.ts — tasks.status is terminal once a task ended; background tasks (schedules, watchers) always live. Drop when Pi Durable reads a closed store's task graph.
+  // Pi upstream: @earendil-works/pi-durable@1.7.0 src/storage/sqlite/migrations.ts — tasks.status is terminal once a task ended; background tasks (schedules, watchers) always live. Drop when Pi Durable reads a closed store's task graph.
   const db = new DatabaseSync(database, { readOnly: true })
   try {
     const hasTaskSchema = db
@@ -82,7 +105,7 @@ export function inFlight(database: string): number[] {
   }
 }
 
-export async function finishChapterSwitch(
+export async function prepareChapterSwitch(
   lockedHomeBeforeStorageOpen: string,
   ensureSchemaIdempotently: (database: string) => Promise<void>,
 ) {
@@ -108,9 +131,13 @@ export async function finishChapterSwitch(
     target.database,
   )
   chapters.active = to
-  await writeJson(join(lockedHomeBeforeStorageOpen, CHAPTERS_FILE), chapters)
-  await rm(join(lockedHomeBeforeStorageOpen, PENDING_CHAPTER))
-  return to
+  return {
+    chapter: describeChapter(lockedHomeBeforeStorageOpen, chapters),
+    async finish() {
+      await writeJson(join(lockedHomeBeforeStorageOpen, CHAPTERS_FILE), chapters)
+      await rm(join(lockedHomeBeforeStorageOpen, PENDING_CHAPTER))
+    },
+  }
 }
 
 const otherDatabases = (home: string, chapters: Chapters, name: string) =>
@@ -126,7 +153,7 @@ export async function continueChapterIds(home: string, name: string) {
 }
 
 function raiseNextIdPastOtherChapters(from: string[], to: string) {
-  // Pi upstream: @earendil-works/pi-durable@1.6.0 src/storage/sqlite/migrations.ts — durable_metadata.next_id (TEXT) is the next record id; storage reads it on open. Drop when Pi Durable takes a first record id when it creates storage.
+  // Pi upstream: @earendil-works/pi-durable@1.7.0 src/storage/sqlite/migrations.ts — durable_metadata.next_id (TEXT) is the next record id; storage reads it on open. Drop when Pi Durable takes a first record id when it creates storage.
   let next = 0
   for (const file of from) {
     if (!existsSync(file)) continue

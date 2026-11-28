@@ -325,14 +325,10 @@ async function kill(core: Core) {
 }
 async function exit(core: Core) {
   if (core.child.exitCode !== null || core.child.signalCode !== null) return
-  const expiresAt = Date.now() + 10000
   try {
-    const released = wait(core, 'released', undefined, 10000)
-    send(core, { type: 'release' })
-    await released
     const exited = once(core.child, 'exit')
     send(core, { type: 'exit' })
-    await Promise.race([exited, pace(Math.max(0, expiresAt - Date.now()))])
+    await Promise.race([exited, pace(10000)])
   } catch {
     await kill(core)
     return
@@ -469,8 +465,8 @@ async function swap(old: Core, requestId: string, previousBuild?: BuildInfo) {
     active = undefined
     display.lifecycle('swapping')
     released = true
-    const release = wait(old, 'released', undefined, 10000)
-    send(old, { type: 'release' })
+    const release = wait(old, 'released', requestId, 10000)
+    send(old, { type: 'release', requestId })
     await release
     await start(next)
     await exit(old)
@@ -485,6 +481,9 @@ async function swap(old: Core, requestId: string, previousBuild?: BuildInfo) {
       send(old, { type: 'reacquire', error: stderr })
       try {
         await wait(old, 'ready')
+        old.messages = old.messages.filter(
+          (message) => !(message.type === 'released' && message.requestId === requestId),
+        )
         active = old
         display.lifecycle('ready', { generation: old.generation, pid: old.child.pid })
         for (const report of old.reports.values()) display.report(report)

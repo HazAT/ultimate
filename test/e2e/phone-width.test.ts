@@ -18,7 +18,7 @@ afterEach(async () => {
 })
 
 const range = '6b64a4b8943f86cdfdad81b79ce43348bc77f9d1..78d60efe6b64a4b8943f86cdfdad81b79ce4'
-const failure = `400: {"message":"invalid_request_body_for_this_model_see_https://example.com/docs/errors/${'x'.repeat(60)}","type":"api_error","param":null}`
+const failure = `400: {"message":"invalid_request_body_for_this_model_see_https://example.com/docs/errors/${'x'.repeat(60)}","type":"invalid_request_error","param":null}`
 
 it('keeps the page and the transcript within a 375 px phone', async () => {
   const home = await temp('ultimate-phone-width-')
@@ -74,4 +74,35 @@ it('keeps the page and the transcript within a 375 px phone', async () => {
     }
   })
   expect(widths).toEqual({ layout: 375, page: 375, transcript: 0 })
+
+  // On an unfolded Pixel Fold one too-wide Inbox pane widened Android's layout viewport to 1348 px and zoomed the app
+  // out: it stayed stuck at 58 % of the screen, short and narrow, until a reload. Folding and unfolding keep it exact.
+  await page.evaluate(() => {
+    const wide = document.createElement('div')
+    wide.style.cssText = 'width: 2000px; height: 1px; flex-shrink: 0'
+    document.querySelector('main')!.append(wide)
+  })
+  const filled = []
+  for (const [width, height] of [
+    [375, 812],
+    [783, 680],
+    [783, 320],
+    [412, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    filled.push(
+      await page.evaluate(() => [
+        innerWidth,
+        innerHeight,
+        scrollX,
+        Math.round(document.querySelector('.safe-area')!.getBoundingClientRect().width),
+      ]),
+    )
+  }
+  expect(filled).toEqual([
+    [375, 812, 0, 375],
+    [783, 680, 0, 783],
+    [783, 320, 0, 783],
+    [412, 800, 0, 412],
+  ])
 })

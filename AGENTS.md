@@ -26,6 +26,7 @@ A project is a forest of conversation trees, like commit histories.
 - **Talk to @ultimate in its conversation.** The user's standing agent starts and steers branches there.
   The first sidebar row (on phones, the top-bar **@ultimate** button) opens it; its messages and questions to you appear in that transcript.
   Conversations and roots are not created by hand.
+  Use [Side chat](extensions/side-chat/README.md) to type or talk through a tangent without taking over the main conversation.
 - **Branches ask you in their own conversation.** A coordinator sends its decisions to @ultimate, which weighs in
   (its picks, or deciding itself on a hands-off goal); the branch then asks you with a card there. The
   conversation of the standing agent that started the branch (usually @ultimate) shows a pointer to it, and your
@@ -42,7 +43,8 @@ A project is a forest of conversation trees, like commit histories.
   agreements, a different approach or changed scope. Say "None" when it matches.
 - **Conclude** a conversation when its work is done; it stays readable and can be resumed. A branch whose submission
   lands is concluded by the landing, unless work is still under way (a subagent, a reply it waits for, queued input),
-  and whoever started it wakes with the landing card. A failed submission wakes the branch to fix it and submit again.
+  and whoever started it wakes with the landing card; such a branch is concluded when a later run ends with nothing
+  under way, or its starter wakes once to conclude it. A failed submission wakes the branch to fix it and submit again.
 - **UI polish lands when the user says so.** For small look-and-feel work (an animation, a loading state, spacing,
   a card), run preview rounds (the `ui-preview-round` skill) and do not `workspace submit` until the user has clicked
   around and approved it. Larger UI features and anything with behaviour behind it land as usual.
@@ -67,7 +69,7 @@ A project is a forest of conversation trees, like commit histories.
 Put behaviour in `extensions/` rather than `server/` whenever you can: it reloads without a restart. The browser runs a
 production bundle (`server/web.ts`): a change to `web/` or a browser facet rebuilds it in a short-lived child process, and
 every open page reloads onto the new bundle, resuming the view, drafts, reading position and caret it left; with no
-page open the next page load builds it.
+page open the next page load gets the last bundle while the new one builds, then reloads onto it.
 A surface is a full-screen app the user switches to (header, ⌘K, `mod+1…9`); the conversation itself is the built-in
 `agent` surface, and a project's apps go in `<project>/.ultimate/extensions/` (see [surfaces](docs/extensions/surfaces.md)).
 New UI is a new extension folder, not a change to `web/`: follow the `write-extension` skill, which points into

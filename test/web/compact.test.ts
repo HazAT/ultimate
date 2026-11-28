@@ -8,6 +8,7 @@ import {
   isOpenIn,
   openIn,
   partsOf,
+  placeMarks,
   runOf,
   setAsideIds,
 } from '../../web/src/app/compact.ts'
@@ -252,4 +253,14 @@ describe('folded groups', () => {
     const shown = [rows[0], rows[1], { entry: entry('lineage.note') }, rows[2]]
     expect(groupBetween(shown, thread).filter((row) => 'between' in row)).toHaveLength(1)
   })
+})
+
+it('places each transcript mark after the row that holds the newest shown entry up to it', () => {
+  const rows = [[10], [11, 12, 13], [20], [30]]
+  const placed = placeMarks(rows, (row) => row, [12, 25, 25, 5, 40, 11] as EntryId[])
+  expect([...placed].map(([row, marks]) => [row[0], marks])).toEqual([
+    [11, [11, 12]],
+    [20, [25]],
+    [30, [40]],
+  ])
 })

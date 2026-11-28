@@ -118,7 +118,7 @@ export default function pageAgentExtension(host: ExtensionHost) {
               return { claimed: !!call?.claimed, named: !!call?.page }
             }, ctx)
           const answered = await api.readSignal(Answered, id, ctx)
-          if (answered && 'value' in answered) {
+          if (answered?.kind === 'value') {
             await drop()
             return {
               output: [{ type: 'text', text: JSON.stringify(answered.value) }],
@@ -159,10 +159,9 @@ export default function pageAgentExtension(host: ExtensionHost) {
             ]
           }, ctx)
           return {
-            sleep: {
-              until: api.now() + TIMEOUT_MS,
-              signals: [Answered.key(id)],
-            },
+            kind: 'sleep',
+            until: api.now() + TIMEOUT_MS,
+            signals: [Answered.key(id)],
           }
         },
         async cancel(_args, api, ctx) {

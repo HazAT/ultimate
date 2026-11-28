@@ -283,7 +283,7 @@ export default function codingTools(
     if (!handle) return
     await harness.commit(async (tx) => {
       if (await concludedWithOwners(tx, conversation)) return
-      await handle.submit(tx, {
+      await handle.admit(tx, {
         type: 'input',
         requestId: `background-ended:${name}`,
         whenBusy: 'steer',

@@ -10,7 +10,7 @@ import {
   ProviderDoc,
 } from '@earendil-works/pi-durable'
 import type { JsonObject } from '@earendil-works/pi-durable'
-import { discoverAgents, previewModel } from '../../lib/agents.ts'
+import { agentDefinitions, previewModel } from '../../lib/agents.ts'
 import { Profile } from '../subagents/api.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -101,7 +101,7 @@ export function fastStream(
         options?.sessionId !== undefined && definitionFastSessions.has(options.sessionId)
       if (!definitionRequestsPriority && !(await listed()).has(`${model.provider}/${model.id}`))
         return api.streamSimple(model, context, options)
-      // Pi upstream: @earendil-works/pi-ai@1.6.0 src/api/simple-options.ts — simple stream options drop serviceTier, so it goes into the payload. Drop when buildBaseOptions forwards serviceTier and Pi Durable stream settings accept it.
+      // Pi upstream: @earendil-works/pi-ai@1.7.0 src/api/simple-options.ts — simple stream options drop serviceTier, so it goes into the payload. Drop when buildBaseOptions forwards serviceTier and Pi Durable stream settings accept it.
       return api.streamSimple(model, context, {
         ...options,
         onPayload: async (payload, payloadModel) => {
@@ -150,14 +150,7 @@ export default function fastExtension(host: ExtensionHost) {
               : undefined
           const definitionUsesPriority =
             nonAdhocDefinitionName !== undefined &&
-            (
-              await discoverAgents(
-                host.ultimateRoot,
-                host.projectRoot,
-                host.userHome,
-                host.modelRuntime,
-              )
-            ).definitions.some(
+            (await agentDefinitions(host)).definitions.some(
               (definition) => definition.name === nonAdhocDefinitionName && definition.fast,
             )
           if (!definitionUsesPriority) definitionFastSessions.delete(provider.sessionId)

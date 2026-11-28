@@ -219,7 +219,7 @@ export async function applySeed(host: ExtensionHost) {
         ]
         for (const item of carried) await todos.addCarried(tx, item)
       }
-      await ultimate.submit(tx, {
+      await ultimate.admit(tx, {
         type: 'input',
         requestId: `dream.chapter:${host.chapter.name}`,
         content: chapterText(host, seed),

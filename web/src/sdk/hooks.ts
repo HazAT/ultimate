@@ -144,7 +144,7 @@ export type {
 } from './types.ts'
 /**
  * The points the core reads: a run's start, the parked runs, a message's reference, the upload target, the empty
- * transcript, the composer's placeholder and talk shortcut, a conversation's kind, a final answer's speaker and where
+ * transcript, the transcript's marks, the composer's placeholder and talk shortcut, a conversation's kind, a final answer's speaker and where
  * an error card sends its report.
  */
 export {
@@ -160,6 +160,8 @@ export {
   ParkedRuns,
   PromptRecorder,
   RunStart,
+  TranscriptMark,
+  TranscriptMarks,
 } from './types.ts'
 /** Whether `region` overlays the page on `viewport` (a phone's sidebar, a phone's or tablet's panel) instead of docking. */
 export { overlays } from './viewport.ts'
@@ -352,12 +354,12 @@ export type UseActionOptions<T = unknown> = {
 
 /**
  * Calls the server action `ref` with `args`, sharing the result across readers of the same action, args and
- * conversation. Refetches on mount, when `on()` changes, at the `every` interval, on focus with `focus`, and after a
+ * conversation. `args` may be an accessor: the read follows its value. Refetches on mount, when `on()` changes, at the `every` interval, on focus with `focus`, and after a
  * restart. Read `data`, `error` and `loading` through their accessors, or call `refetch()` directly.
  */
 export function useAction<Args, T>(
   ref: ActionRef<Args, T>,
-  ...[args, options = {}]: ActionArgs<Args, UseActionOptions<T>>
+  ...[args, options = {}]: ActionArgs<Args | Accessor<Args>, UseActionOptions<T>>
 ) {
   const { state } = shared()
   const scope = useContext(ConversationScope)
@@ -368,7 +370,12 @@ export function useAction<Args, T>(
       const { view, requested } = state()
       conversation = view?.conversation.id ?? requested ?? ROOT
     }
-    return reads.get(ref.extension, ref.name, args, conversation)
+    return reads.get(
+      ref.extension,
+      ref.name,
+      typeof args === 'function' ? (args as Accessor<Args>)() : args,
+      conversation,
+    )
   })
   const [current, setCurrent] = createSignal<ReadState>(() => read().get())
   const interval = createMemo(() =>

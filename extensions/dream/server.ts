@@ -11,11 +11,12 @@ import {
   chapterFiles,
   chapterName,
   PENDING_CHAPTER,
+  prepareChapterRequest,
   readChapters,
-  requestChapter,
 } from '../../lib/chapters.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { CloudApi } from '../cloud/api.ts'
+import { hold, release } from '../../lib/harness-hold.ts'
 import { Standing, Started as StandingStarted } from '../subagents/api.ts'
 import { Fired, Hold } from '../automations/api.ts'
 import { Branched } from '../lineage/api.ts'
@@ -195,18 +196,21 @@ async function restartChapter(
   name: string,
   backupBeforeRestart?: () => Promise<unknown>,
 ): Promise<never> {
-  await requestChapter(host.home, name, process.pid)
+  const writePendingChapter = prepareChapterRequest(host.home, name, process.pid)
+  let held: ReturnType<ExtensionHost['harness']> | undefined
   try {
     await backupBeforeRestart?.()
     throw new Error(
       await host.restart(async () => {
         requireNoWorkParkedBySwitch(host)
-        // Pi upstream: @earendil-works/pi-durable@1.6.0 — patched Harness.hold() keeps the scheduler from starting tasks.
-        host.harness().hold()
+        held = host.harness()
+        hold(host, 'chapter switch')
+        await writePendingChapter()
       }),
     )
   } finally {
     await rm(join(host.home, PENDING_CHAPTER), { force: true })
+    if (held && held === host.harness()) release(host, 'chapter switch')
   }
 }
 
@@ -331,7 +335,7 @@ export const actions = {
         ...(ask ? { automation: ask.automation } : {}),
         ...(agent ? { agent: true as const } : {}),
       }
-      await ultimate.submit(tx, {
+      await ultimate.admit(tx, {
         type: 'input',
         requestId: `dream.requested:${Date.now()}`,
         content: startText(ask, agent),
@@ -381,7 +385,7 @@ export const actions = {
       const at = Date.now()
       doc.dream.asked = at
       delete doc.dream.dismissed
-      await ultimate.submit(tx, {
+      await ultimate.admit(tx, {
         type: 'input',
         requestId: `dream.ready:${at}`,
         content: `The user pressed Fall asleep after dream #${doc.dream.branch}. Follow "Prepare the fresh chapter" in the clone's extensions/dream/DREAM.md and call prepare now: the Fall asleep card it puts up is what the user waits for. Name in the handoff any branch still running or waiting on an answer.`,
@@ -408,7 +412,7 @@ export const actions = {
         throw new Error(`Falling asleep is under way (${doc.sleep.phase})`)
       doc.prepared = prepare(args, Date.now())
       resetPreparationSleep(doc)
-      await ultimate.submit(tx, {
+      await ultimate.admit(tx, {
         type: 'write',
         requestId: `dream.prepared:${doc.prepared.at}`,
         entry: {

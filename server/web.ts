@@ -111,6 +111,7 @@ export async function createWeb(options: {
   let brokenRoots = manifest?.broken ?? []
   const retired = new Map(Object.entries(manifest?.retired ?? {}))
   let stale = !manifest || !(await fresh(manifest))
+  let servableWhileStale = !stale
   let identity = await appIdentity(projectRoot, userHome)
   let building: Promise<void> | undefined
   let changedFiles: string[] = []
@@ -138,7 +139,9 @@ export async function createWeb(options: {
   async function settingsChanged(file: string) {
     try {
       identity = await appIdentity(projectRoot, userHome)
-      if (!manifest || !(await builtWithCurrentSettings(manifest))) touched(file)
+      if (manifest && (await builtWithCurrentSettings(manifest))) return
+      servableWhileStale = false
+      touched(file)
     } catch (error) {
       options.notice(`${file} could not be read: ${String(error)}`)
     }
@@ -180,6 +183,7 @@ export async function createWeb(options: {
     const facets = await webFacets(ultimateRoot, projectRoot, userHome)
     const targets = await discoverExtensions(ultimateRoot, projectRoot, userHome)
     const outDir = join(folder, 'next')
+    const resultFile = join(folder, '.build-result.json')
     const broken: Record<string, string> = {}
     const brokenFolders: string[] = []
     let result: WebBuildResult
@@ -193,10 +197,11 @@ export async function createWeb(options: {
         projectRoot,
         userHome,
         outDir,
+        resultFile,
         cacheDir: join(options.home, 'vite'),
         broken,
       }
-      const { stdout } = await exec(
+      await exec(
         process.execPath,
         [fileURLToPath(new URL('./web-build.ts', import.meta.url)), JSON.stringify(request)],
         {
@@ -206,7 +211,8 @@ export async function createWeb(options: {
           signal: closing.signal,
         },
       )
-      result = JSON.parse(stdout.trim().split('\n').at(-1)!) as WebBuildResult
+      result = JSON.parse(await readFile(resultFile, 'utf8')) as WebBuildResult
+      await rm(resultFile)
       if ('inputs' in result) break
       const file = result.error.file
       const facet =
@@ -271,9 +277,9 @@ export async function createWeb(options: {
     identity = await appIdentity(projectRoot, userHome)
     inputs = new Set(next.inputs)
     brokenRoots = next.broken
+    servableWhileStale = await builtWithCurrentSettings(next)
     const staleOnPublish =
-      (await savedSince(result.inputs, buildStartedEpochMs)) ||
-      !(await builtWithCurrentSettings(next))
+      (await savedSince(result.inputs, buildStartedEpochMs)) || !servableWhileStale
     if (staleOnPublish) stale = true
     for (const name of await readdir(folder))
       if (name !== id && !name.startsWith('.') && name !== 'manifest.json' && !retired.has(name))
@@ -281,6 +287,7 @@ export async function createWeb(options: {
   }
 
   function buildUntilFreshSerially() {
+    if (options.held()) return building
     building ??= (async () => {
       try {
         await mkdir(folder, { recursive: true })
@@ -375,6 +382,7 @@ export async function createWeb(options: {
       ...(failed ? { error: failed } : {}),
     }),
     facets: () => webFacets(ultimateRoot, projectRoot, userHome),
+    settled: () => building,
     pageConnected() {
       if (manifest && stale) scheduleUpdate()
     },
@@ -383,7 +391,13 @@ export async function createWeb(options: {
       if (options.pages() > 0 || building) await buildUntilFreshSerially()
     },
     async handle(request: IncomingMessage, response: ServerResponse) {
-      if (stale || !manifest) await buildUntilFreshSerially()
+      if (!manifest && !building) stale = true
+      if (!manifest || !servableWhileStale) await buildUntilFreshSerially()
+      else if (stale)
+        inProcess(
+          'a stale bundle is found stale again on the next request',
+          Promise.resolve(buildUntilFreshSerially()),
+        )
       const bundleForEntireRequest = manifest
       if (!bundleForEntireRequest && options.held()) {
         response.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '5' })

@@ -67,7 +67,7 @@ export type ConversationsService = {
   generatedTitle(tx: Tx, id: ConversationId, title: string): Promise<void>
   /**
    * Inside `tx`, have `draft` submitted to conversation `to` right after the commit: for a commit that cannot admit it
-   * with `submit(tx, draft)` itself, as it created `to`, wrote a table first or holds no handle of `to`. An input keeps
+   * with `admit(tx, draft)` itself, as it created `to`, wrote a table first or holds no handle of `to`. An input keeps
    * `to` busy until it is admitted.
    */
   submitAfter(tx: Tx, to: ConversationId, draft: SubmissionDraft): Promise<void>
@@ -137,7 +137,7 @@ export const Overview = defineDoc<OverviewState>({
   fork: 'initial',
   initial: () => ({ conversations: {} }),
 })
-export { Concluded } from './refs.ts'
+export { Compacted, Concluded } from './refs.ts'
 /** How each standing agent's mark looks, on conversation 1; subagents writes it from the definitions. */
 export const Marks = defineDoc<Record<string, AgentMarkStyle>>({
   kind: MarksDoc.kind,

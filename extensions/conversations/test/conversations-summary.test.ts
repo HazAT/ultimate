@@ -341,6 +341,7 @@ it.each([false, true])(
         name: 'spawn-replay',
         wraps: [
           {
+            kind: 'tool',
             tool: 'subagent',
             wrap: (tool: ToolRegistration): ToolRegistration => ({
               ...tool,

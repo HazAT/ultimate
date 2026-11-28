@@ -17,7 +17,6 @@ export type SlotName =
   | 'sidebar'
   | 'sidebar.top'
   | 'titlebar.brand'
-  | 'titlebar.project'
   | 'titlebar.left'
   | 'titlebar.right'
   | 'header.right'
@@ -346,6 +345,21 @@ export const EmptyTranscript = definePoint<
   JSX.Element
 >('ultimate.emptyTranscript')
 /**
+ * The entries of conversation `conversation` that carry a mark in its transcript (`lineage` provides the entries its
+ * forks were made at). The transcript places each mark after the row holding the newest shown entry up to it.
+ */
+export const TranscriptMarks = definePoint<ConversationId | undefined, readonly EntryId[]>(
+  'ultimate.transcriptMarks',
+)
+/**
+ * What a transcript shows at a mark of `TranscriptMarks`, as a component taking `{conversation, entry}`; each provider
+ * renders nothing for entries it did not mark.
+ */
+export const TranscriptMark = definePoint<
+  { conversation: ConversationId; entry: EntryId },
+  JSX.Element
+>('ultimate.transcriptMark')
+/**
  * The text another conversation can follow to read message `id` of `conversation` (`codemode` provides it); a stored
  * message offers to copy it. No copy action while nothing provides it.
  */
@@ -491,6 +505,8 @@ export interface PromptBoxProps {
   sendLabel?: string
   /** The send button's tooltip; default `Send (Enter)`. */
   sendTitle?: string
+  /** Offers a follow-up beside the send: a long press or right-click on send opens Steer now and Queue as follow-up. */
+  followUp?: boolean
   /** Controls at the start of the box's row (model, thinking). */
   toolbar?: JSX.Element
   /** Quiet text before the row's buttons while there is no error. */
@@ -554,8 +570,6 @@ export function provide<Input, Value>(
 export interface WebExtension {
   slots?: Partial<Record<SlotName, Contribution | readonly Contribution[]>>
   panels?: readonly PanelContribution[]
-  /** Badges after a right-panel tab's label or icon, by panel id (any extension's panel), in discovery order. */
-  panelBadges?: Readonly<Record<string, Component>>
   surfaces?: readonly SurfaceContribution[]
   /** Tool-call renderers by tool name. */
   tools?: Readonly<Record<string, ToolRenderer>>

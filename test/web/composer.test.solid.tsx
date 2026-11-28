@@ -172,6 +172,65 @@ it('steers on Enter, queues a follow-up on Alt+Enter, cancels a queued input and
   ])
 })
 
+it('keeps the editor focused when a button in the prompt box is pressed', async () => {
+  await show(17)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  const editor = container.querySelector<HTMLTextAreaElement>('#composer-input')!
+  const buttons = container.querySelectorAll<HTMLElement>('[data-ui="prompt-box"] button')
+  expect(buttons.length).toBeGreaterThan(0)
+  const press = (button: Element) => {
+    const event = new PointerEvent('pointerdown', { bubbles: true, cancelable: true })
+    button.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  editor.focus()
+  expect([...buttons].map(press)).toEqual([...buttons].map(() => true))
+  expect(press(editor)).toBe(false)
+  editor.blur()
+  expect([...buttons].map(press)).toEqual([...buttons].map(() => false))
+})
+
+it('queues a follow-up from a long press on send', async () => {
+  await show(9, { 'pi.live': { run: { taskId: 3, inputs: [], turns: 0 } } })
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  await act([{ ref: 'Prompt for conversation #9', action: 'setValue', args: ['later'] }])
+  const send = container.querySelector<HTMLButtonElement>(
+    '[aria-label="Send prompt to conversation #9"]',
+  )!
+  const touch = {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: 'touch',
+  }
+  container.querySelector<HTMLTextAreaElement>('#composer-input')!.focus()
+  vi.useFakeTimers()
+  expect(send.dispatchEvent(new PointerEvent('pointerdown', touch))).toBe(false)
+  vi.advanceTimersByTime(450)
+  vi.useRealTimers()
+  send.dispatchEvent(new PointerEvent('pointerup', touch))
+  send.click()
+  await settle()
+  flush()
+  expect(submits()).toEqual([])
+  expect(document.activeElement?.id).toBe('composer-input')
+  await expectDistinctAgentNames(agent)
+  const items = document.querySelectorAll<HTMLElement>('[role="menu"][data-open] [role="menuitem"]')
+  expect([...items].map((item) => item.textContent)).toEqual(['Steer now', 'Queue as follow-up'])
+  items[1].click()
+  await settle()
+  flush()
+  expect(submits().map(({ body, source }) => [body, source])).toEqual([
+    [{ text: 'later', whenBusy: 'followUp', images: [] }, 'person'],
+  ])
+})
+
 it('withdraws a queued steer into the next steer, and restores both when the submit fails', async () => {
   await show(12, {
     'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } },
@@ -197,6 +256,39 @@ it('withdraws a queued steer into the next steer, and restores both when the sub
     text: 'first steer\nsecond steer',
     error: 'model offline',
   })
+})
+
+it("keeps an agent's queued message out of the user's steer and out of ↑", async () => {
+  const agentMessage = {
+    id: 230,
+    mode: 'steer',
+    content: 'Message from #5:\nbuild finished',
+    entry: { kind: 'message', data: { from: 5 } },
+  }
+  await show(23, {
+    'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } },
+    'pi.inbox': {
+      items: [agentMessage, { id: 231, mode: 'followUp', content: 'my follow-up' }],
+    },
+  })
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  await act([
+    { ref: 'Prompt for conversation #23', action: 'setValue', args: ['my steer'] },
+    { ref: 'Send prompt to conversation #23', action: 'press' },
+  ])
+  expect(harness.posts.map(({ path, body }) => [path, body])).toEqual([
+    ['/api/conversations/23/submit', { text: 'my steer', whenBusy: 'steer', images: [] }],
+  ])
+  container
+    .querySelector('#composer-input')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+  await settle()
+  flush()
+  expect(harness.posts.at(-1)?.path).toBe('/api/conversations/23/inbox/231/cancel')
+  expect(harness.posts.some(({ path }) => path.includes('/inbox/230/'))).toBe(false)
+  expect(getDraft(23).get().text).toBe('my follow-up')
 })
 
 it('shows a draft another tab changed while the composer was away, and sends that text', async () => {

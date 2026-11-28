@@ -6,7 +6,7 @@ import { git } from '../../lib/git.ts'
 import { upstreamCheck } from '../../scripts/pi-upstream.ts'
 import { temp } from '../helpers.ts'
 
-const installed = '1.6.0'
+const installed = '1.7.0'
 const marker = `// Pi upstream: @earendil-works/pi-durable@${installed}\n`
 const entry = '- `lib/copied.ts` — copied helper; drop when Pi exports it.'
 const docs = (...borrowed: string[]) =>
