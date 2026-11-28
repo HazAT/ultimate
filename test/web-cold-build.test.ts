@@ -55,7 +55,8 @@ it('a request after a failed first build builds again instead of failing until a
     async (request) => {
       await mkdir(request.outDir, { recursive: true })
       await writeFile(join(request.outDir, 'index.html'), '<html><head></head></html>')
-      return JSON.stringify({ inputs: [] })
+      await writeFile(request.resultFile, JSON.stringify({ inputs: [] }))
+      return ''
     },
   )
 
