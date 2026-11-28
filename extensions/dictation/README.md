@@ -32,6 +32,19 @@ Dictation: a mic button in every prompt box records speech and puts its transcri
   microphone, and its temp folder is removed afterwards. A non-zero exit (with its stderr), empty output or 120 s
   without an answer fails the take with that reason; there is no fallback to OpenAI, and no key is needed. The cog's
   hint points the user at @ultimate to set it up. Status and errors say "local" without repeating the command.
+- **Stream words (beta):** a switch in the cog, off by default (`"dictation": { "streaming": true }`). While
+  recording, an AudioWorklet on the meter's audio graph hands raw samples to a pause detector (`segmenter.web.ts`):
+  after `pauseMs` of silence (700 by default, set only in the file) following at least 0.5 s of voice, the samples
+  since the last cut become a 16 kHz WAV, sent with the take's id and its index to the `segment` action. The
+  `MediaRecorder` keeps recording the whole take as before. Words appear at the cursor in segment order
+  (`stream.web.ts`, a pure reducer), so a slow segment still lands at its spot; on stop the whole take is transcribed
+  once more and replaces them. Editing the streamed words stops the streaming, and the final text is inserted at the
+  cursor as without it. A sink (Side chat) shows the streamed words in its box while recording and takes them out at
+  stop, so its turn carries only the full transcript. Each segment is a durable `dictation.segment` effect keyed by take
+  and index in the `dictation.segments` document: a repeat (a retry after a dropped connection or a host restart)
+  returns the stored text or waits for the running one, never transcribing twice. Silence answers `''`. Segment audio
+  lives in `<home>/dictation/<take>/` and is removed an hour later. It works with a local command or OpenAI (which then
+  bills each segment and the final pass).
 - **Key:** the `OPENAI_API_KEY` secret (⌘K → Secrets), else an API key Pi's `openai` provider holds while it points at OpenAI's own endpoint. The key is never
   logged or returned. Without one and without a local command, `status` answers `{ available: false, reason }`, the button is dimmed, and tapping it
   opens the secret's row in the Secrets panel.

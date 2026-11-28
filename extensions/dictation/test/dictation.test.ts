@@ -151,16 +151,21 @@ it('keeps the dictation settings in the user settings, with defaults until one i
     talk: 'tap',
     shortcut: 'mod+shift+space',
     cues: true,
+    streaming: false,
+    pauseMs: 700,
   })
   await actions.setSettings({ shortcut: 'mod+\\' }, ctx)
-  expect(await actions.setSettings({ talk: 'hold', cues: false }, ctx)).toEqual({
+  expect(await actions.setSettings({ talk: 'hold', cues: false, streaming: true }, ctx)).toEqual({
     talk: 'hold',
     shortcut: 'mod+\\',
     cues: false,
+    streaming: true,
+    pauseMs: 700,
   })
   expect((await readSettings(userSettingsPath(userHome))).dictation).toEqual({
     talk: 'hold',
     shortcut: 'mod+\\',
     cues: false,
+    streaming: true,
   })
 })

@@ -142,6 +142,7 @@ async function mount(id: number, status: VoiceStatus, shown = () => id) {
         }}
         level={() => {}}
         name={`conversation #${id}`}
+        place={() => () => false}
       />
     </div>
   ))

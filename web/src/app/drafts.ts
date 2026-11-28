@@ -199,6 +199,39 @@ export function insertIntoDraft(
   requestAnimationFrame(() => editor?.setSelectionRange(cursor, cursor))
 }
 
+export function draftPlacer(draft: DraftStore, editor: HTMLTextAreaElement | null | undefined) {
+  let placed = ''
+  let written: string | undefined
+  let before = ''
+  let after = ''
+  const locate = (now: string) => {
+    if (now === written) return true
+    if (!placed) {
+      const start = editor?.selectionStart ?? now.length
+      before = now.slice(0, start)
+      after = now.slice(editor?.selectionEnd ?? now.length)
+      return true
+    }
+    const at = now.indexOf(placed)
+    if (at < 0 || at !== now.lastIndexOf(placed)) return false
+    before = now.slice(0, at)
+    after = now.slice(at + placed.length)
+    return true
+  }
+  return (text: string) => {
+    if (!locate(draft.get().text)) return false
+    const next = text
+      ? spliced(before + after, before.length, before.length, text)
+      : { text: before + after, cursor: before.length }
+    placed = next.text.slice(before.length, next.cursor)
+    written = next.text
+    setDraftText(draft, next.text)
+    if (editor && document.activeElement === editor)
+      requestAnimationFrame(() => editor.setSelectionRange(next.cursor, next.cursor))
+    return true
+  }
+}
+
 export function insertIntoComposer(id: number, text: string) {
   const editor = document.querySelector<HTMLTextAreaElement>(`textarea[data-conversation="${id}"]`)
   insertIntoDraft(getDraft(id), editor, text)

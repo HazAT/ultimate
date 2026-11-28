@@ -1,6 +1,6 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { LoaderCircle, Mic, Square, X } from '@lucide/solid'
-import { createEffect, createMemo, createSignal, onSettled, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   api,
@@ -17,9 +17,10 @@ import { deadline } from '../../lib/timers.shared.ts'
 import { base64, capture, MIN_SPOKEN_SECONDS, unsupported } from './capture.web.ts'
 import { startCue, stopCue } from '../../lib/cues.web.ts'
 import type { Sink, Take } from './capture.web.ts'
-import { StatusAction, TranscribeAction } from './refs.ts'
-import { registerBox, soundCues, talkMode } from './routing.solid.tsx'
+import { SegmentAction, StatusAction, TranscribeAction } from './refs.ts'
+import { boxFor, pauseMs, registerBox, soundCues, streamingOn, talkMode } from './routing.solid.tsx'
 import { DictationSettings } from './settings.solid.tsx'
+import { createStreaming } from './streaming.web.ts'
 import { createTalk } from './talk.web.ts'
 
 const buttonSize = 'size-6 rounded-md pointer-coarse:size-9'
@@ -48,6 +49,7 @@ export function VoiceButton(props: DictationProps) {
   const [error, setError] = createSignal<string>()
   const busy = () => transcribing() || (!props.sink && status.loading())
   let row!: HTMLDivElement
+  let box: Element | undefined
   let lifetime = new AbortController()
   let pending:
     | { conversation: ConversationId; insert: (text: string) => void; source: string }
@@ -71,12 +73,29 @@ export function VoiceButton(props: DictationProps) {
       const take = pending
       pending = undefined
       if (soundCues()) stopCue()
-      if (!take) return
-      if (seconds < MIN_SPOKEN_SECONDS) setError('Too short to transcribe')
-      else if (blob.size) await transcribe(take.conversation, blob, take.source, take.insert)
+      if (!take) return streaming.keep()
+      if (seconds < MIN_SPOKEN_SECONDS) {
+        streaming.keep()
+        setError('Too short to transcribe')
+      } else if (blob.size) await transcribe(take.conversation, blob, take.source, take.insert)
+      else streaming.keep()
     },
   }
   const sink = () => props.sink ?? defaultSink
+  const streaming = createStreaming(capture, {
+    sink,
+    on: streamingOn,
+    pauseMs,
+    mine: () => !box || boxFor(sink())?.root === box,
+    place: () => props.place(),
+    sendsOnStop: () => !!props.sink,
+    failed: (failure) => setError(errorMessage(failure)),
+    segment: async (take, index, audio) => {
+      const args = { take, index, audio: await base64(audio) }
+      return (await api.action(SegmentAction, args, { conversationId: id() ?? ROOT })).text
+    },
+  })
+  onCleanup(() => streaming.dispose())
   const take = () => capture.take(sink())
   const recording = () => capture.capturing(sink())
   const started = createMemo(() => (recording() ? Date.now() : undefined))
@@ -122,9 +141,11 @@ export function VoiceButton(props: DictationProps) {
       const { text } = await writingAs(source, () =>
         api.action(TranscribeAction, args, { conversationId: conversation }),
       )
+      if (writingAs(source, () => streaming.finish(text))) return
       if (text) writingAs(source, () => insert(text))
       else setError('No speech heard')
     } catch (failure) {
+      streaming.keep()
       setError(errorMessage(failure))
     } finally {
       setTranscribing(false)
@@ -142,6 +163,7 @@ export function VoiceButton(props: DictationProps) {
   onSettled(() => {
     const root = row.closest('[data-ui="prompt-box"]')
     if (!root) return undefined
+    box = root
     return registerBox({
       root,
       get sink() {

@@ -64,8 +64,9 @@ it('fails loudly on a non-zero exit, empty output and a timeout, cleaning up eac
   await expect(transcribeLocally(silent, audio, signal)).rejects.toThrow(
     'Local transcription printed nothing',
   )
+  expect(await transcribeLocally(silent, audio, signal, { silence: true })).toBe('')
   const lingering = await fake('echo partial; (sleep 5; echo late) & exit 0')
-  await expect(transcribeLocally(lingering, audio, signal, 300)).rejects.toThrow(
+  await expect(transcribeLocally(lingering, audio, signal, { timeoutMs: 300 })).rejects.toThrow(
     'Local transcription timed out after 0.3 s',
   )
   expect(await readdir(recordings)).toEqual([])

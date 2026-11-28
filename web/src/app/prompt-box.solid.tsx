@@ -35,6 +35,7 @@ import {
   clearDraft,
   createLocalDraft,
   getDraft,
+  draftPlacer,
   insertIntoDraft,
   setDraftText,
   storedText,
@@ -328,6 +329,7 @@ export function PromptBox(props: PromptBoxProps) {
               return (words: string) =>
                 insertIntoDraft(target, draft() === target ? editor : undefined, words)
             },
+            place: () => draftPlacer(draft(), editor),
             level: setLevel,
             get sink() {
               return props.dictation || undefined
