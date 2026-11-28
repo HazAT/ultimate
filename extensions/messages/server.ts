@@ -42,7 +42,8 @@ import { delivery, reconcileOutputs, retireOutput, settle, submitOutput } from '
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
-import { branchesConcluded, route, working } from './route.ts'
+import { answersAgentOnlyRun, branchesConcluded, route, working } from './route.ts'
+import { isOwed } from '../../lib/message-state.shared.ts'
 import {
   dismissTell,
   projectsSection,
@@ -358,6 +359,23 @@ export default function messages(host: ExtensionHost) {
       )
     }, ctx)
   }
+  const answersBranch = (
+    input: { to: string; reply?: boolean },
+    from: ConversationId,
+    callId: string,
+    ctx: Context,
+  ) => {
+    const to = /^#(\d+)$/.exec(input.to)
+    if (input.reply === true || !to) return undefined
+    const branch = parseConversationId(Number(to[1]))
+    return host.harness().commit(async (tx) => {
+      const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+      if (log.messages.some((m) => m.from === branch && m.to === from && isOwed(m)))
+        return undefined
+      if (!(await answersAgentOnlyRun(host, tx, from, branch))) return undefined
+      return callerOf((await tx.scanEntries({ conversationId: from }, SCAN_PAGE)).items, callId)?.id
+    }, ctx)
+  }
   const terminateRun = async (conversationId: ConversationId, ctx: Context) => {
     const run = (await host.harness().snapshot(LiveDoc, conversationId, ctx))?.run
     if (run) await observeRun(conversationId, run.taskId, ctx, true)
@@ -437,7 +455,7 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: 'message',
         description:
-          'Send a message to another agent, #id or @name; it does not wait for the recipient to answer. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate). images forwards screenshots or other images from your conversation. To an agent whose message you owe an answer, it is that answer and ends your run (unless sent from codemode or beside other calls in its tool round). The user reads your final answer; ask them a decision with ask.',
+          'Send a message to another agent, #id or @name; it does not wait for the recipient to answer. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate). images forwards screenshots or other images from your conversation. To an agent whose message you owe an answer, or as @ultimate to a branch whose reply or note alone woke your run, it is that answer and ends your run without a final answer (unless sent from codemode or beside other calls in its tool round). The user reads your final answer; ask them a decision with ask.',
         parameters: obj({
           to: str(),
           text: str({ minLength: 1 }),
@@ -453,15 +471,16 @@ export default function messages(host: ExtensionHost) {
             throw new Error(
               'Write to the user in your final answer; it also reaches whoever woke you. To ask them a decision, call ask.',
             )
-          const id =
-            (await api.memo<number>('message-id', ctx)) ??
-            (await api.memo(
+          const sendOnce = async () => {
+            const routed = await answersBranch(input, api.conversationId, api.callId, ctx)
+            return api.memo(
               'message-id',
               await send(
                 host,
                 api.conversationId,
                 {
                   ...input,
+                  ...(routed === undefined ? {} : { reply: false }),
                   images:
                     typeof input.images === 'number' ? parseEntryId(input.images) : input.images,
                 },
@@ -469,6 +488,7 @@ export default function messages(host: ExtensionHost) {
                 {
                   taskId: api.taskId,
                   callId: api.callId,
+                  ...(routed === undefined ? {} : { routed }),
                   ...((
                     await host.harness().snapshot(LiveDoc, api.conversationId, ctx)
                   )?.tools?.some((slot) => slot.name === ASK)
@@ -477,7 +497,9 @@ export default function messages(host: ExtensionHost) {
                 },
               ),
               ctx,
-            ))
+            )
+          }
+          const id = (await api.memo<number>('message-id', ctx)) ?? (await sendOnce())
           const sent = (await host
             .harness()
             .snapshot(Messages, ROOT_CONVERSATION_ID, ctx))!.messages.find(
@@ -486,6 +508,16 @@ export default function messages(host: ExtensionHost) {
           if (sent?.re !== undefined)
             return {
               output: [{ type: 'text', text: `Sent as your answer to message ${sent.re}.` }],
+              control: await terminateRun(api.conversationId, ctx),
+            }
+          if (sent?.routed !== undefined)
+            return {
+              output: [
+                {
+                  type: 'text',
+                  text: `Sent to ${input.to} as your answer; your run ends with this round.`,
+                },
+              ],
               control: await terminateRun(api.conversationId, ctx),
             }
           return { output: [{ type: 'text', text: `Message ${id} sent.` }] }

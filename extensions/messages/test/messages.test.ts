@@ -405,8 +405,13 @@ async function fixture(
         ],
         { stopReason: 'toolUse' },
       )
-    // @ultimate (#1) answers a branch's reply or report only to weigh in: any other final answer would go down to it.
     const fromBranch = /^(Reply|Message) from #(\d+)/.exec(text)
+    if (last.role === 'user' && fromBranch && fromBranch[2] !== '1' && text.includes('MSGBACK'))
+      return fauxAssistantMessage(
+        [fauxToolCall('message', { to: `#${fromBranch[2]}`, text: 'Ask the user. My picks: 1a' })],
+        { stopReason: 'toolUse' },
+      )
+    // @ultimate (#1) answers a branch's reply or report only to weigh in: any other final answer would go down to it.
     if (
       last.role === 'user' &&
       fromBranch &&
@@ -2117,6 +2122,29 @@ it("routes @ultimate's final answer to a branch's reply back to the branch, once
     [1, undefined, undefined],
     [undefined, undefined, true],
   ])
+})
+it("ends @ultimate's run when it answers a branch's reply with a message, so no final answer reaches the user", async () => {
+  // #1099431/1196271: @ultimate's weigh-in for #1195653 was a final answer, shown to the user in its transcript.
+  const f = await fixture()
+  const b = await branched(f, 'Explore, then MSGBACK')
+  await f.opened.root.waitForIdle(context)
+  await b.settled()
+  await b.branch.waitForIdle(context)
+  await b.settled()
+  const toBranch = (await f.log())!.messages.filter((m) => m.from === 1 && m.to === b.id)
+  expect(toBranch.map((m) => [m.reply, m.routed !== undefined, m.text])).toEqual([
+    [true, false, expect.stringContaining('MSGBACK')],
+    [false, true, 'Ask the user. My picks: 1a'],
+  ])
+  const view = await f.opened.root.context(context)
+  const reply = view.entries.findLast((e) => e.kind === 'board.reply')!
+  const answers = view.entries.filter(
+    (e) => e.id > reply.id && e.kind === 'pi.assistant' && e.model?.[0]?.role === 'assistant',
+  )
+  expect(answers.map((e) => (e.model![0] as { stopReason: string }).stopReason)).toEqual([
+    'toolUse',
+  ])
+  expect((await b.from()).at(-1)).toMatchObject({ echo: true })
 })
 it("leaves a branch's answer to @ultimate's routed answer as a note that does not wake @ultimate", async () => {
   // #590943/599476 "OK, holding quietly." woke @ultimate (#574726/599490), whose answer went down; the branch's
