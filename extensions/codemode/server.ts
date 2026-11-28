@@ -420,23 +420,6 @@ export const actions = {
   },
 }
 
-const SANDBOX_BUILTINS: Record<string, string> = {
-  tools: 'every callable tool',
-  ultimate: 'the read-only introspection helpers',
-  console: 'the output console',
-}
-
-export function shadowedBuiltinsNote(code: string) {
-  const shadowed = Object.keys(SANDBOX_BUILTINS).filter((name) =>
-    new RegExp(`\\b(?:(?:const|let|var)\\s+|(?:async\\s+)?(?:function|class)\\s+)${name}\\b`).test(
-      code,
-    ),
-  )
-  if (!shadowed.length) return undefined
-  const named = shadowed.map((name) => `\`${name}\` (${SANDBOX_BUILTINS[name]})`).join(', ')
-  return `Note: the script declares ${named}, which shadows the sandbox built-in of the same name, so calls on it fail. Rename the declaration to reach the built-in.`
-}
-
 const DEFAULT_TIMEOUT_MS = 60_000
 export function withDefaultTimeout(code: string) {
   let parsed: ReturnType<typeof parseCodemodeSource>
@@ -679,15 +662,8 @@ export default function codemode(host: ExtensionHost) {
             : undefined
         },
         afterTool: async (call, result, api) => {
-          if (!topLevelCodemode(call)) return undefined
-          await summarize(api, call, result)
-          if (!result.isError) return undefined
-          const code = call.arguments.code
-          if (typeof code !== 'string') return undefined
-          const note = shadowedBuiltinsNote(code)
-          return note
-            ? { ...result, output: [...(result.output ?? []), { type: 'text', text: note }] }
-            : undefined
+          if (topLevelCodemode(call)) await summarize(api, call, result)
+          return undefined
         },
       }),
     ],

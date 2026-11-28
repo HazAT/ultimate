@@ -10,7 +10,7 @@ import {
 import { LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { afterEach, expect, it } from 'vitest'
 import { onCommit } from '../../../lib/commits.ts'
-import { FIRST_CHAPTER, requestChapter } from '../../../lib/chapters.ts'
+import { FIRST_CHAPTER, prepareChapterRequest } from '../../../lib/chapters.ts'
 import {
   attach,
   fauxServer,
@@ -23,6 +23,7 @@ import {
 } from '../../../test/helpers.ts'
 import type { ConversationSummary } from '../../../shared/protocol.ts'
 import { context, prepareHarness } from '../../../server/harness.ts'
+import type { ExtensionHost } from '../../../server/extensions.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { actions as conversationActions, setStanding } from '../server.ts'
 import { concludedIn } from '../projection.ts'
@@ -814,14 +815,14 @@ it('conclude and rename of a conversation a closed chapter holds name that chapt
     faux: fauxProvider(),
   })
   await (await prepared.open(false)).close()
-  await requestChapter(home, 'next')
+  await prepareChapterRequest(home, 'next')()
   let opened = await prepared.open(false)
   const id = (await opened.harness.commit(
     (tx) => tx.createConversation({ ownership: { kind: 'ownerless' } }).then((c) => c.id),
     context,
   )) as number
   await opened.close()
-  await requestChapter(home, FIRST_CHAPTER)
+  await prepareChapterRequest(home, FIRST_CHAPTER)()
   opened = await prepared.open(false)
   const host = {
     home,
