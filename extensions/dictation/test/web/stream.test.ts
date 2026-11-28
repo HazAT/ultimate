@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { stream, streamed } from '../../stream.web.ts'
+import { stream, streamed, transcribing } from '../../stream.web.ts'
 import type { StreamEvent, StreamState } from '../../stream.web.ts'
 
 const take = 'take-1'
@@ -15,9 +15,11 @@ it('places segments by index, so a slow one fills in at its spot', () => {
     { type: 'heard', take, index: 0, text: 'First,' },
   )
   expect(streamed(state)).toBe('First, third.')
+  expect(transcribing(state)).toBe(true)
   expect(streamed(stream(state, { type: 'heard', take, index: 1, text: ' second ' }))).toBe(
     'First, second third.',
   )
+  expect(transcribing(stream(state, { type: 'heard', take, index: 1, text: '' }))).toBe(false)
 })
 
 it('the final pass replaces the streamed text, and a segment landing after it changes nothing', () => {

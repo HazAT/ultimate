@@ -262,7 +262,11 @@ export function draftPlacer(draft: DraftStore, editor: HTMLTextAreaElement | nul
     dropped = true
   }
   previews.set(draft, drop)
-  return { place, done, edited: () => detached }
+  const at = () =>
+    editor?.isConnected && follow(draft.get().text)
+      ? { editor, offset: end - (written.slice(0, end).match(/\s*$/)?.[0].length ?? 0) }
+      : undefined
+  return { place, done, edited: () => detached, at }
 }
 
 export function insertIntoComposer(id: number, text: string) {

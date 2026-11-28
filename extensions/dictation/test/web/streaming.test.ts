@@ -31,6 +31,7 @@ function fixture({ on = true, sendsOnStop = false } = {}) {
       },
       edited: () => edited,
       done: () => {},
+      at: () => undefined,
     }
   }
   const streaming = createStreaming(

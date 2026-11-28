@@ -435,7 +435,8 @@ export type DictationSink = {
  * same box at its cursor, and `level` drives the box's hairline with the live voice level, 0 to 1, until `undefined`
  * ends dictation. `place()` claims the cursor (or selection) for streamed words: each `place(text)` replaces the words
  * the previous call placed, `place('')` restores what was there, and it answers false, changing nothing, once the user
- * edited inside them (`edited()`); a send from the box drops the words first, and `done()` ends the claim. `sink`
+ * edited inside them (`edited()`); `at()` names the editor and the offset where the words end, while they are shown
+ * there; a send from the box drops the words first, and `done()` ends the claim. `sink`
  * replaces transcription and insertion when supplied. No control while nothing provides it.
  */
 export const Dictation = definePoint<
@@ -443,7 +444,12 @@ export const Dictation = definePoint<
     name: string
     conversation: ConversationId | undefined
     insert: (text: string) => void
-    place: () => { place: (text: string) => boolean; edited: () => boolean; done: () => void }
+    place: () => {
+      place: (text: string) => boolean
+      edited: () => boolean
+      done: () => void
+      at: () => { editor: HTMLTextAreaElement; offset: number } | undefined
+    }
     level: (value: number | undefined) => void
     sink?: DictationSink
   },

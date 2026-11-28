@@ -1,7 +1,7 @@
 import { retryAfter } from '../../lib/timers.shared.ts'
 import type { Samples, Sink, TakeEvent } from './capture.web.ts'
 import { createSegmenter, wav } from './segmenter.web.ts'
-import { stream, streamed } from './stream.web.ts'
+import { stream, streamed, transcribing } from './stream.web.ts'
 import type { StreamEvent, StreamState } from './stream.web.ts'
 
 const SEGMENT_ATTEMPTS = 6
@@ -16,6 +16,7 @@ export type Placer = {
   place: (text: string) => boolean
   edited: () => boolean
   done: () => void
+  at: () => { editor: HTMLTextAreaElement; offset: number } | undefined
 }
 
 export function createStreaming(
@@ -29,9 +30,14 @@ export function createStreaming(
     sendsOnStop: () => boolean
     failed: (failure: unknown) => void
     segment: (take: string, index: number, audio: Blob) => Promise<string>
+    changed?: () => void
   },
 ) {
   let state: StreamState = { phase: 'idle' }
+  const set = (next: StreamState) => {
+    state = next
+    options.changed?.()
+  }
   let placer: Placer | undefined
   let stopSamples: (() => void) | undefined
   const retries = new Set<() => void>()
@@ -43,7 +49,7 @@ export function createStreaming(
     retries.clear()
   }
   const dispatch = (event: StreamEvent) => {
-    state = stream(state, event)
+    set(stream(state, event))
     if (placer && !placer.place(streamed(state))) stopWork()
   }
   const live = (take: string) =>
@@ -72,7 +78,7 @@ export function createStreaming(
   function begin() {
     const take = crypto.randomUUID()
     placer = options.placer()
-    state = stream(state, { type: 'start', take })
+    set(stream(state, { type: 'start', take }))
     let cut: ReturnType<typeof createSegmenter> | undefined
     stopSamples = capture.onSamples((chunk, sampleRate) => {
       cut ??= createSegmenter(sampleRate, options.pauseMs())
@@ -89,7 +95,7 @@ export function createStreaming(
     if (restore) placer?.place('')
     placer?.done()
     placer = undefined
-    state = { phase: 'idle' }
+    set({ phase: 'idle' })
   }
 
   const unsubscribe = capture.onTake((sink, event) => {
@@ -108,6 +114,7 @@ export function createStreaming(
   })
 
   return {
+    pendingAt: () => (transcribing(state) && !placer?.edited() ? placer?.at() : undefined),
     finish(text: string): 'placed' | 'edited' | 'off' {
       if (state.phase !== 'finalizing' || !placer) return 'off'
       state = stream(state, { type: 'final', take: state.take, text })

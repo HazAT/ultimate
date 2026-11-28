@@ -24,6 +24,10 @@ export const streamed = (state: StreamState) =>
           .filter(Boolean)
           .join(' ')
 
+export const transcribing = (state: StreamState) =>
+  state.phase === 'finalizing' ||
+  (state.phase === 'recording' && Object.keys(state.heard).length < state.cut)
+
 export function stream(state: StreamState, event: StreamEvent): StreamState {
   if (event.type === 'start') return { phase: 'recording', take: event.take, cut: 0, heard: {} }
   if (state.phase === 'idle' || state.phase === 'done' || state.take !== event.take) return state
