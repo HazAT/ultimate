@@ -369,7 +369,7 @@ async function finishRecording(
     if (!sent && paused !== undefined) dock.player.resume()
     return
   }
-  if (retaking || from === 'stale') showSideChat()
+  if (from === 'stale' || capture.take(mainBoxSink)) showSideChat()
   else leaveSideMode()
   await sendTurn({
     who,

@@ -206,7 +206,7 @@ it('a main-box take still stopping when side mode is left sends its audio alone,
   draftText = ''
 })
 
-it('Enter while the main-box recorder is still stopping sends the recording with the typed text', async () => {
+it('Enter that stops a main-box recording sends it with the typed text even when side mode ends before the recorder stops', async () => {
   setSideChatSource(7 as ConversationId)
   dock.setSideMode(7)
   flush()
@@ -268,6 +268,19 @@ it('a spoken main-box stop keeps its box when the panel mic is pressed before th
   dock.setSideMode(false)
   setSideChatSource(undefined)
   draftText = ''
+})
+
+it('a spoken panel stop overtaken by a cancelled panel retake still leaves side mode', async () => {
+  setSideChatSource(7 as ConversationId)
+  dock.setSideMode(7)
+  flush()
+  const finish = await releaseHeld(sideChatSink, true)
+  const retake = capture.press(sideChatSink)
+  const cancelled = retake?.cancel()
+  await finish()
+  await cancelled
+  expect(dock.sideMode()).toBe(false)
+  setSideChatSource(undefined)
 })
 
 it('Enter in the side chat panel leaves a main-box recording to the main box', async () => {
