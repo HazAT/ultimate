@@ -1,3 +1,4 @@
+import type { JSX } from '@solidjs/web'
 import { createRoot, createSignal, flush, untrack } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
@@ -29,7 +30,6 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 vi.mock('@/sdk/solid', async (original) => ({
   ...(await original<typeof import('@/sdk/solid')>()),
   useConversationId: () => () => coordinator,
-  useSurface: () => () => 'agent',
   useDoc: () => state.plan,
   useDocOf: () => () => undefined,
   useUiState: (key: string) =>
@@ -37,13 +37,11 @@ vi.mock('@/sdk/solid', async (original) => ({
 }))
 
 it('opens a linked task when its plan arrives and keeps the row open through edits', () => {
-  const composer = document.createElement('div')
-  composer.innerHTML = '<div data-composer-target="conversation"><form></form></div>'
-  document.body.append(composer)
-  const Overlay = facet.slots!.overlay as () => import('@solidjs/web').JSX.Element
-  try {
+  const slot = facet.slots!['composer.top'] as { component: () => JSX.Element }
+  const Row = slot.component
+  {
     state.setRequest({ conversation: coordinator, key: 'E1.1' })
-    const container = renderSolid(() => <Overlay />)
+    const container = renderSolid(() => <Row />)
     expect(container.querySelector('[data-plan-panel]')).toBeNull()
     const initial: Plan = {
       next: 2,
@@ -79,7 +77,5 @@ it('opens a linked task when its plan arrives and keeps the row open through edi
     flush()
     expect(container.querySelector('[data-plan-task="E1.1"]')).toBe(row)
     expect(row?.textContent).toContain('Deep links preserved.')
-  } finally {
-    composer.remove()
   }
 })

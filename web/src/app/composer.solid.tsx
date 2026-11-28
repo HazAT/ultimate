@@ -339,6 +339,14 @@ function ComposerEditor(props: { dock?: boolean }) {
       data-composer-target={scoped === null ? 'conversation' : 'scope'}
       data-ui="composer"
     >
+      <Show when={!props.dock}>
+        <div
+          class="relative flex min-w-0 items-center gap-2 pb-1.5 font-mono text-[11px] empty:hidden"
+          data-ui="composer-top"
+        >
+          <Slot fallback={failed} name="composer.top" />
+        </div>
+      </Show>
       <Show when={id()} keyed>
         {(conversationId) => (
           <Placeholder busy={busy()} conversation={conversationId} report={setPlaceholder} />
