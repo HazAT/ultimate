@@ -250,29 +250,33 @@ let pressed: { sink: Sink } | undefined
 
 function createSink(fromMainBox: boolean): Sink {
   const sink: Sink = {
-  get signal() {
-    return session().live.signal
-  },
-  start() {
-    pressed = { sink }
-    dock.setError(undefined)
-    const busy = cuttingIn()
-    dock.player.pause()
-    dispatch({ type: 'press', busy })
-  },
-  recording() {
-    dispatch({ type: 'open' })
-    dock.cues.press()
-  },
-  cancel() {
-    if (pressed?.sink !== sink || state().phase !== 'recording') return
-    const paused = ours().paused ? ours().key : undefined
-    dispatch({ type: 'cancel', ...(paused !== undefined ? { paused } : {}) })
-    if (paused !== undefined) dock.player.resume()
-  },
-  error: dock.setError,
-  finish: (recorded, retaking) =>
-    finishRecording(recorded, retaking || (pressed !== undefined && pressed.sink !== sink), fromMainBox),
+    get signal() {
+      return session().live.signal
+    },
+    start() {
+      pressed = { sink }
+      dock.setError(undefined)
+      const busy = cuttingIn()
+      dock.player.pause()
+      dispatch({ type: 'press', busy })
+    },
+    recording() {
+      dispatch({ type: 'open' })
+      dock.cues.press()
+    },
+    cancel() {
+      if (pressed?.sink !== sink || state().phase !== 'recording') return
+      const paused = ours().paused ? ours().key : undefined
+      dispatch({ type: 'cancel', ...(paused !== undefined ? { paused } : {}) })
+      if (paused !== undefined) dock.player.resume()
+    },
+    error: dock.setError,
+    finish: (recorded, retaking) =>
+      finishRecording(
+        recorded,
+        retaking || (pressed !== undefined && pressed.sink !== sink),
+        fromMainBox,
+      ),
   }
   return sink
 }
