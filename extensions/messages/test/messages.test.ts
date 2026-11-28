@@ -2485,9 +2485,9 @@ it("keeps @ultimate's run when its message answers only one of two branches whos
   )
   await b.settled()
   const toBranches = (await f.log())!.messages.filter((m) => m.from === 1 && m.id > asked)
-  expect(toBranches.map((m) => [m.to, m.routed !== undefined, m.text])).toEqual([
-    [b.id, false, 'Ask the user. My picks: 1a'],
-    [a.id, true, 'Done'],
+  expect(toBranches.map((m) => [m.to, m.reply, m.routed !== undefined, m.text])).toEqual([
+    [b.id, true, false, 'Ask the user. My picks: 1a'],
+    [a.id, false, true, 'Done'],
   ])
 })
 it("keeps @ultimate's run for the user's input when its message answers a branch's request in it", async () => {

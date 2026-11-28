@@ -275,9 +275,10 @@ export async function inputsFrom(
       record?.type === 'input' && record.entry !== undefined
         ? await tx.entry(record.entry)
         : undefined
-    const data: { from?: unknown } | undefined =
+    const data: { from?: unknown; reply?: boolean } | undefined =
       MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
-    if (entry && data?.from === to) inputs.push({ entry: entry.id, submission })
+    const asks = MessageEntry.is(entry) && data?.reply === true
+    if (entry && data?.from === to && !asks) inputs.push({ entry: entry.id, submission })
     else alone = false
   }
   const standing = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === id
