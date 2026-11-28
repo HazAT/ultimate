@@ -66,6 +66,7 @@ const tap = `registerProcessor('dictation-tap', class extends AudioWorkletProces
 })`
 
 export type Samples = (chunk: Float32Array, sampleRate: number) => void
+const loaded = new WeakSet<AudioContext>()
 
 function createMic(keepOpen: () => boolean, wantSamples: () => boolean) {
   let stream: MediaStream | undefined
@@ -79,11 +80,14 @@ function createMic(keepOpen: () => boolean, wantSamples: () => boolean) {
 
   async function startTap(context: AudioContext, from: MediaStreamAudioSourceNode) {
     if (tapped || !context.audioWorklet) return
-    const url = URL.createObjectURL(new Blob([tap], { type: 'text/javascript' }))
-    try {
-      await context.audioWorklet.addModule(url)
-    } finally {
-      URL.revokeObjectURL(url)
+    if (!loaded.has(context)) {
+      const url = URL.createObjectURL(new Blob([tap], { type: 'text/javascript' }))
+      try {
+        await context.audioWorklet.addModule(url)
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+      loaded.add(context)
     }
     if (audio !== context) return
     tapped = new AudioWorkletNode(context, 'dictation-tap', { numberOfOutputs: 0 })
@@ -119,6 +123,10 @@ function createMic(keepOpen: () => boolean, wantSamples: () => boolean) {
         source.connect(analyser)
       }
       if (wantSamples() && source) await startTap(audio, source)
+      else if (tapped) {
+        tapped.disconnect()
+        tapped = undefined
+      }
     }
     const mimeType = recordingMimeOrder.find((type) => MediaRecorder.isTypeSupported(type))
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {})

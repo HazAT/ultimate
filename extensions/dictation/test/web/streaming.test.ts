@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { Samples, Sink, TakeEvent } from '../../capture.web.ts'
 import { createStreaming } from '../../streaming.web.ts'
+import type { Placer } from '../../streaming.web.ts'
 
 const RATE = 16_000
 const chunk = (seconds: number, level: number) => new Float32Array(RATE * seconds).fill(level)
@@ -17,15 +18,19 @@ function fixture({ on = true, sendsOnStop = false } = {}) {
       }),
   )
   let draft = 'Note: '
-  let placedAt: { before: string; placed: string; after: string } | undefined
-  const place = () => {
-    placedAt = { before: draft, placed: '', after: '' }
-    return (text: string) => {
-      const at = placedAt!
-      if (draft !== at.before + at.placed + at.after) return false
-      at.placed = text
-      draft = at.before + text + at.after
-      return true
+  let edited = false
+  const placer = (): Placer => {
+    const before = draft
+    let placed = ''
+    return {
+      place: (text) => {
+        if (edited) return false
+        placed = text
+        draft = before + placed
+        return true
+      },
+      edited: () => edited,
+      done: () => {},
     }
   }
   const streaming = createStreaming(
@@ -44,7 +49,7 @@ function fixture({ on = true, sendsOnStop = false } = {}) {
       on: () => on,
       pauseMs: () => 700,
       mine: () => true,
-      place,
+      placer,
       sendsOnStop: () => sendsOnStop,
       failed: () => {},
       segment,
@@ -65,7 +70,10 @@ function fixture({ on = true, sendsOnStop = false } = {}) {
     feed,
     take: (event: TakeEvent) => takes?.(sink, event),
     draft: () => draft,
-    edit: (next: string) => (draft = next),
+    edit: (next: string) => {
+      draft = next
+      edited = true
+    },
     flush: () => new Promise<void>((resolve) => queueMicrotask(resolve)),
   }
 }
@@ -86,7 +94,7 @@ it('cuts at each pause, fills words in by index, and the final pass replaces the
   await test.flush()
   expect(test.draft()).toBe('Note: Hello world.')
   test.take('stopping')
-  expect(test.streaming.finish('Hello, world!')).toBe(true)
+  expect(test.streaming.finish('Hello, world!')).toBe('placed')
   expect(test.draft()).toBe('Note: Hello, world!')
 })
 
@@ -101,11 +109,11 @@ it('sends nothing for a pause without speech, and nothing at all with the toggle
   off.say()
   expect(off.segment).not.toHaveBeenCalled()
   off.take('stopping')
-  expect(off.streaming.finish('Inserted as before')).toBe(false)
+  expect(off.streaming.finish('Inserted as before')).toBe('off')
   expect(off.draft()).toBe('Note: ')
 })
 
-it('stops placing once the user edits the streamed words, leaving the final text to insert', async () => {
+it('an edit inside the streamed words stops segment work and keeps the edit, inserting nothing', async () => {
   const test = fixture()
   test.take('recording')
   test.say()
@@ -113,11 +121,10 @@ it('stops placing once the user edits the streamed words, leaving the final text
   await test.flush()
   test.edit('Note: hello (fixed by hand)')
   test.say()
-  test.answers[1].resolve('again')
-  await test.flush()
-  expect(test.draft()).toBe('Note: hello (fixed by hand)')
+  expect(test.segment).toHaveBeenCalledTimes(1)
   test.take('stopping')
-  expect(test.streaming.finish('helo again')).toBe(false)
+  expect(test.streaming.finish('helo again')).toBe('edited')
+  expect(test.draft()).toBe('Note: hello (fixed by hand)')
 })
 
 it('a cancel, or a sink that sends on stop, takes the streamed words back out of the box', async () => {
@@ -133,6 +140,6 @@ it('a cancel, or a sink that sends on stop, takes the streamed words back out of
     expect(test.draft()).toBe('Note: spoken')
     test.take(event)
     expect(test.draft()).toBe('Note: ')
-    expect(test.streaming.finish('spoken')).toBe(false)
+    expect(test.streaming.finish('spoken')).toBe('off')
   }
 })

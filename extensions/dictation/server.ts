@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from '@earendil-works/chord/context'
 import { defineDoc, defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -81,8 +81,15 @@ const segmentEffect = (host: ExtensionHost) =>
   defineEffect<{ take: string; index: number }, string>(
     'dictation.segment',
     async ({ take, index }, { signal }) => {
-      const audio = await readFile(segmentFile(host, take, index))
-      return transcribe(host, new Blob([audio], { type: 'audio/wav' }), signal, { silence: true })
+      const file = segmentFile(host, take, index)
+      try {
+        const audio = await readFile(file)
+        return await transcribe(host, new Blob([audio], { type: 'audio/wav' }), signal, {
+          silence: true,
+        })
+      } finally {
+        if (!signal.aborted) await rm(file, { force: true })
+      }
     },
     async (tx, { take, index }, outcome) => {
       const doc = await tx.doc(SegmentsState, ROOT_CONVERSATION_ID)
@@ -110,26 +117,23 @@ async function transcribeSegment(
   const known = (await harness.snapshot(SegmentsState, ROOT_CONVERSATION_ID, context))?.takes[take]
     ?.segments[index]
   if (known?.text !== undefined) return known.text
+  const file = segmentFile(host, take, index)
   if (known?.task === undefined) {
-    const file = segmentFile(host, take, index)
     const partial = `${file}.${randomUUID()}`
     await mkdir(join(takes(host), take), { recursive: true })
     await writeFile(partial, audio, { mode: 0o600 })
     await rename(partial, file)
   }
-  const { text, task, old } = await harness.commit(async (tx) => {
+  const { text, task } = await harness.commit(async (tx) => {
     const doc = await tx.doc(SegmentsState, ROOT_CONVERSATION_ID)
     const now = Date.now()
-    const expired = Object.keys(doc.takes).filter((id) => now - doc.takes[id].at > KEPT_TAKE_MS)
     const kept = Object.fromEntries(
-      Object.entries(doc.takes).filter(([id]) => !expired.includes(id)),
+      Object.entries(doc.takes).filter(([, each]) => now - each.at < KEPT_TAKE_MS || pending(each)),
     )
     const entry = kept[take] ?? { at: now, segments: {} }
     const segment = entry.segments[index]
-    if (segment?.text !== undefined || segment?.task !== undefined) {
-      if (expired.length) doc.takes = kept
-      return { ...segment, old: expired }
-    }
+    if (segment?.text !== undefined || segment?.task !== undefined)
+      return { text: segment.text, task: segment.task }
     const created = await tx.createTask(
       effects.get(host)!,
       { take, index },
@@ -143,16 +147,49 @@ async function transcribeSegment(
       ...kept,
       [take]: { ...entry, segments: { ...entry.segments, [index]: { task: created } } },
     }
-    return { task: created, old: expired }
+    return { task: created }
   }, context)
-  for (const id of old) await rm(join(takes(host), id), { recursive: true, force: true })
-  if (text !== undefined) return text
+  if (text !== undefined) {
+    await rm(file, { force: true })
+    return text
+  }
   return effectResult(harness, task!, withAbortSignal(signal, context))
+}
+
+const pending = (take: Segments['takes'][string]) =>
+  Object.values(take.segments).some((segment) => segment.task !== undefined)
+
+async function sweep(host: ExtensionHost) {
+  const segments = await host.harness().commit(async (tx) => {
+    const doc = await tx.doc(SegmentsState, ROOT_CONVERSATION_ID)
+    const now = Date.now()
+    const kept = Object.fromEntries(
+      Object.entries(doc.takes).filter(([, each]) => now - each.at < KEPT_TAKE_MS || pending(each)),
+    )
+    if (Object.keys(kept).length !== Object.keys(doc.takes).length) doc.takes = kept
+    return Object.fromEntries(
+      Object.entries(kept).map(([id, each]) => [
+        id,
+        Object.keys(each.segments).filter((index) => each.segments[index].task !== undefined),
+      ]),
+    )
+  }, context)
+  const folders = await readdir(takes(host)).catch((error: { code?: string }) => {
+    if (error.code === 'ENOENT') return []
+    throw error
+  })
+  for (const take of folders) {
+    const waiting = (segments[take] ?? []).map((index) => `${index}.wav`)
+    for (const file of await readdir(join(takes(host), take)))
+      if (!waiting.includes(file)) await rm(join(takes(host), take, file), { force: true })
+    if (!waiting.length) await rm(join(takes(host), take), { recursive: true, force: true })
+  }
 }
 
 export default function dictationExtension(host: ExtensionHost) {
   const Segment = segmentEffect(host)
   effects.set(host, Segment)
+  host.onOpen(() => sweep(host))
   return defineExtension({ name: 'dictation', tasks: [Segment] })
 }
 

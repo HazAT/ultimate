@@ -87,7 +87,7 @@ export function VoiceButton(props: DictationProps) {
     on: streamingOn,
     pauseMs,
     mine: () => !box || boxFor(sink())?.root === box,
-    place: () => props.place(),
+    placer: () => props.place(),
     sendsOnStop: () => !!props.sink,
     failed: (failure) => setError(errorMessage(failure)),
     segment: async (take, index, audio) => {
@@ -141,7 +141,7 @@ export function VoiceButton(props: DictationProps) {
       const { text } = await writingAs(source, () =>
         api.action(TranscribeAction, args, { conversationId: conversation }),
       )
-      if (writingAs(source, () => streaming.finish(text))) return
+      if (writingAs(source, () => streaming.finish(text)) !== 'off') return
       if (text) writingAs(source, () => insert(text))
       else setError('No speech heard')
     } catch (failure) {

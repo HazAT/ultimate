@@ -199,37 +199,70 @@ export function insertIntoDraft(
   requestAnimationFrame(() => editor?.setSelectionRange(cursor, cursor))
 }
 
+const previews = new WeakMap<DraftStore, () => void>()
+
+export const dropPreview = (draft: DraftStore) => previews.get(draft)?.()
+
 export function draftPlacer(draft: DraftStore, editor: HTMLTextAreaElement | null | undefined) {
-  let placed = ''
-  let written: string | undefined
-  let before = ''
-  let after = ''
-  const locate = (now: string) => {
+  const initial = draft.get().text
+  let start = editor?.selectionStart ?? initial.length
+  let end = editor?.selectionEnd ?? initial.length
+  const original = initial.slice(start, end)
+  let written = initial
+  let detached = false
+  let dropped = false
+  const follow = (now: string) => {
+    if (detached || dropped) return false
     if (now === written) return true
-    if (!placed) {
-      const start = editor?.selectionStart ?? now.length
-      before = now.slice(0, start)
-      after = now.slice(editor?.selectionEnd ?? now.length)
-      return true
+    let prefix = 0
+    while (prefix < now.length && prefix < written.length && now[prefix] === written[prefix])
+      prefix++
+    let suffix = 0
+    while (
+      suffix < now.length - prefix &&
+      suffix < written.length - prefix &&
+      now[now.length - 1 - suffix] === written[written.length - 1 - suffix]
+    )
+      suffix++
+    const changedTo = written.length - suffix
+    if (changedTo <= start) {
+      const shift = now.length - written.length
+      start += shift
+      end += shift
+    } else if (prefix < end) {
+      detached = true
+      return false
     }
-    const at = now.indexOf(placed)
-    if (at < 0 || at !== now.lastIndexOf(placed)) return false
-    before = now.slice(0, at)
-    after = now.slice(at + placed.length)
+    written = now
     return true
   }
-  return (text: string) => {
-    if (!locate(draft.get().text)) return false
+  const place = (text: string) => {
+    if (!follow(draft.get().text)) return false
+    const before = written.slice(0, start)
+    const after = written.slice(end)
     const next = text
-      ? spliced(before + after, before.length, before.length, text)
-      : { text: before + after, cursor: before.length }
-    placed = next.text.slice(before.length, next.cursor)
+      ? spliced(before + after, start, start, text)
+      : { text: before + original + after, cursor: start + original.length }
+    end = next.text.length - after.length
+    if (next.text === written) return true
     written = next.text
     setDraftText(draft, next.text)
     if (editor && document.activeElement === editor)
       requestAnimationFrame(() => editor.setSelectionRange(next.cursor, next.cursor))
     return true
   }
+  const unfollow = draft.subscribe(() => void follow(draft.get().text))
+  const done = () => {
+    unfollow()
+    if (previews.get(draft) === drop) previews.delete(draft)
+  }
+  const drop = () => {
+    done()
+    place('')
+    dropped = true
+  }
+  previews.set(draft, drop)
+  return { place, done, edited: () => detached }
 }
 
 export function insertIntoComposer(id: number, text: string) {

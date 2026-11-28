@@ -38,13 +38,17 @@ Dictation: a mic button in every prompt box records speech and puts its transcri
   since the last cut become a 16 kHz WAV, sent with the take's id and its index to the `segment` action. The
   `MediaRecorder` keeps recording the whole take as before. Words appear at the cursor in segment order
   (`stream.web.ts`, a pure reducer), so a slow segment still lands at its spot; on stop the whole take is transcribed
-  once more and replaces them. Editing the streamed words stops the streaming, and the final text is inserted at the
-  cursor as without it. A sink (Side chat) shows the streamed words in its box while recording and takes them out at
-  stop, so its turn carries only the full transcript. Each segment is a durable `dictation.segment` effect keyed by take
-  and index in the `dictation.segments` document: a repeat (a retry after a dropped connection or a host restart)
-  returns the stored text or waits for the running one, never transcribing twice. Silence answers `''`. Segment audio
-  lives in `<home>/dictation/<take>/` and is removed an hour later. It works with a local command or OpenAI (which then
-  bills each segment and the final pass).
+  once more and replaces them. The words own a range of the draft (`draftPlacer` in `web/src/app/drafts.ts`, which
+  follows typing before or after it): a selection is kept until words replace it and comes back on cancel, and an edit
+  inside the range ends the take's streaming, keeps the edit and inserts nothing more. A send from the box takes the
+  streamed words out first. A sink (Side chat) shows them while recording and takes them out at stop, so its turn
+  carries only the full transcript. Each segment is a durable `dictation.segment` effect keyed by take and index in the
+  `dictation.segments` document: a repeat (a retry after a dropped connection, a reload or a host restart) returns the
+  stored text or waits for the running one. That is one committed result per key, not one transcriber run: an attempt
+  cut off by a restart, or one that failed, runs again. Silence answers `''`. Segment audio waits in
+  `<home>/dictation/<take>/` only until its segment settles; opening the host removes any left behind except inputs
+  of segments still running, and the document forgets a take an hour after it started once none of its segments
+  runs. It works with a local command or OpenAI (which then bills each segment and the final pass).
 - **Key:** the `OPENAI_API_KEY` secret (⌘K → Secrets), else an API key Pi's `openai` provider holds while it points at OpenAI's own endpoint. The key is never
   logged or returned. Without one and without a local command, `status` answers `{ available: false, reason }`, the button is dimmed, and tapping it
   opens the secret's row in the Secrets panel.

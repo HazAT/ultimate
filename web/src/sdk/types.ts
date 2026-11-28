@@ -433,16 +433,17 @@ export type DictationSink = {
  * What a prompt box's dictation control gets (`dictation` provides it, a mic button): `name` names the box for the control's
  * agent label, `conversation` is the box's conversation or undefined for a draft-only box, `insert` puts words into that
  * same box at its cursor, and `level` drives the box's hairline with the live voice level, 0 to 1, until `undefined`
- * ends dictation. `place()` starts words at the cursor that each call of the `place(text)` it returns replaces, until it
- * answers false once the user edited them. `sink` replaces transcription and insertion when supplied. No control while
- * nothing provides it.
+ * ends dictation. `place()` claims the cursor (or selection) for streamed words: each `place(text)` replaces the words
+ * the previous call placed, `place('')` restores what was there, and it answers false, changing nothing, once the user
+ * edited inside them (`edited()`); a send from the box drops the words first, and `done()` ends the claim. `sink`
+ * replaces transcription and insertion when supplied. No control while nothing provides it.
  */
 export const Dictation = definePoint<
   {
     name: string
     conversation: ConversationId | undefined
     insert: (text: string) => void
-    place: () => (text: string) => boolean
+    place: () => { place: (text: string) => boolean; edited: () => boolean; done: () => void }
     level: (value: number | undefined) => void
     sink?: DictationSink
   },

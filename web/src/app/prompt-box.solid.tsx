@@ -36,6 +36,7 @@ import {
   createLocalDraft,
   getDraft,
   draftPlacer,
+  dropPreview,
   insertIntoDraft,
   setDraftText,
   storedText,
@@ -176,7 +177,9 @@ export function PromptBox(props: PromptBoxProps) {
       attach.busy()
     )
       return
+    dropPreview(current)
     const submitted = current.get()
+    if (!submitted.text.trim() && !submitted.images.length && !submitted.files.length) return
     const who = writerNow()
     current.set({ sending: true, error: undefined })
     const input = {

@@ -12,6 +12,12 @@ type Capture = {
   onTake: (listener: (sink: Sink, event: TakeEvent) => void) => () => void
 }
 
+export type Placer = {
+  place: (text: string) => boolean
+  edited: () => boolean
+  done: () => void
+}
+
 export function createStreaming(
   capture: Capture,
   options: {
@@ -19,27 +25,37 @@ export function createStreaming(
     on: () => boolean
     pauseMs: () => number
     mine: () => boolean
-    place: () => (text: string) => boolean
+    placer: () => Placer
     sendsOnStop: () => boolean
     failed: (failure: unknown) => void
     segment: (take: string, index: number, audio: Blob) => Promise<string>
   },
 ) {
   let state: StreamState = { phase: 'idle' }
-  let place: ((text: string) => boolean) | undefined
+  let placer: Placer | undefined
   let stopSamples: (() => void) | undefined
   const retries = new Set<() => void>()
 
+  const stopWork = () => {
+    stopSamples?.()
+    stopSamples = undefined
+    for (const cancel of retries) cancel()
+    retries.clear()
+  }
   const dispatch = (event: StreamEvent) => {
     state = stream(state, event)
-    if (place && !place(streamed(state))) place = undefined
+    if (placer && !placer.place(streamed(state))) stopWork()
   }
   const live = (take: string) =>
-    (state.phase === 'recording' || state.phase === 'finalizing') && state.take === take
+    (state.phase === 'recording' || state.phase === 'finalizing') &&
+    state.take === take &&
+    !placer?.edited()
 
   function send(take: string, index: number, audio: Blob, attempt = 1) {
     void options.segment(take, index, audio).then(
-      (text) => dispatch({ type: 'heard', take, index, text }),
+      (text) => {
+        if (live(take)) dispatch({ type: 'heard', take, index, text })
+      },
       (failure: unknown) => {
         if (!live(take)) return
         if (attempt >= SEGMENT_ATTEMPTS) return options.failed(failure)
@@ -55,26 +71,24 @@ export function createStreaming(
 
   function begin() {
     const take = crypto.randomUUID()
-    place = options.place()
-    dispatch({ type: 'start', take })
+    placer = options.placer()
+    state = stream(state, { type: 'start', take })
     let cut: ReturnType<typeof createSegmenter> | undefined
     stopSamples = capture.onSamples((chunk, sampleRate) => {
       cut ??= createSegmenter(sampleRate, options.pauseMs())
       const segment = cut(chunk)
-      if (!segment || state.phase !== 'recording' || state.take !== take) return
+      if (!segment || state.phase !== 'recording' || !live(take)) return
       const index = state.cut
       dispatch({ type: 'cut', take })
       send(take, index, wav(segment, sampleRate))
     })
   }
 
-  function settle(text?: string) {
-    stopSamples?.()
-    stopSamples = undefined
-    for (const cancel of retries) cancel()
-    retries.clear()
-    if (text !== undefined) place?.(text)
-    place = undefined
+  function settle(restore = false) {
+    stopWork()
+    if (restore) placer?.place('')
+    placer?.done()
+    placer = undefined
     state = { phase: 'idle' }
   }
 
@@ -84,7 +98,7 @@ export function createStreaming(
       settle()
       if (options.on() && options.mine()) begin()
     } else if (state.phase === 'recording') {
-      if (event === 'cancelling' || options.sendsOnStop()) settle('')
+      if (event === 'cancelling' || options.sendsOnStop()) settle(true)
       else {
         stopSamples?.()
         stopSamples = undefined
@@ -94,13 +108,12 @@ export function createStreaming(
   })
 
   return {
-    streaming: () => state.phase === 'finalizing',
-    finish(text: string) {
-      if (state.phase !== 'finalizing') return false
-      dispatch({ type: 'final', take: state.take, text })
-      const placed = place !== undefined
+    finish(text: string): 'placed' | 'edited' | 'off' {
+      if (state.phase !== 'finalizing' || !placer) return 'off'
+      state = stream(state, { type: 'final', take: state.take, text })
+      const outcome = placer.edited() ? 'edited' : placer.place(streamed(state)) ? 'placed' : 'off'
       settle()
-      return placed
+      return outcome
     },
     keep: () => settle(),
     dispose() {

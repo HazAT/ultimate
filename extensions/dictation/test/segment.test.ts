@@ -1,10 +1,10 @@
-import { readdir } from 'node:fs/promises'
+import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ActionContext } from '../../../server/actions.ts'
 import { prepareHarness } from '../../../server/harness.ts'
 import type { OpenHost } from '../../../server/harness.ts'
-import { createTestExtensionHost, temp } from '../../../test/helpers.ts'
+import { createTestExtensionHost, openers, temp } from '../../../test/helpers.ts'
 import dictationExtension, { actions } from '../server.ts'
 
 const transcribed = vi.hoisted(() => ({
@@ -31,15 +31,23 @@ async function fixture() {
   const home = await temp('ultimate-dictation-')
   const prepared = await prepareHarness({ home, ultimateRoot: home, userHome: home })
   let current: OpenHost
-  const host = createTestExtensionHost({ home, userHome: home, harness: () => current.harness })
+  const lifecycle = openers()
+  const host = createTestExtensionHost({
+    home,
+    userHome: home,
+    harness: () => current.harness,
+    onOpen: lifecycle.onOpen,
+  })
   prepared.registry.install(dictationExtension(host))
   const open = async () => {
     current = await prepared.open(false)
     opened.add(current)
+    await lifecycle.open()
     current.harness.resume()
   }
   await open()
   const close = async () => {
+    await lifecycle.close()
     await current.close()
     opened.delete(current)
   }
@@ -65,7 +73,7 @@ it('transcribes a take and index once: a repeat, also while the first runs, retu
     text: 'heard one',
   })
   expect(transcribed.calls).toEqual(['one'])
-  expect(await readdir(join(home, 'dictation', take))).toEqual(['0.wav'])
+  expect(await readdir(join(home, 'dictation', take))).toEqual([])
 })
 
 it('a segment running when the host restarts finishes once in the new process', async () => {
@@ -84,7 +92,10 @@ it('a segment running when the host restarts finishes once in the new process', 
   await fixtureHost.close()
   expect(await lost).toMatchObject({ message: 'Harness is closed' })
   transcribed.answer = async (heard) => `heard ${heard}`
+  await mkdir(join(fixtureHost.home, 'dictation', 'abandoned'), { recursive: true })
+  await writeFile(join(fixtureHost.home, 'dictation', 'abandoned', '0.wav'), 'left by a crash')
   await fixtureHost.open()
+  expect(await readdir(join(fixtureHost.home, 'dictation'))).toEqual([take])
   expect(await actions.segment({ take, index: 1, audio: wav('two') }, fixtureHost.action)).toEqual({
     text: 'heard two',
   })
