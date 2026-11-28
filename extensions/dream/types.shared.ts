@@ -10,7 +10,11 @@ export type Seed = {
   learned: string[]
   memories: Record<string, MemoryItem>
   todos: Pick<Todo, 'text' | 'owner'>[]
-  questions: { text: string; ref: string }[]
+  questions: {
+    text: string
+    ref: string
+    options?: { label: string; key?: string; recommended?: boolean }[]
+  }[]
   automations: {
     name: string
     prompt?: string

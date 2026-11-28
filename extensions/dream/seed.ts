@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { chapterScriptsRoot } from '../../lib/chapters.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
 import { openQuestion } from '../../lib/message-state.shared.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
@@ -71,7 +72,20 @@ export async function buildSeed(host: ExtensionHost, prepared: Prepared): Promis
       if (!openQuestion(message)) continue
       const ref = `#${message.id}`
       if (message.questions?.length)
-        for (const { text } of message.questions) questions.push({ text, ref })
+        for (const { text, options } of message.questions)
+          questions.push({
+            text,
+            ref,
+            ...(options?.length
+              ? {
+                  options: options.map(({ label, key, recommended }) => ({
+                    label,
+                    ...(key ? { key } : {}),
+                    ...(recommended ? { recommended } : {}),
+                  })),
+                }
+              : {}),
+          })
       else questions.push({ text: message.text, ref })
     }
     for (const slug of about)
@@ -154,6 +168,14 @@ export async function buildSeed(host: ExtensionHost, prepared: Prepared): Promis
   }, context)
 }
 
+const optionsText = (options: NonNullable<Seed['questions'][number]['options']>) =>
+  options
+    .map(
+      ({ label, key, recommended }) =>
+        `${key ? `${key}) ` : ''}${label}${recommended ? ' (recommended)' : ''}`,
+    )
+    .join('; ')
+
 export const writeSeed = (dir: string, seed: Seed) => writeJson(join(dir, 'seed.json'), seed)
 
 function chapterText(host: ExtensionHost, seed: Seed) {
@@ -200,15 +222,15 @@ export async function applySeed(host: ExtensionHost) {
       if (todos) {
         const carried: Seed['todos'] = [
           ...seed.todos,
-          ...seed.questions.map(({ ref, text }) => ({
+          ...seed.questions.map(({ ref, text, options }) => ({
             owner: 'user' as const,
-            text: `Open question (${seed.from.name}${ref}): ${text}`,
+            text: `Open question (${seed.from.name}${ref}): ${text}${options ? ` · options: ${optionsText(options)}` : ''}`,
           })),
           ...seed.scripts
             .filter((item) => item.scope !== 'project')
             .map(({ id, name, ask, prompt, agent }) => ({
               owner: 'ultimate' as const,
-              text: `Recreate script ${id} (${name}): ${ask}${prompt ? ` · prompt: ${prompt}${agent ? ` (agent ${agent})` : ''}` : ''}`,
+              text: `Recreate script ${id} (${name}): ${ask}${prompt ? ` · prompt: ${prompt}${agent ? ` (agent ${agent})` : ''}` : ''} · tested run file and state: ${join(chapterScriptsRoot(host.userHome, host.home, seed.from.name), id)}/run and state/`,
             })),
           ...seed.automations
             .filter((item) => !portableTrigger(item))
