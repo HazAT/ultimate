@@ -280,6 +280,7 @@ function createSink(fromMainBox: boolean): Sink {
         recorded,
         retaking || newerTake(sink),
         fromMainBox ? (sink === sideModeSink() ? 'main' : 'stale') : 'panel',
+        entering === sink,
       ),
   }
   return sink
@@ -315,17 +316,19 @@ const showSideChat = () => {
 }
 
 const taken = new WeakSet<Typed>()
+let entering: Sink | undefined
 
 async function finishRecording(
   recorded: Recorded,
   retaking: boolean,
   from: 'main' | 'stale' | 'panel',
+  entered: boolean,
 ) {
   const who = writerNow()
   const destination = sourced()
   const before = state()
   const interrupted = before.phase === 'recording' && before.busy
-  const typed = retaking ? undefined : typedIn(before)
+  const typed = from === 'stale' && !entered ? undefined : typedIn(before)
   if (typed && recorded.spoke) taken.add(typed)
   const paused = !recorded.spoke && ours().paused ? ours().key : undefined
   const pausedHere = paused !== undefined && paused !== draining
@@ -375,7 +378,7 @@ async function finishRecording(
     interrupted,
     ...(typed
       ? { typed: typed.text.trim(), images: typed.images, fromComposer: true }
-      : from === 'stale' || retaking
+      : from === 'stale'
         ? { images: [] }
         : { wholeBox: true, mainBox }),
   })
@@ -393,9 +396,11 @@ export async function sendTyped(
     const { signal } = session().live
     const typed = { text, images }
     dispatch({ type: 'enter', typed })
+    entering = sink
     try {
       await take.release()
     } finally {
+      if (entering === sink) entering = undefined
       if (typedIn(state()) === typed) dispatch({ type: 'enter' })
     }
     signal.throwIfAborted()

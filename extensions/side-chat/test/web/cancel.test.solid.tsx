@@ -229,6 +229,47 @@ it('Enter while the main-box recorder is still stopping sends the recording with
   setSideChatSource(undefined)
 })
 
+it('Enter during a panel recording keeps its text with that audio when the main mic is pressed before the recorder stops', async () => {
+  setSideChatSource(7 as ConversationId)
+  dock.setSideMode(7)
+  flush()
+  await capture.press(sideChatSink)?.started
+  now += 2000
+  for (let frame = 0; frame < 8; frame++) for (const tick of frames.splice(0)) tick()
+  const stop = Promise.withResolvers<void>()
+  const inStop = Promise.withResolvers<void>()
+  holdStop = stop.promise
+  stopping = inStop.resolve
+  const sent = sendTyped('with the panel audio')
+  await inStop.promise
+  holdStop = undefined
+  stopping = undefined
+  const retake = capture.press(sideModeSink())
+  stop.resolve()
+  await sent
+  expect(turns).toEqual([expect.objectContaining({ text: 'with the panel audio', audio: 'rec' })])
+  await retake?.started
+  await retake?.cancel()
+  dock.setSideMode(false)
+  setSideChatSource(undefined)
+})
+
+it('a spoken main-box stop keeps its box when the panel mic is pressed before the recorder stops', async () => {
+  draftText = 'main box text'
+  setSideChatSource(7 as ConversationId)
+  dock.setSideMode(7)
+  flush()
+  const finish = await releaseHeld(sideModeSink(), true)
+  const retake = capture.press(sideChatSink)
+  await finish()
+  expect(turns).toEqual([expect.objectContaining({ text: 'main box text', audio: 'rec' })])
+  await retake?.started
+  await retake?.cancel()
+  dock.setSideMode(false)
+  setSideChatSource(undefined)
+  draftText = ''
+})
+
 it('Enter in the side chat panel leaves a main-box recording to the main box', async () => {
   setSideChatSource(7 as ConversationId)
   dock.setSideMode(7)
