@@ -26,10 +26,11 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { LineageApi, Replies } from '../lineage/api.ts'
-import { AskedCalls, Judgements, Messages, MessagesApi, MessageSent } from './api.ts'
+import { Judgements, Messages, MessagesApi, MessageSent } from './api.ts'
 import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
 import { callerOf } from './caller.shared.ts'
-import { answerText, ASK } from './answer.shared.ts'
+import { answerText } from './answer.ts'
+import { ASK } from './ask.shared.ts'
 import { CallerAction, SettleAction } from './refs.ts'
 import type { Via } from './refs.ts'
 import { implementAction } from '../../lib/actions.ts'
@@ -316,12 +317,7 @@ export default function messages(host: ExtensionHost) {
     submitFire: (tx, to, input, { id, name }) =>
       submitOutput(host, tx, to, input, { kind: 'automation', id }, `automation ${id} "${name}"`),
     dropped: (tx, id, source, why) => dropped(host, tx, { kind: 'automation', id }, source, why),
-    answerText: async (tx, id, entry) => {
-      const message = (await tx.entry(entry))?.model?.[0]
-      return message?.role === 'assistant'
-        ? answerText(message, (await tx.doc(AskedCalls, id)).calls)
-        : ''
-    },
+    answerText,
   })
   const observeRun = async (
     conversationId: ConversationId,

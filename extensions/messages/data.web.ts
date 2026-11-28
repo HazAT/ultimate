@@ -7,7 +7,7 @@ import { isOpen, isOwed, openQuestion } from '../../lib/message-state.shared.ts'
 import type { MessagesData, Message, Remote, RemoteProgress } from './refs.ts'
 import { MessageEntry, NoteEntry, ReplyEntry } from '../entries/refs.ts'
 import { LanderReportEntry } from '../workspaces/refs.ts'
-import { ASK } from './answer.shared.ts'
+import { ASK } from './ask.shared.ts'
 
 export { isOpen, isOwed, openQuestion }
 

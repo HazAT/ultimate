@@ -335,7 +335,8 @@ async function fixture(
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('ASKTWICE'))
       return fauxAssistantMessage(
         [
-          fauxToolCall('ask', { text: 'Rejected card', questions: [] }),
+          // A provider that numbers calls by slot reuses an earlier admitted ask's id.
+          fauxToolCall('ask', { text: 'Rejected card', questions: [] }, { id: 'slot0' }),
           fauxToolCall('ask', {
             text: 'Shown card',
             questions: [{ text: 'Ship?', kind: 'confirm' }],
@@ -943,6 +944,9 @@ it.each([
   ['ASKANDREPLY', 'Card text'],
 ])('answers the waking agent with the card the user saw (%s)', async (command, card) => {
   const f = await fixture()
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(AskedCalls, f.recipient.id)).calls.push('slot0')
+  }, context)
   await f.send(`#${f.recipient.id}`, command)
   await until(async () => (await replies(f)).length === 1)
   await f.opened.harness.waitForIdle(context)

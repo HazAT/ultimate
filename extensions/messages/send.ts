@@ -164,7 +164,7 @@ export async function send(
       } else if (readMessageOwedToRecipient) {
         if (options.besideAsk)
           throw new Error(
-            `Your ask in this round is your answer to ${toLabel}, which gets its text; leave this message out.`,
+            `An ask in this round answers ${toLabel}: it gets the ask's text, so leave this message out.`,
           )
         readMessageOwedToRecipient.state = 'answered'
         const response = await append(tx, {

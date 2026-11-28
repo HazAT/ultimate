@@ -104,8 +104,8 @@ export type MessagesService = {
     automation: { id: string; name: string },
   ): Promise<SubmissionId>
   /**
-   * The text conversation `id`'s answer `entry` gave: the text of the `ask` that ended the run, else its text blocks.
-   * Empty for an entry that is not an answer.
+   * The text of conversation `id`'s settled answer `entry` (a run's `answer`): the text of the `ask` its tool round
+   * admitted when the run ended with one, else its text blocks.
    */
   answerText(tx: Tx, id: ConversationId, entry: EntryId): Promise<string>
   /** In `tx`, fail any requests the automation still owns, naming the source and why it ended. */

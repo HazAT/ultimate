@@ -18,13 +18,13 @@ import type {
 import { ConversationsApi } from '../conversations/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { scanNonterminalTasks } from './tasks.ts'
-import { answerText } from './answer.shared.ts'
+import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
 import type { LandingOutput, Owner, Serves } from './addresses.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { locate, postAction } from '../../lib/remote.ts'
-import { AskedCalls, Messages, MessageSent } from './api.ts'
+import { Messages, MessageSent } from './api.ts'
 import type { Message } from './api.ts'
 import { imagesOf } from '../../lib/entries.shared.ts'
 import { append, terminal } from './log.ts'
@@ -252,9 +252,7 @@ export function delivery(host: ExtensionHost) {
           const model =
             answer === undefined ? undefined : (await tx.entry(AssistantEntry, answer))?.model?.[0]
           const text =
-            model?.role === 'assistant'
-              ? answerText(model, (await tx.doc(AskedCalls, settled.conversationId)).calls)
-              : ''
+            answer === undefined ? '' : await answerText(tx, settled.conversationId, answer)
           const failed =
             !text.trim() ||
             model?.role !== 'assistant' ||

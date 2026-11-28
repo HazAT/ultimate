@@ -78,7 +78,7 @@ answers; they stay in the transcript and never wait in the Inbox.
 `ask { text, questions, images? }` asks the user with an answer card and is the run's final answer. Any conversation
 except a subagent may call it. It stores a reply-expected message to `user` with its `questions` (required) and ends
 the run after its tool round, even beside other calls: a messages `afterTools` hook returns `{ terminate: true }` when a
-round holds a successful `ask`. Routing and replies read the ask's `text` as the run's answer (`answer.shared.ts`), so
+round holds a successful `ask`. Routing and replies read the ask's `text` as the run's answer (`answer.ts`), so
 the agent that woke the run gets the same text. Called from a codemode script it is refused, since a script cannot end
 the run. While a user's message it has read is open, @ultimate's ask answers it and stays open itself, so it can ask
 one card after another.
@@ -174,7 +174,7 @@ Server side, imported in one direction (`log`, `images`, `addresses`, `questions
 
 - `server.ts`: wiring: the `message` and `ask` tools, prompt section, hooks, actions, `MessagesApi` and the
   `workspaces.branches` point.
-- `answer.shared.ts`: a run's answer text, the ask's when the run ended with one.
+- `answer.ts`: a run's answer text: the text of the ask its last round admitted, else its text blocks.
 - `send.ts`: `send()`, validation, receipts, and turning a message to a sender you owe into that answer.
 - `delivery.ts`: the `board.delivery` task, owner-output admission and the `board.settle` task that waits for that input.
 - `route.ts`: the `board.route` task: notes, reports (weighed by the judge) and answers back down.
