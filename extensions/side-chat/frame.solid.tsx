@@ -38,7 +38,7 @@ export function SideModeControls() {
   const { active, on, name, toggle } = useSideMode(() => false)
   return (
     <Show when={active()}>
-      <div class="ml-auto flex min-w-0 items-center gap-2">
+      <div class="ml-auto flex min-w-41 items-center gap-2">
         <span
           class="min-w-0 truncate text-muted-foreground/70 pointer-coarse:hidden"
           data-ui="side-chat-hint"

@@ -39,43 +39,41 @@ vi.mock('@/sdk/solid', async (original) => ({
 it('opens a linked task when its plan arrives and keeps the row open through edits', () => {
   const slot = facet.slots!['composer.top'] as { component: () => JSX.Element }
   const Row = slot.component
-  {
-    state.setRequest({ conversation: coordinator, key: 'E1.1' })
-    const container = renderSolid(() => <Row />)
-    expect(container.querySelector('[data-plan-panel]')).toBeNull()
-    const initial: Plan = {
-      next: 2,
-      epics: {
-        E1: {
-          key: 'E1',
-          title: 'Search history',
-          body: 'A plan',
-          status: 'in_progress',
-          tasks: {
-            'E1.1': {
-              key: 'E1.1',
-              title: 'Port panel',
-              description: 'Preserve deep links.',
-              role: 'worker',
-              status: 'todo',
-              deps: [],
-              notes: [],
-            },
+  state.setRequest({ conversation: coordinator, key: 'E1.1' })
+  const container = renderSolid(() => <Row />)
+  expect(container.querySelector('[data-plan-panel]')).toBeNull()
+  const initial: Plan = {
+    next: 2,
+    epics: {
+      E1: {
+        key: 'E1',
+        title: 'Search history',
+        body: 'A plan',
+        status: 'in_progress',
+        tasks: {
+          'E1.1': {
+            key: 'E1.1',
+            title: 'Port panel',
+            description: 'Preserve deep links.',
+            role: 'worker',
+            status: 'todo',
+            deps: [],
+            notes: [],
           },
         },
       },
-    }
-    state.setPlan(initial)
-    flush()
-    expect(untrack(state.request)).toBeNull()
-    const row = container.querySelector('[data-plan-task="E1.1"]')
-    expect(row?.textContent).toContain('Preserve deep links.')
-    const next = structuredClone(initial)
-    next.epics.E1.tasks['E1.1'].status = 'done'
-    next.epics.E1.tasks['E1.1'].description = 'Deep links preserved.'
-    state.setPlan(next)
-    flush()
-    expect(container.querySelector('[data-plan-task="E1.1"]')).toBe(row)
-    expect(row?.textContent).toContain('Deep links preserved.')
+    },
   }
+  state.setPlan(initial)
+  flush()
+  expect(untrack(state.request)).toBeNull()
+  const row = container.querySelector('[data-plan-task="E1.1"]')
+  expect(row?.textContent).toContain('Preserve deep links.')
+  const next = structuredClone(initial)
+  next.epics.E1.tasks['E1.1'].status = 'done'
+  next.epics.E1.tasks['E1.1'].description = 'Deep links preserved.'
+  state.setPlan(next)
+  flush()
+  expect(container.querySelector('[data-plan-task="E1.1"]')).toBe(row)
+  expect(row?.textContent).toContain('Deep links preserved.')
 })

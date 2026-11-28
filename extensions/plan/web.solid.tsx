@@ -32,7 +32,7 @@ import { ConversationTaskChip as TaskChipOf } from './task-chip.solid.tsx'
 import { TaskChip, useOpenTask, useTaskOf } from './ui.solid.tsx'
 
 const pill =
-  'flex h-5 min-w-0 items-center gap-1 rounded-full bg-muted/60 px-2 font-mono text-[10.5px] text-muted-foreground hover:text-foreground'
+  'flex h-5 min-w-0 shrink items-center gap-1 rounded-full bg-muted/60 px-2 font-mono text-[10.5px] text-muted-foreground hover:text-foreground'
 
 function Panel(props: {
   plan: Plan | null | undefined
@@ -43,7 +43,7 @@ function Panel(props: {
 }) {
   return (
     <div
-      class="absolute bottom-full left-0 z-30 mb-1.5 flex max-h-[60vh] w-[420px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-lg border border-border/80 bg-popover shadow-lg"
+      class="absolute bottom-full left-0 z-30 mb-1.5 flex max-h-[60vh] w-[420px] max-w-full flex-col overflow-hidden rounded-lg border border-border/80 bg-popover shadow-lg"
       data-plan-panel
     >
       <div class="flex h-8 shrink-0 items-center gap-1.5 border-b border-border/70 px-3 font-mono text-[11px] text-muted-foreground">
