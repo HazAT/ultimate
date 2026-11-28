@@ -570,7 +570,11 @@ it('the Normal / Side chat segment and Tab switch @ultimate’s box into side ch
 it('side mode dictates into the side chat only while Conversation mode is on', async () => {
   const Probe = () => {
     const target = useContext(ComposerRedirect)
-    return <output data-sink={target()?.dictation === sideChatSink ? 'side-chat' : 'box'} />
+    const sink = () => {
+      const dictation = target()?.dictation
+      return dictation === sideChatSink ? 'side-chat' : dictation === undefined ? 'box' : 'other'
+    }
+    return <output data-sink={sink()} />
   }
   const view = renderSolid(() => <SideComposer core={<Probe />} />)
   await root({ sessions: {} })

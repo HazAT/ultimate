@@ -289,12 +289,23 @@ const showSideChat = () => {
 
 const taken = new WeakSet<Typed>()
 let pressedIn: ConversationId | undefined
+createRoot(() =>
+  createEffect(
+    () => [dock.sideMode(), sideChatShown()] as const,
+    ([mode, shown]) => {
+      if (pressedIn !== undefined && (mode !== pressedIn || shown)) pressedIn = undefined
+    },
+  ),
+)
 
 async function finishRecording(recorded: Recorded, retaking: boolean) {
   const who = writerNow()
   const destination = sourced()
   const mainBox =
-    pressedIn !== undefined && pressedIn === destination.source && dock.sideMode() === pressedIn
+    pressedIn !== undefined &&
+    pressedIn === destination.source &&
+    dock.sideMode() === pressedIn &&
+    !sideChatShown()
       ? pressedIn
       : undefined
   const before = state()

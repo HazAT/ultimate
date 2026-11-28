@@ -338,6 +338,40 @@ it('dictating from the main box in side mode sends that box with the recording a
   }
 })
 
+for (const [name, between] of [
+  ['the side chat window opens', () => dock.setOpen(true)],
+  [
+    'side mode is left and entered again',
+    () => {
+      dock.setSideMode(false)
+      flush()
+      getDraft(primary).set({ text: 'typed in Normal' })
+      dock.setSideMode(primary)
+    },
+  ],
+] as const)
+  it(`a recording from the main box leaves it alone when ${name} before the stop`, async () => {
+    getDraft(primary).set({ text: 'from the main box', images: [shot] })
+    getDraft(session).set({ images: [] })
+    setSideChatSource(primary)
+    dock.setOpen(false)
+    dock.setSideMode(primary)
+    flush()
+    try {
+      sideChatSink.start!()
+      between()
+      flush()
+      await speak()
+      await settle()
+      expect(harness.turns).toEqual([expect.objectContaining({ audio: 'rec-1', images: [] })])
+      expect(getDraft(primary).get().images).toEqual([shot])
+    } finally {
+      dock.setSideMode(false)
+      dock.setOpen(false)
+      getDraft(primary).set({ text: '', images: [], sending: false })
+    }
+  })
+
 it('dictating while the side chat window is open leaves the main box alone, even in side mode', async () => {
   getDraft(primary).set({ text: 'for the main conversation', images: [shot] })
   getDraft(session).set({ text: 'side chat context', images: [] })
