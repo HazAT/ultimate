@@ -308,6 +308,43 @@ it('stopping a recording sends what was typed and pasted into the live box with 
   expect(getDraft(session).get()).toMatchObject({ text: '', images: [], sending: false })
 })
 
+it('stopping a recording in side mode sends what was typed and pasted into the main box with it, and clears both boxes', async () => {
+  await serverEndedSession(composeIn)
+  getDraft(session).set({ images: [] })
+  getDraft(primary).set({ text: 'from the main box', images: [shot] })
+  dock.setSideMode(primary)
+  flush()
+  try {
+    await speak()
+    await settle()
+    expect(harness.turns).toEqual([
+      expect.objectContaining({ text: 'from the main box', audio: 'rec-1', images: [shot] }),
+    ])
+    expect(getDraft(primary).get()).toMatchObject({ text: '', images: [], sending: false })
+    expect(getDraft(cold).get()).toMatchObject({ text: '', images: [] })
+    expect(dock.sideMode()).toBe(false)
+  } finally {
+    dock.setSideMode(false)
+    getDraft(primary).set({ text: '', images: [], sending: false })
+  }
+})
+
+it('a recording outside side mode leaves the main box alone', async () => {
+  getDraft(primary).set({ text: 'for the main conversation', images: [shot] })
+  try {
+    await speak()
+    await settle()
+    expect(harness.turns).toEqual([expect.objectContaining({ audio: 'rec-1', images: [shot] })])
+    expect(harness.turns[0].text).toBe('')
+    expect(getDraft(primary).get()).toMatchObject({
+      text: 'for the main conversation',
+      images: [shot],
+    })
+  } finally {
+    getDraft(primary).set({ text: '', images: [], sending: false })
+  }
+})
+
 it('a recording that heard nothing still sends what was typed and pasted into the box', async () => {
   getDraft(session).set({ text: 'more context', images: [shot] })
   const recorded = { blob: new Blob(['a'], { type: 'audio/webm' }), seconds: 2, spoke: false }

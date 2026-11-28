@@ -295,6 +295,12 @@ async function finishRecording(recorded: Recorded, retaking: boolean) {
   if (typed && recorded.spoke) taken.add(typed)
   const paused = !recorded.spoke && ours().paused ? ours().key : undefined
   const pausedHere = paused !== undefined && paused !== draining
+  const sideMode = destination.source !== undefined && dock.sideMode() === destination.source
+  const leaveSideMode = () =>
+    writingAs(who, () => {
+      if (dock.sideMode()) dock.setSideMode(false)
+      showSideChat()
+    })
   dispatch({
     type: 'stop',
     retaking,
@@ -320,14 +326,13 @@ async function finishRecording(recorded: Recorded, retaking: boolean) {
         destination,
         interrupted: interrupted || pausedHere,
         wholeBox: true,
+        sideMode,
       })) !== 'empty'
+    if (sent && sideMode) leaveSideMode()
     if (!sent && paused !== undefined) dock.player.resume()
     return
   }
-  writingAs(who, () => {
-    if (dock.sideMode()) dock.setSideMode(false)
-    showSideChat()
-  })
+  leaveSideMode()
   await sendTurn({
     who,
     destination,
@@ -335,7 +340,7 @@ async function finishRecording(recorded: Recorded, retaking: boolean) {
     interrupted,
     ...(typed
       ? { typed: typed.text.trim(), images: typed.images, fromComposer: true }
-      : { wholeBox: true }),
+      : { wholeBox: true, sideMode }),
   })
 }
 
@@ -381,6 +386,7 @@ async function sendTurn(input: {
   interrupted: boolean
   fromComposer?: boolean
   wholeBox?: boolean
+  sideMode?: boolean
   who: UiWho
   destination: { source?: ConversationId }
 }) {
@@ -395,15 +401,23 @@ async function sendTurn(input: {
   if (signal.aborted) return cancelled()
   const cold =
     destination.source === undefined ? undefined : composerDraft(coldDraft(destination.source))
-  const fromCold = !!cold && !input.fromComposer && (owner === undefined || coldHolds(cold))
+  const main =
+    input.sideMode && destination.source !== undefined
+      ? composerDraft(destination.source)
+      : undefined
+  const fromMain = !!main && coldHolds(main)
+  const fromCold =
+    !fromMain && !!cold && !input.fromComposer && (owner === undefined || coldHolds(cold))
   const box = input.images
     ? undefined
-    : fromCold
-      ? cold
-      : owner === undefined
-        ? undefined
-        : composerDraft(owner)
-  const withText = fromCold || !!input.wholeBox
+    : fromMain
+      ? main
+      : fromCold
+        ? cold
+        : owner === undefined
+          ? undefined
+          : composerDraft(owner)
+  const withText = fromMain || fromCold || !!input.wholeBox
   const takes =
     !!box &&
     (box.images.length > 0 || box.attachments.length > 0 || (withText && !!box.text.trim()))
