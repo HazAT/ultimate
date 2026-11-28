@@ -108,6 +108,34 @@ it('a retake on the other mic while a cancel stops the first keeps the new recor
   }
 })
 
+it('a spoken panel take released while the main box starts recording leaves side mode and its recording on', async () => {
+  dock.setSideMode(7)
+  flush()
+  await capture.press(sideChatSink)?.started
+  now += 2000
+  for (let frame = 0; frame < 8; frame++) for (const tick of frames.splice(0)) tick()
+  const released = capture.take(sideChatSink)?.release()
+  const retake = capture.press(sideModeSink)?.started
+  await Promise.all([released, retake])
+  flush()
+  expect(dock.sideMode()).toBe(7)
+  expect(capture.talking(sideModeSink)).toBe(true)
+  expect(dock.state().phase).toBe('recording')
+  await capture.take(sideModeSink)?.cancel()
+  dock.setSideMode(false)
+})
+
+it('switching the main box back to Normal ends its side chat recording', async () => {
+  dock.setSideMode(7)
+  flush()
+  await capture.press(sideModeSink)?.started
+  expect(capture.talking(sideModeSink)).toBe(true)
+  dock.setSideMode(false)
+  flush()
+  await vi.waitFor(() => expect(dock.state().phase).not.toBe('recording'))
+  expect(capture.talking(sideModeSink)).toBe(false)
+})
+
 it('cancelling a retake before its mic starts resumes the reply the first take paused', async () => {
   dock.player.load('reply', [], false)
   await press()

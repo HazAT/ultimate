@@ -246,7 +246,8 @@ function listening() {
 }
 
 const ourTake = () => capture.take(sideChatSink) ?? capture.take(sideModeSink)
-let pressed: { sink: Sink } | undefined
+const newerTake = (sink: Sink) =>
+  capture.take(sink === sideChatSink ? sideModeSink : sideChatSink) !== undefined
 
 function createSink(fromMainBox: boolean): Sink {
   const sink: Sink = {
@@ -254,7 +255,6 @@ function createSink(fromMainBox: boolean): Sink {
       return session().live.signal
     },
     start() {
-      pressed = { sink }
       dock.setError(undefined)
       const busy = cuttingIn()
       dock.player.pause()
@@ -265,24 +265,21 @@ function createSink(fromMainBox: boolean): Sink {
       dock.cues.press()
     },
     cancel() {
-      if (pressed?.sink !== sink || state().phase !== 'recording') return
+      if (newerTake(sink) || state().phase !== 'recording') return
       const paused = ours().paused ? ours().key : undefined
       dispatch({ type: 'cancel', ...(paused !== undefined ? { paused } : {}) })
       if (paused !== undefined) dock.player.resume()
     },
     error: dock.setError,
     finish: (recorded, retaking) =>
-      finishRecording(
-        recorded,
-        retaking || (pressed !== undefined && pressed.sink !== sink),
-        fromMainBox,
-      ),
+      finishRecording(recorded, retaking || newerTake(sink), fromMainBox),
   }
   return sink
 }
 
 export const sideChatSink = createSink(false)
 export const sideModeSink = createSink(true)
+createRoot(() => createEffect(dock.sideMode, () => void capture.take(sideModeSink)?.cancel()))
 
 export function registerSideChatFallback(ready: () => boolean) {
   setFallback({
@@ -311,7 +308,6 @@ async function finishRecording(recorded: Recorded, retaking: boolean, fromMainBo
   const paused = !recorded.spoke && ours().paused ? ours().key : undefined
   const pausedHere = paused !== undefined && paused !== draining
   const mainBox = fromMainBox ? destination.source : undefined
-  const press = pressed
   const leaveSideMode = () =>
     writingAs(who, () => {
       if (dock.sideMode()) dock.setSideMode(false)
@@ -335,7 +331,8 @@ async function finishRecording(recorded: Recorded, retaking: boolean, fromMainBo
   })
   if (!recorded.spoke) {
     const tried = !retaking && !typed && recorded.seconds >= MIN_SPOKEN_SECONDS
-    const outcome =
+    if (tried && mainBox !== undefined && coldHolds(composerDraft(mainBox))) leaveSideMode()
+    const sent =
       tried &&
       (await sendTurn({
         who,
@@ -343,12 +340,11 @@ async function finishRecording(recorded: Recorded, retaking: boolean, fromMainBo
         interrupted: interrupted || pausedHere,
         wholeBox: true,
         mainBox,
-      }))
-    if (outcome === true && pressed === press && dock.sideMode() === mainBox) leaveSideMode()
-    if ((!tried || outcome === 'empty') && paused !== undefined) dock.player.resume()
+      })) !== 'empty'
+    if (!sent && paused !== undefined) dock.player.resume()
     return
   }
-  leaveSideMode()
+  if (!retaking) leaveSideMode()
   await sendTurn({
     who,
     destination,
@@ -470,7 +466,6 @@ async function sendTurn(input: {
     voiceSends.delete(input)
     releaseBox?.(delivered ? (carried ? 'all' : 'attachments') : undefined)
   }
-  return delivered
 
   async function deliver(): Promise<boolean> {
     const seconds = input.recorded?.seconds ?? 0
@@ -719,8 +714,7 @@ export function useSpeaking(
 }
 
 function endLocally(reason: string, drain = false) {
-  void capture.end(sideChatSink)
-  void capture.end(sideModeSink)
+  void capture.end(capture.take(sideModeSink) ? sideModeSink : sideChatSink)
   if (drain && owned()) {
     const key = voiced
     draining = key
