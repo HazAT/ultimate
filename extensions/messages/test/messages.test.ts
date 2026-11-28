@@ -405,8 +405,24 @@ async function fixture(
         ],
         { stopReason: 'toolUse' },
       )
-    // @ultimate (#1) answers a branch's reply or report only to weigh in: any other final answer would go down to it.
     const fromBranch = /^(Reply|Message) from #(\d+)/.exec(text)
+    const userAlongside = /^USERWITH #(\d+)/.exec(text)
+    if (last.role === 'user' && userAlongside)
+      return fauxAssistantMessage(
+        [
+          fauxToolCall('message', {
+            to: `#${userAlongside[1]}`,
+            text: 'Ask the user. My picks: 1a',
+          }),
+        ],
+        { stopReason: 'toolUse' },
+      )
+    if (last.role === 'user' && fromBranch && fromBranch[2] !== '1' && text.includes('MSGBACK'))
+      return fauxAssistantMessage(
+        [fauxToolCall('message', { to: `#${fromBranch[2]}`, text: 'Ask the user. My picks: 1a' })],
+        { stopReason: 'toolUse' },
+      )
+    // @ultimate (#1) answers a branch's reply or report only to weigh in: any other final answer would go down to it.
     if (
       last.role === 'user' &&
       fromBranch &&
@@ -2118,6 +2134,29 @@ it("routes @ultimate's final answer to a branch's reply back to the branch, once
     [undefined, undefined, true],
   ])
 })
+it("ends @ultimate's run when it answers a branch's reply with a message, so no final answer reaches the user", async () => {
+  // #1099431/1196271: @ultimate's weigh-in for #1195653 was a final answer, shown to the user in its transcript.
+  const f = await fixture()
+  const b = await branched(f, 'Explore, then MSGBACK')
+  await f.opened.root.waitForIdle(context)
+  await b.settled()
+  await b.branch.waitForIdle(context)
+  await b.settled()
+  const toBranch = (await f.log())!.messages.filter((m) => m.from === 1 && m.to === b.id)
+  expect(toBranch.map((m) => [m.reply, m.routed !== undefined, m.text])).toEqual([
+    [true, false, expect.stringContaining('MSGBACK')],
+    [false, true, 'Ask the user. My picks: 1a'],
+  ])
+  const view = await f.opened.root.context(context)
+  const reply = view.entries.findLast((e) => e.kind === 'board.reply')!
+  const answers = view.entries.filter(
+    (e) => e.id > reply.id && e.kind === 'pi.assistant' && e.model?.[0]?.role === 'assistant',
+  )
+  expect(answers.map((e) => (e.model![0] as { stopReason: string }).stopReason)).toEqual([
+    'toolUse',
+  ])
+  expect((await b.from()).at(-1)).toMatchObject({ echo: true })
+})
 it("leaves a branch's answer to @ultimate's routed answer as a note that does not wake @ultimate", async () => {
   // #590943/599476 "OK, holding quietly." woke @ultimate (#574726/599490), whose answer went down; the branch's
   // "Holding." (#590943/599498) woke @ultimate again (#574726/599502). It happened four times.
@@ -2421,6 +2460,84 @@ it("routes @ultimate's final answer to every branch whose reply shared its run",
   const routed = (await f.log())!.messages.filter((m) => m.from === 1 && m.routed)
   expect(new Set(routed.map((m) => m.to))).toEqual(new Set([a.id, b.id]))
   expect(routed[0].text).toContain(`answers #${a.id} and #${b.id} together`)
+})
+it("keeps @ultimate's run when its message answers only one of two branches whose replies woke it", async () => {
+  // Review of 2e1582d: a message to one branch ended a run that also owed another branch its answer.
+  const f = await fixture()
+  const a = await branched(f)
+  const b = await branched(f)
+  const ask = (to: number, text: string) =>
+    sendMessage(f.host, 1 as ConversationId, { to: `#${to}`, text, reply: true }, context, {
+      requestId: `ask:${to}`,
+    })
+  await ask(a.id, 'STALL')
+  await until(f.holding)
+  const asked = await ask(b.id, 'MSGBACK WEIGH')
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(InboxDoc, f.opened.root.id, context))!.items.length > 0,
+  )
+  f.hold.release()
+  await until(
+    async () =>
+      (await f.log())!.messages.filter((m) => m.from === 1 && m.to === a.id && m.routed).length ===
+      1,
+  )
+  await b.settled()
+  const toBranches = (await f.log())!.messages.filter((m) => m.from === 1 && m.id > asked)
+  expect(toBranches.map((m) => [m.to, m.reply, m.routed !== undefined, m.text])).toEqual([
+    [b.id, true, false, 'Ask the user. My picks: 1a'],
+    [a.id, false, true, 'Done'],
+  ])
+})
+it("ends @ultimate's run when its message pays a branch's lone request", async () => {
+  // Review of e004ace: the request no longer counted as the run's only input, so @ultimate went on to a final answer.
+  const f = await fixture()
+  const b = await branched(f)
+  await sendMessage(f.host, b.id as ConversationId, { to: '#1', text: 'MSGBACK?' }, context)
+  await f.opened.root.waitForIdle(context)
+  await b.settled()
+  const answers = (await f.log())!.messages.filter(
+    (m) => m.from === 1 && m.to === b.id && m.re !== undefined,
+  )
+  expect(answers.map((m) => [m.text, m.routed])).toEqual([
+    ['Ask the user. My picks: 1a', undefined],
+  ])
+  const view = await f.opened.root.context(context)
+  const sent = view.entries.findIndex(
+    (e) => e.kind === 'pi.tool-result' && JSON.stringify(e.model).includes('Sent as your answer'),
+  )
+  expect(view.entries.slice(sent + 1).find((e) => e.kind !== 'pi.system')?.kind).toBe(
+    'board.message',
+  )
+})
+it("keeps @ultimate's run for the user's input when its message answers a branch's request in it", async () => {
+  // Review of 8f163a0: a message paying a branch's request ended a run the user's input shared.
+  const f = await fixture()
+  const b = await branched(f)
+  await sendMessage(f.host, b.id as ConversationId, { to: '#1', text: 'Decide?\nHOLD' }, context)
+  await until(f.holding)
+  await f.opened.root.submit(
+    { type: 'input', content: `USERWITH #${b.id}`, whenBusy: 'steer' },
+    context,
+  )
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(InboxDoc, f.opened.root.id, context))!.items.length === 1,
+  )
+  f.hold.release()
+  await f.opened.root.waitForIdle(context)
+  await b.settled()
+  const view = await f.opened.root.context(context)
+  const sent = view.entries.findIndex(
+    (e) =>
+      e.kind === 'pi.tool-result' &&
+      (e.model?.[0] as { toolName?: string })?.toolName === 'message',
+  )
+  expect(view.entries.slice(sent + 1).find((e) => e.kind !== 'pi.system')).toMatchObject({
+    kind: 'pi.assistant',
+    model: [expect.objectContaining({ stopReason: 'stop' })],
+  })
 })
 it("routes @ultimate's final answer to a branch whose reply shared its run with other inputs", async () => {
   // #567641: #566457's reply shared @ultimate's run with a landing card and two one-way messages from another
@@ -3012,7 +3129,7 @@ it('a cancelled queued fire does not fail the request while the first fire can a
   ).toEqual([])
 })
 
-it('fails an owned request once when a message tool terminates the run that read the fire', async () => {
+it('answers an owned request when a message pays a local request in the run that read the fire', async () => {
   const other = await otherUltimate(() => [200, { result: 1 }])
   const f = await remoteFixture(other.url)
   const key = 'tool-terminated'
@@ -3038,12 +3155,12 @@ it('fails an owned request once when a message tool terminates the run that read
   )
   expect(other.posted[1].body).toMatchObject({
     key,
-    failed: true,
-    text: expect.stringContaining('ended without an answer'),
+    failed: false,
+    text: expect.stringContaining('Result of automation A1'),
   })
   expect(
     (await f.log())!.messages.filter((m) => m.remote?.key === key && m.state === 'failed'),
-  ).toHaveLength(1)
+  ).toHaveLength(0)
 })
 
 it('lets a pending branch report settle a concluded branch without failing on earlier progress', async () => {

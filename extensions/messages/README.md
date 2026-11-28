@@ -197,4 +197,5 @@ There is no Messages surface: everything renders in transcripts. Every sender ha
 - **Compact mode** (@ultimate's conversation): tool calls and thinking fold into “worked · N steps” rows, while
   messages, branch starts, workspace outcomes, setup cards and answers stay. Its messages to you are bubbles in its
   accent with the answer card beneath; one sent from codemode is a bubble too, under a quiet “sent with codemode” line.
-  An answer routed back to branches folds to “replied to #id”.
+  Final answers always show as bubbles. When one branch's reply or note alone woke @ultimate's run, it answers with
+  `message` to that branch: the message is the run's answer, ends the run and folds into the updates row.

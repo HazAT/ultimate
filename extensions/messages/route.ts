@@ -261,6 +261,40 @@ export async function reported(
   return { branches, askers }
 }
 
+export async function inputsFrom(
+  host: ExtensionHost,
+  tx: Tx,
+  id: ConversationId,
+  to: ConversationId,
+) {
+  const inputs: { entry: EntryId; submission: SubmissionId }[] = []
+  let alone = true
+  let asked = false
+  for (const submission of (await tx.doc(LiveDoc, id)).run?.inputs ?? []) {
+    const record = await tx.submission(submission)
+    const entry =
+      record?.type === 'input' && record.entry !== undefined
+        ? await tx.entry(record.entry)
+        : undefined
+    const data: { from?: unknown; reply?: boolean } | undefined =
+      MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
+    if (entry && data?.from === to) inputs.push({ entry: entry.id, submission })
+    else alone = false
+    if (MessageEntry.is(entry) && data?.reply === true) asked = true
+  }
+  const standing = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === id
+  alone &&= inputs.length > 0
+  return {
+    alone: !standing || alone,
+    ends:
+      standing &&
+      alone &&
+      !asked &&
+      (await tx.doc(Started, to)).by === id &&
+      (await reported(host, tx, id, inputs)).askers.length === 0,
+  }
+}
+
 interface Route {
   to: ConversationId
   text: string
