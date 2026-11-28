@@ -182,7 +182,7 @@ it('lists a server too large for one tool result by name, and gives the schemas 
   const shortUrl = await serve('token', shortTools)
   const headers = { Authorization: 'Bearer token' }
   const closers: (() => Promise<void>)[] = []
-  const host = {
+  const host = createTestExtensionHost({
     userHome: root,
     projectRoot: root,
     projectSettings: async () => ({
@@ -190,7 +190,7 @@ it('lists a server too large for one tool result by name, and gives the schemas 
     }),
     onOpen: (callback: () => Promise<void>) => void callback(),
     onClose: (callback: () => Promise<void>) => closers.push(callback),
-  } as unknown as ExtensionHost
+  })
   const [tool] = (await mcp(host)).tools!
   cleanup.push(async () => {
     for (const close of closers) await close()
