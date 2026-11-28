@@ -96,7 +96,6 @@ import {
   setSideChatSource,
   sideChatShown,
   sideChatSink,
-  sideModeSink,
   useSpeaking,
 } from '../../dock.solid.tsx'
 import type { TurnView } from '../../dock.solid.tsx'
@@ -571,7 +570,7 @@ it('the Normal / Side chat segment and Tab switch @ultimate’s box into side ch
 it('side mode dictates into the side chat only while Conversation mode is on', async () => {
   const Probe = () => {
     const target = useContext(ComposerRedirect)
-    return <output data-sink={target()?.dictation === sideModeSink() ? 'side-chat' : 'box'} />
+    return <output data-sink={target()?.dictation === sideChatSink ? 'side-chat' : 'box'} />
   }
   const view = renderSolid(() => <SideComposer core={<Probe />} />)
   await root({ sessions: {} })
@@ -663,42 +662,6 @@ it('Talk is not advertised and its fallback cannot start a take while the source
     expect(press).toHaveBeenCalledExactlyOnceWith(sideChatSink)
   } finally {
     press.mockRestore()
-  }
-})
-
-it('Talk outside both boxes stops a main-box recording in side mode', async () => {
-  const release = vi.fn<() => Promise<void>>(async () => undefined)
-  const take = vi
-    .spyOn(capture, 'take')
-    .mockImplementation((owner) =>
-      owner === sideModeSink() ? ({ release, active: () => true } as never) : undefined,
-    )
-  renderSolid(() => (
-    <ExtensionName value="side-chat">
-      <DictationShortcuts />
-      <SideChatOverlay />
-    </ExtensionName>
-  ))
-  try {
-    await root({ sessions: {} })
-    dock.setSideMode(ultimate)
-    flush()
-    document.body.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: ' ',
-        code: 'Space',
-        ctrlKey: true,
-        shiftKey: true,
-        cancelable: true,
-        bubbles: true,
-      }),
-    )
-    await settle()
-    expect(take).toHaveBeenCalledWith(sideModeSink())
-    expect(release).toHaveBeenCalledOnce()
-  } finally {
-    take.mockRestore()
-    dock.setSideMode(false)
   }
 })
 

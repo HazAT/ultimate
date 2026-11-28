@@ -15,8 +15,8 @@ import {
   sendTyped,
   setSideChatSource,
   settleTranscripts,
+  sideChatShown,
   sideChatSink,
-  sideModeSink,
 } from '../../dock.solid.tsx'
 
 const harness = vi.hoisted(() => ({
@@ -309,18 +309,23 @@ it('stopping a recording sends what was typed and pasted into the live box with 
   expect(getDraft(session).get()).toMatchObject({ text: '', images: [], sending: false })
 })
 
-it('stopping a recording from the main box in side mode sends that box with it and clears it, leaving the side chat box', async () => {
+const pressAndSpeak = async () => {
+  sideChatSink.start!()
+  await speak()
+  await settle()
+}
+
+it('dictating from the main box in side mode sends that box with the recording as one turn and clears it', async () => {
   await serverEndedSession(composeIn)
   getDraft(cold).set({ text: 'for the side chat box' })
   getDraft(primary).set({ text: 'from the main box', images: [shot] })
+  setSideChatSource(primary)
+  dock.setOpen(false)
   dock.setSideMode(primary)
   flush()
   try {
-    await sideModeSink().finish(
-      { blob: new Blob(['a'], { type: 'audio/webm' }), seconds: 2, spoke: true, envelope: [] },
-      false,
-    )
-    await settle()
+    expect(sideChatShown()).toBe(false)
+    await pressAndSpeak()
     expect(harness.turns).toEqual([
       expect.objectContaining({ text: 'from the main box', audio: 'rec-1', images: [shot] }),
     ])
@@ -333,57 +338,14 @@ it('stopping a recording from the main box in side mode sends that box with it a
   }
 })
 
-it('a recording from an empty main box leaves the side chat box alone', async () => {
-  await serverEndedSession(composeIn)
-  getDraft(cold).set({ text: 'for the side chat box' })
-  dock.setSideMode(primary)
-  flush()
-  try {
-    await sideModeSink().finish(
-      { blob: new Blob(['a'], { type: 'audio/webm' }), seconds: 2, spoke: true, envelope: [] },
-      false,
-    )
-    await settle()
-    expect(harness.turns).toEqual([expect.objectContaining({ text: '', audio: 'rec-1' })])
-    expect(getDraft(cold).get().text).toBe('for the side chat box')
-  } finally {
-    dock.setSideMode(false)
-  }
-})
-
-it('a silent main-box stop delivered after side mode moved to another conversation leaves that side mode on', async () => {
-  const other = parseConversationId(8)
-  getDraft(primary).set({ text: 'from the main box' })
-  dock.setSideMode(primary)
-  flush()
-  let answer = () => {}
-  harness.status = new Promise((resolve) => (answer = resolve))
-  try {
-    const stopped = sideModeSink().finish(
-      { blob: new Blob(['a'], { type: 'audio/webm' }), seconds: 2, spoke: false, envelope: [] },
-      false,
-    )
-    await vi.waitFor(() => expect(harness.asked).toBe(1))
-    dock.setSideMode(other)
-    flush()
-    answer()
-    await stopped
-    expect(harness.turns).toEqual([expect.objectContaining({ text: 'from the main box' })])
-    expect(dock.sideMode()).toBe(other)
-  } finally {
-    dock.setSideMode(false)
-    getDraft(primary).set({ text: '', images: [], sending: false })
-  }
-})
-
-it('stopping a recording from the side chat box leaves the main box alone, even in side mode', async () => {
+it('dictating while the side chat window is open leaves the main box alone, even in side mode', async () => {
   getDraft(primary).set({ text: 'for the main conversation', images: [shot] })
   getDraft(session).set({ text: 'side chat context', images: [] })
   dock.setSideMode(primary)
+  dock.setOpen(true)
   flush()
   try {
-    await speak()
-    await settle()
+    await pressAndSpeak()
     expect(harness.turns).toEqual([
       expect.objectContaining({ text: 'side chat context', audio: 'rec-1', images: [] }),
     ])
@@ -393,6 +355,7 @@ it('stopping a recording from the side chat box leaves the main box alone, even 
     })
   } finally {
     dock.setSideMode(false)
+    dock.setOpen(false)
     getDraft(primary).set({ text: '', images: [], sending: false })
   }
 })

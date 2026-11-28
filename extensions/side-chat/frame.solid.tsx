@@ -12,7 +12,7 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import type { ComposerTarget, SolidComposerProps } from '@/sdk/solid'
-import { dock, sendTyped, setSideChatSource, sideModeSink } from './dock.solid.tsx'
+import { dock, sendTyped, setSideChatSource, sideChatSink } from './dock.solid.tsx'
 import { openSideChat, SheetComposer } from './panel.solid.tsx'
 import { SOURCE_KEY, useForkable, useSourceName } from './side.solid.tsx'
 import { togglesSideMode } from './side.web.ts'
@@ -36,10 +36,10 @@ function ComposerFrame(props: SolidComposerProps) {
       ? {
           placeholder: `Ask on the side — ${name()} keeps running…`,
           images: true,
-          ...(dock.conversation() ? { dictation: sideModeSink() } : {}),
+          ...(dock.conversation() ? { dictation: sideChatSink } : {}),
           send: async (text, images) => {
             const who = writerNow()
-            const sent = sendTyped(text, images, sideModeSink())
+            const sent = sendTyped(text, images)
             writingAs(who, () => {
               dock.setSideMode(false)
               openSideChat()
