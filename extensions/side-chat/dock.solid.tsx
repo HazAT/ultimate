@@ -246,12 +246,15 @@ function listening() {
 }
 
 const ourTake = () => capture.take(sideChatSink) ?? capture.take(sideModeSink)
+let pressed: { sink: Sink } | undefined
 
-export const sideChatSink: Sink = {
+function createSink(fromMainBox: boolean): Sink {
+  const sink: Sink = {
   get signal() {
     return session().live.signal
   },
   start() {
+    pressed = { sink }
     dock.setError(undefined)
     const busy = cuttingIn()
     dock.player.pause()
@@ -262,22 +265,20 @@ export const sideChatSink: Sink = {
     dock.cues.press()
   },
   cancel() {
-    if (state().phase !== 'recording') return
+    if (pressed?.sink !== sink || state().phase !== 'recording') return
     const paused = ours().paused ? ours().key : undefined
     dispatch({ type: 'cancel', ...(paused !== undefined ? { paused } : {}) })
     if (paused !== undefined) dock.player.resume()
   },
   error: dock.setError,
-  finish: (recorded, retaking) => finishRecording(recorded, retaking, false),
+  finish: (recorded, retaking) =>
+    finishRecording(recorded, retaking || (pressed !== undefined && pressed.sink !== sink), fromMainBox),
+  }
+  return sink
 }
 
-export const sideModeSink: Sink = {
-  ...sideChatSink,
-  get signal() {
-    return session().live.signal
-  },
-  finish: (recorded, retaking) => finishRecording(recorded, retaking, true),
-}
+export const sideChatSink = createSink(false)
+export const sideModeSink = createSink(true)
 
 export function registerSideChatFallback(ready: () => boolean) {
   setFallback({
@@ -306,6 +307,7 @@ async function finishRecording(recorded: Recorded, retaking: boolean, fromMainBo
   const paused = !recorded.spoke && ours().paused ? ours().key : undefined
   const pausedHere = paused !== undefined && paused !== draining
   const mainBox = fromMainBox ? destination.source : undefined
+  const press = pressed
   const leaveSideMode = () =>
     writingAs(who, () => {
       if (dock.sideMode()) dock.setSideMode(false)
@@ -338,7 +340,7 @@ async function finishRecording(recorded: Recorded, retaking: boolean, fromMainBo
         wholeBox: true,
         mainBox,
       }))
-    if (outcome === true && mainBox !== undefined) leaveSideMode()
+    if (outcome === true && pressed === press && dock.sideMode() === mainBox) leaveSideMode()
     if ((!tried || outcome === 'empty') && paused !== undefined) dock.player.resume()
     return
   }

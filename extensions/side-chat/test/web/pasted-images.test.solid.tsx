@@ -333,6 +333,31 @@ it('stopping a recording from the main box in side mode sends that box with it a
   }
 })
 
+it('a silent main-box stop delivered after side mode moved to another conversation leaves that side mode on', async () => {
+  const other = parseConversationId(8)
+  getDraft(primary).set({ text: 'from the main box' })
+  dock.setSideMode(primary)
+  flush()
+  let answer = () => {}
+  harness.status = new Promise((resolve) => (answer = resolve))
+  try {
+    const stopped = sideModeSink.finish(
+      { blob: new Blob(['a'], { type: 'audio/webm' }), seconds: 2, spoke: false, envelope: [] },
+      false,
+    )
+    await vi.waitFor(() => expect(harness.asked).toBe(1))
+    dock.setSideMode(other)
+    flush()
+    answer()
+    await stopped
+    expect(harness.turns).toEqual([expect.objectContaining({ text: 'from the main box' })])
+    expect(dock.sideMode()).toBe(other)
+  } finally {
+    dock.setSideMode(false)
+    getDraft(primary).set({ text: '', images: [], sending: false })
+  }
+})
+
 it('stopping a recording from the side chat box leaves the main box alone, even in side mode', async () => {
   getDraft(primary).set({ text: 'for the main conversation', images: [shot] })
   getDraft(session).set({ text: 'side chat context', images: [] })

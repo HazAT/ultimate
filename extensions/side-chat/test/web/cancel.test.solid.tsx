@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { serverEndedSession } from './session.ts'
 import { capture } from '../../../dictation/ui.solid.tsx'
-import { composeIn, dispatch, dock, sideChatSink } from '../../dock.solid.tsx'
+import { composeIn, dispatch, dock, sideChatSink, sideModeSink } from '../../dock.solid.tsx'
 import { flush } from 'solid-js'
 
 const actions = vi.hoisted(() => [] as string[])
@@ -90,6 +90,22 @@ it('a retake started while a cancel stops the mic keeps the interruption the can
   flush()
   expect(dock.state()).toMatchObject({ phase: 'recording', busy: true })
   await cancelRecording()
+})
+
+it('a retake on the other mic while a cancel stops the first keeps the new recording', async () => {
+  for (const [first, second] of [
+    [sideChatSink, sideModeSink],
+    [sideModeSink, sideChatSink],
+  ]) {
+    await capture.press(first)?.started
+    dispatch({ type: 'press', busy: true })
+    const cancelled = capture.take(first)?.cancel()
+    const retake = capture.press(second)?.started
+    await Promise.all([cancelled, retake])
+    flush()
+    expect(dock.state()).toMatchObject({ phase: 'recording', busy: true })
+    await capture.take(second)?.cancel()
+  }
 })
 
 it('cancelling a retake before its mic starts resumes the reply the first take paused', async () => {
