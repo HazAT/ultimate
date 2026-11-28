@@ -38,11 +38,12 @@ export default defineWebExtension({
     'board.open': hidden,
     'pi.assistant': CompactAnswer,
   },
-  tools: { message: MessageCall, branch: BranchCall },
+  tools: { message: MessageCall, ask: MessageCall, branch: BranchCall },
   compact: {
     when: (conversation, docs) => ultimateCompact(conversation, docs[StandingDoc.kind]),
     tools: [
       'message',
+      'ask',
       'branch',
       'workspace',
 

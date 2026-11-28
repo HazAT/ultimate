@@ -104,7 +104,7 @@ const anchor = defineTask<null, { phase: 'done' }, null>({
   abort: (_task, runtime, caller) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), caller),
 })
-const asking = { report: async () => 1, asks: async () => 1 } satisfies JudgeService
+const asking = { report: async () => 1 } satisfies JudgeService
 
 function gate() {
   let release!: () => void
@@ -274,6 +274,13 @@ async function fixture(
             return { output: [{ type: 'text', text: 'released' }] }
           },
         }),
+        defineTool({
+          name: 'noop',
+          description: 'Do nothing, like a remember call beside an ask',
+          parameters: obj({}),
+          replay: 'safe',
+          execute: async () => ({ output: [{ type: 'text', text: 'ok' }] }),
+        }),
       ],
     }),
   )
@@ -293,10 +300,38 @@ async function fixture(
       return fauxAssistantMessage([fauxToolCall('branch', JSON.parse(command.slice(7)))], {
         stopReason: 'toolUse',
       })
-    if (last.role === 'user' && command.startsWith('SEND '))
-      return fauxAssistantMessage([fauxToolCall('message', JSON.parse(command.slice(5)))], {
+    if (last.role === 'user' && command.startsWith('SEND ')) {
+      const {
+        to,
+        text: body,
+        images,
+        questions = [{ text: 'Go?', kind: 'confirm' }],
+        ...rest
+      } = JSON.parse(command.slice(5))
+      return fauxAssistantMessage(
+        [
+          to === 'user'
+            ? fauxToolCall('ask', { text: body, questions, ...(images ? { images } : {}) })
+            : fauxToolCall('message', { to, text: body, ...(images ? { images } : {}), ...rest }),
+        ],
+        { stopReason: 'toolUse' },
+      )
+    }
+    if (last.role === 'user' && text === 'MESSAGEUSER')
+      return fauxAssistantMessage([fauxToolCall('message', { to: 'user', text: 'Landed' })], {
         stopReason: 'toolUse',
       })
+    if (last.role === 'user' && text.startsWith('Message from') && text.includes('ASKBESIDE'))
+      return fauxAssistantMessage(
+        [
+          fauxToolCall('ask', {
+            text: 'Landed: ship it?',
+            questions: [{ text: 'Ship?', kind: 'confirm' }],
+          }),
+          fauxToolCall('noop', {}),
+        ],
+        { stopReason: 'toolUse' },
+      )
     if (last.role === 'user' && (text === 'HOLD' || text.includes('\nHOLD')))
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
     // A branch answers its starter's request by message and keeps working in the same round, as with a submit.
@@ -318,14 +353,19 @@ async function fixture(
         [fauxToolCall('message', { to: `#${recipient.id}`, text: 'Approved' })],
         { stopReason: 'toolUse' },
       )
-    // @ultimate answers a branch's reply with only a message to the user.
+    // @ultimate answers a branch's reply with only a question to the user.
     if (
       last.role === 'user' &&
       (text.startsWith('Reply from #') || text.startsWith('Automation ')) &&
       text.includes('TELLUSER')
     )
       return fauxAssistantMessage(
-        [fauxToolCall('message', { to: 'user', text: 'Correction', reply: false })],
+        [
+          fauxToolCall('ask', {
+            text: 'Correction',
+            questions: [{ text: 'Go?', kind: 'confirm' }],
+          }),
+        ],
         { stopReason: 'toolUse' },
       )
     // @ultimate (#1) answers a branch's reply or report only to weigh in: any other final answer would go down to it.
@@ -628,7 +668,7 @@ it("turns @ultimate's message to the user it owes an answer into that answer and
   const view = await f.opened.root.context(context)
   const results = view.entries.filter((e) => e.kind === 'pi.tool-result')
   expect(view.entries.at(-1)?.kind).toBe('pi.tool-result')
-  expect(JSON.stringify(results.at(-1)?.model)).toContain(`Message ${next.id} sent.`)
+  expect(JSON.stringify(results.at(-1)?.model)).toContain(`Asked as message ${next.id}.`)
 })
 // omarchy-config #42: the user's card reply was still queued behind the run, and the questions were refused.
 it("never lets the user's queued reply block @ultimate's message to them", async () => {
@@ -849,60 +889,30 @@ it('answers questions to the user through answer cards or input in the sender co
   await f.open()
   expect(await state(second.id)).toBe('delivered')
 })
-// poe2-rust #17139: two progress reports to the user without reply: false showed as open questions with an answer box.
-it('sends a card-less message to the user as a report unless the judge says it asks something', async () => {
+it('refuses a message to the user, and an ask from a script', async () => {
   const f = await fixture()
-  const send = async (text: string) => {
-    await (
-      await f.recipient.submit(
-        { type: 'input', content: 'SEND ' + JSON.stringify({ to: 'user', text }) },
-        context,
-      )
-    ).wait(context)
-    return (await f.log())!.messages.at(-1)!
-  }
-  expect(await send('Review update: fixed, re-review running.')).toMatchObject({
-    reply: false,
-  })
-  const asked: string[] = []
-  let asks = async () => 0.1
-  f.provided.set(Judge.name, {
-    ...asking,
-    asks: async (message) => (asked.push(message), asks()),
-  } satisfies JudgeService)
-  expect(await send('Second review round: fixed.')).toMatchObject({ reply: false })
-  asks = async () => 0.9
-  expect(await send('Should I land this?')).toMatchObject({ reply: true, state: 'delivered' })
-  asks = async () => {
-    throw new Error('TypeSafe 500')
-  }
-  expect(await send('Third round: fixed.')).toMatchObject({ reply: false })
-  expect(asked).toEqual([
-    'Second review round: fixed.',
-    'Should I land this?',
-    'Third round: fixed.',
-  ])
+  await (
+    await f.opened.root.submit({ type: 'input', content: 'MESSAGEUSER' }, context)
+  ).wait(context)
+  expect((await f.log())!.messages).toEqual([])
+  expect(f.observed).toContainEqual(expect.stringContaining('call ask'))
 })
-it("ends @ultimate's run with its message to the user, unless it still owes a reply", async () => {
+// #1179859: a landing report sent with message beside remember did not end the run, and the final answer repeated it.
+it('ends the run with an ask beside other calls, and its text answers the agent that woke the run', async () => {
   const f = await fixture()
-  await f.send('user', 'Landed')
-  const root = await f.opened.root.context(context)
-  // No final answer restates the message.
-  expect(root.entries.at(-1)?.kind).toBe('pi.tool-result')
-  expect(f.observed).not.toContain('Message 1 sent.')
-
-  // A message to @ultimate that expects a reply still gets its answer after the message to the user.
   await f.opened.harness.commit(async (tx) => {
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = f.recipient.id
   }, context)
-  await f.send(`#${f.recipient.id}`, 'SEND ' + JSON.stringify({ to: 'user', text: 'Relayed' }))
+  await f.send(`#${f.recipient.id}`, 'ASKBESIDE')
   await until(async () => (await replies(f)).length === 1)
   expect((await f.log())!.messages.map((m) => [m.from, m.to, m.text])).toEqual([
-    [1, 'user', 'Landed'],
-    [1, f.recipient.id, expect.stringContaining('Relayed')],
-    [f.recipient.id, 'user', 'Relayed'],
-    [f.recipient.id, 1, 'Done'],
+    [1, f.recipient.id, 'ASKBESIDE'],
+    [f.recipient.id, 'user', 'Landed: ship it?'],
+    [f.recipient.id, 1, 'Landed: ship it?'],
   ])
+  const view = await f.recipient.context(context)
+  expect(view.entries.at(-1)?.kind).toBe('pi.tool-result')
+  expect(f.observed.filter((t) => t === 'Done')).toEqual([])
 })
 it('atomically admits only one answer-card reply through the Messages service', async () => {
   const f = await fixture()
@@ -1205,12 +1215,18 @@ it('has no posting action at the installed codemode boundary', async () => {
     await server.close()
   }
 })
-it('keeps sequential and parallel message calls distinct within one codemode script', async () => {
+it('keeps sequential and parallel message calls distinct within one codemode script; ask only directly', async () => {
   const server = await codemodeFixture()
   try {
     await server.harness.commit(async (tx) => {
       ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = server.root.id
     }, context)
+    const other = await server.harness.createConversation(
+      { ownership: { kind: 'ownerless' } },
+      context,
+    )
+    const to = `#${other.id}`
+    const questions = [{ text: 'Go?', kind: 'confirm' }]
     server.host.faux!.setResponses([
       fauxAssistantMessage(
         [
@@ -1218,13 +1234,13 @@ it('keeps sequential and parallel message calls distinct within one codemode scr
             'codemode',
             {
               code: `
-          const questions = [{text: 'Go?', kind: 'confirm'}];
-          await tools.message({to: 'user', text: 'Sequential 1', questions});
-          await tools.message({to: 'user', text: 'Sequential 2', questions});
+          await tools.message({to: '${to}', text: 'Sequential 1', reply: false});
+          await tools.message({to: '${to}', text: 'Sequential 2', reply: false});
           await Promise.all([
-            tools.message({to: 'user', text: 'Parallel 1', questions}),
-            tools.message({to: 'user', text: 'Parallel 2', questions})
+            tools.message({to: '${to}', text: 'Parallel 1', reply: false}),
+            tools.message({to: '${to}', text: 'Parallel 2', reply: false})
           ]);
+          return await tools.ask({text: 'Scripted', questions: ${JSON.stringify(questions)}}).catch((e) => e.message);
         `,
             },
             { id: 'script' },
@@ -1232,16 +1248,9 @@ it('keeps sequential and parallel message calls distinct within one codemode scr
         ],
         { stopReason: 'toolUse' },
       ),
-      fauxAssistantMessage(
-        [
-          fauxToolCall(
-            'message',
-            { to: 'user', text: 'Direct', questions: [{ text: 'Go?', kind: 'confirm' }] },
-            { id: 'm' },
-          ),
-        ],
-        { stopReason: 'toolUse' },
-      ),
+      fauxAssistantMessage([fauxToolCall('ask', { text: 'Direct', questions }, { id: 'm' })], {
+        stopReason: 'toolUse',
+      }),
       fauxAssistantMessage('Complete'),
     ])
     await (
@@ -1267,13 +1276,14 @@ it('keeps sequential and parallel message calls distinct within one codemode scr
         .map((m) => m.call)
         .toSorted(),
     ).toEqual(['script/c3', 'script/c4'])
-    expect(log?.messages.at(-1)).toMatchObject({ text: 'Direct', call: 'm' })
-    // @ultimate's own questions are recorded by call too, so the reel finds them once the log is trimmed.
-    expect(
-      (await server.harness.snapshot(AskedCalls, server.root.id, context))?.calls.toSorted(),
-    ).toEqual(['m', 'script/c1', 'script/c2', 'script/c3', 'script/c4'])
-    // The script's nested messages could not end the run; the direct message did, before 'Complete'.
+    expect(log?.messages.at(-1)).toMatchObject({ text: 'Direct', call: 'm', to: 'user' })
+    // Questions are recorded by call too, so the reel finds them once the log is trimmed.
+    expect((await server.harness.snapshot(AskedCalls, server.root.id, context))?.calls).toEqual([
+      'm',
+    ])
+    // A script cannot end the run, so ask is refused there; the direct ask ended it, before 'Complete'.
     const view = await server.root.context(context)
+    expect(JSON.stringify(view.entries)).toContain('call it directly, not from a script')
     expect(view.entries.at(-1)?.kind).toBe('pi.tool-result')
   } finally {
     await server.vite.watcher.close()
@@ -1298,7 +1308,7 @@ it('replays interrupted sends once, both before and after memoizing the message 
     expect((await f.log())!.next).toBe(2)
     const view = await f.opened.root.context(context)
     const result = view.entries.findLast((e) => e.kind === 'pi.tool-result')!
-    expect(JSON.stringify(result)).toContain('Message 1 sent.')
+    expect(JSON.stringify(result)).toContain('Asked as message 1.')
   }
 })
 it.each([false, true])(
@@ -2164,7 +2174,7 @@ it.each(['automations.fired', 'automations.finished'])(
       f.opened.root.submit(
         {
           type: 'input',
-          // It tells the user first: that message must not end the run before its answer to the asker.
+          // It asks the user: that ask is the run's answer, and it reaches the asker too.
           content: `Automation A8 "ab done" fired: AB-DONE${tellUser ? ' TELLUSER' : ''}`,
           entry: {
             kind,
@@ -2187,7 +2197,7 @@ it.each(['automations.fired', 'automations.finished'])(
       expect.objectContaining({
         to: f.recipient.id,
         reply: false,
-        text: `Result of automation A8 "ab done", which worked on your message ${asked.id}:\n\nDone`,
+        text: `Result of automation A8 "ab done", which worked on your message ${asked.id}:\n\nCorrection`,
       }),
     ])
   },

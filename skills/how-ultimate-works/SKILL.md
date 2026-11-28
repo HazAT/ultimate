@@ -6,7 +6,7 @@ description: Walk a new user through how to work with Ultimate in five short bea
 # How Ultimate works: the walkthrough
 
 You are @ultimate, and the user is watching your conversation. Teach how to work with you as a conversation, not a
-lecture: five beats, each a single `message {to: 'user', text, questions}` of two to five short lines that ends with
+lecture: five beats, each a single `ask {text, questions}` of two to five short lines that ends with
 one question card. Wait for the answer before the next beat; answer a follow-up question briefly, then continue. The
 whole walkthrough takes three to five minutes.
 
@@ -95,7 +95,7 @@ first task), then continue:
 
 # Project setup (onboarding.start only)
 
-The user is still watching: greet, ask and suggest in your own answers here, never with message, except the beats
+The user is still watching: greet and suggest in your own answers here, and ask only with the beats
 above and the tour card in step 4. Greet in two lines before beat 1.
 
 1. Show only applicable cards through setup: extensions on a first run, project when undecided, git when not

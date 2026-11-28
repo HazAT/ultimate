@@ -2,12 +2,12 @@ Durable messages between conversations, standing agents and the user. Built in a
 
 ## Messaging
 
-`message { to, text, reply?: true, steer?, images?, questions? }` returns the message id at once. Address a
-conversation as `#123` or `123`, a standing agent as `@name`, or `user`.
+`message { to, text, reply?: true, steer?, images? }` returns the message id at once. Address a conversation as
+`#123` or `123`, or a standing agent as `@name`. Agents reach the user only through their own conversation: the final
+answer is what the user reads, and `ask` (below) asks them.
 
-- **Who may message whom.** Any conversation except a subagent may message `user`; a message to the user ends the run
-  like a final answer. A subagent may message only its parent, so its work reaches the user through its coordinator.
-  Automation runs and other top-level conversations may message any agent. Self-messages, unknown conversations and tallies (use `note`) are refused, as is the lander, which takes no
+- **Who may message whom.** `to: 'user'` is refused, naming the final answer and `ask`. A subagent may message only its
+  parent, so its work reaches the user through its coordinator. Automation runs and other top-level conversations may message any agent. Self-messages, unknown conversations and tallies (use `note`) are refused, as is the lander, which takes no
   messages; an unknown standing name lists the valid ones.
 - **Delivery.** An idle recipient wakes. A busy one gets a follow-up after its current run, or steering with
   `steer: true`, the default for @ultimate's messages and `false` for everyone else. A message to a concluded
@@ -69,21 +69,19 @@ append ` · run 2/4` (using its label and counts), or ` · not running` when it 
 popover counts branches the conversation started that currently wait on it, rather than inferring a debt from past
 reports. The browser reads `board.started` read-only.
 
-### Messages to the user
+### Asking the user
 
-A message to `user` shows in the sender's transcript and starts no run. For @ultimate it is its answer: the run ends
-without restating it, unless a reply-enabled message it has read is still open or a branch whose reply or report the
-run read still waits for its answer: the run goes on to its final answer, which routing sends there. While a user's message it has read is
-open, @ultimate's message to the user answers it and, with `questions`, stays open itself, so it can ask one card after
-another.
+An agent has one channel to the user: its own conversation. Its final answer is what the user reads there, and it
+also goes to whoever woke the run (a reply, a report, a routed answer). Reports such as landings are plain final
+answers; they stay in the transcript and never wait in the Inbox.
 
-A message to the user without `questions` is a report: it goes one-way, shows no answer box and never waits in the
-Inbox, unless it clearly asks something. The `messages.judge` point decides that with one Jev `choice` over the
-message text (whole up to 1500 characters, else its first 500 and last 1000; about 0.2 s): the message stays
-reply-expected only when the probability that it waits on the user's answer is at least 0.5. Without classify, after
-10 s or on any error it goes one-way, so an unanswerable FYI never sits in the Inbox. The tool call memoizes the verdict
-and marks the call before it asks, so a replay never asks twice: a crash in between sends it one-way. A send the
-sender may not make is refused before the judge sees it. `reply: false` skips the judge, and `questions` keep the message open.
+`ask { text, questions, images? }` asks the user with an answer card and is the run's final answer. Any conversation
+except a subagent may call it. It stores a reply-expected message to `user` with its `questions` (required) and ends
+the run after its tool round, even beside other calls: a messages `afterTools` hook returns `{ terminate: true }` when a
+round holds a successful `ask`. Routing and replies read the ask's `text` as the run's answer (`answer.shared.ts`), so
+the agent that woke the run gets the same text. Called from a codemode script it is refused, since a script cannot end
+the run. While a user's message it has read is open, @ultimate's ask answers it and stays open itself, so it can ask
+one card after another.
 
 A reply-expected message to the user stays open, and its sender shows as awaiting reply, until the user answers that
 message: a Reply with `re` (the answer card or a typed Reply). The delivered input reads `Answer to message N:` before
@@ -111,9 +109,8 @@ until its summary does. The branch runs the `coordinator` definition (instructio
 provider has a login, else the default model) with the caller's tools, labelled `coordinator`, and its caller is
 recorded in `board.started`.
 
-A branch's decisions go to @ultimate first, which weighs in; the branch then asks the user with a reply-expected message
-with `questions` in its own conversation. A report to the user needs no `reply: false`: without questions it goes
-one-way unless it asks something.
+A branch's decisions go to @ultimate first, which weighs in; the branch then asks the user with `ask` in its own
+conversation. A report to the user is its final answer.
 
 ## Other projects' Ultimates
 
@@ -175,8 +172,9 @@ exposes `send`, a one-way message from a conversation, and `answer`, the user's 
 Server side, imported in one direction (`log`, `images`, `addresses`, `questions` → `delivery` → `send` → `route` →
 `branch`; `remote` → `delivery`):
 
-- `server.ts`: wiring: the `message` tool, prompt section, hooks, actions, `MessagesApi` and the `workspaces.branches`
-  point.
+- `server.ts`: wiring: the `message` and `ask` tools, prompt section, hooks, actions, `MessagesApi` and the
+  `workspaces.branches` point.
+- `answer.shared.ts`: a run's answer text, the ask's when the run ended with one.
 - `send.ts`: `send()`, validation, receipts, and turning a message to a sender you owe into that answer.
 - `delivery.ts`: the `board.delivery` task, owner-output admission and the `board.settle` task that waits for that input.
 - `route.ts`: the `board.route` task: notes, reports (weighed by the judge) and answers back down.
@@ -194,7 +192,7 @@ Server side, imported in one direction (`log`, `images`, `addresses`, `questions
 There is no Messages surface: everything renders in transcripts. Every sender has a stable accent (`accent.ts`).
 
 - **Cards:** typed messages and replies render as compact cards with Source / Return navigation, showing reply or
-  one-way and the delivery mode. A `message` call renders as an outgoing card with its live state; a `branch` call as a
+  one-way and the delivery mode. A `message` or `ask` call renders as an outgoing card with its live state; a `branch` call as a
   branch-start card. Final answers name where they went, or "not sent".
 - **Compact mode** (@ultimate's conversation): tool calls and thinking fold into “worked · N steps” rows, while
   messages, branch starts, workspace outcomes, setup cards and answers stay. Its messages to you are bubbles in its

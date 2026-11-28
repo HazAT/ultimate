@@ -12,7 +12,7 @@ they change.
 
 ## 1. Tour
 
-Read `.ultimate/settings.json` and every file in `.ultimate/agents/`. In one `message {to: 'user', text, questions}`,
+Read `.ultimate/settings.json` and every file in `.ultimate/agents/`. In one `ask {text, questions}`,
 explain each piece in one or two plain lines: what it is, why Ultimate has it, and what it would be here. End with one
 multi-select question listing the pieces below, plus **None, thanks**.
 
@@ -58,5 +58,5 @@ commands or people may survive.
 
 ## 3. Show and commit
 
-Run `git diff` (and `git status` for new files) on `.ultimate/`, show the user the result in your message, and commit
+Run `git diff` (and `git status` for new files) on `.ultimate/`, show the user the result in your answer, and commit
 after they agree. A run of the review team on a recent commit range is a cheap first proof; offer it.

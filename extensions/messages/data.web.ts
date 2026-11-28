@@ -7,6 +7,7 @@ import { isOpen, isOwed, openQuestion } from '../../lib/message-state.shared.ts'
 import type { MessagesData, Message, Remote, RemoteProgress } from './refs.ts'
 import { MessageEntry, NoteEntry, ReplyEntry } from '../entries/refs.ts'
 import { LanderReportEntry } from '../workspaces/refs.ts'
+import { ASK } from './answer.shared.ts'
 
 export { isOpen, isOwed, openQuestion }
 
@@ -208,6 +209,7 @@ export function threadRow(
     return calls.some(
       (call) =>
         scriptMessaged(call, log) ||
+        call.name === ASK ||
         (call.name === 'message' &&
           (call.arguments as { to?: unknown } | undefined)?.to === 'user'),
     )

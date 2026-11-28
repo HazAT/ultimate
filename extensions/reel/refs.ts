@@ -19,8 +19,8 @@ export type Frame = {
 export type Reel = { frames: Frame[]; earlier: number }
 
 /**
- * `{ conversation, message? }` → the screenshots `conversation` and its subagents took: with `message` (a message it
- * sent the user), those since its previous reply-expected message to the user up to this one; without, the whole
+ * `{ conversation, message? }` → the screenshots `conversation` and its subagents took: with `message` (a question it
+ * asked the user), those since its previous question up to this one; without, the whole
  * branch.
  */
 export const FramesAction = actionRef<{ conversation: number; message?: number }, Reel>(
