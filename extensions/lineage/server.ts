@@ -1333,7 +1333,7 @@ export default function lineageExtension(host: ExtensionHost) {
               ctx,
             )
           }
-          return { summary }
+          return { kind: 'summary', summary }
         },
       }),
     ],

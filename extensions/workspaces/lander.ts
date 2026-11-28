@@ -917,7 +917,7 @@ export function createLander(
                 id,
               )
             else if (to)
-              await to.submit(tx, {
+              await to.admit(tx, {
                 type: 'write',
                 requestId: `lander:${id}`,
                 entry: { ...entry, model: [{ role: 'user', content, timestamp: Date.now() }] },

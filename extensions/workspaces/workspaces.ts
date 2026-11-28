@@ -229,7 +229,7 @@ export function workspaces(host: Host) {
     submitLanding: async (tx, to, input, id, result) => {
       const messages = host.want(Branches)
       if (messages) await messages.submitLanding(tx, to, input, id, result)
-      else await to.submit(tx, input)
+      else await to.admit(tx, input)
     },
     release: (id, context) => release([id], context),
   })
@@ -255,7 +255,7 @@ export function workspaces(host: Host) {
       if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return false
       if (await host.want(Branches)?.working(tx, id)) {
         if (open.escalated || !to) return false
-        await to.submit(tx, {
+        await to.admit(tx, {
           type: 'input',
           requestId: `landed-open:${open.submission}`,
           whenBusy: 'followUp',

@@ -457,7 +457,7 @@ export function delivery(host: ExtensionHost) {
                   { kind: 'tell', key: m.remote.key },
                   `tell to ${remoteLabel(m.remote)}`,
                 )
-              else await sender.submit(tx, draft)
+              else await sender.admit(tx, draft)
             }
             const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
               (item) => item.id === m.id,
@@ -498,9 +498,9 @@ export async function submitOutput(
   reservation?: LandingOutput,
 ) {
   const primary = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
-  if (to.id !== primary) return to.submit(tx, draft)
+  if (to.id !== primary) return to.admit(tx, draft)
   const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-  const submission = await to.submit(tx, draft)
+  const submission = await to.admit(tx, draft)
   let tracksSubmission = false
   for (const record of Object.values(owners)) {
     if (

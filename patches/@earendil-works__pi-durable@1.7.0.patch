@@ -1,8 +1,8 @@
 diff --git a/dist/codemode/codemode.js b/dist/codemode/codemode.js
-index d9a716c2b0ea8b6b10eff5fca6fd1773bf5e78e5..0618f96f2ec3a79df3af7172bae34c1ef04c1b12 100644
+index 6a3a2b9283e91e2fa62d3b06b1b3ae2bfd2640d3..295bb24072138dd092b88b3da16e9cf82db6d3b1 100644
 --- a/dist/codemode/codemode.js
 +++ b/dist/codemode/codemode.js
-@@ -724,7 +724,16 @@ class CodemodeCall {
+@@ -725,7 +725,16 @@ class CodemodeCall {
              const [name] = args;
              if (typeof name !== "string")
                  throw new Error("describeTool() expects a tool name");
@@ -40,10 +40,10 @@ index 7dc4337e83009a92045cb0b1ae4fd6a71aa86abe..7c14065c10e5a216b0f84b7cbb84681e
      watch(targets: readonly WatchTarget[], onChange: (change: FileChange) => void, context: Context): Promise<Result<FileWatcher, FileError>>;
      absolutePath(path: string, _context: Context): Promise<Result<string, FileError>>;
 diff --git a/dist/env/node.js b/dist/env/node.js
-index d1530da2acd24090992c767fd20a91b78e91de9e..eb5ea05fca4548b18070a8cbcc9d8fb805d0e31b 100644
+index b2e5b3368cafd4ce8fa47a6a3a2a27bbe57108a9..a9593d0b0b7999d4badb7727d99818b2433fe3e4 100644
 --- a/dist/env/node.js
 +++ b/dist/env/node.js
-@@ -556,8 +556,10 @@ export class NodeExecutionEnv {
+@@ -576,8 +576,10 @@ export class NodeExecutionEnv {
      shellEnv;
      watchOptions;
      activeChildPids = new Set();
@@ -54,7 +54,7 @@ index d1530da2acd24090992c767fd20a91b78e91de9e..eb5ea05fca4548b18070a8cbcc9d8fb8
          this.shellPath = options.shellPath;
          this.shellEnv = options.shellEnv;
          this.watchOptions = options.watch ?? {};
-@@ -637,6 +639,9 @@ export class NodeExecutionEnv {
+@@ -657,6 +659,9 @@ export class NodeExecutionEnv {
              const onAbort = () => {
                  if (child?.pid)
                      killProcessTree(child.pid);
@@ -64,7 +64,7 @@ index d1530da2acd24090992c767fd20a91b78e91de9e..eb5ea05fca4548b18070a8cbcc9d8fb8
              };
              const failCallback = (error) => {
                  if (callbackError !== undefined)
-@@ -739,7 +744,7 @@ export class NodeExecutionEnv {
+@@ -759,7 +764,7 @@ export class NodeExecutionEnv {
                  });
              };
              try {
@@ -73,7 +73,7 @@ index d1530da2acd24090992c767fd20a91b78e91de9e..eb5ea05fca4548b18070a8cbcc9d8fb8
                      cwd,
                      detached: process.platform !== "win32",
                      env: getShellEnv(this.shellEnv, options?.env, options?.inheritEnv),
-@@ -748,6 +753,8 @@ export class NodeExecutionEnv {
+@@ -768,6 +773,8 @@ export class NodeExecutionEnv {
                  });
                  if (child.pid)
                      this.activeChildPids.add(child.pid);
@@ -83,13 +83,16 @@ index d1530da2acd24090992c767fd20a91b78e91de9e..eb5ea05fca4548b18070a8cbcc9d8fb8
                      child.stdin?.on("error", () => { });
                      child.stdin?.end(stdinCommand);
 diff --git a/dist/errors.js b/dist/errors.js
-index 555bc15b3d8d0feb67c4678023838f436a31f901..fa0de2ba6c128cdcb7b4cc5e6fdc4f9c3dfef909 100644
+index 555bc15b3d8d0feb67c4678023838f436a31f901..1d7cc0acab3b2eaad618ced5bddedb5186e04003 100644
 --- a/dist/errors.js
 +++ b/dist/errors.js
-@@ -74,3 +74,16 @@ export class ConversationIdle extends Error {
+@@ -73,4 +73,17 @@ export class ConversationIdle extends Error {
+         this.conversationId = conversationId;
      }
  }
- //# sourceMappingURL=errors.js.map
+-//# sourceMappingURL=errors.js.map
+\ No newline at end of file
++//# sourceMappingURL=errors.js.map
 +/**
 + * Internal: a `beforeInput` hook threw for the queued submission `submission`. The Session rolls the commit back and
 + * runs its whole callback again with that submission refused, at most once per submission: the callback's transaction
@@ -104,7 +107,7 @@ index 555bc15b3d8d0feb67c4678023838f436a31f901..fa0de2ba6c128cdcb7b4cc5e6fdc4f9c
 +    }
 +}
 diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
-index 54f3ef34ddf1bf85e3ad9c41bdbd216c081a476f..8a63b529154f0e896edb585fc20d3d43ef7a7827 100644
+index c403297c5dc7f4e7738f3928225ffb7baf0a7e79..7bd363e6c316b54faa3d99ab6a928dcca881fbbb 100644
 --- a/dist/harness/compaction.js
 +++ b/dist/harness/compaction.js
 @@ -94,7 +94,8 @@ export const CompactionTask = defineTask({
@@ -118,7 +121,7 @@ index 54f3ef34ddf1bf85e3ad9c41bdbd216c081a476f..8a63b529154f0e896edb585fc20d3d43
                  firstKept,
              };
 diff --git a/dist/harness/generation.js b/dist/harness/generation.js
-index 56f3055ab58e51d429f91c90c9286531f3086106..138d7cecf1d19d70c57b47a46890ac91c0316d06 100644
+index cb9461c181f2aba124f5a0e57f8f45251026544f..50b02eff3253f8f32a003bded2e805042c2bb0a0 100644
 --- a/dist/harness/generation.js
 +++ b/dist/harness/generation.js
 @@ -6,7 +6,7 @@ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.j
@@ -252,7 +255,7 @@ index 56f3055ab58e51d429f91c90c9286531f3086106..138d7cecf1d19d70c57b47a46890ac91
                  status: "unanswered",
                  reason: "turn_limit",
 diff --git a/dist/harness/harness.js b/dist/harness/harness.js
-index e51d731d2a64d725a1e33b575f2c5658ff8b250b..e02c57037c82c9d1dd0be7e59d4ec90a024f1e65 100644
+index 0d2d784019ed1d09e622dfe1b74571129ffe5111..29dc7fbbdb83323bebd4a8ca9bf2e2a0eb952ca1 100644
 --- a/dist/harness/harness.js
 +++ b/dist/harness/harness.js
 @@ -6,7 +6,7 @@ import { ResetEntry } from "../entries.js";
@@ -506,7 +509,7 @@ index 5881fa888ef51eec3c39e20bf75dbf30bafda05c..62cf3cc82854ddf75a6e0ddce6c644b5
       * Why a live task cannot run here, if it cannot: its definition is missing, too old, or failed to migrate. A running
       * task, an abort-marked one, and one holding its outcome are never blocked.
 diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
-index 1a6472ef7931838d30c9e418540bc225dfea315a..69139c51000d76e1b9f102169ebee6485f8846cc 100644
+index 64e6e6e8761cab44477f2477028851b64a03c475..643f549efe08c5288b7527ae65e8a664b5ef6eb0 100644
 --- a/dist/harness/scheduler.js
 +++ b/dist/harness/scheduler.js
 @@ -194,6 +194,7 @@ export class TaskScheduler {
@@ -532,7 +535,7 @@ index 1a6472ef7931838d30c9e418540bc225dfea315a..69139c51000d76e1b9f102169ebee648
      /**
       * Load live tasks and change surviving `running` tasks back to `pending`, counting the restart. Dispatches nothing;
       * a task cut off `settings.restartLimit` times ends when it is next reserved. Read-only, it only loads them: a
-@@ -1817,6 +1826,8 @@ export class TaskScheduler {
+@@ -1818,6 +1827,8 @@ export class TaskScheduler {
                  for (const { record, woke } of plan.ready) {
                      const id = record.id;
                      const mode = record.abortRequested ? "abort" : "run";
@@ -541,7 +544,7 @@ index 1a6472ef7931838d30c9e418540bc225dfea315a..69139c51000d76e1b9f102169ebee648
                      // Work cut off `restartLimit` times in a row would run forever: an abort handler, or a phase of a kind that
                      // does not end itself at the limit, ends the task `faulted` instead.
                      // The settings are read only for a task that was cut off at all.
-@@ -2065,7 +2076,7 @@ export class TaskScheduler {
+@@ -2066,7 +2077,7 @@ export class TaskScheduler {
          const tasks = [];
          for (const record of this.#live.values())
              tasks.push({ record, state: this.#inspectTask(record, snapshot) });
@@ -550,7 +553,7 @@ index 1a6472ef7931838d30c9e418540bc225dfea315a..69139c51000d76e1b9f102169ebee648
          return { scheduling, tasks };
      }
      #inspectTask(record, snapshot) {
-@@ -2257,6 +2268,11 @@ export class TaskScheduler {
+@@ -2258,6 +2269,11 @@ export class TaskScheduler {
       * invocation continues.
       */
      #progress(tx, current, state, extension, context) {
@@ -562,7 +565,7 @@ index 1a6472ef7931838d30c9e418540bc225dfea315a..69139c51000d76e1b9f102169ebee648
          state.publication = this.#publications;
          state.snapshot = this.#registry.snapshot();
          const next = state.snapshot.task(current.kind);
-@@ -2580,7 +2596,7 @@ export class TaskScheduler {
+@@ -2585,7 +2601,7 @@ export class TaskScheduler {
                      if (typeof handler !== "function")
                          continue;
                      try {
@@ -642,7 +645,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..bfef205d369e1cac04a331af0cb8302e
      const input = { ...fields, type: "input", status: "placed", entry: entry.id };
      const { id } = await tx.createSubmission(input);
 diff --git a/dist/harness/tool.js b/dist/harness/tool.js
-index b8508975f67dd4977f81dc1d8b99f55aaf4533ff..f06d8a7160e6a96c2ec3b2926e23b2cb99b18af4 100644
+index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..9c0bae0f849b08ea42588e198e5466fbc8d434e0 100644
 --- a/dist/harness/tool.js
 +++ b/dist/harness/tool.js
 @@ -72,7 +72,7 @@ export const ToolTask = defineTask({
@@ -666,10 +669,10 @@ index b8508975f67dd4977f81dc1d8b99f55aaf4533ff..f06d8a7160e6a96c2ec3b2926e23b2cb
              });
              if (block !== undefined) {
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index 7ba2571ffb2594913c2dea1cc809f70da912b947..662a3b4e5a04fb5f9f6f0ac0b61ff33bcdc7bceb 100644
+index b122613225b7b4238ecc80497f726d8efaf5f44d..2dc75d281c2f72cfd15c956a38d8dc005acd7781 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
-@@ -926,6 +926,9 @@ export interface Harness extends Session {
+@@ -923,6 +923,9 @@ export interface Harness extends Session {
       * never do.
       */
      resume(): void;
@@ -679,7 +682,7 @@ index 7ba2571ffb2594913c2dea1cc809f70da912b947..662a3b4e5a04fb5f9f6f0ac0b61ff33b
      /**
       * When this Session next needs a running process, from the scheduler's memory: `active` while some task can run now
       * or is running, `at` for the earliest sleep. Answers also while scheduling is paused. A host that wakes the
-@@ -1007,6 +1010,12 @@ export interface HookApi extends DocumentReader {
+@@ -1004,6 +1007,12 @@ export interface HookApi extends DocumentReader {
  export type HookResult<T> = T | undefined | Promise<T | undefined>;
  /** Hooks of the built-in generation task. */
  export interface GenerationHooks {
@@ -801,7 +804,7 @@ index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..86e690609b7384eac4c2500fb47994f3
      appendEntry<D extends JsonValue>(token: Entry<D>, conversationId: ConversationId, value: TypedEntryDraft<NoInfer<D>>): Promise<TypedEntry<D>>;
      createTask<I, S extends {
 diff --git a/dist/session/transaction.js b/dist/session/transaction.js
-index 982db5f1c65c11082c91cb59ce6a2cba941047f1..060a4a2a20825e0cf16b7627ca5dad2c20e30e7d 100644
+index c8dda056ccd1290af3dd4b1f1a7d153025097113..c6a327a54b8116b62f680d0444703c5a8cf7ebaf 100644
 --- a/dist/session/transaction.js
 +++ b/dist/session/transaction.js
 @@ -59,10 +59,15 @@ export class Transaction {
@@ -835,7 +838,7 @@ index 982db5f1c65c11082c91cb59ce6a2cba941047f1..060a4a2a20825e0cf16b7627ca5dad2c
          if (typeof first === "number")
              return this.#appendEntry(first, second);
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index daaca6e107536809a827a4a2f5b5b6f1494723f8..1b2cdda27c8fa4b72e61062601bc1b14fccbf273 100644
+index 2bc11e93fba8eb8439f370cefc68281381d56b0a..d4b3bd44dc3af5471018c554563d24c2467a6d23 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
 @@ -223,9 +223,10 @@ export type PhaseHandler<I, P, S, R, H extends object> = (task: RunningTask<I, P

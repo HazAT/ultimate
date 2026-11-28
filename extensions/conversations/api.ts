@@ -67,7 +67,7 @@ export type ConversationsService = {
   generatedTitle(tx: Tx, id: ConversationId, title: string): Promise<void>
   /**
    * Inside `tx`, have `draft` submitted to conversation `to` right after the commit: for a commit that cannot admit it
-   * with `submit(tx, draft)` itself, as it created `to`, wrote a table first or holds no handle of `to`. An input keeps
+   * with `admit(tx, draft)` itself, as it created `to`, wrote a table first or holds no handle of `to`. An input keeps
    * `to` busy until it is admitted.
    */
   submitAfter(tx: Tx, to: ConversationId, draft: SubmissionDraft): Promise<void>

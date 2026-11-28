@@ -475,7 +475,7 @@ export default function codemode(host: ExtensionHost) {
       execute: () => undefined,
     })),
   })
-  // Pi upstream: @earendil-works/pi-durable@1.6.0 src/codemode/codemode.ts — CodemodeToolOptions.globals is @internal. Drop when Pi exports host globals for code mode.
+  // Pi upstream: @earendil-works/pi-durable@1.7.0 src/codemode/codemode.ts — CodemodeToolOptions.globals is @internal. Drop when Pi exports host globals for code mode.
   const pi = createCodemodeExtension({ sandbox, models: true, globals })
   const piSection = pi.sections![0]
   const actionTool = defineTool({

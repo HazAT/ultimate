@@ -335,7 +335,7 @@ export const actions = {
         ...(ask ? { automation: ask.automation } : {}),
         ...(agent ? { agent: true as const } : {}),
       }
-      await ultimate.submit(tx, {
+      await ultimate.admit(tx, {
         type: 'input',
         requestId: `dream.requested:${Date.now()}`,
         content: startText(ask, agent),
@@ -385,7 +385,7 @@ export const actions = {
       const at = Date.now()
       doc.dream.asked = at
       delete doc.dream.dismissed
-      await ultimate.submit(tx, {
+      await ultimate.admit(tx, {
         type: 'input',
         requestId: `dream.ready:${at}`,
         content: `The user pressed Fall asleep after dream #${doc.dream.branch}. Follow "Prepare the fresh chapter" in the clone's extensions/dream/DREAM.md and call prepare now: the Fall asleep card it puts up is what the user waits for. Name in the handoff any branch still running or waiting on an answer.`,
@@ -412,7 +412,7 @@ export const actions = {
         throw new Error(`Falling asleep is under way (${doc.sleep.phase})`)
       doc.prepared = prepare(args, Date.now())
       resetPreparationSleep(doc)
-      await ultimate.submit(tx, {
+      await ultimate.admit(tx, {
         type: 'write',
         requestId: `dream.prepared:${doc.prepared.at}`,
         entry: {

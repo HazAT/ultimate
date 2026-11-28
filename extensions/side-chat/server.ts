@@ -967,7 +967,7 @@ export const actions = {
         if (fork.transcripts?.[data.audio] === '') return 'dropped' as const
         fork.pending = { ...fork.pending, [key]: data.audio }
       }
-      await conversation.submit(tx, {
+      await conversation.admit(tx, {
         type: 'input',
         requestId: `side-chat:turn:${key}`,
         whenBusy: data.delivery ?? 'steer',
@@ -1525,7 +1525,7 @@ export default function sideChatExtension(host: ExtensionHost) {
             const latest = (await tx.scanEntries({ conversationId: api.conversationId }, 1))
               .items[0]?.id
             const text = [...lines, ...(words.length ? quoted(words, earlier) : [])].join('\n')
-            await receiver.submit(tx, {
+            await receiver.admit(tx, {
               type: 'input',
               requestId,
               whenBusy: branch === undefined ? 'followUp' : 'steer',

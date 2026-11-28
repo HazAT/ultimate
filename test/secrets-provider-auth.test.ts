@@ -1,4 +1,4 @@
-// Pi upstream: @earendil-works/pi-coding-agent@1.6.0 dist/core/model-runtime.js — the patched ModelRuntime.create() takes authContext. Drop with the patch when upstream accepts it.
+// Pi upstream: @earendil-works/pi-coding-agent@1.7.0 dist/core/model-runtime.js — the patched ModelRuntime.create() takes authContext. Drop with the patch when upstream accepts it.
 import { join } from 'node:path'
 import { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import { afterEach, expect, it, vi } from 'vitest'

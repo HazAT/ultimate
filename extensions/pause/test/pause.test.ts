@@ -361,7 +361,7 @@ it('leaves no note when the run handed over during the drain and its successor w
           onYield: () => {
             if (continued) return undefined
             continued = true
-            return { continue: 'keep going' }
+            return { kind: 'continue', continue: 'keep going' }
           },
         }),
       ],

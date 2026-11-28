@@ -1327,6 +1327,7 @@ function stopCaptureGate(f: Awaited<ReturnType<typeof gatedFixture>>) {
       name: 'stop-gate',
       wraps: [
         {
+          kind: 'tool',
           tool: 'subagent',
           wrap: (tool: ToolRegistration): ToolRegistration => ({
             ...tool,

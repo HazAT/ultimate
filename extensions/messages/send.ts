@@ -259,7 +259,7 @@ export async function send(
           : undefined
       if (notification && watcher) {
         const { kind, data, content } = notification
-        await watcher.submit(tx, {
+        await watcher.admit(tx, {
           type: 'write',
           requestId: `${kind}:${data.message}`,
           entry: { kind, data, model: [{ role: 'user', content, timestamp: Date.now() }] },

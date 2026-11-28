@@ -34,7 +34,7 @@ export async function submitAndSleep<I, S, R, H extends object>(
     admittedBeforeTasksWereNotified =
       (await tx.submissionByRequest(to.id, draft.requestId)) !== undefined
     if (admittedBeforeTasksWereNotified) return undefined
-    await to.submit(tx, { ...draft, notify: notify(runtime.taskId) })
+    await to.admit(tx, { ...draft, notify: notify(runtime.taskId) })
     return asleepUntilSettled(checkpoint)
   }, ctx)
   if (!admittedBeforeTasksWereNotified) return
@@ -50,7 +50,7 @@ export async function settledSubmission<I, S, R, H extends object>(
   ctx: Context,
 ) {
   const state = await runtime.readSignal(SubmissionSettled, key, ctx)
-  if (state === undefined || 'expired' in state)
+  if (state?.kind !== 'value')
     throw new Error(`Task ${runtime.taskId} woke without its settled submission`)
   return state.value
 }

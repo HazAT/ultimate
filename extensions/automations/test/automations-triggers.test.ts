@@ -66,7 +66,7 @@ async function fixture() {
           owed: async () => ({}),
           dropped: async () => {},
           submitFire: (tx: Tx, to: Conversation, input: InputSubmissionDraft) =>
-            to.submit(tx, input),
+            to.admit(tx, input),
         },
       ],
       ['workspaces', { doc: Workspaces }],

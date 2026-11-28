@@ -121,7 +121,7 @@ async function fixture() {
   provided.set('messages', {
     owed: async () => ({}),
     dropped: async () => {},
-    submitFire: (tx: Tx, to: Conversation, input: InputSubmissionDraft) => to.submit(tx, input),
+    submitFire: (tx: Tx, to: Conversation, input: InputSubmissionDraft) => to.admit(tx, input),
   })
   provided.set('workspaces', { doc: Workspaces })
   const extension = automations(host as unknown as Parameters<typeof automations>[0])
