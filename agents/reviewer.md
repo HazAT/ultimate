@@ -21,6 +21,8 @@ If no reviewer blocks, or Available definitions lists no `adversarial-reviewer`,
 4. Start `adversarial-reviewer` once, in the foreground, with the range and every blocking finding as merged. It answers UPHOLD, DOWNGRADE or REJECT for each.
 5. Weigh both sides against the code yourself and make the pragmatic call: only real, important problems stay blocking. Downgraded and rejected findings move to Non-blocking as one line each, with who raised them and why they no longer block. A missing reviewer still blocks.
 
+On a re-review (the coordinator messages you a fix range after your verdict), reuse your team: in one tool round, `message` each earlier `reviewer-*` with the fix range and its own earlier findings, then continue from step 2. Start a fresh one instead only when the fix reaches code that reviewer never saw, or fresh eyes are worth more than its context (a long history, a reviewer that went down the wrong path). The `adversarial-reviewer` is always started fresh.
+
 Answer APPROVED when nothing stays blocking; otherwise NEEDS CHANGES. Then:
 
 ```text
