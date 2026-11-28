@@ -18,7 +18,7 @@ import {
   SummaryCard,
 } from './handoff.solid.tsx'
 import { dock, hideSideChat, KEYS, sideChatOpen } from './dock.solid.tsx'
-import { SideComposer } from './frame.solid.tsx'
+import { SideComposer, SideModeControls } from './frame.solid.tsx'
 import { openSideChat, PANEL, SideChatPanel, SideChatOverlay } from './panel.solid.tsx'
 import { ForkStart, inboxSideChat, TalkItThrough } from './question.solid.tsx'
 import { SideChatRow, sideChatForks } from './row.solid.tsx'
@@ -32,6 +32,7 @@ export default defineWebExtension({
   slots: {
     overlay: [SideChatOverlay],
     'transcript.end': [PendingTurns],
+    'composer.top': [SideModeControls],
   },
   panels: [
     {

@@ -462,6 +462,29 @@ it('names the dictation gesture and keys on a desktop, and only a short gesture 
   await registry.setLoaders({})
 })
 
+it('puts every composer.top item in one flow row above the box, so none can cover another', async () => {
+  await registry.setLoaders({
+    '/extensions/plan/web.solid.tsx': async () => ({
+      default: { slots: { 'composer.top': () => <span data-pill>E1 · 1/5</span> } },
+    }),
+    '/extensions/side-chat/web.solid.tsx': async () => ({
+      default: { slots: { 'composer.top': () => <span data-switch>Normal</span> } },
+    }),
+  })
+  await show(19)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  const row = container.querySelector('[data-ui="composer-top"]')!
+  expect(container.querySelector('[data-pill]')?.parentElement).toBe(row)
+  expect(container.querySelector('[data-switch]')?.parentElement).toBe(row)
+  expect(
+    row.compareDocumentPosition(container.querySelector('[data-ui="prompt-box"]')!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  await registry.setLoaders({})
+})
+
 it('moves the phone status into the status line when both mount together', async () => {
   await registry.setLoaders({
     '/extensions/state/web.solid.tsx': async () => ({
