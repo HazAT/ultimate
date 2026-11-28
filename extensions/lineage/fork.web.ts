@@ -1,4 +1,18 @@
-import type { EntryRecord } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryRecord } from '@earendil-works/pi-durable'
+import type { ConversationSummary } from '@/sdk/solid'
+
+export function forksOf(
+  summaries: readonly ConversationSummary[],
+  source: ConversationId,
+  at?: number,
+) {
+  return summaries
+    .filter(
+      (summary) =>
+        summary.forkOf?.conversationId === source && (at === undefined || summary.forkOf.at === at),
+    )
+    .toSorted((a, b) => a.id - b.id)
+}
 
 const timeOf = (entry: EntryRecord | undefined) => {
   const message = entry?.model?.[0]

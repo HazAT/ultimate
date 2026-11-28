@@ -192,6 +192,20 @@ export function groupBetween<Row extends object>(
   return grouped
 }
 
+export function placeMarks<Row>(
+  rows: readonly Row[],
+  entriesOf: (row: Row) => readonly number[],
+  marks: readonly EntryId[],
+): Map<Row, EntryId[]> {
+  const placed = new Map<Row, EntryId[]>()
+  const starts = rows.map((row) => Math.min(...entriesOf(row)))
+  for (const mark of [...new Set(marks)].toSorted((a, b) => a - b)) {
+    const at = starts.findLastIndex((start) => start <= mark)
+    if (at >= 0) placed.set(rows[at], [...(placed.get(rows[at]) ?? []), mark])
+  }
+  return placed
+}
+
 export function runOf(rows: readonly (CompactPart | WorkRun)[], entry: number) {
   const first = rows.find((row) => partsOf(row).some((part) => part.entry.id === entry))
   return first && 'work' in first ? first : undefined

@@ -127,6 +127,8 @@ branches `branch · coordinator`), `ComposerPlaceholder` (what an empty composer
 winning; conversations addresses a standing agent by its definition's `title`), `DictationShortcut` (how the talk
 shortcut is pressed, gesture and keys, which the core's placeholder names, only the gesture on a phone; dictation provides it), `EmptyTranscript` (what a transcript
 shows before its first message; each provider receives `core`, the rendering so far, to keep, wrap or replace;
-conversations shows a standing agent's mark and title), `AnswerSpeaker` (who speaks a final answer, in place of the
+conversations shows a standing agent's mark and title), `TranscriptMarks` and `TranscriptMark` (entries that carry a
+line in a transcript, placed after the row holding the newest shown entry up to each, and what that line shows;
+lineage marks where each fork was made), `AnswerSpeaker` (who speaks a final answer, in place of the
 core's "Final answer" heading; messages shows a standing agent's mark and title, else the conversation's model family) and
 `MessageReference` (the copyable reference to a stored message; codemode). The server's counterpart is the extension point above.

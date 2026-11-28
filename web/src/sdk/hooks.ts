@@ -144,7 +144,7 @@ export type {
 } from './types.ts'
 /**
  * The points the core reads: a run's start, the parked runs, a message's reference, the upload target, the empty
- * transcript, the composer's placeholder and talk shortcut, a conversation's kind, a final answer's speaker and where
+ * transcript, the transcript's marks, the composer's placeholder and talk shortcut, a conversation's kind, a final answer's speaker and where
  * an error card sends its report.
  */
 export {
@@ -160,6 +160,8 @@ export {
   ParkedRuns,
   PromptRecorder,
   RunStart,
+  TranscriptMark,
+  TranscriptMarks,
 } from './types.ts'
 /** Whether `region` overlays the page on `viewport` (a phone's sidebar, a phone's or tablet's panel) instead of docking. */
 export { overlays } from './viewport.ts'

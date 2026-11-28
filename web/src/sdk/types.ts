@@ -345,6 +345,21 @@ export const EmptyTranscript = definePoint<
   JSX.Element
 >('ultimate.emptyTranscript')
 /**
+ * The entries of conversation `conversation` that carry a mark in its transcript (`lineage` provides the entries its
+ * forks were made at). The transcript places each mark after the row holding the newest shown entry up to it.
+ */
+export const TranscriptMarks = definePoint<ConversationId | undefined, readonly EntryId[]>(
+  'ultimate.transcriptMarks',
+)
+/**
+ * What a transcript shows at a mark of `TranscriptMarks`, as a component taking `{conversation, entry}`; each provider
+ * renders nothing for entries it did not mark.
+ */
+export const TranscriptMark = definePoint<
+  { conversation: ConversationId; entry: EntryId },
+  JSX.Element
+>('ultimate.transcriptMark')
+/**
  * The text another conversation can follow to read message `id` of `conversation` (`codemode` provides it); a stored
  * message offers to copy it. No copy action while nothing provides it.
  */

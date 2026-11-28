@@ -93,6 +93,8 @@ export {
   toolLine,
   toolRenderers,
   Transcript,
+  TranscriptMark,
+  TranscriptMarks,
   useCompact,
   useTranscript,
   useTranscriptElements,
