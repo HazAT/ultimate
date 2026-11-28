@@ -64,6 +64,7 @@ import { Branch } from '../lineage/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { PageAgentPages } from '../page-agent/api.ts'
 import { VideoApi } from '../video/api.ts'
+import { LanderReportEntry } from '../workspaces/api.ts'
 import type { ResponseReceipt } from '../conversations/summary.ts'
 import {
   LegacySummaryEntry,
@@ -609,7 +610,8 @@ const PASSIVE_SIGNALS = new Set([
 ])
 
 function catchUpKind(entry: EntryRecord): SideChatCatchUpKind {
-  if (entry.kind === 'workspaces.lander-report') return 'landing'
+  if (LanderReportEntry.is(entry))
+    return entry.data.outcome.outcome === 'landed' ? 'landing' : 'message'
   if (entry.kind === 'board.answered') return 'answer'
   if (PASSIVE_SIGNALS.has(entry.kind)) return 'summary'
   return entry.model?.[0]?.role === 'assistant' ? 'reply' : 'message'
@@ -841,9 +843,9 @@ export const actions = {
   })),
   end: implementAction(EndAction, async (args, { host }) => {
     const shown = conversationArg(unwrap<{ fork: unknown }>(args).fork, 'fork')
+    if (shown === undefined) throw new Error('Expected the fork to end')
     const id = await currentFork(host, await sourceOf(host, args))
-    if (shown !== undefined && shown !== id) return { conversation: shown }
-    if (id === undefined) throw new Error('No side chat is open')
+    if (shown !== id) return { conversation: shown }
     await endSession(host, id, { reason: 'fresh' })
     return { conversation: id }
   }),

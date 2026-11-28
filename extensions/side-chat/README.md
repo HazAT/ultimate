@@ -3,7 +3,7 @@ Side chat is a temporary fork you can type or talk to without interrupting the s
 ## Open and talk
 
 - Use **Side chat** above the composer of a standing agent or a branch, once it has a finished reply, or press **Tab** there to switch that composer between Normal and Side chat. Each of those conversations has its own side chat; subagents and roots have none. Switching to a conversation with an open side chat shows that one; elsewhere the window keeps its source, which its header names. The command **Side chat: open or hide** (`Ctrl/⌘+Shift+V`) shows or hides the window.
-- On the agent surface at 1280 px or wider, the window docks beside its source. It floats on smaller desktops and other surfaces, and opens as a bottom sheet on a phone. On a desktop, the header's **Dock** and **Pop out** buttons move it between the right panel and the floating window. To tuck it away without ending it, switch the panel tab or use **Side chat: open or hide**; the sidebar's side chat row brings it back.
+- On the agent surface at 1280 px or wider, the window docks beside its source. It floats on smaller desktops and other surfaces, and opens as a bottom sheet on a phone. On a desktop, the header's **Dock** and **Pop out** buttons move it between the right panel and the floating window. To tuck it away without ending it, use **Side chat: open or hide**; the sidebar's side chat row brings it back.
 - Type, click the mic, or use the Talk shortcut to speak. Both go to the same fork, and you can paste screenshots. The microphone and its cues are shared with dictation; playback and speech settings are shared with read-aloud. You can interrupt a reply with a new turn or switch off spoken replies.
 
 ## Handoff and ending

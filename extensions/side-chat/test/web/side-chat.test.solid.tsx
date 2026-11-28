@@ -18,6 +18,7 @@ const harness = vi.hoisted(() => ({
   refuse: new Set<string>(),
   forkable: true,
   statusGate: undefined as Promise<void> | undefined,
+  endGate: undefined as Promise<void> | undefined,
   desktop: false,
 }))
 vi.mock('@/sdk/solid', async (original) => ({
@@ -50,6 +51,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
       args,
       source: new Headers(init!.headers).get('x-ultimate-source'),
     })
+    if (name === 'end') await harness.endGate
     if (harness.refuse.has(name))
       return Response.json({ error: `side-chat/${name}: No side chat is open` }, { status: 400 })
     return Response.json({ result: { conversation: 90 } })
@@ -144,6 +146,7 @@ beforeEach(async ({ onTestFinished }) => {
   harness.refuse.clear()
   harness.forkable = true
   harness.statusGate = undefined
+  harness.endGate = undefined
   harness.desktop = false
   utterances.length = 0
   speech.stop()
@@ -286,7 +289,7 @@ it('after it ends, shows the previous fork above a closing line naming the reaso
   expect(view.textContent).not.toContain('start fresh')
 })
 
-it('X ends the open side chat as the person and hides it; the closing line follows; a refusal brings it back with the error', async () => {
+it('X ends the open side chat as the person and hides it; the closing line follows; a refusal brings it back with the error, unless the window moved on', async () => {
   const view = renderSolid(() => <SideChatPanel />)
   await root({ sessions: { [ultimate]: { id: fork, startedAt: 1 } } })
   setSideChatOpen(true)
@@ -305,18 +308,31 @@ it('X ends the open side chat as the person and hides it; the closing line follo
   expect(harness.actions.filter((call) => call.name !== 'status')).toEqual([
     { name: 'end', args: { source: ultimate, fork }, source: 'person' },
   ])
+  const held = Promise.withResolvers<void>()
+  harness.endGate = held.promise
+  close()
+  flush()
+  await root({ sessions: { [ultimate]: { id: parseConversationId(91), startedAt: 2 } } })
+  held.resolve()
+  await settle()
+  flush()
+  expect(dock.open()).toBe(false)
+  harness.endGate = undefined
+  await root({ sessions: { [ultimate]: { id: fork, startedAt: 1 } } })
+  setSideChatOpen(true)
+  flush()
   harness.refuse.clear()
   close()
   await settle()
   expect(dock.open()).toBe(false)
-  expect(harness.actions.filter((call) => call.name === 'end')).toHaveLength(2)
+  expect(harness.actions.filter((call) => call.name === 'end')).toHaveLength(3)
   await root(ended('fresh', 'Decided: X ends it.'))
   expect(view.querySelector('[data-side-chat-ended]')?.textContent).toContain(
     'closed · summary sent to @ultimate',
   )
   close()
   await settle()
-  expect(harness.actions.filter((call) => call.name === 'end')).toHaveLength(2)
+  expect(harness.actions.filter((call) => call.name === 'end')).toHaveLength(3)
 })
 
 it('Conversation mode lives in the settings popover, is on by default, and switching it is the person’s write', async () => {
@@ -970,4 +986,19 @@ it('Dock and Pop out move the window between the right panel and floating, and P
   closePanel()
   await uiState.flush()
   await registry.setLoaders({})
+})
+
+it('below the docking width the floating window offers no Dock', async () => {
+  harness.desktop = true
+  const view = renderSolid(() => (
+    <ExtensionName value="side-chat">
+      <SideChatOverlay />
+    </ExtensionName>
+  ))
+  await root({ sessions: { [ultimate]: { id: fork, startedAt: 1 } } })
+  setSideChatOpen(true)
+  await settle()
+  expect(view.querySelector('[data-side-chat-panel]')).not.toBeNull()
+  expect(view.querySelector('[aria-label="Dock side chat"]')).toBeNull()
+  expect(view.querySelector('[aria-label="Close side chat"]')).not.toBeNull()
 })

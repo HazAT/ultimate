@@ -379,6 +379,7 @@ function Header(props: {
     props.onClose()
     if (fork !== undefined)
       void api.action(EndAction, { source, fork }).catch((error: unknown) => {
+        if (id() !== fork || sideChatOpen()) return
         dock.setError(errorMessage(error).replace(/^side-chat\/end: /, ''))
         setSideChatOpen(true)
       })

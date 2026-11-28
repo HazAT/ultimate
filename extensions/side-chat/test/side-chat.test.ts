@@ -207,7 +207,7 @@ it('two sources keep independent forks and last summaries; X preserves only its 
     `Meanwhile in ${name}'s conversation`,
   )
 
-  expect((await f.action('end', { source: other.source })).data.result).toEqual({
+  expect((await f.action('end', { source: other.source, fork: talk.id })).data.result).toEqual({
     conversation: talk.id,
   })
   expect((await f.server.host.uiState(context))['ext.conversations.concluded']).toContain(talk.id)
@@ -220,11 +220,11 @@ it('two sources keep independent forks and last summaries; X preserves only its 
   })
   expect((await f.session())?.id).toBe(main.id)
   expect((await f.session())?.last).toBeUndefined()
-  expect((await f.action('end', null)).status).toBe(200)
+  expect((await f.action('end', { fork: main.id })).status).toBe(200)
   expect((await f.session())?.last).toMatchObject({ id: main.id, reason: 'fresh' })
   expect((await f.session(other.source))?.last).toEqual(last)
   expect((await f.action('end', { source: other.source })).data.error).toContain(
-    'No side chat is open',
+    'Expected the fork to end',
   )
 
   const next = await f.turn({ source: other.source, key: 'fresh', text: 'back again' })
@@ -1000,7 +1000,7 @@ it('rejects a final handoff if Start fresh wins before the handoff can submit', 
     context,
   )
   await read.promise
-  const fresh = f.action('end', { source: f.main })
+  const fresh = f.action('end', { source: f.main, fork: id })
   try {
     await until(() => f.summaries.length > 0)
     expect((await f.forkOf(id))?.ending).toEqual({ reason: 'fresh' })
@@ -1060,7 +1060,7 @@ it("side_chat_handoff carries the user's own turns of this session in order, wit
   await f.turn({ key: 'again', text: call('Second') })
   await until(async () => (await cards()).length === 2)
   expect((await cards())[1].data).toMatchObject({ words: ['a new thought', call('Second')] })
-  expect((await f.action('end', null)).status).toBe(200)
+  expect((await f.action('end', { fork: first.id })).status).toBe(200)
   expect((await f.session())?.last).toMatchObject({ reason: 'fresh', handedOff: true })
 })
 
