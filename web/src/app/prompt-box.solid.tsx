@@ -424,27 +424,29 @@ export function PromptBox(props: PromptBoxProps) {
   )
   const status = () => value().error ?? props.blocked ?? props.hint
   const editorWithHeard = () => (
-    <div class={cn('relative', minimal() && 'min-w-48 flex-1')}>
+    <div class={cn('grid', minimal() && 'min-w-48 flex-1')}>
       {textarea()}
       <Show when={heard()}>
         {(words) => (
           <div
             aria-hidden="true"
             class={cn(
-              'pointer-events-none absolute inset-0 overflow-hidden font-sans leading-relaxed break-words whitespace-pre-wrap',
-              minimal() ? 'px-3 py-1.5 text-[13px]' : 'px-3.5 pt-3 pb-1 text-[14px]',
+              'pointer-events-none [grid-area:1/1] overflow-hidden font-sans leading-relaxed break-words whitespace-pre-wrap',
+              minimal()
+                ? 'max-h-60 px-3 py-1.5 text-[13px]'
+                : 'max-h-80 px-3.5 pt-3 pb-1 text-[14px]',
             )}
             data-ui="prompt-heard"
             ref={(element) => {
               createEffect(
-                () => [text(), words().text],
+                () => [text(), words().text, words().pending],
                 () => {
-                  if (editor) element.scrollTop = editor.scrollTop
+                  element.scrollTop = element.scrollHeight
                 },
               )
             }}
           >
-            <span class="text-transparent">{text()}</span>
+            <span>{text()}</span>
             <span class="text-muted-foreground/70">
               {`${text() && !/\s$/.test(text()) && words().text ? ' ' : ''}${words().text}`}
             </span>
@@ -461,7 +463,8 @@ export function PromptBox(props: PromptBoxProps) {
       aria-label={label()}
       autoResize
       class={cn(
-        'block min-h-0 w-full resize-none rounded-none border-0 bg-transparent font-sans leading-relaxed outline-none focus-visible:border-0 focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-60',
+        'block min-h-0 w-full resize-none rounded-none border-0 bg-transparent font-sans leading-relaxed outline-none [grid-area:1/1] focus-visible:border-0 focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-60',
+        heard() && 'text-transparent caret-foreground',
         minimal()
           ? 'max-h-60 min-w-48 flex-1 px-3 py-1.5 text-[13px]'
           : 'max-h-80 px-3.5 pt-3 pb-1 text-[14px]',
