@@ -62,7 +62,7 @@ function defaultBashTimeout() {
 }
 
 const bashTripwireMessage = (seconds: number) =>
-  `Tripwire: bash ran past the ${seconds} s default limit and was stopped. Pass timeout for longer commands.`
+  `Tripwire: bash ran past the ${seconds} s default limit and was stopped. Pass timeout for longer commands, or background: true for servers and long remote runs.`
 
 const hookRepoFields = `"$(git symbolic-ref -q --short HEAD)" "$(git rev-parse --show-toplevel)" "$(git rev-parse --path-format=absolute --git-common-dir)"`
 const logCommit = `printf 'commit\\t%s\\t%s\\t%s\\t%s\\n' "$(git rev-parse HEAD)" ${hookRepoFields} 2>/dev/null >> "$ULTIMATE_COMMIT_LOG" || true #`

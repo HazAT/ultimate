@@ -36,7 +36,7 @@ it('uses a 600-second default tripwire and leaves explicit timeouts unchanged', 
   const bash = wrapper.wrap({ ...createBashTool(), execute })
   const api = {} as ToolExecutionApi
   await expect(bash.execute({ command: 'sleep' }, api, context)).rejects.toThrow(
-    'Tripwire: bash ran past the 600 s default limit',
+    'Tripwire: bash ran past the 600 s default limit and was stopped. Pass timeout for longer commands, or background: true for servers and long remote runs.',
   )
   expect(execute.mock.calls[0][0]).toEqual({ command: 'sleep', timeout: 600 })
   await expect(bash.execute({ command: 'sleep', timeout: 1200 }, api, context)).rejects.toThrow(

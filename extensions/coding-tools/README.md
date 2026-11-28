@@ -12,7 +12,8 @@ Pi's coding tools and how the transcript shows them: `read` as a numbered, highl
 
 Bash calls without `timeout` have a 600-second tripwire ceiling. `ULTIMATE_BASH_TIMEOUT` overrides that default
 in seconds and is read at each call; it must be positive and finite. A tripwire timeout stops the process and reports
-how to request a longer explicit timeout. Explicit timeouts retain Pi's ordinary timeout error.
+how to request a longer explicit timeout, or `background: true` for servers and long remote runs. Explicit timeouts
+retain Pi's ordinary timeout error.
 
 A bash call with `interruptible: true` (waits and polls: CI checks, deploys, a file appearing) ends early when a steer
 is queued in its conversation: the tool watches the conversation's `pi.inbox` and cancels the command, which kills its
