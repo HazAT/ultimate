@@ -179,11 +179,21 @@ async function retriesBefore(tx: Tx, recipient: ConversationId, runInputs: Submi
 type Generation = TaskRecord<JsonValue, JsonValue, JsonValue>
 const sharedOrderTaskEntryBoundary = (id: Generation['id']) => parseEntryId(Number(id))
 
-function advanceCompletedPrefixWatermark(receipts: { highWater?: number }, tasks: Generation[]) {
+type ReceiptsDocState = { highWater?: number; tasks: Record<string, true> }
+
+function pruneReceipts(receipts: ReceiptsDocState) {
+  if (receipts.highWater === undefined) return
+  for (const id of Object.keys(receipts.tasks))
+    if (Number(id) <= receipts.highWater) delete receipts.tasks[id]
+}
+
+function advanceCompletedPrefixWatermark(receipts: ReceiptsDocState, tasks: Generation[]) {
   for (const task of tasks) {
     if (task.state.status !== 'terminal') break
-    receipts.highWater = task.id
+    if (receipts.highWater === undefined || task.id > receipts.highWater)
+      receipts.highWater = task.id
   }
+  pruneReceipts(receipts)
 }
 
 async function details(tx: Tx, metadata: ExtensionHost['metadata'], task: Generation) {
@@ -346,6 +356,7 @@ export default function watchdog(host: ExtensionHost) {
       const receipts = await tx.doc(Receipts, ROOT_CONVERSATION_ID)
       if (task.id <= (receipts.highWater ?? Infinity) || receipts.tasks[String(task.id)]) return
       receipts.tasks[String(task.id)] = true
+      pruneReceipts(receipts)
       if (task.state.status !== 'terminal' || task.state.outcome.status !== 'faulted') return
       const { message } = task.input as { message: Message }
       const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
@@ -408,6 +419,7 @@ export default function watchdog(host: ExtensionHost) {
           (inputs !== undefined || (input.entry > info.lower && input.entry <= info.upper)),
       )
       receipts.tasks[String(task.id)] = true
+      pruneReceipts(receipts)
       const messages = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages
       if (
         runInputs.some((input) => {
@@ -521,6 +533,7 @@ export default function watchdog(host: ExtensionHost) {
         } while (cursor)
         receipts.highWater =
           oldestUnfinishedTaskId === Infinity ? newest : oldestUnfinishedTaskId - 1
+        pruneReceipts(receipts)
         return []
       }
       const all = []
