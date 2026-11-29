@@ -1166,11 +1166,6 @@ export default function subagents(
             )
           }
           if (args.action === 'start' || args.action === 'message') {
-            const text = args.action === 'start' ? args.task : args.text
-            if (!text?.trim())
-              throw new Error(
-                `${args.action} requires ${args.action === 'start' ? 'task' : 'text'}`,
-              )
             const parent = await api.agent(context)
             const existingAction = index.actions[api.callId]
             const definitions =
@@ -1178,6 +1173,11 @@ export default function subagents(
                 ? (await agentDefinitions(host)).definitions
                 : undefined
             const definition = definitions && (await spawnDefinition(args, definitions))
+            const text = args.action === 'start' ? args.task : args.text
+            if (!text?.trim())
+              throw new Error(
+                `${args.action} requires ${args.action === 'start' ? 'task' : 'text'}`,
+              )
             const parentTools = [...parent.tools, ...parent.deferred]
             if (definition?.tools?.some((name) => !parentTools.some((tool) => tool.name === name)))
               throw new Error('Definition tools must be a subset of parent tools')

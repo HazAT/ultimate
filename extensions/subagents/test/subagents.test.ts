@@ -493,7 +493,6 @@ it('refuses a definition with instructions, naming the fix: the brief goes in ta
     action: 'start',
     agent: 'scout',
     instructions: 'Find the callers of start.',
-    task: 'Scan',
   })
   expect(refused.text).toContain(
     "scout brings its own instructions and tools: keep agent: 'scout', leave out instructions and tools, and put the brief in task",
