@@ -647,3 +647,22 @@ export const replicaKey = (kind: string) => kind`
 export function Slot() {}`
   expect(lint('no-comments', 'web/src/sdk/parts.solid.tsx', parts)).toEqual([])
 })
+
+it('rejects a prompt written in code for configure, as the side chat shipped one, and accepts a definition’s instructions', () => {
+  const rejects = (source: string) =>
+    diagnose('instructions-from-definitions', 'extensions/mine/server.ts', source)
+  // extensions/side-chat/server.ts at af00ffc: the side chat's whole prompt built in code, invisible in the Agents panel.
+  const shipped = `await configure(tx, fork.id, {
+    model,
+    thinkingLevel: thinkingFor(host, model, session.thinking),
+    instructions: sideChatPrompt(fork.id, source, sourceName, !!host.want(VideoApi), question),
+  })`
+  expect(rejects(shipped)).toEqual([expect.stringContaining('Ship it as an agent definition')])
+  expect(rejects(`configure(tx, id, { instructions: 'You are a helper.' })`)).toHaveLength(1)
+  expect(
+    rejects(`configure(tx, id, { instructions: sideChatPrompt(definition.instructions, id) })
+      configure(tx, id, { instructions: coordinator.instructions })
+      configure(tx, id, { instructions: \`\${definition.instructions}\\nWork only in \${path}\` })
+      configure(tx, id, { cwd: root })`),
+  ).toEqual([])
+})

@@ -201,9 +201,9 @@ it('two sources keep independent forks and last summaries; X preserves only its 
   expect((await f.forkOf(talk.id))?.of).toBe(other.source)
   const instructions = (await f.server.harness.snapshot(AgentDoc, talk.id, context))?.instructions
   const name = `#${other.source} Second source`
-  expect(instructions).toContain(`a temporary fork of ${name}`)
+  expect(instructions).toContain(`The source conversation is ${name}`)
   const request = f.requests.at(-1)!
-  expect(request.instructions).toContain(`a temporary fork of ${name}`)
+  expect(request.instructions).toContain(`The source conversation is ${name}`)
   expect(request.instructions).not.toContain('Source-only instructions')
   expect(JSON.stringify(request.messages)).toContain('SOURCE HISTORY')
   await other.submit('SOURCE MOVED ON')
@@ -369,7 +369,7 @@ it('forks @ultimate once per session, hears the newest recording and keeps histo
   expect(await f.server.harness.snapshot(Family, f.main, context)).toEqual({ name: 'default' })
   expect(await f.server.harness.snapshot(Family, first.id, context)).toEqual({ name: 'chat' })
   expect(JSON.stringify(fork.messages)).toContain('MAIN HISTORY')
-  expect(fork.instructions).toContain(`a temporary fork of @ultimate (#${f.main})`)
+  expect(fork.instructions).toContain(`The source conversation is @ultimate (#${f.main})`)
   expect(JSON.stringify(fork.messages)).not.toContain('You are in a side chat')
   expect(userParts(fork.messages.at(-1))).toContainEqual({
     type: 'image',
@@ -710,7 +710,7 @@ it('a recording or turn sent for a session that ended is refused and opens no ne
   expect((await f.session())?.id).toBeUndefined()
 })
 
-it("a family picked in a side chat becomes the side chat feature's family for the next one", async () => {
+it('the side-chat definition sets the family, prompt and tools; moving it changes the next fork', async () => {
   const f = await fixture()
   const status = async () => (await f.action('status', null)).data.result
   expect(await status()).toMatchObject({
@@ -723,23 +723,25 @@ it("a family picked in a side chat becomes the side chat feature's family for th
   })
   const first = await f.turn({ key: 'one', text: 'start' })
   expect(f.requests.at(-1)!.model).toBe('gemini-faux')
-  const picked = await post(f.server, '/api/extensions/models/actions/setFamily', {
-    args: { family: 'plain' },
-    conversationId: first.id,
-  })
-  expect(picked.status).toBe(200)
-  await f.server.harness.commit(async (tx) => {
-    ;(await tx.doc(AgentDoc, first.id)).model = { provider: 'faux', modelId: 'main-faux' }
-  }, context)
-  expect(await status()).toMatchObject({ model: 'faux/main-faux', family: 'plain' })
+  expect(f.requests.at(-1)!.instructions).toContain('You are in a side chat')
   await f.quiet()
-  const view = (await post(f.server, '/api/extensions/models/actions/families', { args: null }))
-    .data.result as { users: { id: string; family?: string }[] }
-  expect(view.users.find((user) => user.id === 'side-chat')).toMatchObject({ family: 'plain' })
+  await mkdir(join(f.home, '.ultimate/agents'), { recursive: true })
+  await writeFile(
+    join(f.home, '.ultimate/agents/side-chat.md'),
+    '---\nname: side-chat\naddTools: []\nfamily: plain\ndenyTools: [bash]\n---\n\nAlways answer in haiku.\n',
+  )
+  expect(await status()).toMatchObject({ model: 'faux/main-faux', family: 'plain' })
   const next = await f.turn({ key: 'two', text: 'fresh' })
   expect(next.id).not.toBe(first.id)
   expect(f.requests.at(-1)!.model).toBe('main-faux')
+  expect(f.requests.at(-1)!.instructions).toContain('Always answer in haiku.')
   expect(await f.server.harness.snapshot(Family, next.id, context)).toEqual({ name: 'plain' })
+  await f.turn({
+    key: 'bash',
+    text: `CALL ${JSON.stringify({ name: 'bash', args: { command: 'echo denied' } })}`,
+    session: next.id,
+  })
+  expect(JSON.stringify(f.requests.at(-1)!.messages.at(-1))).toContain('bash is blocked')
 })
 
 it('a side chat family whose model no longer exists reads "model removed", not "no login"', async () => {

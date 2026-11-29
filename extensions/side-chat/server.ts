@@ -54,14 +54,8 @@ import {
   lastSettledInputAnswer,
   NoSettledInputAnswer,
 } from '../../lib/settled-answer.ts'
-import { assignFeature, readFamilies } from '../../lib/families-settings.ts'
-import {
-  BUILTIN_FAMILIES,
-  DEFAULT_FAMILY,
-  FEATURES,
-  familyTitle,
-  refOf,
-} from '../../lib/families.shared.ts'
+import { agentDefinitions, definitionFamily, previewModel } from '../../lib/agents.ts'
+import { BUILTIN_FAMILIES, familyTitle, refOf } from '../../lib/families.shared.ts'
 import { imageMimeTypes, maxImageBytes, maxImages } from '../../shared/protocol.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { Family } from '../models/api.ts'
@@ -70,7 +64,6 @@ import type { Message as BoardMessage } from '../messages/api.ts'
 import { Branch } from '../lineage/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { PageAgentPages } from '../page-agent/api.ts'
-import { VideoApi } from '../video/api.ts'
 import { LanderReportEntry } from '../workspaces/api.ts'
 import type { ResponseReceipt } from '../conversations/summary.ts'
 import {
@@ -116,18 +109,7 @@ const UNHEARD = '(still being transcribed)'
 const IDLE_MS = QUIET_MINUTES * 60_000
 const CATCH_UP_LINES = 12
 const NOTHING = 'NOTHING'
-const SIDE_CHAT_TOOLS = [
-  'read',
-  'memory',
-  'web_search',
-  'web_fetch',
-  'video_ask',
-  'bash',
-  'codemode',
-  'action',
-  'ui',
-  'side_chat_handoff',
-]
+const DEFINITION = 'side-chat'
 const QUESTION_TOOLS = ['draft_answers', 'read', 'bash', 'memory', 'web_search', 'web_fetch']
 
 export const userActions = ['open', 'record', 'turn', 'stop', 'end', 'question', 'answer']
@@ -154,7 +136,6 @@ export const Fork = defineDoc<
     introduced?: true
     ended?: true
     ending?: Ending | { reason: 'quiet' }
-    opened?: { family: string }
     quiet?: TaskId
     activeAt?: number
     previous?: { id: ConversationId; summary: string }
@@ -184,19 +165,23 @@ export const docs = [Session, Fork, LegacyVoiceFork]
 export const hearsAudio = (model: { provider: string; modelId: string }) =>
   /gemini/i.test(model.modelId)
 
-const FEATURE = 'side-chat'
-
-async function sideChatFamily(host: ExtensionHost) {
-  const families = await readFamilies(host.userHome, host.projectRoot, await host.projectSettings())
-  const assigned = families.assign[FEATURE] ?? FEATURES[FEATURE].family
-  const family = Object.hasOwn(families.families, assigned) ? assigned : DEFAULT_FAMILY
-  const spec = families.families[family]
+async function sideChatDefinition(host: ExtensionHost) {
+  const definition = (await agentDefinitions(host)).definitions.find(
+    (candidate) => candidate.name === DEFINITION,
+  )
+  if (!definition)
+    throw new Error(`The ${DEFINITION} agent definition is missing or fails to parse`)
+  const runs = definition.runs
   const provider = host.settings.getDefaultProvider()
   const modelId = host.settings.getDefaultModel()
   const piDefault = provider && modelId ? { provider, modelId } : undefined
-  const model =
-    refOf(spec.model) ?? piDefault ?? refOf(BUILTIN_FAMILIES[FEATURES[FEATURE].family].model)!
-  return { family, model, thinking: thinkingFor(host, model, spec.thinking) }
+  const model = previewModel() ?? runs?.model ?? piDefault ?? refOf(BUILTIN_FAMILIES.chat.model)!
+  return {
+    definition,
+    family: definitionFamily(definition, { model }),
+    model,
+    thinking: thinkingFor(host, model, runs?.thinking),
+  }
 }
 
 const recordings = (host: ExtensionHost, session: ConversationId) =>
@@ -292,13 +277,6 @@ async function checkBranch(
     throw new Error(`#${id} is concluded`)
 }
 
-async function keepPickedFamily(host: ExtensionHost, fork: ConversationId, ctx: Context) {
-  const picked = (await host.harness().snapshot(Family, fork, ctx))?.name
-  const opened = (await host.harness().snapshot(Fork, fork, ctx))?.opened?.family
-  if (picked && picked !== opened)
-    await assignFeature(host.userHome, host.projectRoot, FEATURE, picked)
-}
-
 function thinkingFor(
   host: ExtensionHost,
   ref: { provider: string; modelId: string },
@@ -359,7 +337,7 @@ async function openSession(
   if (!(await host.harness().commit((tx) => forkableSource(tx, source), context)))
     throw new Error(`#${source} is neither a standing agent nor a branch`)
   const answer = await lastSettledInputAnswer(host, source, context)
-  const configured = await sideChatFamily(host)
+  const configured = await sideChatDefinition(host)
   const id = await host.harness().commit(async (tx) => {
     const session = await tx.doc(Session, ROOT_CONVERSATION_ID)
     const open = session.sessions?.[source]?.id
@@ -381,21 +359,20 @@ async function forkSession(
   session: SideChatSession,
   source: ConversationId,
   at: EntryId,
-  configured: Awaited<ReturnType<typeof sideChatFamily>>,
+  configured: Awaited<ReturnType<typeof sideChatDefinition>>,
   question?: BoardMessage,
 ) {
   if ((await tx.doc(Fork, source)).of !== undefined)
     throw new Error('A side chat cannot open another side chat')
   const sourceName = await sourceNameOf(host, tx, source)
   const previous = session.sessions?.[source]?.last
-  const { family, model, thinking } = configured
+  const { definition, family, model, thinking } = configured
   const fork = await tx.forkConversation(source, at, { ownership: { kind: 'ownerless' } })
   const startedAt = Date.now()
   Object.assign(await tx.doc(Fork, fork.id), {
     of: source,
     at,
     seen: at,
-    opened: { family },
     ...(previous?.summary ? { previous: { id: previous.id, summary: previous.summary } } : {}),
     ...(question ? { question: question.id } : {}),
   })
@@ -403,7 +380,7 @@ async function forkSession(
   await configure(tx, fork.id, {
     model,
     thinkingLevel: thinking,
-    instructions: sideChatPrompt(fork.id, source, sourceName, !!host.want(VideoApi), question),
+    instructions: sideChatPrompt(definition.instructions, fork.id, source, sourceName, question),
   })
   ;(await tx.doc(Family, fork.id)).name = family
   const own = question ? ['draft_answers'] : ['ui', 'side_chat_handoff']
@@ -450,7 +427,7 @@ async function questionCallEntry(tx: Tx, asker: ConversationId, call: string) {
 
 async function openOnQuestion(host: ExtensionHost, messageId: number) {
   while (true) {
-    const configured = await sideChatFamily(host)
+    const configured = await sideChatDefinition(host)
     const opened = await host.harness().commit(async (tx) => {
       const message = await questionMessage(tx, messageId)
       if (!message) throw new Error(`No message ${messageId}`)
@@ -697,7 +674,7 @@ export const actions = {
     const open = of === undefined ? undefined : session?.sessions?.[of]?.id
     const agent =
       open === undefined ? undefined : await host.harness().snapshot(AgentDoc, open, context)
-    const resolved = await sideChatFamily(host)
+    const resolved = await sideChatDefinition(host)
     const family =
       open === undefined
         ? resolved.family
@@ -1263,7 +1240,6 @@ function quietTask(host: ExtensionHost) {
         if (fork.ending?.reason === 'answered')
           await answerCard(host, fork.ending.reply, task.id, ctx)
         await rm(recordings(host, id), { recursive: true, force: true })
-        await keepPickedFamily(host, id, ctx)
         await runtime.commit(async (tx) => {
           const state = await tx.doc(Fork, id)
           const session = await tx.doc(Session, ROOT_CONVERSATION_ID)
@@ -1392,7 +1368,9 @@ export default function sideChatExtension(host: ExtensionHost) {
               : {
                   block: `This side chat is read-only: ${call.name} is blocked. The user sends the answer on the card.`,
                 }
-          if (SIDE_CHAT_TOOLS.includes(call.name)) return undefined
+          const { tools, denyTools } = (await sideChatDefinition(host)).definition
+          const allowed = (!tools || tools.includes(call.name)) && !denyTools?.includes(call.name)
+          if (allowed) return undefined
           const sourceName = await host
             .harness()
             .commit((tx) => sourceNameOf(host, tx, fork.of!), ctx)

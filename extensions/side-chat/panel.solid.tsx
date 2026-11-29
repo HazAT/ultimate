@@ -71,7 +71,8 @@ import {
 } from './dock.solid.tsx'
 import { EndAction, SideChatSessionDoc, StatusAction } from './refs.ts'
 import type { SideChatSourceSession } from './refs.ts'
-import { moveFeature, PickControl, useFamilies } from '../models/ui.solid.tsx'
+import { PickControl, useFamilies } from '../models/ui.solid.tsx'
+import { moveAgent } from '../subagents/ui.solid.tsx'
 import type { ModelPick } from '../models/ui.solid.tsx'
 import {
   PlaybackBar,
@@ -246,9 +247,7 @@ function useSideChatPick(open: () => ConversationId | undefined): ModelPick {
     thinking: () => status.data()?.thinking,
     family: () => status.data()?.family,
     pickFamily: async (family) => {
-      const view = families()
-      if (!view) throw new Error('Model families are still loading')
-      await moveFeature(view, 'side-chat', family)
+      await moveAgent('side-chat', family)
       await status.refetch()
     },
   }

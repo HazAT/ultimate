@@ -20,7 +20,7 @@ The window's **X** ends the fork now (no confirmation); it also ends after 20 qu
 
 Side chat is on by default and requires `dictation`, `read-aloud` and `page-agent`, which are also on by default. Text only needs a model login. To talk, use a microphone on a secure page and add `OPENAI_API_KEY` in **Secrets** (an OpenAI provider API key can also supply transcription). The setup card tells you what is missing. Gemini models receive the recording on the newest turn and text thereafter; other models receive the transcript.
 
-The side chat runs on a model family, `chat` by default (`claude-code/claude-opus-5-5` at low thinking, clamped to the model's levels). Pick another family in the side chat composer or move the **Side chat** row in the Agents panel: both set the same assignment, the `side-chat` feature's, so the next fork starts on it. A family picked in an open fork's own model picker carries over when that fork ends; a model picked there by id stays with that fork.
+The side chat is the `side-chat` agent definition in `agents/side-chat.md`: its family (`chat`, `claude-code/claude-opus-5-5` at low thinking, clamped to the model's levels), the tools it may call and its prompt. It shows in the Agents panel like every agent; edit it there, or move it to another family there or with the family picker in the side chat's prompt box, which writes the same overlay, so the next fork starts on it. A model picked inside an open fork stays with that fork. The server adds who the source is to the prompt, and in Talk it through the card and a narrower tool set (`draft_answers`, read, bash, memory, web search and fetch).
 
 ## Extension contract
 

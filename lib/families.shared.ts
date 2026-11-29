@@ -46,11 +46,6 @@ export const FEATURES = {
     label: 'Previews',
     description: 'The one model every agent of an `instance start` preview runs on',
   },
-  'side-chat': {
-    family: 'chat',
-    label: 'Side chat',
-    description: 'The fork you type or talk to beside a conversation',
-  },
 } as const
 export type Feature = keyof typeof FEATURES
 

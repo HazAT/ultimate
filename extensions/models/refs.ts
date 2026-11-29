@@ -79,7 +79,7 @@ export type FamilyView = {
   project?: true
 }
 
-/** Something that calls a model: an agent definition (`agent/<name>`) or a feature (`summaries`, `preview`, `side-chat`). */
+/** Something that calls a model: an agent definition (`agent/<name>`) or a feature (`summaries`, `preview`). */
 export type FamilyUser = {
   id: string
   kind: 'agent' | 'feature'
@@ -114,7 +114,7 @@ export const FamiliesAction = actionRef<null, FamiliesView>('models', 'families'
 
 export type SaveFamilies = {
   families: Record<string, { model?: string; thinking?: ModelThinkingLevel; color: string }>
-  /** Which family each feature (`summaries`, `preview`, `side-chat`) runs on; agents keep theirs in their definitions. */
+  /** Which family each feature (`summaries`, `preview`) runs on; agents keep theirs in their definitions. */
   assign: Record<string, string>
   /** Features whose user-settings pin (`summaryModel`, `instance.model`) a family replaces. */
   unpin: string[]
