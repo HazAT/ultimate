@@ -43,6 +43,7 @@ it('sends one review input to a conversation, refuses bad reviews, and is user-o
       conversation: target,
       spec: 'abc1234',
       note: 'Mostly naming.',
+      login: 'mallory@example.com',
       comments: [
         comment(),
         comment({ file: 'README.md', side: 'old', start: 7, end: 7, excerpt: '# Old' }),
@@ -55,6 +56,8 @@ it('sends one review input to a conversation, refuses bad reviews, and is user-o
     const reviews = entries.filter((entry) => entry.kind === 'review.comments')
     expect(reviews).toHaveLength(1)
     expect(reviews[0].data).toMatchObject({ spec: 'abc1234', note: 'Mostly naming.' })
+    // Only the request's own Tailscale login names the sender; a login in the arguments is anyone's claim.
+    expect(reviews[0].data).not.toHaveProperty('login')
     const message = reviews[0].model?.[0]
     expect(message?.role).toBe('user')
     expect(message && 'content' in message ? message.content : undefined).toBe(

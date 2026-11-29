@@ -38,6 +38,7 @@ import type { ActionContext } from '../../../server/actions.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { emit } from '../../../server/events.ts'
 import messagesExtension, { actions } from '../server.ts'
+import { MessageEntry } from '../../entries/refs.ts'
 import { sendResult } from '../delivery.ts'
 import { Serving, Started } from '../addresses.ts'
 import pauseExtension, { actions as pauseActions } from '../../pause/server.ts'
@@ -911,6 +912,7 @@ it('answers questions to the user through answer cards or input in the sender co
   const second = await ask('Approve the preview?')
   await f.service().answer(first.id, 'Q: Which command?\nA: Both', context, {
     device: 'phone safari',
+    login: 'alice@example.com',
   })
   await f.opened.harness.waitForIdle(context)
   expect(await state(first.id)).toBe('answered')
@@ -934,6 +936,7 @@ it('answers questions to the user through answer cards or input in the sender co
       message: answer.id,
       length: 'Q: Which command?\nA: Both'.length,
       device: 'phone safari',
+      login: 'alice@example.com',
     },
     {
       conversation: f.recipient.id,
@@ -943,6 +946,14 @@ it('answers questions to the user through answer cards or input in the sender co
     },
   ])
   expect(JSON.stringify(inputs)).not.toContain('Which command')
+  // The answer is placed with who clicked it, so the asker's hooks can name the sender; the other answer carries none.
+  const delivered = (await f.recipient.context(context)).entries.filter(
+    (entry) => MessageEntry.is(entry) && entry.data.from === 'user',
+  )
+  expect(delivered.map((entry) => MessageEntry.is(entry) && entry.data.login)).toEqual([
+    undefined,
+    'alice@example.com',
+  ])
   await (await f.recipient.submit({ type: 'input', content: 'Yes' }, context)).wait(context)
   await (await f.opened.root.submit({ type: 'input', content: 'Elsewhere' }, context)).wait(context)
   await f.opened.close()

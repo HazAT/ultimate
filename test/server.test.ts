@@ -521,6 +521,65 @@ export default host => { host.resource('cleanup.process',()=>{
     expect(JSON.stringify(events)).not.toContain('secret')
     await server.root.abort(context)
   })
+  it('places each typed input with the login of the person who typed it, queued or not', async () => {
+    const origin = 'https://rog.example.ts.net:5799'
+    const { server } = await fixture(false, {
+      access: `import { defineExtension } from '@earendil-works/pi-durable'
+export default host => {
+  host.access.allow({ origin: '${origin}', verify: async ({ headers }) => ({ login: headers['tailscale-user-login'] }) })
+  return defineExtension({ name: 'access' })
+}`,
+    })
+    server.host.faux!.setResponses([held, fauxAssistantMessage('Answered')])
+    const submit = (text: string, login?: string, whenBusy?: string) =>
+      new Promise<number>((resolve, reject) => {
+        const req = request(
+          server.url + '/api/conversations/1/submit',
+          {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              ...(login
+                ? {
+                    host: new URL(origin).host,
+                    origin,
+                    'x-forwarded-for': '100.64.0.2',
+                    'tailscale-user-login': login,
+                  }
+                : { origin: server.url }),
+            },
+          },
+          (response) => {
+            resolve(response.statusCode!)
+            response.resume()
+          },
+        )
+        req.on('error', reject)
+        req.end(JSON.stringify({ text, whenBusy }))
+      })
+    expect(await submit('from alice', 'alice@example.com')).toBe(202)
+    expect(await submit('steer from bob', 'bob@example.com', 'steer')).toBe(202)
+    expect(await submit('follow-up from loopback', undefined, 'followUp')).toBe(202)
+    expect(await submit('follow-up from alice', 'alice@example.com', 'followUp')).toBe(202)
+    expect((await post(server, '/api/conversations/1/abort')).status).toBe(200)
+    expect(await submit('next')).toBe(202)
+    await until(
+      async () =>
+        (await server.harness.snapshot(LiveDoc, server.root.id, context))?.run === undefined,
+    )
+    const inputs = (await server.root.context(context)).entries.flatMap((entry) =>
+      entry.kind === 'pi.user' && entry.model?.[0]?.role === 'user'
+        ? [[entry.model[0].content, entry.data]]
+        : [],
+    )
+    expect(inputs).toEqual([
+      ['from alice', { login: 'alice@example.com' }],
+      ['steer from bob', { login: 'bob@example.com' }],
+      ['follow-up from loopback', undefined],
+      ['follow-up from alice', { login: 'alice@example.com' }],
+      ['next', undefined],
+    ])
+  })
   it('orders live-added sections and tools deterministically across reopen', async () => {
     const { server, options } = await fixture(false, {
       a: orderedSource('a'),

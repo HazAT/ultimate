@@ -220,6 +220,7 @@ export async function send(
       ...(options.echo ? { echo: true as const } : {}),
       ...(options.judged ? { judged: options.judged } : {}),
       ...(via ? { via } : {}),
+      ...(from === 'user' && !via && device?.login ? { login: device.login } : {}),
     })
     if (to === 'user' && message.reply && typeof from === 'number' && callId !== undefined)
       (await tx.doc(AskedCalls, from)).calls.push(callId)

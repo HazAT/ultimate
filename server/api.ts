@@ -893,8 +893,17 @@ export async function createApi(
                     ...blocks,
                   ]
                 : expanded
+              const device = deviceOf(request.headers)
               const submission = await conversation.submit(
-                { type: 'input', content, whenBusy: data.whenBusy },
+                {
+                  type: 'input',
+                  content,
+                  whenBusy: data.whenBusy,
+                  // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched to let a `pi.user` input entry carry data.
+                  ...(device.login
+                    ? { entry: { kind: 'pi.user', data: { login: device.login } } }
+                    : {}),
+                },
                 context,
               )
               const inputAlreadyCommitted = await submission.status(context)
@@ -912,7 +921,7 @@ export async function createApi(
                       ? { submission: submission.id }
                       : { entry: inputAlreadyCommitted.entry }),
                     length,
-                    ...deviceOf(request.headers),
+                    ...device,
                   }),
                 context,
               )

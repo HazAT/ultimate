@@ -7,4 +7,9 @@ export type ReviewComment = {
   text: string
 }
 
-export type ReviewComments = { spec: string; comments: ReviewComment[]; note?: string }
+export type ReviewComments = {
+  spec: string
+  comments: ReviewComment[]
+  note?: string
+  login?: string
+}

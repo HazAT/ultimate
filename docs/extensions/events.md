@@ -57,8 +57,13 @@ action calls get the same `Device` as `ctx.device`, and `ctx.uiChanged(tx, …)`
 call: `agent` for an agent's call on the server, or the page's `x-ultimate-source` header (`agent` while the page's
 agent bridge runs an `act`, `app` inside `writingAs('app', …)`, else `person`, or `agent` on a page an agent
 opened). A `/api/ui` op's own `who` overrides the header, so one page-exit request carries several writers. The page's claim is an attribution label, not a
-permission. A `beforeInput` hook gets no device: it sees only the input entry
-and runs for queued inputs too, so record the device from a UI action instead. A typed input and a review commit
+permission. Who typed an input stays with it: a
+prompt, steer or follow-up typed through Tailscale Serve is placed as a `pi.user` entry with `data: {login}`, an answer
+or dismissal from a card as a `board.message` whose data has `login`, and a review as `review.comments` with `login`;
+input from loopback, agents, automations and other projects carries none, and no entry stores the address. To name the
+sender to the model, read `login` from the live context's input entries in a `beforeRequest` hook (as
+`extensions/recall/server.ts` reads the latest input), not in `beforeInput`: that runs only for the first input of a
+new run, so it misses the other follow-ups placed with it and every steer. A typed input and a review commit
 right after Pi admits them, which has no hook for queued inputs; answers commit with their reply. Something the user must see
 exactly once and that feeds the result the owner reports, like the lander waking a landed branch's starter, stays a
 call, idempotent by request id; when it calls up the layering, it goes through an

@@ -65,6 +65,8 @@ export type Message = {
   questions?: Question[]
   /** A user answer or dismissal that @ultimate settled for the user, not their own click. */
   via?: Via
+  /** The Tailscale login of the person whose click sent a user answer or dismissal. */
+  login?: string
   /** How the judge weighed this branch's final answer before it went to the starter. */
   judged?: Judged
 }

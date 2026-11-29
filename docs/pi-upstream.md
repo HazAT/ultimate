@@ -25,6 +25,7 @@
 - `extensions/lineage/catchup.ts` — uses the patched transactional beforeInput hook to place catch-up notes before inputs, computed in its prepareInput hook. Drop the patch when Pi ships input-placement hooks.
 - `extensions/messages/server.ts` — uses the same hook to place the line listing an agent's open questions to the user before the input that starts its run.
 - `extensions/prompt/server.ts` — uses the same hook to place a "Build changed" note before the input that starts a run, keeping the build out of the cached system prompt.
+- `server/api.ts` — submits a typed input with a Tailscale login as a `pi.user` entry with `data: {login}`, which the patched checkInputEntry allows (unpatched, an input entry's kind must not start with `pi.`). Drop when Pi lets a default user input carry data.
 - `extensions/conversations/server.ts` — uses the same hook to resume a concluded conversation in the commit that places its input.
 - `extensions/plan/server.ts` — uses the same hook to empty a new branch's inherited plan in the commit that places its first input.
 - `extensions/setup/server.ts` — uses the same hook to place changed setup warnings before the primary agent's input, recording the note and its deduplication state in one commit.

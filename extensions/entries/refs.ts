@@ -81,6 +81,8 @@ export type DeliveredMessage = {
   interim?: true
   /** A branch's final answer the judge weighed before it went to the starter. */
   judged?: Judged
+  /** The Tailscale login of the person who answered or dismissed on a card. */
+  login?: string
 }
 
 /**

@@ -231,8 +231,10 @@ export const actions = {
       {
         type: 'input',
         content,
-        entry: { kind: ReviewCommentsEntry.kind, data: review },
-
+        entry: {
+          kind: ReviewCommentsEntry.kind,
+          data: device?.login ? { ...review, login: device.login } : review,
+        },
         whenBusy: 'steer',
       },
       context,

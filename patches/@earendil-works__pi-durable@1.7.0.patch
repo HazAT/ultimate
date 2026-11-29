@@ -86,13 +86,10 @@ diff --git a/dist/errors.js b/dist/errors.js
 index 555bc15b3d8d0feb67c4678023838f436a31f901..1d7cc0acab3b2eaad618ced5bddedb5186e04003 100644
 --- a/dist/errors.js
 +++ b/dist/errors.js
-@@ -73,4 +73,17 @@ export class ConversationIdle extends Error {
-         this.conversationId = conversationId;
+@@ -74,3 +74,16 @@ export class ConversationIdle extends Error {
      }
  }
--//# sourceMappingURL=errors.js.map
-\ No newline at end of file
-+//# sourceMappingURL=errors.js.map
+ //# sourceMappingURL=errors.js.map
 +/**
 + * Internal: a `beforeInput` hook threw for the queued submission `submission`. The Session rolls the commit back and
 + * runs its whole callback again with that submission refused, at most once per submission: the callback's transaction
@@ -575,11 +572,14 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..643f549efe08c5288b7527ae65e8a664
                      catch (error) {
                          if (invocation.controller.signal.aborted)
 diff --git a/dist/harness/submissions.js b/dist/harness/submissions.js
-index 908492f520c857c8198355820ad9de96fc6ff713..bfef205d369e1cac04a331af0cb8302e3535ec4b 100644
+index 908492f520c857c8198355820ad9de96fc6ff713..880de51580667db6005b76825937901ccefc792b 100644
 --- a/dist/harness/submissions.js
 +++ b/dist/harness/submissions.js
-@@ -4,7 +4,7 @@ import { createTypedSpanStarter, NOOP_TELEMETRY_CONTEXT, } from "@earendil-works
+@@ -2,9 +2,10 @@ import { withTelemetry } from "@earendil-works/chord/context";
+ import { copyJson } from "@earendil-works/chord/json";
+ import { createTypedSpanStarter, NOOP_TELEMETRY_CONTEXT, } from "@earendil-works/pi-telemetry";
  import { ConversationBusy, ConversationIdle, ReadAfterWrite } from "../errors.js";
++import { UserEntry } from "../entries.js";
  import { isSettled } from "../signals.js";
  import { startRun } from "./generation.js";
 -import { appendInput, applyBoundary, hasQueuedReset, InboxDoc, isDisplayOnly, isStale, pickInputEntry, prepareBoundary, removeInboxItem, } from "./inbox.js";
@@ -587,7 +587,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..bfef205d369e1cac04a331af0cb8302e
  import { LiveDoc } from "./live.js";
  import { DURABLE_TELEMETRY_SCHEMA } from "./telemetry.js";
  import { closedError, Waiters } from "./util.js";
-@@ -33,6 +33,8 @@ export class Submissions {
+@@ -33,6 +34,8 @@ export class Submissions {
      }
      /** Admit a submission in one commit; see `admitSubmission()`. */
      async submit(conversationId, draft, context) {
@@ -596,7 +596,22 @@ index 908492f520c857c8198355820ad9de96fc6ff713..bfef205d369e1cac04a331af0cb8302e
          const { id } = await this.#traced(conversationId, draft, context, (span) => this.#session.commitWith((tx) => admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span), withTelemetry(span, context)));
          return new SubmissionHandle(id, this);
      }
-@@ -177,6 +179,11 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -146,11 +149,11 @@ class SubmissionHandle {
+         return result;
+     }
+ }
+-/** Reject an input entry an untyped caller got wrong: its kind must be a non-empty string outside the `pi.` prefix. */
++/** Reject an input entry an untyped caller got wrong: its kind must be `pi.user` or a non-empty string outside the `pi.` prefix. */
+ function checkInputEntry(entry) {
+     const { kind } = entry;
+-    if (typeof kind !== "string" || kind.length === 0 || kind.startsWith("pi.")) {
+-        throw new TypeError(`An input entry's kind must be a non-empty string not starting with "pi.", got ${String(kind)}`);
++    if (typeof kind !== "string" || kind.length === 0 || (kind.startsWith("pi.") && kind !== UserEntry.kind)) {
++        throw new TypeError(`An input entry's kind must be "pi.user" or a non-empty string not starting with "pi.", got ${String(kind)}`);
+     }
+ }
+ /**
+@@ -177,6 +180,11 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
              return { id: existing.id, status: existing.status === "unanswered" ? "done" : existing.status };
          }
      }
@@ -608,7 +623,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..bfef205d369e1cac04a331af0cb8302e
      const fields = {
          conversationId,
          requestId: draft.requestId,
-@@ -208,7 +215,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -208,7 +216,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          // Never queued: whether a run can continue depends on how the current one ends. Rejected before any write.
          if (busy)
              throw new ConversationBusy(conversationId);
@@ -617,7 +632,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..bfef205d369e1cac04a331af0cb8302e
          const { id } = await tx.createSubmission({ ...fields, type: "continue", status: "placed" });
          // Items an earlier failed run left queued (`afterFailedRun: "keep"`) are placed first and join the run. Its history
          // starts with the failed run's, so `afterRun` hooks see what that run did.
-@@ -217,7 +224,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -217,7 +225,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          return { id, status: "placed" };
      }
      // A boundary reads the table, so it is prepared before the first table write; a busy one needs none.
@@ -626,7 +641,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..bfef205d369e1cac04a331af0cb8302e
      if (boundary === undefined || boundary.inbox.items.length > 0) {
          const { id } = await tx.createSubmission({
              ...fields,
-@@ -242,7 +249,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -242,7 +250,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          const { users, first } = await applyBoundary(tx, boundary, "final", now);
          if (users.length > 0)
              await startRun(tx, conversationId, live, { inputs: users, first });
@@ -635,7 +650,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..bfef205d369e1cac04a331af0cb8302e
      }
      if (draft.type === "write") {
          if (isStale(boundary, draft.entry)) {
-@@ -256,6 +263,8 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -256,6 +264,8 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          const write = { ...fields, type: "write", status: "done", entry: entry.id };
          return { id: (await tx.createSubmission(write)).id, status: "done" };
      }
@@ -669,9 +684,18 @@ index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..9c0bae0f849b08ea42588e198e5466fb
              });
              if (block !== undefined) {
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index b122613225b7b4238ecc80497f726d8efaf5f44d..2dc75d281c2f72cfd15c956a38d8dc005acd7781 100644
+index b122613225b7b4238ecc80497f726d8efaf5f44d..d6f67b100a26819b4e9f238ae0895911ad573869 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
+@@ -54,7 +54,7 @@ export type SubmissionDraft = {
+      * take back, such as another agent's message. `Submission.abort()` withdraws it either way.
+      */
+     readonly onAbort?: "withdraw" | "keep";
+-    /** Place the input as this entry; default `pi.user` without data. The kind must not start with `pi.`. */
++    /** Place the input as this entry; default `pi.user` without data. The kind is `pi.user` (to give it data) or must not start with `pi.`. */
+     readonly entry?: InputEntry;
+ } | {
+     readonly type: "write";
 @@ -923,6 +923,9 @@ export interface Harness extends Session {
       * never do.
       */
