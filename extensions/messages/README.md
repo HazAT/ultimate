@@ -12,9 +12,9 @@ Durable messages between conversations, standing agents and the user. Built in a
   `steer: true` (the default for @ultimate's messages). A message to a concluded conversation resumes it.
 - **Answers.** With `reply` (the default) the recipient's final answer returns as a `board.reply`, steering the
   sender; one answer to several of the sender's messages closes them all. An unanswered input returns `failed`, or
-  `stopped` when a person pressed Stop. A reply-enabled message back to a sender whose message you have read is
-  that answer, from codemode too; it also ends your run when it is the only call of a top-level tool round (for
-  @ultimate, when that sender woke the run). A message still queued is unread and never owed. `reply: false` is one-way.
+  `stopped` when a person pressed Stop. A reply-enabled message back to a sender whose message you have read
+  settles it as that answer, from codemode too. It ends the run only as the sole call of a top-level tool round; for
+  @ultimate, only when every input of the run came from that sender. A message still queued is unread and never owed. `reply: false` is one-way.
 - **Images.** `images` forwards images from the sender's conversation: `'latest'` takes the newest entry with images in
   the current turn and fails when there is none; an entry id names an older one. At most `maxImages`, each at most
   `maxImageBytes` (`shared/protocol.ts`).

@@ -37,7 +37,7 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
 - **Landed** (`landed.solid.tsx`): the latest 20 landings of every root (lineage's `recent`), newest first, one row per
   feature: its tag, `×N`, the commits summed and the age. The count opens the range in Review when Review is
   available, the group's landings follow each other on the target and the oldest has a base (`groupRange`,
-  `landings.web.ts`); otherwise a single landing links its compare page as ↗, and else the count is plain. A row opens the
+  `landings.web.ts`); otherwise a single landing with a compare URL links there as ↗, and else the count is plain. A row opens the
   branch that landed it, else the root at its landing note. Five show; `+N more` unfolds the rest (`landedAll`).
 - The `sidebar.top` slot: background work optional extensions contribute, such as automations' **Scheduled**.
 - **In flight · N** (`InFlight`): every open branch of every tree, newest input first. A branch is open until it is
