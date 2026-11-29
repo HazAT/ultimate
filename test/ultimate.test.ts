@@ -183,7 +183,7 @@ it('has no lineage action that starts a branch without routing its answer', asyn
   const result = (await entries(f.server, ultimate)).findLast(
     (entry) => entry.kind === 'pi.tool-result',
   )!
-  expect(JSON.stringify(result.model)).toContain('Unknown extension action: lineage/branch')
+  expect(JSON.stringify(result.model)).toContain('Unknown action lineage/branch')
   expect(
     (await entries(f.server, ROOT_CONVERSATION_ID)).some((entry) =>
       JSON.stringify(entry).includes('Via action'),
