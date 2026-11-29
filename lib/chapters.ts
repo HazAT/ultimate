@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { readJson, writeJson } from './json-file.ts'
 
@@ -38,6 +38,13 @@ export function chapterFiles(home: string, name: string) {
   const dir = name === FIRST_CHAPTER ? home : join(home, 'chapters', name)
   return { dir, database: join(dir, 'state.sqlite'), trace: join(dir, 'trace.sqlite') }
 }
+
+export const chapterScriptsRoot = (userHome: string, home: string, name: string) =>
+  join(
+    userHome,
+    '.ultimate/automations',
+    name === FIRST_CHAPTER ? basename(home) : `${basename(home)}@${name}`,
+  )
 
 function describeChapter(home: string, { active, chapters }: Chapters) {
   return {
