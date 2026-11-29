@@ -62,7 +62,7 @@ import { Family } from '../models/api.ts'
 import { Messages, MessagesApi } from '../messages/api.ts'
 import type { Message as BoardMessage } from '../messages/api.ts'
 import { Branch } from '../lineage/api.ts'
-import { Standing, SubagentsApi } from '../subagents/api.ts'
+import { Profile, Standing, SubagentsApi } from '../subagents/api.ts'
 import { PageAgentPages } from '../page-agent/api.ts'
 import { LanderReportEntry } from '../workspaces/api.ts'
 import type { ResponseReceipt } from '../conversations/summary.ts'
@@ -308,9 +308,17 @@ async function sourceNameOf(host: ExtensionHost, tx: Tx, source: ConversationId)
   return title ? `#${source} ${title}` : `#${source}`
 }
 
-async function forkableSource(tx: Tx, source: ConversationId) {
-  if (Object.values(await tx.doc(Standing, ROOT_CONVERSATION_ID)).includes(source)) return true
-  return (await tx.doc(Branch, source)).branch !== undefined
+async function forkableSource(host: ExtensionHost, source: ConversationId) {
+  const residents = new Set(
+    (await host.need(SubagentsApi).residents(context)).map((resident) => resident.name),
+  )
+  return host.harness().commit(async (tx) => {
+    if (Object.values(await tx.doc(Standing, ROOT_CONVERSATION_ID)).includes(source)) return true
+    if ((await tx.doc(Branch, source)).branch !== undefined) return true
+    const definition = (await tx.doc(Profile, source)).definition
+    const record = await tx.conversation(source)
+    return !!record && !record.owner && definition !== undefined && residents.has(definition)
+  }, context)
 }
 
 async function currentFork(host: ExtensionHost, source: ConversationId | undefined) {
@@ -334,7 +342,7 @@ async function openSession(
     if (!fork?.ended) return current
     if (expected !== undefined) throw new Error('This side chat ended; send again')
   }
-  if (!(await host.harness().commit((tx) => forkableSource(tx, source), context)))
+  if (!(await forkableSource(host, source)))
     throw new Error(`#${source} is neither a standing agent nor a branch`)
   const answer = await lastSettledInputAnswer(host, source, context)
   const configured = await sideChatDefinition(host)
@@ -662,7 +670,7 @@ export const actions = {
     const of = await sourceOf(host, args)
     const forkable =
       of !== undefined &&
-      (await host.harness().commit((tx) => forkableSource(tx, of), context)) &&
+      (await forkableSource(host, of)) &&
       (await lastSettledInputAnswer(host, of, context).then(
         () => true,
         (error: unknown) => {

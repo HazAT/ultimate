@@ -17,6 +17,7 @@ import { Metadata } from '../../../server/metadata.ts'
 import { Family } from '../../models/api.ts'
 import { Messages } from '../../messages/api.ts'
 import { Fork, Session } from '../server.ts'
+import { Profile } from '../../subagents/api.ts'
 import type { SideChatHandoff } from '../refs.ts'
 import { Calls } from '../../page-agent/server.ts'
 import { fauxServer, post, sourceCopy, temp, until } from '../../../test/helpers.ts'
@@ -674,6 +675,39 @@ it('a subagent or a root has no side chat; a branch fork hands off to a standing
   const main = await (await harness.conversation(f.main, context))!.context(context)
   expect(main.entries.some((entry) => entry.kind === 'side-chat.handoff')).toBe(true)
   expect((await branch.entries()).some((entry) => entry.kind === 'side-chat.handoff')).toBe(false)
+})
+
+it('an ownerless conversation configured from a resident definition has a side chat; one from another definition has none', async () => {
+  const f = await fixture()
+  await mkdir(join(f.home, '.ultimate/agents'), { recursive: true })
+  await writeFile(
+    join(f.home, '.ultimate/agents/ask.md'),
+    '---\nname: ask\ndescription: Answers questions\nresident: true\n---\n\nAnswer.\n',
+  )
+  const configured = async (definition: string) => {
+    const conversation = await f.server.harness.createConversation(
+      {
+        ownership: { kind: 'ownerless' },
+        agent: { model: { provider: 'faux', modelId: 'main-faux' } },
+      },
+      context,
+    )
+    await f.server.harness.commit(async (tx) => {
+      ;(await tx.doc(Profile, conversation.id)).definition = definition
+    }, context)
+    await (await conversation.submit({ type: 'input', content: 'QUESTION' }, context)).wait(context)
+    return conversation.id
+  }
+  const question = await configured('ask')
+  const delegated = await configured('worker')
+  expect(await f.action('status', { source: question })).toMatchObject({
+    data: { result: { forkable: true } },
+  })
+  const talk = await f.turn({ source: question, key: 'ask', text: 'tell me more' })
+  expect((await f.forkOf(talk.id))?.of).toBe(question)
+  expect(await f.action('status', { source: delegated })).toMatchObject({
+    data: { result: { forkable: false } },
+  })
 })
 
 it('the status lists the ready model and transcription', async () => {
