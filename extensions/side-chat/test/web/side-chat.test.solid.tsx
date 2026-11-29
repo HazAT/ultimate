@@ -110,6 +110,7 @@ import { speech } from '../../../read-aloud/ui.solid.tsx'
 import { openSideChat, SideChatPanel, SideChatOverlay } from '../../panel.solid.tsx'
 import { SideComposer, SideModeControls } from '../../frame.solid.tsx'
 import { PinnedQuestion } from '../../pinned.solid.tsx'
+import { ForkStart } from '../../question.solid.tsx'
 import { StoredTurn } from '../../turns.solid.tsx'
 
 const agent = createAgent()
@@ -956,4 +957,36 @@ it('a refusal that arrives after the window moved to another source’s side cha
   ])
   expect(dock.open()).toBe(false)
   expect(dock.error()).toBeUndefined()
+})
+
+it('a first turn opens straight into the fork marker and the message: never the ended transcript or the generic empty state', async () => {
+  harness.desktop = true
+  setSideChatSource(parseConversationId(ultimate))
+  const view = renderSolid(() => <SideChatPanel />)
+  await root(ended('fresh'))
+  setSideChatOpen(true)
+  flush()
+  expect(view.querySelector('[data-side-chat-ended]')).not.toBeNull()
+  const held = Promise.withResolvers<void>()
+  harness.statusGate = held.promise
+  const sent = sendTyped('first thought')
+  await settle()
+  flush()
+  const frame = view.querySelector('[data-side-chat-opening]')
+  expect(frame?.querySelector('[data-fork-marker]')?.getAttribute('data-fork-marker')).toBe(
+    String(ultimate),
+  )
+  expect(frame?.textContent).toContain('first thought')
+  expect(view.querySelector('[data-side-chat-ended]')).toBeNull()
+  const opened = parseConversationId(92)
+  await root({ sessions: { [ultimate]: { id: opened, startedAt: 3 } }, forks: [fork, opened] })
+  composeIn(opened)
+  await settle()
+  flush()
+  expect(view.querySelector('[data-side-chat-opening]')?.textContent).toContain('first thought')
+  const empty = renderSolid(() => <ForkStart conversation={opened} core={<i data-generic />} />)
+  flush()
+  expect(empty.querySelector('[data-generic]')).toBeNull()
+  held.resolve()
+  await sent
 })

@@ -28,6 +28,7 @@ import {
   api,
   closePanel,
   cn,
+  column,
   Composer,
   ComposerRedirect,
   ConversationTranscript,
@@ -39,6 +40,7 @@ import {
   ScopedConversation,
   switchConversation,
   useAction,
+  useConversation,
   useConversationId,
   useConversationSummary,
   useDocOf,
@@ -68,7 +70,12 @@ import {
   setSideChatSource,
   sideChatOpen,
   sideChatSink,
+  opening,
+  setOpening,
 } from './dock.solid.tsx'
+import type { Opening } from './dock.solid.tsx'
+import { ForkLine } from '../lineage/ui.solid.tsx'
+import { SideChatTurnView } from './turns.solid.tsx'
 import { EndAction, SideChatSessionDoc, StatusAction } from './refs.ts'
 import type { SideChatSourceSession } from './refs.ts'
 import { PickControl, useFamilies } from '../models/ui.solid.tsx'
@@ -189,7 +196,10 @@ function Unblock() {
 
 function SetupList() {
   const families = useFamilies()
-  const status = useAction(StatusAction, null, { conversation: ROOT, on: families })
+  const status = useAction(StatusAction, null, {
+    conversation: ROOT,
+    on: families,
+  })
   const items = () => {
     const setup = status.data()?.setup
     return setup
@@ -455,6 +465,11 @@ export function SideChatBody(props: {
   const id = () => session()?.id
   const last = () => (id() === undefined ? session()?.last : undefined)
   const shown = () => id() ?? last()?.id
+  const opened = () => {
+    const turn = opening()
+    return turn && turn.source === source() ? turn : undefined
+  }
+  const transcriptOf = () => (opened() ? id() : shown())
   const sourceLabel = () => name() ?? 'the source'
   let anchor: HTMLSpanElement | undefined
   const forkable = useForkable(source)
@@ -485,7 +500,7 @@ export function SideChatBody(props: {
           )}
         </Show>
         <Show
-          when={shown()}
+          when={transcriptOf() !== undefined || opened()}
           fallback={
             <div class="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto px-10 py-4 text-center *:first:mt-auto *:last:mb-auto">
               <GitFork class="mb-1 size-5 text-brand" />
@@ -501,13 +516,19 @@ export function SideChatBody(props: {
             </div>
           }
         >
-          {(fork) => (
-            <ScopedConversation id={fork()}>
-              <ConversationTranscript dock />
-            </ScopedConversation>
-          )}
+          <div class="relative flex min-h-0 flex-1 flex-col [&_[data-context-header=start]]:hidden [&_[data-ui=pinned-prompt]]:hidden">
+            <Show when={transcriptOf()} keyed>
+              {(fork) => (
+                <ScopedConversation id={fork}>
+                  <ConversationTranscript dock />
+                  <Show when={opened()}>{(turn) => <SettleOpening opening={turn()} />}</Show>
+                </ScopedConversation>
+              )}
+            </Show>
+            <Show when={opened()}>{(turn) => <OpeningFrame opening={turn()} />}</Show>
+          </div>
         </Show>
-        <Show when={last()}>
+        <Show when={!opened() && last()}>
           {(ended) => <ClosingLine last={ended()} source={sourceLabel()} />}
         </Show>
       </Show>
@@ -532,6 +553,48 @@ export function SideChatBody(props: {
       </Show>
     </>
   )
+}
+
+function OpeningFrame(props: { opening: Opening }) {
+  const source = () => props.opening.source!
+  const summary = useConversationSummary(source)
+  return (
+    <div class="absolute inset-0 overflow-y-hidden bg-background" data-side-chat-opening>
+      <div class="h-full w-full overflow-y-auto md:[scrollbar-gutter:stable_both-edges]">
+        <div class={cn(column(true), 'flex flex-col gap-3 pt-6 pb-10')}>
+          <div class="-mb-3 h-0" />
+          <Show when={props.opening.source !== undefined}>
+            <ForkLine
+              at={summary()?.answerAt}
+              label={`Open fork source #${source()} (opening)`}
+              onOpen={() => switchConversation(source())}
+              source={source()}
+              title={`Open #${source()}`}
+            />
+          </Show>
+          <div>
+            <SideChatTurnView conversation={undefined} turn={props.opening} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function SettleOpening(props: { opening: Opening }) {
+  const conversation = useConversation()
+  const id = useConversationId()
+  const summary = useConversationSummary(id)
+  createEffect(
+    () =>
+      !conversation().loading &&
+      conversation().entries.length > 0 &&
+      summary()?.forkOf !== undefined,
+    (ready) => {
+      if (ready && opening() === props.opening) setOpening(undefined)
+    },
+  )
+  return null
 }
 
 function useSplit() {
@@ -634,7 +697,10 @@ export function SideChatOverlay() {
           return
         }
         setReleased(false)
-        before = { panel: now.selected === PANEL ? null : now.selected, open: now.shown }
+        before = {
+          panel: now.selected === PANEL ? null : now.selected,
+          open: now.shown,
+        }
         writingAs('app', () => openPanel(PANEL))
         return
       }
@@ -674,7 +740,10 @@ export function SideChatOverlay() {
   )
   const dockIn = () => {
     const selected = selectedPanel()
-    before ??= { panel: selected === PANEL ? null : selected, open: panels.open() }
+    before ??= {
+      panel: selected === PANEL ? null : selected,
+      open: panels.open(),
+    }
     openPanel(PANEL)
   }
   const popOut = () => {
