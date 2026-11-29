@@ -22,7 +22,7 @@ import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
 import type { LandingOutput, Owner, Serves } from './addresses.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { Standing, SubagentsApi } from '../subagents/api.ts'
+import { ChildFailures, Standing, SubagentsApi } from '../subagents/api.ts'
 import { locate, postAction } from '../../lib/remote.ts'
 import { Messages, MessageSent } from './api.ts'
 import type { Message } from './api.ts'
@@ -246,6 +246,17 @@ export function delivery(host: ExtensionHost) {
               original.state = 'answered'
               original.answer = answer
               delete original.ownerSettled
+            }
+            return terminal
+          }
+          const watchdogTakesTheUsersFailedRun =
+            m.from === 'user' &&
+            settled.status === 'unanswered' &&
+            host.want(ChildFailures)?.holds(settled.reason) === true
+          if (watchdogTakesTheUsersFailedRun) {
+            if (original) {
+              original.state = 'answered'
+              if (settled.entry !== undefined) original.entry = settled.entry
             }
             return terminal
           }
