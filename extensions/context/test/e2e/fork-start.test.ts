@@ -1,5 +1,6 @@
 // The pinned prompt used to cover the first rows at the top of a fork's transcript. The start card should take over
 // when scrolled into view, even if no new entries have arrived since the transcript mounted.
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import type { ConversationId } from '@earendil-works/pi-durable'
@@ -34,11 +35,11 @@ it('opens a side chat at the top with its first row clear of the pinned prompt',
       )
     ).wait(context)
   await say(main, 'hello')
-  const pick = await post(server, '/api/extensions/side-chat/actions/pick', {
-    args: { model: { provider: 'faux', modelId: 'faux-1' } },
-    conversationId: main,
-  })
-  expect(pick.status).toBe(200)
+  await mkdir(join(home, '.ultimate/agents'), { recursive: true })
+  await writeFile(
+    join(home, '.ultimate/agents/side-chat.md'),
+    '---\nname: side-chat\naddTools: []\nmodel: faux/faux-1\n---\n',
+  )
   const turn = (key: string, text: string) =>
     post(server, '/api/extensions/side-chat/actions/turn', {
       args: { source: main, key, text },

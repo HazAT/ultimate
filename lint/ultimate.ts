@@ -524,6 +524,45 @@ export default {
         }
       },
     },
+    'instructions-from-definitions': {
+      meta: { schema: [] },
+      create(context: Context) {
+        const readsDefinition = (node: Node | null | undefined): boolean => {
+          if (!node || typeof node !== 'object') return false
+          if (
+            node.type === 'MemberExpression' &&
+            !node.computed &&
+            node.property?.name === 'instructions'
+          )
+            return true
+          return Object.entries(node).some(
+            ([key, value]) =>
+              key !== 'parent' &&
+              (Array.isArray(value) ? value : [value]).some(
+                (child) =>
+                  !!child && typeof child === 'object' && 'type' in child && readsDefinition(child),
+              ),
+          )
+        }
+        return {
+          CallExpression(node: Node) {
+            if (node.callee?.type !== 'Identifier' || node.callee.name !== 'configure') return
+            for (const argument of node.arguments ?? []) {
+              if (argument.type !== 'ObjectExpression') continue
+              for (const property of argument.properties ?? []) {
+                if (property.type !== 'Property' || property.key?.name !== 'instructions') continue
+                if (readsDefinition(property.value as Node)) continue
+                context.report({
+                  node: property,
+                  message:
+                    'A prompt written in code is an agent nobody can see, move or edit in the Agents panel. Ship it as an agent definition (extensions/<name>/agents/<name>.md), load it with agentDefinitions, and configure from its .instructions.',
+                })
+              }
+            }
+          },
+        }
+      },
+    },
     'no-raw-stream': {
       meta: { schema: [] },
       create(context: Context) {

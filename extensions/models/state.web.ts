@@ -13,7 +13,8 @@ export type ModelPick = {
   name: string
   ref: () => ModelRef | undefined
   thinking: () => ThinkingLevel | undefined
-  configure: (change: ConfigureRequest) => Promise<unknown>
+  family: () => string | undefined
+  pickFamily: (family: string) => Promise<unknown>
 }
 export type PickerTarget = ConversationId | ModelPick | undefined
 

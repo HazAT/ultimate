@@ -20,9 +20,6 @@ import { Fork, Session } from '../server.ts'
 import type { SideChatHandoff } from '../refs.ts'
 import { Calls } from '../../page-agent/server.ts'
 import { fauxServer, post, sourceCopy, temp, until } from '../../../test/helpers.ts'
-import { EventFeed } from '../../../server/events.ts'
-import { ChangedEvent } from '../../../shared/events.ts'
-import { SOURCE_HEADER } from '../../../shared/protocol.ts'
 import { writeSecret } from '../../secrets/store.ts'
 
 let ultimateRoot: string
@@ -44,11 +41,19 @@ async function fixture(seedMain = true) {
   await mkdir(join(home, '.ultimate'), { recursive: true })
   await writeFile(
     join(home, '.ultimate/settings.json'),
-    JSON.stringify({ sideChat: { model: 'faux/gemini-faux' }, summaryModel: 'faux/main-faux:off' }),
+    JSON.stringify({ summaryModel: 'faux/main-faux:off' }),
   )
   await writeFile(
     join(home, '.ultimate/model-families.json'),
-    JSON.stringify({ recent: { families: { default: { model: 'faux/main-faux' } } } }),
+    JSON.stringify({
+      recent: {
+        families: {
+          default: { model: 'faux/main-faux' },
+          chat: { model: 'faux/gemini-faux' },
+          plain: { model: 'faux/main-faux' },
+        },
+      },
+    }),
   )
   await writeSecret(home, 'OPENAI_API_KEY', 'sk-test')
   const realFetch = globalThis.fetch
@@ -196,9 +201,9 @@ it('two sources keep independent forks and last summaries; X preserves only its 
   expect((await f.forkOf(talk.id))?.of).toBe(other.source)
   const instructions = (await f.server.harness.snapshot(AgentDoc, talk.id, context))?.instructions
   const name = `#${other.source} Second source`
-  expect(instructions).toContain(`a temporary fork of ${name}`)
+  expect(instructions).toContain(`The source conversation is ${name}`)
   const request = f.requests.at(-1)!
-  expect(request.instructions).toContain(`a temporary fork of ${name}`)
+  expect(request.instructions).toContain(`The source conversation is ${name}`)
   expect(request.instructions).not.toContain('Source-only instructions')
   expect(JSON.stringify(request.messages)).toContain('SOURCE HISTORY')
   await other.submit('SOURCE MOVED ON')
@@ -362,9 +367,9 @@ it('forks @ultimate once per session, hears the newest recording and keeps histo
   const fork = f.requests.at(-1)!
   expect(fork.model).toBe('gemini-faux')
   expect(await f.server.harness.snapshot(Family, f.main, context)).toEqual({ name: 'default' })
-  expect(await f.server.harness.snapshot(Family, first.id, context)).toEqual({ name: null })
+  expect(await f.server.harness.snapshot(Family, first.id, context)).toEqual({ name: 'chat' })
   expect(JSON.stringify(fork.messages)).toContain('MAIN HISTORY')
-  expect(fork.instructions).toContain(`a temporary fork of @ultimate (#${f.main})`)
+  expect(fork.instructions).toContain(`The source conversation is @ultimate (#${f.main})`)
   expect(JSON.stringify(fork.messages)).not.toContain('You are in a side chat')
   expect(userParts(fork.messages.at(-1))).toContainEqual({
     type: 'image',
@@ -399,7 +404,6 @@ it('forks @ultimate once per session, hears the newest recording and keeps histo
 
   await f.quiet()
   expect(await f.server.harness.snapshot(Session, ROOT_CONVERSATION_ID, context)).toEqual({
-    thinking: 'low',
     forks: [first.id],
     sessions: {
       [f.main]: {
@@ -537,38 +541,19 @@ it('switching to a model that does not hear audio sends it the transcript instea
   expect(JSON.stringify(request.messages)).not.toContain('audio/webm')
 })
 
-it('Side chat starts at low thinking; the next session keeps the level picked in its prompt box, clamped to the model', async () => {
+it("Side chat starts at its family's thinking, low by default, clamped to the model", async () => {
   const f = await fixture()
   const thinking = async (id: ConversationId) =>
     (await f.server.harness.snapshot(AgentDoc, id, context))?.thinkingLevel
   const first = await f.turn({ key: 'one', text: 'start' })
   expect(await thinking(first.id)).toBe('low')
-  const configure = (id: ConversationId, data: object) =>
-    post(f.server, `/api/conversations/${id}/configure`, data)
-  expect((await configure(first.id, { thinkingLevel: 'medium' })).status).toBe(200)
   await f.quiet()
-  const second = await f.turn({ key: 'two', text: 'again' })
-  expect(await thinking(second.id)).toBe('medium')
-
-  const model = { provider: 'faux', modelId: 'main-faux' }
-  expect((await configure(second.id, { model })).status).toBe(200)
-  await f.quiet()
-  const third = await f.turn({ key: 'three', text: 'no thinking' })
-  expect(await thinking(third.id)).toBe('off')
-  expect(await f.server.harness.snapshot(Session, ROOT_CONVERSATION_ID, context)).toMatchObject({
-    model: 'faux/main-faux',
-    thinking: 'off',
-  })
-
-  await f.quiet()
-  await f.server.harness.commit(async (tx) => {
-    Object.assign(await tx.doc(Session, ROOT_CONVERSATION_ID), {
-      model: 'faux/gemini-faux',
-      thinking: 'max',
-    })
-  }, context)
-  const fourth = await f.turn({ key: 'four', text: 'clamped' })
-  expect(await thinking(fourth.id)).toBe('high')
+  await writeFile(
+    join(f.home, '.ultimate/model-families.json'),
+    JSON.stringify({ recent: { families: { chat: { model: 'faux/main-faux' } } } }),
+  )
+  const second = await f.turn({ key: 'two', text: 'no thinking' })
+  expect(await thinking(second.id)).toBe('off')
 })
 
 it('a recording whose transcript is empty is never sent to the model', async () => {
@@ -725,84 +710,46 @@ it('a recording or turn sent for a session that ended is refused and opens no ne
   expect((await f.session())?.id).toBeUndefined()
 })
 
-it('a pick in the cold prompt box is what status, the setup card and the next session use', async () => {
+it('the side-chat definition sets the family, prompt and tools; moving it changes the next fork', async () => {
   const f = await fixture()
   const status = async () => (await f.action('status', null)).data.result
-  expect(await status()).toMatchObject({ model: 'faux/gemini-faux', thinking: 'low' })
-  const picked = await f.action('pick', {
-    model: { provider: 'faux', modelId: 'main-faux' },
-    thinkingLevel: 'high',
-  })
-  expect([picked.status, picked.data.error]).toEqual([200, undefined])
   expect(await status()).toMatchObject({
-    model: 'faux/main-faux',
-    thinking: 'off',
-    route: 'text',
-    setup: { model: { ready: true, detail: 'faux/main-faux (picked): reads the transcript' } },
-  })
-  expect((await f.action('pick', { model: { provider: 'faux', modelId: 'gone' } })).status).toBe(
-    500,
-  )
-  const byAgent = await fetch(`${f.server.url}/api/extensions/side-chat/actions/pick`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Origin: f.server.url,
-      [SOURCE_HEADER]: 'agent',
+    model: 'faux/gemini-faux',
+    family: 'chat',
+    thinking: 'low',
+    setup: {
+      model: { ready: true, detail: 'faux/gemini-faux (Chat family): hears your voice directly' },
     },
-    body: JSON.stringify({
-      args: { model: { provider: 'faux', modelId: 'gemini-faux' } },
-      conversationId: f.main,
-    }),
   })
-  expect(byAgent.status).toBe(200)
-  expect(await status()).toMatchObject({ model: 'faux/gemini-faux', thinking: 'high' })
-  const changes = (
-    (await f.server.harness.snapshot(EventFeed, ROOT_CONVERSATION_ID, context))?.events ?? []
-  )
-    .filter((event) => ChangedEvent.is(event) && event.data.key === 'side-chat.pick')
-    .map((event) => (event.data as { source: string }).source)
-  expect(changes).toEqual(['person', 'agent'])
   const first = await f.turn({ key: 'one', text: 'start' })
   expect(f.requests.at(-1)!.model).toBe('gemini-faux')
-  expect((await f.server.harness.snapshot(AgentDoc, first.id, context))?.thinkingLevel).toBe('high')
-  const open = await f.action('pick', { model: { provider: 'faux', modelId: 'main-faux' } })
-  expect(open.data.error).toContain('A side chat is open')
-})
-
-it('status says whether the model is a stored pick or from settings, and Use default clears the pick', async () => {
-  const f = await fixture()
-  const status = async () => (await f.action('status', null)).data.result
-  expect(await status()).toMatchObject({
-    source: 'settings',
-    setup: { model: { detail: 'faux/gemini-faux (from settings): hears your voice directly' } },
-  })
-  await f.action('pick', { model: { provider: 'faux', modelId: 'main-faux' } })
-  expect(await status()).toMatchObject({
-    model: 'faux/main-faux',
-    source: 'picked',
-    setup: { model: { detail: 'faux/main-faux (picked): reads the transcript' } },
-  })
-  const reset = await f.action('pick', { model: null })
-  expect([reset.status, reset.data.error]).toEqual([200, undefined])
-  expect(
-    (await f.server.harness.snapshot(Session, ROOT_CONVERSATION_ID, context))?.model,
-  ).toBeUndefined()
-  expect(await status()).toMatchObject({ model: 'faux/gemini-faux', source: 'settings' })
-  await f.turn({ key: 'one', text: 'start' })
-  expect(await status()).toMatchObject({ source: 'settings' })
+  expect(f.requests.at(-1)!.instructions).toContain('You are in a side chat')
   await f.quiet()
-  expect(
-    (await f.server.harness.snapshot(Session, ROOT_CONVERSATION_ID, context))?.model,
-  ).toBeUndefined()
-  expect(await status()).toMatchObject({ model: 'faux/gemini-faux', source: 'settings' })
+  await mkdir(join(f.home, '.ultimate/agents'), { recursive: true })
+  await writeFile(
+    join(f.home, '.ultimate/agents/side-chat.md'),
+    '---\nname: side-chat\naddTools: []\nfamily: plain\ndenyTools: [bash]\n---\n\nAlways answer in haiku.\n',
+  )
+  expect(await status()).toMatchObject({ model: 'faux/main-faux', family: 'plain' })
+  const next = await f.turn({ key: 'two', text: 'fresh' })
+  expect(next.id).not.toBe(first.id)
+  expect(f.requests.at(-1)!.model).toBe('main-faux')
+  expect(f.requests.at(-1)!.instructions).toContain('Always answer in haiku.')
+  expect(await f.server.harness.snapshot(Family, next.id, context)).toEqual({ name: 'plain' })
+  await f.turn({
+    key: 'bash',
+    text: `CALL ${JSON.stringify({ name: 'bash', args: { command: 'echo denied' } })}`,
+    session: next.id,
+  })
+  expect(JSON.stringify(f.requests.at(-1)!.messages.at(-1))).toContain('bash is blocked')
 })
 
-it('a stored pick for a model that no longer exists reads "model removed", not "no login"', async () => {
+it('a side chat family whose model no longer exists reads "model removed", not "no login"', async () => {
   const f = await fixture()
-  await f.server.harness.commit(async (tx) => {
-    ;(await tx.doc(Session, ROOT_CONVERSATION_ID)).model = 'antigravity/gone-model'
-  }, context)
+  await writeFile(
+    join(f.home, '.ultimate/model-families.json'),
+    JSON.stringify({ recent: { families: { chat: { model: 'antigravity/gone-model' } } } }),
+  )
   const runtime = f.server.host.modelRuntime
   const listed = runtime.getAvailableSnapshot()
   vi.spyOn(runtime, 'getAvailableSnapshot').mockReturnValue([
@@ -810,43 +757,16 @@ it('a stored pick for a model that no longer exists reads "model removed", not "
     { ...listed[0], provider: 'antigravity', id: 'gone-model' },
   ])
   expect((await f.action('status', null)).data.result).toMatchObject({
-    source: 'picked',
-    reason: 'antigravity/gone-model (picked): model removed',
+    family: 'chat',
+    reason: 'antigravity/gone-model (Chat family): model removed',
     setup: {
       model: {
         ready: false,
-        detail: 'antigravity/gone-model (picked): model removed',
-        fix: expect.stringContaining('Use the default'),
+        detail: 'antigravity/gone-model (Chat family): model removed',
+        fix: 'Pick another family in the prompt box below.',
       },
     },
   })
-})
-
-it('a model picked in the fork itself carries over to the next session', async () => {
-  const f = await fixture()
-  const first = await f.turn({ key: 'one', text: 'start' })
-  await f.server.harness.commit(async (tx) => {
-    ;(await tx.doc(AgentDoc, first.id)).model = { provider: 'faux', modelId: 'main-faux' }
-  }, context)
-  await f.quiet()
-  const next = await f.turn({ key: 'two', text: 'fresh' })
-  expect(next.id).not.toBe(first.id)
-  expect(f.requests.at(-1)!.model).toBe('main-faux')
-
-  await f.server.harness.commit(async (tx) => {
-    ;(await tx.doc(AgentDoc, next.id)).model = { provider: 'faux', modelId: 'gemini-faux' }
-  }, context)
-  await f.turn({
-    key: 'handoff',
-    text: `CALL ${JSON.stringify({ name: 'side_chat_handoff', args: { title: 'T', outcome: 'O', instruction: 'I' } })}`,
-  })
-  const after = await f.turn({ key: 'after', text: 'after the handoff' })
-  expect(after.id).toBe(next.id)
-  expect(
-    f.requests.findLast((request) =>
-      JSON.stringify(request.messages).includes('after the handoff'),
-    )!.model,
-  ).toBe('gemini-faux')
 })
 
 it('other tools are blocked, side_chat_handoff starts @ultimate with a card and the session stays open', async () => {

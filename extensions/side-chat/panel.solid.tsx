@@ -69,9 +69,10 @@ import {
   sideChatOpen,
   sideChatSink,
 } from './dock.solid.tsx'
-import { EndAction, PickAction, StatusAction, SideChatSessionDoc } from './refs.ts'
+import { EndAction, SideChatSessionDoc, StatusAction } from './refs.ts'
 import type { SideChatSourceSession } from './refs.ts'
-import { PickControl } from '../models/ui.solid.tsx'
+import { PickControl, useFamilies } from '../models/ui.solid.tsx'
+import { moveAgent } from '../subagents/ui.solid.tsx'
 import type { ModelPick } from '../models/ui.solid.tsx'
 import {
   PlaybackBar,
@@ -187,21 +188,13 @@ function Unblock() {
 }
 
 function SetupList() {
-  const status = useAction(StatusAction, null, { conversation: ROOT })
-  const useDefault = async () => {
-    await api.action(PickAction, { model: null }, { conversationId: ROOT })
-    await status.refetch()
-  }
+  const families = useFamilies()
+  const status = useAction(StatusAction, null, { conversation: ROOT, on: families })
   const items = () => {
-    const data = status.data()
-    const setup = data?.setup
+    const setup = status.data()?.setup
     return setup
       ? [
-          {
-            label: 'Model',
-            ...setup.model,
-            ...(data.source === 'picked' ? { reset: true } : {}),
-          },
+          { label: 'Model', ...setup.model },
           { label: 'Transcription', ...setup.transcription },
         ]
       : []
@@ -227,17 +220,6 @@ function SetupList() {
                 <Show when={item.fix}>
                   <span class="text-muted-foreground">{item.fix}</span>
                 </Show>
-                <Show when={'reset' in item}>
-                  <Button
-                    aria-label="Use default"
-                    class="h-6 self-start rounded-md px-2 font-mono text-[11px] font-normal"
-                    onClick={useDefault}
-                    size={null}
-                    variant="outline"
-                  >
-                    Use default
-                  </Button>
-                </Show>
               </span>
             </li>
           )}
@@ -248,10 +230,10 @@ function SetupList() {
 }
 
 function useSideChatPick(open: () => ConversationId | undefined): ModelPick {
-  const state = useDocOf(() => ROOT, SideChatSessionDoc)
+  const families = useFamilies()
   const status = useAction(StatusAction, null, {
     conversation: ROOT,
-    on: () => [open(), state()?.model, state()?.thinking],
+    on: () => [open(), families()],
   })
   const ref = () => {
     const model = status.data()?.model
@@ -263,8 +245,9 @@ function useSideChatPick(open: () => ConversationId | undefined): ModelPick {
     name: 'Side chat',
     ref,
     thinking: () => status.data()?.thinking,
-    configure: async (change) => {
-      await api.action(PickAction, change, { conversationId: ROOT })
+    family: () => status.data()?.family,
+    pickFamily: async (family) => {
+      await moveAgent('side-chat', family)
       await status.refetch()
     },
   }

@@ -95,7 +95,9 @@ function conversationModel() {
     loading: () => conversation().loading,
     select: (model: ModelRef, source: string, family: FamilyView | null = null) =>
       selectModel(model, id(), source, family),
-    setThinking: (level: ThinkingLevel) => api.configure({ thinkingLevel: level }, id()),
+    setThinking: (level: ThinkingLevel): Promise<unknown> =>
+      api.configure({ thinkingLevel: level }, id()),
+    byId: true,
     cycles: true,
   }
 }
@@ -108,15 +110,14 @@ function pickedModel(pick: ModelPick) {
     ref: pick.ref,
     model: useCatalogModel(pick.ref),
     thinking: pick.thinking,
-    recorded: () => undefined,
+    recorded: pick.family,
     loading: () => pick.ref() === undefined,
-    select: (model: ModelRef, source: string, family: FamilyView | null = null) => {
-      const level = family && thinkingOf(family)
-      return writingAs(source, () =>
-        pick.configure({ model, ...(level ? { thinkingLevel: level } : {}) }),
-      )
-    },
-    setThinking: (level: ThinkingLevel) => pick.configure({ thinkingLevel: level }),
+    select: (_model: ModelRef, source: string, family: FamilyView | null = null) =>
+      family
+        ? writingAs(source, () => pick.pickFamily(family.name))
+        : Promise.reject(new Error(`${pick.name} runs on a family: pick one`)),
+    setThinking: undefined,
+    byId: false,
     cycles: false,
   }
 }

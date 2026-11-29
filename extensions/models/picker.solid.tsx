@@ -101,7 +101,7 @@ export function ModelPicker() {
 }
 
 function Picker(props: { close: () => void }) {
-  const { target: pickedFor, ref, thinking, recorded, loading, select } = useCurrentModel()
+  const { target: pickedFor, ref, thinking, recorded, loading, select, byId } = useCurrentModel()
   const models = useModels()
   const families = useFamilies()
   const [, setLogin] = useDialog(dialogs.login)
@@ -111,7 +111,7 @@ function Picker(props: { close: () => void }) {
   const terms = createMemo(() => termsOf(query()))
   const extra = useAllProvided(PickerRows, () => ({ query: query() }))
   const extraRows = createMemo(() => extra().flatMap((group) => group?.rows ?? []))
-  const found = createMemo(() => rankModels(models()?.models ?? [], terms()))
+  const found = createMemo(() => (byId ? rankModels(models()?.models ?? [], terms()) : []))
   const groups = createMemo(() => [...Map.groupBy(found(), (model) => model.provider)])
   const providers = createMemo(
     () => new Map(models()?.providers.map((provider) => [provider.id, provider])),

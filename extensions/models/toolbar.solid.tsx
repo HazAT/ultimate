@@ -215,23 +215,28 @@ function Options(props: {
           )}
         </For>
       </div>
-      <Button
-        aria-label="Pick another model"
-        class="flex h-7 w-full items-center justify-start gap-2 rounded-sm px-2 text-left text-[12px] font-normal text-muted-foreground"
-        disabled={pending() !== undefined}
-        onClick={(_, details) => openPicker(details.source)}
-        size={null}
-        variant="ghost"
-      >
-        <Show when={!props.family && props.modelId} fallback={<Search class="size-3.5 shrink-0" />}>
-          <Check class="size-3.5 shrink-0 text-brand" />
-        </Show>
-        <span class="shrink-0">Other model…</span>
-        <Show when={!props.family && props.modelId}>
-          <span class="ml-auto truncate pl-3 text-[11px] text-brand">{props.modelId}</span>
-        </Show>
-      </Button>
-      <Show when={props.model?.reasoning && props.model}>
+      <Show when={props.current.byId}>
+        <Button
+          aria-label="Pick another model"
+          class="flex h-7 w-full items-center justify-start gap-2 rounded-sm px-2 text-left text-[12px] font-normal text-muted-foreground"
+          disabled={pending() !== undefined}
+          onClick={(_, details) => openPicker(details.source)}
+          size={null}
+          variant="ghost"
+        >
+          <Show
+            when={!props.family && props.modelId}
+            fallback={<Search class="size-3.5 shrink-0" />}
+          >
+            <Check class="size-3.5 shrink-0 text-brand" />
+          </Show>
+          <span class="shrink-0">Other model…</span>
+          <Show when={!props.family && props.modelId}>
+            <span class="ml-auto truncate pl-3 text-[11px] text-brand">{props.modelId}</span>
+          </Show>
+        </Button>
+      </Show>
+      <Show when={props.model?.reasoning && props.current.setThinking && props.model}>
         {(model) => (
           <>
             <div class="mt-1 border-t border-border/70 px-2 pt-2 pb-1.5 section-label">
@@ -244,7 +249,8 @@ function Options(props: {
                 disabled={pending() !== undefined}
                 onValueChange={(level) => {
                   const { setThinking } = props.current
-                  if (level) void props.writes.run(`thinking/${level}`, () => setThinking(level))
+                  if (level && setThinking)
+                    void props.writes.run(`thinking/${level}`, () => setThinking(level))
                 }}
                 value={props.thinking}
               >
