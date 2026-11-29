@@ -21,7 +21,7 @@ import { watchRoots } from './watch-roots.ts'
 import { exec as run } from '../lib/exec.ts'
 import { deadline } from '../lib/timers.shared.ts'
 import { corePath } from '../lib/layers.ts'
-import { rebuiltOnOpen } from '../lib/errors.shared.ts'
+import { meansNone, rebuiltOnOpen } from '../lib/errors.shared.ts'
 import type { Cancel } from '../lib/timers.shared.ts'
 
 export function skillInfo({
@@ -43,6 +43,26 @@ export function skillInfo({
       ...(diagnostic.path && { path: diagnostic.path }),
     })),
   }
+}
+export function parseGitStatus(
+  output: string,
+): Pick<SystemInfo['code'], 'branch' | 'sha' | 'dirty'> {
+  let branch = ''
+  let sha = ''
+  let dirty = false
+  for (const line of output.split('\n')) {
+    if (!line) continue
+    if (line.startsWith('# branch.oid ')) {
+      const oid = line.slice('# branch.oid '.length)
+      if (oid !== '(initial)') sha = oid.slice(0, 7)
+    } else if (line.startsWith('# branch.head ')) {
+      const head = line.slice('# branch.head '.length)
+      if (head !== '(detached)') branch = head
+    } else if (!line.startsWith('# ')) {
+      dirty = true
+    }
+  }
+  return { branch, sha, dirty }
 }
 async function bytes(path: string) {
   try {
@@ -79,18 +99,12 @@ export async function createSystem(
   const reportError = (error: unknown) => notice(`System refresh failed: ${String(error)}`)
   async function refresh(git = false) {
     if (git) {
-      const command = async (args: string[]) => {
-        try {
-          return (await run('git', args, { cwd: host.ultimateRoot })).stdout.trim()
-        } catch {
-          return ''
-        }
-      }
+      const status = await run('git', ['status', '--porcelain=v2', '--branch'], {
+        cwd: host.ultimateRoot,
+      }).catch(meansNone)
       code = {
         ultimateRoot: host.ultimateRoot,
-        branch: await command(['branch', '--show-current']),
-        sha: await command(['rev-parse', '--short', 'HEAD']),
-        dirty: (await command(['status', '--porcelain'])).length > 0,
+        ...parseGitStatus(status?.stdout ?? ''),
         coreStale,
       }
       lastGit = Date.now()
