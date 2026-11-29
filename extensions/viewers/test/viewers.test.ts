@@ -21,6 +21,7 @@ it('keeps distinct logins apart, hashing only those that do not fit a key', () =
   expect(viewerKey(long)).toMatch(/^h-[\w-]{22}$/)
   expect(viewerKey(long)).not.toBe(viewerKey(`${'a'.repeat(80)}@example.org`))
   expect(viewerKey('a b@example.com')).not.toBe(viewerKey('a_b@example.com'))
+  expect(viewerKey(viewerKey('a b@example.com'))).not.toBe(viewerKey('a b@example.com'))
 })
 
 it('reports a throwing resolver and shows that page the shared view', () => {

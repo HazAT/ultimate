@@ -353,6 +353,33 @@ it('admits the owner once status reports the login it lacked at start', async ()
     owner: 'owner@example.com',
   })
 })
+it('admits a listed login while the owner is unknown, then names the owner once status lists it', async () => {
+  const f = await fixture({ node: { ...node, User: {} } })
+  await writeFile(
+    join(f.home, '.ultimate', 'settings.json'),
+    JSON.stringify({ tailscale: { allow: ['owner@example.com', 'guest@example.com'] } }),
+  )
+  const app = await f.instance()
+  const request = (login: string) => ({
+    method: 'GET',
+    url: '/',
+    headers: {
+      host: 'rog.example.ts.net:4747',
+      'x-forwarded-for': '100.64.0.1',
+      'tailscale-user-login': login,
+    },
+  })
+  const config = JSON.parse(await readFile(f.config, 'utf8'))
+  await writeFile(f.config, JSON.stringify({ ...config, error: 'status failed' }))
+  expect(await admit(request('guest@example.com'), '4747', app.access.rules)).toBe(true)
+  expect((await app.status()).owner).toBeUndefined()
+  await writeFile(f.config, JSON.stringify({ ...config, node }))
+  expect(await admit(request('owner@example.com'), '4747', app.access.rules)).toBe(true)
+  expect(await app.status()).toMatchObject({
+    allow: ['owner@example.com', 'guest@example.com'],
+    owner: 'owner@example.com',
+  })
+})
 it.each([
   [{ node: { ...node, CertDomains: [] } }, 'https-disabled', 'admin console'],
   [

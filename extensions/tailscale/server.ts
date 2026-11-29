@@ -6,7 +6,7 @@ import { constants, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineExtension } from '@earendil-works/pi-durable'
 import { exec } from '../../lib/exec.ts'
-import { isMissing } from '../../lib/errors.shared.ts'
+import { isMissing, meansNone } from '../../lib/errors.shared.ts'
 import { readJson, writeJson, writeTarget } from '../../lib/json-file.ts'
 import { userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -280,13 +280,16 @@ export default function tailscale(host: ExtensionHost) {
           verify: async ({ headers }) => {
             const login = headers['tailscale-user-login']
             if (typeof login !== 'string') return undefined
-            if (!allow) {
+            if (!allow || !ownerLogin) {
               sharedOwnerLoginRead ??= command(['status', '--json']).finally(
                 () => (sharedOwnerLoginRead = undefined),
               )
-              const listed = ownerOf(
-                parsePreserving64BitUserIds((await sharedOwnerLoginRead).stdout),
-              )
+              const explicitAllowNeedsNoOwner = allow
+              const read = await sharedOwnerLoginRead.catch((error: unknown) => {
+                if (!explicitAllowNeedsNoOwner) throw error
+                return meansNone(error)
+              })
+              const listed = read && ownerOf(parsePreserving64BitUserIds(read.stdout))
               ownerLogin ??= listed?.[0]
               allow ??= listed
               if (allow) ready = { state: 'ready', url, allow }

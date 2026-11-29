@@ -1,5 +1,10 @@
 import type { JsonValue } from '@earendil-works/chord/json'
-import { sharedUiKey, UI_REVISION, viewerUiKey } from '../../../shared/protocol.ts'
+import {
+  parseViewerUiKey,
+  sharedUiKey,
+  UI_REVISION,
+  viewerUiKey,
+} from '../../../shared/protocol.ts'
 import { deadline } from '../../../lib/timers.shared.ts'
 import type { Cancel } from '../../../lib/timers.shared.ts'
 import type { UiUpdateRequest, UiUpdateResponse } from '../../../shared/protocol.ts'
@@ -32,8 +37,6 @@ const revision = (values: UiValues) => {
 const movesTheUsersView = (key: string) => key.startsWith('shell.')
 const viewersOwn = new Set<string>()
 const isViewersOwn = (key: string) => movesTheUsersView(key) || viewersOwn.has(key)
-const viewerKey = /^viewer:[^:]+:(.+)$/
-const someViewersOwn = (key: string) => viewerKey.test(key)
 const KEEPALIVE_BYTES = 60 * 1024
 
 export function tabWrites(tab: { driven: boolean; detached: boolean; webdriver: boolean }) {
@@ -106,13 +109,13 @@ export function createUiState(
   }
 
   function shown(raw: Record<string, JsonValue>) {
-    const own = viewer && `viewer:${viewer}:`
     const next: Record<string, JsonValue> = {}
     for (const [key, value] of Object.entries(raw))
-      if (!someViewersOwn(key) && !(own && isViewersOwn(key))) next[key] = value
-    if (own)
-      for (const [key, value] of Object.entries(raw))
-        if (key.startsWith(own)) next[key.slice(own.length)] = value
+      if (!parseViewerUiKey(key) && !(viewer && isViewersOwn(key))) next[key] = value
+    for (const [key, value] of Object.entries(raw)) {
+      const parsed = parseViewerUiKey(key)
+      if (parsed && parsed.viewer === viewer) next[parsed.key] = value
+    }
     return next
   }
 

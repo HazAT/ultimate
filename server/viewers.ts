@@ -3,7 +3,7 @@ import type { Device } from '../shared/events.ts'
 
 export type ViewerOf = (device: Device) => string | undefined
 
-const verbatim = /^[A-Za-z0-9_.@+-]{1,64}$/
+const verbatim = /^(?!h-)[A-Za-z0-9_.@+-]{1,64}$/
 
 export function viewerKey(name: string) {
   return verbatim.test(name)
