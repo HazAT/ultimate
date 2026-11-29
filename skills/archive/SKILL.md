@@ -20,23 +20,27 @@ Each archived feature has three parts:
 ## Archiving a branch
 
 1. **Gather.** Read the branch's own words rather than retelling them:
-   - its root: codemode `ultimate.doc('lineage.branch', <id>)` → `branch.from`; follow `from` up until a conversation
-     has no `lineage.branch` (that is the root, one of `ultimate.doc('lineage.roots', 1).roots`);
+   - its root: codemode `(await tools.action({extension: 'lineage', action: 'info', args: {id}})).root`;
    - its abstract and report: `ultimate.entries(<root>)` (the tally) and `ultimate.entries(<id>, {limit: 40})`;
    - its checkout: `tools.action({extension: 'workspaces', action: 'info', args: {id}})` → `source` (the repository),
-     `branch`, `base`, `target` and `path`. An assessment or a conversation without a checkout has none of these: skip
-     every ref and delta step below and write `Ref: none, no code` in the entry;
+     `branch`, `base`, `target` and `path`. A removed checkout still returns its record: its `path` is gone, but its
+     branch may remain in `source`. When `info` returns `null` (an assessment, a conversation that never had a
+     checkout), there is no code: skip the status, ref and delta steps, write `Ref: none, no code` in the entry, and
+     commit the entry in the repository and branch the conversation's project commits `.ultimate/` to (ask when that
+     is ambiguous);
    - its subagents and earlier branches on the same feature: `ultimate.conversations()` and `ultimate.search(<name>)`;
    - the active chapter's name: `active` in `chapters.json` next to the `chapters/` folder of the database path in
      `ultimate.system()` (a home without `chapters.json` is `the-beginning`).
-2. **Check for uncommitted work.** `git -C <path> status --porcelain`. When it shows changes, ask the user whether to
+2. **Check for uncommitted work** when `<path>` still exists: `git -C <path> status --porcelain`. When it shows changes, ask the user whether to
    commit them on the branch first; otherwise the entry says plainly that uncommitted work is not in the archive.
 3. **Pick a slug**: kebab-case, at most 48 characters, the feature's name (`whiteboard`). Before writing anything, check
    `memory {root: <root>}`, `.ultimate/archive/<slug>.md` and `git -C <source> rev-parse --verify -q
-   refs/archive/<slug>`. Reuse the slug only when all three that exist belong to this same feature (then update them);
-   if any belongs to something else, choose another slug.
+   refs/archive/<slug>`. Reuse the slug only when the memory, if it exists, is of kind `archive` and points to this
+   entry, and the entry and ref, if they exist, are this feature's archive (then update them). Any other memory with
+   that slug, even a decision about the same feature, stays untouched: choose another slug (`<slug>-archive`).
 4. **Keep the commit.** Resolve the tip from the named branch, never from the checkout's `HEAD`:
-   `tip=$(git -C <source> rev-parse refs/heads/<branch>)`. When the branch has no commits beyond `base`
+   `tip=$(git -C <source> rev-parse --verify -q refs/heads/<branch>)`; when the branch is gone (merged and deleted),
+   skip the ref and write `Ref: none, branch gone`. When the branch has no commits beyond `base`
    (`git -C <source> rev-list --count <base>..<tip>` is 0), skip the ref and write `Ref: none, nothing committed`.
    Otherwise `git -C <source> update-ref refs/archive/<slug> <tip>`, and check it with `git rev-parse`. Never push it:
    an unlanded branch never passed the lander's checks.
@@ -76,10 +80,10 @@ Each archived feature has three parts:
    both files on the target branch the way the project commits `.ultimate/` configuration.
 7. **Remember it.** `remember {root: <root>, ops: [{op: 'add', slug: '<slug>', kind: 'archive', line: '<Feature>: <why,
    where it stopped> → .ultimate/archive/<slug>.md', body: 'See .ultimate/archive/<slug>.md.', source:
-   '#<id>/<entry>'}]}`; use `op: 'update'` when step 3 found this feature's memory.
+   '#<id>/<entry>'}]}`; use `op: 'update'` only when step 3 found this entry's own `archive` memory.
 8. **Conclude** the branch: `tools.action({extension: 'conversations', action: 'conclude', args: {ids: [<id>]}})`.
-   Its checkout is released unless it holds uncommitted work: the result's `kept` names checkouts left in place.
-   Its unmerged branch stays; the archive ref keeps the commit after the branch is gone.
+   The result's `kept` names the checkouts it left in place (uncommitted or unlanded work, a busy or kept
+   descendant); report those as they are. Its unmerged branch stays; the archive ref keeps the commit after the branch is gone.
 9. Tell the user in one line: what was archived, the file and the ref, and any checkout Conclude kept.
 
 ## Looking an archived feature up
