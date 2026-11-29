@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { setImmediate as yieldIO } from 'node:timers/promises'
 import { join, resolve, sep } from 'node:path'
@@ -21,6 +21,7 @@ import { context } from '../server/harness.ts'
 import { createServer, prepareServer } from '../server/main.ts'
 import type { ServerOptions } from '../server/main.ts'
 import type { ConversationSummary, ServerEvents, SystemInfo } from '../shared/protocol.ts'
+import { coreTier } from '../shared/extension-api.ts'
 import type { Api } from '../shared/extension-api.ts'
 import type { EventData, EventToken } from '../shared/events.ts'
 import { EventFeed, EventLog, eventLog } from '../server/events.ts'
@@ -236,6 +237,22 @@ export async function copyApis(root: string) {
       await mkdir(join(root, 'extensions', name), { recursive: true })
       await cp(contract, join(root, 'extensions', name, file))
     }
+}
+async function unusedExtensions(ultimateRoot: string, used: string[]) {
+  const names: string[] = []
+  for (const entry of await readdir(join(ultimateRoot, 'extensions'), { withFileTypes: true })) {
+    if (!entry.isDirectory() || used.includes(entry.name)) continue
+    const api = join(ultimateRoot, 'extensions', entry.name, 'api.ts')
+    if (!existsSync(api) || !coreTier.test(await readFile(api, 'utf8'))) names.push(entry.name)
+  }
+  return names
+}
+/** A `sourceCopy` with only the core tier and `used` among its extensions, for servers that need few of them. */
+export async function trimmedSourceCopy(parent: string, used: string[]) {
+  const root = await sourceCopy(parent)
+  for (const name of await unusedExtensions(root, used))
+    await rm(join(root, 'extensions', name), { recursive: true })
+  return root
 }
 export async function sourceCopy(parent: string) {
   await mkdir(parent, { recursive: true })

@@ -6,10 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { request } from 'node:http'
 import { connect } from 'node:net'
 import { temp, sourceCopy, cleanEnv, until, post } from '../helpers.ts'
-import { children, homes, copies, launch, fixture, attach } from './supervisor-helpers.ts'
+import { children, copies, launch, fixture, attach } from './supervisor-helpers.ts'
 it('starts past stale lock sidecars without killing an unrelated live pid', async () => {
   const home = await temp('ultimate-stale-supervisor-')
-  homes.push(home)
   const unrelated = spawn('sleep', ['60'])
   children.push(unrelated)
   await writeFile(join(home, 'ultimate.lock'), JSON.stringify({ pid: 2147483647 }))
@@ -25,7 +24,6 @@ it('starts past stale lock sidecars without killing an unrelated live pid', asyn
 
 it('logs each remote URL when it is registered and when it is no longer served', async () => {
   const home = await temp('ultimate-access-log-')
-  homes.push(home)
   const root = await sourceCopy(home)
   copies.set(home, root)
   await writeFile(
@@ -67,7 +65,6 @@ export const actions = { revoke: async () => { remove?.(); return true } }
 describe('supervisor process ownership', () => {
   it('keeps crash diagnostics private to direct loopback requests', async () => {
     const home = await temp('ultimate-crash-page-')
-    homes.push(home)
     const root = await sourceCopy(home)
     copies.set(home, root)
     await writeFile(join(root, 'server/main.ts'), "throw new Error('private stderr marker')\n")
@@ -143,7 +140,6 @@ process.on('message',(message:{type:string;requestId?:string})=>{ if(message.typ
 
   it('stops restarting a core that keeps crashing soon after it is ready', async () => {
     const home = await temp('ultimate-crash-loop-')
-    homes.push(home)
     const root = await sourceCopy(home)
     copies.set(home, root)
     await writeFile(
@@ -217,7 +213,6 @@ process.on('message',(message:{type:string})=>{ if(message.type==='go'){process.
   }, 60000)
   it('terminates a live detached core when taking over a stale supervisor lock', async () => {
     const home = await temp('ultimate-orphan-')
-    homes.push(home)
     const ultimateRoot = await sourceCopy(home)
     copies.set(home, ultimateRoot)
     const core = spawn(process.execPath, [join(ultimateRoot, 'server/main.ts')], {
@@ -250,7 +245,6 @@ process.on('message',(message:{type:string})=>{ if(message.type==='go'){process.
   }, 60000)
   it('takes over a dead lock and recovers despite a test type error', async () => {
     const home = await temp('ultimate-supervisor-')
-    homes.push(home)
     await writeFile(join(home, 'ultimate.lock'), JSON.stringify({ pid: 2147483647, port: 4747 }))
     const running = await launch(home)
     await until(() => running.output().includes('Ultimate: http://'))
@@ -274,7 +268,6 @@ process.on('message',(message:{type:string})=>{ if(message.type==='go'){process.
 
   it('ignores the late release of a timed-out swap, so the next swap waits for its own release', async () => {
     const home = await temp('ultimate-late-release-')
-    homes.push(home)
     const root = await sourceCopy(home)
     copies.set(home, root)
     await writeFile(
