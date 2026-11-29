@@ -398,17 +398,19 @@ function Row(props: {
         )}
       >
         <span
-          class="relative flex h-full w-5 justify-center"
+          class="group/swatch relative flex h-full w-5 justify-center"
           onPointerEnter={() => {
             if (!props.project.offline) props.restOnSwatch(props.project.url)
           }}
         >
           <ProjectSwatch
             class={cn(
-              'h-full transition-[width,opacity] duration-150',
+              'h-full transition-[width,opacity,box-shadow] duration-150',
               here() || pending()
                 ? 'w-5'
-                : 'w-3 opacity-70 group-hover:w-4 group-hover:opacity-100',
+                : 'w-3 opacity-70 group-hover:w-4 group-hover:opacity-100 group-hover/swatch:w-5!',
+              !props.project.offline &&
+                'group-hover/swatch:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.28)]',
               here() && 'outline-1 outline-offset-2 outline-foreground/45',
               props.first ? 'rounded-t-md' : 'rounded-t-[1px]',
               props.last ? 'rounded-b-md' : 'rounded-b-[1px]',
