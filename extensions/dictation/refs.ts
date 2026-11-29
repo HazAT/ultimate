@@ -6,7 +6,7 @@ export type VoiceStatus = { available: true } | { available: false; reason: stri
 
 /**
  * The page-wide dictation settings, kept under `dictation` in the user's settings for every project. `streaming`
- * (experimental, off by default) transcribes each pause while recording; `pauseMs`, set only in the file, is the
+ * (off by default) transcribes each pause while recording; `pauseMs`, set only in the file, is the
  * silence that ends a streamed segment.
  */
 export type DictationSettings = {

@@ -32,7 +32,7 @@ Dictation: a mic button in every prompt box records speech and puts its transcri
   microphone, and its temp folder is removed afterwards. A non-zero exit (with its stderr), empty output or 120 s
   without an answer fails the take with that reason; there is no fallback to OpenAI, and no key is needed. The cog's
   hint points the user at @ultimate to set it up. Status and errors say "local" without repeating the command.
-- **Stream words (beta):** a switch in the cog, off by default (`"dictation": { "streaming": true }`). While
+- **Stream words:** a switch in the cog, off by default (`"dictation": { "streaming": true }`). While
   recording, an AudioWorklet on the meter's audio graph hands raw samples to a pause detector (`segmenter.web.ts`):
   after `pauseMs` of silence (700 by default, set only in the file) following at least 0.5 s of voice, the samples
   since the last cut become a 16 kHz WAV, sent with the take's id and its index to the `segment` action. The
