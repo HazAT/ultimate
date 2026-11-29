@@ -1,10 +1,12 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { defineExtension } from '@earendil-works/pi-durable'
+import type { ConversationId } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { HealthApi } from '../health/api.ts'
+import { Branch } from '../lineage/api.ts'
 import { MessagesApi } from '../messages/api.ts'
 import { UpdateApi } from '../update/api.ts'
 import { WatchdogApi } from '../watchdog/api.ts'
@@ -38,6 +40,18 @@ async function projectProgress(host: ExtensionHost, signal: AbortSignal) {
       return { label, index, total }
   }
   return undefined
+}
+
+async function idleBranches(
+  host: ExtensionHost,
+  conversations: ReturnType<ExtensionHost['conversations']>,
+  concluded: ReadonlySet<ConversationId>,
+) {
+  const resting = conversations.filter(({ id, busy }) => !busy && !concluded.has(id))
+  const branches = await Promise.all(
+    resting.map(async ({ id }) => (await host.harness().snapshot(Branch, id, context))?.branch),
+  )
+  return branches.filter(Boolean).length
 }
 
 export async function status(
@@ -106,10 +120,7 @@ export async function status(
         : {}),
     },
     busy: conversations.filter((conversation) => conversation.busy).length,
-    idle: conversations.filter(
-      ({ id, busy, parentConversationId }) =>
-        !busy && parentConversationId === undefined && !concluded.has(id),
-    ).length,
+    idle: await idleBranches(host, conversations, concluded),
     extensions: host.extensions().map(({ name, source, enabled, server }) => ({
       name,
       source,

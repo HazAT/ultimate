@@ -49,6 +49,10 @@ const host = (off: string[] = []) =>
       { id: 4, busy: false },
       { id: 5, busy: false, parentConversationId: 2 },
     ],
+    harness: () => ({
+      snapshot: async (_doc: unknown, id: number) =>
+        [2, 4].includes(id) ? { branch: { from: 1, at: 1, intent: 'Fix' } } : {},
+    }),
     system: () => ({ process: { generation: 3 } }),
     extensions: () => [
       {
@@ -75,7 +79,7 @@ const extensions = [
   { name: 'deploys', source: 'user', enabled: true, error: 'SyntaxError' },
 ]
 
-it('summarizes the clone, failures, providers, questions, busy and idle conversations from their owners', async () => {
+it('summarizes the clone, failures, providers, questions, busy conversations and idle branches from their owners', async () => {
   expect(await status(host(), 940, 1000, signal)).toEqual({
     at: 1000,
     generation: 3,
@@ -140,4 +144,28 @@ it('still answers when Update fails, as while origin has no default branch', asy
   const result = await status(failing, 940, 1000, signal)
   expect(result.head).toBeUndefined()
   expect(result.questions.count).toBe(2)
+})
+
+it('counts as idle only open branches at rest, not standing agents, subagents or concluded branches', async () => {
+  const branches = new Set([2, 3, 4])
+  const counted = (conversations: { id: number; busy: boolean; parentConversationId?: number }[]) =>
+    status(
+      createTestExtensionHost({
+        ...host(['update', 'watchdog', 'health']),
+        conversations: () => conversations,
+        harness: () => ({
+          snapshot: async (_doc: unknown, id: number) =>
+            branches.has(id) ? { branch: { from: 1, at: 1, intent: 'Fix' } } : {},
+        }),
+      }),
+      0,
+      1000,
+      signal,
+    ).then(({ idle }) => idle)
+  const standing = { id: 1, busy: false }
+  const concludedBranch = { id: 4, busy: false }
+  const subagent = { id: 5, busy: false, parentConversationId: 2 }
+  expect(await counted([standing, concludedBranch, subagent])).toBe(0)
+  expect(await counted([standing, concludedBranch, subagent, { id: 2, busy: false }])).toBe(1)
+  expect(await counted([standing, { id: 3, busy: true }])).toBe(0)
 })

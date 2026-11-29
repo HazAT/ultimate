@@ -50,7 +50,7 @@ export type Status = {
   }
   /** Conversations running a turn now. */
   busy: number
-  /** Top-level conversations (standing agents, roots, branches) neither concluded nor running a turn. */
+  /** Lineage branches (coordinators) neither concluded nor running a turn; no standing agents, roots, side chats or subagents. */
   idle: number
   /** Every discovered extension; `error` is why its server facet failed to load. */
   extensions: {
