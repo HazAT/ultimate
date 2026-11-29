@@ -90,7 +90,7 @@ export async function readFamilies(
 export async function writeFamilies(userHome: string, projectRoot: string, value: JsonObject) {
   parseFamilies(value)
   await updateJson(familiesPath(userHome), readStored, (stored) => {
-    stored.recent = value
+    stored.recent ??= value
     stored.projects = {
       ...(isObject(stored.projects) ? stored.projects : {}),
       [projectKey(projectRoot)]: value,

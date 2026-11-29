@@ -46,7 +46,7 @@ it('merges the project over the user over the built-ins, field by field', () => 
   expect(() => parseFamilies({ families: { Bad: {} } })).toThrow('lowercase')
 })
 
-it("keeps each project's families and starts a project without its own from the ones saved last", async () => {
+it("keeps each project's families and starts a project without its own from the first save", async () => {
   const userHome = await temp('ultimate-families-')
   const [a, b, c] = ['a', 'b', 'c'].map((name) => join(userHome, name))
   for (const root of [a, b, c]) await mkdir(root)
@@ -57,14 +57,29 @@ it("keeps each project's families and starts a project without its own from the 
   expect(await tiny(a)).toBe('builtin openai-codex/gpt-6-luna')
   await writeFamilies(userHome, a, { families: { tiny: { model: 'vllm/a' } } })
   await writeFamilies(userHome, b, { families: { tiny: { model: 'vllm/b' } } })
-  // Each keeps its own; a project that never saved starts from the last save, b's.
+  // Each keeps its own; a project that never saved starts from the first save, a's.
   expect(await tiny(a)).toBe('project vllm/a')
   expect(await tiny(b)).toBe('project vllm/b')
-  expect(await tiny(c)).toBe('recent vllm/b')
+  expect(await tiny(c)).toBe('recent vllm/a')
   // The project's team settings apply over the most recent families, and its own families apply over them.
   const team = { modelFamilies: { families: { tiny: { model: 'acme/team' } } } }
   expect((await readFamilies(userHome, c, team)).families.tiny.model).toBe('acme/team')
   expect((await readFamilies(userHome, a, team)).families.tiny.model).toBe('vllm/a')
+})
+
+it('changes only its own project when another project saves', async () => {
+  const userHome = await temp('ultimate-families-')
+  const [ultimate, archaeology, fresh] = ['ultimate', 'archaeology', 'fresh'].map((name) =>
+    join(userHome, name),
+  )
+  for (const root of [ultimate, archaeology, fresh]) await mkdir(root)
+  const model = async (root: string) =>
+    (await readFamilies(userHome, root, {})).families.default.model
+  await writeFamilies(userHome, ultimate, { families: { default: { model: 'acme/opus' } } })
+  await writeFamilies(userHome, archaeology, { families: { default: { model: 'acme/gemini' } } })
+  expect(await model(archaeology)).toBe('acme/gemini')
+  expect(await model(ultimate)).toBe('acme/opus')
+  expect(await model(fresh)).toBe('acme/opus')
 })
 
 it("starts every project from the user's modelFamilies, under the saved and team families", async () => {
