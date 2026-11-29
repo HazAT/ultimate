@@ -27,6 +27,11 @@ export {
   TallyDoc,
 } from './refs.ts'
 export type { MemoryItem } from './refs.ts'
+/**
+ * The "forked from" row a fork's transcript starts with: `source` names the conversation it forked, `at` the time of
+ * the fork point, `fresh` a fork that starts from the memory brief; the source button carries `label` and `title`.
+ */
+export { ForkLine } from './fork-line.solid.tsx'
 /** What the Memory surface shows above the memories (`dream` provides its Dream button). */
 export { MemoryHeader } from './points.web.ts'
 
