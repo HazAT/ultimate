@@ -74,18 +74,23 @@ it('keeps the last Codex windows when a refresh fails, and never stores provider
   )!
   apply(doc, 'openai-codex', good, now)
   const token = 'header.eyJ4IjoxfQ.secret-token'
-  const thrower = (async () => {
+  const logged: unknown[] = []
+  const log = vi.spyOn(console, 'error').mockImplementation((...args) => void logged.push(args))
+  const quotes = (async () => {
     throw new TypeError(`Invalid header value "Bearer ${token}"`)
   }) as typeof fetch
-  apply(doc, 'openai-codex', await fetchCodex(token, now + 1, thrower), now + 1)
-  apply(
-    doc,
-    'openai-codex',
-    await fetchCodex(token, now + 2, async () => Response.json({})),
-    now + 2,
-  )
+  apply(doc, 'openai-codex', await fetchCodex(async () => token, now + 1, quotes), now + 1)
+  expect(doc.readings['openai-codex']).toEqual({ ...good, error: 'request failed' })
+  const refusedLogin = async () => {
+    throw new Error(`token response missing field: {"access":"${token}"}`)
+  }
+  apply(doc, 'openai-codex', await fetchCodex(refusedLogin, now + 2, quotes), now + 2)
+  expect(doc.readings['openai-codex']).toEqual({ ...good, error: 'login unavailable' })
+  const empty = async () => Response.json({})
+  apply(doc, 'openai-codex', await fetchCodex(async () => token, now + 3, empty), now + 3)
   expect(doc.readings['openai-codex']).toEqual({ ...good, error: 'unexpected response' })
-  expect(JSON.stringify(doc)).not.toContain('secret')
+  log.mockRestore()
+  expect(JSON.stringify([doc, logged])).not.toContain('secret')
 })
 
 it('asks Codex at most once every 10 minutes, failed asks included', () => {

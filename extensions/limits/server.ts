@@ -32,7 +32,7 @@ const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 type Host = Pick<ExtensionHost, 'harness' | 'modelRuntime' | 'onOpen'>
 
 export const codexDue = (state: LimitsState | undefined, now: number) =>
-  Math.max(state?.readings[CODEX]?.at ?? 0, state?.codexAskedAt ?? 0) + CODEX_EVERY <= now
+  (state?.codexAskedAt ?? 0) + CODEX_EVERY <= now
 
 const accountOf = (token: string) => {
   const claims = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString()) as {
@@ -42,10 +42,17 @@ const accountOf = (token: string) => {
 }
 
 export async function fetchCodex(
-  token: string | undefined,
+  login: () => Promise<string | undefined>,
   now: number,
   request: typeof fetch = fetch,
 ): Promise<Reading | string> {
+  let token: string | undefined
+  try {
+    token = await login()
+  } catch (error) {
+    console.error('limits: Codex login unavailable:', (error as Error).name)
+    return 'login unavailable'
+  }
   try {
     if (!token) return 'not logged in'
     const account = accountOf(token)
@@ -96,8 +103,10 @@ export default function limits(host: Host) {
       return true
     })
     if (!claimed) return
-    const token = (await host.modelRuntime.getAuth(CODEX))?.auth.apiKey
-    const result = await fetchCodex(token, now)
+    const result = await fetchCodex(
+      async () => (await host.modelRuntime.getAuth(CODEX))?.auth.apiKey,
+      now,
+    )
     await commit((doc) => apply(doc, CODEX, result, now))
   }
   const record = (why: string, work: Promise<void>) =>
