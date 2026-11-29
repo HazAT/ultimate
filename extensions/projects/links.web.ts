@@ -8,6 +8,7 @@ export const onLoopback = ({ hostname }: Page) =>
 const port = (url: string) => new URL(url).port || '80'
 
 export function target(project: RunningProject, page: Page) {
+  if (project.machine) return `${project.url}/`
   if (onLoopback(page)) return `${project.url}/`
   return project.tailnetPort
     ? `${page.protocol}//${page.hostname}:${project.tailnetPort}/`
@@ -15,4 +16,8 @@ export function target(project: RunningProject, page: Page) {
 }
 
 export const shownPort = (project: RunningProject, page: Page) =>
-  onLoopback(page) ? `:${port(project.url)}` : project.tailnetPort ? `:${project.tailnetPort}` : '—'
+  project.machine || onLoopback(page)
+    ? `:${port(project.url)}`
+    : project.tailnetPort
+      ? `:${project.tailnetPort}`
+      : '—'

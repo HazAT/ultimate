@@ -383,3 +383,35 @@ it('gives way to another extension’s rail and to a phone', async () => {
   expect(calls('list') + calls('pin')).toBe(beside)
   await registry.setLoaders({})
 })
+
+it('groups other machines under their label, links them to their tailnet address, and dims an offline one', async () => {
+  harness.projects = [
+    ...harness.projects,
+    {
+      name: 'my-app',
+      url: 'https://laptop.tail1234.ts.net:4747',
+      current: false,
+      machine: 'laptop',
+      busy: 1,
+    },
+    {
+      name: 'game',
+      url: 'https://tower.tail1234.ts.net:4748',
+      current: false,
+      machine: 'tower',
+      offline: true,
+    },
+  ]
+  const container = await mount()
+  await openRail(container)
+  const rows = [...container.querySelectorAll<HTMLElement>('[data-project]')]
+  expect(rows.map((row) => [row.getAttribute('href'), row.ariaLabel])).toEqual([
+    [null, 'Ultimate · :4747 · working · this tab'],
+    ['http://127.0.0.1:4748/', 'Ultimate Eval · :4748 · 2 for you'],
+    ['http://127.0.0.1:4750/', 'My App · owner/my-app · :4750'],
+    ['https://laptop.tail1234.ts.net:4747/', 'My App · laptop · :4747 · working'],
+    ['https://tower.tail1234.ts.net:4748/', 'Game · :4748 · offline'],
+  ])
+  expect(container.querySelector('[title="tower · offline"]')?.textContent).toContain('offline')
+  expect(container.querySelector('[title="laptop"]')).not.toBeNull()
+})

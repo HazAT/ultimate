@@ -1,10 +1,17 @@
 /** Projects in the browser: the Ultimate instances running on this machine, for the rail. Browser-safe. */
 import { actionRef } from '../../shared/extension-api.ts'
 
-/** One running instance: its project's name, its loopback URL, and its live state when it answered. */
+/**
+ * One running instance: its project's name, its URL, and its live state when it answered. On this machine the URL is
+ * loopback; on another machine (`machine`) it is that instance's tailnet address.
+ */
 export type RunningProject = {
   name: string
   url: string
+  /** The machine it runs on, as `remotes` in user settings names it; absent on this machine. */
+  machine?: string
+  /** Its machine did not answer: listed from `remotes`, without live state. */
+  offline?: boolean
   /** The instance this page shows. */
   current: boolean
   /**
@@ -20,8 +27,14 @@ export type RunningProject = {
   tailnetPort?: number
 }
 
-/** No arguments → every running instance on this machine, this one included, in project order. */
-export const ListAction = actionRef<null, RunningProject[]>('projects', 'list')
+/**
+ * No arguments → every running instance on this machine, this one included, in project order, then those of each
+ * machine in `remotes`, in its order. `{ local: true }` → this machine's only: what another machine asks.
+ */
+export const ListAction = actionRef<{ local?: boolean } | null, RunningProject[]>(
+  'projects',
+  'list',
+)
 
 /** `{ pinned? }` → whether the rail stays open, shared by every instance on this machine; `pinned` sets it first. */
 export const PinAction = actionRef<{ pinned?: boolean }, { pinned: boolean }>('projects', 'pin')

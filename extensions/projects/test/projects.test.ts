@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { list } from '../server.ts'
@@ -73,4 +74,76 @@ it('names the Tailscale port of each project the registry knows, for pages opene
     ['other', undefined],
     ['unpublished', undefined],
   ])
+})
+
+it('adds each machine in remotes with its own running projects, and lists one that does not answer as offline', async () => {
+  const asked: unknown[] = []
+  const laptop = createServer((request, response) => {
+    let body = ''
+    request.on('data', (chunk: Buffer) => (body += chunk))
+    request.on('end', () => {
+      asked.push(JSON.parse(body))
+      response.setHeader('Content-Type', 'application/json')
+      response.end(
+        JSON.stringify({
+          result: [
+            {
+              name: 'my-app',
+              url: 'http://127.0.0.1:4747',
+              current: true,
+              tailnetPort: 4747,
+              busy: 1,
+              questions: 0,
+            },
+            { name: 'scratch', url: 'http://127.0.0.1:4748', current: false },
+            { name: 'looped', url: 'https://x', current: false, tailnetPort: 1, machine: 'other' },
+          ],
+        }),
+      )
+    })
+  })
+  await new Promise<void>((done) => laptop.listen(0, '127.0.0.1', done))
+  const port = (laptop.address() as AddressInfo).port
+  const userHome = await temp('ultimate-projects-')
+  await mkdir(join(userHome, '.ultimate'))
+  await writeFile(
+    join(userHome, '.ultimate/settings.json'),
+    JSON.stringify({
+      remotes: {
+        [hostname()]: { here: 'http://127.0.0.1:9' },
+        laptop: { 'my-app': `http://127.0.0.1:${port}` },
+        tower: { game: 'http://127.0.0.1:9/' },
+      },
+    }),
+  )
+  const host = createTestExtensionHost({
+    userHome,
+    projects: async () => [{ name: 'here', current: true }],
+    system: () => ({ process: { url: 'http://127.0.0.1:4747' } }),
+    conversations: () => [],
+    need: () => ({ openQuestions: async () => [] }),
+  })
+  try {
+    const signal = new AbortController().signal
+    // Only a machine's own projects published on its tailnet are listed, at the address it was reached on; rows it
+    // got from other machines are not passed on. This machine's own remotes entry is skipped.
+    expect(await list(host, signal)).toEqual([
+      { name: 'here', url: 'http://127.0.0.1:4747', current: true, busy: 0, questions: 0 },
+      {
+        name: 'my-app',
+        url: `http://127.0.0.1:4747`,
+        current: false,
+        machine: 'laptop',
+        busy: 1,
+        questions: 0,
+      },
+      { name: 'game', url: 'http://127.0.0.1:9', current: false, machine: 'tower', offline: true },
+    ])
+    expect(asked).toEqual([{ args: { local: true } }])
+    expect(await list(host, signal, true)).toEqual([
+      { name: 'here', url: 'http://127.0.0.1:4747', current: true, busy: 0, questions: 0 },
+    ])
+  } finally {
+    laptop.close()
+  }
 })

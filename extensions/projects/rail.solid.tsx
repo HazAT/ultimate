@@ -40,7 +40,7 @@ const statusLineAlignedFooter =
 
 const [opening, setOpening] = createRoot(() => createSignal<string>())
 let cancelOpening: (() => void) | undefined
-const open = (url: string | undefined) => {
+export const open = (url: string | undefined) => {
   cancelOpening?.()
   setOpening(url)
   if (url) cancelOpening = deadline(NAVIGATION_EXPIRY_MS, () => setOpening())
@@ -62,14 +62,18 @@ export function OpeningBar() {
   )
 }
 
-export function Rail() {
-  const viewport = useViewport()
+export function useAnotherRail() {
   const extensions = useExtensions()
-  const anotherRail = createMemo(() =>
+  return createMemo(() =>
     extensions().some(
       (record) => record.name !== 'projects' && record.extension?.slots?.['shell.rail'],
     ),
   )
+}
+
+export function Rail() {
+  const viewport = useViewport()
+  const anotherRail = useAnotherRail()
   return (
     <Show when={!anotherRail() && viewport() !== 'phone'}>
       <ProjectsRail />
@@ -126,6 +130,15 @@ function ProjectsRail() {
   const loading = () => !list.data() && !list.error()
   const wide = () => hover() || pinned()
   const family = createMemo(() => projects().map((project) => project.name))
+  const machines = createMemo(() => [...Map.groupBy(projects(), (project) => project.machine)])
+  const repeated = createMemo(
+    () =>
+      new Set(
+        [...Map.groupBy(projects(), (project) => project.name)]
+          .filter(([, same]) => same.length > 1)
+          .map(([name]) => name),
+      ),
+  )
   const questions = createMemo(() =>
     projects().reduce((sum, project) => sum + (project.questions ?? 0), 0),
   )
@@ -180,16 +193,36 @@ function ProjectsRail() {
               <RailSkeleton wide={wide()} />
             </Show>
             <div class="flex animate-fade-in flex-col">
-              <For each={projects()} keyed={(project) => project.url}>
-                {(project, index) => (
-                  <Row
-                    family={family()}
-                    first={stemOf(projects()[index() - 1]?.name ?? '') !== stemOf(project().name)}
-                    last={stemOf(projects()[index() + 1]?.name ?? '') !== stemOf(project().name)}
-                    gap={index() > 0}
-                    project={project()}
-                    wide={wide()}
-                  />
+              <For each={machines()} keyed={([machine]) => machine ?? ''}>
+                {(group) => (
+                  <div>
+                    <Show when={group()[0]}>
+                      {(machine) => (
+                        <MachineLabel
+                          machine={machine()}
+                          offline={group()[1].every((project) => project.offline)}
+                          wide={wide()}
+                        />
+                      )}
+                    </Show>
+                    <For each={group()[1]} keyed={(project) => project.url}>
+                      {(project, index) => (
+                        <Row
+                          family={family()}
+                          first={
+                            stemOf(group()[1][index() - 1]?.name ?? '') !== stemOf(project().name)
+                          }
+                          last={
+                            stemOf(group()[1][index() + 1]?.name ?? '') !== stemOf(project().name)
+                          }
+                          gap={index() > 0}
+                          project={project()}
+                          shownMachine={repeated().has(project().name)}
+                          wide={wide()}
+                        />
+                      )}
+                    </For>
+                  </div>
                 )}
               </For>
             </div>
@@ -237,8 +270,50 @@ function RailSkeleton(props: { wide: boolean }) {
   )
 }
 
+const machineInitials = (name: string) =>
+  name.length <= 4
+    ? name.toUpperCase()
+    : name
+        .split(/[\s()_.-]+/)
+        .filter(Boolean)
+        .map((word) => word[0])
+        .join('')
+        .slice(0, 3)
+        .toUpperCase()
+
+function MachineLabel(props: { machine: string; offline: boolean; wide: boolean }) {
+  return (
+    <div
+      class={cn(
+        'mx-1.5 mt-2 flex h-7 items-end pb-1.5 font-mono text-[9px] leading-none tracking-wider text-muted-foreground/60 uppercase',
+        props.offline && 'text-muted-foreground/40',
+      )}
+      title={props.offline ? `${props.machine} · offline` : props.machine}
+    >
+      <span class="flex w-11 shrink-0 items-center justify-center">
+        <Show when={!props.wide}>{machineInitials(props.machine)}</Show>
+      </span>
+      <Show when={props.wide}>
+        <span class="flex min-w-0 flex-1 items-center gap-1.5 pr-2.5 pl-1.5 text-[10px]">
+          <span
+            class={cn(
+              'size-1.5 shrink-0 rounded-full',
+              props.offline ? 'bg-muted-foreground/30' : 'bg-success',
+            )}
+          />
+          <span class="truncate">{props.machine}</span>
+          <Show when={props.offline}>
+            <span class="ml-auto tracking-normal normal-case">offline</span>
+          </Show>
+        </span>
+      </Show>
+    </div>
+  )
+}
+
 function Row(props: {
   project: RunningProject
+  shownMachine: boolean
   wide: boolean
   first: boolean
   last: boolean
@@ -254,8 +329,10 @@ function Row(props: {
   const title = createMemo(() =>
     [
       prettyName(props.project.name),
+      props.shownMachine && props.project.machine,
       props.project.repo?.name,
       shownPort(props.project, location),
+      props.project.offline && 'offline',
       unreachable() && 'not on the tailnet',
       questions() && `${questions()} for you`,
       busy() && 'working',
@@ -312,6 +389,8 @@ function Row(props: {
               props.first ? 'rounded-t-md' : 'rounded-t-[1px]',
               props.last ? 'rounded-b-md' : 'rounded-b-[1px]',
               pending() && 'animate-pulse-dot',
+              props.project.offline &&
+                'border border-dashed border-muted-foreground/50 bg-transparent! opacity-60',
             )}
             family={props.family}
             folder={props.project.name}
@@ -342,6 +421,13 @@ function Row(props: {
               )}
             >
               {prettyName(props.project.name)}
+              <Show when={props.shownMachine && props.project.machine}>
+                {(machine) => (
+                  <span class="ml-1.5 font-mono text-[10px] text-muted-foreground/60">
+                    {machine()}
+                  </span>
+                )}
+              </Show>
             </span>
             <span class="flex min-w-0 items-center gap-1.5 font-mono text-[10px] leading-4 text-muted-foreground/80">
               <Show when={!pending()} fallback={<span class="text-brand">opening…</span>}>
