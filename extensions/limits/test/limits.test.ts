@@ -126,7 +126,7 @@ async function launch(storage = new MemoryStorage(), codex = false, seed?: Limit
 }
 
 it('a failed Codex request is not repeated by a reopen within 10 minutes', async () => {
-  const fetch = vi.fn(async () => new Response('', { status: 503 }))
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('', { status: 503 }))
   vi.stubGlobal('fetch', fetch)
   try {
     const hourAgo = Date.now() - 3600_000
@@ -154,9 +154,7 @@ it("a Claude Code answer in any conversation updates conversation 1's reading", 
     },
     context,
   )
-  faux.setResponses([
-    { ...fauxAssistantMessage('ok'), diagnostics: [rateLimit] } as AssistantMessage,
-  ])
+  faux.setResponses([{ ...fauxAssistantMessage('ok'), diagnostics: [rateLimit] }])
   const run = await child.submit({ type: 'input', content: 'hi' }, context)
   expect((await run.wait(context)).status).toBe('done')
   const read = () => harness.snapshot(docs[0], ROOT_CONVERSATION_ID, context)
