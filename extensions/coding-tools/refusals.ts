@@ -182,7 +182,7 @@ function commandRefusal(
   if (name === 'sleep' && !flags.interruptible && !flags.background) {
     const total = args.reduce((sum, arg) => sum + (seconds(arg) ?? 0), 0)
     if (total > longestPoll)
-      return `A sleep of ${total} s blocks steering for that long. To wait or poll, pass \`interruptible: true\` and sleep at most ${longestPoll} s per check; for a long-running process, start it with \`background: true\`.`
+      return `A sleep of ${total} s blocks steering for that long. To wait or poll, pass \`interruptible: true\` and sleep at most ${longestPoll} s per check; for a long-running process, start it with \`background: true\` and end your turn: its exit wakes you.`
   }
   const words = command.args.slice(command.args.length - args.length)
   const operands = !secretReaders.has(name)

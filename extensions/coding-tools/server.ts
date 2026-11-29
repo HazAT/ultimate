@@ -432,7 +432,7 @@ export default function codingTools(
               host.notice(`Reporting the end of background group ${pgid}: ${String(error)}`),
             ),
         )
-        const output = `Started in the background as process group ${pgid}.\nOutput: ${log}\nStop it with: kill -- -${pgid}`
+        const output = `Started in the background as process group ${pgid}.\nOutput: ${log}\nStop it with: kill -- -${pgid}\nDo not poll it: end your turn, its exit wakes you.`
         return {
           output: [{ type: 'text', text: output }],
           structuredOutput: { output, truncated: false, exitCode: 0 },

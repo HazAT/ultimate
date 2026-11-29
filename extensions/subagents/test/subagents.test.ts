@@ -486,6 +486,21 @@ it('makes an agent on the fly from the call, read-only without a worktree, and r
   })
 })
 
+// 6 of 11 recent subagent failures named a definition and passed its brief as instructions (#1227388).
+it('refuses a definition with instructions, naming the fix: the brief goes in task', async () => {
+  const f = await fixture()
+  const refused = await call(f.opened, {
+    action: 'start',
+    agent: 'scout',
+    instructions: 'Find the callers of start.',
+    task: 'Scan',
+  })
+  expect(refused.text).toContain(
+    "scout brings its own instructions and tools: keep agent: 'scout', leave out instructions and tools, and put the brief in task",
+  )
+  expect(await children(f.opened)).toHaveLength(0)
+})
+
 it('routes asynchronous leaf reports only to their lead, not the root', async () => {
   const f = await fixture()
   await writeFile(

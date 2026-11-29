@@ -66,7 +66,7 @@ it('refuses restarting through /api/restart, and passes other API calls', () => 
 
 it('refuses a long sleep without interruptible, and passes a short poll or an interruptible wait', () => {
   expect(refused('sleep 60 && gh pr checks 12')).toContain('interruptible: true')
-  expect(refused('while sleep 2m; do date; done')).toContain('interruptible: true')
+  expect(refused('while sleep 2m; do date; done')).toContain('end your turn: its exit wakes you')
   expect(refused('sleep 20; curl -s localhost:3000')).toBeUndefined()
   expect(refused('sleep 120', { interruptible: true })).toBeUndefined()
 })
