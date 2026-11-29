@@ -319,7 +319,7 @@ function Row(props: {
   const pending = () => opening() === props.project.url
   const busy = () => (props.project.busy ?? 0) > 0
   const questions = () => props.project.questions ?? 0
-  const href = () => (here() ? undefined : target(props.project, location))
+  const href = () => target(props.project, location)
   const unreachable = () => !here() && !href()
   const title = createMemo(() =>
     [

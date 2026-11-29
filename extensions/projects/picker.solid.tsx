@@ -63,8 +63,7 @@ function Projects(props: { close: () => void }) {
   const [highlight, setHighlight] = createSignal<string | null>()
   const projects = () => list.data() ?? []
   const family = createMemo(() => projects().map((project) => project.name))
-  const href = (project: RunningProject) =>
-    project.current ? undefined : target(project, location)
+  const href = (project: RunningProject) => target(project, location)
   const groups = createMemo(() => {
     const terms = query().toLowerCase().split(/\s+/).filter(Boolean)
     const found = projects().filter((project) => {
@@ -229,7 +228,7 @@ function PhoneProjects() {
   return (
     <Show when={projects().length >= 2}>
       <Button
-        aria-label="Go to project"
+        aria-label="Open project picker"
         class="relative -mr-1 size-6 text-muted-foreground hover:text-foreground"
         onClick={() => setShown(true)}
         size="icon"

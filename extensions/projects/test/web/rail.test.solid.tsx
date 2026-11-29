@@ -108,6 +108,7 @@ function setVisibility(state: DocumentVisibilityState) {
 
 import { registry, store } from '../../../../web/src/sdk/client.ts'
 import { OpeningBar, Rail } from '../../rail.solid.tsx'
+import { PhoneButton, Picker } from '../../picker.solid.tsx'
 
 const agent = createAgent()
 beforeAll(() => vi.useFakeTimers())
@@ -414,4 +415,45 @@ it('groups other machines under their label, links them to their tailnet address
   ])
   expect(container.querySelector('[title="tower · offline"]')?.textContent).toContain('offline')
   expect(container.querySelector('[title="laptop"]')).not.toBeNull()
+})
+
+it('opens the picker from the phone button with the rail’s projects grouped by machine, the current one not offered', async () => {
+  resize(false)
+  harness.projects = [
+    ...harness.projects,
+    {
+      name: 'game',
+      url: 'https://tower.tail1234.ts.net:4748',
+      current: false,
+      machine: 'tower',
+      offline: true,
+    },
+  ]
+  const container = renderSolid(() => (
+    <>
+      <PhoneButton />
+      <Picker />
+    </>
+  ))
+  await advance(100)
+  container.querySelector<HTMLButtonElement>('[aria-label="Open project picker"]')!.click()
+  await advance(100)
+  const dialog = document.querySelector('[role="dialog"]')!
+  expect(
+    [...dialog.querySelectorAll('[data-slot="command-group"]')].map((group) =>
+      [...group.querySelectorAll('[data-slot="command-item"]')].map((item) => [
+        item.textContent,
+        item.getAttribute('aria-disabled') === 'true',
+      ]),
+    ),
+  ).toEqual([
+    [
+      ['Ultimatethis tab', true],
+      ['Ultimate Eval2 for you:4748', false],
+      ['My App:4750', false],
+    ],
+    [['Game:4748', false]],
+  ])
+  expect(dialog.textContent).toContain('This machine')
+  expect(dialog.textContent).toContain('toweroffline')
 })

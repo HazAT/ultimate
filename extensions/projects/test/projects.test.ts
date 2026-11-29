@@ -1,9 +1,9 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { machineHostname } from '../../../lib/machine.ts'
 import { list } from '../server.ts'
 import { temp, createTestExtensionHost } from '../../../test/helpers.ts'
 
@@ -82,7 +82,7 @@ it('adds each machine in remotes with its own running projects, and lists one th
     let body = ''
     request.on('data', (chunk: Buffer) => (body += chunk))
     request.on('end', () => {
-      asked.push(JSON.parse(body))
+      asked.push([request.url, JSON.parse(body)])
       response.setHeader('Content-Type', 'application/json')
       response.end(
         JSON.stringify({
@@ -104,14 +104,21 @@ it('adds each machine in remotes with its own running projects, and lists one th
   })
   await new Promise<void>((done) => laptop.listen(0, '127.0.0.1', done))
   const port = (laptop.address() as AddressInfo).port
+  const stalled = createServer(() => {})
+  await new Promise<void>((done) => stalled.listen(0, '127.0.0.1', done))
+  const stalledPort = (stalled.address() as AddressInfo).port
   const userHome = await temp('ultimate-projects-')
   await mkdir(join(userHome, '.ultimate'))
   await writeFile(
     join(userHome, '.ultimate/settings.json'),
     JSON.stringify({
       remotes: {
-        [hostname()]: { here: 'http://127.0.0.1:9' },
-        laptop: { 'my-app': `http://127.0.0.1:${port}` },
+        [machineHostname()]: { here: 'http://127.0.0.1:9' },
+        broken: { bad: 'laptop' },
+        laptop: {
+          stalled: `http://127.0.0.1:${stalledPort}`,
+          'my-app': `http://127.0.0.1:${port}/`,
+        },
         tower: { game: 'http://127.0.0.1:9/' },
       },
     }),
@@ -125,13 +132,14 @@ it('adds each machine in remotes with its own running projects, and lists one th
   })
   try {
     const signal = new AbortController().signal
-    // Only a machine's own projects published on its tailnet are listed, at the address it was reached on; rows it
-    // got from other machines are not passed on. This machine's own remotes entry is skipped.
+    // A machine answers through any of its entries, even with a stalled one listed first; only its own projects
+    // published on its tailnet are listed, over HTTPS on the host it was reached on. Rows it got from other machines,
+    // this machine's own remotes entry and an address that is no URL are left out.
     expect(await list(host, signal)).toEqual([
       { name: 'here', url: 'http://127.0.0.1:4747', current: true, busy: 0, questions: 0 },
       {
         name: 'my-app',
-        url: `http://127.0.0.1:4747`,
+        url: 'https://127.0.0.1:4747',
         current: false,
         machine: 'laptop',
         busy: 1,
@@ -139,12 +147,14 @@ it('adds each machine in remotes with its own running projects, and lists one th
       },
       { name: 'game', url: 'http://127.0.0.1:9', current: false, machine: 'tower', offline: true },
     ])
-    expect(asked).toEqual([{ args: { local: true } }])
+    expect(asked).toEqual([['/api/extensions/projects/actions/list', { args: { local: true } }]])
     expect(await list(host, signal, true)).toEqual([
       { name: 'here', url: 'http://127.0.0.1:4747', current: true, busy: 0, questions: 0 },
     ])
   } finally {
     laptop.close()
+    stalled.closeAllConnections()
+    stalled.close()
   }
 })
 

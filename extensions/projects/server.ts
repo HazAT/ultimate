@@ -87,9 +87,9 @@ export async function list(
 ): Promise<RunningProject[]> {
   const [here, others] = await Promise.all([
     localList(host, signal),
-    local ? [] : otherMachines(host),
+    local ? [] : otherMachines(host).catch(meansNone),
   ])
-  return [...here, ...others]
+  return [...here, ...(others ?? [])]
 }
 
 async function localList(host: ExtensionHost, signal: AbortSignal): Promise<RunningProject[]> {
@@ -121,8 +121,18 @@ type Machine = { machine: string; entries: { name: string; url: string }[] }
 type MachineRead = { at: number; projects?: RunningProject[]; read?: Promise<void> }
 const machineReads = new Map<string, MachineRead>()
 
+const originOf = (url: string) => {
+  const parsed = URL.canParse(url) ? new URL(url) : undefined
+  return parsed?.protocol === 'https:' || parsed?.protocol === 'http:' ? parsed.origin : undefined
+}
+
 async function otherMachines(host: ExtensionHost) {
-  const [remotes, self] = await Promise.all([userConfiguredRemotes(host), machineName(host)])
+  const remotes = (await userConfiguredRemotes(host)).flatMap((remote) => {
+    const url = originOf(remote.url)
+    return url ? [{ ...remote, url }] : []
+  })
+  if (remotes.length === 0) return []
+  const self = await machineName(host)
   const machines = [
     ...Map.groupBy(
       remotes.filter((remote) => remote.machine !== self),
@@ -157,26 +167,31 @@ const remoteEntry = (
   state: { offline: true } | Partial<Counts>,
 ): RunningProject => ({
   name: entry.name,
-  url: entry.url.replace(/\/+$/, ''),
+  url: entry.url,
   current: false,
   machine,
   ...state,
 })
 
 async function readMachine({ machine, entries }: Machine) {
-  const signal = AbortSignal.timeout(MACHINE_READ_TIMEOUT_MS)
-  for (const entry of entries) {
-    const answer = await postAction(
-      { url: entry.url, label: machine },
-      'projects',
-      'list',
-      { local: true },
-      signal,
-    ).catch(meansNone)
-    if (Array.isArray(answer)) return answer.flatMap(onMachine(machine, new URL(entry.url)))
-  }
+  const listed = await Promise.any(
+    entries.map(async (entry) => {
+      const answer = await postAction(
+        { url: entry.url, label: machine },
+        'projects',
+        'list',
+        { local: true },
+        AbortSignal.timeout(MACHINE_READ_TIMEOUT_MS),
+      )
+      if (!Array.isArray(answer)) throw new Error(`${machine} answered no project list`)
+      return answer.flatMap(onMachine(machine, new URL(entry.url)))
+    }),
+  ).catch(meansNone)
+  if (listed) return listed
   const counts = await Promise.all(
-    entries.map((entry) => timedRemoteCounts(machine, entry.url.replace(/\/+$/, ''), signal)),
+    entries.map((entry) =>
+      timedRemoteCounts(machine, entry.url, AbortSignal.timeout(MACHINE_READ_TIMEOUT_MS)),
+    ),
   )
   if (counts.every((state) => state.busy === undefined)) return undefined
   return entries.map((entry, index) => remoteEntry(machine, entry, counts[index]))
@@ -187,11 +202,11 @@ const onMachine =
   (project: unknown): RunningProject[] => {
     const { name, tailnetPort, busy, questions, repo, ...rest } = (project ??
       {}) as Partial<RunningProject>
-    if (typeof name !== 'string' || typeof tailnetPort !== 'number' || rest.machine) return []
+    if (typeof name !== 'string' || !Number.isInteger(tailnetPort) || rest.machine) return []
     return [
       {
         name,
-        url: `${reached.protocol}//${reached.hostname}:${tailnetPort}`,
+        url: `https://${reached.hostname}:${tailnetPort}`,
         current: false,
         machine,
         ...(repo && { repo }),
