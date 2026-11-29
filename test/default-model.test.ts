@@ -57,7 +57,7 @@ it('starts a branch on the configured default whose login is gone, never on the 
   expect(definitionFamily(onFamily(coordinator, 'lead', families, available), lead)).toBe('lead')
   expect(definitionFamily(coordinator, { model: opus })).toBe('default')
   expect(() => onFamily(coordinator, 'huge', families, available)).toThrow(
-    'Unknown family: huge. Families: default, review, fast, tiny, design, lead',
+    'Unknown family: huge. Families: default, review, fast, tiny, design, chat, lead',
   )
   // With nothing configured, a new conversation still starts on a model with a login.
   const none = { getDefaultProvider: () => undefined, getDefaultModel: () => undefined }
