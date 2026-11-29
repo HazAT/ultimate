@@ -37,6 +37,7 @@ const NAVIGATION_EXPIRY_MS = 15_000
 const HOVER_DELAY_MS = 150
 const STATS_DELAY_MS = 400
 const variant = new URLSearchParams(location.search).get('rail') === 'b' ? 'b' : 'a'
+const demo = new URLSearchParams(location.search).has('demo')
 const waitingClass =
   variant === 'a'
     ? 'shadow-[0_0_0_1.5px_var(--color-warning),0_0_10px_1px_color-mix(in_oklab,var(--color-warning)_55%,transparent)] opacity-100'
@@ -157,7 +158,21 @@ function ProjectsRail() {
   }
   onSettled(() => enter.cancel)
 
-  const projects = () => list.data() ?? []
+  const projects = () => {
+    const listed = list.data() ?? []
+    if (!demo) return listed
+    const states = [
+      { busy: 2, questions: 0 },
+      {},
+      { busy: 1, questions: 2 },
+      { busy: 1, questions: 0 },
+      { busy: 0, questions: 0 },
+    ]
+    return listed.map((project, index) => ({
+      ...project,
+      ...(project.offline ? {} : states[index % states.length]),
+    }))
+  }
   const loading = () => !list.data() && !list.error()
   const wide = () => hover() || pinned()
   const family = createMemo(() => projects().map((project) => project.name))
