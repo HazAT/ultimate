@@ -5,20 +5,31 @@ import type { FamiliesView, FamilyView } from './refs.ts'
 export const agentsPanel = 'agents'
 export const familiesCache = cell<FamiliesView | undefined>(undefined)
 
+type Fetch = () => Promise<FamiliesView>
+
 let revision: string | undefined
+let latest: Fetch | undefined
 let loading: Promise<void> | undefined
 
-export function refresh(fetch: () => Promise<FamiliesView>) {
-  loading ??= fetch()
-    .then(familiesCache.set)
-    .catch((error: unknown) => console.error('models: families not loaded', error))
-    .finally(() => {
-      loading = undefined
-    })
+async function drain() {
+  for (let fetch = latest; fetch; fetch = latest) {
+    latest = undefined
+    try {
+      familiesCache.set(await fetch())
+    } catch (error) {
+      console.error('models: families not loaded', error)
+    }
+  }
+  loading = undefined
+}
+
+export function refresh(fetch: Fetch) {
+  latest = fetch
+  loading ??= drain()
   return loading
 }
 
-export function refreshFor(next: string, fetch: () => Promise<FamiliesView>) {
+export function refreshFor(next: string, fetch: Fetch) {
   if (revision === next) return undefined
   revision = next
   return refresh(fetch)
