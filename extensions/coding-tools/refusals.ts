@@ -37,7 +37,7 @@ function expanded(
 ): string | undefined {
   switch (part.type) {
     case 'Literal':
-      return !quoted && first && /^~(\/|$)/.test(part.value)
+      return !quoted && first && /^~(\/|$)/.test(part.text)
         ? home + part.value.slice(1)
         : part.value
     case 'SingleQuoted':
@@ -94,9 +94,17 @@ export const secretStoreRefusal =
 const literal = (word: Command['args'][number] | Command['name']) =>
   word?.type === 'Word' ? word.value : (word?.text ?? '')
 
+function lookup(args: readonly string[]) {
+  for (const arg of args) {
+    if (!arg.startsWith('-')) return false
+    if (/[vV]/.test(arg)) return true
+  }
+  return false
+}
+
 function program(command: Command) {
   const all = [command.name, ...command.args].map(literal)
-  if (all[0] === 'command' && /^-[vV]$/.test(all[1] ?? '')) return []
+  if (all[0] === 'command' && lookup(all.slice(1))) return []
   let index = 0
   while (wrappers.has(all[index] ?? '')) {
     index++
@@ -163,7 +171,9 @@ function commandRefusal(
       return `A sleep of ${total} s blocks steering for that long. To wait or poll, pass \`interruptible: true\` and sleep at most ${longestPoll} s per check; for a long-running process, start it with \`background: true\`.`
   }
   const operands = secretReaders.has(name)
-    ? command.args.slice(command.args.length - args.length)
+    ? command.args
+        .slice(command.args.length - args.length)
+        .filter((_, index) => name !== 'jq' || !/^--(arg|argjson)$/.test(args[index - 2] ?? ''))
     : []
   const inputs = command.redirects.flatMap((redirect) =>
     redirect.type === 'Redirect' && redirect.operator === '<' && redirect.target

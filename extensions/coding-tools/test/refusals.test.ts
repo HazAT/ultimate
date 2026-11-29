@@ -14,6 +14,8 @@ it('refuses killing by name or port, and passes a kill by group or a search for 
   expect(refused('rg -n "pkill|fuser -k" extensions')).toBeUndefined()
   expect(refused('fuser 4747/tcp')).toBeUndefined()
   expect(refused('command -v pkill')).toBeUndefined()
+  expect(refused('command -p -v pkill')).toBeUndefined()
+  expect(refused('command -p pkill -f vite')).toContain('kill -- -<pgid>')
   expect(refused('pkill --version')).toBeUndefined()
 })
 
@@ -29,6 +31,11 @@ it('refuses reading the secret store, and passes another secrets.json and a ment
   expect(refused("rg -F '~/.ultimate/secrets.json' docs")).toBeUndefined()
   expect(refused("cat '~/.ultimate/secrets.json'")).toBeUndefined()
   expect(refused('cat "~/.ultimate/secrets.json"')).toBeUndefined()
+  expect(refused('cat \\~/.ultimate/secrets.json')).toBeUndefined()
+  expect(refused(`jq -n --arg path ${home}/.ultimate/secrets.json '$path'`)).toBeUndefined()
+  expect(refused(`jq --rawfile s ${home}/.ultimate/secrets.json -n '$s'`)).toContain(
+    'Secrets panel',
+  )
   expect(refused(`cat '${home}/.ultimate/secrets.json'`)).toContain('Secrets panel')
   expect(refused('cat "${HOME}/.ultimate/secrets.json"')).toContain('Secrets panel')
   expect(refused('cat /os/home/.ultimate/secrets.json')).toContain('Secrets panel')

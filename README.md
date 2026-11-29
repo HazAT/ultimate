@@ -32,14 +32,61 @@ What Ultimate is and why it exists, in plain words: [danielgriesser.com/ultimate
   to every project.
 - **Built-ins you switch on and off.** A fresh Ultimate is Pi's coding agent with its built-ins: subagents, plans,
   documents, automations, remote access and the rest ship in the clone (see "Building blocks" below).
-- **A forest of conversation trees.** Each root keeps a read-only context: branch intents, latest conversation abstracts,
-  and landings with divergence and links back to their source. Talk to @ultimate in its conversation: it starts coordinator
-  branches that inherit a root's context before their prompt. Resuming a branch catches it up on what its tree learned.
-  @ultimate keeps each root's context accurate and compacts it without deleting history.
+- **A forest of conversation trees.** Talk to @ultimate in its conversation: it starts coordinator branches that do
+  the work and report back (see "How work is organised" below).
 - **You can build whole applications in it, too.** A surface is a full-screen app next to the docked agent.
   The point is an agent shaped for the project you work on.
 - **Lean and malleable.** Like Pi and Pi Durable, the core stays as small as possible and everything else is
   replaceable, including Ultimate itself: it runs this repository and can change its own code while you talk.
+
+## How work is organised: a forest of conversation trees
+
+A project is a forest of conversation trees, like commit histories.
+
+- **Roots** run no turns. Each keeps a project memory (decisions, facts, lessons by slug); a branch starts from the
+  root's memory index and recent landings. The root's read-only tally stays the browsable project context: branch
+  intents, latest conversation abstracts and landings with divergence and `#conversation/entry` breadcrumbs. The UI
+  calls a tally **context** and shows it as the read-only **History** page (the sidebar's project path opens it), with **Open in Zed** and **Back to
+  @ultimate**; the sidebar's Memory row shows the memory's estimated tokens (what a branch starts from) and opens the
+  Memory surface.
+  Start a project with @ultimate: Continue on Get ready, or **Set up with @ultimate** on the Start here card that
+  @ultimate's conversation shows until onboarding has run. It walks the user through Ultimate, handles setup
+  cards, reads the project and writes its first memories with `remember`; the user's answer about the project
+  becomes instructions, kept verbatim as a memory. The tally then builds up from branches and landings. @ultimate maintains memory with
+  `remember` and the memory review (`extensions/lineage/README.md`); the user can compact a tally with ⌘K
+  Compact while it is shown. A project has one root: independent work goes into branches.
+  Roots and standing agents are never concluded or cleared, only compacted.
+- **A branch** is a feature, a fix, an experiment. @ultimate picks a root by reading its tally, then starts a
+  coordinator branch that starts from its memory brief (or, without memories, its tally) before its prompt. A branch is never a subagent.
+- **Talk to @ultimate in its conversation.** The user's standing agent starts and steers branches there.
+  The first sidebar row (on phones, the top-bar **@ultimate** button) opens it; its messages and questions to you appear in that transcript.
+  Conversations and roots are not created by hand.
+  Use [Side chat](extensions/side-chat/README.md) to type or talk through a tangent without taking over the main conversation.
+- **Branches ask you in their own conversation.** A coordinator sends its decisions to @ultimate, which weighs in
+  (its picks, or deciding itself on a hands-off goal); the branch then asks you with a card there. The
+  conversation of the standing agent that started the branch (usually @ultimate) shows a pointer to it, and your
+  answer reaches that agent as a note.
+- **Coordinators carry the work.** A branch is the conversation; the coordinator is the agent that runs it, so the UI
+  labels it `branch · coordinator`. A branch plans, decides and verifies; subagents are for bounded execution and
+  reconnaissance, and the lander is the final gate on main.
+- **Zoom out when you need to.** Read any root or sibling with codemode `ultimate.entries(id)` and
+  `ultimate.search()`; commits name the conversation that made them (`Ultimate-Conversation` trailer).
+- **Talk across the tree without waking anyone.** `note` leaves context in another conversation for its next turn;
+  `notify` tells you when another conversation finishes. Resuming a branch tells it which new target commits overlap
+  the files it changed; what its siblings did stays in the root's tally.
+- **State divergence.** Reports and `workspace submit` say how the result differs from the task as given: new
+  agreements, a different approach or changed scope. Say "None" when it matches.
+- **Conclude** a conversation when its work is done; it stays readable and can be resumed. A branch whose submission
+  lands is concluded by the landing, unless work is still under way (a subagent, a reply it waits for, queued input),
+  and whoever started it wakes with the landing card; such a branch is concluded when a later run ends with nothing
+  under way, or its starter wakes once to conclude it. A failed submission wakes the branch to fix it and submit again.
+- **UI polish lands when the user says so.** For small look-and-feel work (an animation, a loading state, spacing,
+  a card), run preview rounds (the `ui-preview-round` skill) and do not `workspace submit` until the user has clicked
+  around and approved it. Larger UI features and anything with behaviour behind it land as usual.
+- **Hands-off goals.** ⌘K Go hands-off… puts @ultimate on a goal while the user is away: it gives the go, decisions
+  and preview approvals in their place and records each with its reason (`extensions/goal/README.md`).
+
+[extensions/lineage/README.md](extensions/lineage/README.md) has the mechanics.
 
 ## Start
 
@@ -49,7 +96,7 @@ Paste this into Claude Code (or any agent) to get set up:
 Set up Ultimate (https://github.com/HazAT/ultimate) on this machine and get me to my first prompt.
 
 Read these first; they are the source of truth, so follow them and don't invent steps: README.md (sections
-"Start", "Recommended models" and "In your project"), AGENTS.md ("How work is organised"), docs/running.md,
+"How work is organised", "Start", "Recommended models" and "In your project"), docs/running.md,
 and extensions/claude-code/README.md.
 
 Then:
@@ -64,7 +111,7 @@ Then:
    `ultimate` inside one of my projects; don't keep it running as your background task, since your shell may kill
    it and the page stops answering. It opens a window and prints its URL (the first free port from 4747, so not
    always 4747), where Get ready asks for a login and a model the first time.
-5. In a few sentences, using AGENTS.md "How work is organised", explain what I'll see: @ultimate in the first
+5. In a few sentences, using README "How work is organised", explain what I'll see: @ultimate in the first
    sidebar row, the command palette, and branches doing the work. Then suggest a first prompt, such as "Walk me through how you
    work" or a small real task in my project.
 
