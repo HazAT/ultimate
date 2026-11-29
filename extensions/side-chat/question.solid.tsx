@@ -92,7 +92,11 @@ export function TalkItThrough(props: { message: QuestionMessage }) {
 }
 
 export function inboxSideChat(
-  input: () => { message: QuestionMessage | undefined; phone: boolean; close: () => void },
+  input: () => {
+    message: QuestionMessage | undefined
+    phone: boolean
+    close: () => void
+  },
 ) {
   const sessions = useDocOf(() => ROOT, SideChatSessionDoc)
   const [parked, setParked] = useUiState<number | null>(PARKED, null)
@@ -136,15 +140,18 @@ export function inboxSideChat(
 
 export function ForkStart(props: { conversation: ConversationId; core: JSX.Element }) {
   const sessions = useDocOf(() => ROOT, SideChatSessionDoc)
-  const fork = () =>
+  const side = () => sessions()?.forks?.includes(props.conversation) === true
+  const asks = () =>
     Object.values(sessions()?.sessions ?? {}).some(
       (each) => each?.id === props.conversation && each.question !== undefined,
     )
   return (
-    <Show when={fork()} fallback={props.core}>
-      <p class="px-5 pt-6 text-center font-mono text-[11px] text-muted-foreground/70">
-        Nothing said yet: ask why, what an option means, or say what to pick.
-      </p>
+    <Show when={side()} fallback={props.core}>
+      <Show when={asks()}>
+        <p class="px-5 pt-6 text-center font-mono text-[11px] text-muted-foreground/70">
+          Nothing said yet: ask why, what an option means, or say what to pick.
+        </p>
+      </Show>
     </Show>
   )
 }

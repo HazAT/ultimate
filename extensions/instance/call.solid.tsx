@@ -164,7 +164,7 @@ export function InstanceCall(props: SolidToolProps) {
       : `${action()}${id() ? ` ${id()?.slice(0, 8)}` : ''}`
   }
   return (
-    <Tool defaultOpen={action() !== 'logs' || failed()}>
+    <Tool>
       <ToolHeader
         aria-label={`Instance #${props.call.id}: ${title()}`}
         meta={duration()}

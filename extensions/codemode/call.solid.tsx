@@ -193,7 +193,7 @@ export function CodemodeCall(props: SolidToolProps) {
   )
   const output = createMemo(() => outputOf(props.call))
   return (
-    <Tool defaultOpen={props.call.status !== 'done' || props.call.images.length > 0}>
+    <Tool>
       <ToolHeader
         aria-label={`Codemode #${props.call.id}: ${summary()?.line ?? firstLine(code())}`}
         meta={

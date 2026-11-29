@@ -117,7 +117,7 @@ export function PlanCall(props: SolidToolProps) {
   const deps = () => args().deps as string[] | undefined
   const isLink = () => /^E\d+(\.\d+)?$/.test(key())
   return (
-    <Tool defaultOpen={call().status === 'error'}>
+    <Tool>
       <ToolHeader
         action={isLink() ? <PlanKey call={call().id} id={key()} /> : undefined}
         aria-label={`Show plan call ${call().id}`}

@@ -108,6 +108,7 @@ function setVisibility(state: DocumentVisibilityState) {
 
 import { registry, store } from '../../../../web/src/sdk/client.ts'
 import { OpeningBar, Rail } from '../../rail.solid.tsx'
+import { PhoneButton, Picker } from '../../picker.solid.tsx'
 
 const agent = createAgent()
 beforeAll(() => vi.useFakeTimers())
@@ -127,8 +128,17 @@ beforeEach(async () => {
   harness.failPinReads = false
   resize(true)
   harness.projects = [
-    { name: 'ultimate', url: 'http://127.0.0.1:4747', current: true, busy: 1 },
-    { name: 'ultimate-eval', url: 'http://127.0.0.1:4748', current: false, questions: 2 },
+    { name: 'ultimate', url: 'http://127.0.0.1:4747', current: true, busy: 1, questions: 0 },
+    {
+      name: 'ultimate-eval',
+      url: 'http://127.0.0.1:4748',
+      current: false,
+      busy: 0,
+      idle: 3,
+      questions: 2,
+      failed: 1,
+      behind: 4,
+    },
     {
       name: 'my-app',
       url: 'http://127.0.0.1:4750',
@@ -382,4 +392,109 @@ it('gives way to another extension’s rail and to a phone', async () => {
   await advance(60_000)
   expect(calls('list') + calls('pin')).toBe(beside)
   await registry.setLoaders({})
+})
+
+it('groups other machines under their label, links them to their tailnet address, and dims an offline one', async () => {
+  harness.projects = [
+    ...harness.projects,
+    {
+      name: 'my-app',
+      url: 'https://laptop.tail1234.ts.net:4747',
+      current: false,
+      machine: 'laptop',
+      busy: 1,
+    },
+    {
+      name: 'game',
+      url: 'https://tower.tail1234.ts.net:4748',
+      current: false,
+      machine: 'tower',
+      offline: true,
+    },
+  ]
+  const container = await mount()
+  await openRail(container)
+  const rows = [...container.querySelectorAll<HTMLElement>('[data-project]')]
+  expect(rows.map((row) => [row.getAttribute('href'), row.ariaLabel])).toEqual([
+    [null, 'Ultimate · :4747 · working · this tab'],
+    ['http://127.0.0.1:4748/', 'Ultimate Eval · :4748 · 2 for you'],
+    ['http://127.0.0.1:4750/', 'My App · owner/my-app · :4750'],
+    ['https://laptop.tail1234.ts.net:4747/', 'My App · laptop · :4747 · working'],
+    ['https://tower.tail1234.ts.net:4748/', 'Game · :4748 · offline'],
+  ])
+  expect(container.querySelector('[title="tower · offline"]')?.textContent).toContain('offline')
+  expect(container.querySelector('[title="laptop"]')).not.toBeNull()
+})
+
+it('opens the picker from the phone button with the rail’s projects grouped by machine, the current one not offered', async () => {
+  resize(false)
+  harness.projects = [
+    ...harness.projects,
+    {
+      name: 'game',
+      url: 'https://tower.tail1234.ts.net:4748',
+      current: false,
+      machine: 'tower',
+      offline: true,
+    },
+  ]
+  const container = renderSolid(() => (
+    <>
+      <PhoneButton />
+      <Picker />
+    </>
+  ))
+  await advance(100)
+  container.querySelector<HTMLButtonElement>('[aria-label="Open project picker"]')!.click()
+  await advance(100)
+  const dialog = document.querySelector('[role="dialog"]')!
+  expect(
+    [...dialog.querySelectorAll('[data-slot="command-group"]')].map((group) =>
+      [...group.querySelectorAll('[data-slot="command-item"]')].map((item) => [
+        item.textContent,
+        item.getAttribute('aria-disabled') === 'true',
+      ]),
+    ),
+  ).toEqual([
+    [
+      ['Ultimate1 running · 0 questionsthis tab', true],
+      ['Ultimate Eval0 running · 3 idle · 2 questions1 failed · 4 behind2 for you:4748', false],
+      ['My App:4750', false],
+    ],
+    [['Game:4748', false]],
+  ])
+  expect(dialog.textContent).toContain('This machine')
+  expect(dialog.textContent).toContain('toweroffline')
+})
+
+it('unfolds a row’s stats only after resting 400 ms on its swatch, swaps them at once to the next swatch, and folds them on leaving', async () => {
+  harness.pinned = true
+  const container = await mount()
+  await advance(100)
+  const rows = [...container.querySelectorAll<HTMLElement>('[data-project]')]
+  const swatchOf = (row: HTMLElement) => row.querySelector('[data-project-swatch]')!.parentElement!
+  const unfolded = () =>
+    [...container.querySelectorAll('[data-stats]')].map((stats) => stats.textContent)
+  swatchOf(rows[1]).dispatchEvent(new PointerEvent('pointerenter'))
+  await advance(200)
+  swatchOf(rows[1]).dispatchEvent(new PointerEvent('pointerleave'))
+  await advance(400)
+  expect(unfolded()).toEqual([])
+  swatchOf(rows[1]).dispatchEvent(new PointerEvent('pointerenter'))
+  await advance(399)
+  expect(unfolded()).toEqual([])
+  await advance(1)
+  expect(unfolded()).toEqual(['0 running · 3 idle · 2 questions1 failed · 4 behind'])
+  swatchOf(rows[1]).dispatchEvent(new PointerEvent('pointerleave'))
+  rows[1].parentElement!.dispatchEvent(new PointerEvent('pointerleave'))
+  flush()
+  swatchOf(rows[0]).dispatchEvent(new PointerEvent('pointerenter'))
+  flush()
+  expect(unfolded()).toEqual(['1 running · 0 questions'])
+  rows[0].parentElement!.dispatchEvent(new PointerEvent('pointerleave'))
+  flush()
+  expect(unfolded()).toEqual([])
+  expect(rows[1].parentElement!.title).toBe(
+    'Ultimate Eval · :4748 · 2 for you\n0 running · 3 idle · 2 questions\n1 failed · 4 behind',
+  )
 })

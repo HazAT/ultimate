@@ -49,7 +49,7 @@ export function AutomationCall(props: SolidToolProps) {
     args().event || args().condition ? Zap : ask() ? Radar : schedule() ? CalendarClock : Timer
   const destination = () => (id() ? `Show ${id()} in Automations` : 'Show Automations')
   return (
-    <Tool defaultOpen={props.call.status === 'error'}>
+    <Tool>
       <div class="flex items-center">
         <ToolHeader
           aria-label={`Toggle automation ${action()} call ${props.call.id}`}

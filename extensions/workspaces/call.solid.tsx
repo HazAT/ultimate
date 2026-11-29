@@ -98,7 +98,7 @@ export function WorkspaceCall(props: { call: ToolCallView }) {
   const state = useSubmission(() => submitted()?.id)
   const [overrideOpen, setOverrideOpen] = createSignal<boolean>()
   return (
-    <Tool defaultOpen={props.call.status === 'error'}>
+    <Tool>
       <ToolHeader
         aria-label={`Toggle ${context()}`}
         meta={

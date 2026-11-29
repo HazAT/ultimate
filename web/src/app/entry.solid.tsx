@@ -1,6 +1,6 @@
 import { CompactionEntry } from '@earendil-works/pi-durable'
 import type { EntryRecord, ToolSlot } from '@earendil-works/pi-durable'
-import type { AssistantMessage, ToolCall } from '@earendil-works/pi-ai'
+import type { AssistantMessage, ThinkingContent, ToolCall } from '@earendil-works/pi-ai'
 import { Check, ChevronRight, CircleAlert, CircleStop } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
@@ -13,7 +13,14 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
-import { AnswerSpeaker, entryRenderers, messageItems, useExtensions } from '../sdk/hooks.ts'
+import {
+  AnswerSpeaker,
+  entryRenderers,
+  formatDuration,
+  messageItems,
+  useExtensions,
+  useNow,
+} from '../sdk/hooks.ts'
 import { Contributed, Contribution, RenderedPoint } from '../sdk/contribution.solid.tsx'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { MessageActions } from './message-actions.solid.tsx'
@@ -215,20 +222,13 @@ export function AssistantView(props: {
         {(block, index) => (
           <Show when={shown(index)}>
             <Switch>
-              <Match
-                when={
-                  block().type === 'thinking' &&
-                  (block() as { thinking: string; redacted?: boolean })
-                }
-              >
+              <Match when={block().type === 'thinking' && (block() as TimedThinking)}>
                 {(thinking) => (
                   <Show when={thinking().thinking || thinking().redacted}>
-                    <Reasoning
-                      label={`${streaming() && index === last() ? 'Thinking' : 'Thought'}${thinking().redacted ? ' (redacted)' : ''}`}
+                    <ThinkingBlock
                       streaming={streaming() && index === last()}
-                    >
-                      {thinking().thinking}
-                    </Reasoning>
+                      thinking={thinking()}
+                    />
                   </Show>
                 )}
               </Match>
@@ -267,6 +267,42 @@ export function AssistantView(props: {
         )}
       </Show>
     </Message>
+  )
+}
+
+type TimedThinking = ThinkingContent & { startedAt?: number; durationMs?: number }
+
+const PREVIEW_AFTER_MS = 5000
+
+function ThinkingBlock(props: { thinking: TimedThinking; streaming: boolean }) {
+  const timed = () => props.thinking.startedAt !== undefined
+  const now = useNow(100, () => props.streaming && timed())
+  const elapsed = () =>
+    props.thinking.durationMs ??
+    (props.streaming && props.thinking.startedAt !== undefined
+      ? Math.max(0, now() - props.thinking.startedAt)
+      : undefined)
+  const duration = () => {
+    const ms = elapsed()
+    return ms === undefined ? undefined : formatDuration(ms)
+  }
+  const preview = () =>
+    !props.thinking.redacted && (elapsed() ?? 0) >= PREVIEW_AFTER_MS
+      ? props.thinking.thinking
+          .replace(/[*_`#>]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 200)
+      : undefined
+  return (
+    <Reasoning
+      duration={duration()}
+      label={`${props.streaming ? 'Thinking' : 'Thought'}${props.thinking.redacted ? ' (redacted)' : ''}`}
+      preview={preview()}
+      streaming={props.streaming}
+    >
+      {props.thinking.thinking}
+    </Reasoning>
   )
 }
 

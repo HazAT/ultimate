@@ -148,11 +148,10 @@ export function Bash(props: SolidToolProps) {
   })
   const output = () => props.call.output
   const running = () => props.call.status === 'running'
-  const [toggled, setToggled] = createSignal<boolean>()
-  const open = () => toggled() ?? (running() || props.call.status === 'error')
+  const [open, setOpen] = createSignal(false)
   const scroller = useFollow(() => running() && open(), output)
   return (
-    <Tool onOpenChange={setToggled} open={open()}>
+    <Tool bind={[open, setOpen]}>
       <ToolHeader
         aria-label={`Bash call ${props.call.id}: ${firstLine()}`}
         meta={

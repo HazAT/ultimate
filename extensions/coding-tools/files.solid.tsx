@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Match, Show, Switch, untrack } from 'solid-js'
+import { createMemo, Match, Show, Switch } from 'solid-js'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import {
   Tool,
@@ -50,7 +50,7 @@ export function Read(props: SolidToolProps) {
       : props.call.diagnostics,
   )
   return (
-    <Tool defaultOpen={failed() || !!image()}>
+    <Tool>
       <ToolHeader
         aria-label={`Read call ${props.call.id}: ${shown()}`}
         meta={
@@ -123,16 +123,11 @@ export function Write(props: SolidToolProps) {
   const duration = useToolDuration(() => props.call)
   const failed = () => props.call.status === 'error'
   const streaming = () => props.call.status === 'streaming'
-  const streamedOnMount = untrack(streaming)
-  const [toggled, setToggled] = createSignal<boolean>()
   const size = createMemo(() =>
     streaming() ? '' : ` · ${formatBytes(new TextEncoder().encode(content()).length)}`,
   )
   return (
-    <Tool
-      onOpenChange={setToggled}
-      open={toggled() ?? (streamedOnMount || streaming() || failed())}
-    >
+    <Tool>
       <ToolHeader
         aria-label={`Write call ${props.call.id}: ${path()}`}
         meta={
@@ -191,7 +186,7 @@ export function Edit(props: SolidToolProps) {
     return counts.added || counts.removed ? counts : undefined
   })
   return (
-    <Tool defaultOpen>
+    <Tool>
       <ToolHeader
         aria-label={`Edit call ${props.call.id}: ${path()}`}
         meta={

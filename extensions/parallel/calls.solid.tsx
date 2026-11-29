@@ -124,7 +124,7 @@ function Card(props: {
     return info?.status === 'error' ? info : undefined
   }
   const failed = createMemo(() => props.call.status === 'error')
-  const [open, setOpen] = createSignal(failed)
+  const [open, setOpen] = createSignal(false)
   return (
     <Tool bind={[open, setOpen]}>
       <div class="flex items-center">

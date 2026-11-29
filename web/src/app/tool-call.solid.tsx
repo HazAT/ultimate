@@ -57,7 +57,7 @@ export function useToolDuration(call: () => ToolCallView) {
 function GenericToolCall(props: { call: ToolCallView }) {
   const duration = useToolDuration(() => props.call)
   return (
-    <Tool defaultOpen={props.call.status === 'error' || props.call.images.length > 0}>
+    <Tool>
       <ToolHeader
         meta={duration()}
         name={props.call.name}

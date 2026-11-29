@@ -66,6 +66,7 @@ export function setSideChatSource(source: ConversationId | undefined) {
   const current = session()
   if (current.id !== undefined || current.voiceSends.size || state().phase === 'recording')
     endLocally('The side chat source changed')
+  if (opening()?.source !== source) setOpening(undefined)
   sourceCell.set(source)
 }
 
@@ -233,6 +234,23 @@ export const playerState = createRoot(() => {
   return now
 })
 
+export type Opening = {
+  key: string
+  source: ConversationId | undefined
+  data: SideChatTurn
+  images: readonly Image[]
+}
+export const [opening, setOpening] = createRoot(() => createSignal<Opening>())
+function openWith(
+  destination: { source?: ConversationId },
+  data: SideChatTurn,
+  images: readonly Image[],
+) {
+  const next = { key: data.key, source: destination.source ?? standingSource(), data, images }
+  setOpening(next)
+  return next
+}
+
 const patchLocal = (key: string, change: Partial<Local>) =>
   dock.setLocal((all) => ({ ...all, [key]: { ...all[key], ...change } }))
 
@@ -390,6 +408,7 @@ export async function sendTyped(text: string, images: readonly Image[] = []) {
 }
 
 function heardNothing(key: string) {
+  if (opening()?.key === key) setOpening(undefined)
   if (pendingKey(state()) === key) dock.player.stop()
   dock.setLocal(({ [key]: _dropped, ...rest }) => rest)
   dispatch({ type: 'silent', key })
@@ -474,23 +493,25 @@ async function sendTurn(input: {
     const seconds = input.recorded?.seconds ?? 0
     const envelope = input.recorded?.envelope ?? []
     const voice = !!input.recorded
-    patchLocal(key, {
-      optimistic: {
-        key,
-        text: typed,
-        route: 'text',
-        ...(voice ? { audio: 'pending', seconds, envelope } : {}),
-        ...(hint ? { hint } : {}),
-      },
-      images,
-    })
+    const optimistic: SideChatTurn = {
+      key,
+      text: typed,
+      route: 'text',
+      ...(voice ? { audio: 'pending', seconds, envelope } : {}),
+      ...(hint ? { hint } : {}),
+    }
+    patchLocal(key, { optimistic, images })
+    const opened = owner === undefined ? openWith(destination, optimistic, images) : undefined
     if (owner !== undefined) events.emit('ultimate:sent', { conversationId: owner })
     dispatch({ type: 'send', key, voice })
     if (input.interrupted) dock.cues.steer()
     else dock.cues.send()
     const current = () => !signal.aborted && pendingKey(state()) === key
     try {
-      const status = await api.action(StatusAction, destination, { signal, who })
+      const status = await api.action(StatusAction, destination, {
+        signal,
+        who,
+      })
       signal.throwIfAborted()
       speech.setKeyed(status.transcribes)
       const audio = input.recorded ? await base64(input.recorded.blob) : undefined
@@ -565,6 +586,10 @@ async function sendTurn(input: {
         return false
       }
       patchLocal(key, { failed: errorMessage(failure) })
+      if (opened && opening() === opened) {
+        setOpening(undefined)
+        dock.setError(errorMessage(failure))
+      }
       dock.cues.error()
       dispatch({ type: 'failed', key, message: errorMessage(failure) })
       if (input.fromComposer) throw failure
@@ -733,5 +758,6 @@ function endLocally(reason: string, drain = false) {
   session().live.abort(new Error(reason))
   live.set(newSession())
   dock.setLocal({})
+  setOpening(undefined)
   dispatch({ type: 'ended' })
 }

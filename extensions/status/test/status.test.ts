@@ -29,6 +29,7 @@ const services: Record<string, unknown> = {
       { provider: 'b', state: 'failing', lastFail: 2, error: 'invalid_grant' },
     ],
   },
+  conversations: { concluded: async () => new Set([4]) },
   messages: {
     openQuestions: async () => [
       { message: 4, conversation: 9, at: 10, text: 'Ship it?' },
@@ -41,7 +42,13 @@ const host = (off: string[] = []) =>
   createTestExtensionHost({
     want: (api: { name: string }) => (off.includes(api.name) ? undefined : services[api.name]),
     need: (api: { name: string }) => services[api.name],
-    conversations: () => [{ busy: true }, { busy: false }, { busy: true }],
+    conversations: () => [
+      { id: 1, busy: true },
+      { id: 2, busy: false },
+      { id: 3, busy: true },
+      { id: 4, busy: false },
+      { id: 5, busy: false, parentConversationId: 2 },
+    ],
     system: () => ({ process: { generation: 3 } }),
     extensions: () => [
       {
@@ -68,7 +75,7 @@ const extensions = [
   { name: 'deploys', source: 'user', enabled: true, error: 'SyntaxError' },
 ]
 
-it('summarizes the clone, failures, providers, questions and busy conversations from their owners', async () => {
+it('summarizes the clone, failures, providers, questions, busy and idle conversations from their owners', async () => {
   expect(await status(host(), 940, 1000, signal)).toEqual({
     at: 1000,
     generation: 3,
@@ -80,6 +87,7 @@ it('summarizes the clone, failures, providers, questions and busy conversations 
     ],
     questions: { count: 2, first: { text: 'Ship it?', conversation: 9, message: 4 } },
     busy: 2,
+    idle: 1,
     extensions,
   })
   expect((await status(host(), 960, 1000, signal)).failures).toEqual([])
@@ -91,6 +99,7 @@ it('leaves out what an extension that is off owns', async () => {
     generation: 3,
     questions: { count: 2, first: { text: 'Ship it?', conversation: 9, message: 4 } },
     busy: 2,
+    idle: 1,
     extensions,
   })
 })
