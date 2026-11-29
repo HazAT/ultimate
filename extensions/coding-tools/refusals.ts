@@ -154,7 +154,7 @@ function commandRefusal(
     ((name === 'pkill' || name === 'killall') && !args.some((arg) => probes.has(arg))) ||
     (name === 'fuser' && args.includes('-k'))
   )
-    return `\`${name}\` stops processes by name or port, which hits other conversations' servers or Ultimate itself. Stop a process you started in the background with the kill command its start returned (\`kill -- -<pgid>\`); leave processes you did not start alone.`
+    return `\`${name}\` stops processes by name or port, which hits other conversations' servers or Ultimate itself. Stop a process you started with \`background: true\` by its process group: \`kill -- -<pgid>\`, with the pgid from that call's result (\`Started in the background as process group <pgid>\`); leave processes you did not start alone.`
   if (httpClients.has(name) && /^\/api\/restart\/?$/.test(onlyRequestUrl(args)?.pathname ?? ''))
     return 'Restarting the host through `/api/restart` skips the checks the `restart` tool makes. Call the `restart` tool instead, after the change has landed in the running clone.'
   if (name === 'sleep' && !flags.interruptible && !flags.background) {
