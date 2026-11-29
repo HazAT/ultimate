@@ -6,7 +6,7 @@ import type { McpServerStatus } from '../../refs.ts'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
-  requests: [] as { name: string; args: unknown; source: string | null }[],
+  requests: [] as string[],
   servers: [] as McpServerStatus[],
 }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
@@ -19,19 +19,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const match = /^\/api\/extensions\/mcp\/actions\/(\w+)$/.exec(input as string)
     if (!match) return subscriptions.handle(input as string, init) ?? Response.json({ ok: true })
-    const { args } = JSON.parse(init!.body as string) as { args: unknown }
-    harness.requests.push({
-      name: match[1],
-      args,
-      source: new Headers(init?.headers).get('x-ultimate-source'),
-    })
-    if (match[1] === 'reconnect')
-      harness.servers = harness.servers.map((server) => ({
-        ...server,
-        error: undefined,
-        state: 'connected',
-        tools: 1,
-      }))
+    harness.requests.push(match[1])
     return Response.json({ result: harness.servers })
   }
   const { answerReadsWith } = await import('../../../../test/web/fake-source.ts')
@@ -75,7 +63,7 @@ it('polls every 2 s while a server connects, then every minute', async ({ onTest
   harness.sources[0].open()
   await reads.get(StatusAction.extension, StatusAction.name, null, ROOT).refetch()
   renderSolid(() => <Chip />)
-  const polls = () => harness.requests.filter((request) => request.name === 'status').length
+  const polls = () => harness.requests.filter((name) => name === 'status').length
   await vi.advanceTimersByTimeAsync(2_100)
   flush()
   const connecting = polls()

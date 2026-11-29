@@ -76,7 +76,9 @@ import { getDraft } from '../../../../web/src/app/drafts.ts'
 import { Composer } from '../../../../web/src/app/composer.solid.tsx'
 import { registry, store } from '../../../../web/src/sdk/client.ts'
 import { VideosDoc } from '../../refs.ts'
-import type { Video } from '../../refs.ts'
+import type { AskDetails, Video } from '../../refs.ts'
+import { VideoAskCall } from '../../call.solid.tsx'
+import type { ToolCallView } from '../../../../web/src/sdk/solid.ts'
 import { PromptRecorder, provide } from '../../../../web/src/sdk/solid.ts'
 import { Button } from '../../../../web/src/components/ui/button.solid.tsx'
 
@@ -293,6 +295,67 @@ it('removes the video when the chip goes while begin is pending or after an appe
   expect(videoActions()).toEqual(['begin', 'append', 'remove'])
   expect(chipNotes(container)).toEqual([])
   expect(getDraft(23).get().error).toContain('later.mp4:')
+})
+
+it('shows a video_ask call going from asking Gemini to its answer and usage', async () => {
+  const call = (status: ToolCallView['status'], details: AskDetails): ToolCallView => ({
+    id: 'ask-1',
+    name: 'video_ask',
+    args: { id, question: 'What is written?' },
+    status,
+    output: '',
+    images: [],
+    diagnostics: [],
+    details,
+  })
+  const [view, setView] = createRoot(() =>
+    createSignal(
+      call('running', { stage: 'asking', part: 2, parts: 3, name: 'demo.webm', seconds: 41.6 }),
+    ),
+  )
+  const container = renderSolid(() => (
+    <VideoAskCall call={view()} core={<p data-testid="core">{view().output}</p>} />
+  ))
+  await settle()
+  flush()
+  expect(container.textContent).toContain('demo.webm · 42 s')
+  expect(container.querySelector('.animate-shimmer')?.textContent).toBe(
+    'asking Gemini · part 2 of 3',
+  )
+  setView(
+    call('done', {
+      stage: 'answered',
+      name: 'demo.webm',
+      seconds: 41.6,
+      answer: 'It says PELICAN.',
+      model: 'google/gemini-4-neon',
+      usage: { promptTokenCount: 4200, candidatesTokenCount: 12, totalTokenCount: 4212 },
+    }),
+  )
+  flush()
+  expect(container.querySelector('.animate-shimmer')).toBeNull()
+  expect(container.querySelector('[data-video-thumbnail]')).toBeNull()
+  videoState({ state: 'ready', seconds: 41.6, thumbnail: 'parts/thumbnail.jpg' })
+  await settle()
+  flush()
+  expect(container.querySelector('[data-video-thumbnail]')?.getAttribute('src')).toBe(
+    'data:image/jpeg;base64,AAAA',
+  )
+  expect(container.textContent).toContain('It says PELICAN.')
+  expect(container.textContent).toContain(
+    'google/gemini-4-neon · 4.2k in · 12 out · sent to Google (Gemini API)',
+  )
+  await expectDistinctAgentNames(agent)
+
+  setView({ ...call('done', { usage: {} } as unknown as AskDetails), output: 'Earlier answer' })
+  flush()
+  expect(container.querySelector('[data-testid="core"]')?.textContent).toBe('Earlier answer')
+  setView({
+    ...call('error', { stage: 'asking', part: 1, parts: 1, name: 'demo.webm' }),
+    output: 'Unknown video',
+  })
+  flush()
+  expect(container.querySelector('[data-testid="core"]')?.textContent).toBe('Unknown video')
 })
 
 it('a recording stopped while a typed prompt is sending waits for it, so the sent prompt still clears', async () => {

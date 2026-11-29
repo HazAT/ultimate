@@ -12,8 +12,6 @@ const harness = vi.hoisted(() => ({
   server: undefined as ReturnType<typeof fakeSubscriptions> | undefined,
   posts: [] as { path: string; body: unknown; source: string | null }[],
   failSubmit: false,
-  wide: false,
-  viewportListeners: new Set<() => void>(),
 }))
 vi.mock('../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../web/src/sdk/store.ts')
@@ -69,15 +67,11 @@ beforeEach(({ onTestFinished }) => {
   harness.sources.length = 0
   harness.posts.length = 0
   harness.failSubmit = false
-  harness.wide = false
   localStorage.clear()
   vi.stubGlobal('matchMedia', () => ({
-    get matches() {
-      return harness.wide
-    },
-    addEventListener: (_: string, listener: () => void) => harness.viewportListeners.add(listener),
-    removeEventListener: (_: string, listener: () => void) =>
-      harness.viewportListeners.delete(listener),
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
   }))
   store.start()
   onTestFinished(() => store.stop())
