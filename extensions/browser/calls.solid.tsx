@@ -88,7 +88,7 @@ export function Screenshot(props: SolidToolProps) {
   const width = () => (typeof props.call.args.width === 'number' ? props.call.args.width : 1440)
   const height = () => (typeof props.call.args.height === 'number' ? props.call.args.height : 900)
   return (
-    <Tool defaultOpen>
+    <Tool>
       <ToolHeader
         aria-label={`Screenshot #${props.call.id}: ${target(props.call)}`}
         meta={
@@ -195,7 +195,7 @@ export function Browser(props: SolidToolProps) {
   const reached = createMemo(() => Math.max(0, ...parsed().steps.keys()))
   const failure = () => (parsed().steps.size === 0 ? props.call.output : parsed().other.join('\n'))
   return (
-    <Tool defaultOpen>
+    <Tool>
       <ToolHeader
         aria-label={`Browser #${props.call.id}: ${target(props.call)}`}
         meta={

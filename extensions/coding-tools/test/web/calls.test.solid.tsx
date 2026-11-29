@@ -1,5 +1,6 @@
 import { settle } from '@ui-sdk/core/testing'
 import { createAgent } from '@ui-sdk/solid/agent'
+import { createSignal, flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { ConversationScope } from '@/sdk/solid'
 import type { ToolCallView } from '@/sdk/solid'
@@ -9,6 +10,7 @@ import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { Bash } from '../../bash.solid.tsx'
+import { Write } from '../../files.solid.tsx'
 import { CancelAction } from '../../refs.ts'
 
 const requests = vi.hoisted(() => [] as { path: string; body: unknown; source: string | null }[])
@@ -75,4 +77,31 @@ it('lets an agent cancel the intended running bash call as the agent', async () 
       source: 'agent',
     },
   ])
+})
+
+it('keeps write and bash cards collapsed while they stream, run and finish', async () => {
+  const [write, setWrite] = createSignal(
+    call({ id: 'w1', name: 'write', args: { path: 'a.ts', content: 'x' }, status: 'streaming' }),
+  )
+  const [bash, setBash] = createSignal(
+    call({ id: 'b1', name: 'bash', args: { command: 'ls' }, status: 'running' }),
+  )
+  const container = renderSolid(() => (
+    <ConversationScope value={parseConversationId(42)}>
+      <Write call={write()} core={null} />
+      <Bash call={bash()} core={null} />
+    </ConversationScope>
+  ))
+  const opened = () => container.querySelectorAll('[data-ui="tool"][data-open]').length
+  await settle()
+  expect(opened()).toBe(0)
+  setWrite((current) => ({ ...current, status: 'running' }))
+  flush()
+  await settle()
+  expect(opened()).toBe(0)
+  setWrite((current) => ({ ...current, status: 'error', output: 'denied' }))
+  setBash((current) => ({ ...current, status: 'error', output: 'boom' }))
+  flush()
+  await settle()
+  expect(opened()).toBe(0)
 })

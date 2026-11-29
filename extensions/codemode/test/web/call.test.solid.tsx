@@ -106,5 +106,20 @@ it('keeps an error result that has no script header, such as a resume refused af
   }
   const container = renderSolid(() => <CodemodeCall call={call} core={null} />)
   await settle()
+  expect(
+    (
+      await agent.act({
+        steps: [
+          {
+            ref: 'Codemode #call-2: await tools.read({path: "a"})',
+            action: 'setOpen',
+            args: [true],
+          },
+        ],
+      })
+    ).ok,
+  ).toBe(true)
+  flush()
+  await settle()
   expect([...container.querySelectorAll('pre')].map((pre) => pre.textContent)).toContain(error)
 })

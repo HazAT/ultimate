@@ -40,7 +40,10 @@ it('names the frame action of a start card and a list card for one preview apart
     </>
   ))
   const result = await agent.act({
-    steps: [{ ref: `Show preview ${preview.url} (call -list002)`, action: 'press' }],
+    steps: [
+      { ref: 'Instance #call-list002: list', action: 'setOpen', args: [true] },
+      { ref: `Show preview ${preview.url} (call -list002)`, action: 'press' },
+    ],
   })
   expect(result).toMatchObject({ ok: true })
   expect(getShown()?.preview.id).toBe('p1')
