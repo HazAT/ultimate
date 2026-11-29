@@ -20,22 +20,32 @@ Each archived feature has three parts:
 ## Archiving a branch
 
 1. **Gather.** Read the branch's own words rather than retelling them:
-   - its abstract and report: codemode `ultimate.entries(<root>)` (the tally) and `ultimate.entries(<id>, {limit: 40})`;
-   - its checkout: `tools.action({extension: 'workspaces', action: 'info', args: {id}})` → `branch`, `base`, `tip`;
+   - its root: codemode `ultimate.doc('lineage.branch', <id>)` → `branch.from`; follow `from` up until a conversation
+     has no `lineage.branch` (that is the root, one of `ultimate.doc('lineage.roots', 1).roots`);
+   - its abstract and report: `ultimate.entries(<root>)` (the tally) and `ultimate.entries(<id>, {limit: 40})`;
+   - its checkout: `tools.action({extension: 'workspaces', action: 'info', args: {id}})` → `source` (the repository),
+     `branch`, `base`, `target` and `path`. An assessment or a conversation without a checkout has none of these: skip
+     every ref and delta step below and write `Ref: none, no code` in the entry;
    - its subagents and earlier branches on the same feature: `ultimate.conversations()` and `ultimate.search(<name>)`;
    - the active chapter's name: `active` in `chapters.json` next to the `chapters/` folder of the database path in
      `ultimate.system()` (a home without `chapters.json` is `the-beginning`).
-2. **Pick a slug**: kebab-case, at most 48 characters, the feature's name (`whiteboard`). If
-   `.ultimate/archive/<slug>.md` exists, update that entry instead of adding another.
-3. **Keep the commit.** In the source repository:
-   `git update-ref refs/archive/<slug> <tip>` (use the branch tip; when the branch has no commits of its own, skip the
-   ref and write `Ref: none, nothing committed`). Check it with `git rev-parse refs/archive/<slug>`.
-4. **Write the entry** `.ultimate/archive/<slug>.md`:
+2. **Check for uncommitted work.** `git -C <path> status --porcelain`. When it shows changes, ask the user whether to
+   commit them on the branch first; otherwise the entry says plainly that uncommitted work is not in the archive.
+3. **Pick a slug**: kebab-case, at most 48 characters, the feature's name (`whiteboard`). Before writing anything, check
+   `memory {root: <root>}`, `.ultimate/archive/<slug>.md` and `git -C <source> rev-parse --verify -q
+   refs/archive/<slug>`. Reuse the slug only when all three that exist belong to this same feature (then update them);
+   if any belongs to something else, choose another slug.
+4. **Keep the commit.** Resolve the tip from the named branch, never from the checkout's `HEAD`:
+   `tip=$(git -C <source> rev-parse refs/heads/<branch>)`. When the branch has no commits beyond `base`
+   (`git -C <source> rev-list --count <base>..<tip>` is 0), skip the ref and write `Ref: none, nothing committed`.
+   Otherwise `git -C <source> update-ref refs/archive/<slug> <tip>`, and check it with `git rev-parse`. Never push it:
+   an unlanded branch never passed the lander's checks.
+5. **Write the entry** `.ultimate/archive/<slug>.md`:
 
    ```markdown
    # <Feature name>
 
-   Archived <YYYY-MM-DD> · ref `refs/archive/<slug>` (<short sha>) · base `<short base sha>` on `main`
+   Archived <YYYY-MM-DD> · ref `refs/archive/<slug>` (<short sha>) · base `<short base sha>` on `<target>`
 
    ## Why
 
@@ -43,7 +53,7 @@ Each archived feature has three parts:
 
    ## Where it stopped
 
-   What exists, what works, what was left open, and why it was shelved.
+   What exists, what works, what was left open (and any uncommitted work not archived), and why it was shelved.
 
    ## Decisions
 
@@ -51,7 +61,8 @@ Each archived feature has three parts:
 
    ## Touched
 
-   The files and dependencies it changed (`git diff --stat <base>..<ref>`), and libraries with their versions.
+   The files and dependencies it changed (`git diff --stat <base>..refs/archive/<slug>`), and libraries with their
+   versions.
 
    ## Conversations
 
@@ -60,31 +71,32 @@ Each archived feature has three parts:
 
    Link to conversations; never copy transcripts. Keep it to what someone needs months later.
 
-5. **Index it.** Add `- [<Feature name>](<slug>.md): one line, archived <date>` to `.ultimate/archive/README.md`
-   (create it with a `# Archive` heading and one sentence on what it holds). Commit both files on the target branch
-   the way the project commits `.ultimate/` configuration.
-6. **Remember it.** `remember {ops: [{op: 'add', slug: '<slug>', kind: 'archive', line: '<Feature>: <why, where it
-   stopped> → .ultimate/archive/<slug>.md', body: '<three or four lines: why, state, ref, conversations>', source:
-   '#<id>/<entry>'}]}`. Update an existing memory with the same slug instead.
-7. **Conclude** the branch: `tools.action({extension: 'conversations', action: 'conclude', args: {ids: [<id>]}})`.
-   Its checkout is released; its unmerged branch stays, and the archive ref keeps the commit after that is gone.
-8. Tell the user in one line: what was archived, the file and the ref.
+6. **Index it.** In `.ultimate/archive/README.md` (create it with a `# Archive` heading and one sentence on what it
+   holds), add or replace the line for `<slug>.md`: `- [<Feature name>](<slug>.md): one line, archived <date>`. Commit
+   both files on the target branch the way the project commits `.ultimate/` configuration.
+7. **Remember it.** `remember {root: <root>, ops: [{op: 'add', slug: '<slug>', kind: 'archive', line: '<Feature>: <why,
+   where it stopped> → .ultimate/archive/<slug>.md', body: 'See .ultimate/archive/<slug>.md.', source:
+   '#<id>/<entry>'}]}`; use `op: 'update'` when step 3 found this feature's memory.
+8. **Conclude** the branch: `tools.action({extension: 'conversations', action: 'conclude', args: {ids: [<id>]}})`.
+   Its checkout is released unless it holds uncommitted work: the result's `kept` names checkouts left in place.
+   Its unmerged branch stays; the archive ref keeps the commit after the branch is gone.
+9. Tell the user in one line: what was archived, the file and the ref, and any checkout Conclude kept.
 
 ## Looking an archived feature up
 
 Read the memory, then `.ultimate/archive/<slug>.md`. Only when the user wants to pick it up again or asks what changed,
-compute the delta from its base to today:
+compute the delta from its base to today's target (the branch the entry names after `on`):
 
 ```bash
-git log --oneline <base>..main -- <touched paths>
-git diff --stat <base>..main -- <touched paths>
-git diff <base>..main -- pnpm-lock.yaml package.json   # dependency changes; use the project's own manifests
-git show refs/archive/<slug>:<path>                    # the archived code, read-only
+git log --oneline <base>..<target> -- <touched paths>
+git diff --stat <base>..<target> -- <touched paths>
+git diff <base>..<target> -- pnpm-lock.yaml package.json   # dependency changes; use the project's own manifests
+git show refs/archive/<slug>:<path>                        # the archived code, read-only
 ```
 
 For a library it used, compare the version in the entry with today's and read the library's changelog for that range.
 Open the linked conversations with `ultimate.entries(<id>, {chapter})` (`chapter` for an older chapter). A rebuild
-starts fresh from main as a new branch, with the entry and the delta in its prompt.
+starts fresh from the target as a new branch, with the entry and the delta in its prompt.
 
 ## Dropping it for good
 

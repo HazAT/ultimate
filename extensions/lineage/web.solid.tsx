@@ -247,7 +247,7 @@ function RootMemory(props: {
         when={slugs().length > 0}
         fallback={
           <p class="py-8 text-[12.5px] text-muted-foreground">
-            No memories yet. @ultimate keeps decisions, facts and lessons here as branches land.
+            No memories yet. @ultimate keeps what future branches need here as work lands.
           </p>
         }
       >
@@ -337,7 +337,8 @@ export default defineWebExtension({
       id: MEMORY_SURFACE,
       title: 'Memory',
       icon: Brain,
-      description: 'What every new branch starts from: decisions, facts and lessons',
+      description:
+        'What every new branch starts from: decisions, facts, lessons and archived features',
       order: MEMORY_AFTER_REVIEW_ORDER,
       component: MemorySurface,
     },
