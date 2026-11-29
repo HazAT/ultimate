@@ -112,7 +112,7 @@ export function SubagentCall(props: SolidToolProps) {
   const working = () => summary()?.busy && (background() || yielded() || !finished())
 
   return (
-    <Tool defaultOpen={!finished() || call().status === 'error'}>
+    <Tool>
       <div class="flex items-center">
         <ToolHeader
           aria-label={`Subagent ${action()} call ${call().id.slice(-8)}`}

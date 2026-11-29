@@ -317,6 +317,12 @@ it('shows a video_ask call going from asking Gemini to its answer and usage', as
     <VideoAskCall call={view()} core={<p data-testid="core">{view().output}</p>} />
   ))
   await settle()
+  expect(container.querySelector('[data-ui="tool"][data-open]')).toBeNull()
+  expect(
+    await agent.act({
+      steps: [{ ref: 'Video question #ask-1: demo.webm', action: 'setOpen', args: [true] }],
+    }),
+  ).toMatchObject({ ok: true })
   flush()
   expect(container.textContent).toContain('demo.webm · 42 s')
   expect(container.querySelector('.animate-shimmer')?.textContent).toBe(

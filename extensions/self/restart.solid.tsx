@@ -45,7 +45,7 @@ export function RestartCall(props: { call: ToolCallView }) {
   const failed = () => state() === 'error'
   const error = () => result().error ?? (failed() ? props.call.output : undefined)
   return (
-    <Tool defaultOpen={failed()}>
+    <Tool>
       <ToolHeader
         aria-label={`Restart tool call #${props.call.id}`}
         meta={duration()}

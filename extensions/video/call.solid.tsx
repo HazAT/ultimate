@@ -83,7 +83,7 @@ function AskCard(props: { call: SolidToolProps['call'] }) {
   )
   const image = () => (video()?.thumbnail ? thumbnail.data() : undefined)
   return (
-    <Tool defaultOpen>
+    <Tool>
       <ToolHeader
         aria-label={`Video question #${props.call.id}: ${name()}`}
         icon={Clapperboard}
