@@ -688,13 +688,16 @@ export default function codemode(host: ExtensionHost) {
         const objects = input.agent.tools
           .filter(
             (tool) =>
-              inScripts.has(tool.name) && tool.structuredOutputSchema && tool.name !== 'bash',
+              inScripts.has(tool.name) &&
+              tool.structuredOutputSchema &&
+              tool.name !== 'bash' &&
+              tool.name !== 'read',
           )
           .map((tool) => `\`${tool.name}\``)
         const sameTools =
           'Every other top-level tool' +
           (modelOnly.length ? ` except ${modelOnly.join(', ')}` : '') +
-          ' is also `await tools.<name>(same args)` in a script. It resolves to its text output; `bash` resolves to `{output, truncated, exitCode, fullOutputPath?}` and does not reject on a nonzero exit, so check `exitCode`' +
+          ' is also `await tools.<name>(same args)` in a script. It resolves to its text output; `bash` resolves to `{output, truncated, exitCode, fullOutputPath?}` and does not reject on a nonzero exit, so check `exitCode`; `read` resolves to the text, or `{type: "image", data, mimeType}` for an image' +
           (objects.length ? `; ${objects.join(', ')} resolve to an object.` : '.')
         return [
           'Use codemode for dependent/parallel calls, filtered results or introspection; single calls use tools directly. Use edit/write outside codemode so changes show as diffs.' +
