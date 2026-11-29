@@ -97,6 +97,8 @@ it('adds each machine in remotes with its own running projects, and lists one th
             },
             { name: 'scratch', url: 'http://127.0.0.1:4748', current: false },
             { name: 'looped', url: 'https://x', current: false, tailnetPort: 1, machine: 'other' },
+            { name: 'unnamed', url: 'https://y', current: false, tailnetPort: 2, machine: '' },
+            { name: 'badport', url: 'http://127.0.0.1:1', current: false, tailnetPort: 65_536 },
           ],
         }),
       )

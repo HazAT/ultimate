@@ -202,7 +202,14 @@ const onMachine =
   (project: unknown): RunningProject[] => {
     const { name, tailnetPort, busy, questions, repo, ...rest } = (project ??
       {}) as Partial<RunningProject>
-    if (typeof name !== 'string' || !Number.isInteger(tailnetPort) || rest.machine) return []
+    if (
+      typeof name !== 'string' ||
+      !Number.isInteger(tailnetPort) ||
+      tailnetPort! < 1 ||
+      tailnetPort! > 65_535 ||
+      'machine' in rest
+    )
+      return []
     return [
       {
         name,
