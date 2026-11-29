@@ -16,7 +16,7 @@ Never claim a UI change works without an image of it.
 ## How
 
 - `screenshot {url}` for a still image; `selector` for one element, `fullPage` for long pages, `width: 390` for phone,
-  `theme: 'light'` and `'dark'` for both themes. Omit `path` so the PNG stays outside your checkout.
+  `theme: 'light'` and `'dark'` for both themes.
 - `browser {url, steps}` to drive a state with `ui` steps: every control is a ui-sdk component with a label.
   `{ui: 'query', text: 'warm'}` finds controls with their ref, state and actions; `{ui: 'act', steps: [{ref: 'System',
   action: 'press'}]}` switches surface; the composer is `{ref: 'Prompt for conversation #2', action: 'setValue', args:

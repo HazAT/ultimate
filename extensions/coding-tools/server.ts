@@ -53,13 +53,16 @@ import {
 } from './background.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
+import { getOrThrow } from '@earendil-works/pi-durable/env'
 import { bashRefusal, readRefusal } from './refusals.ts'
 
 function refusingSecretReads(read: ReturnType<typeof createReadTool>, userHome: string) {
   return defineTool({
     ...read,
     async execute(args, api, context) {
-      const refused = readRefusal(args.path, userHome)
+      if (!api.env) throw new Error('No execution environment is configured')
+      const opened = getOrThrow(await api.env.absolutePath(args.path.replace(/^@/, ''), context))
+      const refused = readRefusal(opened, userHome)
       if (refused) throw new Error(refused)
       return read.execute(args, api, context)
     },

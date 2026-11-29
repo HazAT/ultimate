@@ -12,8 +12,7 @@ function CollidingControls() {
   )
 }
 
-it.fails('rejects duplicate names in teardown', () => {
-  createAgent()
+it.fails('rejects duplicate names in teardown, without an agent of its own', () => {
   const view = renderSolid(() => <CollidingControls />)
   expect(view.querySelectorAll('button')).toHaveLength(2)
 })

@@ -1,29 +1,12 @@
 import { render } from '@solidjs/web'
-import type { createAgent } from '@ui-sdk/solid/agent'
+import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
-import { afterEach, beforeEach, vi } from 'vitest'
+import { afterEach } from 'vitest'
 import { agentNameKey } from '../../web/src/sdk/agent.ts'
 import { expectDistinctAgentNames } from './agent-names.ts'
 
-const agents: ReturnType<typeof createAgent>[] = []
-let sharedAgentCount: number | undefined
+const page = createAgent()
 const allowedCollisions = new Set<string>()
-
-vi.mock('@ui-sdk/core/agent', async (original) => {
-  const core = await original<typeof import('@ui-sdk/core/agent')>()
-  return {
-    ...core,
-    createAgent: (...args: Parameters<typeof createAgent>) => {
-      const agent = core.createAgent(...args)
-      agents.push(agent)
-      return agent
-    },
-  }
-})
-
-beforeEach(() => {
-  sharedAgentCount ??= agents.length
-})
 
 export function allowAgentNameCollisions(_reason: string, ...labels: string[]) {
   for (const label of labels) allowedCollisions.add(agentNameKey(label))
@@ -57,10 +40,9 @@ const cleanups: Array<() => void> = []
 
 afterEach(async () => {
   try {
-    for (const agent of agents) await expectDistinctAgentNames(agent, allowedCollisions)
+    await expectDistinctAgentNames(page, allowedCollisions)
   } finally {
     allowedCollisions.clear()
-    agents.length = sharedAgentCount ?? 0
     for (const cleanup of cleanups.splice(0).toReversed()) cleanup()
   }
 })

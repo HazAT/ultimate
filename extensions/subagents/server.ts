@@ -1033,7 +1033,8 @@ export default function subagents(
           if (call.name === 'edit' || call.name === 'write') {
             const path = typeof call.arguments.path === 'string' ? call.arguments.path : ''
             const ultimate = (await api.snapshot(Standing, ROOT_CONVERSATION_ID, context))?.ultimate
-            return ultimate === api.conversationId && !isConfigPath(path)
+            return ultimate === api.conversationId &&
+              !isConfigPath(path, { project: host.projectRoot, userHome: host.userHome })
               ? { block: configPathRefusal(path) }
               : undefined
           }
@@ -1046,7 +1047,7 @@ export default function subagents(
                 running.push(agent.conversationId)
             return running.length
               ? {
-                  block: `Subagents #${running.join(', #')} still run: a landing concludes you and leaves their work behind. Wait for them or stop them, then submit.`,
+                  block: `Subagents #${running.join(', #')} still run. Wait for them or stop them before submitting.`,
                 }
               : undefined
           }

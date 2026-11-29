@@ -13,6 +13,7 @@ it('refuses killing by name or port, and passes a kill by group or a search for 
   expect(refused('kill -- -12345')).toBeUndefined()
   expect(refused('rg -n "pkill|fuser -k" extensions')).toBeUndefined()
   expect(refused('fuser 4747/tcp')).toBeUndefined()
+  expect(refused('command -v pkill')).toBeUndefined()
 })
 
 it('refuses reading the secret store, and passes another secrets.json and a mention', () => {
@@ -23,6 +24,10 @@ it('refuses reading the secret store, and passes another secrets.json and a ment
   expect(refused('cat extensions/secrets/test/fixtures/secrets.json')).toBeUndefined()
   expect(refused('rg -n "secrets.json" lib')).toBeUndefined()
   expect(refused('ls -la ~/.ultimate/secrets.json')).toBeUndefined()
+  expect(refused('ls -l ~/.ultimate/secrets.json 2>/dev/null')).toBeUndefined()
+  expect(refused("rg -F '~/.ultimate/secrets.json' docs")).toBeUndefined()
+  expect(refused("cat '~/.ultimate/secrets.json'")).toBeUndefined()
+  expect(readRefusal(`${home}/.ultimate/./secrets.json`, home)).toContain('Secrets panel')
   expect(readRefusal('/tmp/project/.ultimate/secrets.json', home)).toBeUndefined()
 })
 
@@ -30,6 +35,7 @@ it('refuses restarting through /api/restart, and passes other API calls', () => 
   expect(refused('curl -s -X POST http://127.0.0.1:4747/api/restart')).toContain('`restart` tool')
   expect(refused('curl -s http://127.0.0.1:4747/api/models')).toBeUndefined()
   expect(refused('rg -n "/api/restart" server')).toBeUndefined()
+  expect(refused("curl --data 'path=/api/restart' https://example.org/report")).toBeUndefined()
 })
 
 it('refuses a long sleep without interruptible, and passes a short poll or an interruptible wait', () => {
@@ -44,4 +50,5 @@ it('refuses a command ending in &, and passes & inside a command or with backgro
   expect(refused('a & b && c')).toBeUndefined()
   expect(refused('pnpm dev > log 2>&1')).toBeUndefined()
   expect(refused('pnpm dev', { background: true })).toBeUndefined()
+  expect(refused('pnpm dev &', { background: true })).toContain('leave out the trailing `&`')
 })

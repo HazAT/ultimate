@@ -75,6 +75,23 @@ function png(width: number, height: number) {
   ])
 }
 
+it('refuses the secret store however the path is written', async () => {
+  const read = codingTools({
+    ...inertHost,
+    userHome: '/home/someone',
+    emit: vi.fn<ExtensionHost['emit']>() as ExtensionHost['emit'],
+  }).tools!.find((tool) => tool.name === 'read')!
+  const api = {
+    env: new NodeExecutionEnv({ cwd: '/home/someone/.ultimate' }),
+  } as unknown as ToolExecutionApi
+  for (const path of [
+    '@secrets.json',
+    './secrets.json',
+    'file:///home/someone/.ultimate/secrets.json',
+  ])
+    await expect(read.execute({ path }, api, context)).rejects.toThrow('Secrets panel')
+})
+
 it('reads an image past the 2000 px limit shrunk to fit, keeping its aspect ratio', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ultimate-read-'))
   try {

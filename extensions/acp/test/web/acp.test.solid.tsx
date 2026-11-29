@@ -3,6 +3,7 @@ import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import type { StreamedView } from '../../../../shared/protocol.ts'
+import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, answerReadsWith, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 
@@ -125,6 +126,7 @@ it('names the picker, composer, config and permission controls distinctly and ga
     agent.act({ steps: [{ ref: menu.ref, action: 'setOpen', args: [open] }] })
   expect((await setOpen(true)).ok).toBe(true)
   expect(page.querySelector('[role="menuitemradio"][aria-label*="Gemini Flash"]')).not.toBeNull()
+  await expectDistinctAgentNames(agent)
   approve = true
   const picked = await agent.act({
     steps: [{ ref: menu.ref, action: 'press', args: ['Gemini Flash'] }],
@@ -150,6 +152,7 @@ it('names the picker, composer, config and permission controls distinctly and ga
     },
   })
   expect(page.textContent).toContain('Read notes.txt')
+  await expectDistinctAgentNames(agent)
   const permit = agent
     .snapshot()
     .find((item) => item.label === 'Allow once (allow) for Antigravity #1')!

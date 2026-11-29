@@ -1,7 +1,7 @@
 import { dynamic } from '@solidjs/web'
 import { createSignal, flush, For } from 'solid-js'
 import { expect, it, vi } from 'vitest'
-import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
+import { allowAgentNameCollisions, renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import facet from '../../web.solid.tsx'
 
 const state = vi.hoisted(() => ({
@@ -55,6 +55,10 @@ it('drops project setup and set up git from the status line once Start here is d
 })
 
 it('keeps only the undecided project setup reminder with onboarding off', () => {
+  allowAgentNameCollisions(
+    'ui-sdk registers both TooltipTrigger and its StatusButton',
+    'project setup',
+  )
   const { links, setDismissed } = statusLine(true)
   for (const dismissed of [false, true]) {
     setDismissed(dismissed)

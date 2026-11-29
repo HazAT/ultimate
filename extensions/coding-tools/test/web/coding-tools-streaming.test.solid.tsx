@@ -1,7 +1,7 @@
 import { createSignal, flush } from 'solid-js'
 import { expect, it } from 'vitest'
 import type { ToolCallView } from '@/sdk/solid'
-import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
+import { allowAgentNameCollisions, renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { Edit } from '../../files.solid.tsx'
 
 const render = (args: ToolCallView['args'], status: ToolCallView['status']) => {
@@ -19,6 +19,7 @@ const render = (args: ToolCallView['args'], status: ToolCallView['status']) => {
 }
 
 it('renders a streaming edit with no text yet as a caret, without placeholder rows or counts', () => {
+  allowAgentNameCollisions('this fixture mounts the same call three times', 'Edit call c1:')
   const empty: ToolCallView['args'][] = [
     {},
     { path: 'a.ts', edits: [{ oldText: '', newText: '' }] },

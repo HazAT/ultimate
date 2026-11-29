@@ -1,3 +1,4 @@
+import { join, resolve } from 'node:path'
 import { parse } from 'unbash'
 import type { Command, CompoundList, PipelineNode, Statement } from 'unbash'
 
@@ -10,8 +11,6 @@ const secretReaders = new Set([
   'head',
   'tail',
   'jq',
-  'grep',
-  'rg',
   'cp',
   'scp',
   'base64',
@@ -35,13 +34,12 @@ const secretStore = (path: string, userHome: string) =>
 export const secretStoreRefusal =
   "~/.ultimate/secrets.json holds the user's secrets, and agents never read, print or copy it. The user manages them in the Secrets panel (⌘K → Secrets): when a tool reports a missing secret, tell the user its name and to add it there."
 
-const words = (command: Command) =>
-  [command.name, ...command.args].map((word) =>
-    word?.type === 'Word' ? word.value : (word?.text ?? ''),
-  )
+const literal = (word: Command['args'][number] | Command['name']) =>
+  (word?.text ?? '').replace(/^"(.*)"$/, '$1')
 
 function program(command: Command) {
-  const all = words(command)
+  const all = [command.name, ...command.args].map(literal)
+  if (all[0] === 'command' && /^-[vV]$/.test(all[1] ?? '')) return []
   let index = 0
   while (wrappers.has(all[index] ?? '')) {
     index++
@@ -49,6 +47,9 @@ function program(command: Command) {
   }
   return all.slice(index)
 }
+
+const restartUrl =
+  /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\]|[\w.-]+)(:\d+)?\/api\/restart\/?$/
 
 function seconds(duration: string) {
   const match = /^(\d+(?:\.\d+)?)([smhd]?)$/.exec(duration)
@@ -64,22 +65,22 @@ function commandRefusal(
   const [name = '', ...args] = program(command)
   if (name === 'pkill' || name === 'killall' || (name === 'fuser' && args.includes('-k')))
     return `\`${name}\` stops processes by name or port, which hits other conversations' servers or Ultimate itself. Stop a process you started in the background with the kill command its start returned (\`kill -- -<pgid>\`); leave processes you did not start alone.`
-  if (httpClients.has(name) && args.some((arg) => /\/api\/restart\b/.test(arg)))
+  if (httpClients.has(name) && args.some((arg) => restartUrl.test(arg.replace(/^'(.*)'$/, '$1'))))
     return 'Restarting the host through `/api/restart` skips the checks the `restart` tool makes. Call the `restart` tool instead, after the change has landed in the running clone.'
   if (name === 'sleep' && !flags.interruptible && !flags.background) {
     const total = args.reduce((sum, arg) => sum + (seconds(arg) ?? 0), 0)
     if (total > longestPoll)
       return `A sleep of ${total} s blocks steering for that long. To wait or poll, pass \`interruptible: true\` and sleep at most ${longestPoll} s per check; for a long-running process, start it with \`background: true\`.`
   }
-  const paths = [
-    ...args,
-    ...command.redirects.flatMap((redirect) =>
-      redirect.type === 'Redirect' && redirect.target ? [redirect.target.value] : [],
-    ),
-  ]
+  const inputs = command.redirects.flatMap((redirect) =>
+    redirect.type === 'Redirect' && redirect.operator === '<' && redirect.target
+      ? [literal(redirect.target)]
+      : [],
+  )
   if (
-    (secretReaders.has(name) || command.redirects.length) &&
-    paths.some((path) => secretStore(path, userHome))
+    [...(secretReaders.has(name) ? args : []), ...inputs].some((path) =>
+      secretStore(path, userHome),
+    )
   )
     return secretStoreRefusal
   return undefined
@@ -144,8 +145,10 @@ export function bashRefusal(
   const script = parse(command)
   if (script.errors?.length) return undefined
   const last = script.commands.at(-1)
-  if (!flags.background && last?.background)
-    return 'A command ending in `&` leaves a process no one stops or hears from. Pass `background: true` instead: it starts the command in its own process group, returns its log and kill command, and wakes you when it ends.'
+  if (last?.background)
+    return flags.background
+      ? 'With `background: true`, leave out the trailing `&`: the shell would exit at once, and its process group would be stopped with the command in it.'
+      : 'A command ending in `&` leaves a process no one stops or hears from. Pass `background: true` instead: it starts the command in its own process group, returns its log and kill command, and wakes you when it ends.'
   for (const statement of script.commands) {
     const found = nodeRefusal(statement, flags, userHome)
     if (found) return found
@@ -153,5 +156,7 @@ export function bashRefusal(
   return undefined
 }
 
-export const readRefusal = (path: string, userHome: string) =>
-  secretStore(path, userHome) ? secretStoreRefusal : undefined
+export const readRefusal = (absolutePath: string, userHome: string) =>
+  resolve(absolutePath) === join(userHome, '.ultimate/secrets.json')
+    ? secretStoreRefusal
+    : undefined
