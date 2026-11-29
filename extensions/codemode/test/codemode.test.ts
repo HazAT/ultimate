@@ -169,6 +169,9 @@ it('keeps codemode guidance without repeating top-level tool schemas', async () 
   expect(text).toContain('entries(conversationId: number')
   expect(text).toContain('### `action`')
   expect(text).toContain('### `tell`')
+  expect(agent.tools.map((tool) => tool.name)).toContain('read')
+  expect(text).not.toContain('### `read`')
+  expect(text).toContain('Every top-level tool is also `await tools.<name>(same args)`')
   const withRestart = await section.render(
     {
       conversationId: server.root.id,
