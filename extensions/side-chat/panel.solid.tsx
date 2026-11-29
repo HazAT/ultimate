@@ -38,9 +38,9 @@ import {
   openPanel,
   ROOT,
   ScopedConversation,
+  showSurface,
   switchConversation,
   useAction,
-  useConversation,
   useConversationId,
   useConversationSummary,
   useDocOf,
@@ -472,6 +472,11 @@ export function SideChatBody(props: {
   const transcriptOf = () => (opened() ? id() : shown())
   const sourceLabel = () => name() ?? 'the source'
   let anchor: HTMLSpanElement | undefined
+  let region: HTMLDivElement | undefined
+  createEffect(
+    () => opened()?.key,
+    (key) => (key !== undefined && region ? settleWhenShown(region, key) : undefined),
+  )
   const forkable = useForkable(source)
   const canCompose = () => id() !== undefined || forkable() === true
   useFocusWhenWanted(() => anchor?.parentElement ?? undefined, source, canCompose)
@@ -516,12 +521,14 @@ export function SideChatBody(props: {
             </div>
           }
         >
-          <div class="relative flex min-h-0 flex-1 flex-col [&_[data-context-header=start]]:hidden [&_[data-ui=pinned-prompt]]:hidden">
+          <div
+            class="relative flex min-h-0 flex-1 flex-col [&_[data-context-header=start]]:hidden [&_[data-ui=pinned-prompt]]:hidden"
+            ref={region}
+          >
             <Show when={transcriptOf()} keyed>
               {(fork) => (
                 <ScopedConversation id={fork}>
                   <ConversationTranscript dock />
-                  <Show when={opened()}>{(turn) => <SettleOpening opening={turn()} />}</Show>
                 </ScopedConversation>
               )}
             </Show>
@@ -558,16 +565,26 @@ export function SideChatBody(props: {
 function OpeningFrame(props: { opening: Opening }) {
   const source = () => props.opening.source!
   const summary = useConversationSummary(source)
+  let scroll!: HTMLDivElement
+  onSettled(() => {
+    scroll.scrollTop = scroll.scrollHeight
+  })
   return (
     <div class="absolute inset-0 overflow-y-hidden bg-background" data-side-chat-opening>
-      <div class="h-full w-full overflow-y-auto md:[scrollbar-gutter:stable_both-edges]">
-        <div class={cn(column(true), 'flex flex-col gap-3 pt-6 pb-10')}>
+      <div
+        class="h-full w-full overflow-y-auto md:[scrollbar-gutter:stable_both-edges]"
+        ref={scroll}
+      >
+        <div class={cn(column(true), 'flex flex-col gap-3 pt-6 pb-10')} data-ui="transcript">
           <div class="-mb-3 h-0" />
           <Show when={props.opening.source !== undefined}>
             <ForkLine
               at={summary()?.answerAt}
               label={`Open fork source #${source()} (opening)`}
-              onOpen={() => switchConversation(source())}
+              onOpen={() => {
+                showSurface('agent')
+                switchConversation(source())
+              }}
               source={source()}
               title={`Open #${source()}`}
             />
@@ -581,20 +598,22 @@ function OpeningFrame(props: { opening: Opening }) {
   )
 }
 
-function SettleOpening(props: { opening: Opening }) {
-  const conversation = useConversation()
-  const id = useConversationId()
-  const summary = useConversationSummary(id)
-  createEffect(
-    () =>
-      !conversation().loading &&
-      conversation().entries.length > 0 &&
-      summary()?.forkOf !== undefined,
-    (ready) => {
-      if (ready && opening() === props.opening) setOpening(undefined)
-    },
-  )
-  return null
+function settleWhenShown(region: HTMLElement, turn: string) {
+  const check = () => {
+    const transcript = region.querySelector(
+      '[data-ui="transcript"]:not([data-side-chat-opening] *)',
+    )
+    if (
+      transcript?.querySelector('[data-fork-marker]') &&
+      transcript.querySelector(`[data-side-chat-turn="${turn}"]:not([data-side-chat-local] *)`) &&
+      opening()?.key === turn
+    )
+      setOpening(undefined)
+  }
+  const observer = new MutationObserver(check)
+  observer.observe(region, { childList: true, subtree: true })
+  check()
+  return () => observer.disconnect()
 }
 
 function useSplit() {

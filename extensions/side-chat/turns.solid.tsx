@@ -281,7 +281,11 @@ export function PendingTurns() {
   return (
     <For each={pending()} keyed={(turn) => turn.key}>
       {(turn) => (
-        <div class="empty-row" data-side-chat-pending={turn().key}>
+        <div
+          class="empty-row"
+          data-side-chat-local={turn().submitted ? undefined : ''}
+          data-side-chat-pending={turn().key}
+        >
           <SideChatTurnView conversation={id()} submitted={turn().submitted} turn={turn()} />
         </div>
       )}

@@ -32,7 +32,7 @@ export function ForkLine(props: {
         <span class="shrink-0">forked from</span>
         <Button
           aria-label={props.label}
-          class="flex h-auto min-w-0 items-center gap-1.5 rounded-none p-0 font-mono text-[11px] font-normal text-foreground/80 hover:text-foreground"
+          class="flex h-auto min-w-0 shrink items-center gap-1.5 rounded-none p-0 font-mono text-[11px] font-normal text-foreground/80 hover:text-foreground"
           onClick={() => props.onOpen()}
           size={null}
           title={props.title}

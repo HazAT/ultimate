@@ -1,6 +1,6 @@
 import { settle } from '@ui-sdk/core/testing'
 import { createAgent } from '@ui-sdk/solid/agent'
-import { createRoot, createSignal, flush, useContext } from 'solid-js'
+import { createRoot, createSignal, flush, Show, useContext } from 'solid-js'
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
 import type { StreamedView } from '../../../../shared/protocol.ts'
@@ -97,6 +97,7 @@ import { DictationShortcuts } from '../../../dictation/routing.solid.tsx'
 import {
   composeIn,
   dock,
+  opening,
   playerState,
   sendTyped,
   setSideChatOpen,
@@ -111,6 +112,8 @@ import { openSideChat, SideChatPanel, SideChatOverlay } from '../../panel.solid.
 import { SideComposer, SideModeControls } from '../../frame.solid.tsx'
 import { PinnedQuestion } from '../../pinned.solid.tsx'
 import { ForkStart } from '../../question.solid.tsx'
+import { SideChatTurnEntry } from '../../entries.shared.ts'
+import { renderEntry } from '../../../../web/src/sdk/solid.ts'
 import { StoredTurn } from '../../turns.solid.tsx'
 
 const agent = createAgent()
@@ -959,10 +962,24 @@ it('a refusal that arrives after the window moved to another source’s side cha
   expect(dock.error()).toBeUndefined()
 })
 
-it('a first turn opens straight into the fork marker and the message: never the ended transcript or the generic empty state', async () => {
+it('a first turn opens straight into the fork marker and the message, and hands over only once the transcript shows both', async () => {
   harness.desktop = true
+  const [marked, mark] = createSignal(false)
+  const Marker = () => <Show when={marked()}>{<i data-fork-marker />}</Show>
+  await registry.setLoaders({
+    '/extensions/side-chat/web.solid.tsx': async () => ({
+      default: {
+        slots: { 'transcript.start': [Marker] },
+        entries: { [SideChatTurnEntry.kind]: renderEntry(SideChatTurnEntry, StoredTurn) },
+      },
+    }),
+  })
   setSideChatSource(parseConversationId(ultimate))
-  const view = renderSolid(() => <SideChatPanel />)
+  const view = renderSolid(() => (
+    <ExtensionName value="side-chat">
+      <SideChatPanel />
+    </ExtensionName>
+  ))
   await root(ended('fresh'))
   setSideChatOpen(true)
   flush()
@@ -972,21 +989,54 @@ it('a first turn opens straight into the fork marker and the message: never the 
   const sent = sendTyped('first thought')
   await settle()
   flush()
-  const frame = view.querySelector('[data-side-chat-opening]')
-  expect(frame?.querySelector('[data-fork-marker]')?.getAttribute('data-fork-marker')).toBe(
+  const frame = () => view.querySelector('[data-side-chat-opening]')
+  expect(frame()?.querySelector('[data-fork-marker]')?.getAttribute('data-fork-marker')).toBe(
     String(ultimate),
   )
-  expect(frame?.textContent).toContain('first thought')
+  expect(frame()?.textContent).toContain('first thought')
   expect(view.querySelector('[data-side-chat-ended]')).toBeNull()
+  const key = opening()!.key
   const opened = parseConversationId(92)
   await root({ sessions: { [ultimate]: { id: opened, startedAt: 3 } }, forks: [fork, opened] })
   composeIn(opened)
+  held.resolve()
+  await sent
   await settle()
-  flush()
-  expect(view.querySelector('[data-side-chat-opening]')?.textContent).toContain('first thought')
   const empty = renderSolid(() => <ForkStart conversation={opened} core={<i data-generic />} />)
   flush()
   expect(empty.querySelector('[data-generic]')).toBeNull()
-  held.resolve()
-  await sent
+  const turn = {
+    id: 5,
+    conversationId: opened,
+    kind: SideChatTurnEntry.kind,
+    data: { key, text: 'first thought', route: 'text' },
+  }
+  const stream = (entries: unknown[]) =>
+    harness.server!.of(opened)!.send('view', {
+      conversation: { id: opened },
+      entries,
+      docs: {},
+    } as unknown as StreamedView)
+  stream([{ id: 3, conversationId: ultimate, kind: 'note', data: {} }])
+  await settle()
+  flush()
+  expect(frame()?.textContent).toContain('first thought')
+  stream([{ id: 3, conversationId: ultimate, kind: 'note', data: {} }, turn])
+  await settle()
+  flush()
+  expect(frame()).not.toBeNull()
+  mark(true)
+  await settle()
+  flush()
+  expect(frame()).toBeNull()
+  expect(view.querySelectorAll('[data-fork-marker]')).toHaveLength(1)
+  expect(view.querySelectorAll('[data-side-chat-turn]')).toHaveLength(1)
+  await registry.setLoaders({})
+})
+
+it('a refused first turn leaves no opening behind', async () => {
+  setSideChatSource(parseConversationId(ultimate))
+  harness.refuse.add('turn')
+  await expect(sendTyped('never opened')).rejects.toThrow('No side chat is open')
+  expect(opening()).toBeUndefined()
 })
