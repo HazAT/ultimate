@@ -124,19 +124,26 @@ function ProjectsRail() {
   const enter = debounce(HOVER_DELAY_MS, () => setHover(true))
   const [stats, setStats] = createSignal<string>()
   let resting: string | undefined
-  const unfold = debounce(STATS_DELAY_MS, () => setStats(resting))
+  let warm = false
+  const unfold = debounce(STATS_DELAY_MS, () => {
+    warm = true
+    setStats(resting)
+  })
   onSettled(() => unfold.cancel)
   const restOnSwatch = (url: string) => {
     resting = url
-    if (stats()) setStats(url)
+    if (warm) setStats(url)
     else unfold()
   }
-  const leaveRow = (url: string) => {
+  const leaveSwatch = (url: string) => {
     if (resting === url) unfold.cancel()
+  }
+  const leaveRow = (url: string) => {
     if (stats() === url) setStats()
   }
   const leave = () => {
     enter.cancel()
+    warm = false
     setHover(false)
   }
   onSettled(() => enter.cancel)
@@ -235,6 +242,7 @@ function ProjectsRail() {
                           shownMachine={repeated().has(project().name)}
                           stats={wide() && stats() === project().url}
                           restOnSwatch={restOnSwatch}
+                          leaveSwatch={leaveSwatch}
                           leaveRow={leaveRow}
                           wide={wide()}
                         />
@@ -329,6 +337,7 @@ function Row(props: {
   shownMachine: boolean
   stats: boolean
   restOnSwatch: (url: string) => void
+  leaveSwatch: (url: string) => void
   leaveRow: (url: string) => void
   wide: boolean
   first: boolean
@@ -369,9 +378,10 @@ function Row(props: {
       aria-label={title()}
       class={cn(
         'group relative mx-1.5 flex h-10 items-center justify-start gap-0 rounded-lg text-left font-normal whitespace-normal outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset',
+        'disabled:pointer-events-auto',
         unreachable()
           ? 'disabled:opacity-45 data-disabled:opacity-45'
-          : 'disabled:pointer-events-auto disabled:opacity-100 data-disabled:opacity-100',
+          : 'disabled:opacity-100 data-disabled:opacity-100',
         props.wide && (here() ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/50'),
       )}
       data-project={props.project.name}
@@ -402,6 +412,7 @@ function Row(props: {
           onPointerEnter={() => {
             if (!props.project.offline) props.restOnSwatch(props.project.url)
           }}
+          onPointerLeave={() => props.leaveSwatch(props.project.url)}
         >
           <ProjectSwatch
             class={cn(

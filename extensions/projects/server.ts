@@ -24,7 +24,8 @@ type Stats = Pick<
   'busy' | 'questions' | 'idle' | 'failed' | 'failingProviders' | 'behind' | 'brokenExtensions'
 >
 
-const count = (value: unknown) => (Number.isSafeInteger(value) ? (value as number) : undefined)
+const count = (value: unknown) =>
+  Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined
 
 function statsOf(answer: unknown): Stats {
   const status = (answer ?? {}) as {
@@ -42,9 +43,8 @@ function statsOf(answer: unknown): Stats {
   const idle = count(status.idle)
   const behind = count(status.head?.behind)
   const failingProviders = Array.isArray(status.providers)
-    ? (status.providers as { provider?: unknown; state?: unknown }[]).flatMap(
-        ({ provider, state }) =>
-          state === 'failing' && typeof provider === 'string' ? [provider] : [],
+    ? (status.providers as ({ provider?: unknown; state?: unknown } | null)[]).flatMap((entry) =>
+        entry?.state === 'failing' && typeof entry.provider === 'string' ? [entry.provider] : [],
       )
     : undefined
   return {
