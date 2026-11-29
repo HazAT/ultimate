@@ -160,7 +160,6 @@ it('keeps codemode guidance without repeating top-level tool schemas', async () 
     { conversationId: server.root.id, agent } as Parameters<typeof section.render>[0],
     context,
   )
-  expect(text).toContain('Use edit/write outside codemode')
   expect(text).toContain('filter to concise findings')
   expect(text).toContain('act on them through tools.action({extension, action, args})')
   expect(text).toContain('at most 1000 models.classify/generateImages calls')
@@ -171,7 +170,9 @@ it('keeps codemode guidance without repeating top-level tool schemas', async () 
   expect(text).toContain('### `tell`')
   expect(agent.tools.map((tool) => tool.name)).toContain('read')
   expect(text).not.toContain('### `read`')
-  expect(text).toContain('Every other top-level tool is also `await tools.<name>(same args)`')
+  expect(text).toMatch(
+    /Every other top-level tool except `write`, `edit` is also `await tools.<name>\(same args\)`/,
+  )
   expect(agent.tools.map((tool) => tool.name)).not.toContain('action')
   expect(agent.tools.map((tool) => tool.name)).not.toContain('tell')
   const tool = agent.tools.find((item) => item.name === 'codemode')!

@@ -1,0 +1,47 @@
+import { expect, it } from 'vitest'
+import { bashRefusal, readRefusal } from '../refusals.ts'
+
+const home = '/home/someone'
+const refused = (command: string, flags: { interruptible?: boolean; background?: boolean } = {}) =>
+  bashRefusal(command, flags, home)
+
+it('refuses killing by name or port, and passes a kill by group or a search for pkill', () => {
+  expect(refused('pkill -f vite')).toContain('kill -- -<pgid>')
+  expect(refused('sudo killall node')).toContain('kill -- -<pgid>')
+  expect(refused('cd /tmp && fuser -k 4747/tcp')).toContain('kill -- -<pgid>')
+  expect(refused('stop() { pkill -f vite; }; stop')).toContain('kill -- -<pgid>')
+  expect(refused('kill -- -12345')).toBeUndefined()
+  expect(refused('rg -n "pkill|fuser -k" extensions')).toBeUndefined()
+  expect(refused('fuser 4747/tcp')).toBeUndefined()
+})
+
+it('refuses reading the secret store, and passes another secrets.json and a mention', () => {
+  expect(refused('cat ~/.ultimate/secrets.json')).toContain('Secrets panel')
+  expect(refused('jq . "$HOME/.ultimate/secrets.json" | head')).toContain('Secrets panel')
+  expect(refused(`base64 < ${home}/.ultimate/secrets.json`)).toContain('Secrets panel')
+  expect(readRefusal(`${home}/.ultimate/secrets.json`, home)).toContain('Secrets panel')
+  expect(refused('cat extensions/secrets/test/fixtures/secrets.json')).toBeUndefined()
+  expect(refused('rg -n "secrets.json" lib')).toBeUndefined()
+  expect(refused('ls -la ~/.ultimate/secrets.json')).toBeUndefined()
+  expect(readRefusal('/tmp/project/.ultimate/secrets.json', home)).toBeUndefined()
+})
+
+it('refuses restarting through /api/restart, and passes other API calls', () => {
+  expect(refused('curl -s -X POST http://127.0.0.1:4747/api/restart')).toContain('`restart` tool')
+  expect(refused('curl -s http://127.0.0.1:4747/api/models')).toBeUndefined()
+  expect(refused('rg -n "/api/restart" server')).toBeUndefined()
+})
+
+it('refuses a long sleep without interruptible, and passes a short poll or an interruptible wait', () => {
+  expect(refused('sleep 60 && gh pr checks 12')).toContain('interruptible: true')
+  expect(refused('while sleep 2m; do date; done')).toContain('interruptible: true')
+  expect(refused('sleep 20; curl -s localhost:3000')).toBeUndefined()
+  expect(refused('sleep 120', { interruptible: true })).toBeUndefined()
+})
+
+it('refuses a command ending in &, and passes & inside a command or with background', () => {
+  expect(refused('pnpm dev &')).toContain('background: true')
+  expect(refused('a & b && c')).toBeUndefined()
+  expect(refused('pnpm dev > log 2>&1')).toBeUndefined()
+  expect(refused('pnpm dev', { background: true })).toBeUndefined()
+})

@@ -102,7 +102,7 @@ const starterLine = (
     `#${branch}${outcome.subject?.title ? ` ${outcome.subject.title}` : ''} ${outcome.commits?.length ? `landed as ${sha.slice(0, 7)} on ${outcome.target}` : `had nothing new to land on ${outcome.target}`}`,
     ...(outcome.pushed ? [`pushed`] : []),
     ...(outcome.reason ? [outcome.reason] : []),
-    ...(outcome.needsRestart ? ['needs restart'] : []),
+    ...(outcome.needsRestart ? ['restarts the host'] : []),
     ...(outcome.flaky?.length ? [`flaky: ${outcome.flaky.join(', ')}`] : []),
   ]
     .join(' · ')
@@ -574,9 +574,11 @@ export function createLander(
             (await realpath(source)) === (await realpath(host.ultimateRoot)) &&
             restartNeeded(landed.paths)
           return commitLandingOutcome(
-            [summary(landed, sha), pushed.text, ...(needsRestart ? ['Needs restart.'] : [])].join(
-              '\n',
-            ),
+            [
+              summary(landed, sha),
+              pushed.text,
+              ...(needsRestart ? ['Restarts the host on the landed core.'] : []),
+            ].join('\n'),
             {
               ...landedOutcome(landed),
               ...(pushed.remote ? { pushed: pushed.remote } : {}),

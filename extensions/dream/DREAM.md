@@ -85,8 +85,8 @@ On `dream.ready`, call `prepare` once:
   decisions and the user's corrections, and what to do next (Markdown, at most 12,000 characters).
 
 It puts the Fall asleep card in your conversation and pins it in the status line. Then tell the user in your final answer what
-the chapter carries, and that the card's Fall asleep button switches when they are ready. Only they press it; never
-call `asleep`. Fall asleep refuses while any conversation, branches included, is busy and names them; a branch still
+the chapter carries, and that the card's Fall asleep button switches when they are ready. Only they press it. Fall
+asleep refuses while any conversation, branches included, is busy and names them; a branch still
 running is finished or stopped first, and one waiting on an answer should be named in the handover. `prepare` again
 replaces the card.
 

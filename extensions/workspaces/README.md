@@ -153,7 +153,7 @@ from the `conversations` service's `subject(id)`, so a later retitle does not re
 first lines and outcome, and the root note carry that snapshot. `landing.solid.tsx` renders it the same everywhere: the
 `LandingCard` (feature tag, title, summary, then the outcome) is the lander log's outcome, the submitter's report and
 the root's landing note. A landed card starts folded to one line (outcome, target, title, short sha, pushed, and, in
-the lander log and report, `needs restart` or `flaky` badges) and expands to the full card; a failed one stays open. Its one-line `Subject` heads each submission in the lander log and the submit card, and the
+the lander log and report, `restarts the host` or `flaky` badges) and expands to the full card; a failed one stays open. Its one-line `Subject` heads each submission in the lander log and the submit card, and the
 lander's sidebar row shows the feature it lands or landed last.
 
 1. Resets its own detached checkout, `<home>/lander/<hash of source>`, to the target branch tip. `isolates.worktree.setup`
@@ -176,7 +176,7 @@ lander's sidebar row shows the feature it lands or landed last.
    moved meanwhile it starts again, at most three attempts.
 5. With `lander.push`, pushes the target branch (never forced); a rejection integrates again once, then is reported.
 6. Records `landed`, emitting `workspaces.landed` in the same commit, then reports (request id `lander:<submission>`
-   for each write): the landed commit and commits, flaky checks, whether it pushed, "Needs restart." for `server/`,
+   for each write): the landed commit and commits, flaky checks, whether it pushed, "Restarts the host on the landed core." for `server/`,
    `shared/`, `patches/` or `pnpm-lock.yaml` changes to the running clone (`needsRestart` in `lib/layers.ts`), and the lander conversation id for the full log.
    - A failure is a waking input to the submitter (a `workspaces.lander-report` entry): it fixes the cause in its
      workspace and submits again.
@@ -185,7 +185,7 @@ lander's sidebar row shows the feature it lands or landed last.
      busy subagent, a reply-enabled message of its own still open, a pending notify or subagent report), through the
      `workspaces.branches` extension point messages provides. Then the conversation that started the branch
      (`starter`, from the same extension point) wakes with the same card, its text cut to one line (branch, sha,
-     pushed, `needs restart`, flaky checks) plus the divergence, saying whether the branch is concluded or
+     pushed, `restarts the host`, flaky checks) plus the divergence, saying whether the branch is concluded or
      still has work under way (which then reports when it stops, as any branch does). Such a branch is marked
      `landedOpen` on its workspace; when a later run ends (messages' `board.route`, after it delivers the report) it is
      concluded and released if nothing is under way, or else its starter wakes once with a `workspaces.still-open`

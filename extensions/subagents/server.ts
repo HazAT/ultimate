@@ -78,6 +78,7 @@ import {
 } from './refs.ts'
 import { safeToRerun } from '../../lib/replay.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
+import { configPathRefusal, isConfigPath } from './config-paths.ts'
 
 export const docs = [Subagents, Standing, Profile, Runs]
 
@@ -1028,7 +1029,27 @@ export default function subagents(
         },
       }),
       hook(ToolTask, {
-        beforeTool: (call) => {
+        beforeTool: async (call, api, context) => {
+          if (call.name === 'edit' || call.name === 'write') {
+            const path = typeof call.arguments.path === 'string' ? call.arguments.path : ''
+            const ultimate = (await api.snapshot(Standing, ROOT_CONVERSATION_ID, context))?.ultimate
+            return ultimate === api.conversationId && !isConfigPath(path)
+              ? { block: configPathRefusal(path) }
+              : undefined
+          }
+          if (call.name === 'workspace' && call.arguments.action === 'submit') {
+            const running: ConversationId[] = []
+            for (const agent of Object.values(
+              (await api.snapshot(Subagents, api.conversationId, context))?.agents ?? {},
+            ))
+              if ((await api.snapshot(LiveDoc, agent.conversationId, context))?.run !== undefined)
+                running.push(agent.conversationId)
+            return running.length
+              ? {
+                  block: `Subagents #${running.join(', #')} still run: a landing concludes you and leaves their work behind. Wait for them or stop them, then submit.`,
+                }
+              : undefined
+          }
           if (call.name !== 'subagent' || !call.parent) return undefined
           const { action, background } = call.arguments
           if (action === 'wait' || background === false)

@@ -39,7 +39,7 @@ export function headline(outcome: LanderOutcome, target?: string) {
 }
 
 export const badges = (outcome: LanderOutcome) => [
-  ...(outcome.needsRestart ? ['needs restart'] : []),
+  ...(outcome.needsRestart ? ['restarts the host'] : []),
   ...(outcome.flaky?.length ? ['flaky'] : []),
 ]
 
@@ -78,7 +78,7 @@ export function OutcomeBody(props: { outcome: LanderOutcome; context: string }) 
         {(command) => <p class="text-warning">flaky: {command}</p>}
       </For>
       <Show when={props.outcome.needsRestart}>
-        <p class="text-warning">Needs restart.</p>
+        <p class="text-muted-foreground">Restarts the host on the landed core.</p>
       </Show>
       <Show when={props.outcome.hint}>
         <p class="text-muted-foreground">{props.outcome.hint}</p>

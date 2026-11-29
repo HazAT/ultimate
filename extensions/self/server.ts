@@ -25,7 +25,7 @@ export default function self(host: ExtensionHost) {
           `Before changing Ultimate, read ${sourceRoot}/AGENTS.md (layers, reloads, durability) and ${sourceRoot}/extensions/README.md (new UI is a new extension folder; it indexes the topic files in docs/extensions/).`,
           ...(restarts
             ? [
-                'UI and extension changes in the running host reload live. Call restart only after a landing that changed server/, shared/, patches/ or pnpm-lock.yaml, never for web/, extensions/, or agents/.',
+                'UI and extension changes in the running host reload live; a landing that changed server/, shared/, patches/ or pnpm-lock.yaml restarts the host by itself. Call restart only for a core change you landed outside a landing.',
               ]
             : []),
           ...(own && restarts

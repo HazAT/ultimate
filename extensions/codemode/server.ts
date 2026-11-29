@@ -700,7 +700,7 @@ export default function codemode(host: ExtensionHost) {
           ' is also `await tools.<name>(same args)` in a script. It resolves to its text output; `bash` resolves to `{output, truncated, exitCode, fullOutputPath?}` and does not reject on a nonzero exit, so check `exitCode`; `read` resolves to the text, or `{type: "image", data, mimeType}` for an image' +
           (objects.length ? `; ${objects.join(', ')} resolve to an object.` : '.')
         return [
-          'Use codemode for dependent/parallel calls, filtered results or introspection; single calls use tools directly. Use edit/write outside codemode so changes show as diffs.' +
+          'Use codemode for dependent/parallel calls, filtered results or introspection; single calls use tools directly.' +
             ' Only text(), image() and return values enter context; filter to concise findings.' +
             ' Discover extension contracts with ultimate.apis() and read one with ultimate.api(name); act on them through tools.action({extension, action, args}).' +
             ' A subagent started from a script runs in the background; wait for it at top level.',

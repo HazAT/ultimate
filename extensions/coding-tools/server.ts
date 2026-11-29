@@ -53,6 +53,36 @@ import {
 } from './background.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
+import { bashRefusal, readRefusal } from './refusals.ts'
+
+function refusingSecretReads(read: ReturnType<typeof createReadTool>, userHome: string) {
+  return defineTool({
+    ...read,
+    async execute(args, api, context) {
+      const refused = readRefusal(args.path, userHome)
+      if (refused) throw new Error(refused)
+      return read.execute(args, api, context)
+    },
+  })
+}
+
+function withRetryAdvice(edit: ReturnType<typeof createEditTool>) {
+  return defineTool({
+    ...edit,
+    async execute(args, api, context) {
+      try {
+        return await edit.execute(args, api, context)
+      } catch (error) {
+        if (error instanceof Error && error.message.startsWith('Could not find'))
+          throw new Error(
+            `${error.message} Read that region of the file again and copy oldText from it before retrying.`,
+            { cause: error },
+          )
+        throw error
+      }
+    },
+  })
+}
 
 function defaultBashTimeout() {
   const seconds = Number(process.env.ULTIMATE_BASH_TIMEOUT ?? 600)
@@ -259,7 +289,7 @@ async function madeCommits(path: string, conversation: ConversationId) {
 export default function codingTools(
   host: Pick<
     ExtensionHost,
-    'emit' | 'harness' | 'home' | 'images' | 'need' | 'notice' | 'onOpen' | 'react'
+    'emit' | 'harness' | 'home' | 'userHome' | 'images' | 'need' | 'notice' | 'onOpen' | 'react'
   >,
 ) {
   const concludedWithOwners = async (tx: Tx, conversation: ConversationId) => {
@@ -354,6 +384,8 @@ export default function codingTools(
     ...shell,
     parameters,
     async execute({ interruptible, background, ...args }, api, context) {
+      const refused = bashRefusal(args.command, { interruptible, background }, host.userHome)
+      if (refused) throw new Error(refused)
       if (background) {
         if (!api.env) throw new Error('No execution environment is configured')
         const { pgid, log, started, stop, exited } = await startBackground(
@@ -427,9 +459,9 @@ export default function codingTools(
     name: 'coding-tools',
     tasks: [StopBackground],
     tools: [
-      createReadTool({ images: host.images }),
-      createWriteTool(),
-      createEditTool(),
+      refusingSecretReads(createReadTool({ images: host.images }), host.userHome),
+      { ...createWriteTool(), callers: ['model'] },
+      { ...withRetryAdvice(createEditTool()), callers: ['model'] },
       tracedBashTool,
     ] as ToolRegistration[],
     wraps: [

@@ -221,6 +221,7 @@ export default function workspaceExtension(host: ExtensionHost) {
     tools: [
       defineTool({
         name: 'workspace',
+        executionMode: 'sequential',
         description:
           'Inspect your workspace and source tips, or submit your clean, verified tip to the lander (submit requires divergence from the original request).',
         parameters: obj({

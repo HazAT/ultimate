@@ -1,4 +1,4 @@
-import { defineExtension, section } from '@earendil-works/pi-durable'
+import { defineExtension } from '@earendil-works/pi-durable'
 import type { ExtensionAction } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { providerKeyStandsIn } from '../../lib/openai.ts'
@@ -10,16 +10,7 @@ import { DeleteAction, ListAction, SetAction } from './refs.ts'
 
 export default function secrets(host: ExtensionHost) {
   host.implement(SecretsApi, { set: (name, value) => writeSecret(host.userHome, name, value) })
-  return defineExtension({
-    name: 'secrets',
-    sections: [
-      section(
-        'secrets',
-        () =>
-          'Secrets are managed by the user in the Secrets panel (⌘K → Secrets). Never read, print, or copy ~/.ultimate/secrets.json. When a tool reports a missing secret, tell the user its name and where to add it.',
-      ),
-    ],
-  })
+  return defineExtension({ name: 'secrets' })
 }
 export const userActions = ['set', 'delete']
 export const traceSealed = true
