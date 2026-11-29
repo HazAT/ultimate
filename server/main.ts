@@ -119,6 +119,7 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
     customLogger: viteLogger(),
     clearScreen: false,
     configFile: resolvePath(ultimateRoot, 'vite.config.ts'),
+    configLoader: 'native',
     root: resolvePath(ultimateRoot, 'web'),
     server: { middlewareMode: true, hmr: false, ws: false },
     appType: 'custom',
