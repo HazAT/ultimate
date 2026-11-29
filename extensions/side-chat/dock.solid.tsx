@@ -243,13 +243,9 @@ export type Opening = {
 export const [opening, setOpening] = createRoot(() => createSignal<Opening>())
 function openWith(
   destination: { source?: ConversationId },
-  turn: SideChatTurn | string,
+  data: SideChatTurn,
   images: readonly Image[],
 ) {
-  const data =
-    typeof turn === 'string'
-      ? { key: crypto.randomUUID(), text: turn, route: 'text' as const }
-      : turn
   const next = { key: data.key, source: destination.source ?? standingSource(), data, images }
   setOpening(next)
   return next
@@ -389,14 +385,11 @@ export async function sendTyped(text: string, images: readonly Image[] = []) {
   if (take) {
     const { signal } = session().live
     const typed = { text, images }
-    const early =
-      session().id === undefined ? openWith(destination, text.trim(), images) : undefined
     dispatch({ type: 'enter', typed })
     try {
       await take.release()
     } finally {
       if (typedIn(state()) === typed) dispatch({ type: 'enter' })
-      if (early && opening() === early && signal.aborted) setOpening(undefined)
     }
     signal.throwIfAborted()
     if (taken.has(typed)) return
@@ -593,7 +586,10 @@ async function sendTurn(input: {
         return false
       }
       patchLocal(key, { failed: errorMessage(failure) })
-      if (opened && opening() === opened) setOpening(undefined)
+      if (opened && opening() === opened) {
+        setOpening(undefined)
+        dock.setError(errorMessage(failure))
+      }
       dock.cues.error()
       dispatch({ type: 'failed', key, message: errorMessage(failure) })
       if (input.fromComposer) throw failure

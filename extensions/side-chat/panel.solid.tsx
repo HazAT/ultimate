@@ -71,7 +71,6 @@ import {
   sideChatOpen,
   sideChatSink,
   opening,
-  setOpening,
 } from './dock.solid.tsx'
 import type { Opening } from './dock.solid.tsx'
 import { ForkLine } from '../lineage/ui.solid.tsx'
@@ -472,11 +471,6 @@ export function SideChatBody(props: {
   const transcriptOf = () => (opened() ? id() : shown())
   const sourceLabel = () => name() ?? 'the source'
   let anchor: HTMLSpanElement | undefined
-  let region: HTMLDivElement | undefined
-  createEffect(
-    () => opened()?.key,
-    (key) => (key !== undefined && region ? settleWhenShown(region, key) : undefined),
-  )
   const forkable = useForkable(source)
   const canCompose = () => id() !== undefined || forkable() === true
   useFocusWhenWanted(() => anchor?.parentElement ?? undefined, source, canCompose)
@@ -521,10 +515,7 @@ export function SideChatBody(props: {
             </div>
           }
         >
-          <div
-            class="relative flex min-h-0 flex-1 flex-col [&_[data-context-header=start]]:hidden [&_[data-ui=pinned-prompt]]:hidden"
-            ref={region}
-          >
+          <div class="relative flex min-h-0 flex-1 flex-col [&_[data-context-header=start]]:hidden [&_[data-ui=pinned-prompt]]:hidden">
             <Show when={transcriptOf()} keyed>
               {(fork) => (
                 <ScopedConversation id={fork}>
@@ -596,24 +587,6 @@ function OpeningFrame(props: { opening: Opening }) {
       </div>
     </div>
   )
-}
-
-function settleWhenShown(region: HTMLElement, turn: string) {
-  const check = () => {
-    const transcript = region.querySelector(
-      '[data-ui="transcript"]:not([data-side-chat-opening] *)',
-    )
-    if (
-      transcript?.querySelector('[data-fork-marker]') &&
-      transcript.querySelector(`[data-side-chat-turn="${turn}"]:not([data-side-chat-local] *)`) &&
-      opening()?.key === turn
-    )
-      setOpening(undefined)
-  }
-  const observer = new MutationObserver(check)
-  observer.observe(region, { childList: true, subtree: true })
-  check()
-  return () => observer.disconnect()
 }
 
 function useSplit() {

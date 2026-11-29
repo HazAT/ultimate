@@ -18,9 +18,11 @@ import {
   dock,
   imagesIn,
   imagesOf,
+  opening,
   playerState,
   replyOf,
   settleTranscripts,
+  setOpening,
   sideChatShown,
   turnsIn,
   useSpeaking,
@@ -281,11 +283,7 @@ export function PendingTurns() {
   return (
     <For each={pending()} keyed={(turn) => turn.key}>
       {(turn) => (
-        <div
-          class="empty-row"
-          data-side-chat-local={turn().submitted ? undefined : ''}
-          data-side-chat-pending={turn().key}
-        >
+        <div class="empty-row" data-side-chat-pending={turn().key}>
           <SideChatTurnView conversation={id()} submitted={turn().submitted} turn={turn()} />
         </div>
       )}
@@ -307,6 +305,26 @@ export function Voicing(props: { fork: ConversationId }) {
         : doc
     },
     (doc) => settleTranscripts(doc, props.fork),
+  )
+  const conversation = useConversation()
+  createEffect(
+    () => {
+      const key = opening()?.key
+      const state = conversation()
+      if (key === undefined || state.loading) return false
+      return (
+        state.entries.some((entry) => SideChatTurnEntry.is(entry) && entry.data.key === key) ||
+        state.inbox.some(
+          (item) =>
+            item.mode !== 'write' &&
+            item.entry?.kind === SideChatTurnEntry.kind &&
+            (item.entry.data as SideChatTurn).key === key,
+        )
+      )
+    },
+    (shown) => {
+      if (shown) setOpening(undefined)
+    },
   )
   useSpeaking(useTurns(), sideChatShown)
   return null
