@@ -179,11 +179,20 @@ async function retriesBefore(tx: Tx, recipient: ConversationId, runInputs: Submi
 type Generation = TaskRecord<JsonValue, JsonValue, JsonValue>
 const sharedOrderTaskEntryBoundary = (id: Generation['id']) => parseEntryId(Number(id))
 
-function advanceCompletedPrefixWatermark(receipts: { highWater?: number }, tasks: Generation[]) {
+type ReceiptsDocState = { highWater?: number; tasks: Record<string, true> }
+
+function pruneReceipts(receipts: ReceiptsDocState) {
+  if (receipts.highWater === undefined) return
+  for (const id of Object.keys(receipts.tasks))
+    if (Number(id) <= receipts.highWater) delete receipts.tasks[id]
+}
+
+function advanceCompletedPrefixWatermark(receipts: ReceiptsDocState, tasks: Generation[]) {
   for (const task of tasks) {
     if (task.state.status !== 'terminal') break
     receipts.highWater = task.id
   }
+  pruneReceipts(receipts)
 }
 
 async function details(tx: Tx, metadata: ExtensionHost['metadata'], task: Generation) {
@@ -521,6 +530,7 @@ export default function watchdog(host: ExtensionHost) {
         } while (cursor)
         receipts.highWater =
           oldestUnfinishedTaskId === Infinity ? newest : oldestUnfinishedTaskId - 1
+        pruneReceipts(receipts)
         return []
       }
       const all = []

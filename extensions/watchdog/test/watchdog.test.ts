@@ -18,6 +18,7 @@ import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import {
   configure,
   createRegistry,
+  defineDoc,
   defineExtension,
   defineTask,
   defineTool,
@@ -1024,4 +1025,59 @@ it.each([
 ] as const)('diagnoses %s', (text, temporary, hint) => {
   const message = error(text)
   expect(diagnose(text, message)).toEqual(hint ? { hint, temporary } : { temporary })
+})
+
+it('prunes receipts.tasks entries at or below highWater while keeping active receipts above it', async () => {
+  const ReceiptsDoc = defineDoc<{ highWater?: number; tasks: Record<string, true> }>({
+    kind: 'watchdog.receipts',
+    version: 1,
+    scope: 'conversation',
+    history: 'latest',
+    fork: 'initial',
+    checkpointWhen: () => false,
+    initial: () => ({ tasks: {} }),
+  })
+  const f = await fixture((transcript) => {
+    if (inputText(transcript).startsWith('[run failed]')) return fauxAssistantMessage('ok')
+    if (inputText(transcript) === 'fail') return error('boom')
+    return transcript.messages.at(-1)?.role === 'toolResult'
+      ? fauxAssistantMessage('done')
+      : fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
+  })
+  const readReceipts = () => f.harness.snapshot(ReceiptsDoc, ROOT_CONVERSATION_ID, context)
+
+  const first = await f.conversation('First')
+  await (await f.submit(first, 'fail')).wait(context)
+  await until(async () => (await f.entries()).length === 1)
+  await f.harness.waitForIdle(context)
+  expect(Object.keys((await readReceipts())!.tasks)).toHaveLength(1)
+
+  await f.reopen()
+  await f.harness.waitForIdle(context)
+  expect((await readReceipts())!.tasks).toEqual({})
+
+  const blocker = await f.conversation('Blocker')
+  await f.submit(blocker, 'hold')
+  await until(async () => f.held())
+
+  const second = await f.conversation('Second')
+  await (await f.submit(second, 'fail')).wait(context)
+  await until(async () => (await f.entries()).length === 2)
+  const activeBeforeReopen = Object.keys((await readReceipts())!.tasks)
+  expect(activeBeforeReopen).toHaveLength(1)
+
+  await f.reopen()
+  const duringHold = (await readReceipts())!
+  expect(Object.keys(duringHold.tasks)).toEqual(activeBeforeReopen)
+  expect(Number(activeBeforeReopen[0])).toBeGreaterThan(duringHold.highWater!)
+  expect(await f.entries()).toHaveLength(2)
+
+  f.release()
+  await f.harness.waitForIdle(context)
+  await f.reopen()
+  await f.harness.waitForIdle(context)
+  const afterRelease = (await readReceipts())!
+  expect(afterRelease.tasks).toEqual({})
+  expect(afterRelease.highWater!).toBeGreaterThanOrEqual(Number(activeBeforeReopen[0]))
+  expect(await f.entries()).toHaveLength(2)
 })
