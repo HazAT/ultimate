@@ -59,6 +59,27 @@ it('reports a 402 streak as a billing failure, not a broken login', async () => 
   ])
 })
 
+it('keeps a 402 billing outage as billing when followed by a 429 or transient error', async () => {
+  const dir = await temp()
+  await record(dir, 'p', { lastOk: NOW })
+  for (let i = 1; i <= 3; i++) await record(dir, 'p', { lastFail: NOW + i, error: '402' })
+  await record(dir, 'p', { lastFail: NOW + 4, error: '429 rate_limit_error' })
+  expect(await readHealth(dir, NOW + 5)).toMatchObject([
+    { provider: 'p', state: 'failing', cause: 'billing' },
+  ])
+
+  await record(dir, 'p', { lastFail: NOW + 6, error: 'ETIMEDOUT' })
+  expect(await readHealth(dir, NOW + 7)).toMatchObject([
+    { provider: 'p', state: 'failing', cause: 'billing' },
+  ])
+
+  await record(dir, 'p', { lastOk: NOW + 8 })
+  await record(dir, 'p', { lastFail: NOW + 9, error: 'ETIMEDOUT' })
+  await record(dir, 'p', { lastFail: NOW + 10, error: 'ETIMEDOUT' })
+  await record(dir, 'p', { lastFail: NOW + 11, error: '402' })
+  expect(await readHealth(dir, NOW + 12)).toMatchObject([{ provider: 'p', state: 'ok' }])
+})
+
 it('never counts a refused request toward a failing streak', async () => {
   // A model router advertised `medium` thinking; the backend it picked takes only low, high or max and answered 400
   // invalid_request_error. Three such refusals in a day flagged the router's provider as failing.

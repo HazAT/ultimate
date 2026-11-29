@@ -17,7 +17,7 @@ One file per machine, `~/.ultimate/health.json`, written by every Ultimate home 
 }
 ```
 
-Times are epoch milliseconds. `lastOk`, `lastFail` and `lastUsed` come from real calls; nothing pings a provider. Two more fields count failures: `lastAuth`, and `transient`, the newest three transient failure times. They decide the state and are not reported. Only failures newer than `lastOk` count, so writes arriving out of order from two homes still give the same state.
+Times are epoch milliseconds. `lastOk`, `lastFail` and `lastUsed` come from real calls; nothing pings a provider. Three more fields count failures: `lastAuth`, `billing`, and `transient` (the newest three billing and transient failure times). They decide the state and are not reported. Only failures newer than `lastOk` count, so writes arriving out of order from two homes still give the same state.
 
 ## When a provider is failing
 
