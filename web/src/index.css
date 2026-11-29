@@ -143,7 +143,6 @@
   --radius-xl: calc(var(--radius) + 4px);
   --animate-shimmer: shimmer 1.6s linear infinite;
   --animate-pulse-dot: pulse-dot 1.2s ease-in-out infinite;
-  /* A soft glow of --glow that slowly rises and falls: ongoing work, without drawing the eye. */
   --animate-glow: glow 3.2s ease-in-out infinite;
   /* Fades softly in; stagger with animation-delay. Opacity only, so a fixed background inside stays on the viewport. */
   --animate-fade-in: fade-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;

@@ -38,7 +38,8 @@ const HOVER_DELAY_MS = 150
 const STATS_DELAY_MS = 400
 const waitingClass =
   'opacity-100 shadow-[0_0_0_1.5px_var(--color-warning),0_0_10px_1px_color-mix(in_oklab,var(--color-warning)_55%,transparent)]'
-const workingClass = 'animate-glow opacity-100 [--glow:oklch(0.78_0.14_var(--swatch-h)/0.75)]'
+const workingClass =
+  'animate-glow opacity-100 shadow-[0_0_6px_1px_var(--glow)] [--glow:oklch(0.78_0.14_var(--swatch-h)/0.75)]'
 const titleBarAlignedHeader = 'flex h-9 shrink-0 items-center border-b border-border/70'
 const statusLineAlignedFooter =
   'flex h-7 shrink-0 items-center border-t border-border/70 font-mono text-[10px] text-muted-foreground/70 md:pointer-coarse:box-content md:pointer-coarse:pb-3'
@@ -388,7 +389,6 @@ function Row(props: {
           : 'disabled:opacity-100 data-disabled:opacity-100',
         props.wide && (here() ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/50'),
       )}
-      data-activity={signal()}
       data-project={props.project.name}
       disabled={!href()}
       onClick={(event) => {
@@ -426,6 +426,7 @@ function Row(props: {
                 ? 'w-5'
                 : 'w-3 opacity-70 group-hover:w-4 group-hover:opacity-100 group-hover/swatch:w-5!',
               !props.project.offline &&
+                !signal() &&
                 'group-hover/swatch:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.28)]',
               here() && 'outline-1 outline-offset-2 outline-foreground/45',
               props.first ? 'rounded-t-md' : 'rounded-t-[1px]',

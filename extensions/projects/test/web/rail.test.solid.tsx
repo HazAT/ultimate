@@ -181,7 +181,6 @@ it('lists projects by name, leaves the current project unfocusable, and an agent
       ['my-app', 'http://127.0.0.1:4750/', 'My App · owner/my-app · :4750'],
     ],
   )
-  expect(rows.map((row) => row.dataset.activity)).toEqual(['working', 'waiting', undefined])
   const currentRow = container.querySelector<HTMLButtonElement>('button[aria-current="page"]')!
   expect(currentRow.dataset.project).toBe('ultimate')
   expect(currentRow.disabled).toBe(true)
@@ -498,4 +497,23 @@ it('unfolds a row’s stats only after resting 400 ms on its swatch, swaps them 
   expect(rows[1].parentElement!.title).toBe(
     'Ultimate Eval · :4748 · 2 for you\n0 running · 3 idle · 2 questions\n1 failed · 4 behind',
   )
+})
+
+it('rings a tile amber while a question waits, even while it works, and glows once only work is left', async () => {
+  harness.projects = [
+    harness.projects[0],
+    { name: 'my-app', url: 'http://127.0.0.1:4750', current: false, busy: 2, questions: 1 },
+  ]
+  const container = await mount()
+  await advance(4_000)
+  const swatch = () => container.querySelector<HTMLElement>('[data-project-swatch="my-app"]')!
+  expect(swatch().className).toContain('var(--color-warning)')
+  expect(swatch().className).not.toContain('animate-glow')
+  harness.projects = [harness.projects[0], { ...harness.projects[1], questions: 0 }]
+  await advance(4_000)
+  expect(swatch().className).toContain('animate-glow')
+  expect(swatch().className).not.toContain('var(--color-warning)')
+  harness.projects = [harness.projects[0], { ...harness.projects[1], busy: 0 }]
+  await advance(4_000)
+  expect(swatch().className).not.toContain('animate-glow')
 })
