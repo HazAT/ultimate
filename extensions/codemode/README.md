@@ -9,15 +9,17 @@ rejects the call), streams into `pi.live.nestedTools` and stays out of the trans
 `structuredOutputSchema` resolves to its `structuredOutput`, also on an error result that carries one (`tools.bash`
 resolves to `{ output, truncated, exitCode, fullOutputPath? }` and does not reject on a nonzero exit); others resolve
 to their text. The `codemode` prompt section declares only the tools a script has that the agent lacks at top level
-(the script-only `action` and `tell`) and says in one line that every other top-level tool is `tools.<name>(same args)`.
+(the script-only `action` and `tell`) and says in one line that every other top-level tool is `tools.<name>(same args)`,
+naming the model-only ones (`callers: ['model']`, such as `restart`, `write` and `edit`) that scripts cannot call.
 
 - **Journaled replay.** The tool is `replay: 'safe'`: Pi journals every nested call's and global's result, and a script
   a restart interrupts reruns from its start, gets the recorded results in order and continues live, so a finished bash
-  command or paid classify call never runs twice. A rerun that takes another path fails instead.
+  command or paid classify call never runs twice. A rerun that takes another path fails instead, and so does a nested
+  `replay: 'unsafe'` call the restart interrupted, rather than running again.
 - **Script-only tools.** `action` and `tell` have `callers: ['tools']` and `replay: 'unsafe'`. `lib/agents.ts`
   `definitionAgent` keeps them in a definition's tools when it has codemode, so subagents get them too.
 - **Subagents in scripts.** A nested `subagent` start or message always runs in the background, so its answer arrives
-  as a report; a nested `wait` is refused with "wait at top level".
+  as a report; a nested `wait` or explicit `background: false` is refused with "wait at top level".
 - **Models.** Scripts get Pi's `models.*` (catalog, `classify`, `generateImages`), at most 4 at once. `models.ts` caps
   a script at 1,000 model calls, counted durably so the cap holds across a restart, and appends
   `models: <calls>, <input tokens>, ≈$<cost>` to its result, summed from each call's afterTool record without opening
@@ -41,7 +43,8 @@ what that section leaves out.
 - `ultimate.conversations()`, `entries(id, options)` and `search(text, options)`. Entries are compact (1000 raw entries
   of a busy conversation were 7.5 MB, its text 30 KB): message text whole, long tool results kept at start and end
   (where an exit code is), arguments and non-`pi.*` data cut, no thinking or usage; `full: true` returns stored
-  records. Limits default to 100 and are clamped to 1–1000; page with the oldest returned id as `before`.
+  records. `search` returns hits with about 200 characters around the match instead. Limits default to 100 and are
+  clamped to 1–1000; page `entries` with the oldest returned id as the exclusive `before`.
 - `ultimate.trace(query)` and `traceTree(id)`: recorded service, action, reactor, tool and model calls.
 - `ultimate.doc(kind, conversationId?, options?)`: an exported document or `pi.agent`/`pi.inbox`/`pi.live`/`pi.usage`.
 
@@ -97,8 +100,10 @@ Every finished or failed codemode call gets one past-tense line ("Concluded 6 co
   each call's name, status, clipped arguments and error, as untrusted data. Scripts and results stay home, since the
   summary model can be another provider and output can hold anything: values under secret-looking keys are dropped and
   every string is scrubbed to plain words (`scrub`). The answer is `{ line, effect }`; `effect` marks a change (a
-  conclude, a message, a write), shown first. The task marks the request before sending and memoizes the answer, so a
-  restart never asks twice.
+  conclude, a message, a write), shown first. `codemode.summaries-pending` keeps a call from getting two tasks (a fork
+  starts it empty). The task marks the request before sending and memoizes the answer, so a restart never asks twice.
+- **Best effort:** without a model, on an answer that does not parse, or after a restart between marking and saving,
+  the call gets no line and no event, and its card keeps the script header.
 - **Storage:** `codemode.summaries` (`{ calls: { [toolCallId]: { line, effect? } } }`, the newest 1000) and the event
   `codemode.summarized { conversation, call, line, effect }` in the same commit, which the System surface shows.
 

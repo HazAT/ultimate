@@ -35,14 +35,15 @@ made in the project's settings; all three keys are optional:
   single shell words, and must leave a worktree of the source registered at `{path}`; Ultimate then checks out the
   branch. After a failure or crash Ultimate clears the half-made checkout and runs it again, so it must be safe to
   repeat.
-- `remove`: replaces `git worktree remove`, run only on a checkout without modified or untracked files.
+- `remove`: replaces `git worktree remove`, run only on a checkout without modified or untracked files; it must leave
+  `{path}` unregistered.
 
-Each command gets five minutes. Preparation then runs `isolates.worktree.setup` with `ULTIMATE_SOURCE` set to the source
-checkout; setup must be safe to repeat. What a project's setup should do (dependencies, `.env`, a copy-on-write
+`add` and `remove` get five minutes each. Preparation then runs each `isolates.worktree.setup` command (two minutes
+each) with `ULTIMATE_SOURCE` set to the source checkout; setup must be safe to repeat. What a project's setup should do (dependencies, `.env`, a copy-on-write
 database, a dev port per worktree) is the "Worktree setup" step of the `integrate-ultimate` skill.
 
 The first model request waits for preparation, and every tool call needs a ready, registered checkout; otherwise the
-tool is blocked with the reason, so the model can still explain. Failed setup keeps its output tail; the next tool
+tool except `message` and `ask` is blocked with the reason, so the model can still explain and ask. Failed setup keeps its output tail; the next tool
 call retries checkout and setup, so fixing the cause takes effect in the same conversation.
 
 ### Recreation and release
@@ -64,11 +65,14 @@ never races its own removal; recovery finishes interrupted removals and returns 
 On open, a background pass releases concluded conversations' checkouts, then `sweep` removes clean checkouts in
 `<home>/worktrees` that no record knows (an earlier chapter made them), naming the others in a notice.
 
-## Actions and service
+## Tool, actions and service
+
+`workspace status` returns `{ conversationId, workspace }` (the record and tips); `workspace submit` is the lander's,
+below.
 
 - `isolation`, `setupGit`: above.
 - `info {id}`: the record and current tips. `create {cwd?, title?}` → `{ id }` of a new isolated conversation.
-- `github` → `https://github.com/<owner>/<repo>` of `origin`, or null. `repo` → `{ key, name, url, visibility? }` for
+- `github` → `github.com/<owner>/<repo>` of `origin`, or null. `repo` → `{ key, name, url, visibility? }` for
   the sidebar's project header, from one `gh repo view` per process; without `gh` it is the key's `owner/repo`.
 - `progress {ids}` (at most 100) → `{ id, uncommitted, unlanded }` for ready checkouts, for the sidebar's in-flight
   rows. `pending {ids}` → the same for checkouts with work at risk, subagents included, for the warning before
@@ -77,9 +81,13 @@ On open, a background pass releases concluded conversations' checkouts, then `sw
 - `stats` counts checkouts by state, commits and uncommitted changes; `disk` measures the worktrees directory with
   `du` (on btrfs also the real size with shared blocks counted once), one at a time and cached for a minute.
 
-`WorkspacesApi` exposes `pending`, `release` and `land(id)`, which fast-forwards a worker's source to its clean tip for
-`subagent land`; it refuses moved or diverged targets and never rebases or pushes. Workspaces provides
-`conversations.release` and wants `workspaces.branches` (`starter`, `underway`; messages provides it).
+`WorkspacesApi` (`api.ts`) exposes the records (`get`, `create`, `ready`, `discard`, `release`) and `land(id)`, which
+fast-forwards a worker's source to its clean tip for `subagent land`; it refuses moved or diverged targets and never
+rebases or pushes. Workspaces provides `conversations.release` and wants `workspaces.branches` (messages provides it):
+`starter`, `working`, and `reserveLanding`, `submitLanding`, `retireLanding` for the starter's landing wake.
+
+Browser points (`landing-points.web.ts`): `workspaces.review` (opens a range in Review), `workspaces.landed-note` and
+`workspaces.landing-extras` (additions to a landing card).
 
 Info's Workspace section (`Workspaces`, `panel.solid.tsx`) shows the lander queue, the shown conversation's checkout
 and statistics, read-only: landing goes through agents.
@@ -89,7 +97,7 @@ and statistics, read-only: landing goes through agents.
 The lander is code; no model runs in it. `workspace submit` requires a non-empty `divergence` (how the result differs
 from the request, or "None"), queues the main's clean tip in the root document's `queue` with that divergence, the
 submitter's latest visible entry (`at`) as a breadcrumb and its `subject` (title, summary, feature) from
-`ConversationsApi.subject`, and returns its position at once; the main keeps working. The subject is the name of what
+`ConversationsApi.subject`, and returns `{ id, position, lander }` at once; the main keeps working. The subject is the name of what
 lands, so a later retitle does not rename it.
 
 One `workspaces.lander` task per source checkout runs in that source's `@lander` conversation: ownerless, labelled
@@ -101,9 +109,9 @@ submission ends, its steps and outcome move to the root document's `results` (th
 
 For each submission it:
 
-1. Resets its detached checkout (`<home>/lander/<hash of source>`) to the target tip; setup runs once when the checkout
-   is created. With `lander.push` it fetches the remote branch and merges it when ahead.
-2. Merges the submitted tip; a conflict reports the conflicting paths.
+1. Resets its detached checkout (`<home>/lander/<hash of source>`) to the target tip. With `lander.push` it fetches
+   the remote branch and merges it when ahead.
+2. Merges the submitted tip; a conflict reports the conflicting paths. Setup then runs on the merged revision.
 3. Runs `lander.checks` in order. An entry is a check or an array of checks run concurrently; a check is a command or
    `{ "command": "pnpm test", "timeout": 180 }`. A watchdog kills the process group after 2 minutes without output or 10
    minutes in total (or the check's own `timeout`, which also caps the silence limit), naming the limit, the failed test
@@ -115,14 +123,16 @@ For each submission it:
 5. With `lander.push`, pushes (never forced); a rejection integrates again once, then is reported.
 6. Records the outcome and reports to the submitter: commits, flaky checks, whether it pushed, and "Restarts the host"
    when the landing touches `server/`, `shared/`, `patches/` or `pnpm-lock.yaml` of the running clone
-   (`needsRestart`, `lib/layers.ts`); the host restarts itself when the `update` extension is on.
+   (`needsRestart`, `lib/layers.ts`); the host restarts itself when the `update` extension is on and this is not a
+   preview instance. Every write carries the request id `lander:<submission>`, so a replay writes once.
    - A failure wakes the submitter (`workspaces.lander-report`), which fixes the cause and submits again.
-   - A landing ends the branch's work. The report is a note, and in the same commit the submitter is concluded unless
-     messages' `underway` says work remains (a run, queued input, a busy subagent, an open reply-enabled message, a
-     pending notify). Then the branch's `starter` wakes with the card cut to one line plus the divergence. A branch
-     still under way is marked `landedOpen`; when a later run ends it is concluded if nothing remains, or its starter
-     wakes once with `workspaces.still-open`. A concluded branch's checkout is released. Roots and standing agents stay
-     open; any later input resumes a concluded branch.
+   - A landing ends the branch's work. The report is a note in the submitter. A later commit concludes the branch
+     unless messages' `working` says work remains (a run, queued input, a busy subagent, an open reply-enabled message,
+     a pending notify); a branch still under way is marked `landedOpen` instead. Next the starter gets the card cut to
+     one line plus the divergence: a waking input when that commit concluded the branch, else a note. A `landedOpen`
+     branch is concluded when a later run ends with nothing under way, or else its starter wakes once with
+     `workspaces.still-open`. A concluded branch's checkout is released. Roots and standing agents stay open; any later
+     input resumes a concluded branch.
 
 Each attempt starts from a reset checkout and the integrated commit is memoized after the checks, so a crash resumes
 safely. The fast-forward records `landed` on the queue entry in the same commit as the workspace's state; a task that

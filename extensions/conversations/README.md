@@ -38,6 +38,11 @@ It provides the core's `ComposerPlaceholder` (an idle standing agent's composer 
 - `ultimate.conversation-overview` on the root: one row per conversation with `runState` (`working`, `queued`,
   `answered`, `error`, `idle`), the exchange's input and answer ids, summary and activity. See
   [How status flows](#how-status-flows).
+- `conversations.agent-marks` (`MarksDoc`) on the root: each standing agent's `title`, `icon` and `tint` from its
+  definition, which `AgentMark` draws.
+- `conversations.concluded` `{ conversations, by }` (`Concluded`): emitted in the commit that concludes conversations
+  (the Conclude action, a landing, a side chat ending), with their owned descendants and `by` the caller, `landing` or
+  `user`, so whatever a conversation held outside the store is freed exactly when it ends.
 
 ## Prompt
 
@@ -54,7 +59,7 @@ Called from the browser with `api.action`, or from codemode with `tools.action({
   service's `setStanding`, never by label or title). It adds the ids to `ext.conversations.concluded` in one
   transaction, then stops them: `abort({ background: true })` ends every task they own, subagents included, and
   withdraws queued inputs. An agent concluding its own tree is not stopped, since it would wait for itself. It then
-  stops the tree's previews (`conversations.previews` point, instance provides it) and frees checkouts
+  stops the tree's external harness sessions (`conversations.external-sessions`, held until it is done), its previews (`conversations.previews` point, instance provides it) and frees checkouts
   (`conversations.release`, workspaces provides it; unlanded or uncommitted work is kept). Returns
   `{ concluded, stopped, previews, kept }`. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
   action stops work: the automatic conclude of a landed branch or an ended side chat calls `concludeIn` once the
@@ -75,7 +80,8 @@ Called from the browser with `api.action`, or from codemode with `tools.action({
 submit), `concluded(caller)`, `concludeIn(tx, ids, by)`, `setStanding`, `setAutomaticSummaries`, `requestSummary`,
 `askSummaryModel`, `generatedTitle(tx, id, title)` (marks an intent title as generated so a summary may replace it) and
 `submitAfter(tx, to, draft)`, which submits `draft` right after the commit, for commits that cannot `admit` it
-themselves: one that creates `to`, or a reactor's commit that holds no handle of `to`. The extension points
+themselves: one that creates `to`, or a reactor's commit that holds no handle of `to`; the input keeps `to` busy until
+it is admitted. The extension points
 `conversations.trees` (`rootOf`, `branchOf`, `abstract`; lineage) and `conversations.release` (workspaces) keep this
 extension free of both.
 

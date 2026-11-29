@@ -13,7 +13,8 @@ Durable messages between conversations, standing agents and the user. Built in a
 - **Answers.** With `reply` (the default) the recipient's final answer returns as a `board.reply`, steering the
   sender; one answer to several of the sender's messages closes them all. An unanswered input returns `failed`, or
   `stopped` when a person pressed Stop. A reply-enabled message back to a sender whose message you have read becomes
-  that answer and ends your run; a message still queued is unread and never owed. `reply: false` is one-way.
+  that answer and ends your run, when it is the only call of a top-level tool round; a message still queued is unread
+  and never owed. `reply: false` is one-way.
 - **Images.** `images` forwards images from the sender's conversation: `'latest'` takes the newest entry with images in
   the current turn and fails when there is none; an entry id names an older one. At most `maxImages`, each at most
   `maxImageBytes` (`shared/protocol.ts`).
@@ -27,16 +28,21 @@ Durable messages between conversations, standing agents and the user. Built in a
   message) it wakes the starter as a report; otherwise it goes as a note, since the branch will run again.
 - **The judge.** Before a report goes out, the `messages.judge` point (classify provides it, one Jev `choice`) decides
   whether it is back-and-forth the user drives in the branch, which goes as a note, or a decision, result, blocker or
-  request, which reports. The verdict is stored on the message and in `board.judged` and shows as a chip. Without
-  classify, after 10 s or on any error the answer reports: a wrong wake costs one turn, a lost answer stalls a flow. The
-  `board.route` task marks the call before asking and memoizes the verdict, so a crash never asks twice; a branch's
-  routes run one at a time in answer order, so a late verdict never lets a newer answer overtake it.
-- **Answers back down.** The primary agent's final answer goes to each branch whose reply or report was an input of
-  that run (`routed: true`), so a weigh-in reaches the branch. Its other inputs do not receive it.
+  request, which reports. It sends TypeSafe excerpts of the branch's previous answer, each input with its source, and
+  the final answer. `board.judged` keeps, per answer entry, the probability it reports (below 0.5 it is a note) or
+  `{ error }`; the verdict shows as a chip. Without classify, after 10 s or on any error the answer reports: a wrong
+  wake costs one turn, a lost answer stalls a flow. The `board.route` task marks the call before asking and memoizes
+  the verdict, so a crash never asks twice; a branch's routes run one at a time in answer order, so a newer answer
+  never overtakes a late verdict. When it sends, the work checks run again: a branch that got busy or concluded
+  meanwhile sends a note instead, which its next report promotes. A judged note is never promoted.
+- **Answers back down.** The primary agent's final answer goes to each branch whose reply, report or one-way note was
+  an input of that run (`routed: true`), so a weigh-in reaches the branch; not to a concluded branch or one the run
+  already messaged. Its other inputs do not receive it.
 - **Results to the asker.** A branch, a waking automation or a reply-expected `tell` started by @ultimate can own a
   request; new work takes it over when the run owes it, reads its owner's output or hears from its asker
-  (`board.serving`). Only the current owner's result goes back. An asker concluded by then gets it as a note, so it
-  stays concluded.
+  (`board.serving`). Only the current owner's result goes back. A local asker gets a normal early answer and then the
+  owner's result one-way; a branch's result is final once it is concluded. An asker concluded by then gets it as a
+  note, so it stays concluded.
 - **Everything else wakes:** reply-enabled messages and one-way messages from anyone who is not the recipient's child
   or branch.
 
@@ -71,17 +77,19 @@ them. `questions` render as the [questions](../questions/README.md) extension's 
 
 ## Branches
 
-`branch { prompt, title?, root?, isolated?: true, images? }` (deferred; offered to definitions that name it) starts a
-lineage branch from the explicit root, else the caller's tree root, else the only root, and sends the prompt as its
-first reply-enabled message. It runs the `coordinator` definition with the caller's tools, and its starter is recorded
-in `board.started`. Model-facing text names standing senders `#12 (@ultimate)` and user replies `user`.
+`branch { prompt, title?, root?, family?, isolated?, images? }` (deferred; offered to definitions that name it) starts
+a lineage branch from the explicit root, else the caller's tree root, else the only root, isolated unless
+`isolated: false`, and sends the prompt as its first reply-enabled message; it returns the branch and message ids. The
+branch runs the `coordinator` definition on the root's agent and the host defaults (or `family`'s model), and its
+starter is recorded in `board.started`. Model-facing text names standing senders `#12 (@ultimate)` and user replies `user`.
 
 ## Other projects' Ultimates
 
 One @ultimate can message another project's @ultimate, on this machine or over the tailnet; nothing else crosses, and
 the message is never the user's.
 
-- **Sender:** codemode `tools.tell({ project, text, reply?, machine? })` (@ultimate only) logs the message and creates
+- **Sender:** codemode `tools.tell({ project, text, reply?, machine? })` (@ultimate only; `reply` defaults to true)
+  returns `{ message, delivered }`, this log's id and the target's. It logs the message and creates
   the `messages.tell` task in one commit; the task posts the target's `messages.remote` action, located as codemode's
   `{ project }` reads are (`lib/remote.ts`), and settles the message `delivered` or `failed`. A crash before it settles
   posts again with the same key. Telling an Ultimate whose question to you is still open is refused: answer it instead.
@@ -116,6 +124,9 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
   open `tell`, with `text` as the reason.
 - `remoteProgress { project }` → `{ reachable, progress? }`: polls the project's `status/status`.
 - `caller { conversation, call }` → `{ entry? }`: the entry of a nested call's codemode script.
+
+Browser points (`points.web.ts`): `messages.answers` and `messages.extras` (additions under a message card),
+`messages.external-speaker` (names the speaker of an entry from an external harness) and `messages.wait-timers`.
 
 There is no user posting action: users type in a conversation or answer a card. `MessagesApi` (`api.ts`) exposes
 `send`, `answer`, `tell` and the rest other extensions use; this extension provides the `workspaces.branches` point.
