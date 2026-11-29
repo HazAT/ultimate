@@ -171,7 +171,7 @@ it('keeps codemode guidance without repeating top-level tool schemas', async () 
   expect(text).toContain('### `tell`')
   expect(agent.tools.map((tool) => tool.name)).toContain('read')
   expect(text).not.toContain('### `read`')
-  expect(text).toContain('Every top-level tool is also `await tools.<name>(same args)`')
+  expect(text).toContain('Every other top-level tool is also `await tools.<name>(same args)`')
   expect(agent.tools.map((tool) => tool.name)).not.toContain('action')
   expect(agent.tools.map((tool) => tool.name)).not.toContain('tell')
   const tool = agent.tools.find((item) => item.name === 'codemode')!
@@ -225,7 +225,7 @@ it('keeps model-only tools callable directly but out of script bindings and guid
     context,
   )
   expect(guidance).not.toContain('### `model_only_probe`')
-  expect(guidance).toMatch(/Every top-level tool except [^.]*`model_only_probe`/)
+  expect(guidance).toMatch(/Every other top-level tool except [^.]*`model_only_probe`/)
 })
 
 async function run(

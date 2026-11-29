@@ -692,7 +692,7 @@ export default function codemode(host: ExtensionHost) {
           )
           .map((tool) => `\`${tool.name}\``)
         const sameTools =
-          'Every top-level tool' +
+          'Every other top-level tool' +
           (modelOnly.length ? ` except ${modelOnly.join(', ')}` : '') +
           ' is also `await tools.<name>(same args)` in a script. It resolves to its text output; `bash` resolves to `{output, truncated, exitCode, fullOutputPath?}` and does not reject on a nonzero exit, so check `exitCode`' +
           (objects.length ? `; ${objects.join(', ')} resolve to an object.` : '.')
