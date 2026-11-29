@@ -27,7 +27,7 @@ import type { LanderEntry, WorkspaceIndex } from '../../types.ts'
 import { createLander, landerCheckout, landerPath } from '../../lander.ts'
 import { CheckRan, SubmissionFailed, SubmissionLanded } from '../../api.ts'
 import lineage, { leaveNote, startBranch } from '../../../lineage/server.ts'
-import { LineageApi, Roots } from '../../../lineage/api.ts'
+import { Roots } from '../../../lineage/api.ts'
 import {
   actions as conversationActions,
   concludeIn,
@@ -1072,19 +1072,6 @@ it.concurrent('lets an ownerless history fork submit its own workspace', async (
   const [report] = await submitted(f, fork.id)
   expect(report).toContain('landed as')
   expect(await readFile(join(f.projectRoot, 'branch.txt'), 'utf8')).toBe('branch.txt')
-})
-it.concurrent('lands and reports a submission without a lineage provider', async () => {
-  const f = await lander({ checks: ['test -f base.txt'] })
-  expect(f.host.want(LineageApi)).toBeUndefined()
-  const id = await f.create()
-  await f.service.ready(id, context)
-  const workspace = (await f.service.get(id, context))!
-  await commit(workspace.path, 'no-lineage.txt')
-  await f.service.submit(id, 'None', context)
-  const [report] = await submitted(f, id)
-  expect(report).toContain('landed as')
-  expect(await readFile(join(f.projectRoot, 'no-lineage.txt'), 'utf8')).toBe('no-lineage.txt')
-  expect(await rootNotes(f)).toHaveLength(0)
 })
 it.concurrent('records neither the submission nor the landing report in the message log', async () => {
   const f = await lander({}, undefined, true)

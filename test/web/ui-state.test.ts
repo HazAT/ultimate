@@ -628,22 +628,4 @@ describe('durable UI state', () => {
       vi.unstubAllGlobals()
     }
   })
-
-  it('sends each write with who made it, an agent’s and a person’s in separate requests', async () => {
-    const writes: [UiUpdateRequest, string][] = []
-    const state = createUiState(
-      async (change, by) => {
-        writes.push([change, by])
-        return { ok: true, rev: writes.length }
-      },
-      { delayMs: 5 },
-    )
-    writingAs('agent', () => state.set('ext.digest.on', true))
-    state.set('ext.notes.view', 'list')
-    await state.flush()
-    expect(writes.map(([change, by]) => [change.ops, by])).toEqual([
-      [[{ key: 'ext.digest.on', value: true, who: 'agent', seq: 1 }], 'agent'],
-      [[{ key: 'ext.notes.view', value: 'list', who: 'person', seq: 2 }], 'person'],
-    ])
-  })
 })

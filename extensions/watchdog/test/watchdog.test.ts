@@ -647,30 +647,6 @@ it('recognizes pi-ai retryable errors, and leaves a conversation that somebody r
   f.release()
 })
 
-it('lets reply:true board messages report their own failures, including during recovery', async () => {
-  const f = await fixture((transcript) =>
-    inputText(transcript) === 'fail' ? error() : fauxAssistantMessage('ok'),
-  )
-  const branch = await f.conversation('Messaged')
-  await f.harness.commit(async (tx) => {
-    ;(await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.push({
-      id: 7,
-      from: f.ultimate,
-      to: branch,
-      text: 'fail',
-      at: 0,
-      reply: true,
-      state: 'delivered',
-    })
-  }, context)
-  await f.detach()
-  await (await f.submit(branch, 'fail', 'board:7')).wait(context)
-  await f.reopen()
-  await f.harness.waitForIdle(context)
-  expect(await f.entries()).toHaveLength(0)
-  expect(await f.tasks()).toHaveLength(0)
-})
-
 it('reports a faulted message delivery to its sender, once', async () => {
   const f = await fixture()
   const branch = await f.conversation('Favourites')

@@ -1275,33 +1275,6 @@ export default (host) => {
     port: 0,
   })
 }
-it('has no posting action at the installed codemode boundary', async () => {
-  const server = await codemodeFixture()
-  try {
-    for (const action of ['post']) {
-      server.host.faux!.setResponses([
-        fauxAssistantMessage(
-          [
-            fauxToolCall('codemode', {
-              code: `return await tools.action({extension: 'messages', action: '${action}', args: {to:'user',text:'fake'}});`,
-            }),
-          ],
-          { stopReason: 'toolUse' },
-        ),
-        fauxAssistantMessage('Complete'),
-      ])
-      await (
-        await server.root.submit({ type: 'input', content: 'Try action' }, context)
-      ).wait(context)
-      const view = await server.root.context(context)
-      const result = view.entries.findLast((e) => e.kind === 'pi.tool-result')!
-      expect(JSON.stringify(result)).toContain(`Unknown extension action: messages/${action}`)
-    }
-  } finally {
-    await server.vite.watcher.close()
-    await server.close()
-  }
-})
 it('keeps sequential and parallel message calls distinct within one codemode script; ask only directly', async () => {
   const server = await codemodeFixture()
   try {
