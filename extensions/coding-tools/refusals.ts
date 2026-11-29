@@ -94,13 +94,16 @@ export const secretStoreRefusal =
 const literal = (word: Command['args'][number] | Command['name']) =>
   word?.type === 'Word' ? word.value : (word?.text ?? '')
 
+const jqFlags =
+  /^(-[nrcjaesSCM]+|--(null-input|raw-output|compact-output|join-output|ascii-output|exit-status|slurp|sort-keys|color-output|monochrome-output|tab))$/
+
 function jqArgumentValue(args: readonly string[], target: number) {
   for (let index = 0; index < target; index++) {
-    if (args[index] === '--') return false
-    if (/^--(arg|argjson)$/.test(args[index])) {
+    const arg = args[index]
+    if (/^--(arg|argjson)$/.test(arg)) {
       if (index + 2 === target) return true
       index += 2
-    }
+    } else if (arg.startsWith('-') && !jqFlags.test(arg)) return false
   }
   return false
 }
