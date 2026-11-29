@@ -42,7 +42,8 @@ It provides the core's `ComposerPlaceholder` (an idle standing agent's composer 
   definition, which `AgentMark` draws.
 - `conversations.concluded` `{ conversations, by }` (`Concluded`): emitted in the commit that concludes conversations
   (the Conclude action, a landing, a side chat ending), with their owned descendants and `by` the caller, `landing` or
-  `user`, so whatever a conversation held outside the store is freed exactly when it ends.
+  `user`. It records the conclusion only: the Conclude action then stops sessions, tasks and previews and asks for
+  checkouts to be released, which may keep some.
 
 ## Prompt
 

@@ -90,7 +90,7 @@ when it completes. Values of the retired `codemode.store` are copied in once per
 
 ## Summaries
 
-Every finished or failed codemode call gets one past-tense line ("Concluded 6 conversations (#190416, …)"), built by an
+Every finished or failed codemode call gets at most one past-tense line ("Concluded 6 conversations (#190416, …)"), built by an
 `afterTool` hook from `details.calls` and the `ultimate.*` calls the script made.
 
 - **Fixed lines:** a script with no call, or one read-only call (an `ultimate.*` read, `read`, `web_search`,
