@@ -45,6 +45,7 @@ it('refuses restarting through /api/restart, and passes other API calls', () => 
     refused("curl --data-raw 'https://example.org/api/restart' https://example.org/report"),
   ).toBeUndefined()
   expect(refused('curl -X POST localhost:4747/api/restart?source=cli')).toContain('`restart` tool')
+  expect(refused('wget -i lists/api/restart')).toBeUndefined()
   expect(
     refused("wget --post-data 'https://example.org/api/restart' https://example.org/report"),
   ).toBeUndefined()

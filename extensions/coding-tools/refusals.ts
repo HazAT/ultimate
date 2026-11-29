@@ -111,7 +111,6 @@ const plainFlags = new Set([
   '-sS',
   '-f',
   '-fsS',
-  '-i',
   '-v',
   '-q',
   '-L',

@@ -27,5 +27,5 @@ export function isConfigPath(
   })
 }
 
-export const configPathRefusal = (path: string) =>
-  `@ultimate writes configuration only: files in the project's or ~/.ultimate/ folder (settings, agent definitions, skills and their helper scripts, .ultimate/README.md), outside .ultimate/extensions/, and the project's .gitignore. ${path} is code or content: start a branch for it.`
+export const configPathRefusal = (path: string, roots: { project: string; userHome: string }) =>
+  `@ultimate writes configuration only: files in ${join(roots.project, '.ultimate')}/ or ${join(roots.userHome, '.ultimate')}/ (settings, agent definitions, skills and their helper scripts, .ultimate/README.md), outside their extensions/, and ${join(roots.project, '.gitignore')}. ${path} is outside them: write configuration there, and start a branch for code or content.`
