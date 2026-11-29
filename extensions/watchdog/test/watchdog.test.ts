@@ -647,6 +647,33 @@ it('recognizes pi-ai retryable errors, and leaves a conversation that somebody r
   f.release()
 })
 
+it("continues a run that failed on the user's answer to a card", async () => {
+  const seen: string[] = []
+  const f = await fixture((transcript) => {
+    const text = inputText(transcript)
+    seen.push(text)
+    return text === 'fail' ? error(overloaded) : fauxAssistantMessage('recovered')
+  })
+  const branch = await f.conversation('Answered')
+  await f.harness.commit(async (tx) => {
+    ;(await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.push({
+      id: 7,
+      from: 'user',
+      to: branch,
+      text: 'fail',
+      at: 0,
+      reply: true,
+      re: 6,
+      state: 'delivered',
+    })
+  }, context)
+  await (await f.submit(branch, 'fail', 'board:7')).wait(context)
+  await f.sleeping()
+  f.advance(60_000)
+  await until(async () => seen.length === 2)
+  expect(seen[1]).toMatch(/^Your previous run stopped with a provider error/)
+})
+
 it('reports a faulted message delivery to its sender, once', async () => {
   const f = await fixture()
   const branch = await f.conversation('Favourites')

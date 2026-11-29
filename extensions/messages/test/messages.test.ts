@@ -380,6 +380,11 @@ async function fixture(
         ],
         { stopReason: 'toolUse' },
       )
+    if (last.role === 'user' && text.startsWith('Message from') && text.includes('PROVIDERERROR'))
+      return fauxAssistantMessage('', {
+        stopReason: 'error',
+        errorMessage: 'Claude Code upstream connection lost before a response',
+      })
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('NOANSWER'))
       return fauxAssistantMessage([])
     // A branch's reply that keeps @ultimate busy, so another branch's reply steers into the same run.
@@ -1690,6 +1695,30 @@ it('lets a branch ask the user directly and leaves passive question and answer n
   expect(f.observed).toContainEqual(expect.stringContaining('A: Yes'))
   expect(await entries('board.asked')).toHaveLength(1)
   expect(await entries('board.answered')).toHaveLength(1)
+})
+it("keeps the user's answer answered when the branch's run on it ends with a provider error", async () => {
+  const f = await fixture()
+  f.provided.set('subagents.failures', { holds: (reason: string) => reason === 'model_error' })
+  const b = await branched(f)
+  await b.later(
+    'SEND ' +
+      JSON.stringify({
+        to: 'user',
+        text: 'Pick one',
+        questions: [{ text: 'A?', kind: 'confirm' }],
+      }),
+  )
+  const question = (await f.log())!.messages.find((m) => m.from === b.id && m.to === 'user')!
+  await f.service().answer(question.id, 'Q: A?\nA: Yes PROVIDERERROR', context)
+  await b.settled()
+  await b.later('Continue after the provider error')
+  const messages = (await f.log())!.messages
+  expect(messages.find((m) => m.from === 'user' && m.re === question.id)).toMatchObject({
+    state: 'answered',
+  })
+  expect(messages.filter((m) => m.from === b.id && m.to === 'user')).toEqual([
+    expect.objectContaining({ id: question.id, state: 'answered' }),
+  ])
 })
 it('points a branch question and its answer at the standing agent that started the branch', async () => {
   const f = await fixture()

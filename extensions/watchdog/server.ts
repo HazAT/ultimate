@@ -413,7 +413,11 @@ export default function watchdog(host: ExtensionHost) {
         runInputs.some((input) => {
           const match = /^board:(\d+)$/.exec(input.requestId ?? '')
           return (
-            match && messages.some((message) => message.id === Number(match[1]) && message.reply)
+            match &&
+            messages.some(
+              (message) =>
+                message.id === Number(match[1]) && message.reply && message.from !== 'user',
+            )
           )
         })
       )
