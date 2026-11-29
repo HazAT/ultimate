@@ -42,6 +42,28 @@ it("type-checks a project's extensions against the clone, outside the clone", as
   expect(failed?.stdout).toContain(`${join(extension, 'server.ts')}(1,7): error TS2322`)
 })
 
+it('resolves a relative import of a sibling extension, as discovery loads them side by side', async () => {
+  const project = await temp('ultimate-check-extension-siblings-')
+  const extensions = join(project, '.ultimate', 'extensions')
+  await mkdir(join(extensions, 'lenses'), { recursive: true })
+  await mkdir(join(extensions, 'review'), { recursive: true })
+  await writeFile(join(extensions, 'lenses', 'api.ts'), "export const lens = 'bugs'\n")
+  await writeFile(
+    join(extensions, 'lenses', 'server.ts'),
+    "import { defineExtension } from '@earendil-works/pi-durable'\nexport default defineExtension({ name: 'lenses' })\n",
+  )
+  await writeFile(
+    join(extensions, 'review', 'server.ts'),
+    [
+      "import { defineExtension } from '@earendil-works/pi-durable'",
+      "import { lens } from '../lenses/api.ts'",
+      'export default defineExtension({ name: `review-${lens}` })',
+    ].join('\n'),
+  )
+  const ok = await run(process.execPath, [script], { cwd: project, env: cleanEnv() })
+  expect(ok.stdout).toContain('2 extension(s) type-check.')
+})
+
 it('refuses a leftover React web.tsx with the rename instruction', async () => {
   const project = await temp('ultimate-check-extension-react-')
   const extension = join(project, '.ultimate', 'extensions', 'legacy')
