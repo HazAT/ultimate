@@ -13,6 +13,7 @@ import { defineTask, InboxDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-w
 import { onCommit } from '../../lib/commits.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
+import { BackgroundGroups } from '../coding-tools/api.ts'
 import { Subagents } from '../subagents/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { Judgements, Messages } from './api.ts'
@@ -77,6 +78,7 @@ async function branchSaidBefore(tx: Tx, id: ConversationId, before: EntryId) {
 
 async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId) {
   if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return true
+  if ((await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[id]?.length) return true
   if ((await scanNonterminalTasks(tx, 'ultimate.subagent-reporter', id)).length) return true
   return (await scanNonterminalTasks(tx, 'lineage.notify', id)).some(
     (task) => (task.input as { wake?: unknown }).wake !== false,

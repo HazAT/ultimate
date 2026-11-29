@@ -14,8 +14,8 @@ export const CancelAction = actionRef<{ callId: string }, null>('coding-tools', 
 
 /**
  * Conversation `conversation` started background group `name` (its pid file and log are `<home>/background/<conversation>/<name>.{pid,log}`).
- * Committed after the start checked that the conversation is not concluded, so the event log orders it against
- * `conversations.concluded`: a conclusion stops exactly the groups started before it.
+ * Committed with the group's entry in `BackgroundGroups` (`api.ts`), after the start checked that the conversation is
+ * not concluded, so a conclusion committed later stops it.
  */
 export const BackgroundStarted = defineEvent<{ conversation: ConversationId; name: string }>(
   'coding-tools.background-started',
