@@ -7,7 +7,8 @@ Turn it on with `extensions.enable` (`"viewers"`), next to `tailscale` and a `ta
 What a person's view shows, so one person's move never moves another's screen:
 
 - the shell's navigation (`shell.*`: shown conversation and surface, the right panel and its tab and width, the sidebar);
-- the side chat's dock (open, its source, floating corner, phone sheet, side mode).
+- the side chat's dock (open, its source, floating corner, phone sheet, side mode, a question's parked chat);
+- the Inbox's selected row.
 
 Everything else is one state for everyone: conversations, inputs, question cards and their drafts, concluded and seen
 marks, review comments. Composer drafts and reading positions were already kept per browser.

@@ -670,4 +670,14 @@ describe('per-viewer UI state', () => {
     expect(own.state.get('shell.conversation')).toBe(2)
     expect(own.state.get('ext.cards')).toBe('edited')
   })
+
+  it('keeps a plain key that only looks like a viewer’s', () => {
+    const { state, start } = setup()
+    start({ 'viewer:layout': 'wide', 'viewer:guest:shell.panel': 'info' })
+    expect(state.get('viewer:layout')).toBe('wide')
+    expect(state.get('viewer:guest:shell.panel')).toBeUndefined()
+    state.view('guest')
+    expect(state.get('viewer:layout')).toBe('wide')
+    expect(state.get('shell.panel')).toBe('info')
+  })
 })

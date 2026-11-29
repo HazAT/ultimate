@@ -702,8 +702,8 @@ export function SideChatOverlay() {
   const [place, setPlace] = useExtensionUiState<{
     right: number
     bottom: number
-  } | null>('corner', null, { perViewer: true })
-  const [snapped, setSnap] = useExtensionUiState<Snap>('sheet', 'rest', { perViewer: true })
+  } | null>('corner', null)
+  const [snapped, setSnap] = useExtensionUiState<Snap>('sheet', 'rest')
   const snap = () => snapped() as Snap
   const [dragged, setDragged] = createSignal<number>()
   let sheet: HTMLElement | undefined
@@ -872,9 +872,7 @@ export function SideChatOverlay() {
 
 const [focusWanted, wantFocus] = createRoot(() => createSignal(false))
 const [move, setMove] = createRoot(() => createSignal<Move>())
-const [, setSource] = createRoot(() =>
-  useUiState<number | null>(SOURCE_KEY, null, { perViewer: true }),
-)
+const [, setSource] = createRoot(() => useUiState<number | null>(SOURCE_KEY, null))
 
 export function openSideChat(source?: ConversationId) {
   inboxChat()?.park()

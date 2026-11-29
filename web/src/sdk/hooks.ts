@@ -322,31 +322,30 @@ export function useDocOf<T>(
 
 /**
  * Durable UI state under `key`: a value accessor and a setter that applies at once. If `key` is an accessor, both
- * read and write under its current value. `perViewer` keeps it apart per person, like the shell's navigation: state
- * of a view one person moves (a dock opened, a sheet dragged) that must not move another person's screen.
+ * read and write under its current value.
  */
 export function useUiState<T extends JsonValue>(
   key: string | Accessor<string>,
   initial: T,
-  options: { perViewer?: boolean } = {},
 ): [Accessor<Widen<T>>, (next: UiUpdate<T>) => void] {
   const { ui } = shared()
-  if (options.perViewer) {
-    if (typeof key !== 'string') throw new Error('A per-viewer UI state key is a fixed string')
-    uiState.perViewer(key)
-  }
   const current = typeof key === 'string' ? () => key : key
   const value = createMemo(() => (ui()[current()] ?? initial) as Widen<T>)
   return [value, (next: UiUpdate<T>) => writeUiState(uiState, current(), initial, next)]
 }
 
 /** `useUiState` under `ext.<extension name>.<key>`, for state an extension's UI keeps across reloads. */
-export function useExtensionUiState<T extends JsonValue>(
-  key: string,
-  initial: T,
-  options?: { perViewer?: boolean },
-) {
-  return useUiState(extensionUiKey(useContext(ExtensionName), key), initial, options)
+export function useExtensionUiState<T extends JsonValue>(key: string, initial: T) {
+  return useUiState(extensionUiKey(useContext(ExtensionName), key), initial)
+}
+
+/**
+ * Keeps each UI state key apart per person, like the shell's navigation: state of a view one person moves (a dock
+ * opened, a row selected) that must not move another person's screen. Call it once at module level, before any
+ * component reads the keys; `useUiState` then reads and writes the person's own copy.
+ */
+export function perViewerUiState(...keys: string[]) {
+  for (const key of keys) uiState.perViewer(key)
 }
 
 /**

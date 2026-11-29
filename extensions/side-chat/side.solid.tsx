@@ -31,7 +31,7 @@ export function useForkable(source: Accessor<ConversationId | undefined>) {
 }
 
 export function useSideSource(override?: Accessor<ConversationId | undefined>) {
-  const [stored] = useUiState<number | null>(SOURCE_KEY, null, { perViewer: true })
+  const [stored] = useUiState<number | null>(SOURCE_KEY, null)
   return createMemo(() => override?.() ?? (stored() as ConversationId | null) ?? standingSource())
 }
 

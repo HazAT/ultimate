@@ -98,7 +98,7 @@ function text(value: unknown, name: string): string {
   return value
 }
 const validUiKey = (key: unknown): key is string =>
-  typeof key === 'string' && key.length <= 200 && /^[A-Za-z0-9_.:@-]+$/.test(key)
+  typeof key === 'string' && key.length <= 200 && /^[A-Za-z0-9_.:@+-]+$/.test(key)
 function uiOps(ops: unknown): UiOp[] {
   if (!Array.isArray(ops)) throw new HttpError(400, 'Invalid UI update')
   return ops.map((op: unknown) => {

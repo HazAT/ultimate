@@ -280,7 +280,7 @@ export default function tailscale(host: ExtensionHost) {
           verify: async ({ headers }) => {
             const login = headers['tailscale-user-login']
             if (typeof login !== 'string') return undefined
-            if (!allow || !ownerLogin) {
+            if (!allow) {
               sharedOwnerLoginRead ??= command(['status', '--json']).finally(
                 () => (sharedOwnerLoginRead = undefined),
               )

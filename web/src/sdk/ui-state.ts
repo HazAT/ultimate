@@ -32,7 +32,8 @@ const revision = (values: UiValues) => {
 const movesTheUsersView = (key: string) => key.startsWith('shell.')
 const viewersOwn = new Set<string>()
 const isViewersOwn = (key: string) => movesTheUsersView(key) || viewersOwn.has(key)
-const someViewersOwn = (key: string) => key.startsWith('viewer:')
+const viewerKey = /^viewer:[^:]+:(.+)$/
+const someViewersOwn = (key: string) => viewerKey.test(key)
 const KEEPALIVE_BYTES = 60 * 1024
 
 export function tabWrites(tab: { driven: boolean; detached: boolean; webdriver: boolean }) {

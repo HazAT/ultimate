@@ -209,7 +209,7 @@ export interface UiUpdateRequest {
 }
 export const UI_REVISION = 'ui.rev'
 export const viewerUiKey = (viewer: string, key: string) => `viewer:${viewer}:${key}`
-export const sharedUiKey = (key: string) => key.replace(/^viewer:[^:]+:/, '')
+export const sharedUiKey = (key: string) => /^viewer:[^:]+:(.+)$/.exec(key)?.[1] ?? key
 export const SOURCE_HEADER = 'x-ultimate-source'
 type CommittedUiRevision = number
 export type UiUpdateResponse = { ok: true; rev: CommittedUiRevision }

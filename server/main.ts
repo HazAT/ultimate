@@ -170,7 +170,11 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
     )
     return next
   }
-  const viewers = createViewers(() => api?.viewersChanged())
+  const viewers = createViewers(
+    () => api?.viewersChanged(),
+    (error) =>
+      notice({ level: 'error', message: `Naming this page's viewer failed: ${String(error)}` }),
+  )
   const extensions = await loadExtensions(
     vite,
     host,

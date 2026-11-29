@@ -4,8 +4,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
 
 export function viewerOf(device: Device, owner: string | undefined) {
-  if (!device.login || device.login === owner) return undefined
-  return device.login.replace(/[^A-Za-z0-9_.@-]/g, '_')
+  return !device.login || device.login === owner ? undefined : device.login
 }
 
 export default function viewers(host: ExtensionHost) {

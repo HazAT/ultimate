@@ -1,26 +1,43 @@
+import { createHash } from 'node:crypto'
 import type { Device } from '../shared/events.ts'
 
 export type ViewerOf = (device: Device) => string | undefined
 
-const viewerId = /^[A-Za-z0-9_.@-]{1,100}$/
+const verbatim = /^[A-Za-z0-9_.@+-]{1,64}$/
 
-export function createViewers(changed: () => void) {
+export function viewerKey(name: string) {
+  return verbatim.test(name)
+    ? name
+    : `h-${createHash('sha256').update(name).digest('base64url').slice(0, 22)}`
+}
+
+export function createViewers(changed: () => void, failed: (error: unknown) => void) {
   const resolvers: ViewerOf[] = []
+  const notify = () => {
+    try {
+      changed()
+    } catch (error) {
+      failed(error)
+    }
+  }
   return {
     of(device: Device) {
-      const viewer = resolvers.at(-1)?.(device)
-      if (viewer !== undefined && !viewerId.test(viewer))
-        throw new Error(`Invalid viewer id ${JSON.stringify(viewer)}: use letters, digits, _ . @ -`)
-      return viewer
+      try {
+        const viewer = resolvers.at(-1)?.(device)
+        return viewer === undefined ? undefined : viewerKey(viewer)
+      } catch (error) {
+        failed(error)
+        return undefined
+      }
     },
     identify(resolve: ViewerOf) {
       resolvers.push(resolve)
-      changed()
+      notify()
       return () => {
         const index = resolvers.indexOf(resolve)
         if (index === -1) return
         resolvers.splice(index, 1)
-        changed()
+        notify()
       }
     },
   }
