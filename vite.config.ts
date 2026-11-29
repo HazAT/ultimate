@@ -369,6 +369,8 @@ export default defineConfig({
           'no-unassigned-vars': 'off',
           ...solidRules,
           'ultimate/ui-kit-roles': 'error',
+          'ultimate/no-ungrouped-menu-label': 'error',
+          'ultimate/no-ui-state-hook-in-prop': 'error',
           'jsx-a11y/control-has-associated-label': 'error',
           'jsx-a11y/label-has-associated-control': [
             'error',

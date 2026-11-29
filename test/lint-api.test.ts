@@ -432,6 +432,44 @@ it('sends a Solid bare button to the kit Button, which the agent bridge can see 
   expect(lint('ui-kit-roles', 'web/src/components/ui/button.solid.tsx', source)).toEqual([])
 })
 
+it('rejects a menu label directly in the content but accepts a label in a group', () => {
+  const source = `import {
+  DropdownMenuContent as Content,
+  DropdownMenuGroup,
+  DropdownMenuLabel as Label,
+} from '@/components/ui/dropdown-menu.solid.tsx'
+export const Menu = () => (
+  <Content>
+    <Label>File actions</Label>
+    <DropdownMenuGroup><Label>Convert</Label></DropdownMenuGroup>
+  </Content>
+)`
+  expect(diagnose('no-ungrouped-menu-label', 'extensions/example/menu.solid.tsx', source)).toEqual([
+    'A DropdownMenuLabel directly in DropdownMenuContent throws because it has no group to label. Put it inside a DropdownMenuGroup or DropdownMenuRadioGroup.',
+  ])
+})
+
+it('rejects UI-state hooks evaluated by a JSX prop getter', () => {
+  const source = `import { useExtensionUiState, useUiState as useSetting } from '@/sdk/solid'
+import { Switch } from '@/components/ui/switch.solid.tsx'
+export const Settings = () => {
+  const digest = useExtensionUiState('digest', false)
+  return <>
+    <Switch aria-label="Digest" bind={digest} />
+    <Switch aria-label="Sounds" bind={useExtensionUiState('sounds', false)} />
+    <Switch aria-label="Focus" bind={enabled() ? useSetting('focus', false) : undefined} />
+  </>
+}`
+  expect(
+    diagnose('no-ui-state-hook-in-prop', 'extensions/example/settings.solid.tsx', source),
+  ).toEqual(
+    ['useExtensionUiState', 'useUiState'].map(
+      (hook) =>
+        `A Solid prop is a getter, so calling ${hook} there creates new reactive state on each read. Call it once in the component body and pass its result to the prop.`,
+    ),
+  )
+})
+
 it('rejects a pressed Button because the agent cannot read its state', () => {
   const source = `import { Button } from '@/components/ui/button.solid.tsx'
 export const Fast = () => <Button aria-pressed={state().on ? 'true' : 'false'}>Fast mode</Button>`

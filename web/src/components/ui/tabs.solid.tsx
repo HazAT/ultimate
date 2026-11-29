@@ -31,7 +31,12 @@ function Tabs<T extends string>(props: TabsProps<T>) {
   )
 }
 
-function TabsList(props: ComponentProps<typeof TabsListRoot> & { class?: string }) {
+function TabsList(
+  props: ComponentProps<typeof TabsListRoot> & { class?: string } & (
+      | { 'aria-label': string }
+      | { 'aria-labelledby': string }
+    ),
+) {
   const rest = omit(props, 'class')
   return (
     <TabsListRoot
