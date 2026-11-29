@@ -52,7 +52,8 @@ function DropdownMenuContent<Payload>(
   )
 }
 
-type DropdownMenuItemProps = Omit<ComponentProps<typeof MenuItem>, 'destructive'> & {
+type DropdownMenuItemProps = Omit<ComponentProps<typeof MenuItem>, 'destructive' | 'onSelect'> & {
+  onSelect?: never
   class?: string
   inset?: boolean
 } & ({ variant: 'destructive'; confirm: string } | { variant?: 'default'; confirm?: never })

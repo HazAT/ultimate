@@ -152,7 +152,6 @@ it('blocks starting when an open goal arrives even after a draft has been filled
   ).toBe(true)
   expect(control(label)?.disabled).not.toBe(true)
   await publish(goal)
-  await expectDistinctAgentNames(agent)
   expect(control(label)?.disabled).toBe(true)
   expect(view.querySelector('[data-goal-blocked]')?.textContent).toContain('Goal 1 is still open.')
   expect(harness.action).not.toHaveBeenCalled()

@@ -353,7 +353,6 @@ it('Conversation mode lives in the settings popover, is on by default, and switc
   await uiState.flush()
   expect(dock.conversation()).toBe(false)
   expect(harness.writes).toContainEqual({ key: 'ext.side-chat.conversation', who: 'agent' })
-  await expectDistinctAgentNames(agent)
   harness.writes.length = 0
   const toggle = document.querySelector<HTMLElement>('[aria-label="Conversation mode"]')!
   expect(toggle.closest('[aria-label="Side chat settings options"]')).not.toBeNull()
@@ -591,7 +590,6 @@ it('the Normal / Side chat segment and Tab switch @ultimate’s box into side ch
   await root({ sessions: {} })
   const mode = () => view.querySelector('[data-side-mode]')?.getAttribute('data-side-mode')
   expect(mode()).toBe('normal')
-  await expectDistinctAgentNames(agent)
   view
     .querySelector('#composer-input')!
     .dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
@@ -732,7 +730,6 @@ it('the pinned card sends its answer through the side chat, and a refusal keeps 
       board: { messages: [message] },
     },
   )
-  await expectDistinctAgentNames(agent)
   view
     .querySelector<HTMLButtonElement>('[aria-label="Option 1 · Yes · question 1 · message 5"]')!
     .click()
@@ -935,7 +932,6 @@ it('a catch-up shows as a folded line that expands to the digest the model read'
   const line = view.querySelector('[data-side-chat-caught-up="7"]')!
   expect(line.textContent).toContain('caught up: 2 landings, 1 message')
   expect(line.textContent).not.toContain('Landed: side chat fixes')
-  await expectDistinctAgentNames(agent)
   expect(
     await agent.act({
       steps: [{ ref: 'What side chat caught up on at entry #7', action: 'setOpen', args: [true] }],

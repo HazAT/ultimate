@@ -1,6 +1,6 @@
 import { createAgent } from '@ui-sdk/solid/agent'
 import { expect, it, vi } from 'vitest'
-import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
+import { allowAgentNameCollisions, renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { writerNow } from '../../../../web/src/sdk/writer.ts'
 import facet from '../../web.solid.tsx'
 
@@ -59,6 +59,10 @@ it('opens the requested memory as the app, and attributes Forget to the agent wh
   expect(clearFocus).toHaveBeenCalledExactlyOnceWith(null, 'app')
 
   const agent = createAgent()
+  allowAgentNameCollisions(
+    'ui-sdk registers both TooltipTrigger and its Button',
+    'Forget keep-it-small from #1',
+  )
   const control = agent.snapshot().find((item) => item.label === 'Forget keep-it-small from #1')!
   expect(await agent.act({ steps: [{ ref: control.ref, action: 'press' }] })).toMatchObject({
     ok: true,

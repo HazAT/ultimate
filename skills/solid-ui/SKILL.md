@@ -123,10 +123,6 @@ Icons come from `@lucide/solid`. `extensions/keep-warm/chip.solid.tsx` is a smal
 - **Durable state:** `const digest = useExtensionUiState('digest', false)` once in the body, then
   `<Switch bind={digest} />`. Never call a hook inside a JSX prop: a Solid prop is a getter, so it runs again at every
   read. For an action: `bind={[() => state().on, (on) => void toggle(on)]}`.
-- **Whose key:** `useExtensionUiState` takes the extension name of where it renders, so a part rendered through another
-  extension's point (a System tab, the sidebar's `UnderUltimate`) writes under that extension's name: a System tab once
-  wrote its own state over `ext.system.tab`. Such a part uses `useUiState` with an explicit `ext.<own name>.<key>`
-  from a shared `.ts` file (`extensions/lineage/memory-chip.web.ts`).
 - **A durable selection names what is shown.** When the selected row leaves, store the row that took its place, not
   just a rule for finding it again, or a later arrival takes over the pane under the person's cursor
   (`selectionAfterChange` in `extensions/inbox/items.web.ts`). Order rows with a tie-breaker, never by time alone. An
@@ -243,7 +239,6 @@ Solid 2:
 - A control that shows only on hover or focus (`invisible group-hover:visible group-focus-within:visible`, a row's
   `…` menu) is absent from the agent snapshot at rest: an agent focuses the row first. Keep that look rather than
   making the trigger always visible; test the focus-then-open path.
-- `expectDistinctAgentNames` is async: `await` it, or the test passes whatever the names.
 - Solid sets `href` as given, even for `javascript:` URLs. A link built from tool output or a
   provider's data parses the URL and links only `http(s):`, showing anything else as text
   (`extensions/parallel/calls.solid.tsx`).
@@ -252,9 +247,6 @@ Solid 2:
   (`web/src/components/json-tree.solid.tsx`). Then the row is an accessor (`entry()`).
 - A `group` state class on a recursive part (`group-data-open/json`) reaches every descendant: an open ancestor
   restyles closed children. Put the group on the node's own trigger and read its `aria-expanded`.
-- `import('@lucide/solid/icons')` puts the whole icon set (about 190 KB gzipped) in the page's entry even though it
-  is dynamic. Import the icons you need by name from `@lucide/solid`, or use
-  `import.meta.glob('…/@lucide/solid/dist/source/icons/*.jsx')` to load one by name.
 - `dynamic(() => table[key()][0])` over a plain function rebuilds the component whenever anything it read changes, even
   to the same icon: a lander log's 109 check icons were replaced once more after mount. Make the lookup a `createMemo`
   (`status` in `extensions/workspaces/log-parts.solid.tsx`).
@@ -283,8 +275,7 @@ ui-sdk:
   press.
 - `DropdownMenuLabel` goes inside `DropdownMenuGroup` or `DropdownMenuRadioGroup`; the SDK throws otherwise.
 - Start a menu's or a Command's write from its root's `onAction(value, details)`: the kit adds `details.source` and runs
-  the handler as that writer. Item `onSelect` takes only an event, so a write started there is always the person's.
-  A Command's `onValueChange` is the highlight moving, never activation.
+  the handler as that writer. A Command's `onValueChange` is the highlight moving, never activation.
 - Command with `filter={false}` and rows the app filters itself: set `autoHighlight={false}` and derive the highlighted
   value (current row, else the first match), or typing leaves the highlight on a footer row
   (`extensions/models/picker.solid.tsx`).
@@ -348,9 +339,8 @@ Tooling:
   createReads(api, store)` in the mock (`extensions/info/test/web/panel.test.solid.tsx`).
 - **Agents:** one `createAgent()` (from `@ui-sdk/solid/agent`) per file. Find controls in `snapshot()` by label among
   live entries (`!entry.offPage`) and act on the ref it returns; subscribe before `act`. Assert `ok`, the DOM, the
-  request's source and the events seen. `act`'s `values` are keyed `"<ref> <label>"`. Call
-  `expectDistinctAgentNames(agent)` from `test/web/agent-names.ts` once the component's controls are mounted (popovers
-  open). Use `expect(x)` without a message (`vitest/valid-expect`).
+  request's source and the events seen. `act`'s `values` are keyed `"<ref> <label>"`.
+  Use `expect(x)` without a message (`vitest/valid-expect`).
 - **jsdom limits:** type into a field with `setRangeText` and an `input` event (assigning `.value` is a program's
   write). For keyboard focus on a Tooltip, dispatch a Tab `keydown` before `.focus()`. Modal Tab wrapping, inertness
   and Enter submitting a form need a real browser. `switchConversation` and `showSurface` read `matchMedia`: stub it

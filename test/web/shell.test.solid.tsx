@@ -33,8 +33,7 @@ import { registry, store, uiState } from '../../web/src/sdk/client.ts'
 import { RenderedPoint } from '../../web/src/sdk/contribution.solid.tsx'
 import { definePoint, ErrorReport, provide } from '../../web/src/sdk/types.ts'
 import { writerNow } from '../../web/src/sdk/writer.ts'
-import { expectDistinctAgentNames } from './agent-names.ts'
-import { renderSolid } from './solid-dom-setup.ts'
+import { allowAgentNameCollisions, renderSolid } from './solid-dom-setup.ts'
 
 const agent = createAgent()
 
@@ -120,6 +119,11 @@ it('runs the command an agent picks in the palette, attributed to the agent', as
 })
 
 it('shows Agent with a warning when a surface throws', async () => {
+  allowAgentNameCollisions(
+    'ui-sdk registers each surface TooltipTrigger and its Button',
+    'Agent',
+    'Broken',
+  )
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const Broken = () => {
     throw new Error('surface broke')
@@ -148,6 +152,7 @@ it('shows Agent with a warning when a surface throws', async () => {
 })
 
 it('opens a shell tooltip after 400 ms of hover and closes it when its trigger is pressed', async () => {
+  allowAgentNameCollisions('ui-sdk registers both TooltipTrigger and its Button', 'Toggle drawer')
   const pressed = vi.fn<() => void>()
   const container = renderSolid(() => (
     <IconButton label="Toggle drawer" onClick={pressed}>
@@ -295,5 +300,4 @@ it('shows a reload card instead of halting when core page code throws', async ()
   flush()
   expect(container.querySelector('output')?.textContent).toBe('1')
   expect(agent.snapshot().some((entry) => entry.label === 'Reload page')).toBe(true)
-  await expectDistinctAgentNames(agent)
 })

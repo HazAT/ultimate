@@ -32,7 +32,6 @@ import { Markdown } from '../../web/src/components/markdown/markdown.solid.tsx'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { settle } from '@ui-sdk/core/testing'
 import { renderSolid } from './solid-dom-setup.ts'
-import { expectDistinctAgentNames } from './agent-names.ts'
 
 const agent = createAgent()
 
@@ -279,7 +278,6 @@ it('names each copy and link button apart, across replies and links the parser s
   ))
   flush()
   await settle()
-  await expectDistinctAgentNames(agent)
   const labels = () =>
     agent
       .snapshot()

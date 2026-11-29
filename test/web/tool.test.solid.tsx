@@ -10,7 +10,6 @@ import {
   ToolOutput,
 } from '@/components/ai/tool.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { expectDistinctAgentNames } from './agent-names.ts'
 import { renderSolid } from './solid-dom-setup.ts'
 
 const agent = createAgent()
@@ -59,7 +58,6 @@ it('opens tool output by the visible header label without activating the separat
   expect(result.ok).toBe(true)
   flush()
   await settle()
-  await expectDistinctAgentNames(agent)
   const output = container.querySelector('[data-ui="tool"][data-open] pre')
   expect(output?.textContent).toBe('Report contents <img>')
   expect(output?.querySelector('img')).toBeNull()
@@ -88,7 +86,6 @@ it('opens the named image zoom and shows the titled dialog', async ({ onTestFini
   expect(result.ok).toBe(true)
   flush()
   await settle()
-  await expectDistinctAgentNames(agent)
   const dialog = container.querySelector('[role="dialog"][data-open]')
   expect(dialog?.querySelector('img')?.getAttribute('src')).toBe(
     `data:image/gif;base64,${image.data}`,

@@ -4,7 +4,6 @@ import { flush, For, Show } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { events, ExtensionName, writingAs } from '@/sdk/solid'
 import type { SolidEntryProps } from '@/sdk/solid'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { store, uiState } from '../../../../web/src/sdk/client.ts'
 import { writerNow } from '../../../../web/src/sdk/writer.ts'
@@ -128,7 +127,6 @@ it('opens a sent review at the chosen comment, even when both sides share the sa
   const container = renderSolid(() => <ReviewCard entry={entry} core={null} />)
   expect(container.querySelector('[data-review-chip="src/main.ts:4"]')).not.toBeNull()
   expect(container.textContent).toContain('const count = 0')
-  await expectDistinctAgentNames(agent)
   const open = agent
     .snapshot()
     .find((item) => !item.offPage && item.label?.startsWith('Jump to comment 2'))!

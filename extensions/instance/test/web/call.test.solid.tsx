@@ -2,7 +2,6 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { expect, it, vi } from 'vitest'
 import type { ToolCallView } from '@/sdk/solid'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
@@ -40,7 +39,6 @@ it('names the frame action of a start card and a list card for one preview apart
       <InstanceCall call={call('call-list002', 'list', [instance])} core={null} />
     </>
   ))
-  await expectDistinctAgentNames(agent)
   const result = await agent.act({
     steps: [{ ref: `Show preview ${preview.url} (call -list002)`, action: 'press' }],
   })

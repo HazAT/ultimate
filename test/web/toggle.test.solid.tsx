@@ -3,7 +3,6 @@ import { createSignal, flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { Toggle, ToggleGroup } from '@/components/ui/toggle.solid.tsx'
 import { writerNow } from '../../web/src/sdk/writer.ts'
-import { expectDistinctAgentNames } from './agent-names.ts'
 import { renderSolid } from './solid-dom-setup.ts'
 
 const agent = createAgent()
@@ -30,7 +29,6 @@ it('reports pressed state and attributes accepted changes to the agent', async (
       Star document
     </Toggle>
   ))
-  await expectDistinctAgentNames(agent)
   const toggle = () =>
     agent.snapshot().find((entry) => !entry.offPage && entry.label === 'Star document')
   expect(toggle()).toMatchObject({
@@ -76,7 +74,6 @@ it('binds grouped toggles through the group change callback', async () => {
       <Toggle value="italic">Italic</Toggle>
     </ToggleGroup>
   ))
-  await expectDistinctAgentNames(agent)
   const bold = agent.snapshot().find((entry) => !entry.offPage && entry.label === 'Bold')
   expect(bold).toMatchObject({ pressed: false, actions: expect.arrayContaining(['setPressed']) })
   const result = await agent.act({

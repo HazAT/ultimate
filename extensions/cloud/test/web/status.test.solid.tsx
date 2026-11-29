@@ -115,7 +115,6 @@ it('lets an agent open Cloud backup and back up now, then refreshes the status',
   expect(
     (await agent.act({ steps: [{ ref: 'Cloud backup', action: 'setOpen', args: [true] }] })).ok,
   ).toBe(true)
-  await expectDistinctAgentNames(agent)
 
   const backup = control('Back up now')
   expect(backup?.actions).toContain('press')

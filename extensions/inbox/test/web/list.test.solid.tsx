@@ -5,7 +5,6 @@ import { expect, it, vi } from 'vitest'
 import { ExtensionName } from '@/sdk/solid'
 import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
 import type { UiUpdateRequest } from '../../../../shared/protocol.ts'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import type { FakeSource } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import type { Row } from '../../items.web.ts'
@@ -67,7 +66,6 @@ it('records the agent selecting the right one of two same-title questions', asyn
   expect(container.querySelector('[aria-current="true"]')?.getAttribute('data-inbox-row')).toBe(
     '12',
   )
-  await expectDistinctAgentNames(agent)
   const row = agent
     .snapshot()
     .find((entry) => !entry.offPage && entry.label === 'Read Renew the cert (#13)')!

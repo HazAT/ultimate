@@ -1,7 +1,6 @@
 import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
@@ -97,7 +96,6 @@ it('stays on screen and actable while the page switches to another conversation'
   expect(await act([{ ref: trigger!.ref, action: 'setOpen', args: [true] }])).toMatchObject({
     ok: true,
   })
-  await expectDistinctAgentNames(agent)
   expect(harness.actions.slice(calls)).toEqual([])
 })
 
@@ -115,7 +113,6 @@ it('lets an agent open the popover and turn keep-warm off through the server', a
 
   const opened = await act([{ ref: closed[0].ref, action: 'setOpen', args: [true] }])
   expect(opened).toMatchObject({ ok: true })
-  await expectDistinctAgentNames(agent)
   expect(container.textContent).toMatch(/Warm until/)
   const toggle = agent
     .snapshot()

@@ -4,7 +4,6 @@ import { expect, it, vi } from 'vitest'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs.solid.tsx'
 import { writerNow } from '../../web/src/sdk/writer.ts'
-import { expectDistinctAgentNames } from './agent-names.ts'
 import { renderSolid } from './solid-dom-setup.ts'
 
 const agent = createAgent()
@@ -34,7 +33,6 @@ it('reports the tab that may hide a control and opens it with an attributed writ
       </TabsPanel>
     </Tabs>
   ))
-  await expectDistinctAgentNames(agent)
   const tabs = agent
     .snapshot()
     .find((entry) => !entry.offPage && entry.label === 'Account settings')

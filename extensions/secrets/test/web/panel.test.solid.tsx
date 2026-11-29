@@ -111,7 +111,6 @@ it('lets an agent add a named secret without reading it back, but not replace on
   expect(replace.ok).toBe(true)
   flush()
   await settle()
-  await expectDistinctAgentNames(agent)
   await agent.act({
     steps: [{ ref: refFor('New value for DEMO_KEY'), action: 'setValue', args: ['next'] }],
   })

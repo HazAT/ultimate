@@ -25,7 +25,6 @@ vi.stubGlobal('matchMedia', () => ({
 import { App } from '../../web/src/app/App.solid.tsx'
 import { Header } from '../../web/src/app/header.solid.tsx'
 import { registry } from '../../web/src/sdk/client.ts'
-import { expectDistinctAgentNames } from './agent-names.ts'
 import { renderSolid } from './solid-dom-setup.ts'
 
 const agent = createAgent()
@@ -67,5 +66,4 @@ it('folds the title bar into the surface header on a phone', async () => {
   expect(more.ok).toBe(true)
   flush()
   await vi.waitFor(() => expect(document.querySelector('[data-tucked-item]')).not.toBeNull())
-  await expectDistinctAgentNames(agent)
 })

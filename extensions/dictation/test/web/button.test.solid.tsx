@@ -269,7 +269,6 @@ it('toggles with mouse clicks in Hold mode and exposes uniquely named dictation 
   expect(result).toMatchObject({ ok: true })
   flush()
   expect(button('Talk shortcut for conversation #15')).not.toBeNull()
-  await expectDistinctAgentNames(agent)
 })
 
 it('plays the start and stop cues in a plain box only while Sound cues is on', async ({

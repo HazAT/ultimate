@@ -223,7 +223,6 @@ it('distinguishes the controls of two same-named automations, including delete c
     expect((await act(`Actions for Morning reports (${id})`, 'press', 'Delete…')).ok).toBe(true)
     expect(control(`Delete Morning reports (${id})`).confirm).toContain(`(${id})`)
   }
-  await expectDistinctAgentNames(agent)
 })
 
 it('creates an automation through the form as the agent', async () => {

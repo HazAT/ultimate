@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { expectDistinctAgentNames } from './agent-names.ts'
 import { FakeSource, fakeSubscriptions } from './fake-source.ts'
-import { renderSolid } from './solid-dom-setup.ts'
+import { allowAgentNameCollisions, renderSolid } from './solid-dom-setup.ts'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
@@ -112,7 +112,6 @@ it('sends what an agent types as the agent’s, and clears the draft', async () 
   renderSolid(() => <Composer />)
   await settle()
   flush()
-  await expectDistinctAgentNames(agent)
   expect(
     await act([
       { ref: 'Prompt for conversation #7', action: 'setValue', args: ['hello'] },
@@ -158,7 +157,6 @@ it('steers on Enter, queues a follow-up on Alt+Enter, cancels a queued input and
     [{ text: 'after this', whenBusy: 'followUp', images: [] }, 'person'],
     [{ text: 'agent steer', whenBusy: 'steer', images: [] }, 'agent'],
   ])
-  await expectDistinctAgentNames(agent)
   for (const ref of ['Cancel queued input 80: queued later', 'Stop the run in conversation #8']) {
     const before = harness.posts.length
     const result = await act([{ ref, action: 'press' }])
@@ -334,6 +332,10 @@ it('leaves no live editor when a composer wrapper replaces the composer', async 
 })
 
 it('attaches no dropped file to the composer of a collapsed Dock, and reopens one live editor', async () => {
+  allowAgentNameCollisions(
+    'ui-sdk registers both TooltipTrigger and its Button',
+    'Hide conversation',
+  )
   await show(16)
   uiState.set('shell.dock.agent.right', { open: true })
   const container = renderSolid(() => (

@@ -17,6 +17,13 @@ const solidRules = Object.fromEntries(
     .filter(([rule, level]) => rule.startsWith('solid/') && level > 0)
     .map(([rule]) => [rule, 'error' as const]),
 )
+const restrictedPaths = [
+  {
+    name: '@lucide/solid/icons',
+    message:
+      'This pulls the whole icon set (~190 KB gzip) into the entry. Import icons by name from @lucide/solid, or use import.meta.glob to load one by name.',
+  },
+]
 export default defineConfig({
   root: 'web',
   plugins: [solidPlugin(), tailwindcss()],
@@ -33,6 +40,7 @@ export default defineConfig({
       'promise/always-return': 'off',
       'typescript/no-floating-promises': ['error', { ignoreVoid: false }],
       'import/no-unassigned-import': ['error', { allow: ['**/*.css'] }],
+      'no-restricted-imports': ['error', { paths: restrictedPaths }],
       // Stylistic: asks to hoist local helpers out of the test or closure they serve; we keep them next to their use.
       'unicorn/consistent-function-scoping': 'off',
     },
@@ -129,6 +137,7 @@ export default defineConfig({
           'no-restricted-imports': [
             'error',
             {
+              paths: restrictedPaths,
               patterns: [
                 { group: ['**/extensions/**'], message: 'Core knows no feature; see AGENTS.md.' },
               ],
@@ -142,6 +151,7 @@ export default defineConfig({
           'no-restricted-imports': [
             'error',
             {
+              paths: restrictedPaths,
               patterns: [
                 { group: ['**/extensions/**'], message: 'Core knows no feature; see AGENTS.md.' },
                 {
@@ -159,6 +169,7 @@ export default defineConfig({
           'no-restricted-imports': [
             'error',
             {
+              paths: restrictedPaths,
               patterns: [
                 {
                   group: ['**/extensions/**', '**/web/**', '**/bin/**'],
@@ -190,6 +201,7 @@ export default defineConfig({
           'no-restricted-imports': [
             'error',
             {
+              paths: restrictedPaths,
               patterns: [
                 {
                   group: ['**/server/**', '**/bin/**'],
@@ -259,6 +271,7 @@ export default defineConfig({
           'no-restricted-imports': [
             'error',
             {
+              paths: restrictedPaths,
               patterns: [
                 {
                   group: ['node:*', 'node:*/**', '**/server/**'],
@@ -281,6 +294,7 @@ export default defineConfig({
           'no-restricted-imports': [
             'error',
             {
+              paths: restrictedPaths,
               patterns: [
                 {
                   group: ['node:*', 'node:*/**', '**/server/**'],
@@ -304,6 +318,7 @@ export default defineConfig({
           'no-restricted-imports': [
             'error',
             {
+              paths: restrictedPaths,
               patterns: [
                 {
                   group: ['node:*', 'node:*/**', '**/server/**'],
@@ -325,6 +340,7 @@ export default defineConfig({
           'no-restricted-imports': [
             'error',
             {
+              paths: restrictedPaths,
               patterns: [
                 {
                   group: ['node:*', 'node:*/**', '**/server/**'],
@@ -384,6 +400,7 @@ export default defineConfig({
           'no-restricted-imports': [
             'error',
             {
+              paths: restrictedPaths,
               patterns: [
                 {
                   group: ['node:*', 'node:*/**', '**/server/**'],

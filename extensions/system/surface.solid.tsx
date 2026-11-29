@@ -12,7 +12,7 @@ import {
   ErrorCard,
   Header,
   StatusLine,
-  useAllProvided,
+  useAllProvidedEntries,
   useProvided,
   ParkedRuns,
   ROOT,
@@ -155,8 +155,12 @@ function SystemHeading(props: { tabs: { id: string; title: string }[] }) {
 
 export function System() {
   const [tab, setTab] = useUiState<string>(SYSTEM_TAB_KEY, 'agents')
-  const provided = useAllProvided(SystemTab, () => null)
-  const tabs = createMemo(() => provided().filter((item) => item !== undefined))
+  const provided = useAllProvidedEntries(SystemTab, () => null)
+  const tabs = createMemo(() =>
+    provided().flatMap(({ value, extension, version }) =>
+      value ? [{ ...value, extension, version }] : [],
+    ),
+  )
   const open = createMemo(() => tabs().find((item) => item.id === tab()))
   const panelClass = 'flex min-h-0 flex-1 flex-col overflow-hidden'
   return (
@@ -173,7 +177,7 @@ export function System() {
         {(item) => (
           <TabsPanel class={panelClass} value={item().id}>
             <Contribution
-              item={{ extension: 'system', version: 0, component: item().component }}
+              item={item()}
               props={{}}
               fallback={(extension, error) => (
                 <ErrorCard error={errorMessage(error)} extension={extension} />

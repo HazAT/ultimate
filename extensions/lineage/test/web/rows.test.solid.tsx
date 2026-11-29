@@ -4,7 +4,6 @@ import { createAgent } from '@ui-sdk/solid/agent'
 import { expect, it, vi } from 'vitest'
 import { createTranscriptFrame, ROOT, Transcript } from '@/sdk/solid'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { RememberCall } from '../../calls.solid.tsx'
 import { BranchedEntry } from '../../entries.shared.ts'
@@ -56,7 +55,6 @@ it('renders repeated branch and abstract rows by entry, and lets an agent open a
   expect(view.querySelector('[data-lineage-note="received"]')?.textContent).toContain(
     'The notes are ready.',
   )
-  await expectDistinctAgentNames(agent)
 
   const control = agent
     .snapshot()

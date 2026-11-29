@@ -1,6 +1,5 @@
 import { createAgent } from '@ui-sdk/solid/agent'
 import { expect, it, vi } from 'vitest'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { Panels } from '../../../../web/src/app/shell.solid.tsx'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { registry } from '../../../../web/src/sdk/client.ts'
@@ -56,6 +55,5 @@ it('opens and closes a conversation panel from its tablet shortcut', async ({ on
     .snapshot()
     .find((entry) => !entry.offPage && entry.label === 'Conversation panels')
   expect(tabs?.items).toEqual([{ value: 'info', label: 'Info' }])
-  await expectDistinctAgentNames(agent)
   await setPressed(false)
 })

@@ -6,7 +6,6 @@ import { ExtensionName, ROOT } from '@/sdk/solid'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
 import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
 import type { SystemInfo, UiUpdateRequest } from '../../../../shared/protocol.ts'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { store, uiState } from '../../../../web/src/sdk/client.ts'
@@ -176,7 +175,6 @@ it('names all Info controls and persists an agent’s collapsed section', async 
     expect((await agent.act({ steps: [{ ref: restart.ref, action: 'press' }] })).ok).toBe(false)
   }
   expect(harness.restarts).toBe(0)
-  await expectDistinctAgentNames(agent)
 
   const changes = vi.fn<Parameters<typeof agent.subscribe>[0]>()
   onTestFinished(agent.subscribe(changes))

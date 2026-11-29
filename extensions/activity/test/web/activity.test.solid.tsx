@@ -6,7 +6,6 @@ import { parseEntryId } from '../../../../lib/ids.shared.ts'
 import { EVENT_FEED } from '../../../../shared/events.ts'
 import type { EventContext, EventRecord } from '../../../../shared/events.ts'
 import { UI_REVISION } from '../../../../shared/protocol.ts'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import type { UiWrite } from '../../../../web/src/sdk/ui-state.ts'
@@ -157,7 +156,6 @@ it('renders the live rows and opens the landing at its entry, with Review using 
     notice(4, 'warning'),
     event(5, 'sync.moved', 1, { to: 'elsewhere' }),
   ])
-  await expectDistinctAgentNames(agent)
   expect(rows(container)).toEqual([
     {
       kind: 'ultimate.notice',
@@ -270,7 +268,6 @@ it('filters problems and time through durable state, and offers System only when
     }),
   })
   flush()
-  await expectDistinctAgentNames(agent)
   await act('Open System surface', 'press')
   expect(uiState.get('shell.surface')).toBe('system')
 })

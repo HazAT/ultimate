@@ -7,7 +7,7 @@ type ActResult = Awaited<ReturnType<UiAgent['act']>>
 
 export const isRef = (name: string) => /^c\d+$/.test(name)
 
-const fold = (text: string) =>
+export const agentNameKey = (text: string) =>
   text.normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
 
 export function createUiAgent() {
@@ -22,8 +22,9 @@ export function createUiAgent() {
         : undefined
     }
     const found = await bridge().query({ text: name })
+    const key = agentNameKey(name)
     const exact = Array.isArray(found)
-      ? found.filter((item) => !item.offPage && item.label && fold(item.label) === fold(name))
+      ? found.filter((item) => !item.offPage && item.label && agentNameKey(item.label) === key)
       : []
     return exact.length === 1 ? exact[0] : undefined
   }

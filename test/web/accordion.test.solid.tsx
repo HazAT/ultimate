@@ -9,7 +9,6 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion.solid.tsx'
 import { writerNow } from '../../web/src/sdk/writer.ts'
-import { expectDistinctAgentNames } from './agent-names.ts'
 import { renderSolid } from './solid-dom-setup.ts'
 
 const agent = createAgent()
@@ -40,7 +39,6 @@ it('opens and closes a named accordion section with attributed writes', async ()
       </AccordionItem>
     </Accordion>
   ))
-  await expectDistinctAgentNames(agent)
   const accordion = agent.snapshot().find((entry) => !entry.offPage && entry.label === 'Order help')
   expect(accordion).toMatchObject({
     value: [],
