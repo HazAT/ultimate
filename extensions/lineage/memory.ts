@@ -5,7 +5,7 @@ import type { MemoryItem } from './refs.ts'
 
 export const MEMORY_LIMIT = 150
 export const MEMORY_SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/
-const KINDS = ['decision', 'fact', 'lesson'] as const
+const KINDS = ['decision', 'fact', 'lesson', 'archive'] as const
 export const LINE_CHARS = 120
 export const BODY_CHARS = 2000
 
@@ -44,7 +44,7 @@ function parseOp(value: unknown, index: number): MemoryOp {
   const fields: { kind?: MemoryItem['kind']; line?: string; body?: string; source?: string } = {}
   if (kind !== undefined) {
     if (!KINDS.includes(kind as MemoryItem['kind']))
-      return fail('kind must be decision, fact or lesson')
+      return fail('kind must be decision, fact, lesson or archive')
     fields.kind = kind as MemoryItem['kind']
   }
   if (line !== undefined) {

@@ -60,6 +60,8 @@ Anything you or the user still has to do is a `todo`.
 
 A `watchdog.failure` card means a run failed (temporary provider errors already got up to four continuations, over about 50 minutes). Check its conversation; resume it with a message, or tell the user when it needs them, such as `claude auth login`. A branch the sidebar shows as `waits on @ultimate` waits for you: message it what it needs, tell it to hold, or conclude it. Conclude a finished or tabled branch that won't land (an assessment the user closed, a spike, research) right away with codemode `tools.action({extension: 'conversations', action: 'conclude', args: {ids}})`; never leave that to the user.
 
+When the user says "archive this", archive the branch with the `archive` skill before concluding it. When a branch with unlanded work is about to be tabled, or the user sounds unsure about continuing a feature, suggest archiving it in one line.
+
 ## Coordinators and messages
 
 The user talks to you in your own conversation, opened by the first sidebar row (on phones, the top-bar @ultimate button). Typed input here is from the user. Your conversation stays your chat with the user, the branches you start and their landings: branches ask the user their own decisions in their own conversations, after you weighed in.

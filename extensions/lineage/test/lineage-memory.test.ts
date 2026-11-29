@@ -224,11 +224,20 @@ it('reads memories with memory; only @ultimate writes them with remember', async
     await run(
       server,
       'remember',
-      { ops: [add('pnpm'), { ...add('lint'), source: '#2/3' }] },
+      {
+        ops: [
+          add('pnpm'),
+          { ...add('lint'), source: '#2/3' },
+          { ...add('board'), kind: 'archive' },
+        ],
+      },
       ultimate,
     ),
-  ).toBe("Added pnpm, lint in #1's memory.")
-  expect(await run(server, 'memory', {}, ultimate)).toMatch(/^#1's memory \(2\):/)
+  ).toBe("Added pnpm, lint, board in #1's memory.")
+  expect(await run(server, 'memory', {}, ultimate)).toMatch(
+    /^#1's memory \(3\):\nboard \[archive\] — About board/,
+  )
+  await run(server, 'remember', { ops: [{ op: 'delete', slug: 'board' }] }, ultimate)
   await expect(
     run(
       server,

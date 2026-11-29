@@ -125,7 +125,8 @@ tally, `ultimate.entries(<root>)`) are the cheap way in; open a conversation onl
   what fails: what the code, docs or instructions now show, one-off or tabled decisions, finished investigations,
   lessons a check now prevents. Merge overlaps, update what is outdated or contradicted, and add lessons later
   conversations taught that nobody remembered and that pass the test. Output add/update/delete ops, each with reason
-  and evidence (the memory review in extensions/lineage/README.md). Never drop or weaken the memory about the user.
+  and evidence (the memory review in extensions/lineage/README.md). Never drop or weaken the memory about the user, and keep `archive` memories:
+  they point at shelved features (the `archive` skill); only check that the file each names still exists.
 - **failures** — what failed often: `watchdog.failure` cards, tool and action errors in the trace, retries, reactor
   failures, lander rejections, runs the user had to stop. Group by cause; for the top ones propose a fix.
 - **tools** — `stats` gives calls, failures, mean duration and enabled tools never called. Explain the numbers: why a

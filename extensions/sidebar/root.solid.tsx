@@ -552,7 +552,7 @@ export function InFlight(props: {
   )
 }
 
-const kinds = ['decision', 'fact', 'lesson'] as const
+const kinds = ['decision', 'fact', 'lesson', 'archive'] as const
 
 export function useMemorySummary(id: () => ConversationId) {
   const tally = useDocOf(id, TallyDoc)

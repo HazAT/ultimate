@@ -164,12 +164,14 @@ const kindSections = [
   ['decision', 'Decisions'],
   ['fact', 'Facts'],
   ['lesson', 'Lessons'],
+  ['archive', 'Archived'],
 ] as const
 
 const kindDots: Record<MemoryItem['kind'], string> = {
   decision: 'bg-brand',
   fact: 'bg-muted-foreground/60',
   lesson: 'bg-amber-500',
+  archive: 'bg-muted-foreground/30',
 }
 
 function MemorySurface() {
