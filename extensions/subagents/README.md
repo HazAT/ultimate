@@ -130,11 +130,22 @@ with its source, path and fields.
 
 ## Standing agents
 
-A `resident: true` definition is a standing agent: one ownerless conversation in the project directory (whatever its
+A `resident: true` definition is a standing agent: one ownerless conversation per chapter, in the project directory (whatever its
 `isolate`), pinned in the sidebar's agents group as `@name`. It starts on the default model and the root's thinking
 level, then keeps what is chosen in it; a refresh changes model or thinking only where the definition pins them. A
 standing agent whose definition is gone is retired, once every definition parses: its conversation stays readable as an
 ordinary one.
+
+In a new chapter, the first use of a standing agent starts it with a recap from its newest closed chapter, if it
+has one. Set `chapters: fresh` to start without a recap, or `chapters: continue` (the default) to keep that context.
+This setting only affects standing agents. `@ultimate` starts fresh because the dream gives it its own handover.
+
+## Continue across chapters
+
+Opening a link to a conversation in a closed chapter shows its chapter and a **Continue** button. Continuing starts
+one top-level conversation in the active chapter with a recap, not a copy of the history. The recap contains the
+last compaction summary and up to five later exchanges, with codemode commands for reading the old conversation.
+For an agent with a current standing definition, Continue opens that agent's conversation in the active chapter.
 
 ## Contract
 
@@ -155,6 +166,13 @@ definition's name) and `title` (its task).
 Each conversation configured as an agent emits `subagents.started` (`Started` in `refs.ts`) in its creating commit:
 `{ id, agent, model?, thinking?, parent?, kind }`, `kind` `child` (a subagent or automation run), `standing` (a new
 standing conversation; refreshes emit none) or `branch` (emitted by lineage).
+
+Chapter actions:
+
+- `chapterOf {id}` returns `{ chapter, title? }` for an id held in a closed chapter, otherwise `null`.
+- `continue {id}` returns the new conversation id, or the existing continuation if one still exists. It rejects ids
+  in the active chapter and unknown ids. The root document `subagents.continued` maps old ids to new ids for ordinary
+  continuations. The first entry, `subagents.continued`, holds `{ chapter, from, title? }` and the model-visible recap.
 
 Actions for the Agents tab:
 

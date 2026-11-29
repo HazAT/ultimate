@@ -1,6 +1,8 @@
 ## Subagents
 
-Definitions with `resident: true` have one standing conversation per project, reached by the subagents service and pinned in the sidebar's agents group; deferred tools explicitly named in a definition are offered only to conversations configured from it.
+Definitions with `resident: true` have one standing conversation per chapter, reached by the subagents service and pinned in the sidebar's agents group; deferred tools explicitly named in a definition are offered only to conversations configured from it.
+
+Standing agents start a new chapter with a recap (`chapters: continue`, the default) or no recap (`chapters: fresh`).
 
 A `watchdog.failure` card reports a child's provider failure or a run that restarts cut off, with its error and last step; temporary provider errors first get up to four automatic continuations, over about 50 minutes. Check the child before resuming it with a message, or ask @ultimate when the user must act. A successful retry's answer arrives as a normal subagent report.
 

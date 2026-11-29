@@ -12,7 +12,7 @@ import { landing } from './landing.web.ts'
 import { StandingAction, StandingDoc } from './refs.ts'
 
 export function LandOnUltimate() {
-  const loaded = useStore((state) => state.shared !== undefined)
+  const loaded = useStore((state) => state.shared !== undefined && state.missing === undefined)
   const [chosen] = useUiState<number | null>('shell.conversation', null)
   const standing = useDocOf(() => ROOT, StandingDoc)
   const target = createMemo(() => landing(loaded(), chosen() ?? undefined, standing()))
