@@ -18,7 +18,7 @@ export function SideComposer(props: SolidComposerProps) {
 
 function useSideMode(docked: () => boolean | undefined) {
   const id = useConversationId()
-  const [source, setSource] = useUiState<number | null>(SOURCE_KEY, null)
+  const [source, setSource] = useUiState<number | null>(SOURCE_KEY, null, { perViewer: true })
   const name = useSourceName(id)
   const forkable = useForkable(id)
   const active = createMemo(() => id() !== undefined && !docked() && forkable() === true)

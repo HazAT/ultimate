@@ -118,7 +118,8 @@ function resetRevisionsBeforeUiSnapshot(process: string | undefined, shared: unk
 }
 
 store.subscribe(() => {
-  const { shared, ui, system } = store.getState()
+  const { shared, ui, system, viewer } = store.getState()
+  uiState.view(viewer)
   if (system && !registry.getReady().ready) registry.receiveSystem()
 
   if (!switching && system?.web.id && bundle && system.web.id !== bundle) {

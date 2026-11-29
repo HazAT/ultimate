@@ -67,9 +67,10 @@ export default function tailscale(host: ExtensionHost) {
   let opening: Promise<void> | undefined
   let running: Promise<void> | undefined
   let closed = false
+  let ownerLogin: string | undefined
   const set = (next: Status) => {
-    status = next
-    statuses.set(host, next)
+    status = ownerLogin ? { ...next, owner: ownerLogin } : next
+    statuses.set(host, status)
   }
   const command = (args: string[]) => exec(cli, args, { timeout: 15000, maxBuffer: 1024 * 1024 })
   const parsePreserving64BitUserIds = (output: string) =>
@@ -189,6 +190,7 @@ export default function tailscale(host: ExtensionHost) {
         )
         return
       }
+      ownerLogin = ownerOf(node)?.[0]
       let allow = settings.tailscale?.allow ?? ownerOf(node)
       if (
         allow &&
@@ -278,13 +280,17 @@ export default function tailscale(host: ExtensionHost) {
           verify: async ({ headers }) => {
             const login = headers['tailscale-user-login']
             if (typeof login !== 'string') return undefined
-            if (!allow) {
+            if (!allow || !ownerLogin) {
               sharedOwnerLoginRead ??= command(['status', '--json']).finally(
                 () => (sharedOwnerLoginRead = undefined),
               )
-              allow ??= ownerOf(parsePreserving64BitUserIds((await sharedOwnerLoginRead).stdout))
+              const listed = ownerOf(
+                parsePreserving64BitUserIds((await sharedOwnerLoginRead).stdout),
+              )
+              ownerLogin ??= listed?.[0]
+              allow ??= listed
               if (allow) ready = { state: 'ready', url, allow }
-              if (allow && status.state === 'ready') set(ready!)
+              if (ready && status.state === 'ready') set(ready)
             }
             return allow?.includes(login) ? { login } : undefined
           },

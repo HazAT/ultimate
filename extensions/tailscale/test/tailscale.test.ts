@@ -194,6 +194,7 @@ it('serves, verifies the owner login by default, and tears down only its port', 
     state: 'ready',
     url: 'https://rog.example.ts.net:4747',
     allow: ['owner@example.com'],
+    owner: 'owner@example.com',
   })
   const rule = [...app.access.rules][0]
   expect(await rule.verify({ headers: { 'tailscale-user-login': 'owner@example.com' } })).toEqual({
@@ -241,6 +242,7 @@ it.each([
       state: 'ready',
       url: 'https://rog.example.ts.net:4747',
       allow: ['owner@example.com'],
+      owner: 'owner@example.com',
     })
     const rule = [...app.access.rules][0]
     expect(await rule.verify({ headers: { 'tailscale-user-login': 'owner@example.com' } })).toEqual(
@@ -348,6 +350,7 @@ it('admits the owner once status reports the login it lacked at start', async ()
     state: 'ready',
     url: 'https://rog.example.ts.net:4747',
     allow: ['owner@example.com'],
+    owner: 'owner@example.com',
   })
 })
 it.each([
@@ -381,6 +384,7 @@ it('retries a failed start on request, one start at a time, and does nothing onc
     state: 'ready',
     url: 'https://rog.example.ts.net:4747',
     allow: ['owner@example.com'],
+    owner: 'owner@example.com',
   })
   expect(second).toEqual(first)
   expect((await f.invocations()).filter((args) => args.includes('--bg'))).toHaveLength(1)

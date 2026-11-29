@@ -52,6 +52,8 @@ export interface State {
   shared?: Readonly<Record<string, JsonValue>>
   /** The Tailscale login this page's requests carry through Tailscale Serve; absent on loopback. */
   login?: string
+  /** Whose view this tab shows, as an extension named it (`host.viewers`); absent for the shared view. */
+  viewer?: string
   system?: SystemInfo
   conversations: readonly ConversationSummary[]
   tasks?: TaskGraph
@@ -82,6 +84,7 @@ const jsonBytes = (value: unknown) => utf8Bytes.encode(JSON.stringify(value)).by
 const EMPTY_BATCH_BYTES = jsonBytes({ subscribe: [], unsubscribe: [] })
 const names = [
   'stream',
+  'viewer',
   'system',
   'conversations',
   'view',
@@ -205,6 +208,11 @@ export function createStore(options: StoreOptions = {}) {
 
   function handle(name: keyof ServerEvents, data: unknown) {
     switch (name) {
+      case 'viewer': {
+        const { viewer } = data as ServerEvents['viewer']
+        if (state.viewer !== viewer) set({ viewer })
+        break
+      }
       case 'stream':
       case 'view':
       case 'read':
