@@ -1,3 +1,4 @@
+import { watch } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import {
   arch,
@@ -21,7 +22,8 @@ import { watchRoots } from './watch-roots.ts'
 import { exec as run } from '../lib/exec.ts'
 import { deadline } from '../lib/timers.shared.ts'
 import { corePath } from '../lib/layers.ts'
-import { rebuiltOnOpen } from '../lib/errors.shared.ts'
+import { meansNone, rebuiltOnOpen } from '../lib/errors.shared.ts'
+import { closeOnWatchError } from '../lib/watch.ts'
 import type { Cancel } from '../lib/timers.shared.ts'
 
 export function skillInfo({
@@ -203,6 +205,17 @@ export async function createSystem(
       watcher.off('all', schedule)
     }
   })
+  const gitDir = await run('git', ['rev-parse', '--absolute-git-dir'], {
+    cwd: host.ultimateRoot,
+  }).then(({ stdout }) => stdout.trim(), meansNone)
+  const headMoves = gitDir
+    ? closeOnWatchError(
+        watch(gitDir, (_event, name) => {
+          if (name?.startsWith('HEAD')) schedule()
+        }),
+        gitDir,
+      )
+    : undefined
   await refresh(true)
   return {
     current: () => value,
@@ -211,6 +224,7 @@ export async function createSystem(
       closed = true
       cancelRefresh?.()
       unwatch()
+      headMoves?.close()
       await chain
     },
   }
