@@ -6,7 +6,7 @@ export default defineWebExtension({
   slots: {
     'shell.rail': Rail,
     overlay: [OpeningBar, Picker],
-    'titlebar.right': [PhoneButton],
+    'titlebar.right': [{ component: PhoneButton, phone: true }],
   },
   commands: [
     {

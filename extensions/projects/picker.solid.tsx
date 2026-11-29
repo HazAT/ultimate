@@ -83,7 +83,7 @@ function Projects(props: { close: () => void }) {
     const reached = highlight()
     return targets().some((project) => project.url === reached)
       ? reached
-      : (targets()[0]?.url ?? null)
+      : ((targets().find((project) => !project.offline) ?? targets()[0])?.url ?? null)
   }
   const go = (url: string, event: Event | undefined) => {
     const project = targets().find((item) => item.url === url)

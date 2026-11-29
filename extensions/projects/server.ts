@@ -28,7 +28,11 @@ async function localCounts(host: ExtensionHost): Promise<Counts> {
   }
 }
 
-async function timedRemoteCounts(name: string, url: string, signal: AbortSignal) {
+async function timedRemoteCounts(
+  name: string,
+  url: string,
+  signal: AbortSignal,
+): Promise<Partial<Counts>> {
   const status = (await postAction(
     { url, label: name },
     'status',
@@ -130,14 +134,6 @@ async function otherMachines(host: ExtensionHost) {
 }
 
 async function machineProjects(machine: Machine): Promise<RunningProject[]> {
-  const offline = () =>
-    machine.entries.map(({ name, url }) => ({
-      name,
-      url: url.replace(/\/+$/, ''),
-      current: false,
-      machine: machine.machine,
-      offline: true,
-    }))
   const cached = machineReads.get(machine.machine) ?? { at: 0 }
   const stale = Date.now() - cached.at >= (cached.projects ? MACHINE_REFRESH_MS : MACHINE_RETRY_MS)
   if (!cached.read && stale) {
@@ -149,21 +145,41 @@ async function machineProjects(machine: Machine): Promise<RunningProject[]> {
     if (cached.at === 0)
       await within(MACHINE_FIRST_WAIT_MS, read, () => new Error('slow')).catch(meansNone)
   }
-  return machineReads.get(machine.machine)?.projects ?? offline()
+  return (
+    machineReads.get(machine.machine)?.projects ??
+    machine.entries.map((entry) => remoteEntry(machine.machine, entry, { offline: true }))
+  )
 }
 
+const remoteEntry = (
+  machine: string,
+  entry: { name: string; url: string },
+  state: { offline: true } | Partial<Counts>,
+): RunningProject => ({
+  name: entry.name,
+  url: entry.url.replace(/\/+$/, ''),
+  current: false,
+  machine,
+  ...state,
+})
+
 async function readMachine({ machine, entries }: Machine) {
+  const signal = AbortSignal.timeout(MACHINE_READ_TIMEOUT_MS)
   for (const entry of entries) {
     const answer = await postAction(
       { url: entry.url, label: machine },
       'projects',
       'list',
       { local: true },
-      AbortSignal.timeout(MACHINE_READ_TIMEOUT_MS),
+      signal,
     ).catch(meansNone)
     if (Array.isArray(answer)) return answer.flatMap(onMachine(machine, new URL(entry.url)))
   }
-  return undefined
+  const counts = await Promise.all(
+    entries.map((entry) => timedRemoteCounts(machine, entry.url.replace(/\/+$/, ''), signal)),
+  )
+  if (counts.every((state) => state.busy === undefined)) return undefined
+  return entries.map((entry, index) => remoteEntry(machine, entry, counts[index]))
 }
 
 const onMachine =

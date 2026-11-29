@@ -270,16 +270,11 @@ function RailSkeleton(props: { wide: boolean }) {
   )
 }
 
-const machineInitials = (name: string) =>
-  name.length <= 4
-    ? name.toUpperCase()
-    : name
-        .split(/[\s()_.-]+/)
-        .filter(Boolean)
-        .map((word) => word[0])
-        .join('')
-        .slice(0, 3)
-        .toUpperCase()
+const machineInitials = (name: string) => {
+  const words = name.split(/[\s_.-]+/).filter((word) => /[a-z]/i.test(word))
+  const last = words.at(-1) ?? name
+  return (name.length <= 4 ? name : last.length <= 4 ? last : name.slice(0, 3)).toUpperCase()
+}
 
 function MachineLabel(props: { machine: string; offline: boolean; wide: boolean }) {
   return (

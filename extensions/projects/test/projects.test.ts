@@ -147,3 +147,40 @@ it('adds each machine in remotes with its own running projects, and lists one th
     laptop.close()
   }
 })
+
+it('lists the remotes entries of a machine without the projects list, with each entry’s own status', async () => {
+  const older = createServer((request, response) => {
+    response.setHeader('Content-Type', 'application/json')
+    const listing = request.url?.endsWith('/projects/actions/list')
+    response.statusCode = listing ? 404 : 200
+    response.end(
+      JSON.stringify(
+        listing
+          ? { error: 'Unknown extension action' }
+          : { result: { busy: 1, questions: { count: 2 } } },
+      ),
+    )
+  })
+  await new Promise<void>((done) => older.listen(0, '127.0.0.1', done))
+  const url = `http://127.0.0.1:${(older.address() as AddressInfo).port}`
+  const userHome = await temp('ultimate-projects-')
+  await mkdir(join(userHome, '.ultimate'))
+  await writeFile(
+    join(userHome, '.ultimate/settings.json'),
+    JSON.stringify({ remotes: { 'old-box': { bot: `${url}/` } } }),
+  )
+  const host = createTestExtensionHost({
+    userHome,
+    projects: async () => [],
+    system: () => ({ process: { url: 'http://127.0.0.1:4747' } }),
+    conversations: () => [],
+    need: () => ({ openQuestions: async () => [] }),
+  })
+  try {
+    expect(await list(host, new AbortController().signal)).toEqual([
+      { name: 'bot', url, current: false, machine: 'old-box', busy: 1, questions: 2 },
+    ])
+  } finally {
+    older.close()
+  }
+})
