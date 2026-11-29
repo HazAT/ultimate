@@ -94,6 +94,17 @@ export const secretStoreRefusal =
 const literal = (word: Command['args'][number] | Command['name']) =>
   word?.type === 'Word' ? word.value : (word?.text ?? '')
 
+function jqArgumentValue(args: readonly string[], target: number) {
+  for (let index = 0; index < target; index++) {
+    if (args[index] === '--') return false
+    if (/^--(arg|argjson)$/.test(args[index])) {
+      if (index + 2 === target) return true
+      index += 2
+    }
+  }
+  return false
+}
+
 function lookup(args: readonly string[]) {
   for (const arg of args) {
     if (!arg.startsWith('-')) return false
@@ -170,11 +181,12 @@ function commandRefusal(
     if (total > longestPoll)
       return `A sleep of ${total} s blocks steering for that long. To wait or poll, pass \`interruptible: true\` and sleep at most ${longestPoll} s per check; for a long-running process, start it with \`background: true\`.`
   }
-  const operands = secretReaders.has(name)
-    ? command.args
-        .slice(command.args.length - args.length)
-        .filter((_, index) => name !== 'jq' || !/^--(arg|argjson)$/.test(args[index - 2] ?? ''))
-    : []
+  const words = command.args.slice(command.args.length - args.length)
+  const operands = !secretReaders.has(name)
+    ? []
+    : name === 'jq'
+      ? words.filter((_, index) => !jqArgumentValue(args, index))
+      : words
   const inputs = command.redirects.flatMap((redirect) =>
     redirect.type === 'Redirect' && redirect.operator === '<' && redirect.target
       ? [redirect.target]

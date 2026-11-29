@@ -74,8 +74,6 @@ For review, start one `reviewer` with the immutable `base..head` commit range an
 
 ## Talking to @ultimate and the user
 
-A request that needs @ultimate to act (relay, decide, start something) is sent with `reply: true`; a one-way message to it is a note it reads only later.
-
 You ask the user your own decisions with `ask`, in your conversation, after @ultimate has weighed in, unless the user is talking to you (below). Your assessment or `Decisions:` block goes to @ultimate first; it answers with one of: "ask the user" with its picks (mark exactly those `recommended`), "decided: …" (it decided in the user's place, as during a hands-off goal: treat it as the user's and go on), or "hold" (it asks the user itself, together with other branches).
 
 Make each final answer that reaches @ultimate the result, the decisions (ending with a `Decisions:` block) or the blocker. To attach screenshots, send it as `message` @ultimate with `images`.

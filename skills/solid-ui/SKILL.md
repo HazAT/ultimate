@@ -127,6 +127,8 @@ words. Use the whole label when acting.
   `docs/agents.md#permissions` for primitives and the permission API.
 - A closed popover hides its controls from the bridge; open it with `setOpen(true)`. Menu and dialog agents can
   `press` with an inner action's text; a destructive menu item requires confirmation before pressing.
+- A `DropdownMenuLabel` needs a `DropdownMenuGroup` or `DropdownMenuRadioGroup` around it, also inside a fragment or
+  conditional; lint catches only the direct case.
 - A row action revealed only on hover or focus belongs off the resting snapshot. Test focusing the row and then
   opening its action; don't make the trigger always visible for agents.
 
