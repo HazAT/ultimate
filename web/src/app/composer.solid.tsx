@@ -289,7 +289,7 @@ function ComposerEditor(props: { dock?: boolean }) {
     const typedAt = current.get().revision
     const mode = busy() ? (how ?? 'steer') : undefined
     const withdrawn =
-      mode === 'steer'
+      mode === 'steer' && who === 'person'
         ? await withdrawQueuedSteer(api, conversationId, inbox(), login())
         : undefined
     const input = withdrawn ? mergedSteer(withdrawn, typed) : typed
@@ -310,6 +310,7 @@ function ComposerEditor(props: { dock?: boolean }) {
     const conversationId = id()
     const current = draft()
     if (loading() || current.get().sending || conversationId === undefined) return
+    if (writerNow() !== 'person') return
     current.set({ sending: true, error: undefined })
     try {
       const recalled = await recallQueued(api, conversationId, inbox(), login())

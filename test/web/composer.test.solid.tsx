@@ -57,7 +57,7 @@ import { Composer } from '../../web/src/app/composer.solid.tsx'
 import { Dock, StatusLine } from '../../web/src/app/shell.solid.tsx'
 import { registry, store, uiState } from '../../web/src/sdk/client.ts'
 import { Button } from '../../web/src/components/ui/button.solid.tsx'
-import { ComposerRedirect, Dictation, provide } from '../../web/src/sdk/solid.ts'
+import { ComposerRedirect, Dictation, provide, writingAs } from '../../web/src/sdk/solid.ts'
 import type { ComposerTarget, SolidInboxProps } from '../../web/src/sdk/solid.ts'
 
 const faux = { provider: 'faux', id: 'faux-1', available: true }
@@ -208,26 +208,56 @@ it('withdraws a queued steer into the next steer, and restores both when the sub
     'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } },
     'pi.inbox': { items: [{ id: 120, mode: 'steer', content: 'first steer' }] },
   })
-  renderSolid(() => <Composer />)
+  const container = renderSolid(() => <Composer />)
   await settle()
   flush()
   harness.failSubmit = true
-  await act([
-    { ref: 'Prompt for conversation #12', action: 'setValue', args: ['second steer'] },
-    { ref: 'Send prompt to conversation #12', action: 'press' },
-  ])
+  await act([{ ref: 'Prompt for conversation #12', action: 'setValue', args: ['second steer'] }])
+  container
+    .querySelector('#composer-input')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await settle()
+  flush()
   expect(harness.posts.map(({ path, body, source }) => [path, body, source])).toEqual([
-    ['/api/conversations/12/inbox/120/cancel', {}, 'agent'],
+    ['/api/conversations/12/inbox/120/cancel', {}, 'person'],
     [
       '/api/conversations/12/submit',
       { text: 'first steer\nsecond steer', whenBusy: 'steer', images: [] },
-      'agent',
+      'person',
     ],
   ])
   expect(getDraft(12).get()).toMatchObject({
     text: 'first steer\nsecond steer',
     error: 'model offline',
   })
+})
+
+it("leaves a person's queued steer to them when an agent sends or presses ↑ on their page", async () => {
+  await show(13, {
+    'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } },
+    'pi.inbox': { items: [{ id: 130, mode: 'steer', content: 'person steer' }] },
+  })
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  await act([
+    { ref: 'Prompt for conversation #13', action: 'setValue', args: ['agent steer'] },
+    { ref: 'Send prompt to conversation #13', action: 'press' },
+  ])
+  writingAs('agent', () =>
+    container
+      .querySelector('#composer-input')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })),
+  )
+  await settle()
+  flush()
+  expect(harness.posts.map(({ path, body, source }) => [path, body, source])).toEqual([
+    [
+      '/api/conversations/13/submit',
+      { text: 'agent steer', whenBusy: 'steer', images: [] },
+      'agent',
+    ],
+  ])
 })
 
 it("keeps an agent's queued message out of the user's steer and out of ↑", async () => {
