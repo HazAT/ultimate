@@ -48,7 +48,8 @@ let model: Awaited<ReturnType<typeof scriptedModel>> | undefined
 afterAll(async () => {
   await model?.close()
   model = undefined
-})
+  await Promise.all(homes.splice(0).map(removeTemp))
+}, 60_000)
 
 export const children: ChildProcess[] = []
 export const homes: string[] = []
@@ -57,16 +58,16 @@ afterEach(async () => {
   // Every list before the first await, so a hook past its timeout cannot stop or delete the next test's.
   const closing = streams.splice(0)
   const stopping = children.splice(0)
-  const taken = homes.splice(0)
-  for (const stream of closing) await stream.close()
-  for (const child of stopping) {
-    if (child.exitCode !== null || child.signalCode !== null) continue
-    const exited = once(child, 'exit')
-    child.kill('SIGTERM')
-    await exited
-  }
-  for (const home of taken) await removeTemp(home)
-})
+  await Promise.all(closing.map((stream) => stream.close()))
+  await Promise.all(
+    stopping.map(async (child) => {
+      if (child.exitCode !== null || child.signalCode !== null) return
+      const exited = once(child, 'exit')
+      child.kill('SIGTERM')
+      await exited
+    }),
+  )
+}, 20_000)
 export const copies = new Map<string, string>()
 export async function launch(home: string, prepare?: (root: string) => Promise<void>) {
   const ultimateRoot = copies.get(home) ?? (await sourceCopy(home))
