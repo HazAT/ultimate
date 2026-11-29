@@ -310,7 +310,6 @@ function ComposerEditor(props: { dock?: boolean }) {
     const conversationId = id()
     const current = draft()
     if (loading() || current.get().sending || conversationId === undefined) return
-    if (writerNow() !== 'person') return
     current.set({ sending: true, error: undefined })
     try {
       const recalled = await recallQueued(api, conversationId, inbox(), login())
@@ -326,7 +325,8 @@ function ComposerEditor(props: { dock?: boolean }) {
   }
 
   function recallOnUp(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
-    if (event.key !== 'ArrowUp' || target() || !recallable()) return false
+    if (event.key !== 'ArrowUp' || target() || !recallable() || writerNow() !== 'person')
+      return false
     const { value: typed, selectionStart } = event.currentTarget
     if (!atFirstLine(typed, selectionStart)) return false
     event.preventDefault()
