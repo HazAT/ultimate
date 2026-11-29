@@ -143,6 +143,7 @@
   --radius-xl: calc(var(--radius) + 4px);
   --animate-shimmer: shimmer 1.6s linear infinite;
   --animate-pulse-dot: pulse-dot 1.2s ease-in-out infinite;
+  --animate-glow: glow 3.2s ease-in-out infinite;
   /* Fades softly in; stagger with animation-delay. Opacity only, so a fixed background inside stays on the viewport. */
   --animate-fade-in: fade-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
   /* One soft band of light crossing the whole window, off screen at both ends so the loop never shows. */
@@ -177,6 +178,15 @@
     }
     to {
       transform: translateX(200%);
+    }
+  }
+  @keyframes glow {
+    from,
+    to {
+      box-shadow: 0 0 9px 1px var(--glow);
+    }
+    50% {
+      box-shadow: 0 0 3px 0 var(--glow);
     }
   }
   @keyframes pulse-dot {
