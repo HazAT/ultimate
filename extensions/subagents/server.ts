@@ -1168,6 +1168,16 @@ export default function subagents(
           if (args.action === 'start' || args.action === 'message') {
             const parent = await api.agent(context)
             const existingAction = index.actions[api.callId]
+            if (
+              args.action === 'start' &&
+              !existingAction &&
+              args.agent === 'coordinator' &&
+              (await api.snapshot(Standing, ROOT_CONVERSATION_ID, context))?.ultimate !==
+                api.conversationId
+            )
+              throw new Error(
+                'A coordinator runs only as a branch, and only @ultimate starts branches: message @ultimate to ask for a branch with your brief, or start a worker, designer or scout here.',
+              )
             const definitions =
               args.action === 'start' && !existingAction
                 ? (await agentDefinitions(host)).definitions

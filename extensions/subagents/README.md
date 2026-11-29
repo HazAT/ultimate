@@ -105,7 +105,7 @@ with `model` pins one agent, the exception to families. The setup check warns ab
 a built-in whole.
 
 **Shipped definitions:** `coordinator` (branches started with the messages extension's `branch`; its behaviour lives
-in `agents/coordinator.md`), `scout` (read-only reconnaissance, tiny family), `worker` (fast family, worktree),
+in `agents/coordinator.md`; `subagent start` refuses it outside @ultimate and points at asking @ultimate for a branch), `scout` (read-only reconnaissance, tiny family), `worker` (fast family, worktree),
 `designer` (design family, worktree), `reviewer`, `lander` and `watcher` (owns one script automation).
 
 **Review team.** The shipped `reviewer` reviews alone on the `review` family. Add `reviewer-<name>.md` definitions and

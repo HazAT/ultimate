@@ -29,6 +29,7 @@ import {
   defineTool,
   InboxDoc,
   LiveDoc,
+  ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import type {
   ConversationId,
@@ -48,7 +49,7 @@ import { emit } from '../../../server/events.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import subagents, { actions } from '../server.ts'
 import watchdog from '../../watchdog/server.ts'
-import { ChildFailures, Runs, Started, Subagents } from '../api.ts'
+import { ChildFailures, Runs, Standing, Started, Subagents } from '../api.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import codemode from '../../codemode/server.ts'
 import { Metadata } from '../../../server/metadata.ts'
@@ -499,6 +500,24 @@ it('refuses a definition with instructions, naming the fix: the brief goes in ta
     "scout brings its own instructions and tools: keep agent: 'scout', leave out instructions and tools, and put the brief in task",
   )
   expect(await children(f.opened)).toHaveLength(0)
+})
+
+// #1243367 started coordinator #1255253 as its subagent; without subagent or submit it reviewed its own diff.
+it('refuses a coordinator subagent outside @ultimate, naming the fix: ask @ultimate for a branch', async () => {
+  const f = await fixture()
+  await writeFile(
+    join(f.ultimateRoot, 'agents/coordinator.md'),
+    '---\nname: coordinator\ndescription: Coordinates\n---\nCoordinate.\n',
+  )
+  const refused = await call(f.opened, { action: 'start', agent: 'coordinator', task: 'Follow up' })
+  expect(refused.text).toContain('message @ultimate to ask for a branch')
+  expect(await children(f.opened)).toHaveLength(0)
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = f.opened.root.id
+  }, context)
+  const started = await call(f.opened, { action: 'start', agent: 'coordinator', task: 'Go' })
+  expect(started.text).not.toContain('message @ultimate')
+  expect(await children(f.opened)).toHaveLength(1)
 })
 
 it('routes asynchronous leaf reports only to their lead, not the root', async () => {
