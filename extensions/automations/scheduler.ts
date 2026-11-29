@@ -238,7 +238,13 @@ export function scheduler(
       activeRuns.get(tx)!.add(a.id)
       a.runs.push({ id: String(id), firedAt, status: 'running' })
     }
-    a.runs = a.runs.slice(-RETAINED_RUNS)
+    let excess = a.runs.length - RETAINED_RUNS
+    if (excess > 0)
+      a.runs = a.runs.filter((r) => {
+        if (excess <= 0 || r.status === 'running') return true
+        excess--
+        return false
+      })
     return a.runs.at(-1)!
   }
   type PlanFromNow = { phase: 'plan' }
