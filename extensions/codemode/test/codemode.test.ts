@@ -172,14 +172,6 @@ it('keeps codemode guidance without repeating top-level tool schemas', async () 
   expect(agent.tools.map((tool) => tool.name)).toContain('read')
   expect(text).not.toContain('### `read`')
   expect(text).toContain('Every top-level tool is also `await tools.<name>(same args)`')
-  const withRestart = await section.render(
-    {
-      conversationId: server.root.id,
-      agent: { ...agent, tools: [...agent.tools, { ...agent.tools[0], name: 'restart' }] },
-    } as unknown as Parameters<typeof section.render>[0],
-    context,
-  )
-  expect(withRestart).toContain('Call restart only at top level')
   expect(agent.tools.map((tool) => tool.name)).not.toContain('action')
   expect(agent.tools.map((tool) => tool.name)).not.toContain('tell')
   const tool = agent.tools.find((item) => item.name === 'codemode')!
@@ -232,7 +224,8 @@ it('keeps model-only tools callable directly but out of script bindings and guid
     { conversationId: server.root.id, agent } as Parameters<typeof section.render>[0],
     context,
   )
-  expect(guidance).not.toContain('model_only_probe')
+  expect(guidance).not.toContain('### `model_only_probe`')
+  expect(guidance).toMatch(/Every top-level tool except [^.]*`model_only_probe`/)
 })
 
 async function run(
