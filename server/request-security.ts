@@ -105,6 +105,11 @@ export function deviceOf(headers: IncomingHttpHeaders): Device {
   return { device: `${kind} ${browser}`, login, ...(address ? { address } : {}) }
 }
 
+export function writerDevice(headers: IncomingHttpHeaders): Device {
+  const { login, ...device } = deviceOf(headers)
+  return login && sourceOf(headers).source === 'person' ? { ...device, login } : device
+}
+
 function lastProxyVouchedTailnetAddress(header: string | string[] | undefined) {
   const address = [header ?? []].flat().join(',').split(',').at(-1)?.trim() ?? ''
   const family = isIP(address)

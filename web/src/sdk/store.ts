@@ -50,6 +50,8 @@ export interface State {
   docsOf: Readonly<Record<number, Docs>>
   /** The root conversation's `ultimate.ui` document, once streamed; read it through `uiState`. */
   shared?: Readonly<Record<string, JsonValue>>
+  /** The Tailscale login this page's requests carry through Tailscale Serve; absent on loopback. */
+  login?: string
   system?: SystemInfo
   conversations: readonly ConversationSummary[]
   tasks?: TaskGraph
@@ -681,7 +683,9 @@ export function createStore(options: StoreOptions = {}) {
             raw.slice(cut + 1),
           )
         } else if (name === 'stream') {
-          streamId = (JSON.parse(raw) as ServerEvents['stream']).id
+          const handshake = JSON.parse(raw) as ServerEvents['stream']
+          streamId = handshake.id
+          if (state.login !== handshake.login) set({ login: handshake.login })
           abortActiveFlush()
           flushing = false
           flushQueued = false

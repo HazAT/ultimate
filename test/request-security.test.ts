@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest'
-import { admit, deviceOf, loopbackAuthority, loopbackOrigin } from '../server/request-security.ts'
+import {
+  admit,
+  deviceOf,
+  loopbackAuthority,
+  loopbackOrigin,
+  writerDevice,
+} from '../server/request-security.ts'
 
 it.each(['127.0.0.1', 'localhost', '[::1]', 'ultimate.localhost', 'preview.ultimate.localhost'])(
   'admits direct loopback host and origin %s on the listening port',
@@ -61,6 +67,16 @@ it('labels a request by its browser, with the Tailscale login only behind Serve'
     device: 'desktop chrome',
   })
   expect(deviceOf({})).toEqual({ device: 'desktop other' })
+})
+
+it("names a writer's login only when the page says a person made the request", () => {
+  const serve = { 'tailscale-user-login': 'me@example.com', 'x-forwarded-for': '100.64.0.2' }
+  expect(writerDevice(serve).login).toBe('me@example.com')
+  expect(writerDevice({ ...serve, 'x-ultimate-source': 'agent' })).toEqual({
+    device: 'desktop other',
+    address: '100.64.0.2',
+  })
+  expect(writerDevice({ ...serve, 'x-ultimate-source': 'app' }).login).toBeUndefined()
 })
 
 it('keeps only the tailnet address Serve forwarded', () => {

@@ -53,17 +53,20 @@ every write from a page an agent opened being the agent's); an unchanged value a
 hover and focus are never stored, so never recorded; the System surface's UI changes tab, `extensions/ui`),
 each with the browser's `device` label and, through Tailscale Serve, the `login` and the client's tailnet `address`
 (`100.64.0.0/10` or `fd7a:115c:a1e0::/48`, for example `100.64.0.2`; any other forwarded address is dropped). UI
-action calls get the same `Device` as `ctx.device`, and `ctx.uiChanged(tx, …)` records a change with who made the
+action calls get the same `Device` as `ctx.device`, without the `login` when the page marks the call as an agent's or the app's, and `ctx.uiChanged(tx, …)` records a change with who made the
 call: `agent` for an agent's call on the server, or the page's `x-ultimate-source` header (`agent` while the page's
 agent bridge runs an `act`, `app` inside `writingAs('app', …)`, else `person`, or `agent` on a page an agent
 opened). A `/api/ui` op's own `who` overrides the header, so one page-exit request carries several writers. The page's claim is an attribution label, not a
 permission. Who typed an input stays with it: a
-prompt, steer or follow-up typed through Tailscale Serve is placed as a `pi.user` entry with `data: {login}`, an answer
-or dismissal from a card as a `board.message` whose data has `login`, and a review as `review.comments` with `login`;
-input from loopback, agents, automations and other projects carries none, and no entry stores the address. To name the
-sender to the model, read `login` from the live context's input entries in a `beforeRequest` hook (as
-`extensions/recall/server.ts` reads the latest input), not in `beforeInput`: that runs only for the first input of a
-new run, so it misses the other follow-ups placed with it and every steer. A typed input and a review commit
+prompt, steer or follow-up typed in the composer through Tailscale Serve is placed as a `pi.user` entry with
+`data: {login}`, an answer from a card as a `board.message` input and a dismissal as a `board.message` note, each with
+`login` in its data, and a review as `review.comments` with `login`. Input from loopback, agents (also an agent driving
+the page, `x-ultimate-source: agent`), automations, other projects, side-chat turns and ACP carries none, and no entry
+stores the address. The login is attribution, not proof: it is what Serve vouched for, and a process with local
+access to the machine is inside that trust boundary. To name senders to the model, look at every entry since the
+model's last answer in a `beforeRequest` hook (the live context, as `extensions/recall/server.ts` reads it): one
+request can follow several inputs placed together and a dismissal note. `beforeInput` is the wrong place: it runs only
+for the first input of a new run, so it misses the follow-ups placed with it, steers placed mid-run and notes. A typed input and a review commit
 right after Pi admits them, which has no hook for queued inputs; answers commit with their reply. Something the user must see
 exactly once and that feeds the result the owner reports, like the lander waking a landed branch's starter, stays a
 call, idempotent by request id; when it calls up the layering, it goes through an

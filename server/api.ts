@@ -43,7 +43,7 @@ import { clampThinkingLevel, getSupportedThinkingLevels } from '@earendil-works/
 import { Metadata } from './metadata.ts'
 import { EVENT_LOG_LABEL, emit, uiChange } from './events.ts'
 import { ChangedEvent, UserInputEvent } from '../shared/events.ts'
-import { admit, deviceOf, sourceOf } from './request-security.ts'
+import { admit, deviceOf, sourceOf, writerDevice } from './request-security.ts'
 import type { Access } from './request-security.ts'
 import { conversationIndex } from './project.ts'
 import { shortTitle } from '../lib/title.ts'
@@ -238,7 +238,7 @@ async function runAction(
       controller.signal,
       id === undefined ? undefined : parseConversationId(id),
       'ui',
-      deviceOf(request.headers),
+      writerDevice(request.headers),
       sourceOf(request.headers),
     )
     const current = publish({ result: result ?? null })
@@ -426,7 +426,8 @@ export async function createApi(
     connections.set(id, connection)
     pageConnected()
     const { send } = sse
-    send('stream', { id })
+    const { login } = deviceOf(request.headers)
+    send('stream', { id, ...(login ? { login } : {}) })
     send('system', system.current())
     send('conversations', summaries)
     send('ui', { value: ui!.value })
@@ -893,7 +894,7 @@ export async function createApi(
                     ...blocks,
                   ]
                 : expanded
-              const device = deviceOf(request.headers)
+              const device = writerDevice(request.headers)
               const submission = await conversation.submit(
                 {
                   type: 'input',

@@ -36,6 +36,10 @@ const message = (id: number, mode: 'steer' | 'followUp' = 'steer'): InboxItem =>
   content: `Message from #5:\nagent ${id}`,
   entry: { kind: 'message', data: { from: 5 } },
 })
+const typedBy = (id: number, login: string): InboxItem => ({
+  ...steer(id, `${login} ${id}`),
+  entry: { kind: 'pi.user', data: { login } },
+})
 const image = { data: 'QUJD', mimeType: 'image/png' }
 
 describe('previewParts', () => {
@@ -103,6 +107,21 @@ describe('withdrawQueuedSteer', () => {
     ).resolves.toEqual({ text: 'steer 1', images: [] })
     expect(api.cancelSubmission.mock.calls).toEqual([[1, 7]])
   })
+  it("merges only into the same writer's steer, never one typed under another login", async () => {
+    const queue = [steer(1), typedBy(2, 'alice@example.com'), typedBy(3, 'bob@example.com')]
+    const api = accepting()
+    await expect(
+      withdrawQueuedSteer(api, 7 as ConversationId, queue, 'alice@example.com'),
+    ).resolves.toEqual({ text: 'alice@example.com 2', images: [] })
+    await expect(withdrawQueuedSteer(api, 7 as ConversationId, queue)).resolves.toEqual({
+      text: 'steer 1',
+      images: [],
+    })
+    expect(api.cancelSubmission.mock.calls).toEqual([
+      [2, 7],
+      [1, 7],
+    ])
+  })
   it('merges nothing without a queued steer', async () => {
     const api = accepting()
     await expect(
@@ -141,6 +160,13 @@ describe('recallQueued', () => {
       queue.filter((item) => item.mode !== 'steer' || item.entry),
     )
     expect(followUps.map((input) => input.text)).toEqual(['follow-up 2', 'follow-up 6'])
+  })
+  it("recalls a writer's own queued input, typed through Tailscale, and nobody else's", async () => {
+    const queue = [steer(1), typedBy(2, 'alice@example.com'), typedBy(3, 'bob@example.com')]
+    const alice = await recallQueued(accepting(), 7 as ConversationId, queue, 'alice@example.com')
+    expect(alice.map((input) => input.text)).toEqual(['alice@example.com 2'])
+    const loopback = await recallQueued(accepting(), 7 as ConversationId, queue)
+    expect(loopback.map((input) => input.text)).toEqual(['steer 1'])
   })
   it('leaves out an input the run took meanwhile', async () => {
     const recalled = await recallQueued(taken([2]), 7 as ConversationId, [steer(2), steer(3)])

@@ -116,6 +116,7 @@ function Inbox(props: { items: readonly InboxItem[] }) {
   const extensions = useExtensions()
   const renderer = createMemo(() => inboxRenderer(extensions()))
   const [error, setError] = createSignal<string>()
+  const login = useStore((state) => state.login)
   const queued = createMemo(() => props.items.filter((item) => item.mode !== 'write'))
   const cancel = (submissionId: number) => {
     setError(undefined)
@@ -167,7 +168,7 @@ function Inbox(props: { items: readonly InboxItem[] }) {
             }}
           </For>
         </div>
-        <Show when={queued().some(isUserPrompt)}>
+        <Show when={queued().some((item) => isUserPrompt(item, login()))}>
           <div class="mt-0.5 flex justify-end text-[11px] text-muted-foreground/70 pointer-coarse:hidden">
             <span>
               <Kbd>↑</Kbd> edit queued
@@ -256,7 +257,8 @@ function ComposerEditor(props: { dock?: boolean }) {
   const loading = createMemo(() => conversation().loading)
   const busy = createMemo(() => conversation().busy)
   const inbox = createMemo(() => conversation().inbox)
-  const recallable = createMemo(() => inbox().some(isUserPrompt))
+  const login = useStore((state) => state.login)
+  const recallable = createMemo(() => inbox().some((item) => isUserPrompt(item, login())))
   const draft = createMemo(() => getDraft(id()))
   const [placeholder, setPlaceholder] = createSignal<string>()
   const talk = useProvided(DictationShortcut, () => null)
@@ -287,7 +289,9 @@ function ComposerEditor(props: { dock?: boolean }) {
     const typedAt = current.get().revision
     const mode = busy() ? (how ?? 'steer') : undefined
     const withdrawn =
-      mode === 'steer' ? await withdrawQueuedSteer(api, conversationId, inbox()) : undefined
+      mode === 'steer'
+        ? await withdrawQueuedSteer(api, conversationId, inbox(), login())
+        : undefined
     const input = withdrawn ? mergedSteer(withdrawn, typed) : typed
     events.emit('ultimate:sent', { conversationId })
     try {
@@ -308,7 +312,7 @@ function ComposerEditor(props: { dock?: boolean }) {
     if (loading() || current.get().sending || conversationId === undefined) return
     current.set({ sending: true, error: undefined })
     try {
-      const recalled = await recallQueued(api, conversationId, inbox())
+      const recalled = await recallQueued(api, conversationId, inbox(), login())
       restoreDraft(current, recalledText(current.get().text, recalled))
       current.set({
         images: [...current.get().images, ...recalled.flatMap((input) => input.images)],

@@ -531,7 +531,7 @@ export default host => {
 }`,
     })
     server.host.faux!.setResponses([held, fauxAssistantMessage('Answered')])
-    const submit = (text: string, login?: string, whenBusy?: string) =>
+    const submit = (text: string, login?: string, whenBusy?: string, source?: string) =>
       new Promise<number>((resolve, reject) => {
         const req = request(
           server.url + '/api/conversations/1/submit',
@@ -547,6 +547,7 @@ export default host => {
                     'tailscale-user-login': login,
                   }
                 : { origin: server.url }),
+              ...(source ? { 'x-ultimate-source': source } : {}),
             },
           },
           (response) => {
@@ -561,12 +562,43 @@ export default host => {
     expect(await submit('steer from bob', 'bob@example.com', 'steer')).toBe(202)
     expect(await submit('follow-up from loopback', undefined, 'followUp')).toBe(202)
     expect(await submit('follow-up from alice', 'alice@example.com', 'followUp')).toBe(202)
+    // A page's agent bridge typing in Alice's browser is not Alice.
+    expect(await submit('follow-up by an agent', 'alice@example.com', 'followUp', 'agent')).toBe(
+      202,
+    )
     expect((await post(server, '/api/conversations/1/abort')).status).toBe(200)
     expect(await submit('next')).toBe(202)
     await until(
       async () =>
         (await server.harness.snapshot(LiveDoc, server.root.id, context))?.run === undefined,
     )
+    // The page learns its own login from the stream's handshake, so it recalls only that writer's queued input.
+    const handshake = await new Promise<string>((resolve, reject) => {
+      const req = request(
+        server.url + '/api/events',
+        {
+          headers: {
+            host: new URL(origin).host,
+            origin,
+            'x-forwarded-for': '100.64.0.2',
+            'tailscale-user-login': 'alice@example.com',
+          },
+        },
+        (response) => {
+          response.setEncoding('utf8')
+          let received = ''
+          response.on('data', (chunk: string) => {
+            received += chunk
+            if (!/event: stream\ndata: .*\n/.test(received)) return
+            resolve(received)
+            response.destroy()
+          })
+        },
+      )
+      req.on('error', reject)
+      req.end()
+    })
+    expect(handshake).toContain('"login":"alice@example.com"')
     const inputs = (await server.root.context(context)).entries.flatMap((entry) =>
       entry.kind === 'pi.user' && entry.model?.[0]?.role === 'user'
         ? [[entry.model[0].content, entry.data]]
@@ -577,6 +609,7 @@ export default host => {
       ['steer from bob', { login: 'bob@example.com' }],
       ['follow-up from loopback', undefined],
       ['follow-up from alice', { login: 'alice@example.com' }],
+      ['follow-up by an agent', undefined],
       ['next', undefined],
     ])
   })
