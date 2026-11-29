@@ -36,16 +36,9 @@ const SHARED_PIN_POLL_MS = 30_000
 const NAVIGATION_EXPIRY_MS = 15_000
 const HOVER_DELAY_MS = 150
 const STATS_DELAY_MS = 400
-const variant = new URLSearchParams(location.search).get('rail') === 'b' ? 'b' : 'a'
-const demo = new URLSearchParams(location.search).has('demo')
 const waitingClass =
-  variant === 'a'
-    ? 'shadow-[0_0_0_1.5px_var(--color-warning),0_0_10px_1px_color-mix(in_oklab,var(--color-warning)_55%,transparent)] opacity-100'
-    : 'shadow-[0_0_0_1.5px_var(--color-warning)] opacity-100'
-const workingClass =
-  variant === 'a'
-    ? 'animate-glow opacity-100 [--glow:oklch(0.78_0.14_var(--swatch-h)/0.75)]'
-    : 'opacity-100 shadow-[0_0_0_1px_oklch(0.85_0.1_var(--swatch-h)/0.9),0_0_6px_oklch(0.78_0.14_var(--swatch-h)/0.5)]'
+  'opacity-100 shadow-[0_0_0_1.5px_var(--color-warning),0_0_10px_1px_color-mix(in_oklab,var(--color-warning)_55%,transparent)]'
+const workingClass = 'animate-glow opacity-100 [--glow:oklch(0.78_0.14_var(--swatch-h)/0.75)]'
 const titleBarAlignedHeader = 'flex h-9 shrink-0 items-center border-b border-border/70'
 const statusLineAlignedFooter =
   'flex h-7 shrink-0 items-center border-t border-border/70 font-mono text-[10px] text-muted-foreground/70 md:pointer-coarse:box-content md:pointer-coarse:pb-3'
@@ -158,21 +151,7 @@ function ProjectsRail() {
   }
   onSettled(() => enter.cancel)
 
-  const projects = () => {
-    const listed = list.data() ?? []
-    if (!demo) return listed
-    const states = [
-      { busy: 2, questions: 0 },
-      {},
-      { busy: 1, questions: 2 },
-      { busy: 1, questions: 0 },
-      { busy: 0, questions: 0 },
-    ]
-    return listed.map((project, index) => ({
-      ...project,
-      ...(project.offline ? {} : states[index % states.length]),
-    }))
-  }
+  const projects = () => list.data() ?? []
   const loading = () => !list.data() && !list.error()
   const wide = () => hover() || pinned()
   const family = createMemo(() => projects().map((project) => project.name))
@@ -409,6 +388,7 @@ function Row(props: {
           : 'disabled:opacity-100 data-disabled:opacity-100',
         props.wide && (here() ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/50'),
       )}
+      data-activity={signal()}
       data-project={props.project.name}
       disabled={!href()}
       onClick={(event) => {

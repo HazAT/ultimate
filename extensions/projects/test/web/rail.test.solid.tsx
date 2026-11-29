@@ -181,6 +181,7 @@ it('lists projects by name, leaves the current project unfocusable, and an agent
       ['my-app', 'http://127.0.0.1:4750/', 'My App · owner/my-app · :4750'],
     ],
   )
+  expect(rows.map((row) => row.dataset.activity)).toEqual(['working', 'waiting', undefined])
   const currentRow = container.querySelector<HTMLButtonElement>('button[aria-current="page"]')!
   expect(currentRow.dataset.project).toBe('ultimate')
   expect(currentRow.disabled).toBe(true)
