@@ -36,6 +36,15 @@ const SHARED_PIN_POLL_MS = 30_000
 const NAVIGATION_EXPIRY_MS = 15_000
 const HOVER_DELAY_MS = 150
 const STATS_DELAY_MS = 400
+const variant = new URLSearchParams(location.search).get('rail') === 'b' ? 'b' : 'a'
+const waitingClass =
+  variant === 'a'
+    ? 'shadow-[0_0_0_1.5px_var(--color-warning),0_0_10px_1px_color-mix(in_oklab,var(--color-warning)_55%,transparent)] opacity-100'
+    : 'shadow-[0_0_0_1.5px_var(--color-warning)] opacity-100'
+const workingClass =
+  variant === 'a'
+    ? 'animate-glow opacity-100 [--glow:oklch(0.78_0.14_var(--swatch-h)/0.75)]'
+    : 'opacity-100 shadow-[0_0_0_1px_oklch(0.85_0.1_var(--swatch-h)/0.9),0_0_6px_oklch(0.78_0.14_var(--swatch-h)/0.5)]'
 const titleBarAlignedHeader = 'flex h-9 shrink-0 items-center border-b border-border/70'
 const statusLineAlignedFooter =
   'flex h-7 shrink-0 items-center border-t border-border/70 font-mono text-[10px] text-muted-foreground/70 md:pointer-coarse:box-content md:pointer-coarse:pb-3'
@@ -349,6 +358,7 @@ function Row(props: {
   const pending = () => opening() === props.project.url
   const busy = () => (props.project.busy ?? 0) > 0
   const questions = () => props.project.questions ?? 0
+  const signal = () => (questions() > 0 ? 'waiting' : busy() ? 'working' : undefined)
   const href = () => target(props.project, location)
   const unreachable = () => !here() && !href()
   const title = createMemo(() =>
@@ -426,26 +436,14 @@ function Row(props: {
               props.first ? 'rounded-t-md' : 'rounded-t-[1px]',
               props.last ? 'rounded-b-md' : 'rounded-b-[1px]',
               pending() && 'animate-pulse-dot',
+              signal() === 'waiting' && waitingClass,
+              signal() === 'working' && workingClass,
               props.project.offline &&
                 'border border-dashed border-muted-foreground/50 bg-transparent! opacity-60',
             )}
             family={props.family}
             folder={props.project.name}
           />
-          <Show when={!props.wide}>
-            <Show
-              when={questions() > 0}
-              fallback={
-                <Show when={busy()}>
-                  <span class="absolute inset-0 m-auto size-2 animate-pulse-dot rounded-full bg-brand ring-2 ring-sidebar" />
-                </Show>
-              }
-            >
-              <span class="absolute inset-0 m-auto flex h-4 w-fit min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 font-mono text-[9.5px] leading-none font-semibold text-black tabular-nums ring-2 ring-sidebar">
-                {questions()}
-              </span>
-            </Show>
-          </Show>
         </span>
       </span>
       <Show when={props.wide}>
@@ -477,14 +475,7 @@ function Row(props: {
               </Show>
             </span>
           </span>
-          <Show
-            when={questions() > 0}
-            fallback={
-              <Show when={busy()}>
-                <span class="size-1.5 shrink-0 animate-pulse-dot rounded-full bg-brand" />
-              </Show>
-            }
-          >
+          <Show when={questions() > 0}>
             <span class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-amber-400/15 px-1.5 font-mono text-[10px] font-semibold text-amber-700 tabular-nums ring-1 ring-amber-500/30 ring-inset dark:text-amber-300">
               {questions()}
             </span>
