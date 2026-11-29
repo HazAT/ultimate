@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { status } from '../server.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
 import { createTestExtensionHost } from '../../../test/helpers.ts'
+import { Standing } from '../../subagents/api.ts'
 
 const services: Record<string, unknown> = {
   update: {
@@ -38,6 +39,14 @@ const services: Record<string, unknown> = {
   },
 }
 const signal = new AbortController().signal
+const snapshots =
+  (branches: number[], standing: Record<string, number> = { ultimate: 1 }) =>
+  async (doc: unknown, id: number) =>
+    doc === Standing
+      ? standing
+      : branches.includes(id)
+        ? { branch: { from: 1, at: 1, intent: 'Fix' } }
+        : {}
 const host = (off: string[] = []) =>
   createTestExtensionHost({
     want: (api: { name: string }) => (off.includes(api.name) ? undefined : services[api.name]),
@@ -49,10 +58,7 @@ const host = (off: string[] = []) =>
       { id: 4, busy: false },
       { id: 5, busy: false, parentConversationId: 2 },
     ],
-    harness: () => ({
-      snapshot: async (_doc: unknown, id: number) =>
-        [2, 4].includes(id) ? { branch: { from: 1, at: 1, intent: 'Fix' } } : {},
-    }),
+    harness: () => ({ snapshot: snapshots([2, 3, 4]) }),
     system: () => ({ process: { generation: 3 } }),
     extensions: () => [
       {
@@ -153,10 +159,7 @@ it('counts as idle only open branches at rest, not standing agents, subagents or
       createTestExtensionHost({
         ...host(['update', 'watchdog', 'health']),
         conversations: () => conversations,
-        harness: () => ({
-          snapshot: async (_doc: unknown, id: number) =>
-            branches.has(id) ? { branch: { from: 1, at: 1, intent: 'Fix' } } : {},
-        }),
+        harness: () => ({ snapshot: snapshots([...branches]) }),
       }),
       0,
       1000,
@@ -168,4 +171,26 @@ it('counts as idle only open branches at rest, not standing agents, subagents or
   expect(await counted([standing, concludedBranch, subagent])).toBe(0)
   expect(await counted([standing, concludedBranch, subagent, { id: 2, busy: false }])).toBe(1)
   expect(await counted([standing, { id: 3, busy: true }])).toBe(0)
+})
+
+it('counts as busy only branches and standing agents, not their subagents or side chats', async () => {
+  const conversations = [
+    { id: 1, busy: false },
+    { id: 2, busy: true },
+    { id: 3, busy: true, parentConversationId: 2 },
+    { id: 4, busy: true, parentConversationId: 3 },
+    { id: 5, busy: true, parentConversationId: 2 },
+    { id: 6, busy: true },
+  ]
+  const result = await status(
+    createTestExtensionHost({
+      ...host(['update', 'watchdog', 'health']),
+      conversations: () => conversations,
+      harness: () => ({ snapshot: snapshots([2], { ultimate: 1, triage: 6 }) }),
+    }),
+    0,
+    1000,
+    signal,
+  )
+  expect(result.busy).toBe(2)
 })

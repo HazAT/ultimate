@@ -1,5 +1,6 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { defineExtension } from '@earendil-works/pi-durable'
+import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
@@ -8,6 +9,7 @@ import { ConversationsApi } from '../conversations/api.ts'
 import { HealthApi } from '../health/api.ts'
 import { Branch } from '../lineage/api.ts'
 import { MessagesApi } from '../messages/api.ts'
+import { Standing } from '../subagents/api.ts'
 import { UpdateApi } from '../update/api.ts'
 import { WatchdogApi } from '../watchdog/api.ts'
 import { StatusAction } from './refs.ts'
@@ -42,16 +44,23 @@ async function projectProgress(host: ExtensionHost, signal: AbortSignal) {
   return undefined
 }
 
-async function idleBranches(
+async function agentCounts(
   host: ExtensionHost,
   conversations: ReturnType<ExtensionHost['conversations']>,
   concluded: ReadonlySet<ConversationId>,
 ) {
-  const resting = conversations.filter(({ id, busy }) => !busy && !concluded.has(id))
-  const branches = await Promise.all(
-    resting.map(async ({ id }) => (await host.harness().snapshot(Branch, id, context))?.branch),
+  const standing = new Set(
+    Object.values((await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, context)) ?? {}),
   )
-  return branches.filter(Boolean).length
+  const open = conversations.filter(({ id }) => !concluded.has(id))
+  const branches = await Promise.all(
+    open.map(async ({ id }) => !!(await host.harness().snapshot(Branch, id, context))?.branch),
+  )
+  const agents = open.filter(({ id }, index) => branches[index] || standing.has(id))
+  return {
+    busy: agents.filter(({ busy }) => busy).length,
+    idle: open.filter(({ busy }, index) => branches[index] && !busy).length,
+  }
 }
 
 export async function status(
@@ -64,16 +73,19 @@ export async function status(
   const watchdog = host.want(WatchdogApi)
   const health = host.want(HealthApi)
   const updateState = update?.state().catch(meansNone)
-  const [clone, failures, providers, open, progress, concluded] = await Promise.all([
+  const conversations = host.conversations()
+  const [clone, failures, providers, open, progress, counts] = await Promise.all([
     updateState,
     watchdog?.failures(since),
     health?.providers(),
     host.need(MessagesApi).openQuestions(context),
     projectProgress(host, signal),
-    host.need(ConversationsApi).concluded(context),
+    host
+      .need(ConversationsApi)
+      .concluded(context)
+      .then((concluded) => agentCounts(host, conversations, concluded)),
   ])
   const first = open[0]
-  const conversations = host.conversations()
   return {
     at: now,
     generation: host.system().process.generation,
@@ -119,8 +131,7 @@ export async function status(
           }
         : {}),
     },
-    busy: conversations.filter((conversation) => conversation.busy).length,
-    idle: await idleBranches(host, conversations, concluded),
+    ...counts,
     extensions: host.extensions().map(({ name, source, enabled, server }) => ({
       name,
       source,
