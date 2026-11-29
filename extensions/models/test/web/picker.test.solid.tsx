@@ -5,7 +5,7 @@ import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
-import type { ConfigureRequest, ModelsResponse, StreamedView } from '../../../../shared/protocol.ts'
+import type { ModelsResponse, StreamedView } from '../../../../shared/protocol.ts'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
@@ -289,18 +289,21 @@ it('targets the side chat from thinking controls and the picker, including after
   }
 })
 
-it('picks a model and thinking kept outside any conversation through the pick, not configure', async () => {
-  const changes: object[] = []
+it('a pick kept outside any conversation offers only families and writes through pickFamily', async () => {
+  const picked: object[] = []
   const [ref, setRef] = createSignal({ provider: 'faux', modelId: 'orion' })
-  const [thinking, setThinking] = createSignal<'off' | 'low' | 'high'>('low')
+  const [family, setFamily] = createSignal<string>()
+  let refuse = true
   const pick = {
     name: 'Next',
     ref,
-    thinking,
-    configure: async (change: ConfigureRequest) => {
-      changes.push({ ...change, by: writerNow() })
-      if (change.model) setRef(change.model)
-      if (change.thinkingLevel) setThinking(change.thinkingLevel as 'off' | 'low' | 'high')
+    thinking: () => 'low' as const,
+    family,
+    pickFamily: async (name: string) => {
+      picked.push({ name, by: writerNow() })
+      if (refuse) throw new Error('save refused')
+      setFamily(name)
+      setRef({ provider: 'faux', modelId: 'atlas' })
     },
   }
   const container = renderSolid(() => (
@@ -315,18 +318,19 @@ it('picks a model and thinking kept outside any conversation through the pick, n
   expect(chip()?.textContent).toContain('orion·low')
   expect(await act('Next model', 'setOpen', true)).toMatchObject({ ok: true })
   await expectDistinctAgentNames(agent)
-  expect(await act('Thinking level', 'setValue', 'high')).toMatchObject({ ok: true })
-  expect(await act('Pick another model', 'press')).toMatchObject({ ok: true })
-  expect(container.querySelector('[data-highlighted][role="option"]')?.textContent).toContain(
-    'orion',
-  )
-  expect(await act('Search model catalog', 'run', 'faux/atlas')).toMatchObject({ ok: true })
-  expect(changes).toEqual([
-    { thinkingLevel: 'high', by: 'agent' },
-    { model: { provider: 'faux', modelId: 'atlas' }, by: 'agent' },
+  expect(container.querySelector('[aria-label="Pick another model"]')).toBeNull()
+  expect(container.querySelector('[aria-label="Thinking level"]')).toBeNull()
+  expect(await act('Review family', 'press')).toMatchObject({ ok: true })
+  expect(container.textContent).toContain('save refused')
+  expect(chip()?.textContent).toContain('orion·low')
+  refuse = false
+  expect(await act('Review family', 'press')).toMatchObject({ ok: true })
+  expect(picked).toEqual([
+    { name: 'Review', by: 'agent' },
+    { name: 'Review', by: 'agent' },
   ])
   expect(writes()).toEqual([])
-  expect(chip()?.textContent).toContain('atlas·high')
+  expect(chip()?.textContent).toContain('Review·low')
 })
 
 it('lets an agent start a provider login and answer a streamed secret prompt without reading it', async ({

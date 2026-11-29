@@ -54,7 +54,14 @@ import {
   lastSettledInputAnswer,
   NoSettledInputAnswer,
 } from '../../lib/settled-answer.ts'
-import { readSettings, userSettingsPath } from '../../lib/settings.ts'
+import { assignFeature, readFamilies } from '../../lib/families-settings.ts'
+import {
+  BUILTIN_FAMILIES,
+  DEFAULT_FAMILY,
+  FEATURES,
+  familyTitle,
+  refOf,
+} from '../../lib/families.shared.ts'
 import { imageMimeTypes, maxImageBytes, maxImages } from '../../shared/protocol.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { Family } from '../models/api.ts'
@@ -79,7 +86,6 @@ import {
 import {
   RecordAction,
   OpenAction,
-  PickAction,
   StatusAction,
   StopAction,
   TurnAction,
@@ -103,7 +109,6 @@ import type {
 import { sideChatPrompt } from './prompt.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
-const DEFAULT_MODEL = { provider: 'claude-code', modelId: 'claude-opus-5-5' }
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024
 const PLACEHOLDER = '(no transcript yet)'
 const MAX_WORDS = 6_000
@@ -124,17 +129,8 @@ const SIDE_CHAT_TOOLS = [
   'side_chat_handoff',
 ]
 const QUESTION_TOOLS = ['draft_answers', 'read', 'bash', 'memory', 'web_search', 'web_fetch']
-const THINKING_LEVELS: readonly ModelThinkingLevel[] = [
-  'off',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-]
 
-export const userActions = ['open', 'record', 'turn', 'pick', 'stop', 'end', 'question', 'answer']
+export const userActions = ['open', 'record', 'turn', 'stop', 'end', 'question', 'answer']
 
 const EndRequested = defineSignal({ name: 'side-chat.end', version: 1, schema: lit(true) })
 
@@ -152,15 +148,13 @@ export const Session = defineDoc<SideChatSession>({
   initial: () => ({ sessions: {} }),
 })
 
-type ModelSource = 'picked' | 'settings' | 'default'
-
 export const Fork = defineDoc<
   SideChatFork & {
     seen?: EntryId
     introduced?: true
     ended?: true
     ending?: Ending | { reason: 'quiet' }
-    opened?: { model: string; source: ModelSource }
+    opened?: { family: string }
     quiet?: TaskId
     activeAt?: number
     previous?: { id: ConversationId; summary: string }
@@ -190,24 +184,20 @@ export const docs = [Session, Fork, LegacyVoiceFork]
 export const hearsAudio = (model: { provider: string; modelId: string }) =>
   /gemini/i.test(model.modelId)
 
-const parseModel = (value: unknown) => {
-  if (typeof value !== 'string' || !value.includes('/')) return undefined
-  const [provider, ...rest] = value.split('/')
-  return { provider, modelId: rest.join('/') }
-}
+const FEATURE = 'side-chat'
 
-async function sideChatModelSource(host: ExtensionHost) {
-  const picked = parseModel(
-    (await host.harness().snapshot(Session, ROOT_CONVERSATION_ID, context))?.model,
-  )
-  if (picked) return { model: picked, source: 'picked' as const }
-  const settings = await readSettings(userSettingsPath(host.userHome))
-  const configured = parseModel((settings.sideChat as { model?: unknown } | undefined)?.model)
-  if (configured) return { model: configured, source: 'settings' as const }
-  return { model: DEFAULT_MODEL, source: 'default' as const }
+async function sideChatFamily(host: ExtensionHost) {
+  const families = await readFamilies(host.userHome, host.projectRoot, await host.projectSettings())
+  const assigned = families.assign[FEATURE] ?? FEATURES[FEATURE].family
+  const family = Object.hasOwn(families.families, assigned) ? assigned : DEFAULT_FAMILY
+  const spec = families.families[family]
+  const provider = host.settings.getDefaultProvider()
+  const modelId = host.settings.getDefaultModel()
+  const piDefault = provider && modelId ? { provider, modelId } : undefined
+  const model =
+    refOf(spec.model) ?? piDefault ?? refOf(BUILTIN_FAMILIES[FEATURES[FEATURE].family].model)!
+  return { family, model, thinking: thinkingFor(host, model, spec.thinking) }
 }
-
-const SOURCE_LABEL = { picked: 'picked', settings: 'from settings', default: 'default' }
 
 const recordings = (host: ExtensionHost, session: ConversationId) =>
   join(host.home, 'side-chat', String(session))
@@ -302,17 +292,11 @@ async function checkBranch(
     throw new Error(`#${id} is concluded`)
 }
 
-const modelName = (model: { provider: string; modelId: string }) =>
-  `${model.provider}/${model.modelId}`
-
-function keepModel(
-  session: SideChatSession,
-  fork: { opened?: { model: string } },
-  agent: { model?: { provider: string; modelId: string }; thinkingLevel?: ModelThinkingLevel },
-) {
-  if (agent.model && modelName(agent.model) !== fork.opened?.model)
-    session.model = modelName(agent.model)
-  if (agent.thinkingLevel) session.thinking = agent.thinkingLevel
+async function keepPickedFamily(host: ExtensionHost, fork: ConversationId, ctx: Context) {
+  const picked = (await host.harness().snapshot(Family, fork, ctx))?.name
+  const opened = (await host.harness().snapshot(Fork, fork, ctx))?.opened?.family
+  if (picked && picked !== opened)
+    await assignFeature(host.userHome, host.projectRoot, FEATURE, picked)
 }
 
 function thinkingFor(
@@ -375,7 +359,7 @@ async function openSession(
   if (!(await host.harness().commit((tx) => forkableSource(tx, source), context)))
     throw new Error(`#${source} is neither a standing agent nor a branch`)
   const answer = await lastSettledInputAnswer(host, source, context)
-  const configured = await sideChatModelSource(host)
+  const configured = await sideChatFamily(host)
   const id = await host.harness().commit(async (tx) => {
     const session = await tx.doc(Session, ROOT_CONVERSATION_ID)
     const open = session.sessions?.[source]?.id
@@ -397,31 +381,31 @@ async function forkSession(
   session: SideChatSession,
   source: ConversationId,
   at: EntryId,
-  configured: Awaited<ReturnType<typeof sideChatModelSource>>,
+  configured: Awaited<ReturnType<typeof sideChatFamily>>,
   question?: BoardMessage,
 ) {
   if ((await tx.doc(Fork, source)).of !== undefined)
     throw new Error('A side chat cannot open another side chat')
   const sourceName = await sourceNameOf(host, tx, source)
   const previous = session.sessions?.[source]?.last
-  const { model, source: modelSource } = configured
+  const { family, model, thinking } = configured
   const fork = await tx.forkConversation(source, at, { ownership: { kind: 'ownerless' } })
   const startedAt = Date.now()
   Object.assign(await tx.doc(Fork, fork.id), {
     of: source,
     at,
     seen: at,
-    opened: { model: modelName(model), source: modelSource },
+    opened: { family },
     ...(previous?.summary ? { previous: { id: previous.id, summary: previous.summary } } : {}),
     ...(question ? { question: question.id } : {}),
   })
   const agent = await tx.doc(AgentDoc, fork.id)
   await configure(tx, fork.id, {
     model,
-    thinkingLevel: thinkingFor(host, model, session.thinking),
+    thinkingLevel: thinking,
     instructions: sideChatPrompt(fork.id, source, sourceName, !!host.want(VideoApi), question),
   })
-  ;(await tx.doc(Family, fork.id)).name = null
+  ;(await tx.doc(Family, fork.id)).name = family
   const own = question ? ['draft_answers'] : ['ui', 'side_chat_handoff']
   const tools = agent.tools
   if (Array.isArray(tools)) agent.tools = [...tools, ...own.filter((name) => !tools.includes(name))]
@@ -466,7 +450,7 @@ async function questionCallEntry(tx: Tx, asker: ConversationId, call: string) {
 
 async function openOnQuestion(host: ExtensionHost, messageId: number) {
   while (true) {
-    const configured = await sideChatModelSource(host)
+    const configured = await sideChatFamily(host)
     const opened = await host.harness().commit(async (tx) => {
       const message = await questionMessage(tx, messageId)
       if (!message) throw new Error(`No message ${messageId}`)
@@ -713,16 +697,13 @@ export const actions = {
     const open = of === undefined ? undefined : session?.sessions?.[of]?.id
     const agent =
       open === undefined ? undefined : await host.harness().snapshot(AgentDoc, open, context)
-    const opened =
-      open === undefined ? undefined : (await host.harness().snapshot(Fork, open, context))?.opened
-    const resolved = await sideChatModelSource(host)
+    const resolved = await sideChatFamily(host)
+    const family =
+      open === undefined
+        ? resolved.family
+        : (await host.harness().snapshot(Family, open, context))?.name
     const model = agent?.model ?? resolved.model
-    const source: ModelSource = !agent?.model
-      ? resolved.source
-      : modelName(agent.model) === opened?.model
-        ? opened.source
-        : 'picked'
-    const thinking = agent?.thinkingLevel ?? thinkingFor(host, model, session?.thinking)
+    const thinking = agent?.thinkingLevel ?? resolved.thinking
     const removed = !host.modelRuntime.getModel(model.provider, model.modelId)
     const available =
       !removed &&
@@ -730,23 +711,17 @@ export const actions = {
         .getAvailableSnapshot()
         .some((listed) => listed.provider === model.provider && listed.id === model.modelId)
     const name = `${model.provider}/${model.modelId}`
-    const label = `${name} (${SOURCE_LABEL[source]})`
+    const label = family ? `${name} (${familyTitle(family)} family)` : name
     const problem = removed ? `${label}: model removed` : `${label} has no login`
-    const fix = {
-      picked: removed
-        ? 'Use the default, or pick another model in the prompt box below.'
-        : 'Log in to its provider, use the default, or pick another model in the prompt box below.',
-      settings: removed
-        ? 'Change sideChat.model in ~/.ultimate/settings.json, or pick another model in the prompt box below.'
-        : 'Log in to its provider, or pick another model in the prompt box below.',
-      default: 'Log in to its provider, or pick another model in the prompt box below.',
-    }[source]
+    const fix = removed
+      ? 'Pick another family in the prompt box below.'
+      : 'Log in to its provider, or pick another family in the prompt box below.'
     const using = await transcriber(host)
     const transcribes = !!using
     return {
       forkable,
       model: name,
-      source,
+      ...(family ? { family } : {}),
       thinking,
       route: hearsAudio(model) ? ('audio' as const) : ('text' as const),
       transcribes,
@@ -810,33 +785,6 @@ export const actions = {
     }, context)
     host.harness().resume()
     return { audio: id, session }
-  }),
-  pick: implementAction(PickAction, async (args, action) => {
-    const { host } = action
-    const { model, thinkingLevel } = unwrap<{ model: unknown; thinkingLevel: unknown }>(args)
-    const { provider, modelId } = unwrap<{ provider: unknown; modelId: unknown }>(model)
-    if (
-      model !== undefined &&
-      model !== null &&
-      (typeof provider !== 'string' ||
-        typeof modelId !== 'string' ||
-        !host.modelRuntime.getModel(provider, modelId))
-    )
-      throw new Error('Expected model as a known { provider, modelId }, or null for the default')
-    if (thinkingLevel !== undefined && !THINKING_LEVELS.includes(thinkingLevel as never))
-      throw new Error(`Expected thinkingLevel as one of ${THINKING_LEVELS.join(', ')}`)
-    await host.harness().commit(async (tx) => {
-      const session = await tx.doc(Session, ROOT_CONVERSATION_ID)
-      if (Object.values(session.sessions ?? {}).some((each) => each?.id !== undefined))
-        throw new Error('A side chat is open: pick its model in its own prompt box')
-      const picked = () => `${session.model ?? ''}:${session.thinking ?? ''}`
-      const previous = picked()
-      if (model === null) delete session.model
-      else if (model !== undefined) session.model = `${provider as string}/${modelId as string}`
-      if (thinkingLevel !== undefined) session.thinking = thinkingLevel as ModelThinkingLevel
-      await action.uiChanged(tx, { key: 'side-chat.pick', value: picked(), previous })
-    }, context)
-    return {}
   }),
   open: implementAction(OpenAction, async (args, { host }) => ({
     conversation: await openSession(host, await sourceOf(host, args)),
@@ -942,8 +890,9 @@ export const actions = {
       await readRecording(host, id, audio).catch(() => {
         throw new Error('That recording belongs to an ended session; record again')
       })
-    const model = (await host.harness().snapshot(AgentDoc, id, context))?.model ?? DEFAULT_MODEL
-    const route: SideChatRoute = typeof audio === 'string' && hearsAudio(model) ? 'audio' : 'text'
+    const model = (await host.harness().snapshot(AgentDoc, id, context))?.model
+    const route: SideChatRoute =
+      typeof audio === 'string' && model && hearsAudio(model) ? 'audio' : 'text'
     const levels = levelsOf(envelope)
     const data: SideChatTurn = {
       key,
@@ -1314,13 +1263,11 @@ function quietTask(host: ExtensionHost) {
         if (fork.ending?.reason === 'answered')
           await answerCard(host, fork.ending.reply, task.id, ctx)
         await rm(recordings(host, id), { recursive: true, force: true })
+        await keepPickedFamily(host, id, ctx)
         await runtime.commit(async (tx) => {
           const state = await tx.doc(Fork, id)
           const session = await tx.doc(Session, ROOT_CONVERSATION_ID)
-          if (session.sessions?.[source]?.id === id) {
-            keepModel(session, state, await tx.doc(AgentDoc, id))
-            session.sessions[source] = { last }
-          }
+          if (session.sessions?.[source]?.id === id) session.sessions[source] = { last }
           state.ended = true
           delete state.ending
           delete state.quiet

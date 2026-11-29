@@ -97,3 +97,24 @@ export async function writeFamilies(userHome: string, projectRoot: string, value
     }
   })
 }
+
+export async function assignFeature(
+  userHome: string,
+  projectRoot: string,
+  feature: string,
+  family: string,
+) {
+  await updateJson(familiesPath(userHome), readStored, (stored) => {
+    const projects = isObject(stored.projects) ? stored.projects : {}
+    const key = projectKey(projectRoot)
+    const own = projects[key] ?? stored.recent
+    const base = isObject(own) ? own : {}
+    const value = {
+      ...base,
+      assign: { ...(isObject(base.assign) ? base.assign : {}), [feature]: family },
+    }
+    parseFamilies(value)
+    stored.recent ??= value
+    stored.projects = { ...projects, [key]: value }
+  })
+}

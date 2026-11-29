@@ -33,10 +33,6 @@ export type SideChatSession = {
   sessions: Record<number, SideChatSourceSession>
   /** Every side chat fork, so the sidebar never lists it as a regular conversation. */
   forks?: ConversationId[]
-  /** The model the next session starts on, `provider/model`, as last picked in a side chat prompt box; unset, the default. */
-  model?: string
-  /** Its thinking level, likewise; unset, `low`. A model without it uses its closest level. */
-  thinking?: ModelThinkingLevel
 }
 
 /**
@@ -122,7 +118,7 @@ export type SideChatFork = {
 /** How a turn reaches a busy model: `steer` interrupts the run, `followUp` waits until it ends. */
 export type SideChatDelivery = 'steer' | 'followUp'
 
-/** On the root: open and most recently ended side chats per source, all fork ids, and the shared model pick. */
+/** On the root: open and most recently ended side chats per source, all fork ids. */
 export const SideChatSessionDoc = docRef<SideChatSession>('side-chat.session')
 /** The side chat fork's own document, on the fork: see `SideChatFork`. */
 export const SideChatForkDoc = docRef<SideChatFork>('side-chat.fork')
@@ -196,15 +192,6 @@ export const AnswerAction = actionRef<
   { conversation: ConversationId }
 >('side-chat', 'answer')
 
-/**
- * The model or thinking level the next session starts on, picked in the cold prompt box; either may be left out.
- * `model: null` clears the stored pick, so the default applies again.
- */
-export const PickAction = actionRef<
-  { model?: { provider: string; modelId: string } | null; thinkingLevel?: ModelThinkingLevel },
-  Record<string, never>
->('side-chat', 'pick')
-
 /** `{source?}` → `{}`: stop the fork's current reply, for an interruption. */
 export const StopAction = actionRef<SideChatSource | null, Record<string, never>>(
   'side-chat',
@@ -222,8 +209,8 @@ export const StatusAction = actionRef<
   {
     forkable: boolean
     model: string
-    /** Where the model comes from: a pick stored in `side-chat.session`, `sideChat.model` in user settings, or the default. */
-    source: 'picked' | 'settings' | 'default'
+    /** The model family it runs as: the open fork's, or the side chat feature's (Agents panel); unset for a model picked by id. */
+    family?: string
     /** The thinking level it runs at, clamped to the model. */
     thinking: ModelThinkingLevel
     route: SideChatRoute

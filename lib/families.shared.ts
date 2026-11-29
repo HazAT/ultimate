@@ -32,6 +32,7 @@ export const BUILTIN_FAMILIES: Record<string, FamilySpec & { color: FamilyColor 
   fast: { model: 'openai-codex/gpt-6.1-sol', color: 'amber' },
   tiny: { model: 'openai-codex/gpt-6-luna', thinking: 'low', color: 'emerald' },
   design: { model: 'claude-code/claude-opus-5-5', color: 'pink' },
+  chat: { model: 'claude-code/claude-opus-5-5', thinking: 'low', color: 'rose' },
 }
 
 export const FEATURES = {
@@ -44,6 +45,11 @@ export const FEATURES = {
     family: 'fast',
     label: 'Previews',
     description: 'The one model every agent of an `instance start` preview runs on',
+  },
+  'side-chat': {
+    family: 'chat',
+    label: 'Side chat',
+    description: 'The fork you type or talk to beside a conversation',
   },
 } as const
 export type Feature = keyof typeof FEATURES
