@@ -340,6 +340,15 @@ export function useExtensionUiState<T extends JsonValue>(key: string, initial: T
 }
 
 /**
+ * Keeps each UI state key apart per person, like the shell's navigation: state of a view one person moves (a dock
+ * opened, a row selected) that must not move another person's screen. Call it once at module level, before any
+ * component reads the keys; `useUiState` then reads and writes the person's own copy.
+ */
+export function perViewerUiState(...keys: string[]) {
+  for (const key of keys) uiState.perViewer(key)
+}
+
+/**
  * Options of `useAction`: `on` is an accessor that triggers another call when its value changes (compared as JSON), and
  * `conversation` the one to call it on instead of the scoped or shown one, such as `ROOT` for state that lives there.
  * `every` polls in ms: a number, or a function of the latest answer returning one (undefined stops polling).

@@ -16,6 +16,7 @@ import { onCommit } from '../lib/commits.ts'
 import { inProcess } from '../lib/errors.shared.ts'
 import { retryAfter } from '../lib/timers.shared.ts'
 import type { Cancel } from '../lib/timers.shared.ts'
+import { sharedUiKey } from '../shared/protocol.ts'
 import { EVENT_FEED, EVENT_FEED_SIZE, NoticeEvent } from '../shared/events.ts'
 import type {
   ChangedEvent,
@@ -132,7 +133,11 @@ export function uiChange(
   change: { key: string; value?: JsonValue; previous?: JsonValue; conversation?: ConversationId },
 ): EventData<typeof ChangedEvent> | undefined {
   const { key, value, previous, conversation } = change
-  if (key.startsWith('shell.') || by.source === 'app' || isDeepStrictEqual(value, previous))
+  if (
+    sharedUiKey(key).startsWith('shell.') ||
+    by.source === 'app' ||
+    isDeepStrictEqual(value, previous)
+  )
     return undefined
   return {
     key,

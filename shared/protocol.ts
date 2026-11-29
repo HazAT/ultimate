@@ -208,6 +208,12 @@ export interface UiUpdateRequest {
   tab?: string
 }
 export const UI_REVISION = 'ui.rev'
+export const viewerUiKey = (viewer: string, key: string) => `viewer:${viewer}:${key}`
+export const parseViewerUiKey = (stored: string) => {
+  const match = /^viewer:([^:]+):(.+)$/.exec(stored)
+  return match ? { viewer: match[1], key: match[2] } : undefined
+}
+export const sharedUiKey = (stored: string) => parseViewerUiKey(stored)?.key ?? stored
 export const SOURCE_HEADER = 'x-ultimate-source'
 type CommittedUiRevision = number
 export type UiUpdateResponse = { ok: true; rev: CommittedUiRevision }
@@ -235,6 +241,7 @@ export interface SubscriptionsAnswer {
 }
 export interface ServerEvents {
   stream: StreamHandshakeBeforeSubscriptions
+  viewer: { viewer?: string }
   system: SystemInfo
   conversations: ConversationSummary[]
   view: StreamedView

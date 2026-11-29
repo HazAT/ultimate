@@ -19,6 +19,8 @@ export type Status = {
   url?: string
   /** The tailnet logins allowed in (`tailscale.allow` in settings, by default the tailnet's owner). */
   allow: string[]
+  /** The login of the machine's owner (`Self.UserID` in `tailscale status --json`), once status lists it. */
+  owner?: string
   hint?: string
 }
 

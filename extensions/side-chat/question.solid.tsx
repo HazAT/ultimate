@@ -21,7 +21,7 @@ import { hideSideChat, setSideChatOpen } from './dock.solid.tsx'
 import { focusSideChat, openSideChat, SideChatBody } from './panel.solid.tsx'
 import { setInboxChat } from './side.solid.tsx'
 
-const PARKED = 'ext.side-chat.inbox-parked'
+export const PARKED = 'ext.side-chat.inbox-parked'
 
 export function TalkItThrough(props: { message: QuestionMessage }) {
   const sessions = useDocOf(() => ROOT, SideChatSessionDoc)

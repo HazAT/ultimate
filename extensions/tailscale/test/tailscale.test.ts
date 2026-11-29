@@ -194,6 +194,7 @@ it('serves, verifies the owner login by default, and tears down only its port', 
     state: 'ready',
     url: 'https://rog.example.ts.net:4747',
     allow: ['owner@example.com'],
+    owner: 'owner@example.com',
   })
   const rule = [...app.access.rules][0]
   expect(await rule.verify({ headers: { 'tailscale-user-login': 'owner@example.com' } })).toEqual({
@@ -241,6 +242,7 @@ it.each([
       state: 'ready',
       url: 'https://rog.example.ts.net:4747',
       allow: ['owner@example.com'],
+      owner: 'owner@example.com',
     })
     const rule = [...app.access.rules][0]
     expect(await rule.verify({ headers: { 'tailscale-user-login': 'owner@example.com' } })).toEqual(
@@ -348,6 +350,34 @@ it('admits the owner once status reports the login it lacked at start', async ()
     state: 'ready',
     url: 'https://rog.example.ts.net:4747',
     allow: ['owner@example.com'],
+    owner: 'owner@example.com',
+  })
+})
+it('admits a listed login while the owner is unknown, then names the owner once status lists it', async () => {
+  const f = await fixture({ node: { ...node, User: {} } })
+  await writeFile(
+    join(f.home, '.ultimate', 'settings.json'),
+    JSON.stringify({ tailscale: { allow: ['owner@example.com', 'guest@example.com'] } }),
+  )
+  const app = await f.instance()
+  const request = (login: string) => ({
+    method: 'GET',
+    url: '/',
+    headers: {
+      host: 'rog.example.ts.net:4747',
+      'x-forwarded-for': '100.64.0.1',
+      'tailscale-user-login': login,
+    },
+  })
+  const config = JSON.parse(await readFile(f.config, 'utf8'))
+  await writeFile(f.config, JSON.stringify({ ...config, error: 'status failed' }))
+  expect(await admit(request('guest@example.com'), '4747', app.access.rules)).toBe(true)
+  expect((await app.status()).owner).toBeUndefined()
+  await writeFile(f.config, JSON.stringify({ ...config, node }))
+  expect(await admit(request('owner@example.com'), '4747', app.access.rules)).toBe(true)
+  expect(await app.status()).toMatchObject({
+    allow: ['owner@example.com', 'guest@example.com'],
+    owner: 'owner@example.com',
   })
 })
 it.each([
@@ -381,6 +411,7 @@ it('retries a failed start on request, one start at a time, and does nothing onc
     state: 'ready',
     url: 'https://rog.example.ts.net:4747',
     allow: ['owner@example.com'],
+    owner: 'owner@example.com',
   })
   expect(second).toEqual(first)
   expect((await f.invocations()).filter((args) => args.includes('--bg'))).toHaveLength(1)

@@ -1,5 +1,10 @@
 import type { JsonValue } from '@earendil-works/chord/json'
-import { UI_REVISION } from '../../../shared/protocol.ts'
+import {
+  parseViewerUiKey,
+  sharedUiKey,
+  UI_REVISION,
+  viewerUiKey,
+} from '../../../shared/protocol.ts'
 import { deadline } from '../../../lib/timers.shared.ts'
 import type { Cancel } from '../../../lib/timers.shared.ts'
 import type { UiUpdateRequest, UiUpdateResponse } from '../../../shared/protocol.ts'
@@ -30,6 +35,8 @@ const revision = (values: UiValues) => {
 }
 
 const movesTheUsersView = (key: string) => key.startsWith('shell.')
+const viewersOwn = new Set<string>()
+const isViewersOwn = (key: string) => movesTheUsersView(key) || viewersOwn.has(key)
 const KEEPALIVE_BYTES = 60 * 1024
 
 export function tabWrites(tab: { driven: boolean; detached: boolean; webdriver: boolean }) {
@@ -61,7 +68,10 @@ export function createUiState(
   const refusedAppWrites = new Map<string, Set<string>>()
   const refused = (key: string, value: JsonValue | undefined) =>
     refusedAppWrites.get(key)?.has(JSON.stringify(value)) ?? false
-  const tabOnly = options.tabOnly ?? (() => false)
+  const tabOnlyKey = options.tabOnly ?? (() => false)
+  const tabOnly = (stored: string) => tabOnlyKey(sharedUiKey(stored))
+  let viewer: string | undefined
+  const stored = (key: string) => (viewer && isViewersOwn(key) ? viewerUiKey(viewer, key) : key)
   let tabOnlyAtLoad: UiValues | undefined
   const tabOnlyWrites = new Map<string, JsonValue | undefined>()
   let values: UiValues = {}
@@ -94,8 +104,19 @@ export function createUiState(
       if (value === undefined) delete next[key]
       else next[key] = value
     }
-    values = next
+    values = shown(next)
     for (const listener of listeners) listener()
+  }
+
+  function shown(raw: Record<string, JsonValue>) {
+    const next: Record<string, JsonValue> = {}
+    for (const [key, value] of Object.entries(raw))
+      if (!parseViewerUiKey(key) && !(viewer && isViewersOwn(key))) next[key] = value
+    for (const [key, value] of Object.entries(raw)) {
+      const parsed = parseViewerUiKey(key)
+      if (parsed && parsed.viewer === viewer) next[parsed.key] = value
+    }
+    return next
   }
 
   function releaseStreamConfirmedWrites() {
@@ -170,10 +191,11 @@ export function createUiState(
     const sent = { ops, done }
     return sent
   }
-  function set(key: string, value: JsonValue | undefined) {
+  function set(shownKey: string, value: JsonValue | undefined) {
     const who = writerNow()
+    const key = stored(shownKey)
     if (who !== 'app') refusedAppWrites.delete(key)
-    if (same(values[key], value)) return
+    if (same(values[shownKey], value)) return
     if (!write || tabOnly(key)) {
       tabOnlyWrites.set(key, value)
       update()
@@ -197,6 +219,16 @@ export function createUiState(
       }
     },
     set: (key: string, value: JsonValue) => set(key, value),
+    perViewer(key: string) {
+      if (viewersOwn.has(key)) return
+      viewersOwn.add(key)
+      if (viewer) update()
+    },
+    view(next: string | undefined) {
+      if (next === viewer) return
+      viewer = next
+      update()
+    },
     delete: (key: string) => set(key, undefined),
 
     receive(next: UiValues) {

@@ -629,3 +629,55 @@ describe('durable UI state', () => {
     }
   })
 })
+
+describe('per-viewer UI state', () => {
+  it('keeps each viewer’s navigation and per-viewer keys apart while the rest stays shared', async () => {
+    const own = setup()
+    own.state.perViewer('ext.dock.open')
+    own.start({
+      'shell.conversation': 1,
+      'ext.dock.open': false,
+      'viewer:guest:shell.conversation': 7,
+      'ext.cards': 'shared',
+    })
+    expect(own.state.get('shell.conversation')).toBe(1)
+    expect(own.state.get('viewer:guest:shell.conversation')).toBeUndefined()
+
+    own.state.view('guest')
+    expect(own.state.get('shell.conversation')).toBe(7)
+    expect(own.state.get('ext.dock.open')).toBeUndefined()
+    expect(own.state.get('ext.cards')).toBe('shared')
+
+    own.state.set('shell.conversation', 9)
+    own.state.set('ext.dock.open', true)
+    own.state.set('ext.cards', 'edited')
+    await wait()
+    expect(values(own.requests[0].change)).toEqual({
+      'viewer:guest:shell.conversation': 9,
+      'viewer:guest:ext.dock.open': true,
+      'ext.cards': 'edited',
+    })
+    const stored = own.commit(0)
+    own.state.receive(stored)
+    own.ack(0)
+    await wait()
+    expect(own.state.get('shell.conversation')).toBe(9)
+
+    own.state.receive(own.other({ 'shell.conversation': 2, 'ext.dock.open': true }))
+    expect(own.state.get('shell.conversation')).toBe(9)
+
+    own.state.view(undefined)
+    expect(own.state.get('shell.conversation')).toBe(2)
+    expect(own.state.get('ext.cards')).toBe('edited')
+  })
+
+  it('keeps a plain key that only looks like a viewer’s', () => {
+    const { state, start } = setup()
+    start({ 'viewer:layout': 'wide', 'viewer:guest:shell.panel': 'info' })
+    expect(state.get('viewer:layout')).toBe('wide')
+    expect(state.get('viewer:guest:shell.panel')).toBeUndefined()
+    state.view('guest')
+    expect(state.get('viewer:layout')).toBe('wide')
+    expect(state.get('shell.panel')).toBe('info')
+  })
+})

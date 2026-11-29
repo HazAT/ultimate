@@ -55,6 +55,7 @@ const hostMembers = {
   restart: true,
   chapter: true,
   access: true,
+  viewers: true,
   notice: true,
   implement: true,
   need: true,

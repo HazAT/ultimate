@@ -43,8 +43,10 @@ import { clampThinkingLevel, getSupportedThinkingLevels } from '@earendil-works/
 import { Metadata } from './metadata.ts'
 import { EVENT_LOG_LABEL, emit, uiChange } from './events.ts'
 import { ChangedEvent, UserInputEvent } from '../shared/events.ts'
+import type { Device } from '../shared/events.ts'
 import { admit, deviceOf, sourceOf, writerDevice } from './request-security.ts'
 import type { Access } from './request-security.ts'
+import type { Viewers } from './viewers.ts'
 import { conversationIndex } from './project.ts'
 import { shortTitle } from '../lib/title.ts'
 import { batch, every } from '../lib/timers.shared.ts'
@@ -96,7 +98,7 @@ function text(value: unknown, name: string): string {
   return value
 }
 const validUiKey = (key: unknown): key is string =>
-  typeof key === 'string' && key.length <= 200 && /^[A-Za-z0-9_.:-]+$/.test(key)
+  typeof key === 'string' && key.length <= 200 && /^[A-Za-z0-9_.:@+-]+$/.test(key)
 function uiOps(ops: unknown): UiOp[] {
   if (!Array.isArray(ops)) throw new HttpError(400, 'Invalid UI update')
   return ops.map((op: unknown) => {
@@ -125,6 +127,7 @@ type StreamUniqueSubscriptionId = number
 
 interface Connection {
   send: ReturnType<typeof eventStream>['send']
+  device: Device
   subscriptions: Map<StreamUniqueSubscriptionId, () => Promise<void>>
   queue: Promise<void>
   ended: boolean
@@ -269,6 +272,7 @@ export async function createApi(
   system: Awaited<ReturnType<typeof createSystem>>,
   extensions: Extensions,
   access: Access,
+  viewers: Viewers,
   pageConnected: () => void,
 ) {
   const { harness, root } = opened
@@ -417,8 +421,10 @@ export async function createApi(
     const ui = await harness.watchDoc(UiState, root.id, context)
     const sse = eventStream(response)
     const id = crypto.randomUUID()
+    const device = deviceOf(request.headers)
     const connection: Connection = {
       send: sse.send,
+      device,
       subscriptions: new Map(),
       queue: Promise.resolve(),
       ended: false,
@@ -426,8 +432,9 @@ export async function createApi(
     connections.set(id, connection)
     pageConnected()
     const { send } = sse
-    const { login } = deviceOf(request.headers)
+    const { login } = device
     send('stream', { id, ...(login ? { login } : {}) })
+    sendViewer(connection)
     send('system', system.current())
     send('conversations', summaries)
     send('ui', { value: ui!.value })
@@ -590,6 +597,10 @@ export async function createApi(
     const stop = reads.subscribe(spec, againAfterMs, send)
     connection.subscriptions.set(streamUniqueId, async () => stop())
   }
+  function sendViewer(connection: Connection) {
+    const viewer = viewers.of(connection.device)
+    connection.send('viewer', viewer === undefined ? {} : { viewer })
+  }
   function conversationParam(value: unknown) {
     const id = value === undefined ? root.id : Number(value)
     if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(400, 'Invalid conversation id')
@@ -600,6 +611,9 @@ export async function createApi(
       return summaries
     },
     pages: () => connections.size,
+    viewersChanged() {
+      for (const connection of connections.values()) sendViewer(connection)
+    },
     reads: () => reads.size(),
     async handle(request: IncomingMessage, response: ServerResponse) {
       const url = new URL(request.url ?? '/', 'http://localhost')

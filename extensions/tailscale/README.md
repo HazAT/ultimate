@@ -50,7 +50,7 @@ Requests with forwarding headers are never treated as local, even if a client su
 
 ## Status action
 
-`POST /api/extensions/tailscale/actions/status` with `{ "args": null }` returns `{ result: { state, url?: string, allow: string[], hint?: string } }`.
+`POST /api/extensions/tailscale/actions/status` with `{ "args": null }` returns `{ result: { state, url?: string, allow: string[], owner?: string, hint?: string } }`; `owner` is the machine owner's login once status lists it (`viewers` shares the owner's view with this machine's own browser).
 
 `POST /api/extensions/tailscale/actions/retry` starts again unless shutting down and returns the status it reached; a retry during a start waits for that start instead of running a second. Once ready it checks the mapping: while this server's token owns the registration and Serve targets its local URL (or a live successor took over), it does nothing; otherwise it claims the port again.
 

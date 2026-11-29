@@ -1,8 +1,10 @@
 import { InboxIcon } from '@lucide/solid'
-import { defineWebExtension, provide } from '@/sdk/solid'
+import { defineWebExtension, perViewerUiState, provide } from '@/sdk/solid'
 import { UnderUltimate } from '../sidebar/ui.solid.tsx'
-import { SURFACE } from './items.web.ts'
+import { SELECTED, SURFACE } from './items.web.ts'
 import { AppBadge, Inbox, InboxSidebar, WaitingBadge, WaitingLink } from './surface.solid.tsx'
+
+perViewerUiState(SELECTED)
 
 export default defineWebExtension({
   slots: { overlay: [WaitingLink, AppBadge] },

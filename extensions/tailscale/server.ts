@@ -6,7 +6,7 @@ import { constants, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineExtension } from '@earendil-works/pi-durable'
 import { exec } from '../../lib/exec.ts'
-import { isMissing } from '../../lib/errors.shared.ts'
+import { isMissing, meansNone } from '../../lib/errors.shared.ts'
 import { readJson, writeJson, writeTarget } from '../../lib/json-file.ts'
 import { userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -67,9 +67,10 @@ export default function tailscale(host: ExtensionHost) {
   let opening: Promise<void> | undefined
   let running: Promise<void> | undefined
   let closed = false
+  let ownerLogin: string | undefined
   const set = (next: Status) => {
-    status = next
-    statuses.set(host, next)
+    status = ownerLogin ? { ...next, owner: ownerLogin } : next
+    statuses.set(host, status)
   }
   const command = (args: string[]) => exec(cli, args, { timeout: 15000, maxBuffer: 1024 * 1024 })
   const parsePreserving64BitUserIds = (output: string) =>
@@ -189,6 +190,7 @@ export default function tailscale(host: ExtensionHost) {
         )
         return
       }
+      ownerLogin = ownerOf(node)?.[0]
       let allow = settings.tailscale?.allow ?? ownerOf(node)
       if (
         allow &&
@@ -278,13 +280,20 @@ export default function tailscale(host: ExtensionHost) {
           verify: async ({ headers }) => {
             const login = headers['tailscale-user-login']
             if (typeof login !== 'string') return undefined
-            if (!allow) {
+            if (!allow || !ownerLogin) {
               sharedOwnerLoginRead ??= command(['status', '--json']).finally(
                 () => (sharedOwnerLoginRead = undefined),
               )
-              allow ??= ownerOf(parsePreserving64BitUserIds((await sharedOwnerLoginRead).stdout))
+              const explicitAllowNeedsNoOwner = allow
+              const read = await sharedOwnerLoginRead.catch((error: unknown) => {
+                if (!explicitAllowNeedsNoOwner) throw error
+                return meansNone(error)
+              })
+              const listed = read && ownerOf(parsePreserving64BitUserIds(read.stdout))
+              ownerLogin ??= listed?.[0]
+              allow ??= listed
               if (allow) ready = { state: 'ready', url, allow }
-              if (allow && status.state === 'ready') set(ready!)
+              if (ready && status.state === 'ready') set(ready)
             }
             return allow?.includes(login) ? { login } : undefined
           },

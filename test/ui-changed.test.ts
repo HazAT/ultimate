@@ -61,7 +61,17 @@ const deletes = (...keys: string[]) => keys.map((key) => ({ key }))
 it('records each stored UI-state change in the commit that writes it, with who, from where and the device', async () => {
   const { server, send, post, changes } = await serve()
   const agent = { [SOURCE_HEADER]: 'agent' }
-  await post('/api/ui', { ops: sets({ 'ext.digest.on': true, 'shell.panel': 'tasks' }) }, agent)
+  await post(
+    '/api/ui',
+    {
+      ops: sets({
+        'ext.digest.on': true,
+        'shell.panel': 'tasks',
+        'viewer:guest@example.com:shell.panel': 'info',
+      }),
+    },
+    agent,
+  )
   await post('/api/ui', { ops: sets({ 'ext.digest.on': true }) })
   await post('/api/ui', {
     ops: [...sets({ 'ext.notes.text': 'x'.repeat(3000) }), ...deletes('ext.digest.on')],
@@ -78,7 +88,12 @@ it('records each stored UI-state change in the commit that writes it, with who, 
     { key: 'ext.digest.on', previous: true, source: 'person', device },
   ])
   const state = await server.harness.snapshot(UiState, ROOT_CONVERSATION_ID, context)
-  expect(state).toMatchObject({ 'shell.panel': 'tasks', 'ext.sidebar.seen': { 7: 1 }, 'ui.rev': 5 })
+  expect(state).toMatchObject({
+    'shell.panel': 'tasks',
+    'viewer:guest@example.com:shell.panel': 'info',
+    'ext.sidebar.seen': { 7: 1 },
+    'ui.rev': 5,
+  })
   expect(state).not.toHaveProperty('ext.huge')
 })
 
