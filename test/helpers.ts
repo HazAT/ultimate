@@ -21,6 +21,7 @@ import { context } from '../server/harness.ts'
 import { createServer, prepareServer } from '../server/main.ts'
 import type { ServerOptions } from '../server/main.ts'
 import type { ConversationSummary, ServerEvents, SystemInfo } from '../shared/protocol.ts'
+import { coreTier } from '../shared/extension-api.ts'
 import type { Api } from '../shared/extension-api.ts'
 import type { EventData, EventToken } from '../shared/events.ts'
 import { EventFeed, EventLog, eventLog } from '../server/events.ts'
@@ -241,15 +242,8 @@ async function unusedExtensions(ultimateRoot: string, used: string[]) {
   const names: string[] = []
   for (const entry of await readdir(join(ultimateRoot, 'extensions'), { withFileTypes: true })) {
     if (!entry.isDirectory() || used.includes(entry.name)) continue
-    const core = await readFile(
-      join(ultimateRoot, 'extensions', entry.name, 'api.ts'),
-      'utf8',
-    ).then(
-      (source) => source.includes("tier = 'core'"),
-      // Without an api.ts an extension is never core tier.
-      () => false,
-    )
-    if (!core) names.push(entry.name)
+    const api = join(ultimateRoot, 'extensions', entry.name, 'api.ts')
+    if (!existsSync(api) || !coreTier.test(await readFile(api, 'utf8'))) names.push(entry.name)
   }
   return names
 }

@@ -2,14 +2,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { cp, readFile, writeFile } from 'node:fs/promises'
-import {
-  temp,
-  removeTemp,
-  sourceCopy,
-  cleanEnv,
-  until,
-  attach as attachStream,
-} from '../helpers.ts'
+import { temp, sourceCopy, cleanEnv, until, attach as attachStream } from '../helpers.ts'
 import { join } from 'node:path'
 import type { ConversationView } from '@earendil-works/pi-durable'
 import { afterAll, afterEach } from 'vitest'
@@ -48,11 +41,9 @@ let model: Awaited<ReturnType<typeof scriptedModel>> | undefined
 afterAll(async () => {
   await model?.close()
   model = undefined
-  await Promise.all(homes.splice(0).map(removeTemp))
-}, 60_000)
+})
 
 export const children: ChildProcess[] = []
-export const homes: string[] = []
 const streams: { close(): Promise<void> }[] = []
 afterEach(async () => {
   // Every list before the first await, so a hook past its timeout cannot stop or delete the next test's.
@@ -106,7 +97,6 @@ export async function launch(home: string, prepare?: (root: string) => Promise<v
 }
 export async function fixture(prepare?: (root: string) => Promise<void>) {
   const home = await temp('ultimate-supervisor-')
-  homes.push(home)
   const running = await launch(home, prepare)
   await until(() => running.output().includes('Ultimate: http://'))
   return { ...running, home, url: /Ultimate: (http:\/\/[^\s]+)/.exec(running.output())![1] }
