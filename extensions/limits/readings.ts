@@ -12,8 +12,12 @@ const seconds = (value: unknown) => {
   return at === undefined ? undefined : at * 1000
 }
 
-export function claudeReading(message: AssistantMessage, at: number): Reading | undefined {
-  // Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/stream.ts — the `claude-code.rate-limit` diagnostic carries Claude Code's rate_limit_info, whose unifiedWindows hold each window's utilization (0–1), resetsAt (s) and status. Drop when pi-claude-code exports a typed rate-limit reading.
+export function claudeReading(
+  message: AssistantMessage,
+  at: number,
+  authLabel?: string,
+): Reading | undefined {
+  // Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/stream.ts and src/provider.ts — the `claude-code.rate-limit` diagnostic carries Claude Code's rate_limit_info, whose unifiedWindows hold each window's utilization (0–1), resetsAt (s) and status; the provider's auth label reads `Claude Code <plan>`. Drop when pi-claude-code exports a typed rate-limit reading and plan.
   const details = message.diagnostics?.find((item) => item.type === 'claude-code.rate-limit')
     ?.details as Record<string, unknown> | undefined
   const unified = details?.unifiedWindows
@@ -30,7 +34,10 @@ export function claudeReading(message: AssistantMessage, at: number): Reading | 
       ...(value.status === 'rejected' ? { limited: true as const } : {}),
     })
   }
-  return windows.length ? { at, windows } : undefined
+  const plan = authLabel?.match(/^Claude Code (\w+)$/)?.[1]
+  return windows.length
+    ? { at, windows, ...(plan && plan !== 'subscription' ? { plan } : {}) }
+    : undefined
 }
 
 const windowName = (length: number | undefined) => {
@@ -40,9 +47,9 @@ const windowName = (length: number | undefined) => {
   return length % 86400 === 0 ? `${length / 86400}d` : `${Math.round(length / 3600)}h`
 }
 
-export function codexReading(body: unknown, at: number): Reading {
-  if (!isObject(body)) throw new Error('Codex usage: unexpected response')
-  const limit = isObject(body.rate_limit) ? body.rate_limit : {}
+export function codexReading(body: unknown, at: number): Reading | undefined {
+  const limit = isObject(body) && isObject(body.rate_limit) ? body.rate_limit : undefined
+  if (!isObject(body) || !limit) return undefined
   const windows: Window[] = []
   for (const value of [limit.primary_window, limit.secondary_window]) {
     if (!isObject(value)) continue
@@ -55,6 +62,7 @@ export function codexReading(body: unknown, at: number): Reading {
       ...(used >= 100 ? { limited: true as const } : {}),
     })
   }
+  if (!windows.length) return undefined
   return {
     at,
     windows,

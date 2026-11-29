@@ -25,13 +25,14 @@ const State = defineDoc<LimitsState>({
 export const docs = [State]
 
 export const CODEX = 'openai-codex'
+const CLAUDE = 'claude-code'
 export const CODEX_EVERY = 10 * 60_000
 const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
 type Host = Pick<ExtensionHost, 'harness' | 'modelRuntime' | 'onOpen'>
 
-export const codexDue = (reading: Reading | undefined, asked: number | undefined, now: number) =>
-  Math.max(reading?.at ?? 0, asked ?? 0) + CODEX_EVERY <= now
+export const codexDue = (state: LimitsState | undefined, now: number) =>
+  Math.max(state?.readings[CODEX]?.at ?? 0, state?.codexAskedAt ?? 0) + CODEX_EVERY <= now
 
 const accountOf = (token: string) => {
   const claims = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString()) as {
@@ -40,12 +41,15 @@ const accountOf = (token: string) => {
   return claims['https://api.openai.com/auth']?.chatgpt_account_id
 }
 
-async function fetchCodex(host: Host, now: number): Promise<Reading> {
+export async function fetchCodex(
+  token: string | undefined,
+  now: number,
+  request: typeof fetch = fetch,
+): Promise<Reading | string> {
   try {
-    const token = (await host.modelRuntime.getAuth(CODEX))?.auth.apiKey
-    if (!token) throw new Error('not logged in')
+    if (!token) return 'not logged in'
     const account = accountOf(token)
-    const response = await fetch(USAGE_URL, {
+    const response = await request(USAGE_URL, {
       headers: {
         authorization: `Bearer ${token}`,
         ...(account ? { 'chatgpt-account-id': account } : {}),
@@ -53,37 +57,48 @@ async function fetchCodex(host: Host, now: number): Promise<Reading> {
       },
       signal: AbortSignal.timeout(15_000),
     })
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    return codexReading(await response.json(), now)
+    if (!response.ok) return `HTTP ${response.status}`
+    return codexReading(await response.json(), now) ?? 'unexpected response'
   } catch (error) {
-    return { at: now, windows: [], error: error instanceof Error ? error.message : String(error) }
+    console.error('limits: Codex usage request failed:', (error as Error).name)
+    return 'request failed'
   }
 }
 
-async function store(host: Host, provider: string, reading: Reading) {
-  await host.harness().commit(async (tx) => {
-    const doc = await tx.doc(State, ROOT_CONVERSATION_ID)
-    const before = doc.readings[provider]
-    doc.readings = {
-      ...doc.readings,
-      [provider]: reading.error && before ? { ...before, error: reading.error } : reading,
-    }
-  }, context)
+export function apply(doc: LimitsState, provider: string, result: Reading | string, now: number) {
+  const before = doc.readings[provider]
+  const reading =
+    typeof result !== 'string'
+      ? result
+      : before?.windows.length
+        ? { ...before, error: result }
+        : { at: now, windows: [], error: result }
+  doc.readings = { ...doc.readings, [provider]: reading }
 }
 
 const codexLoggedIn = (host: Host) =>
   host.modelRuntime.getProviderAuthStatus(CODEX).configured && host.modelRuntime.isUsingOAuth(CODEX)
 
+const claudePlanLabel = (host: Host) => {
+  const status = host.modelRuntime.getProviderAuthStatus(CLAUDE)
+  return 'label' in status ? status.label : undefined
+}
+
 export default function limits(host: Host) {
-  let asked: number | undefined
+  const commit = <T>(work: (doc: LimitsState) => T) =>
+    host.harness().commit(async (tx) => work(await tx.doc(State, ROOT_CONVERSATION_ID)), context)
   const refreshCodex = async () => {
+    if (!codexLoggedIn(host)) return
     const now = Date.now()
-    const reading = (await host.harness().snapshot(State, ROOT_CONVERSATION_ID, context))?.readings[
-      CODEX
-    ]
-    if (!codexDue(reading, asked, now) || !codexLoggedIn(host)) return
-    asked = now
-    await store(host, CODEX, await fetchCodex(host, now))
+    const claimed = await commit((doc) => {
+      if (!codexDue(doc, now)) return false
+      doc.codexAskedAt = now
+      return true
+    })
+    if (!claimed) return
+    const token = (await host.modelRuntime.getAuth(CODEX))?.auth.apiKey
+    const result = await fetchCodex(token, now)
+    await commit((doc) => apply(doc, CODEX, result, now))
   }
   const record = (why: string, work: Promise<void>) =>
     inProcess(
@@ -100,11 +115,13 @@ export default function limits(host: Host) {
         afterResponse(message) {
           if (message.provider === CODEX)
             record('a usage reading is advisory: the next Codex answer asks again', refreshCodex())
-          const reading = claudeReading(message, Date.now())
+          if (message.provider !== CLAUDE) return
+          const now = Date.now()
+          const reading = claudeReading(message, now, claudePlanLabel(host))
           if (reading)
             record(
               'a usage reading is advisory: the next Claude Code answer carries a new one',
-              store(host, message.provider, reading),
+              commit((doc) => apply(doc, CLAUDE, reading, now)),
             )
         },
       }),

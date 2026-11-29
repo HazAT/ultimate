@@ -1,31 +1,43 @@
+import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
-import { expect, it } from 'vitest'
+import { createModels } from '@earendil-works/pi-ai/models'
+import { fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai/providers/faux'
+import {
+  createRegistry,
+  Harness,
+  MemoryStorage,
+  ROOT_CONVERSATION_ID,
+} from '@earendil-works/pi-durable'
+import type { Extension } from '@earendil-works/pi-durable'
+import { afterEach, expect, it, vi } from 'vitest'
+import { until } from '../../../test/helpers.ts'
 import { claudeReading, codexReading } from '../readings.ts'
-import { CODEX_EVERY, codexDue } from '../server.ts'
+import limits, { apply, CODEX_EVERY, codexDue, docs, fetchCodex } from '../server.ts'
+import type { LimitsState } from '../refs.ts'
 
 const now = Date.parse('2026-11-29T12:00:00Z')
+const cleanups: (() => Promise<void>)[] = []
+afterEach(async () => {
+  for (const close of cleanups.splice(0)) await close()
+})
 
-it('keeps the windows of a Claude Code rate-limit diagnostic', () => {
-  const message = {
-    diagnostics: [
-      { type: 'claude-code.turn-relay', timestamp: now, details: {} },
-      {
-        type: 'claude-code.rate-limit',
-        timestamp: now,
-        details: {
-          status: 'allowed',
-          resetsAt: 1796310000,
-          rateLimitType: 'seven_day',
-          unifiedWindows: {
-            seven_day: { utilization: 0.49, resetsAt: 1796310000, status: 'allowed' },
-            five_hour: { utilization: 1, resetsAt: 1795960000, status: 'rejected' },
-          },
-        },
-      },
-    ],
-  } as unknown as AssistantMessage
-  expect(claudeReading(message, now)).toEqual({
+const rateLimit = {
+  type: 'claude-code.rate-limit',
+  timestamp: now,
+  details: {
+    status: 'allowed',
+    unifiedWindows: {
+      seven_day: { utilization: 0.49, resetsAt: 1796310000, status: 'allowed' },
+      five_hour: { utilization: 1, resetsAt: 1795960000, status: 'rejected' },
+    },
+  },
+}
+
+it('keeps the windows and plan of a Claude Code rate-limit diagnostic', () => {
+  const message = { diagnostics: [rateLimit] } as unknown as AssistantMessage
+  expect(claudeReading(message, now, 'Claude Code max')).toEqual({
     at: now,
+    plan: 'max',
     windows: [
       { name: 'seven_day', used: 49, resetsAt: 1796310000_000 },
       { name: 'five_hour', used: 100, resetsAt: 1795960000_000, limited: true },
@@ -34,15 +46,11 @@ it('keeps the windows of a Claude Code rate-limit diagnostic', () => {
   expect(claudeReading({ diagnostics: [] } as unknown as AssistantMessage, now)).toBeUndefined()
 })
 
-it('reads the Codex usage response', () => {
+it('reads the Codex usage response and refuses one without windows', () => {
   const body = {
     plan_type: 'pro',
     rate_limit: {
-      primary_window: {
-        used_percent: 65,
-        limit_window_seconds: 604800,
-        reset_at: 1796194809,
-      },
+      primary_window: { used_percent: 65, limit_window_seconds: 604800, reset_at: 1796194809 },
       secondary_window: { used_percent: 12, limit_window_seconds: 18000, reset_at: 1795960000 },
     },
   }
@@ -54,12 +62,107 @@ it('reads the Codex usage response', () => {
       { name: 'five_hour', used: 12, resetsAt: 1795960000_000 },
     ],
   })
-  expect(() => codexReading('<html>', now)).toThrow('unexpected response')
+  expect(codexReading({}, now)).toBeUndefined()
+  expect(codexReading({ error: 'unavailable' }, now)).toBeUndefined()
+})
+
+it('keeps the last Codex windows when a refresh fails, and never stores provider text', async () => {
+  const doc: LimitsState = { readings: {} }
+  const good = codexReading(
+    { rate_limit: { primary_window: { used_percent: 65, limit_window_seconds: 604800 } } },
+    now,
+  )!
+  apply(doc, 'openai-codex', good, now)
+  const token = 'header.eyJ4IjoxfQ.secret-token'
+  const thrower = (async () => {
+    throw new TypeError(`Invalid header value "Bearer ${token}"`)
+  }) as typeof fetch
+  apply(doc, 'openai-codex', await fetchCodex(token, now + 1, thrower), now + 1)
+  apply(
+    doc,
+    'openai-codex',
+    await fetchCodex(token, now + 2, async () => Response.json({})),
+    now + 2,
+  )
+  expect(doc.readings['openai-codex']).toEqual({ ...good, error: 'unexpected response' })
+  expect(JSON.stringify(doc)).not.toContain('secret')
 })
 
 it('asks Codex at most once every 10 minutes, failed asks included', () => {
-  expect(codexDue(undefined, undefined, now)).toBe(true)
-  expect(codexDue({ at: now - CODEX_EVERY + 1, windows: [] }, undefined, now)).toBe(false)
-  expect(codexDue({ at: now - CODEX_EVERY, windows: [] }, undefined, now)).toBe(true)
-  expect(codexDue({ at: now - CODEX_EVERY, windows: [] }, now - 1, now)).toBe(false)
+  expect(codexDue(undefined, now)).toBe(true)
+  expect(codexDue({ readings: {}, codexAskedAt: now - CODEX_EVERY + 1 }, now)).toBe(false)
+  expect(codexDue({ readings: {}, codexAskedAt: now - CODEX_EVERY }, now)).toBe(true)
+})
+
+async function launch(storage = new MemoryStorage(), codex = false, seed?: LimitsState) {
+  const models = createModels()
+  const faux = fauxProvider({ provider: 'claude-code' })
+  models.setProvider(faux.provider)
+  storage.close = async () => {}
+  const registry = createRegistry()
+  let harness!: Harness
+  const openers: (() => Promise<void>)[] = []
+  const host = {
+    harness: () => harness,
+    onOpen: (opener: () => Promise<void>) => void openers.push(opener),
+    modelRuntime: {
+      getProviderAuthStatus: () => ({ configured: codex }),
+      isUsingOAuth: () => codex,
+      getAuth: async () => ({ auth: { apiKey: 'header.eyJ4IjoxfQ.signature' } }),
+    },
+  } as unknown as Parameters<typeof limits>[0]
+  const extension = limits(host) as Extension
+  registry.install(extension)
+  harness = await Harness.open(storage, { models, registry }, context)
+  cleanups.push(() => harness.close(context))
+  await harness.root(context, { agent: { model: { provider: 'claude-code', modelId: 'faux-1' } } })
+  if (seed)
+    await harness.commit(
+      async (tx) => Object.assign(await tx.doc(docs[0], ROOT_CONVERSATION_ID), seed),
+      context,
+    )
+  for (const opener of openers) await opener()
+  return { harness, faux, storage }
+}
+
+it('a failed Codex request is not repeated by a reopen within 10 minutes', async () => {
+  const fetch = vi.fn(async () => new Response('', { status: 503 }))
+  vi.stubGlobal('fetch', fetch)
+  try {
+    const hourAgo = Date.now() - 3600_000
+    const old = { at: hourAgo, windows: [{ name: 'seven_day', used: 65 }] }
+    const first = await launch(undefined, true, { readings: { 'openai-codex': old } })
+    const read = (harness: Harness) => harness.snapshot(docs[0], ROOT_CONVERSATION_ID, context)
+    await until(async () => !!(await read(first.harness))?.readings['openai-codex'].error)
+    expect((await read(first.harness))!.readings['openai-codex'].at).toBe(hourAgo)
+    expect((await read(first.harness))!.readings['openai-codex'].error).toBe('HTTP 503')
+    await first.harness.close(context)
+    const second = await launch(first.storage, true)
+    await until(async () => (await read(second.harness))?.codexAskedAt !== undefined)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it("a Claude Code answer in any conversation updates conversation 1's reading", async () => {
+  const { harness, faux } = await launch()
+  const child = await harness.createConversation(
+    {
+      ownership: { kind: 'ownerless' },
+      agent: { model: { provider: 'claude-code', modelId: 'faux-1' } },
+    },
+    context,
+  )
+  faux.setResponses([
+    { ...fauxAssistantMessage('ok'), diagnostics: [rateLimit] } as AssistantMessage,
+  ])
+  const run = await child.submit({ type: 'input', content: 'hi' }, context)
+  expect((await run.wait(context)).status).toBe('done')
+  const read = () => harness.snapshot(docs[0], ROOT_CONVERSATION_ID, context)
+  await until(async () => !!(await read())?.readings['claude-code'])
+  expect((await read())!.readings['claude-code'].windows.map((window) => window.used)).toEqual([
+    49, 100,
+  ])
+  expect(await harness.snapshot(docs[0], child.id, context)).toBeUndefined()
 })

@@ -8,10 +8,10 @@ import type { Reading, Window } from './refs.ts'
 
 export const STALE = 6 * 3600_000
 
-const PROVIDERS: Record<string, { name: string; Mark: typeof ClaudeMark }> = {
-  'claude-code': { name: 'Claude Code', Mark: ClaudeMark },
-  'openai-codex': { name: 'Codex', Mark: OpenAIMark },
-}
+const PROVIDERS = [
+  { id: 'claude-code', name: 'Claude Code', Mark: ClaudeMark },
+  { id: 'openai-codex', name: 'Codex', Mark: OpenAIMark },
+]
 
 const LABELS: Record<string, string> = {
   seven_day: 'Weekly',
@@ -37,12 +37,18 @@ const resetLine = (at: number, now: number) =>
   `resets ${new Date(at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · in ${formatDuration(at - now).replace(/ \d+[ms]$/, '')}`
 
 export function highest(readings: Record<string, Reading>, now: number) {
-  let top: Window | undefined
-  for (const reading of Object.values(readings))
-    for (const window of reading.windows)
-      if (!hasReset(window, now) && (!top || window.used > top.used)) top = window
-  return top
+  const open = Object.values(readings)
+    .flatMap((reading) => reading.windows)
+    .filter((window) => !hasReset(window, now))
+  if (!open.length) return undefined
+  return {
+    used: Math.max(...open.map((window) => window.used)),
+    limited: open.some((window) => window.limited),
+  }
 }
+
+export const stale = (readings: Record<string, Reading>, now: number) =>
+  Object.values(readings).every((reading) => !reading.windows.length || reading.at + STALE < now)
 
 function Bar(props: { used: number; limited?: boolean }) {
   return (
@@ -58,15 +64,14 @@ function Bar(props: { used: number; limited?: boolean }) {
   )
 }
 
-function Section(props: { provider: string; reading: Reading; now: number }) {
-  const known = () => PROVIDERS[props.provider]
+function Section(props: { provider: (typeof PROVIDERS)[number]; reading: Reading; now: number }) {
   const windows = () =>
     props.reading.windows.toSorted((a, b) => rank(a.name) - rank(b.name) || b.used - a.used)
   return (
-    <section class="space-y-2 px-2 py-2" aria-label={`${known()?.name ?? props.provider} limits`}>
+    <section class="space-y-2 px-2 py-2" aria-label={`${props.provider.name} limits`}>
       <header class="flex items-center gap-1.5 text-[12px] text-foreground">
-        <Show when={known()}>{(shown) => shown().Mark({ class: 'size-3.5' })}</Show>
-        <span>{known()?.name ?? props.provider}</span>
+        {props.provider.Mark({ class: 'size-3.5' })}
+        <span>{props.provider.name}</span>
         <Show when={props.reading.plan}>
           {(plan) => <span class="text-muted-foreground capitalize">{plan()}</span>}
         </Show>
@@ -116,25 +121,23 @@ export function Chip() {
   const now = useNow(60_000)
   const readings = () => doc()?.readings ?? {}
   const providers = createMemo(() =>
-    Object.keys(readings()).toSorted(
-      (a, b) => Object.keys(PROVIDERS).indexOf(a) - Object.keys(PROVIDERS).indexOf(b),
-    ),
+    PROVIDERS.flatMap((provider) => {
+      const reading = readings()[provider.id]
+      return reading ? [{ provider, reading }] : []
+    }),
   )
   const top = () => highest(readings(), now())
-  const stale = () => Object.values(readings()).every((reading) => reading.at + STALE < now())
+  const dim = () => stale(readings(), now())
   return (
-    <Show when={providers().some((provider) => readings()[provider].windows.length)}>
+    <Show when={providers().some(({ reading }) => reading.windows.length)}>
       <Popover>
         <StatusPopoverTrigger
           aria-label="Subscription usage limits"
-          class={cn(stale() && 'text-muted-foreground/60')}
+          class={cn(dim() && 'text-muted-foreground/60')}
           data-limits={level(top()?.used ?? 0, top()?.limited) ?? 'ok'}
         >
           <span
-            class={cn(
-              'flex items-center gap-1',
-              !stale() && tone(top()?.used ?? 0, top()?.limited),
-            )}
+            class={cn('flex items-center gap-1', !dim() && tone(top()?.used ?? 0, top()?.limited))}
           >
             <span class="flex w-6">
               <Bar used={top()?.used ?? 0} limited={top()?.limited} />
@@ -143,9 +146,9 @@ export function Chip() {
           </span>
         </StatusPopoverTrigger>
         <PopoverContent align="end" class="w-72 divide-y divide-border/70 p-0 font-mono" side="top">
-          <For each={providers()}>
-            {(provider) => (
-              <Section provider={provider} reading={readings()[provider]} now={now()} />
+          <For each={providers()} keyed={({ provider }) => provider.id}>
+            {(shown) => (
+              <Section provider={shown().provider} reading={shown().reading} now={now()} />
             )}
           </For>
         </PopoverContent>
