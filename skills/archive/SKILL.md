@@ -25,7 +25,8 @@ Each archived feature has three parts:
    - its checkout: `tools.action({extension: 'workspaces', action: 'info', args: {id}})` → `source` (the repository),
      `branch`, `base`, `target` and `path`. A removed checkout still returns its record: its `path` is gone, but its
      branch may remain in `source`. When `info` returns `null` (an assessment, a conversation that never had a
-     checkout), there is no code: skip the status, ref and delta steps, write `Ref: none, no code` in the entry, and
+     checkout), there is no isolated branch: skip the status, ref and delta steps, write `Ref: none, no isolated branch`
+     in the entry (describe any changes its report names in the shared checkout), and
      commit the entry in the repository and branch the conversation's project commits `.ultimate/` to (ask when that
      is ambiguous);
    - its subagents and earlier branches on the same feature: `ultimate.conversations()` and `ultimate.search(<name>)`;
@@ -40,7 +41,7 @@ Each archived feature has three parts:
    that slug, even a decision about the same feature, stays untouched: choose another slug (`<slug>-archive`).
 4. **Keep the commit.** Resolve the tip from the named branch, never from the checkout's `HEAD`:
    `tip=$(git -C <source> rev-parse --verify -q refs/heads/<branch>)`; when the branch is gone (merged and deleted),
-   skip the ref and write `Ref: none, branch gone`. When the branch has no commits beyond `base`
+   keep an existing `refs/archive/<slug>` of this feature as it is, or else write `Ref: none, branch gone`. When the branch has no commits beyond `base`
    (`git -C <source> rev-list --count <base>..<tip>` is 0), skip the ref and write `Ref: none, nothing committed`.
    Otherwise `git -C <source> update-ref refs/archive/<slug> <tip>`, and check it with `git rev-parse`. Never push it:
    an unlanded branch never passed the lander's checks.
