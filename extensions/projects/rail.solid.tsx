@@ -371,7 +371,7 @@ function Row(props: {
         'group relative mx-1.5 flex h-10 items-center justify-start gap-0 rounded-lg text-left font-normal whitespace-normal outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset',
         unreachable()
           ? 'disabled:opacity-45 data-disabled:opacity-45'
-          : 'disabled:opacity-100 data-disabled:opacity-100',
+          : 'disabled:pointer-events-auto disabled:opacity-100 data-disabled:opacity-100',
         props.wide && (here() ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/50'),
       )}
       data-project={props.project.name}
@@ -490,7 +490,7 @@ function Row(props: {
           data-stats={props.stats ? '' : undefined}
         >
           <ProjectSwatch
-            class="absolute inset-0 rounded-md bg-[oklch(calc(0.44_+_var(--swatch-l))_var(--swatch-c)_var(--swatch-h))]! dark:bg-[oklch(calc(0.4_+_var(--swatch-l))_var(--swatch-c)_var(--swatch-h))]!"
+            class="absolute inset-0 rounded-md bg-[oklch(0.4_var(--swatch-c)_var(--swatch-h))]!"
             family={props.family}
             folder={props.project.name}
           />

@@ -458,7 +458,7 @@ it('opens the picker from the phone button with the rail’s projects grouped by
   ).toEqual([
     [
       ['Ultimate1 runningthis tab', true],
-      ['Ultimate Eval0 running · 3 idle · 2 questions · 1 failed · 4 behind2 for you:4748', false],
+      ['Ultimate Eval0 running · 3 idle · 2 questions1 failed · 4 behind2 for you:4748', false],
       ['My App:4750', false],
     ],
     [['Game:4748', false]],

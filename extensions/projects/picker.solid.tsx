@@ -194,11 +194,13 @@ function Choice(props: { project: RunningProject; family: readonly string[]; rea
           {(calm) => (
             <span class="truncate font-mono text-[10.5px] leading-4 text-muted-foreground tabular-nums">
               {calm()}
-              <Show when={problemLine(props.project)}>
-                {(problem) => (
-                  <span class="text-amber-700 dark:text-amber-300"> · {problem()}</span>
-                )}
-              </Show>
+            </span>
+          )}
+        </Show>
+        <Show when={problemLine(props.project)}>
+          {(problem) => (
+            <span class="truncate font-mono text-[10.5px] leading-4 text-amber-700 tabular-nums dark:text-amber-300">
+              {problem()}
             </span>
           )}
         </Show>
