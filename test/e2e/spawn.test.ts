@@ -106,6 +106,16 @@ it('starts processes from the helper, not from this process', async () => {
   })
 })
 
+it.each(['echo 123456', 'echo 123456; sleep 5'])(
+  'preserves the maxBuffer failure when stopping a child: %s',
+  async (script) => {
+    await expect(exec('sh', ['-c', script], { maxBuffer: 4 })).rejects.toMatchObject({
+      code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER',
+      stdout: '1234',
+    })
+  },
+)
+
 it('rejects like execFile: exit code, output and a timeout that kills', async () => {
   await expect(exec('sh', ['-c', 'echo out; echo err >&2; exit 2'])).rejects.toMatchObject({
     code: 2,
@@ -114,9 +124,5 @@ it('rejects like execFile: exit code, output and a timeout that kills', async ()
   })
   await expect(exec('ultimate-no-such-program')).rejects.toMatchObject({ code: 'ENOENT' })
   await expect(exec('sleep', ['5'], { timeout: 50 })).rejects.toMatchObject({ killed: true })
-  await expect(exec('sh', ['-c', 'echo 123456'], { maxBuffer: 4 })).rejects.toMatchObject({
-    code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER',
-    stdout: '1234',
-  })
   expect(await exec('sh', ['-c', 'printf "%s" "$0"', 'a b'])).toEqual({ stdout: 'a b', stderr: '' })
 })
