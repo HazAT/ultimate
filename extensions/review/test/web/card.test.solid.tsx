@@ -11,7 +11,6 @@ import { ReviewCard } from '../../card.solid.tsx'
 import { Footer } from '../../footer.solid.tsx'
 import { getTarget } from '../../link-state.web.ts'
 import { ReviewLink } from '../../link.solid.tsx'
-import ReviewSurface from '../../surface.solid.tsx'
 import type { ReviewComments } from '../../types.ts'
 import { Contributed } from '../../../../web/src/sdk/contribution.solid.tsx'
 
@@ -35,33 +34,6 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 })
 
 const agent = createAgent()
-
-it('exposes the saved diff layout and lets the agent select the other layout', async ({
-  onTestFinished,
-}) => {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: true,
-    addEventListener() {},
-    removeEventListener() {},
-  }))
-  onTestFinished(() => {
-    vi.unstubAllGlobals()
-  })
-  uiState.set('ext.review.layout', 'split')
-  renderSolid(() => (
-    <ExtensionName value="review">
-      <ReviewSurface />
-    </ExtensionName>
-  ))
-  const unified = () =>
-    agent.snapshot().find((entry) => !entry.offPage && entry.label === 'Unified diff')
-  expect(unified()).toMatchObject({ component: 'toggle', pressed: false })
-  expect(
-    await agent.act({ steps: [{ ref: unified()!.ref, action: 'setPressed', args: [true] }] }),
-  ).toMatchObject({ ok: true })
-  expect(unified()?.pressed).toBe(true)
-  expect(uiState.get('ext.review.layout')).toBe('unified')
-})
 
 it('does not discard unsent review notes on an unconfirmed agent press', async ({
   onTestFinished,

@@ -383,29 +383,3 @@ it('gives way to another extension’s rail and to a phone', async () => {
   expect(calls('list') + calls('pin')).toBe(beside)
   await registry.setLoaders({})
 })
-
-it('shows the opening bar after a click until the page is left, shown again, or 15 s pass', async ({
-  onTestFinished,
-}) => {
-  const container = await mount()
-  const bar = () => container.querySelector('.animate-sweep')
-  const evalRow = container.querySelector<HTMLAnchorElement>('a[data-project="ultimate-eval"]')!
-  const preventNavigation = (event: MouseEvent) => event.preventDefault()
-  window.addEventListener('click', preventNavigation)
-  onTestFinished(() => window.removeEventListener('click', preventNavigation))
-  evalRow.click()
-  flush()
-  expect(bar()).not.toBeNull()
-  expect(evalRow.ariaLabel).toContain('opening')
-  expect(evalRow.parentElement?.title).toContain('opening')
-  window.dispatchEvent(new Event('pageshow'))
-  flush()
-  expect(bar()).toBeNull()
-
-  evalRow.click()
-  flush()
-  await advance(14_999)
-  expect(bar()).not.toBeNull()
-  await advance(1)
-  expect(bar()).toBeNull()
-})

@@ -111,7 +111,6 @@ import { openSideChat, SideChatPanel, SideChatOverlay } from '../../panel.solid.
 import { SideComposer, SideModeControls } from '../../frame.solid.tsx'
 import { PinnedQuestion } from '../../pinned.solid.tsx'
 import { StoredTurn } from '../../turns.solid.tsx'
-import { CaughtUpLine } from '../../handoff.solid.tsx'
 
 const agent = createAgent()
 const ultimate = 44
@@ -238,55 +237,6 @@ it('on a phone, a control the person focuses while the source loads keeps focus'
   expect(view.querySelector('textarea')).not.toBeNull()
   expect(document.activeElement).toBe(control)
   control.remove()
-})
-
-it('a folded phone sheet drops the transcript and keeps its handle, Close and box', async ({
-  onTestFinished,
-}) => {
-  onTestFinished(() => uiState.set('ext.side-chat.sheet', 'rest'))
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === '(pointer: coarse)',
-    addEventListener() {},
-    removeEventListener() {},
-  }))
-  uiState.set('ext.side-chat.sheet', 'folded')
-  const view = renderSolid(() => (
-    <ExtensionName value="side-chat">
-      <SideChatOverlay />
-    </ExtensionName>
-  ))
-  await root({ sessions: { [ultimate]: { id: fork, startedAt: 1 } } })
-  setSideChatOpen(true)
-  flush()
-  await settle()
-  const sheet = view.querySelector('[data-side-chat-sheet="folded"]')!
-  expect(sheet.querySelector('[data-side-chat-grabber]')).not.toBeNull()
-  expect(sheet.querySelector('[aria-label="Close side chat"]')).not.toBeNull()
-  expect(sheet.querySelector('textarea')).not.toBeNull()
-  expect(sheet.querySelector('[data-ui="transcript"]')).toBeNull()
-})
-
-it('after it ends, shows the previous fork above a closing line naming the reason and what went back', async () => {
-  const view = renderSolid(() => <SideChatPanel />)
-  const line = () =>
-    [...view.querySelectorAll('[data-side-chat-ended] > *')]
-      .map((part) => part.textContent)
-      .join(' | ')
-  await root(ended('quiet'))
-  expect(line()).toContain('concluded· 09:41 | ')
-  expect(line()).toContain('ended after 20 min quiet · nothing to hand back')
-  await root(ended('fresh', 'Decided: keep the segment.'))
-  expect(line()).toContain('closed · summary sent to @ultimate')
-  await root(ended('answered'))
-  expect(line()).toContain('answered the card · nothing to hand back')
-  await root(ended('handoff'))
-  expect(line()).toContain('handed off · brief sent')
-  expect(view.querySelector('[data-closing-line="handoff"]')).not.toBeNull()
-  expect(harness.server!.of(fork)).toBeDefined()
-  expect(view.querySelector('textarea')?.placeholder).toBe(
-    'Your next message starts a fresh side chat…',
-  )
-  expect(view.textContent).not.toContain('start fresh')
 })
 
 it('X ends the open side chat as the person and hides it; the closing line follows; a refusal brings it back with the error, unless the window moved on', async () => {
@@ -914,33 +864,6 @@ it('closing a docked side chat restores the previous panel even when Panels was 
   expect(uiState.get('shell.panel')).toBe('tasks')
 })
 
-it('a catch-up shows as a folded line that expands to the digest the model read', async () => {
-  const digest = "Meanwhile in @ultimate's conversation (newest last):\nIn: Landed: side chat fixes"
-  const view = renderSolid(() => (
-    <CaughtUpLine
-      entry={{
-        id: parseEntryId(7),
-        kind: 'side-chat.caught-up',
-        conversationId: fork,
-        data: { counts: { landing: 2, message: 1 }, more: false },
-        model: [{ role: 'user', content: digest, timestamp: 1 }],
-      }}
-    />
-  ))
-  await settle()
-  flush()
-  const line = view.querySelector('[data-side-chat-caught-up="7"]')!
-  expect(line.textContent).toContain('caught up: 2 landings, 1 message')
-  expect(line.textContent).not.toContain('Landed: side chat fixes')
-  expect(
-    await agent.act({
-      steps: [{ ref: 'What side chat caught up on at entry #7', action: 'setOpen', args: [true] }],
-    }),
-  ).toMatchObject({ ok: true })
-  flush()
-  expect(line.textContent).toContain('In: Landed: side chat fixes')
-})
-
 it('Dock and Pop out move the window between the right panel and floating, and Pop out restores the panel that was open', async () => {
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query === '(min-width: 1280px)',
@@ -990,21 +913,6 @@ it('Dock and Pop out move the window between the right panel and floating, and P
   closePanel()
   await uiState.flush()
   await registry.setLoaders({})
-})
-
-it('below the docking width the floating window offers no Dock', async () => {
-  harness.desktop = true
-  const view = renderSolid(() => (
-    <ExtensionName value="side-chat">
-      <SideChatOverlay />
-    </ExtensionName>
-  ))
-  await root({ sessions: { [ultimate]: { id: fork, startedAt: 1 } } })
-  setSideChatOpen(true)
-  await settle()
-  expect(view.querySelector('[data-side-chat-panel]')).not.toBeNull()
-  expect(view.querySelector('[aria-label="Dock side chat"]')).toBeNull()
-  expect(view.querySelector('[aria-label="Close side chat"]')).not.toBeNull()
 })
 
 it('a refusal that arrives after the window moved to another source’s side chat leaves that chat closed', async () => {

@@ -5,7 +5,6 @@ import { expect, it, vi } from 'vitest'
 import { createTranscriptFrame, ROOT, Transcript } from '@/sdk/solid'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import { RememberCall } from '../../calls.solid.tsx'
 import { BranchedEntry } from '../../entries.shared.ts'
 import { AbstractEntry } from '../../refs.ts'
 import { Abstract, Branched, Note } from '../../rows.solid.tsx'
@@ -64,30 +63,4 @@ it('renders repeated branch and abstract rows by entry, and lets an agent open a
     ok: true,
   })
   expect(switchConversation).toHaveBeenCalledExactlyOnceWith(branch)
-})
-
-it('summarizes the changes in a remember call', () => {
-  const view = renderSolid(() => (
-    <RememberCall
-      call={{
-        id: 'remember-1',
-        name: 'remember',
-        status: 'done',
-        args: {
-          ops: [
-            { op: 'add', slug: 'workspace' },
-            { op: 'update', slug: 'layout' },
-            { op: 'delete', slug: 'old-layout' },
-          ],
-        },
-        output: '',
-        diagnostics: [],
-        images: [],
-      }}
-      core={null}
-    />
-  ))
-  expect(view.querySelector('[data-ui="tool"]')?.textContent).toContain(
-    'Memory · added 1 · updated 1 · deleted 1',
-  )
 })

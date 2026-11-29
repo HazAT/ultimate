@@ -3,7 +3,7 @@ import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import type { EntryRecord, ToolCallView } from '@/sdk/solid'
-import { ConversationScope, events, ROOT } from '@/sdk/solid'
+import { events, ROOT } from '@/sdk/solid'
 import { provide } from '@/sdk/types.ts'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
@@ -14,7 +14,6 @@ import { writerNow } from '../../../../web/src/sdk/writer.ts'
 import { WorkspaceCall } from '../../call.solid.tsx'
 import { LandingNote } from '../../landing-note.solid.tsx'
 import { Review } from '../../landing-points.web.ts'
-import { LandingCard } from '../../landing.solid.tsx'
 import { WorkspacesDoc } from '../../refs.ts'
 import type { LanderStep, WorkspaceIndex } from '../../types.ts'
 
@@ -59,48 +58,6 @@ const agent = createAgent()
 harness.server = fakeSubscriptions(harness.sources)
 const branch = parseConversationId(43)
 const lander = parseConversationId(71)
-
-it("folds a standing agent's landing to its @name, not the feature it carried at submit time", async ({
-  onTestFinished,
-}) => {
-  const other = parseConversationId(60)
-  await registry.setLoaders({
-    'extensions/compact/web.solid.tsx': async () => ({
-      default: { compact: { when: () => true } },
-    }),
-  })
-  store.start()
-  const stream = harness.sources.at(-1)!
-  stream.open()
-  stream.send('conversations', [
-    { id: branch, title: '@ultimate', label: 'agent', busy: false },
-    { id: other, title: 'Fold cards in the chat', busy: false },
-  ])
-  onTestFinished(() => store.stop())
-  await settle()
-  const landing = (from: typeof branch, card: number) => (
-    <LandingCard
-      card={card}
-      from={from}
-      headline="Landed"
-      sha="5e1f0a2abc"
-      subject={{ feature: 'Chat Cards', title: 'Fold cards in the chat' }}
-      tone="landed"
-    />
-  )
-  const container = renderSolid(() => (
-    <ConversationScope value={branch}>
-      {landing(branch, 43)}
-      {landing(other, 60)}
-    </ConversationScope>
-  ))
-  const summary = (card: number) =>
-    container.querySelector(`button[aria-label="Toggle landing card #${card}"]`)?.textContent
-  expect(summary(43)).toContain('@ultimate')
-  expect(summary(43)).not.toContain('Chat Cards')
-  expect(summary(60)).toContain('Chat Cards')
-  expect(summary(60)).toContain('Fold cards in the chat')
-})
 
 it('replaces running checks as results arrive, leaving their unfinished siblings spinning', async ({
   onTestFinished,

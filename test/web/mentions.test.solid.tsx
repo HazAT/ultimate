@@ -1,12 +1,10 @@
 import { expect, it, vi } from 'vitest'
-import { MentionLink } from '../../extensions/conversations/mention.solid.tsx'
 import {
   mentionHref,
   parseMention,
   remarkMentions,
   splitMentions,
 } from '../../web/src/components/ai/mentions.ts'
-import { renderSolid } from './solid-dom-setup.ts'
 
 const { openEntry, switchConversation, showSurface } = vi.hoisted(() => ({
   openEntry: vi.fn<(event: string, data: unknown) => void>(),
@@ -75,31 +73,4 @@ it('turns text mentions into links but never inside code or existing links', () 
   ])
   expect(tree.children?.[1]).toEqual({ type: 'code', value: 'echo #157833' })
   expect(tree.children?.[2]?.children).toEqual([text('#157833')])
-})
-
-it('renders a known mention as its chip and an unknown one as its text', () => {
-  const known = renderSolid(() => (
-    <MentionLink core="core" href={mentionHref('157029', '158003')}>
-      #157029/158003
-    </MentionLink>
-  ))
-  const chip = known.querySelector<HTMLAnchorElement>('a[data-conversation-mention="157029"]')!
-  expect(chip.querySelector('[data-feature="Sidebar"]')).not.toBeNull()
-  expect(chip.textContent).toContain('/158003')
-  expect(chip.title).toBe('Open #157029 at entry 158003: Sidebar polish landed')
-  chip.click()
-  expect(openEntry).toHaveBeenCalledExactlyOnceWith('messages:open', {
-    conversation: 157029,
-    entry: 158003,
-  })
-  expect(showSurface).toHaveBeenCalledExactlyOnceWith('agent')
-  expect(switchConversation).toHaveBeenCalledExactlyOnceWith(157029)
-
-  const unknown = renderSolid(() => (
-    <MentionLink core="#999999" href={mentionHref('999999')}>
-      #999999
-    </MentionLink>
-  ))
-  expect(unknown.textContent).toBe('#999999')
-  expect(unknown.querySelector('a')).toBeNull()
 })

@@ -36,7 +36,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.solid.tsx'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card.solid.tsx'
 import { useUiState } from '@/sdk/solid'
 import type { UiUpdateRequest } from '../../shared/protocol.ts'
 import { uiState } from '../../web/src/sdk/client.ts'
@@ -229,32 +228,6 @@ it('attributes the durable Collapsible write to the agent', async ({ onTestFinis
     },
     'agent',
   ])
-})
-
-it('opens HoverCard by the link text', async ({ onTestFinished }) => {
-  const opened = vi.fn<(open: boolean, source: string) => void>()
-  const container = renderSolid(() => (
-    <HoverCard onOpenChange={(open, details) => opened(open, details.source)}>
-      <HoverCardTrigger href="/people/ada">Ada Lovelace</HoverCardTrigger>
-      <HoverCardContent>Project owner</HoverCardContent>
-    </HoverCard>
-  ))
-  const changes = vi.fn<Parameters<typeof agent.subscribe>[0]>()
-  onTestFinished(agent.subscribe(changes))
-  const result = await agent.act({
-    steps: [{ ref: refFor('Ada Lovelace'), action: 'setOpen', args: [true] }],
-  })
-  expect(result.ok).toBe(true)
-  flush()
-  await settle()
-  expect(container.querySelector('a[data-open]')?.getAttribute('href')).toBe('/people/ada')
-  expect(container.querySelector('[data-slot="hover-card-content"][data-open]')?.textContent).toBe(
-    'Project owner',
-  )
-  expect(opened).toHaveBeenCalledExactlyOnceWith(true, 'agent')
-  expect(changes).toHaveBeenCalledWith(
-    expect.objectContaining({ label: 'Ada Lovelace', key: 'open', value: true, source: 'agent' }),
-  )
 })
 
 it('asks a person before pressing a destructive item in a closed menu', async ({

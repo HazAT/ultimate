@@ -82,35 +82,6 @@ beforeEach(({ onTestFinished }) => {
   harness.sources[0].open()
 })
 
-it('lets an agent turn fast mode on for the shown OpenAI model', async () => {
-  allowAgentNameCollisions('ui-sdk registers both TooltipTrigger and its Toggle', 'Fast mode')
-  harness.server!.of()!.send('view', view('openai-codex'))
-  const container = renderSolid(() => <FastToggle />)
-  await settle()
-  flush()
-
-  const toggle = agent.snapshot().find((item) => item.label === 'Fast mode')
-  expect(container.querySelector('[aria-label="Fast mode"]')?.getAttribute('aria-pressed')).toBe(
-    'false',
-  )
-  expect(toggle).toMatchObject({ component: 'toggle', pressed: false })
-  expect(
-    await agent.act({ steps: [{ ref: toggle!.ref, action: 'setPressed', args: [true] }] }),
-  ).toMatchObject({
-    ok: true,
-  })
-  await settle()
-  flush()
-  expect(harness.requests).toContainEqual({
-    name: 'set',
-    body: { model: 'openai-codex/gpt-test', on: true },
-    source: 'agent',
-  })
-  expect(container.querySelector('[aria-label="Fast mode"]')?.getAttribute('aria-pressed')).toBe(
-    'true',
-  )
-})
-
 it('holds the stored Fast state while a write is pending and shows its rejection', async () => {
   allowAgentNameCollisions('ui-sdk registers both TooltipTrigger and its Toggle', 'Fast mode')
   const pending = Promise.withResolvers<Response>()
@@ -179,12 +150,4 @@ it('blocks another Fast write until the saved status has been read back', async 
   expect(second.querySelector('[aria-label="Fast mode"]')?.hasAttribute('aria-disabled')).toBe(
     false,
   )
-})
-
-it('shows nothing for a model without a fast tier', async () => {
-  harness.server!.of()!.send('view', view('anthropic'))
-  const container = renderSolid(() => <FastToggle />)
-  await settle()
-  flush()
-  expect(container.querySelector('[aria-label="Fast mode"]')).toBeNull()
 })

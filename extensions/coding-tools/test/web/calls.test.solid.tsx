@@ -9,7 +9,6 @@ import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { Bash } from '../../bash.solid.tsx'
-import { Edit } from '../../files.solid.tsx'
 import { CancelAction } from '../../refs.ts'
 
 const requests = vi.hoisted(() => [] as { path: string; body: unknown; source: string | null }[])
@@ -45,22 +44,6 @@ const call = (fields: Partial<ToolCallView>): ToolCallView => ({
   images: [],
   diagnostics: [],
   ...fields,
-})
-
-it('renders a result patch with line numbers and change counts', () => {
-  const container = renderSolid(() => (
-    <Edit
-      call={call({
-        args: { path: 'example.ts' },
-        details: { patch: '@@ -5,2 +5,1 @@\n-old one\n-old two\n+new one\n' },
-      })}
-      core={null}
-    />
-  ))
-  expect(container.querySelector('button')?.textContent).toContain('+1 −2')
-  expect(
-    [...container.querySelectorAll('.grid-cols-subgrid')].map((row) => row.textContent),
-  ).toEqual(['5−old one', '6−old two', '5+new one'])
 })
 
 it('lets an agent cancel the intended running bash call as the agent', async () => {

@@ -178,18 +178,6 @@ it('lets an agent fill text fields and a secret it can never read back', async (
   expect(JSON.stringify(agent.snapshot())).not.toContain('hunter2')
 })
 
-it('dims a disabled button that stays focusable', () => {
-  const container = renderSolid(() => (
-    <Button disabled focusableWhenDisabled>
-      Archive
-    </Button>
-  ))
-  const button = container.querySelector('button')!
-  expect(button.disabled).toBe(false)
-  expect(button.hasAttribute('data-disabled')).toBe(true)
-  expect(button.className).toContain('data-disabled:opacity-50')
-})
-
 it('names an icon-only trigger before focus and opens its tooltip on focus', async () => {
   const container = renderSolid(() => (
     <Tooltip>

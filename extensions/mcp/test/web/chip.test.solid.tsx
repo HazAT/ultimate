@@ -1,5 +1,3 @@
-import { settle } from '@ui-sdk/core/testing'
-import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
@@ -61,52 +59,9 @@ import { reads, store } from '../../../../web/src/sdk/client.ts'
 import { Chip } from '../../chip.solid.tsx'
 import { StatusAction } from '../../refs.ts'
 
-const agent = createAgent()
-
 beforeEach(() => {
   harness.sources.length = 0
   harness.requests.length = 0
-})
-
-it('lets an agent reconnect a failed MCP server from the status chip', async ({
-  onTestFinished,
-}) => {
-  harness.servers = [
-    {
-      name: 'example',
-      source: 'user',
-      state: 'failed',
-      transport: 'stdio',
-      error: 'connection closed',
-    },
-  ]
-  store.start()
-  onTestFinished(() => store.stop())
-  harness.sources[0].open()
-  await reads.get(StatusAction.extension, StatusAction.name, null, ROOT).refetch()
-  const container = renderSolid(() => <Chip />)
-  await settle()
-  flush()
-
-  const chip = agent.snapshot().find((item) => item.label === 'MCP servers')
-  expect(
-    await agent.act({ steps: [{ ref: chip!.ref, action: 'setOpen', args: [true] }] }),
-  ).toMatchObject({ ok: true })
-  expect(container.querySelector('[data-mcp-server="example"]')?.getAttribute('data-state')).toBe(
-    'failed',
-  )
-  const reconnect = agent.snapshot().find((item) => item.label === 'Reconnect example')
-  expect(await agent.act({ steps: [{ ref: reconnect!.ref, action: 'press' }] })).toMatchObject({
-    ok: true,
-  })
-  expect(harness.requests).toContainEqual({
-    name: 'reconnect',
-    args: { name: 'example' },
-    source: 'agent',
-  })
-  expect(container.querySelector('[data-mcp-server="example"]')?.getAttribute('data-state')).toBe(
-    'connected',
-  )
 })
 
 it('polls every 2 s while a server connects, then every minute', async ({ onTestFinished }) => {

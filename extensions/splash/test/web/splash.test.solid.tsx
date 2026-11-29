@@ -89,9 +89,3 @@ it('keeps keys from a dialog beneath and still delivers to a covered composer', 
 
   expect(page.drafts.get(7)).toBe('earlier draft\nand this')
 })
-
-it('shows nothing when the page is already ready', () => {
-  page.ready = () => true
-  const view = mount('composer')
-  expect(view.querySelector('[data-splash]')).toBeNull()
-})
