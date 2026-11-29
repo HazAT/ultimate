@@ -5,7 +5,7 @@ changing the main agent. A conversation turns these automatic triggers (intent, 
 `setAutomaticSummaries(tx, id, false)` on the service: it then schedules no summary task, a task admitted before settles
 without writing, and its title stays as set, with no automatic summary, feature, activity, reply summary or abstract.
 Explicit `askSummaryModel` calls are unaffected. Standing agents and landers are off (their `@name` titles stay fixed), side
-chats are off (only Summarize & inject asks the model), and a definition with `summaries: false` turns off the
+chats are off (only the summary that goes back when one ends asks the model), and a definition with `summaries: false` turns off the
 conversations it configures (see the [subagents README](../subagents/README.md)).
 
 ## Sidebar
@@ -48,9 +48,8 @@ submissions with `input: true` (a small upstream patch). Pi's own `pi.user` inpu
 keeping existing history usable. Typed inputs count without an extension kind list; user-role writes
 such as lineage notes do not.
 
-The `conversations` prompt section goes to every top-level conversation (not a subagent). It names the
-conversation's own id, says other conversations may share the checkout (check `git status`, never revert others'
-changes), and points to codemode's `ultimate.conversations()` (title, cwd, busy, concluded), `ultimate.entries(id)` and
+The `conversations` prompt section goes to every top-level conversation (not a subagent). It says other conversations
+are separate agents with their own context and points to codemode's `ultimate.conversations()` (title, cwd, busy, concluded), `ultimate.entries(id)` and
 `ultimate.projects()`. It lists no conversations: its text never changes, because every system prompt change costs the
 prompt cache (on the Claude Code path a full rewrite of the context), and a list changed with every branch start,
 conclude and retitle. Concluded ids live in UI state `ext.conversations.concluded`.
