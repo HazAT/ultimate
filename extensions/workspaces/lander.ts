@@ -596,7 +596,7 @@ export function createLander(
               ...landedOutcome(landed),
               ...(pushed.remote ? { pushed: pushed.remote } : {}),
               ...(needsRestart ? { needsRestart } : {}),
-              ...(needsRestart ? { restartsItself } : {}),
+              ...(restartsItself ? { restartsItself } : {}),
             },
             sha,
           )

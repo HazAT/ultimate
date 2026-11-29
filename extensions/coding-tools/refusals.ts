@@ -105,18 +105,35 @@ function program(command: Command) {
   return all.slice(index)
 }
 
-const dataOptions =
-  /^(-d|--data(-\w+)?|--json|-F|--form(-string)?|-H|--header|-o|--output|-e|--referer|-A|--user-agent)$/
+const plainFlags = new Set([
+  '-s',
+  '-S',
+  '-sS',
+  '-f',
+  '-fsS',
+  '-i',
+  '-v',
+  '-q',
+  '-L',
+  '--silent',
+  '--fail',
+])
 
-function requestUrls(args: readonly string[]) {
-  return args.flatMap((arg, index) => {
-    if (dataOptions.test(args[index - 1] ?? '') || arg.startsWith('-')) return []
-    try {
-      return [new URL(/^https?:\/\//.test(arg) ? arg : `http://${arg}`)]
-    } catch {
-      return []
-    }
-  })
+function onlyRequestUrl(args: readonly string[]) {
+  const operands: string[] = []
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]
+    if (/^(-X|--request)$/.test(arg) && /^[A-Z]+$/.test(args[index + 1] ?? '')) index++
+    else if (plainFlags.has(arg)) continue
+    else if (arg.startsWith('-')) return undefined
+    else operands.push(arg)
+  }
+  if (operands.length !== 1) return undefined
+  try {
+    return new URL(/^https?:\/\//.test(operands[0]) ? operands[0] : `http://${operands[0]}`)
+  } catch {
+    return undefined
+  }
 }
 
 const probes = new Set(['-V', '--version', '-h', '--help', '-l', '--list'])
@@ -139,10 +156,7 @@ function commandRefusal(
     (name === 'fuser' && args.includes('-k'))
   )
     return `\`${name}\` stops processes by name or port, which hits other conversations' servers or Ultimate itself. Stop a process you started in the background with the kill command its start returned (\`kill -- -<pgid>\`); leave processes you did not start alone.`
-  if (
-    httpClients.has(name) &&
-    requestUrls(args).some((url) => /^\/api\/restart\/?$/.test(url.pathname))
-  )
+  if (httpClients.has(name) && /^\/api\/restart\/?$/.test(onlyRequestUrl(args)?.pathname ?? ''))
     return 'Restarting the host through `/api/restart` skips the checks the `restart` tool makes. Call the `restart` tool instead, after the change has landed in the running clone.'
   if (name === 'sleep' && !flags.interruptible && !flags.background) {
     const total = args.reduce((sum, arg) => sum + (seconds(arg) ?? 0), 0)

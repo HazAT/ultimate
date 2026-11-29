@@ -45,6 +45,12 @@ it('refuses restarting through /api/restart, and passes other API calls', () => 
     refused("curl --data-raw 'https://example.org/api/restart' https://example.org/report"),
   ).toBeUndefined()
   expect(refused('curl -X POST localhost:4747/api/restart?source=cli')).toContain('`restart` tool')
+  expect(
+    refused("wget --post-data 'https://example.org/api/restart' https://example.org/report"),
+  ).toBeUndefined()
+  expect(
+    refused("curl -sd 'https://example.org/api/restart' https://example.org/report"),
+  ).toBeUndefined()
 })
 
 it('refuses a long sleep without interruptible, and passes a short poll or an interruptible wait', () => {

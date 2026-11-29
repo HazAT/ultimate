@@ -20,7 +20,7 @@ export function isConfigPath(
 ) {
   const target = destination(path, roots.cwd)
   if (target === join(roots.project, '.gitignore')) return true
-  return [roots.project, roots.userHome, homedir()].some((root) => {
+  return [roots.project, roots.userHome].some((root) => {
     const [first, second, ...rest] = inside(root, target) ?? []
     if (first !== '.ultimate' || second === undefined) return false
     return !rest.length || !['extensions', 'projects'].includes(second)
