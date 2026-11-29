@@ -143,22 +143,14 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
   const registry = createRegistry()
   const extensionOrders = new Map<string, number>()
   const extensionSources = new Map<string, Source>()
-  const activeEnvs = new Set<NodeExecutionEnv>()
-  const workSpawned = workSpawn(spawn)
+  const envs = new Map<string, NodeExecutionEnv>()
   const processHelperExecutionEnv = ({ cwd = projectRoot }: EnvTarget) => {
-    const env = new NodeExecutionEnv({ cwd, spawn: workSpawned })
-    let running = 0
-    const run = env.exec.bind(env)
-    env.exec = async (...args) => {
-      running++
-      activeEnvs.add(env)
-      try {
-        return await run(...args)
-      } finally {
-        if (--running === 0) activeEnvs.delete(env)
-      }
+    let found = envs.get(cwd)
+    if (!found) {
+      found = new NodeExecutionEnv({ cwd, spawn: workSpawn(spawn) })
+      envs.set(cwd, found)
     }
-    return env
+    return found
   }
   const trace = callTrace(() => chapter.trace)
   const modelCalls = modelTrace(trace)
@@ -321,9 +313,8 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
           async close() {
             active = undefined
             await openedHarness.close(context)
-            const executions = Array.from(activeEnvs)
-            activeEnvs.clear()
-            for (const execution of executions) await execution.cleanup(context)
+            for (const execution of envs.values()) await execution.cleanup(context)
+            envs.clear()
             await owner.close()
           },
         }

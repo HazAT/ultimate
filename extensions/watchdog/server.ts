@@ -190,8 +190,7 @@ function pruneReceipts(receipts: ReceiptsDocState) {
 function advanceCompletedPrefixWatermark(receipts: ReceiptsDocState, tasks: Generation[]) {
   for (const task of tasks) {
     if (task.state.status !== 'terminal') break
-    if (receipts.highWater === undefined || task.id > receipts.highWater)
-      receipts.highWater = task.id
+    receipts.highWater = task.id
   }
   pruneReceipts(receipts)
 }
@@ -356,7 +355,6 @@ export default function watchdog(host: ExtensionHost) {
       const receipts = await tx.doc(Receipts, ROOT_CONVERSATION_ID)
       if (task.id <= (receipts.highWater ?? Infinity) || receipts.tasks[String(task.id)]) return
       receipts.tasks[String(task.id)] = true
-      pruneReceipts(receipts)
       if (task.state.status !== 'terminal' || task.state.outcome.status !== 'faulted') return
       const { message } = task.input as { message: Message }
       const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
@@ -419,7 +417,6 @@ export default function watchdog(host: ExtensionHost) {
           (inputs !== undefined || (input.entry > info.lower && input.entry <= info.upper)),
       )
       receipts.tasks[String(task.id)] = true
-      pruneReceipts(receipts)
       const messages = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages
       if (
         runInputs.some((input) => {
