@@ -1,3 +1,4 @@
+import { format } from 'node:util'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai/models'
@@ -74,8 +75,10 @@ it('keeps the last Codex windows when a refresh fails, and never stores provider
   )!
   apply(doc, 'openai-codex', good, now)
   const token = 'header.eyJ4IjoxfQ.secret-token'
-  const logged: unknown[] = []
-  const log = vi.spyOn(console, 'error').mockImplementation((...args) => void logged.push(args))
+  const logged: string[] = []
+  const log = vi
+    .spyOn(console, 'error')
+    .mockImplementation((...args) => void logged.push(format(...args)))
   const quotes = (async () => {
     throw new TypeError(`Invalid header value "Bearer ${token}"`)
   }) as typeof fetch
@@ -90,7 +93,8 @@ it('keeps the last Codex windows when a refresh fails, and never stores provider
   apply(doc, 'openai-codex', await fetchCodex(async () => token, now + 3, empty), now + 3)
   expect(doc.readings['openai-codex']).toEqual({ ...good, error: 'unexpected response' })
   log.mockRestore()
-  expect(JSON.stringify([doc, logged])).not.toContain('secret')
+  expect(JSON.stringify(doc)).not.toContain('secret')
+  expect(logged.join('\n')).not.toContain('secret')
 })
 
 it('asks Codex at most once every 10 minutes, failed asks included', () => {
