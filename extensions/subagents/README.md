@@ -136,8 +136,8 @@ level, then keeps what is chosen in it; a refresh changes model or thinking only
 standing agent whose definition is gone is retired, once every definition parses: its conversation stays readable as an
 ordinary one.
 
-In a new chapter, the first use of a standing agent starts it with a recap from its newest closed chapter, if it
-has one. Set `chapters: fresh` to start without a recap, or `chapters: continue` (the default) to keep that context.
+In a new chapter, a standing agent's new conversation starts with a recap of its conversation in the newest closed
+chapter that had one, as a waiting entry: nothing runs until it is next invoked. Set `chapters: fresh` to start without a recap, or `chapters: continue` (the default) to keep that context.
 This setting only affects standing agents. `@ultimate` starts fresh because the dream gives it its own handover.
 
 ## Continue across chapters

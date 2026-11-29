@@ -19,7 +19,7 @@ import {
   temp,
 } from '../../../test/helpers.ts'
 import subagents, { actions } from '../server.ts'
-import { Profile, Standing, SubagentsApi } from '../api.ts'
+import { Profile, SubagentsApi } from '../api.ts'
 import type { SubagentsService } from '../api.ts'
 
 async function fixture(settings = '') {
@@ -178,7 +178,7 @@ it('continues an old chat once with its definition, metadata, and a model-visibl
 })
 
 it.each([false, true])(
-  'creates a standing agent lazily in the next chapter (fresh: %s)',
+  'starts a standing agent in the next chapter with its recap (fresh: %s)',
   async (fresh) => {
     await using f = await fixture(`resident: true\n${fresh ? 'chapters: fresh\n' : ''}`)
     const old = await f.service.standing('x', context)
@@ -187,9 +187,6 @@ it.each([false, true])(
     await send(original, 'Standing question')
     await original.waitForIdle(context)
     await f.nextChapter()
-    expect(
-      (await f.host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, context))?.x,
-    ).toBeUndefined()
     const current = await f.service.standing('x', context)
     expect(await actions.continue({ id: old }, f.ctx)).toBe(current)
     const chat = await f.find(current)

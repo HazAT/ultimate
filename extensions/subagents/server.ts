@@ -56,7 +56,7 @@ import {
 } from '../../lib/agents.ts'
 import type { AgentDefinition, DefinitionFields } from '../../lib/agents.ts'
 import { createChild, reconfigure, started } from './children.ts'
-import { chapterHolding, FIRST_CHAPTER } from '../../lib/chapters.ts'
+import { chapterHolding } from '../../lib/chapters.ts'
 import { appendRecap, chapterRecap, chapterTitle, standingRecap } from './continue.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { exec } from '../../lib/exec.ts'
@@ -981,13 +981,12 @@ export default function subagents(
   }
   host.onOpen(async (opened) => {
     await pruneRetired(BACKGROUND_CONTEXT)
-    if (host.chapter.newest === FIRST_CHAPTER) {
-      for (const { name } of await residentDefinitions()) {
-        if (name === 'ultimate') continue
+    for (const { name } of await residentDefinitions()) {
+      const eagerResident = name !== 'ultimate'
+      if (eagerResident)
         await service
           .standing(name, BACKGROUND_CONTEXT)
           .catch((error: unknown) => host.notice(`Standing agent @${name}: ${String(error)}`))
-      }
     }
     const pending = new Map<TaskId, Map<SubmissionRecord['id'], SubmissionRecord>>()
     const recover = async (submission: SubmissionRecord) => {
