@@ -139,7 +139,12 @@ type Provider = { extension: string; version: number; use: unknown }
 
 const sameProviders = (a: readonly Provider[], b: readonly Provider[]) =>
   a.length === b.length &&
-  a.every((item, at) => item.use === b[at].use && item.version === b[at].version)
+  a.every(
+    (item, at) =>
+      item.use === b[at].use &&
+      item.version === b[at].version &&
+      item.extension === b[at].extension,
+  )
 
 const failed = Symbol('failed provider')
 
@@ -207,24 +212,47 @@ function providerValue(
   return inExtension(provider.extension, () => solidProviderValue(provider, input, failures))
 }
 
+function readProviders<Input, Value, Entry>(
+  point: Point<Input, Value>,
+  input: Accessor<Input>,
+  project: (provider: Provider, value: Value) => Entry,
+  failures?: HTMLElement,
+): Accessor<readonly Entry[]> {
+  const extensions = useExtensions()
+  const providers = createMemo(() => provisionsOf(extensions(), point.point), {
+    equals: sameProviders,
+  })
+  const values = mapArray(providers, (provider) => {
+    const read = providerValue(provider, input, failures)
+    return () => {
+      const value = read()
+      return value === failed ? failed : project(provider, value as Value)
+    }
+  })
+  return createMemo(() =>
+    values()
+      .map((entry) => entry())
+      .filter((entry): entry is Entry => entry !== failed),
+  )
+}
+
+export function useAllProvidedEntries<Input, Value>(
+  point: Point<Input, Value>,
+  input: Accessor<Input>,
+): Accessor<readonly { extension: string; version: number; value: Value }[]> {
+  return readProviders(point, input, ({ extension, version }, value) => ({
+    extension,
+    version,
+    value,
+  }))
+}
+
 export function useAllProvided<Input, Value>(
   point: Point<Input, Value>,
   input: Accessor<Input>,
   failures?: HTMLElement,
 ): Accessor<readonly Value[]> {
-  const extensions = useExtensions()
-  const providers = createMemo(() => provisionsOf(extensions(), point.point), {
-    equals: sameProviders,
-  })
-  const values = mapArray(providers, (provider) =>
-    providerValue(provider, input as Accessor<unknown>, failures),
-  )
-  return createMemo(
-    () =>
-      values()
-        .map((value) => value())
-        .filter((value) => value !== failed) as Value[],
-  )
+  return readProviders(point, input, (_, value) => value, failures)
 }
 
 export function useProvided<Input, Value>(

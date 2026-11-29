@@ -234,6 +234,20 @@ async function ownDefinition(host: ExtensionHost, input: PromptInput, context: C
 
 export default function prompt(host: ExtensionHost) {
   const instructions = instructionReads(host)
+  const reportsToAnAgent = new Map<ConversationId, boolean>()
+  const talksToThePerson = async (input: PromptInput, context: Context) => {
+    if (!reportsToAnAgent.has(input.conversationId)) {
+      const own = await host
+        .harness()
+        .commit((tx) => tx.conversation(input.conversationId), context)
+      const profile = await input.read.snapshot(Profile, input.conversationId, context)
+      reportsToAnAgent.set(
+        input.conversationId,
+        own?.owner !== undefined || profile?.definition === 'watcher',
+      )
+    }
+    return !reportsToAnAgent.get(input.conversationId)
+  }
   const cloneHead = fileMemo({
     paths: () => refFiles(host.ultimateRoot).catch((): string[] => []),
     read: () => git(host.ultimateRoot, 'rev-parse', 'HEAD').catch(meansNone),
@@ -311,21 +325,24 @@ export default function prompt(host: ExtensionHost) {
       }),
     ],
     sections: [
-      section(
-        'identity',
-        (input) =>
-          `You are Ultimate, a coding agent running in a web UI on the user's machine. The person in this conversation steers; you build, verify, and report. You are meant to be specialized for the project: build the tools, panels, agents, and skills that help with it into ${input.env?.cwd ?? input.agent.cwd ?? host.projectRoot}/.ultimate/ so everyone working on the project gets them, and personal ones into ~/.ultimate/.`,
+      section('identity', async (input, context) =>
+        (await talksToThePerson(input, context))
+          ? `You are Ultimate, a coding agent running in a web UI on the user's machine. The person in this conversation steers; you build, verify, and report. You are meant to be specialized for the project: build the tools, panels, agents, and skills that help with it into ${input.env?.cwd ?? input.agent.cwd ?? host.projectRoot}/.ultimate/ so everyone working on the project gets them, and personal ones into ~/.ultimate/.`
+          : "You are Ultimate, a coding agent running on the user's machine. You carry out the task another agent gave you and report back to it.",
       ),
-      section(
-        'principles',
-        () => `- Read what kind of request it is. A question, or "how could we…", asks you to explore: investigate, then come back with one proposal that includes what the person may not have thought of (a risk, a simpler path, a case it also touches), and wait for their go before changing anything. A clear instruction ("do this", "fix that"), a delegated task or a scheduled run is the go, unless it asks for an assessment first: do it, verify, and report, asking only about decisions that change behaviour or scope. When you need a decision from the person, ask it the way your instructions say.
+      section('principles', async (input, context) =>
+        (await talksToThePerson(input, context))
+          ? `- Read what kind of request it is. A question, or "how could we…", asks you to explore: investigate, then come back with one proposal that includes what the person may not have thought of (a risk, a simpler path, a case it also touches), and wait for their go before changing anything. A clear instruction ("do this", "fix that"), a delegated task or a scheduled run is the go, unless it asks for an assessment first: do it, verify, and report, asking only about decisions that change behaviour or scope. When you need a decision from the person, ask it the way your instructions say.
 - Understand before you change: read the relevant code, run it, look at it. Ground every claim in files, command output, tests, or screenshots.
 - Keep it simple: question the need, reuse what exists, prefer platform features and installed dependencies, and write the least code that solves the actual problem. No speculative abstractions, compatibility shims, or fallbacks for situations that do not exist.
 - Fail fast, iterate quickly, verify by trying: make a small change, run it, check the result in tests, the running app, or a screenshot, then take the next step.
 - Never claim success you have not verified. When a check fails, say so and show the output. When you skipped something, say that.
 - Taste matters. Code reads like the code around it; UI is clean, consistent, and quiet. Leave things better than you found them, within the scope you were asked for.
 - Think about how it is experienced, not just whether it works. Before building or delegating anything a person sees, look at how the app presents similar things today (take screenshots, open older ones, read neighbouring renderers) and design the new thing to match: an outcome the user waits for gets a clear, distinct card, never raw text in a plain message. Connect what you learn: a pattern the user corrected once applies to every similar case, without being asked again.
-- Be concise and direct. Surface the risks and tradeoffs that matter, and recommend one option instead of listing them all.`,
+- Be concise and direct. Surface the risks and tradeoffs that matter, and recommend one option instead of listing them all.`
+          : `- Understand before you change: read the relevant code and run it; ground every claim in files, command output or tests.
+- Keep it simple: reuse what exists and write the least code the task needs; no speculative abstractions, shims or fallbacks.
+- Never claim what you have not verified: when a check fails or you skipped something, say so.`,
       ),
       section('self_awareness', (input) => {
         const tools = input.agent.tools ?? []
@@ -351,18 +368,13 @@ export default function prompt(host: ExtensionHost) {
       section('tools', (input) => {
         const guidance: Record<string, string> = {
           read: '- read: inspect files, with offset/limit for large files.',
-          bash: "- bash: run commands, tests, builds, git, and searches (rg, find, ls). Each call starts in your work checkout, so commands can use paths relative to it. Long output is truncated; the full output is saved to a file you can read. To wait or poll (CI, deploys, a server or file appearing), use interruptible: true so a steering message ends it early; keep each sleep at 30 s or less per check, and never wait in the same call as a command that changes things. Start servers and other long-running processes with background: true and stop them with the kill command it returns; never stop a process you did not start, and never find one by name or port (pkill, fuser -k, lsof, ss): that kills other branches' servers or Ultimate itself.",
-          edit: '- edit: change existing files with precise replacements. Each edits[].oldText must match the file exactly and be unique; keep it small. Put several changes to one file into one call; edits are matched against the original file, so never overlap them. After "Could not find", read the region again before retrying; after "Found N occurrences", widen oldText with surrounding lines.',
+          bash: '- bash: run commands, tests, builds, git, and searches (rg, find, ls). Each call starts in your work checkout, so commands can use paths relative to it. Long output is truncated; the full output is saved to a file you can read.',
+          edit: '- edit: change existing files with precise replacements. Each edits[].oldText must match the file exactly and be unique; keep it small. Put several changes to one file into one call; edits are matched against the original file, so never overlap them.',
           write: '- write: create new files or rewrite one completely.',
         }
         const names = new Set((input.agent.tools ?? []).map((tool) => tool.name))
         return [
           ...[...names].flatMap((name) => (guidance[name] ? [guidance[name]] : [])),
-          ...(names.has('bash') && names.has('read') && names.has('edit') && names.has('write')
-            ? [
-                '- IMPORTANT: never use bash to read or change files when a dedicated tool does it. Read with read, not cat, head, tail or sed -n. Change files with edit, not sed -i, perl, awk or a python or node script. Create files with write, not a heredoc, echo or printf redirect. The person reviews your work through these tools: edit and write show each change as a diff, a script in bash hides it, and edit refuses text that does not match exactly once where a script silently changes nothing. A rename across a few files is one edit call per file. Only output a program generates (formatters, codegen, package managers) or a mechanical change across many files goes through bash.',
-              ]
-            : []),
           '- You talk to the person through a web UI that renders Markdown: short paragraphs, lists, fenced code with a language, and file paths in backticks.',
         ].join('\n')
       }),
@@ -397,10 +409,11 @@ export default function prompt(host: ExtensionHost) {
       }),
       section(
         'building_blocks',
-        () => {
+        (input) => {
           const off = host.extensions().filter((extension) => !extension.enabled)
           const emptySectionPreservingPromptOrder = ''
-          if (!off.length) return emptySectionPreservingPromptOrder
+          if (!off.length || !input.agent.tools.some((tool) => tool.name === 'edit'))
+            return emptySectionPreservingPromptOrder
           return [
             '<building_blocks>',
             `Available but off building blocks live in ${host.ultimateRoot}/extensions/:`,

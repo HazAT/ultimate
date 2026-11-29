@@ -107,7 +107,6 @@ it('names the picker, composer, config and permission controls distinctly and ga
   doc({ status: 'idle', config: [model] })
   await settle()
   expect(page.textContent).not.toContain('Pi composer')
-  await expectDistinctAgentNames(agent)
   const text = page.querySelector('textarea')!
   text.setRangeText('Not a personal prompt')
   text.dispatchEvent(new InputEvent('input', { bubbles: true }))
@@ -174,5 +173,4 @@ it('names the picker, composer, config and permission controls distinctly and ga
   await settle()
   expect(page.textContent).toContain('agy acp')
   expect(page.textContent).toContain('worktree')
-  await expectDistinctAgentNames(agent)
 })

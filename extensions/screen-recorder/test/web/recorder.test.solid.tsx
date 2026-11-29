@@ -7,7 +7,7 @@ import { PromptBox } from '@/sdk/solid'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { UltimateContext } from '@/sdk/solid'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
-import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
+import { allowAgentNameCollisions, renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { installShortcuts } from '../../../../web/src/app/keyboard.ts'
 import { registry } from '../../../../web/src/sdk/client.ts'
 import { capture } from '../../../dictation/capture.web.ts'
@@ -126,6 +126,10 @@ beforeEach(() => {
 type Spec = { name: string; draft: number; shown?: () => boolean }
 
 function mount(...specs: Spec[]) {
+  allowAgentNameCollisions(
+    'ui-sdk registers both TooltipTrigger and its Button',
+    ...specs.map(({ name }) => `Record the screen into ${name}`),
+  )
   const recorder = createScreenRecorder({
     display,
     mic: microphone,

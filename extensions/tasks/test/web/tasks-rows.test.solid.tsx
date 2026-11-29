@@ -5,7 +5,6 @@ import { flush } from 'solid-js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { parseConversationId, parseTaskId } from '../../../../lib/ids.shared.ts'
 import type { UiUpdateRequest } from '../../../../shared/protocol.ts'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { OverviewDoc } from '../../../conversations/refs.ts'
@@ -232,7 +231,6 @@ it('lets an agent open the conversation without opening its linked plan task', a
   expect(button?.textContent).toContain('#3')
   expect(button?.querySelector('[data-feature="Docs"]')).not.toBeNull()
   expect(button?.querySelector('svg[aria-label="Isolated checkout"]')).not.toBeNull()
-  await expectDistinctAgentNames(agent)
   const target = live(label)
   expect(target?.actions).toContain('press')
   const result = await agent.act({ steps: [{ ref: target!.ref, action: 'press' }] })

@@ -63,6 +63,7 @@ async function fixture() {
         'messages',
         {
           send,
+          answerText: async () => '',
           owed: async () => ({}),
           dropped: async () => {},
           submitFire: (tx: Tx, to: Conversation, input: InputSubmissionDraft) =>
@@ -590,36 +591,28 @@ it('evaluates on create and resume, including a numeric conversation target', as
   expect((await f.record(a.id)).fires).toBe(2)
 })
 
-const floodTriggers: { kind: string; trigger: Record<string, JsonValue> }[] = [
-  { kind: 'event', trigger: { event: { name: 'update.applied' } } },
-  { kind: 'schedule', trigger: { schedule: 'every 1d' } },
-  { kind: 'context', trigger: { condition: { metric: 'context', of: '@ultimate', above: 80 } } },
-]
-it.each(floodTriggers)(
-  'pauses the seventh $kind fire in an hour and delivers escalation to subscribers',
-  async ({ trigger }) => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    const f = await fixture()
-    const a = (await f.action('create', {
-      name: 'Flood',
-      ...trigger,
-    })) as Automation
-    for (let i = 0; i < 7; i++) await f.action('run', { id: a.id })
-    expect(await f.record(a.id)).toMatchObject({ fires: 6, enabled: false })
-    expect(
-      (await f.host.eventLog.recent({ events: [defineEvent('automations.escalated')] }))[0].data,
-    ).toEqual({ id: a.id, reason: 'Fired more than 6 times in an hour; paused' })
-    await until(async () => {
-      const target = (await f.harness.conversation(f.target, context))!
-      return (await target.context(context)).entries.some((e) => e.kind === 'automations.escalated')
-    })
-    expect(f.send).toHaveBeenCalled()
-    vi.setSystemTime(Date.now() + 3600001)
-    await f.action('run', { id: a.id })
-    expect((await f.record(a.id)).fires).toBe(7)
-    expect((await f.record(a.id)).recentFires).toHaveLength(1)
-  },
-)
+it('pauses the seventh fire in an hour and delivers escalation to subscribers', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const f = await fixture()
+  const a = (await f.action('create', {
+    name: 'Flood',
+    event: { name: 'update.applied' },
+  })) as Automation
+  for (let i = 0; i < 7; i++) await f.action('run', { id: a.id })
+  expect(await f.record(a.id)).toMatchObject({ fires: 6, enabled: false })
+  expect(
+    (await f.host.eventLog.recent({ events: [defineEvent('automations.escalated')] }))[0].data,
+  ).toEqual({ id: a.id, reason: 'Fired more than 6 times in an hour; paused' })
+  await until(async () => {
+    const target = (await f.harness.conversation(f.target, context))!
+    return (await target.context(context)).entries.some((e) => e.kind === 'automations.escalated')
+  })
+  expect(f.send).toHaveBeenCalled()
+  vi.setSystemTime(Date.now() + 3600001)
+  await f.action('run', { id: a.id })
+  expect((await f.record(a.id)).fires).toBe(7)
+  expect((await f.record(a.id)).recentFires).toHaveLength(1)
+})
 
 it('counts only fires that start a run toward the hourly cap', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })

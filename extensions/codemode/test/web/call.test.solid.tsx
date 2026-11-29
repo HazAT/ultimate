@@ -3,7 +3,6 @@ import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import type { ToolCallView } from '@/sdk/solid'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { CodemodeCall } from '../../call.solid.tsx'
@@ -83,7 +82,6 @@ it('shows the finished run with its calls and output', async () => {
   expect([...container.querySelectorAll('pre')].map((pre) => pre.textContent)).toContain(
     'Loaded two notes\n{"total":2}',
   )
-  await expectDistinctAgentNames(agent)
 })
 
 it('keeps an error result that has no script header, such as a resume refused after a restart', async () => {

@@ -12,6 +12,7 @@ import { AgentDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type {
   Conversation,
   ConversationId,
+  EntryId,
   InputSubmissionDraft,
   JsonObject,
   SubmissionId,
@@ -119,6 +120,12 @@ async function fixture() {
     createChild: (tx, options) => createChild(host, tx, options),
   } satisfies Partial<SubagentsService>)
   provided.set('messages', {
+    answerText: async (tx: Tx, _id: ConversationId, entry: EntryId) => {
+      const answer = (await tx.entry(entry))?.model?.[0]
+      return answer?.role === 'assistant'
+        ? answer.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
+        : ''
+    },
     owed: async () => ({}),
     dropped: async () => {},
     submitFire: (tx: Tx, to: Conversation, input: InputSubmissionDraft) => to.admit(tx, input),
@@ -532,6 +539,7 @@ it("records the branches @ultimate's run read when it creates an ask automation"
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = ultimate.id
   }, context)
   f.provided.set('messages', {
+    ...(f.provided.get('messages') as object),
     owed: async (tx: Tx) => {
       await tx.submission(1 as SubmissionId)
       return { branches: [7] }

@@ -20,7 +20,13 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createReads } = await import('../../../../web/src/sdk/reads.ts')
   const { createRegistry } = await import('../../../../web/src/sdk/registry.ts')
   const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
-  const settings = { talk: 'tap', shortcut: 'mod+shift+space', cues: true }
+  const settings: import('../../refs.ts').DictationSettings = {
+    talk: 'tap',
+    shortcut: 'mod+shift+space',
+    cues: true,
+    streaming: false,
+    pauseMs: 700,
+  }
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const action = (input as string).split('/').at(-1)
     if (action === 'setSettings') Object.assign(settings, JSON.parse(init?.body as string).args)

@@ -670,18 +670,44 @@ export default function codemode(host: ExtensionHost) {
     sections: [
       section('codemode', async (input, context) => {
         if (!input.agent.tools.some((tool) => tool.name === 'codemode')) return undefined
-        const tools = await piSection.render(input, context)
+        const topLevel = new Set(input.agent.tools.map((tool) => tool.name))
+        const scriptOnly = await piSection.render(
+          {
+            ...input,
+            agent: {
+              ...input.agent,
+              callable: input.agent.callable.filter((tool) => !topLevel.has(tool.name)),
+            },
+          },
+          context,
+        )
+        const inScripts = new Set(input.agent.callable.map((tool) => tool.name))
+        const modelOnly = input.agent.tools
+          .filter((tool) => !inScripts.has(tool.name) && tool.name !== 'codemode')
+          .map((tool) => `\`${tool.name}\``)
+        const objects = input.agent.tools
+          .filter(
+            (tool) =>
+              inScripts.has(tool.name) &&
+              tool.structuredOutputSchema &&
+              tool.name !== 'bash' &&
+              tool.name !== 'read',
+          )
+          .map((tool) => `\`${tool.name}\``)
+        const sameTools =
+          'Every other top-level tool' +
+          (modelOnly.length ? ` except ${modelOnly.join(', ')}` : '') +
+          ' is also `await tools.<name>(same args)` in a script. It resolves to its text output; `bash` resolves to `{output, truncated, exitCode, fullOutputPath?}` and does not reject on a nonzero exit, so check `exitCode`; `read` resolves to the text, or `{type: "image", data, mimeType}` for an image' +
+          (objects.length ? `; ${objects.join(', ')} resolve to an object.` : '.')
         return [
-          'Use codemode for dependent/parallel calls, filtered results or introspection; single calls use tools directly. Use edit/write outside codemode so changes show as diffs.' +
-            (input.agent.tools.some((tool) => tool.name === 'restart')
-              ? ' Call restart only at top level.'
-              : '') +
+          'Use codemode for dependent/parallel calls, filtered results or introspection; single calls use tools directly.' +
             ' Only text(), image() and return values enter context; filter to concise findings.' +
             ' Discover extension contracts with ultimate.apis() and read one with ultimate.api(name); act on them through tools.action({extension, action, args}).' +
             ' A subagent started from a script runs in the background; wait for it at top level.',
           `A script makes at most ${MAX_MODEL_CALLS} models.classify/generateImages calls; its result ends with a usage line. A script resumes after a restart; keep long-run progress with store() so a later call can continue.`,
           `Read-only introspection globals (each result is journaled):\n\`\`\`ts\n${declarations}\n\`\`\``,
-          tools,
+          sameTools,
+          scriptOnly,
         ]
           .filter(Boolean)
           .join('\n\n')

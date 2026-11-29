@@ -33,7 +33,6 @@ it("the playback bar's speed opens read aloud's own voice and speed settings", a
       <PlaybackBar name="Voice dock" status="Speaking" toggle={() => undefined} />
     </>
   ))
-  await expectDistinctAgentNames(agent)
   await settle()
   const trigger = view.querySelector<HTMLElement>('[aria-label="Speech settings in Composer"]')!
   expect(trigger.textContent).toBe('1.1×')

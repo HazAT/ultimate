@@ -137,6 +137,7 @@ export function PromptBox(props: PromptBoxProps) {
     unmount()
   })
   const [level, setLevel] = createSignal<number>()
+  const [heard, setHeard] = createSignal<{ text: string; pending: boolean }>()
   const [recording, setRecording] = createSignal(false)
   const [dragging, setDragging] = createSignal(false)
 
@@ -329,6 +330,7 @@ export function PromptBox(props: PromptBoxProps) {
                 insertIntoDraft(target, draft() === target ? editor : undefined, words)
             },
             level: setLevel,
+            preview: setHeard,
             get sink() {
               return props.dictation || undefined
             },
@@ -421,12 +423,53 @@ export function PromptBox(props: PromptBoxProps) {
     </Button>
   )
   const status = () => value().error ?? props.blocked ?? props.hint
+  const editorWithHeard = () => (
+    <div class={cn('grid', minimal() && 'min-w-48 flex-1')}>
+      {textarea()}
+      <Show when={heard()}>
+        {(words) => (
+          <div
+            aria-hidden="true"
+            class={cn(
+              'pointer-events-none [grid-area:1/1] overflow-hidden font-sans leading-relaxed break-words whitespace-pre-wrap',
+              minimal()
+                ? 'max-h-60 px-3 py-1.5 text-[13px]'
+                : 'max-h-80 px-3.5 pt-3 pb-1 text-[14px]',
+            )}
+            data-ui="prompt-heard"
+            ref={(element) => {
+              const follow = () => {
+                element.scrollTop =
+                  editor && editor.scrollHeight > editor.clientHeight
+                    ? editor.scrollTop
+                    : element.scrollHeight
+              }
+              createEffect(() => [text(), words().text, words().pending], follow)
+              onSettled(() => {
+                editor?.addEventListener('scroll', follow)
+                return () => editor?.removeEventListener('scroll', follow)
+              })
+            }}
+          >
+            <span>{text()}</span>
+            <span class="text-muted-foreground/70">
+              {`${text() && !/\s$/.test(text()) && words().text ? ' ' : ''}${words().text}`}
+            </span>
+            <Show when={words().pending}>
+              <LoaderCircle class="ml-1 inline size-3 align-[-1px] text-muted-foreground motion-safe:animate-spin" />
+            </Show>
+          </div>
+        )}
+      </Show>
+    </div>
+  )
   const textarea = () => (
     <Textarea
       aria-label={label()}
       autoResize
       class={cn(
-        'block min-h-0 w-full resize-none rounded-none border-0 bg-transparent font-sans leading-relaxed outline-none focus-visible:border-0 focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-60',
+        'block min-h-0 w-full resize-none rounded-none border-0 bg-transparent font-sans leading-relaxed outline-none [grid-area:1/1] focus-visible:border-0 focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-60',
+        heard() && 'text-transparent caret-foreground',
         minimal()
           ? 'max-h-60 min-w-48 flex-1 px-3 py-1.5 text-[13px]'
           : 'max-h-80 px-3.5 pt-3 pb-1 text-[14px]',
@@ -443,7 +486,7 @@ export function PromptBox(props: PromptBoxProps) {
         const field = details.event?.target
         if (field instanceof HTMLTextAreaElement) field.value = text()
       }}
-      placeholder={props.placeholder}
+      placeholder={level() === undefined && !heard() ? props.placeholder : undefined}
       readonly={!!props.loading || sending()}
       ref={(element) => {
         editor = element
@@ -497,7 +540,7 @@ export function PromptBox(props: PromptBoxProps) {
           >
             {chips()}
             <div class="flex flex-wrap items-end justify-end gap-1">
-              {textarea()}
+              {editorWithHeard()}
               <div class="flex min-w-0 shrink-0 items-center gap-0.5 pr-1 pb-1">{controls()}</div>
             </div>
             <Hairline level={level()} signal={signal()} />
@@ -520,7 +563,7 @@ export function PromptBox(props: PromptBoxProps) {
         ref={keepOn}
       >
         {chips()}
-        {textarea()}
+        {editorWithHeard()}
         <div class="@container flex items-center justify-between gap-2 px-2 pt-1 pb-2">
           <div class="flex min-w-0 items-center gap-1 overflow-hidden">{props.toolbar}</div>
           <div class="flex max-w-full min-w-0 shrink-0 items-center gap-0.5">

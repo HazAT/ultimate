@@ -226,6 +226,8 @@ export { useToolDuration } from '../app/tool-call.solid.tsx'
  * in `failures`, an element the caller places, when given.
  */
 export { useAllProvided } from './contribution.solid.tsx'
+/** Point values with their providing extension and version, for rendering them in the provider's scope. */
+export { useAllProvidedEntries } from './contribution.solid.tsx'
 /** The value the last provider in discovery order gives for `point`; `failures` as above. */
 export { useProvided } from './contribution.solid.tsx'
 /** Building blocks of surfaces; see docs/extensions/surfaces.md. */

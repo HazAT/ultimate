@@ -31,8 +31,7 @@ it('sends the answer when a phone tap lands on the edge of Send', async () => {
   const ask: FauxResponseFactory = () =>
     fauxAssistantMessage(
       [
-        fauxToolCall('message', {
-          to: 'user',
+        fauxToolCall('ask', {
           text: 'Ready to print?',
           questions: [
             {

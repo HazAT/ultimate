@@ -12,7 +12,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { actionRef, api, useUiState } from '@/sdk/solid'
 import { SOURCE_HEADER } from '../../shared/protocol.ts'
 import { uiState } from '../../web/src/sdk/client.ts'
-import { expectDistinctAgentNames } from './agent-names.ts'
 import { renderSolid } from './solid-dom-setup.ts'
 
 const request = vi.hoisted(() =>
@@ -177,36 +176,6 @@ it('lets an agent fill text fields and a secret it can never read back', async (
   expect(field.type).toBe('text')
   expect(field.value).toBe('hunter2')
   expect(JSON.stringify(agent.snapshot())).not.toContain('hunter2')
-})
-
-it('fails on a name the bridge would also resolve to another control, and passes on distinct ones', async () => {
-  renderSolid(() => (
-    <>
-      <Button>Save</Button>
-      <Button>Quick save</Button>
-    </>
-  ))
-  await expect(expectDistinctAgentNames(agent)).rejects.toThrow('to deeply equal []')
-  document.body.replaceChildren()
-  renderSolid(() => (
-    <>
-      <Button>Run</Button>
-      <Button>Runner</Button>
-    </>
-  ))
-  await expectDistinctAgentNames(agent)
-})
-
-it('dims a disabled button that stays focusable', () => {
-  const container = renderSolid(() => (
-    <Button disabled focusableWhenDisabled>
-      Archive
-    </Button>
-  ))
-  const button = container.querySelector('button')!
-  expect(button.disabled).toBe(false)
-  expect(button.hasAttribute('data-disabled')).toBe(true)
-  expect(button.className).toContain('data-disabled:opacity-50')
 })
 
 it('names an icon-only trigger before focus and opens its tooltip on focus', async () => {

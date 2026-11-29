@@ -7,6 +7,7 @@ import { CORE_EVENTS, EVENT_FEED } from '../../../shared/events.ts'
 import type { Api } from './api.ts'
 import { ROOT } from './api.ts'
 import type { UiAgent, UiAgentHandle, UiComponent } from './agent.ts'
+import { agentNameKey, isRef } from './agent.ts'
 import type { UiState } from './ui-state.ts'
 import type { State, Store } from './store.ts'
 
@@ -146,11 +147,14 @@ export function createTestHook(
       const cancel = deadline(timeoutMs, () => {
         stop()
         const seen = !ready
-          ? 'the page never rendered its controls'
+          ? Promise.resolve('the page never rendered its controls')
           : last
-            ? `${name} is ${JSON.stringify(last)}`
-            : `no component named ${name}`
-        reject(new Error(`Timed out after ${timeoutMs / 1000}s: ${seen}`))
+            ? Promise.resolve(`${name} is ${JSON.stringify(last)}`)
+            : missing(name)
+        void seen.then(
+          (text) => reject(new Error(`Timed out after ${timeoutMs / 1000}s: ${text}`)),
+          reject,
+        )
       })
       function stop() {
         stopped = true
@@ -205,6 +209,32 @@ export function createTestHook(
         },
       )
     })
+  }
+
+  async function missing(name: string) {
+    const key = agentNameKey(name)
+    const labelled = agent
+      .bridge()
+      .snapshot()
+      .filter((item) => !item.offPage && item.label)
+    if (!isRef(name)) {
+      const found = await agent.bridge().query({ text: name })
+      const exact = Array.isArray(found)
+        ? found.filter((item) => !item.offPage && item.label && agentNameKey(item.label) === key)
+        : []
+      if (exact.length > 1)
+        return `duplicate: ${exact.length} controls are named ${name} (${exact.map((item) => item.ref).join(', ')}); wait on one ref`
+    }
+    const words = key.split(' ')
+    const close = labelled.filter((item) =>
+      agentNameKey(item.label!)
+        .split(' ')
+        .some((word) => words.includes(word)),
+    )
+    const listed = (close.length ? close : labelled)
+      .slice(0, 20)
+      .map((item) => `${item.label} (${item.ref})`)
+    return `none named ${name}; ${close.length ? 'close' : 'on the page'}: ${listed.join(', ') || 'no labelled controls'}`
   }
 
   function busyLine(state: State, id: ConversationId) {

@@ -79,6 +79,7 @@ import {
 } from './refs.ts'
 import { safeToRerun } from '../../lib/replay.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
+import { configPathRefusal, isConfigPath } from './config-paths.ts'
 
 export const docs = [Subagents, Standing, Profile, Runs]
 
@@ -762,7 +763,9 @@ export default function subagents(
         `Unknown agent: ${args.agent}. Pass agent: one of ${definitions.map((agent) => agent.name).join(', ')}; or, for an agent made on the fly, label with family or model, tools and instructions`,
       )
     if (named && (args.tools || args.instructions))
-      throw new Error('tools and instructions make an agent on the fly: leave out agent')
+      throw new Error(
+        `${args.agent} brings its own instructions and tools: keep agent: '${args.agent}', leave out instructions and tools, and put the brief in task`,
+      )
     const families = await readFamilies(host.userHome, host.projectRoot)
     if (args.family !== undefined && !Object.hasOwn(families.families, args.family))
       throw new Error(
@@ -1031,7 +1034,30 @@ export default function subagents(
         },
       }),
       hook(ToolTask, {
-        beforeTool: (call) => {
+        beforeTool: async (call, api, context) => {
+          if (call.name === 'edit' || call.name === 'write') {
+            const path = typeof call.arguments.path === 'string' ? call.arguments.path : ''
+            const ultimate = (await api.snapshot(Standing, ROOT_CONVERSATION_ID, context))?.ultimate
+            if (ultimate !== api.conversationId) return undefined
+            const cwd = (await api.snapshot(AgentDoc, api.conversationId, context))?.cwd
+            const roots = { project: host.projectRoot, userHome: host.userHome }
+            return isConfigPath(path, { ...roots, cwd: cwd ?? host.projectRoot })
+              ? undefined
+              : { block: configPathRefusal(path, roots) }
+          }
+          if (call.name === 'workspace' && call.arguments.action === 'submit') {
+            const running: ConversationId[] = []
+            for (const agent of Object.values(
+              (await api.snapshot(Subagents, api.conversationId, context))?.agents ?? {},
+            ))
+              if ((await api.snapshot(LiveDoc, agent.conversationId, context))?.run !== undefined)
+                running.push(agent.conversationId)
+            return running.length
+              ? {
+                  block: `Subagents #${running.join(', #')} still run. Wait for them or stop them before submitting.`,
+                }
+              : undefined
+          }
           if (call.name !== 'subagent' || !call.parent) return undefined
           const { action, background } = call.arguments
           if (action === 'wait' || background === false)
@@ -1065,7 +1091,7 @@ export default function subagents(
       defineTool({
         name: 'subagent',
         description:
-          'Delegate to a named agent. start returns its answer (foreground) or id (background). Foreground start/message and wait yield on queued steering with details.yielded:true; work continues independently. Stop children explicitly; stopping the parent does not stop them; stop lists files left uncommitted in the child worktree. message steers a busy child (steer false queues a follow-up instead); wait returns the latest answer; stop stops current work; list shows your children; land verifies and fast-forwards a finished worktree child; discard removes its worktree but keeps its branch. start accepts isolate none or worktree, and fork true to inherit parent history before this call (more context cost; prompt caching usually covers the shared prefix). Background answers join the current run after its tool round, or wake you when idle.',
+          'Delegate to an agent. start returns its answer (foreground) or id (background; its answer joins your run after the tool round, or wakes you). message steers a busy child (steer: false queues it); wait returns the latest answer; stop stops current work and lists files left uncommitted (children outlive their parent until stopped); list shows your children; land fast-forwards a finished worktree child; discard removes its worktree, keeping the branch. fork: true starts it with your history.',
         ...safeToRerun(
           'Call-id receipts deduplicate starts/messages; memoized targets and guards protect stop/workspace replays.',
         ),
@@ -1143,11 +1169,6 @@ export default function subagents(
             )
           }
           if (args.action === 'start' || args.action === 'message') {
-            const text = args.action === 'start' ? args.task : args.text
-            if (!text?.trim())
-              throw new Error(
-                `${args.action} requires ${args.action === 'start' ? 'task' : 'text'}`,
-              )
             const parent = await api.agent(context)
             const existingAction = index.actions[api.callId]
             const definitions =
@@ -1155,6 +1176,11 @@ export default function subagents(
                 ? (await agentDefinitions(host)).definitions
                 : undefined
             const definition = definitions && (await spawnDefinition(args, definitions))
+            const text = args.action === 'start' ? args.task : args.text
+            if (!text?.trim())
+              throw new Error(
+                `${args.action} requires ${args.action === 'start' ? 'task' : 'text'}`,
+              )
             const parentTools = [...parent.tools, ...parent.deferred]
             if (definition?.tools?.some((name) => !parentTools.some((tool) => tool.name === name)))
               throw new Error('Definition tools must be a subset of parent tools')

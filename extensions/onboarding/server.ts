@@ -255,7 +255,7 @@ export const actions: Record<string, ExtensionAction> = {
       {
         type: 'input',
         content: [
-          'Onboarding started.',
+          'Onboarding started. Follow the how-ultimate-works skill: its walkthrough, then the project setup.',
           await modelLine(host, conversation),
           `Project: ${facts.project.name}`,
           `Path: ${facts.project.path}`,

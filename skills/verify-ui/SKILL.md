@@ -16,7 +16,7 @@ Never claim a UI change works without an image of it.
 ## How
 
 - `screenshot {url}` for a still image; `selector` for one element, `fullPage` for long pages, `width: 390` for phone,
-  `theme: 'light'` and `'dark'` for both themes. Omit `path` so the PNG stays outside your checkout.
+  `theme: 'light'` and `'dark'` for both themes.
 - `browser {url, steps}` to drive a state with `ui` steps: every control is a ui-sdk component with a label.
   `{ui: 'query', text: 'warm'}` finds controls with their ref, state and actions; `{ui: 'act', steps: [{ref: 'System',
   action: 'press'}]}` switches surface; the composer is `{ref: 'Prompt for conversation #2', action: 'setValue', args:
@@ -29,9 +29,9 @@ Never claim a UI change works without an image of it.
   `{until: {event: 'workspaces.landed', where: {…}}}`, or `{until: {ui: 'Keep warm', is: {checked: false}}}` when a
   control has that state. `conversation: <id>` targets another conversation. An `until` fails after 10 s and says
   what it saw: a control, state or event that takes longer is a bug to report, not a wait to raise. Only a model turn
-  (`idle`, `quiet` or `{entry: 'assistant'}` after a `send`) passes `timeoutMs`, at most `120000`. Never sleep in an
+  (`idle`, `quiet` or `{entry: 'pi.assistant'}` after a `send`; `entry` takes the exact kind) passes `timeoutMs`, at most `120000`. Never sleep in an
   `eval` (`setTimeout`): wait with `until`.
-- After a load, a reload or an open, wait for the control you need (`{until: {ui: 'Open voice'}}`) before acting on
+- After a load, a reload or an open, wait for the control you need (`{until: {ui: 'Command palette'}}`) before acting on
   it or calling anything stuck: a control that is not there yet is a read too early, not a bug. Only a failed `until`
   is evidence.
 - `click`, `fill` and `press` only when that interaction itself is under test, scoped to its card:

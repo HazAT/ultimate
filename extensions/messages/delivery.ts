@@ -18,10 +18,11 @@ import type {
 import { ConversationsApi } from '../conversations/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { scanNonterminalTasks } from './tasks.ts'
+import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
 import type { LandingOutput, Owner, Serves } from './addresses.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { Standing, SubagentsApi } from '../subagents/api.ts'
+import { ChildFailures, Standing, SubagentsApi } from '../subagents/api.ts'
 import { locate, postAction } from '../../lib/remote.ts'
 import { Messages, MessageSent } from './api.ts'
 import type { Message } from './api.ts'
@@ -248,12 +249,21 @@ export function delivery(host: ExtensionHost) {
             }
             return terminal
           }
+          const watchdogTakesTheUsersFailedRun =
+            m.from === 'user' &&
+            settled.status === 'unanswered' &&
+            host.want(ChildFailures)?.holds(settled.reason) === true
+          if (watchdogTakesTheUsersFailedRun) {
+            if (original) {
+              original.state = 'answered'
+              if (settled.entry !== undefined) original.entry = settled.entry
+            }
+            return terminal
+          }
           const model =
             answer === undefined ? undefined : (await tx.entry(AssistantEntry, answer))?.model?.[0]
           const text =
-            model?.role === 'assistant'
-              ? model.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
-              : ''
+            answer === undefined ? '' : await answerText(tx, settled.conversationId, answer)
           const failed =
             !text.trim() ||
             model?.role !== 'assistant' ||

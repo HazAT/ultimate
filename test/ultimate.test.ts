@@ -41,9 +41,8 @@ async function fixture(onRequest?: (text: string, home: string) => Promise<void>
   const home = await temp('ultimate-agent-')
   homes.push(home)
   const root = await sourceCopy(home)
-  // The repository's overlays pin a Claude Code model no test can run and append its own rules; tests write their own.
+  // The repository's coordinator overlay pins a Claude Code model no test can run and appends its own rules; tests write their own.
   await rm(join(root, '.ultimate/agents/coordinator.md'))
-  await rm(join(root, '.ultimate/agents/ultimate.md'))
   await mkdir(join(home, '.ultimate/agents'), { recursive: true })
   await writeFile(
     join(home, '.ultimate/agents/dice.md'),
@@ -184,7 +183,7 @@ it('has no lineage action that starts a branch without routing its answer', asyn
   const result = (await entries(f.server, ultimate)).findLast(
     (entry) => entry.kind === 'pi.tool-result',
   )!
-  expect(JSON.stringify(result.model)).toContain('Unknown extension action: lineage/branch')
+  expect(JSON.stringify(result.model)).toContain('Unknown action lineage/branch')
   expect(
     (await entries(f.server, ROOT_CONVERSATION_ID)).some((entry) =>
       JSON.stringify(entry).includes('Via action'),

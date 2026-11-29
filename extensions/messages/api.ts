@@ -3,6 +3,7 @@
  * messages and answer the user's open questions here.
  */
 import type {
+  EntryId,
   ConversationHandle,
   InputSubmissionDraft,
   SubmissionId,
@@ -72,7 +73,7 @@ export type MessagesService = {
     device?: Device,
     call?: { taskId: TaskId; callId: string },
   ): Promise<number>
-  /** Send a one-way message from conversation `from` to `to` (`#id`, `@name` or `user`), once per `requestId`. */
+  /** Send a one-way message from conversation `from` to `to` (`#id` or `@name`), once per `requestId`. */
   send(
     from: ConversationId,
     input: { to: string; text: string; reply: false },
@@ -102,6 +103,11 @@ export type MessagesService = {
     input: InputSubmissionDraft,
     automation: { id: string; name: string },
   ): Promise<SubmissionId>
+  /**
+   * The text of conversation `id`'s settled answer `entry` (a run's `answer`): the text of the `ask` its tool round
+   * admitted when the run ended with one, else its text blocks.
+   */
+  answerText(tx: Tx, id: ConversationId, entry: EntryId): Promise<string>
   /** In `tx`, fail any requests the automation still owns, naming the source and why it ended. */
   dropped(tx: Tx, automation: string, source: string, why: string): Promise<void>
 }
@@ -131,17 +137,8 @@ export type JudgeService = {
    * provider's response body) when it cannot judge. Messages reports on a throw or anything outside [0, 1].
    */
   report(state: JudgeState, signal: AbortSignal): Promise<number>
-  /**
-   * The probability that `message`, an agent's message to the user without a question card, waits on the user's answer
-   * rather than only informing them. It throws like `report`; messages sends it one-way on a throw or anything outside
-   * [0, 1].
-   */
-  asks(message: string, signal: AbortSignal): Promise<number>
 }
-/**
- * The extension point that judges whether a branch's answer wakes its starter and whether a card-less message to the
- * user asks something; classify provides it. `want` it.
- */
+/** The extension point that judges whether a branch's answer wakes its starter; classify provides it. `want` it. */
 export const Judge = defineApi<JudgeService>()('messages.judge')
 
 /** Messages between conversations; core, so `need` it. */

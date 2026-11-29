@@ -1,6 +1,16 @@
 import { render } from '@solidjs/web'
+import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import { afterEach } from 'vitest'
+import { agentNameKey } from '../../web/src/sdk/agent.ts'
+import { expectDistinctAgentNames } from './agent-names.ts'
+
+const page = createAgent()
+const allowedCollisions = new Set<string>()
+
+export function allowAgentNameCollisions(_reason: string, ...labels: string[]) {
+  for (const label of labels) allowedCollisions.add(agentNameKey(label))
+}
 
 // ui-sdk's testing reference: jsdom does not implement layout or these browser APIs.
 HTMLElement.prototype.showPopover = function () {}
@@ -28,8 +38,13 @@ Object.assign(globalThis, { __UI_SDK_STRICT__: true })
 
 const cleanups: Array<() => void> = []
 
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0).toReversed()) cleanup()
+afterEach(async () => {
+  try {
+    await expectDistinctAgentNames(page, allowedCollisions)
+  } finally {
+    allowedCollisions.clear()
+    for (const cleanup of cleanups.splice(0).toReversed()) cleanup()
+  }
 })
 
 export function renderSolid(view: Parameters<typeof render>[0]) {

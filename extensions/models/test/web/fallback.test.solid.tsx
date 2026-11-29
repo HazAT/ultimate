@@ -4,7 +4,6 @@ import { flush } from 'solid-js'
 import type { Component } from 'solid-js'
 import { expect, it } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { store } from '../../../../web/src/sdk/client.ts'
 import type { SolidEntryProps } from '../../../../web/src/sdk/types.ts'
@@ -23,7 +22,6 @@ it('opens the model picker for the fallback entry’s conversation', async () =>
   const Fallback = models.entries?.['models.fallback'] as Component<SolidEntryProps>
   renderSolid(() => <Fallback core={null} entry={entry} />)
   flush()
-  await expectDistinctAgentNames(agent)
   const button = agent
     .snapshot()
     .find((control) => !control.offPage && control.label === 'Pick another model')

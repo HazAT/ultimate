@@ -16,14 +16,19 @@ export default function self(host: ExtensionHost) {
         const own = await workspaces.get(input.conversationId, context)
         const sourceRoot =
           own && host.projectRoot === host.ultimateRoot ? own.path : host.ultimateRoot
+        const restarts = input.agent.tools.some((tool) => tool.name === 'restart')
         return [
           ...(host.projectRoot === host.ultimateRoot
             ? ['The host project is Ultimate itself.']
             : []),
-          `When someone is new to Ultimate or asks how it works, guide them from ${sourceRoot}/README.md (what it is, how to start, what to try) and the "How work is organised" section of ${sourceRoot}/AGENTS.md (roots, branches, notes, landing): explain briefly, in their terms, and point at the UI they will use (@ultimate's row at the top of the sidebar, or the top-bar @ultimate button on phones, and its conversation, Ctrl+K or ⌘K commands, the right panel).`,
+          `When someone is new to Ultimate or asks how it works, guide them from ${sourceRoot}/README.md (what it is, how to start, what to try) and its "How work is organised" section (roots, branches, notes, landing): explain briefly, in their terms, and point at the UI they will use (@ultimate's row at the top of the sidebar, or the top-bar @ultimate button on phones, and its conversation, Ctrl+K or ⌘K commands, the right panel).`,
           `Before changing Ultimate, read ${sourceRoot}/AGENTS.md (layers, reloads, durability) and ${sourceRoot}/extensions/README.md (new UI is a new extension folder; it indexes the topic files in docs/extensions/).`,
-          'UI and extension changes in the running host reload live. Call restart only after a landing that changed server/, shared/, patches/ or pnpm-lock.yaml, never for web/, extensions/, or agents/.',
-          ...(own
+          ...(restarts
+            ? [
+                'UI and extension changes in the running host reload live; a landing card says whether its core change restarts the host by itself.',
+              ]
+            : []),
+          ...(own && restarts
             ? [
                 `Land your workspace into ${own.source} first; restart requires the running clone to be clean at that landed commit.`,
               ]

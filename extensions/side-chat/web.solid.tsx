@@ -5,13 +5,20 @@ import {
   LegacyVoiceHandoffEntry,
   LegacyVoiceSummaryEntry,
   LegacyVoiceTurnEntry,
+  SideChatCaughtUpEntry,
   SideChatHandoffEntry,
   SideChatSummaryEntry,
   SideChatTurnEntry,
 } from './entries.shared.ts'
-import { HandoffCall, HandoffCard, LegacySummaryCard, SummaryCard } from './handoff.solid.tsx'
+import {
+  CaughtUpLine,
+  HandoffCall,
+  HandoffCard,
+  LegacySummaryCard,
+  SummaryCard,
+} from './handoff.solid.tsx'
 import { dock, hideSideChat, KEYS, sideChatOpen } from './dock.solid.tsx'
-import { SideComposer } from './frame.solid.tsx'
+import { SideComposer, SideModeControls } from './frame.solid.tsx'
 import { openSideChat, PANEL, SideChatPanel, SideChatOverlay } from './panel.solid.tsx'
 import { ForkStart, inboxSideChat, TalkItThrough } from './question.solid.tsx'
 import { SideChatRow, sideChatForks } from './row.solid.tsx'
@@ -25,6 +32,7 @@ export default defineWebExtension({
   slots: {
     overlay: [SideChatOverlay],
     'transcript.end': [PendingTurns],
+    'composer.top': [SideModeControls],
   },
   panels: [
     {
@@ -40,6 +48,7 @@ export default defineWebExtension({
     [SideChatHandoffEntry.kind]: renderEntry(SideChatHandoffEntry, HandoffCard),
     [SideChatSummaryEntry.kind]: renderEntry(SideChatSummaryEntry, SummaryCard),
     [SideChatTurnEntry.kind]: renderEntry(SideChatTurnEntry, StoredTurn),
+    [SideChatCaughtUpEntry.kind]: renderEntry(SideChatCaughtUpEntry, CaughtUpLine),
     [LegacyVoiceHandoffEntry.kind]: renderEntry(LegacyVoiceHandoffEntry, HandoffCard),
     [LegacyVoiceSummaryEntry.kind]: renderEntry(LegacyVoiceSummaryEntry, SummaryCard),
     [LegacyVoiceTurnEntry.kind]: renderEntry(LegacyVoiceTurnEntry, StoredTurn),

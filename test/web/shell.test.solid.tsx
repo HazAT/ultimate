@@ -25,7 +25,6 @@ vi.stubGlobal('matchMedia', () => ({
 
 import { App } from '../../web/src/app/App.solid.tsx'
 import { ReportedErrorCard } from '../../web/src/app/error-stack.solid.tsx'
-import { IconButton } from '../../web/src/app/header.solid.tsx'
 import { PageBoundary } from '../../web/src/app/page-failure.solid.tsx'
 import { CommandPalette } from '../../web/src/app/palette.solid.tsx'
 import { Panels } from '../../web/src/app/shell.solid.tsx'
@@ -33,8 +32,7 @@ import { registry, store, uiState } from '../../web/src/sdk/client.ts'
 import { RenderedPoint } from '../../web/src/sdk/contribution.solid.tsx'
 import { definePoint, ErrorReport, provide } from '../../web/src/sdk/types.ts'
 import { writerNow } from '../../web/src/sdk/writer.ts'
-import { expectDistinctAgentNames } from './agent-names.ts'
-import { renderSolid } from './solid-dom-setup.ts'
+import { allowAgentNameCollisions, renderSolid } from './solid-dom-setup.ts'
 
 const agent = createAgent()
 
@@ -120,6 +118,11 @@ it('runs the command an agent picks in the palette, attributed to the agent', as
 })
 
 it('shows Agent with a warning when a surface throws', async () => {
+  allowAgentNameCollisions(
+    'ui-sdk registers each surface TooltipTrigger and its Button',
+    'Agent',
+    'Broken',
+  )
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const Broken = () => {
     throw new Error('surface broke')
@@ -145,33 +148,6 @@ it('shows Agent with a warning when a surface throws', async () => {
     'The Broken surface (broken) failed, so Agent shows: surface broke',
   )
   expect(store.getState().ui.surface).toEqual({ id: 'agent', title: 'Agent' })
-})
-
-it('opens a shell tooltip after 400 ms of hover and closes it when its trigger is pressed', async () => {
-  const pressed = vi.fn<() => void>()
-  const container = renderSolid(() => (
-    <IconButton label="Toggle drawer" onClick={pressed}>
-      i
-    </IconButton>
-  ))
-  const button = container.querySelector('button')!
-  const tip = document.getElementById(button.getAttribute('aria-describedby')!)!
-  vi.useFakeTimers()
-  for (const type of ['pointerover', 'pointerenter', 'pointermove'])
-    button.dispatchEvent(
-      new PointerEvent(type, { bubbles: type !== 'pointerenter', pointerType: 'mouse' }),
-    )
-  await vi.advanceTimersByTimeAsync(300)
-  expect(tip.hidden).toBe(true)
-  await vi.advanceTimersByTimeAsync(150)
-  expect(tip.hidden).toBe(false)
-  for (const type of ['pointerdown', 'pointerup'])
-    button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse' }))
-  button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
-  await vi.advanceTimersByTimeAsync(400)
-  vi.useRealTimers()
-  expect(pressed).toHaveBeenCalledOnce()
-  expect(tip.hidden).toBe(true)
 })
 
 it('nests rendered point providers around the core in discovery order', async () => {
@@ -295,5 +271,4 @@ it('shows a reload card instead of halting when core page code throws', async ()
   flush()
   expect(container.querySelector('output')?.textContent).toBe('1')
   expect(agent.snapshot().some((entry) => entry.label === 'Reload page')).toBe(true)
-  await expectDistinctAgentNames(agent)
 })

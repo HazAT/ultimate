@@ -38,7 +38,7 @@ export const questionsParameter = arr(
   }),
   {
     description:
-      'With to: user, the decisions the message asks, shown as its answer card: choice (one option), multi (any), confirm (yes/no), text (typed), scale (min–max with end labels). The card adds "Something else…" and a note field itself.',
+      'The decisions you ask, shown as the answer card: choice (one option), multi (any), confirm (yes/no), text (typed), scale (min–max with end labels). The card adds "Something else…" and a note field itself.',
   },
 )
 

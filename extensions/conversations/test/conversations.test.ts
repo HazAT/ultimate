@@ -817,10 +817,10 @@ it('conclude and rename of a conversation a closed chapter holds name that chapt
   await (await prepared.open(false)).close()
   await prepareChapterRequest(home, 'next')()
   let opened = await prepared.open(false)
-  const id = (await opened.harness.commit(
+  const id = await opened.harness.commit(
     (tx) => tx.createConversation({ ownership: { kind: 'ownerless' } }).then((c) => c.id),
     context,
-  )) as number
+  )
   await opened.close()
   await prepareChapterRequest(home, FIRST_CHAPTER)()
   opened = await prepared.open(false)

@@ -2,7 +2,6 @@ import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { ConversationScope, type EntryRecord, type ToolCallView } from '@/sdk/solid'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 
 const shown = vi.hoisted(() => [] as unknown[])
@@ -68,7 +67,6 @@ it('a side_chat_handoff call shows what went where, opens the target, and shows 
   expect(root.querySelectorAll('[data-side-chat-handoff]')).toHaveLength(4)
   expect(root.querySelector('[data-core-card]')).not.toBeNull()
 
-  await expectDistinctAgentNames(agent)
   await agent.act({
     steps: [
       {
@@ -120,5 +118,4 @@ it('renders stored summaries from both earlier side chat formats', async () => {
   })
   expect(opened.ok).toBe(true)
   expect(root.textContent).toContain('Keep the shortcut.')
-  await expectDistinctAgentNames(agent)
 })

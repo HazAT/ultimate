@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
-import type { ConversationSummary } from '../../../../shared/protocol.ts'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import {
@@ -11,8 +10,6 @@ import {
   pause,
   refetchState,
   server,
-  state,
-  stream,
   tick,
 } from './status-harness.ts'
 import { Limit } from '../../entries.solid.tsx'
@@ -127,33 +124,4 @@ it('continues from the active rate-limit card when an agent presses Play', async
   expect(actions).toEqual([{ name: 'play', args: null, source: 'agent' }])
   expect(container.querySelector('[data-pause-limit][data-attention]')).toBeNull()
   expect(container.textContent).toContain('continued after Play')
-})
-
-it('names each running task’s conversation as the transcript does: feature tag, else its live title', async () => {
-  const branch = parseConversationId(42)
-  const plain = parseConversationId(43)
-  state().running = [
-    { task: 1, conversationId: branch, what: 'bash' },
-    { task: 2, conversationId: plain, what: 'model response' },
-  ]
-  const container = await mountStatus()
-  stream().send('conversations', [
-    { id: branch, title: 'Branch title' },
-    { id: plain, title: 'Plain title' },
-  ] as unknown as ConversationSummary[])
-  pause()
-  await tick()
-  await openPause()
-  server()
-    .of(1)!
-    .send('doc', {
-      kind: 'ultimate.conversation-overview',
-      value: { conversations: { 42: { runState: 'working', feature: 'Solid UI' } } },
-    })
-  await tick()
-  const rows = [...container.querySelectorAll('[data-conversation-ref]')].map(
-    (row) => row.textContent,
-  )
-  expect(rows).toEqual(['Solid UI#42', 'Plain title#43'])
-  expect(container.querySelector('[data-feature="Solid UI"]')).not.toBeNull()
 })

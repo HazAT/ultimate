@@ -136,6 +136,27 @@ const localModule = (filename: string, source: string) => {
     .find((file) => existsSync(file) && statSync(file).isFile())
   return found ?? base
 }
+function trackNamedImports(context: Context, modules: string[], names: string[]) {
+  const imports = new Map<string, string>()
+  return {
+    imports,
+    Program: (node: Node) => {
+      for (const statement of (node.body as Node[] | undefined) ?? []) {
+        if (statement.type !== 'ImportDeclaration' || statement.importKind === 'type') continue
+        const source = statement.source?.value
+        if (typeof source !== 'string') continue
+        for (const specifier of statement.specifiers ?? []) {
+          const exported = specifier.imported?.name
+          const local = specifier.local?.name
+          if (!exported || !local || !names.includes(exported)) continue
+          const target = localModule(context.filename, source)
+          if (target && modules.includes(repositoryPath(target))) imports.set(local, exported)
+        }
+      }
+    },
+  }
+}
+
 const staticString = (value: Node | null | undefined): unknown =>
   value?.type === 'JSXExpressionContainer'
     ? staticString(value.expression)
@@ -403,6 +424,57 @@ export default {
                 node,
                 message: `A hand-made role="${role}" lacks the keyboard, focus and ARIA behavior people and agents rely on, and the agent bridge cannot see it. Use the kit's ${component} from its file in @/components/ui/.`,
               })
+          },
+        }
+      },
+    },
+    'no-ungrouped-menu-label': {
+      meta: { schema: [] },
+      create(context: Context) {
+        const { imports, Program } = trackNamedImports(
+          context,
+          ['web/src/components/ui/dropdown-menu.solid.tsx'],
+          ['DropdownMenuContent', 'DropdownMenuLabel'],
+        )
+        type Element = Node & { openingElement?: Node & { name: Node } }
+        const part = (element: Element | null | undefined) =>
+          imports.get(element?.openingElement?.name.name ?? '')
+        return {
+          Program,
+          JSXElement(node: Element) {
+            if (part(node) === 'DropdownMenuLabel' && part(node.parent) === 'DropdownMenuContent')
+              context.report({
+                node: node.openingElement ?? node,
+                message:
+                  'A DropdownMenuLabel directly in DropdownMenuContent throws because it has no group to label. Put it inside a DropdownMenuGroup or DropdownMenuRadioGroup.',
+              })
+          },
+        }
+      },
+    },
+    'no-ui-state-hook-in-prop': {
+      meta: { schema: [] },
+      create(context: Context) {
+        const { imports, Program } = trackNamedImports(
+          context,
+          [...sdkEntries, 'web/src/sdk/hooks.ts'],
+          ['useUiState', 'useExtensionUiState'],
+        )
+        return {
+          Program,
+          CallExpression(node: Node) {
+            if (node.callee?.type !== 'Identifier') return
+            const hook = imports.get(node.callee.name ?? '')
+            if (!hook) return
+            for (let parent = node.parent; parent; parent = parent.parent) {
+              if (functionTypes.includes(parent.type)) return
+              if (parent.type !== 'JSXAttribute' && parent.type !== 'JSXSpreadAttribute') continue
+              context.report({
+                node,
+                message: `A Solid prop is a getter, so calling ${hook} there creates new reactive state on each read. Call it once in the component body and pass its result to the prop.`,
+              })
+              return
+            }
           },
         }
       },

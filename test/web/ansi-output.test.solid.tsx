@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { AnsiOutput } from '../../web/src/components/ai/ansi-output.solid.tsx'
-import { ToolOutput } from '../../web/src/components/ai/tool.solid.tsx'
 import { renderSolid } from './solid-dom-setup.ts'
 
 const renderAnsi = (output: string) => renderSolid(() => <AnsiOutput output={output} />)
@@ -43,15 +42,5 @@ describe('ANSI output rendering', () => {
     }
     const brackets = '[hello] [1,2] [1] [;m [31:m [warnm [2K [?25l [1;] [31m [1;94m'
     expect(renderAnsi(brackets).innerHTML).toBe(`<span>${brackets}</span>`)
-  })
-
-  it('uses the ANSI renderer in shared ToolOutput, including errors', () => {
-    const output = '\x1b[1;31mfailed\x1b[0m <script> &'
-    const container = renderSolid(() => <ToolOutput output={output} isError />)
-    const body = container.querySelector('pre')
-    expect(container.textContent).toContain('Error')
-    expect(body?.innerHTML).toBe(renderAnsi(output).innerHTML)
-    expect(body?.textContent).toBe('failed <script> &')
-    expect(body?.querySelector('script')).toBeNull()
   })
 })

@@ -1,5 +1,5 @@
 import { createAgent } from '@ui-sdk/solid/agent'
-import { createStore as createSolidStore, flush, useContext } from 'solid-js'
+import { createSignal, createStore as createSolidStore, flush, Show, useContext } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('../../web/src/sdk/client.ts', async () => {
@@ -32,7 +32,8 @@ it('opens a transcript fold from the bridge and remembers it after remount', asy
       Tool output
     </Fold>
   )
-  const container = renderSolid(fold)
+  const [mounted, setMounted] = createSignal(true)
+  const container = renderSolid(() => <Show when={mounted()}>{fold()}</Show>)
   const control = agent
     .snapshot()
     .find((entry) => !entry.offPage && entry.label === 'Tool details for this call')
@@ -45,7 +46,12 @@ it('opens a transcript fold from the bridge and remembers it after remount', asy
   const body = document.getElementById(trigger.getAttribute('aria-controls')!)
   expect(body?.textContent).toBe('Tool output')
   expect(container.querySelector('[data-slot="collapsible-panel"]')).toBeNull()
-  expect(renderSolid(fold).textContent).toContain('Tool output')
+  setMounted(false)
+  flush()
+  expect(container.querySelector('button')).toBeNull()
+  setMounted(true)
+  flush()
+  expect(container.textContent).toContain('Tool output')
 })
 
 const Extras = definePoint<{ id: number }, unknown>('test.extras')

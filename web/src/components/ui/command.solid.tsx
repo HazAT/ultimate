@@ -93,7 +93,12 @@ function CommandGroup(
   )
 }
 
-function CommandItem(props: ComponentProps<typeof CommandItemRoot> & { class?: string }) {
+function CommandItem(
+  props: Omit<ComponentProps<typeof CommandItemRoot>, 'onSelect'> & {
+    class?: string
+    onSelect?: never
+  },
+) {
   const rest = omit(props, 'class')
   return (
     <CommandItemRoot

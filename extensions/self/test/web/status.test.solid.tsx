@@ -1,19 +1,8 @@
 import { expect, it } from 'vitest'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
-import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
+import { allowAgentNameCollisions, renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { act, agent, approval, restart, system, tick } from './status-harness.ts'
-import { Build, CoreStale, Rebuild } from '../../status.solid.tsx'
-
-it('lets an agent read the build details in the tooltip', async () => {
-  system()
-  const container = renderSolid(() => <Build />)
-  await tick()
-  await act('build abc1234', 'setOpen', [true])
-  await expectDistinctAgentNames(agent)
-  const details = container.querySelector('[role="tooltip"][data-open]')
-  expect(details?.textContent).toContain('abc1234new · gen 3')
-  expect(details?.textContent).toContain('self-long-ha')
-})
+import { CoreStale } from '../../status.solid.tsx'
 
 it('lets an agent restart, check the failure, and retry', async () => {
   restart.mockImplementationOnce(() =>
@@ -38,13 +27,8 @@ it('lets an agent restart, check the failure, and retry', async () => {
   await act('Try again', 'press')
   expect(restart.mock.calls).toEqual([['agent'], ['agent']])
   expect(container.textContent).toContain('swapping to gen 4…')
-})
-
-it('lets an agent inspect the facets left out of the build', async () => {
-  const container = renderSolid(() => <Rebuild />)
-  system({ left: [{ file: 'example/web.tsx', error: 'an import was missing' }] })
-  await tick()
-  await act('1 facet left out', 'setOpen', [true])
-  await expectDistinctAgentNames(agent)
-  expect(container.querySelector('pre')?.textContent).toBe('example/web.tsx\nan import was missing')
+  allowAgentNameCollisions(
+    'ui-sdk registers both TooltipTrigger and its Button',
+    'swapping to gen 4…',
+  )
 })

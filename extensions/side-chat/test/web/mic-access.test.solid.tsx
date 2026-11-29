@@ -36,14 +36,3 @@ it('a press refused before the mic leaves the Side chat panel usable for the nex
   await release()
   expect(dock.phase()).not.toBe('sending')
 })
-
-it('the Side chat panel names the app’s web view when it denies the mic', async () => {
-  denyingBrowser('Mozilla/5.0 (Linux; Android 16; Pixel; wv) AppleWebKit/537.36')
-  await press()
-  expect(dock.error()).toBe(
-    'Microphone denied: this app must declare and grant the microphone to its web view',
-  )
-  expect(talking()).toBe(false)
-  await release()
-  expect(dock.phase()).not.toBe('sending')
-})

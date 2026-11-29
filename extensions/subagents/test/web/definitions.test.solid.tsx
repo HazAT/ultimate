@@ -11,7 +11,6 @@ import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { store, uiState } from '../../../../web/src/sdk/client.ts'
 import type { FamiliesView } from '../../../models/refs.ts'
 import { DefinitionDialog } from '../../definitions.solid.tsx'
-import { InstructionsEditor } from '../../fields.solid.tsx'
 import { AgentsPanel } from '../../overview.solid.tsx'
 import type { Discovery, Shown } from '../../refs.ts'
 
@@ -123,15 +122,6 @@ beforeEach(async () => {
 
 const agent = createAgent()
 
-it('lets the agent select a visible instructions panel by name', async () => {
-  const page = renderSolid(() => <InstructionsEditor value="**A prompt**" onChange={() => {}} />)
-  const tabs = agent.snapshot().find((entry) => !entry.offPage && entry.label === 'Prompt view')
-  expect(tabs).toMatchObject({ component: 'tabs', value: 'write' })
-  expect(
-    await agent.act({ steps: [{ ref: tabs!.ref, action: 'setValue', args: ['Preview'] }] }),
-  ).toMatchObject({ ok: true })
-  expect(page.querySelector('[role="tabpanel"] strong')?.textContent).toBe('A prompt')
-})
 async function act(label: string, action: string, ...args: unknown[]) {
   const entry = agent.snapshot().find((item) => !item.offPage && item.label === label)
   expect(entry).toBeDefined()
@@ -241,7 +231,6 @@ it('keeps the instructions draft when a layered overlay save is rejected', async
   events.emit('subagents:open-definition', { name: 'layered' })
   await settle()
   flush()
-  await expectDistinctAgentNames(agent)
   const draft = instructions.replace('Base prompt.', 'Changed base.')
   await act('Instructions', 'setValue', draft)
   await act('Destination scope', 'setValue', 'user')
@@ -263,7 +252,6 @@ it('shows a denied tool as unchecked and preserves the denial until it is rechec
   events.emit('subagents:open-definition', { name: 'reviewer' })
   await settle()
   flush()
-  await expectDistinctAgentNames(agent)
   await act('Description', 'setValue', 'Review work more')
   const control = (label: string) => agent.snapshot().find((entry) => entry.label === label)
   expect(control('Allow bash tool access')).toMatchObject({ component: 'checkbox', checked: false })

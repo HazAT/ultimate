@@ -23,6 +23,7 @@ title bar the host shows above every surface.
 | `header.right`         | Right side of the header, before the panel toggle (`<Header>`)                                                        |
 | `statusline.left`      | Bottom status line, left; monospace, one line (`<StatusLine />`)                                                      |
 | `statusline.right`     | Bottom status line, right (`<StatusLine />`); on a phone only `phone: true` items stay, the rest go behind ⋯          |
+| `composer.top`         | One flex row above the composer box, beyond the side chat's; items are `h-5`, may shrink, `ml-auto` goes right        |
 | `composer.toolbar`     | Left of the composer's footer; a size container, condense with `@max-md:` (`<Conversation />`)                        |
 | `composer.status`      | Line under the composer; conversation-specific, monospace, one line (`<Conversation />`)                              |
 | `conversation.overlay` | Over the transcript and the composer (`<Conversation />`, `[data-ui="conversation"]`); position it `absolute inset-0` |

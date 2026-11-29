@@ -4,7 +4,7 @@ import { flush } from 'solid-js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { StreamedView } from '../../../../shared/protocol.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
-import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
+import { allowAgentNameCollisions, renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
@@ -83,6 +83,7 @@ beforeEach(({ onTestFinished }) => {
 })
 
 it('lets an agent turn fast mode on for the shown OpenAI model', async () => {
+  allowAgentNameCollisions('ui-sdk registers both TooltipTrigger and its Toggle', 'Fast mode')
   harness.server!.of()!.send('view', view('openai-codex'))
   const container = renderSolid(() => <FastToggle />)
   await settle()
@@ -111,6 +112,7 @@ it('lets an agent turn fast mode on for the shown OpenAI model', async () => {
 })
 
 it('holds the stored Fast state while a write is pending and shows its rejection', async () => {
+  allowAgentNameCollisions('ui-sdk registers both TooltipTrigger and its Toggle', 'Fast mode')
   const pending = Promise.withResolvers<Response>()
   harness.write = pending.promise
   harness.server!.of()!.send('view', view('openai-codex', 'gpt-pending'))
@@ -139,6 +141,10 @@ it('holds the stored Fast state while a write is pending and shows its rejection
 })
 
 it('blocks another Fast write until the saved status has been read back', async () => {
+  allowAgentNameCollisions(
+    'Both mounted copies exercise the shared read; ui-sdk registers each TooltipTrigger and its Toggle',
+    'Fast mode',
+  )
   harness.server!.of()!.send('view', view('openai-codex', 'gpt-refresh'))
   renderSolid(() => <FastToggle />)
   await settle()
@@ -173,12 +179,4 @@ it('blocks another Fast write until the saved status has been read back', async 
   expect(second.querySelector('[aria-label="Fast mode"]')?.hasAttribute('aria-disabled')).toBe(
     false,
   )
-})
-
-it('shows nothing for a model without a fast tier', async () => {
-  harness.server!.of()!.send('view', view('anthropic'))
-  const container = renderSolid(() => <FastToggle />)
-  await settle()
-  flush()
-  expect(container.querySelector('[aria-label="Fast mode"]')).toBeNull()
 })

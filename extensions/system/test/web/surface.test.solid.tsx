@@ -6,6 +6,7 @@ import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
 import type { UiUpdateRequest } from '../../../../shared/protocol.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
+import { Button } from '../../../../web/src/components/ui/button.solid.tsx'
 import { System } from '../../surface.solid.tsx'
 import { SystemTab, SYSTEM_TAB_KEY } from '../../ui.solid.tsx'
 
@@ -92,11 +93,20 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 })
 
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
-import { ExtensionName, provide } from '../../../../web/src/sdk/solid.ts'
+import { ExtensionName, provide, useExtensionUiState } from '../../../../web/src/sdk/solid.ts'
 
 const agent = createAgent()
 
-it('switches to a contributed System tab and picks an Agents window, attributing both writes to the agent', async ({
+function ExampleTab() {
+  const [, setTab] = useExtensionUiState('tab', 'default')
+  return (
+    <main data-example>
+      <Button onClick={() => setTab('detail')}>Show example details</Button>
+    </main>
+  )
+}
+
+it('attributes System tab writes to the provider and all interactions to the agent', async ({
   onTestFinished,
 }) => {
   store.start()
@@ -117,7 +127,7 @@ it('switches to a contributed System tab and picks an Agents window, attributing
           provide(SystemTab, () => () => ({
             id: 'example',
             title: 'Example',
-            component: () => <main data-example>Example tab</main>,
+            component: ExampleTab,
           })),
         ],
       },
@@ -156,12 +166,18 @@ it('switches to a contributed System tab and picks an Agents window, attributing
     component: 'tabs',
     value: 'example',
   })
-  expect(page.querySelector('[data-example]')?.textContent).toBe('Example tab')
+  expect(page.querySelector('[data-example]')).not.toBeNull()
   expect(page.querySelector('[data-lane]')).toBeNull()
+  const result = await agent.act({ steps: [{ ref: 'Show example details', action: 'press' }] })
+  expect(result.ok).toBe(true)
+  await uiState.flush()
+  flush()
+  expect(page.querySelector('[data-example]')).not.toBeNull()
   await choose('System view', 'agents')
   await choose('Agent timeline window', '2h')
   expect(harness.writes).toEqual([
     { key: SYSTEM_TAB_KEY, source: 'agent', value: 'example' },
+    { key: 'ext.example.tab', source: 'agent', value: 'detail' },
     { key: SYSTEM_TAB_KEY, source: 'agent', value: 'agents' },
     { key: 'ext.system.window', source: 'agent', value: '2h' },
   ])

@@ -1,19 +1,19 @@
 ---
 name: ultimate-landing-smoke
-description: 'Check the running Ultimate host after a landing card arrives, before reporting the landing as live: the clone is on the landed sha and clean, the host restarted when the card says `needs restart` and is healthy afterwards, and one read proves the landed behaviour. Use after every landing on this repository, by @ultimate or any agent reporting one.'
+description: 'Check the running Ultimate host after a landing card arrives, before reporting the landing as live: the clone is on the landed sha and clean, the host restarted when the card says `restarts the host` and is healthy afterwards, and one read proves the landed behaviour. Use after every landing on this repository, by @ultimate or any agent reporting one.'
 ---
 
 # Smoke-check a landing
 
-The landing card is one line, `#<id> <title> landed as <sha> on main · pushed · needs restart`, then its divergence. It
+The landing card is one line, `#<id> <title> landed as <sha> on main · pushed · restarts the host`, then its divergence. It
 says what was merged; it does not prove the host runs it. Read it back, then report only what you
 read back (memory `verify-cross-project-status`): the sha, the errors, the models, the proof.
 
 ## Steps
 
 1. **Clone:** the host clone is on the card's sha and clean (`git log --oneline -1`, `git status --short`).
-2. **Restart:** only a card with `needs restart` needs one, and @ultimate calls the `restart` tool for it as its
-   prompt says; everything else reloads on its own. Another agent reports a missing restart rather than restarting.
+2. **Restart:** a card with `restarts the host` restarts it by itself after the landing's `pnpm install`;
+   everything else reloads on its own. Check the generation went up; report a missing restart.
 3. **Health, after any restart:** the build generation went up and left no facet out, no extension has a load
    error, Claude Code is logged in with its models, and your own model in `pi.agent` is the one you expect.
 4. **Feature proof:** one read that shows the landed behaviour itself: the file on main, a document, an action's

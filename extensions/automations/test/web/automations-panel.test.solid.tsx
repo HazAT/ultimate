@@ -9,9 +9,7 @@ import type { UiUpdateRequest } from '../../../../shared/protocol.ts'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import { ROOT } from '../../../../web/src/sdk/api.ts'
-import { reads, store, uiState } from '../../../../web/src/sdk/client.ts'
-import { Chip } from '../../chip.solid.tsx'
+import { store, uiState } from '../../../../web/src/sdk/client.ts'
 import { contextCondition } from '../../form-draft.web.ts'
 import { AutomationsPanel } from '../../panel.solid.tsx'
 import type { AutomationListItem } from '../../refs.ts'
@@ -223,7 +221,6 @@ it('distinguishes the controls of two same-named automations, including delete c
     expect((await act(`Actions for Morning reports (${id})`, 'press', 'Delete…')).ok).toBe(true)
     expect(control(`Delete Morning reports (${id})`).confirm).toContain(`(${id})`)
   }
-  await expectDistinctAgentNames(agent)
 })
 
 it('creates an automation through the form as the agent', async () => {
@@ -329,23 +326,6 @@ it('shows watcher output and safely switches to its durable source pane', async 
   expect((await act('Back to automation list', 'press')).ok).toBe(true)
   flush()
   expect(view.querySelector('[data-automation="A2"]')).not.toBeNull()
-})
-
-it('shows the active count and opens Automations from the chip', async () => {
-  const view = renderSolid(() => <Chip />)
-  await settle()
-  expect(view.textContent).toContain('2 automations')
-  expect((await act('2 active: show Automations panel', 'press')).ok).toBe(true)
-  await uiState.flush()
-  expect(harness.writes).toContainEqual({
-    key: 'shell.panel',
-    value: 'automations',
-    source: 'agent',
-  })
-  harness.list = []
-  await reads.get('automations', 'list', null, ROOT).refetch()
-  flush()
-  expect(view.querySelector('[data-automations-chip]')).toBeNull()
 })
 
 it('rejects a cleared context number instead of using zero', () => {

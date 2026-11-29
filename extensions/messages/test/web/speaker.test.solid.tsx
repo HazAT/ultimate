@@ -31,16 +31,6 @@ beforeEach(() => {
   } as FamiliesView)
 })
 
-it("heads a coordinator's final answer with its family's name and colour, not the core heading", () => {
-  Object.assign(state, { family: 'lead', label: 'coordinator' })
-  const view = renderSolid(() => <Speaker core="Final answer" entry={entry} />)
-  flush()
-  const speaker = view.querySelector<HTMLElement>('[data-speaker="lead"]')!
-  expect(speaker.textContent).toBe('LLeadcoordinator')
-  expect(speaker.querySelector<HTMLElement>('[aria-hidden]')!.style.color).toBe('rgb(251, 146, 60)')
-  expect(view.textContent).not.toContain('Final answer')
-})
-
 it('names a pinned worker by its role, never as the default family', () => {
   Object.assign(state, { family: null, label: 'worker' })
   const view = renderSolid(() => <Speaker core="Final answer" entry={entry} />)

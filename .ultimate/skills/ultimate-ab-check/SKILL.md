@@ -24,9 +24,17 @@ of several slices gets one A/B on its final head, not one per slice.
   `~/Projects/ultimate` (`git cat-file -t <sha>` there): worktree commits are.
 - **Baseline:** its parent on main. Earlier runs of the same baseline count only when they ran on the same
   scenario sha (the run's `scenario@<sha>` in `pnpm eval report`); otherwise run both sides fresh. Name the run ids.
-- **Scenario:** one that reaches the changed path. `recipe-v2` covers turn flow and landing; `recipe-tell` runs a
-  cross-project tell between two instances, for tell and routing changes; `recipe-reminder` covers automations.
+- **Scenario:** one that reaches the changed path. A passing scenario proves only the path it ran: wave 3's
+  `recipe-v2` passed 4/4 without reaching an assessment; only `recipe-ambiguous` did (#1219222).
+  - `recipe-v2`: turn flow, routing and landing, on small changes only.
+  - `recipe-ambiguous`: assessments, @ultimate's picks and question cards.
+  - `recipe-reminder`: automations.
+  - `recipe-tell`: cross-project tells between two instances.
+  - Preview rounds, scouts and workers: no scenario reaches them. Prove the change with a focused test or live check
+    instead, and say "not exercised" for the A/B.
+
   Neither commit can run a codemode-only setup: overlays refuse `tools` (#922972).
+
 - A head that moves after the A/B (review fixes) keeps the A/B when the new commits do not touch what it exercised;
   say so in the report.
 
@@ -39,9 +47,7 @@ A coordinator sends @ultimate the two shas, a few lines on what changed, and wha
 const text = `Request from Ultimate's @ultimate (A/B before a core change lands). A/B on ~/Projects/ultimate:
 - Under test: <full sha> (<one line on the change>).
 - Baseline: <full sha> (main).
-- recipe-v2, default setup, --repeat 2 each. For a change to automations or message routing, add (or use instead)
-  --scenario recipe-reminder: it creates a reminder automation, checks it fires and reaches the user, and scores
-  unanswered and duplicate board messages (about 3 min and $0.50 a run).
+- --scenario <the scenario from step 1>, default setup, --repeat 2 each.
 Reply with the run ids and their results when they are done.`
 await tools.tell({ project: 'ultimate-eval', text })
 ```

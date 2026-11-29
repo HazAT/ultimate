@@ -48,17 +48,69 @@ export async function base64(blob: Blob) {
   return btoa(binary)
 }
 
-function createMic(keepOpen: () => boolean) {
+const tap = `registerProcessor('dictation-tap', class extends AudioWorkletProcessor {
+  buffer = new Float32Array(2048)
+  at = 0
+  process([input]) {
+    const channel = input?.[0]
+    if (channel) for (const sample of channel) {
+      this.buffer[this.at++] = sample
+      if (this.at === this.buffer.length) {
+        this.port.postMessage(this.buffer)
+        this.buffer = new Float32Array(2048)
+        this.at = 0
+      }
+    }
+    return true
+  }
+})`
+
+export type Samples = (chunk: Float32Array, sampleRate: number) => void
+const loaded = new WeakSet<AudioContext>()
+
+function createMic(keepOpen: () => boolean, wantSamples: () => boolean) {
   let stream: MediaStream | undefined
   let audio: AudioContext | undefined
   let analyser: AnalyserNode | undefined
+  let source: MediaStreamAudioSourceNode | undefined
+  let tapped: AudioWorkletNode | undefined
   const levels: number[] = []
   const listeners = new Set<() => void>()
+  const sampleListeners = new Set<Samples>()
+
+  async function startTap(context: AudioContext, from: MediaStreamAudioSourceNode) {
+    if (tapped || !context.audioWorklet) return
+    if (!loaded.has(context)) {
+      const url = URL.createObjectURL(new Blob([tap], { type: 'text/javascript' }))
+      try {
+        await context.audioWorklet.addModule(url)
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+      loaded.add(context)
+    }
+    if (audio !== context) return
+    tapped = new AudioWorkletNode(context, 'dictation-tap', { numberOfOutputs: 0 })
+    tapped.port.addEventListener('message', ({ data }: MessageEvent<Float32Array>) => {
+      for (const listener of sampleListeners) listener(data, context.sampleRate)
+    })
+    tapped.port.start()
+    from.connect(tapped)
+  }
+
+  function stopTap() {
+    if (!tapped) return
+    source?.disconnect(tapped)
+    tapped.port.close()
+    tapped = undefined
+  }
 
   async function release() {
     stream?.getTracks().forEach((track) => track.stop())
     stream = undefined
     analyser = undefined
+    source = undefined
+    tapped = undefined
     const closing = audio
     audio = undefined
     await closing?.close()
@@ -74,8 +126,10 @@ function createMic(keepOpen: () => boolean) {
       if (!analyser) {
         analyser = audio.createAnalyser()
         analyser.fftSize = 1024
-        audio.createMediaStreamSource(stream).connect(analyser)
+        source = audio.createMediaStreamSource(stream)
+        source.connect(analyser)
       }
+      if (wantSamples() && source) await startTap(audio, source)
     }
     const mimeType = recordingMimeOrder.find((type) => MediaRecorder.isTypeSupported(type))
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {})
@@ -93,6 +147,7 @@ function createMic(keepOpen: () => boolean) {
       'stop',
       () => {
         stopFrames?.()
+        stopTap()
         const seconds = (performance.now() - started) / 1000
         const unexpected = !requestedStop
         stopped.resolve({
@@ -123,6 +178,7 @@ function createMic(keepOpen: () => boolean) {
       })
     }
     return async () => {
+      stopTap()
       if (recorder.state !== 'inactive') {
         requestedStop = true
         recorder.stop()
@@ -141,6 +197,10 @@ function createMic(keepOpen: () => boolean) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
+    onSamples: (listener: Samples) => {
+      sampleListeners.add(listener)
+      return () => void sampleListeners.delete(listener)
+    },
     release,
   }
 }
@@ -152,10 +212,21 @@ export type Take = {
   cancel(): Promise<void>
 }
 
-export function createCapture(keepOpen = () => false) {
-  const mic = createMic(() => keepOpen())
+export type TakeEvent = 'recording' | 'stopping' | 'cancelling'
+type TakeListener = (sink: Sink, event: TakeEvent) => void
+
+export function createCapture(keepOpen = () => false, wantSamples = () => false) {
+  const mic = createMic(
+    () => keepOpen(),
+    () => wantSamples(),
+  )
   const [active, setActive] = createSignal<Sink>()
   const [pending, setPending] = createSignal(false)
+  const [since, setSince] = createSignal<number>()
+  const takeListeners = new Set<TakeListener>()
+  const told = (sink: Sink, event: TakeEvent) => {
+    for (const listener of takeListeners) listener(sink, event)
+  }
   let current: { sink: Sink; take: Take } | undefined
   const latest = new WeakMap<Sink, Take>()
   let micWork: Promise<unknown> = Promise.resolve()
@@ -181,6 +252,7 @@ export function createCapture(keepOpen = () => false) {
     const clear = () => {
       current = undefined
       setActive(undefined)
+      setSince(undefined)
       setPending(false)
       signal?.removeEventListener('abort', abort)
       cap?.()
@@ -191,7 +263,9 @@ export function createCapture(keepOpen = () => false) {
     }
     async function stop(send: boolean) {
       if (!take.active()) return
+      const recorded = active() === sink
       clear()
+      if (recorded) told(sink, send ? 'stopping' : 'cancelling')
       const result = await onMic(async () => {
         const finishMic = stopMic
         stopMic = undefined
@@ -221,7 +295,9 @@ export function createCapture(keepOpen = () => false) {
         if (!take.active()) return
         cap = deadline(MAX_RECORDING_MS, () => onPage(take.release()))
         setActive(sink)
+        setSince(Date.now())
         sink.recording?.()
+        told(sink, 'recording')
       }),
     }
     current = { sink, take }
@@ -244,13 +320,20 @@ export function createCapture(keepOpen = () => false) {
     take,
     talking: (owner?: Sink) => take(owner) !== undefined,
     pending,
+    since,
     capturing: (owner?: Sink) => {
       const sink = active()
       return !!sink && (!owner || owner === sink)
     },
     levels: mic.levels,
     onLevel: mic.onLevel,
+    onSamples: mic.onSamples,
+    onTake: (listener: TakeListener) => {
+      takeListeners.add(listener)
+      return () => void takeListeners.delete(listener)
+    },
     setKeepOpen: (next: () => boolean) => (keepOpen = next),
+    setWantSamples: (next: () => boolean) => (wantSamples = next),
   }
 }
 

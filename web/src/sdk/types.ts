@@ -22,6 +22,7 @@ export type SlotName =
   | 'header.right'
   | 'statusline.left'
   | 'statusline.right'
+  | 'composer.top'
   | 'composer.toolbar'
   | 'composer.status'
   | 'conversation.overlay'
@@ -433,13 +434,16 @@ export type DictationSink = {
  * What a prompt box's dictation control gets (`dictation` provides it, a mic button): `name` names the box for the control's
  * agent label, `conversation` is the box's conversation or undefined for a draft-only box, `insert` puts words into that
  * same box at its cursor, and `level` drives the box's hairline with the live voice level, 0 to 1, until `undefined`
- * ends dictation. `sink` replaces transcription and insertion when supplied. No control while nothing provides it.
+ * ends dictation. `preview` shows words that are still being heard in the box, outside its draft, with `pending` while
+ * more are on their way, until `undefined` clears them. `sink` replaces transcription and insertion when supplied. No
+ * control while nothing provides it.
  */
 export const Dictation = definePoint<
   {
     name: string
     conversation: ConversationId | undefined
     insert: (text: string) => void
+    preview: (words: { text: string; pending: boolean } | undefined) => void
     level: (value: number | undefined) => void
     sink?: DictationSink
   },

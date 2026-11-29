@@ -22,6 +22,7 @@ import {
 import type { LandingTone } from './landing.solid.tsx'
 import { inProgress, tookFor, visibleSteps } from './steps.web.ts'
 import type { LanderOutcome, LanderStep } from './types.ts'
+import { restartBadge, restartLine } from './restart.shared.ts'
 
 export const short = (sha: string) => sha.slice(0, 7)
 export const time = (at: number) => formatTime(at, true)
@@ -39,7 +40,7 @@ export function headline(outcome: LanderOutcome, target?: string) {
 }
 
 export const badges = (outcome: LanderOutcome) => [
-  ...(outcome.needsRestart ? ['needs restart'] : []),
+  ...(outcome.needsRestart ? [restartBadge(outcome)] : []),
   ...(outcome.flaky?.length ? ['flaky'] : []),
 ]
 
@@ -78,7 +79,9 @@ export function OutcomeBody(props: { outcome: LanderOutcome; context: string }) 
         {(command) => <p class="text-warning">flaky: {command}</p>}
       </For>
       <Show when={props.outcome.needsRestart}>
-        <p class="text-warning">Needs restart.</p>
+        <p class={props.outcome.restartsItself ? 'text-muted-foreground' : 'text-warning'}>
+          {restartLine(props.outcome.restartsItself)}
+        </p>
       </Show>
       <Show when={props.outcome.hint}>
         <p class="text-muted-foreground">{props.outcome.hint}</p>

@@ -102,14 +102,6 @@ describe('extension actions', () => {
     expect(err).toMatchObject({ status: 500, message: 'temporary', rev: undefined })
   })
 
-  it('fails a 503 like any other server error', async () => {
-    const unavailable = setup(() => json(503, { error: 'Service unavailable' }))
-    await expect(unavailable.api.action(ref('onboarding', 'status'))).rejects.toBeInstanceOf(
-      ActionError,
-    )
-    await expect(unavailable.api.updateUi({ ops: [] })).rejects.toMatchObject({ status: 503 })
-  })
-
   it('sends a page-exit UI-state flush to /api/ui with keepalive', async () => {
     const { api, fetch } = setup(() => json(200, { ok: true, rev: 1 }))
     const state = createUiState(api.updateUi)

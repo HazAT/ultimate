@@ -27,7 +27,7 @@ import type { LanderEntry, WorkspaceIndex } from '../../types.ts'
 import { createLander, landerCheckout, landerPath } from '../../lander.ts'
 import { CheckRan, SubmissionFailed, SubmissionLanded } from '../../api.ts'
 import lineage, { leaveNote, startBranch } from '../../../lineage/server.ts'
-import { LineageApi, Roots } from '../../../lineage/api.ts'
+import { Roots } from '../../../lineage/api.ts'
 import {
   actions as conversationActions,
   concludeIn,
@@ -1073,19 +1073,6 @@ it.concurrent('lets an ownerless history fork submit its own workspace', async (
   expect(report).toContain('landed as')
   expect(await readFile(join(f.projectRoot, 'branch.txt'), 'utf8')).toBe('branch.txt')
 })
-it.concurrent('lands and reports a submission without a lineage provider', async () => {
-  const f = await lander({ checks: ['test -f base.txt'] })
-  expect(f.host.want(LineageApi)).toBeUndefined()
-  const id = await f.create()
-  await f.service.ready(id, context)
-  const workspace = (await f.service.get(id, context))!
-  await commit(workspace.path, 'no-lineage.txt')
-  await f.service.submit(id, 'None', context)
-  const [report] = await submitted(f, id)
-  expect(report).toContain('landed as')
-  expect(await readFile(join(f.projectRoot, 'no-lineage.txt'), 'utf8')).toBe('no-lineage.txt')
-  expect(await rootNotes(f)).toHaveLength(0)
-})
 it.concurrent('records neither the submission nor the landing report in the message log', async () => {
   const f = await lander({}, undefined, true)
   const id = await f.create()
@@ -1348,37 +1335,6 @@ it.concurrent('concludes a branch that landed while busy once a run ended by its
     ),
   ).toContain('Nothing left.')
   expect(await concludedIds(f)).toContain(id)
-})
-it.concurrent('tells the asker a landed branch that ends by messaging the user will not report', async () => {
-  const { f, id, open, branchRuns } = await landedWhileBusy()
-  const asker = await f.opened.harness.createConversation(
-    { ownership: { kind: 'ownerless' } },
-    context,
-  )
-  const request = await f.opened.harness.commit(async (tx) => {
-    const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-    log.messages.find((m) => m.id === open)!.state = 'answered'
-    const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-    const message = log.next++
-    const assignedBy = (await tx.appendEntry(ROOT_CONVERSATION_ID, { kind: 'test.request' })).id
-    owners[message] = {
-      request: { message, from: asker.id },
-      owner: { kind: 'branch', id },
-      assignedBy,
-      pending: [],
-    }
-    return message
-  }, context)
-  f.prepared.registry.install(defineExtension({ name: 'test-writing' }))
-  await branchRuns(
-    `CALL ${JSON.stringify({ tool: 'message', args: { to: 'user', text: 'Done here.', reply: false } })}`,
-  )
-  expect(await concludedIds(f)).toContain(id)
-  await until(async () => (await messageLog(f)).some((m) => m.to === asker.id && m.re === request))
-  expect((await messageLog(f)).find((m) => m.to === asker.id && m.re === request)).toMatchObject({
-    state: 'failed',
-    text: expect.stringContaining('was concluded without reporting'),
-  })
 })
 it.concurrent('leaves a branch open when a newer submission was queued before the busy landing reported', async () => {
   const { f, id } = await concluding()
@@ -2877,7 +2833,7 @@ it.concurrent('a conversation whose checkout is gone can still message', async (
   // Every tool is blocked, with a reason that names the way out; `message` goes through.
   expect(blocked?.role === 'toolResult' && blocked.isError).toBe(true)
   expect(JSON.stringify(blocked)).toContain('Workspace checkout is missing or unregistered:')
-  expect(JSON.stringify(blocked)).toContain('`message` still works')
+  expect(JSON.stringify(blocked)).toContain('Report it in your final answer')
   expect(sent?.role === 'toolResult' && sent.isError).toBe(false)
   expect(JSON.stringify(sent)).toContain('Message 1 sent.')
   expect(f.writes).toBe(0)

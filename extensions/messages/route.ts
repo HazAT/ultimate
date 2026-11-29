@@ -18,6 +18,7 @@ import { WorkspacesApi } from '../workspaces/api.ts'
 import { Judgements, Messages } from './api.ts'
 import type { JudgeState } from './api.ts'
 import { judge } from './judge.ts'
+import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
 import { terminal } from './log.ts'
 import type { Message } from './api.ts'
@@ -260,6 +261,40 @@ export async function reported(
   return { branches, askers }
 }
 
+export async function inputsFrom(
+  host: ExtensionHost,
+  tx: Tx,
+  id: ConversationId,
+  to: ConversationId,
+) {
+  const inputs: { entry: EntryId; submission: SubmissionId }[] = []
+  let alone = true
+  let asked = false
+  for (const submission of (await tx.doc(LiveDoc, id)).run?.inputs ?? []) {
+    const record = await tx.submission(submission)
+    const entry =
+      record?.type === 'input' && record.entry !== undefined
+        ? await tx.entry(record.entry)
+        : undefined
+    const data: { from?: unknown; reply?: boolean } | undefined =
+      MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
+    if (entry && data?.from === to) inputs.push({ entry: entry.id, submission })
+    else alone = false
+    if (MessageEntry.is(entry) && data?.reply === true) asked = true
+  }
+  const standing = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === id
+  alone &&= inputs.length > 0
+  return {
+    alone: !standing || alone,
+    ends:
+      standing &&
+      alone &&
+      !asked &&
+      (await tx.doc(Started, to)).by === id &&
+      (await reported(host, tx, id, inputs)).askers.length === 0,
+  }
+}
+
 interface Route {
   to: ConversationId
   text: string
@@ -376,7 +411,7 @@ export function route(host: ExtensionHost) {
               message?.role === 'assistant' &&
               message.stopReason !== 'error' &&
               message.stopReason !== 'aborted'
-                ? message.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
+                ? await answerText(tx, id, answer)
                 : ''
             if (!text.trim()) return []
             if (down) {

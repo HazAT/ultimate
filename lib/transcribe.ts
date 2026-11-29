@@ -40,7 +40,7 @@ export async function transcribeLocally(
   command: string,
   audio: Blob,
   signal: AbortSignal,
-  timeoutMs = LOCAL_TIMEOUT_MS,
+  { timeoutMs = LOCAL_TIMEOUT_MS, silence = false }: { timeoutMs?: number; silence?: boolean } = {},
 ) {
   const folder = await mkdtemp(join(tmpdir(), 'ultimate-dictation-'))
   try {
@@ -62,7 +62,7 @@ export async function transcribeLocally(
       )
     })
     const text = stdout.trim()
-    if (!text) throw new Error('Local transcription printed nothing')
+    if (!text && !silence) throw new Error('Local transcription printed nothing')
     return text
   } finally {
     await rm(folder, { recursive: true, force: true })
@@ -77,10 +77,15 @@ function openaiFailure(status: number, detail: string | undefined) {
   return `Transcription failed (HTTP ${status})${detail ? `: ${detail}` : ''}`
 }
 
-export async function transcribe(host: Host, audio: Blob, signal: AbortSignal) {
+export async function transcribe(
+  host: Host,
+  audio: Blob,
+  signal: AbortSignal,
+  options: { silence?: boolean } = {},
+) {
   const using = await transcriber(host, signal)
   if (!using) throw new Error(NO_TRANSCRIBER)
-  if ('local' in using) return transcribeLocally(using.local, audio, signal)
+  if ('local' in using) return transcribeLocally(using.local, audio, signal, options)
   const answer = await openaiTranscribe(
     using.key,
     audio,

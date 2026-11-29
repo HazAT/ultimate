@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { ToolCallView } from '@/sdk/solid'
 import { Transcript, createTranscriptFrame, events } from '@/sdk/solid'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import type { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { shellKeys } from '../../../../web/src/sdk/actions.ts'
@@ -128,7 +127,6 @@ it('opens the delivered message in the recipient conversation from the agent con
   await settle()
 
   expect(view.querySelector('[data-message-outgoing="1"]')?.textContent).toContain(message.text)
-  await expectDistinctAgentNames(agent)
   const open = agent
     .snapshot()
     .find((control) => !control.offPage && control.label === "Open #12's message 1")
@@ -168,5 +166,4 @@ it('names each bubble of one codemode script by its board message, so an agent c
   const labels = agent.snapshot().map((entry) => entry.label)
   expect(labels.filter((label) => label?.startsWith('Copy board'))).toHaveLength(2)
   expect(labels.filter((label) => label?.startsWith('Copy reference to board'))).toHaveLength(2)
-  await expectDistinctAgentNames(agent)
 })

@@ -103,7 +103,7 @@ export type FamiliesView = {
   users: FamilyUser[]
   /** The saved feature assignments; the project's team settings may add more. */
   assign: Record<string, string>
-  /** Whose families these are: this project's own, the most recently saved ones, or the built-in ones. */
+  /** Whose families these are: this project's own, the first saved ones (`recent`), or the built-in ones. */
   from: 'project' | 'recent' | 'builtin'
   /** Settings problems: a `modelFamilies` layer that fails to parse counts as empty. */
   errors: string[]
@@ -120,8 +120,8 @@ export type SaveFamilies = {
   unpin: string[]
 }
 /**
- * Save this project's families, also as the most recent ones new projects start from. Conversations started after it
- * use them; open ones keep their model.
+ * Save this project's families; the first save is also the start for projects without their own. Conversations
+ * started after it use them; open ones keep their model.
  */
 export const SaveFamiliesAction = actionRef<SaveFamilies, null>('models', 'saveFamilies')
 

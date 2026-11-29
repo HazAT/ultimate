@@ -52,10 +52,10 @@ function shot(
 }
 
 const ask = (id: number, callId: string, args: Record<string, unknown> = {}, sent = true) => [
-  result(BRANCH, id + 1, callId, 'message', [
-    { type: 'text', text: sent ? 'Message 9 sent.' : 'images: entry 3 has no images' },
+  result(BRANCH, id + 1, callId, 'ask', [
+    { type: 'text', text: sent ? 'Asked as message 9.' : 'images: entry 3 has no images' },
   ]),
-  call(BRANCH, id, callId, 'message', { to: 'user', text: 'Preview?', ...args }),
+  call(BRANCH, id, callId, 'ask', { text: 'Preview?', ...args }),
 ]
 
 const script = (id: number, callId: string, failed = false) => [
@@ -266,7 +266,7 @@ it('two questions sent in one turn: the first gets the round, the second none', 
 
 it('a question still running has its round, and a frame between two questions shows once', async () => {
   const branch = [
-    call(BRANCH, 60, 'ask2', 'message', { to: 'user', text: 'Preview?' }),
+    call(BRANCH, 60, 'ask2', 'ask', { text: 'Preview?' }),
     ...shot(BRANCH, 50, 'c4', { url: '/' }, 'C'),
     ...ask(40, 'ask1'),
     ...shot(BRANCH, 30, 'c2', { url: '/' }, 'A'),

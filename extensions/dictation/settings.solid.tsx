@@ -8,9 +8,11 @@ import { Switch } from '@/components/ui/switch.solid.tsx'
 import {
   setShortcut,
   setSoundCues,
+  setStreaming,
   setTalkMode,
   shortcut,
   soundCues,
+  streamingOn,
   talkMode,
 } from './routing.solid.tsx'
 
@@ -66,6 +68,18 @@ export function DictationOptions(props: { name: string }) {
             aria-label={`Dictation sound cues for ${props.name}`}
             bind={[soundCues, setSoundCues]}
           />
+        </div>
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between gap-3">
+            Stream words
+            <Switch
+              aria-label={`Stream dictation words for ${props.name}`}
+              bind={[streamingOn, setStreaming]}
+            />
+          </div>
+          <p class="text-[10.5px] leading-snug text-muted-foreground/70">
+            Transcribes at each short pause and shows the words as you talk.
+          </p>
         </div>
         <p class="text-[10.5px] leading-snug text-muted-foreground/70">
           Use a local transcriber: ask @ultimate to set it up.
