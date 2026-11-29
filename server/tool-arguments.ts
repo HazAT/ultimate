@@ -159,6 +159,15 @@ export function classify(stopReason: string, message = '') {
   return parts.join(' ')
 }
 
+type ThinkingTime = { startedAt: number; durationMs?: number }
+
+function stampThinking(message: AssistantMessage, times: Map<number, ThinkingTime>) {
+  for (const [index, time] of times) {
+    const block = message.content[index]
+    if (block?.type === 'thinking') Object.assign(block, time)
+  }
+}
+
 export function guardStream(
   open: (signal: AbortSignal) => AssistantMessageEventStream,
   model: Pick<Model<Api>, 'api' | 'provider' | 'id'>,
@@ -171,6 +180,7 @@ export function guardStream(
   )
   const guarded = createAssistantMessageEventStream()
   const whitespaceRunsIncludingStringValues = new Map<number, number>()
+  const thinkingTimes = new Map<number, ThinkingTime>()
   let partial: AssistantMessage = {
     role: 'assistant',
     content: [],
@@ -212,7 +222,21 @@ export function guardStream(
       for await (const event of sourceWithFinalResult) {
         if (stalled) return
         restartStallDeadline()
+        if (event.type === 'thinking_start')
+          thinkingTimes.set(event.contentIndex, { startedAt: Date.now() })
+        if (event.type === 'thinking_end') {
+          const time = thinkingTimes.get(event.contentIndex)
+          if (time) time.durationMs = Date.now() - time.startedAt
+        }
         if ('partial' in event) partial = event.partial
+        stampThinking(
+          event.type === 'done'
+            ? event.message
+            : event.type === 'error'
+              ? event.error
+              : event.partial,
+          thinkingTimes,
+        )
         if (event.type === 'toolcall_delta') {
           let run = whitespaceRunsIncludingStringValues.get(event.contentIndex) ?? 0
           for (const char of event.delta) {

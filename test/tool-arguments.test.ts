@@ -4,6 +4,8 @@ import { createModels } from '@earendil-works/pi-ai/models'
 import {
   fauxAssistantMessage,
   fauxProvider,
+  fauxText,
+  fauxThinking,
   fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux'
 import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
@@ -181,4 +183,34 @@ it('lets the generation retry a degenerate response and answer', async () => {
     { stopReason: 'stop', errorMessage: undefined },
   ])
   expect(faux.state.callCount).toBe(2)
+})
+
+it('stores when each thinking block started and how long it took', async () => {
+  const faux = fauxProvider()
+  const collection = createModels()
+  collection.setProvider(faux.provider)
+  faux.setResponses([fauxAssistantMessage([fauxThinking('Weighing it.'), fauxText('Done.')])])
+  const storage = new MemoryStorage()
+  storage.close = async () => {}
+  const harness = await Harness.open(
+    storage,
+    { models: guardToolArguments(collection), registry: createRegistry() },
+    context,
+  )
+  cleanups.push(() => harness.close(context))
+  const root = await harness.root(context, {
+    agent: { model: { provider: 'faux', modelId: 'faux-1' } },
+  })
+  const submitted = await root.submit({ type: 'input', content: 'Think.' }, context)
+  expect((await submitted.wait(context)).status).toBe('done')
+  const [answer] = (await root.context(context)).entries.flatMap((entry) =>
+    entry.kind === 'pi.assistant' ? (entry.model as AssistantMessage[]) : [],
+  )
+  expect(answer.content[0]).toEqual({
+    type: 'thinking',
+    thinking: 'Weighing it.',
+    startedAt: expect.any(Number),
+    durationMs: expect.any(Number),
+  })
+  expect(answer.content[1]).toEqual({ type: 'text', text: 'Done.' })
 })
