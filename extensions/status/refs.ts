@@ -50,6 +50,8 @@ export type Status = {
   }
   /** Conversations running a turn now. */
   busy: number
+  /** Top-level conversations (standing agents, roots, branches) neither concluded nor running a turn. */
+  idle: number
   /** Every discovered extension; `error` is why its server facet failed to load. */
   extensions: {
     name: string

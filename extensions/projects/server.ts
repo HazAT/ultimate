@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { defineExtension } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { rebuiltOnOpen, meansNone } from '../../lib/errors.shared.ts'
@@ -9,7 +8,6 @@ import type { GithubRepo } from '../../lib/project-identity.ts'
 import { machineName, postAction, userConfiguredRemotes } from '../../lib/remote.ts'
 import { within } from '../../lib/timers.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { MessagesApi } from '../messages/api.ts'
 import { ListAction, PinAction } from './refs.ts'
 import type { RunningProject } from './refs.ts'
 
@@ -19,30 +17,67 @@ const MACHINE_FIRST_WAIT_MS = 2_000
 const MACHINE_REFRESH_MS = 3_000
 const MACHINE_RETRY_MS = 10_000
 
-type Counts = { busy: number; questions: number }
+const HOUR = 60 * 60_000
 
-async function localCounts(host: ExtensionHost): Promise<Counts> {
+type Stats = Pick<
+  RunningProject,
+  'busy' | 'questions' | 'idle' | 'failed' | 'failingProviders' | 'behind' | 'brokenExtensions'
+>
+
+const count = (value: unknown) => (Number.isSafeInteger(value) ? (value as number) : undefined)
+
+function statsOf(answer: unknown): Stats {
+  const status = (answer ?? {}) as {
+    busy?: unknown
+    idle?: unknown
+    questions?: { count?: unknown }
+    failures?: unknown
+    providers?: unknown
+    head?: { behind?: unknown }
+    extensions?: unknown
+  }
+  const busy = count(status.busy)
+  const questions = count(status.questions?.count)
+  if (busy === undefined || questions === undefined) return {}
+  const idle = count(status.idle)
+  const behind = count(status.head?.behind)
+  const failingProviders = Array.isArray(status.providers)
+    ? (status.providers as { provider?: unknown; state?: unknown }[]).flatMap(
+        ({ provider, state }) =>
+          state === 'failing' && typeof provider === 'string' ? [provider] : [],
+      )
+    : undefined
   return {
-    busy: host.conversations().filter((conversation) => conversation.busy).length,
-    questions: (await host.need(MessagesApi).openQuestions(context)).length,
+    busy,
+    questions,
+    ...(idle !== undefined && { idle }),
+    ...(Array.isArray(status.failures) && { failed: status.failures.length }),
+    ...(failingProviders && { failingProviders }),
+    ...(behind !== undefined && { behind }),
+    ...(Array.isArray(status.extensions) && {
+      brokenExtensions: (status.extensions as { error?: unknown }[]).filter(
+        (extension) => typeof extension?.error === 'string',
+      ).length,
+    }),
   }
 }
 
-async function timedRemoteCounts(
-  name: string,
-  url: string,
-  signal: AbortSignal,
-): Promise<Partial<Counts>> {
-  const status = (await postAction(
-    { url, label: name },
-    'status',
-    'status',
-    {},
-    AbortSignal.any([signal, AbortSignal.timeout(REMOTE_COUNTS_TIMEOUT_MS)]),
-  ).catch(meansNone)) as { busy?: unknown; questions?: { count?: unknown } } | undefined
-  const busy = status?.busy
-  const questions = status?.questions?.count
-  return typeof busy === 'number' && typeof questions === 'number' ? { busy, questions } : {}
+const statusArgs = () => ({ since: Date.now() - HOUR })
+
+async function localStats(host: ExtensionHost, signal: AbortSignal): Promise<Stats> {
+  return statsOf(await host.invoke('status', 'status', statusArgs(), signal).catch(meansNone))
+}
+
+async function timedRemoteStats(name: string, url: string, signal: AbortSignal): Promise<Stats> {
+  return statsOf(
+    await postAction(
+      { url, label: name },
+      'status',
+      'status',
+      statusArgs(),
+      AbortSignal.any([signal, AbortSignal.timeout(REMOTE_COUNTS_TIMEOUT_MS)]),
+    ).catch(meansNone),
+  )
 }
 
 const repoCache = new Map<string, GithubRepo | null>()
@@ -108,8 +143,8 @@ async function localList(host: ExtensionHost, signal: AbortSignal): Promise<Runn
             ...(repo && { repo: { name: repo.name, url: repo.url, visibility: repo.visibility } }),
             ...(root && tailnet[root] ? { tailnetPort: tailnet[root] } : {}),
             ...(current
-              ? await localCounts(host)
-              : await timedRemoteCounts(name, processOrLockUrl, signal)),
+              ? await localStats(host, signal)
+              : await timedRemoteStats(name, processOrLockUrl, signal)),
           }
         })(),
       ]
@@ -164,7 +199,7 @@ async function machineProjects(machine: Machine): Promise<RunningProject[]> {
 const remoteEntry = (
   machine: string,
   entry: { name: string; url: string },
-  state: { offline: true } | Partial<Counts>,
+  state: { offline: true } | Stats,
 ): RunningProject => ({
   name: entry.name,
   url: entry.url,
@@ -190,18 +225,33 @@ async function readMachine({ machine, entries }: Machine) {
   if (listed) return listed
   const counts = await Promise.all(
     entries.map((entry) =>
-      timedRemoteCounts(machine, entry.url, AbortSignal.timeout(MACHINE_READ_TIMEOUT_MS)),
+      timedRemoteStats(machine, entry.url, AbortSignal.timeout(MACHINE_READ_TIMEOUT_MS)),
     ),
   )
   if (counts.every((state) => state.busy === undefined)) return undefined
   return entries.map((entry, index) => remoteEntry(machine, entry, counts[index]))
 }
 
+function passedStats(project: Partial<RunningProject>): Stats {
+  const { busy, questions, idle, failed, failingProviders, behind, brokenExtensions } = project
+  const providers =
+    Array.isArray(failingProviders) &&
+    failingProviders.every((provider) => typeof provider === 'string')
+  return {
+    ...(count(busy) !== undefined && { busy }),
+    ...(count(questions) !== undefined && { questions }),
+    ...(count(idle) !== undefined && { idle }),
+    ...(count(failed) !== undefined && { failed }),
+    ...(providers && { failingProviders }),
+    ...(count(behind) !== undefined && { behind }),
+    ...(count(brokenExtensions) !== undefined && { brokenExtensions }),
+  }
+}
+
 const onMachine =
   (machine: string, reached: URL) =>
   (project: unknown): RunningProject[] => {
-    const { name, tailnetPort, busy, questions, repo, ...rest } = (project ??
-      {}) as Partial<RunningProject>
+    const { name, tailnetPort, repo, ...rest } = (project ?? {}) as Partial<RunningProject>
     if (
       typeof name !== 'string' ||
       !Number.isInteger(tailnetPort) ||
@@ -217,8 +267,7 @@ const onMachine =
         current: false,
         machine,
         ...(repo && { repo }),
-        ...(typeof busy === 'number' && { busy }),
-        ...(typeof questions === 'number' && { questions }),
+        ...passedStats(rest),
       },
     ]
   }
@@ -230,8 +279,7 @@ const readPin = async (path: string) => {
   return { pinned: value.pinned === true }
 }
 
-export default function projects(host: ExtensionHost) {
-  host.need(MessagesApi)
+export default function projects() {
   return defineExtension({ name: 'projects' })
 }
 

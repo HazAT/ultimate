@@ -23,6 +23,16 @@ export type RunningProject = {
   busy?: number
   /** Messages waiting on the user's answer; absent when its `status` did not answer. */
   questions?: number
+  /** Top-level conversations neither concluded nor running a turn; absent when its `status` did not answer or lacks it. */
+  idle?: number
+  /** Runs Watchdog reported failed in the last hour; absent while Watchdog is off there. */
+  failed?: number
+  /** Model providers whose login is failing; absent while Health is off there. */
+  failingProviders?: string[]
+  /** Commits on origin its clone lacks; absent while Update is off there. */
+  behind?: number
+  /** Extensions whose server facet failed to load. */
+  brokenExtensions?: number
   /** Its HTTPS port on the tailnet, when Tailscale registered one: where a page opened over the tailnet reaches it. */
   tailnetPort?: number
 }

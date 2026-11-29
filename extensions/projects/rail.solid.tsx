@@ -27,6 +27,7 @@ import {
 import { deadline, debounce } from '../../lib/timers.shared.ts'
 import { ProjectSwatch, RepoLabel, stemOf } from '../sidebar/ui.solid.tsx'
 import { shownPort, target } from './links.web.ts'
+import { calmLine, problemLine } from './stats.web.ts'
 import { ListAction, PinAction } from './refs.ts'
 import type { RunningProject } from './refs.ts'
 
@@ -34,6 +35,7 @@ const VISIBLE_PROJECTS_POLL_MS = 4_000
 const SHARED_PIN_POLL_MS = 30_000
 const NAVIGATION_EXPIRY_MS = 15_000
 const HOVER_DELAY_MS = 150
+const STATS_DELAY_MS = 400
 const titleBarAlignedHeader = 'flex h-9 shrink-0 items-center border-b border-border/70'
 const statusLineAlignedFooter =
   'flex h-7 shrink-0 items-center border-t border-border/70 font-mono text-[10px] text-muted-foreground/70 md:pointer-coarse:box-content md:pointer-coarse:pb-3'
@@ -120,6 +122,19 @@ function ProjectsRail() {
 
   const [hover, setHover] = createSignal(false)
   const enter = debounce(HOVER_DELAY_MS, () => setHover(true))
+  const [stats, setStats] = createSignal<string>()
+  let resting: string | undefined
+  const unfold = debounce(STATS_DELAY_MS, () => setStats(resting))
+  onSettled(() => unfold.cancel)
+  const restOnSwatch = (url: string) => {
+    resting = url
+    if (stats()) setStats(url)
+    else unfold()
+  }
+  const leaveRow = (url: string) => {
+    if (resting === url) unfold.cancel()
+    if (stats() === url) setStats()
+  }
   const leave = () => {
     enter.cancel()
     setHover(false)
@@ -218,6 +233,9 @@ function ProjectsRail() {
                           gap={index() > 0}
                           project={project()}
                           shownMachine={repeated().has(project().name)}
+                          stats={wide() && stats() === project().url}
+                          restOnSwatch={restOnSwatch}
+                          leaveRow={leaveRow}
                           wide={wide()}
                         />
                       )}
@@ -309,6 +327,9 @@ function MachineLabel(props: { machine: string; offline: boolean; wide: boolean 
 function Row(props: {
   project: RunningProject
   shownMachine: boolean
+  stats: boolean
+  restOnSwatch: (url: string) => void
+  leaveRow: (url: string) => void
   wide: boolean
   first: boolean
   last: boolean
@@ -337,6 +358,9 @@ function Row(props: {
       .filter(Boolean)
       .join(' · '),
   )
+  const calm = () => calmLine(props.project)
+  const problem = () => problemLine(props.project)
+  const tooltip = () => [title(), calm(), problem()].filter(Boolean).join('\n')
   const opensHere = (event: MouseEvent) =>
     event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
   const control = (render?: ComponentProps<typeof Button>['render']) => (
@@ -373,7 +397,12 @@ function Row(props: {
           !props.last && 'pb-px',
         )}
       >
-        <span class="relative flex h-full w-5 justify-center">
+        <span
+          class="relative flex h-full w-5 justify-center"
+          onPointerEnter={() => {
+            if (!props.project.offline) props.restOnSwatch(props.project.url)
+          }}
+        >
           <ProjectSwatch
             class={cn(
               'h-full transition-[width,opacity] duration-150',
@@ -449,10 +478,42 @@ function Row(props: {
           </Show>
         </span>
       </Show>
+      <Show when={props.wide && !props.project.offline}>
+        <span
+          aria-hidden="true"
+          class={cn(
+            'pointer-events-none absolute inset-y-0 right-0 left-3 transition-[clip-path,opacity] duration-200 ease-out',
+            props.stats
+              ? 'opacity-100 [clip-path:inset(0_0_0_0_round_6px)]'
+              : 'opacity-0 [clip-path:inset(0_calc(100%-1.25rem)_0_0_round_6px)]',
+          )}
+          data-stats={props.stats ? '' : undefined}
+        >
+          <ProjectSwatch
+            class="absolute inset-0 rounded-md bg-[oklch(calc(0.44_+_var(--swatch-l))_var(--swatch-c)_var(--swatch-h))]! dark:bg-[oklch(calc(0.4_+_var(--swatch-l))_var(--swatch-c)_var(--swatch-h))]!"
+            family={props.family}
+            folder={props.project.name}
+          />
+          <span class="relative flex h-full min-w-0 flex-col justify-center px-2.5 text-white">
+            <span class="truncate text-[12px] leading-4 font-medium tabular-nums">
+              {calm() ?? 'no status'}
+            </span>
+            <Show when={problem()}>
+              <span class="truncate font-mono text-[10px] leading-4 text-amber-200 tabular-nums">
+                {problem()}
+              </span>
+            </Show>
+          </span>
+        </span>
+      </Show>
     </Button>
   )
   return (
-    <div class={cn(props.first && props.gap && 'mt-2')} title={title()}>
+    <div
+      class={cn(props.first && props.gap && 'mt-2')}
+      onPointerLeave={() => props.leaveRow(props.project.url)}
+      title={tooltip()}
+    >
       <Show when={href()} fallback={control()}>
         {(link) =>
           control((anchor) => (

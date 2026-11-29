@@ -31,6 +31,7 @@ import { ProjectSwatch } from '../sidebar/ui.solid.tsx'
 import { shownPort, target } from './links.web.ts'
 import { open, useAnotherRail } from './rail.solid.tsx'
 import { ListAction } from './refs.ts'
+import { calmLine, problemLine } from './stats.web.ts'
 import type { RunningProject } from './refs.ts'
 
 export const pickerDialog = 'projects.picker'
@@ -185,8 +186,22 @@ function Choice(props: { project: RunningProject; family: readonly string[]; rea
         family={props.family}
         folder={props.project.name}
       />
-      <span class={cn('truncate', here() ? 'text-brand' : 'text-foreground')}>
-        {prettyName(props.project.name)}
+      <span class="flex min-w-0 flex-col">
+        <span class={cn('truncate', here() ? 'text-brand' : 'text-foreground')}>
+          {prettyName(props.project.name)}
+        </span>
+        <Show when={calmLine(props.project)}>
+          {(calm) => (
+            <span class="truncate font-mono text-[10.5px] leading-4 text-muted-foreground tabular-nums">
+              {calm()}
+              <Show when={problemLine(props.project)}>
+                {(problem) => (
+                  <span class="text-amber-700 dark:text-amber-300"> · {problem()}</span>
+                )}
+              </Show>
+            </span>
+          )}
+        </Show>
       </span>
       <span class="ml-auto flex shrink-0 items-center gap-2 pl-3 font-mono text-[11px] text-muted-foreground tabular-nums">
         <Show

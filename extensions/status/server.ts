@@ -3,6 +3,7 @@ import { defineExtension } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { ConversationsApi } from '../conversations/api.ts'
 import { HealthApi } from '../health/api.ts'
 import { MessagesApi } from '../messages/api.ts'
 import { UpdateApi } from '../update/api.ts'
@@ -49,14 +50,16 @@ export async function status(
   const watchdog = host.want(WatchdogApi)
   const health = host.want(HealthApi)
   const updateState = update?.state().catch(meansNone)
-  const [clone, failures, providers, open, progress] = await Promise.all([
+  const [clone, failures, providers, open, progress, concluded] = await Promise.all([
     updateState,
     watchdog?.failures(since),
     health?.providers(),
     host.need(MessagesApi).openQuestions(context),
     projectProgress(host, signal),
+    host.need(ConversationsApi).concluded(context),
   ])
   const first = open[0]
+  const conversations = host.conversations()
   return {
     at: now,
     generation: host.system().process.generation,
@@ -102,7 +105,11 @@ export async function status(
           }
         : {}),
     },
-    busy: host.conversations().filter((conversation) => conversation.busy).length,
+    busy: conversations.filter((conversation) => conversation.busy).length,
+    idle: conversations.filter(
+      ({ id, busy, parentConversationId }) =>
+        !busy && parentConversationId === undefined && !concluded.has(id),
+    ).length,
     extensions: host.extensions().map(({ name, source, enabled, server }) => ({
       name,
       source,
@@ -114,6 +121,7 @@ export async function status(
 
 export default function statusExtension(host: ExtensionHost) {
   host.need(MessagesApi)
+  host.need(ConversationsApi)
   host.want(UpdateApi)
   host.want(WatchdogApi)
   host.want(HealthApi)
