@@ -482,10 +482,10 @@ function Row(props: {
         <span
           aria-hidden="true"
           class={cn(
-            'pointer-events-none absolute inset-y-0 right-0 left-3 transition-[clip-path,opacity] duration-200 ease-out',
+            'pointer-events-none absolute inset-y-0 right-0 left-11 transition-[clip-path,opacity] duration-200 ease-out',
             props.stats
               ? 'opacity-100 [clip-path:inset(0_0_0_0_round_6px)]'
-              : 'opacity-0 [clip-path:inset(0_calc(100%-1.25rem)_0_0_round_6px)]',
+              : 'opacity-0 [clip-path:inset(0_100%_0_0_round_6px)]',
           )}
           data-stats={props.stats ? '' : undefined}
         >
