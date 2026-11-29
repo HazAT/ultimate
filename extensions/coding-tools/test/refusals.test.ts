@@ -34,7 +34,7 @@ it('refuses reading the secret store, and passes another secrets.json and a ment
   expect(refused('cat \\~/.ultimate/secrets.json')).toBeUndefined()
   expect(refused(`jq -n --arg path ${home}/.ultimate/secrets.json '$path'`)).toBeUndefined()
   expect(refused(`jq --arg a --arg . ${home}/.ultimate/secrets.json`)).toContain('Secrets panel')
-  expect(refused(`jq -L --arg a b . ${home}/.ultimate/secrets.json`)).toContain('Secrets panel')
+  expect(refused(`jq -L --arg . ${home}/.ultimate/secrets.json`)).toContain('Secrets panel')
   expect(refused(`jq -rn --arg p ${home}/.ultimate/secrets.json '$p'`)).toBeUndefined()
   expect(refused(`jq --rawfile s ${home}/.ultimate/secrets.json -n '$s'`)).toContain(
     'Secrets panel',
