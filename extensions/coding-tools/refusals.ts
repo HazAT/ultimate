@@ -26,16 +26,73 @@ const secretReaders = new Set([
 ])
 const longestPoll = 30
 
-const secretStore = (path: string, userHome: string) =>
-  new RegExp(
-    `^(~|\\$HOME|\\$\\{HOME\\}|${userHome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})/\\.ultimate/secrets\\.json$`,
-  ).test(path)
+type Word = NonNullable<Command['name']>
+type WordPart = NonNullable<Word['parts']>[number]
+
+function expanded(
+  part: WordPart,
+  home: string,
+  quoted: boolean,
+  first: boolean,
+): string | undefined {
+  switch (part.type) {
+    case 'Literal':
+      return !quoted && first && /^~(\/|$)/.test(part.value)
+        ? home + part.value.slice(1)
+        : part.value
+    case 'SingleQuoted':
+      return part.value
+    case 'DoubleQuoted':
+      return joined(part.parts, home, true)
+    case 'SimpleExpansion':
+    case 'ParameterExpansion':
+      return /^\$\{?HOME\}?$/.test(part.text) ? home : undefined
+    case 'AnsiCQuoted':
+    case 'ArithmeticExpansion':
+    case 'BraceExpansion':
+    case 'CommandExpansion':
+    case 'ExtendedGlob':
+    case 'LocaleString':
+    case 'ProcessSubstitution':
+    default:
+      return undefined
+  }
+}
+
+function joined(parts: readonly WordPart[], home: string, quoted: boolean) {
+  let text = ''
+  for (const [index, part] of parts.entries()) {
+    const piece = expanded(part, home, quoted, index === 0)
+    if (piece === undefined) return undefined
+    text += piece
+  }
+  return text
+}
+
+const pathOf = (word: Word, home: string) =>
+  word.parts
+    ? joined(word.parts, home, false)
+    : expanded(
+        { type: 'Literal', value: word.value, text: word.text } as WordPart,
+        home,
+        false,
+        true,
+      )
+
+const secretStores = (homes: readonly string[]) =>
+  new Set(homes.map((home) => join(home, '.ultimate/secrets.json')))
+
+const readsStore = (word: Word, homes: readonly string[]) =>
+  homes.some((home) => {
+    const path = pathOf(word, home)
+    return path !== undefined && path.startsWith('/') && secretStores(homes).has(resolve(path))
+  })
 
 export const secretStoreRefusal =
   "~/.ultimate/secrets.json holds the user's secrets, and agents never read, print or copy it. The user manages them in the Secrets panel (⌘K → Secrets): when a tool reports a missing secret, tell the user its name and to add it there."
 
 const literal = (word: Command['args'][number] | Command['name']) =>
-  (word?.text ?? '').replace(/^"(.*)"$/, '$1')
+  word?.type === 'Word' ? word.value : (word?.text ?? '')
 
 function program(command: Command) {
   const all = [command.name, ...command.args].map(literal)
@@ -48,8 +105,21 @@ function program(command: Command) {
   return all.slice(index)
 }
 
-const restartUrl =
-  /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\]|[\w.-]+)(:\d+)?\/api\/restart\/?$/
+const dataOptions =
+  /^(-d|--data(-\w+)?|--json|-F|--form(-string)?|-H|--header|-o|--output|-e|--referer|-A|--user-agent)$/
+
+function requestUrls(args: readonly string[]) {
+  return args.flatMap((arg, index) => {
+    if (dataOptions.test(args[index - 1] ?? '') || arg.startsWith('-')) return []
+    try {
+      return [new URL(/^https?:\/\//.test(arg) ? arg : `http://${arg}`)]
+    } catch {
+      return []
+    }
+  })
+}
+
+const probes = new Set(['-V', '--version', '-h', '--help', '-l', '--list'])
 
 function seconds(duration: string) {
   const match = /^(\d+(?:\.\d+)?)([smhd]?)$/.exec(duration)
@@ -60,28 +130,34 @@ function seconds(duration: string) {
 function commandRefusal(
   command: Command,
   flags: { interruptible?: boolean; background?: boolean },
-  userHome: string,
+  homes: readonly string[],
 ): string | undefined {
-  const [name = '', ...args] = program(command)
-  if (name === 'pkill' || name === 'killall' || (name === 'fuser' && args.includes('-k')))
+  const all = program(command)
+  const [name = '', ...args] = all
+  if (
+    ((name === 'pkill' || name === 'killall') && !args.some((arg) => probes.has(arg))) ||
+    (name === 'fuser' && args.includes('-k'))
+  )
     return `\`${name}\` stops processes by name or port, which hits other conversations' servers or Ultimate itself. Stop a process you started in the background with the kill command its start returned (\`kill -- -<pgid>\`); leave processes you did not start alone.`
-  if (httpClients.has(name) && args.some((arg) => restartUrl.test(arg.replace(/^'(.*)'$/, '$1'))))
+  if (
+    httpClients.has(name) &&
+    requestUrls(args).some((url) => /^\/api\/restart\/?$/.test(url.pathname))
+  )
     return 'Restarting the host through `/api/restart` skips the checks the `restart` tool makes. Call the `restart` tool instead, after the change has landed in the running clone.'
   if (name === 'sleep' && !flags.interruptible && !flags.background) {
     const total = args.reduce((sum, arg) => sum + (seconds(arg) ?? 0), 0)
     if (total > longestPoll)
       return `A sleep of ${total} s blocks steering for that long. To wait or poll, pass \`interruptible: true\` and sleep at most ${longestPoll} s per check; for a long-running process, start it with \`background: true\`.`
   }
+  const operands = secretReaders.has(name)
+    ? command.args.slice(command.args.length - args.length)
+    : []
   const inputs = command.redirects.flatMap((redirect) =>
     redirect.type === 'Redirect' && redirect.operator === '<' && redirect.target
-      ? [literal(redirect.target)]
+      ? [redirect.target]
       : [],
   )
-  if (
-    [...(secretReaders.has(name) ? args : []), ...inputs].some((path) =>
-      secretStore(path, userHome),
-    )
-  )
+  if ([...operands, ...inputs].some((word) => word.type === 'Word' && readsStore(word, homes)))
     return secretStoreRefusal
   return undefined
 }
@@ -89,11 +165,11 @@ function commandRefusal(
 function nodeRefusal(
   node: PipelineNode | CompoundList | Statement,
   flags: { interruptible?: boolean; background?: boolean },
-  userHome: string,
+  homes: readonly string[],
 ): string | undefined {
   const each = (nodes: readonly (PipelineNode | CompoundList | Statement)[]) => {
     for (const child of nodes) {
-      const found = nodeRefusal(child, flags, userHome)
+      const found = nodeRefusal(child, flags, homes)
       if (found) return found
     }
     return undefined
@@ -102,17 +178,17 @@ function nodeRefusal(
     case 'Statement':
       return node.command.type === 'AndOr'
         ? each(node.command.commands)
-        : nodeRefusal(node.command, flags, userHome)
+        : nodeRefusal(node.command, flags, homes)
     case 'CompoundList':
       return each(node.commands)
     case 'Command':
-      return commandRefusal(node, flags, userHome)
+      return commandRefusal(node, flags, homes)
     case 'Pipeline':
       return each(node.commands)
     case 'Redirected':
     case 'Time':
     case 'Negation':
-      return node.command ? nodeRefusal(node.command, flags, userHome) : undefined
+      return node.command ? nodeRefusal(node.command, flags, homes) : undefined
     case 'While':
       return each([node.clause, node.body])
     case 'Subshell':
@@ -120,7 +196,7 @@ function nodeRefusal(
     case 'For':
     case 'Select':
     case 'ArithmeticFor':
-      return nodeRefusal(node.body, flags, userHome)
+      return nodeRefusal(node.body, flags, homes)
     case 'If':
       return each([node.clause, node.then, ...(node.else ? [node.else] : [])])
     case 'Case':
@@ -128,8 +204,8 @@ function nodeRefusal(
     case 'Function':
     case 'Coproc':
       return node.body.type === 'Command'
-        ? commandRefusal(node.body, flags, userHome)
-        : nodeRefusal(node.body, flags, userHome)
+        ? commandRefusal(node.body, flags, homes)
+        : nodeRefusal(node.body, flags, homes)
     case 'TestCommand':
     case 'ArithmeticCommand':
     default:
@@ -140,7 +216,7 @@ function nodeRefusal(
 export function bashRefusal(
   command: string,
   flags: { interruptible?: boolean; background?: boolean },
-  userHome: string,
+  homes: readonly string[],
 ): string | undefined {
   const script = parse(command)
   if (script.errors?.length) return undefined
@@ -150,13 +226,11 @@ export function bashRefusal(
       ? 'With `background: true`, leave out the trailing `&`: the shell would exit at once, and its process group would be stopped with the command in it.'
       : 'A command ending in `&` leaves a process no one stops or hears from. Pass `background: true` instead: it starts the command in its own process group, returns its log and kill command, and wakes you when it ends.'
   for (const statement of script.commands) {
-    const found = nodeRefusal(statement, flags, userHome)
+    const found = nodeRefusal(statement, flags, homes)
     if (found) return found
   }
   return undefined
 }
 
-export const readRefusal = (absolutePath: string, userHome: string) =>
-  resolve(absolutePath) === join(userHome, '.ultimate/secrets.json')
-    ? secretStoreRefusal
-    : undefined
+export const readRefusal = (absolutePath: string, homes: readonly string[]) =>
+  secretStores(homes).has(resolve(absolutePath)) ? secretStoreRefusal : undefined

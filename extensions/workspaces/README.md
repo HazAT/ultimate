@@ -211,5 +211,5 @@ when the harness opens, on each reload of the extension, and at once when a task
 of the current code's own task waits for the next submit or open, so a deterministic fault does not loop.
 
 Top-level mains use `workspace status` and `workspace submit` for their own checkout.
-Landing reports commits and changed paths, with a restart hint for core or package changes to the running clone.
-Landing never restarts Ultimate.
+Landing reports commits and changed paths. A core or package change to the running clone says the host restarts
+when the `update` extension is on (it restarts after its install), and otherwise to call the `restart` tool.

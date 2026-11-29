@@ -1,21 +1,29 @@
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-export function isConfigPath(path: string, roots: { project: string; userHome: string }) {
+function destination(path: string, cwd: string) {
   const named = path.replace(/^@/, '')
-  const target = named.startsWith('~/')
-    ? join(roots.userHome, named.slice(2))
-    : resolve(roots.project, named)
-  return [roots.project, roots.userHome].some((root) => {
-    const inside = relative(root, target)
-    if (inside === '.gitignore') return true
-    const [first, second] = inside.split('/')
-    return (
-      !isAbsolute(inside) &&
-      !inside.startsWith('..') &&
-      first === '.ultimate' &&
-      second !== undefined &&
-      !['extensions', 'projects'].includes(second)
-    )
+  if (named === '~' || named.startsWith('~/')) return join(homedir(), named.slice(1))
+  if (named.startsWith('file://')) return fileURLToPath(named)
+  return resolve(cwd, named)
+}
+
+const inside = (root: string, target: string) => {
+  const rest = relative(root, target)
+  return rest && !rest.startsWith('..') && !rest.startsWith('/') ? rest.split('/') : undefined
+}
+
+export function isConfigPath(
+  path: string,
+  roots: { cwd: string; project: string; userHome: string },
+) {
+  const target = destination(path, roots.cwd)
+  if (target === join(roots.project, '.gitignore')) return true
+  return [roots.project, roots.userHome, homedir()].some((root) => {
+    const [first, second, ...rest] = inside(root, target) ?? []
+    if (first !== '.ultimate' || second === undefined) return false
+    return !rest.length || !['extensions', 'projects'].includes(second)
   })
 }
 

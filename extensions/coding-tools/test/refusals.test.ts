@@ -3,7 +3,7 @@ import { bashRefusal, readRefusal } from '../refusals.ts'
 
 const home = '/home/someone'
 const refused = (command: string, flags: { interruptible?: boolean; background?: boolean } = {}) =>
-  bashRefusal(command, flags, home)
+  bashRefusal(command, flags, [home, '/os/home'])
 
 it('refuses killing by name or port, and passes a kill by group or a search for pkill', () => {
   expect(refused('pkill -f vite')).toContain('kill -- -<pgid>')
@@ -14,21 +14,26 @@ it('refuses killing by name or port, and passes a kill by group or a search for 
   expect(refused('rg -n "pkill|fuser -k" extensions')).toBeUndefined()
   expect(refused('fuser 4747/tcp')).toBeUndefined()
   expect(refused('command -v pkill')).toBeUndefined()
+  expect(refused('pkill --version')).toBeUndefined()
 })
 
 it('refuses reading the secret store, and passes another secrets.json and a mention', () => {
   expect(refused('cat ~/.ultimate/secrets.json')).toContain('Secrets panel')
   expect(refused('jq . "$HOME/.ultimate/secrets.json" | head')).toContain('Secrets panel')
   expect(refused(`base64 < ${home}/.ultimate/secrets.json`)).toContain('Secrets panel')
-  expect(readRefusal(`${home}/.ultimate/secrets.json`, home)).toContain('Secrets panel')
+  expect(readRefusal(`${home}/.ultimate/secrets.json`, [home])).toContain('Secrets panel')
   expect(refused('cat extensions/secrets/test/fixtures/secrets.json')).toBeUndefined()
   expect(refused('rg -n "secrets.json" lib')).toBeUndefined()
   expect(refused('ls -la ~/.ultimate/secrets.json')).toBeUndefined()
   expect(refused('ls -l ~/.ultimate/secrets.json 2>/dev/null')).toBeUndefined()
   expect(refused("rg -F '~/.ultimate/secrets.json' docs")).toBeUndefined()
   expect(refused("cat '~/.ultimate/secrets.json'")).toBeUndefined()
-  expect(readRefusal(`${home}/.ultimate/./secrets.json`, home)).toContain('Secrets panel')
-  expect(readRefusal('/tmp/project/.ultimate/secrets.json', home)).toBeUndefined()
+  expect(refused('cat "~/.ultimate/secrets.json"')).toBeUndefined()
+  expect(refused(`cat '${home}/.ultimate/secrets.json'`)).toContain('Secrets panel')
+  expect(refused('cat "${HOME}/.ultimate/secrets.json"')).toContain('Secrets panel')
+  expect(refused('cat /os/home/.ultimate/secrets.json')).toContain('Secrets panel')
+  expect(readRefusal(`${home}/.ultimate/./secrets.json`, [home])).toContain('Secrets panel')
+  expect(readRefusal('/tmp/project/.ultimate/secrets.json', [home])).toBeUndefined()
 })
 
 it('refuses restarting through /api/restart, and passes other API calls', () => {
@@ -36,6 +41,10 @@ it('refuses restarting through /api/restart, and passes other API calls', () => 
   expect(refused('curl -s http://127.0.0.1:4747/api/models')).toBeUndefined()
   expect(refused('rg -n "/api/restart" server')).toBeUndefined()
   expect(refused("curl --data 'path=/api/restart' https://example.org/report")).toBeUndefined()
+  expect(
+    refused("curl --data-raw 'https://example.org/api/restart' https://example.org/report"),
+  ).toBeUndefined()
+  expect(refused('curl -X POST localhost:4747/api/restart?source=cli')).toContain('`restart` tool')
 })
 
 it('refuses a long sleep without interruptible, and passes a short poll or an interruptible wait', () => {

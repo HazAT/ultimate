@@ -1,7 +1,7 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
 import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
@@ -56,13 +56,15 @@ import { inProcess } from '../../lib/errors.shared.ts'
 import { getOrThrow } from '@earendil-works/pi-durable/env'
 import { bashRefusal, readRefusal } from './refusals.ts'
 
+const homesOf = (userHome: string) => [...new Set([userHome, homedir()])]
+
 function refusingSecretReads(read: ReturnType<typeof createReadTool>, userHome: string) {
   return defineTool({
     ...read,
     async execute(args, api, context) {
       if (!api.env) throw new Error('No execution environment is configured')
       const opened = getOrThrow(await api.env.absolutePath(args.path.replace(/^@/, ''), context))
-      const refused = readRefusal(opened, userHome)
+      const refused = readRefusal(opened, homesOf(userHome))
       if (refused) throw new Error(refused)
       return read.execute(args, api, context)
     },
@@ -387,7 +389,11 @@ export default function codingTools(
     ...shell,
     parameters,
     async execute({ interruptible, background, ...args }, api, context) {
-      const refused = bashRefusal(args.command, { interruptible, background }, host.userHome)
+      const refused = bashRefusal(
+        args.command,
+        { interruptible, background },
+        homesOf(host.userHome),
+      )
       if (refused) throw new Error(refused)
       if (background) {
         if (!api.env) throw new Error('No execution environment is configured')

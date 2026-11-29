@@ -1033,10 +1033,15 @@ export default function subagents(
           if (call.name === 'edit' || call.name === 'write') {
             const path = typeof call.arguments.path === 'string' ? call.arguments.path : ''
             const ultimate = (await api.snapshot(Standing, ROOT_CONVERSATION_ID, context))?.ultimate
-            return ultimate === api.conversationId &&
-              !isConfigPath(path, { project: host.projectRoot, userHome: host.userHome })
-              ? { block: configPathRefusal(path) }
-              : undefined
+            if (ultimate !== api.conversationId) return undefined
+            const cwd = (await api.snapshot(AgentDoc, api.conversationId, context))?.cwd
+            return isConfigPath(path, {
+              cwd: cwd ?? host.projectRoot,
+              project: host.projectRoot,
+              userHome: host.userHome,
+            })
+              ? undefined
+              : { block: configPathRefusal(path) }
           }
           if (call.name === 'workspace' && call.arguments.action === 'submit') {
             const running: ConversationId[] = []

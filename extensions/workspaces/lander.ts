@@ -584,6 +584,7 @@ export function createLander(
             restartNeeded(landed.paths)
           const restartsItself =
             needsRestart &&
+            !process.env.ULTIMATE_INSTANCE_OWNER &&
             host.extensions().some((extension) => extension.name === 'update' && extension.enabled)
           return commitLandingOutcome(
             [
@@ -595,7 +596,7 @@ export function createLander(
               ...landedOutcome(landed),
               ...(pushed.remote ? { pushed: pushed.remote } : {}),
               ...(needsRestart ? { needsRestart } : {}),
-              ...(restartsItself ? { restartsItself } : {}),
+              ...(needsRestart ? { restartsItself } : {}),
             },
             sha,
           )
