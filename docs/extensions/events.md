@@ -63,7 +63,10 @@ prompt, steer or follow-up typed in the composer through Tailscale Serve is plac
 `login` in its data, and a review as `review.comments` with `login`. Input from loopback, agents (also an agent driving
 the page, `x-ultimate-source: agent`), automations, other projects, side-chat turns and ACP carries none, and no entry
 stores the address. The login is attribution, not proof: it is what Serve vouched for, and a process with local
-access to the machine is inside that trust boundary. To name senders to the model, look at every entry since the
+access to the machine is inside that trust boundary. The field is optional and open: any server extension that submits a user
+message on someone's behalf, such as a bridge from a chat app or a phone, may set `entry: {kind: 'pi.user', data:
+{login}}`, and readers treat it the same whoever wrote it; a browser cannot set it (typed input takes it only from
+Serve, and a review ignores a `login` argument). To name senders to the model, look at every entry since the
 model's last answer in a `beforeRequest` hook (the live context, as `extensions/recall/server.ts` reads it): one
 request can follow several inputs placed together and a dismissal note. `beforeInput` is the wrong place: it runs only
 for the first input of a new run, so it misses the follow-ups placed with it, steers placed mid-run and notes. A typed input and a review commit
