@@ -1,5 +1,6 @@
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
-export type AgentOrigin = {
+import type { ExpiresWithRun } from '../entries/refs.ts'
+export type AgentOrigin = ExpiresWithRun & {
   body: string
   agent: string
   failed?: boolean

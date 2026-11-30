@@ -38,7 +38,15 @@ import { imagesParameter, SCAN_PAGE } from './images.ts'
 import { owed, parentOf, resolveRecipient, Serving, Started, starterOf } from './addresses.ts'
 import { Concluded } from '../conversations/api.ts'
 import { dropped } from './outcomes.ts'
-import { delivery, reconcileOutputs, retireOutput, settle, submitOutput } from './delivery.ts'
+import {
+  delivery,
+  reconcileOutputs,
+  retireOutput,
+  runEnded,
+  settle,
+  submitOutput,
+} from './delivery.ts'
+import type { ExpiresWithRun } from '../entries/refs.ts'
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
@@ -389,6 +397,10 @@ export default function messages(host: ExtensionHost) {
       hook(GenerationTask, {
         // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook.
         beforeInput: (_input, api) => openQuestionsNote(api.tx, api.conversationId, Date.now()),
+        refuseInput: (input, { startsRun }) =>
+          startsRun && (input.data as ExpiresWithRun | undefined)?.expiresWithRun
+            ? runEnded
+            : undefined,
         onYield: async (_answer, api, ctx) => {
           await observeRun(api.conversationId, api.taskId, ctx)
           return undefined

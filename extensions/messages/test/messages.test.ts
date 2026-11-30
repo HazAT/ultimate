@@ -383,6 +383,12 @@ async function fixture(
       )
     if (last.role === 'user' && (text === 'HOLD' || text.includes('\nHOLD')))
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
+    if (last.role === 'user' && text === 'ANSWERHOLD')
+      return (async () => {
+        holding = true
+        await hold.promise
+        return fauxAssistantMessage('Done, report sent')
+      })()
     // A branch answers its starter's request by message and keeps working in the same round, as with a submit.
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('REPLYTHENWORK'))
       return fauxAssistantMessage(
@@ -1198,6 +1204,34 @@ it('queues a busy recipient as follow-up, or steers its current run; @ultimate s
     )
     const released = f.observed.indexOf('released')
     expect(steer ? released === -1 : released < delivered).toBe(true)
+  }
+})
+it('expires a steer that reaches its recipient only after its run ended, and tells the sender', async () => {
+  // RevenueHunt #766889/769585: a coordinator's correction queued while its worker wrote its final report started the
+  // worker's next run after the report, and the worker began undoing its own committed work.
+  for (const reply of [true, false]) {
+    const f = await fixture()
+    await f.recipient.submit({ type: 'input', content: 'ANSWERHOLD' }, context)
+    await until(f.holding)
+    await f.send(`#${f.recipient.id}`, 'Late correction', { steer: true, reply })
+    await until(
+      async () =>
+        (await f.opened.harness.snapshot(InboxDoc, f.recipient.id, context))!.items.length === 1,
+    )
+    f.hold.release()
+    await until(async () => (await replies(f)).length === 1)
+    await f.opened.harness.waitForIdle(context)
+    expect(
+      f.observed.some((t) => t.startsWith('Message from') && t.includes('Late correction')),
+    ).toBe(false)
+    const view = await f.recipient.context(context)
+    expect(view.entries.filter((e) => e.kind === 'board.message')).toEqual([])
+    expect(view.entries.filter((e) => e.kind === 'pi.assistant')).toHaveLength(1)
+    expect((await f.log())!.messages[0]).toMatchObject({
+      state: 'failed',
+      error: expect.stringContaining('Its run ended before this steer reached it'),
+    })
+    expect((await replies(f))[0].data).toMatchObject({ re: 1, failed: true })
   }
 })
 it('delivers one answer to several messages once, and closes each', async () => {

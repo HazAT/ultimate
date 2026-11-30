@@ -39,6 +39,33 @@ function retainOneWayAnswer(message: Message | undefined, answer: Message['answe
   if (message && answer !== undefined) message.answer = answer
 }
 
+export const runEnded =
+  'Its run ended before this steer reached it, so it never saw it; its final answer is already with you. Send it again if it still applies.'
+
+async function expire(tx: Tx, m: Message) {
+  const original = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
+    (item) => item.id === m.id,
+  )
+  if (original) {
+    original.state = 'failed'
+    original.error = runEnded
+  }
+  delete (await tx.doc(EarlyReplies, ROOT_CONVERSATION_ID)).pending[m.id]
+  const response = await append(tx, {
+    from: m.to,
+    to: m.from,
+    text: runEnded,
+    reply: false,
+    re: m.id,
+    state: 'failed',
+    error: runEnded,
+  })
+  return {
+    status: 'running' as const,
+    checkpoint: { phase: 'reply' as const, message: response, failed: true },
+  }
+}
+
 export function delivery(host: ExtensionHost) {
   const refreshActiveStandingDefinition = async (id: number, ctx: Context) => {
     const index = await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx)
@@ -58,6 +85,7 @@ export function delivery(host: ExtensionHost) {
       note: boolean
       fromLabel: string
       toLabel: string
+      expiresWithRun?: true
       reply?: { message: Message; failed: boolean; stopped?: boolean }
     },
     | { phase: 'deliver'; submission?: SubmissionId }
@@ -97,6 +125,7 @@ export function delivery(host: ExtensionHost) {
             ...(m.echo ? { echo: true } : {}),
             ...(m.judged ? { judged: m.judged } : {}),
             delivery: task.input.note ? 'note' : task.input.steer ? 'steer' : 'followUp',
+            ...(task.input.expiresWithRun ? { expiresWithRun: true } : {}),
             ...(replayStableImages.length ? { images: replayStableImages.length } : {}),
             ...(m.remote ? { remote: m.remote } : {}),
             ...(m.login ? { login: m.login } : {}),
@@ -150,6 +179,10 @@ export function delivery(host: ExtensionHost) {
         }
         const receipt = await place().catch(async (cause: unknown) => {
           if (runtime.signal.aborted) throw cause
+          if (task.input.expiresWithRun && cause instanceof Error && cause.message === runEnded) {
+            await runtime.commit((tx) => expire(tx, m), ctx)
+            return undefined
+          }
           const error = `Not delivered to ${task.input.toLabel}: ${cause instanceof Error ? cause.message : String(cause)}`
           await runtime.commit(async (tx) => {
             const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
@@ -231,6 +264,13 @@ export function delivery(host: ExtensionHost) {
               on: routes,
               policy: 'allSettled',
             }
+          if (
+            task.input.expiresWithRun &&
+            settled.status === 'unanswered' &&
+            settled.reason === 'refused' &&
+            settled.detail === runEnded
+          )
+            return expire(tx, m)
           const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
           const original = messages.find((item) => item.id === m.id)
           if (!m.reply) {

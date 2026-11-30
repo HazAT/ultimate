@@ -63,8 +63,14 @@ export type Remote = {
  */
 export type Serves = { message: number; from: ConversationId | 'remote'; remote?: Remote }
 
+/**
+ * Input entry data of a steer meant for the run its recipient was in when it was sent: messages refuses it (reason
+ * `refused`) wherever placing it would start a new run instead, so it never wakes the recipient after that run.
+ */
+export type ExpiresWithRun = { expiresWithRun?: true }
+
 /** A message or reply delivered to a conversation. */
-export type DeliveredMessage = {
+export type DeliveredMessage = ExpiresWithRun & {
   id: number
   from: ConversationId | 'user' | 'remote'
   text: string

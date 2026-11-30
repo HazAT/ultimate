@@ -252,7 +252,7 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..50b02eff3253f8f32a003bded2e80504
                  status: "unanswered",
                  reason: "turn_limit",
 diff --git a/dist/harness/harness.js b/dist/harness/harness.js
-index 0d2d784019ed1d09e622dfe1b74571129ffe5111..29dc7fbbdb83323bebd4a8ca9bf2e2a0eb952ca1 100644
+index 0d2d784019ed1d09e622dfe1b74571129ffe5111..bd01baebc43b30a7da06c76254a6bd92e2ae0388 100644
 --- a/dist/harness/harness.js
 +++ b/dist/harness/harness.js
 @@ -6,7 +6,7 @@ import { ResetEntry } from "../entries.js";
@@ -287,10 +287,10 @@ index 0d2d784019ed1d09e622dfe1b74571129ffe5111..29dc7fbbdb83323bebd4a8ca9bf2e2a0
 +            }
 +        }
 +    }
-+    async refuseInput(tx, conversationId, input, context) {
++    async refuseInput(tx, conversationId, input, context, startsRun) {
 +        let refused;
 +        await this.#inputHooks(tx, conversationId, context, async (handlers, api) => {
-+            refused ??= await handlers.refuseInput?.(input, api, context);
++            refused ??= await handlers.refuseInput?.(input, { ...api, startsRun }, context);
 +        });
 +        return refused;
 +    }
@@ -354,7 +354,7 @@ index b263cfb8f44c686ce0dfa0269cf0a15369c43f42..d284241b7f0d24abfe77b0174de4bc2c
  /** The kind and data of an input's entry as strict JSON, without other fields an untyped caller might pass. */
  export declare function pickInputEntry({ kind, data }: InputEntry): JsonRepresentation<InputEntry>;
 diff --git a/dist/harness/inbox.js b/dist/harness/inbox.js
-index 35d2c0b8383b5d494a5f432e6fca9197bc36514e..b04728fce33844f75439745e2a3048ac06184037 100644
+index 35d2c0b8383b5d494a5f432e6fca9197bc36514e..e171f182f0d50923ce59b25e6cd43242425c772e 100644
 --- a/dist/harness/inbox.js
 +++ b/dist/harness/inbox.js
 @@ -1,6 +1,7 @@
@@ -412,15 +412,15 @@ index 35d2c0b8383b5d494a5f432e6fca9197bc36514e..b04728fce33844f75439745e2a3048ac
 +            return refusals;
 +        for (const item of unchecked) {
 +            checked.add(item.id);
-+            const reason = tx.refusedPlacement(item.id) ?? (await refusal(tx, conversationId, inputDraft(item.content, item.entry, now)));
++            const reason = tx.refusedPlacement(item.id) ?? (await refusal(tx, conversationId, inputDraft(item.content, item.entry, now), final));
 +            if (reason !== undefined)
 +                refusals.set(item.id, reason);
 +        }
 +    }
 +}
-+async function refusal(tx, conversationId, input) {
++async function refusal(tx, conversationId, input, startsRun) {
 +    try {
-+        return await tx.refuseInput(conversationId, input);
++        return await tx.refuseInput(conversationId, input, startsRun);
 +    }
 +    catch (error) {
 +        return errorMessage(error);
@@ -572,7 +572,7 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..643f549efe08c5288b7527ae65e8a664
                      catch (error) {
                          if (invocation.controller.signal.aborted)
 diff --git a/dist/harness/submissions.js b/dist/harness/submissions.js
-index 908492f520c857c8198355820ad9de96fc6ff713..880de51580667db6005b76825937901ccefc792b 100644
+index 908492f520c857c8198355820ad9de96fc6ff713..cd8a39b158a6faaa8dd9d65d1cd9eac307693752 100644
 --- a/dist/harness/submissions.js
 +++ b/dist/harness/submissions.js
 @@ -2,9 +2,10 @@ import { withTelemetry } from "@earendil-works/chord/context";
@@ -611,19 +611,20 @@ index 908492f520c857c8198355820ad9de96fc6ff713..880de51580667db6005b76825937901c
      }
  }
  /**
-@@ -177,6 +180,11 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -177,6 +180,12 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
              return { id: existing.id, status: existing.status === "unanswered" ? "done" : existing.status };
          }
      }
 +    if (draft.type === "input") {
-+        const refused = await tx.refuseInput(conversationId, inputDraft(draft.content, draft.entry, now));
++        const idle = (await tx.doc(LiveDoc, conversationId)).run === undefined;
++        const refused = await tx.refuseInput(conversationId, inputDraft(draft.content, draft.entry, now), idle);
 +        if (refused !== undefined)
 +            throw new Error(refused);
 +    }
      const fields = {
          conversationId,
          requestId: draft.requestId,
-@@ -208,7 +216,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -208,7 +217,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          // Never queued: whether a run can continue depends on how the current one ends. Rejected before any write.
          if (busy)
              throw new ConversationBusy(conversationId);
@@ -632,7 +633,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..880de51580667db6005b76825937901c
          const { id } = await tx.createSubmission({ ...fields, type: "continue", status: "placed" });
          // Items an earlier failed run left queued (`afterFailedRun: "keep"`) are placed first and join the run. Its history
          // starts with the failed run's, so `afterRun` hooks see what that run did.
-@@ -217,7 +225,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -217,7 +226,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          return { id, status: "placed" };
      }
      // A boundary reads the table, so it is prepared before the first table write; a busy one needs none.
@@ -641,7 +642,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..880de51580667db6005b76825937901c
      if (boundary === undefined || boundary.inbox.items.length > 0) {
          const { id } = await tx.createSubmission({
              ...fields,
-@@ -242,7 +250,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -242,7 +251,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          const { users, first } = await applyBoundary(tx, boundary, "final", now);
          if (users.length > 0)
              await startRun(tx, conversationId, live, { inputs: users, first });
@@ -650,7 +651,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..880de51580667db6005b76825937901c
      }
      if (draft.type === "write") {
          if (isStale(boundary, draft.entry)) {
-@@ -256,6 +264,8 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -256,6 +265,8 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          const write = { ...fields, type: "write", status: "done", entry: entry.id };
          return { id: (await tx.createSubmission(write)).id, status: "done" };
      }
@@ -684,7 +685,7 @@ index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..9c0bae0f849b08ea42588e198e5466fb
              });
              if (block !== undefined) {
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index b122613225b7b4238ecc80497f726d8efaf5f44d..d6f67b100a26819b4e9f238ae0895911ad573869 100644
+index b122613225b7b4238ecc80497f726d8efaf5f44d..a041ee37dc65f78e9bdb2df36cf4d3c8825eab84 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
 @@ -54,7 +54,7 @@ export type SubmissionDraft = {
@@ -712,15 +713,15 @@ index b122613225b7b4238ecc80497f726d8efaf5f44d..d6f67b100a26819b4e9f238ae0895911
  export interface GenerationHooks {
 +    /** Off the Session line, before a commit that may place an input: compute here what `beforeInput` and `refuseInput` read, so they do no I/O on the line. Runs before an input or continue submission and before a run boundary with queued input; a throw is reported, never fails the input. */
 +    prepareInput(api: { readonly conversationId: ConversationId }, context: Context): HookResult<void>;
-+    /** Whether a conversation takes `input` now, read only: a reason refuses it. Runs when an input is submitted (the submit throws the reason) and before `beforeInput` at a boundary (the queued inputs settle `unanswered`, reason `refused`). */
-+    refuseInput(input: EntryDraft, api: { readonly conversationId: ConversationId; readonly tx: Tx; readonly agent: (id: ConversationId) => Promise<Agent> }, context: Context): HookResult<string>;
++    /** Whether a conversation takes `input` now, read only: a reason refuses it. Runs when an input is submitted (the submit throws the reason) and before `beforeInput` at a boundary (the queued inputs settle `unanswered`, reason `refused`). `startsRun`: placing the input would start a new run instead of joining the current one, as a submit to an idle conversation and a boundary that ends a run do; `false` when it would queue behind a busy run or join it between tool rounds. */
++    refuseInput(input: EntryDraft, api: { readonly conversationId: ConversationId; readonly tx: Tx; readonly agent: (id: ConversationId) => Promise<Agent>; readonly startsRun: boolean }, context: Context): HookResult<string>;
 +    /** Before a new run’s first input is placed. Use only tx for storage access; effects commit with the input. */
 +    beforeInput(input: EntryDraft, api: { readonly conversationId: ConversationId; readonly tx: Tx; /** A conversation's agent as `tx` stores it, resolved against the current registry. */ readonly agent: (id: ConversationId) => Promise<Agent> }, context: Context): HookResult<{ readonly entries?: readonly EntryDraft[] }>;
      /** Before every request attempt, including recovery; the result is used for that request only. */
      beforeRequest(request: {
          readonly messages: readonly Message[];
 diff --git a/dist/session/session.d.ts b/dist/session/session.d.ts
-index c7843cd0c2e0a722f4aa3324d1c8cf58863a3f21..8c1d00290ab5cd08b65359940603e4b120638334 100644
+index c7843cd0c2e0a722f4aa3324d1c8cf58863a3f21..a87adbc072b4b3916dfb42d278f416ffa80e4be7 100644
 --- a/dist/session/session.d.ts
 +++ b/dist/session/session.d.ts
 @@ -1,7 +1,7 @@
@@ -737,14 +738,14 @@ index c7843cd0c2e0a722f4aa3324d1c8cf58863a3f21..8c1d00290ab5cd08b65359940603e4b1
       */
      report(_error: unknown, _info?: ReportInfo, _context?: Context): void;
 +    protected beforeInput(tx: Transaction, id: ConversationId, input: EntryDraft, context: Context): Promise<readonly EntryDraft[]>;
-+    protected refuseInput(tx: Transaction, id: ConversationId, input: EntryDraft, context: Context): Promise<string | undefined>;
++    protected refuseInput(tx: Transaction, id: ConversationId, input: EntryDraft, context: Context, startsRun: boolean): Promise<string | undefined>;
 +    /** Run the `prepareInput` hooks of `id`'s agent off the line, before a commit that may place an input. */
 +    prepareInput(id: ConversationId, context: Context): Promise<void>;
      /**
       * Runs inside every transaction that creates or forks a conversation, after the conversation record is staged. A
       * plain Session stages nothing; a Harness stages its built-in documents.
 diff --git a/dist/session/session.js b/dist/session/session.js
-index 86978d80b597c7cd059f36ab23cd4fa115da55f5..93ee2bd8d764cd88d2d1424a2cdb2db08a401adc 100644
+index 86978d80b597c7cd059f36ab23cd4fa115da55f5..0391add3a814436d0f7420bd20b2b601bfb40613 100644
 --- a/dist/session/session.js
 +++ b/dist/session/session.js
 @@ -2,7 +2,7 @@ import { awaitWithContext, BACKGROUND_CONTEXT, withoutAbortSignal } from "@earen
@@ -761,7 +762,7 @@ index 86978d80b597c7cd059f36ab23cd4fa115da55f5..93ee2bd8d764cd88d2d1424a2cdb2db0
                      this.#dropDocument(id);
              },
 +            beforeInput: (tx, id, input, context) => this.beforeInput(tx, id, input, context),
-+            refuseInput: (tx, id, input, context) => this.refuseInput(tx, id, input, context),
++            refuseInput: (tx, id, input, context, startsRun) => this.refuseInput(tx, id, input, context, startsRun),
              conversationCreated: (tx, record) => this.conversationCreated(tx, record),
              taskDocuments: (taskId) => this.#taskDocuments.get(taskId)?.values(),
              latestEntryId: (conversationId, context) => this.latestEntryId(conversationId, context),
@@ -772,7 +773,7 @@ index 86978d80b597c7cd059f36ab23cd4fa115da55f5..93ee2bd8d764cd88d2d1424a2cdb2db0
 +    async beforeInput(_tx, _id, _input, _context) {
 +        return [];
 +    }
-+    async refuseInput(_tx, _id, _input, _context) {
++    async refuseInput(_tx, _id, _input, _context, _startsRun) {
 +        return undefined;
 +    }
 +    async prepareInput(_id, _context) { }
@@ -804,7 +805,7 @@ index 86978d80b597c7cd059f36ab23cd4fa115da55f5..93ee2bd8d764cd88d2d1424a2cdb2db0
          try {
              result = await change(tx);
 diff --git a/dist/session/transaction.d.ts b/dist/session/transaction.d.ts
-index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..86e690609b7384eac4c2500fb47994f3f290ee8b 100644
+index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..48b0f66517ee1813d3bf4d356482df1709cd0d99 100644
 --- a/dist/session/transaction.d.ts
 +++ b/dist/session/transaction.d.ts
 @@ -50,6 +50,8 @@ export interface TransactionHost {
@@ -812,7 +813,7 @@ index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..86e690609b7384eac4c2500fb47994f3
      /** Remove a retired incarnation if it is still the cached occupant of its address. */
      evict(addressId: string, recordId: DocumentId): void;
 +    beforeInput(tx: Transaction, conversationId: ConversationId, input: EntryDraft, context: Context): Promise<readonly EntryDraft[]>;
-+    refuseInput(tx: Transaction, conversationId: ConversationId, input: EntryDraft, context: Context): Promise<string | undefined>;
++    refuseInput(tx: Transaction, conversationId: ConversationId, input: EntryDraft, context: Context, startsRun: boolean): Promise<string | undefined>;
      /** Stage writes that belong to every newly created or forked conversation, in its creating transaction. */
      conversationCreated(tx: Transaction, record: ConversationRecord): Promise<void>;
      /** The newest entry ID visible from a conversation, known from the Session's commits. */
@@ -821,14 +822,14 @@ index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..86e690609b7384eac4c2500fb47994f3
          readonly ownership: ConversationOwnership;
      }): Promise<ConversationRecord>;
 +    beforeInput(conversationId: ConversationId, input: EntryDraft): Promise<readonly EntryDraft[]>;
-+    refuseInput(conversationId: ConversationId, input: EntryDraft): Promise<string | undefined>;
++    refuseInput(conversationId: ConversationId, input: EntryDraft, startsRun?: boolean): Promise<string | undefined>;
 +    /** Internal: why an earlier attempt of this commit refused placing queued submission `id`, if it did. */
 +    refusedPlacement(id: SubmissionId): string | undefined;
      appendEntry(conversationId: ConversationId, value: EntryDraft): Promise<EntryRecord>;
      appendEntry<D extends JsonValue>(token: Entry<D>, conversationId: ConversationId, value: TypedEntryDraft<NoInfer<D>>): Promise<TypedEntry<D>>;
      createTask<I, S extends {
 diff --git a/dist/session/transaction.js b/dist/session/transaction.js
-index c8dda056ccd1290af3dd4b1f1a7d153025097113..c6a327a54b8116b62f680d0444703c5a8cf7ebaf 100644
+index c8dda056ccd1290af3dd4b1f1a7d153025097113..96133796213d1515cc76c3fee572cc41f5abac15 100644
 --- a/dist/session/transaction.js
 +++ b/dist/session/transaction.js
 @@ -59,10 +59,15 @@ export class Transaction {
@@ -855,14 +856,14 @@ index c8dda056ccd1290af3dd4b1f1a7d153025097113..c6a327a54b8116b62f680d0444703c5a
 +    beforeInput(conversationId, input) {
 +        return this.#read("beforeInput", () => this.#host.beforeInput(this, conversationId, input, this.#context));
 +    }
-+    refuseInput(conversationId, input) {
-+        return this.#read("refuseInput", () => this.#host.refuseInput(this, conversationId, input, this.#context));
++    refuseInput(conversationId, input, startsRun = false) {
++        return this.#read("refuseInput", () => this.#host.refuseInput(this, conversationId, input, this.#context, startsRun));
 +    }
      appendEntry(first, second, third) {
          if (typeof first === "number")
              return this.#appendEntry(first, second);
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index 2bc11e93fba8eb8439f370cefc68281381d56b0a..d4b3bd44dc3af5471018c554563d24c2467a6d23 100644
+index 2bc11e93fba8eb8439f370cefc68281381d56b0a..5001adc5645f0c14ee6700485bd5fb43b72464a7 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
 @@ -223,9 +223,10 @@ export type PhaseHandler<I, P, S, R, H extends object> = (task: RunningTask<I, P
@@ -893,8 +894,8 @@ index 2bc11e93fba8eb8439f370cefc68281381d56b0a..d4b3bd44dc3af5471018c554563d24c2
  export interface Tx {
 +    /** Prepare entries before a new run’s first input; called before table writes, in the placement transaction. */
 +    beforeInput(conversationId: ConversationId, input: EntryDraft): Promise<readonly EntryDraft[]>;
-+    /** The first reason a `refuseInput` hook gives for `input`, before table writes. */
-+    refuseInput(conversationId: ConversationId, input: EntryDraft): Promise<string | undefined>;
++    /** The first reason a `refuseInput` hook gives for `input`, before table writes; `startsRun` when placing it would start a new run. */
++    refuseInput(conversationId: ConversationId, input: EntryDraft, startsRun?: boolean): Promise<string | undefined>;
      conversation(id: ConversationId): Promise<ConversationRecord | undefined>;
      entry(id: EntryId): Promise<EntryRecord | undefined>;
      /** Undefined when the entry is absent or has another kind. */

@@ -1,6 +1,6 @@
 import type { ConversationId, EntryId, TaskId, Tx } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
-import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { defineDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing } from '../subagents/api.ts'
 import { AskedCalls, Messages, MessageSent } from './api.ts'
@@ -288,15 +288,23 @@ export async function send(
         length: input.dismiss ? 0 : input.text.length,
         ...device,
       })
+    const asNote = note ?? (starter === to && input.reply === false)
+    const expiresWithRun =
+      steer &&
+      !asNote &&
+      from !== 'user' &&
+      typeof to === 'number' &&
+      (await tx.doc(LiveDoc, to)).run !== undefined
     if (to !== 'user')
       await tx.createTask(
         delivery(host),
         {
           message,
           steer,
-          note: note ?? (starter === to && input.reply === false),
+          note: asNote,
           fromLabel,
           toLabel,
+          ...(expiresWithRun ? { expiresWithRun } : {}),
         },
         {
           conversationId: ROOT_CONVERSATION_ID,
