@@ -196,14 +196,27 @@ export function createStore(options: StoreOptions = {}) {
 
   let lastSystemText: string | undefined
   let visible: boolean | undefined
+  let announced: { stream: string; visible: boolean } | undefined
+  let announcing = false
   function announce() {
     const stream = streamId
-    if (visible === undefined || stream === undefined) return
+    if (announcing || visible === undefined || stream === undefined) return
+    if (announced?.stream === stream && announced.visible === visible) return
+    const sent = { stream, visible }
+    announcing = true
     void request(`/api/events/${stream}/presence`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ visible }),
-    }).catch(keepLast)
+    })
+      .then((response) => {
+        if (response.ok) announced = sent
+      })
+      .catch(keepLast)
+      .finally(() => {
+        announcing = false
+        announce()
+      })
   }
   function remember(view: StreamedView, raw?: string) {
     const id = view.conversation.id
@@ -690,6 +703,7 @@ export function createStore(options: StoreOptions = {}) {
     current.addEventListener('error', () => {
       if (multiplexedEventSource !== current) return
       streamId = undefined
+      if (state.pages.length) set({ pages: [] })
       abortActiveFlush()
       flushing = false
       flushQueued = false

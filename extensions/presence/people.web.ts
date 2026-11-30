@@ -9,8 +9,8 @@ export type Person = {
   initials: string
   hue: number
   visible: boolean
-  surface?: string
-  conversation?: number
+  surface?: { id: string; title: string }
+  conversation: number
 }
 
 const hash = (text: string) => {
@@ -35,6 +35,7 @@ export function othersOf(
   shared: Readonly<Record<string, JsonValue>> | undefined,
   own: string | undefined,
   machineUser: string,
+  root: number,
 ): Person[] {
   const byView = new Map<string, Person>()
   for (const page of pages) {
@@ -49,7 +50,10 @@ export function othersOf(
     const read = (name: string) =>
       shared?.[page.viewer ? viewerUiKey(page.viewer, `shell.${name}`) : `shell.${name}`]
     const shown = read('shownSurface')
-    const surface = shown && typeof shown === 'object' && 'id' in shown ? shown.id : read('surface')
+    const surface =
+      shown && typeof shown === 'object' && !Array.isArray(shown) && typeof shown.id === 'string'
+        ? { id: shown.id, title: typeof shown.title === 'string' ? shown.title : shown.id }
+        : undefined
     const conversation = read('conversation')
     byView.set(key, {
       key,
@@ -57,8 +61,8 @@ export function othersOf(
       ...(page.login ? { login: page.login } : {}),
       hue: hash(key) % 360,
       visible: page.visible,
-      ...(typeof surface === 'string' ? { surface } : {}),
-      ...(typeof conversation === 'number' ? { conversation } : {}),
+      ...(surface ? { surface } : {}),
+      conversation: typeof conversation === 'number' ? conversation : root,
     })
   }
   return [...byView.values()].toSorted((a, b) => a.name.localeCompare(b.name))

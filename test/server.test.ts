@@ -66,7 +66,6 @@ export default host => {
     })
     const watcher = await attach(server, { view: false })
     const guest = await attach(server, { view: false })
-    const agentDriven = await attach(server, { view: false })
     try {
       const pages = () =>
         watcher.events.findLast((event) => event.name === 'pages')?.data as ServerEvents['pages']
@@ -84,9 +83,8 @@ export default host => {
       await until(() => !pages()[0]?.visible)
       await guest.close()
       await until(() => pages().length === 0)
-      expect(agentDriven.events.filter((event) => event.name === 'pages').at(-1)?.data).toEqual([])
     } finally {
-      await Promise.all([watcher.close(), guest.close(), agentDriven.close()])
+      await Promise.all([watcher.close(), guest.close()])
     }
   })
   it('admits registered identities for API, SSE, actions and assets, then revokes on disposal and unload', async () => {

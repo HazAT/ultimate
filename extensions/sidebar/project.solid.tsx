@@ -8,7 +8,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
-import { cn, formatTokens, prettyName, shortenPath, useSystem } from '@/sdk/solid'
+import { cn, formatTokens, prettyName, Provided, shortenPath, useSystem } from '@/sdk/solid'
+import { RowEnd } from './points.web.ts'
 import { MEMORY_SURFACE, useOpenMemory } from '../lineage/ui.solid.tsx'
 import type { GithubRepo } from '../workspaces/refs.ts'
 import { useProjectRepo } from '../workspaces/ui.solid.tsx'
@@ -108,6 +109,7 @@ export function Project(props: { root?: ConversationId; shown: boolean; children
             >
               {name()}
             </Button>
+            <Provided point={RowEnd} input={{ conversation: root() }} />
             <Show when={!open()}>
               <MemoryHint root={root()} />
             </Show>

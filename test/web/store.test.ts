@@ -254,6 +254,29 @@ describe('web replica store', () => {
     expect(latest().closed).toBe(true)
   })
 
+  it('keeps the latest visibility when a page hides while its first announcement is in flight', async () => {
+    const { store, fetch, latest } = setup()
+    const held = Promise.withResolvers<void>()
+    const announced: boolean[] = []
+    let calls = 0
+    fetch.mockImplementation(async (path, init) => {
+      if (!(path as string).endsWith('/presence')) return Response.json({ ok: true, refused: {} })
+      const { visible } = JSON.parse(init!.body as string) as { visible: boolean }
+      if (calls++ === 0) await held.promise
+      announced.push(visible)
+      return Response.json({ ok: true })
+    })
+    store.present(true)
+    latest().open()
+    await tick()
+    store.present(false)
+    await tick()
+    held.resolve()
+    await tick()
+    expect(announced).toEqual([true, false])
+    store.stop()
+  })
+
   it('serializes subscription requests and coalesces changes queued during an open', async () => {
     const { store, server, fetch, latest } = setup()
     const pending = Promise.withResolvers<void>()

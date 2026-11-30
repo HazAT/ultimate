@@ -134,6 +134,7 @@ interface Connection {
   queue: Promise<void>
   ended: boolean
   presence?: { visible: boolean }
+  viewer?: string
 }
 function reply(response: ServerResponse, status: number, data: unknown) {
   response.writeHead(status, { 'Content-Type': 'application/json' })
@@ -603,9 +604,8 @@ export async function createApi(
     connection.subscriptions.set(streamUniqueId, async () => stop())
   }
   function presentPages(): PresentPage[] {
-    return [...connections.values()].flatMap(({ presence, device }) => {
+    return [...connections.values()].flatMap(({ presence, device, viewer }) => {
       if (!presence) return []
-      const viewer = viewers.of(device)
       return [
         {
           ...(viewer === undefined ? {} : { viewer }),
@@ -618,6 +618,7 @@ export async function createApi(
   }
   function sendViewer(connection: Connection) {
     const viewer = viewers.of(connection.device)
+    connection.viewer = viewer
     connection.send('viewer', viewer === undefined ? {} : { viewer })
   }
   function conversationParam(value: unknown) {

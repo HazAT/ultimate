@@ -15,11 +15,11 @@ it('shows everyone but this view, where each is, and idle only when all their ta
   ]
   const shared = {
     'viewer:pat@example.com:shell.conversation': 12,
-    'viewer:pat@example.com:shell.shownSurface': { id: 'inbox' },
+    'viewer:pat@example.com:shell.shownSurface': { id: 'inbox', title: 'Inbox' },
     'viewer:me@example.com:shell.conversation': 7,
     'shell.conversation': 3,
   }
-  expect(othersOf(pages, shared, 'me@example.com', 'alex')).toEqual([
+  expect(othersOf(pages, shared, 'me@example.com', 'alex', 1)).toEqual([
     {
       key: '',
       name: 'alex',
@@ -35,11 +35,11 @@ it('shows everyone but this view, where each is, and idle only when all their ta
       initials: 'PA',
       hue: expect.any(Number),
       visible: true,
-      surface: 'inbox',
+      surface: { id: 'inbox', title: 'Inbox' },
       conversation: 12,
     },
   ])
-  expect(othersOf(pages, shared, undefined, 'alex').map((person) => person.key)).toEqual([
+  expect(othersOf(pages, shared, undefined, 'alex', 1).map((person) => person.key)).toEqual([
     'me@example.com',
     'pat@example.com',
   ])

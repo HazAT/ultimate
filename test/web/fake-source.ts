@@ -25,6 +25,7 @@ export class FakeSource extends EventTarget implements EventSourceLike {
     this.id = `stream-${++streams}`
     this.send('stream', { id: this.id })
     this.send('viewer', {})
+    this.send('pages', [])
   }
   /** A dropped connection the browser retries (`closed: false`), or one the server refused. */
   drop(closed = false) {

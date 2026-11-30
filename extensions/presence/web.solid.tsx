@@ -5,8 +5,8 @@ import {
   cn,
   defineWebExtension,
   provide,
+  ROOT,
   useConversations,
-  useExtensions,
   usePages,
   useStore,
   useSystem,
@@ -20,7 +20,7 @@ const useOthers = () => {
   const shared = useStore((state) => state.shared)
   const viewer = useStore((state) => state.viewer)
   const user = useStore((state) => state.system?.machine.user ?? 'this machine')
-  return createMemo(() => othersOf(pages(), shared(), viewer(), user()))
+  return createMemo(() => othersOf(pages(), shared(), viewer(), user(), ROOT))
 }
 
 function Face(props: { person: Person; size: 'row' | 'bar' }) {
@@ -55,14 +55,9 @@ function Faces(props: { people: readonly Person[]; size: 'row' | 'bar' }) {
 }
 
 function useWhere() {
-  const extensions = useExtensions()
   const conversations = useConversations()
   return (person: Person) => {
-    if (person.surface && person.surface !== 'agent')
-      for (const record of extensions())
-        for (const surface of record.extension?.surfaces ?? [])
-          if (surface.id === person.surface) return surface.title
-    if (person.conversation === undefined) return 'Agent'
+    if (person.surface && person.surface.id !== 'agent') return person.surface.title
     const title = conversations().find((row) => row.id === person.conversation)?.title
     return title ? `${title} · #${person.conversation}` : `#${person.conversation}`
   }
@@ -76,7 +71,7 @@ function RowFaces(props: { conversation: ConversationId }) {
     others().filter(
       (person) =>
         person.conversation === props.conversation &&
-        (!person.surface || person.surface === 'agent'),
+        (!person.surface || person.surface.id === 'agent'),
     ),
   )
   return (
