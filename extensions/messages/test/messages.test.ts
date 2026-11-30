@@ -2018,7 +2018,7 @@ async function branchWorkedOnRequest(
   const id = (await first())!.to as ConversationId
   return { request, id }
 }
-it('sends no failure notice for a concluded branch that reported', async () => {
+it('sends a concluded branch’s report as the final result once @ultimate already read it', async () => {
   const other = await otherUltimate(() => [200, { result: 1 }])
   const f = await remoteFixture(other.url)
   const key = 'conclude-reported'
@@ -2034,10 +2034,15 @@ it('sends no failure notice for a concluded branch that reported', async () => {
     async () => (await f.log())!.messages.find((m) => m.id === report)?.answer !== undefined,
   )
   await conversationActions.conclude({ ids: [id] }, f.action())
-  await until(f.reactorsSettled)
+  await until(() => other.posted.length === 2)
+  expect(other.posted[1].body).toMatchObject({
+    key,
+    failed: false,
+    text: `Result of #${id}, which worked on your message ${request}:\n\nBuilt`,
+  })
+  expect(other.posted[1].body).not.toHaveProperty('interim')
   const { owners } = (await f.opened.harness.snapshot(Serving, ROOT_CONVERSATION_ID, context))!
   expect(owners[request]).toBeUndefined()
-  expect(other.posted).toHaveLength(1)
   f.hold.release()
 })
 it('tells the remote asker a concluded branch that never reported ended without a result', async () => {

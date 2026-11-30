@@ -313,33 +313,26 @@ export default function messages(host: ExtensionHost) {
     dropped: (tx, id, source, why) => dropped(host, tx, { kind: 'automation', id }, source, why),
     answerText,
   })
-  const observeRun = async (
-    conversationId: ConversationId,
-    generation: TaskId,
-    ctx: Context,
-    terminated = false,
-  ) => {
+  const observeRun = async (conversationId: ConversationId, generation: TaskId, ctx: Context) => {
     const harness = host.harness()
     let by = (await harness.snapshot(Started, conversationId, ctx))?.by
     const down =
       by === undefined &&
       (await harness.snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate === conversationId
     if (down) by = conversationId
-    if (by === undefined || (down && terminated)) return
+    if (by === undefined) return
     await harness.commit(async (tx) => {
       const started = await tx.doc(Started, conversationId)
       const generationObserverAlreadyCreated =
         started.yielded !== undefined && started.yielded >= generation
       if (generationObserverAlreadyCreated) return
-      if (!terminated) started.yielded = generation
+      started.yielded = generation
       const after = started.lastRoute
       started.lastRoute = await tx.createTask(
         route(host),
         {
           generation: generation as TaskId<GenerationResult>,
-          inputs: terminated
-            ? []
-            : [...((await tx.doc(LiveDoc, conversationId)).run?.inputs ?? [])],
+          inputs: [...((await tx.doc(LiveDoc, conversationId)).run?.inputs ?? [])],
           by,
           ...(down ? { down } : {}),
           ...(after !== undefined ? { after } : {}),
@@ -447,7 +440,7 @@ export default function messages(host: ExtensionHost) {
         async execute(input, api, ctx) {
           if (input.to === 'user')
             throw new Error(
-              'Write to the user in your final answer; it also reaches whoever woke you. To ask them a decision, call ask.',
+              'Write to the user in your final answer. To ask them a decision, call ask.',
             )
           const id =
             (await api.memo<number>('message-id', ctx)) ??
@@ -472,7 +465,7 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: ASK,
         description:
-          'Ask the user a decision or an approval with an answer card. text explains, questions decide. It is your final answer: the run ends after this tool round, and the text also reaches whoever woke you. images forwards screenshots from your conversation. Their answer arrives as your next input.',
+          'Ask the user a decision or an approval with an answer card. text explains, questions decide. It is your final answer: the run ends after this tool round, and the text also goes where your final answer goes. images forwards screenshots from your conversation. Their answer arrives as your next input.',
         parameters: obj({
           text: str({ minLength: 1 }),
           questions: questionsParameter,

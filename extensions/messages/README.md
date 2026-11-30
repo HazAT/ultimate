@@ -122,20 +122,19 @@ The reference below describes the code as it is today.
   judge scored below 0.5 is never promoted.
 - **Nothing goes back down.** The primary agent's final answer reaches no branch: it weighs in on a branch with
   `message`, which wakes or steers it.
-- **Results to the asker.** A branch, a waking automation or a reply-expected `tell` started by @ultimate can own a
-  request; new work takes it over when the run owes it, reads its owner's output or hears from its asker
-  (`board.serving`). Only the current owner's result goes back. A local asker gets the owner's result one-way; a branch's result is final once it is concluded. An asker concluded by then gets it as a
-  note, so it stays concluded.
+- **Results to the asker.** Another project's request to @ultimate can be owned by a branch, a waking automation or
+  a reply-expected `tell` @ultimate started; new work takes it over when the run owes it, reads its owner's output or
+  hears from its asker (`board.serving`). Only the current owner's result goes back. A branch's result is final once
+  it is concluded: its last report, or @ultimate's answer to it, goes back then.
 - **Everything else wakes:** messages from anyone who is not the recipient's child or branch.
 
 Routing cannot loop: answers go only up, to the starter, and to askers from other projects.
 
 ### Waits
 
-A conversation's wait is derived from existing records, in order: work, an open user question, an open agent or remote
-request, a subscribed timer (the `WaitTimers` point, which automations provides). Rows name it (`waits on @ultimate`,
-`waits on #N`, `waits on <project>`, `waits on <timer> · <time>`); a branch waiting on @ultimate also shows @ultimate's
-remote wait, one hop only. Remote waits poll the target's Status progress every 15 seconds (` · run 2/4`, or
+A conversation's wait is derived from existing records, in order: work, an open user question, an open remote request,
+a subscribed timer (the `WaitTimers` point, which automations provides). Rows name it (`waits on <project>`,
+`waits on <timer> · <time>`). Remote waits poll the target's Status progress every 15 seconds (` · run 2/4`, or
 ` · not running`). A branch that only reported waits on nothing.
 
 ## Asking the user
@@ -217,7 +216,7 @@ There is no user posting action: users type in a conversation or answer a card. 
 
 Server side, imported one way (`log`, `images`, `addresses`, `questions` → `delivery` → `send` → `route` → `branch`;
 `remote` → `delivery`): `send.ts` (validation and questions to the user), `delivery.ts` (the `board.delivery` task), `route.ts`
-(notes, reports, answers down), `judge.ts`, `outcomes.ts` (fails requests whose owner stopped), `remote.ts`,
+(notes, reports, results to other projects), `judge.ts`, `outcomes.ts` (fails requests whose owner stopped), `remote.ts`,
 `branch.ts`, `answer.ts`. `api.ts` and `refs.ts` are the contract; `.solid.tsx` files are the UI.
 
 ## UI

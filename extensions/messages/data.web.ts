@@ -277,7 +277,7 @@ export const answerTo = (messages: readonly Message[], question: Message) =>
 export function openMessages(messages: readonly Message[], id: number) {
   return {
     waiting: messages.filter((m) => m.from === id && typeof m.to !== 'number' && isOwed(m)),
-    requests: messages.filter((m) => m.from === 'remote' && m.to === id && isOwed(m)),
+    requests: messages.filter((m) => typeof m.from !== 'number' && m.to === id && isOwed(m)),
     delivering: messages.filter((m) => m.from === id && m.state === 'sent'),
   }
 }

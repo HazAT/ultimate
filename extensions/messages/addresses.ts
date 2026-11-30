@@ -103,10 +103,10 @@ function asker({ from, remote }: Pick<Serves, 'from' | 'remote'>) {
 }
 
 export async function serve(host: ExtensionHost, tx: Tx, to: ConversationId, owner: Owner) {
-  if ((await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== to) return []
+  if ((await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== to) return
   const inputs = await runInputs(tx, to)
   const assignedBy = inputs.at(-1)?.id
-  if (assignedBy === undefined) return []
+  if (assignedBy === undefined) return
   const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
   const read = new Set(inputs.flatMap((entry) => (MessageEntry.is(entry) ? [entry.data.id] : [])))
   const authors = new Set(
@@ -142,7 +142,6 @@ export async function serve(host: ExtensionHost, tx: Tx, to: ConversationId, own
   }
   for (const request of requests.values())
     owners[request.message] = { request, owner, assignedBy, pending: [] }
-  return [...requests.values()]
 }
 
 export async function owed(host: ExtensionHost, tx: Tx, to: ConversationId, automation: string) {

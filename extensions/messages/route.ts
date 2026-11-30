@@ -127,20 +127,32 @@ export async function branchesConcluded(
   if (starter === undefined) return
   const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
   const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-  const losses = Object.values(owners).flatMap(({ owner, request, assignedBy, pending }) => {
+  const losses: { request: Serves; source: string }[] = []
+  for (const { owner, request, assignedBy, pending } of Object.values(owners)) {
     if (
       owner.kind !== 'branch' ||
       assignedBy >= conclusion ||
       !branches.includes(owner.id) ||
       pending.length > 0
     )
-      return []
-    if (messages.some((m) => m.from === owner.id && m.to === starter && m.report === true)) {
-      delete owners[request.message]
-      return []
+      continue
+    const report = messages.findLast(
+      (m) => m.from === owner.id && m.to === starter && m.report === true,
+    )
+    if (!report) {
+      losses.push({ request, source: `Branch #${owner.id}` })
+      continue
     }
-    return [{ request, source: `Branch #${owner.id}` }]
-  })
+    delete owners[request.message]
+    await sendResult(
+      host,
+      tx,
+      starter,
+      request,
+      `Result of #${owner.id}, which worked on your message ${request.message}:\n\n${report.text}`,
+      {},
+    )
+  }
   await failRequests(host, tx, starter, losses, 'was concluded without reporting to @ultimate')
 }
 
