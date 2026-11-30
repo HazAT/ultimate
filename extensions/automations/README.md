@@ -53,9 +53,13 @@ one skipped beside a still-working run starts nothing, so a long deploy run does
 An optional `agent` runs prompt runs with that definition's instructions, tools (minus `automation`, and `subagent`
 unless its `tools` lists it), model and thinking, discovered as in subagents; its isolate is ignored and unknown names
 are refused. Without one, runs copy the root agent minus the automation tool, on the default model.
-`model {provider, modelId}` and `thinking` override either. Enabled automations add a line each to the prompt, such as `when @ultimate context ≥ 80%`.
+`model {provider, modelId}` and `thinking` override either. The prompt lists enabled triggers even in conversations
+without the direct `automation` tool, except the prompt runs themselves, which exclude the automations extension.
 
 ## Tool
+
+`automation` is deferred: @ultimate and watcher name it in their `tools` lists and receive it directly.
+Agents inheriting their tools can still call `tools.automation` from codemode when automations are enabled.
 
 `automation` is replay-safe and takes `events`, `list`, `create`, `update`, `pause`, `resume`, `run`, `runs`, `log`,
 `abort`, `escalate`, `subscribe`, `unsubscribe`, `delete`. Its receipt and `list` give each scheduled automation's next

@@ -32,8 +32,137 @@ fullOutputPath? }`, tool calls in call order (globals are not listed).
 
 ## Introspection
 
-Only inside codemode. The signatures and what each returns are in the `codemode` prompt section; the notes here are
-what that section leaves out.
+Only inside codemode. The prompt lists the helpers; their full signatures are here.
+
+```ts
+declare const ultimate: {
+  /** Current machine, process, persistence, resources and build identity. */
+  system(): Promise<unknown>
+  /** Project folders, JSON conversation summaries and URLs of running instances. */
+  projects(): Promise<unknown[]>
+  /** Durable UI state of the root conversation: what the user is looking at. */
+  uiState(): Promise<unknown>
+  /** Extension folders, facets, tools, documents and retained load errors. */
+  extensions(): Promise<unknown[]>
+  /** Extension APIs: who provides, needs and wants each, plus missing providers and dependency cycles. */
+  catalogue(): Promise<{
+    apis: { name: string; provider?: string; needs: string[]; wants: string[] }[]
+    missing: string[]
+    cycles: string[][]
+  }>
+  /** Extension contracts: each enabled extension with an api.ts or refs.ts and the one-line summary of what it offers. */
+  apis(): Promise<{ name: string; summary: string }[]>
+  /** The contract of one extension: its api.ts (services, documents) and refs.ts (documents, actions with their arguments and results, events), each under a header line. Read it before calling the extension's actions. */
+  api(name: string): Promise<string>
+  /** Recorded calls (service, action, reactor, tool, model), oldest first (default `limit` 100, at most 1000): filter by trace id, conversation, or ISO `since`/`until`. With `since`, reads the oldest `limit` calls after `since` (up to `until`); otherwise the newest `limit` calls (before `until`). */
+  trace(query?: {
+    trace?: string
+    conversation?: number
+    since?: string
+    until?: string
+    limit?: number
+    project?: string
+    machine?: string
+  }): Promise<
+    {
+      id: string
+      parent?: string
+      trace: string
+      at: string
+      ms: number
+      caller: string
+      callee: string
+      kind: string
+      name: string
+      ok: boolean
+      error?: string
+      args?: string
+      result?: string
+      conversation?: number
+      task?: number
+      entry?: number
+    }[]
+  >
+  /** The calls of one trace nested under their parents (`children`), in start order. */
+  traceTree(traceId: string, options?: { project?: string; machine?: string }): Promise<unknown[]>
+  /** All stored conversations: id, owner, and for listed ones title, label, cwd, busy, inputAt and concluded. chapter reads another chapter read-only (not with project); cross-chapter links are written <chapter>#123. */
+  conversations(options?: {
+    project?: string
+    machine?: string
+    chapter?: string
+  }): Promise<unknown[]>
+  /** Newest-first fork-aware stored history, including before resets and compactions. before is an exclusive entry ID. Entries are compact: message text whole, tool results kept at start and end, args and data cut, no thinking; full returns stored entries. */
+  entries(
+    conversationId: number,
+    options?: {
+      kinds?: string[]
+      limit?: number
+      before?: number
+      full?: boolean
+      project?: string
+      machine?: string
+      chapter?: string
+    },
+  ): Promise<
+    {
+      id: number
+      kind: string
+      at?: string
+      role?: string
+      tool?: string
+      text?: string
+      tools?: { name: string; args: string }[]
+      stopReason?: string
+      error?: string | true
+      data?: string
+    }[]
+  >
+  /** Case-sensitive substring search over all stored entry JSON, including history before resets and compactions. kinds keeps only those entry kinds. Hits are compact, about 200 characters of the entry JSON around the match; full returns whole entries, or read one with entries(conversation, {before: id + 1, limit: 1}). */
+  search(
+    text: string,
+    options?: {
+      conversationId?: number
+      kinds?: string[]
+      limit?: number
+      full?: boolean
+      project?: string
+      machine?: string
+      chapter?: string
+    },
+  ): Promise<{ conversation: number; id: number; kind: string; at?: string; excerpt: string }[]>
+  /** Live durable tasks and ownership graph. */
+  taskGraph(): Promise<unknown>
+  /** Model metadata (no credentials or provider headers). */
+  models(): Promise<unknown[]>
+  /** Agent definitions for subagents and automations, the files that failed to parse, user or project files replacing a built-in, and the project's `.ultimate/` setup decision: its definitions apply only once trusted. To change one, edit its file. */
+  agents(): Promise<{
+    definitions: {
+      name: string
+      description: string
+      path: string
+      source: 'builtin' | 'user' | 'project'
+      instructions: string
+      model?: { provider: string; modelId: string }
+      thinking?: string
+      tools?: string[]
+      isolate?: 'none' | 'worktree'
+      resident?: boolean
+      fast?: boolean
+      summaries?: boolean
+      overlays?: string[]
+    }[]
+    errors: { name: string; path: string; source: string; error: string }[]
+    replaced: { name: string; path: string; source: string }[]
+    projectSetup: 'trusted' | 'declined' | 'undecided'
+  }>
+  /** Read an exported extension document or pi.agent, pi.inbox, pi.live or pi.usage by kind; defaults to this conversation, or to conversation 1 in another project. */
+  doc(
+    kind: string,
+    conversationId?: number,
+    options?: { project?: string; machine?: string },
+  ): Promise<unknown>
+}
+```
 
 - `ultimate.system()`, `projects()`, `uiState()`, `extensions()`, `catalogue()`, `taskGraph()`, `models()` (no
   credentials or provider headers), `agents()`.

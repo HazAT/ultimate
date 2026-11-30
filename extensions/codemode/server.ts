@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { offsetEntryId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
@@ -17,7 +18,6 @@ import {
   CODEMODE_OPTIONS_PREFIX,
   CodemodeSandbox,
   parseCodemodeSource,
-  renderDeclarations,
 } from '@earendil-works/pi-codemode'
 import { CodemodeStoreDoc, createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
 import type { CodemodeGlobal, CodemodeToolDetails } from '@earendil-works/pi-durable/codemode'
@@ -218,8 +218,7 @@ function localReads(host: ExtensionHost, context: Context) {
 
 type Helper = {
   name: string
-  description: string
-  signature: string
+  summary: string
   execute(args: unknown[], conversationId: ConversationId, context: Context): unknown
 }
 
@@ -261,48 +260,37 @@ function helpers(host: ExtensionHost): Helper[] {
   return [
     {
       name: 'system',
-      description: 'Current machine, process, persistence, resources and build identity.',
-      signature: '(): Promise<unknown>',
+      summary: '() — host, process and build',
       execute: () => host.system(),
     },
     {
       name: 'projects',
-      description: 'Project folders, JSON conversation summaries and URLs of running instances.',
-      signature: '(): Promise<unknown[]>',
+      summary: '() — known projects and URLs',
       execute: () => host.projects(),
     },
     {
       name: 'uiState',
-      description: 'Durable UI state of the root conversation: what the user is looking at.',
-      signature: '(): Promise<unknown>',
+      summary: '() — root UI state',
       execute: (_args, _conversation, context) => host.uiState(context),
     },
     {
       name: 'extensions',
-      description: 'Extension folders, facets, tools, documents and retained load errors.',
-      signature: '(): Promise<unknown[]>',
+      summary: '() — facets, tools and load errors',
       execute: () => host.extensions(),
     },
     {
       name: 'catalogue',
-      description:
-        'Extension APIs: who provides, needs and wants each, plus missing providers and dependency cycles.',
-      signature:
-        '(): Promise<{ apis: { name: string; provider?: string; needs: string[]; wants: string[] }[]; missing: string[]; cycles: string[][] }>',
+      summary: '() — extension API dependencies',
       execute: () => host.catalogue(),
     },
     {
       name: 'apis',
-      description:
-        'Extension contracts: each enabled extension with an api.ts or refs.ts and the one-line summary of what it offers.',
-      signature: '(): Promise<{ name: string; summary: string }[]>',
+      summary: '() — extension contract summaries',
       execute: () => apiSummaries(host.extensions()),
     },
     {
       name: 'api',
-      description:
-        "The contract of one extension: its api.ts (services, documents) and refs.ts (documents, actions with their arguments and results, events), each under a header line. Read it before calling the extension's actions.",
-      signature: '(name: string): Promise<string>',
+      summary: '(name) — extension contract source',
       execute: ([name]) => {
         if (typeof name !== 'string' || !name) throw new Error('name must be nonempty')
         return apiSource(host.extensions(), name)
@@ -310,48 +298,32 @@ function helpers(host: ExtensionHost): Helper[] {
     },
     {
       name: 'trace',
-      description:
-        'Recorded calls (service, action, reactor, tool, model), oldest first (default `limit` 100, at most 1000): filter by trace id, conversation, or ISO `since`/`until`. With `since`, reads the oldest `limit` calls after `since` (up to `until`); otherwise the newest `limit` calls (before `until`).',
-      signature:
-        '(query?: { trace?: string; conversation?: number; since?: string; until?: string; limit?: number; project?: string; machine?: string }): Promise<{ id: string; parent?: string; trace: string; at: string; ms: number; caller: string; callee: string; kind: string; name: string; ok: boolean; error?: string; args?: string; result?: string; conversation?: number; task?: number; entry?: number }[]>',
+      summary: '(query?) — recorded calls',
       execute: read('trace', 0),
     },
     {
       name: 'traceTree',
-      description:
-        'The calls of one trace nested under their parents (`children`), in start order.',
-      signature:
-        '(traceId: string, options?: { project?: string; machine?: string }): Promise<unknown[]>',
+      summary: '(traceId, options?) — nested calls',
       execute: read('traceTree', 1),
     },
     {
       name: 'conversations',
-      description:
-        'All stored conversations: id, owner, and for listed ones title, label, cwd, busy, inputAt and concluded. chapter reads another chapter read-only (not with project); cross-chapter links are written <chapter>#123.',
-      signature:
-        '(options?: { project?: string; machine?: string; chapter?: string }): Promise<unknown[]>',
+      summary: '(options?) — stored conversations',
       execute: read('conversations', 0),
     },
     {
       name: 'entries',
-      description:
-        'Newest-first fork-aware stored history, including before resets and compactions. before is an exclusive entry ID. Entries are compact: message text whole, tool results kept at start and end, args and data cut, no thinking; full returns stored entries.',
-      signature:
-        '(conversationId: number, options?: { kinds?: string[]; limit?: number; before?: number; full?: boolean; project?: string; machine?: string; chapter?: string }): Promise<{ id: number; kind: string; at?: string; role?: string; tool?: string; text?: string; tools?: { name: string; args: string }[]; stopReason?: string; error?: string | true; data?: string }[]>',
+      summary: '(conversationId, options?) — conversation history',
       execute: read('entries', 1),
     },
     {
       name: 'search',
-      description:
-        'Case-sensitive substring search over all stored entry JSON, including history before resets and compactions. kinds keeps only those entry kinds. Hits are compact, about 200 characters of the entry JSON around the match; full returns whole entries, or read one with entries(conversation, {before: id + 1, limit: 1}).',
-      signature:
-        '(text: string, options?: { conversationId?: number; kinds?: string[]; limit?: number; full?: boolean; project?: string; machine?: string; chapter?: string }): Promise<{ conversation: number; id: number; kind: string; at?: string; excerpt: string }[]>',
+      summary: '(text, options?) — case-sensitive history search',
       execute: read('search', 1),
     },
     {
       name: 'taskGraph',
-      description: 'Live durable tasks and ownership graph.',
-      signature: '(): Promise<unknown>',
+      summary: '() — live tasks and owners',
       execute: async (_args, _conversation, context) => {
         const graph = await host.harness().watchTaskGraph(context)
         await graph.stop()
@@ -360,24 +332,17 @@ function helpers(host: ExtensionHost): Helper[] {
     },
     {
       name: 'models',
-      description: 'Model metadata (no credentials or provider headers).',
-      signature: '(): Promise<unknown[]>',
+      summary: '() — model metadata',
       execute: () => host.models(),
     },
     {
       name: 'agents',
-      description:
-        "Agent definitions for subagents and automations, the files that failed to parse, user or project files replacing a built-in, and the project's `.ultimate/` setup decision: its definitions apply only once trusted. To change one, edit its file.",
-      signature:
-        "(): Promise<{ definitions: { name: string; description: string; path: string; source: 'builtin' | 'user' | 'project'; instructions: string; model?: { provider: string; modelId: string }; thinking?: string; tools?: string[]; isolate?: 'none' | 'worktree'; resident?: boolean; fast?: boolean; summaries?: boolean; overlays?: string[] }[]; errors: { name: string; path: string; source: string; error: string }[]; replaced: { name: string; path: string; source: string }[]; projectSetup: 'trusted' | 'declined' | 'undecided' }>",
+      summary: '() — agent definitions and errors',
       execute: () => agentDefinitions(host),
     },
     {
       name: 'doc',
-      description:
-        'Read an exported extension document or pi.agent, pi.inbox, pi.live or pi.usage by kind; defaults to this conversation, or to conversation 1 in another project.',
-      signature:
-        '(kind: string, conversationId?: number, options?: { project?: string; machine?: string }): Promise<unknown>',
+      summary: '(kind, conversationId?, options?) — conversation document',
       execute: async ([kind, conversation, options], conversationId, context) => {
         const project =
           options && typeof options === 'object' && 'project' in options
@@ -466,15 +431,9 @@ export default function codemode(host: ExtensionHost) {
       }
     },
   }))
-  const declarations = renderDeclarations({
-    globals: ultimateHelpers.map((helper) => ({
-      name: `ultimate.${helper.name}`,
-      description: helper.description,
-      signature: helper.signature,
-      spread: true,
-      execute: () => undefined,
-    })),
-  })
+  const reference = ultimateHelpers
+    .map(({ name, summary }) => `- ultimate.${name}${summary}`)
+    .join('\n')
   // Pi upstream: @earendil-works/pi-durable@1.7.0 src/codemode/codemode.ts — CodemodeToolOptions.globals is @internal. Drop when Pi exports host globals for code mode.
   const pi = createCodemodeExtension({ sandbox, models: true, globals })
   const piSection = pi.sections![0]
@@ -705,7 +664,7 @@ export default function codemode(host: ExtensionHost) {
             ' Discover extension contracts with ultimate.apis() and read one with ultimate.api(name); act on them through tools.action({extension, action, args}).' +
             ' A subagent started from a script runs in the background; wait for it at top level.',
           `A script makes at most ${MAX_MODEL_CALLS} models.classify/generateImages calls; its result ends with a usage line. A script resumes after a restart; keep long-run progress with store() so a later call can continue.`,
-          `Read-only introspection globals (each result is journaled):\n\`\`\`ts\n${declarations}\n\`\`\``,
+          `Read-only introspection globals (each result is journaled):\n${reference}\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
           sameTools,
           scriptOnly,
         ]

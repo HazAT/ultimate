@@ -706,6 +706,13 @@ it('preserves the next interval fire on rename, even when the same schedule is s
 
 it('names the next fire in UTC and from now in the tool receipt and list', async () => {
   const f = await fixture()
+  const tool = (await f.opened.root.agent(context)).deferred.find(
+    (candidate) => candidate.name === 'automation',
+  )!
+  await f.opened.harness.commit(
+    (tx) => configure(tx, f.opened.root.id, { modelTools: { add: [tool] } }),
+    context,
+  )
   vi.setSystemTime(Date.parse('2026-11-19T19:00:00Z'))
   const receipt = async (args: JsonObject) => {
     const conversation = f.opened.root
