@@ -2,7 +2,7 @@ import { fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai/provid
 import type { TranscriptContext } from '@earendil-works/pi-ai'
 import { configure, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { Conversation } from '@earendil-works/pi-durable'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { agentDefinitions } from '../../../lib/agents.ts'
@@ -19,7 +19,8 @@ import {
   temp,
 } from '../../../test/helpers.ts'
 import subagents, { actions } from '../server.ts'
-import { Profile, SubagentsApi } from '../api.ts'
+import { Profile, Standing, SubagentsApi } from '../api.ts'
+import { MessageEntry, NoteEntry } from '../../entries/refs.ts'
 import type { SubagentsService } from '../api.ts'
 
 async function fixture(settings = '') {
@@ -107,18 +108,24 @@ it('continues an old chat once with its definition, metadata, and a model-visibl
       model: { provider: 'faux', modelId: 'faux-1' },
       thinking: 'low',
     })
-    await configure(tx, child.id, { compaction: { keepRecentTokens: 1 } })
+    await configure(tx, child.id, { compaction: { keepRecentTokens: 6 } })
     return child.id
   }, context)
   const original = await f.find(old)
   f.faux.setResponses(
-    ['Before', 'The compacted decision.', 'After'].map((text) => fauxAssistantMessage(text)),
+    ['Before', 'Kept', 'The compacted decision.', 'After'].map((text) =>
+      fauxAssistantMessage(text),
+    ),
   )
   await send(original, 'An earlier question')
+  await send(original, 'A kept question from before compaction')
+  const kept = (await original.context(context)).entries.findLast(
+    (entry) => entry.kind === 'pi.user',
+  )!
   await f.host.harness().waitForTask(await original.compact(undefined, context), context)
   expect(
-    (await original.context(context)).entries.some((entry) => entry.kind === 'pi.compaction'),
-  ).toBe(true)
+    (await original.context(context)).entries.find((entry) => entry.kind === 'pi.compaction'),
+  ).toMatchObject({ head: kept.id })
   await send(original, 'The latest question')
   await original.waitForIdle(context)
   await f.nextChapter()
@@ -127,6 +134,12 @@ it('continues an old chat once with its definition, metadata, and a model-visibl
     chapter: FIRST_CHAPTER,
     title: 'Old chat',
   })
+  const broken = join(f.path, 'agents/broken.md')
+  await writeFile(broken, '---\nname: broken\nresident: maybe\n---\nBroken definition\n')
+  await expect(actions.continue({ id: old }, f.ctx)).rejects.toThrow(
+    `Cannot configure @x while agent discovery has errors: ${broken}`,
+  )
+  await rm(broken)
   const ids = await Promise.all([
     actions.continue({ id: old }, f.ctx),
     actions.continue({ id: old }, f.ctx),
@@ -145,6 +158,7 @@ it('continues an old chat once with its definition, metadata, and a model-visibl
   const recap = entries[0].model?.[0]?.content
   expect(recap).toContain(`Continued from \`${FIRST_CHAPTER}#${old}\` (Old chat).`)
   expect(recap).toContain('The compacted decision.')
+  expect(recap).toContain('User: A kept question from before compaction\nAssistant: Kept')
   expect(recap).toContain('User: The latest question\nAssistant: After')
   expect(recap).not.toContain('An earlier question')
   expect(await f.host.harness().snapshot(Metadata, id, context)).toMatchObject({
@@ -188,7 +202,6 @@ it.each([false, true])(
     await original.waitForIdle(context)
     await f.nextChapter()
     const current = await f.service.standing('x', context)
-    expect(await actions.continue({ id: old }, f.ctx)).toBe(current)
     const chat = await f.find(current)
     const entries = (await chat.context(context)).entries
     const continued = expect.objectContaining({
@@ -201,5 +214,49 @@ it.each([false, true])(
       ],
     })
     expect(entries).toEqual(fresh ? [] : [continued])
+    const selected = await actions.continue({ id: old }, f.ctx)
+    expect(selected).not.toBe(current)
+    expect(await actions.continue({ id: old }, f.ctx)).toBe(selected)
+    expect(await f.host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, context)).toEqual({
+      x: current,
+    })
+    expect(await f.host.harness().snapshot(Metadata, selected, context)).toMatchObject({
+      label: 'x',
+    })
+    expect(await f.host.harness().snapshot(Profile, selected, context)).toEqual({ definition: 'x' })
+    expect((await (await f.find(selected)).context(context)).entries).toEqual([continued])
   },
 )
+
+it('keeps one-way notes and messages attributed without breaking the exchange', async () => {
+  await using f = await fixture()
+  const old = await f.host.harness().commit(async (tx) => {
+    const { id } = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+    const user = (content: string) => [{ role: 'user' as const, content, timestamp: 1 }]
+    await tx.appendEntry(id, { kind: 'pi.user', input: true, model: user('Original question') })
+    await tx.appendEntry(NoteEntry, id, {
+      data: { from: ROOT_CONVERSATION_ID, text: 'Remember the constraint' },
+      model: user('Remember the constraint'),
+    })
+    await tx.appendEntry(MessageEntry, id, {
+      data: { id: 1, from: ROOT_CONVERSATION_ID, text: 'One more detail', delivery: 'note' },
+      model: user('One more detail'),
+    })
+    await tx.appendEntry(id, {
+      kind: 'pi.assistant',
+      model: [fauxAssistantMessage('Answer to the original question')],
+    })
+    return id
+  }, context)
+  await f.nextChapter()
+  const id = await actions.continue({ id: old }, f.ctx)
+  const [recap] = (await (await f.find(id)).context(context)).entries
+  expect(recap.model?.[0]?.content).toContain(
+    [
+      'User: Original question',
+      'Note from #1: Remember the constraint',
+      'Message from #1: One more detail',
+      'Assistant: Answer to the original question',
+    ].join('\n'),
+  )
+})

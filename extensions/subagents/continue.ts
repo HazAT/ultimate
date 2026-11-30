@@ -5,7 +5,13 @@ import {
   CompactionEntry,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { AgentState, ConversationId, EntryRecord, Tx } from '@earendil-works/pi-durable'
+import type {
+  AgentState,
+  ConversationId,
+  EntryId,
+  EntryRecord,
+  Tx,
+} from '@earendil-works/pi-durable'
 import { openChapter } from '../../lib/chapter-read.ts'
 import { chapterFiles, readChapters } from '../../lib/chapters.ts'
 import { isInput } from '../../lib/entries.shared.ts'
@@ -35,6 +41,15 @@ function messageText(entry: EntryRecord, role: 'user' | 'assistant') {
     .trim()
 }
 
+function attributedText(entry: EntryRecord) {
+  const note = NoteEntry.is(entry)
+  const data = note ? entry.data : MessageEntry.is(entry) ? entry.data : undefined
+  if (!data?.text) return undefined
+  const { from, text } = data
+  const sender = typeof from === 'number' ? `#${from}` : from
+  return `${note ? 'Note' : 'Message'}${sender === undefined ? '' : ` from ${sender}`}: ${cut(text, 600)}`
+}
+
 function readRecap(reader: ReturnType<typeof openChapter>, chapter: string, id: ConversationId) {
   const metadata = reader.document('ultimate.metadata', id)
   const title = titleOf(metadata)
@@ -46,27 +61,39 @@ function readRecap(reader: ReturnType<typeof openChapter>, chapter: string, id: 
   const ref = `${chapter}#${id}`
   const header = `Continued from \`${ref}\`${title ? ` (${cut(title.replace(/\s+/g, ' '), 600)})` : ''}. That conversation stays readable in its chapter: codemode \`ultimate.entries(${id}, { chapter: '${chapter}' })\` and \`ultimate.search(text, { conversationId: ${id}, chapter: '${chapter}' })\`.`
   let summary: string | undefined
-  let answer: string | undefined
+  let firstKept: EntryId | undefined
+  let hasAnswer = false
+  let details: string[] = []
   const exchanges: string[] = []
   for (const entry of reader.entries(id)) {
+    if (firstKept !== undefined && entry.id < firstKept) break
     if (CompactionEntry.is(entry)) {
-      summary = messageText(entry, 'user')
-      break
-    }
-    if (exchanges.length === 5) continue
-    if (AssistantEntry.is(entry)) {
-      answer ||= messageText(entry, 'assistant')
+      if (firstKept === undefined) {
+        summary = messageText(entry, 'user')
+        firstKept = entry.head ?? entry.id
+      }
       continue
     }
-    const note = NoteEntry.is(entry) || MessageEntry.is(entry) ? entry.data?.text : undefined
-    if (isInput(entry) || note !== undefined) {
-      const input = note ?? messageText(entry, 'user')
-      if (input)
-        exchanges.push(
-          `User: ${cut(input, 600)}${answer ? `\nAssistant: ${cut(answer, 1500)}` : ''}`,
-        )
-      answer = undefined
+    if (exchanges.length === 5) {
+      if (firstKept !== undefined) break
+      continue
     }
+    if (AssistantEntry.is(entry) && !hasAnswer) {
+      const answer = messageText(entry, 'assistant')
+      if (answer) {
+        hasAnswer = true
+        details.push(`Assistant: ${cut(answer, 1500)}`)
+      }
+      continue
+    }
+    const attributed = attributedText(entry)
+    if (isInput(entry)) {
+      const question = messageText(entry, 'user')
+      const input = attributed ?? (question ? `User: ${cut(question, 600)}` : undefined)
+      if (input) exchanges.push([input, ...details.toReversed()].join('\n'))
+      details = []
+      hasAnswer = false
+    } else if (attributed) details.push(attributed)
   }
   const intro = [header, ...(summary ? [cut(summary, 6000)] : [])].join('\n\n')
   const recent: string[] = []
@@ -95,8 +122,9 @@ export function chapterRecap(home: string, chapter: string, id: ConversationId) 
 }
 
 export async function standingRecap(home: string, active: string, name: string) {
-  for (const { name: chapter } of (await readChapters(home)).chapters.toReversed()) {
-    if (chapter === active) continue
+  const { chapters } = await readChapters(home)
+  const activeIndex = chapters.findIndex((chapter) => chapter.name === active)
+  for (const { name: chapter } of chapters.slice(0, Math.max(0, activeIndex)).toReversed()) {
     const { database } = chapterFiles(home, chapter)
     if (!existsSync(database)) continue
     using reader = openChapter(database)

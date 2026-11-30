@@ -136,7 +136,7 @@ level, then keeps what is chosen in it; a refresh changes model or thinking only
 standing agent whose definition is gone is retired, once every definition parses: its conversation stays readable as an
 ordinary one.
 
-In a new chapter, a standing agent's new conversation starts with a recap of its conversation in the newest closed
+In a new chapter, a standing agent's new conversation starts with a recap of its conversation in the newest earlier
 chapter that had one, as a waiting entry: nothing runs until it is next invoked. Set `chapters: fresh` to start without a recap, or `chapters: continue` (the default) to keep that context.
 This setting only affects standing agents. `@ultimate` starts fresh because the dream gives it its own handover.
 
@@ -144,8 +144,9 @@ This setting only affects standing agents. `@ultimate` starts fresh because the 
 
 Opening a link to a conversation in a closed chapter shows its chapter and a **Continue** button. Continuing starts
 one top-level conversation in the active chapter with a recap, not a copy of the history. The recap contains the
-last compaction summary and up to five later exchanges, with codemode commands for reading the old conversation.
-For an agent with a current standing definition, Continue opens that agent's conversation in the active chapter.
+last compaction summary and up to five exchanges from the kept and later history, with codemode commands for
+reading the old conversation. Continuing a standing agent's conversation uses its definition, but creates a separate
+ordinary conversation from that source, even if the definition has `chapters: fresh`.
 
 ## Contract
 
@@ -171,8 +172,8 @@ Chapter actions:
 
 - `chapterOf {id}` returns `{ chapter, title? }` for an id held in a closed chapter, otherwise `null`.
 - `continue {id}` returns the new conversation id, or the existing continuation if one still exists. It rejects ids
-  in the active chapter and unknown ids. The root document `subagents.continued` maps old ids to new ids for ordinary
-  continuations. The first entry, `subagents.continued`, holds `{ chapter, from, title? }` and the model-visible recap.
+  in the active chapter and unknown ids. The root document `subagents.continued` maps source ids to
+  their continuation ids. The first entry, `subagents.continued`, holds `{ chapter, from, title? }` and the model-visible recap.
 
 Actions for the Agents tab:
 

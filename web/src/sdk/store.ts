@@ -38,7 +38,7 @@ export interface State {
   connection: Connection
   /** The conversation the stream should show; the server's root when absent. */
   requested?: ConversationId
-  /** The id refused with a 404, while showing the root fallback. */
+  /** The id refused with a 404, until dismissal or a requested conversation opens. */
   missing?: ConversationId
   /** The shown conversation's replica: snapshot plus every applied ops batch. */
   view?: StreamedView
@@ -294,12 +294,14 @@ export function createStore(options: StoreOptions = {}) {
     const kept =
       state.requested === undefined ? undefined : recentViewsWithRawSnapshots.get(state.requested)
     if (kept && kept.raw === raw && state.view === kept.view) {
-      if (state.restored) set({ restored: false })
+      if (state.restored || state.missing !== undefined)
+        set({ restored: false, missing: undefined })
       return
     }
     const view = JSON.parse(raw) as StreamedView
     remember(view, raw)
-    set({ view, restored: false })
+    const matchesRequest = view.conversation.id === state.requested
+    set({ view, restored: false, ...(matchesRequest ? { missing: undefined } : {}) })
   }
 
   function subscribe(spec: Spec, handler: Handler, failed: Refused) {
@@ -765,7 +767,6 @@ export function createStore(options: StoreOptions = {}) {
       const kept = id === undefined ? undefined : recentViewsWithRawSnapshots.get(id)?.view
       set({
         requested: id,
-        missing: undefined,
         view: kept,
         restored: kept !== undefined,
         docs: {},

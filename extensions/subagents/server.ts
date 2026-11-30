@@ -54,7 +54,7 @@ import {
   saveDefinition,
   saveOverlay,
 } from '../../lib/agents.ts'
-import type { AgentDefinition, DefinitionFields } from '../../lib/agents.ts'
+import type { AgentDefinition, AgentDiscovery, DefinitionFields } from '../../lib/agents.ts'
 import { createChild, reconfigure, started } from './children.ts'
 import { chapterHolding } from '../../lib/chapters.ts'
 import { appendRecap, chapterRecap, chapterTitle, standingRecap } from './continue.ts'
@@ -465,6 +465,12 @@ function actionId(value: unknown) {
   return parseConversationId(value)
 }
 
+function discoveryError(name: string, errors: AgentDiscovery['errors']) {
+  return new Error(
+    `Cannot configure @${name} while agent discovery has errors: ${errors.map((error) => `${error.path}: ${error.error}`).join('; ')}`,
+  )
+}
+
 export const actions = {
   continue: implementAction(ContinueAction, async (args, { host }) => {
     const from = actionId((args as { id?: unknown } | null)?.id)
@@ -477,10 +483,7 @@ export const actions = {
     const mapped = (await harness.snapshot(Continued, ROOT_CONVERSATION_ID, ctx))?.[from]
     if (mapped !== undefined && (await harness.conversation(mapped, ctx))) return mapped
     const recap = chapterRecap(host.home, chapter, from)
-    const { definitions } = await agentDefinitions(host)
-    const definition = definitions.find((item) => item.name === recap.definition)
-    const standing = definitions.find((item) => item.name === recap.standingName && item.resident)
-    if (standing) return host.need(SubagentsApi).standing(standing.name, ctx)
+    const name = recap.standingName ?? recap.definition
     const root = (await harness.conversation(ROOT_CONVERSATION_ID, ctx))!
     const parentAgent = await root.agent(ctx)
     const model = hasLogin(host.modelRuntime.getAvailableSnapshot(), recap.model)
@@ -490,13 +493,16 @@ export const actions = {
       const index = await tx.doc(Continued, ROOT_CONVERSATION_ID)
       const existing = index[from]
       if (existing !== undefined && (await tx.conversation(existing))) return existing
+      const discovered = name === undefined ? undefined : await agentDefinitions(host)
+      if (name && discovered?.errors.length) throw discoveryError(name, discovered.errors)
+      const definition = discovered?.definitions.find((item) => item.name === name)
       const child = await createChild(host, tx, {
         owner: { kind: 'ownerless' },
         definition,
         parentAgent,
         modelRuntime: host.modelRuntime,
         metadata: host.metadata,
-        label: recap.label,
+        label: recap.standingName ?? recap.label,
         title: recap.title,
         cwd: recap.cwd && existsSync(recap.cwd) ? recap.cwd : host.projectRoot,
         model,
@@ -764,9 +770,7 @@ export default function subagents(
           const unreadFileMayHoldItsDenies = discovered.errors.length > 0
           if (unreadFileMayHoldItsDenies) {
             if (id !== undefined) return { id }
-            throw new Error(
-              `Cannot configure @${name} while agent discovery has errors: ${discovered.errors.map((error) => `${error.path}: ${error.error}`).join('; ')}`,
-            )
+            throw discoveryError(name, discovered.errors)
           }
           const recap =
             id === undefined && definition.chapters !== 'fresh'
