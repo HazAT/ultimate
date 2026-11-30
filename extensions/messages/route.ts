@@ -276,9 +276,10 @@ export async function inputsFrom(
       record?.type === 'input' && record.entry !== undefined
         ? await tx.entry(record.entry)
         : undefined
-    const data: { from?: unknown; reply?: boolean } | undefined =
+    const data: { from?: unknown; reply?: boolean; echo?: true } | undefined =
       MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
-    if (entry && data?.from === to) inputs.push({ entry: entry.id, submission })
+    if (entry && data?.from === to && !(ReplyEntry.is(entry) && data.echo))
+      inputs.push({ entry: entry.id, submission })
     else alone = false
     if (MessageEntry.is(entry) && data?.reply === true) asked = true
   }

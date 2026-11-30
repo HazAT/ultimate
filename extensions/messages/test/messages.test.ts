@@ -146,6 +146,7 @@ async function fixture(
   let service!: MessagesService
   let hold = gate()
   let holding = false
+  let resendExpired = false
   const events = eventHost(() => opened.harness, 'messages')
   const openers: (() => Promise<void>)[] = []
   const closers: (() => Promise<void>)[] = []
@@ -383,11 +384,16 @@ async function fixture(
       )
     if (last.role === 'user' && (text === 'HOLD' || text.includes('\nHOLD')))
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
-    if (last.role === 'user' && text === 'ANSWERHOLD')
+    if (last.role === 'user' && (text === 'ANSWERHOLD' || text === 'FAILHOLD'))
       return (async () => {
         holding = true
         await hold.promise
-        return fauxAssistantMessage('Done, report sent')
+        return text === 'FAILHOLD'
+          ? fauxAssistantMessage('', {
+              stopReason: 'error',
+              errorMessage: 'invalid model configuration',
+            })
+          : fauxAssistantMessage('Done, report sent')
       })()
     // A branch answers its starter's request by message and keeps working in the same round, as with a submit.
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('REPLYTHENWORK'))
@@ -438,6 +444,11 @@ async function fixture(
             text: 'Ask the user. My picks: 1a',
           }),
         ],
+        { stopReason: 'toolUse' },
+      )
+    if (last.role === 'user' && fromBranch && resendExpired && text.includes('Not delivered:'))
+      return fauxAssistantMessage(
+        [fauxToolCall('message', { to: `#${fromBranch[2]}`, text: 'Resent correction' })],
         { stopReason: 'toolUse' },
       )
     if (last.role === 'user' && fromBranch && fromBranch[2] !== '1' && text.includes('MSGBACK'))
@@ -519,6 +530,9 @@ async function fixture(
       holding = false
     },
     holding: () => holding,
+    resendExpired: () => {
+      resendExpired = true
+    },
     reactorsSettled: events.settled,
     observed,
     transcripts,
@@ -1255,6 +1269,51 @@ it('expires a steer left queued behind the input that starts the next run', asyn
     f.observed.some((t) => t.startsWith('Message from') && t.includes('Late correction')),
   ).toBe(false)
   expect((await f.log())!.messages[0]).toMatchObject({ state: 'failed' })
+})
+it('expires a steer whose run failed, and keeps the input queued beside it', async () => {
+  const f = await fixture()
+  await f.recipient.submit({ type: 'input', content: 'FAILHOLD' }, context)
+  await until(f.holding)
+  const kept = await f.recipient.submit(
+    { type: 'input', content: 'Kept follow-up', whenBusy: 'followUp' },
+    context,
+  )
+  await f.send(`#${f.recipient.id}`, 'Late correction', { steer: true, reply: false })
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(InboxDoc, f.recipient.id, context))!.items.length === 2,
+  )
+  f.hold.release()
+  await until(async () => (await f.log())!.messages[0].state === 'failed')
+  expect((await f.log())!.messages[0].error).toContain('Not delivered')
+  expect(
+    (await f.opened.harness.snapshot(InboxDoc, f.recipient.id, context))!.items.map((i) => i.id),
+  ).toEqual([kept.id])
+  expect(
+    f.observed.some((t) => t.startsWith('Message from') && t.includes('Late correction')),
+  ).toBe(false)
+})
+it("resends an expired steer as an ordinary message, not as @ultimate's routed answer", async () => {
+  // Review of this change: the failure notice counted as the branch's own output, so @ultimate's resend was routed
+  // one-way and ended its run.
+  const f = await fixture()
+  f.resendExpired()
+  const b = await branched(f)
+  await b.branch.submit({ type: 'input', content: 'ANSWERHOLD' }, context)
+  await until(f.holding)
+  await f.send(`#${b.id}`, 'Late correction', { steer: true })
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(InboxDoc, b.id as ConversationId, context))!.items.length ===
+      1,
+  )
+  f.hold.release()
+  await until(async () =>
+    (await f.log())!.messages.some((m) => m.from === 1 && m.text === 'Resent correction'),
+  )
+  await b.settled()
+  const resent = (await f.log())!.messages.find((m) => m.text === 'Resent correction')!
+  expect([resent.reply, resent.routed]).toEqual([true, undefined])
 })
 it('delivers one answer to several messages once, and closes each', async () => {
   // #590386 answered messages 434, 435 and 436 in one run; its answer reached @ultimate three times
