@@ -1,3 +1,5 @@
+import { once } from 'node:events'
+import { MessageChannel, Worker } from 'node:worker_threads'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
@@ -134,6 +136,20 @@ export async function closedChapter(home: string, active: string, options: unkno
   return chapter === active ? undefined : chapterFiles(home, chapter).database
 }
 
+export async function readChapterOffThread(database: string, op: HistoryRead, args: unknown[]) {
+  const { port1: answer, port2: reply } = new MessageChannel()
+  const worker = new Worker(new URL('./chapter-worker.ts', import.meta.url), {
+    workerData: { database, op, args, reply },
+    transferList: [reply],
+  })
+  const failed = once(worker, 'error').then(([error]) => {
+    throw error
+  })
+  const [result] = (await Promise.race([once(answer, 'message'), failed])) as [unknown]
+  answer.close()
+  return result
+}
+
 export function readChapter(database: string, op: HistoryRead, args: unknown[]) {
   using chapter = openChapter(database)
   if (op === 'conversations') {
@@ -175,7 +191,7 @@ export function readChapter(database: string, op: HistoryRead, args: unknown[]) 
         ? chapter.conversations()
         : [{ id: id(options.conversationId) }]
     for (const record of records) {
-      for (const entry of chapter.entries(record.id)) {
+      for (const entry of chapter.entries(record.id, undefined, text)) {
         const hit = searchHit(entry, text, options)
         if (hit) matches.push(hit)
         if (matches.length === count) return matches

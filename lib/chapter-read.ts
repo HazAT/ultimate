@@ -20,16 +20,20 @@ export function openChapter(database: string) {
     const row = db.prepare('SELECT record FROM conversations WHERE id = ?').get(id)
     return row && (JSON.parse(String(row.record)) as ConversationRecord)
   }
-  function* entries(id: ConversationId, before?: EntryId): Generator<EntryRecord> {
+  function* entries(
+    id: ConversationId,
+    before?: EntryId,
+    containing?: string,
+  ): Generator<EntryRecord> {
     let record = conversation(id)
     let upper = before === undefined ? Number.MAX_SAFE_INTEGER : before - 1
     while (true) {
       if (!record) throw new Error('Unknown conversation')
       for (const row of db
         .prepare(
-          'SELECT record FROM entries WHERE conversation_id = ? AND id <= ? ORDER BY id DESC',
+          'SELECT record FROM entries WHERE conversation_id = ? AND id <= ? AND instr(record, ?) > 0 ORDER BY id DESC',
         )
-        .iterate(record.id, upper))
+        .iterate(record.id, upper, containing ?? ''))
         yield JSON.parse(String(row.record)) as EntryRecord
       if (!record.parent) return
       upper = Math.min(upper, record.parent.at)

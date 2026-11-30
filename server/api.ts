@@ -23,6 +23,7 @@ import type {
 import { createReads } from './reads.ts'
 import type { Reads } from './reads.ts'
 import {
+  HEARTBEAT_MS,
   MAX_SUBSCRIPTION_BATCH_BYTES,
   UI_REVISION,
   imageMimeTypes,
@@ -151,8 +152,8 @@ function eventStream(response: ServerResponse) {
     'X-Accel-Buffering': 'no',
   })
   response.write('retry: 500\n\n')
-  const stopHeartbeat = every(15000, () => {
-    if (!response.destroyed) response.write(': heartbeat\n\n')
+  const stopHeartbeat = every(HEARTBEAT_MS, () => {
+    if (!response.destroyed) response.write('event: heartbeat\ndata: {}\n\n')
   })
   return {
     send: (name: keyof ServerEvents, data: ServerEvents[keyof ServerEvents], sub?: number) => {
