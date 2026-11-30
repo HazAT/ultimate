@@ -10,6 +10,7 @@ import {
   api,
   column,
   ComposerPlaceholder,
+  ComposerPrefix,
   ComposerRedirect,
   composerRenderers,
   ConversationScope,
@@ -262,6 +263,7 @@ function ComposerEditor(props: { dock?: boolean }) {
   const draft = createMemo(() => getDraft(id()))
   const [placeholder, setPlaceholder] = createSignal<string>()
   const talk = useProvided(DictationShortcut, () => null)
+  const prefix = useProvided(ComposerPrefix, () => ({ conversation: id() }))
   const models = useModels()
   const viewport = useViewport()
   const idlePlaceholder = () => {
@@ -293,9 +295,15 @@ function ComposerEditor(props: { dock?: boolean }) {
         ? await withdrawQueuedSteer(api, conversationId, inbox(), login())
         : undefined
     const input = withdrawn ? mergedSteer(withdrawn, typed) : typed
+    const before = prefix()
+    const text = before ? `${before.text}\n\n${input.text}` : input.text
     events.emit('ultimate:sent', { conversationId })
     try {
-      return await writingAs(who, () => api.submit(input.text, mode, conversationId, input.images))
+      const result = await writingAs(who, () =>
+        api.submit(text, mode, conversationId, input.images),
+      )
+      if (before) writingAs(who, before.sent)
+      return result
     } catch (failure) {
       if (withdrawn) {
         const kept = current.get().revision === typedAt ? storedText(current) : current.get().text

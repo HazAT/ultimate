@@ -57,7 +57,13 @@ import { Composer } from '../../web/src/app/composer.solid.tsx'
 import { Dock, StatusLine } from '../../web/src/app/shell.solid.tsx'
 import { registry, store, uiState } from '../../web/src/sdk/client.ts'
 import { Button } from '../../web/src/components/ui/button.solid.tsx'
-import { ComposerRedirect, Dictation, provide, writingAs } from '../../web/src/sdk/solid.ts'
+import {
+  ComposerPrefix,
+  ComposerRedirect,
+  Dictation,
+  provide,
+  writingAs,
+} from '../../web/src/sdk/solid.ts'
 import type { ComposerTarget, SolidInboxProps } from '../../web/src/sdk/solid.ts'
 
 const faux = { provider: 'faux', id: 'faux-1', available: true }
@@ -230,6 +236,44 @@ it('withdraws a queued steer into the next steer, and restores both when the sub
     text: 'first steer\nsecond steer',
     error: 'model offline',
   })
+})
+
+it('puts a provided prefix before the sent text and reports it sent only once accepted', async () => {
+  const sent = vi.fn<() => void>()
+  await registry.setLoaders({
+    '/extensions/prefix/web.solid.tsx': async () => ({
+      default: {
+        provides: [
+          provide(
+            ComposerPrefix,
+            (input) => () =>
+              input().conversation === 14 ? { text: 'about message #3', sent } : undefined,
+          ),
+        ],
+      },
+    }),
+  })
+  await show(14)
+  renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  harness.failSubmit = true
+  const send = (text: string) =>
+    act([
+      { ref: 'Prompt for conversation #14', action: 'setValue', args: [text] },
+      { ref: 'Send prompt to conversation #14', action: 'press' },
+    ])
+  await send('refused')
+  expect(sent).not.toHaveBeenCalled()
+  expect(getDraft(14).get().text).toBe('refused')
+  harness.failSubmit = false
+  await send('accepted')
+  expect(submits().map((post) => post.body)).toEqual([
+    { text: 'about message #3\n\nrefused', images: [] },
+    { text: 'about message #3\n\naccepted', images: [] },
+  ])
+  expect(sent).toHaveBeenCalledOnce()
+  await registry.setLoaders({})
 })
 
 it("leaves a person's queued steer to them when an agent sends or presses ↑ on their page", async () => {

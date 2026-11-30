@@ -337,6 +337,15 @@ export const ComposerPlaceholder = definePoint<
   string | undefined
 >('ultimate.composerPlaceholder')
 /**
+ * Text put before what conversation `conversation`'s own composer sends, separated by a blank line (`reply` provides
+ * it: the reference to the message being replied to). The last provider that answers wins; `sent` runs once that input
+ * was accepted. A `ComposerRedirect`'s sends go without it.
+ */
+export const ComposerPrefix = definePoint<
+  { conversation: ConversationId | undefined },
+  { text: string; sent: () => void } | undefined
+>('ultimate.composerPrefix')
+/**
  * What conversation `conversation`'s transcript shows before its first message, in place of the core's card of repo,
  * model, extensions and host (`conversations` provides it: a standing agent's mark and title). Each provider gets the
  * rendering so far as `core` and returns it, wraps it or replaces it.

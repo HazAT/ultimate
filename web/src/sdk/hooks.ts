@@ -150,6 +150,7 @@ export type {
 export {
   AnswerSpeaker,
   ComposerPlaceholder,
+  ComposerPrefix,
   ConversationKind,
   Dictation,
   DictationShortcut,
