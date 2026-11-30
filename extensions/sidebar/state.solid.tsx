@@ -94,6 +94,7 @@ export function useSidebarData() {
   const underway = useUnderway()
   const [concludedIds] = useSidebarState<number[]>('concluded', [])
   const [seen] = useSidebarState<Record<string, number>>('seen', {})
+  const [seenSince] = useSidebarState<number | null>('seenSince', null)
   const [expanded, setExpanded] = useSidebarState<number[]>('expanded', [])
   const rootsDoc = useDocOf(() => ROOT, RootsDoc)
   const roots = createMemo(() => new Set(rootsDoc()?.roots))
@@ -168,6 +169,11 @@ export function useSidebarData() {
     const wait = primaryWait()
     return wait?.on === 'remote' ? wait.project : undefined
   })
+  const unseen = (conversation: SidebarConversation) => {
+    const at =
+      seen()[conversation.id] ?? (conversation.branchOf ? (seenSince() ?? undefined) : undefined)
+    return at !== undefined && (conversation.answerAt ?? 0) > at && conversation.id !== shownId()
+  }
   const labelOf = (input: Parameters<typeof conversationWait>[0]) =>
     waitLabel(conversationWait(input, log(), timers()), ultimateId(), primaryWait(), remote())
   return {
@@ -186,7 +192,6 @@ export function useSidebarData() {
     remote,
     roots,
     row,
-    seen,
     setExpanded,
     shownId,
     shownTop,
@@ -196,6 +201,7 @@ export function useSidebarData() {
     topLevel,
     ultimateId,
     underway,
+    unseen,
     working,
   }
 }

@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest'
 import { ROOT } from '@/sdk/solid'
 import { provide } from '@/sdk/types.ts'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
-import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
+import { SOURCE_HEADER, UI_REVISION } from '../../../../shared/protocol.ts'
 import type { ExtensionActionRequest, UiUpdateRequest } from '../../../../shared/protocol.ts'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
@@ -17,7 +17,7 @@ import { ConversationPhase } from '../../../conversations/ui.solid.tsx'
 import { RootsDoc } from '../../../lineage/refs.ts'
 import { MessagesDoc } from '../../../messages/refs.ts'
 import { RunsDoc, StandingDoc } from '../../../subagents/refs.ts'
-import { Conversations } from '../../sidebar.solid.tsx'
+import { Conversations, Seen } from '../../sidebar.solid.tsx'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
@@ -220,6 +220,63 @@ it("shows the coordinator's own turns and calls, the tree's cost, its workers an
   })
   expect(line()?.querySelector('[data-silent]')).toBeNull()
   harness.activity = {}
+})
+
+it('marks a never-opened branch unseen once it answers after seen tracking began', async ({
+  onTestFinished,
+}) => {
+  vi.useFakeTimers({ now: 4_000, toFake: ['Date'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  await registry.setLoaders({})
+  const { container, stream } = await mount(onTestFinished)
+  renderSolid(() => <Seen />)
+  flush()
+  const since = (write: { key: string }) => write.key === 'ext.conversations.seenSince'
+  expect(harness.writes.some(since)).toBe(false)
+  stream.send('ui', { value: {} })
+  flush()
+  await uiState.flush()
+  expect(harness.writes.filter(since)).toEqual([
+    { key: 'ext.conversations.seenSince', value: 4_000, source: 'app' },
+  ])
+  const answered = (branchAt: number, chatAt: number) =>
+    stream.send(
+      'conversations',
+      conversations.map((c) =>
+        c.id === branch
+          ? { ...c, answerAt: branchAt }
+          : c.id === earlier
+            ? { ...c, answerAt: chatAt }
+            : c,
+      ),
+    )
+  const status = () =>
+    container
+      .querySelector(`[data-in-flight="${branch}"] [data-status]`)
+      ?.getAttribute('data-status')
+  answered(3_000, 5_000)
+  flush()
+  expect(status()).toBe('idle')
+  answered(5_000, 5_000)
+  flush()
+  expect(status()).toBe('unseen')
+  const ref = agent.snapshot().find((entry) => entry.label === 'Earlier conversations')!.ref
+  await agent.act({ steps: [{ ref, action: 'setOpen', args: [true] }] })
+  flush()
+  expect(container.querySelector(`[data-conversation="${earlier}"]`)).not.toBeNull()
+  expect(container.querySelector(`[data-conversation="${earlier}"] [data-status]`)).toBeNull()
+  uiState.receive({
+    [UI_REVISION]: 1,
+    'ext.conversations.seenSince': 4_000,
+    'ext.conversations.seen': { [branch]: 5_000 },
+  })
+  flush()
+  expect(status()).toBe('idle')
+  answered(6_000, 5_000)
+  flush()
+  expect(status()).toBe('unseen')
 })
 
 it('lets an agent switch, rename, and persist a folded section', async ({ onTestFinished }) => {
