@@ -1,5 +1,75 @@
 Durable messages between conversations, standing agents and the user. Built in and on by default.
 
+## The model
+
+Ultimate's agents talk in five ways. Each has at most one path back, so no answer reaches anyone twice.
+
+1. **The one report.** A subagent or a branch is an async call. Its final answer is its one report to whoever
+   started it: delivered once, durably, with the guarantees of a tool result. Every run reports exactly once,
+   including a run that failed, one a person stopped and one that ended without text. The caller's own `subagent stop`
+   is the one exception: its tool result is the answer.
+2. **Messages between agents only steer or queue.** `message` to another agent changes what it is doing (steer) or
+   what it does next (queue). It opens no reply path: whatever the recipient has to say comes back as its report, or
+   not at all.
+3. **`ask` is the one way to reach the user.** An agent asks the user a decision with an answer card in its own
+   conversation. A run's final answer answers whoever woke that run: the user who typed, the starter whose input it
+   was.
+4. **Automations are a run that writes a script.** A watcher writes a script that watches something; each `FIRE` is an
+   input to the automation's subscribers, and nothing else. What a subscriber does with it is its own run.
+5. **Other projects.** One project's @ultimate reaches another's with `tell`, and only @ultimate crosses. With a reply
+   expected, the answer comes back to the asking @ultimate as an input, once, and travels no further. When the other
+   @ultimate hands the request to a branch, its first answer arrives as an interim note and the branch's report as
+   the answer.
+
+### What today's code still does differently
+
+The rules above are the target. The code still carries four extra paths; each is removed by its own branch, one at a
+time, in this order, each proven by an ultimate-eval A/B against its parent before it lands. Until all four have
+landed, nobody adds a new routing exception here: an incident becomes an item on this list, unless something is lost
+or delivered twice.
+
+1. **Reply-expected messages between agents.** Today `message` defaults to `reply: true`: the recipient's final answer
+   comes back as a `board.reply`, an owed answer can be settled by messaging the sender back (and that ends the run),
+   and an answer to a routed answer is an `echo`. A parent's message to its own subagent is already one-way.
+   - Removes: `reply` on agent-to-agent messages, the owed-answer path in `send.ts`, `board.reply` between agents,
+     `board.early-replies`, and the answers-back-down routing in `route.ts`. Roughly 400–600 lines across `send.ts`,
+     `delivery.ts`, `route.ts` and `addresses.ts`, plus their tests.
+   - Stops working: an agent can no longer message a peer it did not start and get the answer back as a reply. A
+     branch asking @ultimate mid-run, or @ultimate weighing in on a branch, becomes a one-way message that steers or
+     queues; the branch's answer still arrives as its report. Replies from the user (`ask`) and from other projects
+     (`tell`) stay.
+   - A/B: `recipe-v2` (turn flow and routing) and `recipe-ambiguous` (@ultimate's weigh-ins and question cards).
+2. **The judge and note promotion.** Today a branch's final answer goes to its starter as a note when the branch still
+   has work under way, a Jev classifier (`messages.judge`, `judge.ts`, provided by classify) decides whether it is
+   back-and-forth with the user (a note) or a result (a report), and a later report can promote the last note.
+   - Removes: the `judge` phase of `board.route` (about 100 of `route.ts`'s 588 lines), `judge.ts`, classify's
+     `judge.ts`, the `Judgements` document, the verdict chip (`judged.solid.tsx`) and note promotion. Roughly 300
+     lines.
+   - Stops working: nothing an agent calls. A branch the user is talking to directly wakes @ultimate after each of
+     its runs instead of being held back as a note; @ultimate reads it and ends its turn. That costs a turn per
+     exchange, which `ask` keeps rare, since a branch's question to the user is a card, not a final answer.
+   - A/B: `recipe-ambiguous` and `recipe-v2`.
+3. **Notify as a thin wrapper over the reporter.** Today `notify` is a third channel with its own record of what it
+   delivered (`lineage.notified`), checked against replies and reports so an answer is not sent twice.
+   - Removes: the `lineage.notified` document and the replied/reported checks in the `lineage.notify` task; notify
+     registers the caller as one more recipient of the target's next report. Roughly 100–150 lines in
+     `lineage/server.ts`.
+   - Stops working: nothing; `notify { id, wake? }` keeps its arguments and `#id finished` text.
+   - A/B: `recipe-v2`.
+4. **Automations' served-request routing.** Today an automation that @ultimate created while it owed someone an answer
+   takes that request over: its fire's result is routed back to the original asker (`board.serving`, `owed`,
+   `submitOutput`, `sendResult`, the `automation` owner). Branches that @ultimate hands a request to use the same
+   owner machinery, and so does `tell`.
+   - Removes: the `automation` owner and `MessagesApi.owed`'s automation argument, and with step 1 done the `branch`
+     owner for requests from other agents; `board.serving` keeps only the handoff of a `tell` to a branch. Roughly 300–500 lines across
+     `addresses.ts`, `delivery.ts`, `route.ts` and `automations/server.ts`.
+   - Stops working: a branch or another project that asked @ultimate something no longer receives the automation's
+     result automatically. @ultimate subscribes to the fire, and its run answers whoever woke it, or sends the result
+     on with `message` or `tell`.
+   - A/B: `recipe-reminder` (automations) and `recipe-tell` (cross-project tells).
+
+The reference below describes the code as it is today.
+
 ## Messaging
 
 `message { to, text, reply?: true, steer?, images? }` returns the message id at once. Address a conversation as
