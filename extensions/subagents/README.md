@@ -33,6 +33,10 @@ the stored assistant message.
   the parent. A run that a restart cut off (`interrupted`, `restart_limit`) is never retried. A later answer (a watchdog
   retry, or someone typing `continue` in the child) is delivered as a normal report, once. With the watchdog disabled the
   parent gets `[subagent <id> failed: <reason>: <error>]` instead.
+- **Stopped or failed runs.** Every run ends in one report. A person's Stop in the child reports
+  `[subagent <id> failed: stopped by the user before it answered]` with the child's last message, if it wrote one; a
+  run the parent's own message started reports its failures and Stops the same way. The parent's own `subagent stop`
+  reports nothing: its tool result is the answer. Concluding the tree reports nothing either.
 - **When Ultimate opens** it reports answers that arrived while it was closed, reading only the submissions after its
   high-water mark.
 - **Answers without a reporter.** The answer to the parent's one-way message, or to its reply to the child's own
