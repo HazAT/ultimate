@@ -38,6 +38,10 @@ or delivered twice.
      branch asking @ultimate mid-run, or @ultimate weighing in on a branch, becomes a one-way message that steers or
      queues; the branch's answer still arrives as its report. Replies from the user (`ask`) and from other projects
      (`tell`) stay.
+   - Prompts change with the code: the messages prompt section and `message` tool description in
+     `server.ts` ("its answer returns as a reply", "a message to an agent whose message you still owe an answer
+     becomes that answer"), @ultimate's definition (`agents/ultimate.md`: answering a branch with `message`, a
+     branch's reply waking it) and the lineage README's reply-enabled first message are rewritten in the same branch.
    - A/B: `recipe-v2` (turn flow and routing) and `recipe-ambiguous` (@ultimate's weigh-ins and question cards).
 2. **The judge and note promotion.** Today a branch's final answer goes to its starter as a note when the branch still
    has work under way, a Jev classifier (`messages.judge`, `judge.ts`, provided by classify) decides whether it is
