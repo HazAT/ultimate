@@ -1106,7 +1106,13 @@ describe('turns without an answer', () => {
             content,
             entry: {
               kind: 'board.message',
-              data: { id, from: f.opened.root.id, text: content, reply: false, delivery: 'followUp' },
+              data: {
+                id,
+                from: f.opened.root.id,
+                text: content,
+                reply: false,
+                delivery: 'followUp',
+              },
             },
           },
           context,
