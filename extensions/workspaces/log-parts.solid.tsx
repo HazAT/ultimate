@@ -42,6 +42,7 @@ export function headline(outcome: LanderOutcome, target?: string) {
 export const badges = (outcome: LanderOutcome) => [
   ...(outcome.needsRestart ? [restartBadge(outcome)] : []),
   ...(outcome.flaky?.length ? ['flaky'] : []),
+  ...(outcome.refs?.length ? ['stale refs'] : []),
 ]
 
 function Weight(props: { weight: NonNullable<LanderOutcome['weight']> }) {
@@ -78,6 +79,7 @@ export function OutcomeBody(props: { outcome: LanderOutcome; context: string }) 
       <For each={props.outcome.flaky}>
         {(command) => <p class="text-warning">flaky: {command}</p>}
       </For>
+      <For each={props.outcome.refs}>{(ref) => <p class="text-warning">{ref}</p>}</For>
       <Show when={props.outcome.needsRestart}>
         <p class={props.outcome.restartsItself ? 'text-muted-foreground' : 'text-warning'}>
           {restartLine(props.outcome.restartsItself)}

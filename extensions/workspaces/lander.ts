@@ -21,6 +21,7 @@ import { needsRestart as restartNeeded } from '../../lib/layers.ts'
 import { formatDuration } from '../../lib/format.shared.ts'
 import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import { landingWeight } from '../../lib/token-weight.ts'
+import { formatStaleRef, projectFiles, staleRefs, touchedBy } from '../../lib/stale-refs.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { CheckRan, SubmissionFailed, SubmissionLanded } from './api.ts'
 import { setup } from './setup.ts'
@@ -105,6 +106,7 @@ const starterLine = (
     ...(outcome.reason ? [outcome.reason] : []),
     ...(outcome.needsRestart ? [restartBadge(outcome)] : []),
     ...(outcome.flaky?.length ? [`flaky: ${outcome.flaky.join(', ')}`] : []),
+    ...(outcome.refs?.length ? [`${outcome.refs.length} stale references`] : []),
   ]
     .join(' · ')
     .replace(/\s*\n\s*/g, ' ')
@@ -295,6 +297,7 @@ type CheckedIntegration = {
   base: string
   integrated: string
   flaky: string[]
+  refs?: string[]
 }
 const landedOutcome = (landed: Landed): LanderOutcome => ({
   outcome: 'landed',
@@ -303,6 +306,7 @@ const landedOutcome = (landed: Landed): LanderOutcome => ({
   commits: landed.commits,
   paths: landed.paths,
   flaky: landed.flaky,
+  ...(landed.refs?.length ? { refs: landed.refs } : {}),
   ...(landed.weight ? { weight: landed.weight } : {}),
 })
 type CommittedDeliveryDecision = {
@@ -515,6 +519,7 @@ export function createLander(
               : `had nothing new to land on ${entry.target}.`,
             ...(landed.commits.length ? [`Commits:\n${landed.commits.join('\n')}`] : []),
             ...landed.flaky.map((command) => `Flaky: ${command}`),
+            ...(landed.refs ?? []).map((ref) => `Stale reference: ${ref}`),
           ].join('\n')
         const fail = async (reason: string, output?: string, hint?: string) => {
           const landed = await recordedFirstFastForward()
@@ -785,13 +790,17 @@ export function createLander(
                 `${await git(path, 'log', '--oneline', '-3')}\n${await git(path, 'status', '--short')}`.trim(),
                 'Submit again.',
               )
+            const refs = touchedBy(
+              staleRefs(path, await projectFiles(path)),
+              lines(await git(path, 'diff', '--name-only', base, 'HEAD')),
+            ).map(formatStaleRef)
             checkedIntegration = await runtime.memo<CheckedIntegration>(
               `prepared:${id}:${attempt}`,
-              { base, integrated: mergedBeforeChecks.sha, flaky },
+              { base, integrated: mergedBeforeChecks.sha, flaky, refs },
               context,
             )
           }
-          const { base, integrated, flaky } = checkedIntegration
+          const { base, integrated, flaky, refs } = checkedIntegration
           await step('fast-forwarding')
           let refused: string | undefined
           const moved = await serializeSourceWrites(source, async () => {
@@ -831,6 +840,7 @@ export function createLander(
             commits: lines(await git(source, 'log', '--oneline', `${base}..${integrated}`)),
             paths: lines(await git(source, 'diff', '--name-only', base, integrated)),
             flaky,
+            ...(refs?.length ? { refs } : {}),
             ...(weight ? { weight } : {}),
           }
           let landed = firstFastForwardCandidate

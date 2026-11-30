@@ -1,0 +1,8 @@
+# Paths in agents, skills and READMEs that are meant not to exist here; see the workspaces README "Stale references".
+# A line names a reference as written, or a file whose references are all accepted.
+.ultimate/automations
+.ultimate/onboarding.json
+.ultimate/worktree-setup.sh
+.ultimate/extensions
+.ultimate/extensions/
+docs/agents.md

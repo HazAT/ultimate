@@ -118,6 +118,7 @@ For each submission it:
    lines seen so far and the output tail. A failing check reruns once: passing then is flaky, with a note naming what
    failed first. A passed check records its last output line as `summary`; a failed run keeps its output tail in the
    log, so a flaky one can still be diagnosed.
+   Then it looks for stale references (below) and keeps those the landing touched as warnings.
 4. Fast-forwards the target in the source checkout. If the target moved meanwhile it starts again, at most three
    attempts.
 5. With `lander.push`, pushes (never forced); a rejection integrates again once, then is reported.
@@ -140,6 +141,18 @@ ends before its report (say, faulted by a reload that changed the document) is r
 merge and checks, pushes `landed.sha` if the target still holds it, and reports the original landing. The extension
 restarts a missing or ended lander for every non-empty queue on open, on each reload and when a task of the previous
 code faults; a fault of the current code waits for the next submit, so a deterministic fault does not loop.
+
+### Stale references
+
+Every landing, in every project, warns about paths that no longer exist in the agents, skills and READMEs agents read
+(`lib/stale-refs.ts`): `AGENTS.md`, `agents/`, `skills/`, extension READMEs and the same under `.ultimate/`. A
+reference is a local Markdown link, or a backticked path whose first segment is a file or folder of the project (so
+`provider/model` stays quiet); fenced code is skipped. The lander keeps the warnings in files the landing changed or
+pointing at paths it changed, and shows them on the landing card and in the report, as `file:line`, the missing path
+and the fix. They never block a landing. `node scripts/refs.ts [project]` lists all of them; this repository's
+`pnpm check` runs it. A path meant not to exist (an example, something created later, outside the repository) goes on a
+line of `.ultimate/refs-ignore`, as written; a line naming a file accepts all its references. One file, no inline
+markers, so the exceptions of a project are reviewed in one place and the scanned Markdown stays clean.
 
 Settings (`.ultimate/settings.json`), both optional:
 `"lander": { "checks": ["pnpm check", [{ "command": "pnpm test", "timeout": 180 }, "pnpm test:e2e"]], "push": "origin" }`.

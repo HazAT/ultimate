@@ -19,6 +19,7 @@ type LastOutputLine = string
 type TargetTipBeforeLanding = string
 type PushedRemoteBranch = string
 type OutputTail = string
+type StaleReferenceWarning = string
 type UnixMilliseconds = number
 
 export type QueueEntry = {
@@ -41,6 +42,7 @@ export type Landed = {
   commits: string[]
   paths: string[]
   flaky: string[]
+  refs?: StaleReferenceWarning[]
   weight?: Weight
 }
 export type Weight = { added: number; removed: number; tokens: number }
@@ -63,6 +65,7 @@ export type LanderOutcome = {
   commits?: string[]
   paths?: string[]
   flaky?: string[]
+  refs?: StaleReferenceWarning[]
   weight?: Weight
   pushed?: PushedRemoteBranch
   needsRestart?: boolean
