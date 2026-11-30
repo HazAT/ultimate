@@ -27,7 +27,7 @@ The pid file and log live in `<home>/background/<conversation>/`, named after th
 After spawning, the call commits a check that the conversation and its owners are not concluded, together with the
 group's entry in the root's `coding-tools.background` document (`BackgroundGroups` in `api.ts`) and the event
 `coding-tools.background-started`; a concluded conversation or a failed commit stops the new group at once. The
-document lists the groups that still run: the commit that reports a group's end removes it, and messages' `working`
+document lists the groups that still run: the commit that reports a group's end removes it, and the lander
 counts a conversation with a group there as under way, so a landing leaves it open until the run after the exit.
 Concluding emits `conversations.concluded` with the conversation and every conversation it owns; the
 `stop-background` reactor takes their groups from the document into a durable effect that stops them and removes

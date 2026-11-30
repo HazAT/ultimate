@@ -51,6 +51,7 @@ import { BranchReceipts, rootOf, startBranch } from '../../lineage/server.ts'
 import type { BranchInput } from '../../lineage/server.ts'
 import { Branch, Roots, Tally } from '../../lineage/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
+import { BackgroundGroups } from '../../coding-tools/api.ts'
 import { landingPending, pendingLandingCards, Workspaces } from '../../workspaces/workspaces.ts'
 import { actions as conversationActions } from '../../conversations/server.ts'
 import { concludedIn } from '../../conversations/projection.ts'
@@ -1888,6 +1889,16 @@ it("leaves a branch's final answer as a note while its work is under way", async
     undefined,
   ])
   expect(view.entries.filter((e) => e.id > note!.id && e.kind === 'pi.assistant')).toHaveLength(0)
+})
+it("reports a branch's final answer while its background command runs", async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[b.id] = ['dev-server']
+  }, context)
+  await b.later('Done; the dev server keeps running')
+  await until(async () => (await b.from()).length === 2)
+  expect((await b.from())[1]).toMatchObject({ report: true })
 })
 it('leaves the final answer of a branch its landing concluded as a note, since the landing woke the starter', async () => {
   const f = await fixture()
