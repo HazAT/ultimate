@@ -19,8 +19,7 @@ import type { MemoryItem } from '../lineage/refs.ts'
 import { Standing } from '../subagents/api.ts'
 import { RecallDoc } from './refs.ts'
 import type { RecallState } from './refs.ts'
-import { RecalledEntry, userTextOf } from './types.shared.ts'
-import { nudgeBehavior } from './nudge.ts'
+import { RecalledEntry } from './types.shared.ts'
 import { MessageEntry } from '../entries/api.ts'
 import type { Recalled } from './types.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -67,6 +66,17 @@ export const recallQuestion = (memories: Record<string, MemoryItem>) =>
 
 export const queryQuestion = (memories: Record<string, MemoryItem>) =>
   memoryChoice(QUERY_INSTRUCTIONS, 'No memory is about this query.', memories)
+
+const textOf = (entry: EntryRecord) =>
+  (entry.model ?? [])
+    .flatMap((message) =>
+      message.role !== 'user'
+        ? []
+        : typeof message.content === 'string'
+          ? [message.content]
+          : message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])),
+    )
+    .join('\n')
 
 const messageOf = (input: EntryRecord) =>
   input.kind === 'pi.user' || input.kind === 'board.message' ? input : undefined
@@ -117,13 +127,10 @@ export default function recall(host: ExtensionHost) {
         .map(([slug]) => slug)
     },
   })
-  const { NudgeTask, afterRun } = nudgeBehavior(host)
   return defineExtension({
     name: 'recall',
-    tasks: [NudgeTask],
     hooks: [
       hook(GenerationTask, {
-        afterRun,
         beforeRequest: async (request, api, ctx) => {
           const classify = host.want(ClassifyApi)
           const id = api.conversationId
@@ -136,7 +143,6 @@ export default function recall(host: ExtensionHost) {
           const input = liveContextAfterCompaction.entries.findLast(isInput)
           const message = input && messageOf(input)
           if (!input || !message) return undefined
-          const text = userTextOf(message)
           const state = await api.snapshot(Recall, id, ctx)
           if (state?.last !== undefined && state.last >= input.id) {
             const placed = liveContextAfterCompaction.entries.at(-1)
@@ -171,7 +177,7 @@ export default function recall(host: ExtensionHost) {
           try {
             const result = await classify.ask(
               {
-                state: { from: senderOf(message), message: text.slice(0, 4000) },
+                state: { from: senderOf(message), message: textOf(message).slice(0, 4000) },
                 questions: { memory: recallQuestion(memories) },
               },
               AbortSignal.any([
