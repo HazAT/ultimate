@@ -35,15 +35,14 @@ import { CallerAction, SettleAction } from './refs.ts'
 import type { Via } from './refs.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { imagesParameter, SCAN_PAGE } from '../../lib/images.ts'
-import { owed, parentOf, resolveRecipient, Serving, Started, starterOf } from './addresses.ts'
+import { owed, parentOf, Serving, Started, starterOf } from './addresses.ts'
 import { Concluded } from '../conversations/api.ts'
 import { dropped } from './outcomes.ts'
 import { delivery, reconcileOutputs, retireOutput, settle, submitOutput } from './delivery.ts'
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
-import { branchesConcluded, inputsFrom, route, working } from './route.ts'
-import { isOwed } from '../../lib/message-state.shared.ts'
+import { branchesConcluded, route, working } from './route.ts'
 import {
   dismissTell,
   projectsSection,
@@ -359,29 +358,6 @@ export default function messages(host: ExtensionHost) {
       )
     }, ctx)
   }
-  const answersBranch = async (
-    input: { to: string; reply?: boolean },
-    from: ConversationId,
-    callId: string,
-    ctx: Context,
-  ) => {
-    const branch = await resolveRecipient(host, input.to, from, ctx)
-    if (typeof branch !== 'number') return { alone: false }
-    return host.harness().commit(async (tx) => {
-      const run = await inputsFrom(host, tx, from, branch)
-      const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-      const paysRequest = log.messages.some((m) => m.from === branch && m.to === from && isOwed(m))
-      if (paysRequest || input.reply === true || !run.ends) return { alone: run.alone }
-      const newestFirst = (await tx.scanEntries({ conversationId: from }, SCAN_PAGE)).items
-      const routed = callerOf(newestFirst.toReversed(), callId)?.id
-      return { alone: true, ...(routed === undefined ? {} : { routed }) }
-    }, ctx)
-  }
-  const terminateRun = async (conversationId: ConversationId, ctx: Context) => {
-    const run = (await host.harness().snapshot(LiveDoc, conversationId, ctx))?.run
-    if (run) await observeRun(conversationId, run.taskId, ctx, true)
-    return { terminate: true as const }
-  }
   return defineExtension({
     name: 'messages',
     tasks: [delivery(host), route(host), settle(host), tellTask(host), EndRun],
@@ -465,7 +441,6 @@ export default function messages(host: ExtensionHost) {
         parameters: obj({
           to: str(),
           text: str({ minLength: 1 }),
-          reply: opt(bool()),
           steer: opt(bool()),
           images: opt(imagesParameter),
         }),
@@ -473,6 +448,10 @@ export default function messages(host: ExtensionHost) {
           if (args && typeof args === 'object' && 'questions' in args)
             throw new Error(
               'message carries no questions: ask the user a decision with the ask tool, ask {text, questions, images?}, which is your final answer. A subagent, or an agent without ask, puts the decisions in its final answer instead.',
+            )
+          if (args && typeof args === 'object' && 'reply' in args)
+            throw new Error(
+              "message is one-way and takes no reply: send it without reply. Whatever the recipient has to say comes back as its report when you started it, or not at all; to wait on an agent you didn't start, start a subagent or branch, or ask @ultimate (from @ultimate: tell, for another project).",
             )
           return args as never
         },
@@ -484,57 +463,23 @@ export default function messages(host: ExtensionHost) {
             throw new Error(
               'Write to the user in your final answer; it also reaches whoever woke you. To ask them a decision, call ask.',
             )
-          type Run = { alone: boolean; routed?: number }
-          const run: Run =
-            (await api.memo<Run>('run', ctx)) ??
-            (await api.memo<Run>(
-              'run',
-              await answersBranch(input, api.conversationId, api.callId, ctx),
-              ctx,
-            ))
-          const routed = run.routed === undefined ? undefined : parseEntryId(run.routed)
-          const sendOnce = async () =>
-            api.memo(
+          const id =
+            (await api.memo<number>('message-id', ctx)) ??
+            (await api.memo(
               'message-id',
               await send(
                 host,
                 api.conversationId,
                 {
                   ...input,
-                  ...(routed === undefined ? {} : { reply: false }),
                   images:
                     typeof input.images === 'number' ? parseEntryId(input.images) : input.images,
                 },
                 ctx,
-                {
-                  taskId: api.taskId,
-                  callId: api.callId,
-                  ...(routed === undefined ? {} : { routed }),
-                  ...((
-                    await host.harness().snapshot(LiveDoc, api.conversationId, ctx)
-                  )?.tools?.some((slot) => slot.name === ASK)
-                    ? { besideAsk: true as const }
-                    : {}),
-                },
+                { taskId: api.taskId, callId: api.callId },
               ),
               ctx,
-            )
-          const id = (await api.memo<number>('message-id', ctx)) ?? (await sendOnce())
-          const sent = (await host
-            .harness()
-            .snapshot(Messages, ROOT_CONVERSATION_ID, ctx))!.messages.find(
-            (message) => message.id === id,
-          )
-          if (sent?.re !== undefined && run.alone)
-            return {
-              output: [{ type: 'text', text: `Sent as your answer to message ${sent.re}.` }],
-              control: await terminateRun(api.conversationId, ctx),
-            }
-          if (sent?.routed !== undefined)
-            return {
-              output: [{ type: 'text', text: `Message ${id} sent as your answer to its input.` }],
-              control: await terminateRun(api.conversationId, ctx),
-            }
+            ))
           return { output: [{ type: 'text', text: `Message ${id} sent.` }] }
         },
       }),

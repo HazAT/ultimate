@@ -22,12 +22,10 @@ import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
 import { terminal } from './log.ts'
 import type { Message } from './api.ts'
-import type { DeliveredMessage, Judged, Serves } from './refs.ts'
-import { FiredEntry, FinishedEntry, MessageEntry, ReplyEntry } from '../entries/api.ts'
-import { LanderReportEntry } from '../workspaces/api.ts'
+import type { Judged, Serves } from './refs.ts'
+import { MessageEntry, ReplyEntry } from '../entries/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { send } from './send.ts'
-import { branchesAwaitingRemoteReply } from './remote.ts'
 import { ownerOutput, sameOwner, Serving, Started } from './addresses.ts'
 import { sendResult } from './delivery.ts'
 import { scanNonterminalTasks } from './tasks.ts'
@@ -173,8 +171,6 @@ export async function reported(
   starter: ConversationId,
   inputs: { entry: EntryId; submission: SubmissionId }[],
 ) {
-  const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-  const newestAnsweredBranchMessage = new Map<ConversationId, number>()
   const concluded = await host.need(ConversationsApi).concludedIn(tx)
   const outputs: (NonNullable<Awaited<ReturnType<typeof ownerOutput>>> & {
     submission: SubmissionId
@@ -188,50 +184,8 @@ export async function reported(
     const output = await ownerOutput(host, tx, starter, entry)
     if (output && (output.owner.kind !== 'branch' || concluded.has(output.owner.id)))
       outputs.push({ ...output, submission })
-    if (FiredEntry.is(entry) || FinishedEntry.is(entry)) {
-      for (const branch of entry.data.branches ?? []) {
-        const branchSpokeLast =
-          log.messages.findLast((m) => m.from === branch && m.to === starter)?.id ?? 0
-        newestAnsweredBranchMessage.set(
-          branch,
-          Math.max(newestAnsweredBranchMessage.get(branch) ?? 0, branchSpokeLast),
-        )
-      }
-      continue
-    }
-    if (LanderReportEntry.is(entry)) {
-      if (output?.owner.kind !== 'branch') continue
-      const branch = output.owner.id
-      const last = log.messages.findLast((m) => m.from === branch && m.to === starter)?.id ?? 0
-      newestAnsweredBranchMessage.set(
-        branch,
-        Math.max(newestAnsweredBranchMessage.get(branch) ?? 0, last),
-      )
-      continue
-    }
-    const data: Partial<DeliveredMessage> | undefined =
-      MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
-    if (!ReplyEntry.is(entry) && !(MessageEntry.is(entry) && data?.reply === false)) continue
-    if (ReplyEntry.is(entry) && data?.from === 'remote' && data.remote && !data.interim) {
-      for (const branch of await branchesAwaitingRemoteReply(tx, data.remote.key))
-        newestAnsweredBranchMessage.set(
-          branch,
-          Math.max(
-            newestAnsweredBranchMessage.get(branch) ?? 0,
-            log.messages.findLast((m) => m.from === branch && m.to === starter)?.id ?? 0,
-          ),
-        )
-      continue
-    }
-    if (typeof data?.from !== 'number' || data.echo === true) continue
-    const from = data.from
-    if ((await tx.doc(Started, from)).by !== starter) continue
-    newestAnsweredBranchMessage.set(
-      from,
-      Math.max(newestAnsweredBranchMessage.get(from) ?? 0, data.id ?? 0),
-    )
   }
-  const askers = Object.values(owners).flatMap<{
+  return Object.values(owners).flatMap<{
     request: Serves
     source?: string
     interim: boolean
@@ -244,55 +198,6 @@ export async function reported(
       ? [{ request, interim: true }]
       : []
   })
-  const localHandOns = new Set(
-    Object.values(owners).flatMap(({ request, assignedBy }) =>
-      typeof request.from === 'number' && answered.has(assignedBy) ? [request.from] : [],
-    ),
-  )
-  const branches: ConversationId[] = []
-  for (const [branch, since] of newestAnsweredBranchMessage)
-    if (
-      !concluded.has(branch) &&
-      !localHandOns.has(branch) &&
-      !askers.some((a) => a.request.from === branch) &&
-      !log.messages.some((m) => m.from === starter && m.to === branch && m.id > since)
-    )
-      branches.push(branch)
-  return { branches, askers }
-}
-
-export async function inputsFrom(
-  host: ExtensionHost,
-  tx: Tx,
-  id: ConversationId,
-  to: ConversationId,
-) {
-  const inputs: { entry: EntryId; submission: SubmissionId }[] = []
-  let alone = true
-  let asked = false
-  for (const submission of (await tx.doc(LiveDoc, id)).run?.inputs ?? []) {
-    const record = await tx.submission(submission)
-    const entry =
-      record?.type === 'input' && record.entry !== undefined
-        ? await tx.entry(record.entry)
-        : undefined
-    const data: { from?: unknown; reply?: boolean } | undefined =
-      MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
-    if (entry && data?.from === to) inputs.push({ entry: entry.id, submission })
-    else alone = false
-    if (MessageEntry.is(entry) && data?.reply === true) asked = true
-  }
-  const standing = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === id
-  alone &&= inputs.length > 0
-  return {
-    alone: !standing || alone,
-    ends:
-      standing &&
-      alone &&
-      !asked &&
-      (await tx.doc(Started, to)).by === id &&
-      (await reported(host, tx, id, inputs)).askers.length === 0,
-  }
 }
 
 interface Route {
@@ -302,8 +207,6 @@ interface Route {
   options: {
     note?: boolean
     report?: boolean
-    echo?: boolean
-    routed?: EntryId
     judged?: Judged
   }
 }
@@ -317,7 +220,6 @@ async function outputsPlaced(
   const placing = ({ input, state }: { input: unknown; state: { status: string } }) => {
     if (state.status === 'terminal') return false
     const { message } = input as { message: Message }
-    if (message.from === starter && message.to === branch) return message.reply
     const { phase, submission } =
       (state as { checkpoint?: { phase?: string; submission?: number } }).checkpoint ?? {}
     return (
@@ -415,11 +317,7 @@ export function route(host: ExtensionHost) {
                 : ''
             if (!text.trim()) return []
             if (down) {
-              const { branches, askers } = await reported(host, tx, by, inputsSettledByThisAnswer)
-              const together =
-                branches.length > 1
-                  ? `(This answers ${branches.map((b) => `#${b}`).join(' and ')} together.)\n\n`
-                  : ''
+              const askers = await reported(host, tx, by, inputsSettledByThisAnswer)
               const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
               for (const { request, source, interim } of askers) {
                 if (!interim) delete owners[request.message]
@@ -428,69 +326,19 @@ export function route(host: ExtensionHost) {
                   : text
                 await sendResult(host, tx, id, request, result, { answer, interim })
               }
-              return branches.map((to) => ({
-                to,
-                text: together + text,
-                requestId: `route:${answer}:${to}`,
-                options: { routed: answer },
-              }))
+              return []
             }
 
-            let everyInputReturnsToAnotherAsker = true
-
-            let answersOnlyRoutedInputs = true
-            const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
             const entries = await Promise.all(
               inputsSettledByThisAnswer.map(({ entry }) => tx.entry(entry)),
             )
-            for (const entry of entries) {
-              const data: Partial<DeliveredMessage> | undefined =
-                MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
-              const repliedByMessageMidRun =
-                data?.id !== undefined &&
-                log.messages.some(
-                  (m) => m.from === id && m.to === by && m.re === data.id && m.answer === undefined,
-                )
-              const asked =
-                MessageEntry.is(entry) &&
-                data?.reply === true &&
-                data.from !== 'user' &&
-                !repliedByMessageMidRun
-              if (asked && data?.from === by) return []
-              if (!asked) everyInputReturnsToAnotherAsker = false
-              if (data?.routed !== true) answersOnlyRoutedInputs = false
+            const report = !(await concludedOrWorkUnderway(host, tx, id))
+            const toStarter: Route = {
+              to: by,
+              text,
+              requestId: `route:${answer}`,
+              options: { note: !report, report },
             }
-
-            const report =
-              !answersOnlyRoutedInputs && !(await concludedOrWorkUnderway(host, tx, id))
-            const routeToStarter = (body: string, options: Route['options']) => [
-              {
-                to: by,
-                text: body,
-                requestId: `route:${answer}`,
-                options: { note: !report, report, ...options },
-              },
-            ]
-            if (everyInputReturnsToAnotherAsker) {
-              if (!report) return []
-
-              const promoteLastNote = (last: Message | undefined) => {
-                if (
-                  last?.from !== id ||
-                  last.reply ||
-                  last.report ||
-                  last.re !== undefined ||
-                  (last.judged && 'report' in last.judged && last.judged.report < 0.5)
-                )
-                  return []
-                return routeToStarter(last.text, last.judged ? { judged: last.judged } : {})
-              }
-              const last = log.messages.findLast(
-                (m) => (m.from === id && m.to === by) || (m.from === by && m.to === id),
-              )
-              return promoteLastNote(last)
-            }
-            const [toStarter] = routeToStarter(text, { echo: answersOnlyRoutedInputs })
             if (!report) return [toStarter]
             const first = Math.min(...inputsSettledByThisAnswer.map(({ entry }) => entry))
             return {

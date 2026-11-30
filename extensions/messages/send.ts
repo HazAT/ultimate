@@ -1,4 +1,4 @@
-import type { ConversationId, EntryId, TaskId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -74,12 +74,9 @@ export async function send(
     device?: Device
     via?: Via
     report?: boolean
-    routed?: EntryId
-    echo?: boolean
     judged?: Judged
     stillReports?: (tx: Tx) => Promise<boolean>
     serveBranch?: true
-    besideAsk?: true
   } = {},
 ) {
   const { taskId, callId, requestId, answerId, device, via } = options
@@ -151,51 +148,13 @@ export async function send(
       for (const m of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages)
         if (openQuestion(m) && m.id === input.re) m.state = input.dismiss ? 'dismissed' : 'answered'
     let re = input.re
-    if (from !== 'user' && input.reply !== false) {
-      const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-
-      const readMessageOwedToRecipient = log.messages.find(
-        (m) => m.to === from && m.from === to && isOwed(m),
+    if (from !== 'user' && to === 'user') {
+      const owedToUser = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
+        (m) => m.to === from && m.from === 'user' && isOwed(m),
       )
-
-      if (readMessageOwedToRecipient && to === 'user') {
-        readMessageOwedToRecipient.state = 'answered'
-        re = readMessageOwedToRecipient.id
-      } else if (readMessageOwedToRecipient) {
-        if (options.besideAsk)
-          throw new Error(
-            `An ask in this round answers ${toLabel}: it gets the ask's text, so leave this message out.`,
-          )
-        readMessageOwedToRecipient.state = 'answered'
-        const response = await append(tx, {
-          from,
-          to,
-          text: input.text,
-          reply: false,
-          re: readMessageOwedToRecipient.id,
-          state: 'sent',
-          ...(callId === undefined ? {} : { call: callId }),
-          ...(images ? { images } : {}),
-        })
-        await tx.createTask(
-          delivery(host),
-          {
-            message: readMessageOwedToRecipient,
-            steer: false,
-            note: false,
-            fromLabel: toLabel,
-            toLabel: fromLabel,
-            reply: { message: response, failed: false },
-          },
-          {
-            conversationId: ROOT_CONVERSATION_ID,
-            ownership: { kind: 'conversation' },
-            background: true,
-          },
-        )
-        if (receipt && callId !== undefined) receipt.ids[callId] = response.id
-        if (requests && requestId !== undefined) requests.ids[requestId] = response.id
-        return response.id
+      if (owedToUser) {
+        owedToUser.state = 'answered'
+        re = owedToUser.id
       }
     }
     if (options.serveBranch && typeof from === 'number' && typeof to === 'number')
@@ -209,15 +168,13 @@ export async function send(
       from,
       to,
       text: input.text,
-      reply: !toOwnSubagent && input.reply !== false,
+      reply: (from === 'user' || to === 'user') && input.reply !== false,
       state: to === 'user' ? 'delivered' : 'sent',
       ...(re === undefined ? {} : { re }),
       ...(callId === undefined ? {} : { call: callId }),
       ...(images ? { images } : {}),
       ...(questions ? { questions } : {}),
       ...(report ? { report: true as const } : {}),
-      ...(options.routed !== undefined ? { routed: options.routed } : {}),
-      ...(options.echo ? { echo: true as const } : {}),
       ...(options.judged ? { judged: options.judged } : {}),
       ...(via ? { via } : {}),
       ...(from === 'user' && !via && device?.login ? { login: device.login } : {}),
@@ -294,7 +251,7 @@ export async function send(
         {
           message,
           steer,
-          note: note ?? (starter === to && input.reply === false),
+          note: note ?? starter === to,
           fromLabel,
           toLabel,
         },

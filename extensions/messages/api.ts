@@ -91,11 +91,8 @@ export type MessagesService = {
     input: { project: string; machine?: string; text: string; reply?: boolean },
     ctx: Context,
   ): Promise<{ message: number; delivered: number }>
-  /**
-   * In the creation transaction, let `automation` take over the requests related to @ultimate's current run.
-   * Omit the id if the automation doesn't wake @ultimate. Return the branches that still expect the run's feedback.
-   */
-  owed(tx: Tx, to: ConversationId, automation?: string): Promise<{ branches?: ConversationId[] }>
+  /** In the creation transaction, let `automation`, whose fires wake @ultimate, take over the requests of its current run. */
+  owed(tx: Tx, to: ConversationId, automation: string): Promise<void>
   /** Admit an automation fire and track requests it owns in the same transaction. */
   submitFire(
     tx: Tx,
