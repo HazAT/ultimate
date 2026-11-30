@@ -439,7 +439,9 @@ export function delivery(host: ExtensionHost) {
           const answerReachesReplier =
             typeof m.from !== 'number' ||
             (await starterOf(host, m.to, ctx)) === m.from ||
-            (await starterOf(host, m.from, ctx)) === m.to ||
+            ((await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate ===
+              m.to &&
+              (await starterOf(host, m.from, ctx)) === m.to) ||
             (await parentOf(host, m.to, ctx)) === m.from
           const unsentAnswer = answerReachesReplier
             ? ''

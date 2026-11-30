@@ -2199,6 +2199,10 @@ it("routes @ultimate's final answer to a branch's reply back to the branch, once
     [false, expect.any(Number)],
   ])
   expect(toBranch[1].text).toContain('Reply from')
+  // Its answer is routed down to the branch, so the reply never tells @ultimate it goes nowhere.
+  const reply = f.observed.find((t) => t.startsWith(`Reply from #${b.id}`))
+  expect(reply).toBeDefined()
+  expect(reply).not.toContain('is not sent to')
   // The branch woke, and its answer to the routed weigh-in is an echo: a note to @ultimate.
   expect((await b.from()).map((m) => [m.re, m.report, m.echo])).toEqual([
     [1, undefined, undefined],
