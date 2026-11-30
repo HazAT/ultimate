@@ -19,6 +19,7 @@ import { Judgements, Messages } from './api.ts'
 import type { JudgeState } from './api.ts'
 import { judge } from './judge.ts'
 import { answerText } from './answer.ts'
+import { ASK } from './ask.shared.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
 import { terminal } from './log.ts'
 import type { Message } from './api.ts'
@@ -73,6 +74,30 @@ async function branchSaidBefore(tx: Tx, id: ConversationId, before: EntryId) {
     cursor = page.next
   } while (cursor !== undefined)
   return ''
+}
+
+const toolsThatOnlyTalkToConversations = new Set(['message', ASK, 'note', 'notify'])
+
+async function runCalledAWorkingTool(tx: Tx, id: ConversationId, first: EntryId, answer: EntryId) {
+  let cursor: Parameters<Tx['scanEntries']>[2]
+  do {
+    const page = await tx.scanEntries(
+      { conversationId: id, minEntryId: first, maxEntryId: answer },
+      64,
+      cursor,
+    )
+    for (const entry of page.items)
+      for (const message of entry.model ?? [])
+        if (
+          message.role === 'assistant' &&
+          message.content.some(
+            (part) => part.type === 'toolCall' && !toolsThatOnlyTalkToConversations.has(part.name),
+          )
+        )
+          return true
+    cursor = page.next
+  } while (cursor !== undefined)
+  return false
 }
 
 async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId) {
@@ -461,8 +486,11 @@ export function route(host: ExtensionHost) {
               if (data?.routed !== true) answersOnlyRoutedInputs = false
             }
 
-            const report =
-              !answersOnlyRoutedInputs && !(await concludedOrWorkUnderway(host, tx, id))
+            const first = Math.min(...inputsSettledByThisAnswer.map(({ entry }) => entry))
+            const echo =
+              answersOnlyRoutedInputs &&
+              !(await runCalledAWorkingTool(tx, id, first as EntryId, answer))
+            const report = !echo && !(await concludedOrWorkUnderway(host, tx, id))
             const routeToStarter = (body: string, options: Route['options']) => [
               {
                 to: by,
@@ -490,9 +518,8 @@ export function route(host: ExtensionHost) {
               )
               return promoteLastNote(last)
             }
-            const [toStarter] = routeToStarter(text, { echo: answersOnlyRoutedInputs })
+            const [toStarter] = routeToStarter(text, { echo })
             if (!report) return [toStarter]
-            const first = Math.min(...inputsSettledByThisAnswer.map(({ entry }) => entry))
             return {
               answer,
               toStarter,

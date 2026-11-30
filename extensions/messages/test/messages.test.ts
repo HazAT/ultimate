@@ -382,6 +382,14 @@ async function fixture(
         ],
         { stopReason: 'toolUse' },
       )
+    // A branch handed @ultimate's routed go-ahead does the work in that run: a tool call, then its result.
+    if (
+      last.role === 'user' &&
+      text.startsWith('Message from') &&
+      text.includes('Reply from #') &&
+      text.includes('BUILD')
+    )
+      return fauxAssistantMessage([fauxToolCall('noop', {})], { stopReason: 'toolUse' })
     if (last.role === 'user' && (text === 'HOLD' || text.includes('\nHOLD')))
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
     // A branch answers its starter's request by message and keeps working in the same round, as with a submit.
@@ -2182,6 +2190,27 @@ it("routes @ultimate's final answer to a branch's reply back to the branch, once
     [1, undefined, undefined],
     [undefined, undefined, true],
   ])
+})
+it("reports what a branch built in the run @ultimate's routed go-ahead started, and wakes @ultimate", async () => {
+  // A coordinator sent its assessment; @ultimate's "decided: go" went down as a routed answer, and the run it started
+  // built, reviewed and handed back the result. That result went up as an echo, a note that woke no one.
+  const f = await fixture()
+  const b = await branched(f, 'Assess, then WEIGH BUILD')
+  await b.branch.waitForIdle(context)
+  await b.settled()
+  await f.opened.root.waitForIdle(context)
+  await b.settled()
+  const [, built] = await b.from()
+  expect((await b.from()).map((m) => [m.re, m.report, m.echo, m.text])).toEqual([
+    [1, undefined, undefined, expect.stringContaining('Assess')],
+    [undefined, true, undefined, 'Done'],
+  ])
+  const view = await f.opened.root.context(context)
+  const report = view.entries.find(
+    (e) => e.kind === 'board.message' && (e.data as { id?: number })?.id === built.id,
+  )!
+  expect(report.data).not.toMatchObject({ delivery: 'note' })
+  expect(report.input).toBeDefined()
 })
 it("ends @ultimate's run when it answers a branch's reply with a message, so no final answer reaches the user", async () => {
   // #1099431/1196271: @ultimate's weigh-in for #1195653 was a final answer, shown to the user in its transcript.

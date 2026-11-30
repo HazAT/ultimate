@@ -50,7 +50,9 @@ Durable messages between conversations, standing agents and the user. Built in a
 - **Everything else wakes:** reply-enabled messages and one-way messages from anyone who is not the recipient's child
   or branch.
 
-Routing cannot loop: an answer to a routed answer is an `echo`, placed as a note that routes no further.
+Routing cannot loop: an answer to a routed answer is an `echo`, placed as a note that routes no further, unless its run
+called a tool other than `message`, `ask`, `note` or `notify`. After a routed "go" the same run may do the work, so its
+answer is a report like any other.
 
 ### Waits
 
