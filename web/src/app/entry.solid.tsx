@@ -173,6 +173,14 @@ export function AssistantView(props: {
       .join('\n\n'),
   )
   const shown = (index: number) => !props.blocks || props.blocks.includes(index)
+  const thinkingRun = (index: number) => {
+    const content = props.message.content
+    const thinking = (at: number) => content[at]?.type === 'thinking' && shown(at)
+    if (thinking(index - 1)) return undefined
+    let end = index
+    while (thinking(end + 1)) end++
+    return content.slice(index, end + 1) as TimedThinking[]
+  }
   const answerLabels = (entry: EntryRecord) => (
     <For each={labels()} keyed={(item) => item.key}>
       {(item) => (
@@ -222,12 +230,12 @@ export function AssistantView(props: {
         {(block, index) => (
           <Show when={shown(index)}>
             <Switch>
-              <Match when={block().type === 'thinking' && (block() as TimedThinking)}>
-                {(thinking) => (
-                  <Show when={thinking().thinking || thinking().redacted}>
+              <Match when={block().type === 'thinking' && thinkingRun(index)}>
+                {(run) => (
+                  <Show when={run().some((thinking) => thinking.thinking || thinking.redacted)}>
                     <ThinkingBlock
-                      streaming={streaming() && index === last()}
-                      thinking={thinking()}
+                      streaming={streaming() && index + run().length - 1 === last()}
+                      run={run()}
                     />
                   </Show>
                 )}
@@ -274,34 +282,43 @@ type TimedThinking = ThinkingContent & { startedAt?: number; durationMs?: number
 
 const PREVIEW_AFTER_MS = 5000
 
-function ThinkingBlock(props: { thinking: TimedThinking; streaming: boolean }) {
-  const timed = () => props.thinking.startedAt !== undefined
+function ThinkingBlock(props: { run: TimedThinking[]; streaming: boolean }) {
+  const current = () => props.run.at(-1)!
+  const timed = () => current().startedAt !== undefined
   const now = useNow(100, () => props.streaming && timed())
-  const elapsed = () =>
-    props.thinking.durationMs ??
-    (props.streaming && props.thinking.startedAt !== undefined
-      ? Math.max(0, now() - props.thinking.startedAt)
-      : undefined)
+  const elapsed = () => {
+    const earlier = props.run.slice(0, -1).map((thinking) => thinking.durationMs)
+    const last =
+      current().durationMs ??
+      (props.streaming && current().startedAt !== undefined
+        ? Math.max(0, now() - current().startedAt!)
+        : undefined)
+    if (last === undefined && earlier.every((ms) => ms === undefined)) return undefined
+    return [...earlier, last].reduce<number>((sum, ms) => sum + (ms ?? 0), 0)
+  }
   const duration = () => {
     const ms = elapsed()
     return ms === undefined ? undefined : formatDuration(ms)
   }
-  const preview = () =>
-    !props.thinking.redacted && (elapsed() ?? 0) >= PREVIEW_AFTER_MS
-      ? props.thinking.thinking
+  const redacted = () => props.run.every((thinking) => thinking.redacted || !thinking.thinking)
+  const preview = () => {
+    const first = props.run.find((thinking) => !thinking.redacted && thinking.thinking)
+    return first && (elapsed() ?? 0) >= PREVIEW_AFTER_MS
+      ? first.thinking
           .replace(/[*_`#>]/g, '')
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 200)
       : undefined
+  }
   return (
     <Reasoning
       duration={duration()}
-      label={`${props.streaming ? 'Thinking' : 'Thought'}${props.thinking.redacted ? ' (redacted)' : ''}`}
+      label={`${props.streaming ? 'Thinking' : 'Thought'}${redacted() ? ' (redacted)' : ''}`}
       preview={preview()}
       streaming={props.streaming}
     >
-      {props.thinking.thinking}
+      {props.run.flatMap((thinking) => (thinking.thinking ? [thinking.thinking] : [])).join('\n\n')}
     </Reasoning>
   )
 }
