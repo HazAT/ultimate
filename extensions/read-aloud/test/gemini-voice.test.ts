@@ -2,15 +2,14 @@ import { expect, it } from 'vitest'
 import { geminiSpeech } from '../gemini-voice.ts'
 
 it('asks Gemini TTS for raw 24 kHz PCM in the chosen voice and joins the audio it returns', async () => {
-  const sent: { url: string; body: string; headers: Headers }[] = []
+  const sent: { body: string; headers: Headers }[] = []
   const pcm = await geminiSpeech(
     'key',
     'Hello there.',
     'Charon',
     new AbortController().signal,
-    async (url, init) => {
+    async (_url, init) => {
       sent.push({
-        url: String(url),
         body: init!.body as string,
         headers: new Headers(init!.headers),
       })
