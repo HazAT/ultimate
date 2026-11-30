@@ -82,7 +82,8 @@ Fields (others are errors):
   go in Pi's `models.json`). Unknown models are errors; a pin whose provider has no login here is skipped.
 - `thinking`: a Pi thinking level; overrides a model suffix.
 - `tools`: a YAML list, a subset of the parent's. Omitted: the parent's tools minus `subagent`. `[read, bash,
-  subagent]` opts into bounded delegation. A deferred tool named here is loaded for that conversation. Tool lists
+  subagent]` opts into bounded delegation. A deferred tool named here is loaded for that conversation. A list with `message`
+  also gets `ask`, so an agent that can message can ask the user a decision; `denyTools: [ask]` removes it. Tool lists
   select tools; they are not a shell sandbox.
 - `denyTools`: tool names removed from `tools` or the inherited ones; unknown names are ignored.
 - `skills`: a YAML list of the skill names its system prompt lists; omitted, every project skill, `[]` none. An overlay
