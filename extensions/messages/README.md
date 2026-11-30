@@ -28,7 +28,7 @@ The rules above are the target. The code still carries extra paths; each is remo
 time, each proven by an ultimate-eval A/B against its parent before it lands. Until all have landed, nobody adds a new routing exception here: an incident becomes an item on this list, unless something is lost
 or delivered twice.
 
-1. **Reply-expected messages between agents. Done** (#1289258, STEP1_LINES). `message` between agents is one-way in
+1. **Reply-expected messages between agents. Done** (#1289258: −573 lines of code net, 200 added and 773 removed; tests −790). `message` between agents is one-way in
    every direction: `reply: true` is refused with an error naming the new way, `reply: false` is accepted and changes
    nothing. Gone: the owed-answer path in `send.ts`, `board.reply` between agents, `board.early-replies`, answers
    routed back down to branches (`routed`, `echo`), a message that ends @ultimate's run, `Replies.replied`, the
