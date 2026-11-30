@@ -1229,10 +1229,32 @@ it('expires a steer that reaches its recipient only after its run ended, and tel
     expect(view.entries.filter((e) => e.kind === 'pi.assistant')).toHaveLength(1)
     expect((await f.log())!.messages[0]).toMatchObject({
       state: 'failed',
-      error: expect.stringContaining('Its run ended before this steer reached it'),
+      error: expect.stringContaining('the run this steer was meant for ended'),
     })
-    expect((await replies(f))[0].data).toMatchObject({ re: 1, failed: true })
+    expect((await replies(f))[0].data).toMatchObject({ re: 1, failed: true, echo: true })
   }
+})
+it('expires a steer left queued behind the input that starts the next run', async () => {
+  const f = await fixture()
+  await f.recipient.submit({ type: 'input', content: 'ANSWERHOLD' }, context)
+  await until(f.holding)
+  await f.recipient.submit({ type: 'input', content: 'HOLD', whenBusy: 'steer' }, context)
+  await f.send(`#${f.recipient.id}`, 'Late correction', { steer: true, reply: false })
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(InboxDoc, f.recipient.id, context))!.items.length === 2,
+  )
+  const answering = f.hold
+  f.holdAgain()
+  answering.release()
+  await until(f.holding)
+  f.hold.release()
+  await until(async () => (await replies(f)).length === 1)
+  await f.opened.harness.waitForIdle(context)
+  expect(
+    f.observed.some((t) => t.startsWith('Message from') && t.includes('Late correction')),
+  ).toBe(false)
+  expect((await f.log())!.messages[0]).toMatchObject({ state: 'failed' })
 })
 it('delivers one answer to several messages once, and closes each', async () => {
   // #590386 answered messages 434, 435 and 436 in one run; its answer reached @ultimate three times

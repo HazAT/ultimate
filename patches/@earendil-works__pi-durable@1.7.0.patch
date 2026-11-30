@@ -805,7 +805,7 @@ index 86978d80b597c7cd059f36ab23cd4fa115da55f5..0391add3a814436d0f7420bd20b2b601
          try {
              result = await change(tx);
 diff --git a/dist/session/transaction.d.ts b/dist/session/transaction.d.ts
-index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..48b0f66517ee1813d3bf4d356482df1709cd0d99 100644
+index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..9237ddd46283efe713cdf29017e3cdea3f068baf 100644
 --- a/dist/session/transaction.d.ts
 +++ b/dist/session/transaction.d.ts
 @@ -50,6 +50,8 @@ export interface TransactionHost {
@@ -822,14 +822,14 @@ index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..48b0f66517ee1813d3bf4d356482df17
          readonly ownership: ConversationOwnership;
      }): Promise<ConversationRecord>;
 +    beforeInput(conversationId: ConversationId, input: EntryDraft): Promise<readonly EntryDraft[]>;
-+    refuseInput(conversationId: ConversationId, input: EntryDraft, startsRun?: boolean): Promise<string | undefined>;
++    refuseInput(conversationId: ConversationId, input: EntryDraft, startsRun: boolean): Promise<string | undefined>;
 +    /** Internal: why an earlier attempt of this commit refused placing queued submission `id`, if it did. */
 +    refusedPlacement(id: SubmissionId): string | undefined;
      appendEntry(conversationId: ConversationId, value: EntryDraft): Promise<EntryRecord>;
      appendEntry<D extends JsonValue>(token: Entry<D>, conversationId: ConversationId, value: TypedEntryDraft<NoInfer<D>>): Promise<TypedEntry<D>>;
      createTask<I, S extends {
 diff --git a/dist/session/transaction.js b/dist/session/transaction.js
-index c8dda056ccd1290af3dd4b1f1a7d153025097113..96133796213d1515cc76c3fee572cc41f5abac15 100644
+index c8dda056ccd1290af3dd4b1f1a7d153025097113..be6b80a7aed62e6f1c69d1d1d0860f1647b26590 100644
 --- a/dist/session/transaction.js
 +++ b/dist/session/transaction.js
 @@ -59,10 +59,15 @@ export class Transaction {
@@ -856,14 +856,14 @@ index c8dda056ccd1290af3dd4b1f1a7d153025097113..96133796213d1515cc76c3fee572cc41
 +    beforeInput(conversationId, input) {
 +        return this.#read("beforeInput", () => this.#host.beforeInput(this, conversationId, input, this.#context));
 +    }
-+    refuseInput(conversationId, input, startsRun = false) {
++    refuseInput(conversationId, input, startsRun) {
 +        return this.#read("refuseInput", () => this.#host.refuseInput(this, conversationId, input, this.#context, startsRun));
 +    }
      appendEntry(first, second, third) {
          if (typeof first === "number")
              return this.#appendEntry(first, second);
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index 2bc11e93fba8eb8439f370cefc68281381d56b0a..5001adc5645f0c14ee6700485bd5fb43b72464a7 100644
+index 2bc11e93fba8eb8439f370cefc68281381d56b0a..daa87d3194a06cf50b15cd5065c2e6f3c95822e3 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
 @@ -223,9 +223,10 @@ export type PhaseHandler<I, P, S, R, H extends object> = (task: RunningTask<I, P
@@ -895,7 +895,7 @@ index 2bc11e93fba8eb8439f370cefc68281381d56b0a..5001adc5645f0c14ee6700485bd5fb43
 +    /** Prepare entries before a new run’s first input; called before table writes, in the placement transaction. */
 +    beforeInput(conversationId: ConversationId, input: EntryDraft): Promise<readonly EntryDraft[]>;
 +    /** The first reason a `refuseInput` hook gives for `input`, before table writes; `startsRun` when placing it would start a new run. */
-+    refuseInput(conversationId: ConversationId, input: EntryDraft, startsRun?: boolean): Promise<string | undefined>;
++    refuseInput(conversationId: ConversationId, input: EntryDraft, startsRun: boolean): Promise<string | undefined>;
      conversation(id: ConversationId): Promise<ConversationRecord | undefined>;
      entry(id: EntryId): Promise<EntryRecord | undefined>;
      /** Undefined when the entry is absent or has another kind. */

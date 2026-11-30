@@ -46,7 +46,7 @@ import {
   settle,
   submitOutput,
 } from './delivery.ts'
-import type { ExpiresWithRun } from '../entries/refs.ts'
+import type { ForRun } from '../entries/refs.ts'
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
@@ -397,10 +397,13 @@ export default function messages(host: ExtensionHost) {
       hook(GenerationTask, {
         // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook.
         beforeInput: (_input, api) => openQuestionsNote(api.tx, api.conversationId, Date.now()),
-        refuseInput: (input, { startsRun }) =>
-          startsRun && (input.data as ExpiresWithRun | undefined)?.expiresWithRun
+        refuseInput: async (input, { startsRun, tx, conversationId }) => {
+          const forRun = (input.data as ForRun | undefined)?.forRun
+          if (forRun === undefined) return undefined
+          return startsRun || (await tx.doc(LiveDoc, conversationId)).run?.first !== forRun
             ? runEnded
-            : undefined,
+            : undefined
+        },
         onYield: async (_answer, api, ctx) => {
           await observeRun(api.conversationId, api.taskId, ctx)
           return undefined

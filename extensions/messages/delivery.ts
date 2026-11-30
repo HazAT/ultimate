@@ -40,7 +40,7 @@ function retainOneWayAnswer(message: Message | undefined, answer: Message['answe
 }
 
 export const runEnded =
-  'Its run ended before this steer reached it, so it never saw it; its final answer is already with you. Send it again if it still applies.'
+  'Not delivered: the run this steer was meant for ended before it arrived. Send it again if it still applies.'
 
 async function expire(tx: Tx, m: Message) {
   const original = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
@@ -59,6 +59,7 @@ async function expire(tx: Tx, m: Message) {
     re: m.id,
     state: 'failed',
     error: runEnded,
+    echo: true,
   })
   return {
     status: 'running' as const,
@@ -85,7 +86,7 @@ export function delivery(host: ExtensionHost) {
       note: boolean
       fromLabel: string
       toLabel: string
-      expiresWithRun?: true
+      forRun?: EntryId
       reply?: { message: Message; failed: boolean; stopped?: boolean }
     },
     | { phase: 'deliver'; submission?: SubmissionId }
@@ -125,7 +126,7 @@ export function delivery(host: ExtensionHost) {
             ...(m.echo ? { echo: true } : {}),
             ...(m.judged ? { judged: m.judged } : {}),
             delivery: task.input.note ? 'note' : task.input.steer ? 'steer' : 'followUp',
-            ...(task.input.expiresWithRun ? { expiresWithRun: true } : {}),
+            ...(task.input.forRun === undefined ? {} : { forRun: task.input.forRun }),
             ...(replayStableImages.length ? { images: replayStableImages.length } : {}),
             ...(m.remote ? { remote: m.remote } : {}),
             ...(m.login ? { login: m.login } : {}),
@@ -179,7 +180,11 @@ export function delivery(host: ExtensionHost) {
         }
         const receipt = await place().catch(async (cause: unknown) => {
           if (runtime.signal.aborted) throw cause
-          if (task.input.expiresWithRun && cause instanceof Error && cause.message === runEnded) {
+          if (
+            task.input.forRun !== undefined &&
+            cause instanceof Error &&
+            cause.message === runEnded
+          ) {
             await runtime.commit((tx) => expire(tx, m), ctx)
             return undefined
           }
@@ -265,7 +270,7 @@ export function delivery(host: ExtensionHost) {
               policy: 'allSettled',
             }
           if (
-            task.input.expiresWithRun &&
+            task.input.forRun !== undefined &&
             settled.status === 'unanswered' &&
             settled.reason === 'refused' &&
             settled.detail === runEnded
@@ -456,6 +461,7 @@ export function delivery(host: ExtensionHost) {
               text: m.text,
               failed,
               ...(stopped ? { stopped } : {}),
+              ...(m.echo ? { echo: true } : {}),
               ...(replayStableImages.length ? { images: replayStableImages.length } : {}),
               ...(m.remote ? { remote: m.remote } : {}),
             },

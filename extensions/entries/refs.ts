@@ -64,13 +64,13 @@ export type Remote = {
 export type Serves = { message: number; from: ConversationId | 'remote'; remote?: Remote }
 
 /**
- * Input entry data of a steer meant for the run its recipient was in when it was sent: messages refuses it (reason
- * `refused`) wherever placing it would start a new run instead, so it never wakes the recipient after that run.
+ * Input entry data of an agent's steer to a busy conversation: `forRun` is the first entry of the run it was sent to
+ * (`LiveRun.first`). messages refuses it (reason `refused`) wherever placing it would start a run or join another one.
  */
-export type ExpiresWithRun = { expiresWithRun?: true }
+export type ForRun = { forRun?: EntryId }
 
 /** A message or reply delivered to a conversation. */
-export type DeliveredMessage = ExpiresWithRun & {
+export type DeliveredMessage = ForRun & {
   id: number
   from: ConversationId | 'user' | 'remote'
   text: string

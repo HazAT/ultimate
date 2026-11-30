@@ -289,12 +289,14 @@ export async function send(
         ...device,
       })
     const asNote = note ?? (starter === to && input.reply === false)
-    const expiresWithRun =
+    const forRun =
       steer &&
       !asNote &&
-      from !== 'user' &&
-      typeof to === 'number' &&
-      (await tx.doc(LiveDoc, to)).run !== undefined
+      callId !== undefined &&
+      options.routed === undefined &&
+      typeof to === 'number'
+        ? (await tx.doc(LiveDoc, to)).run?.first
+        : undefined
     if (to !== 'user')
       await tx.createTask(
         delivery(host),
@@ -304,7 +306,7 @@ export async function send(
           note: asNote,
           fromLabel,
           toLabel,
-          ...(expiresWithRun ? { expiresWithRun } : {}),
+          ...(forRun === undefined ? {} : { forRun }),
         },
         {
           conversationId: ROOT_CONVERSATION_ID,
