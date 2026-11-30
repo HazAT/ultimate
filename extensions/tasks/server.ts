@@ -6,8 +6,8 @@ import { implementAction } from '../../lib/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { AutomationsApi } from '../automations/api.ts'
 import type { Message } from '../messages/api.ts'
-import { DescribeAction, StartedAction } from './refs.ts'
-import type { TaskFacts } from './refs.ts'
+import { DescribeAction, RecentAction, StartedAction } from './refs.ts'
+import type { RecentCall, TaskFacts } from './refs.ts'
 
 type Input = Record<string, unknown> | null | undefined
 const multilineGist = (text: string) => {
@@ -66,7 +66,38 @@ async function facts(host: ExtensionHost, tx: Tx, kind: string, input: Input): P
 
 export default { name: 'tasks' }
 
+export const pollActions = ['recent']
+
+const RECENT_CALLS = 20
+const SCANNED_CALLS = 500
+
 export const actions = {
+  recent: implementAction(RecentAction, (_args, { host }) => {
+    const recent: RecentCall[] = []
+    const folded = new Map<string, RecentCall>()
+    for (const call of host.trace.page({ limit: SCANNED_CALLS }).rows) {
+      if (call.parent !== undefined || call.callee === 'tasks') continue
+      const newer = call.ok ? folded.get(call.name) : undefined
+      if (newer) {
+        newer.times = (newer.times ?? 1) + 1
+        continue
+      }
+      if (recent.length === RECENT_CALLS) continue
+      const row: RecentCall = {
+        id: call.id,
+        at: call.at,
+        ms: call.ms,
+        kind: call.kind,
+        name: call.name,
+        ok: call.ok,
+        ...(call.error === undefined ? {} : { error: call.error }),
+        ...(call.conversation === undefined ? {} : { conversation: call.conversation }),
+      }
+      recent.push(row)
+      if (call.ok) folded.set(call.name, row)
+    }
+    return recent
+  }),
   started: implementAction(StartedAction, async (args, { host }) => {
     const ids = (args as { ids?: unknown } | null)?.ids
     if (!Array.isArray(ids) || !ids.every((id) => Number.isSafeInteger(id)))
