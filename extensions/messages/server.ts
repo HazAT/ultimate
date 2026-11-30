@@ -439,10 +439,6 @@ export default function messages(host: ExtensionHost) {
             throw new Error(
               'message carries no questions: ask the user a decision with the ask tool, ask {text, questions, images?}, which is your final answer. A subagent, or an agent without ask, puts the decisions in its final answer instead.',
             )
-          if (args && typeof args === 'object' && 'reply' in args && args.reply === true)
-            throw new Error(
-              'message is one-way: no answer comes back from it, so leave out reply: true. Say what you need in the message and end your turn; the recipient answers by messaging you, or as its report when you started it. For a decision from the user, call ask.',
-            )
           return args as never
         },
         ...safeToRerun(

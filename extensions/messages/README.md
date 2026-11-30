@@ -76,7 +76,7 @@ The reference below describes the code as it is today.
 
 ## Messaging
 
-`message { to, text, reply?: true, steer?, images? }` returns the message id at once. Address a conversation as
+`message { to, text, steer?, images? }` returns the message id at once. Address a conversation as
 `#123` or `123`, or a standing agent as `@name`.
 
 - **Who may message whom.** Agents reach the user only through their own conversation (the final answer, and `ask`),
@@ -84,13 +84,12 @@ The reference below describes the code as it is today.
   (use `note`) and the lander are refused; an unknown standing name lists the valid ones.
 - **Delivery.** An idle recipient wakes. A busy one gets a follow-up after its current run, or steering with
   `steer: true` (the default for @ultimate's messages and a parent's to its own subagent, as with `subagent message`). A message to a concluded conversation resumes it.
-- **Answers.** With `reply` (the default) the recipient's final answer returns as a `board.reply`, steering the
-  sender; one answer to several of the sender's messages closes them all. An unanswered input returns `failed`, or
-  `stopped` when a person pressed Stop. A reply-enabled message back to a sender you still owe an answer (its
-  reply-expected message is delivered and open) settles it as that answer, from codemode too. It ends the run only as the sole call of a top-level tool round; for
-  @ultimate, only when every input of the run came from that sender. A message still queued is unread and never owed. `reply: false` is one-way.
-  A parent's message to its own subagent is always one-way: the subagent's next final answer reaches the parent as
-  its report (`subagents.report`), the one channel back, like a tool result.
+- **Answers.** A message between agents is one-way: no answer comes back from it. `reply: false` is accepted and
+  changes nothing; `reply: true` is refused with an error that names the new way (send, end the turn, and the answer
+  arrives as a message from the recipient, or as its report when the sender started it). A parent's message to its
+  own subagent, or a starter's to its branch (the branch's first message included), is answered by the child's next
+  final answer as its report (`subagents.report`, or the branch's report below). Messages to and from the user (`ask`,
+  answer cards) and to and from another project (`tell`) still carry replies.
 - **Images.** `images` forwards images from the sender's conversation: `'latest'` takes the newest entry with images in
   the current turn and fails when there is none; an entry id names an older one. At most `maxImages`, each at most
   `maxImageBytes` (`shared/protocol.ts`). `branch` takes `images` for its first message too, and the `subagent` tool
@@ -100,9 +99,9 @@ The reference below describes the code as it is today.
 
 - **Notes.** A one-way message from a subagent to its parent, or from a branch to its starter (`board.started`), is a
   note (`delivery: 'note'`): it starts no run, and the recipient reads it with its next request.
-- **Reports.** After each run of a branch, its final answer goes to its starter unless it already returned as a reply.
-  When nothing of the branch is under way (run, queued input, busy subagent, pending submission, open reply-enabled
-  message) it wakes the starter as a report; otherwise it goes as a note, since the branch will run again.
+- **Reports.** After each run of a branch, its final answer goes to its starter. When nothing of the branch is under
+  way (run, queued input, busy subagent, pending submission, open question to the user or another project) it wakes
+  the starter as a report; otherwise it goes as a note, since the branch will run again.
 - **The judge.** Before a report goes out, the `messages.judge` point (classify provides it, one Jev `choice`) decides
   whether it is back-and-forth the user drives in the branch, which goes as a note, or a decision, result, blocker or
   request, which reports. It sends TypeSafe excerpts of the branch's previous answer, each input with its source, and
@@ -113,18 +112,15 @@ The reference below describes the code as it is today.
   never overtakes a late verdict. When it sends, the work checks run again: a branch that got busy or concluded
   meanwhile sends a note instead, which a later report may promote while it is still the latest note. A note the
   judge scored below 0.5 is never promoted.
-- **Answers back down.** The primary agent's final answer goes to each branch whose reply, report or one-way note was
-  an input of that run (`routed: true`), so a weigh-in reaches the branch; not to a concluded branch or one the run
-  already messaged. Its other inputs do not receive it.
+- **Nothing goes back down.** The primary agent's final answer reaches no branch: it weighs in on a branch with
+  `message`, which wakes or steers it.
 - **Results to the asker.** A branch, a waking automation or a reply-expected `tell` started by @ultimate can own a
   request; new work takes it over when the run owes it, reads its owner's output or hears from its asker
-  (`board.serving`). Only the current owner's result goes back. A local asker gets a normal early answer and then the
-  owner's result one-way; a branch's result is final once it is concluded. An asker concluded by then gets it as a
+  (`board.serving`). Only the current owner's result goes back. A local asker gets the owner's result one-way; a branch's result is final once it is concluded. An asker concluded by then gets it as a
   note, so it stays concluded.
-- **Everything else wakes:** reply-enabled messages and one-way messages from anyone who is not the recipient's child
-  or branch.
+- **Everything else wakes:** messages from anyone who is not the recipient's child or branch.
 
-Routing cannot loop: an answer to a routed answer is an `echo`, placed as a note that routes no further.
+Routing cannot loop: answers go only up, to the starter, and to askers from other projects.
 
 ### Waits
 
@@ -157,7 +153,7 @@ them. `questions` render as the [questions](../questions/README.md) extension's 
 
 `branch { prompt, title?, root?, family?, isolated?, images? }` (deferred; offered to definitions that name it) starts
 a lineage branch from the explicit root, else the caller's tree root, else the only root, isolated unless
-`isolated: false`, and sends the prompt as its first reply-enabled message; it returns the branch and message ids. The
+`isolated: false`, and sends the prompt as its first message (one-way; the branch answers with its report); it returns the branch and message ids. The
 branch runs the `coordinator` definition on the root's agent and the host defaults (or `family`'s model), and its
 starter is recorded in `board.started`. Model-facing text names standing senders `#12 (@ultimate)` and user replies `user`.
 
@@ -212,7 +208,7 @@ There is no user posting action: users type in a conversation or answer a card. 
 ## Files
 
 Server side, imported one way (`log`, `images`, `addresses`, `questions` → `delivery` → `send` → `route` → `branch`;
-`remote` → `delivery`): `send.ts` (validation and owed answers), `delivery.ts` (the `board.delivery` task), `route.ts`
+`remote` → `delivery`): `send.ts` (validation and questions to the user), `delivery.ts` (the `board.delivery` task), `route.ts`
 (notes, reports, answers down), `judge.ts`, `outcomes.ts` (fails requests whose owner stopped), `remote.ts`,
 `branch.ts`, `answer.ts`. `api.ts` and `refs.ts` are the contract; `.solid.tsx` files are the UI.
 

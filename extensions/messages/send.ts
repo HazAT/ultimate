@@ -108,6 +108,15 @@ export async function send(
   const to = await resolveRecipient(host, input.to, from, ctx)
   const toOwnSubagent =
     from !== 'user' && typeof to === 'number' && (await parentOf(host, to, ctx)) === from
+  if (input.reply === true && from !== 'user' && to !== 'user') {
+    if (starter === to || toOwnSubagent || (await starterOf(host, to, ctx)) === from)
+      throw new Error(
+        `message between a conversation and the one it started is one-way, so leave out reply: true: ${starter === to ? 'your final answer reaches it as your report' : 'its answer reaches you as its report when it stops'}.`,
+      )
+    throw new Error(
+      'message is one-way, so leave out reply: true: send your message and end your turn; the answer arrives as a message from the recipient. For a decision from the user, call ask.',
+    )
+  }
   const steer = input.steer ?? (from !== 'user' && (from === primaryId || toOwnSubagent))
   const fromLabel = via
     ? `user (settled for them by @ultimate, from what they said in its chat)`
@@ -168,7 +177,7 @@ export async function send(
       from,
       to,
       text: input.text,
-      reply: (from === 'user' || to === 'user') && input.reply !== false,
+      reply: input.reply === true || ((from === 'user' || to === 'user') && input.reply !== false),
       state: to === 'user' ? 'delivered' : 'sent',
       ...(re === undefined ? {} : { re }),
       ...(callId === undefined ? {} : { call: callId }),
