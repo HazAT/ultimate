@@ -816,6 +816,28 @@ it('allows one-way updates to the sender while answering', async () => {
     { from: f.recipient.id, to: 1, re: 1 },
   ])
 })
+// A branch that owed a standing agent an answer asked it to republish with reply: true; the ask went out as a plain answer, and the standing agent's answer never came back.
+it('keeps reply: true on a message that answers what the sender owes, so its answer comes back', async () => {
+  const f = await fixture()
+  await f.send(
+    `#${f.recipient.id}`,
+    'SEND ' + JSON.stringify({ to: '#1', text: 'Republish please', reply: true }),
+  )
+  await until(async () => (await f.log())!.messages.length === 3)
+  await f.recipient.waitForIdle(context)
+  const [asked, ask, answer] = (await f.log())!.messages
+  expect(asked).toMatchObject({ from: 1, state: 'answered' })
+  expect(ask).toMatchObject({ from: f.recipient.id, to: 1, re: asked.id, reply: true })
+  expect(answer).toMatchObject({ from: 1, to: f.recipient.id, re: ask.id })
+  expect(f.observed).toContainEqual(
+    expect.stringContaining(
+      `Answer to your message ${asked.id}, and it asks for an answer back:\nRepublish please\nAnswer here`,
+    ),
+  )
+  expect(f.observed).toContainEqual(
+    expect.stringContaining('Your answer here is not sent to #1 (@ultimate).'),
+  )
+})
 it('lets a standing agent message the user and ends its run with it', async () => {
   const f = await fixture()
   await f.opened.harness.commit(async (tx) => {

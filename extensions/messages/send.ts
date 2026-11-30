@@ -158,15 +158,16 @@ export async function send(
         (m) => m.to === from && m.from === to && isOwed(m),
       )
 
-      if (readMessageOwedToRecipient && to === 'user') {
-        readMessageOwedToRecipient.state = 'answered'
-        re = readMessageOwedToRecipient.id
-      } else if (readMessageOwedToRecipient) {
-        if (options.besideAsk)
+      if (readMessageOwedToRecipient) {
+        if (to !== 'user' && options.besideAsk)
           throw new Error(
             `An ask in this round answers ${toLabel}: it gets the ask's text, so leave this message out.`,
           )
         readMessageOwedToRecipient.state = 'answered'
+        re = readMessageOwedToRecipient.id
+      }
+      const settlesAsPlainAnswer = to !== 'user' && input.reply !== true
+      if (readMessageOwedToRecipient && settlesAsPlainAnswer) {
         const response = await append(tx, {
           from,
           to,

@@ -445,7 +445,7 @@ export default function messages(host: ExtensionHost) {
           input.conversationId
             ? ' Except: when the reply, report or note of one branch you started is all that woke your run and you have nothing for the user, answer it with message to that branch alone in its round: that is your answer, it ends your run and stays out of the user’s view.'
             : ''
-        return `Use message to contact #id or @name.${asking} Messages wake their recipient; its answer returns as a reply and wakes you. End your turn instead of waiting. A one-way message (reply: false) gets no answer; use reply: true when you need one. Inputs identify their sender; answer here and your answer is sent to the sender automatically; do not use message to reply.${branchAnswer} A message to an agent whose message you still owe an answer becomes that answer and ends your run; use it only to attach images.${upward}\n${agents.map((a) => `@${a.name} — ${a.description}`).join('\n')}`
+        return `Use message to contact #id or @name.${asking} Messages wake their recipient; its answer returns as a reply and wakes you. End your turn instead of waiting. A one-way message (reply: false) gets no answer; use reply: true when you need one. Inputs identify their sender; answer here and your answer is sent to the sender automatically; do not use message to reply.${branchAnswer} A message to an agent whose message you still owe an answer becomes that answer and ends your run; use it only to attach images, or with reply: true to answer and ask for an answer back.${upward}\n${agents.map((a) => `@${a.name} — ${a.description}`).join('\n')}`
       }),
 
       section('projects', async (input, ctx) => {
@@ -461,7 +461,7 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: 'message',
         description:
-          'Send a message to another agent, #id or @name; it does not wait for the recipient to answer. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate and for your own subagents). images forwards screenshots or other images from your conversation. To an agent whose message you owe an answer, or as @ultimate to a branch whose reply or note alone woke your run, it is that answer and ends your run (unless sent from codemode or beside other calls in its tool round). The user reads your final answer; ask them a decision with ask.',
+          'Send a message to another agent, #id or @name; it does not wait for the recipient to answer. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate and for your own subagents). images forwards screenshots or other images from your conversation. To an agent whose message you owe an answer, or as @ultimate to a branch whose reply or note alone woke your run, it is that answer and ends your run (unless sent from codemode or beside other calls in its tool round); with reply: true it also asks for an answer back. The user reads your final answer; ask them a decision with ask.',
         parameters: obj({
           to: str(),
           text: str({ minLength: 1 }),
@@ -527,7 +527,14 @@ export default function messages(host: ExtensionHost) {
           )
           if (sent?.re !== undefined && run.alone)
             return {
-              output: [{ type: 'text', text: `Sent as your answer to message ${sent.re}.` }],
+              output: [
+                {
+                  type: 'text',
+                  text: sent.reply
+                    ? `Message ${id} sent as your answer to message ${sent.re}; its answer comes back as a reply.`
+                    : `Sent as your answer to message ${sent.re}.`,
+                },
+              ],
               control: await terminateRun(api.conversationId, ctx),
             }
           if (sent?.routed !== undefined)

@@ -28,7 +28,15 @@ import { Messages, MessageSent } from './api.ts'
 import type { Message } from './api.ts'
 import { imagesOf } from '../../lib/entries.shared.ts'
 import { append, terminal } from './log.ts'
-import { EarlyReplies, parentOf, remoteLabel, sameOwner, Serving, servesLine } from './addresses.ts'
+import {
+  EarlyReplies,
+  parentOf,
+  remoteLabel,
+  sameOwner,
+  Serving,
+  servesLine,
+  starterOf,
+} from './addresses.ts'
 import { MessageEntry, ReplyEntry } from '../entries/api.ts'
 import { asleepUntilSettled, notify, settledSubmission, signalSettled } from '../../lib/settled.ts'
 
@@ -108,7 +116,13 @@ export function delivery(host: ExtensionHost) {
           typeof m.from === 'number' && (await parentOf(host, m.to, ctx)) === m.from
 
         const answeredQuestionLabel =
-          m.from === 'user' && m.re !== undefined ? `Answer to message ${m.re}:\n` : ''
+          m.re === undefined
+            ? ''
+            : m.from === 'user'
+              ? `Answer to message ${m.re}:\n`
+              : m.reply
+                ? `Answer to your message ${m.re}, and it asks for an answer back:\n`
+                : ''
         const body = task.input.note
           ? `Note from ${task.input.fromLabel} (one-way update, no answer goes back):\n${m.text}${serves}`
           : `Message from ${task.input.fromLabel}${m.from === 'remote' ? " (another project's Ultimate, not the user)" : ''}:\n${answeredQuestionLabel}${m.text}${fromParent ? `\nYour final answer reaches ${task.input.fromLabel} as your report.` : m.reply ? `\nAnswer here; your answer is sent to ${task.input.fromLabel} automatically. Do not use message to reply.` : `\nOne-way message: ${task.input.fromLabel} expects no answer, and your answer here is not sent to it. If it needs to hear from you, message it.`}${serves}`
@@ -422,7 +436,14 @@ export function delivery(host: ExtensionHost) {
               ...(m.remote ? { remote: m.remote } : {}),
             },
           }
-          const body = `Reply from ${task.input.toLabel} to your message ${m.re}${stopped ? ' (stopped)' : failed ? ' (failed)' : ''}:\n${m.text}${task.state.checkpoint.serves ?? ''}`
+          const answerReachesReplier =
+            typeof m.from !== 'number' ||
+            (await starterOf(host, m.to, ctx)) === m.from ||
+            (await parentOf(host, m.to, ctx)) === m.from
+          const unsentAnswer = answerReachesReplier
+            ? ''
+            : `\nYour answer here is not sent to ${task.input.toLabel}. If it needs to hear from you, message it.`
+          const body = `Reply from ${task.input.toLabel} to your message ${m.re}${stopped ? ' (stopped)' : failed ? ' (failed)' : ''}:\n${m.text}${unsentAnswer}${task.state.checkpoint.serves ?? ''}`
           const content = replayStableImages.length
             ? [{ type: 'text' as const, text: body }, ...replayStableImages]
             : body
