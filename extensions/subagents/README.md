@@ -39,8 +39,8 @@ the stored assistant message.
   reports nothing: its tool result is the answer. Concluding the tree reports nothing either.
 - **When Ultimate opens** it reports answers that arrived while it was closed, reading only the submissions after its
   high-water mark.
-- **Answers without a reporter.** The answer to the parent's one-way message, or to its reply to the child's own
-  question, is reported too, or an idle parent would never wake.
+- **Answers without a reporter.** The answer to the parent's message is reported too, or an idle parent would never
+  wake.
 
 Children get `subagent` only when their definition lists it in `tools`; each parent owns only its direct children.
 

@@ -49,7 +49,6 @@ import {
   LineageApi,
   Memory,
   MemorySearch,
-  Replies,
   Rooted,
   Roots,
   Tally,
@@ -407,8 +406,6 @@ function lineage(host: ExtensionHost) {
             const caller = runtime.conversationId
             const lastNotifiedAnswer = (await host.harness().snapshot(Notified, caller, ctx))
               ?.answers[target]
-            const answerAlreadyReplied =
-              answerId !== 0 && (await host.want(Replies)?.replied(target, caller, answerId, ctx))
             const children = await host.harness().snapshot(Subagents, caller, ctx)
             const answerComesAsReport =
               answerId !== 0 &&
@@ -417,7 +414,6 @@ function lineage(host: ExtensionHost) {
                   (action) => action.conversationId === target && action.status === undefined,
                 ))
             const callerHasNotReceivedAnswer =
-              !answerAlreadyReplied &&
               !answerComesAsReport &&
               (lastNotifiedAnswer === undefined || answerId > lastNotifiedAnswer)
             if (callerHasNotReceivedAnswer) break

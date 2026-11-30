@@ -118,7 +118,6 @@ export const branchTool = (host: ExtensionHost) =>
         {
           to: `#${id}`,
           text: input.prompt,
-          reply: true,
           ...(images === undefined ? {} : { images }),
         },
         ctx,

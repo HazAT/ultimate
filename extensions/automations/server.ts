@@ -351,13 +351,13 @@ function backend(host: ExtensionHost) {
             ...(prepared.subscribers ?? (args.prompt || !caller ? [] : [caller])),
           ]),
         ]
+        await owedAtCreation(tx, sub.id, subscribers, caller)
         Object.assign(sub, runProfile, {
           enabled: true,
           updatedAt: Date.now(),
           subscribers,
           ...(args.key ? { key: args.key } : {}),
         })
-        await owedAtCreation(tx, sub.id, subscribers, caller)
         sub.script!.state = 'writing'
         await deliver(tx, sub, 'create', 'writing', sub.script!.ask)
         return { result: sub }
@@ -585,6 +585,7 @@ function backend(host: ExtensionHost) {
         : args.prompt
           ? []
           : [caller!]
+      await owedAtCreation(tx, id, subscribers, caller)
       state.automations[id] = {
         id,
         name: required(args.name, 'name'),
@@ -597,7 +598,6 @@ function backend(host: ExtensionHost) {
         ...(args.key ? { key: args.key } : {}),
         subscribers,
       }
-      await owedAtCreation(tx, id, subscribers, caller)
     }
     const a = state.automations[id]
     if (!a) throw new Error(`Unknown automation: ${id}`)

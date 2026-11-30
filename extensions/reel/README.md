@@ -2,7 +2,7 @@ Reel: plays the screenshots a branch and its subagents took as a short full-scre
 
 ## How it works
 
-- **Where.** A **Reel · N frames** chip sits on every reply-expected message a branch sends you (its card, and the
+- **Where.** A **Reel · N frames** chip sits on every question a branch asks you (its card, and the
   Inbox's reading pane) and on each landing card. It shows only with at least two frames.
 - **Which screenshots.** The `frames` action (`{ conversation, message? }`) reads the image blocks of tool results
   (`screenshot`, `browser`, any tool that returns an image) in the branch and every conversation it owns, down the

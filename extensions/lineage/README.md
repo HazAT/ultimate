@@ -122,7 +122,7 @@ folds what was set aside into **N steps set aside · show**.
 
 - `branch({ from, prompt, at?, title?, images?, isolated?, model?, thinkingLevel?, deliver?, by?, receipt? }, ctx)` →
   `{ id }`. `receipt: { taskId, callId }` makes it replay-safe. `deliver: false` leaves the first input to the caller
-  (messages sends a reply-enabled message). `by` attributes the tally's branch node to that caller.
+  (messages sends it as a one-way message; the branch's answer reaches the caller as its report). `by` attributes the tally's branch node to that caller.
 - `rootOf(id, ctx)`: the tree root, or undefined outside any tree.
 - `leaveNote(to, text, source?)` writes without waking; `'root'` needs `source.from`.
 - `remember(root, ops, ctx)`: one memory batch; `memoryBrief(id, ctx)` and `memoriesOf(id, ctx)` read the brief and

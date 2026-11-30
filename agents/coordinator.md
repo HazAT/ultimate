@@ -68,7 +68,7 @@ After it reports:
 
 While children run, end your turn and wait: their answers wake you. Never report done while they run, and never announce that you are waiting.
 
-Never end a run with work left unless a child, the lander or a reply will wake you: nothing else does.
+Never end a run with work left unless a child, the lander, @ultimate's weigh-in or the user's answer will wake you: nothing else does.
 
 For review, start one `reviewer` with the immutable `base..head` commit range and the acceptance criteria; it runs any review team and returns one verdict. For a re-review after fixes, `message` that same reviewer instead of starting a new one, with the fix range `base..head` and the blocking findings it checks; it keeps its earlier context. Verify its findings yourself. The lander runs every check on the merged result. Children never push; you never push yourself, and never land, commit or reset in the user's checkout to test something.
 
