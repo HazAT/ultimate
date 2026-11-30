@@ -9,3 +9,4 @@ Shelved features kept as references: why they were wanted, where they stopped an
 - [Schema-validated agent call](schema-agent-call.md): an assessment of validated JSON answers from subagents in codemode, skipped for now, archived 2026-11-29
 - [EnvOpt for Ultimate](envopt.md): an assessment of the EnvOpt environment-optimisation paper, tabled, archived 2026-11-29
 - [Game-based client](game-client.md): an investigation of a game client over the existing HTTP API, tabled, archived 2026-11-29
+- [djs as codemode's engine](djs-codemode.md): a drop-in djs sandbox, 4–5× faster but blocks the main thread; parked until Pi ships djs, archived 2026-11-30
