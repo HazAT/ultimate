@@ -2810,6 +2810,27 @@ it.concurrent('the tool gate blocks a checkout removed after the provider reques
   expect(f.writes).toBe(0)
 })
 
+it.concurrent('the tool gate names a git failure instead of a missing checkout', async () => {
+  const f = await fixture()
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const workspace = (await f.service.get(id, context))!
+  f.prepared.faux!.setResponses([
+    async () => {
+      await git(workspace.source, 'config', 'core.sparseCheckout', 'core.sparseCheckoutCone')
+      return fauxAssistantMessage(fauxToolCall('write_commit', {}), { stopReason: 'toolUse' })
+    },
+    fauxAssistantMessage('blocked'),
+  ])
+  const result = await f.call(id, 'write_commit')
+  expect(result?.role === 'toolResult' && result.isError).toBe(true)
+  const text = JSON.stringify(result)
+  expect(text).toContain('Workspace check failed: git worktree list:')
+  expect(text).toContain("bad boolean config value 'core.sparseCheckoutCone'")
+  expect(text).not.toContain('missing or unregistered')
+  expect(f.writes).toBe(0)
+})
+
 it.concurrent('a conversation whose checkout is gone can still message', async () => {
   const f = await fixture()
   const id = await f.create()
