@@ -10,6 +10,7 @@ import {
   events,
   focusComposer,
   getState,
+  setUiState,
   MessageReference,
   useConversation,
   useConversationId,
@@ -53,7 +54,7 @@ export function ReplyAction(props: { entry: EntryRecord; text: string }) {
             setTarget({
               entry: props.entry.id,
               author: author(),
-              excerpt: excerptOf(props.entry).slice(0, 200),
+              excerpt: excerptOf(props.entry),
               reference: text(),
             })
             focusComposer()
@@ -70,10 +71,11 @@ export function ReplyAction(props: { entry: EntryRecord; text: string }) {
 }
 
 export function replyPrefix(input: () => { conversation: ConversationId | undefined }) {
-  const [target, setTarget] = useReplyTarget(() => input().conversation)
+  const [target] = useReplyTarget(() => input().conversation)
   return () => {
     const open = target()
-    return open ? { text: open.reference, sent: () => setTarget(null) } : undefined
+    const key = `ext.reply.${input().conversation}`
+    return open ? { text: open.reference, sent: () => setUiState(key, null) } : undefined
   }
 }
 
