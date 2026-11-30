@@ -222,15 +222,7 @@ export function Row(props: {
       ? undefined
       : (data.working().get(id()) ?? (state() === 'working' ? 'self' : undefined))
   const phase = useProvided(ConversationPhase, () => (working() ? id() : undefined))
-  const unseen = () => {
-    const seen = data.seen()[id()]
-    return (
-      seen !== undefined &&
-      (props.conversation.answerAt ?? 0) > seen &&
-      id() !== data.shownId() &&
-      !working()
-    )
-  }
+  const unseen = () => data.unseen(props.conversation) && !working()
   const activity = () => data.row(id())?.activity
   const feature = () => data.row(id())?.feature
   const hasActivity = () => !!(phase() || activity())

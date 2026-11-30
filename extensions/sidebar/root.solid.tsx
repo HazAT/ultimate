@@ -75,6 +75,7 @@ const appearance = {
   waiting: ['text-amber-700 dark:text-amber-300', 'bg-amber-400', 'waiting'],
   paused: ['text-warning', 'bg-amber-400', 'paused'],
   quiet: ['text-muted-foreground/70', 'bg-muted-foreground/40', 'idle'],
+  unseen: ['text-muted-foreground/70', 'bg-brand', 'unseen'],
 } as const
 
 function useBranchState(id: () => ConversationId, reviewing: () => boolean) {
@@ -198,7 +199,10 @@ function PhasedFlightRow(props: {
     () => props.id,
     () => props.reviewing,
   )
-  const looks = () => appearance[state().tone]
+  const looks = () =>
+    state().tone === 'quiet' && data.unseen(conversation())
+      ? appearance.unseen
+      : appearance[state().tone]
   const latest = () => Math.max(conversation().inputAt ?? 0, conversation().answerAt ?? 0)
   const title = () => conversation().title ?? `#${props.id}`
   return (

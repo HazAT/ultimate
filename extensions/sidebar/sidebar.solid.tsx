@@ -35,6 +35,7 @@ import {
   plural,
   useConversationSummary,
   useDocOf,
+  useStore,
   useSystem,
   writerNow,
   writingAs,
@@ -698,6 +699,14 @@ export function Seen() {
   const id = useShownId()
   const summary = useConversationSummary(id)
   const [seen, setSeen] = useSidebarState<Record<string, number>>('seen', {})
+  const [since, setSince] = useSidebarState<number | null>('seenSince', null)
+  const hasUiState = useStore((state) => state.shared !== undefined)
+  createEffect(
+    () => hasUiState() && since() === null,
+    (unset) => {
+      if (unset) writingAs('app', () => setSince(Date.now()))
+    },
+  )
   createEffect(
     () => {
       const current = summary()
