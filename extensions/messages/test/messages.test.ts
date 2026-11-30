@@ -1270,11 +1270,12 @@ it('expires a steer left queued behind the input that starts the next run', asyn
   ).toBe(false)
   expect((await f.log())!.messages[0]).toMatchObject({ state: 'failed' })
 })
-it('expires a steer whose run failed, and keeps the input queued beside it', async () => {
+it('expires a steer whose run failed when the recipient next takes input', async () => {
+  // A failed run keeps its queued inputs; the steer meant for it is refused at the boundary that places them.
   const f = await fixture()
   await f.recipient.submit({ type: 'input', content: 'FAILHOLD' }, context)
   await until(f.holding)
-  const kept = await f.recipient.submit(
+  await f.recipient.submit(
     { type: 'input', content: 'Kept follow-up', whenBusy: 'followUp' },
     context,
   )
@@ -1284,14 +1285,18 @@ it('expires a steer whose run failed, and keeps the input queued beside it', asy
       (await f.opened.harness.snapshot(InboxDoc, f.recipient.id, context))!.items.length === 2,
   )
   f.hold.release()
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(LiveDoc, f.recipient.id, context))?.runFailure !== undefined,
+  )
+  await (await f.recipient.submit({ type: 'input', content: 'Next' }, context)).wait(context)
   await until(async () => (await f.log())!.messages[0].state === 'failed')
   expect((await f.log())!.messages[0].error).toContain('Not delivered')
-  expect(
-    (await f.opened.harness.snapshot(InboxDoc, f.recipient.id, context))!.items.map((i) => i.id),
-  ).toEqual([kept.id])
-  expect(
-    f.observed.some((t) => t.startsWith('Message from') && t.includes('Late correction')),
-  ).toBe(false)
+  const userInputs = (await f.recipient.context(context)).entries.flatMap((e) =>
+    e.model?.[0]?.role === 'user' ? [JSON.stringify(e.model[0].content)] : [],
+  )
+  expect(userInputs.some((t) => t.includes('Kept follow-up'))).toBe(true)
+  expect(userInputs.some((t) => t.includes('Late correction'))).toBe(false)
 })
 it("resends an expired steer as an ordinary message, not as @ultimate's routed answer", async () => {
   // Review of this change: the failure notice counted as the branch's own output, so @ultimate's resend was routed
