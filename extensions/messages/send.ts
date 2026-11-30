@@ -94,9 +94,6 @@ export async function send(
   const standing = await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx)
   const primaryId = standing?.ultimate
 
-  const primaryMessagesSteerByDefault = from !== 'user' && from === primaryId
-  const steer = input.steer ?? primaryMessagesSteerByDefault
-
   const parent = from === 'user' ? undefined : await parentOf(host, from, ctx)
   const starter = parent ?? (await starterOf(host, from, ctx))
   if (input.to === 'user' && parent !== undefined)
@@ -112,6 +109,10 @@ export async function send(
       `Subagents report to the conversation that started them: message only #${parent}. Your final answer reaches it anyway.`,
     )
   const to = await resolveRecipient(host, input.to, from, ctx)
+  const steersByDefault =
+    from !== 'user' &&
+    (from === primaryId || (typeof to === 'number' && (await parentOf(host, to, ctx)) === from))
+  const steer = input.steer ?? steersByDefault
   const fromLabel = via
     ? `user (settled for them by @ultimate, from what they said in its chat)`
     : await senderName(host, from, ctx)
