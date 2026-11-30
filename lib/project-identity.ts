@@ -36,7 +36,7 @@ export async function readGithubRepo(key: string): Promise<GithubRepo> {
 
 export function projectKey(remote: string): string | undefined {
   const match =
-    /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^@/]+@)?github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/*$/i.exec(
+    /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^@/]+@)?github\.com(?:-[\w-]+)?[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/*$/i.exec(
       remote.trim(),
     )
   return match ? `github.com/${match[1]}/${match[2]}`.toLowerCase() : undefined
