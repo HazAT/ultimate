@@ -190,12 +190,21 @@ async function onlyIgnored(workspace: WorkspaceIndex['items'][string]) {
   const matched = new Set(ignored.split('\n'))
   return paths.every((path) => matched.has(path))
 }
-async function registeredCheckout(workspace: WorkspaceIndex['items'][string]) {
-  if (!(await onDisk(workspace.path))) return false
-  const listed = await git(workspace.path, 'worktree', 'list', '--porcelain').catch(() => '')
-  return listed
-    .split('\n\n')
-    .some((entry) => entry.split('\n').includes(`worktree ${workspace.path}`))
+async function registeredCheckout(
+  workspace: WorkspaceIndex['items'][string],
+): Promise<{ registered: boolean; error?: string }> {
+  if (!(await onDisk(workspace.path))) return { registered: false }
+  try {
+    const listed = await git(workspace.path, 'worktree', 'list', '--porcelain')
+    return {
+      registered: listed
+        .split('\n\n')
+        .some((entry) => entry.split('\n').includes(`worktree ${workspace.path}`)),
+    }
+  } catch (error) {
+    const { stderr } = error as Error & { stderr?: string }
+    return { registered: false, error: stderr?.trim() || failure(error) }
+  }
 }
 export function workspaces(host: Host) {
   const sourceWriteQueues = host.resource(
@@ -599,7 +608,7 @@ export function workspaces(host: Host) {
       return undefined
     } catch (error) {
       const reason = failure(error)
-      const present = await registeredCheckout(workspace)
+      const present = (await registeredCheckout(workspace)).registered
       await host.harness().commit(async (tx) => {
         const saved = (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).items[String(id)]
         saved.state = present ? 'ready' : 'removed'
@@ -892,7 +901,9 @@ export function workspaces(host: Host) {
     }
     if (workspace.state !== 'ready')
       return `Workspace is ${workspace.state}: ${workspace.error ?? 'checkout is not ready; send a new input to retry'}`
-    if (!(await registeredCheckout(workspace)))
+    const checkout = await registeredCheckout(workspace)
+    if (checkout.error) return `Workspace check failed: git worktree list: ${checkout.error}`
+    if (!checkout.registered)
       return `Workspace checkout is missing or unregistered: ${workspace.path}${workspace.error ? `; ${workspace.error}` : ''}`
     return undefined
   }
