@@ -211,7 +211,7 @@ function Loading(props: { onDone: () => void }) {
       ref={overlay}
     >
       <progress aria-busy="true" aria-label="Loading Ultimate" aria-live="polite" class="sr-only" />
-      <div class="flex w-full justify-center">
+      <div class="flex w-full justify-center px-6">
         <Boot />
       </div>
     </div>

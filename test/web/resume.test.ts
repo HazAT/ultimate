@@ -133,6 +133,10 @@ describe('resuming a reload', () => {
     }
     const latest = new Element('P')
     latest.append(new Text('just now'))
+    const wrapped = new Element('CODE')
+    wrapped.append(new Text('a span split over two lines'))
+    wrapped.box = { ...earlier.box, height: 19 }
+    transcript.append(wrapped)
     transcript.append(earlier)
     transcript.append(latest)
     app.append(transcript)
@@ -145,7 +149,8 @@ describe('resuming a reload', () => {
     vi.stubGlobal('sessionStorage', before.sessionStorage)
     vi.stubGlobal('HTMLElement', Element)
     vi.stubGlobal('HTMLTextAreaElement', class extends Element {})
-    vi.stubGlobal('getComputedStyle', () => ({
+    vi.stubGlobal('getComputedStyle', (node: Element) => ({
+      display: node.tagName === 'CODE' ? 'inline' : 'block',
       margin: '16px 0px',
       position: 'static',
     }))
@@ -162,6 +167,9 @@ describe('resuming a reload', () => {
     // Off screen, the earlier message keeps its room but not its content.
     expect(stored).toContain('just now')
     expect(stored).not.toContain('long ago')
+    // An inline span off screen stays text: a block in its place would add a line to its paragraph.
+    expect(stored).toContain('a span split over two lines')
+    expect(stored).not.toContain('height:19px')
     expect(stored).toContain('width:100px;height:300px;margin:16px 0px;flex:none')
     expect(transcript.dataset.resumeScroll).toBeUndefined()
 
