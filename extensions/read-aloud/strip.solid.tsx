@@ -34,9 +34,11 @@ export function readingStrip(player: Player) {
     const status = useAction(SpeechStatusAction, null, { conversation: ROOT })
     useEvent('secrets:changed', () => void status.refetch())
     createEffect(
-      () => status.data()?.openai,
+      () => status.data(),
       (known) => {
-        if (known !== undefined) speech.setKeyed(known)
+        if (!known) return
+        speech.setKeyed(known.openai)
+        speech.setGeminiKeyed(known.gemini)
       },
     )
     const [revealing, setRevealing] = createSignal<{

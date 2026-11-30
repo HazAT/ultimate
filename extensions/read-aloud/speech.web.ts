@@ -201,6 +201,7 @@ export function fetchedVoice(options: {
   load: (text: string, signal: AbortSignal) => Promise<string>
   audio: AudioLike
   failed: (error: unknown) => void
+  ahead?: () => number
 }): SpeechEngine {
   const { audio } = options
   const fetched = new Map<string, { controller: AbortController; parts: Promise<string>[] }>()
@@ -214,9 +215,10 @@ export function fetchedVoice(options: {
     if (known) return known.parts
     const controller = new AbortController()
     const parts: Promise<string>[] = []
+    const ahead = options.ahead?.() ?? 1
     for (const part of clauses(text))
       parts.push(
-        (parts.at(-1) ?? Promise.resolve('')).then(() => options.load(part, controller.signal)),
+        (parts.at(-ahead) ?? Promise.resolve('')).then(() => options.load(part, controller.signal)),
       )
     for (const part of parts) void part.catch(overshadowed)
     fetched.set(text, { controller, parts })

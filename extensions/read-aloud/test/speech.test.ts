@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { clauses, createPlayer, fetchedVoice, splitReply } from '../speech.web.ts'
 import { until } from '../../../test/helpers.ts'
 
-function fakeVoice(options: { refuse?: () => Error | undefined } = {}) {
+function fakeVoice(options: { refuse?: () => Error | undefined; ahead?: number } = {}) {
   let selected: 'openai' | 'system' = 'openai'
   const spoken: string[] = []
   const system = {
@@ -40,6 +40,7 @@ function fakeVoice(options: { refuse?: () => Error | undefined } = {}) {
         signal.addEventListener('abort', () => reject(signal.reason), { once: true })
       }),
     audio,
+    ahead: options.ahead === undefined ? undefined : () => options.ahead!,
     failed: (error) => {
       failures.push(error)
       player.stop()
@@ -123,6 +124,31 @@ it('a long sentence starts with its first clause while the rest is still being r
   await flush()
   await flush()
   expect(player.state.get()).toMatchObject({ playing: false })
+})
+
+it('a voice slower than real time fetches the next clauses side by side, and plays them in order', async () => {
+  const { player, requests, request, audio } = fakeVoice({ ahead: 3 })
+  const long =
+    'Your starter is ready when it doubles within a few hours of feeding, smells pleasantly tangy and shows bubbles, rises well past the rubber band on the jar, and passes the float test in a glass of water.'
+  const parts = clauses(long)
+  expect(parts.length).toBe(4)
+  player.load('turn', splitReply([{ text: long, final: true }]).sentences, false)
+  player.play(0)
+  await flush()
+  expect(requests.map((item) => item.text)).toEqual(parts.slice(0, 3))
+  request(parts[1]).resolve('data:1')
+  await flush()
+  expect(requests).toHaveLength(3)
+  expect(audio.played).toEqual([])
+  request(parts[0]).resolve('data:0')
+  await flush()
+  await flush()
+  expect(requests.map((item) => item.text)).toEqual(parts)
+  expect(audio.played.map(([src]) => src)).toEqual(['data:0'])
+  audio.end()
+  await flush()
+  await flush()
+  expect(audio.played.map(([src]) => src)).toEqual(['data:0', 'data:1'])
 })
 
 it('cutting in stops playback at once and aborts the queued and prefetching requests', async () => {

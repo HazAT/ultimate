@@ -71,7 +71,7 @@ it('keeps the system voice when the browser has voices, including ones that load
   synth.voices = [{ name: 'Late voice' }]
   synth.dispatchEvent(new Event('voiceschanged'))
   flush()
-  expect(speech.openaiOn()).toBe(false)
+  expect(speech.provider()).toBeUndefined()
   say()
   expect(harness.said).toEqual(['Hello there.'])
   expect(harness.spoken).toEqual([])
