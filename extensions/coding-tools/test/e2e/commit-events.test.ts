@@ -40,6 +40,7 @@ async function bash(command: string, dir = cwd) {
     images: undefined as never,
     need: (() => ({})) as never,
     notice: () => {},
+    skills: () => [],
     onOpen: () => {},
     react: () => {},
     emit: async (_tx, event, data) => {

@@ -48,6 +48,12 @@ result; the run goes on and the card shows `cancelled`. A restart ends a running
 interrupted). Calls never remove their own marks, since one can land as a call ends; each cancel drops the marks of
 calls no longer running, and a cancel of a call that is not running fails.
 
+On a successful `write` or `edit` of a `*.solid.tsx` file, the tool result points to the discovered `solid-ui`
+skill. The first `write` that creates an `extensions/<name>/` or `.ultimate/extensions/<name>/` folder likewise
+points to `write-extension`. Each hint appears at most once per conversation; a successful `read`, or a foreground
+`bash` with a literal `cat` or `sed` read of the skill, suppresses it. The conversation keeps these marks across
+restarts. Missing skills and failures checking for hints do not affect the write or edit.
+
 Pi's `prepare` hook only changes the command, cwd, and environment, not the timeout, so one wrapper injects the
 default and formats execution timeout errors.
 
