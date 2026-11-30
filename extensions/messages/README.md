@@ -15,7 +15,7 @@ Durable messages between conversations, standing agents and the user. Built in a
   `stopped` when a person pressed Stop. A reply-enabled message back to a sender you still owe an answer (its
   reply-expected message is delivered and open) settles it as that answer, from codemode too; with an explicit
   `reply: true` it is also a new reply-expected message, so the recipient's answer comes back. A reply's recipient is
-  told its answer goes nowhere unless the replier is its starter or parent. It ends the run only as the sole call of a top-level tool round; for
+  told its answer goes nowhere unless the replier is its starter, its parent or a branch it started. It ends the run only as the sole call of a top-level tool round; for
   @ultimate, only when every input of the run came from that sender. A message still queued is unread and never owed. `reply: false` is one-way.
   A parent's message to its own subagent is always one-way: the subagent's next final answer reaches the parent as
   its report (`subagents.report`), the one channel back, like a tool result.
