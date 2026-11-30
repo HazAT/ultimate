@@ -3,7 +3,7 @@ name: worker
 family: fast
 fast: true
 isolate: worktree
-denyTools: [instance, ask]
+denyTools: [instance, ask, automation]
 description: Implement one bounded task, verify it, and report evidence in one focused commit.
 ---
 

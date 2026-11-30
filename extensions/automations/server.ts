@@ -927,7 +927,6 @@ export default function automations(host: ExtensionHost) {
     tools: [
       defineTool({
         name: 'automation',
-        deferred: true,
         ...safeToRerun(
           'Receipts deduplicate ledger changes; process effects reuse their committed pid on replay.',
         ),

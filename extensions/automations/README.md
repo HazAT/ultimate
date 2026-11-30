@@ -58,9 +58,6 @@ without the direct `automation` tool, except the prompt runs themselves, which e
 
 ## Tool
 
-`automation` is deferred: @ultimate and watcher name it in their `tools` lists and receive it directly.
-Agents inheriting their tools can still call `tools.automation` from codemode when automations are enabled.
-
 `automation` is replay-safe and takes `events`, `list`, `create`, `update`, `pause`, `resume`, `run`, `runs`, `log`,
 `abort`, `escalate`, `subscribe`, `unsubscribe`, `delete`. Its receipt and `list` give each scheduled automation's next
 fire in UTC and from now (`next: 2026-11-20T13:00:00Z, in 18h`), so a wrong day shows at once.

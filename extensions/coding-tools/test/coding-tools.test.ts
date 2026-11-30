@@ -15,6 +15,7 @@ import {
 } from '@earendil-works/pi-ai/providers/faux'
 import { afterEach, expect, it, vi } from 'vitest'
 import codingTools from '../server.ts'
+import { skillHints } from '../skill-hints.ts'
 import { context } from '../../../server/harness.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
 import { projectSkills } from '../../../server/skills.ts'
@@ -141,13 +142,15 @@ it('hints once per conversation about Solid files and new extension folders unle
   const registry = createRegistry()
   const models = createModels()
   const faux = fauxProvider()
+  const skills: ExtensionHost['skills'] = (dir) =>
+    projectSkills({ ultimateRoot: cwd, projectRoot: cwd, userHome: cwd }, dir).skills
+  const env = new NodeExecutionEnv({ cwd })
   models.setProvider(faux.provider)
   registry.install(
     codingTools({
       ...inertHost,
       emit: vi.fn<ExtensionHost['emit']>() as ExtensionHost['emit'],
-      skills: (dir) =>
-        projectSkills({ ultimateRoot: cwd, projectRoot: cwd, userHome: cwd }, dir).skills,
+      skills,
     }),
   )
   const harness = await Harness.open(
@@ -155,7 +158,7 @@ it('hints once per conversation about Solid files and new extension folders unle
     {
       models,
       registry,
-      env: () => new NodeExecutionEnv({ cwd }),
+      env: () => env,
     },
     context,
   )
@@ -182,7 +185,19 @@ it('hints once per conversation about Solid files and new extension folders unle
     }
     const write = (conversation: typeof root, path: string) =>
       run(conversation, 'write', { path, content: 'example' })
+    const successfulShell = (conversation: typeof root, command: string) =>
+      skillHints(skills).bash(
+        command,
+        {
+          conversationId: conversation.id,
+          env,
+          commit: harness.commit.bind(harness),
+          snapshot: harness.snapshot.bind(harness),
+        },
+        context,
+      )
 
+    await successfulShell(root, 'false && cat skills/solid-ui/SKILL.md; true')
     expect(await write(root, 'first.solid.tsx')).toContain(
       `Before going on, read ${skillPath('solid-ui')}:`,
     )
@@ -199,6 +214,10 @@ it('hints once per conversation about Solid files and new extension folders unle
     ).not.toContain('Before going on')
     expect(await write(root, '.ultimate/extensions/new/server.ts')).toContain(
       `Before going on, read ${skillPath('write-extension')}:`,
+    )
+    await successfulShell(reader, "cd skills/write-extension && sed -n '1,2p' SKILL.md")
+    expect(await write(reader, '.ultimate/extensions/another/server.ts')).not.toContain(
+      'Before going on',
     )
   } finally {
     await harness.close(context)

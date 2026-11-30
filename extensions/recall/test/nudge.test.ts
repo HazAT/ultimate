@@ -1,10 +1,13 @@
+import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import {
   createRegistry,
   defineExtension,
   defineTool,
+  GenerationTask,
   Harness,
+  hook,
   MemoryStorage,
 } from '@earendil-works/pi-durable'
 import type { InputSubmissionDraft } from '@earendil-works/pi-durable'
@@ -65,6 +68,20 @@ async function launch(probability = 0.95, hasAsk = true) {
       projectSettings: async () => ({}),
     } as never),
   )
+  const observe = vi.fn<(content: AssistantMessage['content']) => void>()
+  registry.install(
+    defineExtension({
+      name: 'test-observer',
+      hooks: [
+        hook(GenerationTask, {
+          onYield: (answer) => {
+            observe(answer.content)
+            return undefined
+          },
+        }),
+      ],
+    }),
+  )
   const storage = new MemoryStorage()
   storage.close = async () => {}
   harness = await Harness.open(storage, { models, registry }, context)
@@ -81,11 +98,11 @@ async function launch(probability = 0.95, hasAsk = true) {
     const answer = settled.status === 'done' && entries.find((entry) => entry.id === settled.answer)
     return { answer: answer && answer.model?.[0]?.content, entries }
   }
-  return { run, classify }
+  return { run, classify, observe }
 }
 
 it('continues a user run once and settles its input with the second answer', async () => {
-  const { run, classify } = await launch()
+  const { run, classify, observe } = await launch()
   const userWrote = 'Tell me if this is ready.'
   const { entries, answer } = await run({ content: userWrote })
   expect(classify).toHaveBeenCalledTimes(1)
@@ -94,6 +111,7 @@ it('continues a user run once and settles its input with the second answer', asy
     entries.filter((entry) => entry.kind === 'pi.user').map((entry) => entry.model?.[0]?.content),
   ).toEqual([userWrote, NUDGE_TEXT])
   expect(answer).toEqual([{ type: 'text', text: secondAnswer }])
+  expect(observe.mock.calls).toEqual([[answer]])
 })
 
 it('does not classify a run answering another agent', async () => {
@@ -107,6 +125,17 @@ it('does not classify a run answering another agent', async () => {
   expect(answer).toEqual([{ type: 'text', text: firstAnswer }])
 })
 
+it('does not classify a plain pi.user input submitted by an automation', async () => {
+  const { run, classify } = await launch()
+  const { entries, answer } = await run({
+    content: 'Summarize the scheduled check.',
+    requestId: 'automation-run:1',
+  })
+  expect(entries.some((entry) => entry.kind === 'pi.user')).toBe(true)
+  expect(classify).not.toHaveBeenCalled()
+  expect(answer).toEqual([{ type: 'text', text: firstAnswer }])
+})
+
 it('does not classify an agent without the ask tool', async () => {
   const { run, classify } = await launch(0.95, false)
   const { answer } = await run({ content: 'Is this ready?' })
@@ -114,9 +143,10 @@ it('does not classify an agent without the ask tool', async () => {
   expect(answer).toEqual([{ type: 'text', text: firstAnswer }])
 })
 
-it('keeps answers below the threshold', async () => {
-  const { run, classify } = await launch(0.89)
+it('lets later yield observers see an answer below the threshold', async () => {
+  const { run, classify, observe } = await launch(0.89)
   const { answer } = await run({ content: 'Is this ready?' })
   expect(classify).toHaveBeenCalledTimes(1)
   expect(answer).toEqual([{ type: 'text', text: firstAnswer }])
+  expect(observe.mock.calls).toEqual([[answer]])
 })

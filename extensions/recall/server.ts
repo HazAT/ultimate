@@ -44,8 +44,6 @@ export const Recall = defineDoc<RecallState>({
 })
 export const docs = [Recall, Nudges]
 
-export const order = 101
-
 const INSTRUCTIONS =
   '@ultimate, a coding agent, just received `message` from `from`. Judge what the sender intends and what @ultimate must do next, not which words or topics appear; messages are often casual or indirect. Which project memory tells @ultimate how to handle exactly this situation, so that without recalling it @ultimate would likely act differently? When a branch reports to @ultimate, the memories about how @ultimate handles such reports (what to relay, what to do after a landing) are triggered by what the report contains; a memory about the feature the branch built usually is not. Standing habits that hold for every message are not triggered by an ordinary message. Pick NONE when nothing is specifically triggered.'
 
@@ -119,13 +117,11 @@ export default function recall(host: ExtensionHost) {
         .map(([slug]) => slug)
     },
   })
-  const { NudgeTask, onYield } = nudgeBehavior(host)
   return defineExtension({
     name: 'recall',
-    tasks: [NudgeTask],
     hooks: [
       hook(GenerationTask, {
-        onYield,
+        onYield: nudgeBehavior(host),
         beforeRequest: async (request, api, ctx) => {
           const classify = host.want(ClassifyApi)
           const id = api.conversationId

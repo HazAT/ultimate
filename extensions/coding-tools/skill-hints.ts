@@ -58,34 +58,27 @@ export async function createsExtension(path: string, api: HintApi, context: Cont
 function shellReads(source: string, cwd: string) {
   if (!source.includes('SKILL.md')) return []
   const script = parse(source)
-  if (script.errors?.length) return []
-  const paths: string[] = []
-  for (const { command, background } of script.commands) {
-    if (background || (command.type === 'AndOr' && command.operators.includes('||'))) continue
-    for (const step of command.type === 'AndOr' ? command.commands : [command]) {
-      for (const call of step.type === 'Pipeline' ? step.commands : [step]) {
-        if (call.type !== 'Command') continue
-        const name = basename(call.name?.value ?? '')
-        if (name !== 'cd' && name !== 'cat' && name !== 'sed') continue
-        const args = call.args.flatMap((arg) =>
-          arg.type === 'Word'
-            ? [
-                resolve(
-                  cwd,
-                  arg.text.startsWith('~/') ? join(homedir(), arg.value.slice(2)) : arg.value,
-                ),
-              ]
-            : [],
-        )
-        if (name === 'cd') {
-          if (step.type !== 'Pipeline' && args.length === 1) cwd = args[0]
-        } else {
-          paths.push(...args.filter((path) => basename(path) === 'SKILL.md'))
-        }
-      }
-    }
+  if (script.errors?.length || script.commands.length !== 1) return []
+  const [{ command, background }] = script.commands
+  if (background) return []
+  const absolute = (arg: { text: string; value: string }) =>
+    resolve(cwd, arg.text.startsWith('~/') ? join(homedir(), arg.value.slice(2)) : arg.value)
+  let read = command
+  if (command.type === 'AndOr') {
+    if (command.operators.length !== 1 || command.operators[0] !== '&&') return []
+    const [cd, next] = command.commands
+    if (cd.type !== 'Command' || cd.name?.value !== 'cd' || cd.prefix.length) return []
+    const [dir] = cd.suffix
+    if (cd.suffix.length !== 1 || dir.type !== 'Word' || dir.value.startsWith('-')) return []
+    cwd = absolute(dir)
+    read = next
   }
-  return paths
+  if (read.type !== 'Command' || read.prefix.length || read.redirects.length) return []
+  const name = basename(read.name?.value ?? '')
+  if (name !== 'cat' && name !== 'sed') return []
+  return read.args.flatMap((arg) =>
+    arg.type === 'Word' && basename(arg.value) === 'SKILL.md' ? [absolute(arg)] : [],
+  )
 }
 
 export function skillHints(discover: ExtensionHost['skills']) {

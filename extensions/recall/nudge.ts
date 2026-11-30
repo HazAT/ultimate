@@ -1,11 +1,5 @@
-import { defineDoc, defineTask, hookTask, LiveDoc } from '@earendil-works/pi-durable'
-import type {
-  EntryId,
-  EntryRecord,
-  GenerationHooks,
-  JsonObject,
-  YieldDecision,
-} from '@earendil-works/pi-durable'
+import { defineDoc, LiveDoc } from '@earendil-works/pi-durable'
+import type { EntryId, EntryRecord, GenerationHooks, JsonObject } from '@earendil-works/pi-durable'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -34,11 +28,11 @@ const question = {
   },
 } satisfies ClassifyQuestion
 
-function userInputText(entry: EntryRecord) {
+function userInputText(entry: EntryRecord, requestId: string | undefined) {
   if (MessageEntry.is(entry) || ReplyEntry.is(entry))
     return entry.data.from === 'user' && entry.data.re !== undefined ? entry.data.text : undefined
   if (
-    entry.kind === 'pi.user' ||
+    (entry.kind === 'pi.user' && requestId === undefined) ||
     entry.kind === 'voice.utterance' ||
     entry.kind === 'review.comments'
   )
@@ -57,87 +51,60 @@ function nudgesSetting({ recall }: JsonObject) {
   return undefined
 }
 
-export function nudgeBehavior(host: ExtensionHost) {
-  const NudgeTask = defineTask<
-    { run: EntryId; userWrote: string; agentEnded: string },
-    { phase: 'classify' },
-    YieldDecision
-  >({
-    name: 'recall.nudge',
-    version: 1,
-    initial: () => ({ phase: 'classify' }),
-    abort: async (_task, runtime, ctx) => {
-      await runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx)
-    },
-    phases: {
-      classify: async (task, runtime, ctx) => {
-        let nudge = false
-        try {
-          const memo = await runtime.memo<boolean>('nudge', ctx)
-          const classify = host.want(ClassifyApi)
-          if (memo !== undefined) nudge = memo
-          else if (classify) {
-            const { userWrote, agentEnded } = task.input
-            const result = await classify.ask(
-              { state: { userWrote, agentEnded }, questions: { decision: question } },
-              AbortSignal.any([runtime.signal, AbortSignal.timeout(3000)]),
-            )
-            const answer = result.answers.decision
-            nudge = await runtime.memo(
-              'nudge',
-              answer?.type === 'choice' && answer.probabilities.plain >= 0.9,
-              ctx,
-            )
-          }
-        } catch (error) {
-          const advisoryFailureWithoutCancellation = !runtime.signal.aborted
-          if (!advisoryFailureWithoutCancellation) throw error
-        }
-        await runtime.commit(async (tx) => {
-          if (nudge) (await tx.doc(Nudges, runtime.conversationId)).run = task.input.run
-          return {
-            status: 'terminal',
-            outcome: { status: 'completed', result: nudge ? { continue: NUDGE_TEXT } : {} },
-          }
-        }, ctx)
-      },
-    },
-  })
-
-  const onYield: GenerationHooks['onYield'] = async (answer, api, ctx) => {
-    if (!host.want(ClassifyApi)) return undefined
+export function nudgeBehavior(host: ExtensionHost): GenerationHooks['onYield'] {
+  return async (answer, api, ctx) => {
+    const classify = host.want(ClassifyApi)
+    if (!classify) return undefined
     const id = api.conversationId
     const run = (await api.snapshot(LiveDoc, id, ctx))?.run
-    if (!run?.inputs.length || run.first === undefined) return undefined
-    if ((await api.snapshot(Nudges, id, ctx))?.run === run.first) return undefined
+    const first = run?.first
+    if (!run?.inputs.length || first === undefined) return undefined
+    const key = `nudge:${first}`
+    const memo = await api.memo<boolean>(key, ctx)
+    if (memo === false) return undefined
     const harness = host.harness()
-    const conversation = await harness.conversation(id, ctx)
-    if (!(await conversation?.agent(ctx))?.tools.some((tool) => tool.name === 'ask'))
-      return undefined
-    const userWrote = await harness.commit(async (tx) => {
-      for (const submission of run.inputs.toReversed()) {
-        const record = await tx.submission(submission)
-        if (record?.type !== 'input' || record.entry === undefined) continue
-        const entry = await tx.entry(record.entry)
-        const text = entry && userInputText(entry)
-        if (text !== undefined) return text.slice(-1500)
+    if (memo === undefined) {
+      if ((await api.snapshot(Nudges, id, ctx))?.run === first) return undefined
+      const conversation = await harness.conversation(id, ctx)
+      if (!(await conversation?.agent(ctx))?.tools.some((tool) => tool.name === 'ask'))
+        return undefined
+      const userWrote = await harness.commit(async (tx) => {
+        for (const submission of run.inputs.toReversed()) {
+          const record = await tx.submission(submission)
+          if (record?.type !== 'input' || record.entry === undefined) continue
+          const entry = await tx.entry(record.entry)
+          const text = entry && userInputText(entry, record.requestId)
+          if (text !== undefined) return text.slice(-1500)
+        }
+        return undefined
+      }, ctx)
+      if (userWrote === undefined) return undefined
+      const enabled =
+        nudgesSetting(await host.projectSettings()) ??
+        nudgesSetting(await readSettings(userSettingsPath(host.userHome)))
+      if (enabled === false) return undefined
+      const agentEnded = answer.content
+        .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+        .join('\n')
+        .slice(-2000)
+      const timeout = AbortSignal.timeout(3000)
+      const signal = ctx.abortSignal ? AbortSignal.any([ctx.abortSignal, timeout]) : timeout
+      let nudge = false
+      try {
+        const result = await classify.ask(
+          { state: { userWrote, agentEnded }, questions: { decision: question } },
+          signal,
+        )
+        const decision = result.answers.decision
+        nudge = decision?.type === 'choice' && decision.probabilities.plain >= 0.9
+      } catch (error) {
+        if (ctx.abortSignal?.aborted) throw error
       }
-      return undefined
-    }, ctx)
-    if (userWrote === undefined) return undefined
-    const enabled =
-      nudgesSetting(await host.projectSettings()) ??
-      nudgesSetting(await readSettings(userSettingsPath(host.userHome)))
-    if (enabled === false) return undefined
-    const agentEnded = answer.content
-      .flatMap((part) => (part.type === 'text' ? [part.text] : []))
-      .join('\n')
-      .slice(-2000)
-    return {
-      kind: 'tasks',
-      tasks: [hookTask(NudgeTask, { run: run.first, userWrote, agentEnded })],
+      if (!(await api.memo(key, nudge, ctx))) return undefined
     }
+    await harness.commit(async (tx) => {
+      ;(await tx.doc(Nudges, id)).run = first
+    }, ctx)
+    return { kind: 'continue', continue: NUDGE_TEXT }
   }
-
-  return { NudgeTask, onYield }
 }
