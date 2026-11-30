@@ -1191,7 +1191,7 @@ it('queues a busy recipient as follow-up, or steers its current run; @ultimate a
       false,
     )
     f.hold.release()
-    await until(async () => (await f.log())!.messages[0]?.state === 'answered')
+    await until(async () => (await f.log())!.messages[0]?.answer !== undefined)
     expect(f.observed.some((t) => t.startsWith('Message from') && t.includes('Busy message'))).toBe(
       true,
     )
