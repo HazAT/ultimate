@@ -197,24 +197,22 @@ export function createStore(options: StoreOptions = {}) {
   let lastSystemText: string | undefined
   let visible: boolean | undefined
   let announced: { stream: string; visible: boolean } | undefined
-  let announcing = false
+  let announcing: string | undefined
   function announce() {
     const stream = streamId
-    if (announcing || visible === undefined || stream === undefined) return
+    if (visible === undefined || stream === undefined || announcing === stream) return
     if (announced?.stream === stream && announced.visible === visible) return
-    const sent = { stream, visible }
-    announcing = true
+    announced = { stream, visible }
+    announcing = stream
     void request(`/api/events/${stream}/presence`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ visible }),
     })
-      .then((response) => {
-        if (response.ok) announced = sent
-      })
       .catch(keepLast)
       .finally(() => {
-        announcing = false
+        if (announcing !== stream) return
+        announcing = undefined
         announce()
       })
   }
@@ -360,7 +358,7 @@ export function createStore(options: StoreOptions = {}) {
     abortActiveFlush()
     multiplexedEventSource?.close()
     multiplexedEventSource = undefined
-    streamId = undefined
+    forgetStream()
     flushing = false
     flushQueued = false
     handlers.clear()
@@ -634,6 +632,10 @@ export function createStore(options: StoreOptions = {}) {
         reconcile()
       })
   }
+  function forgetStream() {
+    streamId = undefined
+    if (state.pages.length) set({ pages: [] })
+  }
   function retireShownUntilReconcile() {
     for (const [key, { sub }] of live)
       if (key.startsWith('shown:')) {
@@ -689,7 +691,7 @@ export function createStore(options: StoreOptions = {}) {
     cancelRetry?.()
     abortActiveFlush()
     multiplexedEventSource?.close()
-    streamId = undefined
+    forgetStream()
     flushing = false
     if (state.connection.status === 'open') setConnection('reconnecting')
     const current = open('/api/events')
@@ -702,8 +704,7 @@ export function createStore(options: StoreOptions = {}) {
     })
     current.addEventListener('error', () => {
       if (multiplexedEventSource !== current) return
-      streamId = undefined
-      if (state.pages.length) set({ pages: [] })
+      forgetStream()
       abortActiveFlush()
       flushing = false
       flushQueued = false
@@ -777,7 +778,7 @@ export function createStore(options: StoreOptions = {}) {
       cancelResubscribe = undefined
       abortActiveFlush()
 
-      streamId = undefined
+      forgetStream()
       flushing = false
       flushQueued = false
       maxBatchSize = Infinity

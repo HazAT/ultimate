@@ -277,6 +277,35 @@ describe('web replica store', () => {
     store.stop()
   })
 
+  it('announces once per change even when refused, and at once on a new stream while an old request hangs', async () => {
+    const { store, fetch, latest } = setup()
+    const posted: string[] = []
+    fetch.mockImplementation(async (path) => {
+      if (!(path as string).endsWith('/presence')) return Response.json({ ok: true, refused: {} })
+      posted.push(path as string)
+      if (posted.length === 3) return new Promise<Response>(() => {})
+      return new Response(null, { status: 403 })
+    })
+    store.present(true)
+    latest().open()
+    await tick()
+    await tick()
+    expect(posted).toHaveLength(1)
+    store.present(false)
+    await tick()
+    expect(posted).toHaveLength(2)
+    store.present(true)
+    await tick()
+    const hanging = posted[2]
+    latest().drop()
+    await vi.advanceTimersByTimeAsync(20)
+    latest().open()
+    await tick()
+    expect(posted).toHaveLength(4)
+    expect(posted[3]).not.toBe(hanging)
+    store.stop()
+  })
+
   it('serializes subscription requests and coalesces changes queued during an open', async () => {
     const { store, server, fetch, latest } = setup()
     const pending = Promise.withResolvers<void>()
