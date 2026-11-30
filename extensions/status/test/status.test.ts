@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { status } from '../server.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
 import { createTestExtensionHost } from '../../../test/helpers.ts'
-import { Standing } from '../../subagents/api.ts'
+import { Profile, Standing } from '../../subagents/api.ts'
 
 const services: Record<string, unknown> = {
   update: {
@@ -31,6 +31,7 @@ const services: Record<string, unknown> = {
     ],
   },
   conversations: { concluded: async () => new Set([4]) },
+  subagents: { residents: async () => [{ name: 'designer3d', description: 'Designs' }] },
   messages: {
     openQuestions: async () => [
       { message: 4, conversation: 9, at: 10, text: 'Ship it?' },
@@ -40,13 +41,19 @@ const services: Record<string, unknown> = {
 }
 const signal = new AbortController().signal
 const snapshots =
-  (branches: number[], standing: Record<string, number> = { ultimate: 1 }) =>
+  (
+    branches: number[],
+    standing: Record<string, number> = { ultimate: 1 },
+    profiles: Record<number, string> = {},
+  ) =>
   async (doc: unknown, id: number) =>
     doc === Standing
       ? standing
-      : branches.includes(id)
-        ? { branch: { from: 1, at: 1, intent: 'Fix' } }
-        : {}
+      : doc === Profile
+        ? { definition: profiles[id] }
+        : branches.includes(id)
+          ? { branch: { from: 1, at: 1, intent: 'Fix' } }
+          : {}
 const host = (off: string[] = []) =>
   createTestExtensionHost({
     want: (api: { name: string }) => (off.includes(api.name) ? undefined : services[api.name]),
@@ -193,4 +200,28 @@ it('counts as busy only branches and standing agents, not their subagents or sid
     signal,
   )
   expect(result.busy).toBe(2)
+})
+
+it('counts a running ownerless chat configured from a resident definition as busy, not one from another definition or a subagent', async () => {
+  const busy = (conversations: { id: number; busy: boolean; parentConversationId?: number }[]) =>
+    status(
+      createTestExtensionHost({
+        ...host(['update', 'watchdog', 'health']),
+        conversations: () => conversations,
+        harness: () => ({
+          snapshot: snapshots(
+            [],
+            { ultimate: 1 },
+            { 7: 'designer3d', 8: 'worker', 9: 'designer3d' },
+          ),
+        }),
+      }),
+      0,
+      1000,
+      signal,
+    ).then((result) => [result.busy, result.idle])
+  expect(await busy([{ id: 7, busy: true }])).toEqual([1, 0])
+  expect(await busy([{ id: 7, busy: false }])).toEqual([0, 0])
+  expect(await busy([{ id: 8, busy: true }])).toEqual([0, 0])
+  expect(await busy([{ id: 9, busy: true, parentConversationId: 1 }])).toEqual([0, 0])
 })
