@@ -15,6 +15,7 @@ import { GEMINI_VOICES, MAX_SPOKEN, VOICES } from './voices.shared.ts'
 
 const REWRITE_TIMEOUT_MS = 30_000
 const SPEAK_TIMEOUT_MS = 20_000
+const GEMINI_MS_PER_CHARACTER = 100
 const MAX_TEXT = 100_000
 const CACHED_SECTIONS = 200
 
@@ -142,7 +143,11 @@ export const actions = {
   speak: implementAction(SpeakAction, async (args, { host, signal }) => {
     const { voice: selection, text } = unwrap<{ voice: unknown; text: unknown }>(args)
     const voice = voiceOf(selection)
-    const bounded = AbortSignal.any([signal, AbortSignal.timeout(SPEAK_TIMEOUT_MS)])
+    const deadline =
+      typeof text === 'string' && isGemini(voice)
+        ? Math.max(SPEAK_TIMEOUT_MS, text.length * GEMINI_MS_PER_CHARACTER)
+        : SPEAK_TIMEOUT_MS
+    const bounded = AbortSignal.any([signal, AbortSignal.timeout(deadline)])
     if (text === undefined) {
       if (isGemini(voice)) return {}
       const key = await openaiSecretOrNonOAuthKey(host, bounded)

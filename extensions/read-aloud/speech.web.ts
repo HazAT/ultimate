@@ -201,9 +201,36 @@ export function fetchedVoice(options: {
   load: (text: string, signal: AbortSignal) => Promise<string>
   audio: AudioLike
   failed: (error: unknown) => void
-  ahead?: () => number
+  slots?: number
 }): SpeechEngine {
-  const { audio } = options
+  const { audio, slots } = options
+  let busy = 0
+  const waiting: (() => void)[] = []
+  const slot = (signal: AbortSignal) =>
+    new Promise<void>((resolve, reject) => {
+      signal.throwIfAborted()
+      if (slots === undefined || busy < slots) {
+        busy++
+        return resolve()
+      }
+      const start = () => {
+        signal.removeEventListener('abort', abort)
+        busy++
+        resolve()
+      }
+      const abort = () => {
+        waiting.splice(waiting.indexOf(start), 1)
+        reject(signal.reason as Error)
+      }
+      waiting.push(start)
+      signal.addEventListener('abort', abort, { once: true })
+    })
+  const release = () => {
+    busy--
+    waiting.shift()?.()
+  }
+  const limited = (part: string, signal: AbortSignal) =>
+    slot(signal).then(() => options.load(part, signal).finally(release))
   const fetched = new Map<string, { controller: AbortController; parts: Promise<string>[] }>()
   let turn = 0
   let unlocked = false
@@ -215,10 +242,11 @@ export function fetchedVoice(options: {
     if (known) return known.parts
     const controller = new AbortController()
     const parts: Promise<string>[] = []
-    const ahead = options.ahead?.() ?? 1
     for (const part of clauses(text))
       parts.push(
-        (parts.at(-ahead) ?? Promise.resolve('')).then(() => options.load(part, controller.signal)),
+        slots === undefined
+          ? (parts.at(-1) ?? Promise.resolve('')).then(() => options.load(part, controller.signal))
+          : limited(part, controller.signal),
       )
     for (const part of parts) void part.catch(overshadowed)
     fetched.set(text, { controller, parts })

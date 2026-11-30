@@ -18,6 +18,7 @@ export async function geminiSpeech(
     signal,
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
+      store: false,
       model: MODEL,
       input: [
         {

@@ -9,7 +9,7 @@
  * `play(index)`, `sentence(step)`, `paragraph(step)`; `state` (a cell: `key`, `index`, `charIndex`, `playing`,
  * `paused`, `blocked`, `streaming`) and `items()`; `idle()` resolves once it is done or another source took over. A source may
  * pass `hold` to `load`: while it returns true, a sentence that would start waits paused for that source's `resume`. `voice`, `openaiVoice`, `geminiVoice`, `rate` and their setters are the shared Speech setting;
- * `provider()` says which server voice the player uses (`openai`, `gemini`, or undefined for the system voice) and `serverVoice()` its voice name;
+ * `provider()` says which server voice the player uses (`openai`, `gemini`, or undefined for the system voice) and `serverVoice()` the voice to ask the server for (also while key status is still unknown);
  * `setKeyed` and `setGeminiKeyed` record whether each provider has a key; `warm()` opens the OpenAI connection early; `failure` holds the last
  * error with the key it stopped.
  */

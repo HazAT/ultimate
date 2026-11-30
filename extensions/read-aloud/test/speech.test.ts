@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { clauses, createPlayer, fetchedVoice, splitReply } from '../speech.web.ts'
 import { until } from '../../../test/helpers.ts'
 
-function fakeVoice(options: { refuse?: () => Error | undefined; ahead?: number } = {}) {
+function fakeVoice(options: { refuse?: () => Error | undefined; slots?: number } = {}) {
   let selected: 'openai' | 'system' = 'openai'
   const spoken: string[] = []
   const system = {
@@ -40,7 +40,7 @@ function fakeVoice(options: { refuse?: () => Error | undefined; ahead?: number }
         signal.addEventListener('abort', () => reject(signal.reason), { once: true })
       }),
     audio,
-    ahead: options.ahead === undefined ? undefined : () => options.ahead!,
+    slots: options.slots,
     failed: (error) => {
       failures.push(error)
       player.stop()
@@ -126,29 +126,35 @@ it('a long sentence starts with its first clause while the rest is still being r
   expect(player.state.get()).toMatchObject({ playing: false })
 })
 
-it('a voice slower than real time fetches the next clauses side by side, and plays them in order', async () => {
-  const { player, requests, request, audio } = fakeVoice({ ahead: 3 })
-  const long =
+it('a voice slower than real time keeps three clause requests in flight across sentences, plays in order and aborts them all on stop', async () => {
+  const { player, requests, request, audio } = fakeVoice({ slots: 3 })
+  const first =
     'Your starter is ready when it doubles within a few hours of feeding, smells pleasantly tangy and shows bubbles, rises well past the rubber band on the jar, and passes the float test in a glass of water.'
-  const parts = clauses(long)
+  const second =
+    'Feed it equal weights of flour and water every day, keep it somewhere warm and draught free, and discard half before each feeding so it stays lively.'
+  const parts = clauses(first)
   expect(parts.length).toBe(4)
-  player.load('turn', splitReply([{ text: long, final: true }]).sentences, false)
+  player.load('turn', splitReply([{ text: `${first} ${second}`, final: true }]).sentences, false)
   player.play(0)
-  await flush()
+  await until(() => requests.length === 3)
   expect(requests.map((item) => item.text)).toEqual(parts.slice(0, 3))
   request(parts[1]).resolve('data:1')
-  await flush()
-  expect(requests).toHaveLength(3)
+  await until(() => requests.length === 4)
+  expect(requests.map((item) => item.text)).toEqual(parts)
   expect(audio.played).toEqual([])
   request(parts[0]).resolve('data:0')
-  await flush()
-  await flush()
-  expect(requests.map((item) => item.text)).toEqual(parts)
+  await until(() => audio.played.length === 1 && requests.length === 5)
   expect(audio.played.map(([src]) => src)).toEqual(['data:0'])
+  const next = requests[4].text
+  expect(next.trim()).toBe(clauses(second)[0])
   audio.end()
-  await flush()
-  await flush()
+  await until(() => audio.played.length === 2)
   expect(audio.played.map(([src]) => src)).toEqual(['data:0', 'data:1'])
+  const open = requests.slice(2)
+  expect(open.map((item) => item.text)).toEqual([parts[2], parts[3], next])
+  player.stop()
+  await until(() => open.every((item) => item.signal.aborted))
+  expect(requests).toHaveLength(5)
 })
 
 it('cutting in stops playback at once and aborts the queued and prefetching requests', async () => {

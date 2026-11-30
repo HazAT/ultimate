@@ -14,7 +14,8 @@ lightly rewritten for listening.
   (`gemini-voice.ts`), one request per clause with the `GEMINI_API_KEY` secret. Both server voices go through the
   `speak` action, which picks the provider by voice name (OpenAI's are lowercase, Gemini's capitalised). They fetch
   each sentence clause by clause and the next sentence while one plays; Gemini makes audio at about real-time speed,
-  so it fetches up to three clauses side by side (OpenAI one after another). Stopping aborts every request in flight.
+  so it keeps up to three clause requests in flight across the sentence playing and the next one, with a deadline
+  that grows with the clause (OpenAI fetches one after another within 20 s). Stopping aborts every request in flight.
   Other extensions can `want(ReadAloudApi)` (`api.ts`) and call `speak(text, voice, signal)` with either provider's
   voice for 24 kHz mono PCM16 (`undefined` without that provider's key). The action wraps the PCM in WAV for the
   player. For browser speech, `speakSystem(text)` (`ui.solid.tsx`) queues the default system voice without cancelling

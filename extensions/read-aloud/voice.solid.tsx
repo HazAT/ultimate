@@ -9,7 +9,7 @@ import { createPlayer, fetchedVoice, systemVoice, systemVoices } from './speech.
 import type { Sentence } from './speech.web.ts'
 import { GEMINI_VOICES, VOICES } from './voices.shared.ts'
 
-const GEMINI_CLAUSES_AHEAD = 3
+const GEMINI_REQUESTS = 3
 
 export const BLOCKED = 'Tap ▶ to let this page play sound'
 
@@ -45,11 +45,13 @@ export const speech = createRoot(() => {
     return geminiReady ? 'gemini' : undefined
   }
   const serverVoice = (): ServerVoice | undefined => {
-    const using = provider()
+    if (voice() === 'gemini' && geminiKeyed() !== false) return geminiVoice()
+    if (voice() === 'openai' && keyed() !== false) return openaiVoice()
+    const using = voiced() ? undefined : provider()
     if (using === 'openai') return openaiVoice()
     return using === 'gemini' ? geminiVoice() : undefined
   }
-  const fetched = (name: string, ahead: number, voiceNow: () => ServerVoice) =>
+  const fetched = (name: string, slots: number | undefined, voiceNow: () => ServerVoice) =>
     fetchedVoice({
       load: async (text, signal) => {
         const { audio } = await api.action(
@@ -60,7 +62,7 @@ export const speech = createRoot(() => {
         return `data:audio/wav;base64,${audio}`
       },
       audio: new Audio(),
-      ahead: () => ahead,
+      slots,
       failed: (error) => {
         failure.set({
           key: player.state.get().key,
@@ -69,8 +71,8 @@ export const speech = createRoot(() => {
         player.stop()
       },
     })
-  const openai = fetched('OpenAI', 1, openaiVoice)
-  const gemini = fetched('Gemini', GEMINI_CLAUSES_AHEAD, geminiVoice)
+  const openai = fetched('OpenAI', undefined, openaiVoice)
+  const gemini = fetched('Gemini', GEMINI_REQUESTS, geminiVoice)
   const system = systemVoice()
   let holding = () => false
   const player = createPlayer({
