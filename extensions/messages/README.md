@@ -17,7 +17,8 @@ Durable messages between conversations, standing agents and the user. Built in a
   @ultimate, only when every input of the run came from that sender. A message still queued is unread and never owed. `reply: false` is one-way.
 - **Images.** `images` forwards images from the sender's conversation: `'latest'` takes the newest entry with images in
   the current turn and fails when there is none; an entry id names an older one. At most `maxImages`, each at most
-  `maxImageBytes` (`shared/protocol.ts`).
+  `maxImageBytes` (`shared/protocol.ts`). `branch` takes `images` for its first message too, and the `subagent` tool
+  uses the same resolution (`lib/images.ts`).
 
 ### Notes, reports and routing
 
