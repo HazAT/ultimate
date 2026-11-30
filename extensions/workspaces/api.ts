@@ -30,7 +30,7 @@ export type WorkspaceService = {
   release: Implementation['release']
   /**
    * After a run of `id` ends, while `current(tx)` holds (no newer run took over): a branch that landed while busy is
-   * concluded now when nothing is under way; when only its own work (a reply, a subagent, a notify) remains, its starter
+   * concluded now when nothing is under way; when only its own work (a reply, a subagent, a notify, a background command) remains, its starter
    * wakes once with a `workspaces.still-open` input. A new run or queued input defers to that run's end.
    */
   settleLanded: Implementation['settleLanded']
