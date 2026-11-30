@@ -76,6 +76,7 @@ const stepTimeoutMs = 30_000
 const untilTimeoutMs = 10_000
 const maxUntilTimeoutMs = 120_000
 const closeTimeoutMs = 5_000
+const relaunchAndRetry = Symbol('relaunch and retry')
 
 function timeout(ms: number) {
   return Object.assign(new Error(`timed out after ${ms / 1000}s`), { name: 'TimeoutError' })
@@ -119,6 +120,16 @@ async function closeBrowser(browser: Browser) {
     killBrowserGroup(await within(closeTimeoutMs, owner).catch(meansNone))
     throw error
   }
+}
+
+async function responds(browser: Browser) {
+  if (!browser.isConnected()) return false
+  return within(closeTimeoutMs, browser.newBrowserCDPSession())
+    .then((session) => session.detach())
+    .then(
+      () => true,
+      () => false,
+    )
 }
 
 async function namingMatches(page: Page, selector: string, error: unknown): Promise<never> {
@@ -470,7 +481,24 @@ export default function browserExtension(host: ExtensionHost) {
       }),
     ].map((tool) => ({ ...tool, structuredOutputSchema: { type: 'object' } })),
   })
+  type Call = Parameters<typeof attempt>
   async function run(
+    args: Call[0],
+    waits: Call[1],
+    api: Call[2],
+    context: Call[3],
+    action: Call[4],
+  ) {
+    const first = await attempt(args, waits, api, context, action, true)
+    if (first !== relaunchAndRetry) return first
+    const second = await attempt(args, waits, api, context, action, false)
+    const note =
+      'The browser stopped responding before any step ran; it was relaunched and the call ran once more.'
+    return second === relaunchAndRetry
+      ? { isError: true, output: [{ type: 'text' as const, text: note }] }
+      : { ...second, output: [{ type: 'text' as const, text: note }, ...second.output] }
+  }
+  async function attempt(
     args: {
       url?: string
       path?: string
@@ -495,10 +523,13 @@ export default function browserExtension(host: ExtensionHost) {
         }
       | undefined
     >,
+    retry: boolean,
   ) {
     const outcomes: string[] = []
     let isolated: BrowserContext | undefined
     let page: Page | undefined
+    let used: Browser | undefined
+    let stepsStarted = false
     const stepMs = args.timeoutMs ?? stepTimeoutMs
     const coldLaunchAndPageSetupMs = Math.max(stepMs, stepTimeoutMs)
     const totalMs = 4 * stepMs + waits
@@ -560,6 +591,7 @@ export default function browserExtension(host: ExtensionHost) {
         state.launched = launched
       }
       const browser = await within(coldLaunchAndPageSetupMs, state.launched)
+      used = browser
       context.abortSignal?.throwIfAborted()
       isolated = await within(
         coldLaunchAndPageSetupMs,
@@ -594,6 +626,7 @@ export default function browserExtension(host: ExtensionHost) {
       }
       api.output(`Loading ${url}\n`)
       await guard(page.goto(url, { waitUntil: 'domcontentloaded' }))
+      stepsStarted = true
       const result = await action(page, outcomes, png, guard)
       outcomes.push(...(await sendUnsavedUiState(page)))
       const title = await guard(page.title())
@@ -634,11 +667,40 @@ export default function browserExtension(host: ExtensionHost) {
         ],
       }
     } catch (error) {
-      const notSent = page && !context.abortSignal?.aborted ? await sendUnsavedUiState(page) : []
+      const aborted = context.abortSignal?.aborted
+      const closed =
+        !aborted && String(error).includes('Target page, context or browser has been closed')
+      const browserGone = !aborted && used !== undefined && !(await responds(used))
+      if (browserGone) {
+        if (state.browser === used) {
+          state.launched = undefined
+          state.browser = undefined
+        }
+        await closeBrowser(used!).catch((reason: unknown) =>
+          host.notice(`Closing a browser that stopped responding failed: ${String(reason)}`),
+        )
+        if (retry && !stepsStarted) return relaunchAndRetry
+      }
+      const binary = browserGone ? await browserBinary().catch(meansNone) : undefined
+      const managedChrome = binary?.startsWith('/Applications/Google Chrome.app')
+        ? ' If calls keep failing a few seconds in, a Chrome policy may disallow remote debugging: run `npx playwright install chromium`.'
+        : ''
+      const why = aborted
+        ? 'Aborted: the call was stopped before it finished.'
+        : browserGone
+          ? `The browser (${binary ?? 'Chromium'}) closed during the call: it crashed or exited, as it also does when its last page runs window.close(); the next call starts a new one.${managedChrome}`
+          : closed && page?.isClosed()
+            ? `The page closed itself (its own code, such as window.close()).${stepsStarted ? ' Running the call again is likely to close it again.' : ''}`
+            : undefined
+      const notSent =
+        page && !aborted && !browserGone && !page.isClosed() ? await sendUnsavedUiState(page) : []
       return {
         isError: true,
         output: [
-          { type: 'text' as const, text: [String(error), ...outcomes, ...notSent].join('\n') },
+          {
+            type: 'text' as const,
+            text: [...(why ? [why] : []), String(error), ...outcomes, ...notSent].join('\n'),
+          },
         ],
       }
     } finally {

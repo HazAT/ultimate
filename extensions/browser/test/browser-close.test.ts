@@ -11,6 +11,7 @@ function makeMockBrowser(pid: number) {
     setDefaultTimeout() {},
     setDefaultNavigationTimeout() {},
     on() {},
+    once() {},
     addInitScript: async () => {},
     goto: async () => null,
     evaluate: async () => undefined,
@@ -34,6 +35,7 @@ function makeMockBrowser(pid: number) {
   const browser = {
     newBrowserCDPSession: async () => cdp,
     once() {},
+    off() {},
     newContext: async () => mockContext,
     contexts: () => [],
     close: closeBrowser,
