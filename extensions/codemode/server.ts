@@ -192,7 +192,7 @@ function localReads(host: ExtensionHost, context: Context) {
     (op: HistoryRead, at: number, live: (args: unknown[]) => unknown) =>
     async (args: unknown[]) => {
       const database = await closedChapter(host.home, host.chapter.name, args[at])
-      return database ? readChapterOffThread(database, op, args) : live(args)
+      return database ? readChapterOffThread(database, op, args, context.abortSignal) : live(args)
     }
   return {
     conversations: history('conversations', 0, () => listed()),

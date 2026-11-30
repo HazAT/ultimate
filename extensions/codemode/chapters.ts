@@ -136,12 +136,18 @@ export async function closedChapter(home: string, active: string, options: unkno
   return chapter === active ? undefined : chapterFiles(home, chapter).database
 }
 
-let previousChapterRead: Promise<unknown> = Promise.resolve()
+let previousChapterRead: Promise<void> = Promise.resolve()
 
-export function readChapterOffThread(database: string, op: HistoryRead, args: unknown[]) {
-  const read = settled(previousChapterRead).then(
+export function readChapterOffThread(
+  database: string,
+  op: HistoryRead,
+  args: unknown[],
+  signal?: AbortSignal,
+) {
+  const read = previousChapterRead.then(
     () =>
       new Promise<unknown>((resolve, reject) => {
+        signal?.throwIfAborted()
         const worker = new Worker(new URL('./chapter-worker.ts', import.meta.url), {
           workerData: { database, op, args },
         })
@@ -152,7 +158,7 @@ export function readChapterOffThread(database: string, op: HistoryRead, args: un
         )
       }),
   )
-  previousChapterRead = read
+  previousChapterRead = settled(read)
   return read
 }
 
