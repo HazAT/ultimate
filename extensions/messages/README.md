@@ -9,7 +9,11 @@ Durable messages between conversations, standing agents and the user. Built in a
   so `to: 'user'` is refused. A subagent may message only its parent. Self-messages, unknown conversations, tallies
   (use `note`) and the lander are refused; an unknown standing name lists the valid ones.
 - **Delivery.** An idle recipient wakes. A busy one gets a follow-up after its current run, or steering with
-  `steer: true` (the default for @ultimate's messages). A message to a concluded conversation resumes it.
+  `steer: true` (the default for @ultimate's messages). An agent's steer to a busy recipient is meant for that run:
+  when that run ends before it is placed, it is refused instead of starting or joining a later run, and the sender
+  gets a failed reply saying so when the steer is refused: normally at once as the run answers, after Stop or a failure when
+  the recipient next takes input (`subagent message` steers expire the same way, reported as a failed report). A message to a concluded
+  conversation resumes it.
 - **Answers.** With `reply` (the default) the recipient's final answer returns as a `board.reply`, steering the
   sender; one answer to several of the sender's messages closes them all. An unanswered input returns `failed`, or
   `stopped` when a person pressed Stop. A reply-enabled message back to a sender you still owe an answer (its

@@ -63,8 +63,14 @@ export type Remote = {
  */
 export type Serves = { message: number; from: ConversationId | 'remote'; remote?: Remote }
 
+/**
+ * Input entry data of an agent's steer to a busy conversation: `forRun` is the first entry of the run it was sent to
+ * (`LiveRun.first`). messages refuses it (reason `refused`) wherever placing it would start a run or join another one.
+ */
+export type ForRun = { forRun?: EntryId }
+
 /** A message or reply delivered to a conversation. */
-export type DeliveredMessage = {
+export type DeliveredMessage = ForRun & {
   id: number
   from: ConversationId | 'user' | 'remote'
   text: string

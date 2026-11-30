@@ -146,6 +146,7 @@ async function fixture(
   let service!: MessagesService
   let hold = gate()
   let holding = false
+  let resendExpired = false
   const events = eventHost(() => opened.harness, 'messages')
   const openers: (() => Promise<void>)[] = []
   const closers: (() => Promise<void>)[] = []
@@ -383,6 +384,17 @@ async function fixture(
       )
     if (last.role === 'user' && (text === 'HOLD' || text.includes('\nHOLD')))
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
+    if (last.role === 'user' && (text === 'ANSWERHOLD' || text === 'FAILHOLD'))
+      return (async () => {
+        holding = true
+        await hold.promise
+        return text === 'FAILHOLD'
+          ? fauxAssistantMessage('', {
+              stopReason: 'error',
+              errorMessage: 'invalid model configuration',
+            })
+          : fauxAssistantMessage('Done, report sent')
+      })()
     // A branch answers its starter's request by message and keeps working in the same round, as with a submit.
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('REPLYTHENWORK'))
       return fauxAssistantMessage(
@@ -432,6 +444,11 @@ async function fixture(
             text: 'Ask the user. My picks: 1a',
           }),
         ],
+        { stopReason: 'toolUse' },
+      )
+    if (last.role === 'user' && fromBranch && resendExpired && text.includes('Not delivered:'))
+      return fauxAssistantMessage(
+        [fauxToolCall('message', { to: `#${fromBranch[2]}`, text: 'Resent correction' })],
         { stopReason: 'toolUse' },
       )
     if (last.role === 'user' && fromBranch && fromBranch[2] !== '1' && text.includes('MSGBACK'))
@@ -513,6 +530,9 @@ async function fixture(
       holding = false
     },
     holding: () => holding,
+    resendExpired: () => {
+      resendExpired = true
+    },
     reactorsSettled: events.settled,
     observed,
     transcripts,
@@ -1199,6 +1219,106 @@ it('queues a busy recipient as follow-up, or steers its current run; @ultimate s
     const released = f.observed.indexOf('released')
     expect(steer ? released === -1 : released < delivered).toBe(true)
   }
+})
+it('expires a steer that reaches its recipient only after its run ended, and tells the sender', async () => {
+  // RevenueHunt #766889/769585: a coordinator's correction queued while its worker wrote its final report started the
+  // worker's next run after the report, and the worker began undoing its own committed work.
+  for (const reply of [true, false]) {
+    const f = await fixture()
+    await f.recipient.submit({ type: 'input', content: 'ANSWERHOLD' }, context)
+    await until(f.holding)
+    await f.send(`#${f.recipient.id}`, 'Late correction', { steer: true, reply })
+    await until(
+      async () =>
+        (await f.opened.harness.snapshot(InboxDoc, f.recipient.id, context))!.items.length === 1,
+    )
+    f.hold.release()
+    await until(async () => (await replies(f)).length === 1)
+    await f.opened.harness.waitForIdle(context)
+    expect(
+      f.observed.some((t) => t.startsWith('Message from') && t.includes('Late correction')),
+    ).toBe(false)
+    const view = await f.recipient.context(context)
+    expect(view.entries.filter((e) => e.kind === 'board.message')).toEqual([])
+    expect(view.entries.filter((e) => e.kind === 'pi.assistant')).toHaveLength(1)
+    expect((await f.log())!.messages[0]).toMatchObject({
+      state: 'failed',
+      error: expect.stringContaining('the run this steer was meant for ended'),
+    })
+    expect((await replies(f))[0].data).toMatchObject({ re: 1, failed: true, echo: true })
+  }
+})
+it('expires a steer left queued behind the input that starts the next run', async () => {
+  const f = await fixture()
+  await f.recipient.submit({ type: 'input', content: 'ANSWERHOLD' }, context)
+  await until(f.holding)
+  await f.recipient.submit({ type: 'input', content: 'HOLD', whenBusy: 'steer' }, context)
+  await f.send(`#${f.recipient.id}`, 'Late correction', { steer: true, reply: false })
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(InboxDoc, f.recipient.id, context))!.items.length === 2,
+  )
+  const answering = f.hold
+  f.holdAgain()
+  answering.release()
+  await until(f.holding)
+  f.hold.release()
+  await until(async () => (await replies(f)).length === 1)
+  await f.opened.harness.waitForIdle(context)
+  expect(
+    f.observed.some((t) => t.startsWith('Message from') && t.includes('Late correction')),
+  ).toBe(false)
+  expect((await f.log())!.messages[0]).toMatchObject({ state: 'failed' })
+})
+it('expires a steer whose run failed when the recipient next takes input', async () => {
+  // A failed run keeps its queued inputs; the steer meant for it is refused at the boundary that places them.
+  const f = await fixture()
+  await f.recipient.submit({ type: 'input', content: 'FAILHOLD' }, context)
+  await until(f.holding)
+  await f.recipient.submit(
+    { type: 'input', content: 'Kept follow-up', whenBusy: 'followUp' },
+    context,
+  )
+  await f.send(`#${f.recipient.id}`, 'Late correction', { steer: true, reply: false })
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(InboxDoc, f.recipient.id, context))!.items.length === 2,
+  )
+  f.hold.release()
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(LiveDoc, f.recipient.id, context))?.runFailure !== undefined,
+  )
+  await (await f.recipient.submit({ type: 'input', content: 'Next' }, context)).wait(context)
+  await until(async () => (await f.log())!.messages[0].state === 'failed')
+  expect((await f.log())!.messages[0].error).toContain('Not delivered')
+  const userInputs = (await f.recipient.context(context)).entries.flatMap((e) =>
+    e.model?.[0]?.role === 'user' ? [JSON.stringify(e.model[0].content)] : [],
+  )
+  expect(userInputs.some((t) => t.includes('Kept follow-up'))).toBe(true)
+  expect(userInputs.some((t) => t.includes('Late correction'))).toBe(false)
+})
+it("resends an expired steer as an ordinary message, not as @ultimate's routed answer", async () => {
+  // Review of this change: the failure notice counted as the branch's own output, so @ultimate's resend was routed
+  // one-way and ended its run.
+  const f = await fixture()
+  f.resendExpired()
+  const b = await branched(f)
+  await b.branch.submit({ type: 'input', content: 'ANSWERHOLD' }, context)
+  await until(f.holding)
+  await f.send(`#${b.id}`, 'Late correction', { steer: true })
+  await until(
+    async () =>
+      (await f.opened.harness.snapshot(InboxDoc, b.id as ConversationId, context))!.items.length ===
+      1,
+  )
+  f.hold.release()
+  await until(async () =>
+    (await f.log())!.messages.some((m) => m.from === 1 && m.text === 'Resent correction'),
+  )
+  await b.settled()
+  const resent = (await f.log())!.messages.find((m) => m.text === 'Resent correction')!
+  expect([resent.reply, resent.routed]).toEqual([true, undefined])
 })
 it('delivers one answer to several messages once, and closes each', async () => {
   // #590386 answered messages 434, 435 and 436 in one run; its answer reached @ultimate three times
@@ -2242,6 +2362,46 @@ it('sends no failure notice for a concluded branch that reported', async () => {
   expect(await toAsker()).toEqual(before)
   const { owners } = (await f.opened.harness.snapshot(Serving, ROOT_CONVERSATION_ID, context))!
   expect(owners[asked.id]).toBeUndefined()
+})
+it("does not count an expired steer's notice as the result a branch owes another agent", async () => {
+  // Review of this change: tracked as the branch's pending output, the notice held off the "already reported" check
+  // when the branch was concluded, and its settling told the asker that no result would come.
+  const f = await fixture()
+  const { asked, id } = await branchWorkedOnRequest(f)
+  await until(f.holding)
+  await sendMessage(
+    f.host,
+    ROOT_CONVERSATION_ID,
+    { to: `#${id}`, text: 'Late correction', steer: true },
+    context,
+    {
+      callId: 'late',
+    },
+  )
+  await until(
+    async () => (await f.opened.harness.snapshot(InboxDoc, id, context))!.items.length === 1,
+  )
+  const run = (await f.opened.harness.snapshot(LiveDoc, id, context))!.run!.taskId
+  await f.opened.harness.abortTask(run, context)
+  await f.opened.harness.waitForTask(run, context)
+  f.holdAgain()
+  await f.opened.root.submit({ type: 'input', content: 'HOLD' }, context)
+  await until(f.holding)
+  const branch = (await f.opened.harness.conversation(id, context))!
+  await branch.submit({ type: 'input', content: 'Next' }, context)
+  await until(async () =>
+    (await f.log())!.messages.some((m) => m.from === id && m.echo && m.state === 'failed'),
+  )
+  const notice = (await f.log())!.messages.find((m) => m.from === id && m.echo)!
+  const submission = async () =>
+    f.opened.harness.commit(
+      (tx) => tx.submissionByRequest(ROOT_CONVERSATION_ID, `board-reply:${notice.id}`),
+      context,
+    )
+  await until(async () => (await submission()) !== undefined)
+  const { owners } = (await f.opened.harness.snapshot(Serving, ROOT_CONVERSATION_ID, context))!
+  expect(owners[asked.id].pending).not.toContain((await submission())!.id)
+  f.hold.release()
 })
 it('tells the asker a concluded branch that never reported ended without a result', async () => {
   const f = await fixture()

@@ -172,6 +172,7 @@ type ReporterInput = {
   conversationId: ConversationId
   text: string
   steer: boolean
+  forRun?: EntryId
   sourceEntry?: EntryId
   answer?: EntryId
 }
@@ -227,6 +228,7 @@ function createReporter(failures: () => ChildFailuresService | undefined) {
                     .agents[String(child.id)].agent,
                   body: content,
                   ...(task.input.sourceEntry ? { entry: task.input.sourceEntry } : {}),
+                  ...(task.input.forRun === undefined ? {} : { forRun: task.input.forRun }),
                 },
               },
               whenBusy: task.input.steer ? 'steer' : 'followUp',
@@ -1360,12 +1362,18 @@ export default function subagents(
                   })
                 }
               } else conversationId = parseConversationId(args.id!)
+              const steer = args.steer !== false
+              const forRun =
+                steer && !definition
+                  ? (await tx.doc(LiveDoc, conversationId)).run?.first
+                  : undefined
               const reporter = await tx.createTask(
                 Reporter,
                 {
                   conversationId,
                   text,
-                  steer: args.steer !== false,
+                  steer,
+                  ...(forRun === undefined ? {} : { forRun }),
                   ...(assistant ? { sourceEntry: assistant } : {}),
                 },
                 { ownership: { kind: 'conversation' }, background: true },
