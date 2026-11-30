@@ -42,7 +42,7 @@ import { delivery, reconcileOutputs, retireOutput, settle, submitOutput } from '
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
-import { branchesConcluded, inputsFrom, route, working } from './route.ts'
+import { branchesConcluded, hasBusyDescendant, inputsFrom, route, working } from './route.ts'
 import { isOwed } from '../../lib/message-state.shared.ts'
 import {
   dismissTell,
@@ -283,6 +283,7 @@ export default function messages(host: ExtensionHost) {
           (m) => m.from === from && m.to === to && m.answer === entry,
         ),
       ),
+    subagentsWorking: (id, ctx) => host.harness().commit((tx) => hasBusyDescendant(tx, id), ctx),
     messaged: async (from, after) => {
       const found = new Set<ConversationId>()
       for (let since = after; ;) {

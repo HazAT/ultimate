@@ -420,7 +420,11 @@ function lineage(host: ExtensionHost) {
               !answerAlreadyReplied &&
               !answerComesAsReport &&
               (lastNotifiedAnswer === undefined || answerId > lastNotifiedAnswer)
-            if (callerHasNotReceivedAnswer) break
+            if (
+              callerHasNotReceivedAnswer &&
+              !(await host.want(Replies)?.subagentsWorking(target, ctx))
+            )
+              break
             await awaitWithContext(targetEntryWrittenAfterSubscription.promise, ctx)
           } finally {
             unsubscribe()

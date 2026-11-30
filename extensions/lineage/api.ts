@@ -110,10 +110,12 @@ export type RepliesService = {
   replied(from: ConversationId, to: ConversationId, answer: EntryId, ctx: Context): Promise<boolean>
   /** The conversations other than itself that conversation `from` posted a message to after event-log entry `after`. */
   messaged(from: ConversationId, after: EntryId): Promise<ConversationId[]>
+  /** Whether a subagent of conversation `id`, or one of theirs, still works: its report will wake `id` again. */
+  subagentsWorking(id: ConversationId, ctx: Context): Promise<boolean>
 }
 /**
- * The extension point through which `notify` skips an answer its caller already got as a reply, and going back finds
- * the conversations a message built on; messages provides it.
+ * The extension point through which `notify` skips an answer its caller already got as a reply and waits out a
+ * target's working subagents, and going back finds the conversations a message built on; messages provides it.
  */
 export const Replies = defineApi<RepliesService>()('lineage.replies')
 

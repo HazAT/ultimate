@@ -170,6 +170,36 @@ it('does not repeat an answer the caller already received as a subagent report',
   expect(await kinds(server, ROOT_CONVERSATION_ID)).not.toContain('lineage.finished')
 })
 
+it('waits while the target is idle only because its own subagent still works', async () => {
+  // A branch answered "my subagent is still running" and went idle; notify on it fired at once with that answer.
+  const { server, release } = await notifyFixture()
+  const other = await second(server)
+  const start = {
+    action: 'start',
+    label: 'reviewer',
+    task: 'HOLD',
+    tools: ['read'],
+    background: true,
+  }
+  await ask(server, other.id, `CALLS ${JSON.stringify([['subagent', start]])}`)
+  await other.waitForIdle(context)
+  const finished = async () =>
+    (await server.root.context(context)).entries.filter(
+      (entry) => entry.kind === 'lineage.finished',
+    )
+
+  await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id })}`)
+  await server.root.waitForIdle(context)
+  expect(await finished()).toHaveLength(0)
+  expect(await pendingNotifies(server)).toHaveLength(1)
+
+  release()
+  await until(async () => (await pendingNotifies(server)).length === 0)
+  expect((await finished()).map((entry) => entry.data)).toEqual([
+    { from: other.id, title: expect.any(String), text: expect.stringContaining('echo HOLD') },
+  ])
+})
+
 it("returns a parent's message to its own subagent once, as the subagent's report", async () => {
   // #1283231 got its designer's answer twice: as a board.reply to message 833, steered into the designer's running
   // run, and as the report of that run (entries 1285162 and 1285178).

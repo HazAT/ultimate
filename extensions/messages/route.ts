@@ -107,7 +107,7 @@ export async function working(tx: Tx, id: ConversationId): Promise<boolean> {
     return true
   return hasBusyDescendant(tx, id)
 }
-async function hasBusyDescendant(tx: Tx, id: ConversationId): Promise<boolean> {
+export async function hasBusyDescendant(tx: Tx, id: ConversationId): Promise<boolean> {
   for (const child of Object.values((await tx.doc(Subagents, id)).agents))
     if (
       (await hasRunQueuedInputOrWakeTask(tx, child.conversationId)) ||
