@@ -92,7 +92,7 @@ export function useSidebarData() {
   const timers = useProvided(WaitTimers, () => null)
   const underway = useUnderway()
   const [concludedIds] = useSidebarState<number[]>('concluded', [])
-  const [seen] = useSidebarState<Record<string, number>>('seen', {})
+  const [seen, setSeen] = useSidebarState<Record<string, number>>('seen', {})
   const [seenSince] = useSidebarState<number | null>('seenSince', null)
   const [expanded, setExpanded] = useSidebarState<number[]>('expanded', [])
   const rootsDoc = useDocOf(() => ROOT, RootsDoc)
@@ -159,12 +159,19 @@ export function useSidebarData() {
       seen()[conversation.id] ?? (conversation.branchOf ? (seenSince() ?? undefined) : undefined)
     return at !== undefined && (conversation.answerAt ?? 0) > at && conversation.id !== shownId()
   }
+  const canMarkUnread = (conversation: SidebarConversation) =>
+    !!conversation.answerAt &&
+    conversation.id !== topOf(conversationShown()) &&
+    !unseen(conversation)
+  const markUnread = (conversation: SidebarConversation) =>
+    setSeen((previous) => ({ ...previous, [conversation.id]: (conversation.answerAt ?? 0) - 1 }))
   const labelOf = (input: Parameters<typeof conversationWait>[0]) => {
     return waitLabel(conversationWait(input, log(), timers()))
   }
   return {
     busy,
     byConversation,
+    canMarkUnread,
     conversations,
     expanded,
     facts,
@@ -172,6 +179,7 @@ export function useSidebarData() {
     index,
     labelOf,
     log,
+    markUnread,
     now,
     parked,
     roots,

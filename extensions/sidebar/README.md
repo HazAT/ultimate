@@ -83,10 +83,11 @@ only when it opens). Standing agents, roots and subagents have no summary; touch
 ## Row menu
 
 A row's `…` menu offers Workspace details (opens Info), Review changes, Rename (inline, also on double-click; Enter or
-blur saves, Escape cancels), Compact context (disabled while it works) and Conclude or Resume. Before concluding, the UI
-calls workspaces' `pending {ids}`; when the tree holds uncommitted files or unlanded commits, a dialog names the work
-and says its checkout is kept until it lands or is discarded. Otherwise it concludes at once, releasing clean, landed
-checkouts. Concluding the shown subtree switches to another live conversation.
+blur saves, Escape cancels), Mark unread (on an answered, read, idle row that isn't shown: its seen time moves just
+before its latest answer, so opening it marks it read again), Compact context (disabled while it works) and Conclude or
+Resume. Before concluding, the UI calls workspaces' `pending {ids}`; when the tree holds uncommitted files or unlanded
+commits, a dialog names the work and says its checkout is kept until it lands or is discarded. Otherwise it concludes at
+once, releasing clean, landed checkouts. Concluding the shown subtree switches to another live conversation.
 
 Any input that starts a run in a concluded conversation resumes it and its concluded ancestors in the commit that
 places the input (conversations' `beforeInput` hook); notes start no run and resume nothing.
