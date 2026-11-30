@@ -127,3 +127,45 @@ it('drops an assistant turn whose only answer is "(no content)", as Claude Code 
   ])
   expect(kept[3].message.content).toEqual([text('Real answer.'), text('(no content)')])
 })
+
+// solidcraft #32904: a screenshot tool returned its label, the image and its own dimension note from Pi's
+// formatDimensionNote, which reads like the note Claude Code adds after an image it downscaled. The rewrite took the
+// tool's note for Claude Code's, then found no text block left for it, and every later turn failed with "lost a text
+// block in user message 130".
+it("keeps a tool result's own dimension note after its image", () => {
+  const note = text(
+    '[Image: original 1920x1080, displayed at 1600x900. Multiply coordinates by 1.20 to map to original image.]',
+  )
+  const image = { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' }
+  const frames = prepareFrames([
+    { role: 'user', content: 'Show the desk', timestamp: 0 },
+    assistant([{ type: 'toolCall', id: 'tool-1', name: 'bambu_shot', arguments: {} }]),
+    {
+      role: 'toolResult',
+      toolCallId: 'tool-1',
+      toolName: 'bambu_shot',
+      content: [text('Bambu desk'), image, note],
+      isError: false,
+      timestamp: 0,
+    },
+  ] as Message[])
+  const result = {
+    type: 'tool_result',
+    tool_use_id: 'tool-1',
+    content: [text('Bambu desk'), image, note],
+  }
+  const sent = {
+    messages: [
+      { role: 'user', content: [text('Show the desk')] },
+      {
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'tool-1', name: 'mcp__pi__bambu_shot', input: {} }],
+      },
+      { role: 'user', content: [result, text('<system-reminder>account</system-reminder>')] },
+    ],
+  }
+  const rewritten = JSON.parse(
+    rewriteInitialRequest(Buffer.from(JSON.stringify(sent)), frames, undefined).toString(),
+  )
+  expect(rewritten.messages[2].content).toEqual([{ ...result, is_error: false }])
+})
