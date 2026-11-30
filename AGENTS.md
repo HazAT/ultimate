@@ -74,9 +74,12 @@ see [integration details](docs/worktrees.md#standing-permission-to-push-this-rep
 
 ## Review quality
 
-Rules about how agents behave live in prompts and agent definitions, not in code. Code checks protect only safety and
-invalid states: data loss, security, impossible states. Lint enforces only what the user explicitly asked for, and
-every lint message says why we don't want the pattern and what to do instead.
+Rules about how agents behave live in prompts and agent definitions, not in code. Code protects only against harm and
+quiet failure: data loss, security, silently wrong results, impossible states. A rare edge case that can only end in a
+loud error is handled by that error, with no code, test or review round of its own; every error names its fix, so the
+agent that hits it recovers by itself. Less code is the goal: every line is one more to keep track of. Lint enforces
+only what the user explicitly asked for, and every lint message says why we don't want the pattern and what to do
+instead.
 
 The code base is the example every agent copies, so it carries no exceptions to copy: fix the code rather than explain
 or excuse it. Code that exists only because of something outside it (an upstream bug, a provider quirk, an edge case
@@ -93,6 +96,7 @@ table once its mistake can no longer happen.
 | Contract files hold only documented contracts, named for their owner         | `ultimate/api-file-shape`, `ultimate/api-naming`                      |
 | Extension UI reaches the server only through the SDK                         | `ultimate/no-raw-stream`                                              |
 | No swallowed errors                                                          | `ultimate/no-silent-catch`                                            |
+| A rare case that fails loudly needs no code; every error names its fix       | the review team                                                       |
 | Product code explains itself; comments only document contracts               | `ultimate/no-comments`                                                |
 | A call is replay-safe only when a rerun cannot do harm                       | `ultimate/replay-safe-by-name`, `lib/replay.ts`                       |
 | Server work is a durable task, or says why a crash loses nothing             | `ultimate/no-unowned-work`, `lib/effect.ts`, `lib/errors.shared.ts`   |

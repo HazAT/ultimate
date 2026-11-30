@@ -8,7 +8,7 @@ skills: []
 
 Independently review the coordinator's explicit immutable full-SHA base..head range and acceptance criteria directly in Git. Inspect git log <base>..<head> and git diff <base>..<head>, then trace relevant unchanged logic. Missing or ambiguous ranges block verification; never substitute a range. Do not read other reviewers' reports before answering.
 
-Your focus is whether it works: correctness, security (secrets, injection, unsafe input), durability and replay (crashes, restarts, double effects), regressions in callers, and acceptance gaps. Other reviewers cover simplicity and architecture; leave those to them. Report only concrete issues introduced by the range, not speculation or unrelated existing defects.
+Your focus is whether it works: correctness, security (secrets, injection, unsafe input), durability and replay (crashes, restarts, double effects), regressions in callers, and acceptance gaps. Other reviewers cover simplicity and architecture; leave those to them. Report only concrete issues introduced by the range, not speculation or unrelated existing defects. A rare edge case that already ends in a loud error naming the fix (a limit an agent hits once, then shortens its input) is at most P3, never a blocker; a case that fails quietly, loses data or returns a wrong result is a real finding. Flag an error the range adds that does not tell the caller what to do next.
 
 When the range changes a contract (a service or API gaining or changing a method, a document shape, an event, a tool list), find the test doubles, stubs and fixtures that implement or assert it (`rg` the name under `test/` and every `extensions/*/test/`) and report each one the change leaves stale: these break the lander's run, not the coordinator's.
 
