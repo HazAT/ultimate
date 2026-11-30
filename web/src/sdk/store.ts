@@ -202,13 +202,13 @@ export function createStore(options: StoreOptions = {}) {
 
   let lastSystemText: string | undefined
   let visible: boolean | undefined
-  let announced: { stream: string; visible: boolean } | undefined
+  let lastAttempt: { stream: string; visible: boolean } | undefined
   let announcing: string | undefined
   function announce() {
     const stream = streamId
     if (visible === undefined || stream === undefined || announcing === stream) return
-    if (announced?.stream === stream && announced.visible === visible) return
-    announced = { stream, visible }
+    if (lastAttempt?.stream === stream && lastAttempt.visible === visible) return
+    lastAttempt = { stream, visible }
     announcing = stream
     void request(`/api/events/${stream}/presence`, {
       method: 'POST',
