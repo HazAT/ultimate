@@ -736,6 +736,68 @@ it('concluding a busy conversation stops it and the subagents it runs', async ()
   expect(live).toEqual([])
 })
 
+it("an agent's conclude refuses work under way unless forced", async () => {
+  const { server, create, message, action } = await launch()
+  const caller = await create()
+  const asAgent = (args: unknown) =>
+    server.extensions.invoke(
+      'conversations',
+      'conclude',
+      args as never,
+      new AbortController().signal,
+      caller,
+      'agent',
+    )
+  const concluded = async () =>
+    (await server.host.uiState(context))['ext.conversations.concluded'] ?? []
+  const id = await create()
+  server.host.faux!.setResponses([
+    fauxAssistantMessage(
+      [
+        fauxToolCall('subagent', {
+          action: 'start',
+          agent: 'worker',
+          isolate: 'none',
+          background: true,
+          task: 'Keep working.',
+        }),
+      ],
+      { stopReason: 'toolUse' },
+    ),
+    held,
+    held,
+  ])
+  await post(server, `/api/conversations/${id}/submit`, { text: 'start a worker' })
+  const running = async (conversation: number) =>
+    (await server.harness.snapshot(LiveDoc, conversation as ConversationId, context))?.run
+  const child = () =>
+    server.api.conversations().find((item) => item.parentConversationId === id)?.id ?? 0
+  await until(async () => Boolean(child() && (await running(child())) && (await running(id))))
+  const unanswered = await create()
+  await message(unanswered, 'Also check the tests', 1000)
+  const idle = await create()
+  // The caller's own tree is exempt: it would wait on itself.
+  await message(caller, 'Wrap up', 1000)
+
+  await expect(asAgent({ ids: [caller, id, unanswered, idle] })).rejects.toThrow(
+    `Not concluded: #${id} is running; #${id}'s subagent #${child()} is running; #${unanswered} has input it never answered. Wait for running work and read its answer, check unanswered input, or pass force: true to stop the work and conclude anyway.`,
+  )
+  expect(await concluded()).toEqual([])
+  expect(await running(id)).toBeDefined()
+  // A permanent refusal comes first, so force would not help.
+  await expect(asAgent({ ids: [id, 1] })).rejects.toThrow('#1 is a root')
+
+  expect(await asAgent({ ids: [id, unanswered, idle], force: true })).toMatchObject({
+    concluded: [id, unanswered, idle],
+    stopped: [id, child()],
+  })
+  expect(await running(id)).toBeUndefined()
+  // The person's own Conclude keeps stopping work without force.
+  const other = await create()
+  await message(other, 'Unanswered', 2000)
+  expect(await action('conclude', { ids: [other] })).toMatchObject({ status: 200 })
+})
+
 it('refuses to conclude a root or a standing agent', async () => {
   const { server, create, action } = await launch()
   const ultimate = (

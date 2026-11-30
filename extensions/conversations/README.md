@@ -56,8 +56,10 @@ conclude and retitle.
 
 Called from the browser with `api.action`, or from codemode with `tools.action({extension: 'conversations', …})`.
 
-- `conclude {ids}`: refuses the whole call for unknown ids, subagents, listed roots and standing agents (marked by the
-  service's `setStanding`, never by label or title). It adds the ids to `ext.conversations.concluded` in one
+- `conclude {ids, force?}`: refuses the whole call for unknown ids, subagents, listed roots and standing agents (marked
+  by the service's `setStanding`, never by label or title). An agent's call (not the person's) is also refused, naming
+  each, when a target or one of its subagents is running or has queued input, or the target's newest input has no
+  answer after it, unless `force` is true; targets whose tree holds the caller are exempt. It adds the ids to `ext.conversations.concluded` in one
   transaction. Then, holding the tree's external harness sessions stopped (`conversations.external-sessions`) until
   cleanup ends, it stops them: `abort({ background: true })` ends every task they own, subagents included, and
   withdraws queued inputs, unless an agent concludes its own tree, since it would wait for itself. It then stops the

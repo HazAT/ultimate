@@ -9,9 +9,12 @@ import {
   defineExtension,
   GenerationTask,
   hook,
+  InboxDoc,
+  LiveDoc,
   ROOT_CONVERSATION_ID,
   section,
 } from '@earendil-works/pi-durable'
+import { isInput } from '../../lib/entries.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { ConversationSubject } from './types.ts'
 import { UiState } from '../../shared/ui-state.ts'
@@ -160,7 +163,12 @@ export const actions = {
     activityStats(host.harness(), conversationIds(args), withAbortSignal(signal, context)),
   ),
   conclude: implementAction(ConcludeAction, async (args, { host, conversationId, device }) =>
-    concludeAndStopOtherTrees(host, conversationIds(args), device ? undefined : conversationId),
+    concludeAndStopOtherTrees(
+      host,
+      conversationIds(args),
+      device ? undefined : conversationId,
+      (args as { force?: JsonValue }).force === true,
+    ),
   ),
   resume: implementAction(ResumeAction, async (args, { host }) => {
     const ids = conversationIds(args)
@@ -207,10 +215,15 @@ export const actions = {
 async function concludeAndStopOtherTrees(
   host: ExtensionHost,
   ids: ConversationId[],
-  from?: ConversationId,
+  from: ConversationId | undefined,
+  force: boolean,
 ) {
   const harness = host.harness()
   const { tree, callerWouldWaitForItself } = await harness.commit(async (tx) => {
+    if (from !== undefined && !force) {
+      await refuseUnconcludable(host, tx, ids)
+      await refuseWorkUnderWay(tx, ids, from)
+    }
     const owned = await concludeIn(host, tx, ids, from ?? 'user')
     return { tree: owned, callerWouldWaitForItself: from !== undefined && owned.has(from) }
   }, context)
@@ -234,8 +247,40 @@ async function concludeAndStopOtherTrees(
   const kept = (await host.want(Release)?.release(ids, context)) ?? []
   return { concluded: ids, stopped, previews, kept }
 }
-async function ownedTree(tx: Tx, ids: ConversationId[]) {
-  const tree = new Set(ids)
+async function refuseWorkUnderWay(tx: Tx, ids: ConversationId[], from: ConversationId) {
+  const owners = await ownersIn(tx)
+  const reasons: string[] = []
+  for (const id of ids) {
+    const tree = subtree(owners, [id])
+    if (tree.has(from)) continue
+    for (const member of [...tree].toSorted((a, b) => a - b)) {
+      const at = member === id ? `#${id}` : `#${id}'s subagent #${member}`
+      if ((await tx.doc(LiveDoc, member)).run) reasons.push(`${at} is running`)
+      else if ((await tx.doc(InboxDoc, member)).items.some((item) => item.mode !== 'write'))
+        reasons.push(`${at} has queued input`)
+      else if (member === id && (await inputAfterLastAnswer(tx, id)))
+        reasons.push(`${at} has input it never answered`)
+    }
+  }
+  if (reasons.length)
+    throw new Error(
+      `Not concluded: ${reasons.join('; ')}. Wait for running work and read its answer, check unanswered input, or pass force: true to stop the work and conclude anyway.`,
+    )
+}
+async function inputAfterLastAnswer(tx: Tx, id: ConversationId) {
+  let cursor: Cursor | undefined
+  do {
+    const page = await tx.scanEntries({ conversationId: id }, 64, cursor)
+    for (const entry of page.items) {
+      if (entry.conversationId !== id) continue
+      if (isInput(entry)) return true
+      if (entry.model?.[0]?.role === 'assistant') return false
+    }
+    cursor = page.next
+  } while (cursor !== undefined)
+  return false
+}
+async function ownersIn(tx: Tx) {
   const owners = new Map<ConversationId, ConversationId>()
   let cursor: Cursor | undefined
   do {
@@ -243,6 +288,13 @@ async function ownedTree(tx: Tx, ids: ConversationId[]) {
     for (const row of page.items) if (row.owner) owners.set(row.id, row.owner.conversationId)
     cursor = page.next
   } while (cursor !== undefined)
+  return owners
+}
+async function ownedTree(tx: Tx, ids: ConversationId[]) {
+  return subtree(await ownersIn(tx), ids)
+}
+function subtree(owners: Map<ConversationId, ConversationId>, ids: ConversationId[]) {
+  const tree = new Set(ids)
   for (const id of owners.keys()) {
     const chain: ConversationId[] = []
     for (let at: ConversationId | undefined = id; at !== undefined; at = owners.get(at)) {
@@ -255,11 +307,10 @@ async function ownedTree(tx: Tx, ids: ConversationId[]) {
   }
   return tree
 }
-export async function concludeIn(
-  host: Pick<ExtensionHost, 'want' | 'emit' | 'home' | 'chapter'>,
+async function refuseUnconcludable(
+  host: Pick<ExtensionHost, 'want' | 'home' | 'chapter'>,
   tx: Tx,
   ids: ConversationId[],
-  by: ConversationId | 'landing' | 'user',
 ) {
   for (const id of ids) {
     const found = await tx.conversation(id)
@@ -267,6 +318,14 @@ export async function concludeIn(
     if (found.owner) throw ownedError(id, found.owner.conversationId)
     await refuseFixed(host, tx, id, 'concluded')
   }
+}
+export async function concludeIn(
+  host: Pick<ExtensionHost, 'want' | 'emit' | 'home' | 'chapter'>,
+  tx: Tx,
+  ids: ConversationId[],
+  by: ConversationId | 'landing' | 'user',
+) {
+  await refuseUnconcludable(host, tx, ids)
   const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
   const previous = ui['ext.conversations.concluded']
   ui['ext.conversations.concluded'] = [

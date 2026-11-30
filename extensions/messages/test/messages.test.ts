@@ -2294,7 +2294,7 @@ it("sends @ultimate's answer to a branch it concluded to the agent whose request
     `#${id} works on #${f.recipient.id}'s message ${asked.id}.`,
   )
   await conversationActions.conclude(
-    { ids: [id] },
+    { ids: [id], force: true },
     { ...f.action(), conversationId: ROOT_CONVERSATION_ID },
   )
   f.hold.release()
@@ -3059,7 +3059,7 @@ it('hands a concluded branch’s remote request to the automation created while 
   const id = (await f.log())!.messages.find((m) => m.from === 1 && m.text === 'Inspect STALL')!.to
   await f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, 'A2'), context)
   await conversationActions.conclude(
-    { ids: [id] },
+    { ids: [id], force: true },
     { ...f.action(), conversationId: ROOT_CONVERSATION_ID },
   )
   f.hold.release()
