@@ -69,9 +69,21 @@ async function agentCounts(
   const agents = open.filter(
     ({ id }, index) => branches[index] || residentChats[index] || standing.has(id),
   )
+  const owners = new Map(
+    conversations.map(({ id, parentConversationId }) => [id, parentConversationId]),
+  )
+  const working = new Set<ConversationId>()
+  for (const { id, busy } of conversations) {
+    if (!busy) continue
+    let at: ConversationId | undefined = id
+    while (at !== undefined && !working.has(at)) {
+      working.add(at)
+      at = owners.get(at)
+    }
+  }
   return {
-    busy: agents.filter(({ busy }) => busy).length,
-    idle: open.filter(({ busy }, index) => branches[index] && !busy).length,
+    busy: agents.filter(({ id }) => working.has(id)).length,
+    idle: open.filter(({ id }, index) => branches[index] && !working.has(id)).length,
   }
 }
 
