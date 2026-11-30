@@ -333,12 +333,11 @@ export function supervisor(
     phases: {
       reset: async (task, runtime, ctx) => {
         const { sub, reset } = task.input
-        await apply({ id: sub.id, action: 'pause', ...reset! })
+        await apply({ id: sub.id, action: 'reset', ...reset! })
         if (reset!.stopWatcher)
           await (
             await runtime.conversation(sub.script!.conversationId, ctx)
           )?.abort(ctx, { background: true })
-        await rm(join(folder(sub.id), 'state'), { recursive: true, force: true })
         await runtime.commit(() => ({ status: 'running', checkpoint: { phase: 'deliver' } }), ctx)
       },
       deliver: async (task, runtime, ctx) => {
@@ -715,7 +714,11 @@ export function supervisor(
         await finish(value.id, undefined, null, undefined, String(error))
         throw error
       }
-    } else await stopProcess(value.id, value.previousPid)
+    } else {
+      await stopProcess(value.id, value.previousPid)
+      if (value.action === 'reset')
+        await rm(join(folder(value.id), 'state'), { recursive: true, force: true })
+    }
   }
   async function apply(value?: Effect) {
     if (!value) return
