@@ -133,6 +133,7 @@ it('stops the new group when the commit that records it fails', async () => {
     images: undefined as never,
     need: (() => ({ concludedIn: async () => new Set() })) as never,
     notice: () => {},
+    skills: () => [],
     emit: (async () => undefined) as never,
     onOpen: () => {},
     react: () => {},

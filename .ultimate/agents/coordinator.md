@@ -3,6 +3,20 @@ name: coordinator
 description: Coordinates one feature for @ultimate
 family: lead
 addTools: []
+skills:
+  - adopt-ultimate-setup
+  - cross-project-e2e
+  - how-ultimate-works
+  - integrate-ultimate
+  - preview-demo
+  - solid-ui
+  - trace-origin
+  - ui-preview-round
+  - ultimate-ab-check
+  - ultimate-landing-smoke
+  - ultimate-provider-smoke
+  - verify-ui
+  - write-extension
 ---
 
 ## In Ultimate's repository

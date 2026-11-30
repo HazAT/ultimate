@@ -157,6 +157,7 @@ export default function videoExtension(
     tools: [
       defineTool({
         name: 'video_ask',
+        deferred: true,
         description:
           'Ask a question about a video using Gemini (official Gemini API, GEMINI_API_KEY), regardless of your model. Get the video id from the user’s attachments or video/addUrl. Costs about 105 tokens per second of video, billed to the key; use from/to to narrow the range. Follow-up questions with the same video and options are cheaper through caching.',
         parameters: obj({

@@ -346,7 +346,17 @@ async function openSession(
     throw new Error(`#${source} is neither a standing agent nor a branch`)
   const answer = await lastSettledInputAnswer(host, source, context)
   const configured = await sideChatDefinition(host)
-  const id = await host.harness().commit(async (tx) => {
+  const harness = host.harness()
+  const sourceAgent = await (await harness.conversation(source, context))?.agent(context)
+  const deferred = [...(sourceAgent?.tools ?? []), ...(sourceAgent?.deferred ?? [])]
+    .filter(
+      (tool) =>
+        tool.deferred &&
+        configured.definition.tools?.includes(tool.name) &&
+        !configured.definition.denyTools?.includes(tool.name),
+    )
+    .map((tool) => tool.name)
+  const id = await harness.commit(async (tx) => {
     const session = await tx.doc(Session, ROOT_CONVERSATION_ID)
     const open = session.sessions?.[source]?.id
     if (open !== undefined) {
@@ -355,9 +365,9 @@ async function openSession(
       return open
     }
     const at = await answerIncludingClosingToolResults(tx, source, answer)
-    return forkSession(host, tx, session, source, at, configured)
+    return forkSession(host, tx, session, source, at, configured, { deferred })
   }, context)
-  host.harness().resume()
+  harness.resume()
   return id
 }
 
@@ -368,7 +378,7 @@ async function forkSession(
   source: ConversationId,
   at: EntryId,
   configured: Awaited<ReturnType<typeof sideChatDefinition>>,
-  question?: BoardMessage,
+  { question, deferred = [] }: { question?: BoardMessage; deferred?: string[] },
 ) {
   if ((await tx.doc(Fork, source)).of !== undefined)
     throw new Error('A side chat cannot open another side chat')
@@ -395,9 +405,10 @@ async function forkSession(
   const tools = agent.tools
   if (Array.isArray(tools)) agent.tools = [...tools, ...own.filter((name) => !tools.includes(name))]
   const loaded = agent.modelTools
+  const add = [...own, ...deferred]
   agent.modelTools = Array.isArray(loaded)
-    ? [...loaded, ...own]
-    : { ...loaded, add: [...(loaded?.add ?? []), ...own] }
+    ? [...new Set([...loaded, ...add])]
+    : { ...loaded, add: [...new Set([...(loaded?.add ?? []), ...add])] }
   Object.assign(await tx.doc(host.metadata, fork.id), { title: 'Side chat', label: 'side-chat' })
   await host.need(ConversationsApi).setAutomaticSummaries(tx, fork.id, false)
   session.sessions ??= {}
@@ -457,7 +468,9 @@ async function openOnQuestion(host: ExtensionHost, messageId: number) {
       })
       if (current?.id !== undefined) return { replace: current.id }
       return {
-        conversation: await forkSession(host, tx, session, source, at, configured, message),
+        conversation: await forkSession(host, tx, session, source, at, configured, {
+          question: message,
+        }),
         source,
       }
     }, context)

@@ -1,15 +1,25 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
+import { createRegistry, Harness, MemoryStorage } from '@earendil-works/pi-durable'
 import type { ToolExecutionApi } from '@earendil-works/pi-durable'
+import { createModels } from '@earendil-works/pi-ai/models'
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxToolCall,
+} from '@earendil-works/pi-ai/providers/faux'
 import { afterEach, expect, it, vi } from 'vitest'
 import codingTools from '../server.ts'
+import { skillHints } from '../skill-hints.ts'
 import { context } from '../../../server/harness.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
+import { projectSkills } from '../../../server/skills.ts'
+import { temp } from '../../../test/helpers.ts'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -20,6 +30,7 @@ const inertHost = {
   images: undefined as never,
   need: (() => ({})) as ExtensionHost['need'],
   notice: () => {},
+  skills: () => [],
   onOpen: () => {},
   react: () => {},
 }
@@ -115,5 +126,100 @@ it('reads an image past the 2000 px limit shrunk to fit, keeping its aspect rati
     )
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+it('hints once per conversation about Solid files and new extension folders unless the skill was read', async () => {
+  const cwd = await temp('ultimate-skill-hints-')
+  const skillPath = (name: string) => join(cwd, 'skills', name, 'SKILL.md')
+  for (const name of ['solid-ui', 'write-extension']) {
+    const path = skillPath(name)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, `---\nname: ${name}\ndescription: Test skill\n---\nRead the rules.`)
+  }
+  await mkdir(join(cwd, 'extensions/existing'), { recursive: true })
+  await writeFile(join(cwd, 'extensions/existing/server.ts'), 'original')
+  const registry = createRegistry()
+  const models = createModels()
+  const faux = fauxProvider()
+  const skills: ExtensionHost['skills'] = (dir) =>
+    projectSkills({ ultimateRoot: cwd, projectRoot: cwd, userHome: cwd }, dir).skills
+  const env = new NodeExecutionEnv({ cwd })
+  models.setProvider(faux.provider)
+  registry.install(
+    codingTools({
+      ...inertHost,
+      emit: vi.fn<ExtensionHost['emit']>() as ExtensionHost['emit'],
+      skills,
+    }),
+  )
+  const harness = await Harness.open(
+    new MemoryStorage(),
+    {
+      models,
+      registry,
+      env: () => env,
+    },
+    context,
+  )
+  try {
+    const agent = { model: { provider: 'faux', modelId: 'faux-1' } }
+    const root = await harness.root(context, { agent })
+    const reader = await harness.createConversation(
+      { ownership: { kind: 'ownerless' }, agent },
+      context,
+    )
+    harness.resume()
+    const run = async (conversation: typeof root, ...args: Parameters<typeof fauxToolCall>) => {
+      faux.setResponses([
+        fauxAssistantMessage(fauxToolCall(...args), { stopReason: 'toolUse' }),
+        fauxAssistantMessage('Done'),
+      ])
+      const receipt = await conversation.submit({ type: 'input', content: 'Run the tool' }, context)
+      await receipt.wait(context)
+      const latest = (await conversation.entries({}, 8, undefined, context)).items
+        .flatMap((entry) => entry.model ?? [])
+        .find((message) => message.role === 'toolResult')
+      expect(latest?.isError).toBe(false)
+      return latest?.content.map((block) => (block.type === 'text' ? block.text : '')).join('\n')
+    }
+    const write = (conversation: typeof root, path: string) =>
+      run(conversation, 'write', { path, content: 'example' })
+    const successfulShell = (conversation: typeof root, command: string) =>
+      skillHints(skills).bash(
+        command,
+        {
+          conversationId: conversation.id,
+          env,
+          commit: harness.commit.bind(harness),
+          snapshot: harness.snapshot.bind(harness),
+        },
+        context,
+      )
+
+    await successfulShell(root, 'false && cat skills/solid-ui/SKILL.md; true')
+    expect(await write(root, 'first.solid.tsx')).toContain(
+      `Before going on, read ${skillPath('solid-ui')}:`,
+    )
+    expect(await write(root, 'second.solid.tsx')).not.toContain('Before going on')
+    expect(await run(reader, 'read', { path: 'skills/solid-ui/SKILL.md' })).toContain(
+      'Read the rules.',
+    )
+    expect(await write(reader, 'already-read.solid.tsx')).not.toContain('Before going on')
+    expect(
+      await run(root, 'edit', {
+        path: 'extensions/existing/server.ts',
+        edits: [{ oldText: 'original', newText: 'edited' }],
+      }),
+    ).not.toContain('Before going on')
+    expect(await write(root, '.ultimate/extensions/new/server.ts')).toContain(
+      `Before going on, read ${skillPath('write-extension')}:`,
+    )
+    await successfulShell(reader, "cd skills/write-extension && sed -n '1,2p' SKILL.md")
+    expect(await write(reader, '.ultimate/extensions/another/server.ts')).not.toContain(
+      'Before going on',
+    )
+  } finally {
+    await harness.close(context)
   }
 })

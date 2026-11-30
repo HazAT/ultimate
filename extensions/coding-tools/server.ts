@@ -55,10 +55,15 @@ import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { getOrThrow } from '@earendil-works/pi-durable/env'
 import { bashRefusal, readRefusal } from './refusals.ts'
+import { createsExtension, skillHints, SkillHints } from './skill-hints.ts'
 
 const homesOf = (userHome: string) => [...new Set([userHome, homedir()])]
 
-function refusingSecretReads(read: ReturnType<typeof createReadTool>, userHome: string) {
+function refusingSecretReads(
+  read: ReturnType<typeof createReadTool>,
+  userHome: string,
+  recordRead: ReturnType<typeof skillHints>['read'],
+) {
   return defineTool({
     ...read,
     async execute(args, api, context) {
@@ -66,17 +71,23 @@ function refusingSecretReads(read: ReturnType<typeof createReadTool>, userHome: 
       const opened = getOrThrow(await api.env.absolutePath(args.path.replace(/^@/, ''), context))
       const refused = readRefusal(opened, homesOf(userHome))
       if (refused) throw new Error(refused)
-      return read.execute(args, api, context)
+      const result = await read.execute(args, api, context)
+      if (!result.kind && !result.isError) await recordRead(opened, api, context)
+      return result
     },
   })
 }
 
-function withRetryAdvice(edit: ReturnType<typeof createEditTool>) {
+function withEditAdvice(
+  edit: ReturnType<typeof createEditTool>,
+  hints: ReturnType<typeof skillHints>,
+) {
   return defineTool({
     ...edit,
     async execute(args, api, context) {
       try {
-        return await edit.execute(args, api, context)
+        const result = await edit.execute(args, api, context)
+        return hints.afterChange(result, args.path, false, api, context)
       } catch (error) {
         if (error instanceof Error && error.message.startsWith('Could not find'))
           throw new Error(
@@ -149,7 +160,7 @@ const DurableCancellations = defineDoc<{ calls: Record<string, number> }>({
   fork: 'initial',
   initial: () => ({ calls: {} }),
 })
-export const docs = [DurableCancellations, BackgroundGroups]
+export const docs = [DurableCancellations, BackgroundGroups, SkillHints]
 
 async function untilStopped(
   run: (context: Context) => Promise<ToolExecutionResult | ToolPark>,
@@ -294,9 +305,28 @@ async function madeCommits(path: string, conversation: ConversationId) {
 export default function codingTools(
   host: Pick<
     ExtensionHost,
-    'emit' | 'harness' | 'home' | 'userHome' | 'images' | 'need' | 'notice' | 'onOpen' | 'react'
+    | 'emit'
+    | 'harness'
+    | 'home'
+    | 'userHome'
+    | 'images'
+    | 'need'
+    | 'notice'
+    | 'onOpen'
+    | 'react'
+    | 'skills'
   >,
 ) {
+  const hints = skillHints(host.skills)
+  const write = createWriteTool()
+  const advisedWrite = defineTool({
+    ...write,
+    async execute(args, api, context) {
+      const newExtension = await createsExtension(args.path, api, context)
+      const result = await write.execute(args, api, context)
+      return hints.afterChange(result, args.path, newExtension, api, context)
+    },
+  })
   const concludedWithOwners = async (tx: Tx, conversation: ConversationId) => {
     const ended = await host.need(ConversationsApi).concludedIn(tx)
     for (let id: ConversationId | undefined = conversation; id !== undefined;) {
@@ -448,7 +478,11 @@ export default function codingTools(
         commandPrefix: dropHostNodeEnv,
         prepare: (execution) => prepareBash(execution, api, invocationLog),
       })
-      const run = (command: Context) => call.execute(args, api, command)
+      const run = async (command: Context) => {
+        const result = await call.execute(args, api, command)
+        if (!result.kind && !result.isError) await hints.bash(args.command, api, command)
+        return result
+      }
       try {
         return await untilStopped(run, api, interruptible, context)
       } finally {
@@ -468,9 +502,9 @@ export default function codingTools(
     name: 'coding-tools',
     tasks: [StopBackground],
     tools: [
-      refusingSecretReads(createReadTool({ images: host.images }), host.userHome),
-      { ...createWriteTool(), callers: ['model'] },
-      { ...withRetryAdvice(createEditTool()), callers: ['model'] },
+      refusingSecretReads(createReadTool({ images: host.images }), host.userHome, hints.read),
+      { ...advisedWrite, callers: ['model'] },
+      { ...withEditAdvice(createEditTool(), hints), callers: ['model'] },
       tracedBashTool,
     ] as ToolRegistration[],
     wraps: [
