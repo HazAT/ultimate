@@ -19,7 +19,8 @@ import type { MemoryItem } from '../lineage/refs.ts'
 import { Standing } from '../subagents/api.ts'
 import { RecallDoc } from './refs.ts'
 import type { RecallState } from './refs.ts'
-import { RecalledEntry } from './types.shared.ts'
+import { NUDGE_TEXT, RecalledEntry, userTextOf } from './types.shared.ts'
+import { Nudges, nudgeBehavior } from './nudge.ts'
 import { MessageEntry } from '../entries/api.ts'
 import type { Recalled } from './types.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -41,7 +42,9 @@ export const Recall = defineDoc<RecallState>({
   fork: 'initial',
   initial: () => ({}),
 })
-export const docs = [Recall]
+export const docs = [Recall, Nudges]
+
+export const order = 101
 
 const INSTRUCTIONS =
   '@ultimate, a coding agent, just received `message` from `from`. Judge what the sender intends and what @ultimate must do next, not which words or topics appear; messages are often casual or indirect. Which project memory tells @ultimate how to handle exactly this situation, so that without recalling it @ultimate would likely act differently? When a branch reports to @ultimate, the memories about how @ultimate handles such reports (what to relay, what to do after a landing) are triggered by what the report contains; a memory about the feature the branch built usually is not. Standing habits that hold for every message are not triggered by an ordinary message. Pick NONE when nothing is specifically triggered.'
@@ -66,17 +69,6 @@ export const recallQuestion = (memories: Record<string, MemoryItem>) =>
 
 export const queryQuestion = (memories: Record<string, MemoryItem>) =>
   memoryChoice(QUERY_INSTRUCTIONS, 'No memory is about this query.', memories)
-
-const textOf = (entry: EntryRecord) =>
-  (entry.model ?? [])
-    .flatMap((message) =>
-      message.role !== 'user'
-        ? []
-        : typeof message.content === 'string'
-          ? [message.content]
-          : message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])),
-    )
-    .join('\n')
 
 const messageOf = (input: EntryRecord) =>
   input.kind === 'pi.user' || input.kind === 'board.message' ? input : undefined
@@ -127,10 +119,13 @@ export default function recall(host: ExtensionHost) {
         .map(([slug]) => slug)
     },
   })
+  const { NudgeTask, onYield } = nudgeBehavior(host)
   return defineExtension({
     name: 'recall',
+    tasks: [NudgeTask],
     hooks: [
       hook(GenerationTask, {
+        onYield,
         beforeRequest: async (request, api, ctx) => {
           const classify = host.want(ClassifyApi)
           const id = api.conversationId
@@ -143,6 +138,8 @@ export default function recall(host: ExtensionHost) {
           const input = liveContextAfterCompaction.entries.findLast(isInput)
           const message = input && messageOf(input)
           if (!input || !message) return undefined
+          const text = userTextOf(message)
+          if (text === NUDGE_TEXT) return undefined
           const state = await api.snapshot(Recall, id, ctx)
           if (state?.last !== undefined && state.last >= input.id) {
             const placed = liveContextAfterCompaction.entries.at(-1)
@@ -177,7 +174,7 @@ export default function recall(host: ExtensionHost) {
           try {
             const result = await classify.ask(
               {
-                state: { from: senderOf(message), message: textOf(message).slice(0, 4000) },
+                state: { from: senderOf(message), message: text.slice(0, 4000) },
                 questions: { memory: recallQuestion(memories) },
               },
               AbortSignal.any([
