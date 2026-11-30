@@ -9,6 +9,7 @@ import { identify } from '../lib/process-group.ts'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { FauxProviderHandle } from '@earendil-works/pi-ai/providers/faux'
+import { startPiOtel } from './pi-otel.ts'
 import { ModelRuntime, SettingsManager } from '@earendil-works/pi-coding-agent'
 import { AgentDoc, createRegistry, defineDoc, Harness } from '@earendil-works/pi-durable'
 import type { JsonValue } from '@earendil-works/chord/json'
@@ -138,6 +139,15 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
   let chapter = await activeChapter(home)
   const runtime = await ModelRuntime.create({ authContext: secretsAuthContext(userHome) })
   const settings = SettingsManager.create(projectRoot)
+  const otel = await startPiOtel(settings.getGlobalSettings().packages ?? []).catch(
+    (error: unknown) => {
+      options.report?.({
+        level: 'error',
+        message: `OpenTelemetry export is off: ${error instanceof Error ? error.message : String(error)}`,
+      })
+      return undefined
+    },
+  )
   applyHttpProxySettings(settings.getGlobalSettings().httpProxy)
   configureHttpDispatcher(settings.getHttpIdleTimeoutMs())
   const registry = createRegistry()
@@ -214,6 +224,9 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
       return chapter
     },
     callTrace: trace,
+    closeTelemetry: async () => {
+      await otel?.close()
+    },
     modelRuntime: guardedRuntime,
     settings,
     registry,
@@ -276,6 +289,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
                 ),
             ),
             env: processHelperExecutionEnv,
+            telemetry: otel?.context,
             onReport: (report) =>
               options.report?.({ level: 'error', message: reportMessage(report) }),
             conversationCreated: async (tx, conversation) => {

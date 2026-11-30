@@ -290,6 +290,7 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
         await web?.close()
         await system?.close()
         await vite.close()
+        await host.closeTelemetry()
         reportCore({ type: 'web', state: 'stopped' })
         http.closeAllConnections()
         await stopped
