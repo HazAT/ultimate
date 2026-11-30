@@ -71,7 +71,11 @@ function copyViewportWithPlaceholders(node: Node): Node {
   if (box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth) {
     const { display, margin, position } = getComputedStyle(node)
     if (position === 'absolute' || position === 'fixed') return document.createTextNode('')
-    if (display === 'inline') return node.cloneNode(true)
+    if (display === 'inline') {
+      const text = node.cloneNode(false)
+      text.textContent = node.textContent
+      return text
+    }
     const blank = document.createElement('div')
     blank.style.cssText = `width:${box.width}px;height:${box.height}px;margin:${margin};flex:none`
     return blank
