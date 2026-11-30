@@ -109,10 +109,10 @@ export async function send(
       `Subagents report to the conversation that started them: message only #${parent}. Your final answer reaches it anyway.`,
     )
   const to = await resolveRecipient(host, input.to, from, ctx)
-  const steersByDefault =
-    from !== 'user' &&
-    (from === primaryId || (typeof to === 'number' && (await parentOf(host, to, ctx)) === from))
-  const steer = input.steer ?? steersByDefault
+  const steer =
+    input.steer ??
+    (from !== 'user' &&
+      (from === primaryId || (typeof to === 'number' && (await parentOf(host, to, ctx)) === from)))
   const fromLabel = via
     ? `user (settled for them by @ultimate, from what they said in its chat)`
     : await senderName(host, from, ctx)
