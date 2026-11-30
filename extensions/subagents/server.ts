@@ -1385,7 +1385,7 @@ export default function subagents(
             await api.details(info, context)
             if (background)
               return finish(
-                `Started ${args.action === 'message' ? 'message to' : 'subagent'} ${action.conversationId}.${isolateInfo}`,
+                `${args.action === 'message' ? 'Sent message to subagent' : 'Started subagent'} ${action.conversationId}. Its report wakes you when it answers; no need to call notify.${isolateInfo}`,
                 info,
               )
             if (

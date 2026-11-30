@@ -1,6 +1,7 @@
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import { LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { ConversationId } from '@earendil-works/pi-durable'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it } from 'vitest'
@@ -124,6 +125,46 @@ it('does not repeat an answer the caller already received as a reply', async () 
   expect(finished.map((entry) => entry.data)).toEqual([
     { from: other.id, title: expect.any(String), text: 'echo Published' },
   ])
+})
+
+it('does not repeat an answer the caller already received as a subagent report', async () => {
+  const { server, release } = await notifyFixture()
+  const start = {
+    action: 'start',
+    label: 'reviewer',
+    task: 'First',
+    tools: ['read'],
+    background: true,
+  }
+  await ask(server, ROOT_CONVERSATION_ID, `CALLS ${JSON.stringify([['subagent', start]])}`)
+  const reports = async () =>
+    (await server.root.context(context)).entries.filter(
+      (entry) => entry.kind === 'subagents.report',
+    )
+  await until(async () => (await reports()).length === 1)
+  await server.root.waitForIdle(context)
+  const child = ((await reports())[0].data as { sender: ConversationId }).sender
+
+  const message = { action: 'message', id: child, text: 'HOLD' }
+  await ask(
+    server,
+    ROOT_CONVERSATION_ID,
+    `CALLS ${JSON.stringify([
+      ['subagent', message],
+      ['notify', { id: child }],
+    ])}`,
+  )
+  await server.root.waitForIdle(context)
+  expect(await kinds(server, ROOT_CONVERSATION_ID)).not.toContain('lineage.finished')
+
+  release()
+  await until(async () => (await reports()).length === 2)
+  await server.root.waitForIdle(context)
+  expect((await reports())[1].data).toMatchObject({
+    sender: child,
+    body: expect.stringContaining('echo HOLD'),
+  })
+  expect(await kinds(server, ROOT_CONVERSATION_ID)).not.toContain('lineage.finished')
 })
 
 it('a replacing notify finds the delivery its aborted predecessor made before recording it', async () => {

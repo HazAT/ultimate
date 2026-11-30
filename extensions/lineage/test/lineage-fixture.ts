@@ -118,8 +118,8 @@ export const tallyTokens = async (server: Server, id: ConversationId) =>
 export const image = { type: 'image', data: 'aW1n', mimeType: 'image/png' } as const
 
 /**
- * A faux server where `NOTIFY {json}` calls the notify tool, `SEND {json}` the message tool, and `HOLD` answers only
- * once released.
+ * A faux server where `NOTIFY {json}` calls the notify tool, `SEND {json}` the message tool, `CALLS [[tool, {json}], …]`
+ * those tools in one round, and `HOLD` answers only once released.
  */
 export async function notifyFixture(reopen?: string) {
   const home = reopen ?? (await temp('ultimate-lineage-'))
@@ -136,6 +136,13 @@ export async function notifyFixture(reopen?: string) {
       return fauxAssistantMessage([fauxToolCall('notify', JSON.parse(text.slice(7)))], {
         stopReason: 'toolUse',
       })
+    if (text.startsWith('CALLS '))
+      return fauxAssistantMessage(
+        (JSON.parse(text.slice(6)) as [string, Parameters<typeof fauxToolCall>[1]][]).map(
+          ([name, args]) => fauxToolCall(name, args),
+        ),
+        { stopReason: 'toolUse' },
+      )
     if (text.startsWith('SEND '))
       return fauxAssistantMessage([fauxToolCall('message', JSON.parse(text.slice(5)))], {
         stopReason: 'toolUse',
