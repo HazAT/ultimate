@@ -74,7 +74,6 @@ export interface StoreOptions {
   fetch?: typeof fetch
   retryMs?: number
   flushTimeoutMs?: number
-  silenceMs?: number
   onFallback?: () => void
   ui?: Partial<UiState>
 }
@@ -665,7 +664,7 @@ export function createStore(options: StoreOptions = {}) {
   function heard(source: EventSourceLike) {
     heardAt = Date.now()
     cancelSilence?.()
-    cancelSilence = deadline(options.silenceMs ?? SILENT_STREAM_IS_DEAD_MS, () => {
+    cancelSilence = deadline(SILENT_STREAM_IS_DEAD_MS, () => {
       if (multiplexedEventSource === source) connect()
     })
   }

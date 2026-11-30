@@ -1,5 +1,5 @@
-import { once } from 'node:events'
-import { MessageChannel, Worker } from 'node:worker_threads'
+import { Worker } from 'node:worker_threads'
+import { settled } from '../../lib/errors.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
@@ -136,18 +136,24 @@ export async function closedChapter(home: string, active: string, options: unkno
   return chapter === active ? undefined : chapterFiles(home, chapter).database
 }
 
-export async function readChapterOffThread(database: string, op: HistoryRead, args: unknown[]) {
-  const { port1: answer, port2: reply } = new MessageChannel()
-  const worker = new Worker(new URL('./chapter-worker.ts', import.meta.url), {
-    workerData: { database, op, args, reply },
-    transferList: [reply],
-  })
-  const failed = once(worker, 'error').then(([error]) => {
-    throw error
-  })
-  const [result] = (await Promise.race([once(answer, 'message'), failed])) as [unknown]
-  answer.close()
-  return result
+let previousChapterRead: Promise<unknown> = Promise.resolve()
+
+export function readChapterOffThread(database: string, op: HistoryRead, args: unknown[]) {
+  const read = settled(previousChapterRead).then(
+    () =>
+      new Promise<unknown>((resolve, reject) => {
+        const worker = new Worker(new URL('./chapter-worker.ts', import.meta.url), {
+          workerData: { database, op, args },
+        })
+        worker.once('message', resolve)
+        worker.once('error', reject)
+        worker.once('exit', (code) =>
+          reject(new Error(`Chapter read worker exited with code ${code} without an answer`)),
+        )
+      }),
+  )
+  previousChapterRead = read
+  return read
 }
 
 export function readChapter(database: string, op: HistoryRead, args: unknown[]) {
@@ -191,7 +197,11 @@ export function readChapter(database: string, op: HistoryRead, args: unknown[]) 
         ? chapter.conversations()
         : [{ id: id(options.conversationId) }]
     for (const record of records) {
-      for (const entry of chapter.entries(record.id, undefined, text)) {
+      for (const entry of chapter.entries(
+        record.id,
+        undefined,
+        text.isWellFormed() ? text : undefined,
+      )) {
         const hit = searchHit(entry, text, options)
         if (hit) matches.push(hit)
         if (matches.length === count) return matches
