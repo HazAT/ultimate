@@ -17,6 +17,7 @@ import type { ImagesRef } from '../../lib/images.ts'
 import { send } from './send.ts'
 import { parentOf, Started } from './addresses.ts'
 import { safeToRerun } from '../../lib/replay.ts'
+import { isolatable, noCommit, noRepository } from '../../lib/git.ts'
 
 export const branchTool = (host: ExtensionHost) =>
   defineTool({
@@ -38,6 +39,7 @@ export const branchTool = (host: ExtensionHost) =>
     async execute(input, api, ctx) {
       const from = api.conversationId
       let id = await api.memo<number>('branch-id', ctx)
+      let unisolated = await api.memo<string>('branch-unisolated', ctx)
       let images: ImagesRef | undefined =
         typeof input.images === 'number' ? parseEntryId(input.images) : input.images
       if (id === undefined) {
@@ -81,12 +83,22 @@ export const branchTool = (host: ExtensionHost) =>
           host.modelRuntime,
         )
         const { model, thinkingLevel, modelTools, tools } = authenticatedOrDefaultAgent
+        if (input.isolated === undefined && unisolated === undefined) {
+          const checkout = await isolatable(host.projectRoot)
+          const nothingToLandInto =
+            'reason' in checkout && [noRepository, noCommit].includes(checkout.reason)
+          unisolated = await api.memo(
+            'branch-unisolated',
+            nothingToLandInto ? checkout.reason : '',
+            ctx,
+          )
+        }
         const branch = await lineage.branch(
           {
             from: root,
             prompt: input.prompt,
             ...(input.title ? { title: input.title } : {}),
-            isolated: input.isolated ?? true,
+            isolated: input.isolated ?? !unisolated,
             deliver: false,
             by: from,
             receipt: { taskId: api.taskId, callId: api.callId },
@@ -134,7 +146,7 @@ export const branchTool = (host: ExtensionHost) =>
         output: [
           {
             type: 'text',
-            text: `Branch #${id}${title ? ` · ${title}` : ''} started; message ${message} sent.`,
+            text: `Branch #${id}${title ? ` · ${title}` : ''} started; message ${message} sent.${unisolated ? ` Not isolated: ${unisolated}; it works in ${host.projectRoot}.` : ''}`,
           },
         ],
       }

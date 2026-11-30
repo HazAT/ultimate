@@ -15,7 +15,7 @@ import { MessageReference, provide } from '../../../../web/src/sdk/types.ts'
 import { Bubble } from '../../bubble.solid.tsx'
 import { MessagesDoc } from '../../refs.ts'
 import type { Message } from '../../refs.ts'
-import { MessageCall } from '../../tool-cards.solid.tsx'
+import { BranchCall, MessageCall } from '../../tool-cards.solid.tsx'
 
 const sources = vi.hoisted(() => [] as FakeSource[])
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
@@ -166,4 +166,22 @@ it('names each bubble of one codemode script by its board message, so an agent c
   const labels = agent.snapshot().map((entry) => entry.label)
   expect(labels.filter((label) => label?.startsWith('Copy board'))).toHaveLength(2)
   expect(labels.filter((label) => label?.startsWith('Copy reference to board'))).toHaveLength(2)
+})
+
+it('reads a branch started without isolation and labels it shared', async () => {
+  const call: ToolCallView = {
+    id: 'branch-1',
+    name: 'branch',
+    args: { prompt: 'Explore' },
+    status: 'done',
+    output:
+      'Branch #26 · Explore started; message 1 sent. Not isolated: Isolation needs a first commit; it works in /project.',
+    diagnostics: [],
+    images: [],
+  }
+  const view = renderSolid(() => <BranchCall call={call} core={null} />)
+  await settle()
+  expect(view.textContent).toContain('· working')
+  expect(agent.snapshot().some((control) => control.label === 'Open started branch #26')).toBe(true)
+  expect(view.querySelector('[data-message-branch="26"] header')?.textContent).toContain('shared')
 })

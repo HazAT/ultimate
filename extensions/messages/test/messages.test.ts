@@ -14,6 +14,7 @@ import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { machineHostname } from '../../../lib/machine.ts'
+import { git } from '../../../lib/git.ts'
 import { join, resolve } from 'node:path'
 import { awaitWithContext } from '@earendil-works/chord/context'
 import { fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
@@ -1614,6 +1615,31 @@ it("forwards tool-result images by id, not an earlier turn's as latest, and chec
   await f.send(to, 'Elsewhere', { images: elsewhere })
   expect(f.observed.join('\n')).toContain(`entry ${elsewhere} is not in this conversation`)
   expect((await f.log())!.messages.filter((m) => m.from === 1)).toHaveLength(1)
+})
+it('starts a branch unisolated and says why when the project has no first commit', async () => {
+  // A project folder that is a Git repository without commits failed every branch until the caller retried.
+  const f = await fixture()
+  await git(f.host.projectRoot, 'init', '-q')
+  await enableBranch(f)
+  const branch = async (args: object) => {
+    await (
+      await f.opened.root.submit(
+        { type: 'input', content: 'BRANCH ' + JSON.stringify({ prompt: 'Explore', ...args }) },
+        context,
+      )
+    ).wait(context)
+    const results = (await f.opened.root.context(context)).entries.filter(
+      (entry) => entry.model?.[0]?.role === 'toolResult' && entry.model[0].toolName === 'branch',
+    )
+    const [last] = results.at(-1)!.model! as readonly { content: { text: string }[] }[]
+    return last.content[0].text
+  }
+  expect(await branch({})).toMatch(
+    new RegExp(
+      `^Branch #\\d+ · Explore started; message \\d+ sent\\. Not isolated: Isolation needs a first commit; it works in ${f.host.projectRoot}\\.$`,
+    ),
+  )
+  expect(await branch({ isolated: false })).toMatch(/ sent\.$/)
 })
 async function enableBranch(f: Awaited<ReturnType<typeof fixture>>) {
   const tool = (await f.opened.root.agent(context)).deferred.find(

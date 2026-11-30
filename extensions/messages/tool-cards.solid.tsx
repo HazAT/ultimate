@@ -153,7 +153,9 @@ export function MessageCall(props: CallProps) {
 export function BranchCall(props: CallProps) {
   const log = useDocOf(() => ROOT, MessagesDoc)
   const started = createMemo(() =>
-    /^Branch #(\d+)(?: · .*)? started; message (\d+) sent\.$/.exec(props.call.output),
+    /^Branch #(\d+)(?: · .*)? started; message (\d+) sent\.(?: Not isolated: (.+))?$/.exec(
+      props.call.output,
+    ),
   )
   const id = () => (started() ? parseConversationId(Number(started()?.[1])) : undefined)
   const message = createMemo(() => log()?.messages.find((m) => m.id === Number(started()?.[2])))
@@ -203,7 +205,7 @@ export function BranchCall(props: CallProps) {
             </Show>
             <span class="shrink-0 max-sm:hidden">
               {args().root !== undefined && `from #${args().root} · `}
-              {(args().isolated ?? true) ? 'isolated' : 'shared'}
+              {!started()?.[3] && (args().isolated ?? true) ? 'isolated' : 'shared'}
               <Show when={message()?.images}>
                 {(images) => ` · ${plural(images().count, 'image')}`}
               </Show>

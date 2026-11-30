@@ -636,7 +636,10 @@ export const BranchReceipts = defineDoc<{ branches: Record<string, ConversationI
 })
 
 function projectCheckoutTip(host: ExtensionHost) {
-  return host.need(WorkspacesApi).git(host.projectRoot, 'rev-parse', 'HEAD').catch(meansNone)
+  return host
+    .need(WorkspacesApi)
+    .git(host.projectRoot, 'rev-list', '-n1', '--ignore-missing', 'HEAD')
+    .catch(meansNone)
 }
 
 function oneLine(text: string, max: number) {

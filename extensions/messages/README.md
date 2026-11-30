@@ -81,7 +81,10 @@ them. `questions` render as the [questions](../questions/README.md) extension's 
 
 `branch { prompt, title?, root?, family?, isolated?, images? }` (deferred; offered to definitions that name it) starts
 a lineage branch from the explicit root, else the caller's tree root, else the only root, isolated unless
-`isolated: false`, and sends the prompt as its first reply-enabled message; it returns the branch and message ids. The
+`isolated: false`, and sends the prompt as its first reply-enabled message; it returns the branch and message ids.
+Without `isolated`, a project with nothing to land into (no Git repository, or no first commit) starts the branch in
+the project folder, and the result and its card say so; `isolated: true` still fails there, and so does a detached
+HEAD. The
 branch runs the `coordinator` definition on the root's agent and the host defaults (or `family`'s model), and its
 starter is recorded in `board.started`. Model-facing text names standing senders `#12 (@ultimate)` and user replies `user`.
 
