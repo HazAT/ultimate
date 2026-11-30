@@ -12,6 +12,10 @@ addEventListener('pagehide', (event) => {
 addEventListener('pageshow', (event) => {
   if (event.persisted) store.start()
 })
+addEventListener('online', store.checkStream)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') store.checkStream()
+})
 uiAgent.bridge()
 function preventDroppedFileNavigation(event: DragEvent) {
   if (event.dataTransfer?.types.includes('Files')) event.preventDefault()

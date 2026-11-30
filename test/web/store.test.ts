@@ -415,6 +415,29 @@ describe('web replica store', () => {
     store.stop()
   })
 
+  it('replaces a stream that went silent without an error, as a phone on a flaky network leaves it', async () => {
+    const { store, sources, latest } = setup()
+    const first = latest()
+    first.open()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(sources).toHaveLength(1)
+
+    first.silence()
+    await vi.advanceTimersByTimeAsync(35_000)
+    expect(first.closed).toBe(true)
+    expect(sources).toHaveLength(2)
+    latest().open()
+
+    latest().silence()
+    await vi.advanceTimersByTimeAsync(16_000)
+    store.checkStream()
+    expect(sources).toHaveLength(3)
+    latest().open()
+    store.checkStream()
+    expect(sources).toHaveLength(3)
+    store.stop()
+  })
+
   it('replaces the stream after an ambiguous batch failure so no watch can be orphaned', async () => {
     for (const failure of [
       'lost after the server handled it',

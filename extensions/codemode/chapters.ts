@@ -1,3 +1,5 @@
+import { Worker } from 'node:worker_threads'
+import { settled } from '../../lib/errors.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
@@ -134,6 +136,32 @@ export async function closedChapter(home: string, active: string, options: unkno
   return chapter === active ? undefined : chapterFiles(home, chapter).database
 }
 
+let previousChapterRead: Promise<void> = Promise.resolve()
+
+export function readChapterOffThread(
+  database: string,
+  op: HistoryRead,
+  args: unknown[],
+  signal?: AbortSignal,
+) {
+  const read = previousChapterRead.then(
+    () =>
+      new Promise<unknown>((resolve, reject) => {
+        signal?.throwIfAborted()
+        const worker = new Worker(new URL('./chapter-worker.ts', import.meta.url), {
+          workerData: { database, op, args },
+        })
+        worker.once('message', resolve)
+        worker.once('error', reject)
+        worker.once('exit', (code) =>
+          reject(new Error(`Chapter read worker exited with code ${code} without an answer`)),
+        )
+      }),
+  )
+  previousChapterRead = settled(read)
+  return read
+}
+
 export function readChapter(database: string, op: HistoryRead, args: unknown[]) {
   using chapter = openChapter(database)
   if (op === 'conversations') {
@@ -175,7 +203,11 @@ export function readChapter(database: string, op: HistoryRead, args: unknown[]) 
         ? chapter.conversations()
         : [{ id: id(options.conversationId) }]
     for (const record of records) {
-      for (const entry of chapter.entries(record.id)) {
+      for (const entry of chapter.entries(
+        record.id,
+        undefined,
+        text.isWellFormed() ? text : undefined,
+      )) {
         const hit = searchHit(entry, text, options)
         if (hit) matches.push(hit)
         if (matches.length === count) return matches
