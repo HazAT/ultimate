@@ -138,20 +138,28 @@ it('refuses the browser agent source and the in-process agent action', async () 
     JSON.stringify({ extensions: { enable: ['acp'] } }),
   )
   const server = await fauxServer({ ultimateRoot: resolve('.'), home, userHome })
+  const call = async (name: string, source: string) => {
+    const response = await fetch(`${server.url}/api/extensions/acp/actions/${name}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: server.url,
+        [SOURCE_HEADER]: source,
+      },
+      body: JSON.stringify({ args: null }),
+    })
+    return { status: response.status, data: await response.json() }
+  }
   try {
     for (const name of ['start', 'prompt', 'cancel', 'permit', 'config']) {
-      const response = await fetch(`${server.url}/api/extensions/acp/actions/${name}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Origin: server.url,
-          [SOURCE_HEADER]: 'agent',
-        },
-        body: JSON.stringify({ args: null }),
+      expect(await call(name, 'agent')).toMatchObject({
+        status: 500,
+        data: { error: `acp/${name} is a user-only action` },
       })
-      expect(response.status).toBe(500)
-      expect(await response.json()).toMatchObject({
-        error: 'Antigravity takes only your own input',
+      // Antigravity itself checks the source too, for the app's calls, which are not an agent's.
+      expect(await call(name, 'app')).toMatchObject({
+        status: 500,
+        data: { error: 'Antigravity takes only your own input' },
       })
       await expect(
         server.extensions.invoke(

@@ -674,6 +674,35 @@ export default host => {
       ['next', undefined],
     ])
   })
+  it('refuses a user-only action to a caller that says it is an agent, and runs it for a person', async () => {
+    const { server } = await fixture(false, {
+      gate: `import { defineExtension } from '@earendil-works/pi-durable'
+export default defineExtension({ name: 'gate' })
+export const userActions = ['apply']
+export const actions = { apply: async () => 'applied' }`,
+    })
+    const apply = async (source?: string) => {
+      const response = await fetch(`${server.url}/api/extensions/gate/actions/apply`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: server.url,
+          ...(source ? { 'x-ultimate-source': source } : {}),
+        },
+        body: JSON.stringify({ args: null }),
+      })
+      return {
+        status: response.status,
+        data: (await response.json()) as { result?: unknown; error?: string },
+      }
+    }
+    expect(await apply('agent')).toMatchObject({
+      status: 500,
+      data: { error: 'gate/apply is a user-only action' },
+    })
+    expect(await apply()).toMatchObject({ status: 200, data: { result: 'applied' } })
+    expect(await apply('app')).toMatchObject({ status: 200, data: { result: 'applied' } })
+  })
   it('orders live-added sections and tools deterministically across reopen', async () => {
     const { server, options } = await fixture(false, {
       a: orderedSource('a'),

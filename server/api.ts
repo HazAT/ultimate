@@ -238,15 +238,16 @@ async function runAction(
   }
   response.once('close', cancel)
   try {
+    const source = sourceOf(request.headers)
     const result = await extensions.invoke(
       name,
       key,
       args,
       controller.signal,
       id === undefined ? undefined : parseConversationId(id),
-      'ui',
+      source.source === 'agent' ? 'agent' : 'ui',
       writerDevice(request.headers),
-      sourceOf(request.headers),
+      source,
     )
     const current = publish({ result: result ?? null })
     reply(response, 200, { result, rev, ...(current ? {} : { superseded: true }) })
