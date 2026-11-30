@@ -94,7 +94,7 @@ export function SpeechOptions(props: { name: string }) {
           <SegmentedControl
             aria-label={named('Gemini voice')}
             bind={[speech.geminiVoice, speech.setGeminiVoice]}
-            class="grid grid-cols-5"
+            class="grid grid-cols-4"
           >
             <For each={GEMINI_VOICES}>
               {(name) => (
