@@ -184,7 +184,7 @@ export const actions = {
       do {
         const page = await tx.scanEntries(
           { conversationId: parseConversationId(Number(conversation)) },
-          200,
+          SCAN_PAGE,
           cursor,
         )
         const found = callerOf(page.items, scriptParentCallId)
