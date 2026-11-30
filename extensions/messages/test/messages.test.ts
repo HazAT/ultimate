@@ -2363,6 +2363,46 @@ it('sends no failure notice for a concluded branch that reported', async () => {
   const { owners } = (await f.opened.harness.snapshot(Serving, ROOT_CONVERSATION_ID, context))!
   expect(owners[asked.id]).toBeUndefined()
 })
+it("does not count an expired steer's notice as the result a branch owes another agent", async () => {
+  // Review of this change: tracked as the branch's pending output, the notice held off the "already reported" check
+  // when the branch was concluded, and its settling told the asker that no result would come.
+  const f = await fixture()
+  const { asked, id } = await branchWorkedOnRequest(f)
+  await until(f.holding)
+  await sendMessage(
+    f.host,
+    ROOT_CONVERSATION_ID,
+    { to: `#${id}`, text: 'Late correction', steer: true },
+    context,
+    {
+      callId: 'late',
+    },
+  )
+  await until(
+    async () => (await f.opened.harness.snapshot(InboxDoc, id, context))!.items.length === 1,
+  )
+  const run = (await f.opened.harness.snapshot(LiveDoc, id, context))!.run!.taskId
+  await f.opened.harness.abortTask(run, context)
+  await f.opened.harness.waitForTask(run, context)
+  f.holdAgain()
+  await f.opened.root.submit({ type: 'input', content: 'HOLD' }, context)
+  await until(f.holding)
+  const branch = (await f.opened.harness.conversation(id, context))!
+  await branch.submit({ type: 'input', content: 'Next' }, context)
+  await until(async () =>
+    (await f.log())!.messages.some((m) => m.from === id && m.echo && m.state === 'failed'),
+  )
+  const notice = (await f.log())!.messages.find((m) => m.from === id && m.echo)!
+  const submission = async () =>
+    f.opened.harness.commit(
+      (tx) => tx.submissionByRequest(ROOT_CONVERSATION_ID, `board-reply:${notice.id}`),
+      context,
+    )
+  await until(async () => (await submission()) !== undefined)
+  const { owners } = (await f.opened.harness.snapshot(Serving, ROOT_CONVERSATION_ID, context))!
+  expect(owners[asked.id].pending).not.toContain((await submission())!.id)
+  f.hold.release()
+})
 it('tells the asker a concluded branch that never reported ended without a result', async () => {
   const f = await fixture()
   const { asked, id, toAsker } = await branchWorkedOnRequest(f)

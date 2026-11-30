@@ -496,7 +496,7 @@ export function delivery(host: ExtensionHost) {
               }
           await runtime.commit(async (tx) => {
             if (sender) {
-              if (draft.type === 'input' && typeof m.from === 'number')
+              if (draft.type === 'input' && typeof m.from === 'number' && !m.echo)
                 await submitOutput(
                   host,
                   tx,

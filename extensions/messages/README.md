@@ -11,7 +11,8 @@ Durable messages between conversations, standing agents and the user. Built in a
 - **Delivery.** An idle recipient wakes. A busy one gets a follow-up after its current run, or steering with
   `steer: true` (the default for @ultimate's messages). An agent's steer to a busy recipient is meant for that run:
   when that run ends before it is placed, it is refused instead of starting or joining a later run, and the sender
-  gets a failed reply saying so: at once when the run answers, or when the recipient next takes input after Stop or a failure (`subagent message` steers expire the same way, reported as a failed report). A message to a concluded
+  gets a failed reply saying so when the steer is refused: normally at once as the run answers, after Stop or a failure when
+  the recipient next takes input (`subagent message` steers expire the same way, reported as a failed report). A message to a concluded
   conversation resumes it.
 - **Answers.** With `reply` (the default) the recipient's final answer returns as a `board.reply`, steering the
   sender; one answer to several of the sender's messages closes them all. An unanswered input returns `failed`, or
