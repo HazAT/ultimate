@@ -1,29 +1,20 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { Hourglass } from '@lucide/solid'
-import { createMemo, createSignal, For, mapArray, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import {
-  useProvided,
   ROOT,
   formatAgo,
   switchConversation,
   useConversationId,
-  useConversations,
   useDocOf,
   useNow,
-  useStore,
 } from '@/sdk/solid'
-import { OverviewDoc } from '../conversations/refs.ts'
-import { useConcluded } from '../conversations/ui.solid.tsx'
-import { WorkspacesDoc } from '../workspaces/refs.ts'
-import { parseConversationId } from '../../lib/ids.shared.ts'
 import { openMessages } from './data.web.ts'
-import { WaitTimers } from './points.web.ts'
-import { MessagesDoc, StartedDoc } from './refs.ts'
+import { MessagesDoc } from './refs.ts'
 import type { Message } from './refs.ts'
 import { Address } from './ui.solid.tsx'
-import { underwayOf } from './working.web.ts'
 
 const gist = (text: string) => text.replace(/\s+/g, ' ').trim()
 
@@ -74,49 +65,20 @@ function Section(props: {
 export function OpenMessages() {
   const id = useConversationId()
   const log = useDocOf(() => ROOT, MessagesDoc)
-  const concluded = useConcluded()
-  const concludedSet = createMemo(() => new Set(concluded()))
-  const hasUiState = useStore((state) => state.shared !== undefined)
-  const conversations = useConversations()
-  const overview = useDocOf(() => ROOT, OverviewDoc)
-  const workspaces = useDocOf(() => ROOT, WorkspacesDoc)
-  const underway = createMemo(() =>
-    underwayOf(conversations(), overview()?.conversations, workspaces()?.queue),
-  )
-  const starters = mapArray(
-    () =>
-      hasUiState()
-        ? conversations()
-            .filter((c) => c.branchOf && !concludedSet().has(c.id))
-            .map((c) => c.id)
-        : [],
-    (branchId) => {
-      const started = useDocOf(() => branchId, StartedDoc)
-      return () => ({ id: branchId, starter: started()?.by })
-    },
-  )
-  const timers = useProvided(WaitTimers, () => null)
   const now = useNow(30_000)
   const [shown, setShown] = createSignal(false)
   const open = createMemo(() => {
     const current = id()
     if (current === undefined) return undefined
-    const branches = starters().map((starter) => {
-      const branch = starter()
-      return {
-        ...branch,
-        working: underway()(branch.id),
-      }
-    })
-    return openMessages(log()?.messages ?? [], current, branches, timers())
+    return openMessages(log()?.messages ?? [], current)
   })
   const counts = createMemo(() => {
     const messages = open()
     if (!messages) return ''
-    const { waiting, requests, delivering, owed } = messages
+    const { waiting, requests, delivering } = messages
     return [
       waiting.length && `${waiting.length} waiting`,
-      requests.length + owed.length > 0 && `${requests.length + owed.length} owed`,
+      requests.length && `${requests.length} owed`,
       delivering.length && `${delivering.length} delivering`,
     ]
       .filter(Boolean)
@@ -158,24 +120,6 @@ export function OpenMessages() {
             side="from"
             title="You owe an answer to"
           />
-          <Show when={open()?.owed.length}>
-            <div class="grid gap-0.5">
-              <div class="px-1.5 section-label">Branches waiting on you</div>
-              <For each={open()?.owed} keyed={(branch) => branch.id}>
-                {(branch) => (
-                  <Button
-                    class="block min-w-0 truncate rounded-sm px-1.5 py-1 text-left font-[inherit] text-[length:inherit] font-normal hover:bg-accent"
-                    onClick={() => go(parseConversationId(branch().id))}
-                    size={null}
-                    variant={null}
-                  >
-                    #{branch().id} ·{' '}
-                    {conversations().find((c) => c.id === branch().id)?.title ?? 'Branch'}
-                  </Button>
-                )}
-              </For>
-            </div>
-          </Show>
           <Section
             messages={open()?.delivering ?? []}
             now={now()}

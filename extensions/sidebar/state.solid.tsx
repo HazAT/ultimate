@@ -155,18 +155,10 @@ export function useSidebarData() {
     busy: live,
     parked: parked(id),
   })
-  const primaryWait = createMemo(() => {
-    const id = ultimateId()
-    return id === undefined
-      ? undefined
-      : conversationWait(
-          { id, kind: 'primary', runState: row(id)?.runState, busy: underway(id) },
-          log(),
-          timers(),
-        )
-  })
   const remote = useRemoteProgress(() => {
-    const wait = primaryWait()
+    const id = ultimateId()
+    if (id === undefined) return undefined
+    const wait = conversationWait(facts(id), log(), timers())
     return wait?.on === 'remote' ? wait.project : undefined
   })
   const unseen = (conversation: SidebarConversation) => {
@@ -174,8 +166,10 @@ export function useSidebarData() {
       seen()[conversation.id] ?? (conversation.branchOf ? (seenSince() ?? undefined) : undefined)
     return at !== undefined && (conversation.answerAt ?? 0) > at && conversation.id !== shownId()
   }
-  const labelOf = (input: Parameters<typeof conversationWait>[0]) =>
-    waitLabel(conversationWait(input, log(), timers()), ultimateId(), primaryWait(), remote())
+  const labelOf = (input: Parameters<typeof conversationWait>[0]) => {
+    const wait = conversationWait(input, log(), timers())
+    return waitLabel(wait, wait?.on === 'remote' ? remote() : undefined)
+  }
   return {
     busy,
     byConversation,
@@ -188,8 +182,6 @@ export function useSidebarData() {
     log,
     now,
     parked,
-    primaryWait,
-    remote,
     roots,
     row,
     setExpanded,
