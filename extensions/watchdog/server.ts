@@ -417,20 +417,6 @@ export default function watchdog(host: ExtensionHost) {
           (inputs !== undefined || (input.entry > info.lower && input.entry <= info.upper)),
       )
       receipts.tasks[String(task.id)] = true
-      const messages = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages
-      if (
-        runInputs.some((input) => {
-          const match = /^board:(\d+)$/.exec(input.requestId ?? '')
-          return (
-            match &&
-            messages.some(
-              (message) =>
-                message.id === Number(match[1]) && message.reply && message.from !== 'user',
-            )
-          )
-        })
-      )
-        return
       const child = (await tx.conversation(task.conversationId))!
       const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
       const owner = child.owner?.conversationId
@@ -440,6 +426,18 @@ export default function watchdog(host: ExtensionHost) {
       if (task.state.status !== 'terminal' || task.state.outcome.status !== 'failed') return
       const error = task.state.outcome.error.message
       const { hint, temporary } = diagnose(error, info.assistant)
+      const messages = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages
+      const sender = runInputs.some((input) => {
+        const match = /^board:(\d+)$/.exec(input.requestId ?? '')
+        return (
+          match &&
+          messages.some(
+            (message) =>
+              message.id === Number(match[1]) && message.reply && message.from !== 'user',
+          )
+        )
+      })
+      if (sender && !temporary) return
       const retries = await retriesBefore(tx, recipient, runInputs)
       await tx.createTask(
         Watchdog,
@@ -465,6 +463,10 @@ export default function watchdog(host: ExtensionHost) {
   host.implement(ChildFailures, {
     holds: (reason) => reportedReasons.includes(reason),
     continues: (input) => continuedFailure(input) !== undefined,
+    continuesIn: (reason, detail) =>
+      reason === 'model_error' && typeof detail === 'string' && diagnose(detail).temporary
+        ? retryDelay(0)
+        : undefined,
     continuations: async (tx, parent, child) => {
       const continuations = []
       let cursor: Cursor | undefined

@@ -31,7 +31,7 @@ import { afterEach, expect, it } from 'vitest'
 import watchdog, { diagnose, RETRY_DELAYS_MS } from '../server.ts'
 import { WatchdogApi } from '../api.ts'
 import { Messages } from '../../messages/api.ts'
-import { Standing, Subagents } from '../../subagents/api.ts'
+import { ChildFailures, Standing, Subagents } from '../../subagents/api.ts'
 import { Roots, Tally } from '../../lineage/api.ts'
 import subagents from '../../subagents/server.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
@@ -241,6 +241,7 @@ async function fixture(
     registry,
     host,
     failures: (since: number) => services.need(WatchdogApi).failures(since),
+    childFailures: () => services.need(ChildFailures),
     ultimate,
     notices,
     conversation,
@@ -673,6 +674,38 @@ it("continues a run that failed on the user's answer to a card", async () => {
   f.advance(60_000)
   await until(async () => seen.length === 2)
   expect(seen[1]).toMatch(/^Your previous run stopped with a provider error/)
+})
+
+it('continues a stalled run that a reply:true board message started', async () => {
+  const seen: string[] = []
+  const f = await fixture((transcript) => {
+    const text = inputText(transcript)
+    seen.push(text)
+    return text === 'fail'
+      ? error('Model stream stalled: claude-code/claude-sonnet-5-5 sent nothing for 300 s')
+      : fauxAssistantMessage('ok')
+  })
+  const branch = await f.conversation('Stalled')
+  await f.harness.commit(async (tx) => {
+    ;(await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.push({
+      id: 7,
+      from: f.ultimate,
+      to: branch,
+      text: 'fail',
+      at: 0,
+      reply: true,
+      state: 'delivered',
+    })
+  }, context)
+  await (await f.submit(branch, 'fail', 'board:7')).wait(context)
+  await f.sleeping()
+  f.advance(60_000)
+  await until(async () => seen.length === 2)
+  expect(seen[1]).toContain('Continue from where you left off')
+  // The sender's failed reply says so, and gives the same delay, so its agent waits rather than resume it by hand.
+  const stall = 'Model stream stalled: claude-code/claude-sonnet-5-5 sent nothing for 300 s'
+  expect(f.childFailures().continuesIn('model_error', stall)).toBe(RETRY_DELAYS_MS[0])
+  expect(f.childFailures().continuesIn('model_error', 'Run `claude auth login`')).toBeUndefined()
 })
 
 it('reports a faulted message delivery to its sender, once', async () => {
