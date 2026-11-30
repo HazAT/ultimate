@@ -111,7 +111,18 @@ export function summary(value: unknown) {
   }
 }
 
-export function callTrace(file: string | (() => string), retention = { rows: 200_000, days: 7 }) {
+const TICK_MS = 0.001
+
+const startsInOrder = (now: () => number) => {
+  let last = 0
+  return () => (last = Math.max(now(), last + TICK_MS))
+}
+
+export function callTrace(
+  file: string | (() => string),
+  retention = { rows: 200_000, days: 7 },
+  start = startsInOrder(Date.now),
+) {
   let database: DatabaseSync | undefined
   let insert: ReturnType<DatabaseSync['prepare']> | undefined
   let buffer: unknown[][] = []
@@ -215,7 +226,7 @@ export function callTrace(file: string | (() => string), retention = { rows: 200
       skippableParentByCallId.set(id, parent?.parentCall)
     }
     const started = performance.now()
-    const fractionalEpochMs = performance.timeOrigin + started
+    const at = start()
     const finish = (ok: boolean, value: unknown) => {
       const successfulRepeat = ok && skippableSuccessfulCallIds.has(id)
       skippableSuccessfulCallIds.delete(id)
@@ -235,7 +246,7 @@ export function callTrace(file: string | (() => string), retention = { rows: 200
           id,
           parent?.parentCall ?? null,
           context.traceId,
-          fractionalEpochMs,
+          at,
           Math.round((performance.now() - started) * 100) / 100,
           call.caller,
           call.callee,

@@ -68,7 +68,9 @@ const event = (
  * them.
  */
 async function fixture(events: EventRecord[] = [], summaries: ConversationSummary[] = []) {
-  const trace = callTrace(join(await temp(), 'trace.sqlite'))
+  let epoch = T0
+  // A test double for the stamp: `call` and `at` set each call's time.
+  const trace = callTrace(join(await temp(), 'trace.sqlite'), undefined, () => epoch)
   trace.open()
   const clock = vi.spyOn(performance, 'now')
   /** Record a call that starts at `seconds` and takes `ms`. */
@@ -84,6 +86,7 @@ async function fixture(events: EventRecord[] = [], summaries: ConversationSummar
     } = {},
   ) => {
     const start = T0 + seconds * 1000 - performance.timeOrigin
+    epoch = T0 + seconds * 1000
     clock.mockReturnValueOnce(start).mockReturnValueOnce(start + (options.ms ?? 0))
     const work = () => {
       if (options.fail) throw new Error(options.fail)
@@ -133,13 +136,15 @@ async function fixture(events: EventRecord[] = [], summaries: ConversationSummar
       head: string
     }>
   const tree = (traceId: string) => actions.tree({ trace: traceId }, ctx)
+  /** Set what the next call directly on the trace stamps, `seconds` after T0. */
+  const at = (seconds: number) => void (epoch = T0 + seconds * 1000)
   /** Lanes as of `seconds` after T0. */
   const lanesAt = (seconds: number, args: Record<string, unknown> = {}) =>
     lanes(host, args, T0 + seconds * 1000)
   /** The id of the call named `name` (the first, or the `nth`). */
   const idOf = (name: string, nth = 0) =>
     trace.reader.query({ limit: 1000 }).filter((row) => row.name === name)[nth].id
-  return { trace, call, events, stream, tree, running, lanesAt, idOf, ctx }
+  return { trace, call, at, events, stream, tree, running, lanesAt, idOf, ctx }
 }
 const names = (rows: SystemRow[]) => rows.map((row) => row.name)
 
@@ -372,6 +377,7 @@ it('links each lane to its parent and the call that spawned it, exact or inferre
     .mockReturnValueOnce(start + 1)
     .mockReturnValueOnce(start + 2)
     .mockReturnValueOnce(start + 3)
+  f.at(150)
   f.trace.run(
     {
       kind: 'tool',
@@ -380,11 +386,13 @@ it('links each lane to its parent and the call that spawned it, exact or inferre
       name: 'codemode',
       conversationId: 8 as ConversationId,
     },
-    () =>
-      f.trace.run(
+    () => {
+      f.at(150.001)
+      return f.trace.run(
         { kind: 'action', caller: 'codemode', callee: 'messages', name: 'messages/send' },
         () => 1,
-      ),
+      )
+    },
     null,
   )
   const action = f.trace.reader.query({ limit: 1000 }).find((row) => row.name === 'messages/send')!

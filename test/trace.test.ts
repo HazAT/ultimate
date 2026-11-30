@@ -527,14 +527,39 @@ it('writes a repeated poll that emits an event, with its chain, so its reactors 
   }
 })
 
+it('stamps a row with the wall clock, so a clock step shows in at and never in ms', async () => {
+  let epoch = 1_700_000_000_000
+  const trace = callTrace(join(await temp(), 'trace.sqlite'), undefined, () => epoch)
+  trace.open()
+  let elapsed = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => {
+    const value = elapsed
+    elapsed += 6
+    return value
+  })
+  try {
+    trace.run(call('before the step'), () => 'before')
+    // The wall clock steps forward nine hours while the monotonic clock runs on undisturbed.
+    epoch += 9 * 36e5
+    trace.run(call('after the step'), () => 'after')
+  } finally {
+    clock.mockRestore()
+  }
+  expect(trace.reader.query().map((row) => [row.name, row.at, row.ms])).toEqual([
+    ['before the step', new Date(1_700_000_000_000).toISOString(), 6],
+    ['after the step', new Date(1_700_000_000_000 + 9 * 36e5).toISOString(), 6],
+  ])
+  trace.close()
+})
+
 it('keeps the newest rows within the cap, drops old ones, and records nothing while closed', async () => {
   const file = join(await temp(), 'trace.sqlite')
-  const trace = callTrace(file, { rows: 10, days: 7 })
+  let epoch = Date.now() - 8 * 864e5
+  const trace = callTrace(file, { rows: 10, days: 7 }, () => epoch)
   expect(trace.run(call('closed'), () => 42)).toBe(42)
   trace.open()
-  const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() - 8 * 864e5)
   trace.run(call('old'), () => 0)
-  clock.mockRestore()
+  epoch = Date.now()
   for (const name of ['one', 'two', 'three', 'four']) trace.run(call(name), () => name)
   expect(trace.reader.query().map((row) => row.name)).toEqual([
     'old',
@@ -558,18 +583,14 @@ it('keeps the newest rows within the cap, drops old ones, and records nothing wh
 
 it('queries older trace windows with since and until past newer activity', async () => {
   const file = join(await temp(), 'trace.sqlite')
-  const trace = callTrace(file)
-  trace.open()
   const origin = Math.floor(Date.now() / 1000) * 1000 - 10_000
   const iso = (second: number) => new Date(origin + second * 1000).toISOString()
-  const clock = vi.spyOn(performance, 'now')
-  try {
-    for (let second = 0; second < 6; second++) {
-      clock.mockReturnValue(origin + second * 1000 - performance.timeOrigin)
-      trace.run(call(`call-${second}`), () => second)
-    }
-  } finally {
-    clock.mockRestore()
+  let epoch = origin
+  const trace = callTrace(file, undefined, () => epoch)
+  trace.open()
+  for (let second = 0; second < 6; second++) {
+    epoch = origin + second * 1000
+    trace.run(call(`call-${second}`), () => second)
   }
   const names = (query?: Parameters<typeof trace.reader.query>[0]) =>
     trace.reader.query(query).map((row) => row.name)
