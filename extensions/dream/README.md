@@ -74,6 +74,7 @@ made active again (`lib/chapters.ts`).
 - The host exposes the active chapter as `host.chapter` (`name`, `number`, `newest`, `dir`, `database`, `trace`).
 - Cloud backups are per chapter: the first chapter keeps the project key and `<home>/cloud-backup.json`; a later one
   backs up as `<key>@<name>` with its record in its own folder. The status line names a later chapter.
+- A link to an old conversation offers [Continue](../subagents/README.md#continue-across-chapters) in the active chapter, with a recap instead of a copy.
 - `pnpm reset` moves every chapter aside with the first.
 
 ### Seed

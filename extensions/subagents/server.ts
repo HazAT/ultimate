@@ -54,8 +54,10 @@ import {
   saveDefinition,
   saveOverlay,
 } from '../../lib/agents.ts'
-import type { AgentDefinition, DefinitionFields } from '../../lib/agents.ts'
+import type { AgentDefinition, AgentDiscovery, DefinitionFields } from '../../lib/agents.ts'
 import { createChild, reconfigure, started } from './children.ts'
+import { chapterHolding } from '../../lib/chapters.ts'
+import { appendRecap, chapterRecap, chapterTitle, standingRecap } from './continue.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { exec } from '../../lib/exec.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
@@ -70,6 +72,8 @@ import type { ChildFailuresService, SubagentsService } from './api.ts'
 import { definitionRuns, refName, refOf } from '../../lib/families.shared.ts'
 import { readFamilies } from '../../lib/families-settings.ts'
 import {
+  ChapterOfAction,
+  ContinueAction,
   DefinitionAction,
   DefinitionsAction,
   DeleteDefinitionAction,
@@ -80,7 +84,17 @@ import { safeToRerun } from '../../lib/replay.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { configPathRefusal, isConfigPath } from './config-paths.ts'
 
-export const docs = [Subagents, Standing, Profile, Runs]
+const Continued = defineDoc<Record<string, ConversationId>>({
+  kind: 'subagents.continued',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({}),
+})
+
+export const docs = [Subagents, Standing, Profile, Runs, Continued]
 
 const ADHOC = `You were made for one task: do what your brief asks, and only that. Read the code and the repository instructions it touches first. Never delegate or push. Report problems instead of working around them. Answer with conclusions and their evidence (\`path:line\`, commands with their output), not dumps; say what you could not confirm.`
 const WRITE_TOOLS = ['edit', 'write']
@@ -445,7 +459,68 @@ async function waitForChildLocally(
 
 export const reloadOnSettings = true
 
+function actionId(value: unknown) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
+    throw new Error('id must be a positive integer')
+  return parseConversationId(value)
+}
+
+function discoveryError(name: string, errors: AgentDiscovery['errors']) {
+  return new Error(
+    `Cannot configure @${name} while agent discovery has errors: ${errors.map((error) => `${error.path}: ${error.error}`).join('; ')}`,
+  )
+}
+
 export const actions = {
+  continue: implementAction(ContinueAction, async (args, { host }) => {
+    const from = actionId((args as { id?: unknown } | null)?.id)
+    const ctx = BACKGROUND_CONTEXT
+    const harness = host.harness()
+    if (await harness.conversation(from, ctx))
+      throw new Error(`Conversation #${from} is already in the active chapter`)
+    const chapter = await chapterHolding(host.home, host.chapter.name, from)
+    if (!chapter) throw new Error(`No closed chapter holds conversation #${from}`)
+    const mapped = (await harness.snapshot(Continued, ROOT_CONVERSATION_ID, ctx))?.[from]
+    if (mapped !== undefined && (await harness.conversation(mapped, ctx))) return mapped
+    const recap = chapterRecap(host.home, chapter, from)
+    const name = recap.standingName ?? recap.definition
+    const root = (await harness.conversation(ROOT_CONVERSATION_ID, ctx))!
+    const parentAgent = await root.agent(ctx)
+    const model = hasLogin(host.modelRuntime.getAvailableSnapshot(), recap.model)
+      ? recap.model
+      : undefined
+    return harness.commit(async (tx) => {
+      const index = await tx.doc(Continued, ROOT_CONVERSATION_ID)
+      const existing = index[from]
+      if (existing !== undefined && (await tx.conversation(existing))) return existing
+      const discovered = name === undefined ? undefined : await agentDefinitions(host)
+      if (name && discovered?.errors.length) throw discoveryError(name, discovered.errors)
+      const definition = discovered?.definitions.find((item) => item.name === name)
+      const child = await createChild(host, tx, {
+        owner: { kind: 'ownerless' },
+        definition,
+        parentAgent,
+        modelRuntime: host.modelRuntime,
+        metadata: host.metadata,
+        label: recap.standingName ?? recap.label,
+        title: recap.title,
+        cwd: recap.cwd && existsSync(recap.cwd) ? recap.cwd : host.projectRoot,
+        model,
+        thinking: model ? recap.thinking : undefined,
+      })
+      await appendRecap(tx, child.id, { ...recap, chapter, from })
+      index[from] = child.id
+      return child.id
+    }, ctx)
+  }),
+  chapterOf: implementAction(ChapterOfAction, async (args, { host }) => {
+    const id = actionId((args as { id?: unknown } | null)?.id)
+    if (await host.harness().conversation(id, BACKGROUND_CONTEXT)) return null
+    const chapter = await chapterHolding(host.home, host.chapter.name, id)
+    if (!chapter) return null
+    const title = chapterTitle(host.home, chapter, id)
+    return { chapter, ...(title === undefined ? {} : { title }) }
+  }),
   standing: implementAction(StandingAction, async (args, { host }) => {
     const { name } = (args ?? {}) as Record<string, JsonValue>
     if (typeof name !== 'string') throw new Error('name is required')
@@ -516,6 +591,7 @@ export const actions = {
       skills,
       isolate,
       resident,
+      chapters,
       fast,
       summaries,
     } = frontmatter
@@ -544,6 +620,8 @@ export const actions = {
       throw new Error('isolate must be none or worktree')
     if (resident !== undefined && typeof resident !== 'boolean')
       throw new Error('resident must be a boolean')
+    if (chapters !== undefined && chapters !== 'continue' && chapters !== 'fresh')
+      throw new Error('chapters must be continue or fresh')
     if (fast !== undefined && typeof fast !== 'boolean') throw new Error('fast must be a boolean')
     if (summaries !== undefined && typeof summaries !== 'boolean')
       throw new Error('summaries must be a boolean')
@@ -560,6 +638,7 @@ export const actions = {
       ...(skills ? { skills } : {}),
       ...(isolate ? { isolate } : {}),
       ...(resident !== undefined ? { resident } : {}),
+      ...(chapters ? { chapters } : {}),
       ...(fast ? { fast } : {}),
       ...(!summaries ? { summaries } : {}),
       ...preserveUneditedAppearance(existing),
@@ -592,6 +671,7 @@ export default function subagents(
     | 'modelRuntime'
     | 'settings'
     | 'home'
+    | 'chapter'
     | 'projectSettings'
     | 'need'
     | 'want'
@@ -690,10 +770,12 @@ export default function subagents(
           const unreadFileMayHoldItsDenies = discovered.errors.length > 0
           if (unreadFileMayHoldItsDenies) {
             if (id !== undefined) return { id }
-            throw new Error(
-              `Cannot configure @${name} while agent discovery has errors: ${discovered.errors.map((error) => `${error.path}: ${error.error}`).join('; ')}`,
-            )
+            throw discoveryError(name, discovered.errors)
           }
+          const recap =
+            id === undefined && definition.chapters !== 'fresh'
+              ? await standingRecap(host.home, host.chapter.name, name)
+              : undefined
           let created: ConversationRecord | undefined
           if (id === undefined) {
             created = await tx.createConversation({ ownership: { kind: 'ownerless' } })
@@ -707,7 +789,10 @@ export default function subagents(
           await conversations.setAutomaticSummaries(tx, id, false)
           await conversations.setStanding(tx, id, true)
           setMark(await tx.doc(Marks, ROOT_CONVERSATION_ID), definition)
-          if (created) await started(host, tx, created, name, 'standing')
+          if (created) {
+            if (recap) await appendRecap(tx, created.id, recap)
+            await started(host, tx, created, name, 'standing')
+          }
           return { id }
         }, ctx)
       if ('missing' in result) {

@@ -364,6 +364,29 @@ describe('web replica store', () => {
     expect(server.of(undefined, true)).toBeDefined()
     store.show(id)
     expect(store.getState()).toMatchObject({ view: undefined, restored: false })
+    expect(store.getState().missing).toBe(id)
+    const continued = 8 as ConversationId
+    const snapshot = view([], {}, continued)
+    store.show(continued)
+    await tick()
+    server.of(continued, true)!.send('view', snapshot)
+    store.show(undefined)
+    expect(store.getState()).toMatchObject({ requested: undefined, missing: id })
+
+    store.show(continued)
+    await tick()
+    const stale = server.of(continued, true)!
+    store.show(undefined)
+    stale.send('view', snapshot)
+    await tick()
+    server.of(undefined, true)!.send('view', view([]))
+    expect(store.getState()).toMatchObject({
+      requested: undefined,
+      missing: id,
+      view: { conversation: { id: 1 } },
+    })
+    store.dismissMissingConversation(id)
+    expect(store.getState().missing).toBeUndefined()
     store.stop()
   })
 

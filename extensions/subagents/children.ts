@@ -64,8 +64,8 @@ export async function createChild(
     parentAgent: Agent
     modelRuntime: ModelRuntime
     metadata: ExtensionHost['metadata']
-    label: string
-    title: string
+    label?: string
+    title?: string
     fork?: { conversationId: ConversationId; at: EntryId }
     cwd?: string
     excludeTools?: string[]
@@ -90,8 +90,8 @@ export async function createChild(
   const familyClearedByExplicitModel = options.model ? null : definitionFamily(definition, change)
   family.name = familyClearedByExplicitModel
   Object.assign(await tx.doc(options.metadata, child.id), {
-    label: options.label,
-    title: options.title,
+    ...(options.label === undefined ? {} : { label: options.label }),
+    ...(options.title === undefined ? {} : { title: options.title }),
   })
   if (options.adhoc) (await tx.doc(Profile, child.id)).adhoc = true
   else if (definition) (await tx.doc(Profile, child.id)).definition = definition.name

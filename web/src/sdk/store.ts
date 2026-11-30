@@ -38,6 +38,8 @@ export interface State {
   connection: Connection
   /** The conversation the stream should show; the server's root when absent. */
   requested?: ConversationId
+  /** The last conversation id refused with a 404, retained until dismissed. */
+  missing?: ConversationId
   /** The shown conversation's replica: snapshot plus every applied ops batch. */
   view?: StreamedView
   /** `view` is what this tab showed of the requested conversation before; its stream's snapshot replaces it. */
@@ -594,7 +596,7 @@ export function createStore(options: StoreOptions = {}) {
     if (status === 404 && requested !== undefined && key === `${shownKey()}:view`) {
       retireShownUntilReconcile()
       recentViewsWithRawSnapshots.delete(requested)
-      set({ requested: undefined, view: undefined, restored: false, docs: {} })
+      set({ requested: undefined, missing: requested, view: undefined, restored: false, docs: {} })
       options.onFallback?.()
       reconcile()
     } else
@@ -768,6 +770,10 @@ export function createStore(options: StoreOptions = {}) {
         docs: {},
       })
       scheduleReconcile()
+    },
+
+    dismissMissingConversation(id: ConversationId) {
+      if (state.missing === id) set({ missing: undefined })
     },
 
     watchConversation(id: ConversationId) {
