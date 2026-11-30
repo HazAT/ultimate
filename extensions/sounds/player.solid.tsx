@@ -20,7 +20,7 @@ import { OverviewDoc } from '../conversations/refs.ts'
 import type { OverviewRow } from '../conversations/types.ts'
 import { Branched } from '../lineage/refs.ts'
 import { MessagesDoc } from '../messages/refs.ts'
-import type { OpenAiVoice } from '../read-aloud/refs.ts'
+import type { ServerVoice } from '../read-aloud/refs.ts'
 import { speech } from '../read-aloud/ui.solid.tsx'
 import { StandingDoc } from '../subagents/refs.ts'
 import { CheckRan, SubmissionLanded } from '../workspaces/refs.ts'
@@ -53,7 +53,7 @@ async function claimPlayableCues(cues: readonly Cue[]) {
   })
 }
 
-async function sayLine(line: Line, voice: OpenAiVoice | undefined) {
+async function sayLine(line: Line, voice: ServerVoice | undefined) {
   if (!line.text) return tones.play(line.sound)
   const { audio } = await api
     .action(SayAction, { text: line.text, ...(voice ? { voice } : {}) })
@@ -68,13 +68,7 @@ async function sayLine(line: Line, voice: OpenAiVoice | undefined) {
 function resumeSwitchedNarrator() {
   const readAloudOn = useEnabled('read-aloud')
   const narrate = speaker(
-    (line) =>
-      sayLine(
-        line,
-        readAloudOn() && (speech.voice() === 'openai' || !speech.voiced())
-          ? speech.openaiVoice()
-          : undefined,
-      ),
+    (line) => sayLine(line, readAloudOn() ? speech.serverVoice() : undefined),
     sessionStorage,
   )
   narrate.resume(Boolean(switched))

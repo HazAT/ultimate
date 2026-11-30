@@ -4,7 +4,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import { ReadAloudApi } from '../read-aloud/api.ts'
-import type { OpenAiVoice } from '../read-aloud/refs.ts'
+import type { ServerVoice } from '../read-aloud/refs.ts'
 import { speakCommand } from './command.ts'
 import { SayAction } from './refs.ts'
 
@@ -42,10 +42,10 @@ export const actions = {
     const config = await settings(host)
     signal.throwIfAborted()
     if (config.voice === 'off') return { audio: null }
-    const openaiVoice = config.voice === 'openai' && typeof voice === 'string' ? voice : undefined
-    const readAloud = openaiVoice ? host.want(ReadAloudApi) : undefined
+    const serverVoice = config.voice === 'openai' && typeof voice === 'string' ? voice : undefined
+    const readAloud = serverVoice ? host.want(ReadAloudApi) : undefined
     if (config.voice === 'openai' && !readAloud) return { audio: null }
-    const cacheKey = JSON.stringify([config.voice, config.command, openaiVoice, text])
+    const cacheKey = JSON.stringify([config.voice, config.command, serverVoice, text])
     const cached = spokenAudio.get(cacheKey)
     if (cached) return { audio: cached }
     const speaking = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)])
@@ -60,7 +60,7 @@ export const actions = {
         return { audio: null }
       }
     } else {
-      pcm = await readAloud?.speak(text, openaiVoice as OpenAiVoice, speaking)
+      pcm = await readAloud?.speak(text, serverVoice as ServerVoice, speaking)
     }
     signal.throwIfAborted()
     if (!pcm || speaking.aborted) return { audio: null }

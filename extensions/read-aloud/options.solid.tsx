@@ -3,7 +3,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import { Slider } from '@/components/ui/slider.solid.tsx'
 import { speech } from './voice.solid.tsx'
-import { VOICES } from './voices.shared.ts'
+import { GEMINI_VOICES, VOICES } from './voices.shared.ts'
 
 const speed = () => `${Number(speech.rate().toFixed(2))}×`
 
@@ -37,11 +37,18 @@ export function SpeechSettings(props: { name: string }) {
 export function SpeechOptions(props: { name: string }) {
   const named = (label: string) => `${label} in ${props.name}`
   const keyed = () => speech.keyed() === true
+  const geminiKeyed = () => speech.geminiKeyed() === true
   const voiceNote = () => {
-    const needsKey = speech.keyed() === false && 'OpenAI voice needs OPENAI_API_KEY in ⌘K → Secrets'
-    if (speech.voiced()) return needsKey
-    if (needsKey) return `No system voices in this browser. ${needsKey}`
-    return keyed() && 'No system voices in this browser · speaking with OpenAI'
+    const missing = [
+      speech.keyed() === false && 'OPENAI_API_KEY',
+      speech.geminiKeyed() === false && 'GEMINI_API_KEY',
+    ].filter(Boolean)
+    const needsKey =
+      missing.length > 0 && `Server voices need ${missing.join(' or ')} in ⌘K → Secrets`
+    const using = speech.provider()
+    if (speech.voiced()) return using ? undefined : needsKey
+    if (!using) return `No system voices in this browser. ${needsKey || ''}`.trim()
+    return `No system voices in this browser · speaking with ${using === 'openai' ? 'OpenAI' : 'Gemini'}`
   }
   return (
     <>
@@ -50,13 +57,16 @@ export function SpeechOptions(props: { name: string }) {
           Voice
           <SegmentedControl
             aria-label={named('Speech voice')}
-            bind={[() => (speech.openaiOn() ? 'openai' : 'system'), speech.setVoice]}
+            bind={[() => speech.provider() ?? 'system', speech.setVoice]}
           >
             <SegmentedControlItem disabled={!speech.voiced()} value="system">
               System
             </SegmentedControlItem>
             <SegmentedControlItem disabled={!keyed()} value="openai">
               OpenAI
+            </SegmentedControlItem>
+            <SegmentedControlItem disabled={!geminiKeyed()} value="gemini">
+              Gemini
             </SegmentedControlItem>
           </SegmentedControl>
         </div>
@@ -65,13 +75,28 @@ export function SpeechOptions(props: { name: string }) {
             <span class="text-[10.5px] leading-snug text-muted-foreground/70">{note()}</span>
           )}
         </Show>
-        <Show when={speech.openaiOn()}>
+        <Show when={speech.provider() === 'openai'}>
           <SegmentedControl
             aria-label={named('OpenAI voice')}
             bind={[speech.openaiVoice, speech.setOpenaiVoice]}
             class="grid grid-cols-5"
           >
             <For each={VOICES}>
+              {(name) => (
+                <SegmentedControlItem class="justify-center" value={name}>
+                  {name}
+                </SegmentedControlItem>
+              )}
+            </For>
+          </SegmentedControl>
+        </Show>
+        <Show when={speech.provider() === 'gemini'}>
+          <SegmentedControl
+            aria-label={named('Gemini voice')}
+            bind={[speech.geminiVoice, speech.setGeminiVoice]}
+            class="grid grid-cols-4"
+          >
+            <For each={GEMINI_VOICES}>
               {(name) => (
                 <SegmentedControlItem class="justify-center" value={name}>
                   {name}

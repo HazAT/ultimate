@@ -9,17 +9,21 @@ lightly rewritten for listening.
   paragraph. A source can pass a hold (Side chat holds playback while it records): a sentence that would start then waits,
   paused, for that source to resume it. Side chat and the speaker both play through it;
   `ui.solid.tsx` is the contract other extensions use.
-- **The voices:** the browser's `speechSynthesis`, or OpenAI's Realtime `gpt-realtime-2.1-mini` through the `speak`
-  action (`openai-voice.ts`), with the `OPENAI_API_KEY` secret or an API key Pi's `openai` provider holds. The OpenAI
-  voice fetches each sentence clause by clause and the next sentence while one plays; stopping aborts every request in
-  flight, which cancels its response. Other extensions can `want(ReadAloudApi)` (`api.ts`) and call
-  `speak(text, voice, signal)` for 24 kHz mono PCM16 (`undefined` without a key). It shares the action's connection,
-  key lookup and instructions; the action wraps the PCM in WAV for the player. For browser speech,
-  `speakSystem(text)` (`ui.solid.tsx`) queues the default system voice without cancelling speech already playing,
-  and resolves on end or error. The narrator uses both contracts.
-- **The Speech setting** is shared by read-aloud and Side chat: voice (OpenAI by default when a key is set, else the
-  system voice), the OpenAI voice (cedar by default) and the speed (1.1× by default), in UI state
-  `ext.read-aloud.voice`, `ext.read-aloud.openai-voice` and `ext.read-aloud.rate`. Read aloud owns their controls
+- **The voices:** the browser's `speechSynthesis`; OpenAI's Realtime `gpt-realtime-2.1-mini` (`openai-voice.ts`), with
+  the `OPENAI_API_KEY` secret or an API key Pi's `openai` provider holds; or Gemini's `gemini-3.8-flash-tts`
+  (`gemini-voice.ts`), one request per clause with the `GEMINI_API_KEY` secret. Both server voices go through the
+  `speak` action, which picks the provider by voice name (OpenAI's are lowercase, Gemini's capitalised). They fetch
+  each sentence clause by clause and the next sentence while one plays; Gemini makes audio at about real-time speed,
+  so it keeps up to three clause requests in flight across the sentence playing and the next one, with a deadline
+  that grows with the clause (OpenAI fetches one after another within 20 s). Stopping aborts every request in flight.
+  Other extensions can `want(ReadAloudApi)` (`api.ts`) and call `speak(text, voice, signal)` with either provider's
+  voice for 24 kHz mono PCM16 (`undefined` without that provider's key). The action wraps the PCM in WAV for the
+  player. For browser speech, `speakSystem(text)` (`ui.solid.tsx`) queues the default system voice without cancelling
+  speech already playing, and resolves on end or error. The narrator uses both contracts.
+- **The Speech setting** is shared by read-aloud and Side chat: voice (System, OpenAI or Gemini; OpenAI by default
+  when a key is set, else the system voice), the OpenAI voice (cedar by default), the Gemini voice (Charon by default)
+  and the speed (1.1× by default), in UI state `ext.read-aloud.voice`, `ext.read-aloud.openai-voice`,
+  `ext.read-aloud.gemini-voice` and `ext.read-aloud.rate`. Read aloud owns their controls
   (`SpeechOptions`, `options.solid.tsx`): the playback bar's speed opens them in a small popover, and Side chat settings
   shows the same component.
 - **The button** sits in the hover action row of agent answers and message cards (`messageActions`), between Go back
