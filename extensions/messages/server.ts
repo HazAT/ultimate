@@ -469,6 +469,13 @@ export default function messages(host: ExtensionHost) {
           steer: opt(bool()),
           images: opt(imagesParameter),
         }),
+        prepareArguments(args) {
+          if (args && typeof args === 'object' && 'questions' in args)
+            throw new Error(
+              'message carries no questions: ask the user a decision with the ask tool, ask {text, questions, images?}, which is your final answer. A subagent, or an agent without ask, puts the decisions in its final answer instead.',
+            )
+          return args as never
+        },
         ...safeToRerun(
           'The task-scoped receipt deduplicates admission; the memo returns the same id on replay.',
         ),

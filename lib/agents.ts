@@ -180,11 +180,12 @@ export function definitionAgent(
   const tools = [
     ...new Map([...parent.tools, ...parent.deferred].map((tool) => [tool.name, tool])).values(),
   ]
-  const named = [...(definition?.tools ?? []), ...(definition?.addTools ?? [])]
+  const listed = definition?.tools?.includes('message')
+    ? [...definition.tools, 'ask']
+    : definition?.tools
+  const named = [...(listed ?? []), ...(definition?.addTools ?? [])]
   const offered = tools.filter(
-    (tool) =>
-      !excludeTools.includes(tool.name) &&
-      (!definition?.tools || definition.tools.includes(tool.name)),
+    (tool) => !excludeTools.includes(tool.name) && (!listed || listed.includes(tool.name)),
   )
   const scriptOnly = offered.some((tool) => tool.name === 'codemode')
     ? parent.callable.filter(

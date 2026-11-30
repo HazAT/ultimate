@@ -323,6 +323,17 @@ async function fixture(
         { stopReason: 'toolUse' },
       )
     }
+    if (last.role === 'user' && text === 'MESSAGEQUESTIONS')
+      return fauxAssistantMessage(
+        [
+          fauxToolCall('message', {
+            to: 'user',
+            text: 'Pick one',
+            questions: [{ text: 'Go?', kind: 'confirm' }],
+          }),
+        ],
+        { stopReason: 'toolUse' },
+      )
     if (last.role === 'user' && text === 'MESSAGEUSER')
       return fauxAssistantMessage([fauxToolCall('message', { to: 'user', text: 'Landed' })], {
         stopReason: 'toolUse',
@@ -967,6 +978,15 @@ it('refuses a message to the user, and an ask from a script', async () => {
   ).wait(context)
   expect((await f.log())!.messages).toEqual([])
   expect(f.observed).toContainEqual(expect.stringContaining('call ask'))
+})
+// solidcraft #32904: message with questions failed with "questions: unknown field", naming no way to ask.
+it('refuses questions on message, naming the ask tool', async () => {
+  const f = await fixture()
+  await (
+    await f.opened.root.submit({ type: 'input', content: 'MESSAGEQUESTIONS' }, context)
+  ).wait(context)
+  expect((await f.log())!.messages).toEqual([])
+  expect(f.observed).toContainEqual(expect.stringContaining('with the ask tool'))
 })
 // #1179859: a landing report sent with message beside remember did not end the run, and the final answer repeated it.
 it('ends the run with an ask beside other calls, and its text answers the agent that woke the run', async () => {
