@@ -159,7 +159,7 @@ it('applies memory ops atomically and holds the cap', async () => {
   await expect(apply(server, [add('x')], 99)).rejects.toThrow('not a listed root')
 
   // An archive memory carries the whole archive entry; turning it into another kind refuses the long body.
-  await apply(server, [{ ...add('shelved'), kind: 'archive', body: 'x'.repeat(10_000) }])
+  await apply(server, [{ ...add('shelved'), kind: 'archive', body: `${'x'.repeat(9_999)}😀` }])
   await expect(apply(server, [{ op: 'update', slug: 'shelved', kind: 'fact' }])).rejects.toThrow(
     'a fact body must be at most 2000',
   )

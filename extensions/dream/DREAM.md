@@ -126,8 +126,8 @@ tally, `ultimate.entries(<root>)`) are the cheap way in; open a conversation onl
   lessons a check now prevents. Merge overlaps, update what is outdated or contradicted, and add lessons later
   conversations taught that nobody remembered and that pass the test. Output add/update/delete ops, each with reason
   and evidence (the memory review in extensions/lineage/README.md). Never drop or weaken the memory about the user, and keep `archive` memories:
-  each holds a shelved feature's entry (the `archive` skill); only check that the `refs/archive/<slug>` it names still
-  exists.
+  each holds a shelved feature's entry (the `archive` skill); when the entry names a `refs/archive/<slug>`, only check that
+  it still exists.
 - **failures** — what failed often: `watchdog.failure` cards, tool and action errors in the trace, retries, reactor
   failures, lander rejections, runs the user had to stop. Group by cause; for the top ones propose a fix.
 - **tools** — `stats` gives calls, failures, mean duration and enabled tools never called. Explain the numbers: why a

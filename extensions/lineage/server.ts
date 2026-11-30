@@ -1523,7 +1523,7 @@ export default function lineageExtension(host: ExtensionHost) {
               body: opt(
                 str({
                   maxLength: ARCHIVE_BODY_CHARS,
-                  description: `The full memory, at most ${BODY_CHARS} characters (${ARCHIVE_BODY_CHARS} for kind archive); split longer text across memories`,
+                  description: `The full memory, at most ${BODY_CHARS} characters (${ARCHIVE_BODY_CHARS} for kind archive, which stays whole); split a longer decision, fact or lesson across memories`,
                 }),
               ),
               source: opt(str({ description: '#<conversation>/<entry>' })),

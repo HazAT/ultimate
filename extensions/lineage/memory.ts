@@ -102,9 +102,12 @@ export async function applyMemoryOps(
       validatedBatchBeforeAnyWrite.set(op.slug, { ...current, ...fields, updated: now })
     }
     const item = validatedBatchBeforeAnyWrite.get(op.slug)
-    if (item && item.body.length > bodyLimit(item.kind))
+    const characters = item ? (item.body.match(/./gsu)?.length ?? 0) : 0
+    if (item && characters > bodyLimit(item.kind))
       throw new Error(
-        `Op ${index + 1}: body is ${item.body.length} characters; a${item.kind === 'archive' ? 'n' : ''} ${item.kind} body must be at most ${bodyLimit(item.kind)}: shorten it or split it across memories`,
+        item.kind === 'archive'
+          ? `Op ${index + 1}: body is ${characters} characters; an archive body must be at most ${ARCHIVE_BODY_CHARS}: shorten the entry so it stays whole under one slug`
+          : `Op ${index + 1}: body is ${characters} characters; a ${item.kind} body must be at most ${BODY_CHARS}: shorten it or split it across memories`,
       )
     done[op.op].push(op.slug)
   }

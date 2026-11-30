@@ -75,7 +75,7 @@ Each archived feature has two parts:
 6. **Remember it.** `remember {root: <root>, ops: [{op: 'add', slug: '<slug>', kind: 'archive', line: '<Feature>:
    <why, where it stopped>', body: '<the entry>', source: '#<id>/<entry>'}]}`; use `op: 'update'` only when step 3
    found this feature's own `archive` memory. Only @ultimate writes memory: any other agent sends it the slug, line
-   and entry to remember.
+   and entry to remember and waits for its confirmation before step 7.
 7. **Conclude** the branch: `tools.action({extension: 'conversations', action: 'conclude', args: {ids: [<id>]}})`.
    The result's `kept` names the checkouts it left in place (uncommitted or unlanded work, a busy or kept
    descendant); report those as they are. Its unmerged branch stays; the archive ref keeps the commit after the branch is gone.
