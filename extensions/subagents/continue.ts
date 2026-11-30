@@ -95,6 +95,7 @@ function readRecap(reader: ReturnType<typeof openChapter>, chapter: string, id: 
       hasAnswer = false
     } else if (attributed) details.push(attributed)
   }
+  if (details.length && exchanges.length < 5) exchanges.push(details.toReversed().join('\n'))
   const intro = [header, ...(summary ? [cut(summary, 6000)] : [])].join('\n\n')
   const recent: string[] = []
   let remaining = 12000 - intro.length

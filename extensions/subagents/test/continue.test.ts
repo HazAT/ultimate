@@ -191,6 +191,44 @@ it('continues an old chat once with its definition, metadata, and a model-visibl
   ).toContain(`Continued from \`${FIRST_CHAPTER}#${old}\``)
 })
 
+it('continues the answer when a compaction cuts between a question and its answer', async () => {
+  await using f = await fixture()
+  const old = await f.host
+    .harness()
+    .createConversation({ ownership: { kind: 'ownerless' } }, context)
+  await old.commit(
+    (tx) =>
+      configure(tx, old.id, {
+        model: { provider: 'faux', modelId: 'faux-1' },
+        compaction: { keepRecentTokens: 1 },
+      }),
+    context,
+  )
+  f.faux.setResponses(
+    ['First kept answer', 'Summary of the earlier history.', 'Later answer'].map((text) =>
+      fauxAssistantMessage(text),
+    ),
+  )
+  expect(await send(old, 'Question before the cut')).toMatchObject({ status: 'done' })
+  const kept = (await old.context(context)).entries.findLast(
+    (entry) => entry.kind === 'pi.assistant',
+  )!
+  await f.host.harness().waitForTask(await old.compact(undefined, context), context)
+  expect(
+    (await old.context(context)).entries.find((entry) => entry.kind === 'pi.compaction'),
+  ).toMatchObject({ head: kept.id })
+  expect(await send(old, 'Question after compaction')).toMatchObject({ status: 'done' })
+  await old.waitForIdle(context)
+  await f.nextChapter()
+
+  const id = await actions.continue({ id: old.id }, f.ctx)
+  const [recap] = (await (await f.find(id)).context(context)).entries
+  expect(recap.model?.[0]?.content).toContain(
+    'Assistant: First kept answer\n\nUser: Question after compaction\nAssistant: Later answer',
+  )
+  expect(recap.model?.[0]?.content).not.toContain('Question before the cut')
+})
+
 it.each([false, true])(
   'starts a standing agent in the next chapter with its recap (fresh: %s)',
   async (fresh) => {
