@@ -5,7 +5,8 @@ import { context } from '../../../server/harness.ts'
 import { until } from '../../../test/helpers.ts'
 import { VideoFailed, VideoReady } from '../refs.ts'
 import type { Runner } from '../prepare.ts'
-import { actions } from '../server.ts'
+import type { Agent } from '@earendil-works/pi-durable'
+import { actions, videoRouteNote } from '../server.ts'
 import { fixture, gemini } from './fixture.ts'
 import type { Fake } from './fixture.ts'
 import { GEMINI } from '../gemini.ts'
@@ -386,4 +387,28 @@ it('replaces an upload Google failed to process, and an expired one without dele
   expect(f.calls.filter((call) => call.method === 'DELETE').map((call) => call.path)).toEqual([
     '/v1beta/files/f1',
   ])
+})
+
+it('points an agent without video_ask to a route that works when its input attaches a video', () => {
+  const input = {
+    kind: 'pi.user',
+    model: [
+      {
+        role: 'user' as const,
+        content: 'Attached video: `a.webm` (3 s), id `v_ab`; ask about it with video_ask',
+        timestamp: 0,
+      },
+    ],
+  }
+  const agent = (tools: string[], callable: string[] = []) =>
+    ({
+      tools: tools.map((name) => ({ name })),
+      callable: callable.map((name) => ({ name })),
+    }) as unknown as Agent
+  const note = (tools: string[], callable?: string[]) =>
+    videoRouteNote(input, agent(tools, callable), 0)?.entries[0].model[0].content
+  expect(note(['read', 'video_ask'])).toBeUndefined()
+  expect(videoRouteNote({ kind: 'pi.user' }, agent(['read']), 0)).toBeUndefined()
+  expect(note(['codemode'], ['video_ask'])).toContain('tools.video_ask')
+  expect(note(['read', 'codemode', 'message'])).toContain('Ask @ultimate')
 })

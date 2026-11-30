@@ -138,6 +138,7 @@ const videos = {
 export default defineWebExtension({
   provides: [provide(FileUpload, () => () => videos)],
   tools: { video_ask: VideoAskCall },
+  entries: { 'video.note': () => null },
   compact: {
     when: (conversation, docs) =>
       (docs[StandingDoc.kind] as Record<string, number> | null | undefined)?.ultimate ===
