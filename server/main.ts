@@ -120,6 +120,7 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
     customLogger: viteLogger(),
     clearScreen: false,
     configFile: resolvePath(ultimateRoot, 'vite.config.ts'),
+    configLoader: 'native',
     root: resolvePath(ultimateRoot, 'web'),
     server: { middlewareMode: true, hmr: false, ws: false },
     appType: 'custom',
@@ -290,6 +291,7 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
         await web?.close()
         await system?.close()
         await vite.close()
+        await host.closeTelemetry()
         reportCore({ type: 'web', state: 'stopped' })
         http.closeAllConnections()
         await stopped

@@ -28,6 +28,7 @@ let result: WebBuildResult
 try {
   const output = (await build({
     configFile: resolve(request.ultimateRoot, 'vite.config.ts'),
+    configLoader: 'native',
     root: resolve(request.ultimateRoot, 'web'),
     cacheDir: request.cacheDir,
     logLevel: 'error',
