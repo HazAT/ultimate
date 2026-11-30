@@ -18,6 +18,8 @@ first frame and length) or `failed` (the chip leaves with the error). Removing t
 detaches it from the draft.
 Sending appends one plain-text line per video, which the sent message shows as a chip:
 ``Attached video: `demo.webm` (42 s), id `v_…`; ask about it with video_ask``.
+When the agent that receives it is not offered `video_ask`, a hidden `video.note` before the input names a route that
+works: `tools.video_ask` from codemode when it can call it there, otherwise asking @ultimate.
 
 ## Document and events
 

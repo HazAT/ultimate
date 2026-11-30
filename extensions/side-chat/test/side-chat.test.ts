@@ -586,6 +586,21 @@ it('loads video_ask in a side chat fork even when the source has not loaded it',
   expect((await agent(fork.id)).tools.map((tool) => tool.name)).toContain('video_ask')
 })
 
+it('gives a fork the tools the side-chat definition names, also when its source lists fewer', async () => {
+  const f = await fixture()
+  const { source } = await secondSource(f, 'Finance')
+  await f.server.harness.commit(async (tx) => {
+    ;(await tx.doc(AgentDoc, source)).tools = ['read', 'bash', 'write', 'edit']
+  }, context)
+  const fork = await f.turn({ source, key: 'video', text: 'Discuss the video' })
+  const offered = (
+    await (await f.server.harness.conversation(fork.id, context))!.agent(context)
+  ).tools.map((tool) => tool.name)
+  expect(offered).toEqual(
+    expect.arrayContaining(['read', 'bash', 'video_ask', 'codemode', 'ui', 'side_chat_handoff']),
+  )
+})
+
 it('only the side chat fork has ui, and its requests name the page that sent the turn', async () => {
   const f = await fixture()
   const first = await f.turn({ key: 'one', text: 'start', page: 'voice-page' })

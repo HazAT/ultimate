@@ -1,7 +1,14 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from '@earendil-works/chord/context'
-import { defineExtension, defineTool, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import {
+  defineExtension,
+  defineTool,
+  GenerationTask,
+  hook,
+  ROOT_CONVERSATION_ID,
+} from '@earendil-works/pi-durable'
+import type { Agent, EntryDraft } from '@earendil-works/pi-durable'
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import { implementAction } from '../../lib/actions.ts'
 import { defineEffect, effectResult } from '../../lib/effect.ts'
@@ -154,6 +161,13 @@ export default function videoExtension(
   return defineExtension({
     name: 'video',
     tasks: [Prepare, Remove],
+    hooks: [
+      hook(GenerationTask, {
+        // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook.
+        beforeInput: async (input, { conversationId, agent }) =>
+          videoRouteNote(input, await agent(conversationId), Date.now()),
+      }),
+    ],
     tools: [
       defineTool({
         name: 'video_ask',
@@ -198,6 +212,19 @@ export default function videoExtension(
       }),
     ],
   })
+}
+
+export function videoRouteNote(input: EntryDraft, agent: Agent, now: number) {
+  const names = JSON.stringify(input.model ?? []).includes('ask about it with video_ask')
+  const has = (tools: Agent['tools'], name: string) => tools.some((tool) => tool.name === name)
+  if (!names || has(agent.tools, 'video_ask')) return undefined
+  const content =
+    has(agent.tools, 'codemode') && has(agent.callable, 'video_ask')
+      ? 'video_ask is not among your tools here; call it from codemode: `await tools.video_ask({ id, question })`.'
+      : 'You cannot call video_ask here. Ask @ultimate with message to watch the video and answer your question, or tell the user you cannot watch videos in this conversation.'
+  return {
+    entries: [{ kind: 'video.note', model: [{ role: 'user' as const, content, timestamp: now }] }],
+  }
 }
 
 export const actions = {
