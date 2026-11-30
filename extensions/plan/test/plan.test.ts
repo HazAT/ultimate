@@ -486,9 +486,9 @@ it('confirms criteria with met, raises estimates only upward, drops changed crit
   }
 })
 
-// Pi removes and re-adds every section when one would land out of order, sending the whole system prompt again (40 times
-// in two days, #558178); the plan keeps an empty slot instead (#573861).
-it('patches only the plan section, in its declared place, when it appears, leaves and returns', async () => {
+// pi-ai's Google provider folds every pi.system patch back into systemInstruction, wiping Gemini's prefix cache; the plan
+// rides in a beforeInput note instead.
+it('keeps the system prompt unchanged across plan changes and places the open plan as a note', async () => {
   const directory = await temp('ultimate-plan-prompt-')
   const prepared = await prepareHarness({
     ultimateRoot: directory,
@@ -510,6 +510,10 @@ it('patches only the plan section, in its declared place, when it appears, leave
     defineExtension({ name: 'tail', sections: [section('tail', async () => 'Always here.')] }),
   )
   const opened = await prepared.open()
+  const notes = async () =>
+    (await opened.root.context(context)).entries.flatMap((entry) =>
+      entry.kind === 'plan.note' ? [entry.model?.[0]?.content] : [],
+    )
   const call = async (args: JsonObject) => {
     prepared.faux!.setResponses([
       fauxAssistantMessage([fauxToolCall('plan', args)], { stopReason: 'toolUse' }),
@@ -522,16 +526,34 @@ it('patches only the plan section, in its declared place, when it appears, leave
   }
   try {
     await call({ action: 'create', title: 'One', body: 'Body' })
+    expect(await notes()).toEqual([])
+    await call({
+      action: 'add',
+      epic: 'E1',
+      title: 'Task',
+      role: 'worker',
+      description: 'Do it',
+    })
+    expect(await notes()).toEqual(['<plan>\nE1 planning One\n</plan>'])
     await call({ action: 'update', key: 'E1', status: 'done' })
+    expect(await notes()).toHaveLength(2)
     await call({ action: 'create', title: 'Two', body: 'Body' })
-    const patches = (await opened.root.context(context)).messages.flatMap((message) =>
+    expect(await notes()).toHaveLength(2)
+    await call({ action: 'show' })
+    const transcript = await opened.root.context(context)
+    const placed = await notes()
+    expect(placed).toHaveLength(3)
+    expect(placed.at(-1)).toBe('<plan>\nE2 planning Two\n</plan>')
+    expect(placed[1]).toBe('<plan>\nE1 planning One\nE1.1 backlog Task\n</plan>')
+    expect(
+      transcript.messages.filter(
+        (message) => message.role === 'user' && message.content === placed[2],
+      ),
+    ).toHaveLength(1)
+    const patches = transcript.messages.flatMap((message) =>
       message.role === 'system' && message.sections !== undefined ? [message.sections] : [],
     )
-    const [baseline, ...later] = patches
-    expect(baseline).toEqual({ plan: '', tail: '<tail>\nAlways here.\n</tail>' })
-    expect(later.map((patch) => patch.plan === '')).toEqual([false, true, false])
-    for (const patch of later) expect(Object.keys(patch)).toEqual(['plan'])
-    expect(later.at(-1)!.plan).toMatch(/^<plan>\nE2 planning Two\n<\/plan>$/)
+    expect(patches).toEqual([{ tail: '<tail>\nAlways here.\n</tail>' }])
   } finally {
     await opened.close()
     await removeTemp(directory)

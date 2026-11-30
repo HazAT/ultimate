@@ -327,6 +327,8 @@ describe("background in @ultimate's compact transcript", () => {
     )
     expect(threadRow(row('lineage.note', { source: 'lander' }), messagesLog)).toBe(false)
     expect(threadRow(row('prompt.build'), messagesLog)).toBe(false)
+    expect(backgroundRow(row('plan.note'))).toBe('hidden')
+    expect(threadRow(row('plan.note'), messagesLog)).toBe('hidden')
   })
 
   it('keeps a final answer routed down to branches in the thread, naming them', () => {
