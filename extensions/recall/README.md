@@ -14,7 +14,7 @@ While a message is checked, a band of light runs around its bubble's border (`us
 
 ## Nudges
 
-When an agent with `ask` answers a user input, Recall sends the last 1,500 characters of that input and the last 2,000 characters of the answer to Classify. At probability ≥ 0.9 that the answer leaves a decision for the user in plain text, the run can continue once with a reminder to put it on an answer card. The transcript shows a quiet divider rather than a user bubble. If Classify is off or fails, the answer stands.
+After an agent with `ask` answers a user input, Recall sends the last 1,500 characters of that input and the last 2,000 characters of the answer to Classify. The original answer stands, and queued follow-ups wait while Classify runs (up to 3 seconds). At probability ≥ 0.9 that the answer leaves a decision for the user in plain text, Recall queues a `recall.nudge` input asking the agent to put it on an answer card. The transcript shows a quiet divider rather than a user bubble. A run answering only a nudge is not checked, and if Classify is off or fails there is no nudge.
 
 At that threshold, 5 of 104 coordinator answers to the user were flagged, all true positives by manual review. None of 102 reports to @ultimate reached the threshold.
 

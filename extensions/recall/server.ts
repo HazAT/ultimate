@@ -19,8 +19,8 @@ import type { MemoryItem } from '../lineage/refs.ts'
 import { Standing } from '../subagents/api.ts'
 import { RecallDoc } from './refs.ts'
 import type { RecallState } from './refs.ts'
-import { NUDGE_TEXT, RecalledEntry, userTextOf } from './types.shared.ts'
-import { Nudges, nudgeBehavior } from './nudge.ts'
+import { RecalledEntry, userTextOf } from './types.shared.ts'
+import { nudgeBehavior } from './nudge.ts'
 import { MessageEntry } from '../entries/api.ts'
 import type { Recalled } from './types.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -42,7 +42,7 @@ export const Recall = defineDoc<RecallState>({
   fork: 'initial',
   initial: () => ({}),
 })
-export const docs = [Recall, Nudges]
+export const docs = [Recall]
 
 const INSTRUCTIONS =
   '@ultimate, a coding agent, just received `message` from `from`. Judge what the sender intends and what @ultimate must do next, not which words or topics appear; messages are often casual or indirect. Which project memory tells @ultimate how to handle exactly this situation, so that without recalling it @ultimate would likely act differently? When a branch reports to @ultimate, the memories about how @ultimate handles such reports (what to relay, what to do after a landing) are triggered by what the report contains; a memory about the feature the branch built usually is not. Standing habits that hold for every message are not triggered by an ordinary message. Pick NONE when nothing is specifically triggered.'
@@ -117,11 +117,13 @@ export default function recall(host: ExtensionHost) {
         .map(([slug]) => slug)
     },
   })
+  const { NudgeTask, afterRun } = nudgeBehavior(host)
   return defineExtension({
     name: 'recall',
+    tasks: [NudgeTask],
     hooks: [
       hook(GenerationTask, {
-        onYield: nudgeBehavior(host),
+        afterRun,
         beforeRequest: async (request, api, ctx) => {
           const classify = host.want(ClassifyApi)
           const id = api.conversationId
@@ -135,7 +137,6 @@ export default function recall(host: ExtensionHost) {
           const message = input && messageOf(input)
           if (!input || !message) return undefined
           const text = userTextOf(message)
-          if (text === NUDGE_TEXT) return undefined
           const state = await api.snapshot(Recall, id, ctx)
           if (state?.last !== undefined && state.last >= input.id) {
             const placed = liveContextAfterCompaction.entries.at(-1)
