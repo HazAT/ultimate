@@ -115,6 +115,11 @@ function SkeletonUntilLoaded(props: { dock?: boolean; loading: boolean }) {
   )
 }
 
+const foldsThisTabOpened = new Map<
+  ConversationId,
+  { parts: ReadonlySet<string>; aside: ReadonlySet<number> }
+>()
+
 function TranscriptView(props: {
   dock?: boolean
   loading: boolean
@@ -186,8 +191,19 @@ function TranscriptView(props: {
   )
 
   const [shownBetween, setShownBetween] = createSignal(0)
-  const [shownAside, setShownAside] = createSignal<ReadonlySet<number>>(new Set())
-  const [openedParts, setOpenedParts] = createSignal<ReadonlySet<string>>(new Set())
+  const opened = id === undefined ? undefined : foldsThisTabOpened.get(id)
+  const [shownAside, setShownAside] = createSignal<ReadonlySet<number>>(opened?.aside ?? new Set())
+  const [openedParts, setOpenedParts] = createSignal<ReadonlySet<string>>(
+    opened?.parts ?? new Set(),
+  )
+  createEffect(
+    () => ({ parts: openedParts(), aside: shownAside() }),
+    (folds) => {
+      if (id === undefined) return
+      if (folds.parts.size || folds.aside.size) foldsThisTabOpened.set(id, folds)
+      else foldsThisTabOpened.delete(id)
+    },
+  )
   const isOpen = (run: WorkRun) => isOpenIn(openedParts(), run)
   const open = (run: WorkRun, value: boolean) => setOpenedParts((keys) => openIn(keys, run, value))
   const betweenOpen = (group: BetweenGroup<Item>) => {

@@ -231,3 +231,110 @@ it('opens every conversation at its end, cold and warm, until the reader scrolls
     expect(await page.locator('[aria-label="Scroll to bottom"]').count()).toBe(0)
   }
 })
+
+// Switching to another conversation and back once always landed at the end. A reader who left one scrolled up finds
+// the row they read where it was, earlier history paged back in; one who left it at its end comes back to its end,
+// with what arrived meanwhile.
+it('brings each conversation back where the reader left it, or at its end', async () => {
+  const home = await temp('ultimate-transcript-return-')
+  cleanup.push(() => removeTemp(home))
+  const server = await prebuiltServer({
+    userHome: home,
+    home: join(home, 'state'),
+    port: 0,
+  })
+  cleanup.push(() => server.close())
+  const answer: FauxResponseFactory = async () => {
+    server.host.faux!.appendResponses([answer])
+    return fauxAssistantMessage(paragraph(0))
+  }
+  server.host.faux!.setResponses([answer])
+  const start = async (inputs: string[]) => {
+    const id = (await post(server, '/api/conversations', {})).data.id as ConversationId
+    const conversation = (await server.harness.conversation(id, context))!
+    const say = async (content: string) =>
+      (await conversation.submit({ type: 'input', content }, context)).wait(context)
+    for (const input of inputs) await say(input)
+    return { id, say }
+  }
+  const long = await start(Array.from({ length: 100 }, (_, n) => `turn ${n}`))
+  const other = await start(['hello'])
+
+  const browser = await chromium.launch({
+    executablePath: await browserBinary(),
+    headless: true,
+    env: { ...process.env, TMPDIR: undefined },
+  })
+  cleanup.push(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await page.goto(`${server.url}/?conversation=${long.id}`)
+  const reading = () =>
+    page.evaluate(() => {
+      const scroll = document.querySelector('[data-ui="transcript"]')!.parentElement!
+      const viewTop = scroll.getBoundingClientRect().top
+      const rows = [...scroll.querySelectorAll(':scope > [data-ui="transcript"] > [data-entry-id]')]
+      const row = rows.find((element) => element.getBoundingClientRect().bottom > viewTop)!
+      return {
+        entry: Number(row.getAttribute('data-entry-id')),
+        top: Math.round(row.getBoundingClientRect().top - viewTop),
+        fromBottom: Math.round(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop),
+        button: !!document.querySelector('[aria-label="Scroll to bottom"]'),
+        oldest: Math.min(...rows.map((element) => Number(element.getAttribute('data-entry-id')))),
+      }
+    })
+  const show = async (id: ConversationId) => {
+    await page.evaluate((shown) => {
+      history.pushState(null, '', `/?conversation=${shown}`)
+      dispatchEvent(new PopStateEvent('popstate'))
+    }, id)
+    await page
+      .locator(`[data-ui="transcript"] > [data-conversation-id="${id}"]`)
+      .last()
+      .waitFor({ state: 'attached' })
+    await page.waitForTimeout(800)
+  }
+  const transcript = page.locator('[data-ui="transcript"]')
+  await transcript.getByText('turn 99').waitFor()
+  await until(async () => (await reading()).fromBottom <= 1, 10_000)
+  const streamedFrom = (await reading()).oldest
+
+  // Scrolled up: the same row in the same place.
+  await transcript.hover()
+  await page.mouse.wheel(0, -600)
+  await until(async () => (await reading()).button, 5_000)
+  await page.waitForTimeout(300)
+  const { oldest: _, ...left } = await reading()
+  await show(other.id)
+  expect((await reading()).button).toBe(false)
+  await show(long.id)
+  expect(await reading()).toMatchObject(left)
+
+  // Left in history paged in above the streamed rows: a return pages it back in.
+  await transcript.hover()
+  await until(async () => {
+    await page.mouse.wheel(0, -5_000)
+    return (await reading()).oldest < streamedFrom - 20
+  }, 10_000)
+  await page.mouse.wheel(0, -300)
+  await page.waitForTimeout(500)
+  const deep = await reading()
+  expect(deep.entry).toBeLessThan(streamedFrom)
+  await show(other.id)
+  await show(long.id)
+  await until(async () => (await reading()).entry === deep.entry, 10_000)
+  await page.waitForTimeout(300)
+  expect(Math.abs((await reading()).top - deep.top)).toBeLessThanOrEqual(1)
+
+  // Left at its end: back at its end, with the reply that arrived meanwhile.
+  await page.locator('[aria-label="Scroll to bottom"]').click()
+  await until(async () => {
+    const place = await reading()
+    return place.fromBottom <= 1 && !place.button
+  }, 5_000)
+  await show(other.id)
+  await long.say('while away')
+  await show(long.id)
+  await transcript.getByText('while away').waitFor()
+  await until(async () => (await reading()).fromBottom <= 1, 5_000)
+  expect((await reading()).button).toBe(false)
+})
