@@ -38,6 +38,7 @@ import { Review } from '../workspaces/ui.solid.tsx'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { compactConversation, shell, useData } from './state.solid.tsx'
 import type { SidebarConversation } from './state.solid.tsx'
+import { RowEnd } from './points.web.ts'
 import { SummaryHistory } from './summaries.solid.tsx'
 
 const waitingTone = 'text-amber-700 dark:text-amber-300'
@@ -297,6 +298,7 @@ export function Row(props: {
             >
               {title()}
             </span>
+            <Provided point={RowEnd} input={{ conversation: id() }} />
           </span>
           <Show when={hasMetadata()}>
             <span class="flex w-full items-center gap-2 pr-5 pl-[18px] font-mono text-[10px] leading-4 text-muted-foreground">
@@ -664,6 +666,9 @@ export function ChildRow(props: {
           <Show when={compact()} fallback={<> · #{props.id}</>}>
             <span class="text-muted-foreground/60"> #{props.id}</span>
           </Show>
+        </span>
+        <span class="pointer-events-auto contents">
+          <Provided point={RowEnd} input={{ conversation: props.id }} />
         </span>
         <Show when={props.fold && !props.fold.open && props.fold}>
           {(fold) => (

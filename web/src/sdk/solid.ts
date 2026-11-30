@@ -54,6 +54,7 @@ export {
   useExtensions,
   useModels,
   useNotices,
+  usePages,
   usePanels,
   useRegionOpen,
   useRestart,

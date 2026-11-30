@@ -9,6 +9,7 @@ import { MAX_SUBSCRIPTION_BATCH_BYTES } from '../../../shared/protocol.ts'
 import type {
   ConversationSummary,
   ModelsResponse,
+  PresentPage,
   Notice,
   ReadPayload,
   ReadSpec,
@@ -54,6 +55,8 @@ export interface State {
   login?: string
   /** Whose view this tab shows, as an extension named it (`host.viewers`); absent for the shared view. */
   viewer?: string
+  /** Every page announced as a person's tab (`present`), this one included; nothing is kept when the server restarts. */
+  pages: readonly PresentPage[]
   system?: SystemInfo
   conversations: readonly ConversationSummary[]
   tasks?: TaskGraph
@@ -85,6 +88,7 @@ const EMPTY_BATCH_BYTES = jsonBytes({ subscribe: [], unsubscribe: [] })
 const names = [
   'stream',
   'viewer',
+  'pages',
   'system',
   'conversations',
   'view',
@@ -148,6 +152,7 @@ export function createStore(options: StoreOptions = {}) {
     docs: {},
     docsOf: {},
     conversations: [],
+    pages: [],
     notices: [],
     ui: {
       paletteOpen: false,
@@ -190,6 +195,16 @@ export function createStore(options: StoreOptions = {}) {
   const retainedConversationLimit = 6
 
   let lastSystemText: string | undefined
+  let visible: boolean | undefined
+  function announce() {
+    const stream = streamId
+    if (visible === undefined || stream === undefined) return
+    void request(`/api/events/${stream}/presence`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visible }),
+    }).catch(keepLast)
+  }
   function remember(view: StreamedView, raw?: string) {
     const id = view.conversation.id
     recentViewsWithRawSnapshots.delete(id)
@@ -213,6 +228,9 @@ export function createStore(options: StoreOptions = {}) {
         if (state.viewer !== viewer) set({ viewer })
         break
       }
+      case 'pages':
+        set({ pages: data as ServerEvents['pages'] })
+        break
       case 'stream':
       case 'view':
       case 'read':
@@ -694,6 +712,7 @@ export function createStore(options: StoreOptions = {}) {
           const handshake = JSON.parse(raw) as ServerEvents['stream']
           streamId = handshake.id
           if (state.login !== handshake.login) set({ login: handshake.login })
+          announce()
           abortActiveFlush()
           flushing = false
           flushQueued = false
@@ -755,6 +774,12 @@ export function createStore(options: StoreOptions = {}) {
       multiplexedEventSource?.close()
       multiplexedEventSource = undefined
       if (state.connection.status === 'open') setConnection('reconnecting')
+    },
+
+    present(shown: boolean) {
+      if (visible === shown) return
+      visible = shown
+      announce()
     },
 
     show(id: ConversationId | undefined) {

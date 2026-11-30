@@ -62,6 +62,12 @@ export const uiState = createUiState(followsSharedUiState ? api.updateUi : undef
   ...tabOnly,
 })
 
+if (followsSharedUiState && !driven) {
+  const present = () => store.present(document.visibilityState === 'visible')
+  present()
+  addEventListener('visibilitychange', present)
+}
+
 export const uiAgent = createUiAgent()
 
 export const registry = createRegistry()

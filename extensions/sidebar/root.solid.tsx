@@ -35,7 +35,7 @@ import { CommitCount, Review } from '../workspaces/ui.solid.tsx'
 import type { Landing } from './landings.web.ts'
 import { earlierKey, foldLines } from './fold.web.ts'
 import type { FoldLine } from './fold.web.ts'
-import { PreviewUp, UnderRow } from './points.web.ts'
+import { PreviewUp, RowEnd, UnderRow } from './points.web.ts'
 import { ChildRow, EpicLine, RenameField, RowMenu, useRename } from './rows.solid.tsx'
 import { Section } from './section.solid.tsx'
 import { shell, useData, useSidebarState, useSurface } from './state.solid.tsx'
@@ -237,6 +237,7 @@ function PhasedFlightRow(props: {
             >
               {title()}
             </span>
+            <Provided point={RowEnd} input={{ conversation: props.id }} />
           </span>
           <span class="flex w-full min-w-0 items-center gap-1.5 pl-3 font-mono text-[10px] leading-4 text-muted-foreground">
             <Show when={feature()}>

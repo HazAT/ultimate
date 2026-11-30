@@ -239,9 +239,16 @@ export interface SubscriptionsAnswer {
   ok: true
   refused: Record<number, HttpStatusOfRefusedOpen>
 }
+export interface PresentPage {
+  viewer?: string
+  login?: string
+  device: string
+  visible: boolean
+}
 export interface ServerEvents {
   stream: StreamHandshakeBeforeSubscriptions
   viewer: { viewer?: string }
+  pages: readonly PresentPage[]
   system: SystemInfo
   conversations: ConversationSummary[]
   view: StreamedView

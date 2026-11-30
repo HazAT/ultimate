@@ -18,6 +18,7 @@ import type {
   ReadSpec,
   SubscriptionsAnswer,
   SubscriptionsRequest,
+  PresentPage,
   UiOp,
 } from '../shared/protocol.ts'
 import { createReads } from './reads.ts'
@@ -117,6 +118,7 @@ function uiOps(ops: unknown): UiOp[] {
 const maxUiWriters = 1000
 const actionPath = /^\/api\/extensions\/([^/]+)\/actions\/([^/]+)$/
 const subscriptionPath = /^\/api\/events\/([0-9a-f-]+)$/
+const presencePath = /^\/api\/events\/([0-9a-f-]+)\/presence$/
 const maxResentSummaryTitleCharacters = 200
 const asSent = (value: unknown) => JSON.parse(JSON.stringify(value)) as JsonValue
 const taskGraphBroadcastIntervalMs = 100
@@ -131,6 +133,7 @@ interface Connection {
   subscriptions: Map<StreamUniqueSubscriptionId, () => Promise<void>>
   queue: Promise<void>
   ended: boolean
+  presence?: { visible: boolean }
 }
 function reply(response: ServerResponse, status: number, data: unknown) {
   response.writeHead(status, { 'Content-Type': 'application/json' })
@@ -435,6 +438,7 @@ export async function createApi(
     const { login } = device
     send('stream', { id, ...(login ? { login } : {}) })
     sendViewer(connection)
+    send('pages', presentPages())
     send('system', system.current())
     send('conversations', summaries)
     send('ui', { value: ui!.value })
@@ -448,6 +452,7 @@ export async function createApi(
       connection.ended = true
       connections.delete(id)
       events.listeners.delete(send)
+      if (connection.presence) events.emit('pages', presentPages())
       streams.delete(stop)
       sse.end()
       const established = [...connection.subscriptions.values()]
@@ -597,6 +602,20 @@ export async function createApi(
     const stop = reads.subscribe(spec, againAfterMs, send)
     connection.subscriptions.set(streamUniqueId, async () => stop())
   }
+  function presentPages(): PresentPage[] {
+    return [...connections.values()].flatMap(({ presence, device }) => {
+      if (!presence) return []
+      const viewer = viewers.of(device)
+      return [
+        {
+          ...(viewer === undefined ? {} : { viewer }),
+          ...(device.login ? { login: device.login } : {}),
+          device: device.device,
+          visible: presence.visible,
+        },
+      ]
+    })
+  }
   function sendViewer(connection: Connection) {
     const viewer = viewers.of(connection.device)
     connection.send('viewer', viewer === undefined ? {} : { viewer })
@@ -613,6 +632,7 @@ export async function createApi(
     pages: () => connections.size,
     viewersChanged() {
       for (const connection of connections.values()) sendViewer(connection)
+      events.emit('pages', presentPages())
     },
     reads: () => reads.size(),
     async handle(request: IncomingMessage, response: ServerResponse) {
@@ -626,6 +646,19 @@ export async function createApi(
           throw new HttpError(403, 'Forbidden')
         if (request.method === 'GET' && url.pathname === '/api/events') {
           await stream(request, response)
+          return true
+        }
+        const presence = presencePath.exec(url.pathname)
+        if (presence && request.method === 'POST') {
+          const connection = connections.get(presence[1])
+          if (!connection) throw new HttpError(410, 'Event stream ended')
+          const { visible } = await body(request, 1024)
+          if (typeof visible !== 'boolean') throw new HttpError(400, 'Invalid presence')
+          if (connection.presence?.visible !== visible) {
+            connection.presence = { visible }
+            events.emit('pages', presentPages())
+          }
+          json(200, { ok: true })
           return true
         }
         const subscription = subscriptionPath.exec(url.pathname)

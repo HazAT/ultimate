@@ -456,6 +456,12 @@ export const useSystem = selected((state) => state.system)
 export const useConversations = selected((state) => state.conversations)
 /** The live task graph of every conversation. */
 export const useTasks = selected((state) => state.tasks)
+/**
+ * The pages people have open on this server now, this one included, each with whose view it shows (absent for the
+ * shared view) and whether its tab is visible. Pages an agent drives never count. Where a view is lives in its `shell.*`
+ * keys of the raw UI document (`useStore((state) => state.shared)`), `viewer:<viewer>:shell.*` for a named viewer.
+ */
+export const usePages = selected((state) => state.pages)
 
 const eventFeed = docRef<{ events: EventRecord[] }>(EVENT_FEED)
 

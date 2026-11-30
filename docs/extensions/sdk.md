@@ -65,6 +65,10 @@ the top of its `web.solid.tsx`, stored as `viewer:<id>:<key>`; the hooks read an
 state that only moves someone's view (a dock opened, a row selected); leave shared what is the same for everyone
 (answers, marks, settings).
 
+`usePages()` lists the pages people have open on this server now, each with whose view it shows and whether its tab is
+visible; where each view is lives in its `shell.*` keys (`viewer:<id>:shell.*`) of `useStore((state) => state.shared)`.
+`presence` draws them.
+
 ## Rendering another conversation
 
 Wrap `<Conversation />` in `<ScopedConversation id={id}>` (both from `@/sdk/solid`) to render another live
