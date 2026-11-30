@@ -1,4 +1,7 @@
+import { HEARTBEAT_MS } from '../../shared/protocol.ts'
 import type { ReadEvent, ReadSpec, ServerEvents } from '../../shared/protocol.ts'
+import { every } from '../../lib/timers.shared.ts'
+import type { Cancel } from '../../lib/timers.shared.ts'
 import { createReads } from '../../server/reads.ts'
 import type { EventSourceLike } from '../../web/src/sdk/store.ts'
 
@@ -9,17 +12,20 @@ export class FakeSource extends EventTarget implements EventSourceLike {
   readonly url: string
   /** The id of the stream the server opened, as its `stream` event told the store. */
   id?: string
+  #heartbeat?: Cancel
   constructor(url: string) {
     super()
     this.url = url
   }
   close() {
+    this.silence()
     this.closed = true
     this.readyState = 2
     this.dispatchEvent(new Event('fake-close'))
   }
   /** The server answered: a new stream (also after a drop), which sends its id first. */
   open() {
+    this.#heartbeat = every(HEARTBEAT_MS, () => this.send('heartbeat', {}))
     this.readyState = 1
     this.dispatchEvent(new Event('open'))
     this.id = `stream-${++streams}`
@@ -29,9 +35,15 @@ export class FakeSource extends EventTarget implements EventSourceLike {
   }
   /** A dropped connection the browser retries (`closed: false`), or one the server refused. */
   drop(closed = false) {
+    this.silence()
     this.readyState = closed ? 2 : 0
     this.dispatchEvent(new Event('fake-close'))
     this.dispatchEvent(new Event('error'))
+  }
+  /** The connection died without an error reaching the page: no more events, not even heartbeats. */
+  silence() {
+    this.#heartbeat?.()
+    this.#heartbeat = undefined
   }
   /** An event of the stream, or with `sub` one of its subscriptions, which carries the id on its first data line. */
   send<K extends keyof ServerEvents>(name: K, data: ServerEvents[K], sub?: number) {

@@ -245,6 +245,7 @@ export interface PresentPage {
   device: string
   visible: boolean
 }
+export const HEARTBEAT_MS = 15_000
 export interface ServerEvents {
   stream: StreamHandshakeBeforeSubscriptions
   viewer: { viewer?: string }
@@ -262,4 +263,5 @@ export interface ServerEvents {
   tasksOps: readonly Op[]
   notice: Notice
   read: ReadEvent
+  heartbeat: Record<string, never>
 }

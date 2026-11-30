@@ -9,7 +9,7 @@ import { ConversationsApi } from '../conversations/api.ts'
 import { HealthApi } from '../health/api.ts'
 import { Branch } from '../lineage/api.ts'
 import { MessagesApi } from '../messages/api.ts'
-import { Standing } from '../subagents/api.ts'
+import { Profile, Standing, SubagentsApi } from '../subagents/api.ts'
 import { UpdateApi } from '../update/api.ts'
 import { WatchdogApi } from '../watchdog/api.ts'
 import { StatusAction } from './refs.ts'
@@ -53,10 +53,22 @@ async function agentCounts(
     Object.values((await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, context)) ?? {}),
   )
   const open = conversations.filter(({ id }) => !concluded.has(id))
+  const residents = new Set(
+    (await host.need(SubagentsApi).residents(context)).map(({ name }) => name),
+  )
   const branches = await Promise.all(
     open.map(async ({ id }) => !!(await host.harness().snapshot(Branch, id, context))?.branch),
   )
-  const agents = open.filter(({ id }, index) => branches[index] || standing.has(id))
+  const residentChats = await Promise.all(
+    open.map(async ({ id, parentConversationId }) => {
+      if (parentConversationId !== undefined) return false
+      const definition = (await host.harness().snapshot(Profile, id, context))?.definition
+      return definition !== undefined && residents.has(definition)
+    }),
+  )
+  const agents = open.filter(
+    ({ id }, index) => branches[index] || residentChats[index] || standing.has(id),
+  )
   return {
     busy: agents.filter(({ busy }) => busy).length,
     idle: open.filter(({ busy }, index) => branches[index] && !busy).length,
@@ -144,6 +156,7 @@ export async function status(
 export default function statusExtension(host: ExtensionHost) {
   host.need(MessagesApi)
   host.need(ConversationsApi)
+  host.need(SubagentsApi)
   host.want(UpdateApi)
   host.want(WatchdogApi)
   host.want(HealthApi)

@@ -1,13 +1,13 @@
+import { Worker } from 'node:worker_threads'
+import { settled } from '../../lib/errors.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
   ConversationRecord,
   EntryRecord,
-  JsonObject,
   EntryId,
 } from '@earendil-works/pi-durable'
-import { apply } from '@earendil-works/chord/delta'
-import { DatabaseSync } from 'node:sqlite'
+import { openChapter } from '../../lib/chapter-read.ts'
 import { chapterFiles, readChapters } from '../../lib/chapters.ts'
 import { shortTitle } from '../../lib/title.ts'
 
@@ -136,114 +136,83 @@ export async function closedChapter(home: string, active: string, options: unkno
   return chapter === active ? undefined : chapterFiles(home, chapter).database
 }
 
-// Pi upstream: @earendil-works/pi-durable@1.7.0 src/storage/sqlite/migrations.ts — conversation/entry JSON records and document revisions; fork cutoffs follow src/storage/sqlite/storage.ts. Drop when Pi's SQLite storage opens over a read-only connection: 1.7.0's readOnly Harness still sets WAL mode, runs migrations and checkpoints the file on close.
+let previousChapterRead: Promise<void> = Promise.resolve()
+
+export function readChapterOffThread(
+  database: string,
+  op: HistoryRead,
+  args: unknown[],
+  signal?: AbortSignal,
+) {
+  const read = previousChapterRead.then(
+    () =>
+      new Promise<unknown>((resolve, reject) => {
+        signal?.throwIfAborted()
+        const worker = new Worker(new URL('./chapter-worker.ts', import.meta.url), {
+          workerData: { database, op, args },
+        })
+        worker.once('message', resolve)
+        worker.once('error', reject)
+        worker.once('exit', (code) =>
+          reject(new Error(`Chapter read worker exited with code ${code} without an answer`)),
+        )
+      }),
+  )
+  previousChapterRead = settled(read)
+  return read
+}
+
 export function readChapter(database: string, op: HistoryRead, args: unknown[]) {
-  const db = new DatabaseSync(database, { readOnly: true })
-  try {
-    const conversations = () =>
-      db
-        .prepare('SELECT record FROM conversations ORDER BY id')
-        .all()
-        .map((row) => JSON.parse(String(row.record)) as ConversationRecord)
-    const conversation = (value: unknown) => {
-      const row = db.prepare('SELECT record FROM conversations WHERE id = ?').get(id(value))
-      if (!row) throw new Error('Unknown conversation')
-      return JSON.parse(String(row.record)) as ConversationRecord
-    }
-    function* entries(value: unknown, before?: EntryId): Generator<EntryRecord> {
-      let record = conversation(value)
-      let upper = before === undefined ? Number.MAX_SAFE_INTEGER : before - 1
-      while (true) {
-        for (const row of db
-          .prepare(
-            'SELECT record FROM entries WHERE conversation_id = ? AND id <= ? ORDER BY id DESC',
-          )
-          .iterate(record.id, upper))
-          yield JSON.parse(String(row.record)) as EntryRecord
-        if (!record.parent) return
-        upper = Math.min(upper, record.parent.at)
-        record = conversation(record.parent.conversationId)
+  using chapter = openChapter(database)
+  if (op === 'conversations') {
+    const concluded = chapter.document('ultimate.ui', 1)?.['ext.conversations.concluded']
+    const records = chapter.conversations()
+    const done = concludedWithOwners(records, concluded)
+    const busy = chapter.busyConversations()
+    return records.map((record) => {
+      const metadata = chapter.document('ultimate.metadata', record.id) ?? {}
+      const cwd = chapter.document('pi.agent', record.id)?.cwd
+      const title = metadata.title ?? metadata.inputTitle
+      return {
+        ...record,
+        ...(typeof title === 'string' && { title: shortTitle(title) }),
+        ...(metadata.label !== undefined && { label: metadata.label }),
+        ...(cwd !== undefined && { cwd }),
+        busy: busy.has(record.id),
+        ...(metadata.inputAt !== undefined && { inputAt: metadata.inputAt }),
+        ...(done.has(record.id) && { concluded: true }),
       }
-    }
-    const latestDocumentFromBaseAndDeltas = (kind: string, owner: number) => {
-      const document = db
-        .prepare(
-          "SELECT id FROM documents WHERE kind = ? AND scope_kind = 'conversation' AND owner_id = ? AND family = 0 AND retired_at IS NULL ORDER BY created_at DESC LIMIT 1",
-        )
-        .get(JSON.stringify(kind), owner)
-      if (!document) return undefined
-      const base = db
-        .prepare(
-          "SELECT seq, content FROM document_revisions WHERE document_id = ? AND kind = 'base' ORDER BY seq DESC LIMIT 1",
-        )
-        .get(document.id)
-      if (!base) throw new Error(`Document ${String(document.id)} is missing a required base`)
-      let value = JSON.parse(String(base.content)) as JsonObject
-      for (const revision of db
-        .prepare(
-          'SELECT content FROM document_revisions WHERE document_id = ? AND seq > ? ORDER BY seq',
-        )
-        .iterate(document.id, base.seq))
-        value = apply(value, JSON.parse(String(revision.content)))
-      return value
-    }
-    if (op === 'conversations') {
-      const concluded = latestDocumentFromBaseAndDeltas('ultimate.ui', 1)?.[
-        'ext.conversations.concluded'
-      ]
-      const records = conversations()
-      const done = concludedWithOwners(records, concluded)
-      const busy = new Set(
-        db
-          .prepare(
-            "SELECT DISTINCT conversation_id AS id FROM tasks WHERE status != 'terminal' AND background = 0",
-          )
-          .all()
-          .map((row) => Number(row.id)),
-      )
-      return records.map((record) => {
-        const metadata = latestDocumentFromBaseAndDeltas('ultimate.metadata', record.id) ?? {}
-        const cwd = latestDocumentFromBaseAndDeltas('pi.agent', record.id)?.cwd
-        const title = metadata.title ?? metadata.inputTitle
-        return {
-          ...record,
-          ...(typeof title === 'string' && { title: shortTitle(title) }),
-          ...(metadata.label !== undefined && { label: metadata.label }),
-          ...(cwd !== undefined && { cwd }),
-          busy: busy.has(record.id),
-          ...(metadata.inputAt !== undefined && { inputAt: metadata.inputAt }),
-          ...(done.has(record.id) && { concluded: true }),
-        }
-      })
-    }
-    const matches: unknown[] = []
-    if (op === 'entries') {
-      const options = (args[1] ?? {}) as EntriesOptions
-      const count = limit(options.limit)
-      for (const entry of entries(args[0], options.before)) {
-        if (!options.kinds || options.kinds.includes(entry.kind))
-          matches.push(options.full ? entry : compactEntry(entry))
-        if (matches.length === count) break
-      }
-    } else {
-      const text = args[0]
-      if (typeof text !== 'string' || !text) throw new Error('search text must be nonempty')
-      const options = (args[1] ?? {}) as SearchOptions
-      const count = limit(options.limit)
-      const records =
-        options.conversationId === undefined
-          ? conversations()
-          : [{ id: id(options.conversationId) }]
-      for (const record of records) {
-        for (const entry of entries(record.id)) {
-          const hit = searchHit(entry, text, options)
-          if (hit) matches.push(hit)
-          if (matches.length === count) return matches
-        }
-      }
-    }
-    return matches
-  } finally {
-    db.close()
+    })
   }
+  const matches: unknown[] = []
+  if (op === 'entries') {
+    const options = (args[1] ?? {}) as EntriesOptions
+    const count = limit(options.limit)
+    for (const entry of chapter.entries(id(args[0]), options.before)) {
+      if (!options.kinds || options.kinds.includes(entry.kind))
+        matches.push(options.full ? entry : compactEntry(entry))
+      if (matches.length === count) break
+    }
+  } else {
+    const text = args[0]
+    if (typeof text !== 'string' || !text) throw new Error('search text must be nonempty')
+    const options = (args[1] ?? {}) as SearchOptions
+    const count = limit(options.limit)
+    const records =
+      options.conversationId === undefined
+        ? chapter.conversations()
+        : [{ id: id(options.conversationId) }]
+    for (const record of records) {
+      for (const entry of chapter.entries(
+        record.id,
+        undefined,
+        text.isWellFormed() ? text : undefined,
+      )) {
+        const hit = searchHit(entry, text, options)
+        if (hit) matches.push(hit)
+        if (matches.length === count) return matches
+      }
+    }
+  }
+  return matches
 }

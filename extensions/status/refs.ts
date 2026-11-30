@@ -48,7 +48,7 @@ export type Status = {
     count: number
     first?: { text: string; conversation: ConversationId; message: number }
   }
-  /** Lineage branches (coordinators) and standing agents running a turn now; their reviewers, workers, other subagents and side chats don't count. */
+  /** Lineage branches (coordinators), standing agents and ownerless chats configured from a resident definition running a turn now; their reviewers, workers, other subagents and side chats don't count. */
   busy: number
   /** Lineage branches (coordinators) neither concluded nor running a turn; no standing agents, roots, side chats or subagents. */
   idle: number

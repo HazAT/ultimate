@@ -5,7 +5,7 @@ import { deadline, nextTurn, retryAfter } from '../../../lib/timers.shared.ts'
 import { keepLast } from '../../../lib/errors.shared.ts'
 import type { Cancel } from '../../../lib/timers.shared.ts'
 import type { JsonValue } from '@earendil-works/chord/json'
-import { MAX_SUBSCRIPTION_BATCH_BYTES } from '../../../shared/protocol.ts'
+import { HEARTBEAT_MS, MAX_SUBSCRIPTION_BATCH_BYTES } from '../../../shared/protocol.ts'
 import type {
   ConversationSummary,
   ModelsResponse,
@@ -39,6 +39,8 @@ export interface State {
   connection: Connection
   /** The conversation the stream should show; the server's root when absent. */
   requested?: ConversationId
+  /** The last conversation id refused with a 404, retained until dismissed. */
+  missing?: ConversationId
   /** The shown conversation's replica: snapshot plus every applied ops batch. */
   view?: StreamedView
   /** `view` is what this tab showed of the requested conversation before; its stream's snapshot replaces it. */
@@ -81,6 +83,7 @@ export interface StoreOptions {
 
 const ROOT = parseConversationId(1)
 const EVENT_SOURCE_CLOSED_NO_RETRY = 2
+const SILENT_STREAM_IS_DEAD_MS = HEARTBEAT_MS * 2 + 5_000
 const STREAM_GONE_RECONNECT_RESUBSCRIBES = 410
 const utf8Bytes = new TextEncoder()
 const jsonBytes = (value: unknown) => utf8Bytes.encode(JSON.stringify(value)).byteLength
@@ -102,6 +105,7 @@ const names = [
   'tasksOps',
   'notice',
   'read',
+  'heartbeat',
 ] as const satisfies readonly (keyof ServerEvents)[]
 
 const subscriptionIdPrefixedEvents = new Set<keyof ServerEvents>([
@@ -181,6 +185,8 @@ export function createStore(options: StoreOptions = {}) {
   let cancelReconcile: Cancel | undefined
   let cancelResubscribe: Cancel | undefined
   let cancelFlushTimeout: Cancel | undefined
+  let cancelSilence: Cancel | undefined
+  let heardAt = 0
   let activeFlush: AbortController | undefined
   let flushQueued = false
   let flushing = false
@@ -245,6 +251,7 @@ export function createStore(options: StoreOptions = {}) {
       case 'stream':
       case 'view':
       case 'read':
+      case 'heartbeat':
         break
       case 'system': {
         const system = data as SystemInfo
@@ -623,7 +630,7 @@ export function createStore(options: StoreOptions = {}) {
     if (status === 404 && requested !== undefined && key === `${shownKey()}:view`) {
       retireShownUntilReconcile()
       recentViewsWithRawSnapshots.delete(requested)
-      set({ requested: undefined, view: undefined, restored: false, docs: {} })
+      set({ requested: undefined, missing: requested, view: undefined, restored: false, docs: {} })
       options.onFallback?.()
       reconcile()
     } else
@@ -687,6 +694,17 @@ export function createStore(options: StoreOptions = {}) {
     if (!stopped) cancelReconcile ??= nextTurn(reconcile)
   }
 
+  function heard(source: EventSourceLike) {
+    heardAt = Date.now()
+    cancelSilence?.()
+    cancelSilence = deadline(SILENT_STREAM_IS_DEAD_MS, () => {
+      if (multiplexedEventSource === source) connect()
+    })
+  }
+  function checkStream() {
+    if (!stopped && Date.now() - heardAt > HEARTBEAT_MS) connect()
+  }
+
   function connect() {
     cancelRetry?.()
     abortActiveFlush()
@@ -697,6 +715,7 @@ export function createStore(options: StoreOptions = {}) {
     const current = open('/api/events')
     multiplexedEventSource = current
     opened = false
+    heard(current)
     current.addEventListener('open', () => {
       if (multiplexedEventSource !== current) return
       opened = true
@@ -716,6 +735,7 @@ export function createStore(options: StoreOptions = {}) {
     for (const name of names)
       current.addEventListener(name, (event) => {
         if (multiplexedEventSource !== current) return
+        heard(current)
         const raw = (event as MessageEvent<string>).data
         if (subscriptionIdPrefixedEvents.has(name)) {
           const cut = raw.indexOf('\n')
@@ -769,9 +789,12 @@ export function createStore(options: StoreOptions = {}) {
       connect()
       reconcile()
     },
+    checkStream,
     stop() {
       stopped = true
       cancelRetry?.()
+      cancelSilence?.()
+      cancelSilence = undefined
       cancelReconcile?.()
       cancelReconcile = undefined
       cancelResubscribe?.()
@@ -808,6 +831,10 @@ export function createStore(options: StoreOptions = {}) {
         docs: {},
       })
       scheduleReconcile()
+    },
+
+    dismissMissingConversation(id: ConversationId) {
+      if (state.missing === id) set({ missing: undefined })
     },
 
     watchConversation(id: ConversationId) {

@@ -416,6 +416,29 @@ describe('web replica store', () => {
     expect(server.of(undefined, true)).toBeDefined()
     store.show(id)
     expect(store.getState()).toMatchObject({ view: undefined, restored: false })
+    expect(store.getState().missing).toBe(id)
+    const continued = 8 as ConversationId
+    const snapshot = view([], {}, continued)
+    store.show(continued)
+    await tick()
+    server.of(continued, true)!.send('view', snapshot)
+    store.show(undefined)
+    expect(store.getState()).toMatchObject({ requested: undefined, missing: id })
+
+    store.show(continued)
+    await tick()
+    const stale = server.of(continued, true)!
+    store.show(undefined)
+    stale.send('view', snapshot)
+    await tick()
+    server.of(undefined, true)!.send('view', view([]))
+    expect(store.getState()).toMatchObject({
+      requested: undefined,
+      missing: id,
+      view: { conversation: { id: 1 } },
+    })
+    store.dismissMissingConversation(id)
+    expect(store.getState().missing).toBeUndefined()
     store.stop()
   })
 
@@ -441,6 +464,29 @@ describe('web replica store', () => {
     const batches = subscriptionBatches(fetch).length
     await vi.advanceTimersByTimeAsync(3000)
     expect(subscriptionBatches(fetch)).toHaveLength(batches)
+    store.stop()
+  })
+
+  it('replaces a stream that went silent without an error, as a phone on a flaky network leaves it', async () => {
+    const { store, sources, latest } = setup()
+    const first = latest()
+    first.open()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(sources).toHaveLength(1)
+
+    first.silence()
+    await vi.advanceTimersByTimeAsync(35_000)
+    expect(first.closed).toBe(true)
+    expect(sources).toHaveLength(2)
+    latest().open()
+
+    latest().silence()
+    await vi.advanceTimersByTimeAsync(16_000)
+    store.checkStream()
+    expect(sources).toHaveLength(3)
+    latest().open()
+    store.checkStream()
+    expect(sources).toHaveLength(3)
     store.stop()
   })
 
