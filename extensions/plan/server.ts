@@ -10,7 +10,6 @@ import {
   GenerationTask,
   hook,
   ROOT_CONVERSATION_ID,
-  section,
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branch } from '../lineage/api.ts'
@@ -85,7 +84,20 @@ const AtomicEditReceipt = defineDoc<{ results: Record<string, string> }>({
   scope: 'task',
   initial: () => ({ results: {} }),
 })
-const ORDERED_EMPTY_SECTION = ''
+function planNote(plan: { epics: Record<string, Epic> }) {
+  const lines = Object.values(plan.epics)
+    .filter((epic) => epic.status !== 'done')
+    .flatMap((epic) => [
+      `${epic.key} ${epic.status} ${epic.title}`,
+      ...Object.values(epic.tasks).map(
+        (task) =>
+          `${task.key} ${task.status} ${task.title}` +
+          (task.deps.length ? ` deps:${task.deps.join(',')}` : '') +
+          (task.child !== undefined ? ` child:${task.child}` : ''),
+      ),
+    ])
+  return lines.length ? `<plan>\n${lines.join('\n')}\n</plan>` : undefined
+}
 const structuredReply = (text: string) => ({
   output: [{ type: 'text' as const, text }],
   structuredOutput: JSON.parse(text) as JsonObject,
@@ -159,6 +171,41 @@ async function answeredSinceFork(tx: Tx, id: ConversationId, at: EntryId) {
   return false
 }
 
+async function hasVisiblePlanNote(tx: Tx, id: ConversationId) {
+  const head = await tx.latestHeadMarker(id)
+  const visible = new Map<EntryId, boolean>()
+  let cursor: Cursor | undefined
+  do {
+    const page = await tx.scanEntries(
+      { conversationId: id, ...(head ? { minEntryId: head.head } : {}), order: 'descending' },
+      64,
+      cursor,
+    )
+    for (const entry of page.items) {
+      for (const edit of (entry.edits ?? []).toReversed())
+        if (!visible.has(edit.target))
+          visible.set(edit.target, edit.action === 'replace' && edit.messages.length > 0)
+      if (
+        entry.kind === 'plan.note' &&
+        entry.head === undefined &&
+        (visible.get(entry.id) ?? Boolean(entry.model?.length))
+      )
+        return true
+    }
+    cursor = page.next
+  } while (cursor !== undefined)
+  return false
+}
+
+const noteEntry = (content: string) => ({
+  entries: [
+    {
+      kind: 'plan.note',
+      model: [{ role: 'user' as const, content, timestamp: Date.now() }],
+    },
+  ],
+})
+
 async function raiseEstimates(
   tx: Tx,
   id: ConversationId,
@@ -184,6 +231,7 @@ function keepConfirmations(before: string[], after: string[], met: number[]) {
 }
 
 export default (host: ExtensionHost) => {
+  const hasPlan = new Map<ConversationId, boolean>()
   host.implement(PlanApi, {
     openCriteria: async (id, caller) => {
       const plan = await host.harness().snapshot(Plan, id, caller)
@@ -235,38 +283,35 @@ export default (host: ExtensionHost) => {
     hooks: [
       // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook.
       hook(GenerationTask, {
+        prepareInput: async ({ conversationId }, ctx) => {
+          hasPlan.set(
+            conversationId,
+            (await host.harness().snapshot(Plan, conversationId, ctx)) !== undefined,
+          )
+        },
         beforeInput: async (_input, { tx, conversationId }) => {
-          if ((await tx.doc(Started, conversationId)).started) return undefined
-          const branch = (await tx.doc(Branch, conversationId)).branch
-          const unusedForkPlan =
-            !!branch && !(await answeredSinceFork(tx, conversationId, branch.at))
-          ;(await tx.doc(Started, conversationId)).started = true
-          if (unusedForkPlan)
-            Object.assign(await tx.doc(Plan, conversationId), Plan.definition.initial())
-          return undefined
+          const exists = hasPlan.get(conversationId)
+          hasPlan.delete(conversationId)
+          const started = await tx.doc(Started, conversationId)
+          if (!started.started) {
+            const branch = (await tx.doc(Branch, conversationId)).branch
+            const unusedForkPlan =
+              !!branch && !(await answeredSinceFork(tx, conversationId, branch.at))
+            started.started = true
+            if (unusedForkPlan) {
+              if (exists !== false)
+                Object.assign(await tx.doc(Plan, conversationId), Plan.definition.initial())
+              if (!branch.brief && (await hasVisiblePlanNote(tx, conversationId)))
+                return noteEntry(
+                  'This branch starts with an empty plan; any earlier <plan> note and its epic or task keys belong to the parent branch.',
+                )
+            }
+          }
+          if (exists === false) return undefined
+          const content = planNote(await tx.doc(Plan, conversationId))
+          return content === undefined ? undefined : noteEntry(content)
         },
       }),
-    ],
-    sections: [
-      section(
-        'plan',
-        async ({ read, conversationId }, context) => {
-          const plan = await read.snapshot(Plan, conversationId, context)
-          const lines = Object.values(plan?.epics ?? {})
-            .filter((epic) => epic.status !== 'done')
-            .flatMap((epic) => [
-              `${epic.key} ${epic.status} ${epic.title}`,
-              ...Object.values(epic.tasks).map(
-                (task) =>
-                  `${task.key} ${task.status} ${task.title}` +
-                  (task.deps.length ? ` deps:${task.deps.join(',')}` : '') +
-                  (task.child !== undefined ? ` child:${task.child}` : ''),
-              ),
-            ])
-          return lines.length ? `<plan>\n${lines.join('\n')}\n</plan>` : ORDERED_EMPTY_SECTION
-        },
-        { tag: false },
-      ),
     ],
     tools: [
       defineTool({
