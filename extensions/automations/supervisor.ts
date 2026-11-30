@@ -333,7 +333,7 @@ export function supervisor(
     phases: {
       reset: async (task, runtime, ctx) => {
         const { sub, reset } = task.input
-        await apply({ id: sub.id, action: 'pause', ...reset! })
+        await apply({ id: sub.id, action: 'reset', ...reset! })
         if (reset!.stopWatcher)
           await (
             await runtime.conversation(sub.script!.conversationId, ctx)
