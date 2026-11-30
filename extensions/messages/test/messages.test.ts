@@ -1157,25 +1157,30 @@ it('bounds the log and exposes no user posting action', async () => {
   expect(actions).not.toHaveProperty('post')
   expect(actions).not.toHaveProperty('read')
 })
-it('queues a busy recipient as follow-up, or steers its current run; @ultimate steers by default', async () => {
+it('queues a busy recipient as follow-up, or steers its current run; @ultimate and a parent steer by default', async () => {
   // The fixture's sender, #1, is @ultimate unless the case hands that role to another conversation.
+  // RevenueHunt #766889: a coordinator's correction to its busy worker, sent as a follow-up by default, arrived
+  // only after the worker had reported and started its next run, which undid the worker's committed work.
   const cases = [
-    { extra: { steer: false }, ultimate: true, steer: false },
-    { extra: { steer: true }, ultimate: false, steer: true },
-    { extra: {}, ultimate: true, steer: true },
-    { extra: {}, ultimate: false, steer: false },
+    { extra: { steer: false }, ultimate: true, subagent: false, steer: false },
+    { extra: { steer: true }, ultimate: false, subagent: false, steer: true },
+    { extra: {}, ultimate: true, subagent: false, steer: true },
+    { extra: {}, ultimate: false, subagent: false, steer: false },
+    { extra: {}, ultimate: false, subagent: true, steer: true },
+    { extra: { steer: false }, ultimate: false, subagent: true, steer: false },
   ]
-  for (const { extra, ultimate, steer } of cases) {
+  for (const { extra, ultimate, subagent, steer } of cases) {
     const f = await fixture()
     if (!ultimate)
       await f.opened.harness.commit(async (tx) => {
         ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = 999 as ConversationId
       }, context)
-    await f.recipient.submit({ type: 'input', content: 'HOLD' }, context)
+    const recipient = subagent ? await worker(f) : f.recipient
+    await recipient.submit({ type: 'input', content: 'HOLD' }, context)
     await until(f.holding)
-    await f.send(String(f.recipient.id), 'Busy message', extra)
+    await f.send(String(recipient.id), 'Busy message', extra)
     const page = await f.host.scanSubmissions(
-      { conversationId: f.recipient.id },
+      { conversationId: recipient.id },
       100,
       undefined,
       context,
@@ -1185,11 +1190,11 @@ it('queues a busy recipient as follow-up, or steers its current run; @ultimate s
       false,
     )
     f.hold.release()
-    await until(async () => (await replies(f)).length === 1)
+    await until(async () => (await f.log())!.messages[0]?.state === 'answered')
     expect(f.observed.some((t) => t.startsWith('Message from') && t.includes('Busy message'))).toBe(
       true,
     )
-    const view = await f.recipient.context(context)
+    const view = await recipient.context(context)
     expect(view.entries.find((e) => e.kind === 'board.message')?.data).toMatchObject({
       delivery: steer ? 'steer' : 'followUp',
     })
