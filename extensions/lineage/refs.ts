@@ -22,12 +22,12 @@ export const TallyDoc = docRef<{
   since?: EntryId
 }>('lineage.tally')
 
-/** One project memory: a durable decision, fact or lesson a future branch needs, or a pointer to an archived feature's entry. */
+/** One project memory: a durable decision, fact or lesson a future branch needs, or a shelved feature's archive entry. */
 export type MemoryItem = {
   kind: 'decision' | 'fact' | 'lesson' | 'archive'
   /** One line, at most 120 characters: what the index shows. */
   line: string
-  /** The full memory, at most 2000 characters. */
+  /** The full memory, at most 2000 characters; an archive entry's at most 10000. */
   body: string
   /** Where it was learned, `#<conversation>/<entry>`. */
   source?: string

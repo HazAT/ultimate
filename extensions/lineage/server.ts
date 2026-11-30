@@ -70,6 +70,7 @@ import { BranchedEntry } from './entries.shared.ts'
 import { NoteEntry } from '../entries/api.ts'
 import {
   applyMemoryOps,
+  ARCHIVE_BODY_CHARS,
   BODY_CHARS,
   LINE_CHARS,
   memoryBrief,
@@ -1501,7 +1502,7 @@ export default function lineageExtension(host: ExtensionHost) {
       defineTool({
         name: 'remember',
         deferred: true,
-        description: `Change a root's project memory in one atomic batch. Memory is for what a future branch would get wrong without it: the user's way of working, standing decisions with their reason, lessons from real incidents, and kind 'archive' for a pointer to a shelved feature's archive entry (the archive skill); never what code, docs, git or your prompt show, one-off outcomes or tabled ideas. Limits, checked before anything is written: ${MEMORY_RULES}. One op over a limit refuses the whole batch, so count a line's characters before you send it and keep detail in the body. Ops are {op:'add', slug, kind: 'decision'|'fact'|'lesson'|'archive', line, body, source?}, {op:'update', slug, kind?, line?, body?, source?} and {op:'delete', slug}; source is \`#<conversation>/<entry>\`. \`root\` defaults to your tree's root, or outside a tree to the project's only root.`,
+        description: `Change a root's project memory in one atomic batch. Memory is for what a future branch would get wrong without it: the user's way of working, standing decisions with their reason, lessons from real incidents, and kind 'archive' for a shelved feature's full archive entry (the archive skill); never what code, docs, git or your prompt show, one-off outcomes or tabled ideas. Limits, checked before anything is written: ${MEMORY_RULES}. One op over a limit refuses the whole batch, so count a line's characters before you send it and keep detail in the body. Ops are {op:'add', slug, kind: 'decision'|'fact'|'lesson'|'archive', line, body, source?}, {op:'update', slug, kind?, line?, body?, source?} and {op:'delete', slug}; source is \`#<conversation>/<entry>\`. \`root\` defaults to your tree's root, or outside a tree to the project's only root.`,
         parameters: obj({
           root: opt(int({ minimum: 1 })),
           ops: arr(
@@ -1521,8 +1522,8 @@ export default function lineageExtension(host: ExtensionHost) {
               ),
               body: opt(
                 str({
-                  maxLength: BODY_CHARS,
-                  description: `The full memory, at most ${BODY_CHARS} characters; split longer text across memories`,
+                  maxLength: ARCHIVE_BODY_CHARS,
+                  description: `The full memory, at most ${BODY_CHARS} characters (${ARCHIVE_BODY_CHARS} for kind archive); split longer text across memories`,
                 }),
               ),
               source: opt(str({ description: '#<conversation>/<entry>' })),

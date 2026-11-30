@@ -58,7 +58,7 @@ documents, tools and model-facing text.
 
 `lineage.memory` on a root (`MemoryDoc` in `refs.ts`) holds up to 150 memories (`MEMORY_LIMIT`) by slug
 (`^[a-z0-9][a-z0-9-]{0,47}$`): `{ kind: 'decision' | 'fact' | 'lesson' | 'archive', line, body, source?, updated }`, `line` one line
-of at most 120 characters, `body` at most 2000, `source` a `#<conversation>/<entry>` breadcrumb.
+of at most 120 characters, `body` at most 2000 (10000 for `archive`), `source` a `#<conversation>/<entry>` breadcrumb.
 
 - **Writing.** Every write goes through `applyMemoryOps` (`memory.ts`) as an all-or-nothing batch of
   `{op:'add', slug, kind, line, body, source?}`, `{op:'update', slug, …}` and `{op:'delete', slug}`. The deferred
@@ -76,8 +76,8 @@ of at most 120 characters, `body` at most 2000, `source` a `#<conversation>/<ent
 - **What earns a memory.** Only what a branch cannot learn from the code, docs, its instructions or the history and
   would get wrong without it: how the user likes to work, standing decisions with their reason, lessons from real
   incidents. Landings write no memory; @ultimate remembers by judgment, and each dream's memory pass prunes what no
-  longer passes that test. An `archive` memory is the exception: a pointer to a shelved feature's entry in
-  `.ultimate/archive/` (the `archive` skill), kept until the user drops the feature for good.
+  longer passes that test. An `archive` memory is the exception: a shelved feature's whole archive entry in its body (the
+  `archive` skill), kept until the user drops the feature for good.
 
 The **Memory** surface (`MEMORY_SURFACE` in `ui.solid.tsx`, opened from the sidebar's Memory row) shows every root's memory
 grouped into Decisions, Facts, Lessons and Archived, newest first, with a filter, the count and brief size, and the `MemoryHeader`

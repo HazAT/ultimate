@@ -8,8 +8,11 @@ export const MEMORY_SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/
 const KINDS = ['decision', 'fact', 'lesson', 'archive'] as const
 export const LINE_CHARS = 120
 export const BODY_CHARS = 2000
+export const ARCHIVE_BODY_CHARS = 10000
+const bodyLimit = (kind: MemoryItem['kind']) =>
+  kind === 'archive' ? ARCHIVE_BODY_CHARS : BODY_CHARS
 
-export const MEMORY_RULES = `slug kebab-case, matching ${MEMORY_SLUG.source} (at most 48 characters); line a single line of at most ${LINE_CHARS} characters; body at most ${BODY_CHARS} characters; at most ${MEMORY_LIMIT} memories per root`
+export const MEMORY_RULES = `slug kebab-case, matching ${MEMORY_SLUG.source} (at most 48 characters); line a single line of at most ${LINE_CHARS} characters; body at most ${BODY_CHARS} characters, ${ARCHIVE_BODY_CHARS} for kind archive; at most ${MEMORY_LIMIT} memories per root`
 
 export type MemoryOp =
   | {
@@ -58,10 +61,6 @@ function parseOp(value: unknown, index: number): MemoryOp {
   }
   if (body !== undefined) {
     if (typeof body !== 'string' || !body.trim()) return fail('body must be non-empty text')
-    if (body.trim().length > BODY_CHARS)
-      return fail(
-        `body is ${body.trim().length} characters; it must be at most ${BODY_CHARS}: shorten it or split it across memories`,
-      )
     fields.body = body.trim()
   }
   if (source !== undefined) {
@@ -102,6 +101,11 @@ export async function applyMemoryOps(
       const { slug: _, op: __, ...fields } = op
       validatedBatchBeforeAnyWrite.set(op.slug, { ...current, ...fields, updated: now })
     }
+    const item = validatedBatchBeforeAnyWrite.get(op.slug)
+    if (item && item.body.length > bodyLimit(item.kind))
+      throw new Error(
+        `Op ${index + 1}: body is ${item.body.length} characters; a${item.kind === 'archive' ? 'n' : ''} ${item.kind} body must be at most ${bodyLimit(item.kind)}: shorten it or split it across memories`,
+      )
     done[op.op].push(op.slug)
   }
   if (validatedBatchBeforeAnyWrite.size > MEMORY_LIMIT)

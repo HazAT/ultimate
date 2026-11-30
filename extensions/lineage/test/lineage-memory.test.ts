@@ -142,13 +142,28 @@ it('applies memory ops atomically and holds the cap', async () => {
     [[add('fine'), { ...add('multi'), line: 'one\ntwo' }], 'one non-empty line'],
     [
       [add('fine'), { ...add('big'), body: 'x'.repeat(2001) }],
-      'body is 2001 characters; it must be at most 2000',
+      'body is 2001 characters; a fact body must be at most 2000',
+    ],
+    [
+      [add('fine'), { ...add('shelved'), kind: 'archive', body: 'x'.repeat(10_001) }],
+      'body is 10001 characters; an archive body must be at most 10000',
+    ],
+    [
+      [add('fine'), { op: 'update', slug: 'pnpm', body: 'x'.repeat(2001) }],
+      'a fact body must be at most 2000',
     ],
     [[add('fine'), { ...add('odd'), kind: 'opinion' }], 'kind must be'],
   ] as const)
     await expect(apply(server, [...ops])).rejects.toThrow(error)
   expect(Object.keys(await memories(server))).toEqual(['pnpm'])
   await expect(apply(server, [add('x')], 99)).rejects.toThrow('not a listed root')
+
+  // An archive memory carries the whole archive entry; turning it into another kind refuses the long body.
+  await apply(server, [{ ...add('shelved'), kind: 'archive', body: 'x'.repeat(10_000) }])
+  await expect(apply(server, [{ op: 'update', slug: 'shelved', kind: 'fact' }])).rejects.toThrow(
+    'a fact body must be at most 2000',
+  )
+  await apply(server, [{ op: 'delete', slug: 'shelved' }])
 
   // At the cap a further add refuses; a delete and an add in one batch pass.
   await apply(
