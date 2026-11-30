@@ -47,7 +47,7 @@ export function ReplyAction(props: { entry: EntryRecord; text: string }) {
       {(text) => (
         <Button
           aria-label={`Reply to message #${props.entry.id}`}
-          class="h-auto rounded p-0.5 font-normal transition-colors hover:text-foreground [&_svg]:size-3"
+          class="order-last h-auto rounded p-0.5 font-normal transition-colors hover:text-foreground [&_svg]:size-3"
           data-reply={props.entry.id}
           onClick={() => {
             setTarget({
@@ -89,7 +89,7 @@ export function ReplyComposer(props: SolidComposerProps) {
             <div class="flex min-w-0 items-center gap-1 rounded-md border border-l-2 border-border/70 border-l-brand/70 bg-muted/30 pr-1 font-mono text-[11px] text-muted-foreground">
               <Button
                 aria-label={`Show message #${open().entry}, which this reply answers`}
-                class="h-auto min-w-0 flex-1 justify-start gap-2 py-1.5 pl-2.5 text-left font-normal pointer-coarse:py-2.5"
+                class="h-auto min-w-0 flex-1 justify-start gap-2 py-1.5 pl-2.5 text-left text-[11px] font-normal pointer-coarse:py-2.5"
                 onClick={() => reveal(conversation().id!, open().entry)}
                 size={null}
                 title="Show the message"
@@ -143,7 +143,7 @@ function Quote(props: { conversation: ConversationId; entry: EntryId }) {
   return (
     <Button
       aria-label={`Show message #${props.entry}, which this message replies to`}
-      class="ml-auto h-auto max-w-[min(32rem,100%)] min-w-0 justify-start gap-2 rounded-md border-l-2 border-l-brand/60 bg-muted/30 py-1 pr-2.5 pl-2 text-left font-mono text-[11px] font-normal text-muted-foreground hover:bg-muted/60 hover:text-foreground pointer-coarse:py-2"
+      class="h-auto max-w-[min(32rem,100%)] self-start min-w-0 justify-start gap-2 rounded-md border-l-2 border-l-brand/60 bg-muted/30 py-1 pr-2.5 pl-2 text-left font-mono text-[11px] font-normal text-muted-foreground hover:bg-muted/60 hover:text-foreground pointer-coarse:py-2"
       data-reply-quote={props.entry}
       onClick={() => reveal(props.conversation, props.entry)}
       size={null}

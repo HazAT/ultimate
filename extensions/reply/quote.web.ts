@@ -30,7 +30,13 @@ export function excerptOf(entry: EntryRecord | undefined) {
     typeof content === 'string'
       ? content
       : content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(' ')
-  return (quoted(text)?.rest ?? text).replace(/\s+/g, ' ').trim()
+  return (quoted(text)?.rest ?? text)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*(?:[-*+]|\d+\.|#+|>)\s+/gm, '')
+    .replace(/[*_`~]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 export const isUserMessage = (entry: EntryRecord | undefined) => entry?.model?.[0]?.role === 'user'
