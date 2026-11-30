@@ -707,7 +707,7 @@ function backend(host: ExtensionHost) {
           'lastOutputAt',
         ] as const)
           delete a.script[key]
-        effect = { id, action: 'pause', ...(pid ? { previousPid: pid } : {}) }
+        effect = { id, action: 'reset', ...(pid ? { previousPid: pid } : {}) }
       }
     } else if (args.action === 'pause') {
       a.enabled = false

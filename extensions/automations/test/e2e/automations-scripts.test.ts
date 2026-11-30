@@ -1035,3 +1035,35 @@ it('resets a script when an update changes its ask or once: re-enabled, no old f
   )
   expect(await entries(watcher, 'automations.failed')).toHaveLength(1)
 })
+
+it('resumes a script in the same round as the update that resets it, after its old state is gone', async () => {
+  // Regression: the update's delivery removed $AUTOMATION_STATE outside the per-automation process queue, so a resume
+  // in the same tool round raced the removal: its mkdir failed with ENOENT, or the removal failed with ENOTEMPTY and
+  // the watcher never got its brief. Thousands of old files keep the removal running while the resumed script starts.
+  const { app, folder } = sharedFixture()
+  const caller = await app.harness.createConversation({ ownership: { kind: 'ownerless' } }, context)
+  const invoke = (action: string, args: JsonValue) =>
+    app.extensions.invoke('automations', action, args, new AbortController().signal, caller.id)
+  const sub = (await invoke('create', { name: 'Watch', ask: 'Watch target 1' })) as Automation
+  const watcher = (await app.harness.conversation(sub.script!.conversationId, context))!
+  await failed(app, watcher.id)
+  await writeRun(
+    folder(sub.id),
+    'touch "$AUTOMATION_STATE/mine"; until [ -e go ]; do sleep 0.05; done; echo FIRE $(ls "$AUTOMATION_STATE")',
+  )
+  await Promise.all(
+    Array.from({ length: 20000 }, (_, i) => writeFile(join(folder(sub.id), `state/old-${i}`), '')),
+  )
+
+  await invoke('update', { id: sub.id, ask: 'Watch target 2' })
+  await invoke('resume', { id: sub.id })
+  await until(
+    async () =>
+      (await watcher.context(context)).entries.filter((e) => e.kind === 'automations.writing')
+        .length === 2,
+  )
+  await writeFile(join(folder(sub.id), 'go'), '')
+  const log = async () => ((await invoke('log', { id: sub.id })) as { text: string }).text
+  await until(async () => (await log()) !== '')
+  expect(await log()).toBe('FIRE mine')
+})
