@@ -34,7 +34,7 @@ import { ASK } from './ask.shared.ts'
 import { CallerAction, SettleAction } from './refs.ts'
 import type { Via } from './refs.ts'
 import { implementAction } from '../../lib/actions.ts'
-import { imagesParameter, SCAN_PAGE } from './images.ts'
+import { imagesParameter, SCAN_PAGE } from '../../lib/images.ts'
 import { owed, parentOf, resolveRecipient, Serving, Started, starterOf } from './addresses.ts'
 import { Concluded } from '../conversations/api.ts'
 import { dropped } from './outcomes.ts'
@@ -184,7 +184,7 @@ export const actions = {
       do {
         const page = await tx.scanEntries(
           { conversationId: parseConversationId(Number(conversation)) },
-          SCAN_PAGE,
+          200,
           cursor,
         )
         const found = callerOf(page.items, scriptParentCallId)
