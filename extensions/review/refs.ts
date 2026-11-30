@@ -6,10 +6,10 @@ import type { ReviewComment } from './types.ts'
 /**
  * What to review, as text: `uncommitted` (the work tree against `HEAD`, untracked files included; `uncommitted:<id>`
  * in conversation `id`'s worktree), a commit (`<sha>`
- * or any ref naming one), a range `<a>...<b>` (what `b` changed since it forked from `a`, as a landing's
+ * or any ref naming one), `<a>..<b>` (exact commit-to-commit diff), `<a>...<b>` (what `b` changed since it forked from `a`, as a landing's
  * `<base>...<sha>`), or `branch:<name>` (the branch against the target branch it lands on).
  */
-export type ReviewKind = 'uncommitted' | 'commit' | 'range' | 'branch'
+export type ReviewKind = 'uncommitted' | 'commit' | 'exact' | 'range' | 'branch'
 
 /** One changed file. Its hunks are in the diff's `patch` unless it is `binary`, `tooLarge`, `typeChanged` or `symlink`. */
 export type ReviewFile = {
@@ -35,7 +35,7 @@ export type ReviewDiff = {
   kind: ReviewKind
   /** One line naming what is shown: `Uncommitted changes`, a commit's subject, `main...feature`. */
   title: string
-  /** The full shas compared, where there are two commits: the merge base (or parent) and the tip. */
+  /** The full shas compared, where there are two commits: the requested base (or merge base or parent) and the tip. */
   base?: string
   head?: string
   /** `git diff` output of every file that fits, for `parsePatchFiles` of `@pierre/diffs`. */

@@ -7,12 +7,14 @@ no repository of its own reviews the subfolder repository its conversations work
 - `uncommitted`: the work tree against `HEAD`, untracked files included (ignored ones not). `uncommitted:<id>` is the
   same in conversation `id`'s checkout; its default recipient is `id`.
 - `<sha>` (or any ref naming a commit): that commit against its first parent; a root commit against the empty tree.
+- `<a>..<b>`: the exact commit-to-commit diff, comparing the trees at `a` and `b` even when they diverged.
 - `<a>...<b>`: what `b` changed since it forked from `a`, as a landing's `<base>...<sha>`.
 - `branch:<name>`: the branch against the target branch it lands on (its worktree's target, else the branch the
   conversation's checkout is on).
 
 The header picks the spec (recent choices from `ranges`, or any spec typed in), sums `+N −M · K files`, switches split and
-unified, and links the range to DiffsHub when `origin` is on GitHub. On a phone the file list is a dropdown and the
+unified, and links commits and merge-base ranges to DiffsHub when `origin` is on GitHub. Exact diffs stay local: the
+DiffsHub shortcut compares from the merge base. On a phone the file list is a dropdown and the
 diff is unified. The diff stack is virtualized; the viewer loads with the surface, not with the app.
 
 **Comments.** Click a line number (shift-click or drag for a range, on either side) or the gutter `+` to open an
@@ -32,7 +34,7 @@ comment's `file:line` chip opening Review there. The model reads `reviewText` (`
 in them, with control characters such as a newline written as`\n`.
 
 Links: `/?review=<spec>` opens Review at that spec, and the address carries `?review=` while Review is on screen;
-`&file=<path>&line=<n>` (and `&side=old`) scrolls to that line and marks it.
+`&conversation=<id>` selects the checkout and `&file=<path>&line=<n>` (and `&side=old`) scrolls to that line and marks it.
 `events.emit('review:open', { spec, at })` does the same from code, with optional `at: { file, line, side }`. Review
 provides the `workspaces.review` point, so the landing card, the Activity feed and a root's landed list open a landing's
 commit count here (DiffsHub stays as a small ↗ beside it), and a branch row's menu has **Review changes**. Without

@@ -440,7 +440,11 @@ function ReviewScope(props: {
   const [drafts, update] = useDrafts(() => draftsKey(props.scope.spec, props.scope.conversation))
   const suggested = useAction(RecipientAction, args, { conversation: ROOT, onError: keepLast })
   const to = () => drafts().to ?? suggested.data()?.conversation
-  const data = createMemo(() => (diff.data()?.spec === props.scope.spec ? diff.data() : undefined))
+  const data = createMemo(() => {
+    const result = diff.data()
+    if (result?.kind === 'exact' && diff.error()) return undefined
+    return result?.spec === props.scope.spec ? result : undefined
+  })
   const setSpec = (spec: string) => props.setSpec(spec)
   createEffect(
     () => ({ next: diff.data()?.spec, requested: props.scope.spec }),

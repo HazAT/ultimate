@@ -34,16 +34,14 @@ function plain(part: string, spec: string) {
 }
 
 async function commit(cwd: string, ref: string, signal?: AbortSignal) {
-  const sha = await git(
-    { cwd, signal },
-    'rev-parse',
-    '--verify',
-    '--quiet',
-    '--end-of-options',
-    `${ref}^{commit}`,
-  ).catch(() => '')
-  if (!sha) throw new Error(`Not a commit: ${ref}`)
-  return sha
+  const resolve = (revision: string) =>
+    git({ cwd, signal }, 'rev-parse', '--verify', '--quiet', '--end-of-options', revision)
+  try {
+    const object = ref.includes(':') ? await resolve(ref) : ref
+    return await resolve(`${object}^{commit}`)
+  } catch {
+    throw new Error(`Not a commit: ${ref}`)
+  }
 }
 
 const emptyTree = (cwd: string) => git(cwd, 'hash-object', '-t', 'tree', '/dev/null')
@@ -65,12 +63,16 @@ async function sides(cwd: string, spec: string, options: Options): Promise<Sides
     const base = await git({ cwd, signal }, 'merge-base', await commit(cwd, target, signal), head)
     return { kind: 'branch', title: `${target}...${branch}`, base, head }
   }
-  if (spec.includes('...')) {
-    const parts = spec.split('...')
+  if (spec.includes('..')) {
+    const separator = spec.includes('...') ? '...' : '..'
+    const parts = spec.split(separator)
     if (parts.length !== 2) throw new Error(`Invalid spec: ${spec}`)
     const [from, to] = parts.map((part) => plain(part, spec))
     const head = await commit(cwd, to, signal)
-    const base = await git({ cwd, signal }, 'merge-base', await commit(cwd, from, signal), head)
+    const start = await commit(cwd, from, signal)
+    if (separator === '..')
+      return { kind: 'exact', title: 'Exact commit-to-commit diff', base: start, head }
+    const base = await git({ cwd, signal }, 'merge-base', start, head)
     return { kind: 'range', title: spec, base, head }
   }
   const head = await commit(cwd, plain(spec, spec), signal)
