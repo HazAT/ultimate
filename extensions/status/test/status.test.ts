@@ -103,6 +103,7 @@ it('summarizes the clone, failures, providers, questions, busy conversations and
       { provider: 'b', state: 'failing', error: 'invalid_grant' },
     ],
     questions: { count: 2, first: { text: 'Ship it?', conversation: 9, message: 4 } },
+    waiting: 2,
     busy: 2,
     idle: 1,
     extensions,
@@ -115,10 +116,20 @@ it('leaves out what an extension that is off owns', async () => {
     at: 1000,
     generation: 3,
     questions: { count: 2, first: { text: 'Ship it?', conversation: 9, message: 4 } },
+    waiting: 2,
     busy: 2,
     idle: 1,
     extensions,
   })
+})
+
+it("counts Dream's open ask as waiting, as the Inbox tab does", async () => {
+  const withAsk = host()
+  withAsk.want = ((api: { name: string }) =>
+    api.name === 'dream' ? { waiting: async () => 1 } : services[api.name]) as ExtensionHost['want']
+  const result = await status(withAsk, 0, 1000, signal)
+  expect(result.questions.count).toBe(2)
+  expect(result.waiting).toBe(3)
 })
 
 it('includes optional progress from a project extension and leaves it out otherwise', async () => {

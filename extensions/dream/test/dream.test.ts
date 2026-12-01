@@ -20,6 +20,7 @@ import { ContextUsageDoc } from '../../conversations/api.ts'
 import { SubmitAfter, submitAfter } from '../../conversations/submit.ts'
 import automations, { actions as automationActions, Automations } from '../../automations/server.ts'
 import { Hold } from '../../automations/api.ts'
+import { DreamApi } from '../api.ts'
 import dream, { actions, branched, Next, toolStats, userActions } from '../server.ts'
 import { buildSeed } from '../seed.ts'
 import {
@@ -299,8 +300,13 @@ it("asks the user on a built-in's fire instead of dreaming, and Start launches @
   expect(await actions.park({ handoff: 'Open: three branches.' }, f.call)).toMatchObject({
     parked: expect.any(Number),
   })
+  const waiting = () => f.host.need(DreamApi).waiting(context)
+  expect(await waiting()).toBe(1)
+  await actions.later({ until: Date.now() + 3600_000 }, f.call)
+  expect(await waiting()).toBe(0)
   await actions.later({ idle: true }, f.call)
   expect((await ask())?.snooze).toEqual({ idle: true })
+  expect(await waiting()).toBe(1)
   // Start, here by @ultimate in the user's place, sends the parked handoff and closes the ask.
   expect(await actions.start(null, f.agentCall)).toEqual({ requested: true })
   await until(async () => (await f.requests()).length === 2)

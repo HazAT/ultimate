@@ -4,6 +4,7 @@ import type { MemoryItem } from '../lineage/refs.ts'
 import type { Todo } from '../todos/refs.ts'
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 import type { CreateArgs, Schedule } from '../automations/refs.ts'
+import type { Ask } from './refs.ts'
 
 export type Seed = {
   from: { name: string; number: number }
@@ -57,4 +58,11 @@ export function busyElsewhere(conversations: readonly ConversationSummary[]) {
   return conversations
     .filter((item) => item.busy)
     .map((item) => ({ id: item.id, title: item.title ?? `#${item.id}` }))
+}
+
+export function askWaits(ask: Ask | undefined, othersRunning: number, now: number) {
+  if (!ask) return false
+  const snooze = ask.snooze
+  if (!snooze) return true
+  return 'idle' in snooze ? othersRunning === 0 : snooze.until <= now
 }

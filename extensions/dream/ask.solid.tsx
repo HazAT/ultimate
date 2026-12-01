@@ -21,6 +21,7 @@ import type { InboxItem } from '../inbox/ui.solid.tsx'
 import { StandingDoc, talkToUltimate } from '../subagents/ui.solid.tsx'
 import { DreamDoc, LaterAction, SkipAction, StartAction } from './refs.ts'
 import type { Ask } from './refs.ts'
+import { askWaits } from './types.shared.ts'
 
 export const COMPACTION_SOON_PERCENT = 85
 const SNOOZE_MS = 2 * 3600_000
@@ -46,12 +47,8 @@ function useAskState() {
     () => conversations().filter((item) => item.busy && item.id !== ultimate()).length,
   )
   const percent = () => (ultimate() === undefined ? undefined : usage()?.percent)
-  const hidden = createMemo(() => {
-    const snooze = ask()?.snooze
-    if (!snooze) return false
-    return 'idle' in snooze ? running() > 0 : snooze.until > now()
-  })
-  return { ask, running, percent, hidden, ultimate }
+  const waits = createMemo(() => askWaits(ask(), running(), now()))
+  return { ask, running, percent, waits, ultimate }
 }
 
 const runningText = (running: number) =>
@@ -62,7 +59,7 @@ export function useAskItems() {
   const pane = <AskPane state={state} />
   return createMemo((): InboxItem[] => {
     const ask = state.ask()
-    if (!ask || state.hidden()) return []
+    if (!ask || !state.waits()) return []
     const percent = state.percent()
     return [
       {

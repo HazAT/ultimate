@@ -33,6 +33,7 @@ One compact, read-only summary of this Ultimate for dashboards that poll several
     "count": 1,
     "first": { "text": "questions 1. Ship it?", "conversation": 57, "message": 812 }
   },
+  "waiting": 2,
   "busy": 3,
   "idle": 5,
   "extensions": [
@@ -53,6 +54,7 @@ Each field comes from the API of the extension that owns it, never from its docu
 - `failures`: the failed runs Watchdog reported since `since` (`WatchdogApi.failures()`), newest first. Watchdog keeps the last 20, including @ultimate's own. Absent while Watchdog is off.
 - `providers`: Health's providers with a login on this machine (`HealthApi.providers()`), with `state` `ok`, `failing` or `unknown`, and the error of a failing one. Absent while Health is off.
 - `questions`: the messages waiting on the user's answer (`MessagesApi.openQuestions()`), `first` the oldest, its text the one line its card shows.
+- `waiting`: everything the Inbox shows the user now, the same number as its tab: the open questions plus Dream's ask to dream while it is open and not snoozed (`DreamApi.waiting()`). The project rail counts this.
 - `busy`: lineage branches (coordinators), standing agents (@ultimate, @triage, @lander, …) and ownerless top-level chats configured from a resident definition (a project's per-design or per-question chats) running a turn now, themselves or through any conversation they own at any depth (workers, reviewers, scouts, designers); each counts once, so a branch at rest with three workers at work counts 1. Side chats and subagents don't count on their own.
 - `idle`: lineage branches (coordinators) neither concluded nor running a turn, themselves or through a conversation they own; standing agents, roots, side chats and subagents don't count.
 - `extensions`: every discovered extension from the host's registry (`host.extensions()`), with its `source` (`builtin`, `user` or `project`), whether it is `enabled`, and `error` when its server facet failed to load. A dashboard compares the enabled set with what it expects, and spots a broken extension after a rollout.

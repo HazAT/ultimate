@@ -166,7 +166,7 @@ function Projects(props: { close: () => void }) {
 
 function Choice(props: { project: RunningProject; family: readonly string[]; reachable: boolean }) {
   const here = () => props.project.current
-  const questions = () => props.project.questions ?? 0
+  const waiting = () => props.project.waiting ?? 0
   return (
     <CommandItem
       class={cn(
@@ -207,14 +207,14 @@ function Choice(props: { project: RunningProject; family: readonly string[]; rea
       </span>
       <span class="ml-auto flex shrink-0 items-center gap-2 pl-3 font-mono text-[11px] text-muted-foreground tabular-nums">
         <Show
-          when={questions() > 0}
+          when={waiting() > 0}
           fallback={
             <Show when={(props.project.busy ?? 0) > 0}>
               <span class="size-1.5 animate-pulse-dot rounded-full bg-brand" />
             </Show>
           }
         >
-          <span class="text-amber-700 dark:text-amber-300">{questions()} for you</span>
+          <span class="text-amber-700 dark:text-amber-300">{waiting()} for you</span>
         </Show>
         {here() ? 'this tab' : shownPort(props.project, location)}
       </span>
@@ -241,7 +241,7 @@ function PhoneProjects() {
     every: () => (visible() ? PHONE_POLL_MS : undefined),
   })
   const projects = () => list.data() ?? []
-  const waiting = () => projects().some((project) => (project.questions ?? 0) > 0)
+  const waiting = () => projects().some((project) => (project.waiting ?? 0) > 0)
   return (
     <Show when={projects().length >= 2}>
       <Button

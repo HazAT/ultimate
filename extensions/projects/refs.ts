@@ -21,8 +21,8 @@ export type RunningProject = {
   repo?: { name: string; url: string; visibility?: 'public' | 'private' | 'internal' }
   /** Conversations running a turn now; absent when its `status` did not answer. */
   busy?: number
-  /** Messages waiting on the user's answer; absent when its `status` did not answer. */
-  questions?: number
+  /** What its Inbox shows the user: open questions and other waiting items; absent when its `status` did not answer. */
+  waiting?: number
   /** Top-level conversations neither concluded nor running a turn; absent when its `status` did not answer or lacks it. */
   idle?: number
   /** Runs Watchdog reported failed in the last hour; absent while Watchdog is off there. */
