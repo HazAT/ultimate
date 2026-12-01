@@ -14,8 +14,8 @@ reaches anyone twice.
    opens no reply path: a child's answer comes back as its report, anyone else's as a message of its own, or not at
    all. A child that needs a decision puts the question in its final answer.
 3. **`ask` is the one way to reach the user.** An agent asks the user a decision with an answer card in its own
-   conversation. A run's final answer answers whoever woke that run: the user who typed, the starter whose input it
-   was.
+   conversation. A run's final answer goes to the user who typed, and up to the starter as the child's report;
+   another project's asker gets it as the reply to its `tell`.
 4. **Automations are a run that writes a script.** A watcher writes a script that watches something; each `FIRE` is an
    input to the automation's subscribers, and nothing else. What a subscriber does with it is its own run.
 5. **Other projects.** One project's @ultimate reaches another's with `tell`, and only @ultimate crosses. A `tell` is
@@ -142,7 +142,7 @@ a subscribed timer (the `WaitTimers` point, which automations provides). Rows na
 `ask { text, questions, images? }` asks the user with an answer card in the caller's own conversation and is the
 run's final answer; any conversation except a subagent may call it. It stores a reply-expected message to `user` and
 ends the run after its tool round, even beside other calls (an `afterTools` hook returns `{ terminate: true }`). Routing
-reads the ask's `text` as the run's answer (`answer.ts`), so whoever woke the run gets the same text. A codemode script
+reads the ask's `text` as the run's answer (`answer.ts`), so it goes where the run's final answer goes. A codemode script
 cannot call it, since a script cannot end the run. While a user message it has read is open, @ultimate's ask answers it
 and stays open, so it can ask one card after another.
 
