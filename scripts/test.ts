@@ -23,11 +23,13 @@ const commands: Record<Suite, string[]> = {
 const sharedByEveryTest =
   /^(server|shared|lib|lint|bin|patches|web\/src\/sdk)\/|^test\/(?!.*\.test\.)|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|tsconfig[^/]*\.json)$/
 const reachedThroughBundleOrProcess = /^(web|scripts)\//
-const extensionDoc = (path: string) => path.endsWith('.md') && !path.includes('/agents/')
+const extensionDoc = (path: string) =>
+  path.endsWith('.md') && !/^extensions\/[^/]+\/agents\//.test(path)
 const extensionSource = (path: string) =>
   /^extensions\/[^/]+\/(?!test\/)/.test(path) && !extensionDoc(path)
 const browserOnly = /\.(solid\.tsx|web\.ts|css)$/
 const bootsEveryExtension = 'test/e2e/disable-each.test.ts'
+const buildsTheBundle = 'test/e2e/web-build.test.ts'
 const readersOf: [RegExp, string][] = [
   [/^(\.ultimate\/)?skills\//, 'test/skills.test.ts'],
   [/^(\.ultimate\/)?agents\//, 'test/ultimate.test.ts'],
@@ -137,8 +139,8 @@ export async function selectByPath(cwd: string, paths: string[]) {
     cwd,
   ))
     for (const file of await testsIn(cwd, folder)) files.add(file)
-  if (paths.some((path) => extensionSource(path) && !browserOnly.test(path)))
-    files.add(bootsEveryExtension)
+  for (const path of paths.filter(extensionSource))
+    files.add(browserOnly.test(path) ? buildsTheBundle : bootsEveryExtension)
   if (changesCoreTier(paths, cwd)) for (const file of await browserTests(cwd)) files.add(file)
   for (const [path, reader] of readersOf) if (paths.some((p) => path.test(p))) files.add(reader)
   for (const path of paths) if (testFile.test(path)) files.add(path)
