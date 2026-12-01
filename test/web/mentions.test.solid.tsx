@@ -66,10 +66,7 @@ it('finds card and message references, as written, with their message href', () 
 })
 
 it('round-trips a mention through its href', () => {
-  expect(parseMention(mentionHref('157029'))).toEqual({
-    conversation: 157029,
-    entry: undefined,
-  })
+  expect(parseMention(mentionHref('157029'))).toEqual({ conversation: 157029, entry: undefined })
   expect(parseMention(mentionHref('157029', '158003'))).toEqual({
     conversation: 157029,
     entry: 158003,
