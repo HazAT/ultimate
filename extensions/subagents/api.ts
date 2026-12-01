@@ -30,7 +30,6 @@ export const Subagents = defineDoc<{
       conversationId: ConversationId
       agent: string
       background: boolean
-      reported: EntryId[]
     }
   >
   actions: Record<
@@ -41,8 +40,7 @@ export const Subagents = defineDoc<{
       answer?: EntryId
       /**
        * Unset while delivering; then `done`, `unanswered` (stopped by the parent), `interrupted` (stopped in the
-       * child), `failed` (a run failure the `ChildFailures` provider holds, or a delivery error) or `given-up` (the
-       * provider reported that failure instead of retrying it: final).
+       * child) or `failed` (a run failure the `ChildFailures` provider holds, or a delivery error).
        */
       status?: string
     }
@@ -113,8 +111,6 @@ export type SubagentsService = {
     id: ConversationId,
     options: { definition: AgentDefinition; parentAgent: Agent; modelRuntime: ModelRuntime },
   ) => Promise<void>
-  /** Inside `tx`, mark `parent`'s latest action on `child` `given-up` if it holds a failed run: reported, not retried. */
-  giveUp(tx: Tx, parent: ConversationId, child: ConversationId): Promise<void>
 }
 export type ChildFailuresService = {
   /** Whether a child input that ended unanswered for `reason` is the provider's to retry or report. */

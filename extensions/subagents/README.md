@@ -19,7 +19,9 @@ parent does not stop its children. A foreground start, message or wait returns t
 queued steering while the child keeps running; it then returns status text and the child's id, and you message, stop
 or wait again. Follow-ups do not wake waits; steering and other children's answers do.
 
-Each start or message creates a reporter that delivers the answer once, including after a restart. Undelivered answers
+Each start or message creates a reporter that delivers the answer once, including after a restart. A report's request
+id names what it reports (`subagent-answer:<answer>`, `subagent-failed:<entry>` for each input of the run), so the
+parent admits each once; `subagent stop`, `wait` and a foreground answer write the same receipt, and no report follows. Undelivered answers
 steer the current run at its next tool-round boundary, or start a run when the parent is idle. While children run or
 have inputs waiting to start, each run starts with a model-only `subagents.note` listing them, after the cached system
 prompt, which stays unchanged. Answers say `Returned model: provider/model`, read from

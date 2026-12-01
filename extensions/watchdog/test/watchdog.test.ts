@@ -200,7 +200,6 @@ async function fixture(
           conversationId: child.id,
           agent: 'scout',
           background: true,
-          reported: [],
         }
       return child.id
     }, context)
