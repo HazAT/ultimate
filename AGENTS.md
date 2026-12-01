@@ -49,7 +49,7 @@ see [integration details](docs/worktrees.md#standing-permission-to-push-this-rep
 
 ## Conventions
 
-- Commits made through Ultimate carry an `Ultimate-Conversation: <id>` trailer.
+- Commits made through Ultimate's `bash` tool carry an `Ultimate-Conversation: <id>` trailer.
 - Pi is the role model: minimal, readable, malleable. Prefer platform features and existing dependencies; justify every
   new dependency in its commit message.
 - Public docs, prompts, agent definitions, skills and comments use generic names and examples ("the user", `my-app`),
@@ -66,10 +66,10 @@ see [integration details](docs/worktrees.md#standing-permission-to-push-this-rep
   `pnpm test:affected` (`scripts/test.ts`), which the lander runs on every landing.
 - Keep `pnpm test` fast: in-process, no real-time waits, default timeouts, polling only through `until` from
   `test/helpers.ts`. Fix or delete a flaky test; never skip it or raise its timeout. Tests may break production rules
-  when that makes them simpler.
+  when that makes them simpler. Load tests run only in `ultimate-eval`.
 - Every user-visible result is designed, not dumped: status and outcomes get a renderer that matches the existing cards
   (`extensions/subagents/messages.solid.tsx`, `extensions/workspaces/log.solid.tsx`), never plain Markdown. Look at the
-  running app first and check a worker's screenshots against the expected look.
+  running app first, write the expected look into the task, and check a worker's screenshots against it.
 
 ## Review quality
 

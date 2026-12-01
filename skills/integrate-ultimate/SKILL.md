@@ -94,13 +94,15 @@ files (dependencies, `.env`, database, generated files). Always check what the p
   with `ULTIMATE_SOURCE` set to the source checkout. Longer lists go into `.ultimate/worktree-setup.sh`, run as
   `["sh -e .ultimate/worktree-setup.sh"]`. Each command must be safe to repeat and finish within 120 seconds.
 - **Typical steps:** install from the lockfile (`pnpm install --frozen-lockfile --prefer-offline`, `npm ci`); copy
-  `.env` (`[ -f .env ] || cp "$ULTIMATE_SOURCE/.env" .env`); clone a SQLite file with `cp --reflink=auto` (`cp -c` on
-  macOS); give the dev server its own port from the worktree's conversation id (the folder name ends in it). The
-  lander's checkout (`*/lander/*`) needs only what the checks need.
+  `.env` (`[ -f .env ] || cp "$ULTIMATE_SOURCE/.env" .env`); clone a SQLite file, only when the worktree has none yet, with
+  `cp --reflink=auto` (`cp -c` on macOS); give the dev server its own port from the worktree's conversation id. The
+  lander's checkout needs only what the checks need. Default and configured checkout paths:
+  `extensions/workspaces/README.md`.
 - **Ask** before Postgres, MySQL or anything needing credentials, and never copy production data without the owner's
   yes.
-- **Prove it:** add a scratch worktree (`git worktree add --detach <tmp>/1 HEAD`, or the project's
-  `isolates.worktree.add`), run the setup and the project's checks there, remove it, then commit the settings.
+- **Prove it:** create a scratch worktree the way Ultimate will (the project's `isolates.worktree.add` and `path` when
+  set, else `git worktree add --detach <tmp>/1 HEAD`), run the setup there with `ULTIMATE_SOURCE` set and the
+  project's checks, remove it (with `isolates.worktree.remove` when set), then commit the settings and any script.
 
 Paths above are relative to the Ultimate clone (`../..` from this skill). Definitions are reread on every start and
 settings apply live; nothing needs a restart.
