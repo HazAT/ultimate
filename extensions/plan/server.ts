@@ -147,7 +147,7 @@ async function indexAndNameChildren(
   }
 }
 
-export const Started = defineDoc<{ started?: true }>({
+export const Started = defineDoc<{ started?: true; noted?: string }>({
   kind: 'plan.started',
   checkpointWhen: checkpointEvery(100),
   version: 1,
@@ -302,8 +302,10 @@ export default (host: ExtensionHost) => {
             }
           }
           if (!planned.has(conversationId)) return undefined
-          const content = planNote(await tx.doc(Plan, conversationId))
-          return content === undefined ? undefined : noteEntry(content)
+          const content = planNote(await tx.doc(Plan, conversationId)) ?? ''
+          if ((started.noted ?? '') === content) return undefined
+          started.noted = content
+          return content ? noteEntry(content) : undefined
         },
       }),
     ],

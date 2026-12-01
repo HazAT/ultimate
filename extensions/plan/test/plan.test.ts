@@ -551,6 +551,8 @@ it('keeps the system prompt unchanged across plan changes and places the open pl
     const transcript = await opened.root.context(context)
     const placed = await notes()
     expect(placed).toHaveLength(3)
+    await call({ action: 'show' })
+    expect(await notes()).toHaveLength(3)
     expect(placed.at(-1)).toBe('<plan>\nE2 planning Two\n</plan>')
     expect(placed[1]).toBe('<plan>\nE1 planning One\nE1.1 backlog Task\n</plan>')
     expect(
