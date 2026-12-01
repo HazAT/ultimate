@@ -27,9 +27,15 @@ import { ownerOutput, sameOwner, Serving, Started } from './addresses.ts'
 import { sendResult } from './delivery.ts'
 import { scanNonterminalTasks } from './tasks.ts'
 
-async function hasRunQueuedInputOrPendingReport(tx: Tx, id: ConversationId) {
+async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, notifies: boolean) {
   if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return true
-  return (await scanNonterminalTasks(tx, 'ultimate.subagent-reporter', id)).length > 0
+  if ((await scanNonterminalTasks(tx, 'ultimate.subagent-reporter', id)).length) return true
+  return (
+    notifies &&
+    (await scanNonterminalTasks(tx, 'lineage.notify', id)).some(
+      (task) => (task.input as { wake?: unknown }).wake !== false,
+    )
+  )
 }
 
 async function concludedOrWorkUnderway(
@@ -40,11 +46,13 @@ async function concludedOrWorkUnderway(
   const concludedByLandingOrUser = (await host.need(ConversationsApi).concludedIn(tx)).has(id)
   if (concludedByLandingOrUser) return true
   if (await host.need(WorkspacesApi).landingPending(tx, id)) return true
-  return working(tx, id)
+  return busy(tx, id, false)
 }
 
-export async function working(tx: Tx, id: ConversationId): Promise<boolean> {
-  if (await hasRunQueuedInputOrPendingReport(tx, id)) return true
+export const working = (tx: Tx, id: ConversationId) => busy(tx, id, true)
+
+async function busy(tx: Tx, id: ConversationId, notifies: boolean): Promise<boolean> {
+  if (await hasRunQueuedInputOrWakeTask(tx, id, notifies)) return true
   const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
   if (
     log.messages.some(
@@ -54,13 +62,13 @@ export async function working(tx: Tx, id: ConversationId): Promise<boolean> {
     )
   )
     return true
-  return hasBusyDescendant(tx, id)
+  return hasBusyDescendant(tx, id, notifies)
 }
-async function hasBusyDescendant(tx: Tx, id: ConversationId): Promise<boolean> {
+async function hasBusyDescendant(tx: Tx, id: ConversationId, notifies: boolean): Promise<boolean> {
   for (const child of Object.values((await tx.doc(Subagents, id)).agents))
     if (
-      (await hasRunQueuedInputOrPendingReport(tx, child.conversationId)) ||
-      (await hasBusyDescendant(tx, child.conversationId))
+      (await hasRunQueuedInputOrWakeTask(tx, child.conversationId, notifies)) ||
+      (await hasBusyDescendant(tx, child.conversationId, notifies))
     )
       return true
   return false

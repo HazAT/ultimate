@@ -40,6 +40,7 @@ import { emit } from '../../../server/events.ts'
 import messagesExtension, { actions } from '../server.ts'
 import { MessageEntry } from '../../entries/refs.ts'
 import { sendResult } from '../delivery.ts'
+import { working } from '../route.ts'
 import { serve, Serving, Started } from '../addresses.ts'
 import pauseExtension, { actions as pauseActions } from '../../pause/server.ts'
 import { AskedCalls, Messages, MessageSent } from '../api.ts'
@@ -1851,6 +1852,8 @@ it("wakes the starter with a branch's final answer while the branch waits on a n
   await b.later('Waiting on #999 to land')
   await until(async () => (await b.from()).length === 2)
   expect((await b.from())[1].report).toBe(true)
+  // A landing still keeps the branch open for the notify's result (review of 0db0157).
+  expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBe(true)
   await f.opened.harness.abortTask(notify, context)
 })
 it("wakes the starter with a branch's answer to the user typing in it", async () => {
