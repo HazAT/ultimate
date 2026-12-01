@@ -299,3 +299,20 @@ it('a run stopped after a tool call does not use up the notify', async () => {
   )
   expect(notes.map((entry) => (entry.data as { text: string }).text)).toEqual(['echo Answer'])
 })
+
+it('delivers an answer cut off at the output limit', async () => {
+  const { server } = await notifyFixture()
+  const other = await second(server)
+  await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id, wake: false })}`)
+  await server.harness.commit(async (tx) => {
+    await tx.appendEntry(other.id, {
+      kind: 'pi.assistant',
+      model: [fauxAssistantMessage('Long answer', { stopReason: 'length' })],
+    })
+  }, context)
+  await until(async () => (await pendingNotifies(server)).length === 0)
+  const notes = (await server.root.context(context)).entries.filter(
+    (entry) => entry.kind === 'lineage.note',
+  )
+  expect(notes.map((entry) => (entry.data as { text: string }).text)).toEqual(['Long answer'])
+})

@@ -541,7 +541,8 @@ function newAnswer(view: ContextView, target: ConversationId, after: EntryId | u
     if (entry.conversationId !== target) continue
     for (const message of view.contributions[index].toReversed()) {
       const text =
-        message.role === 'assistant' && message.stopReason === 'stop'
+        message.role === 'assistant' &&
+        (message.stopReason === 'stop' || message.stopReason === 'length')
           ? contentText(message.content).trim()
           : ''
       if (text) return { id: entry.id, text }
