@@ -9,6 +9,7 @@ import {
   until,
   post as requestPost,
   sourceCopy,
+  notices,
 } from '../helpers.ts'
 import { context } from '../../server/harness.ts'
 import { actionExec } from '../../server/actions.ts'
@@ -73,20 +74,15 @@ it('survives invalid settings at boot and mid-run and clears errors after repair
   await server.system.changed()
   await until(() => server.system.current().project.settings.custom === 1)
   expect(server.system.current().project.settingsError).toBeUndefined()
-  const notices: string[] = []
-  server.events.listeners.add((name, data) => {
-    if (name === 'notice') notices.push(JSON.stringify(data))
-  })
   for (const invalid of ['[]', 'null', '42', '{bad']) {
-    const before = notices.length
+    const before = (await notices(server)).length
     await writeFile(file, invalid)
     server.vite.watcher.emit('change', file)
-    await until(() => notices.length > before)
+    await until(async () => (await notices(server)).length > before)
     await server.system.changed()
     expect(server.system.current().project.settings).toEqual({})
     expect(server.system.current().project.settingsError).toBeTruthy()
   }
-  expect(notices.length).toBeGreaterThan(0)
   await writeFile(file, '{}')
   await server.system.changed()
   await until(() => !server.system.current().project.settingsError)

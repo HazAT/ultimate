@@ -43,7 +43,7 @@ import type { JsonValue } from '@earendil-works/chord/json'
 import { diffRevisions } from '@earendil-works/chord/delta'
 import { clampThinkingLevel, getSupportedThinkingLevels } from '@earendil-works/pi-ai'
 import { Metadata } from './metadata.ts'
-import { EVENT_LOG_LABEL, emit, uiChange } from './events.ts'
+import { EVENT_LOG_LABEL, emit, recordNotice, uiChange } from './events.ts'
 import { ChangedEvent, UserInputEvent } from '../shared/events.ts'
 import type { Device } from '../shared/events.ts'
 import { admit, deviceOf, sourceOf, writerDevice } from './request-security.ts'
@@ -418,7 +418,11 @@ export async function createApi(
     refreshing = refreshing
       .then(() => refreshConversations(ids))
       .catch(() =>
-        events.emit('notice', { level: 'error', message: 'Could not refresh conversation list' }),
+        recordNotice(() => harness, {
+          extension: 'core',
+          level: 'error',
+          message: 'Could not refresh conversation list',
+        }),
       )
   })
   async function stream(request: IncomingMessage, response: ServerResponse) {

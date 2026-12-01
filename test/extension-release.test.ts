@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { context } from '../server/harness.ts'
 import type { ReactorStatus } from '../server/events.ts'
-import { prepareFauxServer, temp, until } from './helpers.ts'
+import { notices, prepareFauxServer, temp, until } from './helpers.ts'
 
 it('a reactor registered inside a resource stays stopped once its facet is disabled, across a release and reacquire', async () => {
   const home = await temp('ultimate-extension-release-')
@@ -71,10 +71,6 @@ it('a core swap release ends every extension commit observer, and a reacquire at
     userHome: home,
     home: join(home, 'state'),
   })
-  const notices: string[] = []
-  prepared.events.listeners.add((name, data) => {
-    if (name === 'notice') notices.push((data as { message: string }).message)
-  })
   const observersFromExtensions = new Set<object>()
   const open = prepared.host.open.bind(prepared.host)
   prepared.host.open = async (...args) => {
@@ -108,9 +104,11 @@ it('a core swap release ends every extension commit observer, and a reacquire at
     await prepared.extensions.released()
     expect(observersFromExtensions.size).toBe(0)
     await prepared.release()
-    await prepared.go()
+    const second = await prepared.go()
     expect(observersFromExtensions.size).toBe(attachedOnOpen)
-    expect(notices.filter((message) => message.includes('Harness is not open'))).toEqual([])
+    expect(
+      (await notices(second)).filter((notice) => notice.message.includes('Harness is not open')),
+    ).toEqual([])
   } finally {
     await prepared.close()
   }

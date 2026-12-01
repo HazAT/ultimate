@@ -30,7 +30,8 @@ wait on any other name fails at once. `{ fails: '<event>' }` marks an event that
   shows each reactor's cursor, lag and last failure. In the browser, `useEvents({ events?, limit })` from `@/sdk/solid` streams
   the root's feed of the latest 100 events.
 
-Each distinct `host.notice` message of a facet is also recorded as an `ultimate.notice` event while storage is open.
+Each distinct `host.notice` message of a facet, and each distinct notice of the core (extension `core`), is recorded as an
+`ultimate.notice` event once storage is open; the Activity panel shows them under problems.
 Keep events few and small: they are history.
 
 The events today: `lineage.branched` and `lineage.rooted` (lineage has conversations mark the intent title as
