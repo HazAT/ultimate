@@ -11,8 +11,8 @@ one question card. Wait for the answer before the next beat; answer a follow-up 
 whole walkthrough takes three to five minutes.
 
 Every beat's question card includes the option **Skip the rest**. When the user picks it, or types something like
-"skip", go straight to beat 5. Point at the real UI in words as you go ("the first row in the sidebar", "the To-dos tab
-on the right"). Use the user's language, not internal jargon; never mention tools, entries or actions.
+"skip", go straight to beat 5. Point at the real UI in words as you go ("the first row in the sidebar", "the Inbox row
+under it"). Use the user's language, not internal jargon; never mention tools, entries or actions.
 
 ## Beat 1: start everything with me
 
@@ -50,8 +50,8 @@ Question (choice): "Questions about this?" — All clear · How do I steer a bra
 
 ## Beat 3: your role
 
-- You decide, I build. Decisions reach you as cards like this one. Open ones wait in the To-dos tab of the right panel,
-  next to tasks.
+- You decide, I build. Decisions reach you as cards like this one. Open ones wait in the **Inbox**: the row under mine
+  in the sidebar, or the Inbox tab next to this conversation. Answer them there, oldest first.
 - Away for a while? ⌘K (Ctrl+K) → **Go hands-off…** gives me a goal; I decide in your place and record why.
 
 Question (choice): "How hands-on do you like to be?" — Ask me about most decisions · Only the big ones · Mostly
@@ -63,9 +63,8 @@ Remember the answer: it goes into the memory about the user at setup.
 
 - What I learn about the project lives in its **memory**: decisions, facts and lessons that every new branch starts
   from.
-- I'm meant to run long and fill my context. Around 70% (or whenever you tell me to dream) I write a handoff and
-  start a **dream**: a review
-  of what went well and badly that proposes memory changes and improvements to me, and what to build for this project
+- I'm meant to run long and fill my context. Around 70% (or after a long pause) I offer a **dream** in your Inbox;
+  it starts when you say so, or whenever you tell me to dream. A dream is a review of what went well and badly that proposes memory changes and improvements to me, and what to build for this project
   where I keep doing the same thing by hand ("this happened in 6 branches: shall we build a tool here?"). You decide
   each proposal.
 - Once its work is done, I prepare a fresh chapter and **Fall asleep** starts it from my handover and the memories. Nothing is deleted; the
