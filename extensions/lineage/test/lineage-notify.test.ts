@@ -2,10 +2,7 @@ import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/provid
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import { LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { expect, it } from 'vitest'
-import { leaveNote, Notified } from '../server.ts'
 import { Messages } from '../../messages/api.ts'
 import { Subagents } from '../../subagents/api.ts'
 import { isOpen } from '../../../lib/message-state.shared.ts'
@@ -52,25 +49,24 @@ it('wakes the caller once when the conversation it waits on finishes', async () 
 it('leaves a note without waking the caller when wake is false', async () => {
   const { server } = await notifyFixture()
   const other = await second(server)
-  await ask(server, other.id, 'Done already')
   await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id, wake: false })}`)
-  await until(async () => (await kinds(server, ROOT_CONVERSATION_ID)).includes('lineage.note'))
+  await ask(server, other.id, 'Done')
   await until(async () => (await pendingNotifies(server)).length === 0)
   const view = await server.root.context(context)
   const note = view.entries.at(-1)!
   expect(note.kind).toBe('lineage.note')
   expect(note.data).toEqual({
-    text: 'echo Done already',
+    text: 'echo Done',
     from: other.id,
     source: 'finished',
-    title: 'Done already',
+    title: 'Done',
   })
   expect(
     (await server.harness.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context))?.run,
   ).toBeUndefined()
 })
 
-it('re-armed on an idle target, waits for its next answer instead of repeating one', async () => {
+it('on an idle target, waits for its next answer and delivers it once', async () => {
   const { server } = await notifyFixture()
   const other = await second(server)
   await ask(server, other.id, 'First')
@@ -79,27 +75,19 @@ it('re-armed on an idle target, waits for its next answer instead of repeating o
       (entry) => entry.kind === 'lineage.finished' || entry.kind === 'lineage.note',
     )
   await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id })}`)
-  await until(async () => (await pendingNotifies(server)).length === 0)
-  await server.root.waitForIdle(context)
-  expect((await finished()).map((entry) => entry.data)).toEqual([
-    { from: other.id, title: 'First', text: 'echo First' },
-  ])
-
-  // Both modes stay pending while the target is idle with the answer already delivered.
-  await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id })}`)
-  await server.root.waitForIdle(context)
-  expect(await pendingNotifies(server)).toHaveLength(1)
   await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id, wake: false })}`)
   await server.root.waitForIdle(context)
   expect(await pendingNotifies(server)).toHaveLength(1)
-  expect(await finished()).toHaveLength(1)
+  expect(await finished()).toEqual([])
 
   await ask(server, other.id, 'Second')
   await until(async () => (await pendingNotifies(server)).length === 0)
+  await ask(server, other.id, 'Third')
+  await server.harness.waitForIdle(context)
   const delivered = await finished()
-  expect(delivered).toHaveLength(2)
-  expect(delivered[1].kind).toBe('lineage.note')
-  expect(delivered[1].data).toMatchObject({ from: other.id, text: 'echo Second' })
+  expect(delivered.map((entry) => [entry.kind, entry.data])).toEqual([
+    ['lineage.note', { from: other.id, text: 'echo Second', source: 'finished', title: 'First' }],
+  ])
 })
 
 it('does not repeat an answer the caller already received as a subagent report', async () => {
@@ -130,6 +118,7 @@ it('does not repeat an answer the caller already received as a subagent report',
     ])}`,
   )
   await server.root.waitForIdle(context)
+  expect(await pendingNotifies(server)).toEqual([])
   expect(await kinds(server, ROOT_CONVERSATION_ID)).not.toContain('lineage.finished')
 
   release()
@@ -204,68 +193,6 @@ it("returns a parent's message to its own subagent once, as the subagent's repor
   ])
 })
 
-it('a replacing notify finds the delivery its aborted predecessor made before recording it', async () => {
-  const { server } = await notifyFixture()
-  const other = await second(server)
-  await ask(server, other.id, 'Once')
-  await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id })}`)
-  await until(async () => (await pendingNotifies(server)).length === 0)
-  await server.root.waitForIdle(context)
-  // As if the re-arm aborted the task after its submit and before its record.
-  await server.harness.commit(async (tx) => {
-    ;(await tx.doc(Notified, ROOT_CONVERSATION_ID)).answers = {}
-  }, context)
-  await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id, wake: false })}`)
-  await until(async () => (await pendingNotifies(server)).length === 0)
-  const entries = await kinds(server, ROOT_CONVERSATION_ID)
-  expect(entries.filter((kind) => kind === 'lineage.finished')).toHaveLength(1)
-  expect(entries).not.toContain('lineage.note')
-  expect(
-    (await server.harness.snapshot(Notified, ROOT_CONVERSATION_ID, context))?.answers[other.id],
-  ).toBeGreaterThan(0)
-})
-
-it('a deliver resumed after a restart finds the note it left under its task id', async () => {
-  const { server, home } = await notifyFixture()
-  const other = await second(server)
-  await (await server.harness.conversation(other.id, context))!.submit(
-    { type: 'input', content: 'HOLD' },
-    context,
-  )
-  await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id, wake: false })}`)
-  const [task] = await pendingNotifies(server)
-  // The code before answer-keyed ids left its note under the task id, then the process stopped.
-  await leaveNote({ harness: () => server.harness }, ROOT_CONVERSATION_ID, 'Old answer', {
-    from: other.id,
-    source: 'finished',
-    requestId: `lineage:notify:${other.id}:${task.id}`,
-  })
-  await server.close()
-  servers.splice(servers.indexOf(server), 1)
-  const database = new DatabaseSync(join(home, 'state.sqlite'))
-  const record = JSON.parse(
-    (database.prepare('SELECT record FROM tasks WHERE id = ?').get(task.id) as { record: string })
-      .record,
-  )
-  record.state = {
-    status: 'pending',
-    checkpoint: { phase: 'deliver', text: 'Old answer', answer: 1 },
-  }
-  database
-    .prepare("UPDATE tasks SET status = 'pending', record = ? WHERE id = ?")
-    .run(JSON.stringify(record), task.id)
-  database.close()
-
-  const { server: reopened, release } = await notifyFixture(home)
-  release()
-  await until(async () => (await pendingNotifies(reopened)).length === 0)
-  const entries = await kinds(reopened, ROOT_CONVERSATION_ID)
-  expect(entries.filter((kind) => kind === 'lineage.note')).toHaveLength(1)
-  expect(
-    (await reopened.harness.snapshot(Notified, ROOT_CONVERSATION_ID, context))?.answers[other.id],
-  ).toBe(1)
-})
-
 it('keeps one pending notify per target and delivers it once across a reopen', async () => {
   const { server, home } = await notifyFixture()
   const other = await second(server)
@@ -276,7 +203,7 @@ it('keeps one pending notify per target and delivers it once across a reopen', a
   await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id })}`)
   await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id, wake: false })}`)
   const pending = await pendingNotifies(server)
-  expect(pending.map((task) => task.input)).toEqual([{ target: other.id, wake: false }])
+  expect(pending.map((task) => task.input)).toMatchObject([{ target: other.id, wake: false }])
 
   await server.close()
   servers.splice(servers.indexOf(server), 1)
@@ -342,7 +269,7 @@ it('notifies after the branch’s run without waiting for the branch’s own pen
         ),
       context,
     )
-    expect(pending.map((task) => task.input)).toEqual([{ target: other.id, wake: false }])
+    expect(pending.map((task) => task.input)).toMatchObject([{ target: other.id, wake: false }])
     expect((await server.harness.snapshot(LiveDoc, other.id, context))?.run).toBeDefined()
   } finally {
     run.resolve()

@@ -39,13 +39,13 @@ or delivered twice.
    the `judged` field on messages and its verdict chip. Note promotion had already left with step 1. A branch's final
    answer now reports whenever nothing of the branch is under way, also when the user drives the exchange in the
    branch: @ultimate wakes once per such run, which `ask` keeps rare.
-3. **Notify as a thin wrapper over the reporter.** Today `notify` is a third channel with its own record of what it
-   delivered (`lineage.notified`), checked against replies and reports so an answer is not sent twice.
-   - Removes: the `lineage.notified` document and the replied/reported checks in the `lineage.notify` task; notify
-     registers the caller as one more recipient of the target's next report. Roughly 100–150 lines in
-     `lineage/server.ts`.
-   - Stops working: nothing; `notify { id, wake? }` keeps its arguments and `#id finished` text.
-   - A/B: `recipe-v2`.
+3. **Notify as a thin wrapper over the reporter. Done** (#1297462: −19 lines of code net, 60 added and 79 removed,
+   against the 100–150 estimated; tests −73 net, 13 added and 86 removed). Gone: the `lineage.notified` document, the
+   replied/reported checks against the caller's `Subagents` record, and the legacy task-keyed request ids. Notify on the
+   caller's own subagent or branch sets up nothing, since its report already reaches the caller. On any other
+   conversation it waits for the first answer written after the call and delivers it once, deduplicated by its
+   answer-keyed request id. An answer given before the call is never sent, so re-arming on an idle target waits for
+   its next answer.
 4. **Automations' served-request routing.** Today an automation that @ultimate created while it owed someone an answer
    takes that request over: its fire's result is routed back to the original asker (`board.serving`, `owed`,
    `submitOutput`, `sendResult`, the `automation` owner). Branches that @ultimate hands a request to use the same
@@ -60,7 +60,7 @@ or delivered twice.
    - A/B: `recipe-reminder` (automations) and `recipe-tell` (cross-project tells).
 5. **One call record per subagent and branch.** Approved by the user: each subagent or branch call has one record
    that settles exactly once, with a liveness lease on the existing status poll instead of a timeout. It replaces the
-   reported, notified and early-reply bookkeeping and closes the hung-child gap. Subagents and branches only; `tell`
+   reported and early-reply bookkeeping and closes the hung-child gap. Subagents and branches only; `tell`
    is out (step 6).
    - A/B: `recipe-v2`.
 6. **`tell` is one-way.** Today a `tell` with `reply` (the default) gets the other @ultimate's answer back
