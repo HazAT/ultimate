@@ -14,6 +14,7 @@ import { applyMemoryOps, MEMORY_LIMIT } from '../memory.ts'
 import { abstract } from '../server.ts'
 import { Memory, Roots, Tally } from '../api.ts'
 import { estimateTextTokens } from '@earendil-works/pi-ai/utils/estimate'
+import { validateToolArguments } from '@earendil-works/pi-ai/utils/validation'
 import { Standing } from '../../subagents/api.ts'
 import { context } from '../../../server/harness.ts'
 import {
@@ -261,6 +262,17 @@ it('reads memories with memory; only @ultimate writes them with remember', async
       ultimate,
     ),
   ).rejects.toThrow('no memory gone')
+  // Schema validation lets an over-long line through, so the model reads which op is too long and by how much.
+  const long = { ops: [{ op: 'delete', slug: 'lint' }, add('long', 'x'.repeat(121))] }
+  validateToolArguments(tool(server, 'remember'), {
+    type: 'toolCall',
+    id: 'call',
+    name: 'remember',
+    arguments: long,
+  })
+  await expect(run(server, 'remember', long, ultimate)).rejects.toThrow(
+    'Op 2: line is 121 characters; it must be at most 120: shorten it',
+  )
   expect(Object.keys(await memories(server)).toSorted()).toEqual(['lint', 'pnpm'])
   expect(await run(server, 'memory', {}, id)).toMatch(
     /^#1's memory \(2\):\nlint \[fact\] — About lint \(updated \d{4}-\d\d-\d\d\)\npnpm \[fact\]/,

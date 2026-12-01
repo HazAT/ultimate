@@ -66,7 +66,6 @@ import {
   LINE_CHARS,
   memoryBrief,
   MEMORY_RULES,
-  MEMORY_SLUG,
   memoryIndex,
   memoryText,
 } from './memory.ts'
@@ -1521,21 +1520,13 @@ export default function lineageExtension(host: ExtensionHost) {
           ops: arr(
             obj({
               op: strEnum(['add', 'update', 'delete']),
-              slug: str({
-                pattern: MEMORY_SLUG.source,
-                maxLength: 48,
-                description: 'kebab-case, at most 48 characters',
-              }),
+              slug: str({ description: 'kebab-case, at most 48 characters' }),
               kind: opt(strEnum(['decision', 'fact', 'lesson', 'archive'])),
               line: opt(
-                str({
-                  maxLength: LINE_CHARS,
-                  description: `The index line: one line, at most ${LINE_CHARS} characters`,
-                }),
+                str({ description: `The index line: one line, at most ${LINE_CHARS} characters` }),
               ),
               body: opt(
                 str({
-                  maxLength: ARCHIVE_BODY_CHARS,
                   description: `The full memory, at most ${BODY_CHARS} characters (${ARCHIVE_BODY_CHARS} for kind archive, which stays whole); split a longer decision, fact or lesson across memories`,
                 }),
               ),
