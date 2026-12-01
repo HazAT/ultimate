@@ -82,7 +82,10 @@ made active again (`lib/chapters.ts`).
 `seed.ts` builds a JSON manifest with `buildSeed(host, prepared)` and atomically writes it with
 `writeSeed(chapterDir, seed)` to `seed.json`. It carries the prepared learned lines and handover (`continues`), every
 root's memories (slug collisions keep the newest `updated`; a lost `about-*` memory fails the seed), open to-dos and
-questions, and enabled automations and scripts, with counts. The built-in dream automations are not among them: the
+questions (each with the conversation that asked it), the open conversations (`open`: listed, not concluded and not
+owned, and not a root, a standing agent or a watcher or automation run), and enabled automations and scripts, with
+counts. `prepare` reads the same open conversations and questions and answers with `unmentioned`, those whose `#id`
+its handoff does not name; the `dream.prepared` card's model text names them too. The built-in dream automations are not among them: the
 seed says only whether each was enabled, and the new chapter makes its own. Conversation docs are read through the
 host's exported tokens; both trigger kinds are read through the single automations list action. Enabled schedule
 records keep name, optional prompt, schedule and run profile, but no subscribers: conversation ids do not survive a
@@ -92,8 +95,8 @@ chapter. Schedules without a prompt become recreation to-dos. To-dos are read an
 On open, dream applies a chapter's seed in one commit with `dream.seed.applied` on conversation 1: memories keep
 their sources, to-dos get fresh ids, questions become user-owned to-dos naming the old chapter and message id, and the
 same commit wakes @ultimate with one `dream.chapter` input (the morning card). Its text names the old
-chapter's read APIs, the three learned lines, the carried counts and the handover, and tells @ultimate to continue
-that work. Reopening does not reapply those documents.
+chapter's read APIs, the three learned lines, the carried counts, the handover and the open conversations and
+questions, and tells @ultimate to continue that work. Reopening does not reapply those documents.
 
 Automations are recreated through their create action after the commit, with per-name receipts in `dream.seed`.
 A seed carries at most one enabled automation per name: building rejects duplicates. The destination starts empty;

@@ -36,7 +36,15 @@ import {
 import type { Ask, Prepared, RequestedEntry, Sleep, ToolStats } from './refs.ts'
 import { Next } from './next.ts'
 import { busyElsewhere } from './types.shared.ts'
-import { applySeed, buildSeed, SeedState, writeSeed } from './seed.ts'
+import {
+  applySeed,
+  buildSeed,
+  openConversations,
+  openQuestions,
+  SeedState,
+  unmentioned,
+  writeSeed,
+} from './seed.ts'
 import { BuiltInDoc, builtInOf, DREAM_ASK, ensureAutomation, fired, PauseDoc } from './built-ins.ts'
 
 export { Next }
@@ -412,6 +420,12 @@ export const actions = {
         throw new Error(`Falling asleep is under way (${doc.sleep.phase})`)
       doc.prepared = prepare(args, Date.now())
       resetPreparationSleep(doc)
+      const missing = unmentioned(
+        doc.prepared.handoff,
+        await openConversations(host, tx),
+        await openQuestions(tx),
+        ultimate.id,
+      )
       await ultimate.admit(tx, {
         type: 'write',
         requestId: `dream.prepared:${doc.prepared.at}`,
@@ -421,13 +435,13 @@ export const actions = {
           model: [
             {
               role: 'user',
-              content: `You prepared Chapter ${doc.prepared.chapter}; the Fall asleep card above shows it to the user, who taps Fall asleep. Never call asleep yourself.`,
+              content: `You prepared Chapter ${doc.prepared.chapter}; the Fall asleep card above shows it to the user, who taps Fall asleep. Never call asleep yourself.${missing.length ? ` The handoff does not name this open work: ${missing.join('; ')}. Say in it what each needs, or conclude it, then prepare again.` : ''}`,
               timestamp: Date.now(),
             },
           ],
         },
       })
-      return detachOverlay(doc.prepared)
+      return { ...detachOverlay(doc.prepared), unmentioned: missing }
     }, context)
     host.harness().resume()
     return prepared
