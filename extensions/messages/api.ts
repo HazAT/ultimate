@@ -2,15 +2,7 @@
  * Messages: messages between conversations and the user, delivered as inputs or notes. Other extensions send one-way
  * messages and answer the user's open questions here.
  */
-import type {
-  EntryId,
-  ConversationHandle,
-  InputSubmissionDraft,
-  SubmissionId,
-  TaskId,
-  Tx,
-  ConversationId,
-} from '@earendil-works/pi-durable'
+import type { EntryId, TaskId, Tx, ConversationId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'

@@ -21,9 +21,7 @@ import { checkpointEvery } from '../../shared/checkpoint.ts'
 
 export type { Serves }
 
-export type Owner =
-  | { kind: 'branch'; id: ConversationId }
-  | { kind: 'tell'; key: string }
+export type Owner = { kind: 'branch'; id: ConversationId } | { kind: 'tell'; key: string }
 
 export type LandingOutput = `landing:${string}`
 
