@@ -36,7 +36,8 @@ documents, tools and model-facing text.
   <title>` with its latest such answer (at most 1500 characters): as a follow-up (`lineage.finished`), or with
   `wake: false` as a note. An answer the target gave before the call is never sent. On the caller's own subagent or
   branch it sets up nothing; that child's reports reach the caller as usual. Calling again for the same id replaces the
-  pending request.
+  pending request. A concluded target is refused with an error pointing at `ultimate.entries(id)`; a target
+  concluded while a notify waits settles it once with a note saying it was concluded without a new answer.
 - **Catch-up on resume.** When an idle top-level conversation gets input, a note about new target commits goes in
   before it. A branch hears only of other conversations' commits that touch files it changed ("N new commits on main
   overlap your checkout", with conversation trailers and paths) and an isolate's behind count; other commits bring it

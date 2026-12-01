@@ -8,6 +8,7 @@ import { Subagents } from '../../subagents/api.ts'
 import { isOpen } from '../../../lib/message-state.shared.ts'
 import { context } from '../../../server/harness.ts'
 import { until } from '../../../test/helpers.ts'
+import { UiState } from '../../../shared/ui-state.ts'
 import {
   ask,
   branchFrom,
@@ -315,4 +316,45 @@ it('delivers an answer cut off at the output limit', async () => {
     (entry) => entry.kind === 'lineage.note',
   )
   expect(notes.map((entry) => (entry.data as { text: string }).text)).toEqual(['Long answer'])
+})
+
+const conclude = (
+  server: Awaited<ReturnType<typeof notifyFixture>>['server'],
+  id: ConversationId,
+) =>
+  server.harness.commit(async (tx) => {
+    ;(await tx.doc(UiState, ROOT_CONVERSATION_ID))['ext.conversations.concluded'] = [id]
+  }, context)
+
+it('refuses a notify on a concluded conversation', async () => {
+  // ultimate-eval ym6a: #185 notified on #151 after #151 had landed and been concluded; the notify never fired.
+  const { server } = await notifyFixture()
+  const other = await second(server)
+  await conclude(server, other.id)
+  await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id })}`)
+  expect(await pendingNotifies(server)).toEqual([])
+  const answer = (await server.root.context(context)).entries.at(-1)!
+  expect(textOf(answer.model?.[0]?.content)).toContain(
+    `#${other.id} is concluded, so it will never answer again; read its last answer with codemode \`ultimate.entries(${other.id})\` instead.`,
+  )
+})
+
+it('settles a pending notify once when its target is concluded without a new answer', async () => {
+  const { server } = await notifyFixture()
+  const other = await second(server)
+  await ask(server, ROOT_CONVERSATION_ID, `NOTIFY ${JSON.stringify({ id: other.id })}`)
+  expect(await pendingNotifies(server)).toHaveLength(1)
+  await conclude(server, other.id)
+  await until(async () => (await pendingNotifies(server)).length === 0)
+  await server.harness.waitForIdle(context)
+  const notes = (await server.root.context(context)).entries.filter(
+    (entry) => entry.kind === 'lineage.note',
+  )
+  expect(notes.map((entry) => entry.data)).toEqual([
+    {
+      from: other.id,
+      text: `#${other.id} was concluded without a new answer, so it will never answer again; read its last answer with codemode \`ultimate.entries(${other.id})\` instead.`,
+    },
+  ])
+  expect(await kinds(server, ROOT_CONVERSATION_ID)).not.toContain('lineage.finished')
 })

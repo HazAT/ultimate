@@ -79,6 +79,7 @@ import { admitCompaction } from '../../lib/compaction.ts'
 import { githubRepo } from '../../lib/project-identity.ts'
 import { safeToRerun } from '../../lib/replay.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
+import { UiState } from '../../shared/ui-state.ts'
 
 export type BranchImage = { data: string; mimeType: string }
 
@@ -359,7 +360,7 @@ function lineage(host: ExtensionHost) {
   const done = { status: 'terminal', outcome: { status: 'completed', result: null } } as const
   const Notify = defineTask<
     { target: ConversationId; wake: boolean; after?: EntryId },
-    { phase: 'wait' } | { phase: 'deliver'; title?: string; text: string; answer: EntryId },
+    { phase: 'wait' } | { phase: 'deliver'; title?: string; text: string; answer?: EntryId },
     null
   >({
     name: 'lineage.notify',
@@ -370,20 +371,26 @@ function lineage(host: ExtensionHost) {
         const { target, after } = task.input
         let answer: { id: EntryId; text: string } | undefined
         for (;;) {
-          const targetEntryWritten = Promise.withResolvers<void>()
+          const targetChanged = Promise.withResolvers<void>()
           const unsubscribe = onCommit(host.harness(), (publication) => {
             if (
               publication.changes.some(
-                (change) => change.type === 'entry' && change.value.conversationId === target,
+                (change) =>
+                  (change.type === 'entry' && change.value.conversationId === target) ||
+                  (change.type === 'document' &&
+                    change.kind === 'change' &&
+                    change.record.kind === UiState.definition.kind &&
+                    change.ops.some((op) => JSON.stringify(op).includes(CONCLUDED_KEY))),
               )
             )
-              targetEntryWritten.resolve()
+              targetChanged.resolve()
           })
           try {
             await (await runtime.conversation(target, ctx))?.waitForIdle(ctx)
             answer = newAnswer(await runtime.context(target, ctx), target, after)
             if (answer) break
-            await awaitWithContext(targetEntryWritten.promise, ctx)
+            if (await host.harness().commit((tx) => concludedTree(host, tx, target), ctx)) break
+            await awaitWithContext(targetChanged.promise, ctx)
           } finally {
             unsubscribe()
           }
@@ -395,11 +402,15 @@ function lineage(host: ExtensionHost) {
             checkpoint: {
               phase: 'deliver',
               ...(title ? { title } : {}),
-              text:
-                answer.text.length > FINISHED_CHARS
-                  ? `${answer.text.slice(0, FINISHED_CHARS)}…`
-                  : answer.text,
-              answer: answer.id,
+              ...(answer
+                ? {
+                    text:
+                      answer.text.length > FINISHED_CHARS
+                        ? `${answer.text.slice(0, FINISHED_CHARS)}…`
+                        : answer.text,
+                    answer: answer.id,
+                  }
+                : { text: concludedText(target, 'was concluded without a new answer') }),
             },
           }),
           ctx,
@@ -410,9 +421,27 @@ function lineage(host: ExtensionHost) {
         const { title, text, answer } = task.state.checkpoint as {
           title?: string
           text: string
-          answer: EntryId
+          answer?: EntryId
         }
         const caller = runtime.conversationId
+        if (answer === undefined) {
+          const concluded = { from: target, requestId: `lineage:notify:concluded:${task.id}` }
+          if (wake) {
+            const { data, content } = note(text, concluded)
+            await (await runtime.conversation(caller, ctx))!.submit(
+              {
+                type: 'input',
+                content,
+                whenBusy: 'followUp',
+                requestId: concluded.requestId,
+                entry: { kind: NoteEntry.kind, data },
+              },
+              ctx,
+            )
+          } else await leaveNote(host, caller, text, concluded)
+          await runtime.commit(() => done, ctx)
+          return
+        }
         const requestId = `lineage:notify:${target}:answer:${answer}`
         if (wake)
           await (await runtime.conversation(caller, ctx))!.submit(
@@ -549,6 +578,16 @@ function newAnswer(view: ContextView, target: ConversationId, after: EntryId | u
     }
   }
   return undefined
+}
+const CONCLUDED_KEY = 'ext.conversations.concluded'
+const concludedText = (id: ConversationId, what: string) =>
+  `#${id} ${what}, so it will never answer again; read its last answer with codemode \`ultimate.entries(${id})\` instead.`
+async function concludedTree(host: Pick<ExtensionHost, 'need'>, tx: Tx, id: ConversationId) {
+  const concluded = await host.need(ConversationsApi).concludedIn(tx)
+  for (let at: ConversationId | undefined = id; at !== undefined;)
+    if (concluded.has(at)) return true
+    else at = (await tx.conversation(at))?.owner?.conversationId
+  return false
 }
 const finishedText = (id: ConversationId, title: string | undefined, text: string) =>
   `#${id} finished${title ? ` · ${title}` : ''}\n\nIts last answer:\n${text}`
@@ -1347,7 +1386,12 @@ export default function lineageExtension(host: ExtensionHost) {
           const replaced = await api.commit(async (tx) => {
             const receipt = await tx.doc(NotifyReceipts, api.taskId)
             if (receipt.calls[api.callId]) return [...receipt.calls[api.callId]]
-            if (!(await tx.conversation(target))) throw new Error(`No conversation #${target}`)
+            if (!(await tx.conversation(target)))
+              throw new Error(
+                `No conversation #${target}; check the id with codemode \`ultimate.conversations()\`.`,
+              )
+            if (await concludedTree(host, tx, target))
+              throw new Error(concludedText(target, 'is concluded'))
             const after = await tx.latestEntryId(target)
             const pending: TaskId[] = []
             let cursor: Cursor | undefined
