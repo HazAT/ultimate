@@ -53,7 +53,8 @@ export function remarkMentions() {
         if (/^<a[\s>]/i.test(child.value)) insideHtmlLink = true
         if (/^<\/a\s*>/i.test(child.value)) insideHtmlLink = false
       }
-      if (child.type !== 'text' || !child.value || insideHtmlLink) {
+      if (insideHtmlLink) return [child]
+      if (child.type !== 'text' || !child.value) {
         visit(child)
         return [child]
       }

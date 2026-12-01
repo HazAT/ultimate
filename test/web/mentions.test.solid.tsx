@@ -111,6 +111,9 @@ it('keeps the text of an inline HTML link as that link', () => {
       html('<a href="https://example.org">'),
       text('card 7'),
       html('</a>'),
+      html('<a href="https://example.org">'),
+      { type: 'strong', children: [text('card 9')] },
+      html('</a>'),
       text(' card 8'),
     ],
   }
@@ -118,6 +121,9 @@ it('keeps the text of an inline HTML link as that link', () => {
   expect(paragraph.children).toEqual([
     html('<a href="https://example.org">'),
     text('card 7'),
+    html('</a>'),
+    html('<a href="https://example.org">'),
+    { type: 'strong', children: [text('card 9')] },
     html('</a>'),
     text(' '),
     { type: 'link', url: '#message-8', children: [text('card 8')] },
