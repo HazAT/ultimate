@@ -60,7 +60,7 @@ export function agyArgs(task: string, conversation?: string) {
 
 const content = (result: Result) =>
   [
-    `Antigravity run ${result.run} ${result.status} in ${formatDuration(result.ms)}${result.conversation ? ` (agy conversation ${result.conversation}; pass it as \`conversation\` to continue)` : ''}.`,
+    `Antigravity run ${result.run} ${result.status} in ${formatDuration(result.ms)}${result.tokens === undefined ? '' : `, ${result.tokens} tokens`}${result.conversation ? ` (agy conversation ${result.conversation}; pass it as \`conversation\` to continue)` : ''}.`,
     `Log: ${result.log}`,
     ...(result.error ? [`Error: ${result.error}`] : []),
     result.response ? `Response:\n${result.response}` : '(no response)',
@@ -100,21 +100,29 @@ export default function antigravity(
             context,
           )
         const startedAt = await runtime.memo('started', Date.now(), context)
-        if (await runtime.memo<boolean>('spawned', context))
+        if (await runtime.memo<boolean>('spawned', context)) {
+          const known = task.state.checkpoint.conversation ?? input.conversation
           return deliver({
             ...base,
             status: 'interrupted',
-            ...(task.state.checkpoint.conversation
-              ? { conversation: task.state.checkpoint.conversation }
-              : {}),
+            ...(known ? { conversation: known } : {}),
             response: '',
-            error: `Ultimate restarted while agy was working, so the run was stopped and not repeated; it may have left partial changes in ${input.cwd}.${task.state.checkpoint.conversation ? ' Call antigravity again with this conversation to continue it.' : ''}`,
+            error: `Ultimate restarted while agy was working, so the run was stopped and not repeated; it may have left partial changes in ${input.cwd}.${known ? ' Call antigravity again with this conversation to continue it.' : ''}`,
             ms: Date.now() - startedAt,
           })
+        }
         await runtime.memo('spawned', true, context)
         await mkdir(directory, { recursive: true })
         const out = createWriteStream(log)
         const closed = new Promise<void>((done) => out.once('close', done))
+        let logFailed: string | undefined
+        out.on('error', (error) => {
+          logFailed ??= `Writing the log ${log} failed: ${error.message}`
+        })
+        const write = (text: string) => {
+          if (!logFailed) out.write(text)
+        }
+        let checkpointFailed: unknown
         let partial = ''
         let stderr = ''
         let last: Event['result']
@@ -125,10 +133,14 @@ export default function antigravity(
           if (event?.event === 'init' && event.conversation_id && !conversation) {
             conversation = event.conversation_id
             const id = conversation
-            recorded = runtime.commit(
-              () => ({ status: 'running', checkpoint: { phase: 'run', conversation: id } }),
-              context,
-            )
+            recorded = runtime
+              .commit(
+                () => ({ status: 'running', checkpoint: { phase: 'run', conversation: id } }),
+                context,
+              )
+              .then(meansNone, (error: unknown) => {
+                checkpointFailed = error
+              })
           }
           if (event?.event === 'result') last = event.result
         }
@@ -141,11 +153,11 @@ export default function antigravity(
               pidFile: join(directory, `${process.pid}-${run}.pid`),
               signal: runtime.signal,
               onStderr: (text) => {
-                out.write(text)
+                write(text)
                 stderr = (stderr + text).slice(-4000)
               },
               onOutput: (text) => {
-                out.write(text)
+                write(text)
                 const lines = (partial + text).split('\n')
                 partial = lines.pop()!
                 for (const line of lines) onLine(line)
@@ -161,17 +173,19 @@ export default function antigravity(
           await closed
           await recorded
         }
-        const missing = /ENOENT/.test(spawnError ?? '')
+        if (checkpointFailed) throw checkpointFailed
         const tail = stderr.trim().split('\n').slice(-10).join('\n')
-        const error = missing
-          ? `\`${command()}\` was not found: install the Antigravity CLI and log in by running \`agy\` once.`
-          : /authentication required/i.test(`${last?.error ?? ''}\n${stderr}`)
-            ? 'agy is not logged in: run `agy` once interactively to log in, then call antigravity again.'
-            : (spawnError ??
-              last?.error ??
-              (exitCode !== 0 || !last
-                ? `agy exited ${exitCode}${tail ? `: ${tail}` : ' without output'}`
-                : undefined))
+        const failure =
+          exitCode === 127 || /ENOENT/.test(spawnError ?? '')
+            ? `\`${command()}\` was not found: install the Antigravity CLI and log in by running \`agy\` once.`
+            : /authentication required/i.test(`${last?.error ?? ''}\n${stderr}`)
+              ? 'agy is not logged in: run `agy` once interactively to log in, then call antigravity again.'
+              : (spawnError ??
+                last?.error ??
+                (exitCode !== 0 || !last
+                  ? `agy exited ${exitCode}${tail ? `: ${tail}` : ' without output'}. Its full output is in ${log}; fix the cause it names and call antigravity again${conversation ? ' with this conversation to continue' : ''}.`
+                  : undefined))
+        const error = [failure, logFailed].filter(Boolean).join('\n') || undefined
         const tokens = last?.usage?.total_tokens
         return deliver({
           ...base,

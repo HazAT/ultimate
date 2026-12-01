@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
@@ -18,7 +18,6 @@ let project: string
 const servers: Server[] = []
 
 beforeEach(async () => {
-  await chmod(fake, 0o755)
   vi.stubEnv('ULTIMATE_AGY_COMMAND', fake)
   directory = await temp('ultimate-antigravity-')
   project = join(directory, 'project')
@@ -104,6 +103,7 @@ it('hands the task alone to agy in the caller directory, delivers its answer onc
     cwd: project,
     tokens: 1234,
   })
+  expect(JSON.stringify(first.model)).toContain('1234 tokens')
   expect(JSON.stringify(first.model)).toContain('pass it as `conversation` to continue')
   await delegate(server, id, { task: 'And the docs', conversation: 'agy-1' })
   const [, second] = await results(server, id, 2)
@@ -132,20 +132,45 @@ it('names the fix when agy is logged out or exits without a result', async () =>
   await delegate(server, id, { task: 'crash' })
   const [, crashed] = await results(server, id, 2)
   expect(crashed.data).toMatchObject({ status: 'failed', conversation: 'agy-1', exitCode: 3 })
-  expect(crashed.data.error).toBe('agy exited 3: agy: something broke')
+  expect(crashed.data.error).toContain('agy exited 3: agy: something broke. Its full output is in')
+  vi.stubEnv('ULTIMATE_AGY_COMMAND', join(directory, 'no-such-agy'))
+  await delegate(server, id, { task: 'anything' })
+  const [, , missing] = await results(server, id, 3)
+  expect(missing.data.error).toContain('was not found: install the Antigravity CLI')
 })
 
-it('delivers a run a restart cut off as interrupted with its conversation, without running agy again', async () => {
-  const server = await boot()
-  const id = await conversation(server)
-  await delegate(server, id, { task: 'wait for go' })
-  await until(async () => (await calls().catch(() => [])).length === 1)
-  await server.close()
-  servers.splice(0)
-  await writeFile(join(project, 'go'), '')
-  const reopened = await boot()
-  const [result] = await results(reopened, id, 1)
-  expect(result.data).toMatchObject({ status: 'interrupted', conversation: 'agy-1' })
-  expect(result.data.error).toContain('not repeated')
-  expect(await calls()).toHaveLength(1)
-})
+it.each([
+  { title: 'a new run once agy named its conversation', args: {}, expected: 'agy-1' },
+  { title: 'a continuation', args: { conversation: 'agy-7' }, expected: 'agy-7' },
+])(
+  'delivers $title cut off by a restart as interrupted with its conversation, without running agy again',
+  async ({ args, expected }) => {
+    const server = await boot()
+    const id = await conversation(server)
+    await delegate(server, id, { task: 'wait for go', ...args })
+    const running = async () =>
+      (
+        await server.harness.commit(
+          (tx) => tx.scanTasks({ kind: 'antigravity.run' }, 1, undefined),
+          context,
+        )
+      ).items[0]
+    await until(async () => {
+      if (args.conversation) return (await calls().catch(() => [])).length === 1
+      const state = (await running())?.state
+      return (
+        state?.status === 'running' &&
+        (state.checkpoint as { conversation?: string }).conversation === expected
+      )
+    })
+    await server.close()
+    servers.splice(0)
+    await writeFile(join(project, 'go'), '')
+    const reopened = await boot()
+    const found = await results(reopened, id, 1)
+    expect(found).toHaveLength(1)
+    expect(found[0].data).toMatchObject({ status: 'interrupted', conversation: expected })
+    expect(found[0].data.error).toContain('not repeated')
+    expect(await calls()).toHaveLength(1)
+  },
+)
