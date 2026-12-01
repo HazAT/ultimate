@@ -35,7 +35,7 @@ import { CallerAction, SettleAction } from './refs.ts'
 import type { Via } from './refs.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { imagesParameter, SCAN_PAGE } from '../../lib/images.ts'
-import { owed, parentOf, Serving, Started, starterOf } from './addresses.ts'
+import { parentOf, Serving, Started, starterOf } from './addresses.ts'
 import { Concluded } from '../conversations/api.ts'
 import { dropped } from './outcomes.ts'
 import { delivery, reconcileOutputs, retireOutput, settle, submitOutput } from './delivery.ts'
@@ -307,10 +307,6 @@ export default function messages(host: ExtensionHost) {
     dismiss: (messageId, ctx, device, call) => dismiss(host, messageId, ctx, { device, call }),
     send: (from, input, requestId, ctx) => send(host, from, input, ctx, { requestId }),
     tell: (from, input, ctx) => tell(host, from, input, ctx),
-    owed: (tx, to, automation) => owed(host, tx, to, automation),
-    submitFire: (tx, to, input, { id, name }) =>
-      submitOutput(host, tx, to, input, { kind: 'automation', id }, `automation ${id} "${name}"`),
-    dropped: (tx, id, source, why) => dropped(host, tx, { kind: 'automation', id }, source, why),
     answerText,
   })
   const observeRun = async (conversationId: ConversationId, generation: TaskId, ctx: Context) => {

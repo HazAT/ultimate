@@ -91,22 +91,11 @@ export type MessagesService = {
     input: { project: string; machine?: string; text: string; reply?: boolean },
     ctx: Context,
   ): Promise<{ message: number; delivered: number }>
-  /** In the creation transaction, let `automation`, whose fires wake @ultimate, take over the requests of its current run. */
-  owed(tx: Tx, to: ConversationId, automation: string): Promise<void>
-  /** Admit an automation fire and track requests it owns in the same transaction. */
-  submitFire(
-    tx: Tx,
-    to: ConversationHandle,
-    input: InputSubmissionDraft,
-    automation: { id: string; name: string },
-  ): Promise<SubmissionId>
   /**
    * The text of conversation `id`'s settled answer `entry` (a run's `answer`): the text of the `ask` its tool round
    * admitted when the run ended with one, else its text blocks.
    */
   answerText(tx: Tx, id: ConversationId, entry: EntryId): Promise<string>
-  /** In `tx`, fail any requests the automation still owns, naming the source and why it ended. */
-  dropped(tx: Tx, automation: string, source: string, why: string): Promise<void>
 }
 export { MessageSent } from './refs.ts'
 export type { Message, Question, Serves } from './refs.ts'

@@ -24,7 +24,7 @@ import type { LandingOutput, Owner, Serves } from './addresses.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ChildFailures, Standing, SubagentsApi } from '../subagents/api.ts'
 import { locate, postAction } from '../../lib/remote.ts'
-import { Messages, MessageSent } from './api.ts'
+import { Messages } from './api.ts'
 import type { Message } from './api.ts'
 import { imagesOf } from '../../lib/entries.shared.ts'
 import { append, terminal } from './log.ts'
@@ -610,10 +610,10 @@ export async function sendResult(
   { answer, interim, failed }: { answer?: EntryId; interim?: boolean; failed?: boolean },
 ) {
   const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-  const remote = request.remote
+  const { remote } = request
   const message = await append(tx, {
     from,
-    to: request.from,
+    to: 'remote',
     reply: false,
     text,
     state: failed ? 'failed' : 'sent',
@@ -621,31 +621,20 @@ export async function sendResult(
     ...(answer === undefined ? {} : { answer, routed: answer }),
     ...(interim ? { interim: true } : {}),
     ...(failed ? { error: text } : {}),
-    ...(remote ? { remote } : {}),
+    remote,
   })
   const original = messages.find((m) => m.id === request.message)
   if (!interim && original && isOpen(original))
     original.ownerSettled = answer === undefined || failed ? {} : { by: answer }
-  if (!remote)
-    await host.emit(tx, MessageSent, {
-      message: message.id,
-      from,
-      to: request.from,
-      reply: false,
-      steer: true,
-    })
-  const askerConcluded =
-    typeof request.from === 'number' &&
-    (await host.need(ConversationsApi).concludedIn(tx)).has(request.from)
   await tx.createTask(
     delivery(host),
     {
-      message: remote ? (original ?? message) : message,
+      message: original ?? message,
       steer: true,
-      note: askerConcluded,
+      note: false,
       fromLabel: `#${from} (@ultimate)`,
-      toLabel: remote ? remoteLabel(remote) : `#${request.from}`,
-      ...(remote ? { reply: { message, failed: failed ?? false } } : {}),
+      toLabel: remoteLabel(remote),
+      reply: { message, failed: failed ?? false },
     },
     { conversationId: ROOT_CONVERSATION_ID, ownership: { kind: 'conversation' }, background: true },
   )

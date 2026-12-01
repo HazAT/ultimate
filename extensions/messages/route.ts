@@ -160,7 +160,7 @@ export async function reported(
       (item) => assignedBy < item.submission && sameOwner(item.owner, owner),
     )
     if (output) return [{ request, source: output.source, interim: false }]
-    return answered.has(assignedBy) && request.remote && !early.has(request.message)
+    return answered.has(assignedBy) && !early.has(request.message)
       ? [{ request, interim: true }]
       : []
   })

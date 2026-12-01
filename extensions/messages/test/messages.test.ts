@@ -40,7 +40,7 @@ import { emit } from '../../../server/events.ts'
 import messagesExtension, { actions } from '../server.ts'
 import { MessageEntry } from '../../entries/refs.ts'
 import { sendResult } from '../delivery.ts'
-import { Serving, Started } from '../addresses.ts'
+import { serve, Serving, Started } from '../addresses.ts'
 import pauseExtension, { actions as pauseActions } from '../../pause/server.ts'
 import { AskedCalls, Messages, MessageSent } from '../api.ts'
 import { send as sendMessage } from '../send.ts'
@@ -1934,91 +1934,6 @@ it("sends @ultimate's answer to a branch it concluded to the remote asker whose 
   })
   expect(other.posted[1].body).not.toHaveProperty('interim')
 })
-it.each(['automations.fired', 'automations.finished'])(
-  "sends @ultimate's answer to a run its automation woke (%s) to the remote asker whose request it served",
-  async (kind) => {
-    const other = await otherUltimate(() => [200, { result: 1 }])
-    const f = await remoteFixture(other.url)
-    const key = 'ab-done'
-    const request = await actions.remote(
-      { key, text: 'Run the A/B\nHOLD', reply: true, from },
-      f.action(),
-    )
-    await until(f.holding)
-    await f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, 'A8'), context)
-    f.hold.release()
-    await until(() => other.posted.length === 1)
-    expect(other.posted[0].body).toMatchObject({ key, interim: expect.any(Number) })
-    const fired = async (text: string) => {
-      await (
-        await f.opened.root.submit(
-          {
-            type: 'input',
-            // Its ask is the run's answer, and it reaches the remote asker too.
-            content: `Automation A8 "ab done" fired: ${text}`,
-            entry: { kind, data: { id: 'A8', name: 'ab done', text } },
-          },
-          context,
-        )
-      ).wait(context)
-    }
-    await fired('AB-DONE TELLUSER')
-    await until(() => other.posted.length === 2)
-    expect(other.posted[1].body).toMatchObject({
-      key,
-      failed: false,
-      text: `Result of automation A8 "ab done", which worked on your message ${request}:\n\nCorrection`,
-    })
-    expect(other.posted[1].body).not.toHaveProperty('interim')
-    await fired('AB-DONE')
-    await until(async () =>
-      (await f.opened.harness.inspect(context)).tasks.every(
-        ({ record }) => !['board.route', 'board.delivery'].includes(record.kind),
-      ),
-    )
-    expect(other.posted).toHaveLength(2)
-  },
-)
-it.each([
-  { concluded: false, delivery: 'steer', input: true, runs: 1 },
-  { concluded: true, delivery: 'note', input: undefined, runs: 0 },
-])(
-  'delivers a result to its asker as a note only once the asker is concluded (concluded: $concluded)',
-  async ({ concluded, delivery, input, runs }) => {
-    // #71022 landed, then @ultimate's result for its earlier request woke it: it answered and stayed open.
-    const f = await fixture()
-    if (concluded)
-      await f.opened.harness.commit(async (tx) => {
-        ;(await tx.doc(UiState, ROOT_CONVERSATION_ID))['ext.conversations.concluded'] = [
-          f.recipient.id,
-        ]
-      }, context)
-    const text = 'Result of automation A8: A/B complete'
-    await f.opened.harness.commit(
-      (tx) =>
-        sendResult(
-          f.host,
-          tx,
-          ROOT_CONVERSATION_ID,
-          { from: f.recipient.id, message: 1 },
-          text,
-          {},
-        ),
-      context,
-    )
-    await until(async () => (await f.log())?.messages[0]?.state === 'delivered')
-    await f.recipient.waitForIdle(context)
-    const [{ id }] = (await f.log())!.messages
-    const view = await f.recipient.context(context)
-    const entry = view.entries.find(
-      (e) => e.kind === 'board.message' && (e.data as { id?: number }).id === id,
-    )!
-    expect([entry.data, entry.input]).toEqual([expect.objectContaining({ delivery }), input])
-    expect(view.entries.filter((e) => e.id > entry.id && e.kind === 'pi.assistant')).toHaveLength(
-      runs,
-    )
-  },
-)
 it('still wakes the starter when a sibling’s one-way message queues behind the last work run', async () => {
   const f = await fixture()
   const b = await branched(f)
@@ -2411,56 +2326,6 @@ it('names the project when another Ultimate cannot be reached, and marks the mes
     stopped.service().tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Hi' }, context),
   ).rejects.toThrow('poe2-rust is not running on this machine')
 })
-it('hands a concluded branch’s remote request to the automation created while reading its report', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'branch-check-back'
-  const { request, id } = await branchWorkedOnRequest(f, key, 'Inspect HOLDONREPORT')
-  await until(f.holding)
-  await until(() => other.posted.length === 1)
-  expect(other.posted[0].body).toMatchObject({ key, interim: expect.any(Number) })
-  await f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, 'A2'), context)
-  await conversationActions.conclude(
-    { ids: [id] },
-    { ...f.action(), conversationId: ROOT_CONVERSATION_ID },
-  )
-  f.hold.release()
-  await until(() => other.posted.length === 2)
-  expect(other.posted[1].body).toMatchObject({ key, interim: expect.any(Number) })
-  await fireAutomation(f, 'A2', 'matrix complete')
-  await until(() => other.posted.length === 3)
-  expect(other.posted[2].body).toMatchObject({
-    key,
-    failed: false,
-    text: expect.stringContaining(`worked on your message ${request}`),
-  })
-  expect(other.posted[2].body).not.toHaveProperty('interim')
-})
-
-async function fireAutomation(
-  f: Awaited<ReturnType<typeof remoteFixture>>,
-  id: string,
-  text: string,
-  whenBusy: 'steer' | 'followUp' = 'followUp',
-) {
-  const submission = await f.opened.harness.commit(
-    (tx) =>
-      f.service().submitFire(
-        tx,
-        f.opened.root,
-        {
-          type: 'input',
-          whenBusy,
-          content: `Automation ${id} "matrix" fired: ${text}`,
-          entry: { kind: 'automations.fired', data: { id, name: 'matrix', text } },
-        },
-        { id, name: 'matrix' },
-      ),
-    context,
-  )
-  return (await f.opened.harness.submission(submission, context))!
-}
-
 it('sends only the final result when a tell replies in the original request’s run', async () => {
   const asker = await otherUltimate(() => [200, { result: 1 }])
   const target = await otherUltimate(() => [200, { result: 1 }])
@@ -2502,73 +2367,6 @@ it('sends only the final result when a tell replies in the original request’s 
   expect(asker.posted[0].body).not.toHaveProperty('interim')
 })
 
-it('a cancelled queued fire does not fail the request while the first fire can answer', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'cancelled-second-fire'
-  const request = await actions.remote(
-    { key, text: 'Do work\nHOLD', reply: true, from },
-    f.action(),
-  )
-  await until(f.holding)
-  await f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, 'A1'), context)
-  f.hold.release()
-  await until(() => other.posted.length === 1)
-  f.holdAgain()
-  const first = await fireAutomation(f, 'A1', 'First result\nHOLD')
-  await until(f.holding)
-  const second = await fireAutomation(f, 'A1', 'Never read')
-  expect((await second.status(context)).status).toBe('queued')
-  expect(await second.abort(context)).toBe('aborted')
-  await until(async () => {
-    const owner = (await f.opened.harness.snapshot(Serving, ROOT_CONVERSATION_ID, context))?.owners[
-      request
-    ]
-    return owner?.pending.length === 1 && owner.pending[0] === first.id
-  })
-  expect(other.posted).toHaveLength(1)
-  f.hold.release()
-  await until(() => other.posted.length === 2)
-  expect(other.posted[1].body).toMatchObject({
-    key,
-    failed: false,
-    text: expect.stringContaining('Result of automation A1'),
-  })
-  expect(other.posted[1].body).not.toHaveProperty('interim')
-  expect(
-    (await f.log())!.messages.filter((m) => m.remote?.key === key && m.state === 'failed'),
-  ).toEqual([])
-})
-
-it('answers an owned request when an ask ends the run that read the fire', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'tool-terminated'
-  await actions.remote({ key, text: 'Job\nHOLD', reply: true, from }, f.action())
-  await until(f.holding)
-  await f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, 'A1'), context)
-  f.hold.release()
-  await until(() => other.posted.length === 1)
-  f.holdAgain()
-  await f.opened.root.submit({ type: 'input', content: 'HOLD' }, context)
-  await until(f.holding)
-  const fire = await fireAutomation(f, 'A1', 'TELLUSER', 'steer')
-  f.hold.release()
-  expect(await fire.wait(context)).toMatchObject({ status: 'done' })
-  await until(() => other.posted.length === 2)
-  expect((await f.log())!.messages).toContainEqual(
-    expect.objectContaining({ to: 'user', text: 'Correction' }),
-  )
-  expect(other.posted[1].body).toMatchObject({
-    key,
-    failed: false,
-    text: expect.stringMatching(/^Result of automation A1[\s\S]*Correction$/),
-  })
-  expect(
-    (await f.log())!.messages.filter((m) => m.remote?.key === key && m.state === 'failed'),
-  ).toHaveLength(0)
-})
-
 it('lets a pending branch report settle a concluded branch without failing on earlier progress', async () => {
   const other = await otherUltimate(() => [200, { result: 1 }])
   const f = await remoteFixture(other.url)
@@ -2603,102 +2401,6 @@ it('lets a pending branch report settle a concluded branch without failing on ea
   expect(other.posted[1].body).not.toHaveProperty('interim')
 })
 
-it('a one-way update from the remote asker gives its request to the replacement automation', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'replace-matrix'
-  await actions.remote({ key, text: 'Run the matrix\nHOLD', reply: true, from }, f.action())
-  await until(f.holding)
-  const create = (id: string) =>
-    f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, id), context)
-  await create('A1')
-  f.hold.release()
-  await until(() => other.posted.length === 1)
-  f.holdAgain()
-  await actions.remote(
-    {
-      key: 'change-plan',
-      text: 'Stop the old matrix and start the new one\nHOLD',
-      reply: false,
-      from,
-    },
-    f.action(),
-  )
-  await until(f.holding)
-  await create('A2')
-  f.hold.release()
-  await until(() => other.posted.length === 2)
-  await (await fireAutomation(f, 'A1', 'old matrix stopped')).wait(context)
-  await until(async () =>
-    (await f.opened.harness.inspect(context)).tasks.every(
-      (t) => !['board.route', 'board.delivery'].includes(t.record.kind),
-    ),
-  )
-  expect(other.posted.map((p) => p.body)).toEqual(
-    Array(2).fill(expect.objectContaining({ key, interim: expect.any(Number) })),
-  )
-  await fireAutomation(f, 'A2', 'new matrix complete')
-  await until(() => other.posted.length === 3)
-  expect(other.posted[2].body).toMatchObject({
-    key,
-    failed: false,
-    text: expect.stringContaining('new matrix complete'),
-  })
-  expect(other.posted[2].body).not.toHaveProperty('interim')
-})
-
-it("keeps another Ultimate's request open through interim answers and closes it with the served result", async () => {
-  // ultimate-eval #53: "I've started the A/B" used up the reply, and the result 14 min later reached no one.
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const request = await actions.remote(
-    { key: 'ab', text: 'Run the A/B\nHOLD', reply: true, from },
-    f.action(),
-  )
-  await until(f.holding)
-  const handOn = (id: string) =>
-    f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, id), context)
-  await handOn('A8')
-  f.hold.release()
-  const posted = (n: number) => until(() => other.posted.length === n)
-  await posted(1)
-  expect(other.posted[0].body).toMatchObject({
-    key: 'ab',
-    failed: false,
-    interim: expect.any(Number),
-  })
-  const fire = async (id: string, text: string) => {
-    const fired = await f.opened.root.submit(
-      {
-        type: 'input',
-        content: `Automation ${id} "ab" fired: ${text}`,
-        entry: {
-          kind: 'automations.fired',
-          data: { id, name: 'ab', text },
-        },
-      },
-      context,
-    )
-    return fired
-  }
-  // A fire that finds the job still running hands the request on to a new check-back: still interim.
-  f.holdAgain()
-  await fire('A8', 'still running\nHOLD')
-  await until(f.holding)
-  await handOn('A9')
-  f.hold.release()
-  await posted(2)
-  expect(other.posted[1].body).toMatchObject({ key: 'ab', interim: expect.any(Number) })
-  await fire('A9', 'done')
-  await posted(3)
-  expect(other.posted[2].body).toMatchObject({ key: 'ab', failed: false })
-  expect(other.posted[2].body).not.toHaveProperty('interim')
-  expect((other.posted[2].body as { text: string }).text).toContain(
-    `Result of automation A9 "ab", which worked on your message ${request}`,
-  )
-  await f.opened.root.waitForIdle(context)
-  expect(other.posted).toHaveLength(3)
-})
 it('takes interim replies as notes and wakes the asker once, with the result', async () => {
   const other = await otherUltimate(() => [200, { result: 9 }])
   const f = await remoteFixture(other.url)
@@ -2747,7 +2449,7 @@ it("keeps the answering run's early answer interim when the served result goes o
   )
   await until(f.holding)
   await f.opened.harness.commit(async (tx) => {
-    await f.service().owed(tx, ROOT_CONVERSATION_ID, 'A8')
+    await serve(f.host, tx, ROOT_CONVERSATION_ID, { kind: 'tell', key: 'other' })
     const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
     const { request: served } = owners[request]
     delete owners[request]
@@ -2758,99 +2460,6 @@ it("keeps the answering run's early answer interim when the served result goes o
   f.hold.release()
   await until(() => other.posted.length === 2)
   expect(other.posted[1].body).toMatchObject({ key: 'race', interim: expect.any(Number) })
-})
-it('fails a served request once when its automation is deleted', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  await actions.remote({ key: 'job', text: 'Job\nHOLD', reply: true, from }, f.action())
-  await until(f.holding)
-  await f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, 'A8'), context)
-  f.hold.release()
-  await until(() => other.posted.length === 1)
-  expect(other.posted[0].body).toMatchObject({ interim: expect.any(Number) })
-  // The run its fire woke was stopped: the asker gets a failed final at once, and only one.
-  for (const _ of [1, 2])
-    await f.opened.harness.commit(
-      (tx) => f.service().dropped(tx, 'A8', 'Automation A8,', 'was deleted'),
-      context,
-    )
-  await until(() => other.posted.length === 2)
-  await f.opened.root.waitForIdle(context)
-  expect(other.posted).toHaveLength(2)
-  expect(other.posted[1].body).toMatchObject({
-    key: 'job',
-    failed: true,
-    text: expect.stringContaining('was deleted'),
-  })
-})
-it('does not give a failed request another owner in its answering run', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'deleted-before-answer'
-  await actions.remote({ key, text: 'Job\nHOLD', reply: true, from }, f.action())
-  await until(f.holding)
-  await f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, 'A1'), context)
-  await f.opened.harness.commit(
-    (tx) => f.service().dropped(tx, 'A1', 'Automation A1,', 'was deleted'),
-    context,
-  )
-  await f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, 'A2'), context)
-  f.hold.release()
-  await until(() => other.posted.length === 2)
-  await (await fireAutomation(f, 'A2', 'done')).wait(context)
-  await until(async () =>
-    (await f.opened.harness.inspect(context)).tasks.every(
-      (t) => !['board.route', 'board.delivery'].includes(t.record.kind),
-    ),
-  )
-  expect(other.posted.map(({ body }) => body)).toEqual([
-    expect.objectContaining({ key, failed: true }),
-    expect.objectContaining({ key, failed: false, interim: expect.any(Number) }),
-  ])
-})
-
-it('keeps a request open when a late failure report names a fire whose run handed it on', async () => {
-  // Re-review of c0f0b4a5: A handed on to B, B to C; a late failure report for A's run failed the request C served.
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  await actions.remote({ key: 'chain', text: 'Job\nHOLD', reply: true, from }, f.action())
-  await until(f.holding)
-  const handOn = (id: string) =>
-    f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, id), context)
-  await handOn('A8')
-  f.hold.release()
-  await until(() => other.posted.length === 1)
-  const fireThatHandsOn = async (id: string, next: string) => {
-    f.holdAgain()
-    const fired = await f.opened.root.submit(
-      {
-        type: 'input',
-        content: `Automation ${id} "job" fired: still running\nHOLD`,
-        entry: {
-          kind: 'automations.fired',
-          data: { id, name: 'job', text: 'running' },
-        },
-      },
-      context,
-    )
-    await until(f.holding)
-    await handOn(next)
-    f.hold.release()
-    await fired.wait(context)
-  }
-  await fireThatHandsOn('A8', 'A9')
-  await fireThatHandsOn('A9', 'A10')
-  await until(() => other.posted.length === 3)
-  await f.opened.harness.commit(
-    (tx) => f.service().dropped(tx, 'A8', 'The run Automation A8 woke', 'was stopped'),
-    context,
-  )
-  // The request is still served, and no failed reply is queued for it.
-  expect(
-    (await f.log())!.messages.filter((m) => m.to === 'remote' && m.state === 'failed'),
-  ).toEqual([])
-  expect(other.posted).toHaveLength(3)
-  expect(other.posted.some((p) => (p.body as { failed: boolean }).failed)).toBe(false)
 })
 it('fails a tell at once when the other Ultimate has no route back for its answer', async () => {
   // An asker on one machine told an Ultimate on another that had no route back: both answers failed there and the

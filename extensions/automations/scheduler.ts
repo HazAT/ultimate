@@ -176,7 +176,6 @@ export function scheduler(
         a.script.state = 'stopped'
         a.script.error = reason
       }
-      await host.need(MessagesApi).dropped(tx, a.id, `Automation ${a.id} "${a.name}",`, reason)
       const event = await host.emit(tx, Escalated, { id: a.id, reason })
       await deliver(tx, a, event.id, 'escalated', reason)
       return { id: a.id }

@@ -9,7 +9,7 @@ import type {
 } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import { FiredEntry, FinishedEntry, MessageEntry, ReplyEntry } from '../entries/api.ts'
+import { MessageEntry, ReplyEntry } from '../entries/api.ts'
 import { LanderReportEntry, WorkspacesApi } from '../workspaces/api.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing, Subagents, SubagentsApi } from '../subagents/api.ts'
@@ -23,7 +23,6 @@ export type { Serves }
 
 export type Owner =
   | { kind: 'branch'; id: ConversationId }
-  | { kind: 'automation'; id: string }
   | { kind: 'tell'; key: string }
 
 export type LandingOutput = `landing:${string}`
@@ -69,11 +68,6 @@ export async function ownerOutput(
   to: ConversationId,
   entry: EntryRecord | undefined,
 ): Promise<{ owner: Owner; source: string } | undefined> {
-  if (FiredEntry.is(entry) || FinishedEntry.is(entry))
-    return {
-      owner: { kind: 'automation', id: entry.data.id },
-      source: `automation ${entry.data.id} "${entry.data.name}"`,
-    }
   if (
     ReplyEntry.is(entry) &&
     entry.data.from === 'remote' &&
@@ -96,11 +90,7 @@ export async function ownerOutput(
   return undefined
 }
 
-function asker({ from, remote }: Pick<Serves, 'from' | 'remote'>) {
-  return from === 'remote'
-    ? JSON.stringify([remote?.project, remote?.machine])
-    : `conversation:${from}`
-}
+const asker = ({ project, machine }: Remote) => JSON.stringify([project, machine])
 
 export async function serve(host: ExtensionHost, tx: Tx, to: ConversationId, owner: Owner) {
   if ((await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== to) return
@@ -111,24 +101,20 @@ export async function serve(host: ExtensionHost, tx: Tx, to: ConversationId, own
   const read = new Set(inputs.flatMap((entry) => (MessageEntry.is(entry) ? [entry.data.id] : [])))
   const authors = new Set(
     inputs.flatMap((entry) =>
-      MessageEntry.is(entry) && entry.data.from !== 'user' && entry.data.from !== undefined
-        ? [asker({ from: entry.data.from, remote: entry.data.remote })]
+      MessageEntry.is(entry) && entry.data.from === 'remote' && entry.data.remote
+        ? [asker(entry.data.remote)]
         : [],
     ),
   )
   const requests = new Map<number, Serves>()
   const newest = new Map<string, Serves>()
-  for (const { request } of Object.values(owners)) newest.set(asker(request), request)
+  for (const { request } of Object.values(owners)) newest.set(asker(request.remote), request)
   for (const m of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages) {
-    if (m.to !== to || m.from === 'user' || m.ownerSettled || !isOpen(m) || !read.has(m.id))
-      continue
-    const request = {
-      message: m.id,
-      from: m.from,
-      ...(m.remote ? { remote: { ...m.remote } } : {}),
-    }
+    if (m.to !== to || !m.remote || m.ownerSettled || !isOpen(m) || !read.has(m.id)) continue
+    const request: Serves = { message: m.id, from: 'remote', remote: { ...m.remote } }
     requests.set(m.id, request)
-    if ((newest.get(asker(request))?.message ?? 0) < m.id) newest.set(asker(request), request)
+    const key = asker(request.remote)
+    if ((newest.get(key)?.message ?? 0) < m.id) newest.set(key, request)
   }
   for (const author of authors) {
     const request = newest.get(author)
@@ -142,10 +128,6 @@ export async function serve(host: ExtensionHost, tx: Tx, to: ConversationId, own
   }
   for (const request of requests.values())
     owners[request.message] = { request, owner, assignedBy, pending: [] }
-}
-
-export async function owed(host: ExtensionHost, tx: Tx, to: ConversationId, automation: string) {
-  await serve(host, tx, to, { kind: 'automation', id: automation })
 }
 
 export const Started = defineDoc<{
@@ -178,7 +160,7 @@ export async function servesLine(
   return Object.values(owners)
     .flatMap(({ request, owner }) => {
       if (owner.kind !== 'branch' || owner.id !== from) return []
-      const label = request.remote ? remoteLabel(request.remote) : `#${request.from}`
+      const label = remoteLabel(request.remote)
       return [
         `\n#${from} works on ${label}'s message ${request.message}. Once #${from} is concluded, your final answer to it goes to ${label} instead.`,
       ]

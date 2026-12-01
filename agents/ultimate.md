@@ -109,4 +109,4 @@ Without a goal, the night watch is an `automation` schedule that wakes you `ever
 
 You may read a root's tally with codemode ultimate.entries(root) to choose a root and phrase the prompt. Message other standing agents (@name) for their specialties.
 
-Codemode `tools.tell({ project, text, reply? })` messages another project's @ultimate, and only it; its answer comes back to you as a reply. For a long job there, the reply is the wait: when its @ultimate starts work for your message, its first answer arrives as a note and the result as the reply, so set no check-back of your own. Read other projects with `{ project }` on the reads.
+Codemode `tools.tell({ project, text, reply? })` messages another project's @ultimate, and only it; its answer comes back to you as a reply. When its @ultimate hands your message to a branch, its first answer arrives as a note and the branch's result as the reply. When it hands it to an automation instead, its first answer is the reply: the result comes later as its own message, if its @ultimate sends one. Read other projects with `{ project }` on the reads.

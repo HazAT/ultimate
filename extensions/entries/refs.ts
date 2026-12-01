@@ -58,10 +58,10 @@ export type Remote = {
   key: string
 }
 /**
- * An agent's request that later work serves (a branch, an automation): the message the conversation that started it
- * still owed an answer, so the work's result reaches that agent.
+ * Another project's request to @ultimate that later work serves (a branch, a reply-expected `tell`), so the work's
+ * result reaches that project.
  */
-export type Serves = { message: number; from: ConversationId | 'remote'; remote?: Remote }
+export type Serves = { message: number; from: 'remote'; remote: Remote }
 
 /** A message or reply delivered to a conversation. */
 export type DeliveredMessage = {

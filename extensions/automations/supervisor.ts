@@ -259,7 +259,6 @@ export function supervisor(
         if (!gone(sub)) continue
         const publishedSinceScan = trust && (await exists(join(projectDir(sub.id), MANIFEST)))
         if (publishedSinceScan) continue
-        await drop(tx, sub, 'was deleted')
         delete state.automations[sub.id]
         stops.push({
           id: sub.id,
@@ -403,11 +402,7 @@ export function supervisor(
               },
             },
           }
-          if (kind === 'fired' || kind === 'finished')
-            await host
-              .harness()
-              .commit((tx) => host.need(MessagesApi).submitFire(tx, conversation, input, sub), ctx)
-          else await conversation.submit(input, ctx)
+          await conversation.submit(input, ctx)
         }
         await runtime.commit(() => terminal, ctx)
       },
@@ -462,14 +457,11 @@ export function supervisor(
   function retryCleanup(run: Run) {
     delete run.cleanup
   }
-  const drop = (tx: Tx, sub: Automation, why: string) =>
-    host.need(MessagesApi).dropped(tx, sub.id, `Automation ${sub.id} "${sub.name}",`, why)
   async function escalate(tx: Tx, sub: Automation, reason: string) {
     sub.enabled = false
     sub.script!.state = 'failed'
     sub.script!.error = reason
     sub.updatedAt = Date.now()
-    await drop(tx, sub, `failed (${reason})`)
     const event = await host.emit(tx, Escalated, { id: sub.id, reason })
     await deliver(tx, sub, event.id, 'escalated', reason)
   }
@@ -502,7 +494,6 @@ export function supervisor(
       if (cleanRecurringExit) {
         sub.script!.state = 'stopped'
         sub.enabled = false
-        await drop(tx, sub, 'stopped')
       } else if (failed) {
         sub.script!.state = 'investigating'
         const ranLongEnoughToResetFailures =
@@ -806,7 +797,6 @@ export function supervisor(
     status,
     apply,
     escalate,
-    drop,
     watcherYielded,
     open,
     close,
