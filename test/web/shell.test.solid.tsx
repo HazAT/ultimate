@@ -24,7 +24,7 @@ vi.stubGlobal('matchMedia', () => ({
 }))
 
 import { App } from '../../web/src/app/App.solid.tsx'
-import { ReportedErrorCard } from '../../web/src/app/error-stack.solid.tsx'
+import { ExtensionErrors, ReportedErrorCard } from '../../web/src/app/error-stack.solid.tsx'
 import { PageBoundary } from '../../web/src/app/page-failure.solid.tsx'
 import { CommandPalette } from '../../web/src/app/palette.solid.tsx'
 import { Panels } from '../../web/src/app/shell.solid.tsx'
@@ -196,6 +196,40 @@ it('renders one inline card for an error-report provider that throws, without re
   expect(container.querySelector('[data-extension-error="shown"]')?.textContent).toContain(
     'shown broke',
   )
+  await registry.setLoaders({})
+})
+
+it('hides a dismissed load error until its error changes or comes back', async () => {
+  const load = (error?: string) =>
+    registry.setLoaders({
+      'extensions/flaky/web.solid.tsx': async () => {
+        if (error) throw new Error(error)
+        return { default: {} }
+      },
+    })
+  await load('first failure')
+  const container = renderSolid(() => <ExtensionErrors stack={document.createElement('div')} />)
+  const card = () => container.querySelector('[data-extension-error="flaky"]')?.textContent
+  flush()
+  await settle()
+  expect(card()).toContain('first failure')
+  const dismissed = await agent.act({
+    steps: [{ ref: 'Dismiss: flaky failed', action: 'press' }],
+  })
+  expect(dismissed.ok).toBe(true)
+  flush()
+  expect(card()).toBeUndefined()
+  await load('second failure')
+  flush()
+  expect(card()).toContain('second failure')
+  await agent.act({ steps: [{ ref: 'Dismiss: flaky failed', action: 'press' }] })
+  flush()
+  expect(card()).toBeUndefined()
+  await load()
+  await load('second failure')
+  flush()
+  expect(card()).toContain('second failure')
+  container.remove()
   await registry.setLoaders({})
 })
 
