@@ -72,10 +72,15 @@ amend). Fixes of your own go in separate commits after the merge; one that works
 (the PR number, the upstream issue) in its commit message and a regression test, never a code comment (AGENTS.md
 "Review quality").
 
-Once the merge's checks pass, run the review team: one `reviewer` on the PR's range (`<base>..pr-<n>`). Fix its
-findings as separate commits on top of the merge, never by amending or rewriting the author's commits. A clean review
-adds no card. When you fixed something, show the user the diff from the merge commit to `HEAD` on a card before you
-submit. A finding you cannot fix within the verdict the user picked goes back to them as a new assessment, unmerged.
+Once the merge's checks pass, run the review team: one `reviewer` on the immutable range `<base>..<head>`, base the
+merge commit's first parent and head your current `HEAD`, so it covers the author's commits, the merge and anything on
+top. Verify its findings and fix them as separate commits after the merge, never by amending or rewriting the author's
+commits; for a re-review, `message` that same reviewer with the fix range. A review that approves with no findings adds
+no card. When you committed anything beyond the merge, ask the user a card with the diff from the merge commit to
+`HEAD` as its `preview`, naming which commits answer review findings, and wait for their yes. A finding you cannot fix
+within the verdict (it needs a redesign, or the author's intent is unclear) stops the merge: record it on the PR with
+`tools.action({extension: 'pr-triage', action: 'set', args: {number, status: 'assessed', note: 'Review: …'}})` and
+report it, in this same branch.
 
 Then `workspace submit`: the lander runs every check on the merged result and pushes.
 
