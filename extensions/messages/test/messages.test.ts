@@ -403,16 +403,6 @@ async function fixture(
       text.includes('HOLDONREPORT')
     )
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
-    if (last.role === 'user' && text.startsWith('Automation ') && text.includes('TELLUSER'))
-      return fauxAssistantMessage(
-        [
-          fauxToolCall('ask', {
-            text: 'Correction',
-            questions: [{ text: 'Go?', kind: 'confirm' }],
-          }),
-        ],
-        { stopReason: 'toolUse' },
-      )
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('\nASK'))
       return fauxAssistantMessage([fauxText('Scope changed. Proceed?\n1. Yes\n2. No')])
     return fauxAssistantMessage([fauxText(last.role === 'toolResult' ? 'Done' : `Answer: ${text}`)])
@@ -2326,6 +2316,93 @@ it('names the project when another Ultimate cannot be reached, and marks the mes
     stopped.service().tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Hi' }, context),
   ).rejects.toThrow('poe2-rust is not running on this machine')
 })
+function withTarget(f: Awaited<ReturnType<typeof remoteFixture>>, url: string) {
+  const projects = f.host.projects.bind(f.host)
+  Object.assign(f.host, {
+    projects: async () => [
+      ...(await projects()),
+      { name: 'target', current: false, running: { url } },
+    ],
+  })
+}
+const keyOf = (post: { body: unknown }) => (post.body as { key: string }).key
+const routingSettled = (f: Awaited<ReturnType<typeof remoteFixture>>) =>
+  until(async () =>
+    (await f.opened.harness.inspect(context)).tasks.every(
+      ({ record }) => !['board.route', 'board.delivery', 'board.settle'].includes(record.kind),
+    ),
+  )
+
+it('hands a concluded branch’s remote request to the tell sent while reading its report', async () => {
+  const asker = await otherUltimate(() => [200, { result: 1 }])
+  const target = await otherUltimate(() => [200, { result: 1 }])
+  const f = await remoteFixture(asker.url)
+  withTarget(f, target.url)
+  const key = 'branch-hand-on'
+  const { request, id } = await branchWorkedOnRequest(f, key, 'Inspect HOLDONREPORT')
+  await until(f.holding)
+  await until(() => asker.posted.length === 1)
+  await f.service().tell(ROOT_CONVERSATION_ID, { project: 'target', text: 'Check it' }, context)
+  await conversationActions.conclude(
+    { ids: [id] },
+    { ...f.action(), conversationId: ROOT_CONVERSATION_ID },
+  )
+  f.hold.release()
+  await until(() => asker.posted.length === 2)
+  expect(asker.posted[1].body).toMatchObject({ key, interim: expect.any(Number) })
+  await actions.remoteReply(
+    { key: keyOf(target.posted[0]), text: 'Checked', failed: false },
+    f.action(),
+  )
+  await until(() => asker.posted.length === 3)
+  expect(asker.posted[2].body).toMatchObject({
+    key,
+    failed: false,
+    text: expect.stringMatching(new RegExp(`worked on your message ${request}[\\s\\S]*Checked`)),
+  })
+  expect(asker.posted[2].body).not.toHaveProperty('interim')
+})
+
+it('a one-way update from the remote asker gives its request to the new tell, not the old one', async () => {
+  const asker = await otherUltimate(() => [200, { result: 1 }])
+  const target = await otherUltimate(() => [200, { result: 1 }])
+  const f = await remoteFixture(asker.url)
+  withTarget(f, target.url)
+  const key = 'replace-tell'
+  await actions.remote({ key, text: 'Ask the target\nHOLD', reply: true, from }, f.action())
+  await until(f.holding)
+  await f.service().tell(ROOT_CONVERSATION_ID, { project: 'target', text: 'Old plan' }, context)
+  f.hold.release()
+  await until(() => asker.posted.length === 1)
+  f.holdAgain()
+  await actions.remote(
+    { key: 'change-plan', text: 'Use the new plan\nHOLD', reply: false, from },
+    f.action(),
+  )
+  await until(f.holding)
+  await f.service().tell(ROOT_CONVERSATION_ID, { project: 'target', text: 'New plan' }, context)
+  f.hold.release()
+  await until(() => asker.posted.length === 2)
+  const [oldTell, newTell] = target.posted.map(keyOf)
+  await actions.remoteReply({ key: oldTell, text: 'Old result', failed: false }, f.action())
+  await until(async () =>
+    (await f.log())!.messages.some((m) => m.text === 'Old result' && m.state === 'delivered'),
+  )
+  await f.opened.root.waitForIdle(context)
+  await routingSettled(f)
+  expect(asker.posted.map(({ body }) => body)).toEqual(
+    Array(2).fill(expect.objectContaining({ key, interim: expect.any(Number) })),
+  )
+  await actions.remoteReply({ key: newTell, text: 'New result', failed: false }, f.action())
+  await until(() => asker.posted.length === 3)
+  expect(asker.posted[2].body).toMatchObject({
+    key,
+    failed: false,
+    text: expect.stringContaining('New result'),
+  })
+  expect(asker.posted[2].body).not.toHaveProperty('interim')
+})
+
 it('sends only the final result when a tell replies in the original request’s run', async () => {
   const asker = await otherUltimate(() => [200, { result: 1 }])
   const target = await otherUltimate(() => [200, { result: 1 }])

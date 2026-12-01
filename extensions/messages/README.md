@@ -104,8 +104,8 @@ The reference below describes the code as it is today.
   `message`, which wakes or steers it.
 - **Results to the asker.** Another project's request to @ultimate can be owned by a branch or a reply-expected
   `tell` @ultimate started; new work takes it over when the run owes it, reads its owner's output or hears from its
-  asker (`board.serving`). An automation never owns a request: its fire wakes @ultimate, whose run answers or passes
-  the result on with `message` or `tell`. Only the current owner's result goes back. A branch's result is final once
+  asker (`board.serving`). An automation never owns a request: its fire wakes its subscribers, and a run of @ultimate's
+  answers or passes the result on with `message` or `tell`. Only the current owner's result goes back. A branch's result is final once
   it is concluded: its last report, or @ultimate's answer to it, goes back then.
 - **Everything else wakes:** messages from anyone who is not the recipient's child or branch.
 

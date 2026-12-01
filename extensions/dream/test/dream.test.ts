@@ -68,7 +68,7 @@ async function fixture() {
   const events = eventHost(() => opened.harness, 'test')
   const services = apis(
     new Map<string, unknown>([
-      ['messages', { send: async () => ({}), dropped: async () => {} }],
+      ['messages', { send: async () => ({}) }],
       ['lineage', { rootOf: async () => undefined }],
       ['conversations', { submitAfter }],
       [

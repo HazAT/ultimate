@@ -43,8 +43,9 @@ import self from '../../../self/server.ts'
 import codingTools from '../../../coding-tools/server.ts'
 import { BackgroundEndedEntry } from '../../../coding-tools/refs.ts'
 import messagesExtension from '../../../messages/server.ts'
+import { send as sendMessage } from '../../../messages/send.ts'
 import { Messages, MessagesApi } from '../../../messages/api.ts'
-import { Started } from '../../../messages/addresses.ts'
+import { Serving, Started } from '../../../messages/addresses.ts'
 import promptExtension, { order as promptOrder } from '../../../prompt/server.ts'
 import subagents from '../../../subagents/server.ts'
 import { Standing, Subagents } from '../../../subagents/api.ts'
@@ -1117,11 +1118,34 @@ async function concluding() {
   return { f, id }
 }
 
+async function remoteRequestServedBy(f: Awaited<ReturnType<typeof lander>>, id: ConversationId) {
+  return f.opened.harness.commit(async (tx) => {
+    const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+    const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
+    const message = log.next++
+    const assignedBy = (await tx.appendEntry(ROOT_CONVERSATION_ID, { kind: 'test.request' })).id
+    owners[message] = {
+      request: {
+        message,
+        from: 'remote',
+        remote: { project: 'my-app', machine: 'example-host', key: `request-${message}` },
+      },
+      owner: { kind: 'branch', id },
+      assignedBy,
+      pending: [],
+    }
+    return message
+  }, context)
+}
+const resultsFor = async (f: Awaited<ReturnType<typeof lander>>, request: number) =>
+  (await messageLog(f)).filter((m) => m.to === 'remote' && m.re === request)
+
 it.concurrent('notes a clean landing without a branch run, concludes and releases it, and wakes its starter once across replay', async () => {
   const { f, id } = await concluding()
   await f.opened.harness.commit(async (tx) => {
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = ROOT_CONVERSATION_ID
   }, context)
+  const request = await remoteRequestServedBy(f, id)
   const workspace = (await f.service.get(id, context))!
   const task = f.service.Lander
   const report = task.definition.phases.report
@@ -1201,8 +1225,16 @@ it.concurrent('notes a clean landing without a branch run, concludes and release
     ).toContain('Commits:')
   }
   await checkReports()
+  const results = () => resultsFor(f, request)
+  await until(async () => (await results()).length === 1)
+  expect(await results()).toEqual([
+    expect.objectContaining({
+      text: expect.stringContaining(`Result of #${id}, which worked on your message ${request}`),
+    }),
+  ])
   await f.reopen()
   await checkReports()
+  expect(await results()).toHaveLength(1)
 })
 it.concurrent('keeps a landed branch and its checkout while a reply is under way and tells its starter', async () => {
   const { f, id } = await concluding()
@@ -1329,6 +1361,24 @@ it.concurrent('leaves a branch open when a newer submission was queued before th
   expect(await concludedIds(f)).not.toContain(id)
   await writeFile(join(f.directory, 'go'), '')
   await submitted(f, id)
+})
+it.concurrent("gives the remote asker a landed branch's final report instead of a lost-result notice", async () => {
+  const { f, id, open } = await landedWhileBusy()
+  await f.opened.harness.commit(async (tx) => {
+    const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+    log.messages.find((m) => m.id === open)!.state = 'answered'
+  }, context)
+  const request = await remoteRequestServedBy(f, id)
+  await sendMessage(f.host, ROOT_CONVERSATION_ID, { to: `#${id}`, text: 'Anything left?' }, context)
+  await until(async () =>
+    (await messageLog(f)).some((m) => m.from === id && m.report === true && m.state !== 'sent'),
+  )
+  await routed(f, id)
+  expect(await concludedIds(f)).toContain(id)
+  await until(async () => (await resultsFor(f, request)).length === 1)
+  expect(await resultsFor(f, request)).toEqual([
+    expect.objectContaining({ text: expect.stringContaining(`Result of #${id}`) }),
+  ])
 })
 it.concurrent('wakes the starter once when a landed branch ends a run still busy', async () => {
   const { f, id, branchRuns } = await landedWhileBusy()

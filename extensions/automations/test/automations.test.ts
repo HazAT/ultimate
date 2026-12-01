@@ -148,7 +148,6 @@ async function fixture() {
     Object.values((await opened.harness.snapshot(Automations, context))?.automations ?? {})
   return {
     prepared,
-    provided,
     extension,
     disableDependency: () => {
       enabled = false
