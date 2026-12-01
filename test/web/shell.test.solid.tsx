@@ -24,7 +24,7 @@ vi.stubGlobal('matchMedia', () => ({
 }))
 
 import { App } from '../../web/src/app/App.solid.tsx'
-import { ReportedErrorCard } from '../../web/src/app/error-stack.solid.tsx'
+import { ExtensionErrors, ReportedErrorCard } from '../../web/src/app/error-stack.solid.tsx'
 import { PageBoundary } from '../../web/src/app/page-failure.solid.tsx'
 import { CommandPalette } from '../../web/src/app/palette.solid.tsx'
 import { Panels } from '../../web/src/app/shell.solid.tsx'
@@ -196,6 +196,82 @@ it('renders one inline card for an error-report provider that throws, without re
   expect(container.querySelector('[data-extension-error="shown"]')?.textContent).toContain(
     'shown broke',
   )
+  await registry.setLoaders({})
+})
+
+it('hides a dismissed load error until its error changes', async () => {
+  const load = (error: string) =>
+    registry.setLoaders({
+      'extensions/flaky/web.solid.tsx': async () => {
+        throw new Error(error)
+      },
+    })
+  await load('first failure')
+  const container = renderSolid(() => <ExtensionErrors stack={document.createElement('div')} />)
+  const card = () => container.querySelector('[data-extension-error="flaky"]')?.textContent
+  flush()
+  await settle()
+  expect(card()).toContain('first failure')
+  const dismissed = await agent.act({
+    steps: [{ ref: 'Dismiss: flaky failed', action: 'press' }],
+  })
+  expect(dismissed.ok).toBe(true)
+  flush()
+  expect(card()).toBeUndefined()
+  await load('second failure')
+  flush()
+  expect(card()).toContain('second failure')
+  container.remove()
+  await registry.setLoaders({})
+})
+
+it('keeps a dismissed component error hidden while it rethrows the same message', async () => {
+  allowAgentNameCollisions('ui-sdk registers each surface TooltipTrigger and its Button', 'Agent')
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const [failure, setFailure] = createSignal({ text: 'overlay broke' })
+  function BrokenOverlay() {
+    createEffect(
+      () => failure(),
+      ({ text }) => {
+        throw new Error(text)
+      },
+    )
+    return null
+  }
+  await registry.setLoaders({
+    'extensions/agent/web.solid.tsx': async () => ({
+      default: {
+        surfaces: [{ id: 'agent', title: 'Agent', icon: () => null, component: () => null }],
+      },
+    }),
+    'extensions/rethrowing/web.solid.tsx': async () => ({
+      default: { slots: { overlay: [BrokenOverlay] } },
+    }),
+  })
+  registry.receiveSystem()
+  const container = renderSolid(() => <App />)
+  const card = () => container.querySelector('[data-extension-error="rethrowing"]')?.textContent
+  flush()
+  await settle()
+  await vi.waitFor(() => expect(card()).toContain('overlay broke'))
+  await agent.act({ steps: [{ ref: 'Dismiss: rethrowing failed', action: 'press' }] })
+  flush()
+  expect(card()).toBeUndefined()
+  setFailure({ text: 'overlay broke' })
+  flush()
+  await settle()
+  expect(card()).toBeUndefined()
+  setFailure({ text: 'overlay broke again' })
+  flush()
+  await settle()
+  expect(card()).toContain('overlay broke again')
+  await agent.act({ steps: [{ ref: 'Dismiss: rethrowing failed', action: 'press' }] })
+  flush()
+  setFailure({ text: 'overlay broke' })
+  flush()
+  await settle()
+  expect(card()).toContain('overlay broke')
+  container.remove()
   await registry.setLoaders({})
 })
 
