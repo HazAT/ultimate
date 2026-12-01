@@ -43,6 +43,7 @@ import { defineEffect } from '../../lib/effect.ts'
 import { BackgroundGroups } from './api.ts'
 import {
   dropHostNodeEnv,
+  forgetCommand,
   forgetStarted,
   logTail,
   recordStarted,
@@ -363,29 +364,28 @@ export default function codingTools(
         })
       await forgetStarted(tx, (other) => other !== name)
     }, BACKGROUND_CONTEXT)
+    await forgetCommand(host.home, { conversation, name })
   }
-  const reportRestart = (swept: Swept[]) =>
-    Promise.all(
-      swept.map(async ({ conversation, name, pgid, command, log }) => {
-        const tail = await logTail(log)
-        const harness = host.harness()
-        const handle = await harness.conversation(conversation, BACKGROUND_CONTEXT)
-        if (!handle) return
-        await harness.commit(async (tx) => {
-          if (await concludedWithOwners(tx, conversation)) return
-          await handle.admit(tx, {
-            type: 'input',
-            requestId: `background-ended:${name}`,
-            whenBusy: 'steer',
-            entry: {
-              kind: BackgroundEndedEntry.kind,
-              data: { command, pgid, exitCode: null, signal: 'restart', log, tail },
-            },
-            content: `Background process group ${pgid} was stopped when Ultimate restarted: ${command}. Log: ${log}. Rerun it if you still need it.`,
-          })
-        }, BACKGROUND_CONTEXT)
-      }),
-    ).then(() => undefined)
+  const reportRestart = async ({ conversation, name, pgid, command, log }: Swept) => {
+    const tail = await logTail(log)
+    const harness = host.harness()
+    const handle = await harness.conversation(conversation, BACKGROUND_CONTEXT)
+    if (!handle) return
+    const group = pgid === null ? 'Background process group' : `Background process group ${pgid}`
+    await harness.commit(async (tx) => {
+      if (await concludedWithOwners(tx, conversation)) return
+      await handle.admit(tx, {
+        type: 'input',
+        requestId: `background-ended:${name}`,
+        whenBusy: 'steer',
+        entry: {
+          kind: BackgroundEndedEntry.kind,
+          data: { command, pgid: pgid ?? 0, exitCode: null, signal: 'restart', log, tail },
+        },
+        content: `${group} was stopped when Ultimate restarted: ${command}. Log: ${log}. Rerun it if you still need it.`,
+      })
+    }, BACKGROUND_CONTEXT)
+  }
   host.onOpen(() =>
     sweepEarlierProcesses(host.home, startedByThisProcess, reportRestart)
       .then(() =>

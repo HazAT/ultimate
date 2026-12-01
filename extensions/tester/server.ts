@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
@@ -89,8 +89,14 @@ export const actions = {
   }),
 }
 
-const refusal = (command: string) =>
-  `Run tests with the \`test\` tool: \`test { command: ${JSON.stringify(command)} }\`. It runs in the background, survives a restart and delivers the result as your next input (\`wait: true\` waits until a steer). To run it in bash yourself, pass \`testReason: "<why>"\` on this bash call.`
+const runsInBackground =
+  'It runs in the background, survives a restart and delivers the result as your next input (`wait: true` waits until a steer).'
+const refusal = ({ matched, alone }: { matched: string; alone: boolean }) =>
+  alone
+    ? `Run tests with the \`test\` tool: \`test { command: ${JSON.stringify(matched)} }\`. ${runsInBackground} To run it in bash yourself, pass \`testReason: "<why>"\` on this bash call.`
+    : `This command runs tests (\`${matched}\`). Run the test command alone with the \`test\` tool, in your working directory; for a package elsewhere use the package manager's own flag (\`pnpm --dir app test\`, \`pnpm -C app test\`). ${runsInBackground} To run this compound command in bash, pass \`testReason: "<why>"\` on this bash call.`
+const notAlone =
+  "`test` runs one test command in your working directory; for a package elsewhere use the package manager's own flag (`pnpm --dir app test`), or run the compound command in bash with `testReason`."
 
 async function snapshot(cwd: string) {
   const index = join(tmpdir(), `ultimate-tester-${randomUUID()}.index`)
@@ -175,12 +181,17 @@ export default function tester(
   async function runTests(run: string, command: string, cwd: string, signal: AbortSignal) {
     const log = join(directory, `${run}.log`)
     const started = performance.now()
+    await mkdir(directory, { recursive: true })
     const out = createWriteStream(log)
+    let logFailed: string | undefined
+    out.on('error', (error) => {
+      logFailed ??= `Writing the log ${log} failed: ${error.message}`
+    })
     let tail = ''
     let partial = ''
     const failed = new Set<string>()
     const onOutput = (text: string) => {
-      out.write(text)
+      if (!logFailed) out.write(text)
       tail = (tail + text).slice(-8000)
       const lines = (partial + text).split('\n')
       partial = lines.pop()!.slice(-1000)
@@ -204,23 +215,29 @@ export default function tester(
       onOutput(`\n${String(error)}\n`)
       exitCode = 1
     } finally {
-      await new Promise((done) => out.end(done))
+      await new Promise<void>((done) => {
+        out.once('error', () => done())
+        out.end(done)
+      })
     }
+    const lastLines = tail.trimEnd().split('\n').slice(-20).join('\n').slice(-4000)
     return {
       run,
       command,
       cwd,
-      status: exitCode === 0 ? 'passed' : 'failed',
+      status: exitCode === 0 && !logFailed ? 'passed' : 'failed',
       exitCode,
       log,
       failed: [...failed].slice(0, 20),
-      tail: tail.trimEnd().split('\n').slice(-20).join('\n').slice(-4000),
+      tail: logFailed ? `${lastLines}\n${logFailed}` : lastLines,
       ms: Math.round(performance.now() - started),
+      ...(logFailed ? { note: logFailed } : {}),
     } satisfies Result
   }
 
   type Input = {
     key: string
+    tree: string
     command: string
     cwd: string
     node: string
@@ -286,15 +303,29 @@ export default function tester(
       },
       run: async (task, runtime, context) => {
         const { input } = task
-        const { note } = task.state.checkpoint
         const result = await runTests(
           String(runtime.taskId),
           input.command,
           input.cwd,
           runtime.signal,
         )
+        const after =
+          result.status === 'passed'
+            ? await snapshot(input.cwd).then(
+                ({ tree }) => tree,
+                (error: unknown) => `unknown: ${String(error)}`,
+              )
+            : undefined
+        const unchanged = after === input.tree
+        const notes = [
+          task.state.checkpoint.note,
+          result.note,
+          result.status === 'passed' && !unchanged
+            ? 'Not cached: files changed during the run.'
+            : undefined,
+        ].filter(Boolean)
         await runtime.commit(async (tx) => {
-          if (result.status === 'passed') {
+          if (unchanged) {
             const cache = await tx.doc(Cache, ROOT_CONVERSATION_ID)
             cache.passes.push({
               key: input.key,
@@ -313,7 +344,10 @@ export default function tester(
           }
           return {
             status: 'running',
-            checkpoint: { phase: 'deliver', result: { ...result, ...(note ? { note } : {}) } },
+            checkpoint: {
+              phase: 'deliver',
+              result: { ...result, ...(notes.length ? { note: notes.join('\n') } : {}) },
+            },
           }
         }, context)
       },
@@ -375,10 +409,12 @@ export default function tester(
     }),
     async execute({ command: raw, wait }, api, context) {
       const command = raw.trim()
-      if (!testCommand(command))
+      const asked = testCommand(command)
+      if (!asked)
         throw new Error(
           `\`test\` runs only test commands (pnpm test, vitest, vp test, node --test, node scripts/test.ts); run \`${command}\` with bash.`,
         )
+      if (!asked.alone) throw new Error(notAlone)
       if (!api.env) throw new Error('No execution environment is configured')
       const { cwd } = api.env
       const { tree, commit, prefix } = await snapshot(cwd).catch((error: unknown) => {
@@ -401,7 +437,7 @@ export default function tester(
         }
         const id = await tx.createTask(
           TestRun,
-          { key, command, cwd, node, prefix, commit },
+          { key, tree, command, cwd, node, prefix, commit },
           {
             conversationId: ROOT_CONVERSATION_ID,
             ownership: { kind: 'conversation' },
@@ -478,7 +514,7 @@ export default function tester(
                 const { rows } = await tx.doc(Overrides, ROOT_CONVERSATION_ID)
                 rows.push({
                   conversation: api.conversationId,
-                  ...(profile?.definition ? { agent: profile.definition } : {}),
+                  agent: profile?.definition ?? null,
                   at: Date.now(),
                   cwd: api.env?.cwd ?? '',
                   command: args.command,

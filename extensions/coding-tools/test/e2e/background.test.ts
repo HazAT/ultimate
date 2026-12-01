@@ -199,19 +199,40 @@ it('tells the owner on open that a restart stopped its background group, once', 
       (await again.context(context)).entries.filter((entry) => BackgroundEndedEntry.is(entry))
     await until(async () => (await ended()).length === 1)
     expect(groupAlive(pgid)).toBe(false)
-    const [entry] = await ended()
-    if (!BackgroundEndedEntry.is(entry)) throw new Error('Not a background-ended entry')
-    expect(entry.data).toMatchObject({
+    const [notice] = await ended()
+    if (!BackgroundEndedEntry.is(notice)) throw new Error('Not a background-ended entry')
+    expect(notice.data).toMatchObject({
       pgid,
       command: 'pnpm dev',
       signal: 'restart',
       tail: 'listening',
     })
-    expect(JSON.stringify(entry.model)).toContain(
+    expect(JSON.stringify(notice.model)).toContain(
       `Background process group ${pgid} was stopped when Ultimate restarted: pnpm dev.`,
     )
     await again.waitForIdle(context)
     expect(await ended()).toHaveLength(1)
+    expect(await groupsOf(reopened, id)).toEqual([`${name}.log`])
+
+    await writeFile(join(earlier, '7654321-gone.cmd'), 'pnpm watch')
+    await reopened.close()
+    servers.splice(0)
+    const third = await boot()
+    third.host.faux!.setResponses([fauxAssistantMessage('Noted')])
+    const last = (await third.harness.conversation(id, context))!
+    const stoppedAgain = async () =>
+      (await last.context(context)).entries.filter((entry) => BackgroundEndedEntry.is(entry))
+    await until(async () => (await stoppedAgain()).length === 2)
+    await last.waitForIdle(context)
+    const notices = await stoppedAgain()
+    expect(notices.map((entry) => (entry.data as { command: string }).command)).toEqual([
+      'pnpm dev',
+      'pnpm watch',
+    ])
+    expect(JSON.stringify(notices[1].model)).toContain(
+      'Background process group was stopped when Ultimate restarted: pnpm watch.',
+    )
+    expect(await groupsOf(third, id)).toEqual([])
   } finally {
     await stopGroup(pgid, { leader: leftover })
   }

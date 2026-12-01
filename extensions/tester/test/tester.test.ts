@@ -15,22 +15,28 @@ import { temp } from '../../../test/helpers.ts'
 import { testCommand } from '../matcher.ts'
 import tester, { actions } from '../server.ts'
 
-it('matches test runners wherever they run in a command, and nothing else', () => {
-  expect(testCommand('pnpm test')).toBe('pnpm test')
-  expect(testCommand('pnpm test:affected extensions/x')).toBe('pnpm test:affected extensions/x')
-  expect(testCommand('cd app && timeout 60 npm run test:e2e -- a | tail')).toBe(
-    'timeout 60 npm run test:e2e -- a',
-  )
-  expect(testCommand('pnpm -C app test')).toBe('pnpm -C app test')
+it('matches test runners wherever they run in a command, alone only as one plain command', () => {
+  const alone = (command: string) => ({ matched: command, alone: true })
   for (const command of [
+    'pnpm test',
+    'pnpm test:affected extensions/x',
+    'pnpm -C app test',
+    'pnpm -w test',
     'yarn test',
     'bun test',
     'vitest run x',
     'vp test',
     'node --test a.mjs',
     'node scripts/test.ts affected',
+    'CI=1 timeout 600 pnpm test',
   ])
-    expect(testCommand(command)).toBe(command)
+    expect(testCommand(command)).toEqual(alone(command))
+  expect(testCommand('cd app && timeout 60 npm run test:e2e -- a | tail')).toEqual({
+    matched: 'timeout 60 npm run test:e2e -- a',
+    alone: false,
+  })
+  for (const command of ['pnpm test > out.log', 'pnpm test $(cat files)', 'pnpm test; ls'])
+    expect(testCommand(command)?.alone).toBe(false)
   for (const command of [
     'pnpm check',
     'echo pnpm test',
@@ -102,12 +108,17 @@ it('refuses a test command in bash, and runs it with testReason, logging the rea
       isError: false,
       text: 'ran {"command":"echo pnpm test"}',
     })
+    const compound = await bash({ command: 'cd app && pnpm test' })
+    expect(compound.text).toContain('Run the test command alone with the `test` tool')
+    expect(compound.text).toContain('pnpm --dir app test')
+    expect(compound.text).not.toContain('test { command:')
     const ran = await bash({ command: 'pnpm test', testReason: 'checking the refusal' })
     expect(ran).toEqual({ isError: false, text: 'ran {"command":"pnpm test"}' })
     const rows = await actions.overrides(null, { host } as unknown as ActionContext)
     expect(rows).toEqual([
       expect.objectContaining({
         conversation: root.id,
+        agent: null,
         cwd,
         command: 'pnpm test',
         reason: 'checking the refusal',

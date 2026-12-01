@@ -19,6 +19,8 @@ beforeEach(async () => {
   project = join(directory, 'project')
   await mkdir(project, { recursive: true })
   await writeFile(join(project, 'README.md'), 'A project\n')
+  await writeFile(join(project, '.gitignore'), 'signals/\n')
+  await mkdir(join(project, 'signals'))
   const git = (...args: string[]) => execFileSync('git', args, { cwd: project })
   git('init', '-q', '-b', 'main')
   git(
@@ -84,6 +86,15 @@ async function delivered(server: Server, conversation: ConversationId, count: nu
   })
 }
 
+/** A `node --test` file in the project whose one test runs `body`; returns the command that runs it. */
+async function nodeTest(name: string, body: string) {
+  await writeFile(
+    join(project, name),
+    `import { test } from 'node:test'\nimport { existsSync, appendFileSync } from 'node:fs'\ntest('${name}', async () => {\n${body}\n})\n`,
+  )
+  return `node --test ${name}`
+}
+
 const logs = async (server: Server) =>
   (await readdir(join(server.host.home, 'tester')).catch(() => [])).filter((file) =>
     file.endsWith('.log'),
@@ -92,28 +103,28 @@ const logs = async (server: Server) =>
 it('delivers a pass and a failure with its failing lines, each as one input', async () => {
   const server = await boot()
   const id = await create(server)
-  await callTest(server, id, 'node --test --version >/dev/null; echo all good')
+  await callTest(server, id, await nodeTest('passes.test.mjs', ''))
   const [passed] = await delivered(server, id, 1)
-  expect(passed.data).toMatchObject({ status: 'passed', exitCode: 0, tail: 'all good' })
-  await callTest(server, id, `node --test -e 1 || printf ' FAIL  a.test.ts > breaks\\n' && exit 3`)
+  expect(passed.data).toMatchObject({ status: 'passed', exitCode: 0 })
+  expect(passed.data.tail).toContain('pass 1')
+  await callTest(server, id, await nodeTest('breaks.test.mjs', "throw new Error('boom')"))
   const [, failed] = await delivered(server, id, 2)
-  expect(failed.data).toMatchObject({
-    status: 'failed',
-    exitCode: 3,
-    failed: ['FAIL  a.test.ts > breaks'],
-  })
-  expect(JSON.stringify(failed.model)).toContain('failed (exit 3)')
+  expect(failed.data).toMatchObject({ status: 'failed', exitCode: 1 })
+  expect(failed.data.failed[0]).toMatch(/^✖ breaks\.test\.mjs/)
+  expect(JSON.stringify(failed.model)).toContain('failed (exit 1)')
 })
 
 it('joins an identical request to the running one, and reuses a pass of the same files without running', async () => {
   const server = await boot()
   const [first, second] = [await create(server), await create(server)]
-  const go = join(directory, 'go')
-  const command = `vitest --version >/dev/null 2>&1; until [ -e '${go}' ]; do sleep 0.05; done; echo passed`
+  const command = await nodeTest(
+    'waits.test.mjs',
+    "while (!existsSync('signals/go')) await new Promise((r) => setTimeout(r, 50))",
+  )
   await callTest(server, first, command)
   await callTest(server, second, command)
   expect(await logs(server)).toHaveLength(1)
-  await writeFile(go, '')
+  await writeFile(join(project, 'signals/go'), '')
   const [one] = await delivered(server, first, 1)
   const [two] = await delivered(server, second, 1)
   expect(one.data.run).toBe(two.data.run)
@@ -123,4 +134,36 @@ it('joins an identical request to the running one, and reuses a pass of the same
   const [, again] = await delivered(server, first, 2)
   expect(again.data).toMatchObject({ status: 'passed', reused: { at: expect.any(Number) } })
   expect(await logs(server)).toHaveLength(1)
+})
+
+it('does not cache a pass whose files changed during the run, so a repeat runs again', async () => {
+  const server = await boot()
+  const id = await create(server)
+  const command = await nodeTest('touches.test.mjs', "appendFileSync('README.md', 'touched\\n')")
+  await callTest(server, id, command)
+  const [first] = await delivered(server, id, 1)
+  expect(first.data).toMatchObject({
+    status: 'passed',
+    note: 'Not cached: files changed during the run.',
+  })
+  await writeFile(join(project, 'README.md'), 'A project\n')
+  await callTest(server, id, command)
+  const [, second] = await delivered(server, id, 2)
+  expect(second.data.reused).toBeUndefined()
+  expect(second.data.run).not.toBe(first.data.run)
+  expect(await logs(server)).toHaveLength(2)
+})
+
+it('refuses a compound command', async () => {
+  const server = await boot()
+  const id = await create(server)
+  await callTest(server, id, 'cd app && pnpm test')
+  const handle = (await server.harness.conversation(id, context))!
+  const result = (await handle.context(context)).entries
+    .filter((entry) => entry.kind === 'pi.tool-result')
+    .at(-1)
+  expect(JSON.stringify(result?.model)).toContain(
+    '`test` runs one test command in your working directory',
+  )
+  expect(await logs(server)).toHaveLength(0)
 })

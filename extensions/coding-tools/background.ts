@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { mkdir, open, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ignoring, isMissing, inProcess } from '../../lib/errors.shared.ts'
+import { isMissing, inProcess } from '../../lib/errors.shared.ts'
 import { readPidFile, spawnGroup, stopGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { BackgroundGroups } from './api.ts'
@@ -140,30 +140,25 @@ async function filesIn(directory: string) {
 export type Swept = {
   conversation: ConversationId
   name: string
-  pgid: number
+  pgid: number | null
   command: string
   log: string
 }
 
-async function stillRunning(home: string, keep: (name: string) => boolean) {
+async function unannounced(home: string, keep: (name: string) => boolean) {
   const found: Swept[] = []
   for (const id of await filesIn(groups(home))) {
     const directory = conversationGroups(home, id)
     for (const file of await filesIn(directory)) {
-      if (!file.endsWith('.pid') || keep(file)) continue
-      const name = file.slice(0, -'.pid'.length)
-      const pgid = await readPidFile(join(directory, file))
-      const command = await readFile(join(directory, `${name}.cmd`), 'utf8').catch(
-        ignoring(isMissing),
-      )
-      if (pgid && command !== undefined)
-        found.push({
-          conversation: Number(id) as ConversationId,
-          name,
-          pgid,
-          command,
-          log: join(directory, `${name}.log`),
-        })
+      if (!file.endsWith('.cmd') || keep(file)) continue
+      const name = file.slice(0, -'.cmd'.length)
+      found.push({
+        conversation: Number(id) as ConversationId,
+        name,
+        pgid: (await readPidFile(join(directory, `${name}.pid`))) ?? null,
+        command: await readFile(join(directory, file), 'utf8'),
+        log: join(directory, `${name}.log`),
+      })
     }
   }
   return found
@@ -172,15 +167,23 @@ async function stillRunning(home: string, keep: (name: string) => boolean) {
 export async function sweepEarlierProcesses(
   home: string,
   keep = startedByThisProcess,
-  announce: (swept: Swept[]) => Promise<void> = async () => {},
+  announce: (swept: Swept) => Promise<void> = async () => {},
 ) {
-  const swept = await stillRunning(home, keep)
-  const logs = new Set(swept.map(({ name }) => `${name}.log`))
+  const swept = await unannounced(home, keep)
+  const owed = new Set(swept.flatMap(({ name }) => [`${name}.cmd`, `${name}.log`]))
   for (const id of await filesIn(groups(home))) {
     const directory = conversationGroups(home, id)
     await sweepPidFiles(directory, keep)
     for (const file of await filesIn(directory))
-      if (!keep(file) && !logs.has(file)) await rm(join(directory, file), { force: true })
+      if (!keep(file) && !owed.has(file)) await rm(join(directory, file), { force: true })
   }
-  await announce(swept)
+  for (const group of swept) {
+    await announce(group)
+    await rm(join(conversationGroups(home, String(group.conversation)), `${group.name}.cmd`), {
+      force: true,
+    })
+  }
 }
+
+export const forgetCommand = (home: string, { conversation, name }: Started) =>
+  rm(join(conversationGroups(home, String(conversation)), `${name}.cmd`), { force: true })

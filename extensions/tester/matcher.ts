@@ -1,9 +1,9 @@
 import { parse } from 'unbash'
-import type { Command, CompoundList, PipelineNode, Statement } from 'unbash'
+import type { Command, CompoundList, PipelineNode, Statement, Word } from 'unbash'
 
 const wrappers = new Set(['timeout', 'sudo', 'env', 'nice', 'nohup', 'command', 'exec', 'stdbuf'])
 const packageManagers = new Set(['pnpm', 'npm', 'yarn', 'bun'])
-const flagsWithValue = new Set(['-C', '--dir', '--prefix', '--cwd', '-F', '--filter', '-w'])
+const flagsWithValue = new Set(['-C', '--dir', '--prefix', '--cwd', '-F', '--filter'])
 
 const literal = (word: Command['args'][number] | Command['name']) =>
   word?.type === 'Word' ? word.value : (word?.text ?? '')
@@ -84,9 +84,42 @@ function commands(node: Node): Command[] {
   }
 }
 
-export function testCommand(source: string): string | undefined {
+const substitutes = (word: Word) =>
+  (word.parts ?? []).some(
+    (part) =>
+      part.type === 'CommandExpansion' ||
+      part.type === 'ProcessSubstitution' ||
+      (part.type === 'DoubleQuoted' &&
+        part.parts.some((child) => child.type === 'CommandExpansion')),
+  )
+
+function plain(command: Command) {
+  const words = [
+    ...(command.name ? [command.name] : []),
+    ...command.args.flatMap((arg) => (arg.type === 'Word' ? [arg] : [])),
+    ...command.prefix.flatMap((item) =>
+      item.type === 'Assignment' && item.value.type === 'Word' ? [item.value] : [],
+    ),
+  ]
+  return (
+    !command.redirects.length &&
+    command.prefix.every((item) => item.type === 'Assignment' && item.value.type === 'Word') &&
+    !words.some(substitutes)
+  )
+}
+
+export function testCommand(source: string): { matched: string; alone: boolean } | undefined {
   const script = parse(source)
   if (script.errors?.length) return undefined
   const found = script.commands.flatMap(commands).find(runsTests)
-  return found && source.slice(found.pos, found.end)
+  if (!found) return undefined
+  const [statement] = script.commands
+  return {
+    matched: source.slice(found.pos, found.end),
+    alone:
+      script.commands.length === 1 &&
+      !statement.background &&
+      statement.command === found &&
+      plain(found),
+  }
 }

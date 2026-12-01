@@ -29,7 +29,8 @@ export const TestResultEntry = defineEntry<TestResult>('tester.result')
 /** A test command an agent ran in bash with `testReason` instead of the `test` tool. */
 export type Override = {
   conversation: ConversationId
-  agent?: string
+  /** The conversation's agent definition, null for one without. */
+  agent: string | null
   at: number
   cwd: string
   command: string
