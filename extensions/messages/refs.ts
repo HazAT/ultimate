@@ -6,9 +6,9 @@
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
-import type { Judged, Remote } from '../entries/refs.ts'
+import type { Remote } from '../entries/refs.ts'
 
-export type { DeliveredMessage, Judged, Remote, Serves } from '../entries/refs.ts'
+export type { DeliveredMessage, Remote, Serves } from '../entries/refs.ts'
 
 /**
  * One question an agent asks the user with a message, as the `message` tool's `questions` argument declares it: the
@@ -67,8 +67,6 @@ export type Message = {
   via?: Via
   /** The Tailscale login of the person whose click sent a user answer or dismissal. */
   login?: string
-  /** How the judge weighed this branch's final answer before it went to the starter. */
-  judged?: Judged
 }
 /** Where @ultimate settled a question for the user: its conversation, and the user's input it read the answer from. */
 export type Via = { conversation: ConversationId; entry?: EntryId }
@@ -101,9 +99,6 @@ export const StartedDoc = docRef<{ by?: ConversationId }>('board.started')
 
 /** Every message between conversations and the user, oldest first, on conversation 1. */
 export const MessagesDoc = docRef<MessagesData>('board')
-
-/** The judge's verdict on each of a branch's final answers, by answer entry, on the branch. */
-export const JudgementsDoc = docRef<{ answers: Record<number, Judged> }>('board.judged')
 
 /**
  * `{ conversation, call }` → `{ entry }`: the response in `conversation`'s history that made tool call `call` (a

@@ -1,7 +1,6 @@
 import type {
   ConversationId,
   EntryId,
-  EntryRecord,
   GenerationResult,
   SubmissionId,
   TaskId,
@@ -15,63 +14,18 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { Subagents } from '../subagents/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
-import { Judgements, Messages } from './api.ts'
-import type { JudgeState } from './api.ts'
-import { judge } from './judge.ts'
+import { Messages } from './api.ts'
 import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
 import { terminal } from './log.ts'
 import type { Message } from './api.ts'
-import type { Judged, Serves } from './refs.ts'
-import { MessageEntry, ReplyEntry } from '../entries/api.ts'
+import type { Serves } from './refs.ts'
+import { MessageEntry } from '../entries/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { send } from './send.ts'
 import { ownerOutput, sameOwner, Serving, Started } from './addresses.ts'
 import { sendResult } from './delivery.ts'
 import { scanNonterminalTasks } from './tasks.ts'
-
-const EXCERPT = { before: 600, input: 500, answer: 1200 }
-
-function inputSource(entry: EntryRecord | undefined): string {
-  if (entry?.kind === 'pi.user') return 'user typed in the branch'
-  if (entry?.kind === 'voice.utterance') return 'user spoke in the branch'
-  if (entry?.kind === 'review.comments') return "user reviewed the branch's diff"
-  const data = MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
-  if (data?.from === 'user')
-    return data.re !== undefined
-      ? "user answered the branch's question card"
-      : 'note about the user'
-  if (data)
-    return `message from ${typeof data.from === 'number' ? `#${data.from}` : 'another project'}`
-  return entry?.kind ?? 'input'
-}
-
-function textOf(entry: EntryRecord | undefined): string {
-  const data = MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
-  if (data) return data.text
-  const content = entry?.model?.[0]?.content
-  if (typeof content === 'string') return content
-  return (content ?? []).flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
-}
-
-async function branchSaidBefore(tx: Tx, id: ConversationId, before: EntryId) {
-  let cursor: Parameters<Tx['scanEntries']>[2]
-  do {
-    const page = await tx.scanEntries({ conversationId: id, maxEntryId: before }, 64, cursor)
-    for (const entry of page.items) {
-      const message = entry.model?.[0]
-      if (
-        message?.role !== 'assistant' ||
-        (message.stopReason !== 'stop' && message.stopReason !== 'length')
-      )
-        continue
-      const text = message.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
-      if (text.trim()) return text.slice(-EXCERPT.before)
-    }
-    cursor = page.next
-  } while (cursor !== undefined)
-  return ''
-}
 
 async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId) {
   if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return true
@@ -219,7 +173,6 @@ interface Route {
   options: {
     note?: boolean
     report?: boolean
-    judged?: Judged
   }
 }
 
@@ -279,7 +232,6 @@ export function route(host: ExtensionHost) {
     },
     | { phase: 'observe' }
     | { phase: 'answered' }
-    | { phase: 'judge'; answer: EntryId; toStarter: Route; state: JudgeState }
     | { phase: 'forward'; routes: Route[] }
     | { phase: 'landed' },
     null
@@ -311,9 +263,7 @@ export function route(host: ExtensionHost) {
           const inputs = await Promise.all(
             task.input.inputs.map((submission) => tx.submission(submission)),
           )
-          const handle = async (): Promise<
-            Route[] | { answer: EntryId; toStarter: Route; state: JudgeState }
-          > => {
+          const handle = async (): Promise<Route[]> => {
             const inputsSettledByThisAnswer = inputs.flatMap((input) =>
               input?.type === 'input' && input.status === 'done' && input.answer === answer
                 ? [{ entry: input.entry, submission: input.id }]
@@ -341,71 +291,20 @@ export function route(host: ExtensionHost) {
               return []
             }
 
-            const entries = await Promise.all(
-              inputsSettledByThisAnswer.map(({ entry }) => tx.entry(entry)),
-            )
             const report = !(await concludedOrWorkUnderway(host, tx, id))
-            const toStarter: Route = {
-              to: by,
-              text,
-              requestId: `route:${answer}`,
-              options: { note: !report, report },
-            }
-            if (!report) return [toStarter]
-            const first = Math.min(...inputsSettledByThisAnswer.map(({ entry }) => entry))
-            return {
-              answer,
-              toStarter,
-              state: {
-                branch_said_before: await branchSaidBefore(tx, id, (first - 1) as EntryId),
-                inputs: entries.map((entry) => ({
-                  from: inputSource(entry),
-                  text: textOf(entry).slice(0, EXCERPT.input),
-                })),
-                final_answer: text.slice(0, EXCERPT.answer),
+            return [
+              {
+                to: by,
+                text,
+                requestId: `route:${answer}`,
+                options: { note: !report, report },
               },
-            }
+            ]
           }
           const routes = await handle()
-          if (!Array.isArray(routes))
-            return { status: 'running', checkpoint: { phase: 'judge', ...routes } }
           return routes.length
             ? { status: 'running', checkpoint: { phase: 'forward', routes } }
             : done
-        }, ctx)
-      },
-      judge: async (task, runtime, ctx) => {
-        const { answer, toStarter, state } = task.state.checkpoint
-        const id = runtime.conversationId
-        let judged = await runtime.memo<Judged>('judged', ctx)
-        if (!judged) {
-          const askedBeforeACrash = await runtime.memo<true>('asked', ctx)
-          if (!askedBeforeACrash) await runtime.memo('asked', true, ctx)
-          const verdict = askedBeforeACrash
-            ? { error: 'interrupted' }
-            : await judge(host, (service, signal) => service.report(state, signal), runtime.signal)
-          judged = await runtime.memo<Judged>(
-            'judged',
-            'p' in verdict ? { answer, report: verdict.p } : { answer, ...verdict },
-            ctx,
-          )
-        }
-        const verdict = judged
-        await runtime.commit(async (tx) => {
-          ;(await tx.doc(Judgements, id)).answers[answer] = verdict
-          const report = !('report' in verdict) || verdict.report >= 0.5
-          return {
-            status: 'running',
-            checkpoint: {
-              phase: 'forward',
-              routes: [
-                {
-                  ...toStarter,
-                  options: { ...toStarter.options, note: !report, report, judged: verdict },
-                },
-              ],
-            },
-          }
         }, ctx)
       },
       forward: async (task, runtime, ctx) => {
@@ -415,9 +314,7 @@ export function route(host: ExtensionHost) {
           await send(host, id, { to: `#${to}`, text, reply: false }, ctx, {
             requestId,
             ...options,
-            ...(options.judged
-              ? { stillReports: async (tx: Tx) => !(await concludedOrWorkUnderway(host, tx, id)) }
-              : {}),
+            stillReports: async (tx: Tx) => !(await concludedOrWorkUnderway(host, tx, id)),
           })
         }
         await runtime.commit(
