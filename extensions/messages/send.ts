@@ -1,11 +1,11 @@
-import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing } from '../subagents/api.ts'
 import { AskedCalls, Messages, MessageSent } from './api.ts'
 import type { Message, Question } from './api.ts'
-import type { Judged, Via } from './refs.ts'
+import type { Via } from './refs.ts'
 import { checkQuestions, gist, openQuestion } from './questions.ts'
 import { isOwed } from '../../lib/message-state.shared.ts'
 import { UserInputEvent } from '../../shared/events.ts'
@@ -74,8 +74,6 @@ export async function send(
     device?: Device
     via?: Via
     report?: boolean
-    judged?: Judged
-    stillReports?: (tx: Tx) => Promise<boolean>
     serveBranch?: true
   } = {},
 ) {
@@ -163,11 +161,7 @@ export async function send(
     }
     if (options.serveBranch && typeof from === 'number' && typeof to === 'number')
       await serve(host, tx, from, { kind: 'branch', id: to })
-    let { report, note } = options
-    if (report && options.stillReports && !(await options.stillReports(tx))) {
-      report = false
-      note = true
-    }
+    const { report, note } = options
     const message = await append(tx, {
       from,
       to,
@@ -179,7 +173,6 @@ export async function send(
       ...(images ? { images } : {}),
       ...(questions ? { questions } : {}),
       ...(report ? { report: true as const } : {}),
-      ...(options.judged ? { judged: options.judged } : {}),
       ...(via ? { via } : {}),
       ...(from === 'user' && !via && device?.login ? { login: device.login } : {}),
     })

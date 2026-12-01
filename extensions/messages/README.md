@@ -34,16 +34,11 @@ or delivered twice.
    routed back down to branches (`routed`, `echo`), a message that ends @ultimate's run, `Replies.replied`, the
    `branches` that automations and tells carried for routing down, and the "waits on @ultimate / #N" display. A
    branch's first message is one-way; its answer is its report.
-2. **The judge and note promotion.** Today a branch's final answer goes to its starter as a note when the branch still
-   has work under way, a Jev classifier (`messages.judge`, `judge.ts`, provided by classify) decides whether it is
-   back-and-forth with the user (a note) or a result (a report), and a later report can promote the last note.
-   - Removes: the `judge` phase of `board.route` (about 100 of `route.ts`'s 588 lines), `judge.ts`, classify's
-     `judge.ts`, the `Judgements` document, the verdict chip (`judged.solid.tsx`) and note promotion. Roughly 300
-     lines.
-   - Stops working: nothing an agent calls. A branch the user is talking to directly wakes @ultimate after each of
-     its runs instead of being held back as a note; @ultimate reads it and ends its turn. That costs a turn per
-     exchange, which `ask` keeps rare, since a branch's question to the user is a card, not a final answer.
-   - A/B: `recipe-ambiguous` and `recipe-v2`.
+2. **The judge and note promotion. Done** (#1294218: −290 lines of code net, 22 added and 312 removed; tests −182).
+   Gone: the `judge` phase of `board.route`, `messages.judge` with both `judge.ts` files, the `board.judged` document,
+   the `judged` field on messages and its verdict chip. Note promotion had already left with step 1. A branch's final
+   answer now reports whenever nothing of the branch is under way, also when the user drives the exchange in the
+   branch: @ultimate wakes once per such run, which `ask` keeps rare.
 3. **Notify as a thin wrapper over the reporter.** Today `notify` is a third channel with its own record of what it
    delivered (`lineage.notified`), checked against replies and reports so an answer is not sent twice.
    - Removes: the `lineage.notified` document and the replied/reported checks in the `lineage.notify` task; notify
@@ -110,16 +105,6 @@ The reference below describes the code as it is today.
 - **Reports.** After each run of a branch, its final answer goes to its starter. When nothing of the branch is under
   way (run, queued input, busy subagent, pending submission, open question to the user or another project) it wakes
   the starter as a report; otherwise it goes as a note, since the branch will run again.
-- **The judge.** Before a report goes out, the `messages.judge` point (classify provides it, one Jev `choice`) decides
-  whether it is back-and-forth the user drives in the branch, which goes as a note, or a decision, result, blocker or
-  request, which reports. It sends TypeSafe excerpts of the branch's previous answer, each input with its source, and
-  the final answer. `board.judged` keeps, per answer entry, the probability it reports (below 0.5 it is a note) or
-  `{ error }`; the verdict shows as a chip. Without classify, after 10 s or on any error the answer reports: a wrong
-  wake costs one turn, a lost answer stalls a flow. The `board.route` task marks the call before asking and memoizes
-  the verdict, so a crash never asks twice; a branch's routes run one at a time in answer order, so a newer answer
-  never overtakes a late verdict. When it sends, the work checks run again: a branch that got busy or concluded
-  meanwhile sends a note instead, which a later report may promote while it is still the latest note. A note the
-  judge scored below 0.5 is never promoted.
 - **Nothing goes back down.** The primary agent's final answer reaches no branch: it weighs in on a branch with
   `message`, which wakes or steers it.
 - **Results to the asker.** Another project's request to @ultimate can be owned by a branch, a waking automation or
@@ -192,7 +177,7 @@ as `@ultimate@<project> on <machine>` with a globe mark.
 delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation id, `'user'` or `'remote'`; `state` is
 `sent`, `delivered`, `answered`, `dismissed`, `failed` or `stopped`.
 
-- `board.message`: `{ id, from, text, reply, delivery: 'steer' | 'followUp' | 'note', images?, remote?, judged? }`.
+- `board.message`: `{ id, from, text, reply, delivery: 'steer' | 'followUp' | 'note', images?, remote? }`.
 - `board.reply`: `{ id, re, from, text, failed, stopped?, images?, remote?, interim? }`; an interim reply is a note.
 - Each post emits `board.sent` `{ message, from, to, reply, steer }` (`MessageSent`), never the text.
 
@@ -216,7 +201,7 @@ There is no user posting action: users type in a conversation or answer a card. 
 
 Server side, imported one way (`log`, `images`, `addresses`, `questions` → `delivery` → `send` → `route` → `branch`;
 `remote` → `delivery`): `send.ts` (validation and questions to the user), `delivery.ts` (the `board.delivery` task), `route.ts`
-(notes, reports, results to other projects), `judge.ts`, `outcomes.ts` (fails requests whose owner stopped), `remote.ts`,
+(notes, reports, results to other projects), `outcomes.ts` (fails requests whose owner stopped), `remote.ts`,
 `branch.ts`, `answer.ts`. `api.ts` and `refs.ts` are the contract; `.solid.tsx` files are the UI.
 
 ## UI
