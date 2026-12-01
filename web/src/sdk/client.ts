@@ -123,6 +123,8 @@ function resetRevisionsBeforeUiSnapshot(process: string | undefined, shared: unk
   }
 }
 
+let appliedTheme: string | undefined
+
 store.subscribe(() => {
   const { shared, ui, system, viewer } = store.getState()
   uiState.view(viewer)
@@ -164,12 +166,16 @@ store.subscribe(() => {
     replaceSelection = false
   }
 
-  localStorage.setItem('ultimate.theme', ui.theme)
-  document.documentElement.classList.toggle('dark', ui.theme === 'dark')
-
-  document
-    .querySelector('meta[name=theme-color]')
-    ?.setAttribute('content', ui.theme === 'dark' ? '#0e0e10' : '#f2f3f5')
+  // Only when the theme changes: in an installed Chrome app window each theme-color change builds a window theme
+  // Chrome never frees, so rewriting it on every update leaks as soon as anything else also writes it.
+  if (ui.theme !== appliedTheme) {
+    appliedTheme = ui.theme
+    localStorage.setItem('ultimate.theme', ui.theme)
+    document.documentElement.classList.toggle('dark', ui.theme === 'dark')
+    document
+      .querySelector('meta[name=theme-color]')
+      ?.setAttribute('content', ui.theme === 'dark' ? '#0e0e10' : '#f2f3f5')
+  }
 })
 
 const compactFailures = new Set<string>()
