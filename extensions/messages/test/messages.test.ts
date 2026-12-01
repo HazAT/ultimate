@@ -1750,31 +1750,38 @@ it('leaves the final answer of a branch its landing concluded as a note, since t
   expect(routed).toMatchObject({ reply: false })
   expect(routed.report).toBeUndefined()
 })
-it('reports once to the starter when someone else concludes a branch before it answered its message', async () => {
+it('reports once to the starter when someone else concludes its branches, never to a concluded starter', async () => {
   const f = await fixture()
   const b = await branched(f)
-  const conclude = (by: 'user' | 'landing') =>
-    f.opened.harness.commit(
-      (tx) => f.host.emit(tx, Concluded, { conversations: [b.id], by }),
-      context,
-    )
-  await conclude('user')
-  await f.reactorsSettled()
-  await b.settled()
-  expect(await b.from()).toHaveLength(1)
+  const c = await branched(f, 'Explore more')
+  const conclude = (ids: number[], by: 'user' | 'landing' | number) =>
+    f.opened.harness.commit(async (tx) => {
+      const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
+      const before = (ui['ext.conversations.concluded'] as number[] | undefined) ?? []
+      ui['ext.conversations.concluded'] = [...before, ...ids]
+      await f.host.emit(tx, Concluded, { conversations: ids as ConversationId[], by })
+    }, context)
   await f.send(`#${b.id}`, 'One more thing\nHOLD')
   await until(f.holding)
-  await conclude('landing')
+  await conclude([b.id], 'landing')
+  await conclude([b.id], b.id)
+  await conclude([b.id], 1)
   await f.reactorsSettled()
   expect(await b.from()).toHaveLength(1)
-  await conclude('user')
-  await conclude('user')
+  await conclude([b.id, c.id], 'user')
   await f.reactorsSettled()
-  await until(async () => f.observed.some((text) => text.includes('concluded before it reported')))
-  const [, failed, ...more] = await b.from()
-  expect(more).toEqual([])
-  expect(failed).toMatchObject({ to: 1, report: true })
-  expect(failed.text).toContain(`ultimate.entries(${b.id})`)
+  await until(async () => (await b.from()).length === 2 && (await c.from()).length === 2)
+  for (const branch of [b, c])
+    expect((await branch.from())[1]).toMatchObject({
+      to: 1,
+      report: true,
+      text: expect.stringContaining(
+        `concluded by the user. If its work still matters, read it with ultimate.entries(${branch.id})`,
+      ),
+    })
+  await conclude([1, b.id], 'user')
+  await f.reactorsSettled()
+  expect(await b.from()).toHaveLength(2)
   f.hold.release()
 })
 it("leaves a branch's answer as a note while a subagent's report is still on its way", async () => {

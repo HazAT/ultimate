@@ -1,7 +1,6 @@
 import { parseEntryId, parseConversationId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
-  Cursor,
   GenerationResult,
   TaskId,
   Tx,
@@ -16,7 +15,6 @@ import {
   GenerationTask,
   hook,
   hookTask,
-  InboxDoc,
   LiveDoc,
   ROOT_CONVERSATION_ID,
   section,
@@ -29,7 +27,6 @@ import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { LineageApi, Replies } from '../lineage/api.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
-import { MessageEntry } from '../entries/api.ts'
 import { append } from './log.ts'
 import { Messages, MessagesApi, MessageSent } from './api.ts'
 import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
@@ -226,56 +223,31 @@ export const actions = {
   },
 }
 
-async function owesStarter(tx: Tx, id: ConversationId, by: ConversationId) {
-  const fromStarter = (kind: unknown, data: unknown) =>
-    kind === MessageEntry.kind && (data as { from?: unknown }).from === by
-  const queued = (await tx.doc(InboxDoc, id)).items.findLast((item) =>
-    fromStarter(item.entry?.kind, item.entry?.data),
-  )
-  if (queued) return `queued-${queued.id}`
-  let cursor: Cursor | undefined
-  do {
-    const page = await tx.scanEntries({ conversationId: id }, 100, cursor)
-    for (const entry of page.items) {
-      const model = entry.model?.[0]
-      if (model?.role === 'assistant' && model.stopReason === 'stop') return undefined
-      if (fromStarter(entry.kind, entry.data)) return `entry-${entry.id}`
-    }
-    cursor = page.next
-  } while (cursor)
-  return undefined
-}
 export const userActions = ['remote']
 export default function messages(host: ExtensionHost) {
   host.need(LineageApi)
   host.need(SubagentsApi)
   host.need(WorkspacesApi)
   host.react(
-    'concluded-unreported',
+    'concluded-by-another',
     [Concluded],
     async (tx, { data }) => {
+      const concluded = await host.need(ConversationsApi).concludedIn(tx)
+      const reports = []
       for (const id of data.conversations) {
         const by = (await tx.doc(Started, id)).by
-        if (by === undefined || [by, id, 'landing'].includes(data.by)) continue
-        if ((await host.need(ConversationsApi).concludedIn(tx)).has(by)) continue
-        const owed = await owesStarter(tx, id, by)
-        if (owed === undefined) continue
-        const requestId = `branch-concluded:${id}:${owed}`
-        if (await tx.submissionByRequest(by, requestId)) continue
+        if (by !== undefined && ![by, id, 'landing'].includes(data.by) && !concluded.has(by))
+          reports.push({ id, by })
+      }
+      const who = data.by === 'user' ? 'the user' : `#${data.by}`
+      for (const { id, by } of reports) {
         const message = await append(tx, {
           from: id,
           to: by,
-          text: `Failed: #${id} was concluded before it reported. Read what it did with ultimate.entries(${id}), and start a new branch if the work still matters.`,
+          text: `Failed: #${id} was concluded by ${who}. If its work still matters, read it with ultimate.entries(${id}) and start a new branch.`,
           reply: false,
           state: 'sent',
           report: true,
-        })
-        await tx.createSubmission({
-          conversationId: by,
-          requestId,
-          type: 'write',
-          status: 'unanswered',
-          reason: 'branch-concluded-receipt',
         })
         await tx.createTask(
           delivery(host),

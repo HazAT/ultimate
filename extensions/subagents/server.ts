@@ -249,8 +249,8 @@ async function settleLegacyReported(tx: Tx) {
         if (!agent.reported) continue
         const requests = []
         for (const entry of agent.reported)
-          for (const requestId of [reportRequestForAnswer(entry), failedRunReceipt(entry)])
-            if (!(await tx.submissionByRequest(id, requestId))) requests.push(requestId)
+          if (!(await tx.submissionByRequest(id, failedRunReceipt(entry))))
+            requests.push(failedRunReceipt(entry))
         legacy.push({ id, agent, requests })
       }
     cursor = page.next
