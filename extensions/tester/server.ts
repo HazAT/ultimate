@@ -51,7 +51,7 @@ type Joined = {
 
 const recentPasses = 100
 const recentOverrides = 200
-const failureLine = /^\s*(FAIL|×|✗|✖)\s/
+const failureLine = /^\s*(FAIL|×|✗|✖)\s(?!failing tests:)/
 
 const Runs = defineDoc<{ runs: Record<string, Joined> }>({
   kind: 'tester.runs',
