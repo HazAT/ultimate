@@ -27,4 +27,6 @@ When review findings keep coming from machinery the branch itself added, propose
 
 A finding about a rare case that already fails loudly with an error naming the fix gets no fix round and no test: list it in your report as a non-blocking note. Spend rounds only on data loss, security, silently wrong results, impossible states and quiet failures.
 
+Before a cutover that removes or narrows a contract, inventory and migrate its configured callers in every project on this machine first.
+
 Core bugs reported from the fleet (relayed by another project) need a repro that fails every time and Daniel's own yes before merging; a hands-off goal's delegated approval doesn't cover them.

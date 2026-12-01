@@ -21,69 +21,6 @@ reaches anyone twice.
    one-way: an answer comes back as the other side's own one-way `tell`. Guarantees hold inside one Ultimate; across
    machines they are left out to keep it simple.
 
-### What today's code still does differently
-
-The rules above are the target. The code still carries extra paths; each is removed by its own branch, one at a
-time, each proven by an ultimate-eval A/B against its parent before it lands. Until all have landed, nobody adds a new routing exception here: an incident becomes an item on this list, unless something is lost
-or delivered twice.
-
-1. **Reply-expected messages between agents. Done** (#1289258: −573 lines of code net, 200 added and 773 removed; tests −790). `message` between agents is one-way in
-   every direction: `reply: true` is refused with an error naming the new way, `reply: false` is accepted and changes
-   nothing. Gone: the owed-answer path in `send.ts`, `board.reply` between agents, `board.early-replies`, answers
-   routed back down to branches (`routed`, `echo`), a message that ends @ultimate's run, `Replies.replied`, the
-   `branches` that automations and tells carried for routing down, and the "waits on @ultimate / #N" display. A
-   branch's first message is one-way; its answer is its report.
-2. **The judge and note promotion. Done** (#1294218: −282 lines of code net, 21 added and 303 removed; tests −168, one added for the new path).
-   Gone: the `judge` phase of `board.route`, `messages.judge` with both `judge.ts` files, the `board.judged` document,
-   the `judged` field on messages and its verdict chip. Note promotion had already left with step 1. A branch's final
-   answer now reports whenever nothing of the branch is under way, also when the user drives the exchange in the
-   branch: @ultimate wakes once per such run, which `ask` keeps rare.
-3. **Notify as a thin wrapper over the reporter. Done** (#1297462: −18 lines of code net, 61 added and 79 removed,
-   against the 100–150 estimated; tests −27 net, 61 added and 88 removed). Gone: the `lineage.notified` document, the
-   replied/reported checks against the caller's `Subagents` record, and the legacy task-keyed request ids. Notify on the
-   caller's own subagent or branch sets up nothing; that child's reports reach the caller as usual. On any other
-   conversation it waits until the target is idle with a final answer written after the call, and delivers the latest
-   such answer once, deduplicated by its answer-keyed request id. An answer given before the call is never sent, so re-arming on an idle target waits for
-   its next answer.
-4. **Automations' served-request routing. Done** (#1301204: −84 lines of code net, 27 added and 111 removed, against
-   the 300–500 estimated; tests −369 net, 104 added and 473 removed). Gone: the `automation` owner with
-   `MessagesApi.owed`, `submitFire` and `dropped`, so a fire is a plain input to its subscribers; and served requests
-   from agents in this Ultimate: `Serves` names only another project's request, so a served result never goes to a
-   conversation here. `board.serving` keeps another project's request handed to a branch or a reply-expected `tell`
-   until step 6. A branch or another project that asked @ultimate something gets an automation's result only when
-   @ultimate's run, woken by the fire, sends it on with `message` or `tell`.
-   The A/B found one lost wake older than this step: a branch's report went as a note while it waited on a `notify`
-   that never fires (on a concluded branch). A waking notify now keeps a landed branch open but never holds back
-   its report.
-5. **One call record per subagent and branch. Done** (#1305722: +54 lines of code net, 98 added and 44 removed,
-   against the net deletion hoped for, about 25 of them a one-off migration of stored `reported` lists; tests +24 net,
-   36 added and 12 removed, one added for the new path). The record is the report's own submission in the caller,
-   keyed by what it reports: `subagent-answer:<answer>` for an answer, `subagent-failed:<entry>` for each input of a
-   failed or stopped run. Pi admits a request id once, so a second report of the same call is dropped; a failed run
-   claims every input's key in one commit, and the parent's `subagent stop`, `wait` and a foreground answer write the
-   same receipts. Gone: the `reported` list on the caller's `Subagents` record with `markReported` (stored lists become
-   failed-run receipts when Ultimate opens), and `giveUp`, which wrote a `given-up` status nothing read. Liveness: no
-   status poll exists for local children (step 6 removed `remoteProgress`), and time is no stand-in for an event, so
-   the lease is the `conversations.concluded` event. A subagent concludes only with its owner, and nothing deletes
-   conversations, so the one gap was a branch concluded by someone other than its starter or the lander: its starter,
-   unless concluded too, now gets one waking report that names who concluded it and `ultimate.entries(id)`, also when
-   the branch had reported before (a deliberate extra wake instead of guessing whether it still owed an answer). A
-   hung but alive run stays open; the watchdog covers runs that fail.
-6. **`tell` is one-way. Done** (#1303301: −1050 lines of code net, 136 added and 1186 removed, against the estimate of
-   a large step; tests −570 net, 197 added and 767 removed). `tell { project, text, machine? }` refuses `reply: true`
-   with an error that names the new way, and `reply: false` changes nothing; a receiving Ultimate refuses an older
-   peer's `reply: true` the same loud way, so neither side waits on an answer that cannot come. Gone: `remoteReply`,
-   the `told` receipts, interim notes, the no-route-back refusal, `settle { dismiss }` for a tell, the whole
-   `board.serving` handoff (the `serve`, `submitOutput`, `retireOutput`, `sendResult` and `board.settle` machinery,
-   `route.ts`'s answer routed down from @ultimate, results of a concluded branch sent to an asker, `outcomes.ts`), the
-   lander's landing reservations, and the "waits on <project>" display with its `remoteProgress` poll. A tell's
-   answer, if any, is the other side's own tell; the delivered message names the `tools.tell` call that sends it.
-   A reply-expected tell from before the change that is still in delivery settles `failed`, and @ultimate gets a
-   note naming the `tools.tell` call that sends its answer; old reply-expected remote rows are never open or owed.
-   Migrated here: `ultimate-ab-check`, `cross-project-e2e`, `agents/ultimate.md`, README.
-
-The reference below describes the code as it is today.
-
 ## Messaging
 
 `message { to, text, steer?, images? }` returns the message id at once. Address a conversation as
@@ -95,8 +32,8 @@ The reference below describes the code as it is today.
 - **Delivery.** An idle recipient wakes. A busy one gets a follow-up after its current run, or steering with
   `steer: true` (the default for @ultimate's messages and a parent's to its own subagent, as with `subagent message`). A message to a concluded conversation resumes it.
 - **Answers.** A message between agents is one-way: no answer comes back from it. `reply: false` is accepted and
-  changes nothing; `reply: true` is refused with an error that names the new way (send, end the turn, and the answer
-  arrives as a message from the recipient, or as its report when the sender started it). A parent's message to its
+  changes nothing; `reply: true` is refused with an error that names the one-way way (send, end the turn, and the
+  answer arrives as a message from the recipient, or as its report when the sender started it). A parent's message to its
   own subagent, or a starter's to its branch (the branch's first message included), is answered by the child's next
   final answer as its report (`subagents.report`, or the branch's report below). Messages to and from the user (`ask`,
   answer cards) still carry replies; a `tell` to another project is one-way too.
@@ -110,7 +47,7 @@ The reference below describes the code as it is today.
 - **Notes.** A one-way message from a subagent to its parent, or from a branch to its starter (`board.started`), is a
   note (`delivery: 'note'`): it starts no run, and the recipient reads it with its next request.
 - **Reports.** After each run of a branch, its final answer goes to its starter. When nothing of the branch is under
-  way (run, queued input, busy subagent, pending submission, open question to the user or another project) it wakes
+  way (run, queued input, busy subagent, pending submission, open question to the user) it wakes
   the starter as a report; otherwise it goes as a note, since the branch will run again. A branch that the user or
   another agent concludes (not its starter, not the lander) reports once that it was concluded and by whom, naming
   `ultimate.entries(id)`, unless its starter is concluded too.
