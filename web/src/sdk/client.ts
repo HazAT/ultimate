@@ -166,8 +166,6 @@ store.subscribe(() => {
     replaceSelection = false
   }
 
-  // Only when the theme changes: in an installed Chrome app window each theme-color change builds a window theme
-  // Chrome never frees, so rewriting it on every update leaks as soon as anything else also writes it.
   if (ui.theme !== appliedTheme) {
     appliedTheme = ui.theme
     localStorage.setItem('ultimate.theme', ui.theme)
