@@ -83,7 +83,8 @@ below.
 
 `WorkspacesApi` (`api.ts`) exposes the records (`get`, `create`, `ready`, `discard`, `release`) and `land(id)`, which
 fast-forwards a worker's source to its clean tip for `subagent land`; it refuses moved or diverged targets and never
-rebases or pushes. Workspaces provides `conversations.release` and wants `workspaces.branches` (messages provides it):
+rebases or pushes. When the project's lander runs checks or pushes, it also refuses the project's own checkout, which
+takes code only through `workspace submit`; a coordinator's worktree still takes its children's tips. Workspaces provides `conversations.release` and wants `workspaces.branches` (messages provides it):
 `starter` and `working`, for the starter's landing wake.
 
 Browser points (`landing-points.web.ts`): `workspaces.review` (opens a range in Review), `workspaces.landed-note` and

@@ -36,6 +36,7 @@ import {
   hasPendingLanderReport,
   landerCheckout,
   landerPath,
+  landerSettings,
   log,
 } from './lander.ts'
 import type {
@@ -735,6 +736,15 @@ export function workspaces(host: Host) {
       host.notice(`Kept ${kept.length} unrecorded worktrees with changes: ${kept.join(', ')}`)
     return kept
   }
+  async function refuseLanderBypass(source: string, target: string) {
+    const { checks, push } = await landerSettings(host)
+    if (!checks?.length && !push) return
+    const project = await git(host.projectRoot, 'rev-parse', '--show-toplevel').catch(meansNone)
+    if (!project || source !== (await realpath(project))) return
+    throw new Error(
+      `${target} in ${source} takes code only through its lander, which runs checks or pushes: land this child into an isolated workspace and finish with \`workspace submit\` (ask @ultimate for a branch if this conversation has none).`,
+    )
+  }
   async function land(id: ConversationId, context: Context): Promise<LandResult> {
     const record = await get(id, context)
     if (!record) throw new Error('Conversation has no workspace')
@@ -751,6 +761,7 @@ export function workspaces(host: Host) {
         throw new Error(`Target branch changed; check out ${workspace.target} first`)
       if ((await git(workspace.path, 'symbolic-ref', '--short', 'HEAD')) !== workspace.branch)
         throw new Error('Workspace branch changed')
+      await refuseLanderBypass(source, workspace.target)
       const tip = await git(workspace.path, 'rev-parse', 'HEAD')
       const head = await git(source, 'rev-parse', 'HEAD')
       const integrated = await git(source, 'merge-base', '--is-ancestor', tip, head).then(
