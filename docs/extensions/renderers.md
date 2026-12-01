@@ -53,7 +53,9 @@ inline-code and code-block renderers as plain components under `link`, `inlineCo
 Link renderers compose in discovery order, with `core` as the fallback. Return `core` for links you leave alone.
 `instance` renders links to its previews as chips that open in the window. `Markdown` also turns `#id` and `#id/entry` mentions (three or more digits, outside
 code and links) into `#conversation-<id>[-<entry>]` links, and `MentionText` does the same for plain text;
-`conversations` renders those of known conversations as their feature chip, others stay text.
+`conversations` renders those of known conversations as their feature chip, others stay text. `card <n>`,
+`card #<n>` and `message <n>` (a space or tab between) become `#message-<n>` links the same way; `inbox` renders those of messages to the user as links to the
+card, others stay text.
 
 ```tsx
 export const DocsLink: LinkRenderer = (props) => (
