@@ -787,7 +787,6 @@ describe('provider error recovery', () => {
           JSON.stringify(entry.model).includes('recovered one-way answer'),
         ),
       ).toHaveLength(1)
-      expect((await children(resumed))[0].reported).toHaveLength(2)
       await resumed.close()
       hosts.splice(hosts.indexOf(resumed), 1)
       const again = await f.reopen()
@@ -827,7 +826,7 @@ describe('provider error recovery', () => {
       Object.values(
         (await f.opened.harness.snapshot(Subagents, f.opened.root.id, context))!.actions,
       ).map((action) => action.status),
-    ).toEqual(['given-up'])
+    ).toEqual(['failed'])
     expect(await reports(f.opened)).toHaveLength(0)
     expect(f.errors).toEqual([])
   })
@@ -912,11 +911,9 @@ describe('provider error recovery', () => {
         `[subagent ${child.conversationId} (scout) answered]`,
       )
       expect(delivered[0].model![0].content).toContain('manual continuation')
-      expect((await children(resumed))[0].reported).toHaveLength(1)
       expect(delivered[0].data).toMatchObject({
         sender: child.conversationId,
         kind: 'report',
-        entry: (await children(resumed))[0].reported[0],
       })
       await resumed.close()
       hosts.splice(hosts.indexOf(resumed), 1)
@@ -925,7 +922,6 @@ describe('provider error recovery', () => {
       expect(await reports(again)).toHaveLength(1)
       await call(again, { action: 'message', id: handle.id, text: 'reporter continuation' })
       await again.harness.waitForIdle(context)
-      expect((await children(again))[0].reported).toHaveLength(2)
       expect(
         (await reports(again)).filter((entry) =>
           JSON.stringify(entry.model).includes('reporter continuation'),
@@ -1514,7 +1510,6 @@ describe('subagents', () => {
       await until(async () => (await reports(f.opened)).length === 1)
       await f.opened.harness.waitForIdle(context)
       expect(await reports(f.opened)).toHaveLength(1)
-      expect((await children(f.opened))[0].reported).toHaveLength(action === 'message' ? 2 : 1)
       await call(f.opened, { action: 'wait', id })
       expect(await reports(f.opened)).toHaveLength(1)
     },
@@ -1811,7 +1806,6 @@ describe('subagents', () => {
     await until(async () => (await reports(resumed)).length === 2)
     await resumed.harness.waitForIdle(context)
     expect(await reports(resumed)).toHaveLength(2)
-    for (const child of await children(resumed)) expect(child.reported).toHaveLength(1)
   })
 
   it('lets the parent message and explicitly stop a foreground child after yielding', async () => {
@@ -1869,7 +1863,6 @@ describe('subagents', () => {
     const delivered = await reports(f.opened)
     expect(delivered).toHaveLength(1)
     expect(JSON.stringify(delivered)).toContain('Child: keep this answer')
-    expect((await children(f.opened))[0].reported).toHaveLength(1)
   })
   it('forks before the calling assistant, keeps child configuration and starts with empty agents', async () => {
     const requests: Parameters<FauxResponseFactory>[0][] = []
@@ -2568,7 +2561,6 @@ describe('subagents', () => {
     await call(resumed, { action: 'message', id: child.conversationId, text: 'another' })
     await until(async () => (await reports(resumed)).length === 2)
     await resumed.root.waitForIdle(context)
-    expect((await children(resumed))[0].reported).toHaveLength(2)
   })
   it('delivers a background answer as a steer while the parent is in a tool round', async () => {
     let releaseParent!: () => void

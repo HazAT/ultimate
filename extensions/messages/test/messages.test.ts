@@ -55,6 +55,7 @@ import { Standing, Subagents } from '../../subagents/api.ts'
 import { BackgroundGroups } from '../../coding-tools/api.ts'
 import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
 import { concludedIn } from '../../conversations/projection.ts'
+import { Concluded } from '../../conversations/api.ts'
 import { UiState } from '../../../shared/ui-state.ts'
 
 const homes: string[] = []
@@ -503,7 +504,6 @@ async function worker(f: Awaited<ReturnType<typeof fixture>>) {
       conversationId: id,
       agent: 'worker',
       background: true,
-      reported: [],
     }
     return id
   }, context)
@@ -917,7 +917,6 @@ it('lets a subagent message only the conversation that started it', async () => 
           conversationId: id,
           agent: 'worker',
           background: true,
-          reported: [],
         }
       return id
     }, context)
@@ -1750,6 +1749,33 @@ it('leaves the final answer of a branch its landing concluded as a note, since t
   const [, routed] = await b.from()
   expect(routed).toMatchObject({ reply: false })
   expect(routed.report).toBeUndefined()
+})
+it('reports once to the starter when someone else concludes a branch before it answered its message', async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const conclude = (by: 'user' | 'landing') =>
+    f.opened.harness.commit(
+      (tx) => f.host.emit(tx, Concluded, { conversations: [b.id], by }),
+      context,
+    )
+  await conclude('user')
+  await f.reactorsSettled()
+  await b.settled()
+  expect(await b.from()).toHaveLength(1)
+  await f.send(`#${b.id}`, 'One more thing\nHOLD')
+  await until(f.holding)
+  await conclude('landing')
+  await f.reactorsSettled()
+  expect(await b.from()).toHaveLength(1)
+  await conclude('user')
+  await conclude('user')
+  await f.reactorsSettled()
+  await until(async () => f.observed.some((text) => text.includes('concluded before it reported')))
+  const [, failed, ...more] = await b.from()
+  expect(more).toEqual([])
+  expect(failed).toMatchObject({ to: 1, report: true })
+  expect(failed.text).toContain(`ultimate.entries(${b.id})`)
+  f.hold.release()
 })
 it("leaves a branch's answer as a note while a subagent's report is still on its way", async () => {
   const f = await fixture()

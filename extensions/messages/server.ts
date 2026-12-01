@@ -26,6 +26,8 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { LineageApi, Replies } from '../lineage/api.ts'
+import { Concluded } from '../conversations/api.ts'
+import { append } from './log.ts'
 import { Messages, MessagesApi, MessageSent } from './api.ts'
 import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
 import { callerOf } from './caller.shared.ts'
@@ -226,6 +228,38 @@ export default function messages(host: ExtensionHost) {
   host.need(LineageApi)
   host.need(SubagentsApi)
   host.need(WorkspacesApi)
+  host.react(
+    'concluded-unreported',
+    [Concluded],
+    async (tx, { data }) => {
+      for (const id of data.conversations) {
+        const by = (await tx.doc(Started, id)).by
+        if (by === undefined || [by, id, 'landing'].includes(data.by)) continue
+        const log = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages
+        const asked = log.findLast((m) => m.from === by && m.to === id)
+        const reported = log.findLast((m) => m.from === id && m.to === by && m.report)
+        if (!asked || (reported && reported.id > asked.id)) continue
+        const message = await append(tx, {
+          from: id,
+          to: by,
+          text: `Failed: #${id} was concluded before it reported. Read what it did with ultimate.entries(${id}), and start a new branch if the work still matters.`,
+          reply: false,
+          state: 'sent',
+          report: true,
+        })
+        await tx.createTask(
+          delivery(host),
+          { message, steer: false, note: false, fromLabel: `#${id}`, toLabel: `#${by}` },
+          {
+            conversationId: ROOT_CONVERSATION_ID,
+            ownership: { kind: 'conversation' },
+            background: true,
+          },
+        )
+      }
+    },
+    { from: 'now' },
+  )
   host.implement(Branches, {
     starter: (id, ctx) => starterOf(host, id, ctx),
     working: (tx, id) => working(tx, id),
