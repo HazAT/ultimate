@@ -53,7 +53,14 @@ it('finds card and message references, as written, with their message href', () 
     { href: '#message-7', text: 'message 7' },
     { href: '#message-1234', text: 'card #1234' },
   ])
-  expect(mentions('card12, card 12x, cards 12, message 2.5, re-message 4, card 3/4')).toEqual([])
+  expect(
+    mentions('card12, card 12x, cards 12, message 2.5, re-message 4, card 3/4, message #5'),
+  ).toEqual([])
+  expect(mentions('1. Update the card\n2. Fix the commit message\n3. Rebase')).toEqual([])
+  expect(splitMentions('I will message #108130 with the fix')[1]).toEqual({
+    href: mentionHref('108130'),
+    text: '#108130',
+  })
   expect(parseMessageMention('#message-125')).toBe(125)
   expect(parseMessageMention(mentionHref('125'))).toBeUndefined()
 })

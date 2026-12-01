@@ -1,6 +1,6 @@
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
 const mentionPattern =
-  /(?<![\w/#&])#(\d{3,})(?:\/(\d+))?(?![\w/])|(?<![\w/#&-])(?:card|message)\s#?(\d+)(?![\w/]|[.,]\d)/gi
+  /(?<![\w/#&])#(\d{3,})(?:\/(\d+))?(?![\w/])|(?<![\w/#&-])(?:card[ \t]#?|message[ \t])(\d+)(?![\w/]|[.,]\d)/gi
 
 export const mentionHref = (conversation: string, entry?: string) =>
   `#conversation-${conversation}${entry ? `-${entry}` : ''}`
@@ -52,7 +52,9 @@ export function remarkMentions() {
         visit(child)
         return [child]
       }
-      return splitMentions(child.value).map((part) =>
+      const parts = splitMentions(child.value)
+      if (parts.length === 1 && typeof parts[0] === 'string') return [child]
+      return parts.map((part) =>
         typeof part === 'string'
           ? { type: 'text', value: part }
           : { type: 'link', url: part.href, children: [{ type: 'text', value: part.text }] },

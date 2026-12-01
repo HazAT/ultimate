@@ -46,7 +46,7 @@ its key with `at: 0`, so the entry shows when it arrives and the selection takes
 
 ## Elsewhere
 
-- **Card links**: "card 125" or "message 125" in any transcript, an agent's or the user's, links to that message
+- **Card links**: "card 125", "card #125" or "message 125" in any transcript, an agent's or the user's, links to that message
   when it went to the user (`card-link.solid.tsx`, a `link` renderer). A card still waiting opens here; an answered or
   dismissed one opens in the branch that asked it, at the card with its answer. The words stay as written, with an amber
   dot while it waits or a check once settled, and the tooltip names the branch, the state and the card's title.
