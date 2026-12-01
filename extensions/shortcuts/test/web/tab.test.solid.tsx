@@ -3,6 +3,7 @@ import { settle } from '@ui-sdk/core/testing'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
+import type { SystemInfo } from '../../../../shared/protocol.ts'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
@@ -154,4 +155,47 @@ it('hands the map to core, and turns off, resets and records shortcuts without h
   })
   expect(keysOf('ultimate.panel')).toBe('mod+space')
   expect(panel.textContent).not.toContain('settings.json is not valid JSON')
+})
+
+it('follows a hand edit of the settings file on an open page, and warns about shared and browser keys', async ({
+  onTestFinished,
+}) => {
+  harness.shortcuts = {}
+  store.start()
+  onTestFinished(() => store.stop())
+  const source = (client as unknown as { sources: FakeSource[] }).sources.at(-1)!
+  source.open()
+  const system = (loadedAt: string) =>
+    ({
+      process: { pid: 7, generation: 1, booted: 0 },
+      extensions: [{ name: 'shortcuts', enabled: true, server: { loadedAt } }],
+    }) as unknown as SystemInfo
+  source.send('system', system('first'))
+  let keysOf: (id: string) => string | undefined = () => undefined
+  function Probe() {
+    const commands = useCommands()
+    keysOf = (id) => commands().find((command) => command.id === id)?.keys
+    return null
+  }
+  const panel = renderSolid(() => (
+    <>
+      <Applier />
+      <Probe />
+      <ShortcutsTab />
+    </>
+  ))
+  await reads.settledInUse()
+  flush()
+  expect(keysOf('ultimate.sidebar')).toBe('mod+b')
+
+  harness.shortcuts = { 'ultimate.sidebar': 'mod+k', 'ultimate.panel': 'mod+w' }
+  source.send('system', system('second'))
+  await settle()
+  await reads.settledInUse()
+  flush()
+  expect(keysOf('ultimate.sidebar')).toBe('mod+k')
+  const row = (title: string) => panel.querySelector(`li[aria-label="${title}"]`)!.textContent
+  expect(row('Toggle the sidebar')).toContain('is also Command palette: only one of them runs')
+  expect(row('Command palette')).toContain('is also Toggle the sidebar')
+  expect(row('Toggle the right panel')).toContain('never reaches the page')
 })

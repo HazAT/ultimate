@@ -14,22 +14,28 @@ const settingsOf = async (context: { host: { userHome: string } }) =>
   JSON.parse(await readFile(join(context.host.userHome, '.ultimate/settings.json'), 'utf8'))
 
 it('keeps the shortcuts in user settings beside other keys, and leaves hand-written values it cannot use', async () => {
-  const context = await home({ theme: 'dark', shortcuts: { 'hand.written': 3, blank: ' ' } })
-  expect(await actions.list(null, context)).toEqual({})
+  const context = await home({
+    theme: 'dark',
+    shortcuts: { 'hand.written': 3, blank: ' ', padded: ' mod+j ' },
+  })
+  expect(await actions.list(null, context)).toEqual({ padded: 'mod+j' })
   expect(await actions.set({ id: 'ultimate.sidebar', keys: ' mod+shift+s ' }, context)).toEqual({
+    padded: 'mod+j',
     'ultimate.sidebar': 'mod+shift+s',
   })
-  await actions.set({ id: 'agent.compact', keys: null }, context)
+  await actions.set({ id: ' agent.compact ', keys: null }, context)
   expect(await settingsOf(context)).toEqual({
     theme: 'dark',
     shortcuts: {
       'hand.written': 3,
       blank: ' ',
+      padded: ' mod+j ',
       'ultimate.sidebar': 'mod+shift+s',
       'agent.compact': null,
     },
   })
   expect(await actions.reset({ id: 'ultimate.sidebar' }, context)).toEqual({
+    padded: 'mod+j',
     'agent.compact': null,
   })
   await actions.set({ id: 'ultimate.palette', keys: 'mod+p' }, context)

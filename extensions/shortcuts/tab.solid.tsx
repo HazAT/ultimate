@@ -189,8 +189,12 @@ export function ShortcutsTab() {
 
 function OtherKeys(props: { query: string }) {
   const commands = useCommands()
-  const [registered, setRegistered] = createSignal(listShortcuts())
-  onSettled(() => onShortcutsChanged(() => setRegistered(listShortcuts())))
+  const [changes, setChanges] = createSignal(0)
+  onSettled(() => onShortcutsChanged(() => setChanges((count) => count + 1)))
+  const registered = createMemo(() => {
+    changes()
+    return listShortcuts()
+  })
   const others = createMemo(() => {
     const needle = props.query.trim().toLowerCase()
     return registered().filter(
@@ -344,7 +348,6 @@ function Listening(props: { name: string; onDone: (keys?: string) => void }) {
   onSettled(() => input?.focus())
   const onKeyDown = (event: KeyboardEvent) => {
     event.preventDefault()
-    event.stopPropagation()
     if (event.key === 'Escape') return props.onDone()
     const chord = chordOf(event)
     if (!chord || onlyModifiers(chord)) return setHeld(chord)

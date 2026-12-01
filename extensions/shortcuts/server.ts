@@ -21,9 +21,12 @@ function stored(settings: JsonObject): JsonObject {
 
 const usable = (value: JsonObject): Shortcuts =>
   Object.fromEntries(
-    Object.entries(value).filter(
-      (entry): entry is [string, string | null] =>
-        entry[1] === null || (typeof entry[1] === 'string' && entry[1].trim() !== ''),
+    Object.entries(value).flatMap(([id, keys]): [string, string | null][] =>
+      keys === null
+        ? [[id, null]]
+        : typeof keys === 'string' && keys.trim()
+          ? [[id, keys.trim()]]
+          : [],
     ),
   )
 
@@ -39,7 +42,7 @@ async function change(userHome: string, modify: (map: JsonObject) => void) {
 
 const commandId = (value: unknown) => {
   if (typeof value !== 'string' || !value.trim()) throw new Error('id must be a command id')
-  return value
+  return value.trim()
 }
 
 export const actions: Record<string, ExtensionAction> = {
