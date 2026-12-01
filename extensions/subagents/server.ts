@@ -1430,8 +1430,18 @@ export default function subagents(
                 `${args.action} requires ${args.action === 'start' ? 'task' : 'text'}`,
               )
             const parentTools = [...parent.tools, ...parent.deferred]
-            if (definition?.tools?.some((name) => !parentTools.some((tool) => tool.name === name)))
-              throw new Error('Definition tools must be a subset of parent tools')
+            const lacking =
+              definition?.tools?.filter(
+                (name) => !parentTools.some((tool) => tool.name === name),
+              ) ?? []
+            if (lacking.length) {
+              const own =
+                (await api.snapshot(Profile, api.conversationId, context))?.definition ??
+                '<this agent>'
+              throw new Error(
+                `${definition!.name} needs ${lacking.join(', ')}, which this agent lacks; a child gets only its parent's tools. Add them to ${own}: an overlay .ultimate/agents/${own}.md with \`addTools: [${lacking.join(', ')}]\` (or its own tools list). Passing tools on start does not help.`,
+              )
+            }
             const label = definition && (args.agent ? (args.label ?? definition.name) : args.label!)
             const isolated =
               definition && (args.isolate ?? definition.isolate ?? 'none') === 'worktree'

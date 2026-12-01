@@ -407,7 +407,7 @@ it('runs root -> forked review lead -> parallel leaves -> lead -> root with scop
   )!
   expect(JSON.stringify(leadTranscript.messages)).toContain('Available definitions')
   const invalid = await call(f.opened, { action: 'start', agent: 'invalid', task: 'reject' })
-  expect(invalid.text).toContain('subset of parent tools')
+  expect(invalid.text).toContain('invalid needs missing, which this agent lacks')
   await call(f.opened, { action: 'start', agent: 'omitted', task: 'no delegation' })
   const omittedId = (await children(f.opened)).at(-1)!.conversationId
   const omitted = (await f.opened.harness.conversation(omittedId, context))!
@@ -462,6 +462,37 @@ it('starts a definition with a named deferred tool loaded', async () => {
   const [{ conversationId }] = await children(f.opened)
   const child = (await f.opened.harness.conversation(conversationId, context))!
   expect((await child.agent(context)).tools.map(({ name }) => name)).toContain(tool.name)
+})
+
+// receptionist #12228: its review lead (read, bash, subagent) could never start a reviewer listing web_search.
+it('starts a team member that lists a tool its lead lacks once an overlay adds it to the lead, as the refusal says', async () => {
+  const tool = defineTool({
+    name: 'web_lookup',
+    description: 'Look something up',
+    parameters: obj({}),
+    execute: async () => ({ output: [] }),
+  })
+  const f = await fixture(defineExtension({ name: 'fixture', tools: [tool] }))
+  await writeFile(
+    join(f.ultimateRoot, 'agents/lead.md'),
+    '---\nname: lead\ndescription: lead\ntools: [read, bash, subagent]\n---\nLead.\n',
+  )
+  await writeFile(
+    join(f.ultimateRoot, 'agents/member.md'),
+    '---\nname: member\ndescription: member\ntools: [read, web_lookup]\n---\nReview.\n',
+  )
+  const team = `CALL ${JSON.stringify({ action: 'start', agent: 'member', task: 'Review' })}`
+  const refused = await call(f.opened, { action: 'start', agent: 'lead', task: team })
+  expect(refused.text).toContain(
+    "member needs web_lookup, which this agent lacks; a child gets only its parent's tools. Add them to lead: an overlay .ultimate/agents/lead.md with `addTools: [web_lookup]`",
+  )
+  await mkdir(join(f.userHome, '.ultimate/agents'), { recursive: true })
+  await writeFile(
+    join(f.userHome, '.ultimate/agents/lead.md'),
+    '---\nname: lead\naddTools: [web_lookup]\n---\n',
+  )
+  const started = await call(f.opened, { action: 'start', agent: 'lead', task: team })
+  expect(started.text).toContain('Child: Review')
 })
 
 it('makes an agent on the fly from the call, read-only without a worktree, and refuses a model without a login', async () => {
