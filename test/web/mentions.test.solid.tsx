@@ -3,6 +3,7 @@ import { MentionLink } from '../../extensions/conversations/mention.solid.tsx'
 import {
   mentionHref,
   parseMention,
+  parseMessageMention,
   remarkMentions,
   splitMentions,
 } from '../../web/src/components/ai/mentions.ts'
@@ -40,6 +41,28 @@ it('leaves short numbers, words, paths, URLs and entities alone', () => {
       '#1 priority, issue #12, a#157029, x/#157029, https://h.dev/p#157029, &#160;, #157029x, ##157029, #157/a',
     ),
   ).toEqual([])
+})
+
+it('finds card and message references, as written, with their message href', () => {
+  const parts = splitMentions(
+    'Where is card 125? See Message 209, (message 7), card #1234. Not scorecard 3.',
+  )
+  expect(parts.flatMap((part) => (typeof part === 'string' ? [] : [part]))).toEqual([
+    { href: '#message-125', text: 'card 125' },
+    { href: '#message-209', text: 'Message 209' },
+    { href: '#message-7', text: 'message 7' },
+    { href: '#message-1234', text: 'card #1234' },
+  ])
+  expect(
+    mentions('card12, card 12x, cards 12, message 2.5, re-message 4, card 3/4, message #5'),
+  ).toEqual([])
+  expect(mentions('1. Update the card\n2. Fix the commit message\n3. Rebase')).toEqual([])
+  expect(splitMentions('I will message #108130 with the fix')[1]).toEqual({
+    href: mentionHref('108130'),
+    text: '#108130',
+  })
+  expect(parseMessageMention('#message-125')).toBe(125)
+  expect(parseMessageMention(mentionHref('125'))).toBeUndefined()
 })
 
 it('round-trips a mention through its href', () => {
