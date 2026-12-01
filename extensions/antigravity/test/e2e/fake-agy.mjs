@@ -28,6 +28,10 @@ if (task === 'logged out') {
 }
 print({ event: 'init', conversation_id: id, init: { cwd: process.cwd(), tools: ['run_command'] } })
 if (task === 'wait for go') while (!existsSync('go')) await setTimeout(20)
+if (task === 'internal') {
+  result({ status: 'ERROR', response: '', error: 'internal error' })
+  process.exit(1)
+}
 if (task === 'crash') {
   process.stderr.write('agy: something broke\n')
   process.exit(3)

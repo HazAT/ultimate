@@ -180,11 +180,10 @@ export default function antigravity(
             ? `\`${command()}\` was not found: install the Antigravity CLI and log in by running \`agy\` once.`
             : /authentication required/i.test(`${last?.error ?? ''}\n${stderr}`)
               ? 'agy is not logged in: run `agy` once interactively to log in, then call antigravity again.'
-              : (spawnError ??
-                last?.error ??
+              : spawnError ||
                 (exitCode !== 0 || !last
-                  ? `agy exited ${exitCode}${tail ? `: ${tail}` : ' without output'}. Its full output is in ${log}; fix the cause it names and call antigravity again${conversation ? ' with this conversation to continue' : ''}.`
-                  : undefined))
+                  ? `agy exited ${exitCode}: ${last?.error || tail || 'no output'}. Its full output is in ${log}; fix the cause it names and call antigravity again${conversation ? ' with this conversation to continue' : ''}.`
+                  : last.error)
         const error = [failure, logFailed].filter(Boolean).join('\n') || undefined
         const tokens = last?.usage?.total_tokens
         return deliver({
