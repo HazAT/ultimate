@@ -26,6 +26,7 @@ import {
 import type { Group, GroupProcess } from '../../lib/process-group.ts'
 import { readSecret, validateName } from '../../lib/secrets.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
+import { ConversationsApi } from '../conversations/api.ts'
 import { MessagesApi } from '../messages/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { Done, Escalated, Exited, Started } from './refs.ts'
@@ -135,6 +136,17 @@ type Run = {
   error?: string
   finished?: boolean
   stopped?: 'pause' | 'restart' | 'shutdown'
+}
+
+export async function concludeWatcher(
+  host: ExtensionHost,
+  tx: Tx,
+  watcher: ConversationId,
+  by: ConversationId | 'user',
+) {
+  const conversations = host.need(ConversationsApi)
+  if (!(await conversations.concludedIn(tx)).has(watcher))
+    await conversations.concludeIn(tx, [watcher], by)
 }
 
 export function supervisor(
@@ -491,6 +503,8 @@ export function supervisor(
         !sub.script!.once && !stopped && !done && said !== undefined && code === 0
       const now = Date.now()
       const failed = !cleanRecurringExit && !stopped && !done
+      if (cleanRecurringExit || done)
+        await concludeWatcher(host, tx, sub.script!.conversationId, sub.script!.conversationId)
       if (cleanRecurringExit) {
         sub.script!.state = 'stopped'
         sub.enabled = false
