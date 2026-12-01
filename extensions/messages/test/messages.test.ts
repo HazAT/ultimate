@@ -1,4 +1,4 @@
-import type { ConversationId, Task, TaskId, EntryId } from '@earendil-works/pi-durable'
+import type { ConversationId, TaskId, EntryId } from '@earendil-works/pi-durable'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import {
   eventHost,
@@ -39,9 +39,10 @@ import { Metadata } from '../../../server/metadata.ts'
 import { emit } from '../../../server/events.ts'
 import messagesExtension, { actions } from '../server.ts'
 import { MessageEntry } from '../../entries/refs.ts'
-import { sendResult } from '../delivery.ts'
 import { working } from '../route.ts'
-import { serve, Serving, Started } from '../addresses.ts'
+import { delivery } from '../delivery.ts'
+import { append } from '../log.ts'
+import { Started } from '../addresses.ts'
 import pauseExtension, { actions as pauseActions } from '../../pause/server.ts'
 import { AskedCalls, Messages, MessageSent } from '../api.ts'
 import { send as sendMessage } from '../send.ts'
@@ -52,8 +53,7 @@ import type { BranchInput } from '../../lineage/server.ts'
 import { Branch, Roots, Tally } from '../../lineage/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
 import { BackgroundGroups } from '../../coding-tools/api.ts'
-import { landingPending, pendingLandingCards, Workspaces } from '../../workspaces/workspaces.ts'
-import { actions as conversationActions } from '../../conversations/server.ts'
+import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
 import { concludedIn } from '../../conversations/projection.ts'
 import { UiState } from '../../../shared/ui-state.ts'
 
@@ -135,17 +135,14 @@ function gate() {
     release: () => release(),
   }
 }
-async function fixture(
-  replyGate?: ReturnType<typeof gate>,
-  sendGate?: {
-    gate: ReturnType<typeof gate>
-    afterMemo: boolean
-    entered: boolean
-    taskId?: TaskId
-    /** Only this conversation's calls wait at the gate. */
-    conversation?: () => number
-  },
-) {
+async function fixture(sendGate?: {
+  gate: ReturnType<typeof gate>
+  afterMemo: boolean
+  entered: boolean
+  taskId?: TaskId
+  /** Only this conversation's calls wait at the gate. */
+  conversation?: () => number
+}) {
   /** Services other extensions implement here, by API name, such as pause's `messages.gate`. */
   const provided = new Map<string, unknown>()
   const home = await temp('ultimate-messages-')
@@ -184,7 +181,6 @@ async function fixture(
           ? {
               doc: Workspaces,
               landingPending,
-              pendingLandingCards,
               settleLanded: async () => {},
               get: async () => undefined,
               git: async () => '',
@@ -255,28 +251,7 @@ async function fixture(
           ),
       })),
     }
-  prepared.registry.install(
-    replyGate
-      ? {
-          ...backend,
-          tasks: backend.tasks!.map((t) => {
-            const task = t as unknown as Task<JsonValue, { phase: string }, JsonValue, object>
-            return {
-              definition: {
-                ...task.definition,
-                phases: {
-                  ...task.definition.phases,
-                  reply: async (...args: Parameters<typeof task.definition.phases.reply>) => {
-                    await awaitWithContext(replyGate.promise, args[2])
-                    await task.definition.phases.reply(...args)
-                  },
-                },
-              },
-            }
-          }),
-        }
-      : backend,
-  )
+  prepared.registry.install(backend)
   prepared.registry.install(
     defineExtension({
       name: 'test-hold',
@@ -676,7 +651,7 @@ it.each([false, true])(
   'replays a peer’s one-way message once (afterMemo: %s)',
   async (afterMemo) => {
     const sendGate = { gate: gate(), afterMemo, entered: false, conversation: () => 0 }
-    const f = await fixture(undefined, sendGate)
+    const f = await fixture(sendGate)
     sendGate.conversation = () => f.recipient.id
     await f.opened.root.submit(
       {
@@ -746,26 +721,6 @@ it('resolves and lists a standing address', async () => {
   expect(await actions.addresses({}, f.action())).toMatchObject({
     agents: [{ name: 'scout', description: 'Search', id: f.recipient.id }],
   })
-})
-it('tells the remote sender a Stop as stopped, not failed', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'stopped'
-  const request = await actions.remote({ key, text: 'HOLD', reply: true, from }, f.action())
-  await until(f.holding)
-  const run = (await f.opened.harness.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context))!.run!.taskId
-  await f.opened.harness.abortTask(run, context)
-  await until(() => other.posted.length === 1)
-  expect(other.posted[0].body).toMatchObject({
-    key,
-    failed: true,
-    stopped: true,
-    text: 'was stopped by the user before it answered',
-  })
-  expect((await f.log())!.messages).toMatchObject([
-    { id: request, state: 'stopped', error: 'was stopped by the user before it answered' },
-    { from: 1, to: 'remote', re: request, state: 'stopped' },
-  ])
 })
 it('delivers to a retired standing agent by id without refreshing it', async () => {
   const f = await fixture()
@@ -877,50 +832,53 @@ it('refuses questions on message, naming the ask tool', async () => {
   expect((await f.log())!.messages).toEqual([])
   expect(f.observed).toContainEqual(expect.stringContaining('with the ask tool'))
 })
+/** Starts a branch with `prompt` and reads what it sends its starter. */
+async function branchOn(f: Awaited<ReturnType<typeof fixture>>, prompt: string) {
+  await enableBranch(f)
+  await (
+    await f.opened.root.submit(
+      { type: 'input', content: 'BRANCH ' + JSON.stringify({ prompt, isolated: false }) },
+      context,
+    )
+  ).wait(context)
+  const id = (await f.log())!.messages.findLast((m) => m.from === 1 && m.text === prompt)!
+    .to as ConversationId
+  const sent = async () => (await f.log())!.messages.filter((m) => m.from === id)
+  return { id, branch: (await f.opened.harness.conversation(id, context))!, sent }
+}
 // #1179859: a landing report sent with message beside remember did not end the run, and the final answer repeated it.
-it('ends the run with an ask beside other calls, and its text answers the remote asker', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'ask-beside'
-  await actions.remote({ key, text: 'ASKBESIDE', reply: true, from }, f.action())
-  await until(() => other.posted.length === 1)
-  expect(other.posted[0].body).toMatchObject({ key, failed: false, text: 'Landed: ship it?' })
-  expect((await f.log())!.messages.map((m) => [m.from, m.to, m.text])).toEqual([
-    ['remote', 1, 'ASKBESIDE'],
-    [1, 'user', 'Landed: ship it?'],
-    [1, 'remote', 'Landed: ship it?'],
+it('ends the run with an ask beside other calls, and its text goes to the starter', async () => {
+  const f = await fixture()
+  const b = await branchOn(f, 'ASKBESIDE')
+  await until(async () => (await b.sent()).some((m) => m.to === 1))
+  expect((await b.sent()).map((m) => [m.to, m.text])).toEqual([
+    ['user', 'Landed: ship it?'],
+    [1, 'Landed: ship it?'],
   ])
-  const view = await f.opened.root.context(context)
+  const view = await b.branch.context(context)
   expect(view.entries.at(-1)?.kind).toBe('pi.tool-result')
   expect(f.observed.filter((t) => t === 'Done')).toEqual([])
 })
 it.each([
   ['ASKTWICE', 'Shown card'],
   ['ASKANDMESSAGE', 'Card text'],
-])('answers the remote asker with the card the user saw (%s)', async (command, card) => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(AskedCalls, ROOT_CONVERSATION_ID)).calls.push('slot0')
-  }, context)
-  await actions.remote({ key: command, text: command, reply: true, from }, f.action())
-  await until(() => other.posted.length === 1)
-  const log = (await f.log())!.messages
-  expect(log.filter((m) => m.to === 'user').map((m) => m.text)).toEqual([card])
-  expect(other.posted[0].body).toMatchObject({ key: command, failed: false, text: card })
+])('sends the starter the card the user saw (%s)', async (command, card) => {
+  const f = await fixture()
+  const b = await branchOn(f, command)
+  await until(async () => (await b.sent()).some((m) => m.to === 1))
+  expect((await b.sent()).filter((m) => m.to === 'user').map((m) => m.text)).toEqual([card])
+  expect((await b.sent()).find((m) => m.to === 1)?.text).toBe(card)
 })
 // Review of 01ad71f4: input queued during the ask's round landed after its results, and a transcript scan for them
 // sent the waking agent "ended its turn without an answer".
-it('answers the remote asker with the ask when input queued during its round lands after it', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'ask-then-input'
-  await actions.remote({ key, text: 'ASKHOLD', reply: true, from }, f.action())
+it('sends the starter the ask when input queued during its round lands after it', async () => {
+  const f = await fixture()
+  const b = await branchOn(f, 'ASKHOLD')
   await until(f.holding)
-  await f.opened.root.submit({ type: 'input', content: 'Later input' }, context)
+  await b.branch.submit({ type: 'input', content: 'Later input' }, context)
   f.hold.release()
-  await until(() => other.posted.length === 1)
-  expect(other.posted[0].body).toMatchObject({ key, failed: false, text: 'Held card' })
+  await until(async () => (await b.sent()).some((m) => m.to === 1))
+  expect((await b.sent()).find((m) => m.to === 1)?.text).toBe('Held card')
 })
 it('atomically admits only one answer-card reply through the Messages service', async () => {
   const f = await fixture()
@@ -1111,10 +1069,10 @@ async function codemodeFixture() {
     `import { ConversationsApi } from ${JSON.stringify(resolve('extensions/conversations/api.ts'))}
 import { SubagentsApi } from ${JSON.stringify(resolve('extensions/subagents/api.ts'))}
 import { WorkspacesApi } from ${JSON.stringify(resolve('extensions/workspaces/api.ts'))}
-import { landingPending, pendingLandingCards, Workspaces } from ${JSON.stringify(resolve('extensions/workspaces/workspaces.ts'))}
+import { landingPending, Workspaces } from ${JSON.stringify(resolve('extensions/workspaces/workspaces.ts'))}
 export default (host) => {
   host.implement(SubagentsApi, { residents: async () => [] })
-  host.implement(WorkspacesApi, { doc: Workspaces, landingPending, pendingLandingCards, settleLanded: async () => {}, get: async () => undefined })
+  host.implement(WorkspacesApi, { doc: Workspaces, landingPending, settleLanded: async () => {}, get: async () => undefined })
   host.implement(ConversationsApi, { concludedIn: async () => new Set() })
   return { name: 'core-stand-ins' }
 }
@@ -1212,7 +1170,7 @@ it('keeps sequential and parallel message calls distinct within one codemode scr
 it('replays interrupted sends once, both before and after memoizing the message id', async () => {
   for (const afterMemo of [false, true]) {
     const sendGate = { gate: gate(), afterMemo, entered: false }
-    const f = await fixture(undefined, sendGate)
+    const f = await fixture(sendGate)
     await f.opened.root.submit(
       { type: 'input', content: 'SEND {"to":"user","text":"One item"}' },
       context,
@@ -1239,7 +1197,7 @@ it.each([false, true])(
       entered: false,
       taskId: undefined as TaskId | undefined,
     }
-    const f = await fixture(undefined, pause)
+    const f = await fixture(pause)
     const tool = (await f.opened.root.agent(context)).deferred.find(
       (candidate) => candidate.name === 'branch',
     )!
@@ -1884,87 +1842,6 @@ it("places a branch's one-way message to its starter as a note", async () => {
   expect(note?.data).toMatchObject({ delivery: 'note' })
   expect(note?.input).toBeUndefined()
 })
-async function branchWorkedOnRequest(
-  f: Awaited<ReturnType<typeof remoteFixture>>,
-  key: string,
-  prompt: string,
-) {
-  await enableBranch(f)
-  const request = await actions.remote(
-    { key, text: 'BRANCH ' + JSON.stringify({ prompt, isolated: false }), reply: true, from },
-    f.action(),
-  )
-  const first = async () => (await f.log())?.messages.find((m) => m.from === 1 && m.text === prompt)
-  await until(async () => (await first()) !== undefined)
-  const id = (await first())!.to as ConversationId
-  return { request, id }
-}
-it('sends a concluded branch’s report as the final result once @ultimate already read it', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'conclude-reported'
-  const { request, id } = await branchWorkedOnRequest(f, key, 'Build\nHOLD')
-  await until(f.holding)
-  await until(() => other.posted.length === 1)
-  expect(other.posted[0].body).toMatchObject({ key, interim: expect.any(Number) })
-  const report = await sendMessage(f.host, id, { to: '#1', text: 'Built' }, context, {
-    report: true,
-    note: false,
-  })
-  await until(
-    async () => (await f.log())!.messages.find((m) => m.id === report)?.answer !== undefined,
-  )
-  await conversationActions.conclude({ ids: [id] }, f.action())
-  await until(() => other.posted.length === 2)
-  expect(other.posted[1].body).toMatchObject({
-    key,
-    failed: false,
-    text: `Result of #${id}, which worked on your message ${request}:\n\nBuilt`,
-  })
-  expect(other.posted[1].body).not.toHaveProperty('interim')
-  const { owners } = (await f.opened.harness.snapshot(Serving, ROOT_CONVERSATION_ID, context))!
-  expect(owners[request]).toBeUndefined()
-  f.hold.release()
-})
-it('tells the remote asker a concluded branch that never reported ended without a result', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'conclude-unreported'
-  const { request, id } = await branchWorkedOnRequest(f, key, 'Build\nHOLD')
-  await until(f.holding)
-  await until(() => other.posted.length === 1)
-  await conversationActions.conclude({ ids: [id] }, f.action())
-  await until(() => other.posted.length === 2)
-  expect(other.posted[1].body).toMatchObject({
-    key,
-    failed: true,
-    text: `Branch #${id}, which worked on your message ${request}, was concluded without reporting to @ultimate; no result will come from it.`,
-  })
-  f.hold.release()
-})
-it("sends @ultimate's answer to a branch it concluded to the remote asker whose request the branch worked on", async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'conclude-on-report'
-  const { request, id } = await branchWorkedOnRequest(f, key, 'Research HOLDONREPORT')
-  await until(f.holding)
-  await until(() => other.posted.length === 1)
-  const report = (await f.opened.root.context(context)).entries.findLast(
-    (e) => e.kind === 'board.message',
-  )!
-  expect(report.model![0].content).toContain(
-    `#${id} works on @ultimate@${from.project} on ${from.machine}'s message ${request}.`,
-  )
-  await conversationActions.conclude({ ids: [id] }, f.action())
-  f.hold.release()
-  await until(() => other.posted.length === 2)
-  expect(other.posted[1].body).toMatchObject({
-    key,
-    failed: false,
-    text: `Result of #${id}, which worked on your message ${request}:\n\nDone`,
-  })
-  expect(other.posted[1].body).not.toHaveProperty('interim')
-})
 it('still wakes the starter when a sibling’s one-way message queues behind the last work run', async () => {
   const f = await fixture()
   const b = await branched(f)
@@ -2031,27 +1908,6 @@ it('recovers once after input placement, before the recipient settles', async ()
   expect(view.entries.filter((e) => e.kind === 'board.message')).toHaveLength(1)
   expect(await replies(f)).toHaveLength(0)
 })
-it('recovers once after the remote answer is recorded but before posting it', async () => {
-  const g = gate()
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url, g)
-  const key = 'answer-recovery'
-  const request = await actions.remote({ key, text: 'Hello', reply: true, from }, f.action())
-  await until(async () => (await f.log())!.messages.length === 2)
-  expect(other.posted).toHaveLength(0)
-  await f.opened.close()
-  await f.open()
-  g.release()
-  await until(() => other.posted.length === 1)
-  expect(other.posted[0].body).toMatchObject({
-    key,
-    failed: false,
-    text: expect.stringContaining('Hello'),
-  })
-  await until(async () => (await f.log())?.messages[1]?.state === 'delivered')
-  expect((await f.log())!.messages.filter((m) => m.re === request)).toHaveLength(1)
-})
-
 /** The pause extension's actions over the fixture's harness. */
 function pauser(f: Awaited<ReturnType<typeof fixture>>) {
   const resources = new Map<string, unknown>()
@@ -2115,8 +1971,8 @@ afterEach(() => {
   for (const server of servers.splice(0)) server.close()
 })
 /** A fixture whose @ultimate is conversation 1 and whose machine also runs `poe2-rust` at `url`. */
-async function remoteFixture(url?: string, replyGate?: ReturnType<typeof gate>) {
-  const f = await fixture(replyGate)
+async function remoteFixture(url?: string) {
+  const f = await fixture()
   f.provided.set('subagents', {
     residents: async () => [{ name: 'ultimate', description: 'Ultimate' }],
     standing: async () => ROOT_CONVERSATION_ID,
@@ -2129,143 +1985,113 @@ async function remoteFixture(url?: string, replyGate?: ReturnType<typeof gate>) 
   })
   return f
 }
-// The sender runs on this machine, so its answer routes back to the local poe2-rust instance.
 const from = { project: 'poe2-rust', machine: machineHostname() }
-it("delivers another Ultimate's message to @ultimate only, labelled as it, once per key", async () => {
+it("delivers another Ultimate's one-way message to @ultimate only, labelled as it, once per key", async () => {
   const other = await otherUltimate(() => [200, { result: 7 }])
   const f = await remoteFixture(other.url)
-  const post = { key: 'k1', text: 'Start a branch that adds X', reply: true, from }
+  const post = { key: 'k1', text: 'Start a branch that adds X', reply: false, from }
   const id = await actions.remote(post, f.action())
   // A repeated post (a retry, a replay) returns the first delivery and delivers nothing new.
   expect(await actions.remote(post, f.action())).toBe(id)
-  await until(async () => (await f.log())!.messages.some((m) => m.to === 'remote'))
-  const messages = (await f.log())!.messages
-  expect(messages.filter((m) => m.from === 'remote')).toMatchObject([
-    { id, to: ROOT_CONVERSATION_ID, reply: true, remote: { ...from, key: 'k1' } },
+  await until(async () => (await f.log())!.messages.at(-1)?.answer !== undefined)
+  expect((await f.log())!.messages.filter((m) => m.from === 'remote')).toMatchObject([
+    { id, to: ROOT_CONVERSATION_ID, reply: false, remote: { ...from, key: 'k1' } },
   ])
-  // Only @ultimate's own conversation got it, and it reads who sent it, never the user.
-  expect(f.observed.filter((text) => text.includes('Start a branch that adds X'))).toHaveLength(1)
-  const delivered = f.observed.find((text) => text.includes('Start a branch'))!
-  expect(delivered).toContain(
+  // Only @ultimate's own conversation got it, and it reads who sent it and how to answer, never the user.
+  const delivered = f.observed.filter((text) => text.includes('Start a branch that adds X'))
+  expect(delivered).toHaveLength(1)
+  expect(delivered[0]).toContain(
     `Message from @ultimate@poe2-rust on ${machineHostname()} (another project's Ultimate, not the user):`,
   )
-  expect(f.observed.some((text) => text.includes('Start a branch') && text !== delivered)).toBe(
-    false,
+  expect(delivered[0]).toContain(
+    `tools.tell({ project: "poe2-rust", machine: "${machineHostname()}", text })`,
   )
-  // Its answer goes back over the same route, as a reply to that key.
-  await until(() => other.posted.length === 1)
-  expect(other.posted[0]).toMatchObject({
-    path: '/api/extensions/messages/actions/remoteReply',
-    body: { key: 'k1', failed: false },
-  })
-  expect((other.posted[0].body as { text: string }).text).toContain('Start a branch that adds X')
-  await until(async () =>
-    (await f.log())!.messages.some((m) => m.to === 'remote' && m.state === 'delivered'),
-  )
-  expect((await f.log())!.messages.find((m) => m.from === 'remote')!.state).toBe('answered')
+  // Its answer stays here: nothing posts back.
+  expect(other.posted).toEqual([])
 })
-it("returns another Ultimate's answer as a reply once, and refuses a reply to a reply", async () => {
-  const other = await otherUltimate((path) =>
-    path.endsWith('/remote') ? [200, { result: 41 }] : [500, { error: 'unexpected' }],
-  )
+// Review of e8cf5ec3: an inbound reply-expected tell from before the upgrade was settled "answered" with nothing sent.
+it('tells @ultimate its answer to a tell from before tells were one-way was not sent back', async () => {
+  const other = await otherUltimate(() => [200, { result: 1 }])
   const f = await remoteFixture(other.url)
-  const told = await f
-    .service()
-    .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Did the landing work?' }, context)
-  expect(told.delivered).toBe(41)
-  const key = (other.posted[0].body as { key: string }).key
-  expect(other.posted[0].body).toMatchObject({
-    text: 'Did the landing work?',
-    reply: true,
-    from: { project: 'ultimate' },
-  })
-  const answer = { key, text: 'Yes, landed abc.', failed: false }
-  const reply = await actions.remoteReply(answer, f.action())
-  // A replayed answer delivers once.
-  expect(await actions.remoteReply(answer, f.action())).toBe(reply)
-  await until(async () => (await replies(f)).length === 1)
-  await f.opened.root.waitForIdle(context)
-  expect(await replies(f)).toHaveLength(1)
-  const messages = (await f.log())!.messages
-  expect(messages.find((m) => m.id === told.message)).toMatchObject({
-    to: 'remote',
-    state: 'answered',
-    remote: { project: 'poe2-rust', id: 41, key },
-  })
-  // The reply expects none: @ultimate's answer to it goes nowhere, so two Ultimates cannot loop.
-  expect(messages.find((m) => m.id === reply)).toMatchObject({ from: 'remote', reply: false })
-  expect(other.posted).toHaveLength(1)
-  for (const unknown of ['unknown', 'constructor'])
-    await expect(
-      actions.remoteReply({ key: unknown, text: 'Hi', failed: false }, f.action()),
-    ).rejects.toThrow('No message from this Ultimate that expects a reply has that key')
-  // A one-way tell takes no answer.
-  await f
-    .service()
-    .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'FYI', reply: false }, context)
-  const oneWay = (other.posted[1].body as { key: string }).key
-  await expect(
-    actions.remoteReply({ key: oneWay, text: 'Thanks', failed: false }, f.action()),
-  ).rejects.toThrow('No message from this Ultimate that expects a reply has that key')
-})
-it('keeps an answer that arrived before the post to another Ultimate failed', async () => {
-  // The other Ultimate takes the message and answers it, then the connection drops before its response arrives.
-  let f!: Awaited<ReturnType<typeof remoteFixture>>
-  let answered: number | undefined
-  const server = createServer(async (request) => {
-    let raw = ''
-    for await (const chunk of request) raw += String(chunk)
-    const { key } = (JSON.parse(raw) as { args: { key: string } }).args
-    answered = await actions.remoteReply(
-      { key, text: 'Yes, landed abc.', failed: false },
-      f.action(),
+  const old = await f.opened.harness.commit(async (tx) => {
+    const message = await append(tx, {
+      from: 'remote',
+      to: ROOT_CONVERSATION_ID,
+      text: 'Status?',
+      reply: true,
+      state: 'sent',
+      remote: { ...from, key: 'before-upgrade' },
+    })
+    await tx.createTask(
+      delivery(f.host),
+      { message, steer: true, note: false, fromLabel: '@ultimate@poe2-rust', toLabel: '#1' },
+      {
+        conversationId: ROOT_CONVERSATION_ID,
+        ownership: { kind: 'conversation' },
+        background: true,
+      },
     )
-    request.socket.destroy()
+    return message.id
+  }, context)
+  f.opened.harness.resume()
+  await until(async () => (await f.log())!.messages.find((m) => m.id === old)?.state === 'failed')
+  expect((await f.log())!.messages.find((m) => m.id === old)).toMatchObject({
+    error: 'Ultimate became one-way before this answer went back',
+    answer: expect.any(Number),
   })
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
-  servers.push(server)
-  f = await remoteFixture(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
+  expect((await f.log())!.messages.filter((m) => m.re === old)).toEqual([])
+  const notes = (await f.opened.root.context(context)).entries.filter(
+    (e) => e.kind === 'board.one-way',
+  )
+  expect(JSON.stringify(notes.map((e) => e.model))).toContain(
+    `tools.tell({ project: \\"poe2-rust\\", machine: \\"${machineHostname()}\\", text })`,
+  )
+  expect(other.posted).toEqual([])
+})
+it('tells one-way, and refuses reply: true at both ends, naming the one-way way', async () => {
+  const other = await otherUltimate(() => [200, { result: 41 }])
+  const f = await remoteFixture(other.url)
   await expect(
     f
       .service()
-      .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Did the landing work?' }, context),
-  ).rejects.toThrow('poe2-rust on this machine did not answer')
-  const told = (await f.log())!.messages.find((m) => m.to === 'remote')!
-  expect(told.state).toBe('answered')
-  expect(told.error).toBeUndefined()
-  // The answer is still known by its key: a repeated answer returns it instead of being refused.
-  const key = told.remote!.key
-  expect(
-    await actions.remoteReply({ key, text: 'Yes, landed abc.', failed: false }, f.action()),
-  ).toBe(answered)
-  await until(async () => (await replies(f)).length === 1)
-  await f.opened.root.waitForIdle(context)
-})
-it('takes a late answer after the log dropped its message, and keys named like object properties', async () => {
-  const other = await otherUltimate(() => [200, { result: 3 }])
-  const f = await remoteFixture(other.url)
-  const told = await f
-    .service()
-    .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Ping' }, context)
-  // Later traffic pushed the message out of the bounded log.
-  await f.opened.harness.commit(async (tx) => {
-    const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-    log.messages = log.messages.filter((m) => m.id !== told.message)
-  }, context)
-  const key = (other.posted[0].body as { key: string }).key
-  const reply = await actions.remoteReply({ key, text: 'Pong', failed: false }, f.action())
-  await until(async () => (await replies(f)).length === 1)
-  expect((await f.log())!.messages.find((m) => m.id === reply)).toMatchObject({
-    from: 'remote',
-    re: told.message,
-  })
-  // A key such as `constructor` is a new message, not an inherited entry.
-  const id = await actions.remote(
-    { key: 'constructor', text: 'Hello', reply: false, from },
-    f.action(),
+      .tell(
+        ROOT_CONVERSATION_ID,
+        { project: 'poe2-rust', text: 'Did it land?', reply: true },
+        context,
+      ),
+  ).rejects.toThrow('tell is one-way: send it without reply: true and end your turn.')
+  expect(other.posted).toEqual([])
+  for (const reply of [undefined, false]) {
+    const told = await f
+      .service()
+      .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Landed abc.', reply }, context)
+    expect(told.delivered).toBe(41)
+  }
+  expect(other.posted.map((p) => p.body)).toEqual(
+    Array(2).fill(
+      expect.objectContaining({
+        reply: false,
+        from: { project: 'ultimate', machine: machineHostname() },
+      }),
+    ),
   )
-  expect(typeof id).toBe('number')
-  expect((await f.log())!.messages.find((m) => m.id === id)).toMatchObject({ from: 'remote' })
+  expect((await f.log())!.messages.filter((m) => m.to === 'remote')).toMatchObject(
+    [0, 1].map(() => ({
+      reply: false,
+      state: 'delivered',
+      remote: { project: 'poe2-rust', id: 41 },
+    })),
+  )
+  // An older Ultimate that still asks for a reply gets a loud refusal, and nothing is delivered.
+  await expect(
+    actions.remote({ key: 'old', text: 'Status?', reply: true, from }, f.action()),
+  ).rejects.toThrow(
+    `takes only one-way tells: update Ultimate on ${machineHostname()}, or tell with reply: false.`,
+  )
+  expect((await f.log())!.messages.filter((m) => m.from === 'remote')).toEqual([])
+  await expect(
+    f.service().tell(f.recipient.id, { project: 'poe2-rust', text: 'Hi' }, context),
+  ).rejects.toThrow("Only @ultimate tells another project's Ultimate")
 })
 it('posts a tell a crash cut off once, after the restart, and settles it delivered', async () => {
   // Before the post was a task, a crash between logging and posting left the message `sent` with nothing to post it.
@@ -2329,21 +2155,6 @@ it('stops an outstanding tell with its conversation and marks it failed', async 
     error: 'stopped',
   })
 })
-it('refuses telling back an Ultimate whose question is open, and only @ultimate tells', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  // @ultimate is busy, so the question stays open while it is told back.
-  await f.opened.root.submit({ type: 'input', content: 'HOLD' }, context)
-  await until(() => f.holding())
-  await actions.remote({ key: 'q', text: 'Proceed?', reply: true, from }, f.action())
-  await expect(
-    f.service().tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Yes' }, context),
-  ).rejects.toThrow('is sent back automatically')
-  f.hold.release()
-  await expect(
-    f.service().tell(f.recipient.id, { project: 'poe2-rust', text: 'Hi' }, context),
-  ).rejects.toThrow("Only @ultimate tells another project's Ultimate")
-})
 it('names the project when another Ultimate cannot be reached, and marks the message failed', async () => {
   const closed = await otherUltimate(() => [200, {}])
   servers.pop()!.close()
@@ -2356,309 +2167,4 @@ it('names the project when another Ultimate cannot be reached, and marks the mes
   await expect(
     stopped.service().tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Hi' }, context),
   ).rejects.toThrow('poe2-rust is not running on this machine')
-})
-function withTarget(f: Awaited<ReturnType<typeof remoteFixture>>, url: string) {
-  const projects = f.host.projects.bind(f.host)
-  Object.assign(f.host, {
-    projects: async () => [
-      ...(await projects()),
-      { name: 'target', current: false, running: { url } },
-    ],
-  })
-}
-const keyOf = (post: { body: unknown }) => (post.body as { key: string }).key
-const routingSettled = (f: Awaited<ReturnType<typeof remoteFixture>>) =>
-  until(async () =>
-    (await f.opened.harness.inspect(context)).tasks.every(
-      ({ record }) => !['board.route', 'board.delivery', 'board.settle'].includes(record.kind),
-    ),
-  )
-
-it('hands a concluded branch’s remote request to the tell sent while reading its report', async () => {
-  const asker = await otherUltimate(() => [200, { result: 1 }])
-  const target = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(asker.url)
-  withTarget(f, target.url)
-  const key = 'branch-hand-on'
-  const { request, id } = await branchWorkedOnRequest(f, key, 'Inspect HOLDONREPORT')
-  await until(f.holding)
-  await until(() => asker.posted.length === 1)
-  await f.service().tell(ROOT_CONVERSATION_ID, { project: 'target', text: 'Check it' }, context)
-  await conversationActions.conclude(
-    { ids: [id] },
-    { ...f.action(), conversationId: ROOT_CONVERSATION_ID },
-  )
-  f.hold.release()
-  await until(() => asker.posted.length === 2)
-  expect(asker.posted[1].body).toMatchObject({ key, interim: expect.any(Number) })
-  await actions.remoteReply(
-    { key: keyOf(target.posted[0]), text: 'Checked', failed: false },
-    f.action(),
-  )
-  await until(() => asker.posted.length === 3)
-  expect(asker.posted[2].body).toMatchObject({
-    key,
-    failed: false,
-    text: expect.stringMatching(new RegExp(`worked on your message ${request}[\\s\\S]*Checked`)),
-  })
-  expect(asker.posted[2].body).not.toHaveProperty('interim')
-})
-
-it('a one-way update from the remote asker gives its request to the new tell, not the old one', async () => {
-  const asker = await otherUltimate(() => [200, { result: 1 }])
-  const target = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(asker.url)
-  withTarget(f, target.url)
-  const key = 'replace-tell'
-  await actions.remote({ key, text: 'Ask the target\nHOLD', reply: true, from }, f.action())
-  await until(f.holding)
-  await f.service().tell(ROOT_CONVERSATION_ID, { project: 'target', text: 'Old plan' }, context)
-  f.hold.release()
-  await until(() => asker.posted.length === 1)
-  f.holdAgain()
-  await actions.remote(
-    { key: 'change-plan', text: 'Use the new plan\nHOLD', reply: false, from },
-    f.action(),
-  )
-  await until(f.holding)
-  await f.service().tell(ROOT_CONVERSATION_ID, { project: 'target', text: 'New plan' }, context)
-  f.hold.release()
-  await until(() => asker.posted.length === 2)
-  const [oldTell, newTell] = target.posted.map(keyOf)
-  await actions.remoteReply({ key: oldTell, text: 'Old result', failed: false }, f.action())
-  await until(async () =>
-    (await f.log())!.messages.some((m) => m.text === 'Old result' && m.state === 'delivered'),
-  )
-  await f.opened.root.waitForIdle(context)
-  await routingSettled(f)
-  expect(asker.posted.map(({ body }) => body)).toEqual(
-    Array(2).fill(expect.objectContaining({ key, interim: expect.any(Number) })),
-  )
-  await actions.remoteReply({ key: newTell, text: 'New result', failed: false }, f.action())
-  await until(() => asker.posted.length === 3)
-  expect(asker.posted[2].body).toMatchObject({
-    key,
-    failed: false,
-    text: expect.stringContaining('New result'),
-  })
-  expect(asker.posted[2].body).not.toHaveProperty('interim')
-})
-
-it('sends only the final result when a tell replies in the original request’s run', async () => {
-  const asker = await otherUltimate(() => [200, { result: 1 }])
-  const target = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(target.url)
-  const projects = f.host.projects.bind(f.host)
-  Object.assign(f.host, {
-    projects: async () => [
-      ...(await projects()),
-      { name: 'asker', current: false, running: { url: asker.url } },
-    ],
-  })
-  const key = 'original-request'
-  await actions.remote(
-    { key, text: 'Relay this\nHOLD', reply: true, from: { ...from, project: 'asker' } },
-    f.action(),
-  )
-  await until(f.holding)
-  await f.service().tell(ROOT_CONVERSATION_ID, { project: from.project, text: 'Check it' }, context)
-  const tellKey = (target.posted[0].body as { key: string }).key
-  await actions.remoteReply({ key: tellKey, text: 'Fast result', failed: false }, f.action())
-  await until(async () =>
-    (await f.log())!.messages.some(
-      (m) => m.from === 'remote' && m.text === 'Fast result' && m.state === 'delivered',
-    ),
-  )
-  f.hold.release()
-  await until(async () =>
-    (await f.opened.harness.inspect(context)).tasks.every(
-      ({ record }) => !['board.route', 'board.delivery', 'board.settle'].includes(record.kind),
-    ),
-  )
-  expect(asker.posted.map(({ body }) => body)).toEqual([
-    expect.objectContaining({
-      key,
-      failed: false,
-      text: expect.stringMatching(/Result of tell[\s\S]*Fast result/),
-    }),
-  ])
-  expect(asker.posted[0].body).not.toHaveProperty('interim')
-})
-
-it('lets a pending branch report settle a concluded branch without failing on earlier progress', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const key = 'report-pending'
-  const { request, id: branch } = await branchWorkedOnRequest(f, key, 'Progress HOLDONREPORT')
-  await until(f.holding)
-  await until(() => other.posted.length === 1)
-  f.hold.release()
-  await until(async () => {
-    const owner = (await f.opened.harness.snapshot(Serving, ROOT_CONVERSATION_ID, context))?.owners[
-      request
-    ]
-    return owner?.owner.kind === 'branch' && owner.owner.id === branch && !owner.pending.length
-  })
-  expect(other.posted).toHaveLength(1)
-  f.holdAgain()
-  await sendMessage(f.host, branch, { to: '#1', text: 'Finished\nHOLD', reply: false }, context, {
-    report: true,
-    note: false,
-  })
-  await until(f.holding)
-  await conversationActions.conclude({ ids: [branch] }, f.action())
-  await until(f.reactorsSettled)
-  expect(other.posted).toHaveLength(1)
-  f.hold.release()
-  await until(() => other.posted.length === 2)
-  expect(other.posted[1].body).toMatchObject({
-    key,
-    failed: false,
-    text: expect.stringContaining(`Result of #${branch}`),
-  })
-  expect(other.posted[1].body).not.toHaveProperty('interim')
-})
-
-it('takes interim replies as notes and wakes the asker once, with the result', async () => {
-  const other = await otherUltimate(() => [200, { result: 9 }])
-  const f = await remoteFixture(other.url)
-  const told = await f
-    .service()
-    .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Run the A/B' }, context)
-  const key = (other.posted[0].body as { key: string }).key
-  await actions.remoteReply({ key, text: 'Started', failed: false, interim: 5 }, f.action())
-  // A replayed interim delivers once.
-  await actions.remoteReply({ key, text: 'Started', failed: false, interim: 5 }, f.action())
-  await actions.remoteReply({ key, text: 'Still running', failed: false, interim: 6 }, f.action())
-  await until(async () => (await replies(f)).length === 2)
-  await f.opened.root.waitForIdle(context)
-  const view = await f.opened.root.context(context)
-  expect(view.entries.filter((e) => e.kind === 'pi.assistant')).toHaveLength(0)
-  expect((await f.log())!.messages.find((m) => m.id === told.message)!.state).toBe('delivered')
-  await actions.remoteReply({ key, text: 'A/B passed', failed: false }, f.action())
-  await until(async () => (await replies(f)).length === 3)
-  await f.opened.root.waitForIdle(context)
-  const after = await f.opened.root.context(context)
-  expect(after.entries.filter((e) => e.kind === 'pi.assistant')).toHaveLength(1)
-  expect((await f.log())!.messages.find((m) => m.id === told.message)!.state).toBe('answered')
-})
-it('wakes @ultimate with the cause when its answer cannot reach the other Ultimate', async () => {
-  const closed = await otherUltimate(() => [200, {}])
-  servers.pop()!.close()
-  const f = await remoteFixture(closed.url)
-  await actions.remote({ key: 'down', text: 'Status?', reply: true, from }, f.action())
-  await until(async () =>
-    (await f.log())!.messages.some((m) => m.to === 'remote' && m.state === 'failed'),
-  )
-  await until(async () =>
-    (await replies(f)).some((e) => (e.data as { failed?: boolean }).failed === true),
-  )
-  const loud = (await replies(f)).find((e) => (e.data as { failed?: boolean }).failed)!
-  expect(JSON.stringify(loud.model)).toContain('The reply did not reach @ultimate@poe2-rust')
-  expect(f.observed.some((text) => text.includes('The reply did not reach'))).toBe(true)
-})
-it("keeps the answering run's early answer interim when the served result goes out first", async () => {
-  // Review of 70a00e62: the result cleared the served mark, so a later "started" answer went out as the final reply.
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const request = await actions.remote(
-    { key: 'race', text: 'Job\nHOLD', reply: true, from },
-    f.action(),
-  )
-  await until(f.holding)
-  await f.opened.harness.commit(async (tx) => {
-    await serve(f.host, tx, ROOT_CONVERSATION_ID, { kind: 'tell', key: 'other' })
-    const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-    const { request: served } = owners[request]
-    delete owners[request]
-    await sendResult(f.host, tx, ROOT_CONVERSATION_ID, served, 'Result', {})
-  }, context)
-  await until(() => other.posted.length === 1)
-  expect(other.posted[0].body).not.toHaveProperty('interim')
-  f.hold.release()
-  await until(() => other.posted.length === 2)
-  expect(other.posted[1].body).toMatchObject({ key: 'race', interim: expect.any(Number) })
-})
-it('fails a tell at once when the other Ultimate has no route back for its answer', async () => {
-  // An asker on one machine told an Ultimate on another that had no route back: both answers failed there and the
-  // requests stayed open on the asker for weeks.
-  const replier = await remoteFixture()
-  Object.assign(replier.host, { projects: async () => [{ name: 'my-app', current: true }] })
-  const bridge = createServer(async (request, response) => {
-    let raw = ''
-    for await (const chunk of request) raw += String(chunk)
-    const args = (JSON.parse(raw) as { args: JsonValue }).args
-    const [status, json] = await actions
-      .remote(args, replier.action())
-      .then((delivered) => [200, { result: delivered }] as const)
-      .catch((error: Error) => [500, { error: error.message.slice(0, 500) }] as const)
-    response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json))
-  })
-  await new Promise<void>((done) => bridge.listen(0, '127.0.0.1', done))
-  servers.push(bridge)
-  const asker = await remoteFixture()
-  Object.assign(asker.host, {
-    projects: async () => [
-      { name: 'asker', current: true },
-      {
-        name: 'my-app',
-        current: false,
-        running: { url: `http://127.0.0.1:${(bridge.address() as AddressInfo).port}` },
-      },
-    ],
-  })
-  const tell = (reply: boolean) =>
-    asker.service().tell(ROOT_CONVERSATION_ID, { project: 'my-app', text: 'Probe', reply }, context)
-  await expect(tell(true)).rejects.toThrow(
-    `my-app on ${machineHostname()} cannot answer: add asker on ${machineHostname()} to remotes in its user settings, or tell with reply: false.`,
-  )
-  expect((await asker.log())!.messages.at(-1)).toMatchObject({ reply: true, state: 'failed' })
-  expect((await replier.log())?.messages ?? []).toEqual([])
-  expect((await tell(false)).delivered).toBeGreaterThan(0)
-})
-it('accepts a retried request that another copy already took, though the route back is gone', async () => {
-  const f = await remoteFixture()
-  const routes = Promise.withResolvers<void>()
-  let looked = 0
-  Object.assign(f.host, {
-    projects: async () => {
-      looked += 1
-      if (looked === 1) await routes.promise
-      return [{ name: 'ultimate', current: true }]
-    },
-  })
-  const retry = actions.remote({ key: 'twice', text: 'Probe', reply: true, from }, f.action())
-  await until(() => looked === 1)
-  const first = await actions.remote(
-    { key: 'twice', text: 'Probe', reply: false, from },
-    f.action(),
-  )
-  routes.resolve()
-  expect(await retry).toBe(first)
-})
-it('lets @ultimate dismiss its open request to another project, and a late reply leaves it dismissed', async () => {
-  const other = await otherUltimate(() => [200, { result: 7 }])
-  const f = await remoteFixture(other.url)
-  const told = await f
-    .service()
-    .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Probe' }, context)
-  const settle = (args: { messageId: number; text: string; dismiss?: boolean }) =>
-    actions.settle(args, { ...f.action(), conversationId: ROOT_CONVERSATION_ID })
-  await expect(settle({ messageId: told.message, text: 'Answered via a relay' })).rejects.toThrow(
-    'closes only with dismiss: true',
-  )
-  await settle({ messageId: told.message, text: 'Answered via a relay', dismiss: true })
-  const key = (other.posted[0].body as { key: string }).key
-  await actions.remoteReply({ key, text: 'Late', failed: false }, f.action())
-  await actions.remoteReply({ key, text: 'Late note', failed: false, interim: 3 }, f.action())
-  await f.opened.root.waitForIdle(context)
-  expect((await f.log())!.messages.find((m) => m.id === told.message)).toMatchObject({
-    state: 'dismissed',
-    error: 'Answered via a relay',
-  })
-  expect((await f.log())!.messages.filter((m) => m.re === told.message)).toEqual([])
-  expect(await replies(f)).toEqual([])
-  await expect(settle({ messageId: told.message, text: 'Again', dismiss: true })).rejects.toThrow(
-    'These questions are no longer open',
-  )
 })

@@ -121,11 +121,7 @@ export const branchTool = (host: ExtensionHost) =>
           ...(images === undefined ? {} : { images }),
         },
         ctx,
-        {
-          taskId: api.taskId,
-          callId: api.callId,
-          serveBranch: true,
-        },
+        { taskId: api.taskId, callId: api.callId },
       )
       const title = (await host.harness().snapshot(host.metadata, parseConversationId(id), ctx))
         ?.title

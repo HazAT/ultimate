@@ -10,11 +10,11 @@ Only @ultimate can `tell`; a branch asks @ultimate to run this.
 1. **Find the project and its URL**: codemode `ultimate.projects()` lists projects with their running instances and
    tailnet URLs. A project that is not running cannot be told anything; say so.
 2. **Tell it what to do**, as a user would, in one self-contained message:
-   `tools.tell({ project, text: 'Start a branch that …; report back when it lands.', reply: true })`, then end your
-   turn. The reply is the wait, and failures come back as failed replies: `extensions/messages/README.md`, "Other
-   projects' Ultimates". Set no check-back of your own, even for a long job.
-3. **No progress**: if a wait stays open with nothing moving, read the other project directly (step 4); a lost
-   result is a bug to report.
+   `tools.tell({ project, text: 'Start a branch that …; tell the ultimate project the result when it lands.' })`, then
+   end your turn. A tell is one-way: the result comes back as that project's own `tell`, and a tell that cannot be
+   delivered fails at once (`extensions/messages/README.md`, "Other projects' Ultimates").
+3. **No result**: nothing waits on a tell, so when the next relevant input finds no result, read the other project
+   directly (step 4); work there that ended without telling back is a bug to report.
 4. **Watch it** with read-only calls: `ultimate.conversations({ project })` to find the branch,
    `ultimate.entries(id, { project })` for what it did, `ultimate.trace({ project })` for why something did not happen.
 5. **Look at its UI** through a coordinator branch: you have no `browser` or `screenshot` tool. Start a branch that

@@ -66,51 +66,51 @@ async function ultimate(userHome: string, ultimateRoot: string, name: string) {
   return { server, agent, seen, log }
 }
 
-it('tells another running Ultimate, whose @ultimate answers back as a reply', async () => {
+it('tells another running Ultimate one-way, and its @ultimate answers with a tell of its own', async () => {
   const userHome = await temp('ultimate-remote-')
   homes.push(userHome)
   const ultimateRoot = await sourceCopy(userHome)
   const a = await ultimate(userHome, ultimateRoot, 'alpha')
   const b = await ultimate(userHome, ultimateRoot, 'beta')
-  const conversation = (await a.server.harness.conversation(a.agent, context))!
-  await (
-    await conversation.submit(
-      {
-        type: 'input',
-        content: `TELL return await tools.tell({ project: 'beta', text: 'Start a branch that does X' })`,
-      },
-      context,
-    )
-  ).wait(context)
-  // B's @ultimate got it, from A's Ultimate, and nothing else of B's did.
-  await until(async () =>
-    (await b.log()).some((m) => m.from === 'remote' && m.state === 'answered'),
-  )
+  const tell = async (side: typeof a, code: string) =>
+    (
+      await (await side.server.harness.conversation(side.agent, context))!.submit(
+        { type: 'input', content: `TELL ${code}` },
+        context,
+      )
+    ).wait(context)
+  await tell(a, `return await tools.tell({ project: 'beta', text: 'Did it land?' })`)
+  // B's @ultimate got it, from A's Ultimate, one-way, and read how to answer.
+  await until(async () => (await b.log()).some((m) => m.from === 'remote'))
   const received = (await b.log()).find((m) => m.from === 'remote')!
-  expect(received).toMatchObject({ to: b.agent, reply: true, remote: { project: 'alpha' } })
-  expect(b.seen.some((text) => text.startsWith('Message from @ultimate@alpha on '))).toBe(true)
-  // A's @ultimate gets B's answer as a reply to its message, which expects none.
-  await until(async () => (await a.log()).some((m) => m.from === 'remote' && m.re !== undefined))
+  expect(received).toMatchObject({ to: b.agent, reply: false, remote: { project: 'alpha' } })
+  await until(() => b.seen.some((text) => text.startsWith('Message from @ultimate@alpha on ')))
+  expect(b.seen.find((text) => text.startsWith('Message from @ultimate@alpha on '))).toContain(
+    'tools.tell({ project: "alpha"',
+  )
   const [told] = (await a.log()).filter((m) => m.to === 'remote')
   expect(told).toMatchObject({
     from: a.agent,
-    state: 'answered',
+    reply: false,
+    state: 'delivered',
     remote: { project: 'beta', id: received.id },
   })
+  // B's answer to its own input stays there; the answer A gets is B's own tell.
+  await b.server.harness.waitForIdle(context)
+  expect((await a.log()).filter((m) => m.from === 'remote')).toEqual([])
+  await tell(b, `return await tools.tell({ project: 'alpha', text: 'Landed abc.' })`)
+  await until(async () => (await a.log()).some((m) => m.from === 'remote'))
   expect((await a.log()).find((m) => m.from === 'remote')).toMatchObject({
     to: a.agent,
-    re: told.id,
     reply: false,
-    text: 'Answer from beta',
+    text: 'Landed abc.',
+    remote: { project: 'beta' },
   })
-  await until(() =>
-    a.seen.some(
-      (text) =>
-        text.startsWith(`Reply from @ultimate@beta on `) && text.includes('Answer from beta'),
-    ),
-  )
-  // The reply ends there: B's log holds one message from A and its one answer, nothing more travels.
+  // reply: true is refused before anything is sent.
+  await tell(a, `return await tools.tell({ project: 'beta', text: 'Wait for me', reply: true })`)
   await a.server.harness.waitForIdle(context)
-  await b.server.harness.waitForIdle(context)
-  expect((await b.log()).filter((m) => m.to === 'remote' || m.from === 'remote')).toHaveLength(2)
+  expect(a.seen.some((text) => text.includes('tell is one-way: send it without reply: true'))).toBe(
+    true,
+  )
+  expect((await b.log()).filter((m) => m.from === 'remote')).toHaveLength(1)
 })

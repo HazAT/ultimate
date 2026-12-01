@@ -14,8 +14,7 @@ reaches anyone twice.
    opens no reply path: a child's answer comes back as its report, anyone else's as a message of its own, or not at
    all. A child that needs a decision puts the question in its final answer.
 3. **`ask` is the one way to reach the user.** An agent asks the user a decision with an answer card in its own
-   conversation. A run's final answer goes to the user who typed, and up to the starter as the child's report;
-   another project's asker gets it as the reply to its `tell`.
+   conversation. A run's final answer goes to the user who typed, and up to the starter as the child's report.
 4. **Automations are a run that writes a script.** A watcher writes a script that watches something; each `FIRE` is an
    input to the automation's subscribers, and nothing else. What a subscriber does with it is its own run.
 5. **Other projects.** One project's @ultimate reaches another's with `tell`, and only @ultimate crosses. A `tell` is
@@ -61,17 +60,18 @@ or delivered twice.
    reported and early-reply bookkeeping and closes the hung-child gap. Subagents and branches only; `tell`
    is out (step 6).
    - A/B: `recipe-v2`.
-6. **`tell` is one-way.** Today a `tell` with `reply` (the default) gets the other @ultimate's answer back
-   (`remoteReply`), interim notes while a branch there works, the `board.serving` handoff of a tell to a branch, and a
-   "waits on <project>" display.
-   - Removes: `remote.ts`'s reply path (`remoteReply`, `told`, interims, the no-route-back refusal), the `tell` owner
-     in `board.serving` and the remote wait with its progress poll. `tell { project, text, machine? }` refuses
-     `reply: true` with an error that names the new way.
-   - Stops working: a `tell` that waits for its answer. The other side answers, if it does, with a `tell` of its own.
-   - Migrate in the same branch: `ultimate-ab-check` and `cross-project-e2e` (this repository's skills) and
-     ultimate-eval's `run-ultimate-ab` change to one-way tells; list every other project's prompts that rely on a
-     tell's reply before it lands, as step 1 did.
-   - A/B: `recipe-tell`.
+6. **`tell` is one-way. Done** (#1303301: −1050 lines of code net, 136 added and 1186 removed, against the estimate of
+   a large step; tests −570 net, 197 added and 767 removed). `tell { project, text, machine? }` refuses `reply: true`
+   with an error that names the new way, and `reply: false` changes nothing; a receiving Ultimate refuses an older
+   peer's `reply: true` the same loud way, so neither side waits on an answer that cannot come. Gone: `remoteReply`,
+   the `told` receipts, interim notes, the no-route-back refusal, `settle { dismiss }` for a tell, the whole
+   `board.serving` handoff (the `serve`, `submitOutput`, `retireOutput`, `sendResult` and `board.settle` machinery,
+   `route.ts`'s answer routed down from @ultimate, results of a concluded branch sent to an asker, `outcomes.ts`), the
+   lander's landing reservations, and the "waits on <project>" display with its `remoteProgress` poll. A tell's
+   answer, if any, is the other side's own tell; the delivered message names the `tools.tell` call that sends it.
+   A reply-expected tell from before the change that is still in delivery settles `failed`, and @ultimate gets a
+   note naming the `tools.tell` call that sends its answer; old reply-expected remote rows are never open or owed.
+   Migrated here: `ultimate-ab-check`, `cross-project-e2e`, `agents/ultimate.md`, README.
 
 The reference below describes the code as it is today.
 
@@ -90,7 +90,7 @@ The reference below describes the code as it is today.
   arrives as a message from the recipient, or as its report when the sender started it). A parent's message to its
   own subagent, or a starter's to its branch (the branch's first message included), is answered by the child's next
   final answer as its report (`subagents.report`, or the branch's report below). Messages to and from the user (`ask`,
-  answer cards) and to and from another project (`tell`) still carry replies.
+  answer cards) still carry replies; a `tell` to another project is one-way too.
 - **Images.** `images` forwards images from the sender's conversation: `'latest'` takes the newest entry with images in
   the current turn and fails when there is none; an entry id names an older one. At most `maxImages`, each at most
   `maxImageBytes` (`shared/protocol.ts`). `branch` takes `images` for its first message too, and the `subagent` tool
@@ -105,21 +105,15 @@ The reference below describes the code as it is today.
   the starter as a report; otherwise it goes as a note, since the branch will run again.
 - **Nothing goes back down.** The primary agent's final answer reaches no branch: it weighs in on a branch with
   `message`, which wakes or steers it.
-- **Results to the asker.** Another project's request to @ultimate can be owned by a branch or a reply-expected
-  `tell` @ultimate started; new work takes it over when the run owes it, reads its owner's output or hears from its
-  asker (`board.serving`). An automation never owns a request: its fire wakes its subscribers, and a run of @ultimate's
-  answers or passes the result on with `message` or `tell`. Only the current owner's result goes back. A branch's result is final once
-  it is concluded: its last report, or @ultimate's answer to it, goes back then.
 - **Everything else wakes:** messages from anyone who is not the recipient's child or branch.
 
-Routing cannot loop: answers go only up, to the starter, and to askers from other projects.
+Routing cannot loop: answers go only up, to the starter.
 
 ### Waits
 
-A conversation's wait is derived from existing records, in order: work, an open user question, an open remote request,
-a subscribed timer (the `WaitTimers` point, which automations provides). Rows name it (`waits on <project>`,
-`waits on <timer> · <time>`). Remote waits poll the target's Status progress every 15 seconds (` · run 2/4`, or
-` · not running`). A branch that only reported waits on nothing.
+A conversation's wait is derived from existing records, in order: work, an open user question, a subscribed timer (the
+`WaitTimers` point, which automations provides). Rows name it (`waits on <timer> · <time>`). A branch that only
+reported, or @ultimate after a tell, waits on nothing.
 
 ## Asking the user
 
@@ -153,22 +147,20 @@ starter is recorded in `board.started`. Model-facing text names standing senders
 One @ultimate can message another project's @ultimate, on this machine or over the tailnet; nothing else crosses, and
 the message is never the user's.
 
-- **Sender:** codemode `tools.tell({ project, text, reply?, machine? })` (@ultimate only; `reply` defaults to true)
-  returns `{ message, delivered }`, this log's id and the target's. It logs the message and creates
-  the `messages.tell` task in one commit; the task posts the target's `messages.remote` action, located as codemode's
-  `{ project }` reads are (`lib/remote.ts`), and settles the message `delivered` or `failed`. A crash before it settles
-  posts again with the same key. Telling an Ultimate whose question to you is still open is refused: answer it instead.
-- **Target:** `remote { key, text, reply, from }` delivers to its own primary agent only, as `Message from
-  @ultimate@<project> on <machine> (another project's Ultimate, not the user)`; a repeated key delivers once. A request
-  expecting a reply is refused when the target has no route back (its `remotes` or the cloud register), so `tell`
-  fails at once instead of waiting for an answer that cannot arrive.
-- **Back:** with `reply`, the answer posts to the sender's `remoteReply { key, text, failed, stopped?, interim? }`,
-  which expects none, so two Ultimates never loop. An answer that hands the request on arrives as an interim note; the
-  current owner's final result wakes the asker. An answer that cannot be posted wakes the answering @ultimate with the
-  cause and the text.
+- **Sender:** codemode `tools.tell({ project, text, machine? })` (@ultimate only) returns `{ message, delivered }`,
+  this log's id and the target's. It logs the message and creates the `messages.tell` task in one commit; the task
+  posts the target's `messages.remote` action, located as codemode's `{ project }` reads are (`lib/remote.ts`), and
+  settles the message `delivered` or `failed`. A crash before it settles posts again with the same key. `reply: true`
+  is refused: a tell is one-way.
+- **Target:** `remote { key, text, reply: false, from }` delivers to its own primary agent only, as `Message from
+  @ultimate@<project> on <machine> (another project's Ultimate, not the user)`, naming the `tools.tell` call that
+  answers it; a repeated key delivers once. `reply: true`, sent by an Ultimate from before tells were one-way, is
+  refused with an error asking to update it, so its `tell` fails at once instead of waiting.
+- **Back:** nothing goes back by itself. The other side answers, if it does, with a `tell` of its own, so two
+  Ultimates never loop.
 
-`remote` and `remoteReply` are user-only actions, reached only by another instance's HTTP call. A remote sender shows
-as `@ultimate@<project> on <machine>` with a globe mark.
+`remote` is a user-only action, reached only by another instance's HTTP call. A remote sender shows as
+`@ultimate@<project> on <machine>` with a globe mark.
 
 ## Document, entries and events
 
@@ -177,7 +169,8 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
 `sent`, `delivered`, `answered`, `dismissed`, `failed` or `stopped`.
 
 - `board.message`: `{ id, from, text, reply, delivery: 'steer' | 'followUp' | 'note', images?, remote? }`.
-- `board.reply`: `{ id, re, from, text, failed, stopped?, images?, remote?, interim? }`; an interim reply is a note.
+- `board.reply`: `{ id, re, from, text, failed, stopped?, images?, remote? }`, a reply in older histories; nothing
+  writes it now, and transcripts still render it.
 - Each post emits `board.sent` `{ message, from, to, reply, steer }` (`MessageSent`), never the text.
 
 ## Actions and service
@@ -185,9 +178,8 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
 - `addresses` → `{ agents, conversations }`: residents with an id once created, and up to 50 recent top-level
   conversations.
 - `settle { messageId, text, dismiss? }`: from @ultimate's conversation, answers the user's open question for them from
-  what they said there (the card reads "@ultimate answered for you"), or with `dismiss` closes it, or @ultimate's own
-  open `tell`, with `text` as the reason.
-- `remoteProgress { project }` → `{ reachable, progress? }`: polls the project's `status/status`.
+  what they said there (the card reads "@ultimate answered for you"), or with `dismiss` closes it, with `text` as the
+  reason.
 - `caller { conversation, call }` → `{ entry? }`: the entry of a nested call's codemode script.
 
 Browser points (`points.web.ts`): `messages.answers` and `messages.extras` (additions under a message card),
@@ -200,7 +192,7 @@ There is no user posting action: users type in a conversation or answer a card. 
 
 Server side, imported one way (`log`, `images`, `addresses`, `questions` → `delivery` → `send` → `route` → `branch`;
 `remote` → `delivery`): `send.ts` (validation and questions to the user), `delivery.ts` (the `board.delivery` task), `route.ts`
-(notes, reports, results to other projects), `outcomes.ts` (fails requests whose owner stopped), `remote.ts`,
+(notes and reports), `remote.ts`,
 `branch.ts`, `answer.ts`. `api.ts` and `refs.ts` are the contract; `.solid.tsx` files are the UI.
 
 ## UI

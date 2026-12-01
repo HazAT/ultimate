@@ -13,7 +13,7 @@ import type { Device } from '../../shared/events.ts'
 import { resolveImages } from '../../lib/images.ts'
 import type { ImagesRef } from '../../lib/images.ts'
 import { append } from './log.ts'
-import { parentOf, resolveRecipient, senderName, serve, starterOf } from './addresses.ts'
+import { parentOf, resolveRecipient, senderName, starterOf } from './addresses.ts'
 import { delivery } from './delivery.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -75,7 +75,6 @@ export async function send(
     via?: Via
     report?: boolean
     stillReports?: (tx: Tx) => Promise<boolean>
-    serveBranch?: true
   } = {},
 ) {
   const { taskId, callId, requestId, answerId, device, via } = options
@@ -160,8 +159,6 @@ export async function send(
         re = owedToUser.id
       }
     }
-    if (options.serveBranch && typeof from === 'number' && typeof to === 'number')
-      await serve(host, tx, from, { kind: 'branch', id: to })
     let { report, note } = options
     if (report && options.stillReports && !(await options.stillReports(tx))) {
       report = false

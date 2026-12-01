@@ -1,132 +1,12 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import type {
-  ConversationId,
-  EntryId,
-  EntryRecord,
-  SubmissionId,
-  Tx,
-  TaskId,
-} from '@earendil-works/pi-durable'
+import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
-import { defineDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import { MessageEntry, ReplyEntry } from '../entries/api.ts'
-import { LanderReportEntry, WorkspacesApi } from '../workspaces/api.ts'
+import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing, Subagents, SubagentsApi } from '../subagents/api.ts'
-import type { Remote, Serves } from './refs.ts'
-import { Messages } from './api.ts'
+import type { Remote } from './refs.ts'
 import { Roots, Tally } from '../lineage/api.ts'
-import { isOpen } from '../../lib/message-state.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-
-export type { Serves }
-
-export type Owner = { kind: 'branch'; id: ConversationId } | { kind: 'tell'; key: string }
-
-export type LandingOutput = `landing:${string}`
-
-export const Serving = defineDoc<{
-  owners: Record<
-    string,
-    {
-      request: Serves
-      owner: Owner
-      assignedBy: EntryId
-      pending: (SubmissionId | LandingOutput)[]
-    }
-  >
-}>({
-  kind: 'board.serving',
-  checkpointWhen: checkpointEvery(100),
-  version: 2,
-  scope: 'conversation',
-  history: 'latest',
-  fork: 'initial',
-  initial: () => ({ owners: {} }),
-  migrate: () => ({ owners: {} }),
-})
-
-export const sameOwner = (a: Owner, b: Owner) =>
-  a.kind === 'tell' ? b.kind === 'tell' && a.key === b.key : b.kind === a.kind && a.id === b.id
-
-export async function runInputs(tx: Tx, to: ConversationId) {
-  const entries: EntryRecord[] = []
-  for (const id of (await tx.doc(LiveDoc, to)).run?.inputs ?? []) {
-    const record = await tx.submission(id)
-    if (record?.type !== 'input' || record.entry === undefined) continue
-    const entry = await tx.entry(record.entry)
-    if (entry) entries.push(entry)
-  }
-  return entries
-}
-
-export async function ownerOutput(
-  host: ExtensionHost,
-  tx: Tx,
-  to: ConversationId,
-  entry: EntryRecord | undefined,
-): Promise<{ owner: Owner; source: string } | undefined> {
-  if (
-    ReplyEntry.is(entry) &&
-    entry.data.from === 'remote' &&
-    entry.data.remote &&
-    !entry.data.interim
-  )
-    return {
-      owner: { kind: 'tell', key: entry.data.remote.key },
-      source: `tell to ${remoteLabel(entry.data.remote)}`,
-    }
-  let branch: ConversationId | undefined
-  if (LanderReportEntry.is(entry))
-    branch = (await tx.doc(host.need(WorkspacesApi).doc, ROOT_CONVERSATION_ID)).results[
-      entry.data.id
-    ]?.conversationId
-  if (MessageEntry.is(entry) && !entry.data.reply && typeof entry.data.from === 'number')
-    branch = entry.data.from
-  if (branch !== undefined && (await tx.doc(Started, branch)).by === to)
-    return { owner: { kind: 'branch', id: branch }, source: `#${branch}` }
-  return undefined
-}
-
-const asker = ({ project, machine }: Remote) => JSON.stringify([project, machine])
-
-export async function serve(host: ExtensionHost, tx: Tx, to: ConversationId, owner: Owner) {
-  if ((await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== to) return
-  const inputs = await runInputs(tx, to)
-  const assignedBy = inputs.at(-1)?.id
-  if (assignedBy === undefined) return
-  const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-  const read = new Set(inputs.flatMap((entry) => (MessageEntry.is(entry) ? [entry.data.id] : [])))
-  const authors = new Set(
-    inputs.flatMap((entry) =>
-      MessageEntry.is(entry) && entry.data.from === 'remote' && entry.data.remote
-        ? [asker(entry.data.remote)]
-        : [],
-    ),
-  )
-  const requests = new Map<number, Serves>()
-  const newest = new Map<string, Serves>()
-  for (const { request } of Object.values(owners)) newest.set(asker(request.remote), request)
-  for (const m of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages) {
-    if (m.to !== to || !m.remote || m.ownerSettled || !isOpen(m) || !read.has(m.id)) continue
-    const request: Serves = { message: m.id, from: 'remote', remote: { ...m.remote } }
-    requests.set(m.id, request)
-    const key = asker(request.remote)
-    if ((newest.get(key)?.message ?? 0) < m.id) newest.set(key, request)
-  }
-  for (const author of authors) {
-    const request = newest.get(author)
-    if (request) requests.set(request.message, request)
-  }
-  for (const entry of inputs) {
-    const output = await ownerOutput(host, tx, to, entry)
-    if (!output) continue
-    for (const { request, owner: current } of Object.values(owners))
-      if (sameOwner(current, output.owner)) requests.set(request.message, request)
-  }
-  for (const request of requests.values())
-    owners[request.message] = { request, owner, assignedBy, pending: [] }
-}
 
 export const Started = defineDoc<{
   by?: ConversationId
@@ -145,25 +25,6 @@ export const Started = defineDoc<{
 export async function starterOf(host: ExtensionHost, id: ConversationId | 'user', ctx: Context) {
   if (typeof id !== 'number') return undefined
   return (await host.harness().snapshot(Started, id, ctx))?.by
-}
-
-export async function servesLine(
-  tx: Tx,
-  from: ConversationId | 'user' | 'remote',
-  to: ConversationId | 'user' | 'remote',
-) {
-  if (typeof from !== 'number') return ''
-  if ((await tx.doc(Started, from)).by !== to) return ''
-  const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
-  return Object.values(owners)
-    .flatMap(({ request, owner }) => {
-      if (owner.kind !== 'branch' || owner.id !== from) return []
-      const label = remoteLabel(request.remote)
-      return [
-        `\n#${from} works on ${label}'s message ${request.message}. Once #${from} is concluded, your final answer to it goes to ${label} instead.`,
-      ]
-    })
-    .join('')
 }
 
 export async function parentOf(host: ExtensionHost, id: ConversationId, ctx: Context) {

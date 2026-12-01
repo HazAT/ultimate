@@ -23,11 +23,7 @@ import questionsExtension, {
 } from '../extensions/questions/server.ts'
 import { Standing } from '../extensions/subagents/api.ts'
 import type { SubagentsService } from '../extensions/subagents/api.ts'
-import {
-  landingPending,
-  pendingLandingCards,
-  Workspaces,
-} from '../extensions/workspaces/workspaces.ts'
+import { landingPending, Workspaces } from '../extensions/workspaces/workspaces.ts'
 
 const hosts: OpenHost[] = []
 afterEach(async () => {
@@ -94,7 +90,6 @@ async function fixture() {
   services.set('workspaces', {
     doc: Workspaces,
     landingPending,
-    pendingLandingCards,
     settleLanded: async () => {},
     get: async () => undefined,
   })

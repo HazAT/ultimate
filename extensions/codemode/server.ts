@@ -462,7 +462,7 @@ export default function codemode(host: ExtensionHost) {
   const tellTool = defineTool({
     name: 'tell',
     description:
-      "Message another project's @ultimate (only @ultimate reaches it, as a message from you, never the user), as @ultimate only; with reply (default true) its answer returns to you as a reply. machine picks one instance when the project runs on several.",
+      "Send another project's @ultimate a one-way message (only @ultimate reaches it, as a message from you, never the user), as @ultimate only: send it and end your turn. Its answer, if any, arrives later as that project's own tell; reply: true is refused. machine picks one instance when the project runs on several.",
     parameters: obj({
       project: str({ minLength: 1 }),
       text: str({ minLength: 1 }),
