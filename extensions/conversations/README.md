@@ -65,7 +65,8 @@ Called from the browser with `api.action`, or from codemode with `tools.action({
   (`conversations.release`, workspaces provides it; unlanded or uncommitted work is kept). Returns
   `{ concluded, stopped, previews, kept }`. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
   action stops work: the automatic conclude of a landed branch or an ended side chat calls `concludeIn` once the
-  conversation is idle.
+  conversation is idle, and a finished script automation concludes its watcher in the commit that records the
+  finish, even mid-turn.
 - `resume {ids}`: removes the ids and their concluded ancestors from the list; returns `{ resumed }`. The next input
   recreates a released checkout.
 - `rename {id, title}`: collapses whitespace, trims and cuts to 160 characters. A nonblank title takes manual ownership;

@@ -52,7 +52,7 @@ import {
 import { describeNext, describeSchedule, nextAt, parseSchedule } from './schedule.ts'
 import { scheduler } from './scheduler.ts'
 import { triggers, describeTrigger } from './triggers.ts'
-import { supervisor } from './supervisor.ts'
+import { concludeWatcher, supervisor } from './supervisor.ts'
 import type { Prepared } from './supervisor.ts'
 import type {
   Args,
@@ -433,9 +433,7 @@ function backend(host: ExtensionHost) {
         await scripts.drop(tx, sub, args.action === 'delete' ? 'was deleted' : 'was stopped')
       if (args.action === 'delete') {
         delete state.automations[id]
-        const conversations = host.need(ConversationsApi)
-        if (stopsWatcher && !(await conversations.concludedIn(tx)).has(watcher))
-          await conversations.concludeIn(tx, [watcher], caller ?? 'user')
+        if (stopsWatcher) await concludeWatcher(host, tx, watcher, caller ?? 'user')
       }
       return {
         result: args.action === 'delete' ? { id } : sub,
