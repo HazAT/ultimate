@@ -140,7 +140,11 @@ async function namingMatches(page: Page, selector: string, error: unknown): Prom
         (match, index) =>
           `  ${index + 1}) ${match}: ${JSON.stringify(`${selector} >> nth=${index}`)}`,
       ),
-      ...(count > shown.length ? [`  … and ${count - shown.length} more`] : []),
+      ...(count > shown.length
+        ? [
+            `  … and ${count - shown.length} more: ${JSON.stringify(`${selector} >> nth=${shown.length}`)} to nth=${count - 1}`,
+          ]
+        : []),
     ].join('\n'),
   )
 }
