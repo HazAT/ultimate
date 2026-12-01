@@ -1,7 +1,20 @@
-import type { ConversationId, GenerationHooks, Tx } from '@earendil-works/pi-durable'
+import type {
+  ConversationId,
+  GenerationHooks,
+  SubmissionDraft,
+  Tx,
+} from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { expect, it } from 'vitest'
-import todosExtension, { add, DONE_LIMIT, mark, noteFor, Todos, update } from '../server.ts'
+import todosExtension, {
+  actions,
+  add,
+  DONE_LIMIT,
+  mark,
+  noteFor,
+  Todos,
+  update,
+} from '../server.ts'
 import type { TodosService } from '../api.ts'
 import { createTestExtensionHost } from '../../../test/helpers.ts'
 
@@ -149,4 +162,38 @@ it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async 
     )
   expect(await before(9 as ConversationId)).toBeUndefined()
   expect(await before(ULTIMATE)).toBeDefined()
+})
+
+it('wakes @ultimate when the user ticks one of their own to-dos, once per tick', async () => {
+  const { tx } = fakeTx()
+  const submitted: { to: number; draft: SubmissionDraft }[] = []
+  const host = createTestExtensionHost({
+    harness: () => ({ commit: (fn: (tx: Tx) => unknown) => fn(tx) }),
+    need: () => ({
+      submitAfter: async (_tx: Tx, to: number, draft: SubmissionDraft) =>
+        void submitted.push({ to, draft }),
+    }),
+  })
+  const done = (id: number, source = 'person') =>
+    actions.done({ id }, { host, by: { source } } as never)
+  await add(tx, 'Replug the security key', 'user')
+  await add(tx, 'Ship it', 'ultimate')
+  await add(tx, 'Rotate the token', 'user')
+  const ticked = await done(1)
+  expect(submitted).toEqual([
+    {
+      to: ULTIMATE,
+      draft: {
+        type: 'input',
+        requestId: `todos.done:1:${ticked.done}`,
+        content: 'Done: to-do #1: Replug the security key',
+        whenBusy: 'followUp',
+      },
+    },
+  ])
+  await done(1)
+  expect(submitted[1].draft.requestId).toBe(submitted[0].draft.requestId)
+  await done(2)
+  await done(3, 'agent')
+  expect(submitted).toHaveLength(2)
 })
