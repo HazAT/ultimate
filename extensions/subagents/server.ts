@@ -208,22 +208,64 @@ async function treeConcluded(
     else at = (await tx.conversation(at))?.owner?.conversationId
   return false
 }
-async function failedRunRequest(tx: Tx, inputs: SubmissionId[]) {
-  let first: EntryId | undefined
-  for (const id of inputs) {
-    const entry = (await tx.submission(id))?.entry
-    if (entry !== undefined && (first === undefined || entry < first)) first = entry
-  }
-  return `subagent-failed:${first ?? `submission-${inputs[0]}`}`
-}
-async function failedRunReport(
+const failedRunReceipt = (entry: EntryId) => `subagent-failed:${entry}`
+async function claimFailedRun(
   conversations: Pick<ConversationsService, 'concludedIn'>,
   tx: Tx,
+  parent: ConversationId,
   input: SubmissionRecord,
 ) {
-  if (await treeConcluded(conversations, tx, input.conversationId)) return undefined
+  if (await treeConcluded(conversations, tx, input.conversationId)) return false
   const failure = (await tx.doc(LiveDoc, input.conversationId)).runFailure
-  return failedRunRequest(tx, failure?.inputs.includes(input.id) ? failure.inputs : [input.id])
+  return claimInputs(tx, parent, failure?.inputs.includes(input.id) ? failure.inputs : [input.id])
+}
+async function claimInputs(tx: Tx, parent: ConversationId, inputs: SubmissionId[]) {
+  const entries: EntryId[] = []
+  for (const id of inputs) {
+    const entry = (await tx.submission(id))?.entry
+    if (entry === undefined) continue
+    if (await tx.submissionByRequest(parent, failedRunReceipt(entry))) return false
+    entries.push(entry)
+  }
+  for (const entry of entries)
+    await tx.createSubmission({
+      conversationId: parent,
+      requestId: failedRunReceipt(entry),
+      type: 'input',
+      status: 'unanswered',
+      reason: 'subagent-run-claimed',
+    })
+  return true
+}
+async function settleLegacyReported(tx: Tx) {
+  const legacy: { id: ConversationId; agent: { reported?: EntryId[] }; requests: string[] }[] = []
+  let cursor: Cursor | undefined
+  do {
+    const page = await tx.scanConversations({}, 256, cursor)
+    for (const { id } of page.items)
+      for (const agent of Object.values((await tx.doc(Subagents, id)).agents) as {
+        reported?: EntryId[]
+      }[]) {
+        if (!agent.reported) continue
+        const requests = []
+        for (const entry of agent.reported)
+          for (const requestId of [reportRequestForAnswer(entry), failedRunReceipt(entry)])
+            if (!(await tx.submissionByRequest(id, requestId))) requests.push(requestId)
+        legacy.push({ id, agent, requests })
+      }
+    cursor = page.next
+  } while (cursor)
+  for (const { id, agent, requests } of legacy) {
+    for (const requestId of requests)
+      await tx.createSubmission({
+        conversationId: id,
+        requestId,
+        type: 'input',
+        status: 'unanswered',
+        reason: 'subagent-reported-before-call-records',
+      })
+    delete agent.reported
+  }
 }
 const replyText = (id: ConversationId, message: AssistantMessage | undefined) =>
   hasCompletedTextAnswer(message)
@@ -237,13 +279,12 @@ type ReporterInput = {
   images?: EntryId
   answer?: EntryId
   failed?: true
-  request?: string
   said?: string
 }
 type ReporterCheckpoint =
   | { phase: 'deliver' }
   | { phase: 'settled' }
-  | { phase: 'report'; report?: string; answer?: EntryId; request?: string; said?: string }
+  | { phase: 'report'; report?: string; answer?: EntryId; said?: string }
 async function reportFailure(
   reporter: TaskId,
   runtime: TaskRuntime<ReporterInput, ReporterCheckpoint, null, object>,
@@ -276,7 +317,6 @@ function createReporter(
         ? {
             phase: 'report',
             report: input.text,
-            ...(input.request === undefined ? {} : { request: input.request }),
             ...(input.said === undefined ? {} : { said: input.said }),
           }
         : input.answer === undefined
@@ -352,18 +392,17 @@ function createReporter(
               return { status: 'running', checkpoint: { phase: 'report' } }
             const stopped = settled.reason === 'aborted'
             if (stopped) action.status = 'interrupted'
-            const request = await failedRunReport(conversations, tx, settled)
-            if (request === undefined) return { status: 'running', checkpoint: { phase: 'report' } }
             const said =
               stopped && settled.entry !== undefined
                 ? await lastWordsOfRun(tx, { ...settled, entry: settled.entry })
                 : undefined
+            if (!(await claimFailedRun(conversations, tx, runtime.conversationId, settled)))
+              return { status: 'running', checkpoint: { phase: 'report' } }
             return {
               status: 'running',
               checkpoint: {
                 phase: 'report',
                 report: stopped ? STOPPED : failureText(settled),
-                request,
                 ...(said === undefined ? {} : { said }),
               },
             }
@@ -373,7 +412,7 @@ function createReporter(
         }
       },
       report: async (task, runtime, context) => {
-        const { report, answer, request, said } = task.state.checkpoint
+        const { report, answer, said } = task.state.checkpoint
         if (report !== undefined) {
           const parent = (await runtime.conversation(runtime.conversationId, context))!
           const agent = (await runtime.snapshot(Subagents, runtime.conversationId, context))!
@@ -412,7 +451,7 @@ function createReporter(
               whenBusy: 'steer',
               requestId:
                 answer === undefined
-                  ? (request ?? `subagent-report:${task.id}`)
+                  ? `subagent-report:${task.id}`
                   : reportRequestForAnswer(answer),
             },
             context,
@@ -1026,7 +1065,8 @@ export default function subagents(
         if (action?.status === undefined)
           return settledReporter === undefined ? action?.reporter : undefined
         const interrupted = action.status === 'interrupted'
-        if (!['unanswered', 'failed'].includes(action.status) && !interrupted) return undefined
+        if (!['unanswered', 'failed', 'given-up'].includes(action.status) && !interrupted)
+          return undefined
         const failed = await tx.submissionByRequest(
           submission.conversationId,
           `subagent:${action.reporter}`,
@@ -1078,12 +1118,11 @@ export default function subagents(
       if (!agent) return
       const input = await tx.entry(submission.entry!)
       if (!MessageEntry.is(input) || input.data.from !== parent) return
-      const request = await failedRunReport(conversations, tx, submission)
-      if (request === undefined || (await tx.submissionByRequest(parent, request))) return
       const stopped = submission.reason === 'aborted'
       const said = stopped
         ? await lastWordsOfRun(tx, { ...submission, entry: submission.entry! })
         : undefined
+      if (!(await claimFailedRun(conversations, tx, parent, submission))) return
       await tx.createTask(
         Reporter,
         {
@@ -1091,7 +1130,6 @@ export default function subagents(
           text: stopped ? STOPPED : failureText(submission),
           steer: false,
           failed: true,
-          request,
           ...(said === undefined ? {} : { said }),
         },
         { conversationId: parent, ownership: { kind: 'conversation' }, background: true },
@@ -1118,6 +1156,7 @@ export default function subagents(
       return true
     }
     let recovery = Promise.resolve().then(async () => {
+      await host.harness().commit(settleLegacyReported, BACKGROUND_CONTEXT)
       const recovered =
         (await host.harness().snapshot(Recovered, ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT))
           ?.highWater ?? 0
@@ -1615,17 +1654,7 @@ export default function subagents(
                 (run.taskId !== capturedStopTarget.run &&
                   !run.inputs.some((input) => inputs.has(input)))
               if (outsideStopTarget) break
-              await api.commit(async (tx) => {
-                const requestId = await failedRunRequest(tx, run.inputs)
-                if (!(await tx.submissionByRequest(api.conversationId, requestId)))
-                  await tx.createSubmission({
-                    conversationId: api.conversationId,
-                    requestId,
-                    type: 'input',
-                    status: 'unanswered',
-                    reason: 'subagent-stopped-by-parent',
-                  })
-              }, context)
+              await api.commit((tx) => claimInputs(tx, api.conversationId, run.inputs), context)
               await host.harness().abortTask(run.taskId, context)
               await api.waitForTask(run.taskId, context)
             }

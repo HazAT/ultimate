@@ -55,18 +55,19 @@ or delivered twice.
    The A/B found one lost wake older than this step: a branch's report went as a note while it waited on a `notify`
    that never fires (on a concluded branch). A waking notify now keeps a landed branch open but never holds back
    its report.
-5. **One call record per subagent and branch. Done** (#1305722: +23 lines of code net, 77 added and 54 removed,
-   against a net deletion hoped for; tests +17 net, 29 added and 12 removed, one added for the new path). The record
-   is the report's own submission in the caller, keyed by what it reports: `subagent-answer:<answer>` for an answer,
-   `subagent-failed:<first input entry>` for a failed or stopped run. Pi admits a request id once, so a second report of
-   the same call is dropped, and the parent's `subagent stop`, `wait` and a foreground answer settle it by writing that
-   receipt. Gone: the `reported` list on the caller's `Subagents` record with `markReported`, and `giveUp` with the
-   `given-up` status, which nothing read. Liveness: no status poll exists for local children (step 6 removed
-   `remoteProgress`), and time is no stand-in for an event, so the lease is the `conversations.concluded` event. A
-   subagent concludes only with its owner, and nothing deletes conversations, so the one gap was a branch concluded by
-   someone other than its starter or the lander before it answered its starter's latest message: its starter now gets
-   one waking report that names `ultimate.entries(id)`. A hung but alive run stays open; the watchdog covers runs that
-   fail.
+5. **One call record per subagent and branch. Done** (#1305722: +82 lines of code net, 126 added and 44 removed,
+   against the net deletion hoped for; about 30 of them a one-off migration of stored `reported` lists; tests +17
+   net, 29 added and 12 removed, one added for the new path). The record is the report's own submission in the
+   caller, keyed by what it reports: `subagent-answer:<answer>` for an answer, `subagent-failed:<entry>` for each
+   input of a failed or stopped run. Pi admits a request id once, so a second report of the same call is dropped; a
+   failed run claims every input's key in one commit, and the parent's `subagent stop`, `wait` and a foreground
+   answer write the same receipts. Gone: the `reported` list on the caller's `Subagents` record with `markReported`
+   (stored lists become receipts when Ultimate opens), and `giveUp`, which wrote a `given-up` status nothing read.
+   Liveness: no status poll exists for local children (step 6 removed `remoteProgress`), and time is no stand-in for
+   an event, so the lease is the `conversations.concluded` event. A subagent concludes only with its owner, and
+   nothing deletes conversations, so the one gap was a branch concluded by someone other than its starter or the
+   lander before it answered its starter's latest message: its starter, unless concluded too, now gets one waking
+   report that names `ultimate.entries(id)`. A hung but alive run stays open; the watchdog covers runs that fail.
 6. **`tell` is one-way. Done** (#1303301: −1050 lines of code net, 136 added and 1186 removed, against the estimate of
    a large step; tests −570 net, 197 added and 767 removed). `tell { project, text, machine? }` refuses `reply: true`
    with an error that names the new way, and `reply: false` changes nothing; a receiving Ultimate refuses an older
