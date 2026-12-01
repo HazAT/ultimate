@@ -33,7 +33,6 @@ import {
 import {
   contains,
   createLander,
-  activeLandingCards,
   hasPendingLanderReport,
   landerCheckout,
   landerPath,
@@ -86,10 +85,6 @@ export async function landingPending(tx: Tx, id: ConversationId) {
     index.queue.some((item) => item.conversationId === id) ||
     (await hasPendingLanderReport(tx, index, id))
   )
-}
-
-export async function pendingLandingCards(tx: Tx) {
-  return activeLandingCards(tx, await tx.doc(Workspaces, ROOT_CONVERSATION_ID))
 }
 
 const tasksStartedByThisModule = new Set<number>()

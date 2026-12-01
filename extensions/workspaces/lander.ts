@@ -347,18 +347,6 @@ export async function hasPendingLanderReport(tx: Tx, index: WorkspaceIndex, id: 
   return false
 }
 
-export async function activeLandingCards(tx: Tx, index: WorkspaceIndex) {
-  const results: string[] = []
-  for (const taskId of Object.values(index.landers)) {
-    const state = (await tx.task(taskId))?.state
-    if (!state || state.status === 'terminal') continue
-    const checkpoint = state.checkpoint as State | undefined
-    if (checkpoint?.phase === 'deliver' && checkpoint.concluded && checkpoint.starter !== undefined)
-      results.push(checkpoint.id)
-  }
-  return results
-}
-
 export function createLander(
   host: Host,
   Workspaces: ConversationDocToken<WorkspaceIndex>,

@@ -84,7 +84,7 @@ below.
 `WorkspacesApi` (`api.ts`) exposes the records (`get`, `create`, `ready`, `discard`, `release`) and `land(id)`, which
 fast-forwards a worker's source to its clean tip for `subagent land`; it refuses moved or diverged targets and never
 rebases or pushes. Workspaces provides `conversations.release` and wants `workspaces.branches` (messages provides it):
-`starter`, `working`, and `reserveLanding`, `submitLanding`, `retireLanding` for the starter's landing wake.
+`starter` and `working`, for the starter's landing wake.
 
 Browser points (`landing-points.web.ts`): `workspaces.review` (opens a range in Review), `workspaces.landed-note` and
 `workspaces.landing-extras` (additions to a landing card).

@@ -10,7 +10,7 @@ Only @ultimate can `tell`; a branch asks @ultimate to run this.
 1. **Find the project and its URL**: codemode `ultimate.projects()` lists projects with their running instances and
    tailnet URLs. A project that is not running cannot be told anything; say so.
 2. **Tell it what to do**, as a user would, in one self-contained message:
-   `tools.tell({ project, text: 'Start a branch that …; tell Ultimate's @ultimate the result when it lands.' })`, then
+   `tools.tell({ project, text: 'Start a branch that …; tell the ultimate project the result when it lands.' })`, then
    end your turn. A tell is one-way: the result comes back as that project's own `tell`, and a tell that cannot be
    delivered fails at once (`extensions/messages/README.md`, "Other projects' Ultimates").
 3. **No result**: nothing waits on a tell, so when the next relevant input finds no result, read the other project

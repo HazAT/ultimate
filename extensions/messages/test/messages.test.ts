@@ -40,6 +40,8 @@ import { emit } from '../../../server/events.ts'
 import messagesExtension, { actions } from '../server.ts'
 import { MessageEntry } from '../../entries/refs.ts'
 import { working } from '../route.ts'
+import { delivery } from '../delivery.ts'
+import { append } from '../log.ts'
 import { Started } from '../addresses.ts'
 import pauseExtension, { actions as pauseActions } from '../../pause/server.ts'
 import { AskedCalls, Messages, MessageSent } from '../api.ts'
@@ -51,7 +53,7 @@ import type { BranchInput } from '../../lineage/server.ts'
 import { Branch, Roots, Tally } from '../../lineage/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
 import { BackgroundGroups } from '../../coding-tools/api.ts'
-import { landingPending, pendingLandingCards, Workspaces } from '../../workspaces/workspaces.ts'
+import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
 import { concludedIn } from '../../conversations/projection.ts'
 import { UiState } from '../../../shared/ui-state.ts'
 
@@ -179,7 +181,6 @@ async function fixture(sendGate?: {
           ? {
               doc: Workspaces,
               landingPending,
-              pendingLandingCards,
               settleLanded: async () => {},
               get: async () => undefined,
               git: async () => '',
@@ -1068,10 +1069,10 @@ async function codemodeFixture() {
     `import { ConversationsApi } from ${JSON.stringify(resolve('extensions/conversations/api.ts'))}
 import { SubagentsApi } from ${JSON.stringify(resolve('extensions/subagents/api.ts'))}
 import { WorkspacesApi } from ${JSON.stringify(resolve('extensions/workspaces/api.ts'))}
-import { landingPending, pendingLandingCards, Workspaces } from ${JSON.stringify(resolve('extensions/workspaces/workspaces.ts'))}
+import { landingPending, Workspaces } from ${JSON.stringify(resolve('extensions/workspaces/workspaces.ts'))}
 export default (host) => {
   host.implement(SubagentsApi, { residents: async () => [] })
-  host.implement(WorkspacesApi, { doc: Workspaces, landingPending, pendingLandingCards, settleLanded: async () => {}, get: async () => undefined })
+  host.implement(WorkspacesApi, { doc: Workspaces, landingPending, settleLanded: async () => {}, get: async () => undefined })
   host.implement(ConversationsApi, { concludedIn: async () => new Set() })
   return { name: 'core-stand-ins' }
 }
@@ -2003,9 +2004,48 @@ it("delivers another Ultimate's one-way message to @ultimate only, labelled as i
     `Message from @ultimate@poe2-rust on ${machineHostname()} (another project's Ultimate, not the user):`,
   )
   expect(delivered[0]).toContain(
-    `tools.tell({ project: 'poe2-rust', machine: '${machineHostname()}', text })`,
+    `tools.tell({ project: "poe2-rust", machine: "${machineHostname()}", text })`,
   )
   // Its answer stays here: nothing posts back.
+  expect(other.posted).toEqual([])
+})
+// Review of e8cf5ec3: an inbound reply-expected tell from before the upgrade was settled "answered" with nothing sent.
+it('tells @ultimate its answer to a tell from before tells were one-way was not sent back', async () => {
+  const other = await otherUltimate(() => [200, { result: 1 }])
+  const f = await remoteFixture(other.url)
+  const old = await f.opened.harness.commit(async (tx) => {
+    const message = await append(tx, {
+      from: 'remote',
+      to: ROOT_CONVERSATION_ID,
+      text: 'Status?',
+      reply: true,
+      state: 'sent',
+      remote: { ...from, key: 'before-upgrade' },
+    })
+    await tx.createTask(
+      delivery(f.host),
+      { message, steer: true, note: false, fromLabel: '@ultimate@poe2-rust', toLabel: '#1' },
+      {
+        conversationId: ROOT_CONVERSATION_ID,
+        ownership: { kind: 'conversation' },
+        background: true,
+      },
+    )
+    return message.id
+  }, context)
+  f.opened.harness.resume()
+  await until(async () => (await f.log())!.messages.find((m) => m.id === old)?.state === 'failed')
+  expect((await f.log())!.messages.find((m) => m.id === old)).toMatchObject({
+    error: 'Ultimate became one-way before this answer went back',
+    answer: expect.any(Number),
+  })
+  expect((await f.log())!.messages.filter((m) => m.re === old)).toEqual([])
+  const notes = (await f.opened.root.context(context)).entries.filter(
+    (e) => e.kind === 'board.one-way',
+  )
+  expect(JSON.stringify(notes.map((e) => e.model))).toContain(
+    `tools.tell({ project: \\"poe2-rust\\", machine: \\"${machineHostname()}\\", text })`,
+  )
   expect(other.posted).toEqual([])
 })
 it('tells one-way, and refuses reply: true at both ends, naming the one-way way', async () => {

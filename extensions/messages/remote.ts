@@ -126,12 +126,13 @@ export const tellTask = () =>
       )
       if (!stored) return
       if (!outcome.ok) {
+        if (stored.state !== 'sent') return
         stored.state = 'failed'
         stored.error = outcome.error
         return
       }
       stored.remote = { ...stored.remote!, id: outcome.value }
-      stored.state = 'delivered'
+      if (stored.state === 'sent') stored.state = 'delivered'
     },
   )
 

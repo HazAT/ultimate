@@ -86,7 +86,7 @@ export function delivery(host: ExtensionHost) {
           m.from === 'user' && m.re !== undefined ? `Answer to message ${m.re}:\n` : ''
         const body = task.input.note
           ? `Note from ${task.input.fromLabel} (one-way update, no answer goes back):\n${m.text}`
-          : `Message from ${task.input.fromLabel}${m.from === 'remote' ? " (another project's Ultimate, not the user)" : ''}:\n${answeredQuestionLabel}${m.text}${fromStarter ? `\nYour final answer reaches ${task.input.fromLabel} as your report.` : m.reply ? `\nAnswer here; your answer is sent to ${task.input.fromLabel} automatically. Do not use message to reply.` : m.remote ? `\nOne-way tell: your answer here is not sent back. If ${m.remote.project} needs to hear from you, tell it with tools.tell({ project: '${m.remote.project}', machine: '${m.remote.machine}', text }).` : `\nOne-way message: ${task.input.fromLabel} expects no answer, and your answer here is not sent to it. If it needs to hear from you, message it.`}`
+          : `Message from ${task.input.fromLabel}${m.from === 'remote' ? " (another project's Ultimate, not the user)" : ''}:\n${answeredQuestionLabel}${m.text}${fromStarter ? `\nYour final answer reaches ${task.input.fromLabel} as your report.` : m.reply ? `\nAnswer here; your answer is sent to ${task.input.fromLabel} automatically. Do not use message to reply.` : m.remote ? `\nOne-way tell: your answer here is not sent back. If ${m.remote.project} needs to hear from you, tell it with tools.tell({ project: ${JSON.stringify(m.remote.project)}, machine: ${JSON.stringify(m.remote.machine)}, text }).` : `\nOne-way message: ${task.input.fromLabel} expects no answer, and your answer here is not sent to it. If it needs to hear from you, message it.`}`
         const content = replayStableImages.length
           ? [{ type: 'text' as const, text: body }, ...replayStableImages]
           : body
@@ -187,11 +187,37 @@ export function delivery(host: ExtensionHost) {
         const settled = await settledSubmission(runtime, ctx)
         const answer =
           settled.status === 'done' && settled.type === 'input' ? settled.answer : undefined
+        const oldRequester =
+          m.reply && m.remote && typeof m.to === 'number'
+            ? await runtime.conversation(m.to, ctx)
+            : undefined
         await runtime.commit(async (tx) => {
           const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
           const original = messages.find((item) => item.id === m.id)
           if (!m.reply) {
             retainOneWayAnswer(original, answer)
+            return terminal
+          }
+          if (m.remote) {
+            retainOneWayAnswer(original, answer)
+            if (original) {
+              original.state = 'failed'
+              original.error = 'Ultimate became one-way before this answer went back'
+            }
+            await oldRequester?.admit(tx, {
+              type: 'write',
+              requestId: `board-one-way:${m.id}`,
+              entry: {
+                kind: 'board.one-way',
+                model: [
+                  {
+                    role: 'user',
+                    content: `Your answer to ${task.input.fromLabel}'s message ${m.id} was not sent back: tells are one-way now. If it still needs the answer, tell it with tools.tell({ project: ${JSON.stringify(m.remote.project)}, machine: ${JSON.stringify(m.remote.machine)}, text }).`,
+                    timestamp: Date.now(),
+                  },
+                ],
+              },
+            })
             return terminal
           }
 

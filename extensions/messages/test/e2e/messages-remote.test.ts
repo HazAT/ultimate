@@ -86,7 +86,7 @@ it('tells another running Ultimate one-way, and its @ultimate answers with a tel
   expect(received).toMatchObject({ to: b.agent, reply: false, remote: { project: 'alpha' } })
   await until(() => b.seen.some((text) => text.startsWith('Message from @ultimate@alpha on ')))
   expect(b.seen.find((text) => text.startsWith('Message from @ultimate@alpha on '))).toContain(
-    "tools.tell({ project: 'alpha'",
+    'tools.tell({ project: "alpha"',
   )
   const [told] = (await a.log()).filter((m) => m.to === 'remote')
   expect(told).toMatchObject({

@@ -23,6 +23,7 @@ import {
   threadRow,
   ultimateCompact,
   waitingOnUser,
+  isOpen,
 } from '../../data.web.ts'
 import type { Message } from '../../refs.ts'
 import { questionsOf } from '../../waiting.web.ts'
@@ -510,7 +511,8 @@ describe('conversation state', () => {
     expect(conversationState({ ...branch, runState: 'error' }, log)).toBe('failed')
   })
 
-  it('lists delivered remote requests owed and outgoing waits, while still showing one-way messages in delivery', () => {
+  // The stale tell in another project's store (2026-11-05) kept showing as waiting once nothing could answer it.
+  it('lists only user questions as waiting, never an old reply-expected tell either way, and one-way messages in delivery', () => {
     const remote = { project: 'my-app', machine: 'local', key: 'test' }
     const { messages } = messagesLog(
       { from: 'remote', to: 2 as ConversationId, remote },
@@ -522,9 +524,10 @@ describe('conversation state', () => {
       { to: 5 as ConversationId, state: 'sent', reply: false },
     )
     const { waiting, requests, delivering } = openMessages(messages, 2)
-    expect(waiting.map((m) => m.id)).toEqual([5, 6])
-    expect(requests.map((m) => m.id)).toEqual([1])
+    expect(waiting.map((m) => m.id)).toEqual([6])
+    expect(requests).toEqual([])
     expect(delivering.map((m) => m.id)).toEqual([7])
+    expect(messages.filter(isOpen).map((m) => m.id)).toEqual([6])
   })
 
   it('awaits timers, never a one-way tell', () => {
