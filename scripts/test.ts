@@ -24,7 +24,7 @@ const sharedByEveryTest =
   /^(server|shared|lib|lint|bin|patches|web\/src\/sdk)\/|^test\/(?!.*\.test\.)|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|tsconfig[^/]*\.json)$/
 const reachedThroughBundleOrProcess = /^(web|scripts)\//
 const extensionDoc = (path: string) =>
-  path.endsWith('.md') && !/^extensions\/[^/]+\/agents\//.test(path)
+  path.endsWith('.md') && !/^extensions\/[^/]+\/agents\/[^/]+$/.test(path)
 const extensionSource = (path: string) =>
   /^extensions\/[^/]+\/(?!test\/)/.test(path) && !extensionDoc(path)
 const browserOnly = /\.(solid\.tsx|web\.ts|css)$/

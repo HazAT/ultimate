@@ -33,12 +33,14 @@ it('selects nothing for an extension README, but an agent definition shipped in 
 })
 
 it('builds the bundle for a browser-only extension change, and boots every extension only for one a boot loads', async () => {
-  const browser = await selectByPath(process.cwd(), [
+  for (const path of [
     'extensions/diagrams/mermaid.solid.tsx',
     'extensions/automations/looks.web.ts',
-  ])
-  expect(browser).toContain('test/e2e/web-build.test.ts')
-  expect(browser).not.toContain('test/e2e/disable-each.test.ts')
+  ]) {
+    const browser = await selectByPath(process.cwd(), [path])
+    expect(browser).toContain('test/e2e/web-build.test.ts')
+    expect(browser).not.toContain('test/e2e/disable-each.test.ts')
+  }
   for (const path of [
     'extensions/sounds/server.ts',
     'extensions/sounds/api.ts',
