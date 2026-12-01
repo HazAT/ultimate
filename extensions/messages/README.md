@@ -21,6 +21,20 @@ reaches anyone twice.
    one-way: an answer comes back as the other side's own one-way `tell`. Guarantees hold inside one Ultimate; across
    machines they are left out to keep it simple.
 
+### Observed live
+
+Beyond the tests, these paths were seen working in real use:
+
+- **Conclusion wake:** a branch concluded by the user woke its starter once, naming who concluded it (#1230068,
+  entries 1311550–1311553).
+- **One-way tells between projects:** @changelog in danielgriesser.com fact-checked with a one-way tell and got its
+  answer back as the other side's own tell (#13877/22130 there).
+- **Report dedupe:** a report submitted a second time under its `subagent-answer:<answer>` request id leaves one
+  `subagents.report` in the caller (a throwaway test on `subagents.test.ts`'s `gatedFixture`, 2026-12-01).
+- **Old→new tell refusal:** a `remote` action with `reply: true`, as an Ultimate from before one-way tells sends it,
+  posted to a running instance fails with HTTP 500 and `… takes only one-way tells: update Ultimate on <machine>, or
+  tell with reply: false.`, which the sender's `postAction` turns into a failed tell (2026-12-01).
+
 ## Messaging
 
 `message { to, text, steer?, images? }` returns the message id at once. Address a conversation as
