@@ -26,7 +26,8 @@ Exactly one per automation:
   Any other unplanned exit wakes only the watcher, to repair or escalate. The third failure in a row (a FIRE or an hour
   of running resets the count), or a watcher whose turn ends mid-repair, escalates instead: the script stops as
   `failed`, subscribers get `automations.escalated`, and @ultimate a message. Pausing stops the watcher's turn and
-  its queued inputs, deleting also concludes it, and briefs or failures still on their way to a stopped automation's
+  its queued inputs, deleting also concludes it, and so does the script finishing (a one-shot's FIRE or a clean
+  `DONE`); a later failure delivered to it resumes it. Briefs or failures still on their way to a stopped automation's
   watcher are dropped. A watcher cannot resume an automation its owner stopped.
 
 ## Actions
