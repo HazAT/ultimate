@@ -212,7 +212,7 @@ export default function todosExtension(host: ExtensionHost) {
           "The project's to-dos, owned by you ('ultimate') or the user ('user'): add {text, owner}, done {id}, update {id, text} for an open one, list. Keep open loops here, not in codemode store; the user sees and ticks them in the To-dos panel, and their open questions already show there, so never add a to-do for a question. Other projects read this list with ultimate.doc('todos', 1, {project}) and ask you to add through tools.tell.",
         parameters: obj({
           action: strEnum(['add', 'done', 'list', 'update']),
-          text: opt(str()),
+          text: opt(str({ maxLength: TEXT_CHARS })),
           owner: opt(strEnum(['user', 'ultimate'])),
           id: opt(int({ minimum: 1 })),
         }),

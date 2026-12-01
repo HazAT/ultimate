@@ -629,7 +629,7 @@ it('composes read and bash with private nested results and final JSON details', 
   // #159728 extended task descriptions from a script; a text result made `shown.description` undefined and wiped them.
   const extended = await run(
     server,
-    `const epic = await tools.plan({action:'create', title:'E', body:'b'});
+    `const epic = await tools.plan({action:'create', title:'E', body:'Acceptance criteria:\\n1. A'});
      const task = await tools.plan({action:'add', epic: epic.key, title:'T', role:'worker', description:'draft'});
      const shown = await tools.plan({action:'show', key: task.key});
      await tools.plan({action:'update', key: task.key, description: shown.description + '\\nmore'});

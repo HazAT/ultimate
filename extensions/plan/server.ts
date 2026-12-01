@@ -95,6 +95,14 @@ const required = (value: string | undefined, field: string) => {
   return value
 }
 
+const withCriteria = (body: string) => {
+  if (!criteriaOfBody(body))
+    throw new Error(
+      'body has no acceptance criteria: list them as a numbered list under a line "Acceptance criteria:"',
+    )
+  return body
+}
+
 async function indexAndNameChildren(
   tx: Tx,
   host: Pick<ExtensionHost, 'metadata'>,
@@ -328,7 +336,7 @@ export default (host: ExtensionHost) => {
             let result: unknown
             if (args.action === 'create') {
               const title = required(args.title, 'title')
-              const body = required(args.body, 'body')
+              const body = withCriteria(required(args.body, 'body'))
               const key = `E${plan.next++}`
               plan.epics[key] = {
                 key,
@@ -379,6 +387,7 @@ export default (host: ExtensionHost) => {
                 if (!task && (args.description !== undefined || args.child !== undefined))
                   throw new Error('description and child require a task key')
                 if (task && args.met !== undefined) throw new Error('met requires an epic key')
+                if (!task && args.body !== undefined) withCriteria(args.body)
                 if (!task && args.met !== undefined) {
                   const total = criteriaOfBody(args.body ?? item.body)?.length ?? 0
                   const outside = args.met.find((n) => n > total)

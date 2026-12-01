@@ -132,7 +132,7 @@ it('shares the root ledger read-only with descendants, saves verdicts, and repla
     await call({
       action: 'create',
       title: 'Ship ledger',
-      body: '## Request\nDurable plans',
+      body: '## Request\nDurable plans\n## Acceptance criteria\n1. Plans survive a restart',
     })
     await call({
       action: 'add',
@@ -306,7 +306,7 @@ it('indexes linked children with their task and renames them after it', async ()
       ],
       context,
     )
-    await call({ action: 'create', title: 'Index', body: 'Body' })
+    await call({ action: 'create', title: 'Index', body: 'Acceptance criteria:\n1. A' })
     await call({
       action: 'add',
       epic: 'E1',
@@ -411,6 +411,10 @@ it('confirms criteria with met, raises estimates only upward, drops changed crit
   try {
     expect(await service.openCriteria(id, context)).toBeUndefined()
     expect(await opened.harness.snapshot(Plan, id, context)).toBeUndefined()
+    // Coordinators wrote "Acceptance:" and only found out when `met` said the epic had 0 criteria.
+    await call({ action: 'create', title: 'Criteria', body: 'Request: r\nAcceptance:\n1. A' })
+    expect(failed.pop()).toContain('under a line "Acceptance criteria:"')
+    expect(await opened.harness.snapshot(Plan, id, context)).toBeUndefined()
     await call({ action: 'create', title: 'Criteria', body: body(['A', 'B', 'C']) })
     expect(await service.openCriteria(id, context)).toEqual({
       epic: 'E1',
@@ -423,6 +427,8 @@ it('confirms criteria with met, raises estimates only upward, drops changed crit
     })
     expect(await opened.harness.snapshot(Progress, id, context)).toBeUndefined()
 
+    await call({ action: 'update', key: 'E1', body: 'Request: r\nAcceptance:\n1. A' })
+    expect(failed.pop()).toContain('under a line "Acceptance criteria:"')
     await call({ action: 'update', key: 'E1', met: [4] })
     expect(failed.pop()).toContain('E1 has 3 acceptance criteria, not 4')
     await call({ action: 'update', key: 'E1', met: [3, 1, 1] })
@@ -521,9 +527,9 @@ it('patches only the plan section, in its declared place, when it appears, leave
     await opened.harness.waitForIdle(context)
   }
   try {
-    await call({ action: 'create', title: 'One', body: 'Body' })
+    await call({ action: 'create', title: 'One', body: 'Acceptance criteria:\n1. A' })
     await call({ action: 'update', key: 'E1', status: 'done' })
-    await call({ action: 'create', title: 'Two', body: 'Body' })
+    await call({ action: 'create', title: 'Two', body: 'Acceptance criteria:\n1. A' })
     const patches = (await opened.root.context(context)).messages.flatMap((message) =>
       message.role === 'system' && message.sections !== undefined ? [message.sections] : [],
     )
