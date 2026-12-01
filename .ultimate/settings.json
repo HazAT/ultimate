@@ -19,6 +19,9 @@
       "setup": ["pnpm install --frozen-lockfile --prefer-offline"]
     }
   },
+  "tester": {
+    "select": "node scripts/test.ts affected --list --json"
+  },
   "lander": {
     "checks": [
       { "command": "pnpm check", "timeout": 120 },

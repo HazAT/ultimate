@@ -6,7 +6,12 @@ import { BackgroundEndedEntry } from './refs.ts'
 export const BackgroundEnded = renderEntry(BackgroundEndedEntry, (props) => {
   const data = () => props.entry.data
   const ok = () => data().exitCode === 0
-  const exit = () => (data().signal ? data().signal : `exit ${data().exitCode}`)
+  const exit = () =>
+    data().signal === 'restart'
+      ? 'stopped by a restart'
+      : data().signal
+        ? data().signal
+        : `exit ${data().exitCode}`
   const firstLine = () => data().command.split('\n')[0]
   return (
     <Tool data-background-ended={data().pgid}>

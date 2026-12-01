@@ -1,0 +1,536 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { createWriteStream } from 'node:fs'
+import { mkdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
+import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
+import { bool, obj, opt, str } from '@earendil-works/pi-schema'
+import {
+  defineDoc,
+  defineExtension,
+  defineTask,
+  defineTool,
+  ROOT_CONVERSATION_ID,
+  wrapTool,
+} from '@earendil-works/pi-durable'
+import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
+import { createBashTool } from '@earendil-works/pi-durable/tools'
+import { implementAction } from '../../lib/actions.ts'
+import { exec } from '../../lib/exec.ts'
+import { formatAgo, formatDuration } from '../../lib/format.shared.ts'
+import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
+import { watchSteer } from '../../lib/steer.ts'
+import type { ExtensionHost } from '../../server/extensions.ts'
+import { checkpointEvery } from '../../shared/checkpoint.ts'
+import { ConversationsApi } from '../conversations/api.ts'
+import { Profile } from '../subagents/api.ts'
+import { testCommand } from './matcher.ts'
+import { OverridesAction, TestResultEntry } from './refs.ts'
+import type { Override, TestResult as Result } from './refs.ts'
+
+type Pass = {
+  key: string
+  command: string
+  node: string
+  prefix: string
+  commit: string
+  at: number
+  ms: number
+  run: string
+  log: string
+  tail: string
+  cwd: string
+}
+type Joined = {
+  task: TaskId
+  waiters: ConversationId[]
+  delivered?: ConversationId[]
+  status?: Result['status']
+}
+
+const recentPasses = 100
+const recentOverrides = 200
+const failureLine = /^\s*(FAIL|×|✗|✖)\s(?!failing tests:)/
+
+const Runs = defineDoc<{ runs: Record<string, Joined> }>({
+  kind: 'tester.runs',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({ runs: {} }),
+})
+const Cache = defineDoc<{ passes: Pass[] }>({
+  kind: 'tester.cache',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({ passes: [] }),
+})
+const Overrides = defineDoc<{ rows: Override[] }>({
+  kind: 'tester.overrides',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({ rows: [] }),
+})
+export const docs = [Runs, Cache, Overrides]
+
+export const actions = {
+  overrides: implementAction(OverridesAction, async (_args, { host }) => {
+    const doc = await host.harness().snapshot(Overrides, ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT)
+    return (doc?.rows ?? []).toReversed().slice(0, recentOverrides)
+  }),
+}
+
+const runsInBackground =
+  'It runs in the background, survives a restart and delivers the result as your next input (`wait: true` waits until a steer).'
+const refusal = ({ matched, alone }: { matched: string; alone: boolean }) =>
+  alone
+    ? `Run tests with the \`test\` tool: \`test { command: ${JSON.stringify(matched)} }\`. ${runsInBackground} To run it in bash yourself, pass \`testReason: "<why>"\` on this bash call.`
+    : `This command runs tests (\`${matched}\`). Run the test command alone with the \`test\` tool, in your working directory; for a package elsewhere use the package manager's own flag (\`pnpm --dir app test\`, \`pnpm -C app test\`). ${runsInBackground} To run this compound command in bash, pass \`testReason: "<why>"\` on this bash call.`
+const notAlone =
+  "`test` runs one test command in your working directory; for a package elsewhere use the package manager's own flag (`pnpm --dir app test`), or run the compound command in bash with `testReason`."
+
+async function snapshot(cwd: string) {
+  const index = join(tmpdir(), `ultimate-tester-${randomUUID()}.index`)
+  const env = {
+    ...process.env,
+    GIT_INDEX_FILE: index,
+    GIT_AUTHOR_NAME: 'Ultimate tester',
+    GIT_AUTHOR_EMAIL: 'tester@ultimate.invalid',
+    GIT_COMMITTER_NAME: 'Ultimate tester',
+    GIT_COMMITTER_EMAIL: 'tester@ultimate.invalid',
+  }
+  const git = async (...args: string[]) =>
+    (await exec('git', args, { cwd, env, timeout: 30000, maxBuffer: 1024 * 1024 })).stdout.trim()
+  try {
+    await git('read-tree', 'HEAD')
+    await git('add', '-A')
+    const tree = await git('write-tree')
+    const commit = await git('commit-tree', tree, '-p', 'HEAD', '-m', 'Ultimate tester snapshot')
+    return { tree, commit, prefix: await git('rev-parse', '--show-prefix') }
+  } finally {
+    await rm(index, { force: true })
+  }
+}
+
+const shell = (command: string) => ['-c', `unset NODE_ENV\n${command}`]
+
+async function noAffectedTests(select: string, commit: string, cwd: string, signal: AbortSignal) {
+  const { stdout } = await exec('/bin/bash', shell(`${select} ${commit}`), {
+    cwd,
+    signal,
+    timeout: 120000,
+    maxBuffer: 16 * 1024 * 1024,
+  })
+  const selected = JSON.parse(stdout) as {
+    whole?: { suites?: unknown[] }
+    files?: Record<string, unknown[]>
+  }
+  const files = Object.values(selected.files ?? {})
+  if (
+    !Array.isArray(selected.whole?.suites) ||
+    !files.length ||
+    !files.every((list) => Array.isArray(list))
+  )
+    throw new Error(
+      `it printed ${stdout.slice(0, 200)}, not {"whole": {"suites": [...]}, "files": {...}}`,
+    )
+  return !selected.whole.suites.length && files.every((list) => !list.length)
+}
+
+const content = (result: Result) => {
+  const how = result.reused
+    ? `reused a pass from ${formatAgo(result.reused.at, Date.now(), { ago: true })}${result.reused.since ? ` (no affected tests since ${result.reused.since})` : ''}`
+    : `${result.status} (exit ${result.exitCode}) in ${formatDuration(result.ms)}`
+  return [
+    `Test run ${result.run} ${how}: ${result.command}`,
+    `Log: ${result.log}`,
+    ...(result.note ? [result.note] : []),
+    ...(result.failed.length ? ['Failing tests:', ...result.failed] : []),
+    result.tail ? `Last lines:\n${result.tail}` : '(no output)',
+  ].join('\n')
+}
+
+export default function tester(
+  host: Pick<ExtensionHost, 'harness' | 'home' | 'need' | 'notice' | 'onOpen' | 'projectSettings'>,
+) {
+  const directory = join(host.home, 'tester')
+  const startedHere = (name: string) => name.startsWith(`${process.pid}-`)
+  host.onOpen(() =>
+    sweepPidFiles(directory, startedHere).catch((error: unknown) =>
+      host.notice(`Stopping test runs an earlier Ultimate left: ${String(error)}`),
+    ),
+  )
+  const concludedWithOwners = async (tx: Tx, conversation: ConversationId) => {
+    const ended = await host.need(ConversationsApi).concludedIn(tx)
+    for (let id: ConversationId | undefined = conversation; id !== undefined;) {
+      if (ended.has(id)) return true
+      id = (await tx.conversation(id))?.owner?.conversationId
+    }
+    return false
+  }
+
+  async function runTests(run: string, command: string, cwd: string, signal: AbortSignal) {
+    const log = join(directory, `${run}.log`)
+    const started = performance.now()
+    let logFailed: string | undefined
+    const logError = (error: unknown) => {
+      logFailed ??= `Writing the log ${log} failed: ${error instanceof Error ? error.message : String(error)}`
+    }
+    let tail = ''
+    let partial = ''
+    const failed = new Set<string>()
+    let exitCode = 1
+    try {
+      await mkdir(directory, { recursive: true })
+      const out = createWriteStream(log)
+      out.on('error', logError)
+      const closed = new Promise<void>((done) => out.once('close', done))
+      const onOutput = (text: string) => {
+        if (!logFailed) out.write(text)
+        tail = (tail + text).slice(-8000)
+        const lines = (partial + text).split('\n')
+        partial = lines.pop()!.slice(-1000)
+        for (const line of lines) {
+          const plain = stripVTControlCharacters(line).trim()
+          if (failureLine.test(plain)) failed.add(plain.slice(0, 300))
+        }
+      }
+      try {
+        exitCode = (
+          await runGroup('/bin/bash', shell(command), {
+            cwd,
+            pidFile: join(directory, `${process.pid}-${run}.pid`),
+            signal,
+            onOutput,
+          })
+        ).code
+      } catch (error) {
+        signal.throwIfAborted()
+        onOutput(`\n${String(error)}\n`)
+      } finally {
+        out.end()
+        await closed
+      }
+    } catch (error) {
+      signal.throwIfAborted()
+      logError(error)
+    }
+    const lastLines = tail.trimEnd().split('\n').slice(-20).join('\n').slice(-4000)
+    return {
+      run,
+      command,
+      cwd,
+      status: exitCode === 0 && !logFailed ? 'passed' : 'failed',
+      exitCode,
+      log,
+      failed: [...failed].slice(0, 20),
+      tail: logFailed ? `${lastLines}\n${logFailed}`.trim() : lastLines,
+      ms: Math.round(performance.now() - started),
+      ...(logFailed ? { note: logFailed } : {}),
+    } satisfies Result
+  }
+
+  type Input = {
+    key: string
+    tree: string
+    command: string
+    cwd: string
+    node: string
+    prefix: string
+    commit: string
+  }
+  type State =
+    | { phase: 'reuse' }
+    | { phase: 'run'; note?: string }
+    | { phase: 'deliver'; result: Result }
+  const reused = (pass: Pass, run: string, since?: string): Result => ({
+    run,
+    command: pass.command,
+    cwd: pass.cwd,
+    status: 'passed',
+    exitCode: 0,
+    log: pass.log,
+    failed: [],
+    tail: pass.tail,
+    ms: pass.ms,
+    reused: { at: pass.at, ...(since ? { since } : {}) },
+  })
+  const TestRun = defineTask<Input, State, Result['status'] | null>({
+    name: 'tester.run',
+    version: 1,
+    initial: () => ({ phase: 'reuse' }),
+    phases: {
+      reuse: async (task, runtime, context) => {
+        const run = String(runtime.taskId)
+        const { input } = task
+        const passes = (await runtime.snapshot(Cache, ROOT_CONVERSATION_ID, context))?.passes ?? []
+        const deliver = (result: Result) =>
+          runtime.commit(
+            () => ({ status: 'running', checkpoint: { phase: 'deliver', result } }),
+            context,
+          )
+        const exact = passes.findLast((pass) => pass.key === input.key)
+        if (exact) return deliver(reused(exact, run))
+        const select = ((await host.projectSettings()).tester as { select?: unknown } | undefined)
+          ?.select
+        const earlier =
+          typeof select === 'string'
+            ? passes.findLast(
+                (pass) =>
+                  pass.command === input.command &&
+                  pass.node === input.node &&
+                  pass.prefix === input.prefix,
+              )
+            : undefined
+        let note: string | undefined
+        if (earlier && typeof select === 'string')
+          try {
+            if (await noAffectedTests(select, earlier.commit, input.cwd, runtime.signal))
+              return deliver(reused(earlier, run, earlier.commit.slice(0, 7)))
+          } catch (error) {
+            runtime.signal.throwIfAborted()
+            note = `Not reused: the selector \`${select}\` failed: ${error instanceof Error ? error.message.slice(0, 500) : String(error)}`
+          }
+        await runtime.commit(
+          () => ({ status: 'running', checkpoint: { phase: 'run', ...(note ? { note } : {}) } }),
+          context,
+        )
+      },
+      run: async (task, runtime, context) => {
+        const { input } = task
+        const result = await runTests(
+          String(runtime.taskId),
+          input.command,
+          input.cwd,
+          runtime.signal,
+        )
+        const after =
+          result.status === 'passed'
+            ? await snapshot(input.cwd).then(
+                ({ tree }) => tree,
+                (error: unknown) => `unknown: ${String(error)}`,
+              )
+            : undefined
+        const unchanged = after === input.tree
+        const notes = [
+          task.state.checkpoint.note,
+          result.note,
+          result.status === 'passed' && !unchanged
+            ? 'Not cached: files changed during the run.'
+            : undefined,
+        ].filter(Boolean)
+        await runtime.commit(async (tx) => {
+          if (unchanged) {
+            const cache = await tx.doc(Cache, ROOT_CONVERSATION_ID)
+            cache.passes.push({
+              key: input.key,
+              command: input.command,
+              node: input.node,
+              prefix: input.prefix,
+              commit: input.commit,
+              at: Date.now(),
+              ms: result.ms,
+              run: result.run,
+              log: result.log,
+              tail: result.tail,
+              cwd: input.cwd,
+            })
+            cache.passes.splice(0, cache.passes.length - recentPasses)
+          }
+          return {
+            status: 'running',
+            checkpoint: {
+              phase: 'deliver',
+              result: { ...result, ...(notes.length ? { note: notes.join('\n') } : {}) },
+            },
+          }
+        }, context)
+      },
+      deliver: async (task, runtime, context) => {
+        const { key } = task.input
+        const { result } = task.state.checkpoint
+        const ours = (runs: { runs: Record<string, Joined> } | undefined) => {
+          const entry = runs?.runs[key]
+          return entry?.task === runtime.taskId ? entry : undefined
+        }
+        for (;;) {
+          const entry = ours(await runtime.snapshot(Runs, ROOT_CONVERSATION_ID, context))
+          const pending = (entry?.waiters ?? []).filter((id) => !entry?.delivered?.includes(id))
+          for (const waiter of pending) {
+            const handle = await runtime.conversation(waiter, context)
+            await runtime.commit(async (tx) => {
+              if (handle && !(await concludedWithOwners(tx, waiter)))
+                await handle.admit(tx, {
+                  type: 'input',
+                  requestId: `tester:${result.run}`,
+                  whenBusy: 'steer',
+                  entry: { kind: TestResultEntry.kind, data: result },
+                  content: content(result),
+                })
+              const saved = ours(await tx.doc(Runs, ROOT_CONVERSATION_ID))
+              if (!saved) return
+              saved.delivered = [...(saved.delivered ?? []), waiter]
+              saved.status = result.status
+            }, context)
+          }
+          let joinedMeanwhile = false
+          await runtime.commit(async (tx) => {
+            const runs = await tx.doc(Runs, ROOT_CONVERSATION_ID)
+            const saved = ours(runs)
+            joinedMeanwhile = !!saved?.waiters.some((id) => !saved.delivered?.includes(id))
+            if (joinedMeanwhile) return undefined
+            if (saved) delete runs.runs[key]
+            return { status: 'terminal', outcome: { status: 'completed', result: result.status } }
+          }, context)
+          if (!joinedMeanwhile) return
+        }
+      },
+    },
+    abort: (task, runtime, context) =>
+      runtime.commit(async (tx) => {
+        const runs = await tx.doc(Runs, ROOT_CONVERSATION_ID)
+        if (runs.runs[task.input.key]?.task === runtime.taskId) delete runs.runs[task.input.key]
+        return { status: 'terminal', outcome: { status: 'aborted' } } as const
+      }, context),
+  })
+
+  const testTool = defineTool({
+    name: 'test',
+    description:
+      "Run a test command (pnpm test, vitest, node --test, …) in your working directory as a durable background run. It returns at once; the result (pass or fail, exit code, log, failing tests, the log's last lines) arrives as your next input, so keep working or end your turn. An identical request while one runs joins it, and a pass of the same files is reused without running. wait: true blocks until the run ends or a steering message arrives; the result still comes as the input. Anything other than a test command goes to bash.",
+    parameters: obj({
+      command: str({ description: 'The test command, as you would type it in bash' }),
+      wait: opt(bool({ description: 'Block until the run ends or a steering message arrives' })),
+    }),
+    async execute({ command: raw, wait }, api, context) {
+      const command = raw.trim()
+      const asked = testCommand(command)
+      if (!asked)
+        throw new Error(
+          `\`test\` runs only test commands (pnpm test, vitest, vp test, node --test, node scripts/test.ts); run \`${command}\` with bash.`,
+        )
+      if (!asked.alone) throw new Error(notAlone)
+      if (!api.env) throw new Error('No execution environment is configured')
+      const { cwd } = api.env
+      const { tree, commit, prefix } = await snapshot(cwd).catch((error: unknown) => {
+        throw new Error(
+          `\`test\` keys its runs by a Git snapshot of ${cwd}, which failed (${String(error).slice(0, 300)}); outside a Git checkout with a commit, run it in bash with testReason.`,
+          { cause: error },
+        )
+      })
+      const node = process.version
+      const key = createHash('sha256')
+        .update(JSON.stringify([tree, prefix, command, node]))
+        .digest('hex')
+      const me = api.conversationId
+      const { task, joined } = await api.commit(async (tx) => {
+        const runs = await tx.doc(Runs, ROOT_CONVERSATION_ID)
+        const found = runs.runs[key]
+        if (found && (await tx.task(found.task))?.state.status !== 'terminal') {
+          if (!found.waiters.includes(me)) found.waiters.push(me)
+          return { task: found.task, joined: true }
+        }
+        const id = await tx.createTask(
+          TestRun,
+          { key, tree, command, cwd, node, prefix, commit },
+          {
+            conversationId: ROOT_CONVERSATION_ID,
+            ownership: { kind: 'conversation' },
+            background: true,
+          },
+        )
+        runs.runs[key] = { task: id, waiters: [me] }
+        return { task: id, joined: false }
+      }, context)
+      const text = (line: string) => ({
+        output: [{ type: 'text' as const, text: line }],
+      })
+      if (!wait)
+        return text(
+          `${joined ? 'Joined' : 'Running'} ${command} as test run ${task}. Its result arrives as your next input; keep working or end your turn.`,
+        )
+      const { context: waiting, cancel } = withCancel(context)
+      const stopSteer = await watchSteer(api, context, () =>
+        cancel(new Error('Released by a steering message')),
+      )
+      try {
+        await api.waitForTask(task, waiting)
+      } catch (error) {
+        if (context.abortSignal?.aborted || !waiting.abortSignal?.aborted) throw error
+      } finally {
+        await stopSteer()
+      }
+      const record = await api.getTask(task, context)
+      const entry = (await api.snapshot(Runs, ROOT_CONVERSATION_ID, context))?.runs[key]
+      const outcome = record?.state.status === 'terminal' ? record.state.outcome : undefined
+      const status = outcome
+        ? outcome.status === 'completed'
+          ? String(outcome.result)
+          : outcome.status
+        : entry?.task === task && entry.delivered?.includes(me)
+          ? entry.status
+          : undefined
+      return text(
+        status
+          ? `Finished: ${status}, the result follows`
+          : 'Released by a steer; the result arrives as an input when the run ends',
+      )
+    },
+  })
+
+  return defineExtension({
+    name: 'tester',
+    tasks: [TestRun],
+    tools: [testTool],
+    wraps: [
+      wrapTool(createBashTool(), (bash) => {
+        const base = bash.parameters as { properties: Record<string, unknown> }
+        return {
+          ...bash,
+          parameters: {
+            ...base,
+            properties: {
+              ...base.properties,
+              testReason: str({
+                description:
+                  'Only to run a test command in bash instead of the `test` tool: why it must run here. It is logged.',
+              }),
+            },
+          },
+          async execute(withReason, api, context) {
+            const { testReason, ...args } = withReason as typeof withReason & {
+              testReason?: string
+            }
+            const matched = testCommand(args.command)
+            if (matched && !testReason?.trim()) throw new Error(refusal(matched))
+            if (matched && testReason) {
+              const profile = await api.snapshot(Profile, api.conversationId, context)
+              await api.commit(async (tx) => {
+                const { rows } = await tx.doc(Overrides, ROOT_CONVERSATION_ID)
+                rows.push({
+                  conversation: api.conversationId,
+                  agent: profile?.definition ?? null,
+                  at: Date.now(),
+                  cwd: api.env?.cwd ?? '',
+                  command: args.command,
+                  reason: testReason.trim(),
+                })
+                rows.splice(0, rows.length - recentOverrides)
+              }, context)
+            }
+            return bash.execute(args, api, context)
+          },
+        }
+      }),
+    ],
+  })
+}
