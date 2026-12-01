@@ -47,8 +47,13 @@ export function remarkMentions() {
   const visit = (node: Node) => {
     const preservesExistingLink = () => node.type === 'link' || node.type === 'linkReference'
     if (!node.children || preservesExistingLink()) return
+    let insideHtmlLink = false
     node.children = node.children.flatMap((child) => {
-      if (child.type !== 'text' || !child.value) {
+      if (child.type === 'html' && child.value) {
+        if (/^<a[\s>]/i.test(child.value)) insideHtmlLink = true
+        if (/^<\/a\s*>/i.test(child.value)) insideHtmlLink = false
+      }
+      if (child.type !== 'text' || !child.value || insideHtmlLink) {
         visit(child)
         return [child]
       }

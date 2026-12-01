@@ -66,7 +66,10 @@ it('finds card and message references, as written, with their message href', () 
 })
 
 it('round-trips a mention through its href', () => {
-  expect(parseMention(mentionHref('157029'))).toEqual({ conversation: 157029, entry: undefined })
+  expect(parseMention(mentionHref('157029'))).toEqual({
+    conversation: 157029,
+    entry: undefined,
+  })
   expect(parseMention(mentionHref('157029', '158003'))).toEqual({
     conversation: 157029,
     entry: 158003,
@@ -98,6 +101,27 @@ it('turns text mentions into links but never inside code or existing links', () 
   ])
   expect(tree.children?.[1]).toEqual({ type: 'code', value: 'echo #157833' })
   expect(tree.children?.[2]?.children).toEqual([text('#157833')])
+})
+
+it('keeps the text of an inline HTML link as that link', () => {
+  const html = (value: string): Node => ({ type: 'html', value })
+  const paragraph: Node = {
+    type: 'paragraph',
+    children: [
+      html('<a href="https://example.org">'),
+      text('card 7'),
+      html('</a>'),
+      text(' card 8'),
+    ],
+  }
+  remarkMentions()({ type: 'root', children: [paragraph] })
+  expect(paragraph.children).toEqual([
+    html('<a href="https://example.org">'),
+    text('card 7'),
+    html('</a>'),
+    text(' '),
+    { type: 'link', url: '#message-8', children: [text('card 8')] },
+  ])
 })
 
 it('renders a known mention as its chip and an unknown one as its text', () => {
