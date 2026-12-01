@@ -17,6 +17,7 @@ import { spawn, execFile } from '../../lib/spawn.ts'
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Concluded, ConversationsApi, ExternalSessions } from '../conversations/api.ts'
+import { TailscaleApi } from '../tailscale/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import {
   AvailableAction,
@@ -495,6 +496,11 @@ export function makeClient(host: ExtensionHost) {
 const clients = new WeakMap<ExtensionHost, ReturnType<typeof makeClient>>()
 const client = (ctx: ActionContext) => {
   if (ctx.by.source !== 'person') throw new Error(ownInput)
+  const owner = ctx.host.want(TailscaleApi)?.status().owner
+  if (ctx.by.login && ctx.by.login !== owner)
+    throw new Error(
+      `Antigravity runs on this machine owner's own account, so only ${owner ?? "this machine's own browser"} can use it; ${ctx.by.login} cannot.`,
+    )
   const found = clients.get(ctx.host)
   if (!found) throw new Error('ACP is not loaded')
   return found

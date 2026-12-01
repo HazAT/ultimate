@@ -2,7 +2,7 @@
 name: coordinator
 description: Coordinates one feature for @ultimate
 family: lead
-addTools: []
+addTools: [antigravity]
 skills:
   - adopt-ultimate-setup
   - cross-project-e2e

@@ -2,7 +2,9 @@ import type { ConversationId, EntryDraft, Tx } from '@earendil-works/pi-durable'
 import { expect, it, vi } from 'vitest'
 import type { ExtensionHost, Opener } from '../../../server/extensions.ts'
 import { ConversationsApi, ExternalSessions } from '../../conversations/api.ts'
-import { makeClient } from '../server.ts'
+import type { ActionContext } from '../../../server/actions.ts'
+import { TailscaleApi } from '../../tailscale/api.ts'
+import { actions, makeClient } from '../server.ts'
 import { fileLinksAsPaths } from '../tools.ts'
 import { apply, settleTurn } from '../updates.ts'
 import { createTestExtensionHost } from '../../../test/helpers.ts'
@@ -205,4 +207,22 @@ it('closes a call the agent never finished when its turn ends, so no card stays 
   expect(shape(entries)).toEqual(['pi.assistant call:bash', 'pi.tool-result bash'])
   const result = entries[1].model?.[0]
   expect(result?.role === 'toolResult' && result.isError).toBe(true)
+})
+
+it("refuses another Tailscale login's input, so only the machine owner's Antigravity account is used", async () => {
+  const host = {
+    want: (api: { name: string }) =>
+      api.name === TailscaleApi.name
+        ? { status: () => ({ owner: 'owner@example.com' }) }
+        : undefined,
+  } as unknown as ExtensionHost
+  const call = (by: ActionContext['by']) =>
+    actions.cancel(null, { host, by, conversationId: ID } as unknown as ActionContext)
+  await expect(call({ source: 'person', login: 'guest@example.com' })).rejects.toThrow(
+    'only owner@example.com can use it; guest@example.com cannot',
+  )
+  await expect(call({ source: 'person', login: 'owner@example.com' })).rejects.toThrow(
+    'ACP is not loaded',
+  )
+  await expect(call({ source: 'person' })).rejects.toThrow('ACP is not loaded')
 })
