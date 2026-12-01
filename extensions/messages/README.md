@@ -34,7 +34,7 @@ or delivered twice.
    routed back down to branches (`routed`, `echo`), a message that ends @ultimate's run, `Replies.replied`, the
    `branches` that automations and tells carried for routing down, and the "waits on @ultimate / #N" display. A
    branch's first message is one-way; its answer is its report.
-2. **The judge and note promotion. Done** (#1294218: −291 lines of code net, 23 added and 314 removed; tests −168, one added for the new path).
+2. **The judge and note promotion. Done** (#1294218: −282 lines of code net, 21 added and 303 removed; tests −168, one added for the new path).
    Gone: the `judge` phase of `board.route`, `messages.judge` with both `judge.ts` files, the `board.judged` document,
    the `judged` field on messages and its verdict chip. Note promotion had already left with step 1. A branch's final
    answer now reports whenever nothing of the branch is under way, also when the user drives the exchange in the
