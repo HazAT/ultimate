@@ -22,10 +22,7 @@ Ultimate; [extensions/lineage/README.md](extensions/lineage/README.md) has the m
 | `server/`, `shared/`              | Core plumbing: harness, storage, API, Vite hookup                                                                                                                                                     | Its landing restarts the host by itself. A new process boots and type-checks next to the old one; if it fails you get the error and the old process keeps running. If it succeeds, the run resumes in the new process. |
 | `bin/`                            | The supervisor                                                                                                                                                                                        | Only a human restart (`pnpm start`) applies it. Keep it tiny and change it rarely.                                                                                                                                     |
 
-Put behaviour in `extensions/` rather than `server/` whenever you can: it reloads without a restart. The browser runs a
-production bundle (`server/web.ts`): a change to `web/` or a browser facet rebuilds it in a short-lived child process, and
-every open page reloads onto the new bundle, resuming the view, drafts, reading position and caret it left; with no
-page open the next page load gets the last bundle while the new one builds, then reloads onto it.
+Put behaviour in `extensions/` rather than `server/` whenever you can: it reloads without a restart.
 A surface is a full-screen app the user switches to (header, ⌘K, `mod+1…9`); the conversation itself is the built-in
 `agent` surface, and a project's apps go in `<project>/.ultimate/extensions/` (see [surfaces](docs/extensions/surfaces.md)).
 New UI is a new extension folder, not a change to `web/`: follow the `write-extension` skill, which points into
@@ -52,25 +49,27 @@ see [integration details](docs/worktrees.md#standing-permission-to-push-this-rep
 
 ## Conventions
 
-- Commits made through Ultimate's bash tool carry `Ultimate-Conversation: <id>`; find the conversation behind a commit with `git log --format=%(trailers:key=Ultimate-Conversation)`.
+- Commits made through Ultimate carry an `Ultimate-Conversation: <id>` trailer.
 - Pi is the role model: minimal, readable, malleable. Prefer platform features and existing dependencies; justify every
   new dependency in its commit message.
-- Public docs, READMEs, prompts, agent definitions, skills and code comments use generic names and examples ("the
-  user", `my-app`, example addresses), never a real person's name, machine names, private repos or real IPs. LICENSE,
-  upstream attributions and real repo URLs are exempt.
-- `pnpm check` enforces import boundaries; see `lint/ultimate.ts` and `vite.config.ts`. It also runs `pnpm deps`,
-  which prints the dependency graph between extensions (imports plus `need`/`want`) and fails on a cycle or on a
-  core-tier extension that depends on an optional one. Last, `scripts/refs.ts` warns, never fails, about paths in agents, skills, `AGENTS.md` and READMEs that no longer exist; the lander warns about those a landing touched in every project (workspaces README "Stale references").
-- Plain TypeScript, ESM, Node 26 runs `.ts` directly: erasable syntax only (no enums, namespaces, or parameter
-  properties), relative imports end in `.ts`.
+- Public docs, prompts, agent definitions, skills and comments use generic names and examples ("the user", `my-app`),
+  never real names, machines, private repos or IPs. LICENSE, upstream attributions and real repo URLs are exempt.
+- Plain TypeScript, ESM, run directly by Node 26: erasable syntax only (no enums, namespaces or parameter properties),
+  relative imports end in `.ts`.
 - Core server/web contracts live in `shared/protocol.ts`; extension-local types live with their extension.
 - Pin `@earendil-works/*` packages to exact versions; Pi Durable is experimental.
-- Tests live with what they test: one extension's in `extensions/<name>/test/` (browser-side ones in `test/web/`, spawned-process ones in `test/e2e/` there), and the core's (`server/`, `shared/`, `lib/`, `web/`, scripts, lint) plus those that exercise several extensions together in the top-level `test/`, which also keeps the shared helpers and fixtures (`test/helpers.ts`). `pnpm test extensions/<name>/` runs one extension's fast tests, `pnpm test:e2e extensions/<name>/` its e2e tests; without a path each runs everything. An extension's `test/` folder is not part of the extension: saving a file there reloads nothing, and its imports are free of the extension import rules and stay out of `pnpm deps`.
-- Checks: `pnpm check` (format, lint, types) and the tests covering your change must pass before a commit. Agents run tests with the `test` tool (`extensions/tester`); bash refuses them without `testReason`. `pnpm test:affected [base]` (`scripts/test.ts`) runs those: the tests that import or name a changed file, every test of a changed extension and of the extensions that depend on it, and whole suites when a change reaches tests without an import (`server/`, `shared/`, `lib/`, `lint/`, `web/src/sdk/`, configs and the lockfile: both suites; the rest of `web/` and `scripts/`: e2e); an extension's Markdown outside `agents/` selects nothing, and its `.solid.tsx`, `.web.ts` and `.css` files select the production build test instead of the test that boots every extension. `--list` prints the selection, and the path behind a whole-suite run, without running it; `select()` returns it. The lander runs it on every landing; load tests run only in ultimate-eval. Runs of a quarter of a suite or more take a machine-wide lock, so only one runs at a time. Keep `pnpm test` fast: no real-time waits, no spawned processes (those go to a `test/e2e` folder), and fix or delete a flaky test rather than skipping it or raising its timeout. Lint enforces this with `ultimate/no-test-timeout` and `ultimate/no-real-wait-in-fast-tests` (`test/e2e` folders are exempt); justified exceptions need a `fast-test-reason:` comment. Use the real-deadline `until` from `test/helpers.ts` (`ultimate/no-local-test-polling`). Tests may break production rules when that makes them simpler and more robust: different rules apply to them.
-- Every user-visible result is designed, not dumped: status and outcomes (a subagent report, a landing, a failure) get a
-  renderer that matches the existing cards (see `extensions/subagents/messages.solid.tsx`, `extensions/workspaces/log.solid.tsx`),
-  never plain Markdown in a message. Look at the running app and recent screenshots first, write the expected look into
-  task descriptions, and check a worker's screenshots against it before accepting.
+- `pnpm check` runs format, lint, types and `pnpm deps` (import boundaries, no extension cycles, the core tier depends
+  on no optional extension). It and the tests covering your change must pass before a commit.
+- Tests live with what they test: `extensions/<name>/test/` (browser ones in `test/web/`, spawned processes in
+  `test/e2e/`); core and cross-extension tests in the top-level `test/`, with shared helpers in `test/helpers.ts`. Run
+  them with the `test` tool: `pnpm test extensions/<name>/`, `pnpm test:e2e extensions/<name>/`, or
+  `pnpm test:affected` (`scripts/test.ts`), which the lander runs on every landing.
+- Keep `pnpm test` fast: in-process, no real-time waits, default timeouts, polling only through `until` from
+  `test/helpers.ts`. Fix or delete a flaky test; never skip it or raise its timeout. Tests may break production rules
+  when that makes them simpler.
+- Every user-visible result is designed, not dumped: status and outcomes get a renderer that matches the existing cards
+  (`extensions/subagents/messages.solid.tsx`, `extensions/workspaces/log.solid.tsx`), never plain Markdown. Look at the
+  running app first and check a worker's screenshots against the expected look.
 
 ## Review quality
 
