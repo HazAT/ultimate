@@ -19,6 +19,7 @@ import {
   branchFrom,
   fixture,
   image,
+  kinds,
   said,
   second,
   section,
@@ -352,10 +353,69 @@ it('empties a branch plan in the commit that places its first input, with no rea
   await settled(server, id)
   expect(requests).toHaveLength(1)
   expect(JSON.stringify(requests[0])).not.toContain('Root work')
+  expect(await kinds(server, id)).not.toContain('plan.note')
   expect((await server.harness.snapshot(Plan, id, context))?.epics).toEqual({})
   expect(
     Object.keys((await server.harness.snapshot(Plan, server.root.id, context))!.epics),
   ).toEqual(['E1'])
+})
+
+it('tells a branch of a branch that its inherited plan note is not its own', async () => {
+  const { server, requests } = await fixture()
+  const parent = await branchFrom(server, { from: 1, prompt: 'Parent work' })
+  await settled(server, parent)
+  await server.harness.commit(async (tx) => {
+    ;(await tx.doc(Plan, parent)).epics.E1 = rootWork
+  }, context)
+  await (
+    await (await server.harness.conversation(parent, context))!.submit(
+      { type: 'input', content: 'Go on' },
+      context,
+    )
+  ).wait(context)
+  await settled(server, parent)
+  expect(await kinds(server, parent)).toContain('plan.note')
+  const child = await branchFrom(server, { from: parent, prompt: 'Child work' })
+  await settled(server, child)
+  expect((await server.harness.snapshot(Plan, child, context))?.epics).toEqual({})
+  const texts = requests.at(-1)!.map((message) => textOf(message.content))
+  const inherited = texts.findIndex((text) => text.includes('<plan>\nE1 in_progress Root work'))
+  const clearing = texts.findIndex((text) => text.includes('This branch starts with an empty plan'))
+  expect(inherited).toBeGreaterThan(-1)
+  expect(clearing).toBeGreaterThan(inherited)
+  expect((await kinds(server, child)).filter((kind) => kind === 'plan.note')).toHaveLength(2)
+})
+
+it('does not clear a plan note the parent already omitted from its context', async () => {
+  const { server, requests } = await fixture()
+  const parent = await branchFrom(server, { from: 1, prompt: 'Parent work' })
+  await settled(server, parent)
+  await server.harness.commit(async (tx) => {
+    ;(await tx.doc(Plan, parent)).epics.E1 = rootWork
+  }, context)
+  await (
+    await (await server.harness.conversation(parent, context))!.submit(
+      { type: 'input', content: 'Go on' },
+      context,
+    )
+  ).wait(context)
+  await settled(server, parent)
+  await server.harness.commit(async (tx) => {
+    const note = (await tx.scanEntries({ conversationId: parent }, 64)).items.find(
+      (entry) => entry.kind === 'plan.note',
+    )!
+    await tx.appendEntry(parent, {
+      kind: 'lineage.rewind',
+      edits: [{ target: note.id, action: 'omit' }],
+    })
+  }, context)
+  const child = await branchFrom(server, { from: parent, prompt: 'Child work' })
+  await settled(server, child)
+  expect((await server.harness.snapshot(Plan, child, context))?.epics).toEqual({})
+  const texts = requests.at(-1)!.map((message) => textOf(message.content))
+  expect(texts.some((text) => text.includes('<plan>\nE1'))).toBe(false)
+  expect(texts.some((text) => text.includes('This branch starts with an empty plan'))).toBe(false)
+  expect((await kinds(server, child)).filter((kind) => kind === 'plan.note')).toHaveLength(1)
 })
 
 it('keeps the plan of a branch that answered before its plan was marked started', async () => {

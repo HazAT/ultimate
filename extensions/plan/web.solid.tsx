@@ -302,6 +302,7 @@ function useConversationEpic(id: Accessor<ConversationId>) {
 
 export default defineWebExtension({
   tools: { plan: PlanCall },
+  entries: { 'plan.note': () => null },
   slots: { overlay: PlanLink, 'composer.top': { component: PlanRow, order: -1 } },
   provides: [
     provide(ConversationTask, useConversationTask),
