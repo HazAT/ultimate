@@ -18,7 +18,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('keeps syncing UI state, selection and theme while a held reload waits', async () => {
+it('keeps syncing UI state, selection and theme while a held reload waits, writing the theme only when it changes', async () => {
   vi.useFakeTimers()
   const location = { href: 'http://localhost/', reload: vi.fn<() => void>() }
   const writeUrl = (_state: unknown, _title: string, url: URL) => (location.href = url.href)
@@ -79,6 +79,16 @@ it('keeps syncing UI state, selection and theme while a held reload waits', asyn
       session.setItem.mock.calls.filter(([key]) => key === 'ultimate.web-switch'),
     ).toHaveLength(1)
     expect(location.reload).not.toHaveBeenCalled()
+
+    // Later updates with the same theme write nothing: a theme-color write per event leaked in Chrome app windows.
+    const themeWrites = [setAttribute.mock.calls.length, toggle.mock.calls.length]
+    source.send('ui', { value: { 'shell.surface': 'agent', 'shell.conversation': 7 } })
+    store.setUi({ theme: 'light' })
+    expect([setAttribute.mock.calls.length, toggle.mock.calls.length]).toEqual(themeWrites)
+    store.setUi({ theme: 'dark' })
+    expect(local.getItem('ultimate.theme')).toBe('dark')
+    expect(toggle).toHaveBeenLastCalledWith('dark', true)
+    expect(setAttribute).toHaveBeenLastCalledWith('content', '#0e0e10')
 
     release()
     await vi.advanceTimersByTimeAsync(1000)
