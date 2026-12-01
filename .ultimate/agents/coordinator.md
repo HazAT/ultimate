@@ -8,6 +8,7 @@ skills:
   - cross-project-e2e
   - how-ultimate-works
   - integrate-ultimate
+  - pi-harness
   - preview-demo
   - solid-ui
   - trace-origin
