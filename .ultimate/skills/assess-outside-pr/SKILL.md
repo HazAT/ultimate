@@ -68,9 +68,16 @@ the draft assumed, rewrite the draft to fit it and store it again, without askin
 ## 5. Merge, if it merges
 
 After the go, keep the `--no-ff` merge from step 2 so the author's commits stay as they are (no squash, rebase or
-amend), and `workspace submit` it: the lander runs every check on the merged result and pushes. Fixes of your own go
-in separate commits after the merge; one that works around something gives its reason (the PR number, the upstream
-issue) in its commit message and a regression test, never a code comment (AGENTS.md "Review quality").
+amend). Fixes of your own go in separate commits after the merge; one that works around something gives its reason
+(the PR number, the upstream issue) in its commit message and a regression test, never a code comment (AGENTS.md
+"Review quality").
+
+Once the merge's checks pass, run the review team: one `reviewer` on the PR's range (`<base>..pr-<n>`). Fix its
+findings as separate commits on top of the merge, never by amending or rewriting the author's commits. A clean review
+adds no card. When you fixed something, show the user the diff from the merge commit to `HEAD` on a card before you
+submit. A finding you cannot fix within the verdict the user picked goes back to them as a new assessment, unmerged.
+
+Then `workspace submit`: the lander runs every check on the merged result and pushes.
 
 ## GitHub actions are not yours
 
