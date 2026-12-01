@@ -205,7 +205,7 @@ export async function loadExtensions(
           messages.set(message, { recordedInEventLog: open, ...options })
           if (open) log.notice(name, message)
         }
-        notice(message)
+        console.warn(`${name}: ${message}`)
         inProcess(
           'extension change notifications belong to this extension host',
           Promise.resolve(changed()).catch((error: unknown) =>

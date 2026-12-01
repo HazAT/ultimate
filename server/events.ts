@@ -167,6 +167,15 @@ export async function emit<D extends JsonValue>(tx: Tx, event: EventToken<D>, da
   return emitted
 }
 
+export function recordNotice(harness: () => Harness, notice: EventData<typeof NoticeEvent>) {
+  inProcess(
+    'a notice is advisory and also printed',
+    Promise.resolve()
+      .then(() => harness().commit((tx) => emit(tx, NoticeEvent, notice), context))
+      .catch((error: unknown) => console.error('Recording a notice failed:', error)),
+  )
+}
+
 type StatusReader = {
   index: () => Promise<EventIndex | undefined>
   scanEntries: Storage['scanEntries']
@@ -308,19 +317,8 @@ export function eventLog(
       keepEmittingCallForFutureReactors(traceContext())
       return emit(tx, event, data)
     },
-    notice(extension: string, message: string) {
-      inProcess(
-        'a notice is advisory and also printed',
-        Promise.resolve()
-          .then(() =>
-            harness().commit(
-              (tx) => emit(tx, NoticeEvent, { extension, message, level: 'warning' }),
-              context,
-            ),
-          )
-          .catch((error: unknown) => console.error('Recording a notice failed:', error)),
-      )
-    },
+    notice: (extension: string, message: string) =>
+      recordNotice(harness, { extension, message, level: 'warning' }),
     reactor<T extends EventToken>(
       name: string,
       events: readonly T[],

@@ -21,7 +21,7 @@ import { Metadata } from '../server/metadata.ts'
 import type { ServerEvents } from '../shared/protocol.ts'
 import { Logins } from '../extensions/models/server.ts'
 import { fixture, orderedSource, servers } from './server-fixture.ts'
-import { eventHost } from './helpers.ts'
+import { eventHost, notices } from './helpers.ts'
 import { writeSecret } from '../extensions/secrets/store.ts'
 import { UserInputEvent } from '../shared/events.ts'
 
@@ -351,11 +351,10 @@ export const actions={ late: async()=>{host.onOpen(async()=>{opened=true}); retu
     )
     await server.extensions.close()
     expect(await readFile(join(server.host.userHome, 'cleanup-ok'), 'utf8')).toBe('yes')
-    await until(() =>
-      stream.events.some(
-        (e) => e.name === 'notice' && JSON.stringify(e.data).includes('cleanup test failure'),
-      ),
+    await until(async () =>
+      (await notices(server)).some((notice) => notice.message.includes('cleanup test failure')),
     )
+    expect(stream.events.some((event) => event.name === 'notice')).toBe(false)
     await stream.close()
   })
 

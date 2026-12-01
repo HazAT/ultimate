@@ -23,6 +23,7 @@ import type { ServerOptions } from '../server/main.ts'
 import type { ConversationSummary, ServerEvents, SystemInfo } from '../shared/protocol.ts'
 import { coreTier } from '../shared/extension-api.ts'
 import type { Api } from '../shared/extension-api.ts'
+import { NoticeEvent } from '../shared/events.ts'
 import type { EventData, EventToken } from '../shared/events.ts'
 import { EventFeed, EventLog, eventLog } from '../server/events.ts'
 import { copySource } from './source-copy.ts'
@@ -190,6 +191,14 @@ export function eventHost(harness: () => Harness, name: string) {
     settled: async () =>
       (await log.eventLog.reactors()).every((reactor) => reactor.lag === 0 && !reactor.failure),
   }
+}
+
+/** The notices recorded in a running server's event log, newest first: what the Activity panel shows. */
+export async function notices(server: { harness: Harness }) {
+  const recent = await eventHost(() => server.harness, 'test').eventLog.recent({
+    events: [NoticeEvent],
+  })
+  return recent.map((event) => event.data)
 }
 
 export function cleanEnv(extra: NodeJS.ProcessEnv = {}) {
