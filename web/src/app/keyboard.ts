@@ -1,4 +1,4 @@
-import { allCommands, applies, currentContext, runCommand } from '../sdk/actions.ts'
+import { allCommands, applies, currentContext, runCommand, shortcutMap } from '../sdk/actions.ts'
 import { registry } from '../sdk/client.ts'
 import type { CommandItem } from '../sdk/registry.ts'
 import { scopeOf } from '../sdk/scope.ts'
@@ -59,8 +59,10 @@ export function installShortcuts() {
   }
   sync()
   const unsubscribe = registry.subscribe(sync)
+  const unsubscribeShortcuts = shortcutMap.subscribe(sync)
   return () => {
     unsubscribe()
+    unsubscribeShortcuts()
     for (const { release } of registered.values()) release()
   }
 }

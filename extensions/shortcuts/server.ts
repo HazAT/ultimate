@@ -1,0 +1,70 @@
+import { defineExtension } from '@earendil-works/pi-durable'
+import type { JsonObject } from '@earendil-works/pi-durable'
+import { implementAction } from '../../lib/actions.ts'
+import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
+import type { ExtensionAction } from '../../server/actions.ts'
+import { ListAction, ResetAction, SetAction } from './refs.ts'
+import type { Shortcuts } from './refs.ts'
+
+export const reloadOnSettings = true
+
+export default function shortcuts() {
+  return defineExtension({ name: 'shortcuts' })
+}
+
+function stored(settings: JsonObject): JsonObject {
+  const value = settings.shortcuts === undefined ? {} : settings.shortcuts
+  if (value === null || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('"shortcuts" in ~/.ultimate/settings.json must be an object')
+  return value
+}
+
+const usable = (value: JsonObject): Shortcuts =>
+  Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, string | null] =>
+        entry[1] === null || (typeof entry[1] === 'string' && entry[1].trim() !== ''),
+    ),
+  )
+
+async function change(userHome: string, modify: (map: JsonObject) => void) {
+  let next: JsonObject = {}
+  await updateSettings(userSettingsPath(userHome), (settings) => {
+    next = { ...stored(settings) }
+    modify(next)
+    settings.shortcuts = next
+  })
+  return usable(next)
+}
+
+const commandId = (value: unknown) => {
+  if (typeof value !== 'string' || !value.trim()) throw new Error('id must be a command id')
+  return value
+}
+
+export const actions: Record<string, ExtensionAction> = {
+  list: implementAction(ListAction, async (_args, { host }) =>
+    usable(stored(await readSettings(userSettingsPath(host.userHome)))),
+  ),
+  set: implementAction(SetAction, async (args, { host }) => {
+    const input = args as { id?: unknown; keys?: unknown } | null
+    const id = commandId(input?.id)
+    const keys = input?.keys
+    if (keys !== null && (typeof keys !== 'string' || !keys.trim()))
+      throw new Error('keys must be a shortcut such as mod+shift+j, or null to turn it off')
+    return change(host.userHome, (map) => {
+      map[id] = keys === null ? null : keys.trim()
+    })
+  }),
+  reset: implementAction(ResetAction, async (args, { host }) => {
+    const input = args as { id?: unknown } | null
+    if (input?.id === undefined)
+      return change(host.userHome, (map) => {
+        for (const id of Object.keys(usable(map))) delete map[id]
+      })
+    const id = commandId(input.id)
+    return change(host.userHome, (map) => {
+      delete map[id]
+    })
+  }),
+}
