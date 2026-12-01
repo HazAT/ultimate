@@ -739,10 +739,10 @@ export function workspaces(host: Host) {
   async function refuseLanderBypass(source: string, target: string) {
     const { checks, push } = await landerSettings(host)
     if (!checks?.length && !push) return
-    const project = await git(host.projectRoot, 'rev-parse', '--show-toplevel').catch(meansNone)
-    if (!project || source !== (await realpath(project))) return
+    const project = await git(host.projectRoot, 'rev-parse', '--show-toplevel')
+    if (source !== (await realpath(project))) return
     throw new Error(
-      `${target} in ${source} takes code only through its lander, which runs checks or pushes: land this child into an isolated workspace and finish with \`workspace submit\` (ask @ultimate for a branch if this conversation has none).`,
+      `${target} in ${source} takes code only through its lander, which runs checks or pushes. Hand this child's commits to a branch (ask @ultimate for one): it merges them in its own workspace and finishes with \`workspace submit\`.`,
     )
   }
   async function land(id: ConversationId, context: Context): Promise<LandResult> {
