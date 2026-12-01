@@ -231,6 +231,7 @@ function keepConfirmations(before: string[], after: string[], met: number[]) {
 }
 
 export default (host: ExtensionHost) => {
+  const planned = new Set<ConversationId>()
   host.implement(PlanApi, {
     openCriteria: async (id, caller) => {
       const plan = await host.harness().snapshot(Plan, id, caller)
@@ -282,6 +283,9 @@ export default (host: ExtensionHost) => {
     hooks: [
       // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook.
       hook(GenerationTask, {
+        prepareInput: async ({ conversationId }, ctx) => {
+          if (await host.harness().snapshot(Plan, conversationId, ctx)) planned.add(conversationId)
+        },
         beforeInput: async (_input, { tx, conversationId }) => {
           const started = await tx.doc(Started, conversationId)
           if (!started.started) {
@@ -297,6 +301,7 @@ export default (host: ExtensionHost) => {
                 )
             }
           }
+          if (!planned.has(conversationId)) return undefined
           const content = planNote(await tx.doc(Plan, conversationId))
           return content === undefined ? undefined : noteEntry(content)
         },

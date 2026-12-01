@@ -502,12 +502,14 @@ it('keeps the system prompt unchanged across plan changes and places the open pl
     home: join(directory, 'home'),
     faux: fauxProvider(),
   })
+  let opened!: Awaited<ReturnType<typeof prepared.open>>
   prepared.registry.install(
     planExtension(
       createTestExtensionHost({
         react: () => {},
         implement: () => {},
         metadata: Metadata,
+        harness: () => opened.harness,
         onOpen: () => {},
       }),
     ),
@@ -515,7 +517,7 @@ it('keeps the system prompt unchanged across plan changes and places the open pl
   prepared.registry.install(
     defineExtension({ name: 'tail', sections: [section('tail', async () => 'Always here.')] }),
   )
-  const opened = await prepared.open()
+  opened = await prepared.open()
   const notes = async () =>
     (await opened.root.context(context)).entries.flatMap((entry) =>
       entry.kind === 'plan.note' ? [entry.model?.[0]?.content] : [],
