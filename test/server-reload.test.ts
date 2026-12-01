@@ -292,7 +292,8 @@ export const actions = {
   it('holds extension reloads once the core changed on disk, until the new core loads them', async () => {
     const { server, options } = await fixture(true)
     const loaded = server.host.build().extensions.counter
-    await writeFile(join(options.ultimateRoot, 'shared/landed.ts'), 'export const landed = 1\n')
+    const landed = join(options.ultimateRoot, 'shared/landed.ts')
+    await writeFile(landed, 'export const landed = 1\n')
     await writeFile(
       join(options.ultimateRoot, 'extensions/counter/value.ts'),
       "export const value = 'new'",
@@ -301,7 +302,11 @@ export const actions = {
       (await notices(server)).some((notice) => notice.message.includes('reloads wait')),
     )
     expect(server.host.build().extensions.counter).toBe(loaded)
-    await rm(join(options.ultimateRoot, 'shared/landed.ts'))
+    // Removing the file before the watcher tracks it raises no unlink event, leaving the held reload stuck.
+    await until(() =>
+      server.vite.watcher.getWatched()[join(options.ultimateRoot, 'shared')]?.includes('landed.ts'),
+    )
+    await rm(landed)
     await until(() => server.host.build().extensions.counter !== loaded)
     const installed = server.host.registry.snapshot().extension('counter')!
     const section = installed.sections![0]
