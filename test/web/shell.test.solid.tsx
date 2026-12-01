@@ -199,7 +199,7 @@ it('renders one inline card for an error-report provider that throws, without re
   await registry.setLoaders({})
 })
 
-it('hides a dismissed load error until its error changes or comes back', async () => {
+it('hides a dismissed load error until its error changes', async () => {
   const load = (error?: string) =>
     registry.setLoaders({
       'extensions/flaky/web.solid.tsx': async () => {
@@ -219,13 +219,6 @@ it('hides a dismissed load error until its error changes or comes back', async (
   expect(dismissed.ok).toBe(true)
   flush()
   expect(card()).toBeUndefined()
-  await load('second failure')
-  flush()
-  expect(card()).toContain('second failure')
-  await agent.act({ steps: [{ ref: 'Dismiss: flaky failed', action: 'press' }] })
-  flush()
-  expect(card()).toBeUndefined()
-  await load()
   await load('second failure')
   flush()
   expect(card()).toContain('second failure')

@@ -1,6 +1,6 @@
 import { Puzzle } from '@lucide/solid'
 import { Portal } from '@solidjs/web'
-import { createEffect, createRoot, createSignal, For, Show } from 'solid-js'
+import { createSignal, For, Show } from 'solid-js'
 import { errorMessage, ErrorReport, useExtensions, useSystem } from '../sdk/hooks.ts'
 import { useProvided } from '../sdk/contribution.solid.tsx'
 import { ErrorCard } from './error-card.solid.tsx'
@@ -53,39 +53,13 @@ function StackedErrorCard(props: {
   )
 }
 
-const dismissedLoadErrorsThisTab = 'ultimate.dismissedLoadErrors'
-const [dismissedLoadErrors, setDismissedLoadErrors] = createRoot(() =>
-  createSignal<string[]>(
-    JSON.parse(sessionStorage.getItem(dismissedLoadErrorsThisTab) ?? '[]') as string[],
-  ),
-)
-const keepDismissedLoadErrors = (keys: string[]) => {
-  setDismissedLoadErrors(keys)
-  sessionStorage.setItem(dismissedLoadErrorsThisTab, JSON.stringify(keys))
-}
-const loadErrorKey = (extension: string, error: string) => JSON.stringify([extension, error])
-const loadErrorExtension = (key: string) => (JSON.parse(key) as [string, string])[0]
-
 export function ExtensionErrors(props: { stack: HTMLElement }) {
   const extensions = useExtensions()
+  const [dismissed, setDismissed] = createSignal<Record<string, string>>({})
   const failed = () =>
     extensions().filter(
-      (record) =>
-        record.error !== undefined &&
-        !dismissedLoadErrors().includes(loadErrorKey(record.name, record.error)),
+      (record) => record.error !== undefined && dismissed()[record.name] !== record.error,
     )
-  createEffect(
-    () => ({
-      loaded: extensions()
-        .filter((record) => !record.loading && record.error === undefined)
-        .map((record) => record.name),
-      dismissed: dismissedLoadErrors(),
-    }),
-    ({ loaded, dismissed }) => {
-      const stillFailing = dismissed.filter((key) => !loaded.includes(loadErrorExtension(key)))
-      if (stillFailing.length !== dismissed.length) keepDismissedLoadErrors(stillFailing)
-    },
-  )
   return (
     <div class="pointer-events-none fixed top-[calc(env(safe-area-inset-top)+6rem)] right-3 z-40 flex w-96 max-w-[calc(100vw-1.5rem)] flex-col gap-2">
       <For each={failed()} keyed={(record) => record.name}>
@@ -97,10 +71,7 @@ export function ExtensionErrors(props: { stack: HTMLElement }) {
                 : 'the web facet did not load'
             }
             dismiss={() =>
-              keepDismissedLoadErrors([
-                ...dismissedLoadErrors(),
-                loadErrorKey(record().name, record().error ?? ''),
-              ])
+              setDismissed((current) => ({ ...current, [record().name]: record().error ?? '' }))
             }
             error={record().error ?? ''}
             extension={record().name}
