@@ -531,7 +531,7 @@ it('keeps the system prompt unchanged across plan changes and places the open pl
     await opened.harness.waitForIdle(context)
   }
   try {
-    await call({ action: 'create', title: 'One', body: 'Body' })
+    await call({ action: 'create', title: 'One', body: 'Acceptance criteria:\n1. A' })
     expect(await notes()).toEqual([])
     await call({
       action: 'add',
@@ -543,7 +543,7 @@ it('keeps the system prompt unchanged across plan changes and places the open pl
     expect(await notes()).toEqual(['<plan>\nE1 planning One\n</plan>'])
     await call({ action: 'update', key: 'E1', status: 'done' })
     expect(await notes()).toHaveLength(2)
-    await call({ action: 'create', title: 'Two', body: 'Body' })
+    await call({ action: 'create', title: 'Two', body: 'Acceptance criteria:\n1. A' })
     expect(await notes()).toHaveLength(2)
     await call({ action: 'show' })
     const transcript = await opened.root.context(context)
