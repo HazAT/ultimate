@@ -14,16 +14,17 @@
 - `ULTIMATE_GENERATION` defaults to `1` and labels the process in system info.
 - Pi's models, settings, and auth are shared with `~/.pi/agent`; the `models` extension logs in to providers.
 - `pnpm check` checks format/lint/types; `pnpm test` runs the fast in-process tests with temporary homes (about 60 s today), each scripting its model responses on Pi's faux provider (`prepareHarness({ faux })`, test-only); `pnpm test:e2e` runs the `test/e2e` folders, the tests that spawn real supervisors and instances, on a scripted OpenAI-compatible endpoint (`test/e2e/scripted-model.ts`). The core's and integration tests are in `test/`, each extension's in `extensions/<name>/test/`; pass a path to run a part (`pnpm test extensions/<name>/`). Test servers find no Tailscale CLI (`TAILSCALE_COMMAND`), so they stay off the tailnet.
-- UI and behaviour are verified on a preview: `instance start` runs a clean Ultimate with every agent on `instance.model` (default `openai-codex/gpt-6.1-sol`, fast; its own home; provider logins are read from `~/.pi/agent`, never copied). Its user config is a private copy in `<home>/user/.ultimate` (`ULTIMATE_USER_HOME`), taken at start with links resolved: settings, model families, agents, skills, user `extensions/`, trust, onboarding and secrets, so a preview's clicks and edits never change the real `~/.ultimate` (a running preview does not pick up later edits to the user's extensions); only the Tailscale registry stays shared through a link. An explicit `home` must be an absolute path: `~` is not expanded. Seed it by prompting it as a user would, then look with screenshot or browser (the `verify-ui` skill has the checklist). It spends tokens; stop it when done.
+- UI and behaviour are verified on a preview: `instance start` runs a clean Ultimate with every agent on `instance.model` (default `openai-codex/gpt-6.1-sol`, fast; its own home; provider logins are read from `~/.pi/agent`, never copied; its provider catalog cache, `models-store.json`, is a copy in `<home>/user/.ultimate`). Its user config is a private copy in `<home>/user/.ultimate` (`ULTIMATE_USER_HOME`), taken at start with links resolved: settings, model families, agents, skills, user `extensions/`, trust, onboarding and secrets, so a preview's clicks and edits never change the real `~/.ultimate` (a running preview does not pick up later edits to the user's extensions); only the Tailscale registry stays shared through a link. An explicit `home` must be an absolute path: `~` is not expanded. Seed it by prompting it as a user would, then look with screenshot or browser (the `verify-ui` skill has the checklist). It spends tokens; stop it when done.
 - Restart and chapter-switch flows need a supervised scratch server, since a preview runs `server/main.ts` without the
   supervisor and cannot restart. From the checkout under test, with the host's variables cleared (an agent's shell
   inherits the live server's `ULTIMATE_*`), on an empty user home so the real user extensions in `~/.ultimate` do
   not load into it:
   `H=$(mktemp -d); env $(env | grep -o '^ULTIMATE_[A-Z_]*' | sed 's/^/-u /') ULTIMATE_HOME=$H ULTIMATE_USER_HOME=$H/user pnpm start --port 4799 --no-open`.
-  The home must be its own: never the project's default home, which is the live server's. Tailscale follows user
-  settings, so with it on there the scratch server publishes on its own tailnet port (`https://<machine>:4799`,
-  registered under the scratch home) for the user to open remotely, and frees only that port when it stops; the live
-  server's address is untouched. Stop it and delete the scratch home when done.
+  It reads Pi's logins from `~/.pi/agent` but refreshes provider catalogs into `$H/user/.ultimate/models-store.json`,
+  as every server on a user home of its own does. The home must be its own: never the project's default home, which
+  is the live server's. Tailscale follows user settings, so with it on there the scratch server publishes on its own
+  tailnet port (`https://<machine>:4799`, registered under the scratch home) for the user to open remotely, and frees
+  only that port when it stops; the live server's address is untouched. Stop it and delete the scratch home when done.
   A state you cannot reach is reported as unverified, never faked by injecting entries.
 - `tsconfig.swap.json` is the server-only type-check gate for swaps.
 - `tsconfig.json` type-checks everything, browser and server; `pnpm check` runs it. File names say where code runs

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { projectHome } from '../lib/project-paths.ts'
+import { privateModelsStore, projectHome } from '../lib/project-paths.ts'
 import type { Source } from '../lib/project-paths.ts'
 import { compareExtensions } from '../lib/discovery.ts'
 import { acquireLock } from '../lib/lock.ts'
@@ -132,12 +132,16 @@ export interface HostOptions {
 export async function prepareHarness(options: HostOptions, holdWebForSwap?: HoldWebForSwap) {
   const { ultimateRoot } = options
   const projectRoot = await realpath(options.projectRoot ?? ultimateRoot)
-  const userHome = options.userHome ?? process.env.ULTIMATE_USER_HOME ?? homedir()
+  const startedOnOwnUserHome = process.env.ULTIMATE_USER_HOME
+  const userHome = options.userHome ?? startedOnOwnUserHome ?? homedir()
   const builds = createBuild(ultimateRoot)
   const home = options.home ?? process.env.ULTIMATE_HOME ?? projectHome(projectRoot, userHome)
   await mkdir(home, { recursive: true })
   let chapter = await activeChapter(home)
-  const runtime = await ModelRuntime.create({ authContext: secretsAuthContext(userHome) })
+  const runtime = await ModelRuntime.create({
+    authContext: secretsAuthContext(userHome),
+    ...(startedOnOwnUserHome ? { modelsStorePath: privateModelsStore(userHome) } : {}),
+  })
   const settings = SettingsManager.create(projectRoot)
   const otel = await startPiOtel(settings.getGlobalSettings().packages ?? []).catch(
     (error: unknown) => {
