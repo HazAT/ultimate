@@ -46,18 +46,13 @@ or delivered twice.
    conversation it waits until the target is idle with a final answer written after the call, and delivers the latest
    such answer once, deduplicated by its answer-keyed request id. An answer given before the call is never sent, so re-arming on an idle target waits for
    its next answer.
-4. **Automations' served-request routing.** Today an automation that @ultimate created while it owed someone an answer
-   takes that request over: its fire's result is routed back to the original asker (`board.serving`, `owed`,
-   `submitOutput`, `sendResult`, the `automation` owner). Branches that @ultimate hands a request to use the same
-   owner machinery, and so does `tell`.
-   - Removes: the `automation` owner and `MessagesApi.owed`'s automation argument, and the `branch` owner for requests
-     from other agents (step 1 left none); `board.serving` keeps only the handoff of a `tell` to a branch until step 6
-     removes it. It does not wait for step 5. Roughly 300–500 lines across `addresses.ts`, `delivery.ts`, `route.ts`
-     and `automations/server.ts`.
-   - Stops working: a branch or another project that asked @ultimate something no longer receives the automation's
-     result automatically. @ultimate subscribes to the fire, and its run answers whoever woke it, or sends the result
-     on with `message` or `tell`.
-   - A/B: `recipe-reminder` (automations) and `recipe-tell` (cross-project tells).
+4. **Automations' served-request routing. Done** (#1301204: −84 lines of code net, 27 added and 111 removed, against
+   the 300–500 estimated; tests −495 net, 7 added and 502 removed). Gone: the `automation` owner with
+   `MessagesApi.owed`, `submitFire` and `dropped`, so a fire is a plain input to its subscribers; and served requests
+   from agents in this Ultimate: `Serves` names only another project's request, so a served result never goes to a
+   conversation here. `board.serving` keeps another project's request handed to a branch or a reply-expected `tell`
+   until step 6. A branch or another project that asked @ultimate something gets an automation's result only when
+   @ultimate's run, woken by the fire, sends it on with `message` or `tell`.
 5. **One call record per subagent and branch.** Approved by the user: each subagent or branch call has one record
    that settles exactly once, with a liveness lease on the existing status poll instead of a timeout. It replaces the
    reported and early-reply bookkeeping and closes the hung-child gap. Subagents and branches only; `tell`
