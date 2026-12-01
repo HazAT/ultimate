@@ -36,12 +36,16 @@ it('lists running projects with each one’s stats from its status, this one’s
   const invoked: unknown[] = []
   const host = createTestExtensionHost({
     userHome,
-    projects: async () => [
-      { name: 'down', current: false, running: { pid: 1, url: 'http://127.0.0.1:1' } },
-      { name: 'stopped', current: false },
-      { name: 'here', current: true },
-      { name: 'other', current: false, running: { pid: 3, url } },
-    ],
+    // The rail polls this list while shown: it must not read every project's conversations.
+    projects: async (options) => {
+      expect(options).toEqual({ conversations: false })
+      return [
+        { name: 'down', current: false, running: { pid: 1, url: 'http://127.0.0.1:1' } },
+        { name: 'stopped', current: false },
+        { name: 'here', current: true },
+        { name: 'other', current: false, running: { pid: 3, url } },
+      ]
+    },
     system: () => ({ process: { url: 'http://127.0.0.1:4747' } }),
     invoke: async (...call: unknown[]) => {
       invoked.push(call.slice(0, 3))

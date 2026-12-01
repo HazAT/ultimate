@@ -34,7 +34,7 @@ Server factories receive exactly these `ExtensionHost` fields (import its type o
 - `chapter`: the active chapter: its name, number, the newest chapter's name and its files.
 - `build()`, `system()`, `extensions()`: current build, system and extension inspection.
 - `conversations()`: every conversation's summary, as `useConversations()` gives the web; empty until the harness is open.
-- `projects()`: the user's central project homes read from their JSON manifests, never another project's SQLite; includes this home and live supervisor URLs.
+- `projects()`: the user's central project homes read from their JSON manifests, never another project's SQLite; includes this home and live supervisor URLs. `{ conversations: false }` leaves out each home's conversation list, for callers that need only the projects.
 - `projectSetup()`: whether the project has `.ultimate/` setup, the decision of its root (a linked worktree's main checkout) and its capped README.
 - `projectSettings()`: the project's parsed settings, only after a local decision; otherwise empty.
 - `projectExtensions()`: a read-only inventory of the project's extension folders, including replacements of active extensions.

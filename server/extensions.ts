@@ -80,7 +80,7 @@ export type ExtensionHost = Pick<
   harness(): Harness
   system(): SystemInfo
   conversations(): ConversationSummary[]
-  projects(): Promise<ProjectInfo[]>
+  projects(options?: { conversations?: boolean }): Promise<ProjectInfo[]>
   extensions(): ExtensionInfo[]
   projectSetup(): ReturnType<typeof projectSetup>
   projectSettings(): Promise<JsonObject>
@@ -486,7 +486,7 @@ export async function loadExtensions(
     harness: runtime.harness,
     system: runtime.system,
     conversations: runtime.conversations,
-    projects: () => projects(host.userHome, host.home),
+    projects: (options) => projects(host.userHome, host.home, options),
     extensions: () => info(),
     projectSetup: () => projectSetup(host.projectRoot, host.userHome),
     projectSettings: () => projectSettings(host.projectRoot, host.userHome, notice),

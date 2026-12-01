@@ -99,7 +99,7 @@ it('keeps stores local while exposing projects, conversations and live URLs thro
   expect(b.api.conversations().some((item) => item.title === 'A titled conversation')).toBe(false)
 })
 
-it('lists unknown homes and ignores dead locks; skips unchanged index writes and excludes children', async () => {
+it('lists unknown homes and ignores dead locks; skips unchanged index writes and excludes children; omits conversations on request', async () => {
   const userHome = await temp('ultimate-project-index-')
   const home = join(userHome, '.ultimate/projects/old-home')
   await mkdir(home, { recursive: true })
@@ -125,6 +125,13 @@ it('lists unknown homes and ignores dead locks; skips unchanged index writes and
   await index.flush()
   const path = join(home, 'conversations.json')
   expect(JSON.parse(await readFile(path, 'utf8'))).toEqual([{ id: 1, cwd: '/a' }])
+  expect(await projects(userHome, home)).toContainEqual(
+    expect.objectContaining({ home, conversations: [{ id: 1, cwd: '/a' }] }),
+  )
+  expect(await projects(userHome, home, { conversations: false })).toEqual([
+    { home: corrupt, name: 'corrupt', current: false },
+    { home, name: 'old-home', current: true },
+  ])
   const before = (await stat(path)).mtimeMs
   index.update(summaries.map((item) => ({ ...item, busy: true })))
   await index.flush()

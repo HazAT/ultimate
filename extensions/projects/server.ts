@@ -130,7 +130,7 @@ export async function list(
 async function localList(host: ExtensionHost, signal: AbortSignal): Promise<RunningProject[]> {
   const tailnet = await tailnetPorts(host)
   return Promise.all(
-    (await host.projects()).flatMap(({ name, root, running, current }) => {
+    (await host.projects({ conversations: false })).flatMap(({ name, root, running, current }) => {
       const processOrLockUrl = current ? host.system().process.url : running?.url
       if (!processOrLockUrl) return []
       return [

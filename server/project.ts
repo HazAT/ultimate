@@ -16,7 +16,7 @@ export interface ProjectInfo {
   openedAt?: number
   current: boolean
   running?: { pid: number; url: string }
-  conversations: ProjectConversation[]
+  conversations?: ProjectConversation[]
 }
 
 export async function writeProject(home: string, root: string, name: string) {
@@ -34,7 +34,11 @@ async function readJson<T>(path: string): Promise<T | undefined> {
     return undefined
   }
 }
-export async function projects(userHome: string, currentHome: string): Promise<ProjectInfo[]> {
+export async function projects(
+  userHome: string,
+  currentHome: string,
+  { conversations = true } = {},
+): Promise<ProjectInfo[]> {
   const directory = join(userHome, '.ultimate/projects')
   const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
   const homes = entries
@@ -55,8 +59,10 @@ export async function projects(userHome: string, currentHome: string): Promise<P
         ...(lock?.port && alive(lock.pid)
           ? { running: { pid: lock.pid, url: `http://127.0.0.1:${lock.port}` } }
           : {}),
-        conversations:
-          (await readJson<ProjectConversation[]>(join(home, 'conversations.json'))) ?? [],
+        ...(conversations && {
+          conversations:
+            (await readJson<ProjectConversation[]>(join(home, 'conversations.json'))) ?? [],
+        }),
       }
     }),
   )
