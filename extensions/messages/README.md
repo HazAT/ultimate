@@ -60,8 +60,8 @@ or delivered twice.
    reported and early-reply bookkeeping and closes the hung-child gap. Subagents and branches only; `tell`
    is out (step 6).
    - A/B: `recipe-v2`.
-6. **`tell` is one-way. Done** (#1303301: −1059 lines of code net, 92 added and 1151 removed, against the estimate of
-   a large step; tests −609 net, 143 added and 752 removed). `tell { project, text, machine? }` refuses `reply: true`
+6. **`tell` is one-way. Done** (#1303301: −1050 lines of code net, 136 added and 1186 removed, against the estimate of
+   a large step; tests −570 net, 197 added and 767 removed). `tell { project, text, machine? }` refuses `reply: true`
    with an error that names the new way, and `reply: false` changes nothing; a receiving Ultimate refuses an older
    peer's `reply: true` the same loud way, so neither side waits on an answer that cannot come. Gone: `remoteReply`,
    the `told` receipts, interim notes, the no-route-back refusal, `settle { dismiss }` for a tell, the whole
@@ -69,6 +69,8 @@ or delivered twice.
    `route.ts`'s answer routed down from @ultimate, results of a concluded branch sent to an asker, `outcomes.ts`), the
    lander's landing reservations, and the "waits on <project>" display with its `remoteProgress` poll. A tell's
    answer, if any, is the other side's own tell; the delivered message names the `tools.tell` call that sends it.
+   A reply-expected tell from before the change that is still in delivery settles `failed`, and @ultimate gets a
+   note naming the `tools.tell` call that sends its answer; old reply-expected remote rows are never open or owed.
    Migrated here: `ultimate-ab-check`, `cross-project-e2e`, `agents/ultimate.md`, README.
 
 The reference below describes the code as it is today.
