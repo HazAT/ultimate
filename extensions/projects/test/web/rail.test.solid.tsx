@@ -128,14 +128,14 @@ beforeEach(async () => {
   harness.failPinReads = false
   resize(true)
   harness.projects = [
-    { name: 'ultimate', url: 'http://127.0.0.1:4747', current: true, busy: 1, questions: 0 },
+    { name: 'ultimate', url: 'http://127.0.0.1:4747', current: true, busy: 1, waiting: 0 },
     {
       name: 'ultimate-eval',
       url: 'http://127.0.0.1:4748',
       current: false,
       busy: 0,
       idle: 3,
-      questions: 2,
+      waiting: 2,
       failed: 1,
       behind: 4,
     },
@@ -457,8 +457,8 @@ it('opens the picker from the phone button with the rail’s projects grouped by
     ),
   ).toEqual([
     [
-      ['Ultimate1 running · 0 questionsthis tab', true],
-      ['Ultimate Eval0 running · 3 idle · 2 questions1 failed · 4 behind2 for you:4748', false],
+      ['Ultimate1 running · 0 waitingthis tab', true],
+      ['Ultimate Eval0 running · 3 idle · 2 waiting1 failed · 4 behind2 for you:4748', false],
       ['My App:4750', false],
     ],
     [['Game:4748', false]],
@@ -484,32 +484,32 @@ it('unfolds a row’s stats only after resting 400 ms on its swatch, swaps them 
   await advance(399)
   expect(unfolded()).toEqual([])
   await advance(1)
-  expect(unfolded()).toEqual(['0 running · 3 idle · 2 questions1 failed · 4 behind'])
+  expect(unfolded()).toEqual(['0 running · 3 idle · 2 waiting1 failed · 4 behind'])
   swatchOf(rows[1]).dispatchEvent(new PointerEvent('pointerleave'))
   rows[1].parentElement!.dispatchEvent(new PointerEvent('pointerleave'))
   flush()
   swatchOf(rows[0]).dispatchEvent(new PointerEvent('pointerenter'))
   flush()
-  expect(unfolded()).toEqual(['1 running · 0 questions'])
+  expect(unfolded()).toEqual(['1 running · 0 waiting'])
   rows[0].parentElement!.dispatchEvent(new PointerEvent('pointerleave'))
   flush()
   expect(unfolded()).toEqual([])
   expect(rows[1].parentElement!.title).toBe(
-    'Ultimate Eval · :4748 · 2 for you\n0 running · 3 idle · 2 questions\n1 failed · 4 behind',
+    'Ultimate Eval · :4748 · 2 for you\n0 running · 3 idle · 2 waiting\n1 failed · 4 behind',
   )
 })
 
 it('rings a tile amber while a question waits, even while it works, and glows once only work is left', async () => {
   harness.projects = [
     harness.projects[0],
-    { name: 'my-app', url: 'http://127.0.0.1:4750', current: false, busy: 2, questions: 1 },
+    { name: 'my-app', url: 'http://127.0.0.1:4750', current: false, busy: 2, waiting: 1 },
   ]
   const container = await mount()
   await advance(4_000)
   const swatch = () => container.querySelector<HTMLElement>('[data-project-swatch="my-app"]')!
   expect(swatch().className).toContain('var(--color-warning)')
   expect(swatch().className).not.toContain('animate-glow')
-  harness.projects = [harness.projects[0], { ...harness.projects[1], questions: 0 }]
+  harness.projects = [harness.projects[0], { ...harness.projects[1], waiting: 0 }]
   await advance(4_000)
   expect(swatch().className).toContain('animate-glow')
   expect(swatch().className).not.toContain('var(--color-warning)')

@@ -6,7 +6,7 @@ export function calmLine(project: RunningProject) {
   return [
     `${project.busy} running`,
     project.idle !== undefined && `${project.idle} idle`,
-    project.questions !== undefined && plural(project.questions, 'question'),
+    project.waiting !== undefined && `${project.waiting} waiting`,
   ]
     .filter(Boolean)
     .join(' · ')

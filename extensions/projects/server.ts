@@ -21,7 +21,7 @@ const HOUR = 60 * 60_000
 
 type Stats = Pick<
   RunningProject,
-  'busy' | 'questions' | 'idle' | 'failed' | 'failingProviders' | 'behind' | 'brokenExtensions'
+  'busy' | 'waiting' | 'idle' | 'failed' | 'failingProviders' | 'behind' | 'brokenExtensions'
 >
 
 const count = (value: unknown) =>
@@ -31,15 +31,15 @@ function statsOf(answer: unknown): Stats {
   const status = (answer ?? {}) as {
     busy?: unknown
     idle?: unknown
-    questions?: { count?: unknown }
+    waiting?: unknown
     failures?: unknown
     providers?: unknown
     head?: { behind?: unknown }
     extensions?: unknown
   }
   const busy = count(status.busy)
-  const questions = count(status.questions?.count)
-  if (busy === undefined || questions === undefined) return {}
+  const waiting = count(status.waiting)
+  if (busy === undefined) return {}
   const idle = count(status.idle)
   const behind = count(status.head?.behind)
   const failingProviders = Array.isArray(status.providers)
@@ -49,7 +49,7 @@ function statsOf(answer: unknown): Stats {
     : undefined
   return {
     busy,
-    questions,
+    ...(waiting !== undefined && { waiting }),
     ...(idle !== undefined && { idle }),
     ...(Array.isArray(status.failures) && { failed: status.failures.length }),
     ...(failingProviders && { failingProviders }),
@@ -233,13 +233,13 @@ async function readMachine({ machine, entries }: Machine) {
 }
 
 function passedStats(project: Partial<RunningProject>): Stats {
-  const { busy, questions, idle, failed, failingProviders, behind, brokenExtensions } = project
+  const { busy, waiting, idle, failed, failingProviders, behind, brokenExtensions } = project
   const providers =
     Array.isArray(failingProviders) &&
     failingProviders.every((provider) => typeof provider === 'string')
   return {
     ...(count(busy) !== undefined && { busy }),
-    ...(count(questions) !== undefined && { questions }),
+    ...(count(waiting) !== undefined && { waiting }),
     ...(count(idle) !== undefined && { idle }),
     ...(count(failed) !== undefined && { failed }),
     ...(providers && { failingProviders }),
