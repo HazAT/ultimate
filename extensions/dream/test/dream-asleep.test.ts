@@ -90,6 +90,7 @@ async function fixture(expectedChapter = READY.chapter) {
     home,
     chapter: { name: 'the-beginning', number: 1 },
     want: (api: unknown) => services.get(api),
+    need: () => ({ concludedIn: async () => new Set() }),
     conversations: () => [],
     resource: (key: string, create: () => unknown) => {
       if (!resources.has(key)) resources.set(key, create())

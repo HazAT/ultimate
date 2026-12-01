@@ -91,11 +91,11 @@ export const ReadyAction = actionRef<null, { asked: number }>('dream', 'ready')
 export const DismissAction = actionRef<null, { dismissed: true }>('dream', 'dismiss')
 /**
  * `{ chapter, learned, handoff }`: @ultimate prepares the next chapter and puts the Fall asleep card up; a second call
- * replaces it.
+ * replaces it. `unmentioned` lists the open conversations and question askers the handoff does not name as `#id`.
  */
 export const PrepareAction = actionRef<
   { chapter: string; learned: string[]; handoff: string },
-  Prepared
+  Prepared & { unmentioned: string[] }
 >('dream', 'prepare')
 /** `{ name? }` → progress: seed, back up and restart into the prepared chapter. User-only. */
 export const AsleepAction = actionRef<{ name?: string }, { sleep: Sleep }>('dream', 'asleep')

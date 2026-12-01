@@ -84,7 +84,10 @@ On `dream.ready`, call `prepare` once:
 - `handoff`: a fresh handover, written now: what is open and how far each got, what landed from the dream, the
   decisions and the user's corrections, and what to do next (Markdown, at most 12,000 characters).
 
-It puts the Fall asleep card in your conversation and pins it in the status line. Then tell the user in your final answer what
+It puts the Fall asleep card in your conversation and pins it in the status line. It also lists the open work: every
+branch and side chat not concluded, and every open question card. The new chapter's first input lists them again,
+and `prepare` answers with `unmentioned`: the ones your handoff does not name as `#id`. Name each in the handoff with
+what it needs, or conclude it, and call `prepare` again until that list is empty. Then tell the user in your final answer what
 the chapter carries, and that the card's Fall asleep button switches when they are ready. Only they press it. Fall
 asleep refuses while any conversation, branches included, is busy and names them; a branch still
 running is finished or stopped first, and one waiting on an answer should be named in the handover. `prepare` again
