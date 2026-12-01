@@ -311,7 +311,11 @@ export function route(host: ExtensionHost) {
         for (const { to, text, requestId, options } of task.state.checkpoint.routes) {
           if (!text.trim()) continue
           const id = runtime.conversationId
-          await send(host, id, { to: `#${to}`, text, reply: false }, ctx, { requestId, ...options })
+          await send(host, id, { to: `#${to}`, text, reply: false }, ctx, {
+            requestId,
+            ...options,
+            stillReports: async (tx: Tx) => !(await concludedOrWorkUnderway(host, tx, id)),
+          })
         }
         await runtime.commit(
           () =>

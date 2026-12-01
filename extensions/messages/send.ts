@@ -1,4 +1,4 @@
-import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
+import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -74,6 +74,7 @@ export async function send(
     device?: Device
     via?: Via
     report?: boolean
+    stillReports?: (tx: Tx) => Promise<boolean>
     serveBranch?: true
   } = {},
 ) {
@@ -161,7 +162,11 @@ export async function send(
     }
     if (options.serveBranch && typeof from === 'number' && typeof to === 'number')
       await serve(host, tx, from, { kind: 'branch', id: to })
-    const { report, note } = options
+    let { report, note } = options
+    if (report && options.stillReports && !(await options.stillReports(tx))) {
+      report = false
+      note = true
+    }
     const message = await append(tx, {
       from,
       to,
