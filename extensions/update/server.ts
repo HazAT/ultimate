@@ -69,7 +69,7 @@ async function restartAfterCoreLanding(
 ) {
   if (!(await stale())) return
   const error = await host.restart(async () => {})
-  if (!swapAlreadyRunning(error)) host.notice(`Restart after landing failed: ${error}`)
+  if (!swapAlreadyRunning(error)) host.notice(`Restart after landing or update failed: ${error}`)
 }
 
 const swapAlreadyRunning = (error: string) => error.startsWith('A core swap is already in progress')
@@ -228,16 +228,20 @@ export default function update(host: ExtensionHost) {
         shared.ticking = undefined
       })
   }
+  const restartOnNewCore = async () => {
+    rebuiltOnOpen(
+      'onBeforeLoad installs an owed lockfile again, and a new core boots on the landed code',
+      loadable(host)
+        .then(() => restartAfterCoreLanding(host, stale))
+        .catch((error: unknown) => host.notice(`After landing: ${String(error)}`)),
+    )
+  }
+  host.react('install-landed', [SubmissionLanded], restartOnNewCore, { from: 'now' })
   host.react(
-    'install-landed',
-    [SubmissionLanded],
-    async () => {
-      rebuiltOnOpen(
-        'onBeforeLoad installs an owed lockfile again, and a new core boots on the landed code',
-        loadable(host)
-          .then(() => restartAfterCoreLanding(host, stale))
-          .catch((error: unknown) => host.notice(`After landing: ${String(error)}`)),
-      )
+    'restart-updated',
+    [Applied],
+    async (_tx, { data }) => {
+      if (data.needsRestart) await restartOnNewCore()
     },
     { from: 'now' },
   )
