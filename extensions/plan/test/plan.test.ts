@@ -369,7 +369,7 @@ it('moves a worker back to an earlier task when relinked', async () => {
       async (tx) => (await tx.createConversation({ ownership: { kind: 'ownerless' } })).id,
       context,
     )
-    await call({ action: 'create', title: 'Export', body: 'Export changes' })
+    await call({ action: 'create', title: 'Export', body: 'Acceptance criteria:\n1. Exported' })
     for (const name of ['Fix export', 'Verify export'])
       await call({ action: 'add', epic: 'E1', title: name, role: 'worker', description: name })
     await call({ action: 'update', key: 'E1.2', child: worker })
