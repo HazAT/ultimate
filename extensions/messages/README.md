@@ -53,6 +53,9 @@ or delivered twice.
    conversation here. `board.serving` keeps another project's request handed to a branch or a reply-expected `tell`
    until step 6. A branch or another project that asked @ultimate something gets an automation's result only when
    @ultimate's run, woken by the fire, sends it on with `message` or `tell`.
+   The A/B found one lost wake older than this step: a branch's report went as a note while it waited on a `notify`
+   that never fires (on a concluded branch). A waking notify now keeps a landed branch open but never holds back
+   its report.
 5. **One call record per subagent and branch.** Approved by the user: each subagent or branch call has one record
    that settles exactly once, with a liveness lease on the existing status poll instead of a timeout. It replaces the
    reported and early-reply bookkeeping and closes the hung-child gap. Subagents and branches only; `tell`
