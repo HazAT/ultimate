@@ -200,11 +200,10 @@ it('renders one inline card for an error-report provider that throws, without re
 })
 
 it('hides a dismissed load error until its error changes', async () => {
-  const load = (error?: string) =>
+  const load = (error: string) =>
     registry.setLoaders({
       'extensions/flaky/web.solid.tsx': async () => {
-        if (error) throw new Error(error)
-        return { default: {} }
+        throw new Error(error)
       },
     })
   await load('first failure')
@@ -222,6 +221,50 @@ it('hides a dismissed load error until its error changes', async () => {
   await load('second failure')
   flush()
   expect(card()).toContain('second failure')
+  container.remove()
+  await registry.setLoaders({})
+})
+
+it('keeps a dismissed component error hidden while it rethrows the same message', async () => {
+  allowAgentNameCollisions('ui-sdk registers each surface TooltipTrigger and its Button', 'Agent')
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const [failure, setFailure] = createSignal({ text: 'overlay broke' })
+  function BrokenOverlay() {
+    createEffect(
+      () => failure(),
+      ({ text }) => {
+        throw new Error(text)
+      },
+    )
+    return null
+  }
+  await registry.setLoaders({
+    'extensions/agent/web.solid.tsx': async () => ({
+      default: {
+        surfaces: [{ id: 'agent', title: 'Agent', icon: () => null, component: () => null }],
+      },
+    }),
+    'extensions/rethrowing/web.solid.tsx': async () => ({
+      default: { slots: { overlay: [BrokenOverlay] } },
+    }),
+  })
+  registry.receiveSystem()
+  const container = renderSolid(() => <App />)
+  const card = () => container.querySelector('[data-extension-error="rethrowing"]')?.textContent
+  flush()
+  await settle()
+  await vi.waitFor(() => expect(card()).toContain('overlay broke'))
+  await agent.act({ steps: [{ ref: 'Dismiss: rethrowing failed', action: 'press' }] })
+  flush()
+  expect(card()).toBeUndefined()
+  setFailure({ text: 'overlay broke' })
+  flush()
+  await settle()
+  expect(card()).toBeUndefined()
+  setFailure({ text: 'overlay broke again' })
+  flush()
+  await settle()
+  expect(card()).toContain('overlay broke again')
   container.remove()
   await registry.setLoaders({})
 })
