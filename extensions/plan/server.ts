@@ -171,32 +171,6 @@ async function answeredSinceFork(tx: Tx, id: ConversationId, at: EntryId) {
   return false
 }
 
-async function hasVisiblePlanNote(tx: Tx, id: ConversationId) {
-  const head = await tx.latestHeadMarker(id)
-  const visible = new Map<EntryId, boolean>()
-  let cursor: Cursor | undefined
-  do {
-    const page = await tx.scanEntries(
-      { conversationId: id, ...(head ? { minEntryId: head.head } : {}), order: 'descending' },
-      64,
-      cursor,
-    )
-    for (const entry of page.items) {
-      for (const edit of (entry.edits ?? []).toReversed())
-        if (!visible.has(edit.target))
-          visible.set(edit.target, edit.action === 'replace' && edit.messages.length > 0)
-      if (
-        entry.kind === 'plan.note' &&
-        entry.head === undefined &&
-        (visible.get(entry.id) ?? Boolean(entry.model?.length))
-      )
-        return true
-    }
-    cursor = page.next
-  } while (cursor !== undefined)
-  return false
-}
-
 const noteEntry = (content: string) => ({
   entries: [
     {
@@ -294,8 +268,10 @@ export default (host: ExtensionHost) => {
               !!branch && !(await answeredSinceFork(tx, conversationId, branch.at))
             started.started = true
             if (unusedForkPlan) {
-              Object.assign(await tx.doc(Plan, conversationId), Plan.definition.initial())
-              if (!branch.brief && (await hasVisiblePlanNote(tx, conversationId)))
+              const plan = await tx.doc(Plan, conversationId)
+              const inherited = planNote(plan)
+              Object.assign(plan, Plan.definition.initial())
+              if (!branch.brief && inherited !== undefined)
                 return noteEntry(
                   'This branch starts with an empty plan; any earlier <plan> note and its epic or task keys belong to the parent branch.',
                 )
