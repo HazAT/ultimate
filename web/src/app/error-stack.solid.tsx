@@ -53,11 +53,10 @@ function StackedErrorCard(props: {
   )
 }
 
-const [dismissed, setDismissed] = createRoot(() => createSignal<string[]>([]))
-const isDismissed = (extension: string, error: string) =>
-  dismissed().includes(`${extension}: ${error}`)
+const [dismissed, setDismissed] = createRoot(() => createSignal<Record<string, string>>({}))
+const isDismissed = (extension: string, error: string) => dismissed()[extension] === error
 const dismiss = (extension: string, error: string) =>
-  setDismissed((current) => [...current, `${extension}: ${error}`])
+  setDismissed((current) => ({ ...current, [extension]: error }))
 
 export function ExtensionErrors(props: { stack: HTMLElement }) {
   const extensions = useExtensions()
