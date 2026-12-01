@@ -14,8 +14,10 @@ export type Seed = {
   questions: {
     text: string
     ref: string
+    from?: ConversationId
     options?: { label: string; key?: string; recommended?: boolean }[]
   }[]
+  open: { id: ConversationId; title: string; label?: string }[]
   automations: {
     name: string
     prompt?: string

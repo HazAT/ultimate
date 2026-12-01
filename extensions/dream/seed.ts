@@ -1,3 +1,4 @@
+import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -6,6 +7,7 @@ import { chapterScriptsRoot } from '../../lib/chapters.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
 import { openQuestion } from '../../lib/message-state.shared.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
+import { ConversationsApi } from '../conversations/api.ts'
 import type { MemoryItem } from '../lineage/refs.ts'
 import { TodosApi } from '../todos/api.ts'
 import { Memory, Roots } from '../lineage/api.ts'
@@ -51,6 +53,68 @@ const builtInOf = (item: Automation | undefined) =>
       }
     : null
 
+const RUN_LABELS = new Set(['watcher', 'automation'])
+
+export async function openConversations(host: ExtensionHost, tx: Tx): Promise<Seed['open']> {
+  const concluded = await host.need(ConversationsApi).concludedIn(tx)
+  const roots = new Set((await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots)
+  const standing = new Set(Object.values(await tx.doc(Standing, ROOT_CONVERSATION_ID)))
+  return host
+    .conversations()
+    .filter(
+      ({ id, ownerTaskId, label }) =>
+        ownerTaskId === undefined &&
+        !concluded.has(id) &&
+        !roots.has(id) &&
+        !standing.has(id) &&
+        !(label && RUN_LABELS.has(label)),
+    )
+    .map(({ id, title, label }) => ({ id, title: title ?? `#${id}`, ...(label ? { label } : {}) }))
+}
+
+export async function openQuestions(tx: Tx): Promise<Seed['questions']> {
+  const questions: Seed['questions'] = []
+  for (const message of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages) {
+    if (!openQuestion(message)) continue
+    const asked = {
+      ref: `#${message.id}`,
+      ...(typeof message.from === 'number' ? { from: message.from } : {}),
+    }
+    if (message.questions?.length)
+      for (const { text, options } of message.questions)
+        questions.push({
+          text,
+          ...asked,
+          ...(options?.length
+            ? {
+                options: options.map(({ label, key, recommended }) => ({
+                  label,
+                  ...(key ? { key } : {}),
+                  ...(recommended ? { recommended } : {}),
+                })),
+              }
+            : {}),
+        })
+    else questions.push({ text: message.text, ...asked })
+  }
+  return questions
+}
+
+export function unmentioned(
+  handoff: string,
+  open: Seed['open'],
+  questions: Seed['questions'],
+  ultimate: ConversationId,
+) {
+  const named = (id: ConversationId) => new RegExp(`#${id}(?!\\d)`).test(handoff)
+  const missing = new Map<ConversationId, string>()
+  for (const { id, title } of open) if (!named(id)) missing.set(id, `#${id} ${title}`)
+  for (const { from, text } of questions)
+    if (from !== undefined && from !== ultimate && !named(from) && !missing.has(from))
+      missing.set(from, `#${from} asks: ${text}`)
+  return [...missing.values()]
+}
+
 const prototypeFreeMemoryIndex = () => Object.create(null) as Record<string, MemoryItem>
 const detachTransactionOverlays = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 export async function buildSeed(host: ExtensionHost, prepared: Prepared): Promise<Seed> {
@@ -67,27 +131,8 @@ export async function buildSeed(host: ExtensionHost, prepared: Prepared): Promis
         if (!memories[slug] || memory.updated > memories[slug].updated) memories[slug] = memory
       }
     }
-    const questions: Seed['questions'] = []
-    for (const message of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages) {
-      if (!openQuestion(message)) continue
-      const ref = `#${message.id}`
-      if (message.questions?.length)
-        for (const { text, options } of message.questions)
-          questions.push({
-            text,
-            ref,
-            ...(options?.length
-              ? {
-                  options: options.map(({ label, key, recommended }) => ({
-                    label,
-                    ...(key ? { key } : {}),
-                    ...(recommended ? { recommended } : {}),
-                  })),
-                }
-              : {}),
-          })
-      else questions.push({ text: message.text, ref })
-    }
+    const questions = await openQuestions(tx)
+    const open = await openConversations(host, tx)
     for (const slug of about)
       if (!memories[slug]) throw new Error(`Chapter seed lost user memory ${slug}`)
     const todos = (await host.want(TodosApi)?.listOpen(tx)) ?? []
@@ -152,6 +197,7 @@ export async function buildSeed(host: ExtensionHost, prepared: Prepared): Promis
       memories,
       todos,
       questions,
+      open,
       automations: triggers,
       scripts: watchers,
       counts: {
@@ -178,6 +224,21 @@ const optionsText = (options: NonNullable<Seed['questions'][number]['options']>)
 
 export const writeSeed = (dir: string, seed: Seed) => writeJson(join(dir, 'seed.json'), seed)
 
+function openWorkText({ from, open, questions }: Seed) {
+  if (!open.length && !questions.length) return []
+  return [
+    '',
+    `Still open when you fell asleep; read each in ${from.name} before you pick it up:`,
+    ...open.map(
+      ({ id, title, label }) => `- ${from.name}#${id}${label ? ` (${label})` : ''}: ${title}`,
+    ),
+    ...questions.map(
+      ({ ref, from: asker, text }) =>
+        `- Question ${from.name}${ref}${asker === undefined ? '' : ` from ${from.name}#${asker}`}: ${text}`,
+    ),
+  ]
+}
+
 function chapterText(host: ExtensionHost, seed: Seed) {
   const { from } = seed
   return [
@@ -191,6 +252,7 @@ function chapterText(host: ExtensionHost, seed: Seed) {
     '<handoff>',
     seed.continues.handoff,
     '</handoff>',
+    ...openWorkText(seed),
     '',
     'Greet the user in one or two lines, say you are ready, then continue that work: check what is still open (branches, questions, to-dos) and pick it up. The user may check you in a side chat: what this project is, what is open, what the rules are and who you work with.',
   ].join('\n')
