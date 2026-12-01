@@ -226,10 +226,61 @@ it('names each match of an ambiguous selector by role and name, and suggests sco
     expect(text).toContain('matches 2 elements')
     expect(text).toContain('1) button "Save"')
     expect(text).toContain('2) button "Save draft"')
-    expect(text).toContain('Scope it')
+    expect(text).toContain('scope it')
     expect(text).not.toContain(wide)
+    // Agents retried the bare selector; each match now carries a selector that picks it.
+    const picked = JSON.parse(
+      text.split('2) button "Save draft": Save: ')[1].split('\n')[0],
+    ) as string
+    const clicked = await browser.execute(
+      {
+        url: `data:text/html,<button onclick="document.title='first'">Save</button><button aria-label="Save draft" onclick="document.title='second'">Save</button>`,
+        steps: [{ click: picked }, { eval: 'document.title' }],
+        screenshot: false,
+      },
+      api,
+      context,
+    )
+    expect((clicked.output as { text: string }[])[0].text).toContain('Step 2: OK "second"')
   } finally {
     for (const close of closers) await close()
+    await removeTemp(directory)
+  }
+})
+
+// An eval cut off by a reload failed with Playwright's bare "Execution context was destroyed", and agents retried it.
+it('says an eval lost to a reload and points to until', async () => {
+  const directory = await temp('ultimate-browser-reload-')
+  const closers: (() => Promise<void>)[] = []
+  const page = createServer((_request, response) => response.end('<p>page</p>'))
+  await new Promise<void>((done) => page.listen(0, '127.0.0.1', done))
+  const host = createTestExtensionHost({
+    home: join(directory, 'home'),
+    projectRoot: directory,
+    resource: <T>(_name: string, create: () => T) => create(),
+    onClose: (close: () => Promise<void>) => closers.push(close),
+    system: () => ({ process: { url: 'http://127.0.0.1:1/' } }),
+  })
+  const browser = browserExtension(host).tools!.find((tool) => tool.name === 'browser')!
+  const api = { output() {} } as unknown as ToolExecutionApi
+  try {
+    const { port } = page.address() as { port: number }
+    const result = await browser.execute(
+      {
+        url: `http://127.0.0.1:${port}/`,
+        steps: [{ eval: 'new Promise(() => location.reload())' }],
+        screenshot: false,
+      },
+      api,
+      context,
+    )
+    expect(result.isError).toBe(true)
+    const text = (result.output as { text: string }[])[0].text
+    expect(text).toContain('The page reloaded or navigated while this eval ran')
+    expect(text).toContain('until step')
+  } finally {
+    for (const close of closers) await close()
+    await new Promise((done) => page.close(done))
     await removeTemp(directory)
   }
 })

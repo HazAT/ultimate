@@ -135,8 +135,11 @@ async function namingMatches(page: Page, selector: string, error: unknown): Prom
   )
   throw new Error(
     [
-      `${JSON.stringify(selector)} matches ${count} elements; a step needs exactly one. Scope it to one card or panel ('[data-entry-id="42"] button:has-text("Retry")'), or find the control with a ui query step. The matches:`,
-      ...shown.map((match, index) => `  ${index + 1}) ${match}`),
+      `${JSON.stringify(selector)} matches ${count} elements; a step needs exactly one. Pick one by its selector below, scope it to one card or panel ('[data-entry-id="42"] button:has-text("Retry")'), or find the control with a ui query step. The matches:`,
+      ...shown.map(
+        (match, index) =>
+          `  ${index + 1}) ${match}: ${JSON.stringify(`${selector} >> nth=${index}`)}`,
+      ),
       ...(count > shown.length ? [`  … and ${count - shown.length} more`] : []),
     ].join('\n'),
   )
@@ -455,7 +458,13 @@ export default function browserExtension(host: ExtensionHost) {
                     if ('error' in outcome) throw new Error(outcome.error.replace(/^Error: /, ''))
                     value = outcome.result
                   }
-                } else value = await guard(page.evaluate(step.eval))
+                } else
+                  value = await guard(page.evaluate(step.eval)).catch((error: unknown) => {
+                    if (!String(error).includes('Execution context was destroyed')) throw error
+                    throw new Error(
+                      'The page reloaded or navigated while this eval ran, so its result is lost. Wait for the state you need with an until step ({ui: label, is}, {entry: kind}, {event: name}) and eval after it; an eval never waits.',
+                    )
+                  })
                 outcomes.push(
                   `Step ${index + 1}: OK${value === undefined ? '' : ` ${JSON.stringify(value)}`}`,
                 )
