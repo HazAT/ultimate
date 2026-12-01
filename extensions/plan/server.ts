@@ -411,7 +411,13 @@ export default (host: ExtensionHost) => {
                 if (args.verdict !== undefined) item.verdict = args.verdict
                 if (task) {
                   if (args.description !== undefined) item.description = args.description
-                  if (args.child !== undefined) item.child = parseConversationId(args.child)
+                  if (args.child !== undefined) {
+                    const child = parseConversationId(args.child)
+                    for (const epic of Object.values(plan.epics))
+                      for (const other of Object.values(epic.tasks))
+                        if (other.key !== item.key && other.child === child) delete other.child
+                    item.child = child
+                  }
                 } else {
                   if (args.body !== undefined) item.body = args.body
                 }

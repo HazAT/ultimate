@@ -255,7 +255,7 @@ it('shares the root ledger read-only with descendants, saves verdicts, and repla
   }
 })
 
-it('indexes linked children with their task and renames them after it', async () => {
+async function taskIndexFixture() {
   const directory = await temp('ultimate-plan-index-')
   const prepared = await prepareHarness({
     ultimateRoot: directory,
@@ -298,6 +298,15 @@ it('indexes linked children with their task and renames them after it', async ()
     (await opened.harness.snapshot(TaskIndex, opened.root.id, context))?.children
   const title = async (id: ConversationId) =>
     (await opened.harness.snapshot(Metadata, id, context))?.title
+  const close = async () => {
+    await opened.close()
+    await removeTemp(directory)
+  }
+  return { opened, call, index, title, close }
+}
+
+it('indexes linked children with their task and renames them after it', async () => {
+  const { opened, call, index, title, close } = await taskIndexFixture()
   try {
     const [first, second] = await opened.harness.commit(
       async (tx) => [
@@ -349,8 +358,31 @@ it('indexes linked children with their task and renames them after it', async ()
     expect(Object.keys((await index())!)).toEqual([String(second)])
     expect(await title(second)).toBe('Build it well')
   } finally {
-    await opened.close()
-    await removeTemp(directory)
+    await close()
+  }
+})
+
+it('moves a worker back to an earlier task when relinked', async () => {
+  const { opened, call, index, title, close } = await taskIndexFixture()
+  try {
+    const worker = await opened.harness.commit(
+      async (tx) => (await tx.createConversation({ ownership: { kind: 'ownerless' } })).id,
+      context,
+    )
+    await call({ action: 'create', title: 'Export', body: 'Export changes' })
+    for (const name of ['Fix export', 'Verify export'])
+      await call({ action: 'add', epic: 'E1', title: name, role: 'worker', description: name })
+    await call({ action: 'update', key: 'E1.2', child: worker })
+    expect((await index())?.[worker]?.key).toBe('E1.2')
+
+    await call({ action: 'update', key: 'E1.1', child: worker })
+    const tasks = (await opened.harness.snapshot(Plan, opened.root.id, context))!.epics.E1.tasks
+    expect(tasks['E1.1'].child).toBe(worker)
+    expect((await index())?.[worker]).toMatchObject({ key: 'E1.1', title: 'Fix export' })
+    expect(tasks['E1.2'].child).toBeUndefined()
+    expect(await title(worker)).toBe('Fix export')
+  } finally {
+    await close()
   }
 })
 
