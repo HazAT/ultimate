@@ -27,12 +27,9 @@ import { ownerOutput, sameOwner, Serving, Started } from './addresses.ts'
 import { sendResult } from './delivery.ts'
 import { scanNonterminalTasks } from './tasks.ts'
 
-async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId) {
+async function hasRunQueuedInputOrPendingReport(tx: Tx, id: ConversationId) {
   if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return true
-  if ((await scanNonterminalTasks(tx, 'ultimate.subagent-reporter', id)).length) return true
-  return (await scanNonterminalTasks(tx, 'lineage.notify', id)).some(
-    (task) => (task.input as { wake?: unknown }).wake !== false,
-  )
+  return (await scanNonterminalTasks(tx, 'ultimate.subagent-reporter', id)).length > 0
 }
 
 async function concludedOrWorkUnderway(
@@ -47,7 +44,7 @@ async function concludedOrWorkUnderway(
 }
 
 export async function working(tx: Tx, id: ConversationId): Promise<boolean> {
-  if (await hasRunQueuedInputOrWakeTask(tx, id)) return true
+  if (await hasRunQueuedInputOrPendingReport(tx, id)) return true
   const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
   if (
     log.messages.some(
@@ -62,7 +59,7 @@ export async function working(tx: Tx, id: ConversationId): Promise<boolean> {
 async function hasBusyDescendant(tx: Tx, id: ConversationId): Promise<boolean> {
   for (const child of Object.values((await tx.doc(Subagents, id)).agents))
     if (
-      (await hasRunQueuedInputOrWakeTask(tx, child.conversationId)) ||
+      (await hasRunQueuedInputOrPendingReport(tx, child.conversationId)) ||
       (await hasBusyDescendant(tx, child.conversationId))
     )
       return true

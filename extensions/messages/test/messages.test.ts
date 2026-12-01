@@ -91,6 +91,25 @@ const reporter = defineTask<{ delivered: boolean }, { phase: 'deliver' | 'report
   abort: (_task, runtime, caller) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), caller),
 })
+/** Stands in for a notify on a conversation that never answers again (a concluded branch): asleep for good. */
+const pendingNotify = defineTask<{ target: number; wake: boolean }, { phase: 'wait' }, null>({
+  name: 'lineage.notify',
+  version: 1,
+  initial: () => ({ phase: 'wait' }),
+  phases: {
+    wait: (_task, runtime, caller) =>
+      runtime.commit(
+        () => ({
+          status: 'sleeping',
+          signals: [SubmissionSettled.key('never')],
+          checkpoint: { phase: 'wait' },
+        }),
+        caller,
+      ),
+  },
+  abort: (_task, runtime, caller) =>
+    runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), caller),
+})
 const anchor = defineTask<null, { phase: 'done' }, null>({
   name: 'messages-test.anchor',
   version: 1,
@@ -260,7 +279,7 @@ async function fixture(
   prepared.registry.install(
     defineExtension({
       name: 'test-hold',
-      tasks: [anchor, reporter],
+      tasks: [anchor, reporter, pendingNotify],
       tools: [
         defineTool({
           name: 'hold',
@@ -1814,6 +1833,25 @@ it("leaves a branch's answer as a note while a subagent's report is still on its
   await until(async () => (await b.from()).length === 2)
   expect((await b.from())[1].report).toBeUndefined()
   await f.opened.harness.abortTask(pending, context)
+})
+it("wakes the starter with a branch's final answer while the branch waits on a notify", async () => {
+  // ultimate-eval ym6a: a branch notified on a sibling that had landed and concluded, so the notify never fired;
+  // its final report went as a note and the starter slept until the run was stopped.
+  const f = await fixture()
+  const b = await branched(f)
+  const notify = await f.opened.harness.commit(
+    (tx) =>
+      tx.createTask(
+        pendingNotify,
+        { target: 999, wake: true },
+        { conversationId: b.id, ownership: { kind: 'conversation' }, background: true },
+      ),
+    context,
+  )
+  await b.later('Waiting on #999 to land')
+  await until(async () => (await b.from()).length === 2)
+  expect((await b.from())[1].report).toBe(true)
+  await f.opened.harness.abortTask(notify, context)
 })
 it("wakes the starter with a branch's answer to the user typing in it", async () => {
   const f = await fixture()
