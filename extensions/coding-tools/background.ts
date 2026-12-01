@@ -3,9 +3,9 @@ import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { Tx } from '@earendil-works/pi-durable'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, writeFileSync } from 'node:fs'
-import { mkdir, open, readdir, rm } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isMissing, inProcess } from '../../lib/errors.shared.ts'
+import { ignoring, isMissing, inProcess } from '../../lib/errors.shared.ts'
 import { readPidFile, spawnGroup, stopGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { BackgroundGroups } from './api.ts'
@@ -32,6 +32,7 @@ export async function startBackground(
   const pidFile = join(directory, `${name}.pid`)
   const log = join(directory, `${name}.log`)
   writeFileSync(log, '')
+  writeFileSync(join(directory, `${name}.cmd`), command)
   const group = spawnGroup(
     'bash',
     ['-c', `exec </dev/null >>${quoted(log)} 2>&1\n${dropHostNodeEnv}\n${command}`],
@@ -122,7 +123,8 @@ export async function stopStarted(home: string, taken: Started[]) {
     const pidFile = join(conversationGroups(home, String(conversation)), `${name}.pid`)
     const pid = await readPidFile(pidFile)
     if (pid) await stopGroup(pid, { pidFile })
-    await rm(join(conversationGroups(home, String(conversation)), `${name}.log`), { force: true })
+    for (const file of [`${name}.log`, `${name}.cmd`])
+      await rm(join(conversationGroups(home, String(conversation)), file), { force: true })
   }
 }
 
@@ -135,11 +137,50 @@ async function filesIn(directory: string) {
   }
 }
 
-export async function sweepEarlierProcesses(home: string, keep = startedByThisProcess) {
+export type Swept = {
+  conversation: ConversationId
+  name: string
+  pgid: number
+  command: string
+  log: string
+}
+
+async function stillRunning(home: string, keep: (name: string) => boolean) {
+  const found: Swept[] = []
+  for (const id of await filesIn(groups(home))) {
+    const directory = conversationGroups(home, id)
+    for (const file of await filesIn(directory)) {
+      if (!file.endsWith('.pid') || keep(file)) continue
+      const name = file.slice(0, -'.pid'.length)
+      const pgid = await readPidFile(join(directory, file))
+      const command = await readFile(join(directory, `${name}.cmd`), 'utf8').catch(
+        ignoring(isMissing),
+      )
+      if (pgid && command !== undefined)
+        found.push({
+          conversation: Number(id) as ConversationId,
+          name,
+          pgid,
+          command,
+          log: join(directory, `${name}.log`),
+        })
+    }
+  }
+  return found
+}
+
+export async function sweepEarlierProcesses(
+  home: string,
+  keep = startedByThisProcess,
+  announce: (swept: Swept[]) => Promise<void> = async () => {},
+) {
+  const swept = await stillRunning(home, keep)
+  const logs = new Set(swept.map(({ name }) => `${name}.log`))
   for (const id of await filesIn(groups(home))) {
     const directory = conversationGroups(home, id)
     await sweepPidFiles(directory, keep)
     for (const file of await filesIn(directory))
-      if (!keep(file)) await rm(join(directory, file), { force: true })
+      if (!keep(file) && !logs.has(file)) await rm(join(directory, file), { force: true })
   }
+  await announce(swept)
 }

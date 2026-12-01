@@ -205,10 +205,18 @@ async function runSuite(suite: Suite, args: string[], selected?: number) {
 async function affected(args: string[]) {
   const cwd = process.cwd()
   const list = args.includes('--list')
-  const base = args.find((arg) => arg !== '--list')
+  const json = args.includes('--json')
+  if (json && !list) throw new Error('--json only goes with --list: affected --list --json [base]')
+  const base = args.find((arg) => arg !== '--list' && arg !== '--json')
   const from =
     base ?? process.env.ULTIMATE_LANDER_BASE ?? (await git(cwd, 'merge-base', 'HEAD', 'main'))
   const { paths, whole, files } = await select(cwd, from)
+  if (json) {
+    console.log(
+      JSON.stringify({ paths, whole, files: { fast: [...files.fast], e2e: [...files.e2e] } }),
+    )
+    return 0
+  }
   console.log(`${paths.length} paths changed since ${from.slice(0, 8)}.`)
   for (const suite of suites)
     console.log(
@@ -230,6 +238,8 @@ async function affected(args: string[]) {
 if (import.meta.main) {
   const [mode, ...args] = process.argv.slice(2)
   if (mode !== 'fast' && mode !== 'e2e' && mode !== 'affected')
-    throw new Error('Usage: node scripts/test.ts fast|e2e [vitest args] | affected [--list] [base]')
+    throw new Error(
+      'Usage: node scripts/test.ts fast|e2e [vitest args] | affected [--list [--json]] [base]',
+    )
   process.exitCode = await (mode === 'affected' ? affected(args) : runSuite(mode, args))
 }
