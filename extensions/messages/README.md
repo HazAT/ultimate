@@ -27,8 +27,8 @@ Beyond the tests, these paths were seen working in real use:
 
 - **Conclusion wake:** a branch concluded by the user woke its starter once, naming who concluded it (#1230068,
   entries 1311550–1311553).
-- **One-way tells between projects:** @changelog in danielgriesser.com fact-checked with a one-way tell and got its
-  answer back as the other side's own tell (#13877/22130 there).
+- **One-way tells between projects:** another project's agent fact-checked with a one-way tell and got its answer back
+  as the other side's own tell.
 - **Report dedupe:** a report submitted a second time under its `subagent-answer:<answer>` request id leaves one
   `subagents.report` in the caller (a throwaway test on `subagents.test.ts`'s `gatedFixture`, 2026-12-01).
 - **Old→new tell refusal:** a `remote` action with `reply: true`, as an Ultimate from before one-way tells sends it,

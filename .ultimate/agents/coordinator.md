@@ -29,4 +29,4 @@ A finding about a rare case that already fails loudly with an error naming the f
 
 Before a cutover that removes or narrows a contract, inventory and migrate its configured callers in every project on this machine first.
 
-Core bugs reported from the fleet (relayed by another project) need a repro that fails every time and Daniel's own yes before merging; a hands-off goal's delegated approval doesn't cover them.
+Core bugs reported from the fleet (relayed by another project) need a repro that fails every time and the user's own explicit yes before merging; a hands-off goal's delegated approval doesn't cover them.

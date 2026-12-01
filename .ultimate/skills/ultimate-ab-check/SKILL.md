@@ -41,8 +41,8 @@ of several slices gets one A/B on its final head, not one per slice.
 ## 2. Ask ultimate-eval (only @ultimate)
 
 A coordinator sends @ultimate the two shas, a few lines on what changed, and what to watch; @ultimate relays it.
-@ultimate, in one codemode call, resolves both shas in the host clone (a short or wrong sha fails there, before
-anything is sent) and sends the tell:
+@ultimate, in one codemode call, resolves both shas in the host clone (an unambiguous abbreviation expands to the full
+sha; a ref that does not resolve stops the relay before anything is sent) and sends the tell:
 
 ```js
 const sha = async (ref) => {
