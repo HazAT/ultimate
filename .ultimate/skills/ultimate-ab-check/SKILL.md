@@ -46,8 +46,11 @@ anything is sent) and sends the tell:
 
 ```js
 const sha = async (ref) => {
-  const r = await tools.bash({ command: `git -C ~/Projects/ultimate rev-parse --verify '${ref}^{commit}'` })
-  if (r.exitCode !== 0) throw new Error(`${ref} is not a commit in ~/Projects/ultimate: ${r.output}`)
+  const r = await tools.bash({
+    command: `git -C ~/Projects/ultimate rev-parse --verify '${ref}^{commit}'`,
+  })
+  if (r.exitCode !== 0)
+    throw new Error(`${ref} is not a commit in ~/Projects/ultimate: ${r.output}`)
   return r.output.trim()
 }
 const head = await sha('<sha under test>')
