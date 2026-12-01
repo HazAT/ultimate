@@ -527,36 +527,23 @@ describe('conversation state', () => {
     expect(delivering.map((m) => m.id)).toEqual([7])
   })
 
-  it('awaits remote replies and timers', () => {
-    const remote = messagesLog({
+  it('awaits timers, never a one-way tell', () => {
+    const told = messagesLog({
       from: 2 as ConversationId,
       to: 'remote',
+      reply: false,
       remote: { project: 'ultimate-eval', machine: 'local', key: 'test' },
     })
-    expect(conversationState(primary, remote)).toBe('awaiting')
+    expect(conversationState(primary, told)).toBe('idle')
+    const timers = [{ name: 'Check result', nextAt: 200, subscribers: [2] }]
+    expect(conversationState(primary, messagesLog(), timers)).toBe('awaiting')
     expect(
-      conversationState(primary, messagesLog(), [
-        { name: 'Check result', nextAt: 200, subscribers: [2] },
-      ]),
-    ).toBe('awaiting')
-  })
-
-  it('adds remote progress or reachability to remote wait labels', () => {
-    const remote = { on: 'remote', project: 'ultimate-eval' } as const
-    const progress = { reachable: true, progress: { label: 'run', index: 2, total: 4 } }
-    expect(waitLabel(remote, progress)).toBe('waits on ultimate-eval · run 2/4')
-    expect(waitLabel(remote, { reachable: false })).toBe('waits on ultimate-eval · not running')
-    expect(waitLabel(remote, { reachable: true })).toBe('waits on ultimate-eval')
-  })
-
-  it('keeps the wait target in the awaiting label', () => {
-    const log = messagesLog({
-      to: 'remote',
-      remote: { project: 'ultimate-eval', machine: 'local', key: 'test' },
-    })
-    expect(
-      stateWord(conversationState(primary, log), 0, waitLabel(conversationWait(primary, log))),
-    ).toBe('waits on ultimate-eval')
+      stateWord(
+        conversationState(primary, messagesLog(), timers),
+        0,
+        waitLabel(conversationWait(primary, messagesLog(), timers)),
+      ),
+    ).toMatch(/^waits on Check result · /)
     expect(stateWord('waits', 2)).toBe('2 waiting on you')
     expect(stateWord('failed')).toBe('failed')
     expect(stateWord('done')).toBe('done')

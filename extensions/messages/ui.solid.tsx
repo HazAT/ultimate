@@ -17,7 +17,6 @@ export {
 export { MessagesDoc, MessageSent } from './refs.ts'
 export { accentOf } from './accent.web.ts'
 export type { ConversationState } from './data.web.ts'
-export { useRemoteProgress } from './progress.solid.tsx'
 export { useUnderway } from './started.solid.tsx'
 export { Body } from './card-parts.solid.tsx'
 /** The sender and timestamp header used by message-shaped cards. */

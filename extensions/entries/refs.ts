@@ -54,15 +54,9 @@ export type Remote = {
   project: string
   machine: string
   id?: number
-  /** The sender's random key for the message: the target delivers it once, and only the target can reply to it. */
+  /** The sender's random key for the message: the target delivers it once. */
   key: string
 }
-/**
- * Another project's request to @ultimate that later work serves (a branch, a reply-expected `tell`), so the work's
- * result reaches that project.
- */
-export type Serves = { message: number; from: 'remote'; remote: Remote }
-
 /** A message or reply delivered to a conversation. */
 export type DeliveredMessage = {
   id: number
@@ -77,8 +71,6 @@ export type DeliveredMessage = {
   remote?: Remote
   failed?: boolean
   stopped?: boolean
-  /** A remote reply sent while work serving the request goes on: the request stays open for the result. */
-  interim?: true
   /** The Tailscale login of the person who answered or dismissed on a card. */
   login?: string
 }

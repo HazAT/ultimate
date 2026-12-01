@@ -218,8 +218,8 @@ The building blocks that make it possible:
   `{ "<machine>": { "<project>": "<url>" } }` ([Discovery and settings](docs/settings.md)).
 - **Reading:** codemode's `ultimate.conversations`, `entries`, `search`, `trace` and `doc` take `{ project }` and
   read another running instance read-only ([Codemode](extensions/codemode/README.md#other-projects)).
-- **Messaging:** `tools.tell({ project, text })` messages another project's @ultimate, and its answer comes back
-  as a reply ([Messages](extensions/messages/README.md#other-projects-ultimates)).
+- **Messaging:** `tools.tell({ project, text })` sends another project's @ultimate a one-way message; it answers,
+  if it does, with a `tell` of its own ([Messages](extensions/messages/README.md#other-projects-ultimates)).
 - **Watching:** the `status` action reports an instance's health, failures and extensions in one cheap call
   ([Status](extensions/status/README.md)).
 - **Reaching other machines:** the [Tailscale](extensions/tailscale/README.md) extension serves each instance on

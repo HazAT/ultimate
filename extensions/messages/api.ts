@@ -73,10 +73,11 @@ export type MessagesService = {
     ctx: Context,
   ): Promise<number>
   /**
-   * From the primary agent's conversation `from`, message another project's primary agent (on `machine`, else where it
-   * runs): only that Ultimate receives it. With `reply`, its answer returns here as a reply. Returns this log's id of the
-   * message and the target's id of the delivered one; throws a sentence naming the machine when it cannot be reached.
-   * The post is a durable task created with the logged message: a crash before it settles posts again, once per key.
+   * From the primary agent's conversation `from`, send another project's primary agent (on `machine`, else where it
+   * runs) a one-way message: only that Ultimate receives it, and its answer, if any, is its own `tell` back. `reply:
+   * true` throws, naming the one-way way; `reply: false` changes nothing. Returns this log's id of the message and the
+   * target's id of the delivered one; throws a sentence naming the machine when it cannot be reached. The post is a
+   * durable task created with the logged message: a crash before it settles posts again, once per key.
    */
   tell(
     from: ConversationId,
@@ -90,7 +91,7 @@ export type MessagesService = {
   answerText(tx: Tx, id: ConversationId, entry: EntryId): Promise<string>
 }
 export { MessageSent } from './refs.ts'
-export type { Message, Question, Serves } from './refs.ts'
+export type { Message, Question } from './refs.ts'
 /** Messages between conversations; core, so `need` it. */
 export const MessagesApi = defineApi<MessagesService>()('messages')
 

@@ -3,12 +3,7 @@
  * Other extensions create, look up, land and discard a conversation's worktree through this service.
  */
 import type { Context } from '@earendil-works/chord/context'
-import type {
-  ConversationHandle,
-  ConversationId,
-  InputSubmissionDraft,
-  Tx,
-} from '@earendil-works/pi-durable'
+import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
 import type { git } from '../../lib/git.ts'
 import type { Workspaces, workspaces } from './workspaces.ts'
@@ -55,18 +50,6 @@ export type BranchesService = {
   starter(id: ConversationId, ctx: Context): Promise<ConversationId | undefined>
   /** Inside `tx`: whether branch `id` has work of its own that will wake it again, so a landing leaves it open. */
   working(tx: Tx, id: ConversationId): Promise<boolean>
-  /** Reserve a landing card for the branch's owned requests in the transaction that concludes it. */
-  reserveLanding(tx: Tx, id: ConversationId, result: string): Promise<void>
-  /** Retire the reservation for a landing card that will not be admitted. */
-  retireLanding(tx: Tx, result: string): Promise<void>
-  /** Replace the branch's reservation with the landing card's submission in the admission transaction. */
-  submitLanding(
-    tx: Tx,
-    to: ConversationHandle,
-    input: InputSubmissionDraft,
-    id: ConversationId,
-    result: string,
-  ): Promise<void>
 }
 /** What a landing asks about the branch it landed; messages provides it. `want` it. */
 export const Branches = defineApi<BranchesService>()('workspaces.branches')
