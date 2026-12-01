@@ -124,6 +124,8 @@ it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async 
     }),
   )
   const tool = extension.tools!.find((candidate) => candidate.name === 'todo')!
+  // Models only learned the 300-character limit from a rejected call.
+  expect(tool.parameters).toMatchObject({ properties: { text: { maxLength: 300 } } })
   const run = (conversationId: number, args: object) =>
     tool.execute(
       args as never,

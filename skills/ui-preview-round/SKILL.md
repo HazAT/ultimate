@@ -28,6 +28,10 @@ screenshots: send them with the request.
    **not checked**: a desktop preview cannot show them, so say which one the user still owes.
    Every round asks with `ask` and that choice card, never as plain text in a final answer: only a card reaches the
    user's Inbox, and a final answer that says "say approve here" gets no answer.
+   Previews are process-local: a host restart stops them, and a card still links the dead URL. Before you post a card,
+   after any host restart, and whenever you are woken while a card waits, check that the link answers:
+   `curl -sfo /dev/null --max-time 5 <url>`. If it fails, `instance start` again, seed it again, and post a new card with
+   the working link (the tailnet https URL when there is one); say that the earlier link is dead.
 6. **Iterate**: each change is a new commit and a new round, asked again with a card as in step 5, follow-ups after
    "change something" included; keep the same preview running.
 7. **On approval**: remove anything only the preview needed, `instance stop`, run the review if it has not run, then
