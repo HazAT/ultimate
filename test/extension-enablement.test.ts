@@ -2,7 +2,7 @@ import { removeTemp } from './helpers.ts'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { fauxServer, sourceCopy, temp, until, attach } from './helpers.ts'
+import { attach, fauxServer, notices, sourceCopy, temp, until } from './helpers.ts'
 import { context } from '../server/harness.ts'
 import { compareExtensions, discoverExtensions } from '../lib/discovery.ts'
 import { defaultOff } from '../shared/extension-api.ts'
@@ -293,26 +293,17 @@ it('layers settings live, installs and uninstalls tools and web facets, and noti
         .installed()
         .some((entry) => entry.name === 'info' || entry.name === 'local'),
     ).toBe(false)
-    await until(() =>
-      connection.events.some(
-        (entry) =>
-          entry.name === 'notice' &&
-          JSON.stringify(entry.data).includes('Unknown extension: unknown'),
-      ),
-    )
+    const unknown = async () =>
+      (await notices(server)).filter((notice) => notice.message === 'Unknown extension: unknown')
+    await until(async () => (await unknown()).length > 0)
     await writeFile(join(folder, 'README.md'), 'Local extension.')
     await until(
       () =>
         server.extensions.info().find((entry) => entry.name === 'local')?.readme ===
         'Local extension.',
     )
-    expect(
-      connection.events.filter(
-        (entry) =>
-          entry.name === 'notice' &&
-          JSON.stringify(entry.data).includes('Unknown extension: unknown'),
-      ),
-    ).toHaveLength(1)
+    expect(await unknown()).toHaveLength(1)
+    expect(connection.events.some((entry) => entry.name === 'notice')).toBe(false)
   } finally {
     await connection.close()
   }
@@ -351,16 +342,14 @@ it('retains valid enablement through invalid edits and delivers startup diagnost
       server.vite.watcher.emit('change', settings)
       await until(() => server.system.current().extensionDiagnostics.length === 1)
     }
-    const notices = () =>
-      connection.events.filter(
-        (event) =>
-          event.name === 'notice' &&
-          JSON.stringify(event.data).includes('Unknown extension: unknown-startup'),
+    const unknown = async () =>
+      (await notices(server)).filter(
+        (notice) => notice.message === 'Unknown extension: unknown-startup',
       ).length
-    const before = notices()
+    const before = await unknown()
     await writeFile(settings, JSON.stringify({ ...valid, unrelated: 'ignored' }, null, 2))
     server.vite.watcher.emit('change', settings)
-    await until(() => notices() > before)
+    await until(async () => (await unknown()) > before)
     expect(server.host.build().id).toBe(build)
     await writeFile(settings, JSON.stringify({ extensions: { disable: ['plan'] } }))
     server.vite.watcher.emit('change', settings)

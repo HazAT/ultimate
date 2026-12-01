@@ -44,16 +44,12 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
   )
   const events = new Events()
   let opened: OpenHost | undefined
-  const noticed = new Set<string>()
   const unrecorded: Notice[] = []
   const record = (entry: Notice) =>
     recordNotice(() => opened!.harness, { extension: 'core', ...entry })
   const notice = (entry: Notice) => {
-    if (!noticed.has(entry.message)) {
-      noticed.add(entry.message)
-      if (opened) record(entry)
-      else unrecorded.push(entry)
-    }
+    if (opened) record(entry)
+    else unrecorded.push(entry)
     reportCore({
       type: 'log',
       level: entry.level === 'warning' ? 'warn' : entry.level,
