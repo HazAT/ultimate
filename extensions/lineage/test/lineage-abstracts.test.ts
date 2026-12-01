@@ -324,15 +324,21 @@ it('notifies with the branch’s own answer, never one it inherited', async () =
   await (await server.root.submit({ type: 'input', content: 'An idea.' }, context)).wait(context)
   const id = await branchFrom(server, { from: 1, prompt: 'Fix the lost answers' })
   expect((await server.harness.snapshot(Metadata, id, context))?.title).toBe('Fix the lost answers')
-  await server.root.submit({ type: 'input', content: `NOTIFY ${JSON.stringify({ id })}` }, context)
   await settled(server, id)
+  await (
+    await server.root.submit(
+      { type: 'input', content: `NOTIFY ${JSON.stringify({ id })}` },
+      context,
+    )
+  ).wait(context)
+  await (await settled(server, id)).submit({ type: 'input', content: 'Again' }, context)
   await until(async () =>
     (await server.root.context(context)).entries.some((entry) => entry.kind === 'lineage.finished'),
   )
   const finished = (await server.root.context(context)).entries.find(
     (entry) => entry.kind === 'lineage.finished',
   )!
-  expect((finished.data as { text: string }).text).toBe('echo Fix the lost answers')
+  expect((finished.data as { text: string }).text).toBe('echo Again')
 })
 
 it('compacts a tally from its model view, then opens a new abstract after it', async () => {

@@ -31,10 +31,12 @@ documents, tools and model-facing text.
 - **Notes.** `note { to: id | 'root', text }` writes a `lineage.note` without waking the target; its model reads
   `Note from #N: …` with its next input, and future branches inherit notes in the tally. Note cards use the `--note`
   theme token.
-- **Notify.** `notify { id, wake? }` waits until the target and its subagents are idle, then delivers `#id finished ·
-  <title>` with its last own answer (at most 1500 characters): as a follow-up (`lineage.finished`), or with
-  `wake: false` as a note. Calling again for the same id replaces the pending request; an answer already delivered
-  waits for the target's next one.
+- **Notify.** `notify { id, wake? }` waits until the target and its subagents are idle with a final answer written
+  after the call (a run that ended in a tool call, an error or a stop does not count), then delivers `#id finished ·
+  <title>` with its latest such answer (at most 1500 characters): as a follow-up (`lineage.finished`), or with
+  `wake: false` as a note. An answer the target gave before the call is never sent. On the caller's own subagent or
+  branch it sets up nothing; that child's reports reach the caller as usual. Calling again for the same id replaces the
+  pending request.
 - **Catch-up on resume.** When an idle top-level conversation gets input, a note about new target commits goes in
   before it. A branch hears only of other conversations' commits that touch files it changed ("N new commits on main
   overlap your checkout", with conversation trailers and paths) and an isolate's behind count; other commits bring it
