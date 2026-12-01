@@ -47,7 +47,7 @@ or delivered twice.
    such answer once, deduplicated by its answer-keyed request id. An answer given before the call is never sent, so re-arming on an idle target waits for
    its next answer.
 4. **Automations' served-request routing. Done** (#1301204: −84 lines of code net, 27 added and 111 removed, against
-   the 300–500 estimated; tests −495 net, 7 added and 502 removed). Gone: the `automation` owner with
+   the 300–500 estimated; tests −369 net, 104 added and 473 removed). Gone: the `automation` owner with
    `MessagesApi.owed`, `submitFire` and `dropped`, so a fire is a plain input to its subscribers; and served requests
    from agents in this Ultimate: `Serves` names only another project's request, so a served result never goes to a
    conversation here. `board.serving` keeps another project's request handed to a branch or a reply-expected `tell`
