@@ -248,6 +248,11 @@ it("starts the first branch on Get ready's model and thinking level, not on the 
       await (await server.harness.conversation(branch, context))!.agent(context),
     ).toMatchObject(chosen)
     expect(await server.harness.snapshot(Family, branch, context)).toEqual({ name: 'default' })
+    await until(async () =>
+      (await (await server.harness.conversation(branch, context))!.context(context)).entries.some(
+        (entry) => entry.model?.some((message) => message.role === 'assistant'),
+      ),
+    )
     // What it ran on, from its answer rather than its configuration.
     const ran = (
       await (await server.harness.conversation(branch, context))!.context(context)
