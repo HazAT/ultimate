@@ -11,7 +11,7 @@ import {
   Pause,
   Pencil,
 } from '@lucide/solid'
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, onSettled, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   DropdownMenu,
@@ -35,7 +35,6 @@ import { conversationState } from '../messages/ui.solid.tsx'
 import type { ConversationState } from '../messages/ui.solid.tsx'
 import { RunName } from '../subagents/ui.solid.tsx'
 import { Review } from '../workspaces/ui.solid.tsx'
-import { parseConversationId } from '../../lib/ids.shared.ts'
 import { compactConversation, shell, useData } from './state.solid.tsx'
 import type { SidebarConversation } from './state.solid.tsx'
 import { RowEnd } from './points.web.ts'
@@ -454,51 +453,6 @@ function ActionsMenu(props: MenuProps & { review?: () => void }) {
         </Show>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-export function WaitLines(props: {
-  waits: readonly { id: number; title?: string; feature?: string }[]
-}) {
-  const [all, setAll] = createSignal(false)
-  const hidden = () => props.waits.length - 3
-  return (
-    <div data-ui="wait-lines">
-      <For
-        each={all() || hidden() <= 1 ? props.waits : props.waits.slice(0, 3)}
-        keyed={(wait) => wait.id}
-      >
-        {(wait) => (
-          <Button
-            aria-label={`Open waiting branch #${wait().id}`}
-            class="mx-2 flex h-6 w-[calc(100%-1rem)] min-w-0 items-center justify-start gap-1.5 rounded-md pr-2 pl-5 text-left font-mono text-[10.5px] font-normal outline-none hover:bg-sidebar-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-            data-wait-line={wait().id}
-            onClick={() => shell.switchConversation(parseConversationId(wait().id))}
-            size={null}
-            title={[`#${wait().id}`, wait().feature, wait().title].filter(Boolean).join(' · ')}
-            variant={null}
-          >
-            <span class="w-2 shrink-0 text-muted-foreground/40">└</span>
-            <span class="shrink-0 text-brand">#{wait().id}</span>
-            <Show when={wait().feature}>
-              {(tag) => <FeatureTag class="max-w-[45%] shrink-0" feature={tag()} />}
-            </Show>
-            <span class="min-w-0 flex-1 truncate text-muted-foreground">{wait().title ?? ''}</span>
-          </Button>
-        )}
-      </For>
-      <Show when={!all() && hidden() > 1}>
-        <Button
-          aria-label={`Show ${hidden()} more branches @ultimate waits on`}
-          class="mx-2 flex h-6 w-[calc(100%-1rem)] items-center justify-start gap-1.5 rounded-md pl-5 font-mono text-[10.5px] font-normal text-muted-foreground outline-none hover:bg-sidebar-accent/50 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-          onClick={() => setAll(true)}
-          size={null}
-          variant={null}
-        >
-          <span class="w-2 shrink-0 text-muted-foreground/40">└</span>+{hidden()} more
-        </Button>
-      </Show>
-    </div>
   )
 }
 

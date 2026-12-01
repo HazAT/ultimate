@@ -545,7 +545,7 @@ it('validates one trigger, project script scope and action targets before creati
   expect(prompt.subscribers).toEqual([])
 })
 
-it("records the branches @ultimate's run read when it creates an ask automation", async () => {
+it("lets an ask automation @ultimate creates take over its run's requests before the first write", async () => {
   // ultimate-eval #53: every ask create failed after createChild, as owed reads the run's submissions and a
   // transaction cannot read tables after its first write.
   const f = await fixture()
@@ -556,11 +556,12 @@ it("records the branches @ultimate's run read when it creates an ask automation"
   await f.opened.harness.commit(async (tx) => {
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = ultimate.id
   }, context)
+  const owed: string[] = []
   f.provided.set('messages', {
     ...(f.provided.get('messages') as object),
-    owed: async (tx: Tx) => {
+    owed: async (tx: Tx, _to: ConversationId, automation: string) => {
       await tx.submission(1 as SubmissionId)
-      return { branches: [7] }
+      owed.push(automation)
     },
   })
   const a = (await f.action(
@@ -568,7 +569,7 @@ it("records the branches @ultimate's run read when it creates an ask automation"
     { name: 'Check back', ask: 'Watch the A/B' },
     ultimate.id,
   )) as Automation
-  expect(a.branches).toEqual({ ids: [7], by: ultimate.id })
+  expect(owed).toEqual([a.id])
 })
 
 it("starts the watcher in the project root, not in the creating branch's worktree", async () => {

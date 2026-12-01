@@ -150,17 +150,15 @@ it('ships a resident Ultimate definition with valid tools; standing addresses cr
   const opened = (await f.server.harness.snapshot(Standing, ROOT_CONVERSATION_ID, context))?.dice
   expect(opened).toEqual(expect.any(Number))
   await ask(f.server, ultimate, 'SEND ' + JSON.stringify({ to: '@dice', text: 'Roll' }))
-  await until(async () =>
-    (await entries(f.server, ultimate)).some((entry) => entry.kind === 'board.reply'),
+  await until(() =>
+    f.requests.some((text) => text.startsWith(`Message from #${ultimate} (@ultimate):`)),
   )
   const dice = (await f.server.harness.snapshot(Standing, ROOT_CONVERSATION_ID, context))!.dice
   expect(dice).toBe(opened)
   expect((await entries(f.server, dice)).some((entry) => entry.kind === 'board.message')).toBe(true)
-  expect(f.requests.some((text) => text.startsWith(`Message from #${ultimate} (@ultimate):`))).toBe(
-    true,
-  )
-  await until(() =>
-    f.requests.some((text) => text.startsWith(`Reply from #${dice} (@dice) to your message`)),
+  await f.server.harness.waitForIdle(context)
+  expect((await entries(f.server, ultimate)).some((entry) => entry.kind === 'board.reply')).toBe(
+    false,
   )
   expect(
     (await (await f.server.harness.conversation(dice, context))!.agent(context)).tools.map(
@@ -213,14 +211,14 @@ it('starts a lineage branch with a message input and caller attribution, returns
   const message = (await log(f.server)).find((m) => m.text === 'Explore the task')!
   const branch = message.to as ConversationId
   await until(async () =>
-    (await entries(f.server, ultimate)).some((entry) => entry.kind === 'board.reply'),
+    (await log(f.server)).some((m) => m.from === branch && m.to === ultimate && m.report === true),
   )
   expect(await f.server.harness.snapshot(Branch, branch, context)).toMatchObject({
     branch: { from: 1, intent: 'Explore the task' },
   })
   expect(
     (await entries(f.server, branch)).filter((entry) => entry.kind === 'board.message'),
-  ).toMatchObject([{ data: { from: ultimate, text: 'Explore the task', reply: true } }])
+  ).toMatchObject([{ data: { from: ultimate, text: 'Explore the task', reply: false } }])
   expect(await f.server.harness.snapshot(Metadata, branch, context)).toMatchObject({
     title: 'Explore the task',
     label: 'coordinator',
@@ -350,29 +348,13 @@ it('refreshes standing definitions for numeric-address deliveries', async () => 
     'SEND ' + JSON.stringify({ to: `#${dice}`, text: 'Fresh delivery' }),
   )
   await until(async () =>
-    (await log(f.server)).some((m) => m.from === dice && m.text.includes('Fresh delivery')),
+    (await log(f.server)).some(
+      (m) => m.to === dice && m.text === 'Fresh delivery' && m.state === 'delivered',
+    ),
   )
   expect(await (await f.server.harness.conversation(dice, context))!.agent(context)).toMatchObject({
     instructions: 'Edited numeric recipient.',
   })
-  await f.server.harness.waitForIdle(context)
-})
-
-it('refreshes standing definitions before delivering automatic replies', async () => {
-  const f = await fixture(async (text, home) => {
-    if (text.startsWith('Message from') && text.includes('\nRoll after edit\n'))
-      await writeFile(
-        join(home, '.ultimate/agents/ultimate.md'),
-        (await readFile(resolve('agents/ultimate.md'), 'utf8')) + '\nEdited reply recipient.',
-      )
-  })
-  const ultimate = await f.subagents.standing('ultimate', context)
-  await ask(f.server, ultimate, 'SEND ' + JSON.stringify({ to: '@dice', text: 'Roll after edit' }))
-  await until(() =>
-    f.requests.some((text) => text.startsWith('Reply from') && text.includes('Roll after edit')),
-  )
-  const agent = await (await f.server.harness.conversation(ultimate, context))!.agent(context)
-  expect(agent.instructions).toContain('Edited reply recipient.')
   await f.server.harness.waitForIdle(context)
 })
 

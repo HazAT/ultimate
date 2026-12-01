@@ -329,49 +329,22 @@ describe("background in @ultimate's compact transcript", () => {
     expect(threadRow(row('prompt.build'), messagesLog)).toBe(false)
   })
 
-  it('keeps a final answer routed down to branches in the thread, naming them', () => {
-    // @ultimate's weigh-in to #477200's decisions rendered as a message to the user, above the branch's question card.
-    const routed = {
-      messages: [
-        {
-          ...base,
-          id: 1,
-          from: 8 as ConversationId,
-          to: 7 as ConversationId,
-          reply: false,
-          report: true as const,
-        },
-        {
-          ...base,
-          id: 2,
-          from: 7 as ConversationId,
-          to: 8 as ConversationId,
-          reply: false,
-          routed: 30 as EntryId,
-        },
-        {
-          ...base,
-          id: 3,
-          from: 7 as ConversationId,
-          to: 9 as ConversationId,
-          reply: false,
-          routed: 30 as EntryId,
-        },
-        {
-          ...base,
-          id: 4,
-          from: 7 as ConversationId,
-          to: 6 as ConversationId,
-          reply: false,
-          routed: 29 as EntryId,
-        },
-      ],
-      next: 5,
+  it('names the other project when a final answer was sent as the result of its request', () => {
+    const result: Message = {
+      ...base,
+      id: 2,
+      from: 7 as ConversationId,
+      to: 'remote',
+      reply: false,
+      re: 1,
+      answer: 30 as EntryId,
+      routed: 30 as EntryId,
+      remote: { project: 'my-app', machine: 'local', key: 'test' },
     }
+    const results = { messages: [result], next: 3 }
     const answer = row('pi.assistant', undefined, said('stop'))
-    expect(backgroundRow(answer)).toBe(false)
-    expect(threadRow(answer, routed)).toBe(true)
-    expect(counterparts(answer, routed)).toEqual([8, 9])
+    expect(threadRow(answer, results)).toBe(true)
+    expect(counterparts(answer, results)).toEqual(['remote'])
   })
 
   it('names who each row was with', () => {
@@ -489,11 +462,11 @@ describe('conversation state', () => {
     )
     const state = conversationState({ ...primary, busy: true }, asked)
     expect(stateWord(state, waitingOnUser(asked))).toBe('2 waiting on you')
-    // A branch's question to @ultimate waits on it, not on the user.
+    // A one-way branch message does not count as a question to the user.
     expect(
       conversationState(
         { ...primary, busy: true },
-        messagesLog({ from: 5 as ConversationId, to: 2 as ConversationId }),
+        messagesLog({ from: 5 as ConversationId, to: 2 as ConversationId, reply: false }),
       ),
     ).toBe('working')
   })
@@ -524,45 +497,7 @@ describe('conversation state', () => {
     expect(conversationState({ ...branch, busy: true }, messagesLog())).toBe('working')
   })
 
-  it('awaits the primary agent while its reply-expected message to it is open', () => {
-    const branch = { id: 5, kind: 'other' as const, runState: 'answered' as const, primary: 3 }
-    for (const state of ['sent', 'delivered'] as const)
-      expect(
-        conversationState(
-          branch,
-          messagesLog({ from: 5 as ConversationId, to: 3 as ConversationId, state }),
-        ),
-      ).toBe('awaiting')
-    expect(
-      conversationState(
-        branch,
-        messagesLog({ from: 5 as ConversationId, to: 3 as ConversationId, state: 'answered' }),
-      ),
-    ).toBe('idle')
-    expect(
-      conversationState(
-        branch,
-        messagesLog({ from: 5 as ConversationId, to: 3 as ConversationId, reply: false }),
-      ),
-    ).toBe('idle')
-    // Waiting on a worker is visible too.
-    expect(
-      conversationState(
-        branch,
-        messagesLog({ from: 5 as ConversationId, to: 9 as ConversationId }),
-      ),
-    ).toBe('awaiting')
-    // A subagent's question goes to its parent, which answers it in its own run: it never shows as awaiting.
-    expect(
-      conversationState(
-        { ...branch, kind: 'subagent' },
-        messagesLog({ from: 5 as ConversationId, to: 3 as ConversationId }),
-      ),
-    ).toBe('done')
-  })
-
-  it('shows an idle branch that reported to its starter as no wait and owes nothing', () => {
-    // The bug: every unconcluded branch showed `waits on @ultimate` and counted as owed, even with nothing asked.
+  it('shows no wait for an idle branch that reported to its starter', () => {
     const branch = { id: 5, kind: 'other' as const }
     const log = messagesLog({
       from: 5 as ConversationId,
@@ -571,34 +506,28 @@ describe('conversation state', () => {
       report: true,
     })
     expect(conversationState(branch, log)).toBe('idle')
-    expect(waitLabel(conversationWait(branch, log), 3)).toBeUndefined()
-    expect(openMessages(log.messages, 3, [{ id: 5, starter: 3 }]).owed).toEqual([])
+    expect(waitLabel(conversationWait(branch, log))).toBeUndefined()
     expect(conversationState({ ...branch, runState: 'error' }, log)).toBe('failed')
   })
 
-  it('shows a branch waiting on @ultimate while its reply-expected message to it is open', () => {
-    const branch = { id: 5, kind: 'other' as const }
-    const log = messagesLog({ from: 5 as ConversationId, to: 3 as ConversationId })
-    expect(conversationState(branch, log)).toBe('awaiting')
-    expect(waitLabel(conversationWait(branch, log), 3)).toBe('waits on @ultimate')
+  it('lists delivered remote requests owed and outgoing waits, while still showing one-way messages in delivery', () => {
+    const remote = { project: 'my-app', machine: 'local', key: 'test' }
+    const { messages } = messagesLog(
+      { from: 'remote', to: 2 as ConversationId, remote },
+      { from: 'remote', to: 2 as ConversationId, remote, state: 'sent' },
+      { from: 'remote', to: 2 as ConversationId, remote, reply: false },
+      { from: 5 as ConversationId, to: 2 as ConversationId, reply: false },
+      { to: 'remote', remote },
+      { to: 'user' },
+      { to: 5 as ConversationId, state: 'sent', reply: false },
+    )
+    const { waiting, requests, delivering } = openMessages(messages, 2)
+    expect(waiting.map((m) => m.id)).toEqual([5, 6])
+    expect(requests.map((m) => m.id)).toEqual([1])
+    expect(delivering.map((m) => m.id)).toEqual([7])
   })
 
-  it('owes branches it started only when they wait on it, without duplicating their messages', () => {
-    const messages = messagesLog({ from: 5 as ConversationId, to: 3 as ConversationId }).messages
-    const branch = { id: 5, starter: 3 }
-    const open = (facts = branch, log = messages) => openMessages(log, 3, [facts])
-    expect(open().owed.map((b) => b.id)).toEqual([5])
-    expect(open().requests).toEqual([])
-    expect(open(branch, []).owed).toEqual([])
-    expect(openMessages(messages, 3, [{ ...branch, working: true }]).owed).toEqual([])
-    expect(openMessages(messages, 3, [{ ...branch, working: true }]).requests).toHaveLength(1)
-    expect(
-      openMessages(messagesLog({ from: 5 as ConversationId, to: 'user' }).messages, 3, [branch])
-        .owed,
-    ).toEqual([])
-  })
-
-  it('awaits remote replies and timers, not just the primary', () => {
+  it('awaits remote replies and timers', () => {
     const remote = messagesLog({
       from: 2 as ConversationId,
       to: 'remote',
@@ -612,31 +541,22 @@ describe('conversation state', () => {
     ).toBe('awaiting')
   })
 
-  it('adds remote progress or reachability to direct and inherited remote wait labels', () => {
+  it('adds remote progress or reachability to remote wait labels', () => {
     const remote = { on: 'remote', project: 'ultimate-eval' } as const
-    const branch = { on: 'agent', to: 3 } as const
     const progress = { reachable: true, progress: { label: 'run', index: 2, total: 4 } }
-    expect(waitLabel(remote, 3, remote, progress)).toBe('waits on ultimate-eval · run 2/4')
-    expect(waitLabel(branch, 3, remote, progress)).toBe(
-      'waits on @ultimate → ultimate-eval · run 2/4',
-    )
-    expect(waitLabel(remote, 3, remote, { reachable: false })).toBe(
-      'waits on ultimate-eval · not running',
-    )
-    expect(waitLabel(branch, 3, remote, { reachable: false })).toBe(
-      'waits on @ultimate → ultimate-eval · not running',
-    )
-    expect(waitLabel(remote, 3, remote, { reachable: true })).toBe('waits on ultimate-eval')
-    expect(waitLabel(branch, 3, undefined, progress)).toBe('waits on @ultimate')
+    expect(waitLabel(remote, progress)).toBe('waits on ultimate-eval · run 2/4')
+    expect(waitLabel(remote, { reachable: false })).toBe('waits on ultimate-eval · not running')
+    expect(waitLabel(remote, { reachable: true })).toBe('waits on ultimate-eval')
   })
 
-  it('says every state in a word, so a standing row or lane never falls back to idle', () => {
-    // A standing agent (not the primary) asking @ultimate shows it, rather than idle.
-    const standing = { id: 7, kind: 'other' as const, runState: 'answered' as const, primary: 3 }
-    const log = messagesLog({ from: 7 as ConversationId, to: 3 as ConversationId })
+  it('keeps the wait target in the awaiting label', () => {
+    const log = messagesLog({
+      to: 'remote',
+      remote: { project: 'ultimate-eval', machine: 'local', key: 'test' },
+    })
     expect(
-      stateWord(conversationState(standing, log), 0, waitLabel(conversationWait(standing, log), 3)),
-    ).toBe('waits on @ultimate')
+      stateWord(conversationState(primary, log), 0, waitLabel(conversationWait(primary, log))),
+    ).toBe('waits on ultimate-eval')
     expect(stateWord('waits', 2)).toBe('2 waiting on you')
     expect(stateWord('failed')).toBe('failed')
     expect(stateWord('done')).toBe('done')

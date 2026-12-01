@@ -103,16 +103,7 @@ function useBranchState(id: () => ConversationId, reviewing: () => boolean) {
     }
     if (state === 'waits')
       return { label: previewUp() ? 'preview awaits you' : 'waits on you', tone: 'waiting' }
-    if (state === 'awaiting') {
-      const current = wait()
-      const label = waitLabel(
-        current,
-        data.ultimateId(),
-        data.primaryWait(),
-        current?.on === 'remote' ? remote() : data.remote(),
-      )
-      return { label: label!, tone: 'awaiting' }
-    }
+    if (state === 'awaiting') return { label: waitLabel(wait(), remote())!, tone: 'awaiting' }
     if (state === 'failed') return { label: 'failed', tone: 'failed' }
     return previewUp()
       ? { label: 'preview up', tone: 'awaiting' }

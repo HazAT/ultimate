@@ -400,9 +400,6 @@ export function supervisor(
                 id: sub.id,
                 name: sub.name,
                 text,
-                ...((kind === 'fired' || kind === 'finished') && sub.branches?.by === id
-                  ? { branches: sub.branches.ids }
-                  : {}),
               },
             },
           }

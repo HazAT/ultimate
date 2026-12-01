@@ -102,8 +102,6 @@ export type AutomationInput = {
   id: string
   name: string
   text: string
-  /** Branches whose reply or report the run that created the automation read: its first fire's answer goes to them. */
-  branches?: ConversationId[]
 }
 
 /** Fired trigger delivered to a subscriber. */

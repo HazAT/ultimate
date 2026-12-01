@@ -65,7 +65,6 @@ export type Automation = {
   model?: { provider: string; modelId: string }
   thinking?: ModelThinkingLevel
   subscribers: Subscriber[]
-  branches?: { ids: ConversationId[]; by: ConversationId }
   nextAt?: number
   scheduler?: TaskId
   runs: Run[]

@@ -1236,7 +1236,7 @@ it.concurrent('keeps a landed branch and its checkout while a reply is under way
     log.messages.push({
       id: log.next++,
       from: id,
-      to: ROOT_CONVERSATION_ID,
+      to: 'user',
       text: 'Review this?',
       at: 1,
       reply: true,
@@ -1312,32 +1312,6 @@ it.concurrent('concludes a branch that landed while busy once its next run ends 
   await until(async () => (await f.service.get(id, context))?.state === 'removed')
   expect(await rootInputs(f, 'workspaces.still-open')).toHaveLength(0)
 })
-it.concurrent('concludes a branch that landed while busy once a run ended by its message answer finishes', async () => {
-  const { f, id, open, branchRuns } = await landedWhileBusy()
-  await f.opened.harness.commit(async (tx) => {
-    const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-    log.messages.find((m) => m.id === open)!.state = 'answered'
-    log.messages.push({
-      id: log.next++,
-      from: ROOT_CONVERSATION_ID,
-      to: id,
-      text: 'Anything left?',
-      at: 2,
-      reply: true,
-      state: 'delivered',
-    })
-  }, context)
-  f.prepared.registry.install(defineExtension({ name: 'test-writing' }))
-  await branchRuns(
-    `CALL ${JSON.stringify({ tool: 'message', args: { to: '#1', text: 'Nothing left.' } })}`,
-  )
-  expect(
-    JSON.stringify(
-      (await f.opened.harness.snapshot(Messages, ROOT_CONVERSATION_ID, context))!.messages.at(-1),
-    ),
-  ).toContain('Nothing left.')
-  expect(await concludedIds(f)).toContain(id)
-})
 it.concurrent('leaves a branch open when a newer submission was queued before the busy landing reported', async () => {
   const { f, id } = await concluding()
   await f.opened.harness.commit(async (tx) => {
@@ -1381,7 +1355,7 @@ it.concurrent('leaves a branch open when a newer submission was queued before th
   await writeFile(join(f.directory, 'go'), '')
   await submitted(f, id)
 })
-it.concurrent("gives the asker a landed branch's final reply instead of a lost-result notice", async () => {
+it.concurrent("gives the asker a landed branch's final report instead of a lost-result notice", async () => {
   const { f, id, open } = await landedWhileBusy()
   const asker = await f.opened.harness.createConversation(
     { ownership: { kind: 'ownerless' } },
@@ -1403,7 +1377,7 @@ it.concurrent("gives the asker a landed branch's final reply instead of a lost-r
   }, context)
   await sendMessage(f.host, ROOT_CONVERSATION_ID, { to: `#${id}`, text: 'Anything left?' }, context)
   await until(async () =>
-    (await messageLog(f)).some((m) => m.from === id && m.re !== undefined && m.state !== 'sent'),
+    (await messageLog(f)).some((m) => m.from === id && m.report === true && m.state !== 'sent'),
   )
   await routed(f, id)
   expect(await concludedIds(f)).toContain(id)

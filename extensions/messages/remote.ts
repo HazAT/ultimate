@@ -1,4 +1,4 @@
-import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId } from '@earendil-works/pi-durable'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
@@ -14,7 +14,7 @@ import { Messages, MessageSent } from './api.ts'
 import type { Message } from './api.ts'
 import { append } from './log.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
-import { branchesReadThisRun, remoteLabel, senderName, serve } from './addresses.ts'
+import { remoteLabel, senderName, serve } from './addresses.ts'
 import { dropped } from './outcomes.ts'
 import { delivery } from './delivery.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -23,7 +23,6 @@ type PendingRemoteAnswer = {
   message: Message
   answer?: number
   interims?: Record<string, number>
-  branches?: ConversationId[]
 }
 
 const UnprunedRemoteReceipts = defineDoc<{
@@ -110,14 +109,8 @@ export async function tell(
       remote,
     })
     if (reply) {
-      const owned = await serve(host, tx, from, { kind: 'tell', key: remote.key })
-      const branches = (await branchesReadThisRun(tx, from)).filter(
-        (branch) => !owned.some((request) => request.from === branch),
-      )
-      ;(await tx.doc(UnprunedRemoteReceipts, ROOT_CONVERSATION_ID)).told[remote.key] = {
-        message,
-        ...(branches.length ? { branches } : {}),
-      }
+      await serve(host, tx, from, { kind: 'tell', key: remote.key })
+      ;(await tx.doc(UnprunedRemoteReceipts, ROOT_CONVERSATION_ID)).told[remote.key] = { message }
     }
     await host.emit(tx, MessageSent, {
       message: message.id,
@@ -186,11 +179,6 @@ export const tellTask = (host: ExtensionHost) =>
       if (replyHasNotArrivedFirst) stored.state = 'delivered'
     },
   )
-
-export async function branchesAwaitingRemoteReply(tx: Tx, key: string) {
-  const { told } = await tx.doc(UnprunedRemoteReceipts, ROOT_CONVERSATION_ID)
-  return Object.hasOwn(told, key) ? (told[key].branches ?? []) : []
-}
 
 export async function remoteAction(args: JsonValue, { host }: ActionContext) {
   const input = (args ?? {}) as Record<string, unknown>

@@ -78,7 +78,7 @@ export function UltimateButton() {
   const label = () =>
     state() === 'working'
       ? word()
-      : stateWord(state(), waiting(), waitLabel(conversationWait(facts(), log(), timers()), id()))
+      : stateWord(state(), waiting(), waitLabel(conversationWait(facts(), log(), timers())))
   const active = () => id() !== undefined && shown() === id() && surface() === 'agent'
   return (
     <span class="contents md:hidden">

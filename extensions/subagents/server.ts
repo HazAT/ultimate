@@ -66,7 +66,7 @@ import { exec } from '../../lib/exec.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import { shortTitle } from '../../lib/title.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
-import { MessageEntry, ReplyEntry } from '../entries/api.ts'
+import { MessageEntry } from '../entries/api.ts'
 import { ConversationsApi, Marks } from '../conversations/api.ts'
 import type { ConversationsService } from '../conversations/api.ts'
 import type { AgentMarkStyle } from '../conversations/refs.ts'
@@ -1004,9 +1004,7 @@ export default function subagents(
         (candidate) => candidate.conversationId === submission.conversationId,
       )
       const input = await tx.entry(submission.entry)
-      let parentMessageNeedsReporter =
-        (MessageEntry.is(input) && input.data.from === parent && input.data.reply === false) ||
-        (ReplyEntry.is(input) && input.data.from === parent)
+      let parentMessageNeedsReporter = MessageEntry.is(input) && input.data.from === parent
       for (const action of childActions) {
         if (!parentMessageNeedsReporter || action.status !== undefined) continue
         const sibling = await tx.submissionByRequest(
@@ -1088,9 +1086,7 @@ export default function subagents(
       const agent = state.agents[String(submission.conversationId)]
       if (!agent) return
       const input = await tx.entry(submission.entry!)
-      const fromParent =
-        (MessageEntry.is(input) && input.data.from === parent && input.data.reply === false) ||
-        (ReplyEntry.is(input) && input.data.from === parent)
+      const fromParent = MessageEntry.is(input) && input.data.from === parent
       if (!fromParent || !(await firstReportOfFailedRun(conversations, tx, agent, submission)))
         return
       const stopped = submission.reason === 'aborted'

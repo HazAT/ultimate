@@ -59,8 +59,8 @@ export type Message = {
   remote?: Remote
   /** A reply to another Ultimate's request whose serving work goes on; that request stays open for the result. */
   interim?: true
-  /** The owner already settled this request before its original answer was delivered. */
-  ownerSettled?: true
+  /** The owner already settled this request before its original answer was delivered; `by` the answer that did. */
+  ownerSettled?: { by?: EntryId }
   /** The questions a reply-expected message to the user asks, answered on its card. */
   questions?: Question[]
   /** A user answer or dismissal that @ultimate settled for the user, not their own click. */

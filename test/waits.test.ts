@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest'
-import { waitedOn, waitsOn } from '../lib/waits.web.ts'
+import { waitsOn } from '../lib/waits.web.ts'
 import type { WaitFacts } from '../lib/waits.web.ts'
 
-it('derives the first wait from work, user, agent, remote, timer, then idle', () => {
+it('derives the first wait from work, user, remote, timer, then idle', () => {
   const message = { from: 5, reply: true, state: 'delivered' }
   const facts: WaitFacts = {
     working: true,
     messages: [
       { ...message, to: 'remote', remote: { project: 'ultimate-eval' } },
-      { ...message, to: 7 },
+      { ...message, to: 7, reply: false },
       { ...message, to: 'user' },
     ],
     automations: [{ name: 'Check result', nextAt: 200, subscribers: [5] }],
@@ -17,26 +17,12 @@ it('derives the first wait from work, user, agent, remote, timer, then idle', ()
   facts.working = false
   expect(waitsOn(5, facts)).toEqual({ on: 'user' })
   facts.messages = facts.messages.filter((m) => m.to !== 'user')
-  expect(waitsOn(5, facts)).toEqual({ on: 'agent', to: 7 })
-  facts.messages = facts.messages.filter((m) => m.to !== 7)
   expect(waitsOn(5, facts)).toEqual({ on: 'remote', project: 'ultimate-eval' })
-  facts.messages = []
+  facts.messages = facts.messages.filter((m) => m.to !== 'remote')
   expect(waitsOn(5, facts)).toEqual({ on: 'timer', name: 'Check result', at: 200 })
   facts.automations = [{ name: 'No next fire', subscribers: [5] }]
   expect(waitsOn(5, facts)).toBeUndefined()
   expect(
-    waitsOn(9, { messages: [{ ...message, to: 7 }], automations: facts.automations }),
+    waitsOn(9, { messages: [{ ...message, to: 'remote', remote: { project: 'ultimate-eval' } }] }),
   ).toBeUndefined()
-})
-
-it('lists every conversation waited on, once each, in the order asked', () => {
-  const message = { from: 5, reply: true, state: 'delivered' }
-  const messages = [
-    { ...message, to: 7 },
-    { ...message, to: 3 },
-    { ...message, to: 7 },
-    { ...message, to: 4, state: 'answered' },
-  ]
-  expect(waitedOn(5, messages)).toEqual([7, 3])
-  expect(waitsOn(5, { messages })).toEqual({ on: 'agent', to: 7 })
 })

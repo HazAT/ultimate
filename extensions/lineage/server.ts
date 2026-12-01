@@ -43,17 +43,7 @@ import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { SubmissionLanded, WorkspacesApi } from '../workspaces/api.ts'
 import type { LandedData } from '../workspaces/api.ts'
-import {
-  Branch,
-  Branched,
-  LineageApi,
-  Memory,
-  MemorySearch,
-  Replies,
-  Rooted,
-  Roots,
-  Tally,
-} from './api.ts'
+import { Branch, Branched, LineageApi, Memory, MemorySearch, Rooted, Roots, Tally } from './api.ts'
 import { ConversationsApi, Trees } from '../conversations/api.ts'
 import { Standing, Started, Subagents } from '../subagents/api.ts'
 import { spawn } from 'node:child_process'
@@ -407,8 +397,6 @@ function lineage(host: ExtensionHost) {
             const caller = runtime.conversationId
             const lastNotifiedAnswer = (await host.harness().snapshot(Notified, caller, ctx))
               ?.answers[target]
-            const answerAlreadyReplied =
-              answerId !== 0 && (await host.want(Replies)?.replied(target, caller, answerId, ctx))
             const children = await host.harness().snapshot(Subagents, caller, ctx)
             const answerComesAsReport =
               answerId !== 0 &&
@@ -417,7 +405,6 @@ function lineage(host: ExtensionHost) {
                   (action) => action.conversationId === target && action.status === undefined,
                 ))
             const callerHasNotReceivedAnswer =
-              !answerAlreadyReplied &&
               !answerComesAsReport &&
               (lastNotifiedAnswer === undefined || answerId > lastNotifiedAnswer)
             if (callerHasNotReceivedAnswer) break

@@ -11,7 +11,6 @@ import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { FiredEntry, FinishedEntry, MessageEntry, ReplyEntry } from '../entries/api.ts'
 import { LanderReportEntry, WorkspacesApi } from '../workspaces/api.ts'
-import type { DeliveredMessage } from './refs.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing, Subagents, SubagentsApi } from '../subagents/api.ts'
 import type { Remote, Serves } from './refs.ts'
@@ -48,16 +47,6 @@ export const Serving = defineDoc<{
   fork: 'initial',
   initial: () => ({ owners: {} }),
   migrate: () => ({ owners: {} }),
-})
-
-export const EarlyReplies = defineDoc<{ pending: Record<string, { settledBy?: EntryId }> }>({
-  kind: 'board.early-replies',
-  checkpointWhen: checkpointEvery(100),
-  version: 1,
-  scope: 'conversation',
-  history: 'latest',
-  fork: 'initial',
-  initial: () => ({ pending: {} }),
 })
 
 export const sameOwner = (a: Owner, b: Owner) =>
@@ -100,11 +89,7 @@ export async function ownerOutput(
     branch = (await tx.doc(host.need(WorkspacesApi).doc, ROOT_CONVERSATION_ID)).results[
       entry.data.id
     ]?.conversationId
-  if (
-    (ReplyEntry.is(entry) || (MessageEntry.is(entry) && !entry.data.reply)) &&
-    typeof entry.data.from === 'number' &&
-    !entry.data.echo
-  )
+  if (MessageEntry.is(entry) && !entry.data.reply && typeof entry.data.from === 'number')
     branch = entry.data.from
   if (branch !== undefined && (await tx.doc(Started, branch)).by === to)
     return { owner: { kind: 'branch', id: branch }, source: `#${branch}` }
@@ -118,24 +103,20 @@ function asker({ from, remote }: Pick<Serves, 'from' | 'remote'>) {
 }
 
 export async function serve(host: ExtensionHost, tx: Tx, to: ConversationId, owner: Owner) {
-  if ((await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== to) return []
+  if ((await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== to) return
   const inputs = await runInputs(tx, to)
   const assignedBy = inputs.at(-1)?.id
-  if (assignedBy === undefined) return []
+  if (assignedBy === undefined) return
   const { owners } = await tx.doc(Serving, ROOT_CONVERSATION_ID)
   const read = new Set(inputs.flatMap((entry) => (MessageEntry.is(entry) ? [entry.data.id] : [])))
   const authors = new Set(
     inputs.flatMap((entry) =>
-      MessageEntry.is(entry) &&
-      entry.data.from !== 'user' &&
-      entry.data.from !== undefined &&
-      !entry.data.echo
+      MessageEntry.is(entry) && entry.data.from !== 'user' && entry.data.from !== undefined
         ? [asker({ from: entry.data.from, remote: entry.data.remote })]
         : [],
     ),
   )
   const requests = new Map<number, Serves>()
-  const { pending: early } = await tx.doc(EarlyReplies, ROOT_CONVERSATION_ID)
   const newest = new Map<string, Serves>()
   for (const { request } of Object.values(owners)) newest.set(asker(request), request)
   for (const m of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages) {
@@ -146,7 +127,6 @@ export async function serve(host: ExtensionHost, tx: Tx, to: ConversationId, own
       from: m.from,
       ...(m.remote ? { remote: { ...m.remote } } : {}),
     }
-    early[m.id] ??= {}
     requests.set(m.id, request)
     if ((newest.get(asker(request))?.message ?? 0) < m.id) newest.set(asker(request), request)
   }
@@ -162,28 +142,10 @@ export async function serve(host: ExtensionHost, tx: Tx, to: ConversationId, own
   }
   for (const request of requests.values())
     owners[request.message] = { request, owner, assignedBy, pending: [] }
-  return [...requests.values()]
 }
 
-export async function branchesReadThisRun(tx: Tx, to: ConversationId) {
-  const log = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages
-  const read = new Set<ConversationId>()
-  for (const entry of await runInputs(tx, to)) {
-    const data: Partial<DeliveredMessage> | undefined =
-      MessageEntry.is(entry) || ReplyEntry.is(entry) ? entry.data : undefined
-    if (!ReplyEntry.is(entry) && !(MessageEntry.is(entry) && data?.reply === false)) continue
-    if (typeof data?.from !== 'number' || data.echo === true) continue
-    if ((await tx.doc(Started, data.from)).by !== to) continue
-    const since = data.id ?? 0
-    if (!log.some((m) => m.from === to && m.to === data.from && m.id > since)) read.add(data.from)
-  }
-  return [...read]
-}
-
-export async function owed(host: ExtensionHost, tx: Tx, to: ConversationId, automation?: string) {
-  if (automation !== undefined) await serve(host, tx, to, { kind: 'automation', id: automation })
-  const branches = await branchesReadThisRun(tx, to)
-  return branches.length ? { branches } : {}
+export async function owed(host: ExtensionHost, tx: Tx, to: ConversationId, automation: string) {
+  await serve(host, tx, to, { kind: 'automation', id: automation })
 }
 
 export const Started = defineDoc<{

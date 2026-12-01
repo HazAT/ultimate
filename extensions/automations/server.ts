@@ -302,12 +302,9 @@ function backend(host: ExtensionHost) {
     caller?: ConversationId,
   ) {
     if (caller === undefined || (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== caller)
-      return {}
-    const firesWakeCaller = subscribers.some((s) => s === caller || s === '@ultimate')
-    const { branches } = await host
-      .need(MessagesApi)
-      .owed(tx, caller, firesWakeCaller ? id : undefined)
-    return branches ? { branches: { ids: branches, by: caller } } : {}
+      return
+    if (subscribers.some((s) => s === caller || s === '@ultimate'))
+      await host.need(MessagesApi).owed(tx, caller, id)
   }
   async function changeScript(
     tx: Tx,
@@ -354,12 +351,12 @@ function backend(host: ExtensionHost) {
             ...(prepared.subscribers ?? (args.prompt || !caller ? [] : [caller])),
           ]),
         ]
+        await owedAtCreation(tx, sub.id, subscribers, caller)
         Object.assign(sub, runProfile, {
           enabled: true,
           updatedAt: Date.now(),
           subscribers,
           ...(args.key ? { key: args.key } : {}),
-          ...(await owedAtCreation(tx, sub.id, subscribers, caller)),
         })
         sub.script!.state = 'writing'
         await deliver(tx, sub, 'create', 'writing', sub.script!.ask)
@@ -371,7 +368,7 @@ function backend(host: ExtensionHost) {
         : args.prompt
           ? []
           : [caller!]
-      const owed = await owedAtCreation(tx, id, subscribers, caller)
+      await owedAtCreation(tx, id, subscribers, caller)
       const conversationId = await agentConversation(tx, prepared, id, name)
       const now = Date.now()
       const sub: Automation = {
@@ -392,7 +389,6 @@ function backend(host: ExtensionHost) {
         updatedAt: now,
         runs: [],
         fires: 0,
-        ...owed,
       }
       state.automations[id] = sub
       await deliver(tx, sub, 'create', 'writing', sub.script!.ask)
@@ -589,6 +585,7 @@ function backend(host: ExtensionHost) {
         : args.prompt
           ? []
           : [caller!]
+      await owedAtCreation(tx, id, subscribers, caller)
       state.automations[id] = {
         id,
         name: required(args.name, 'name'),
@@ -600,7 +597,6 @@ function backend(host: ExtensionHost) {
         fires: 0,
         ...(args.key ? { key: args.key } : {}),
         subscribers,
-        ...(await owedAtCreation(tx, id, subscribers, caller)),
       }
     }
     const a = state.automations[id]

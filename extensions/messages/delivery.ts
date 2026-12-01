@@ -28,7 +28,7 @@ import { Messages, MessageSent } from './api.ts'
 import type { Message } from './api.ts'
 import { imagesOf } from '../../lib/entries.shared.ts'
 import { append, terminal } from './log.ts'
-import { EarlyReplies, parentOf, remoteLabel, sameOwner, Serving, servesLine } from './addresses.ts'
+import { parentOf, remoteLabel, starterOf, sameOwner, Serving, servesLine } from './addresses.ts'
 import { MessageEntry, ReplyEntry } from '../entries/api.ts'
 import { asleepUntilSettled, notify, settledSubmission, signalSettled } from '../../lib/settled.ts'
 
@@ -104,14 +104,16 @@ export function delivery(host: ExtensionHost) {
         }
 
         const serves = await host.harness().commit((tx) => servesLine(tx, m.from, m.to), ctx)
-        const fromParent =
-          typeof m.from === 'number' && (await parentOf(host, m.to, ctx)) === m.from
+        const fromStarter =
+          typeof m.from === 'number' &&
+          ((await parentOf(host, m.to, ctx)) === m.from ||
+            (await starterOf(host, m.to, ctx)) === m.from)
 
         const answeredQuestionLabel =
           m.from === 'user' && m.re !== undefined ? `Answer to message ${m.re}:\n` : ''
         const body = task.input.note
           ? `Note from ${task.input.fromLabel} (one-way update, no answer goes back):\n${m.text}${serves}`
-          : `Message from ${task.input.fromLabel}${m.from === 'remote' ? " (another project's Ultimate, not the user)" : ''}:\n${answeredQuestionLabel}${m.text}${fromParent ? `\nYour final answer reaches ${task.input.fromLabel} as your report.` : m.reply ? `\nAnswer here; your answer is sent to ${task.input.fromLabel} automatically. Do not use message to reply.` : `\nOne-way message: ${task.input.fromLabel} expects no answer, and your answer here is not sent to it. If it needs to hear from you, message it.`}${serves}`
+          : `Message from ${task.input.fromLabel}${m.from === 'remote' ? " (another project's Ultimate, not the user)" : ''}:\n${answeredQuestionLabel}${m.text}${fromStarter ? `\nYour final answer reaches ${task.input.fromLabel} as your report.` : m.reply ? `\nAnswer here; your answer is sent to ${task.input.fromLabel} automatically. Do not use message to reply.` : `\nOne-way message: ${task.input.fromLabel} expects no answer, and your answer here is not sent to it. If it needs to hear from you, message it.`}${serves}`
         const content = replayStableImages.length
           ? [{ type: 'text' as const, text: body }, ...replayStableImages]
           : body
@@ -221,9 +223,7 @@ export function delivery(host: ExtensionHost) {
           settled.status === 'done' && settled.type === 'input' ? settled.answer : undefined
         await runtime.commit(async (tx) => {
           const routes =
-            answer !== undefined &&
-            m.reply &&
-            (await tx.doc(EarlyReplies, ROOT_CONVERSATION_ID)).pending[m.id]
+            answer !== undefined && m.remote
               ? await routesForInput(tx, settled.conversationId, settled.id)
               : []
           if (routes.length)
@@ -240,18 +240,7 @@ export function delivery(host: ExtensionHost) {
             return terminal
           }
 
-          const { pending } = await tx.doc(EarlyReplies, ROOT_CONVERSATION_ID)
-          const early = pending[m.id]
-          const routedThisAnswer = answer !== undefined && early?.settledBy === answer
-          if (early) delete pending[m.id]
-          if (original?.state === 'answered' || routedThisAnswer) {
-            if (original && routedThisAnswer) {
-              original.state = 'answered'
-              original.answer = answer
-              delete original.ownerSettled
-            }
-            return terminal
-          }
+          if (original?.state === 'answered') return terminal
           const watchdogTakesTheUsersFailedRun =
             m.from === 'user' &&
             settled.status === 'unanswered' &&
@@ -283,27 +272,19 @@ export function delivery(host: ExtensionHost) {
               ? `ended its turn without an answer (${settled.status === 'unanswered' ? settled.reason : settled.status})`
               : undefined
           const state = stopped ? 'stopped' : failed ? 'failed' : undefined
-          const interim =
-            m.remote &&
-            (original?.ownerSettled ||
-              (await tx.doc(Serving, ROOT_CONVERSATION_ID)).owners[m.id] !== undefined)
-          if (original?.ownerSettled) delete original.ownerSettled
-          if (interim && failed) {
-            if (original) original.state = 'answered'
+          const ownerSettled = original?.ownerSettled
+          if (ownerSettled) delete original.ownerSettled
+          if (original && answer !== undefined && ownerSettled?.by === answer) {
+            original.state = 'answered'
+            original.answer = answer
             return terminal
           }
-
-          const answerAlreadyReturnedToLocalSender =
-            !failed &&
-            !m.remote &&
-            (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.some(
-              (r) => r.answer === answer && r.from === m.to && r.to === m.from,
-            )
-          if (answerAlreadyReturnedToLocalSender) {
-            if (original) {
-              original.state = 'answered'
-              original.answer = answer
-            }
+          const interim =
+            m.remote &&
+            (ownerSettled ||
+              (await tx.doc(Serving, ROOT_CONVERSATION_ID)).owners[m.id] !== undefined)
+          if (interim && failed) {
+            if (original) original.state = 'answered'
             return terminal
           }
           if (original) {
@@ -452,16 +433,7 @@ export function delivery(host: ExtensionHost) {
               }
           await runtime.commit(async (tx) => {
             if (sender) {
-              if (draft.type === 'input' && typeof m.from === 'number')
-                await submitOutput(
-                  host,
-                  tx,
-                  sender,
-                  draft,
-                  { kind: 'branch', id: m.from },
-                  `#${m.from}`,
-                )
-              else if (draft.type === 'input' && m.from === 'remote' && m.remote && !failed)
+              if (draft.type === 'input' && m.from === 'remote' && m.remote && !failed)
                 await submitOutput(
                   host,
                   tx,
@@ -492,12 +464,8 @@ export function delivery(host: ExtensionHost) {
         }, ctx)
       },
     },
-    abort: (task, runtime, ctx) =>
-      runtime.commit(async (tx) => {
-        if (task.state.checkpoint.phase !== 'reply' && task.input.message.reply)
-          delete (await tx.doc(EarlyReplies, ROOT_CONVERSATION_ID)).pending[task.input.message.id]
-        return { status: 'terminal', outcome: { status: 'aborted' } }
-      }, ctx),
+    abort: (_task, runtime, ctx) =>
+      runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
   })
 }
 
@@ -643,11 +611,6 @@ export async function sendResult(
   { answer, interim, failed }: { answer?: EntryId; interim?: boolean; failed?: boolean },
 ) {
   const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-  if (answer !== undefined && !interim && !failed) {
-    const { pending } = await tx.doc(EarlyReplies, ROOT_CONVERSATION_ID)
-    const early = pending[request.message]
-    if (early) early.settledBy = answer
-  }
   const remote = request.remote
   const message = await append(tx, {
     from,
@@ -662,7 +625,8 @@ export async function sendResult(
     ...(remote ? { remote } : {}),
   })
   const original = messages.find((m) => m.id === request.message)
-  if (!interim && original && isOpen(original)) original.ownerSettled = true
+  if (!interim && original && isOpen(original))
+    original.ownerSettled = answer === undefined || failed ? {} : { by: answer }
   if (!remote)
     await host.emit(tx, MessageSent, {
       message: message.id,

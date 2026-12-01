@@ -40,7 +40,6 @@ import {
   writerNow,
   writingAs,
 } from '@/sdk/solid'
-import { waitedOn } from '../../lib/waits.web.ts'
 import { ConcludeAction, ResumeAction } from '../conversations/refs.ts'
 import type { KeptWork } from '../conversations/types.ts'
 import {
@@ -49,13 +48,7 @@ import {
   hiddenConversationIds,
   useAgentTitle,
 } from '../conversations/ui.solid.tsx'
-import {
-  conversationState,
-  conversationWait,
-  stateTone,
-  stateWord,
-  waitingOnUser,
-} from '../messages/ui.solid.tsx'
+import { conversationState, stateTone, stateWord, waitingOnUser } from '../messages/ui.solid.tsx'
 import { StartedDoc } from '../messages/refs.ts'
 import { talkToUltimate } from '../subagents/ui.solid.tsx'
 import { PendingAction } from '../workspaces/refs.ts'
@@ -64,7 +57,7 @@ import { LanderState } from './lander.solid.tsx'
 import { RowEnd, UnderRow, UnderUltimate } from './points.web.ts'
 import { Project } from './project.solid.tsx'
 import { InFlight, inFlight, MemoryRow, StandingFlights } from './root.solid.tsx'
-import { ChildRow, Row, RowMenu, WaitLines } from './rows.solid.tsx'
+import { ChildRow, Row, RowMenu } from './rows.solid.tsx'
 import {
   shell,
   SidebarData,
@@ -566,22 +559,7 @@ function StandingRow(props: { id?: ConversationId }) {
         ? 'waits'
         : 'idle'
   })
-  const waits = createMemo(() => {
-    const current = facts()
-    return current &&
-      isUltimate() &&
-      state() === 'awaiting' &&
-      conversationWait(current, data.log(), data.timers())?.on === 'agent'
-      ? waitedOn(current.id, data.log().messages).map((id) => ({
-          id,
-          title: data.conversations().find((c) => c.id === id)?.title,
-          feature: data.row(id)?.feature,
-        }))
-      : []
-  })
   const label = createMemo(() => {
-    if (waits().length)
-      return `waits on ${waits().length === 1 ? 'a branch' : `${waits().length} branches`}`
     const current = facts()
     return current && data.labelOf(current)
   })
@@ -590,103 +568,98 @@ function StandingRow(props: { id?: ConversationId }) {
     else void talkToUltimate(shell)
   }
   return (
-    <>
-      <div
-        class={cn(
-          'group relative mx-2 flex h-12 items-center rounded-md transition-colors',
-          shown() ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/50',
-        )}
-        data-conversation={props.id}
-        data-selected={shown() ? 'true' : undefined}
-        data-standing={name()}
-        data-ui="sidebar-row"
+    <div
+      class={cn(
+        'group relative mx-2 flex h-12 items-center rounded-md transition-colors',
+        shown() ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/50',
+      )}
+      data-conversation={props.id}
+      data-selected={shown() ? 'true' : undefined}
+      data-standing={name()}
+      data-ui="sidebar-row"
+    >
+      <Button
+        aria-current={shown() ? 'true' : undefined}
+        aria-label={`Open standing @${name()}${lander() ? ` #${props.id}` : ''}`}
+        class="flex h-full min-w-0 flex-1 items-center justify-start gap-2.5 rounded-md pr-2 pl-2 text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+        onClick={open}
+        size={null}
+        variant={null}
       >
-        <Button
-          aria-current={shown() ? 'true' : undefined}
-          aria-label={`Open standing @${name()}${lander() ? ` #${props.id}` : ''}`}
-          class="flex h-full min-w-0 flex-1 items-center justify-start gap-2.5 rounded-md pr-2 pl-2 text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-          onClick={open}
-          size={null}
-          variant={null}
-        >
-          <AgentMark
-            name={name()}
-            presence={
-              state() === 'working' || landing() || (busy() && state() === 'waits')
-                ? 'working'
-                : state() === 'waits'
-                  ? 'waiting'
-                  : state() === 'awaiting'
-                    ? 'awaiting'
-                    : 'idle'
-            }
-            size="md"
-          />
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="flex min-w-0 items-baseline gap-1.5">
-              <Show
-                when={title().brand}
-                fallback={
-                  <span class="truncate text-[13px] leading-5 font-semibold text-foreground">
-                    {title().title}
-                  </span>
-                }
-              >
-                <span
-                  class="truncate font-sans text-[11.5px] leading-5 font-semibold tracking-[0.28em] text-brand"
-                  data-ui="wordmark"
-                >
-                  ULTIMATE
+        <AgentMark
+          name={name()}
+          presence={
+            state() === 'working' || landing() || (busy() && state() === 'waits')
+              ? 'working'
+              : state() === 'waits'
+                ? 'waiting'
+                : state() === 'awaiting'
+                  ? 'awaiting'
+                  : 'idle'
+          }
+          size="md"
+        />
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="flex min-w-0 items-baseline gap-1.5">
+            <Show
+              when={title().brand}
+              fallback={
+                <span class="truncate text-[13px] leading-5 font-semibold text-foreground">
+                  {title().title}
                 </span>
-              </Show>
-              <span class="shrink-0 font-mono text-[10px] text-muted-foreground/70">@{name()}</span>
-              <Show when={props.id}>
-                {(id) => (
-                  <span class="ml-auto self-center">
-                    <Provided point={RowEnd} input={{ conversation: id() }} />
-                  </span>
-                )}
-              </Show>
-            </span>
-            <span class="flex w-full min-w-0 items-center gap-2 pr-5 font-mono text-[10px] leading-4 text-muted-foreground">
-              <Show
-                when={lander() && props.id}
-                fallback={
-                  <>
-                    <Show
-                      when={state() === 'working' && props.id}
-                      fallback={
-                        <span class={cn('min-w-0 truncate', stateTone[state()])} title={label()}>
-                          {stateWord(state(), 0, label())}
-                        </span>
-                      }
-                    >
-                      {(id) => <StandingPhase id={id()} />}
-                    </Show>
-                    <Show when={latest()}>
-                      {(at) => (
-                        <span
-                          class="ml-auto shrink-0 text-muted-foreground/80"
-                          title={new Date(at()).toLocaleString()}
-                        >
-                          {formatAgo(at(), data.now())}
-                        </span>
-                      )}
-                    </Show>
-                  </>
-                }
+              }
+            >
+              <span
+                class="truncate font-sans text-[11.5px] leading-5 font-semibold tracking-[0.28em] text-brand"
+                data-ui="wordmark"
               >
-                {(id) => <LanderState id={id()} state={state()} />}
-              </Show>
-            </span>
+                ULTIMATE
+              </span>
+            </Show>
+            <span class="shrink-0 font-mono text-[10px] text-muted-foreground/70">@{name()}</span>
+            <Show when={props.id}>
+              {(id) => (
+                <span class="ml-auto self-center">
+                  <Provided point={RowEnd} input={{ conversation: id() }} />
+                </span>
+              )}
+            </Show>
           </span>
-        </Button>
-        <Show when={conversation()}>{(row) => <RowMenu conversation={row()} />}</Show>
-      </div>
-      <Show when={waits().length > 0}>
-        <WaitLines waits={waits()} />
-      </Show>
-    </>
+          <span class="flex w-full min-w-0 items-center gap-2 pr-5 font-mono text-[10px] leading-4 text-muted-foreground">
+            <Show
+              when={lander() && props.id}
+              fallback={
+                <>
+                  <Show
+                    when={state() === 'working' && props.id}
+                    fallback={
+                      <span class={cn('min-w-0 truncate', stateTone[state()])} title={label()}>
+                        {stateWord(state(), 0, label())}
+                      </span>
+                    }
+                  >
+                    {(id) => <StandingPhase id={id()} />}
+                  </Show>
+                  <Show when={latest()}>
+                    {(at) => (
+                      <span
+                        class="ml-auto shrink-0 text-muted-foreground/80"
+                        title={new Date(at()).toLocaleString()}
+                      >
+                        {formatAgo(at(), data.now())}
+                      </span>
+                    )}
+                  </Show>
+                </>
+              }
+            >
+              {(id) => <LanderState id={id()} state={state()} />}
+            </Show>
+          </span>
+        </span>
+      </Button>
+      <Show when={conversation()}>{(row) => <RowMenu conversation={row()} />}</Show>
+    </div>
   )
 }
 
