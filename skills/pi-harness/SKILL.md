@@ -58,11 +58,19 @@ not use Chord's objects, facets or plugin reload.
 
 ## Searching Pi's code
 
-Only `pi-claude-code` ships TypeScript source (`src/`). The others ship `dist/*.d.ts` and compiled JS; start in the
-`.d.ts` files, whose doc comments carry the contracts. `pi-coding-agent` and `chord` also have `docs/`.
+Every package ships its full TypeScript source, comments included: `pi-claude-code` as `src/*.ts`, the others inside
+their source maps (`dist/**/*.js.map`, field `sourcesContent`). Read the source there, not the compiled JS; the
+`.d.ts` files carry only the public contracts.
 
-`node_modules` is gitignored and its entries are symlinks, so a plain search skips them:
+`node_modules` is gitignored and its entries are symlinks, so a plain search skips them. Find the files that mention a
+term, maps included:
 
 ```bash
-rg -L --no-ignore -g '!node_modules' -g '!*.map' -n '<term>' node_modules/@earendil-works
+rg -L --no-ignore -g '!node_modules' -l '<term>' node_modules/@earendil-works
+```
+
+Print one file's source from its map (`require()` fails on `.js.map`, so parse it):
+
+```bash
+node -e 'const m=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));m.sources.forEach((s,i)=>console.log("// "+s+"\n"+m.sourcesContent[i]))' node_modules/@earendil-works/pi-durable/dist/documents.js.map
 ```
