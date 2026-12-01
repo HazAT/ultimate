@@ -181,44 +181,52 @@ export default function tester(
   async function runTests(run: string, command: string, cwd: string, signal: AbortSignal) {
     const log = join(directory, `${run}.log`)
     const started = performance.now()
-    await mkdir(directory, { recursive: true })
-    const out = createWriteStream(log)
     let logFailed: string | undefined
-    out.on('error', (error) => {
-      logFailed ??= `Writing the log ${log} failed: ${error.message}`
-    })
+    const logError = (error: unknown) => {
+      logFailed ??= `Writing the log ${log} failed: ${error instanceof Error ? error.message : String(error)}`
+    }
     let tail = ''
     let partial = ''
     const failed = new Set<string>()
-    const onOutput = (text: string) => {
-      if (!logFailed) out.write(text)
-      tail = (tail + text).slice(-8000)
-      const lines = (partial + text).split('\n')
-      partial = lines.pop()!.slice(-1000)
-      for (const line of lines) {
-        const plain = stripVTControlCharacters(line).trim()
-        if (failureLine.test(plain)) failed.add(plain.slice(0, 300))
-      }
-    }
-    let exitCode: number
+    let exitCode = 1
     try {
-      exitCode = (
-        await runGroup('/bin/bash', shell(command), {
-          cwd,
-          pidFile: join(directory, `${process.pid}-${run}.pid`),
-          signal,
-          onOutput,
+      await mkdir(directory, { recursive: true })
+      const out = createWriteStream(log)
+      out.on('error', logError)
+      const onOutput = (text: string) => {
+        if (!logFailed) out.write(text)
+        tail = (tail + text).slice(-8000)
+        const lines = (partial + text).split('\n')
+        partial = lines.pop()!.slice(-1000)
+        for (const line of lines) {
+          const plain = stripVTControlCharacters(line).trim()
+          if (failureLine.test(plain)) failed.add(plain.slice(0, 300))
+        }
+      }
+      try {
+        exitCode = (
+          await runGroup('/bin/bash', shell(command), {
+            cwd,
+            pidFile: join(directory, `${process.pid}-${run}.pid`),
+            signal,
+            onOutput,
+          })
+        ).code
+      } catch (error) {
+        signal.throwIfAborted()
+        onOutput(`\n${String(error)}\n`)
+      } finally {
+        await new Promise<void>((done) => {
+          out.once('error', () => done())
+          out.end((error?: Error | null) => {
+            if (error) logError(error)
+            done()
+          })
         })
-      ).code
+      }
     } catch (error) {
       signal.throwIfAborted()
-      onOutput(`\n${String(error)}\n`)
-      exitCode = 1
-    } finally {
-      await new Promise<void>((done) => {
-        out.once('error', () => done())
-        out.end(done)
-      })
+      logError(error)
     }
     const lastLines = tail.trimEnd().split('\n').slice(-20).join('\n').slice(-4000)
     return {
@@ -229,7 +237,7 @@ export default function tester(
       exitCode,
       log,
       failed: [...failed].slice(0, 20),
-      tail: logFailed ? `${lastLines}\n${logFailed}` : lastLines,
+      tail: logFailed ? `${lastLines}\n${logFailed}`.trim() : lastLines,
       ms: Math.round(performance.now() - started),
       ...(logFailed ? { note: logFailed } : {}),
     } satisfies Result

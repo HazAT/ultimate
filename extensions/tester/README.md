@@ -21,8 +21,7 @@ keys run in parallel.
 
 The key is the snapshot tree of the working directory (tracked, changed and untracked non-ignored files, written
 through a temporary index), the trimmed command and the Node version. A pass with the same key is delivered without a
-run ("reused"). A pass is cached only when the snapshot after the run matches the one before it; otherwise the
-result says "Not cached: files changed during the run". A run whose log cannot be written counts as failed. When `tester.select` is set in the project's `.ultimate/settings.json`, a pass of the same command
+run ("reused"). A pass is cached when the working tree is identical before and after the run; an edit made and reverted while it runs is not detected. Otherwise the result says "Not cached: files changed during the run". A run whose log cannot be written counts as failed. When `tester.select` is set in the project's `.ultimate/settings.json`, a pass of the same command
 and Node version at commit C is also reused when `<select> C` prints a selection with no whole suite and no test
 files ("reused: no affected tests since C"). Ultimate's own is `node scripts/test.ts affected --list --json`. A
 failing selector means a fresh run, with its reason in the result. Only passes are kept: the last 100, in

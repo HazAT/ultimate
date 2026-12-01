@@ -22,6 +22,8 @@ it('matches test runners wherever they run in a command, alone only as one plain
     'pnpm test:affected extensions/x',
     'pnpm -C app test',
     'pnpm -w test',
+    'npm -w app test',
+    'pnpm test "extensions/a b/"',
     'yarn test',
     'bun test',
     'vitest run x',
@@ -35,7 +37,12 @@ it('matches test runners wherever they run in a command, alone only as one plain
     matched: 'timeout 60 npm run test:e2e -- a',
     alone: false,
   })
-  for (const command of ['pnpm test > out.log', 'pnpm test $(cat files)', 'pnpm test; ls'])
+  for (const command of [
+    'pnpm test > out.log',
+    'pnpm test $(cat files)',
+    'pnpm test ${x:-$(echo hi)}',
+    'pnpm test; ls',
+  ])
     expect(testCommand(command)?.alone).toBe(false)
   for (const command of [
     'pnpm check',

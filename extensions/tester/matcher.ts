@@ -1,9 +1,9 @@
 import { parse } from 'unbash'
-import type { Command, CompoundList, PipelineNode, Statement, Word } from 'unbash'
+import type { Command, CompoundList, PipelineNode, Statement } from 'unbash'
 
 const wrappers = new Set(['timeout', 'sudo', 'env', 'nice', 'nohup', 'command', 'exec', 'stdbuf'])
 const packageManagers = new Set(['pnpm', 'npm', 'yarn', 'bun'])
-const flagsWithValue = new Set(['-C', '--dir', '--prefix', '--cwd', '-F', '--filter'])
+const flagsWithValue = new Set(['-C', '--dir', '--prefix', '--cwd', '-F', '--filter', '-w'])
 
 const literal = (word: Command['args'][number] | Command['name']) =>
   word?.type === 'Word' ? word.value : (word?.text ?? '')
@@ -18,10 +18,11 @@ function program(command: Command) {
   return all.slice(index)
 }
 
-function operands(args: readonly string[]) {
+function operands(manager: string, args: readonly string[]) {
   const found: string[] = []
   for (let index = 0; index < args.length; index++) {
-    if (flagsWithValue.has(args[index])) index++
+    const pnpmWorkspaceRoot = manager === 'pnpm' && args[index] === '-w'
+    if (flagsWithValue.has(args[index]) && !pnpmWorkspaceRoot) index++
     else if (!args[index].startsWith('-')) found.push(args[index])
   }
   return found
@@ -32,11 +33,11 @@ const isTestScript = (name = '') => name === 'test' || name.startsWith('test:')
 function runsTests(command: Command) {
   const [name = '', ...args] = program(command)
   if (packageManagers.has(name)) {
-    const [sub, script] = operands(args)
+    const [sub, script] = operands(name, args)
     return isTestScript(sub) || (sub === 'run' && isTestScript(script))
   }
   if (name === 'vitest') return true
-  if (name === 'vp') return operands(args)[0] === 'test'
+  if (name === 'vp') return operands(name, args)[0] === 'test'
   if (name === 'node') {
     const script = args.findIndex((arg) => !arg.startsWith('-'))
     const flags = script === -1 ? args : args.slice(0, script)
@@ -84,27 +85,13 @@ function commands(node: Node): Command[] {
   }
 }
 
-const substitutes = (word: Word) =>
-  (word.parts ?? []).some(
-    (part) =>
-      part.type === 'CommandExpansion' ||
-      part.type === 'ProcessSubstitution' ||
-      (part.type === 'DoubleQuoted' &&
-        part.parts.some((child) => child.type === 'CommandExpansion')),
-  )
+const expands = /[$`]|[<>]\(/
 
-function plain(command: Command) {
-  const words = [
-    ...(command.name ? [command.name] : []),
-    ...command.args.flatMap((arg) => (arg.type === 'Word' ? [arg] : [])),
-    ...command.prefix.flatMap((item) =>
-      item.type === 'Assignment' && item.value.type === 'Word' ? [item.value] : [],
-    ),
-  ]
+function plain(command: Command, source: string) {
   return (
     !command.redirects.length &&
     command.prefix.every((item) => item.type === 'Assignment' && item.value.type === 'Word') &&
-    !words.some(substitutes)
+    !expands.test(source.slice(command.pos, command.end))
   )
 }
 
@@ -120,6 +107,6 @@ export function testCommand(source: string): { matched: string; alone: boolean }
       script.commands.length === 1 &&
       !statement.background &&
       statement.command === found &&
-      plain(found),
+      plain(found, source),
   }
 }
