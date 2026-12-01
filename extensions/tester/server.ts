@@ -193,6 +193,7 @@ export default function tester(
       await mkdir(directory, { recursive: true })
       const out = createWriteStream(log)
       out.on('error', logError)
+      const closed = new Promise<void>((done) => out.once('close', done))
       const onOutput = (text: string) => {
         if (!logFailed) out.write(text)
         tail = (tail + text).slice(-8000)
@@ -216,7 +217,6 @@ export default function tester(
         signal.throwIfAborted()
         onOutput(`\n${String(error)}\n`)
       } finally {
-        const closed = new Promise<void>((done) => out.once('close', done))
         out.end()
         await closed
       }
