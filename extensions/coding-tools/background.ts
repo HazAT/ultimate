@@ -32,23 +32,24 @@ export async function startBackground(
   const pidFile = join(directory, `${name}.pid`)
   const log = join(directory, `${name}.log`)
   writeFileSync(log, '')
-  const group = spawnGroup(
-    'bash',
-    ['-c', `exec </dev/null >>${quoted(log)} 2>&1\n${dropHostNodeEnv}\n${command}`],
-    { cwd, pidFile },
-  )
-  const { pid } = group.child
-  if (pid === undefined) throw new Error('The background command did not start')
   const commandFile = join(directory, `${name}.cmd`)
+  writeFileSync(commandFile, command)
+  let group: ReturnType<typeof spawnGroup>
+  try {
+    group = spawnGroup(
+      'bash',
+      ['-c', `exec </dev/null >>${quoted(log)} 2>&1\n${dropHostNodeEnv}\n${command}`],
+      { cwd, pidFile },
+    )
+    if (group.child.pid === undefined) throw new Error('The background command did not start')
+  } catch (error) {
+    await rm(commandFile, { force: true })
+    throw error
+  }
+  const pid = group.child.pid
   const stop = async () => {
     await stopGroup(pid, { pidFile, leader: group })
     await rm(commandFile, { force: true })
-  }
-  try {
-    writeFileSync(commandFile, command)
-  } catch (error) {
-    await stop()
-    throw error
   }
   group.child.stdout.resume()
   let logFailed = false

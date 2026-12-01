@@ -216,13 +216,9 @@ export default function tester(
         signal.throwIfAborted()
         onOutput(`\n${String(error)}\n`)
       } finally {
-        await new Promise<void>((done) => {
-          out.once('error', () => done())
-          out.end((error?: Error | null) => {
-            if (error) logError(error)
-            done()
-          })
-        })
+        const closed = new Promise<void>((done) => out.once('close', done))
+        out.end()
+        await closed
       }
     } catch (error) {
       signal.throwIfAborted()
