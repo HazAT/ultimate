@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { join, resolve as resolvePath } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import instance, {
   linkHome,
@@ -16,6 +16,8 @@ import instance, {
   seedUserHome,
   stopped,
 } from '../server.ts'
+import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
+import { prepareHarness } from '../../../server/harness.ts'
 import { saveDefinition } from '../../../lib/agents.ts'
 import { writeFamilies } from '../../../lib/families-settings.ts'
 import { writeJson } from '../../../lib/json-file.ts'
@@ -24,6 +26,7 @@ import type { PreviewsService } from '../../conversations/api.ts'
 
 const homes: string[] = []
 afterEach(async () => {
+  vi.unstubAllEnvs()
   for (const home of homes.splice(0)) await rm(home, { recursive: true, force: true })
 })
 /** A host with its own resources over `home`, as a fresh process over the same home would be. */
@@ -138,6 +141,37 @@ it("keeps a preview's agent and family writes out of the user's linked config", 
   // Every preview and the host pick Tailscale ports in one registry, even one the preview creates.
   await writeJson(join(copy, '.ultimate/tailscale.json'), { ports: {} })
   expect(await readFile(join(user, '.ultimate/tailscale.json'), 'utf8')).toContain('ports')
+})
+
+// Regression: a test server refreshed a provider catalog into the user's live models-store.json, kept in the Pi agent
+// folder that a preview shares for its logins.
+it("refreshes a preview's model catalogs into its own copy of the user's cache", async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ultimate-preview-catalog-'))
+  homes.push(root)
+  const [user, copy, pi] = ['user', 'preview', 'pi'].map((name) => join(root, name))
+  await mkdir(join(user, '.ultimate'), { recursive: true })
+  await mkdir(pi)
+  const live = `${JSON.stringify({ kept: { models: [], checkedAt: 1 } })}\n`
+  await writeFile(join(pi, 'models-store.json'), live)
+  vi.stubEnv('PI_CODING_AGENT_DIR', pi)
+
+  await seedUserHome(user, copy)
+  vi.stubEnv('ULTIMATE_USER_HOME', copy)
+  const { modelRuntime } = await prepareHarness({ ultimateRoot: root, home: join(root, 'home') })
+  modelRuntime.registerNativeProvider({
+    ...fauxProvider().provider,
+    id: 'catalog',
+    refreshModels: async (refresh) => {
+      await refresh.publish({ persist: { models: [], checkedAt: 2 } })
+    },
+  })
+  await modelRuntime.refresh({ providers: ['catalog'], allowNetwork: false })
+
+  expect(await readFile(join(pi, 'models-store.json'), 'utf8')).toBe(live)
+  expect(JSON.parse(await readFile(join(copy, '.ultimate/models-store.json'), 'utf8'))).toEqual({
+    kept: { models: [], checkedAt: 1 },
+    catalog: { models: [], checkedAt: 2 },
+  })
 })
 
 // Regression: a preview agent's bash `~` and write tool `~/…` reached the user's real ~/.ultimate/skills.
