@@ -535,19 +535,19 @@ const NotifyReceipts = defineDoc<{ calls: Record<string, TaskId[]> }>({
 
 const FINISHED_CHARS = 1500
 function newAnswer(view: ContextView, target: ConversationId, after: EntryId | undefined) {
-  let answered: EntryId | undefined
   for (let index = view.entries.length - 1; index >= 0; index--) {
     const entry = view.entries[index]
-    if (after !== undefined && entry.id <= after) break
+    if (after !== undefined && entry.id <= after) return undefined
     if (entry.conversationId !== target) continue
     for (const message of view.contributions[index].toReversed()) {
-      if (message.role !== 'assistant') continue
-      answered ??= entry.id
-      const text = contentText(message.content).trim()
-      if (text) return { id: answered, text }
+      const text =
+        message.role === 'assistant' && message.stopReason === 'stop'
+          ? contentText(message.content).trim()
+          : ''
+      if (text) return { id: entry.id, text }
     }
   }
-  return answered && { id: answered, text: 'It gave no answer.' }
+  return undefined
 }
 const finishedText = (id: ConversationId, title: string | undefined, text: string) =>
   `#${id} finished${title ? ` · ${title}` : ''}\n\nIts last answer:\n${text}`
@@ -1339,7 +1339,7 @@ export default function lineageExtension(host: ExtensionHost) {
               output: [
                 {
                   type: 'text',
-                  text: `#${target} reports to you: its report wakes you when it answers, so nothing was set up.`,
+                  text: `#${target} is your own subagent or branch, so notify set up nothing: its reports reach you as usual.`,
                 },
               ],
             }

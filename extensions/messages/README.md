@@ -40,11 +40,11 @@ or delivered twice.
    answer now reports whenever nothing of the branch is under way, also when the user drives the exchange in the
    branch: @ultimate wakes once per such run, which `ask` keeps rare.
 3. **Notify as a thin wrapper over the reporter. Done** (#1297462: −19 lines of code net, 60 added and 79 removed,
-   against the 100–150 estimated; tests −73 net, 13 added and 86 removed). Gone: the `lineage.notified` document, the
+   against the 100–150 estimated; tests −44 net, 44 added and 88 removed). Gone: the `lineage.notified` document, the
    replied/reported checks against the caller's `Subagents` record, and the legacy task-keyed request ids. Notify on the
-   caller's own subagent or branch sets up nothing, since its report already reaches the caller. On any other
-   conversation it waits for the first answer written after the call and delivers it once, deduplicated by its
-   answer-keyed request id. An answer given before the call is never sent, so re-arming on an idle target waits for
+   caller's own subagent or branch sets up nothing; that child's reports reach the caller as usual. On any other
+   conversation it waits until the target is idle with a final answer written after the call, and delivers the latest
+   such answer once, deduplicated by its answer-keyed request id. An answer given before the call is never sent, so re-arming on an idle target waits for
    its next answer.
 4. **Automations' served-request routing.** Today an automation that @ultimate created while it owed someone an answer
    takes that request over: its fire's result is routed back to the original asker (`board.serving`, `owed`,
