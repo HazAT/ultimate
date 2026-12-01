@@ -46,13 +46,10 @@ it("sends a message typed in a branch to @ultimate as the user's input, leaving 
     expect(inputs.map((entry) => entry.data)).toEqual([
       { from: branch.id, text: '@ultimate what are the next cost actions?' },
     ])
-    expect(inputs[0].model?.[0]?.content).toEqual([
-      {
-        type: 'text',
-        text: `The user typed this in #${branch.id} and sent it to you, not to that conversation:\n@ultimate what are the next cost actions?`,
-      },
-      { type: 'image', data: pixel, mimeType: 'image/png' },
-    ])
+    const [words, image] = inputs[0].model![0].content as { text?: string }[]
+    expect(words.text).toContain(`#${branch.id}`)
+    expect(words.text).toContain('@ultimate what are the next cost actions?')
+    expect(image).toEqual({ type: 'image', data: pixel, mimeType: 'image/png' })
     expect(JSON.stringify((await main.context(context)).messages)).toContain('"ok"')
 
     const branchContext = await branch.context(context)

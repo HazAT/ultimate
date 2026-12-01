@@ -16,7 +16,7 @@ import {
   useDocOf,
   UserView,
 } from '@/sdk/solid'
-import type { ComposerTarget, SolidComposerProps } from '@/sdk/solid'
+import type { ComposerTarget, SolidComposerProps, SolidEntryProps } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { SideChatSessionDoc } from '../side-chat/ui.solid.tsx'
 import { StandingDoc } from '../subagents/ui.solid.tsx'
@@ -53,6 +53,8 @@ function useAddressed() {
   })
 }
 
+const targets = new WeakSet<ComposerTarget>()
+
 function open(id: ConversationId) {
   showSurface('agent')
   switchConversation(id)
@@ -63,21 +65,21 @@ function ToUltimateComposer(props: SolidComposerProps) {
   const outer = useContext(ComposerRedirect)
   const addressed = useAddressed()
   const on = () => addressed() && !outer()
-  const target = createMemo((): ComposerTarget | undefined =>
-    on()
-      ? {
-          placeholder: '',
-          name: '@ultimate',
-          images: true,
-          send: (text, images) =>
-            api.action(
-              SendAction,
-              { key: crypto.randomUUID(), text, images: [...images] },
-              { conversationId: id() },
-            ),
-        }
-      : outer(),
-  )
+  let key = crypto.randomUUID()
+  const target = createMemo((): ComposerTarget | undefined => {
+    if (!on()) return outer()
+    const ours: ComposerTarget = {
+      placeholder: '',
+      name: '@ultimate',
+      images: true,
+      send: async (text, images) => {
+        await api.action(SendAction, { key, text, images: [...images] }, { conversationId: id() })
+        key = crypto.randomUUID()
+      },
+    }
+    targets.add(ours)
+    return ours
+  })
   return (
     <div
       class={cn(
@@ -85,7 +87,6 @@ function ToUltimateComposer(props: SolidComposerProps) {
         on() &&
           '[&_form]:border-dashed [&_form]:border-brand/60 [&_form]:focus-within:border-brand/80',
       )}
-      data-to-ultimate={on() ? 'on' : undefined}
     >
       <ComposerRedirect value={target}>{props.core}</ComposerRedirect>
     </div>
@@ -93,11 +94,15 @@ function ToUltimateComposer(props: SolidComposerProps) {
 }
 
 function Hint() {
-  const addressed = useAddressed()
+  const target = useContext(ComposerRedirect)
+  const ours = () => {
+    const current = target()
+    return current !== undefined && targets.has(current)
+  }
   return (
-    <Show when={addressed()}>
+    <Show when={ours()}>
       <span class="min-w-0 truncate text-muted-foreground/70" data-ui="to-ultimate-hint">
-        <span class="text-brand">↵</span> sends to @ultimate, not here
+        <span class="text-brand pointer-coarse:hidden">↵ </span>sends to @ultimate, not here
       </span>
     </Show>
   )
@@ -136,7 +141,7 @@ function SentLine(props: { entry: EntryRecord & { data: ToUltimateSent } }) {
 
 function InputBubble(props: {
   entry: EntryRecord & { data: ToUltimateInput }
-  core: SolidComposerProps['core']
+  core: SolidEntryProps['core']
 }) {
   const message = () => {
     const first = props.entry.model?.[0]
@@ -164,8 +169,6 @@ function InputBubble(props: {
   )
 }
 
-const otherFacetsDecideOtherRows = 'hidden'
-
 export default defineWebExtension({
   slots: { 'composer.top': [Hint] },
   composer: ToUltimateComposer,
@@ -178,6 +181,6 @@ export default defineWebExtension({
       (docs[StandingDoc.kind] as { ultimate?: number } | null | undefined)?.ultimate ===
       conversation.id,
     docs: [StandingDoc.kind],
-    thread: (row) => (InputEntry.is(row.entry) ? true : otherFacetsDecideOtherRows),
+    thread: (row) => InputEntry.is(row.entry) || 'hidden',
   },
 })
