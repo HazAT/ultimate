@@ -1,10 +1,11 @@
 import { MousePointer2 } from '@lucide/solid'
 import { elementOf } from '@ui-sdk/core/observe'
 import { onSettled, Show } from 'solid-js'
-import { api, errorMessage, pageAgent } from '@/sdk/solid'
+import { api, errorMessage, pageAgent, ROOT, useAction } from '@/sdk/solid'
 import { deadline } from '../../lib/timers.shared.ts'
 import type { FromFrame, ToFrame } from './protocol.web.ts'
 import { isShowMe } from './protocol.web.ts'
+import { ParentOriginsAction } from './refs.ts'
 import type { ShowMeStep } from './refs.ts'
 import { resolveTarget } from './resolve.web.ts'
 import type { Target } from './resolve.web.ts'
@@ -67,9 +68,8 @@ function waitForExpect(ui: Ui, expect: NonNullable<ShowMeStep['expect']>) {
   })
 }
 
-export function createRunner(parent: Window, origin: string, cursor: HTMLElement) {
+export function createRunner(parent: Window, origins: readonly string[], cursor: HTMLElement) {
   const ui = pageAgent()
-  const reply = (message: FromFrame) => parent.postMessage(message, origin)
 
   async function glide(element: Element) {
     element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -117,7 +117,8 @@ export function createRunner(parent: Window, origin: string, cursor: HTMLElement
   }
 
   function listen(event: MessageEvent) {
-    if (event.source !== parent || event.origin !== origin || !isShowMe(event.data)) return
+    if (event.source !== parent || !origins.includes(event.origin) || !isShowMe(event.data)) return
+    const reply = (message: FromFrame) => parent.postMessage(message, event.origin)
     const message = event.data as ToFrame
     if (message.showme === 'hello') return reply({ showme: 'ready' })
     if (message.showme !== 'step') return
@@ -132,16 +133,18 @@ export function createRunner(parent: Window, origin: string, cursor: HTMLElement
   }
 
   addEventListener('message', listen)
-  reply({ showme: 'ready' })
+  const framer = framerOrigin()
+  if (framer && origins.includes(framer))
+    parent.postMessage({ showme: 'ready' } satisfies FromFrame, framer)
   return () => removeEventListener('message', listen)
 }
 
 const framerOrigin = () =>
   location.ancestorOrigins?.[0] ?? (document.referrer && URL.parse(document.referrer)?.origin)
 
-function Cursor(props: { origin: string }) {
+function Cursor(props: { origins: readonly string[] }) {
   let cursor!: HTMLDivElement
-  onSettled(() => createRunner(window.parent, props.origin, cursor))
+  onSettled(() => createRunner(window.parent, props.origins, cursor))
   return (
     <div
       aria-hidden="true"
@@ -154,7 +157,19 @@ function Cursor(props: { origin: string }) {
   )
 }
 
+function PreviewRunner() {
+  const origins = useAction(ParentOriginsAction, null, { conversation: ROOT }).data
+  return (
+    <Show when={origins()?.length ? origins() : undefined}>
+      {(allowed) => <Cursor origins={allowed()} />}
+    </Show>
+  )
+}
+
 export function ShowMeRunner() {
-  const origin = window.parent !== window ? framerOrigin() : undefined
-  return <Show when={origin}>{(framer) => <Cursor origin={framer()} />}</Show>
+  return (
+    <Show when={window.parent !== window}>
+      <PreviewRunner />
+    </Show>
+  )
 }

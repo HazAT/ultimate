@@ -24,7 +24,7 @@ import { MessageSent } from '../messages/api.ts'
 import { SubagentsApi } from '../subagents/api.ts'
 import { gather } from './gather.ts'
 import type { BlindInput, IntentBrief } from './gather.ts'
-import { RepairAction, ScriptsDoc } from './refs.ts'
+import { ParentOriginsAction, RepairAction, ScriptsDoc } from './refs.ts'
 import type { ShowMeScript, ShowMeStep } from './refs.ts'
 
 type Target = { conversation: ConversationId; message: number }
@@ -386,6 +386,10 @@ export default function showme(host: ExtensionHost) {
 }
 
 export const actions = {
+  parentOrigins: implementAction(
+    ParentOriginsAction,
+    async () => JSON.parse(process.env.ULTIMATE_PREVIEW_PARENT_ORIGINS ?? '[]') as string[],
+  ),
   repair: implementAction(RepairAction, async (args, { host }) => {
     const { conversation, message, step, reason } =
       args && typeof args === 'object' && !Array.isArray(args) ? args : {}

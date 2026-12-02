@@ -25,6 +25,9 @@ export type ShowMeScript = {
 /** A branch's recordings by message id, including the preview URL and the current recording or repair status. */
 export const ScriptsDoc = docRef<Record<number, ShowMeScript>>('showme.scripts')
 
+/** `null` → the exact origins of the host that started this preview, or an empty list on the live host. */
+export const ParentOriginsAction = actionRef<null, string[]>('showme', 'parentOrigins')
+
 /** `{ conversation, message, step, reason }` → `{ started }`: repair the replay of `message` at zero-based `step`. */
 export const RepairAction = actionRef<
   { conversation: ConversationId; message: number; step: number; reason: string },

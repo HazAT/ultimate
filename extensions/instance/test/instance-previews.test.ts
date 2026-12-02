@@ -81,6 +81,7 @@ it('isolates preview cloud environment and host identity', () => {
     ULTIMATE_PORT: '4747',
     ULTIMATE_NO_OPEN: '0',
     ULTIMATE_INSTANCE_OWNER: '111',
+    ULTIMATE_PREVIEW_PARENT_ORIGINS: '["http://127.0.0.1:1111"]',
     ULTIMATE_CLOUD_URL: 'wss://parent.example/sync',
     ULTIMATE_CLOUD_TOKEN: 'parent-token',
     ULTIMATE_CLOUD_MACHINE: 'parent-machine',
@@ -91,6 +92,7 @@ it('isolates preview cloud environment and host identity', () => {
     project: '/preview/project',
     userHome: '/preview/user',
     ownerPid: 222,
+    parentOrigins: ['http://127.0.0.1:4747', 'https://parent.example:4747'],
   })
   expect(child).not.toHaveProperty('ULTIMATE_CLOUD_URL')
   expect(child).not.toHaveProperty('ULTIMATE_CLOUD_TOKEN')
@@ -105,6 +107,7 @@ it('isolates preview cloud environment and host identity', () => {
     ULTIMATE_PORT: '0',
     ULTIMATE_NO_OPEN: '1',
     ULTIMATE_INSTANCE_OWNER: '222',
+    ULTIMATE_PREVIEW_PARENT_ORIGINS: '["http://127.0.0.1:4747","https://parent.example:4747"]',
   })
   expect(parent).toEqual(before)
 })

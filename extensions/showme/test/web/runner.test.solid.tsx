@@ -14,15 +14,27 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   }
 })
 
-import { createRunner } from '../../runner.solid.tsx'
+vi.mock('@/sdk/solid', async (original) => ({
+  ...(await original<typeof import('@/sdk/solid')>()),
+  useAction: () => ({ data: () => [] }),
+}))
+
+import { createRunner, ShowMeRunner } from '../../runner.solid.tsx'
 import type { FromFrame } from '../../protocol.web.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   Reflect.deleteProperty(Element.prototype, 'animate')
 })
 
-it('in a framed page, glides the cursor to the step’s control, presses it and reports the step done', async () => {
+it('does not mount a runner when the framed page has no parent allowlist', () => {
+  vi.spyOn(window, 'parent', 'get').mockReturnValue({} as Window)
+  const container = renderSolid(() => <ShowMeRunner />)
+  expect(container.querySelector('[data-showme-cursor]')).toBeNull()
+})
+
+it('only acts for the preview’s parent on an allowed origin, moving the cursor and reporting done', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   Object.defineProperty(Element.prototype, 'animate', {
     configurable: true,
@@ -47,7 +59,7 @@ it('in a framed page, glides the cursor to the step’s control, presses it and 
       if (message.showme === 'done') resolve(message)
     }) as Window['postMessage']
   })
-  const stop = createRunner(parent, origin, cursor)
+  const stop = createRunner(parent, [origin], cursor)
   const step = {
     showme: 'step',
     id: 3,
@@ -57,13 +69,13 @@ it('in a framed page, glides the cursor to the step’s control, presses it and 
     },
   }
   dispatchEvent(
-    new MessageEvent('message', { data: step, origin: 'http://evil.test', source: parent }),
+    new MessageEvent('message', { data: step, origin: 'http://127.0.0.1:4899', source: parent }),
   )
   dispatchEvent(new MessageEvent('message', { data: step, origin, source: window }))
   dispatchEvent(new MessageEvent('message', { data: step, origin, source: parent }))
   expect(await answered).toEqual({ showme: 'done', id: 3, ok: true })
   stop()
-  expect(replies).toEqual([{ showme: 'ready' }, { showme: 'done', id: 3, ok: true }])
+  expect(replies).toEqual([{ showme: 'done', id: 3, ok: true }])
   expect(cursor.style.transform).toBe('translate(160px, 52px)')
   expect(cursor.dataset.shown).toBe('')
   expect(pressed).toBe(1)
@@ -78,7 +90,11 @@ it('reports a step broken when its control is gone', async () => {
       if (message.showme === 'done') resolve(message)
     }) as Window['postMessage']
   })
-  const stop = createRunner(parent, origin, container.querySelector<HTMLElement>('[data-cursor]')!)
+  const stop = createRunner(
+    parent,
+    [origin],
+    container.querySelector<HTMLElement>('[data-cursor]')!,
+  )
   dispatchEvent(
     new MessageEvent('message', {
       data: {

@@ -185,6 +185,7 @@ export function previewEnv(
     project: string
     userHome: string
     ownerPid: number
+    parentOrigins?: string[]
     model?: string
     git?: { common: string; branch: string; config: string }
   },
@@ -206,6 +207,7 @@ export function previewEnv(
             'ULTIMATE_CLOUD_MACHINE',
             'ULTIMATE_MODEL',
             'ULTIMATE_PREVIEW_BRANCH',
+            'ULTIMATE_PREVIEW_PARENT_ORIGINS',
           ].includes(key),
       ),
     ),
@@ -217,6 +219,9 @@ export function previewEnv(
     ULTIMATE_PORT: '0',
     ULTIMATE_NO_OPEN: '1',
     ULTIMATE_INSTANCE_OWNER: String(options.ownerPid),
+    ...(options.parentOrigins?.length && {
+      ULTIMATE_PREVIEW_PARENT_ORIGINS: JSON.stringify(options.parentOrigins),
+    }),
     ...(options.model ? { ULTIMATE_MODEL: options.model } : {}),
     ...(options.git
       ? {
@@ -419,6 +424,7 @@ export default function instanceExtension(
     | 'projectSettings'
     | 'extensions'
     | 'metadata'
+    | 'system'
   >,
 ) {
   host.want(TailscaleApi)
@@ -500,11 +506,21 @@ export default function instanceExtension(
               `${home} links the live ${linked} (seeded by an older Ultimate); start on a fresh home`,
             )
       await linkHome(host.userHome, userHome)
+      const local = new URL(host.system().process.url)
+      const app = new URL(local)
+      app.hostname = 'ultimate.localhost'
+      const published = host.want(TailscaleApi)?.status().url
+      const parentOrigins = [
+        local.origin,
+        app.origin,
+        ...(published ? [new URL(published).origin] : []),
+      ]
       const env = previewEnv(process.env, {
         home,
         project,
         userHome,
         ownerPid: process.pid,
+        parentOrigins,
         model:
           args.model === undefined ? await previewModelSetting(host) : (args.model ?? undefined),
         git: await previewGit(project, home),
