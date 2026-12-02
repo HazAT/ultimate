@@ -5,7 +5,6 @@ import type { JSX } from '@solidjs/web'
 import { cn } from 'cn'
 import { For, omit, Show } from 'solid-js'
 import type { ComponentProps } from 'solid-js'
-import { HighlightedCode } from '@/components/markdown/markdown.solid.tsx'
 import {
   Collapsible,
   CollapsibleContent,
@@ -13,6 +12,8 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog.solid.tsx'
 import { AnsiOutput } from './ansi-output.solid.tsx'
+import { livingIcons } from './living-icons.solid.tsx'
+import { toolIcon } from './tool-icons.ts'
 
 export type ToolState = 'streaming' | 'pending' | 'running' | 'done' | 'error' | 'interrupted'
 
@@ -59,6 +60,46 @@ export function ToolStatusIcon(props: {
   )
 }
 
+const glyphTone = {
+  streaming: 'text-muted-foreground/50',
+  pending: 'text-muted-foreground/50',
+  running: 'text-brand',
+  done: 'text-muted-foreground',
+  error: 'text-error',
+  interrupted: 'text-warning',
+} as const
+
+const glyphDot = {
+  streaming: undefined,
+  pending: undefined,
+  running: 'animate-pulse-dot bg-brand',
+  done: undefined,
+  error: 'bg-error',
+  interrupted: 'bg-warning',
+} as const
+
+export function ToolGlyph(props: { tool: string; state: ToolState; icon?: LucideIcon }) {
+  const living = () =>
+    props.state === 'running' && !props.icon ? livingIcons[props.tool] : undefined
+  const Icon = dynamic(() => living() ?? props.icon ?? toolIcon(props.tool))
+  const dot = () => (living() ? undefined : glyphDot[props.state])
+  return (
+    <span class={cn('relative inline-flex shrink-0', glyphTone[props.state])}>
+      <Icon aria-hidden="true" class="size-3.5" />
+      <Show when={dot()}>
+        {(tone) => (
+          <span
+            class={cn(
+              'absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-[1.5px] ring-card',
+              tone(),
+            )}
+          />
+        )}
+      </Show>
+    </span>
+  )
+}
+
 export type ToolHeaderProps = Omit<
   ComponentProps<typeof CollapsibleTrigger>,
   'title' | 'children' | 'class'
@@ -67,6 +108,7 @@ export type ToolHeaderProps = Omit<
   state: ToolState
   class?: string
   icon?: LucideIcon
+  tool?: string
   title?: JSX.Element
   meta?: JSX.Element
   action?: JSX.Element
@@ -87,7 +129,7 @@ export function ToolHeader(props: ToolHeaderProps) {
 }
 
 function ToolTrigger(props: Omit<ToolHeaderProps, 'action'>) {
-  const rest = omit(props, 'class', 'name', 'state', 'icon', 'title', 'meta')
+  const rest = omit(props, 'class', 'name', 'state', 'icon', 'tool', 'title', 'meta')
   return (
     <CollapsibleTrigger
       {...rest}
@@ -96,7 +138,7 @@ function ToolTrigger(props: Omit<ToolHeaderProps, 'action'>) {
         props.class,
       )}
     >
-      <ToolStatusIcon aria-hidden="true" icon={props.icon} state={props.state} />
+      <ToolGlyph icon={props.icon} state={props.state} tool={props.tool ?? props.name} />
       <Show when={props.name}>
         <span class="shrink-0 font-medium text-foreground">{props.name}</span>
       </Show>{' '}
@@ -132,22 +174,6 @@ export function ToolSection(props: SectionProps) {
       </Show>
       {props.children}
     </div>
-  )
-}
-
-export function ToolInput(props: SectionProps & { input: unknown }) {
-  const rest = omit(props, 'input')
-  return (
-    <ToolSection label="Arguments" {...rest}>
-      <div
-        class="group relative w-full overflow-hidden rounded-md border bg-terminal border-none"
-        data-language="json"
-      >
-        <pre class="shiki m-0 overflow-auto px-3 py-2 font-mono text-[12px] leading-[1.6]">
-          <HighlightedCode code={JSON.stringify(props.input, null, 2) ?? ''} language="json" />
-        </pre>
-      </div>
-    </ToolSection>
   )
 }
 

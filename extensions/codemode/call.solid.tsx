@@ -212,6 +212,7 @@ export function CodemodeCall(props: SolidToolProps) {
           </>
         }
         name={summary() ? '' : 'codemode'}
+        tool="codemode"
         state={props.call.status}
         title={
           <Show when={summary()} fallback={firstLine(code())}>
