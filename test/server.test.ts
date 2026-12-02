@@ -568,14 +568,14 @@ export default host => { host.resource('cleanup.process',()=>{
         kind: 'prompt',
         entry: (await placed.status(context)).entry,
         length: 13,
-        device: 'phone safari',
+        device: 'phone safari on ios',
       },
       {
         conversation: 1,
         kind: 'follow-up',
         submission: queued.submissionId,
         length: 5,
-        device: 'phone safari',
+        device: 'phone safari on ios',
       },
     ])
     expect(JSON.stringify(events)).not.toContain('secret')
@@ -664,13 +664,14 @@ export default host => {
         ? [[entry.model[0].content, entry.data]]
         : [],
     )
+    const desktop = { device: 'desktop other' }
     expect(inputs).toEqual([
-      ['from alice', { login: 'alice@example.com' }],
-      ['steer from bob', { login: 'bob@example.com' }],
-      ['follow-up from loopback', undefined],
-      ['follow-up from alice', { login: 'alice@example.com' }],
+      ['from alice', { ...desktop, login: 'alice@example.com' }],
+      ['steer from bob', { ...desktop, login: 'bob@example.com' }],
+      ['follow-up from loopback', desktop],
+      ['follow-up from alice', { ...desktop, login: 'alice@example.com' }],
       ['follow-up by an agent', undefined],
-      ['next', undefined],
+      ['next', desktop],
     ])
   })
   it('orders live-added sections and tools deterministically across reopen', async () => {

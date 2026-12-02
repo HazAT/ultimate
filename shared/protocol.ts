@@ -215,6 +215,7 @@ export const parseViewerUiKey = (stored: string) => {
 }
 export const sharedUiKey = (stored: string) => parseViewerUiKey(stored)?.key ?? stored
 export const SOURCE_HEADER = 'x-ultimate-source'
+export const ZONE_HEADER = 'x-ultimate-zone'
 type CommittedUiRevision = number
 export type UiUpdateResponse = { ok: true; rev: CommittedUiRevision }
 type StreamHandshakeBeforeSubscriptions = { id: string; login?: string }

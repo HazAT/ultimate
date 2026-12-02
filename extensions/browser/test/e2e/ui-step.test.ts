@@ -148,6 +148,7 @@ it('snapshots, queries and acts on ui-sdk controls from the first step, and the 
       value: true,
       source: 'agent',
       device: expect.any(String),
+      zone: expect.any(String),
     },
   ])
 })

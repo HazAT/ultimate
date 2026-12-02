@@ -81,7 +81,7 @@ it('records each stored UI-state change in the commit that writes it, with who, 
   const refused = await send('/api/ui', { ops: sets({ 'ext.huge': 'x'.repeat(300 * 1024) }) })
   expect(refused.status).toBe(413)
 
-  const device = 'desktop firefox'
+  const device = 'desktop firefox on linux'
   expect(await changes()).toEqual([
     { key: 'ext.digest.on', value: true, source: 'agent', device },
     { key: 'ext.notes.text', value: '[value]', source: 'person', device },
@@ -110,7 +110,7 @@ it('keeps drafts out of the event history: only booleans, numbers and null are r
   const events = await changes()
   expect(JSON.stringify(events)).not.toContain('private')
   expect(JSON.stringify(events)).not.toContain('draft')
-  const device = 'desktop firefox'
+  const device = 'desktop firefox on linux'
   expect(events).toEqual([
     { key: 'ext.review.comment', value: '[value]', source: 'person', device },
     { key: 'ext.questions.cards', value: '[value]', source: 'person', device },
@@ -159,7 +159,7 @@ it('applies ops in order and records each with its own writer, the header only t
     },
     { [SOURCE_HEADER]: 'agent' },
   )
-  const device = 'desktop firefox'
+  const device = 'desktop firefox on linux'
   expect(await changes()).toEqual([
     { key: 'ext.a', previous: 1, source: 'agent', device },
     { key: 'ext.b', value: 2, source: 'agent', device },
