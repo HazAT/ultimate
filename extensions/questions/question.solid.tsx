@@ -13,6 +13,17 @@ const mark =
   'size-3 transition-[scale,opacity] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] starting:scale-40 starting:opacity-0'
 const ring = 'outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
 
+let selectionAtPress = ''
+const notePress = () => {
+  selectionAtPress = String(getSelection() ?? '')
+}
+const pressSelectedText = (event: Event | undefined) => {
+  const selected = String(getSelection() ?? '')
+  return (
+    event instanceof MouseEvent && event.detail > 0 && !!selected && selected !== selectionAtPress
+  )
+}
+
 const optionClass =
   'group/option flex h-auto min-h-9 w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] leading-snug font-normal whitespace-normal motion-safe:active:scale-[0.995] max-md:min-h-11'
 
@@ -34,8 +45,11 @@ function OptionControl(props: {
           aria-label={props.name}
           data-selected={props.chosen ? '' : undefined}
           disabled={props.disabled}
-          onClick={() => props.onSelect()}
+          onClick={(event) => {
+            if (!pressSelectedText(event)) props.onSelect()
+          }}
           onFocus={props.onFocus}
+          onPointerDown={notePress}
           class={cn(optionClass, ring)}
           size={null}
           variant={null}
@@ -48,8 +62,11 @@ function OptionControl(props: {
         aria-label={props.name}
         pressed={props.chosen}
         disabled={props.disabled}
-        onPressedChange={(pressed) => props.onSelect(pressed)}
+        onPressedChange={(pressed, details) => {
+          if (!pressSelectedText(details.event)) props.onSelect(pressed)
+        }}
         onFocus={props.onFocus}
+        onPointerDown={notePress}
         class={cn(optionClass, ring, 'data-pressed:bg-transparent data-pressed:text-inherit')}
         size={null}
         variant={null}
@@ -202,7 +219,7 @@ export function QuestionItem(props: {
                     <Check stroke-width={3} class={mark} />
                   </Show>
                 </span>
-                <span class="min-w-0 flex-1 pt-px">
+                <span class="min-w-0 flex-1 pt-px select-text">
                   <span
                     class={
                       choice().custom && !chosen() ? 'text-muted-foreground' : 'text-foreground'
@@ -246,7 +263,10 @@ export function QuestionItem(props: {
         aria-expanded={props.current ? 'true' : 'false'}
         tabindex={props.current ? -1 : 0}
         disabled={props.disabled}
-        onClick={() => props.onOpen()}
+        onClick={(event) => {
+          if (!pressSelectedText(event)) props.onOpen()
+        }}
+        onPointerDown={notePress}
         class={cn(
           'flex h-auto w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left font-normal whitespace-normal',
           ring,
@@ -271,7 +291,7 @@ export function QuestionItem(props: {
         </span>
         <span
           class={cn(
-            'min-w-0 text-[13px] leading-snug',
+            'min-w-0 text-[13px] leading-snug select-text',
             props.current ? 'flex-1 text-foreground' : 'shrink truncate text-foreground/85',
           )}
         >
@@ -360,7 +380,9 @@ function Scale(props: {
               aria-label={`Rating ${step().label} · ${props.name}`}
               disabled={props.disabled}
               onClick={() => props.onSelect(index)}
-              style={{ 'transition-delay': value() >= index ? `${index * 20}ms` : undefined }}
+              style={{
+                'transition-delay': value() >= index ? `${index * 20}ms` : undefined,
+              }}
               class={cn(
                 'h-9 min-w-0 flex-1 rounded-md border font-mono text-[13px] transition-[background-color,border-color,color,scale] duration-150 motion-safe:active:scale-95 max-md:h-11',
                 ring,

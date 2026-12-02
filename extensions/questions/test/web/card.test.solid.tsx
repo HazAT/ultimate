@@ -499,3 +499,25 @@ it('holds Send while a note’s file uploads, then sends it to the asker as an a
   ])
   await registry.setLoaders({})
 })
+
+it('lets text in a question and its options be selected without picking the option', () => {
+  const card = renderSolid(() => (
+    <MessageQuestions message={message} keys={false} withActions={false} />
+  ))
+  const label = 'Option 1 · Sidebar · question 1 · message 5'
+  const option = card.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!
+  const text = [...option.querySelectorAll('span')].find((span) => span.textContent === 'Sidebar')!
+  const click = () => {
+    option.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    option.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    flush()
+  }
+  option.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  getSelection()!.selectAllChildren(text)
+  option.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+  flush()
+  expect(option.hasAttribute('data-selected')).toBe(false)
+  click()
+  expect(option.hasAttribute('data-selected')).toBe(true)
+  getSelection()!.removeAllRanges()
+})
