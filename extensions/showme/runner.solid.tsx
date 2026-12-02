@@ -31,8 +31,9 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export function createRunner(parent: Window, origins: readonly string[], cursor: HTMLElement) {
   const ui = pageAgent()
+  let active: { replay: string; abort: AbortController } | undefined
 
-  async function glide(element: Element) {
+  async function glide(element: Element, signal: AbortSignal) {
     element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const box = element.getBoundingClientRect()
     const to = `translate(${box.left + box.width / 2}px, ${box.top + box.height / 2}px)`
@@ -44,6 +45,7 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
       duration: still ? 0 : GLIDE_MS,
       easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
     }).finished
+    signal.throwIfAborted()
     const ripple = document.createElement('span')
     ripple.className = 'absolute -top-3 -left-3 size-6 rounded-full border-2 border-brand'
     cursor.prepend(ripple)
@@ -58,15 +60,17 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
       .finished.then(() => ripple.remove())
   }
 
-  async function run(step: ShowMeStep): Promise<string | undefined> {
+  async function run(step: ShowMeStep, signal: AbortSignal): Promise<string | undefined> {
     const act = step.do
     if (act && 'send' in act) {
       const composer = await ui.until(
         () => document.querySelector('[data-ui="composer"] textarea') ?? undefined,
         TARGET_MS,
         () => 'no prompt box on the page to send to',
+        signal,
       )
-      await glide(composer)
+      await glide(composer, signal)
+      signal.throwIfAborted()
       await api.submit(act.send)
     } else if (act) {
       let broken = ''
@@ -79,11 +83,16 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
         },
         TARGET_MS,
         () => broken || `no control named ${act.label}`,
+        signal,
       )
-      await glide(elementOf(target.ref))
-      const result = await ui.act({
-        steps: [{ ref: target.ref, action: act.action, args: act.args ?? [] }],
-      })
+      await glide(elementOf(target.ref), signal)
+      signal.throwIfAborted()
+      const result = await ui.act(
+        {
+          steps: [{ ref: target.ref, action: act.action, args: act.args ?? [] }],
+        },
+        { signal },
+      )
       if (!result.ok) return result.error?.message ?? `${act.label} refused ${act.action}`
     }
     const expect = step.expect
@@ -102,6 +111,7 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
         },
         EXPECT_MS,
         () => `${expect.label} never showed${expect.is ? ` as ${JSON.stringify(expect.is)}` : ''}`,
+        signal,
       )
     return undefined
   }
@@ -110,27 +120,45 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
     if (event.source !== parent || !origins.includes(event.origin) || !isShowMe(event.data)) return
     const reply = (message: FromFrame) => parent.postMessage(message, event.origin)
     const message = event.data as ToFrame
-    if (message.showme === 'hello') return reply({ showme: 'ready' })
-    if (message.showme !== 'step') return
+    const { replay } = message
+    if (message.showme === 'hello') {
+      if (active?.replay !== replay) {
+        active?.abort.abort()
+        active = { replay, abort: new AbortController() }
+      }
+      if (!active.abort.signal.aborted) reply({ showme: 'ready', replay })
+      return
+    }
+    if (active?.replay !== replay) return
+    if (message.showme === 'cancel') {
+      active.abort.abort()
+      return
+    }
+    const { signal } = active.abort
+    if (message.showme !== 'step' || signal.aborted) return
     const { id, step } = message
-    run(step).then(
-      (broken) =>
+    void run(step, signal).then(
+      (broken) => {
+        if (signal.aborted) return
         reply(
-          broken ? { showme: 'done', id, ok: false, broken } : { showme: 'done', id, ok: true },
-        ),
-      (error: unknown) => reply({ showme: 'done', id, ok: false, broken: errorMessage(error) }),
+          broken
+            ? { showme: 'done', replay, id, ok: false, broken }
+            : { showme: 'done', replay, id, ok: true },
+        )
+      },
+      (error: unknown) => {
+        if (!signal.aborted)
+          reply({ showme: 'done', replay, id, ok: false, broken: errorMessage(error) })
+      },
     )
   }
 
   addEventListener('message', listen)
-  const framer = framerOrigin()
-  if (framer && origins.includes(framer))
-    parent.postMessage({ showme: 'ready' } satisfies FromFrame, framer)
-  return () => removeEventListener('message', listen)
+  return () => {
+    removeEventListener('message', listen)
+    active?.abort.abort()
+  }
 }
-
-const framerOrigin = () =>
-  location.ancestorOrigins?.[0] ?? (document.referrer && URL.parse(document.referrer)?.origin)
 
 function Cursor(props: { origins: readonly string[] }) {
   let cursor!: HTMLDivElement

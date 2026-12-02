@@ -4,7 +4,7 @@ import { Show, snapshot } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { api, cn, errorMessage, ROOT, useExternal } from '@/sdk/solid'
 import { cell } from '../../lib/cell.web.ts'
-import { within } from '../../lib/timers.shared.ts'
+import { deadline, every } from '../../lib/timers.shared.ts'
 import {
   previewFrame,
   shownPreview,
@@ -31,17 +31,18 @@ export type Replay = {
   reason?: string
 }
 
-const replay = cell<Replay | undefined>(undefined)
-let run: AbortController | undefined
+const replayState = cell<Replay | undefined>(undefined)
+type ActiveReplay = { id: string; abort: AbortController; origin: string; frame?: Window }
+let run: ActiveReplay | undefined
 let resumed: (() => void) | undefined
 
 const update = (change: Partial<Replay>) => {
-  const now = replay.get()
-  if (now) replay.set({ ...now, ...change })
+  const now = replayState.get()
+  if (now) replayState.set({ ...now, ...change })
 }
 
-export const currentReplay = replay.get
-export const onReplayChange = replay.subscribe
+export const currentReplay = replayState.get
+export const onReplayChange = replayState.subscribe
 
 export function runningPreviewOf(
   known: readonly Preview[] | undefined,
@@ -56,52 +57,82 @@ export function runningPreviewOf(
   return undefined
 }
 
-function frameReady(origin: string, loaded: boolean, signal: AbortSignal) {
-  return within(
-    READY_MS,
-    new Promise<Window>((resolve) => {
-      const heard = (event: MessageEvent) => {
-        const frame = previewFrame()?.contentWindow
-        if (!frame || event.source !== frame || event.origin !== origin) return
-        if (!isShowMe(event.data) || (event.data as FromFrame).showme !== 'ready') return
-        removeEventListener('message', heard)
-        resolve(frame)
-      }
-      signal.addEventListener('abort', () => removeEventListener('message', heard), { once: true })
-      addEventListener('message', heard)
-      if (loaded)
-        previewFrame()?.contentWindow?.postMessage({ showme: 'hello' } satisfies ToFrame, origin)
-    }),
-    () => new Error('The preview did not answer; reload it and press Show me again.'),
-    signal,
-  )
-}
-
-function sendStep(
-  frame: Window,
-  origin: string,
-  id: number,
-  step: ShowMeStep,
-  signal: AbortSignal,
-) {
-  return new Promise<string | undefined>((resolve, reject) => {
-    const heard = (event: MessageEvent) => {
-      if (event.source !== frame || event.origin !== origin || !isShowMe(event.data)) return
-      const message = event.data as FromFrame
-      if (message.showme !== 'done' || message.id !== id) return
-      removeEventListener('message', heard)
-      resolve(message.ok ? undefined : message.broken)
+function frameReady(active: ActiveReplay, url: string) {
+  const {
+    id: replay,
+    abort: { signal },
+    origin,
+  } = active
+  const src = new URL(url).href
+  return new Promise<Window>((resolve, reject) => {
+    const listening = new AbortController()
+    const stop = () => {
+      expire()
+      retry()
+      listening.abort()
     }
+    const hello = () => {
+      const frame = previewFrame()
+      if (frame?.src !== src || !frame.contentWindow) return
+      active.frame = frame.contentWindow
+      active.frame.postMessage({ showme: 'hello', replay } satisfies ToFrame, origin)
+    }
+    const expire = deadline(READY_MS, () => {
+      stop()
+      reject(new Error('The preview did not answer; reload it and press Show me again.'))
+    })
+    const retry = every(250, hello)
+    addEventListener(
+      'message',
+      (event: MessageEvent) => {
+        if (event.source !== active.frame || event.origin !== origin || !isShowMe(event.data))
+          return
+        if (event.data.showme !== 'ready' || event.data.replay !== replay || !active.frame) return
+        stop()
+        resolve(active.frame)
+      },
+      { signal: listening.signal },
+    )
     signal.addEventListener(
       'abort',
       () => {
-        removeEventListener('message', heard)
+        stop()
         reject(signal.reason)
       },
-      { once: true },
+      { once: true, signal: listening.signal },
     )
-    addEventListener('message', heard)
-    frame.postMessage({ showme: 'step', id, step } satisfies ToFrame, origin)
+    hello()
+  })
+}
+
+function sendStep(active: ActiveReplay, frame: Window, id: number, step: ShowMeStep) {
+  const {
+    id: replay,
+    abort: { signal },
+    origin,
+  } = active
+  return new Promise<string | undefined>((resolve, reject) => {
+    const listening = new AbortController()
+    addEventListener(
+      'message',
+      (event: MessageEvent) => {
+        if (event.source !== frame || event.origin !== origin || !isShowMe(event.data)) return
+        const message = event.data as FromFrame
+        if (message.showme !== 'done' || message.id !== id || message.replay !== replay) return
+        listening.abort()
+        resolve(message.ok ? undefined : message.broken)
+      },
+      { signal: listening.signal },
+    )
+    signal.addEventListener(
+      'abort',
+      () => {
+        listening.abort()
+        reject(signal.reason)
+      },
+      { once: true, signal: listening.signal },
+    )
+    frame.postMessage({ showme: 'step', replay, id, step } satisfies ToFrame, origin)
   })
 }
 
@@ -112,7 +143,7 @@ async function say(key: string, text: string) {
 }
 
 function unpaused(signal: AbortSignal) {
-  if (!replay.get()?.paused) return Promise.resolve()
+  if (!replayState.get()?.paused) return Promise.resolve()
   return new Promise<void>((resolve) => {
     resumed = resolve
     signal.addEventListener('abort', () => resolve(), { once: true })
@@ -128,23 +159,27 @@ export async function startReplay(
   const target = runningPreviewOf(previews(), conversation, script)
   const steps = snapshot(script.steps ?? [])
   if (!target || !steps.length) return
-  const controller = new AbortController()
-  run = controller
-  const { signal } = controller
-  replay.set({ conversation, message, steps, index: 0, paused: false, phase: 'opening' })
-  const origin = new URL(target.url).origin
+  const active = {
+    id: crypto.randomUUID(),
+    abort: new AbortController(),
+    origin: new URL(target.url).origin,
+  }
+  run = active
+  const { signal } = active.abort
+  replayState.set({ conversation, message, steps, index: 0, paused: false, phase: 'opening' })
   try {
     const shown = shownPreview()
     const loaded = shown?.preview.id === target.preview.id && shown.url === target.url
     if (!loaded) showPreview(target.preview, target.url)
-    const frame = await frameReady(origin, loaded, signal)
+    const frame = await frameReady(active, target.url)
+    signal.throwIfAborted()
     update({ phase: 'playing' })
     for (const [index, step] of steps.entries()) {
       await unpaused(signal)
       signal.throwIfAborted()
       update({ index })
       const [broken] = await Promise.all([
-        sendStep(frame, origin, index, step, signal),
+        sendStep(active, frame, index, step),
         say(`showme:${conversation}/${message}:${index}`, step.say),
       ])
       signal.throwIfAborted()
@@ -179,10 +214,14 @@ export function resumeReplay() {
 }
 
 export function stopReplay() {
-  if (run && !run.signal.aborted && speech.state.get().key?.startsWith('showme:')) speech.stop()
-  run?.abort()
+  if (run) {
+    run.frame?.postMessage({ showme: 'cancel', replay: run.id } satisfies ToFrame, run.origin)
+    run.abort.abort()
+    if (speech.state.get().key?.startsWith('showme:')) speech.stop()
+  }
+  resumed = undefined
   run = undefined
-  replay.set(undefined)
+  replayState.set(undefined)
 }
 
 const iconButton =

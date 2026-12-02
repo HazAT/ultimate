@@ -1,3 +1,4 @@
+import { settle } from '@ui-sdk/core/testing'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
@@ -23,7 +24,7 @@ vi.mock('@/sdk/solid', async (original) => ({
 }))
 
 import { createRunner, ShowMeRunner } from '../../runner.solid.tsx'
-import type { FromFrame } from '../../protocol.web.ts'
+import type { FromFrame, ToFrame } from '../../protocol.web.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -37,6 +38,33 @@ it('does not mount a runner when the framed page has no parent allowlist', () =>
   const container = renderSolid(() => <ShowMeRunner />)
   expect(container.querySelector('[data-showme-cursor]')).toBeNull()
 })
+
+const origin = 'http://127.0.0.1:4747'
+const replay = 'run-1'
+
+function framedRunner(cursor: HTMLElement) {
+  const frame = document.body.appendChild(document.createElement('iframe'))
+  const parent = frame.contentWindow!
+  const replies: FromFrame[] = []
+  const answered = Promise.withResolvers<FromFrame>()
+  parent.postMessage = (message: FromFrame) => {
+    replies.push(message)
+    if (message.showme === 'done') answered.resolve(message)
+  }
+  const stop = createRunner(parent, [origin], cursor)
+  const send = (data: ToFrame, from = origin, source = parent) =>
+    dispatchEvent(new MessageEvent('message', { data, origin: from, source }))
+  send({ showme: 'hello', replay })
+  return {
+    send,
+    replies,
+    answered: answered.promise,
+    stop: () => {
+      stop()
+      frame.remove()
+    },
+  }
+}
 
 it('only acts for the preview’s parent on an allowed origin, moving the cursor and reporting done', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
@@ -54,32 +82,25 @@ it('only acts for the preview’s parent on an allowed origin, moving the cursor
   const target = container.querySelector('button')!
   target.getBoundingClientRect = () => new DOMRect(100, 40, 120, 24)
   const cursor = container.querySelector<HTMLElement>('[data-cursor]')!
-  const parent = document.body.appendChild(document.createElement('iframe')).contentWindow!
-  const origin = 'http://127.0.0.1:4747'
-  const replies: FromFrame[] = []
-  const answered = new Promise<FromFrame>((resolve) => {
-    parent.postMessage = ((message: FromFrame) => {
-      replies.push(message)
-      if (message.showme === 'done') resolve(message)
-    }) as Window['postMessage']
-  })
-  const stop = createRunner(parent, [origin], cursor)
-  const step = {
+  const { send, replies, answered, stop } = framedRunner(cursor)
+  const step: ToFrame = {
     showme: 'step',
+    replay,
     id: 3,
     step: {
       say: 'Open the previews.',
       do: { label: 'Open 2 previews', kind: 'button', action: 'press' },
     },
   }
-  dispatchEvent(
-    new MessageEvent('message', { data: step, origin: 'http://127.0.0.1:4899', source: parent }),
-  )
-  dispatchEvent(new MessageEvent('message', { data: step, origin, source: window }))
-  dispatchEvent(new MessageEvent('message', { data: step, origin, source: parent }))
-  expect(await answered).toEqual({ showme: 'done', id: 3, ok: true })
+  send(step, 'http://127.0.0.1:4899')
+  send(step, origin, window)
+  send(step)
+  expect(await answered).toEqual({ showme: 'done', replay, id: 3, ok: true })
   stop()
-  expect(replies).toEqual([{ showme: 'done', id: 3, ok: true }])
+  expect(replies).toEqual([
+    { showme: 'ready', replay },
+    { showme: 'done', replay, id: 3, ok: true },
+  ])
   expect(cursor.style.transform).toBe('translate(160px, 52px)')
   expect(cursor.dataset.shown).toBe('')
   expect(pressed).toBe(1)
@@ -88,35 +109,58 @@ it('only acts for the preview’s parent on an allowed origin, moving the cursor
 it('reports a step broken when its control is gone', async () => {
   vi.useFakeTimers()
   const container = renderSolid(() => <div data-cursor />)
-  const parent = document.body.appendChild(document.createElement('iframe')).contentWindow!
-  const origin = 'http://127.0.0.1:4747'
-  const answered = new Promise<FromFrame>((resolve) => {
-    parent.postMessage = ((message: FromFrame) => {
-      if (message.showme === 'done') resolve(message)
-    }) as Window['postMessage']
-  })
-  const stop = createRunner(
-    parent,
-    [origin],
+  const { send, answered, stop } = framedRunner(
     container.querySelector<HTMLElement>('[data-cursor]')!,
   )
-  dispatchEvent(
-    new MessageEvent('message', {
-      data: {
-        showme: 'step',
-        id: 0,
-        step: { say: 'Publish.', do: { label: 'Publish', action: 'press' } },
-      },
-      origin,
-      source: parent,
-    }),
-  )
+  send({
+    showme: 'step',
+    replay,
+    id: 0,
+    step: { say: 'Publish.', do: { label: 'Publish', action: 'press' } },
+  })
   await vi.advanceTimersByTimeAsync(30_000)
   expect(await answered).toEqual({
     showme: 'done',
+    replay,
     id: 0,
     ok: false,
     broken: 'Timed out after 30s: no control named Publish',
   })
+  stop()
+})
+
+it('does not press a control when Stop arrives during the cursor glide', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const started = Promise.withResolvers<void>()
+  const glide = Promise.withResolvers<void>()
+  Object.defineProperty(Element.prototype, 'animate', {
+    configurable: true,
+    value: () => {
+      started.resolve()
+      return { finished: glide.promise }
+    },
+  })
+  const pressed = vi.fn<() => void>()
+  const container = renderSolid(() => (
+    <>
+      <Button onClick={pressed}>Apply</Button>
+      <div data-cursor />
+    </>
+  ))
+  const { send, replies, stop } = framedRunner(
+    container.querySelector<HTMLElement>('[data-cursor]')!,
+  )
+  send({
+    showme: 'step',
+    replay,
+    id: 0,
+    step: { say: 'Apply the change.', do: { label: 'Apply', action: 'press' } },
+  })
+  await started.promise
+  send({ showme: 'cancel', replay })
+  glide.resolve()
+  await settle()
+  expect(pressed).not.toHaveBeenCalled()
+  expect(replies).toEqual([{ showme: 'ready', replay }])
   stop()
 })
