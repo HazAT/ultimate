@@ -41,9 +41,9 @@ as the agent's.
 
 Actions (`refs.ts`):
 
-- `diff { spec, conversation? }` → `{ spec, kind, title, base?, head?, patch, files, truncated? }`. Runs in
-  `conversation`'s checkout, else the project's, and says `No Git repository in <path>` when that folder is none. Every
-  ref is checked with
+- `diff { spec, conversation? }` → `{ spec, kind, title, base?, head?, patch, files, truncated?, noRepository? }`.
+  Runs in `conversation`'s checkout, else the project's; a folder that is no Git repository answers `noRepository` with
+  nothing to show, and Review says `Not a Git repository in <path>` in one quiet line. Every ref is checked with
   `git rev-parse --verify` as a commit, and any part starting with `-` is refused. A file's patch over 400 KB is listed
   as `tooLarge` without hunks; past 8 MB in all, later files are too and the diff is `truncated` (caps count bytes).
   An untracked symlink shows as a new file whose one line is its target (one with a path git would quote or a

@@ -43,6 +43,8 @@ export type ReviewDiff = {
   files: ReviewFile[]
   /** The diff was bigger than the whole cap: later files are listed without hunks. */
   truncated?: boolean
+  /** The checkout is no Git repository: `files` and `patch` are empty. */
+  noRepository?: true
 }
 
 /** One choice of the range selector. */
@@ -60,8 +62,9 @@ export type ReviewRange = {
 /**
  * `{ spec, conversation? }` → the diff of `spec` in conversation `conversation`'s checkout (its ready worktree, its
  * repository, its cwd), or in the project's checkout with no conversation. A `branch:<name>` whose ref is gone shows its
- * latest landing, else `uncommitted`, and says so in `spec`. Throws on a spec or ref Git does not know as a commit, and
- * on any part starting with `-`.
+ * latest landing, else `uncommitted`, and says so in `spec`. A checkout that is no Git repository answers with
+ * `noRepository` and nothing to show. Throws on a spec or ref Git does not know as a commit, and on any part starting
+ * with `-`.
  */
 export const DiffAction = actionRef<{ spec: string; conversation?: ConversationId }, ReviewDiff>(
   'review',
