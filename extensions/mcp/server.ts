@@ -16,7 +16,7 @@ import {
 import type { Tool } from '@earendil-works/pi-mcp'
 import { implementAction } from '../../lib/actions.ts'
 import { readSecret } from '../../lib/secrets.ts'
-import { retryAfter, type Cancel } from '../../lib/timers.shared.ts'
+import { pace, retryAfter, type Cancel } from '../../lib/timers.shared.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionAction } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -29,8 +29,19 @@ export const pollActions = ['status']
 
 const PROGRESS_RENEWED_CALL_TIMEOUT_MS = 10 * 60_000
 const FIRST_RETRY = 5_000
-const rateLimited = (error: unknown) => error instanceof McpHttpError && error.status === 429
+const rateLimited = (error: unknown): error is McpHttpError =>
+  error instanceof McpHttpError && error.status === 429
 const LAST_RETRY = 5 * 60_000
+const RATE_LIMIT_RETRIES = 2
+const RATE_LIMIT_BACKOFF = 3_000
+const RATE_LIMIT_LONGEST_WAIT = 10_000
+const enablesBackendWhoseToolsListLate = (tool: string) => /enable_backend/.test(tool)
+
+function retryDelayWithinLongestWait(error: McpHttpError) {
+  const waitHint = /\bwait (\d+(?:\.\d+)?) seconds?\b/i.exec(error.body || error.message)
+  const ms = waitHint ? Number(waitHint[1]) * 1000 : RATE_LIMIT_BACKOFF
+  return ms <= RATE_LIMIT_LONGEST_WAIT ? ms : undefined
+}
 
 type Entry =
   | { command: string; args: string[]; env: Record<string, string>; cwd?: string }
@@ -43,6 +54,7 @@ type Server = Omit<McpServerStatus, 'tools'> & {
   attempts: number
   cancelRetry?: Cancel
   connectionQueueTail?: Promise<void>
+  relisting?: Promise<void>
   resolvedSecretsForRedaction: string[]
 }
 
@@ -181,6 +193,16 @@ function listing(server: Server, match: string | undefined) {
     ...tools.map((tool) => tool.name),
   ].join('\n')
 }
+function relist(server: Server, client: McpClient) {
+  const next = client.listTools().then(
+    (tools) => {
+      if (server.client === client) server.tools = tools
+    },
+    (error: unknown) => console.warn(`MCP ${server.name}: tools/list: ${redact(server, error)}`),
+  )
+  server.relisting = next
+  return next
+}
 const schemaOf = (tool: Tool) => `${tool.name} input: ${JSON.stringify(tool.inputSchema)}`
 const renewTimeoutOnProgress = () => {}
 const failure = (text: string) => ({ output: [{ type: 'text' as const, text }], isError: true })
@@ -258,14 +280,7 @@ export default async function mcp(host: ExtensionHost) {
       client.onNotification('notifications/tools/list_changed', () => {
         rebuiltOnOpen(
           'open reconnects MCP servers and lists their tools again',
-          client
-            .listTools()
-            .then((tools) => {
-              if (server.client === client) server.tools = tools
-            })
-            .catch((error: unknown) =>
-              console.warn(`MCP ${server.name}: tools/list: ${redact(server, error)}`),
-            ),
+          relist(server, client),
         )
       })
       const tools = await client.listTools()
@@ -388,14 +403,33 @@ export default async function mcp(host: ExtensionHost) {
                 return failure(
                   `MCP server ${name} is ${server.state}: ${server.error ?? 'not connected'}`,
                 )
-              if (!tool) return { output: [{ type: 'text', text: listing(server, match) }] }
+              if (!tool) {
+                await server.relisting
+                return { output: [{ type: 'text', text: listing(server, match) }] }
+              }
               const client = server.client
+              const call = async () => {
+                for (let retries = 0; ; retries++) {
+                  try {
+                    return await client.callTool(tool, args ?? {}, {
+                      signal: context.abortSignal,
+                      timeoutMs: PROGRESS_RENEWED_CALL_TIMEOUT_MS,
+                      onProgress: renewTimeoutOnProgress,
+                    })
+                  } catch (error) {
+                    const wait =
+                      rateLimited(error) && retries < RATE_LIMIT_RETRIES
+                        ? retryDelayWithinLongestWait(error)
+                        : undefined
+                    if (wait === undefined) throw error
+                    await pace(wait, context.abortSignal)
+                  }
+                }
+              }
               try {
-                const result = await client.callTool(tool, args ?? {}, {
-                  signal: context.abortSignal,
-                  timeoutMs: PROGRESS_RENEWED_CALL_TIMEOUT_MS,
-                  onProgress: renewTimeoutOnProgress,
-                })
+                const result = await call()
+                if (result.isError !== true && enablesBackendWhoseToolsListLate(tool))
+                  await relist(server, client)
                 return { output: toLlmContent(result), isError: result.isError === true }
               } catch (error) {
                 const brokenConnectionNoResend = !(

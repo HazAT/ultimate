@@ -30,11 +30,16 @@ const echoTools = [
   },
 ]
 
+const vaultTool = { name: 'vault_get', inputSchema: { type: 'object' } }
+
 /** A Streamable HTTP MCP server with `tools` (by default `echo` and `shout`), answering only requests that carry the
- * token. A call with `{text: 'busy'}` is refused with a 429, as a rate-limited gateway does; `shout` without `text` gets
- * invalid params. */
+ * token. A call with `{text: 'busy'}` is refused with a 429 and a "Wait 0 seconds" hint, as a rate-limited Tool Gateway
+ * does, and `{text: 'busy 2'}` only twice; `refused` counts them. `shout` without `text` gets invalid params.
+ * `enable_backend` adds `vault_get` to the tools without telling the client, as Tool Gateway's notice comes late. */
 let initializes = 0
+const refused = new Map<string, number>()
 async function serve(token: string, tools: object[] = echoTools) {
+  let listed = tools
   const server = createServer((request, response) => {
     if (request.method !== 'POST') {
       response.writeHead(405).end()
@@ -55,16 +60,28 @@ async function serve(token: string, tools: object[] = echoTools) {
         response.writeHead(202).end()
         return
       }
-      if (args.text === 'busy') {
+      const busy = /^busy(?: (\d+))?$/.exec(args.text ?? '')
+      if (busy && (refused.get(args.text) ?? 0) < Number(busy[1] ?? Infinity)) {
+        refused.set(args.text, (refused.get(args.text) ?? 0) + 1)
         response.writeHead(429, { 'content-type': 'application/json' }).end(
           JSON.stringify({
             jsonrpc: '2.0',
             id: message.id,
-            result: { content: [{ type: 'text', text: 'ratelimited' }], isError: true },
+            result: {
+              content: [
+                { type: 'text', text: 'ratelimited' },
+                {
+                  type: 'text',
+                  text: 'Slack refused this call with a rate limit. Wait 0 seconds.',
+                },
+              ],
+              isError: true,
+            },
           }),
         )
         return
       }
+      if (params.name === 'enable_backend') listed = [...listed, vaultTool]
       if (params.name === 'shout' && args.text === undefined) {
         response.writeHead(200, { 'content-type': 'application/json' }).end(
           JSON.stringify({
@@ -81,7 +98,7 @@ async function serve(token: string, tools: object[] = echoTools) {
           capabilities: { tools: {} },
           serverInfo: { name: 'echo', version: '1.0.0' },
         },
-        'tools/list': { tools },
+        'tools/list': { tools: listed },
         'tools/call': {
           content: [{ type: 'text', text: `echo: ${args.text ?? ''}` }],
           isError: args.text === undefined,
@@ -150,13 +167,32 @@ it('connects configured servers, lists and calls their tools, and isolates a fai
   expect(JSON.stringify(shout)).toContain('text is required')
   expect(JSON.stringify(shout)).toContain('\\"required\\":[\\"text\\"]')
   const connections = initializes
+  expect(await run({ server: 'echo', tool: 'echo', args: { text: 'busy 2' } })).toEqual({
+    output: [{ type: 'text', text: 'echo: busy 2' }],
+    isError: false,
+  })
+  expect(refused.get('busy 2')).toBe(2)
   expect(await run({ server: 'echo', tool: 'echo', args: { text: 'busy' } })).toMatchObject({
     isError: true,
+    output: [{ text: expect.stringContaining('Wait 0 seconds') }],
   })
+  expect(refused.get('busy')).toBe(3)
   expect(await run({ server: 'echo', tool: 'echo', args: { text: 'hi' } })).toMatchObject({
     isError: false,
   })
   expect(initializes).toBe(connections)
+
+  expect(await run({ server: 'echo', match: 'vault' })).toMatchObject({
+    output: [{ text: expect.stringContaining('0 tools') }],
+  })
+  expect(
+    await run({ server: 'echo', tool: 'enable_backend', args: { text: 'vault' } }),
+  ).toMatchObject({
+    isError: false,
+  })
+  expect(await run({ server: 'echo', match: 'vault' })).toMatchObject({
+    output: [{ text: expect.stringContaining('vault_get: ') }],
+  })
   expect(await run({ server: 'locked', tool: 'echo' })).toMatchObject({
     isError: true,
     output: [{ text: expect.stringContaining('MCP server locked is failed') }],

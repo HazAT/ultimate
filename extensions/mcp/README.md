@@ -34,11 +34,11 @@ Saving either settings file reconnects every server. OAuth is not supported yet:
 
 Every agent that inherits tools gets `mcp`, and @ultimate lists it in `agents/ultimate.md`. Agents with an explicit `tools` list add it there.
 
-Calls are `replay: 'unsafe'`: a call interrupted by a restart is reported as interrupted, never sent again. A call times out after 10 minutes without progress from the server. A call the server refuses with HTTP 429 (rate limited), or one the agent aborts, comes back as a tool error and keeps the connection.
+Calls are `replay: 'unsafe'`: a call interrupted by a restart is reported as interrupted, never sent again. A call times out after 10 minutes without progress from the server. A call the server refuses with HTTP 429 (rate limited) is sent again up to twice, after the response's "Wait N seconds" or else 3 s; one that asks for more than 10 s, or is still refused, or one the agent aborts, comes back as a tool error and keeps the connection.
 
 ## Lifecycle
 
-Servers connect when the server opens, each on its own: a failing one never blocks another or a turn. A failure or a dropped connection retries after 5 s, doubling up to 5 minutes. The servers close (stdio: the whole process group) when the extension reloads or Ultimate stops. A server's `tools/list_changed` notification refreshes its tool list.
+Servers connect when the server opens, each on its own: a failing one never blocks another or a turn. A failure or a dropped connection retries after 5 s, doubling up to 5 minutes. The servers close (stdio: the whole process group) when the extension reloads or Ultimate stops. A server's `tools/list_changed` notification refreshes its tool list, and a listing waits for that refresh. A successful call to a tool named like `*enable_backend*` (Tool Gateway's, whose notification arrives after its result) lists the tools again before it returns, so the next listing has the backend's tools.
 
 ## UI
 
