@@ -2,7 +2,6 @@ import { MousePointer2 } from '@lucide/solid'
 import { elementOf } from '@ui-sdk/core/observe'
 import { onSettled, Show } from 'solid-js'
 import { api, errorMessage, pageAgent, ROOT, useAction } from '@/sdk/solid'
-import { deadline } from '../../lib/timers.shared.ts'
 import type { FromFrame, ToFrame } from './protocol.web.ts'
 import { isShowMe } from './protocol.web.ts'
 import { ParentOriginsAction } from './refs.ts'
@@ -11,6 +10,7 @@ import { resolveTarget } from './resolve.web.ts'
 import type { Target } from './resolve.web.ts'
 
 const GLIDE_MS = 400
+const TARGET_MS = 30_000
 const EXPECT_MS = 10_000
 
 type Ui = ReturnType<typeof pageAgent>
@@ -28,45 +28,6 @@ async function candidates(ui: Ui, target: Target) {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
-function waitForExpect(ui: Ui, expect: NonNullable<ShowMeStep['expect']>) {
-  return new Promise<string | undefined>((resolve) => {
-    let checking = false
-    let again = false
-    const finish = (broken: string | undefined) => {
-      observer.disconnect()
-      cancel()
-      resolve(broken)
-    }
-    const check = async () => {
-      if (checking) return void (again = true)
-      checking = true
-      do {
-        again = false
-        const listed = await candidates(ui, expect)
-        const found = resolveTarget(listed, expect)
-        const component = 'ref' in found && listed.find((item) => item.ref === found.ref)
-        if (
-          component &&
-          Object.entries(expect.is ?? {}).every(([key, value]) => same(component[key], value))
-        )
-          return finish(undefined)
-      } while (again)
-      checking = false
-    }
-    const observer = new MutationObserver(() => void check())
-    observer.observe(document.body, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      characterData: true,
-    })
-    const cancel = deadline(EXPECT_MS, () =>
-      finish(`${expect.label} never showed${expect.is ? ` as ${JSON.stringify(expect.is)}` : ''}`),
-    )
-    void check()
-  })
-}
 
 export function createRunner(parent: Window, origins: readonly string[], cursor: HTMLElement) {
   const ui = pageAgent()
@@ -100,20 +61,49 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
   async function run(step: ShowMeStep): Promise<string | undefined> {
     const act = step.do
     if (act && 'send' in act) {
-      const composer = document.querySelector('[data-ui="composer"] textarea')
-      if (!composer) return 'no prompt box on the page to send to'
+      const composer = await ui.until(
+        () => document.querySelector('[data-ui="composer"] textarea') ?? undefined,
+        TARGET_MS,
+        () => 'no prompt box on the page to send to',
+      )
       await glide(composer)
       await api.submit(act.send)
     } else if (act) {
-      const found = resolveTarget(await candidates(ui, act), act)
-      if ('broken' in found) return found.broken
-      await glide(elementOf(found.ref))
+      let broken = ''
+      const target = await ui.until(
+        async () => {
+          const found = resolveTarget(await candidates(ui, act), act)
+          if ('ref' in found) return found
+          broken = found.broken
+          return undefined
+        },
+        TARGET_MS,
+        () => broken || `no control named ${act.label}`,
+      )
+      await glide(elementOf(target.ref))
       const result = await ui.act({
-        steps: [{ ref: found.ref, action: act.action, args: act.args ?? [] }],
+        steps: [{ ref: target.ref, action: act.action, args: act.args ?? [] }],
       })
       if (!result.ok) return result.error?.message ?? `${act.label} refused ${act.action}`
     }
-    return step.expect ? waitForExpect(ui, step.expect) : undefined
+    const expect = step.expect
+    if (expect)
+      await ui.until(
+        async () => {
+          const listed = await candidates(ui, expect)
+          const found = resolveTarget(listed, expect)
+          const component = 'ref' in found && listed.find((item) => item.ref === found.ref)
+          if (
+            component &&
+            Object.entries(expect.is ?? {}).every(([key, value]) => same(component[key], value))
+          )
+            return component
+          return undefined
+        },
+        EXPECT_MS,
+        () => `${expect.label} never showed${expect.is ? ` as ${JSON.stringify(expect.is)}` : ''}`,
+      )
+    return undefined
   }
 
   function listen(event: MessageEvent) {

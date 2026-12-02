@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { createUiAgent } from '../../web/src/sdk/agent.ts'
 import type { Api } from '../../web/src/sdk/api.ts'
+import { createControlWaiter } from '../../web/src/sdk/controls.ts'
 import { createStore } from '../../web/src/sdk/store.ts'
 import { createTestHook } from '../../web/src/sdk/test-hook.ts'
 import { allowAgentNameCollisions, renderSolid } from './solid-dom-setup.ts'
@@ -45,13 +46,13 @@ it('a timed-out control wait lists the close labels, and says when a label names
         <Button>Archive</Button>
       </>
     ))
+    const agent = createUiAgent()
     const hook = createTestHook(
       createStore(),
       {} as Api,
-      createUiAgent(),
+      agent,
       { flush: async () => undefined },
-      Promise.resolve(),
-      () => Promise.resolve(),
+      createControlWaiter(agent.bridge, Promise.resolve(), () => Promise.resolve()),
     )
     const timedOut = async (label: string) => {
       const waiting = hook.until({ ui: label }, { timeoutMs: 1000 }).catch(String)

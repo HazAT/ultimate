@@ -4,6 +4,7 @@ import { createApi } from '../../web/src/sdk/api.ts'
 import { createStore } from '../../web/src/sdk/store.ts'
 import { createTestHook } from '../../web/src/sdk/test-hook.ts'
 import { createUiAgent } from '../../web/src/sdk/agent.ts'
+import { createControlWaiter } from '../../web/src/sdk/controls.ts'
 import type { ConversationSummary, SystemInfo } from '../../shared/protocol.ts'
 import { FakeSource, fakeSubscriptions } from './fake-source.ts'
 
@@ -28,13 +29,13 @@ function setup() {
     fetch,
   })
   store.start()
+  const agent = createUiAgent()
   const hook = createTestHook(
     store,
     createApi(store, { fetch }),
-    createUiAgent(),
+    agent,
     { flush: async () => undefined },
-    new Promise<void>(() => {}),
-    () => Promise.resolve(),
+    createControlWaiter(agent.bridge, new Promise<void>(() => {}), () => Promise.resolve()),
   )
   const main = sources[0]
   main.open()

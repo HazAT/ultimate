@@ -6,11 +6,14 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
   const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
   const { createUiAgent } = await import('../../../../web/src/sdk/agent.ts')
+  const { createControlWaiter } = await import('../../../../web/src/sdk/controls.ts')
+  const uiAgent = createUiAgent()
   return {
     store: createStore(),
     uiState: createUiState(undefined),
     api: {},
-    uiAgent: createUiAgent(),
+    uiAgent,
+    controlWaiter: createControlWaiter(uiAgent.bridge, Promise.resolve(), () => Promise.resolve()),
   }
 })
 
@@ -25,6 +28,7 @@ import type { FromFrame } from '../../protocol.web.ts'
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  vi.useRealTimers()
   Reflect.deleteProperty(Element.prototype, 'animate')
 })
 
@@ -82,6 +86,7 @@ it('only acts for the preview’s parent on an allowed origin, moving the cursor
 })
 
 it('reports a step broken when its control is gone', async () => {
+  vi.useFakeTimers()
   const container = renderSolid(() => <div data-cursor />)
   const parent = document.body.appendChild(document.createElement('iframe')).contentWindow!
   const origin = 'http://127.0.0.1:4747'
@@ -106,11 +111,12 @@ it('reports a step broken when its control is gone', async () => {
       source: parent,
     }),
   )
+  await vi.advanceTimersByTimeAsync(30_000)
   expect(await answered).toEqual({
     showme: 'done',
     id: 0,
     ok: false,
-    broken: 'no control named Publish',
+    broken: 'Timed out after 30s: no control named Publish',
   })
   stop()
 })
