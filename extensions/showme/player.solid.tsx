@@ -1,10 +1,10 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { MousePointer2, Pause, Play, Square, X } from '@lucide/solid'
+import { MousePointer2, Pause, Play, SkipBack, SkipForward, Square, X } from '@lucide/solid'
 import { Show, snapshot } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { api, cn, errorMessage, ROOT, useExternal } from '@/sdk/solid'
 import { cell } from '../../lib/cell.web.ts'
-import { deadline, every } from '../../lib/timers.shared.ts'
+import { deadline, every, pace } from '../../lib/timers.shared.ts'
 import {
   previewFrame,
   shownPreview,
@@ -21,6 +21,10 @@ import type { ShowMeScript, ShowMeStep } from './refs.ts'
 
 const READY_MS = 30_000
 const ACK_MS = 60_000
+const READ_MS = 1200
+const READ_MS_PER_CHAR = 50
+const RESUME_MS = 400
+const STAGE_MS = 600
 
 export type Replay = {
   conversation: ConversationId
@@ -29,14 +33,21 @@ export type Replay = {
   index: number
   paused: boolean
   phase: 'opening' | 'playing' | 'done' | 'broken' | 'failed'
+  loading: boolean
   reason?: string
 }
 
 const replayState = cell<Replay | undefined>(undefined)
 type BoundFrame = { element: HTMLIFrameElement; window: Window }
-type ActiveReplay = { id: string; abort: AbortController; origin: string; frame?: BoundFrame }
+type ActiveReplay = {
+  id: string
+  abort: AbortController
+  origin: string
+  frame?: BoundFrame
+}
 let run: ActiveReplay | undefined
 let resumed: (() => void) | undefined
+let jump: ((index: number) => void) | undefined
 
 const update = (change: Partial<Replay>) => {
   const now = replayState.get()
@@ -188,7 +199,10 @@ function watchFrame(active: ActiveReplay, frame: BoundFrame) {
     if (!isCurrentFrame(frame) || changes.some(({ type }) => type === 'attributes')) gone()
   })
   observer.observe(document.body, { childList: true, subtree: true })
-  observer.observe(frame.element, { attributes: true, attributeFilter: ['src', 'srcdoc'] })
+  observer.observe(frame.element, {
+    attributes: true,
+    attributeFilter: ['src', 'srcdoc'],
+  })
   addEventListener(
     'message',
     (event: MessageEvent) => {
@@ -211,12 +225,27 @@ async function say(key: string, text: string) {
   await speech.idle()
 }
 
-function unpaused(signal: AbortSignal) {
-  if (!replayState.get()?.paused) return Promise.resolve()
-  return new Promise<void>((resolve) => {
+const readingMs = (text: string) => READ_MS + text.length * READ_MS_PER_CHAR
+
+async function narrate(key: string, text: string, skip: AbortSignal) {
+  const { promise: read, resolve } = Promise.withResolvers<void>()
+  const stop = deadline(readingMs(text), resolve)
+  const skipped = new Promise<void>((done) =>
+    skip.addEventListener('abort', () => done(), { once: true }),
+  )
+  await Promise.race([Promise.all([say(key, text), read]), skipped])
+  stop()
+  if (skip.aborted && speech.state.get().key === key) speech.stop()
+}
+
+async function unpaused(signal: AbortSignal, skip: AbortSignal) {
+  if (!replayState.get()?.paused) return
+  await new Promise<void>((resolve) => {
     resumed = resolve
     signal.addEventListener('abort', () => resolve(), { once: true })
+    skip.addEventListener('abort', () => resolve(), { once: true })
   })
+  if (!skip.aborted) await pace(RESUME_MS, signal)
 }
 
 export async function startReplay(
@@ -235,23 +264,46 @@ export async function startReplay(
   }
   run = active
   const { signal } = active.abort
-  replayState.set({ conversation, message, steps, index: 0, paused: false, phase: 'opening' })
+  const shown = shownPreview()
+  const loaded = shown?.preview.id === target.preview.id && shown.url === target.url
+  replayState.set({
+    conversation,
+    message,
+    steps,
+    index: 0,
+    paused: false,
+    phase: 'opening',
+    loading: !loaded,
+  })
   let unwatch: (() => void) | undefined
   try {
-    const shown = shownPreview()
-    const loaded = shown?.preview.id === target.preview.id && shown.url === target.url
     if (!loaded) showPreview(target.preview, target.url)
     const frame = await frameReady(active, target.url)
     signal.throwIfAborted()
     unwatch = watchFrame(active, frame)
     update({ phase: 'playing' })
-    for (const [index, step] of steps.entries()) {
-      await unpaused(signal)
+    await pace(STAGE_MS, signal)
+    let next = 0
+    let requested = false
+    let sent = 0
+    let skip = new AbortController()
+    jump = (to) => {
+      next = Math.max(0, Math.min(steps.length - 1, to))
+      requested = true
+      skip.abort()
+    }
+    while (next < steps.length) {
+      if (!requested) await unpaused(signal, skip.signal)
       signal.throwIfAborted()
+      const index = next
+      next = index + 1
+      requested = false
+      skip = new AbortController()
       update({ index })
+      const step = steps[index]
       const [broken] = await Promise.all([
-        sendStep(active, frame, index, step),
-        say(`showme:${conversation}/${message}:${index}`, step.say),
+        sendStep(active, frame, sent++, step),
+        narrate(`showme:${conversation}/${message}:${index}`, step.say, skip.signal),
       ])
       signal.throwIfAborted()
       if (broken) {
@@ -272,8 +324,19 @@ export async function startReplay(
     update({ phase: 'failed', reason: errorMessage(error) })
   } finally {
     unwatch?.()
-    if (run === active) run = undefined
+    if (run === active) {
+      run = undefined
+      jump = undefined
+      if (!signal.aborted) cancel(active)
+    }
   }
+}
+
+export function jumpToStep(index: number) {
+  if (!jump) return
+  resumed = undefined
+  update({ paused: false })
+  jump(index)
 }
 
 export function pauseReplay() {
@@ -291,13 +354,14 @@ export function resumeReplay() {
 export function stopReplay() {
   const active = run
   run = undefined
+  jump = undefined
   if (active) cancel(active)
   resumed = undefined
   replayState.set(undefined)
 }
 
 const iconButton =
-  'h-auto rounded p-1 font-normal text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&_svg]:size-3.5'
+  'h-auto rounded p-1 font-normal text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-3.5'
 
 export function ReplayStrip() {
   const now = useExternal(currentReplay, onReplayChange)
@@ -305,6 +369,10 @@ export function ReplayStrip() {
     <Show when={now()}>
       {(at) => {
         const count = () => at().steps.length
+        const trouble = () => at().phase === 'broken' || at().phase === 'failed'
+        const live = () => at().phase === 'playing' || at().phase === 'opening'
+        const playing = () => at().phase === 'playing'
+        const shown = () => (at().phase === 'done' ? count() : at().index + 1)
         const line = () => {
           const state = at()
           if (state.phase === 'opening') return 'Opening the preview…'
@@ -314,39 +382,57 @@ export function ReplayStrip() {
             return `Step ${state.index + 1} broke: ${state.reason} · repairing`
           return state.steps[state.index]?.say
         }
-        const live = () => at().phase === 'playing' || at().phase === 'opening'
+        const back = () => Math.max(0, at().index - 1)
         return (
-          <div class="pointer-events-none fixed inset-x-0 top-11 z-50 flex justify-center px-3">
+          <>
             <div
-              class="pointer-events-auto flex w-full max-w-xl items-center gap-2.5 rounded-lg border border-border/70 bg-background/95 py-1.5 pr-1.5 pl-3 font-mono text-[11px] text-muted-foreground shadow-lg backdrop-blur-sm"
+              aria-hidden="true"
+              class={cn(
+                'pointer-events-none fixed inset-x-0 top-9 bottom-0 z-[45] ring-2 ring-brand/70 ring-inset transition-colors duration-500',
+                at().phase === 'opening' && at().loading ? 'bg-background' : 'bg-transparent',
+                trouble() && 'ring-warning/70',
+              )}
+              data-showme-stage
+            />
+            <div
+              class="fixed inset-x-0 top-0 z-50 flex h-9 items-center gap-2.5 border-b border-brand/40 bg-sidebar pr-1.5 pl-3 font-mono text-[11px] text-muted-foreground"
               data-showme-strip
             >
               <MousePointer2
-                class={cn(
-                  'size-3.5 shrink-0',
-                  at().phase === 'broken' || at().phase === 'failed'
-                    ? 'text-warning'
-                    : 'text-brand',
-                )}
+                class={cn('size-3.5 shrink-0', trouble() ? 'text-warning' : 'text-brand')}
               />
+              <span class="hidden shrink-0 text-foreground/80 sm:inline">ShowMe</span>
               <span class="shrink-0 tabular-nums">
-                {at().phase === 'done' ? count() : at().index + 1}/{count()}
+                {shown()}/{count()}
               </span>
               <span
                 aria-live="polite"
                 class={cn(
-                  'line-clamp-2 min-w-0 flex-1 font-sans text-[13px] leading-snug text-foreground',
-                  (at().phase === 'broken' || at().phase === 'failed') && 'text-warning',
+                  'line-clamp-2 min-w-0 flex-1 font-sans text-[12.5px] leading-[15px] text-foreground',
+                  trouble() && 'text-warning',
                 )}
                 data-showme-line
+                title={line()}
               >
                 {line()}
               </span>
-              <span class="flex shrink-0 items-center">
+              <span class="flex shrink-0 items-center gap-0.5">
                 <Show when={live()}>
+                  <Button
+                    aria-label="Replay the previous step"
+                    class={iconButton}
+                    disabled={!playing()}
+                    onClick={() => jumpToStep(back())}
+                    size={null}
+                    title={`Back: run step ${back() + 1} again (nothing is undone)`}
+                    variant={null}
+                  >
+                    <SkipBack />
+                  </Button>
                   <Button
                     aria-label={at().paused ? 'Resume the walkthrough' : 'Pause the walkthrough'}
                     class={iconButton}
+                    disabled={!playing()}
                     onClick={() => (at().paused ? resumeReplay() : pauseReplay())}
                     size={null}
                     title={at().paused ? 'Resume' : 'Pause'}
@@ -355,6 +441,17 @@ export function ReplayStrip() {
                     <Show when={at().paused} fallback={<Pause />}>
                       <Play />
                     </Show>
+                  </Button>
+                  <Button
+                    aria-label="Skip to the next step"
+                    class={iconButton}
+                    disabled={!playing() || at().index + 1 >= count()}
+                    onClick={() => jumpToStep(at().index + 1)}
+                    size={null}
+                    title={`Forward: go on to step ${Math.min(count(), at().index + 2)}`}
+                    variant={null}
+                  >
+                    <SkipForward />
                   </Button>
                 </Show>
                 <Button
@@ -370,8 +467,16 @@ export function ReplayStrip() {
                   </Show>
                 </Button>
               </span>
+              <i
+                aria-hidden="true"
+                class={cn(
+                  'absolute bottom-[-1px] left-0 h-px transition-[width] duration-500 ease-out',
+                  trouble() ? 'bg-warning' : 'bg-brand',
+                )}
+                style={{ width: `${(at().phase === 'opening' ? 0 : shown() / count()) * 100}%` }}
+              />
             </div>
-          </div>
+          </>
         )
       }}
     </Show>

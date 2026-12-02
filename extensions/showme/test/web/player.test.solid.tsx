@@ -1,5 +1,5 @@
 import { createStore } from 'solid-js'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
 import type { Preview } from '../../../instance/refs.ts'
 import type { FromFrame, ToFrame } from '../../protocol.web.ts'
@@ -34,7 +34,10 @@ vi.mock('../../../read-aloud/ui.solid.tsx', () => ({
   splitSentences: (text: string) => ({ sentences: [text] }),
 }))
 
-const { startReplay, currentReplay, runningPreviewOf } = await import('../../player.solid.tsx')
+const { startReplay, currentReplay, runningPreviewOf, jumpToStep } =
+  await import('../../player.solid.tsx')
+
+afterEach(() => vi.useRealTimers())
 
 it('refuses another preview on the same branch even if it reuses the recorded tailnet address', () => {
   const recorded = { status: 'ready' as const, previewUrl: preview.url }
@@ -72,6 +75,56 @@ it('replays a reactive script on the tailnet even if the preview was published a
       answer({ showme: 'done', id: cloned.id, replay: cloned.replay, ok: true })
     }
   }) as Window['postMessage']
-  await startReplay(parseConversationId(7), 3, script)
+  vi.useFakeTimers()
+  const replay = startReplay(parseConversationId(7), 3, script)
+  await vi.runAllTimersAsync()
+  await replay
   expect(currentReplay()).toMatchObject({ phase: 'done', index: 0 })
+})
+
+it('back runs the previous step again and forward runs the next one, without undoing either', async () => {
+  running = preview
+  frame.src = `${preview.url}?shell=`
+  const origin = new URL(preview.url).origin
+  const window = frame.contentWindow!
+  const ran: string[] = []
+  const acting = new Map<number, () => void>()
+  window.postMessage = ((message: ToFrame) => {
+    const reply = (data: FromFrame) =>
+      dispatchEvent(new MessageEvent('message', { data, origin, source: window }))
+    if (message.showme === 'hello') reply({ showme: 'ready', replay: message.replay })
+    else if (message.showme === 'step') {
+      ran.push(message.step.say)
+      const { id, replay } = message
+      acting.set(id, () => reply({ showme: 'done', replay, id, ok: true }))
+    }
+  }) as Window['postMessage']
+  const steps = ['One.', 'Two.', 'Three.'].map((say) => ({ say }))
+  vi.useFakeTimers()
+  const replay = startReplay(parseConversationId(7), 4, {
+    status: 'ready',
+    previewUrl: preview.url,
+    steps,
+  })
+  const acted = async (index: number) => {
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(currentReplay()?.index).toBe(index)
+    for (const [id, done] of acting) {
+      acting.delete(id)
+      done()
+    }
+  }
+  await acted(0)
+  jumpToStep(1)
+  await acted(1)
+  jumpToStep(0)
+  await acted(0)
+  await vi.advanceTimersByTimeAsync(5000)
+  await acted(1)
+  await vi.advanceTimersByTimeAsync(5000)
+  await acted(2)
+  await vi.runAllTimersAsync()
+  await replay
+  expect(ran).toEqual(['One.', 'Two.', 'One.', 'Two.', 'Three.'])
+  expect(currentReplay()).toMatchObject({ phase: 'done' })
 })

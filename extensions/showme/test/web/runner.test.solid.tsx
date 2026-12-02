@@ -67,7 +67,7 @@ function framedRunner(cursor: HTMLElement) {
 }
 
 it('only acts for the preview’s parent on an allowed origin, moving the cursor and reporting done', async () => {
-  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
   Object.defineProperty(Element.prototype, 'animate', {
     configurable: true,
     value: () => ({ finished: Promise.resolve() }),
@@ -102,6 +102,7 @@ it('only acts for the preview’s parent on an allowed origin, moving the cursor
   ])
   expect(cursor.style.transform).toBe('translate(160px, 52px)')
   expect(cursor.dataset.shown).toBe('')
+  expect(cursor.dataset.landed).toBe('')
   expect(pressed).toBe(1)
   stop()
 })
