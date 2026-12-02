@@ -20,9 +20,10 @@ const page = [
 it('resolves exact labels, then numbers ignored within the kind, then the kind on the same row', () => {
   expect(resolveTarget(page, { label: 'save' })).toEqual({ ref: 'c1' })
   expect(resolveTarget(page, { label: 'Open 5 previews', kind: 'button' })).toEqual({ ref: 'c2' })
-  expect(resolveTarget(page, { label: 'Open 5 previews', kind: 'switch' })).toMatchObject({
-    broken: expect.any(String),
-  })
+  for (const kind of [undefined, 'switch'])
+    expect(resolveTarget(page, { label: 'Open 5 previews', kind })).toMatchObject({
+      broken: expect.any(String),
+    })
   expect(resolveTarget(page, { label: 'Delete', row: 'notes.md' })).toEqual({ ref: 'c4' })
   expect(resolveTarget(page, { label: 'Remove', kind: 'switch', row: 'notes.md' })).toMatchObject({
     broken: 'no control named Remove (switch)',
@@ -30,6 +31,12 @@ it('resolves exact labels, then numbers ignored within the kind, then the kind o
   expect(resolveTarget(page, { label: 'Erase', kind: 'button', row: 'draft.md' })).toEqual({
     ref: 'c3',
   })
+})
+
+it('rejects a matching label on the wrong row', () => {
+  expect(
+    resolveTarget([button('c3', 'Delete', 'draft.md')], { label: 'Delete', row: 'notes.md' }),
+  ).toMatchObject({ broken: expect.any(String) })
 })
 
 it('reports a step broken when a label names several controls or none', () => {

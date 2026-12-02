@@ -10,30 +10,28 @@ const ofKind = (component: UiComponent, kind: string | undefined) =>
 const sameRow = (component: UiComponent, row: string | undefined) =>
   !!row && !!component.row && agentNameKey(component.row) === agentNameKey(row)
 
-function one(found: UiComponent[], target: Target): UiComponent | UiComponent[] {
-  if (found.length === 1) return found[0]
-  if (found.length === 0) return found
-  const onRow = found.filter((component) => sameRow(component, target.row))
-  return onRow.length === 1 ? onRow[0] : found
-}
-
 export function resolveTarget(components: readonly UiComponent[], target: Target): Resolved {
   const live = components.filter(
-    (component) => !component.offPage && component.ref !== 'more' && component.label,
+    (component) =>
+      !component.offPage &&
+      component.ref !== 'more' &&
+      component.label &&
+      (!target.row || sameRow(component, target.row)),
   )
   const passes = [
     (component: UiComponent) =>
       ofKind(component, target.kind) &&
       agentNameKey(component.label!) === agentNameKey(target.label),
     (component: UiComponent) =>
-      ofKind(component, target.kind) &&
+      !!target.kind &&
+      component.component === target.kind &&
       withoutNumbers(component.label!) === withoutNumbers(target.label),
     (component: UiComponent) =>
       !!target.kind && ofKind(component, target.kind) && sameRow(component, target.row),
   ]
   for (const pass of passes) {
-    const found = one(live.filter(pass), target)
-    if (!Array.isArray(found)) return { ref: found.ref }
+    const found = live.filter(pass)
+    if (found.length === 1) return { ref: found[0].ref }
     if (found.length > 1)
       return {
         broken: `${found.length} controls are named ${target.label}${target.row ? ` on ${target.row}` : ''}`,
