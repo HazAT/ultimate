@@ -141,6 +141,17 @@ export async function send(
       if (!original || !openQuestion(original))
         throw new Error('These questions are no longer open')
     }
+    if (questions && from !== 'user') {
+      const texts = new Set(questions.map((q) => q.text))
+      for (const m of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages) {
+        const repeated =
+          m.from === from && openQuestion(m) && m.questions?.find((q) => texts.has(q.text))
+        if (repeated)
+          throw new Error(
+            `"${repeated.text}" is still open on your card, message ${m.id}: wait for the user's answer there, or ask only what is new.`,
+          )
+      }
+    }
     let images: Message['images']
     if (input.images !== undefined) {
       if (from === 'user')

@@ -647,6 +647,26 @@ it("never lets the user's queued reply block @ultimate's message to them", async
   expect(assessment.re).toBeUndefined()
   expect(assessment.questions).toHaveLength(1)
 })
+// Two cards asked the same open question twice in one conversation; the user answered one and dismissed the other.
+it('refuses a question still open on an earlier card of the same asker, naming that card', async () => {
+  const f = await fixture()
+  await f.send('user', 'Plan', { questions: [{ text: 'Go?', kind: 'confirm' }] })
+  await f.send('user', 'Again', {
+    questions: [
+      { text: 'Scope?', kind: 'text' },
+      { text: 'Go?', kind: 'confirm' },
+    ],
+  })
+  const [first, ...rest] = (await f.log())!.messages
+  expect(rest).toEqual([])
+  expect(f.observed).toContainEqual(
+    expect.stringContaining(`"Go?" is still open on your card, message ${first.id}`),
+  )
+  await f.service().answer(first.id, 'Q: Go?\nA: Yes', context)
+  await f.opened.harness.waitForIdle(context)
+  await f.send('user', 'Next round', { questions: [{ text: 'Go?', kind: 'confirm' }] })
+  expect((await f.log())!.messages.at(-1)).toMatchObject({ text: 'Next round', state: 'delivered' })
+})
 it.each([false, true])(
   'replays a peer’s one-way message once (afterMemo: %s)',
   async (afterMemo) => {
@@ -742,7 +762,11 @@ it('answers questions to the user through answer cards or input in the sender co
   const ask = async (text: string) => {
     await (
       await f.recipient.submit(
-        { type: 'input', content: 'SEND ' + JSON.stringify({ to: 'user', text }) },
+        {
+          type: 'input',
+          content:
+            'SEND ' + JSON.stringify({ to: 'user', text, questions: [{ text, kind: 'text' }] }),
+        },
         context,
       )
     ).wait(context)

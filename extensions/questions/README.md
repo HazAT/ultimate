@@ -23,7 +23,8 @@ type Question = {
 
 The tool refuses, naming the question: no questions, a choice or multi with fewer than two options or repeated labels
 or keys, an option that is "Something else"/"Other" (the card adds it), a scale without an ascending range of at most
-10 steps, and repeated question texts or refs. Fields that do not apply to a kind are dropped, text is trimmed.
+10 steps, repeated question texts or refs, and a question whose text is still open on an earlier card of the same
+asker (it names that message). Fields that do not apply to a kind are dropped, text is trimmed.
 `ask` requires `questions`; a message to an agent carries none.
 
 A question stays open until the user answers it (its card, or a Reply to that message) or dismisses it, or @ultimate
