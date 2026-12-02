@@ -1,12 +1,24 @@
 import type { Message } from '@earendil-works/pi-ai'
-import { defineExtension, GenerationTask, hook } from '@earendil-works/pi-durable'
+import { defineDoc, defineExtension, GenerationTask, hook } from '@earendil-works/pi-durable'
 import type { ContextView, EntryRecord } from '@earendil-works/pi-durable'
 import type { Writer } from '../../shared/events.ts'
+import { checkpointEvery } from '../../shared/checkpoint.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { SenderApi } from './api.ts'
 import type { NameOf } from './api.ts'
 
 const LOCAL_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+export const Names = defineDoc<{ entries: Record<string, string> }>({
+  kind: 'sender.names',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'current',
+  initial: () => ({ entries: {} }),
+})
+export const docs = [Names]
 
 export function writerOf(entry: EntryRecord): Writer | undefined {
   const data = entry.data
@@ -57,16 +69,16 @@ const textOf = (message: Message) =>
 const same = (a: Message, b: Message) =>
   a === b || (a.role === b.role && a.timestamp === b.timestamp && textOf(a) === textOf(b))
 
-export async function attribute(
+export function attribute(
   messages: readonly Message[],
   view: Pick<ContextView, 'entries' | 'contributions'>,
-  nameOf: (login: string) => Promise<string | undefined>,
+  names: Readonly<Record<string, string>>,
 ) {
-  const sent: { message: Message; writer?: Writer }[] = []
+  const sent: { message: Message; writer?: Writer; name?: string }[] = []
   view.entries.forEach((entry, index) => {
     const writer = writerOf(entry)
     for (const message of view.contributions[index])
-      if (message.role === 'user') sent.push({ message, writer })
+      if (message.role === 'user') sent.push({ message, writer, name: names[entry.id] })
   })
   if (!sent.some((candidate) => candidate.writer)) return undefined
   let next = 0
@@ -81,8 +93,7 @@ export async function attribute(
       out.push(message)
       continue
     }
-    const { writer } = found
-    const line = senderLine(writer, message.timestamp, writer.login && (await nameOf(writer.login)))
+    const line = senderLine(found.writer, message.timestamp, found.name)
     changed = true
     out.push({
       ...message,
@@ -97,8 +108,7 @@ export async function attribute(
 
 export default function sender(host: ExtensionHost) {
   const sources = host.resource('sender.sources', (): NameOf[] => [])
-  const names = new Map<string, string>()
-  async function lookUp(login: string) {
+  async function nameOf(login: string) {
     for (const source of sources.toReversed()) {
       try {
         const name = await source(login)
@@ -109,22 +119,12 @@ export default function sender(host: ExtensionHost) {
     }
     return undefined
   }
-  const nameOf = async (login: string) => {
-    const known = names.get(login)
-    if (known) return known
-    const name = await lookUp(login)
-    if (name) names.set(login, name)
-    return name
-  }
   host.implement(SenderApi, {
     names(source) {
       sources.push(source)
-      names.clear()
       return () => {
         const index = sources.indexOf(source)
-        if (index === -1) return
-        sources.splice(index, 1)
-        names.clear()
+        if (index !== -1) sources.splice(index, 1)
       }
     },
   })
@@ -136,7 +136,23 @@ export default function sender(host: ExtensionHost) {
           const conversation = await host.harness().conversation(api.conversationId, ctx)
           const view = await conversation?.context(ctx)
           if (!view) return undefined
-          const messages = await attribute(request.messages, view, nameOf)
+          const id = api.conversationId
+          const named = (await api.snapshot(Names, id, ctx))?.entries ?? {}
+          const unnamed = view.entries.flatMap((entry) => {
+            const login = writerOf(entry)?.login
+            return login && !Object.hasOwn(named, entry.id) ? [{ id: entry.id, login }] : []
+          })
+          let names = named
+          if (unnamed.length) {
+            const found: Record<string, string> = {}
+            for (const { id: entry, login } of unnamed) found[entry] = (await nameOf(login)) ?? ''
+            names = await host.harness().commit(async (tx) => {
+              const doc = await tx.doc(Names, id)
+              for (const [entry, name] of Object.entries(found)) doc.entries[entry] ??= name
+              return { ...doc.entries }
+            }, ctx)
+          }
+          const messages = attribute(request.messages, view, names)
           return messages ? { messages } : undefined
         },
       }),

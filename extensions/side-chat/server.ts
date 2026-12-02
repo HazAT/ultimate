@@ -662,7 +662,7 @@ async function wordsOf(tx: Tx, session: ConversationId, fork: SideChatFork) {
       if (SideChatTurnEntry.is(entry)) {
         turns.push(spoken(entry.data, fork))
         const { device, login, zone } = entry.data
-        if (device) writer = { device, ...(login ? { login } : {}), ...(zone ? { zone } : {}) }
+        writer = device ? { device, ...(login ? { login } : {}), ...(zone ? { zone } : {}) } : {}
       }
     cursor = page.next
   } while (cursor)

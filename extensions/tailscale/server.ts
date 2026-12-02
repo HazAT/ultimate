@@ -83,13 +83,12 @@ export default function tailscale(host: ExtensionHost) {
       User?: Record<string, { LoginName?: string; DisplayName?: string }>
       CertDomains?: string[]
     }
+  const displayNames = new Map<string, string>()
   const ownerOf = (node: ReturnType<typeof parsePreserving64BitUserIds>) => {
+    for (const user of Object.values(node.User ?? {}))
+      if (user.LoginName && user.DisplayName) displayNames.set(user.LoginName, user.DisplayName)
     const login = node.Self?.UserID ? node.User?.[node.Self.UserID]?.LoginName : undefined
     return login ? [login] : undefined
-  }
-  async function displayNameOf(login: string) {
-    const users = parsePreserving64BitUserIds((await command(['status', '--json'])).stdout).User
-    return Object.values(users ?? {}).find((user) => user.LoginName === login)?.DisplayName
   }
   const fail = (state: Status['state'], hint: string) => {
     set({ state, allow: status.allow, hint })
@@ -332,7 +331,7 @@ export default function tailscale(host: ExtensionHost) {
   host.implement(TailscaleApi, { status: () => status })
   host.onOpen(async (opened) => {
     const sender = host.want(SenderApi)
-    if (sender) opened.defer(sender.names((login) => displayNameOf(login)))
+    if (sender) opened.defer(sender.names((login) => displayNames.get(login)))
   })
   host.onClose(async () => {
     closed = true

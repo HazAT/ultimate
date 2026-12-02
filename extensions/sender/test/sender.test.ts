@@ -27,7 +27,7 @@ it('names the writer before every message a person wrote, the same on every requ
     requests.push(structuredClone(request.messages))
     return fauxAssistantMessage('Ok')
   }
-  faux.setResponses([answer, answer, answer])
+  faux.setResponses([answer, answer, answer, answer])
   const registry = createRegistry()
   const provided = apis()
   let harness: Harness
@@ -41,9 +41,8 @@ it('names the writer before every message a person wrote, the same on every requ
       }),
     ),
   )
-  provided
-    .want(SenderApi)!
-    .names((login) => (login === 'ada@example.com' ? 'Ada Example' : undefined))
+  const names = provided.want(SenderApi)!
+  names.names((login) => (login === 'ada@example.com' ? 'Ada Example' : undefined))
   const storage = new MemoryStorage()
   storage.close = async () => {}
   harness = await Harness.open(storage, { models, registry }, context)
@@ -77,6 +76,18 @@ it('names the writer before every message a person wrote, the same on every requ
   )
   // Earlier turns render the same on the next request, so the cached prompt prefix holds.
   expect(third.slice(0, second.length)).toEqual(second)
+  // A source added later names only messages the model has not seen yet: earlier lines never change.
+  names.names(() => 'Someone Else')
+  await (
+    await typed('Later', {
+      device: 'desktop chrome on macos',
+      login: 'ada@example.com',
+      zone: 'UTC',
+    })
+  ).wait(context)
+  const fourth = requests[3]
+  expect(fourth.slice(0, third.length)).toEqual(third)
+  expect(textOf(fourth.at(-1)!)).toMatch(/^\[Sender: Someone Else <ada@example\.com> · /)
   const stored = (await root.context(context)).entries.find((entry) => entry.kind === 'pi.user')
   expect(stored?.model?.[0]?.content).toBe('Open the preview')
 })
