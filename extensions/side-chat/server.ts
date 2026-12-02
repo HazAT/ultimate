@@ -35,7 +35,7 @@ import { defineEffect } from '../../lib/effect.ts'
 import { transcribe as transcribeAudio, transcriber } from '../../lib/transcribe.ts'
 import { imagesOf, isInput } from '../../lib/entries.shared.ts'
 import { offsetEntryId, parseConversationId } from '../../lib/ids.shared.ts'
-import { openQuestion as isOpenQuestion } from '../../lib/message-state.shared.ts'
+import { answerable, openQuestion as isOpenQuestion } from '../../lib/message-state.shared.ts'
 import { checkReply, replyText } from '../../lib/question-answers.ts'
 import {
   cardKey,
@@ -484,7 +484,7 @@ async function answerCard(
   const stillOpen = () =>
     host.harness().commit(async (tx) => {
       const message = await questionMessage(tx, reply.message)
-      return message !== undefined && isOpenQuestion(message)
+      return message !== undefined && answerable(message)
     }, ctx)
   if (await stillOpen())
     await host
@@ -530,7 +530,7 @@ const draftAnswersTool = defineTool({
       if (fork.question === undefined) throw new Error('Only a question side chat drafts answers')
       if (fork.ending || fork.ended) throw new Error('This side chat is ending')
       const message = await questionMessage(tx, fork.question)
-      if (!message || !isOpenQuestion(message))
+      if (!message || !answerable(message))
         throw new Error('The question is no longer open; nothing to fill in')
       const questions = message.questions ?? []
       if (

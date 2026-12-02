@@ -26,7 +26,7 @@ export const waiting = <M extends Message>(messages: readonly M[]) =>
   messages.filter(waitsOnUser).toReversed()
 
 export function newestAsked(messages: readonly Message[]) {
-  return messages.findLast((message) => openQuestions(message).length > 0)?.id
+  return messages.findLast((message) => waitsOnUser(message) && !!message.questions?.length)?.id
 }
 
 export const keyCard = (conversation: ConversationId | undefined, messages: readonly Message[]) => {
