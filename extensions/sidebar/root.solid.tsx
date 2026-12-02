@@ -45,8 +45,8 @@ export function inFlight(
   working: boolean,
   landings: readonly Landing[],
 ) {
+  if (working) return true
   if (
-    !working &&
     landings.some(
       (event) => event.from === conversation.id && (event.at ?? 0) >= (conversation.inputAt ?? 0),
     )
