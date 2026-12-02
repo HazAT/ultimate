@@ -45,7 +45,6 @@ import {
   dropHostNodeEnv,
   forgetCommand,
   forgetStarted,
-  logTail,
   recordStarted,
   startBackground,
   type Started,
@@ -55,6 +54,7 @@ import {
   type Swept,
   takeStarted,
 } from './background.ts'
+import { logTail } from '../../lib/log-tail.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { getOrThrow } from '@earendil-works/pi-durable/env'

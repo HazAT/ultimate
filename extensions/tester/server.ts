@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
+import { createWriteStream, existsSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,8 +19,10 @@ import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { implementAction } from '../../lib/actions.ts'
 import { exec } from '../../lib/exec.ts'
 import { formatAgo, formatDuration } from '../../lib/format.shared.ts'
+import { logTail } from '../../lib/log-tail.ts'
 import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import { watchSteer } from '../../lib/steer.ts'
+import { debounce } from '../../lib/timers.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { ConversationsApi } from '../conversations/api.ts'
@@ -51,6 +53,7 @@ type Joined = {
 
 const recentPasses = 100
 const recentOverrides = 200
+const defaultIdleTimeoutSeconds = 600
 const failureLine = /^\s*(FAIL|×|✗|✖)\s(?!failing tests:)/
 
 const Runs = defineDoc<{ runs: Record<string, Joined> }>({
@@ -178,9 +181,18 @@ export default function tester(
     return false
   }
 
-  async function runTests(run: string, command: string, cwd: string, signal: AbortSignal) {
-    const log = join(directory, `${run}.log`)
-    const started = performance.now()
+  const logOf = (run: string) => join(directory, `${run}.log`)
+
+  async function runTests(
+    run: string,
+    command: string,
+    cwd: string,
+    signal: AbortSignal,
+    idleMs: number,
+  ): Promise<Omit<Result, 'ms' | 'note'> & { notes: (string | undefined)[] }> {
+    const log = logOf(run)
+    const idle = new AbortController()
+    const silent = debounce(idleMs, () => idle.abort())
     let logFailed: string | undefined
     const logError = (error: unknown) => {
       logFailed ??= `Writing the log ${log} failed: ${error instanceof Error ? error.message : String(error)}`
@@ -189,12 +201,16 @@ export default function tester(
     let partial = ''
     const failed = new Set<string>()
     let exitCode = 1
+    const again = existsSync(log)
+      ? 'Ultimate restarted during the run; the command ran again from the start.'
+      : undefined
     try {
       await mkdir(directory, { recursive: true })
       const out = createWriteStream(log)
       out.on('error', logError)
       const closed = new Promise<void>((done) => out.once('close', done))
       const onOutput = (text: string) => {
+        silent()
         if (!logFailed) out.write(text)
         tail = (tail + text).slice(-8000)
         const lines = (partial + text).split('\n')
@@ -204,12 +220,13 @@ export default function tester(
           if (failureLine.test(plain)) failed.add(plain.slice(0, 300))
         }
       }
+      silent()
       try {
         exitCode = (
           await runGroup('/bin/bash', shell(command), {
             cwd,
             pidFile: join(directory, `${process.pid}-${run}.pid`),
-            signal,
+            signal: AbortSignal.any([signal, idle.signal]),
             onOutput,
           })
         ).code
@@ -217,6 +234,7 @@ export default function tester(
         signal.throwIfAborted()
         onOutput(`\n${String(error)}\n`)
       } finally {
+        silent.cancel()
         out.end()
         await closed
       }
@@ -224,19 +242,21 @@ export default function tester(
       signal.throwIfAborted()
       logError(error)
     }
+    const stalled = idle.signal.aborted
+      ? `Stopped: no output for ${formatDuration(idleMs)}. A suite that is quiet longer sets tester.idleTimeout (seconds) in .ultimate/settings.json.`
+      : undefined
     const lastLines = tail.trimEnd().split('\n').slice(-20).join('\n').slice(-4000)
     return {
       run,
       command,
       cwd,
-      status: exitCode === 0 && !logFailed ? 'passed' : 'failed',
+      status: exitCode === 0 && !logFailed && !stalled ? 'passed' : 'failed',
       exitCode,
       log,
       failed: [...failed].slice(0, 20),
       tail: logFailed ? `${lastLines}\n${logFailed}`.trim() : lastLines,
-      ms: Math.round(performance.now() - started),
-      ...(logFailed ? { note: logFailed } : {}),
-    } satisfies Result
+      notes: [again, stalled, logFailed],
+    }
   }
 
   type Input = {
@@ -307,12 +327,17 @@ export default function tester(
       },
       run: async (task, runtime, context) => {
         const { input } = task
-        const result = await runTests(
+        const idleTimeout = (
+          (await host.projectSettings()).tester as { idleTimeout?: unknown } | undefined
+        )?.idleTimeout
+        const { notes: ran, ...measured } = await runTests(
           String(runtime.taskId),
           input.command,
           input.cwd,
           runtime.signal,
+          (typeof idleTimeout === 'number' ? idleTimeout : defaultIdleTimeoutSeconds) * 1000,
         )
+        const result: Result = { ...measured, ms: Date.now() - task.startedAt! }
         const after =
           result.status === 'passed'
             ? await snapshot(input.cwd).then(
@@ -323,7 +348,7 @@ export default function tester(
         const unchanged = after === input.tree
         const notes = [
           task.state.checkpoint.note,
-          result.note,
+          ...ran,
           result.status === 'passed' && !unchanged
             ? 'Not cached: files changed during the run.'
             : undefined,
@@ -479,10 +504,18 @@ export default function tester(
         : entry?.task === task && entry.delivered?.includes(me)
           ? entry.status
           : undefined
+      if (status) return text(`Finished: ${status}, the result follows`)
+      const log = logOf(String(task))
+      const tail = await logTail(log)
       return text(
-        status
-          ? `Finished: ${status}, the result follows`
-          : 'Released by a steer; the result arrives as an input when the run ends',
+        [
+          record?.startedAt === undefined
+            ? `Test run ${task} has not started yet: ${command}`
+            : `Test run ${task} is still running (${formatDuration(Date.now() - record.startedAt)} so far): ${command}`,
+          `Log: ${log}`,
+          tail ? `Last lines:\n${tail}` : '(no output yet)',
+          'Its result arrives as your next input when it ends.',
+        ].join('\n'),
       )
     },
   })
