@@ -3,6 +3,7 @@ import { afterEach, expect, it } from 'vitest'
 import type { UltimateContext } from '../../web/src/sdk/types.ts'
 import { installShortcuts } from '../../web/src/app/keyboard.ts'
 import { registry } from '../../web/src/sdk/client.ts'
+import { setShortcuts } from '../../web/src/sdk/hooks.ts'
 import { renderSolid } from './solid-dom-setup.ts'
 
 const ran: { id: string; conversation?: number }[] = []
@@ -100,4 +101,30 @@ it('follows commands as extensions load and leave, and stops listening once unin
   expect(press()).toBe(true)
   uninstall()
   expect(press()).toBe(false)
+})
+
+it("runs the user's shortcuts as soon as they change, and never a key a recorder field takes", async ({
+  onTestFinished,
+}) => {
+  await registry.setLoaders({
+    '/extensions/test/web.solid.tsx': async () => ({
+      default: { commands: [command('palette', 'mod+k'), command('plain', 'x')] },
+    }),
+  })
+  onTestFinished(installShortcuts())
+  onTestFinished(() => setShortcuts({}))
+  const page = renderSolid(() => (
+    <input aria-label="Recorder" onKeyDown={(event) => event.preventDefault()} readonly />
+  ))
+  const press = (key: string, extra: KeyboardEventInit = {}, target: Element = document.body) => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra })
+    target.dispatchEvent(event)
+  }
+  setShortcuts({ palette: 'mod+j', plain: null })
+  press('k', { ctrlKey: true })
+  press('x')
+  press('j', { ctrlKey: true })
+  press('j', { ctrlKey: true }, page.querySelector('input')!)
+  await settle()
+  expect(ran.map((entry) => entry.id)).toEqual(['palette'])
 })

@@ -262,6 +262,33 @@ describe('web extension registry', () => {
     ])
   })
 
+  it("applies the user's shortcuts and keeps each command's own keys", () => {
+    const base = [
+      { id: 'core.rebound', title: 'Rebound', keys: 'mod+b', extension: 'core', run() {} },
+      { id: 'core.off', title: 'Off', keys: 'mod+alt+b', extension: 'core', run() {} },
+      { id: 'core.added', title: 'Added', extension: 'core', run() {} },
+      { id: 'core.kept', title: 'Kept', keys: 'mod+k', extension: 'core', run() {} },
+    ]
+    const shortcuts = {
+      'core.rebound': 'mod+shift+s',
+      'core.off': null,
+      'core.added': 'mod+j',
+      'nobody.has.this': 'mod+u',
+    }
+    expect(
+      commandItems([], base, shortcuts).map(({ id, keys, defaultKeys }) => ({
+        id,
+        keys,
+        defaultKeys,
+      })),
+    ).toEqual([
+      { id: 'core.rebound', keys: 'mod+shift+s', defaultKeys: 'mod+b' },
+      { id: 'core.off', keys: undefined, defaultKeys: 'mod+alt+b' },
+      { id: 'core.added', keys: 'mod+j', defaultKeys: undefined },
+      { id: 'core.kept', keys: 'mod+k', defaultKeys: 'mod+k' },
+    ])
+  })
+
   it('resolves renderers and panels across facets', async () => {
     const First = component('first')
     const Second = component('second')

@@ -28,6 +28,16 @@ export function Shortcut(props: { keys: string }) {
   )
 }
 
+export function useCommandKeys() {
+  const commands = useCommands()
+  return (id: string) => commands().find((command) => command.id === id)?.keys
+}
+
+export function CommandKeys(props: { command: string }) {
+  const keysOf = useCommandKeys()
+  return <Show when={keysOf(props.command)}>{(keys) => <Shortcut keys={keys()} />}</Show>
+}
+
 export function CommandPalette() {
   const open = useStore((state) => state.ui.paletteOpen)
   const state = useStore((current) => current)
