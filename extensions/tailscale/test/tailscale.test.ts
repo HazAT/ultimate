@@ -107,6 +107,7 @@ else if (args[0] === 'serve') {
       onOpen: (fn: () => Promise<void>) => openers.push(fn),
       onClose: (fn: () => Promise<void>) => cleanups.push(fn),
       implement: () => {},
+      want: () => undefined,
     })
     tailscale(host)
     let closed = false

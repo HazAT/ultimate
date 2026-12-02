@@ -8,7 +8,7 @@ import type { Message, Question } from './api.ts'
 import type { Via } from './refs.ts'
 import { checkQuestions, gist, openQuestion } from './questions.ts'
 import { isOwed } from '../../lib/message-state.shared.ts'
-import { UserInputEvent } from '../../shared/events.ts'
+import { UserInputEvent, writerOf } from '../../shared/events.ts'
 import type { Device } from '../../shared/events.ts'
 import { resolveImages } from '../../lib/images.ts'
 import type { ImagesRef } from '../../lib/images.ts'
@@ -178,7 +178,7 @@ export async function send(
       ...(questions ? { questions } : {}),
       ...(report ? { report: true as const } : {}),
       ...(via ? { via } : {}),
-      ...(from === 'user' && !via && device?.login ? { login: device.login } : {}),
+      ...(from === 'user' && !via && device ? writerOf(device) : {}),
     })
     if (to === 'user' && message.reply && typeof from === 'number' && callId !== undefined)
       (await tx.doc(AskedCalls, from)).calls.push(callId)

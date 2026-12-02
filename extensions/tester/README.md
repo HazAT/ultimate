@@ -11,8 +11,13 @@ the command; each waiting conversation still gets the result exactly once.
 
 The result is a `tester.result` input (`whenBusy: 'steer'`, one per run and conversation): passed or failed, the
 exit code, the log path, up to 20 failing test lines and the log's last lines. Concluded conversations get nothing.
-Without `wait` the tool returns at once. With `wait: true` it blocks until the run ends or a steering message
-arrives, then returns one line; the result still comes as the input.
+Its `ms` counts from the run's first start, so it matches the run card; when a restart ran the command again, a note
+says so. Without `wait` the tool returns at once. With `wait: true` it blocks until the run ends or a steering
+message arrives; a run still going then returns its id, time so far, log path and last lines, and the result still
+comes as the input.
+
+A run that prints nothing for 10 minutes is stopped and fails with a note; set `tester.idleTimeout` (seconds) in the
+project's `.ultimate/settings.json` for a suite that is quiet longer.
 
 An identical request while a run is going joins it as another waiter (`tester.runs` on the root, by key); different
 keys run in parallel.

@@ -45,6 +45,11 @@ registry: the splash screen holds every key while it shows, and hold-to-talk lis
 popover, use a dialog id: the command calls `context.open(id)` and the component reads `useDialog(id)` as its open state
 (see `models`).
 
+The user can change any command's keys or turn them off: the `shortcuts` extension keeps a map of command id to keys
+(or `null`) and hands it to core with `setShortcuts`, and the registry follows it at once. `useCommands()` returns each
+command's current `keys` and the `defaultKeys` its contribution declares; show `keys`, so a hint names the keys that
+work now.
+
 Command ids are global and resolve like surface ids: a later facet in discovery order wins an id, in the place of the
 command it replaces. The shell itself has only the palette (`ultimate.palette`), the panel and sidebar toggles
 (`ultimate.panel`, `ultimate.sidebar`), and a `ultimate.surface.<id>` switch per surface; the conversation commands

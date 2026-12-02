@@ -76,8 +76,7 @@ async function personInputs(
         kind !== 'pi.user' ||
         !data ||
         typeof data !== 'object' ||
-        !('source' in data) ||
-        data.source !== 'person'
+        !('device' in data)
       )
         continue
       const input = model?.[0]

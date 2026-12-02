@@ -33,12 +33,12 @@ import { ContributedIcon, Slot, useProvided } from '../sdk/contribution.solid.ts
 import { useExternal } from '../sdk/page.ts'
 import { HOME, panelItems, slotItems, surfaceItems } from '../sdk/registry.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
-import { Shortcut } from './palette.solid.tsx'
+import { CommandKeys, Shortcut, useCommandKeys } from './palette.solid.tsx'
 import { projectTitle } from './project.ts'
 
 export function IconButton(props: {
   label: string
-  keys?: string
+  command?: string
   onClick: () => void
   children: JSX.Element
   active?: boolean
@@ -64,7 +64,7 @@ export function IconButton(props: {
       </TooltipTrigger>
       <TooltipContent class="flex items-center gap-2">
         {props.label}
-        <Show when={props.keys}>{(keys) => <Shortcut keys={keys()} />}</Show>
+        <Show when={props.command}>{(command) => <CommandKeys command={command()} />}</Show>
       </TooltipContent>
     </Tooltip>
   )
@@ -164,6 +164,7 @@ export function SurfaceMenu(props: {
   const extensions = useExtensions()
   const surfaces = createMemo(() => surfaceItems(extensions()))
   const shown = useStore((state) => state.ui.surface?.id)
+  const keysOf = useCommandKeys()
   return (
     <DropdownMenu modal={false} onAction={(id) => showSurface(id)}>
       <DropdownMenuTrigger
@@ -178,7 +179,7 @@ export function SurfaceMenu(props: {
         <DropdownMenuGroup>
           <DropdownMenuLabel class="px-2 pt-1 pb-1.5 section-label">Surfaces</DropdownMenuLabel>
           <For each={surfaces()} keyed={(surface) => surface.id}>
-            {(surface, index) => {
+            {(surface) => {
               const active = () => surface().id === shown()
               return (
                 <DropdownMenuItem
@@ -200,10 +201,12 @@ export function SurfaceMenu(props: {
                       </span>
                     </Show>
                   </span>
-                  <Show when={index() < 9}>
-                    <span class="mt-0.5 shrink-0 pointer-coarse:hidden">
-                      <Shortcut keys={`mod+${index() + 1}`} />
-                    </span>
+                  <Show when={keysOf(`ultimate.surface.${surface().id}`)}>
+                    {(keys) => (
+                      <span class="mt-0.5 shrink-0 pointer-coarse:hidden">
+                        <Shortcut keys={keys()} />
+                      </span>
+                    )}
                   </Show>
                 </DropdownMenuItem>
               )
@@ -347,7 +350,11 @@ export function Header(props: { children?: JSX.Element }) {
         data-ui="conversation-header"
       >
         <Show when={sidebar()}>
-          <IconButton keys="mod+b" label="Toggle sidebar" onClick={actions.toggleSidebar}>
+          <IconButton
+            command="ultimate.sidebar"
+            label="Toggle sidebar"
+            onClick={actions.toggleSidebar}
+          >
             <PanelLeft aria-hidden="true" class="size-4" />
           </IconButton>
         </Show>
@@ -361,7 +368,7 @@ export function Header(props: { children?: JSX.Element }) {
           <Show when={panels()}>
             <IconButton
               active={panelOpen()}
-              keys="mod+alt+b"
+              command="ultimate.panel"
               label="Toggle panel"
               onClick={actions.togglePanel}
             >

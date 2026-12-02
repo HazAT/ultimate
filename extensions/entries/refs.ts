@@ -4,6 +4,7 @@
  */
 import { defineEntry } from '@earendil-works/pi-durable'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
+import type { Writer } from '../../shared/events.ts'
 
 /** A branch abstract: what conversation `conversation` did, as of entry `at`; `anchor` marks a carrier. */
 export type AbstractData = {
@@ -57,7 +58,7 @@ export type Remote = {
   /** The sender's random key for the message: the target delivers it once. */
   key: string
 }
-/** A message or reply delivered to a conversation. */
+/** A message or reply delivered to a conversation; a user's answer or dismissal on a card carries who clicked it. */
 export type DeliveredMessage = {
   id: number
   from: ConversationId | 'user' | 'remote'
@@ -71,9 +72,7 @@ export type DeliveredMessage = {
   remote?: Remote
   failed?: boolean
   stopped?: boolean
-  /** The Tailscale login of the person who answered or dismissed on a card. */
-  login?: string
-}
+} & Partial<Writer>
 
 /** Message delivered as a conversation input. */
 export const MessageEntry = defineEntry<DeliveredMessage>('board.message')

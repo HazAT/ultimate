@@ -37,7 +37,8 @@ export const Messages = defineDoc<{ messages: Message[]; next: number }>({
 
 export type MessagesService = {
   /**
-   * Reply `text` from the user to open message `messageId`, from browser `device`; returns the reply's message
+   * Reply `text` from the user to open message `messageId`, from the `device` of the person who clicked (stored with
+   * the reply; leave it out when an agent or the app answers); returns the reply's message
    * id. Records a `user.input` event. With `call` (a tool call), a receipt commits with the reply, and a replay of
    * that call returns the same id even though the question is closed by then.
    */

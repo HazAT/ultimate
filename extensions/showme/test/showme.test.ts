@@ -143,7 +143,7 @@ it('gathers branch inputs from the person up to the ask, quoted intent, and verb
   await f.h.commit(async (tx) => {
     await tx.appendEntry(branch, {
       kind: 'pi.user',
-      data: { source: 'person' },
+      data: { device: 'desktop chrome on linux' },
       model: [{ role: 'user', content: input, timestamp: 2 }],
     })
     await tx.appendEntry(branch, {
@@ -208,7 +208,7 @@ it('gathers branch inputs from the person up to the ask, quoted intent, and verb
     (tx) =>
       tx.appendEntry(branch, {
         kind: 'pi.user',
-        data: { source: 'person' },
+        data: { device: 'desktop chrome on linux' },
         model: [{ role: 'user', content: 'AFTER_THE_ASK', timestamp: 2 }],
       }),
     context,

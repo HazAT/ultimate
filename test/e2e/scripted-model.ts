@@ -6,17 +6,18 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-/** The conversation as the endpoint sees it: the last message's role and text. */
+/** The conversation as the endpoint sees it: the last message's role and text, without the `sender` line. */
 export type Turn = { role: string; text: string }
 /** The next answer: text, optionally followed by one tool call. */
 export type Answer = { text?: string; tool?: { name: string; args: unknown } }
 
 const textOf = (content: unknown) =>
-  typeof content === 'string'
+  (typeof content === 'string'
     ? content
     : Array.isArray(content)
       ? content.map((part: { text?: string }) => part.text ?? '').join('')
       : ''
+  ).replace(/^\[Sender: [^\n]*?\](\n\n)?/, '')
 
 /** One streamed chat-completion chunk. */
 const chunk = (delta: object, finish: string | null = null) =>

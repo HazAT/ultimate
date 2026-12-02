@@ -1030,6 +1030,7 @@ it("side_chat_handoff carries the user's own turns of this session in order, wit
   const [card] = await cards()
   expect(card.data).toMatchObject({
     words: ['make the sidebar quieter', 'and keep the badges', 'ship it today', call('First')],
+    device: 'desktop other',
   })
   expect(JSON.stringify(card.model)).toContain(
     "The user's words in the side chat, oldest first:\\n> make the sidebar quieter\\n> and keep the badges",
@@ -1037,9 +1038,21 @@ it("side_chat_handoff carries the user's own turns of this session in order, wit
 
   const next = await f.turn({ key: 'fresh', text: 'a new thought', session: first.id })
   expect(next.id).toBe(first.id)
-  await f.turn({ key: 'again', text: call('Second') })
+  const byAgent = await fetch(`${f.server.url}/api/extensions/side-chat/actions/turn`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: f.server.url,
+      'x-ultimate-source': 'agent',
+    },
+    body: JSON.stringify({ args: { key: 'again', text: call('Second') }, conversationId: f.main }),
+  })
+  expect(byAgent.status).toBe(200)
   await until(async () => (await cards()).length === 2)
-  expect((await cards())[1].data).toMatchObject({ words: ['a new thought', call('Second')] })
+  const second = (await cards())[1].data
+  expect(second).toMatchObject({ words: ['a new thought', call('Second')] })
+  // The last turn came from an agent, so the handoff names no person, not the earlier writer.
+  expect(second).not.toHaveProperty('device')
   expect((await f.action('end', { fork: first.id })).status).toBe(200)
   expect((await f.session())?.last).toMatchObject({ reason: 'fresh', handedOff: true })
 })

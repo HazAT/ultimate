@@ -52,7 +52,13 @@ export const NoticeEvent = defineEvent<{ extension: string; message: string; lev
 
 export const StartedEvent = defineEvent<{ generation: number; build: string }>('ultimate.started')
 
-export type Device = { device: string; login?: string; address?: string }
+export type Device = { device: string; login?: string; address?: string; zone?: string }
+export type Writer = Pick<Device, 'device' | 'login' | 'zone'>
+export const writerOf = ({ device, login, zone }: Device): Writer => ({
+  device,
+  ...(login ? { login } : {}),
+  ...(zone ? { zone } : {}),
+})
 
 type InputCharacterCount = number
 export const UserInputEvent = defineEvent<

@@ -7,6 +7,7 @@ import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
 import type { Remote } from '../entries/refs.ts'
+import type { Writer } from '../../shared/events.ts'
 
 export type { DeliveredMessage, Remote } from '../entries/refs.ts'
 
@@ -31,7 +32,7 @@ export type Question = {
   placeholder?: string
 }
 
-/** One message as the log stores it. */
+/** One message as the log stores it; a user's answer or dismissal carries who clicked it. */
 export type Message = {
   id: number
   /** `remote`: another project's Ultimate, named by `remote`. */
@@ -61,9 +62,7 @@ export type Message = {
   questions?: Question[]
   /** A user answer or dismissal that @ultimate settled for the user, not their own click. */
   via?: Via
-  /** The Tailscale login of the person whose click sent a user answer or dismissal. */
-  login?: string
-}
+} & Partial<Writer>
 /** Where @ultimate settled a question for the user: its conversation, and the user's input it read the answer from. */
 export type Via = { conversation: ConversationId; entry?: EntryId }
 export type MessagesData = { messages: Message[]; next: number }

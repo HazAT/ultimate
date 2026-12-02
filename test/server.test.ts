@@ -576,20 +576,20 @@ export default host => { host.resource('cleanup.process',()=>{
         kind: 'prompt',
         entry: (await placed.status(context)).entry,
         length: 13,
-        device: 'phone safari',
+        device: 'phone safari on ios',
       },
       {
         conversation: 1,
         kind: 'follow-up',
         submission: queued.submissionId,
         length: 5,
-        device: 'phone safari',
+        device: 'phone safari on ios',
       },
     ])
     expect(JSON.stringify(events)).not.toContain('secret')
     await server.root.abort(context)
   })
-  it('marks each person’s input with its source and any login, queued or not', async () => {
+  it('places each typed input with the login of the person who typed it, queued or not', async () => {
     const origin = 'https://rog.example.ts.net:5799'
     const { server } = await fixture(false, {
       access: `import { defineExtension } from '@earendil-works/pi-durable'
@@ -634,7 +634,6 @@ export default host => {
     expect(await submit('follow-up by an agent', 'alice@example.com', 'followUp', 'agent')).toBe(
       202,
     )
-    expect(await submit('follow-up by an app', 'alice@example.com', 'followUp', 'app')).toBe(202)
     expect((await post(server, '/api/conversations/1/abort')).status).toBe(200)
     expect(await submit('next')).toBe(202)
     await until(
@@ -673,14 +672,14 @@ export default host => {
         ? [[entry.model[0].content, entry.data]]
         : [],
     )
+    const desktop = { device: 'desktop other' }
     expect(inputs).toEqual([
-      ['from alice', { source: 'person', login: 'alice@example.com' }],
-      ['steer from bob', { source: 'person', login: 'bob@example.com' }],
-      ['follow-up from loopback', { source: 'person' }],
-      ['follow-up from alice', { source: 'person', login: 'alice@example.com' }],
+      ['from alice', { ...desktop, login: 'alice@example.com' }],
+      ['steer from bob', { ...desktop, login: 'bob@example.com' }],
+      ['follow-up from loopback', desktop],
+      ['follow-up from alice', { ...desktop, login: 'alice@example.com' }],
       ['follow-up by an agent', undefined],
-      ['follow-up by an app', undefined],
-      ['next', { source: 'person' }],
+      ['next', desktop],
     ])
   })
   it('orders live-added sections and tools deterministically across reopen', async () => {
