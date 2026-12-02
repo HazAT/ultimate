@@ -3,7 +3,6 @@ import { PreviewUp } from '../sidebar/ui.solid.tsx'
 import { InstanceCall } from './call.solid.tsx'
 import { PreviewLink } from './link.solid.tsx'
 import { Embedded, Poll, previewUp } from './overlays.solid.tsx'
-import { canFrameLoopbackPreviews } from './previews.web.ts'
 import { Switcher } from './switcher.solid.tsx'
 
 export default defineWebExtension({
@@ -11,7 +10,7 @@ export default defineWebExtension({
   tools: { instance: InstanceCall },
   link: PreviewLink,
   slots: {
-    'titlebar.left': canFrameLoopbackPreviews ? [Switcher] : [],
+    'titlebar.left': [Switcher],
     overlay: [Poll, Embedded],
   },
 })

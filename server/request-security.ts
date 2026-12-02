@@ -51,12 +51,13 @@ export async function admit(
     !anotherSitesNoCorsRequest
   )
     return true
+  const destination = request.headers['sec-fetch-dest']
   const viewOnlyRootNavigation =
     (site === 'cross-site' || site === 'same-site') &&
     request.method === 'GET' &&
     (request.url === '/' || request.url?.startsWith('/?') === true) &&
     request.headers['sec-fetch-mode'] === 'navigate' &&
-    request.headers['sec-fetch-dest'] === 'document' &&
+    (destination === 'document' || (site === 'same-site' && destination === 'iframe')) &&
     request.headers.upgrade === undefined
   if (site !== undefined && site !== 'same-origin' && site !== 'none' && !viewOnlyRootNavigation)
     return false

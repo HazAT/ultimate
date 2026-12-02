@@ -133,7 +133,15 @@ export const actions = { ping: async () => 'pong', revoke: async () => { remove(
     }
     expect(await wire('/api/models', 'owner', { host: 'unknown.example:5799' })).toBe(403)
     expect(await wire('/api/models', 'owner', { origin: 'https://evil.example' })).toBe(403)
-    expect((await fetch(server.url + '/api/models')).status).toBe(200)
+    const policy = async () => {
+      const response = await fetch(server.url)
+      expect(response.status).toBe(200)
+      await response.text()
+      return response.headers.get('Content-Security-Policy')
+    }
+    const loopback =
+      "frame-ancestors 'self' http://127.0.0.1:* http://localhost:* http://*.localhost:*"
+    expect(await policy()).toBe(`${loopback} https://rog.example.ts.net:*`)
     expect(
       await wire(
         '/api/extensions/access/actions/ping',
@@ -184,7 +192,6 @@ export const actions = { ping: async () => 'pong', revoke: async () => { remove(
       expect(await wire('/', 'other', navigation)).toBe(403)
       expect(await wire('/', 'owner', { ...navigation, origin: 'https://evil.example' })).toBe(403)
       expect(await wire('/', 'owner', navigation, 'POST')).toBe(403)
-      expect(await wire('/', 'owner', { ...navigation, 'sec-fetch-dest': 'iframe' })).toBe(403)
       expect(await wire('/', 'owner', { origin: '', 'sec-fetch-site': site })).toBe(403)
       // Navigation metadata cannot turn API, SSE, assets or other paths into documents.
       for (const path of ['/api/models', '/api/events', '/assets/index.js', '/other'])
@@ -196,6 +203,7 @@ export const actions = { ping: async () => 'pong', revoke: async () => { remove(
     expect(await wire('/api/models', 'owner', { 'sec-fetch-site': 'none' })).toBe(200)
     await until(() => server.system.current().access.origins.includes(origin))
     expect(await wire('/api/extensions/access/actions/revoke', 'owner', {}, 'POST')).toBe(200)
+    expect(await policy()).toBe(loopback)
     expect(await wire('/api/models')).toBe(403)
     for (const site of ['cross-site', 'same-site'])
       expect(
