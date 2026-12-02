@@ -92,7 +92,7 @@ const verbs: Record<string, LucideIcon> = {
 }
 
 const acknowledgement =
-  /^(Started subagent|Sent message to subagent) \d+\. Its report wakes you when it answers; no need to call notify\./
+  /^(Started subagent|Sent message to subagent) \d+\. Its report wakes you when it answers; no need to call notify\.(\n|$)/
 
 const resultLabels: Partial<Record<Phase, (agent: string) => string>> = {
   answered: (agent) => `${agent} answered`,
@@ -134,7 +134,7 @@ function useSubagentCall(props: SolidToolProps) {
   const result = () => {
     if (!['start', 'message', 'wait'].includes(action())) return ''
     if (yielded()) return output()
-    if (receipt()) return output().replace(acknowledgement, '').replace(/^\n/, '')
+    if (receipt()) return output().replace(acknowledgement, '')
     return withoutReturnedModel(output())
   }
   const land = createMemo(() =>

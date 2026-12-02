@@ -154,7 +154,10 @@ function ToolTrigger(props: Omit<ToolHeaderProps, 'action'>) {
   return (
     <CollapsibleTrigger
       {...rest}
-      aria-describedby={described() ? stateId : undefined}
+      aria-describedby={
+        [props['aria-describedby'], described() ? stateId : undefined].filter(Boolean).join(' ') ||
+        undefined
+      }
       class={cn(
         'flex h-8 w-full min-w-0 items-center gap-2 px-2.5 text-left transition-colors hover:bg-accent/40',
         props.class,
