@@ -44,6 +44,7 @@ import { spawnGroup, stopGroup, sweepPidFiles } from '../../lib/process-group.ts
 import { within } from '../../lib/timers.shared.ts'
 import type { Group, GroupProcess } from '../../lib/process-group.ts'
 import { Previews } from '../conversations/api.ts'
+import { InstanceApi } from './api.ts'
 import { ListAction } from './refs.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import { readFamilies } from '../../lib/families-settings.ts'
@@ -349,22 +350,26 @@ async function tailnet(host: Pick<ExtensionHost, 'want' | 'userHome'>) {
   )
 }
 
+async function listedPreviews(
+  host: Pick<ExtensionHost, 'resource' | 'onClose' | 'home' | 'want' | 'userHome'>,
+) {
+  const addresses = await tailnet(host)
+  return [...running(host).values()]
+    .filter((item) => item.url && item.conversationId !== undefined)
+    .map((item) => ({
+      ...listed({ ...item, conversationId: item.conversationId! }),
+      running: live(item),
+      ...(live(item) && addresses.has(item.pid) && { tailnet: addresses.get(item.pid) }),
+    }))
+}
+
 export const actions: Record<string, ExtensionAction> = {
-  list: implementAction(ListAction, async (_args, { host }) => {
-    const addresses = await tailnet(host)
-    return [
-      ...[...running(host).values()]
-        .filter((item) => item.url && item.conversationId !== undefined)
-        .map((item) => ({
-          ...listed({ ...item, conversationId: item.conversationId! }),
-          running: live(item),
-          ...(live(item) && addresses.has(item.pid) && { tailnet: addresses.get(item.pid) }),
-        })),
-      ...[...stopped(host).values()]
-        .filter((item) => ![...running(host).values()].some((run) => run.url === item.url))
-        .map((item) => ({ ...item, running: false })),
-    ]
-  }),
+  list: implementAction(ListAction, async (_args, { host }) => [
+    ...(await listedPreviews(host)),
+    ...[...stopped(host).values()]
+      .filter((item) => ![...running(host).values()].some((run) => run.url === item.url))
+      .map((item) => ({ ...item, running: false })),
+  ]),
 }
 
 async function previewGit(project: string, home: string) {
@@ -623,6 +628,20 @@ export default function instanceExtension(
     return { cwd, project, conversationId }
   }
 
+  host.implement(InstanceApi, {
+    running: async () =>
+      (await listedPreviews(host)).flatMap((preview) =>
+        preview.running
+          ? [
+              {
+                url: preview.url,
+                ...(preview.tailnet ? { tailnet: preview.tailnet } : {}),
+                conversationId: preview.conversationId,
+              },
+            ]
+          : [],
+      ),
+  })
   host.implement(Previews, {
     stop: async (concludedConversationIds) => {
       const concluded = new Set(concludedConversationIds)

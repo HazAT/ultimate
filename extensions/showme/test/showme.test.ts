@@ -1,0 +1,314 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+  fauxToolCall,
+} from '@earendil-works/pi-ai/providers/faux'
+import {
+  defineExtension,
+  defineTool,
+  LiveDoc,
+  ROOT_CONVERSATION_ID,
+} from '@earendil-works/pi-durable'
+import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import { obj } from '@earendil-works/pi-schema'
+import { afterEach, expect, it, vi } from 'vitest'
+import { context, prepareHarness } from '../../../server/harness.ts'
+import type { OpenHost } from '../../../server/harness.ts'
+import type { ActionContext } from '../../../server/actions.ts'
+import { Metadata } from '../../../server/metadata.ts'
+import { apis, createTestExtensionHost, eventHost, temp, until } from '../../../test/helpers.ts'
+import type { RunningPreview } from '../../instance/api.ts'
+import { Branch } from '../../lineage/api.ts'
+import { Messages, MessageSent } from '../../messages/api.ts'
+import { createChild } from '../../subagents/children.ts'
+import type { SubagentsService } from '../../subagents/api.ts'
+import { gather } from '../gather.ts'
+import showme, { actions, Scripts } from '../server.ts'
+
+const previewUrl = 'http://ultimate.localhost:12345'
+const words = 'Make filtering easy.'
+const intent = `The user asked, "${words}" Implement it in extensions/sample/server.ts: (1) edit; (2) test.`
+const brief = 'Help users find a conversation by filtering the list.'
+const blind = { brief, userInputs: [words], answeredQuestions: [], previewUrl }
+const closes: (() => Promise<void>)[] = []
+afterEach(async () => {
+  for (const close of closes.splice(0)) await close()
+})
+
+async function fixture() {
+  const root = await temp('ultimate-showme-')
+  await mkdir(join(root, '.ultimate'))
+  await writeFile(
+    join(root, '.ultimate/settings.json'),
+    JSON.stringify({ extensions: { enable: ['showme'] } }),
+  )
+  const faux = fauxProvider()
+  const prepared = await prepareHarness({
+    ultimateRoot: resolve('.'),
+    projectRoot: root,
+    userHome: root,
+    home: root,
+    faux,
+  })
+  let opened: OpenHost
+  const events = eventHost(() => opened.harness, 'showme')
+  const previews: RunningPreview[] = []
+  const services = apis()
+  const resources = new Map<string, unknown>()
+  const host = createTestExtensionHost({
+    ...prepared,
+    ...events,
+    ...services,
+    harness: () => opened.harness,
+    metadata: Metadata,
+    resource: (key: string, create: () => unknown) => {
+      if (!resources.has(key)) resources.set(key, create())
+      return resources.get(key)
+    },
+  })
+  const children: ConversationId[] = []
+  const create = async (tx: Tx, options: Parameters<SubagentsService['createChild']>[1]) => {
+    const child = await createChild(host, tx, options)
+    children.push(child.id)
+    return child
+  }
+  const rewrite = vi.fn<() => Promise<{ text: string; stopReason: string }>>(async () => ({
+    text: JSON.stringify({ brief, userInputs: [words] }),
+    stopReason: 'stop',
+  }))
+  services.provided.set('conversations', {
+    summaryModel: async () => ({ provider: 'faux', id: 'test', thinking: 'off' }),
+    askSummaryModel: rewrite,
+    setAutomaticSummaries: async () => {},
+  })
+  services.provided.set('instance', { running: async () => previews })
+  services.provided.set('subagents', { createChild: create })
+  const fakeTool = (name: string) =>
+    defineTool({
+      name,
+      description: name,
+      parameters: obj({}),
+      execute: async () => ({ output: [] }),
+    })
+  prepared.registry.install(
+    defineExtension({ name: 'browser', tools: [fakeTool('browser'), fakeTool('screenshot')] }),
+  )
+  prepared.registry.install(showme(host))
+  opened = await prepared.open()
+  await events.start()
+  closes.push(async () => {
+    await events.stop()
+    await opened.close()
+  })
+  const branch = () =>
+    opened.harness.commit(async (tx) => {
+      const id = (await tx.createConversation({ ownership: { kind: 'ownerless' } })).id
+      const entry = await tx.appendEntry(id, {
+        kind: 'pi.user',
+        model: [{ role: 'user', content: intent, timestamp: 0 }],
+      })
+      ;(await tx.doc(Branch, id)).branch = { from: ROOT_CONVERSATION_ID, at: entry.id, intent }
+      return id
+    }, context)
+  const ask = (from: ConversationId, message: number, reply = true) =>
+    opened.harness.commit(
+      (tx) => host.emit(tx, MessageSent, { from, to: 'user', message, reply, steer: false }),
+      context,
+    )
+  const script = async (id: ConversationId, message: number) =>
+    (await opened.harness.snapshot(Scripts, id, context))?.[message]
+  return {
+    host,
+    h: opened.harness,
+    faux,
+    previews,
+    children,
+    rewrite,
+    branch,
+    ask,
+    script,
+    settleEvents: () => until(events.settled),
+  }
+}
+
+it('gathers only the rewritten brief, the person’s words, answered questions, and the URL', async () => {
+  const f = await fixture()
+  const branch = await f.branch()
+  const answer = 'How should this open?: Inline\n\nNote: Give it a shortcut.'
+  await f.h.commit(async (tx) => {
+    await tx.appendEntry(branch, {
+      kind: 'board.message',
+      model: [{ role: 'user', content: 'OTHER_AGENT_MESSAGE', timestamp: 2 }],
+    })
+    const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+    log.messages.push(
+      {
+        id: 1,
+        at: 5,
+        from: branch,
+        to: 'user',
+        reply: true,
+        state: 'answered',
+        text: 'Here are some choices',
+        questions: [
+          {
+            kind: 'choice',
+            text: 'How should this open?',
+            options: [
+              { label: 'Inline', detail: 'Keep the list visible', preview: 'diff + SECRET_CODE' },
+              { label: 'Dialog', preview: 'OTHER_PREVIEW' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 2,
+        at: 6,
+        from: 'user',
+        to: branch,
+        re: 1,
+        reply: false,
+        state: 'delivered',
+        text: answer,
+      },
+      {
+        id: 3,
+        at: 7,
+        from: branch,
+        to: 'user',
+        reply: true,
+        state: 'delivered',
+        text: 'UNANSWERED_QUESTION',
+      },
+    )
+  }, context)
+  const rewrite = vi.fn<(intent: string) => Promise<{ brief: string; userInputs: string[] }>>(
+    async () => ({ brief, userInputs: [words, 'A paraphrase not in the intent.'] }),
+  )
+  expect(await gather(f.host, branch, 3, intent, previewUrl, rewrite, context)).toEqual({
+    ...blind,
+    answeredQuestions: [{ questions: ['How should this open?'], answer }],
+  })
+  expect(rewrite).toHaveBeenCalledExactlyOnceWith(intent)
+})
+
+it('starts exactly one fresh child per question on a running preview, and none without a preview', async () => {
+  const f = await fixture()
+  const [branch, withoutPreview] = [await f.branch(), await f.branch()]
+  f.previews.push({ url: previewUrl, conversationId: branch })
+  f.faux.setResponses([fauxAssistantMessage(fauxText('No script yet.'))])
+  await f.ask(branch, 1, false)
+  await f.ask(withoutPreview, 2)
+  await f.ask(branch, 3)
+  await f.ask(branch, 3)
+  await f.settleEvents()
+  await until(async () => (await f.script(branch, 3))?.status === 'stuck')
+  expect(await f.script(branch, 3)).toMatchObject({
+    stuck: expect.stringContaining('ended without saving'),
+  })
+  expect(f.children).toHaveLength(1)
+  expect(await f.script(branch, 1)).toBeUndefined()
+  expect(await f.script(withoutPreview, 2)).toBeUndefined()
+  const child = (await f.h.conversation(f.children[0], context))!
+  const agent = await child.agent(context)
+  expect(agent.tools.map(({ name }) => name).toSorted()).toEqual(['browser', 'showme_save'])
+  expect(
+    (await child.entries({}, 100, undefined, context)).items.filter(
+      ({ kind }) => kind === 'pi.user',
+    ),
+  ).toMatchObject([
+    {
+      model: [
+        {
+          role: 'user',
+          content: JSON.stringify(blind),
+        },
+      ],
+    },
+  ])
+})
+
+it('refuses browser refs, saves a valid script, and uses the original input to repair it', async () => {
+  const f = await fixture()
+  const branch = await f.branch()
+  const tailnet = 'https://preview.example:12345'
+  f.previews.push({ url: previewUrl, tailnet, conversationId: branch })
+  const route = [
+    { say: 'Open the filter.', do: { label: 'Filter', kind: 'button', action: 'press' } },
+  ]
+  const repaired = [
+    { say: 'Show the filters.', do: { label: 'Show filters', kind: 'button', action: 'press' } },
+  ]
+  const call = (args: Parameters<typeof fauxToolCall>[1]) =>
+    fauxAssistantMessage(fauxToolCall('showme_save', args), { stopReason: 'toolUse' })
+  const settledChild = (index: number) =>
+    until(async () => {
+      const child = f.children[index]
+      if (!child) return false
+      return !(await f.h.snapshot(LiveDoc, child, context))?.run
+    })
+  f.faux.setResponses([
+    call({ steps: [{ say: 'Open the filter.', do: { label: 'c12', action: 'press' } }] }),
+    ({ messages }) => {
+      expect(messages.at(-1)).toMatchObject({
+        role: 'toolResult',
+        isError: true,
+        content: [{ type: 'text', text: expect.stringContaining('visible label') }],
+      })
+      return call({ steps: route })
+    },
+    fauxAssistantMessage(fauxText('Saved.')),
+    call({ steps: repaired }),
+    fauxAssistantMessage(fauxText('Repaired.')),
+    call({ found: false, stuck: 'The filter is disabled.' }),
+  ])
+  await f.ask(branch, 1)
+  await until(
+    async () =>
+      (await f.script(branch, 1))?.status !== 'recording' &&
+      (await f.script(branch, 1)) !== undefined,
+  )
+  expect(await f.script(branch, 1)).toEqual({
+    status: 'ready',
+    previewUrl,
+    previewTailnet: tailnet,
+    steps: route,
+  })
+  await settledChild(0)
+  const repair = (reason: string) =>
+    actions.repair({ conversation: branch, message: 1, step: 0, reason }, {
+      host: f.host,
+    } as ActionContext)
+  expect(await repair('Filter no longer appears')).toEqual({ started: true })
+  await until(async () => (await f.script(branch, 1))?.status !== 'repairing')
+  const child = (await f.h.conversation(f.children[1], context))!
+  const input = (await child.entries({}, 100, undefined, context)).items.find(
+    ({ kind }) => kind === 'pi.user',
+  )?.model?.[0]
+  expect(input?.role).toBe('user')
+  expect(JSON.parse((input as { content: string }).content)).toEqual({
+    ...blind,
+    repair: { steps: route, step: 0, reason: 'Filter no longer appears' },
+  })
+  expect(await f.script(branch, 1)).toEqual({
+    status: 'ready',
+    previewUrl,
+    previewTailnet: tailnet,
+    steps: repaired,
+    changed: true,
+  })
+  await settledChild(1)
+  expect(await repair('Show filters no longer works')).toEqual({ started: true })
+  await until(async () => (await f.script(branch, 1))?.status !== 'repairing')
+  expect(await f.script(branch, 1)).toEqual({
+    status: 'broken',
+    previewUrl,
+    previewTailnet: tailnet,
+    steps: repaired,
+    broken: { step: 0, reason: 'The filter is disabled.' },
+  })
+  expect(f.rewrite).toHaveBeenCalledTimes(1)
+})

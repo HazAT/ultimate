@@ -1,0 +1,7 @@
+ShowMe tries the feature on a branch's running preview as a fresh user and records a narrated walkthrough for its question card.
+
+ShowMe is off by default. Enable `showme` in `extensions.enable` for a project that uses Ultimate previews. It records once per reply-expected question a preview-owning branch sends to the user. The agent starts in a fresh conversation, with only `browser` and `showme_save`. Its first input is a rewritten brief, any of the person's words quoted verbatim in the intent, earlier question texts with their recorded answers (never option details or previews), and the preview URL. The recorder gets no branch transcript. Recording uses the preview itself and can change its state.
+
+The `showme.scripts` document on the asking branch holds the walkthroughs by message id. Steps refer to visible control labels, kind and row text, never browser refs. `repair { conversation, message, step, reason }` starts a fresh attempt with the original input, old route and zero-based broken step. It replaces the recorded steps on success and marks the step broken on failure.
+
+To verify on a real preview, start one from a branch with a simple visible change. In that branch, ask the user a reply-expected question about the change. The ShowMe child should start once; after it settles, the branch's Documents tab should show a `ready` walkthrough in `showme.scripts`, or `stuck` with what the recorder could not do.
