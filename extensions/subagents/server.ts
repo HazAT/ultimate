@@ -70,6 +70,7 @@ import { MessageEntry } from '../entries/api.ts'
 import { ConversationsApi, Marks } from '../conversations/api.ts'
 import type { ConversationsService } from '../conversations/api.ts'
 import type { AgentMarkStyle } from '../conversations/refs.ts'
+import type { SubagentCallDetails } from './types.ts'
 import { Pin } from '../models/api.ts'
 import { ChildFailures, Profile, Runs, Standing, Subagents, SubagentsApi } from './api.ts'
 import type { ChildFailuresService, SubagentsService } from './api.ts'
@@ -267,13 +268,13 @@ async function settleLegacyReported(tx: Tx) {
     delete agent.reported
   }
 }
-const replyText = (id: ConversationId, message: AssistantMessage | undefined) =>
+const answerOf = (id: ConversationId, message: AssistantMessage | undefined) =>
   hasCompletedTextAnswer(message)
-    ? answerText(message)
-    : `Subagent ${id} ${unanswered(message)}. Message it to continue.`
-const answered = (message: AssistantMessage | undefined) =>
-  hasCompletedTextAnswer(message) ? {} : { unanswered: true as const }
-const extraLines = (text: string) => (text ? { extra: text.replace(/^\n/, '') } : {})
+    ? { text: answerText(message), outcome: 'answered' as const }
+    : {
+        text: `Subagent ${id} ${unanswered(message)}. Message it to continue.`,
+        outcome: 'unanswered' as const,
+      }
 type ReporterInput = {
   conversationId: ConversationId
   text: string
@@ -514,18 +515,13 @@ const YIELDED =
 const details = (
   conversationId: ConversationId,
   background: boolean,
-  delivery?: {
-    yielded?: true
-    answerId?: EntryId
-    unanswered?: true
-    extra?: string
-  },
-) => ({
+  delivery?: Omit<SubagentCallDetails, 'conversationId' | 'background'>,
+): SubagentCallDetails => ({
   conversationId,
-  ...(background ? { background } : {}),
+  ...(background ? { background: true as const } : {}),
   ...delivery,
 })
-const reply = (text: string, info?: ReturnType<typeof details>) => ({
+const reply = (text: string, info?: SubagentCallDetails) => ({
   output: [{ type: 'text' as const, text }],
   ...(info === undefined ? {} : { details: info }),
 })
@@ -1383,7 +1379,7 @@ export default function subagents(
         execute: async (args, api, context) => {
           const cached = await api.memo<ReturnType<typeof reply>>('result', context)
           if (cached) return cached
-          const finish = (text: string, info?: ReturnType<typeof details>) =>
+          const finish = (text: string, info?: SubagentCallDetails) =>
             api.memo('result', reply(text, info), context)
           const index = (await api.snapshot(Subagents, api.conversationId, context)) ?? {
             agents: {},
@@ -1578,7 +1574,7 @@ export default function subagents(
             if (background)
               return finish(
                 `${args.action === 'message' ? 'Sent message to subagent' : 'Started subagent'} ${action.conversationId}. Its report wakes you when it answers; no need to call notify.${isolateInfo}`,
-                details(action.conversationId, background, extraLines(isolateInfo)),
+                details(action.conversationId, background),
               )
             if (
               !(await waitForChildLocally(
@@ -1591,10 +1587,7 @@ export default function subagents(
             )
               return finish(
                 `Wait yielded for subagent ${action.conversationId}; work continues. ${YIELDED}${isolateInfo}`,
-                details(action.conversationId, background, {
-                  yielded: true,
-                  ...extraLines(isolateInfo),
-                }),
+                details(action.conversationId, background, { yielded: true }),
               )
             const settled = (await api.snapshot(Subagents, api.conversationId, context))!.actions[
               api.callId
@@ -1603,23 +1596,18 @@ export default function subagents(
               settled.answer === undefined
                 ? undefined
                 : await api.commit((tx) => tx.entry(AssistantEntry, settled.answer!), context)
+            const result = answer
+              ? answerOf(action.conversationId, answer.model?.[0] as AssistantMessage | undefined)
+              : {
+                  text: `Subagent ${action.conversationId}: ${settled.status}`,
+                  outcome: 'unanswered' as const,
+                }
             return finish(
-              (answer
-                ? replyText(
-                    action.conversationId,
-                    answer.model?.[0] as AssistantMessage | undefined,
-                  )
-                : `Subagent ${action.conversationId}: ${settled.status}`) + isolateInfo,
-              details(
-                action.conversationId,
-                background,
-                answer
-                  ? {
-                      answerId: settled.answer,
-                      ...answered(answer.model?.[0] as AssistantMessage | undefined),
-                    }
-                  : { unanswered: true },
-              ),
+              result.text + isolateInfo,
+              details(action.conversationId, background, {
+                ...(settled.answer === undefined ? {} : { answerId: settled.answer }),
+                outcome: result.outcome,
+              }),
             )
           }
           const id = parseConversationId(args.id!)
@@ -1727,11 +1715,12 @@ export default function subagents(
             } while (!latest && cursor !== undefined)
             return latest
           }, context)
+          const result = answerOf(id, answer?.model?.[0] as AssistantMessage | undefined)
           return finish(
-            replyText(id, answer?.model?.[0] as AssistantMessage | undefined),
+            result.text,
             details(id, index.agents[String(id)].background, {
               ...(answer === undefined ? {} : { answerId: answer.id }),
-              ...answered(answer?.model?.[0] as AssistantMessage | undefined),
+              outcome: result.outcome,
             }),
           )
         },

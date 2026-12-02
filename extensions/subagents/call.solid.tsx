@@ -13,7 +13,7 @@ import {
 } from '@lucide/solid'
 import type { LucideIcon } from '@lucide/solid'
 import { dynamic } from '@solidjs/web'
-import { createMemo, For, Match, Show, Switch } from 'solid-js'
+import { createMemo, createUniqueId, For, Match, Show, Switch } from 'solid-js'
 import { Message } from '@/components/ai/message.solid.tsx'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import {
@@ -44,29 +44,20 @@ import { AgentMark, ConversationTaskChip } from '../conversations/ui.solid.tsx'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
 import type { LandResult } from '../workspaces/types.ts'
 import { RunsDoc } from './refs.ts'
+import type { SubagentCallDetails } from './types.ts'
 import { openAgentSource, RunName } from './run-name.solid.tsx'
 import { withoutReturnedModel } from './source.web.ts'
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
-type Details = {
-  conversationId?: ConversationId
-  background?: boolean
-  yielded?: boolean
-  answerId?: number
-  unanswered?: boolean
-  extra?: string
-}
-
 type Phase =
   | 'sending'
   | 'working'
   | 'sent'
-  | 'idle'
   | 'answered'
   | 'unanswered'
   | 'yielded'
-  | 'still-working'
+  | 'done'
   | 'landed'
   | 'discarded'
   | 'listed'
@@ -78,15 +69,10 @@ const phases: Record<Phase, { label: string; tone: string; dot: string }> = {
   sending: { label: 'sending', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/60' },
   working: { label: 'working', tone: 'text-brand', dot: 'animate-pulse-dot bg-brand' },
   sent: { label: 'sent', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
-  idle: { label: 'idle', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
   answered: { label: 'answered', tone: 'text-success', dot: 'bg-success' },
   unanswered: { label: 'no answer', tone: 'text-warning', dot: 'bg-warning' },
   yielded: { label: 'yielded', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
-  'still-working': {
-    label: 'still working',
-    tone: 'text-brand',
-    dot: 'animate-pulse-dot bg-brand',
-  },
+  done: { label: 'done', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
   landed: { label: 'landed', tone: 'text-success', dot: 'bg-success' },
   discarded: { label: 'discarded', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
   listed: { label: 'listed', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
@@ -105,6 +91,16 @@ const verbs: Record<string, LucideIcon> = {
   list: List,
 }
 
+const acknowledgement =
+  /^(Started subagent|Sent message to subagent) \d+\. Its report wakes you when it answers; no need to call notify\./
+
+const resultLabels: Partial<Record<Phase, (agent: string) => string>> = {
+  answered: (agent) => `${agent} answered`,
+  unanswered: (agent) => `${agent} ended without an answer`,
+}
+
+const resultLabel = (view: View) => resultLabels[view.phase()]?.(view.agent()) ?? 'Result'
+
 function parseOutput(output: string): unknown {
   try {
     return JSON.parse(output) as unknown
@@ -116,7 +112,7 @@ function parseOutput(output: string): unknown {
 function useSubagentCall(props: SolidToolProps) {
   const call = () => props.call
   const action = () => text(call().args.action) || 'start'
-  const details = () => call().details as Details | undefined
+  const details = () => call().details as Partial<SubagentCallDetails> | undefined
   const childId = () => {
     const id = call().args.id
     return (
@@ -135,10 +131,12 @@ function useSubagentCall(props: SolidToolProps) {
   const landing = () => action() === 'land' || action() === 'discard'
   const output = () => (call().status === 'done' ? call().output : '')
   const receipt = () => details()?.background === true && action() !== 'wait'
-  const answer = () =>
-    ['start', 'message', 'wait'].includes(action()) && !yielded() && !receipt()
-      ? withoutReturnedModel(output())
-      : ''
+  const result = () => {
+    if (!['start', 'message', 'wait'].includes(action())) return ''
+    if (yielded()) return output()
+    if (receipt()) return output().replace(acknowledgement, '').replace(/^\n/, '')
+    return withoutReturnedModel(output())
+  }
   const land = createMemo(() =>
     landing() ? (parseOutput(output()) as LandResult | undefined) : undefined,
   )
@@ -150,10 +148,9 @@ function useSubagentCall(props: SolidToolProps) {
     if (landing()) return land()?.landed ? 'landed' : 'discarded'
     if (action() === 'list') return 'listed'
     if (action() === 'stop') return 'stopped'
-    if (yielded()) return summary()?.busy ? 'still-working' : 'yielded'
+    if (yielded()) return 'yielded'
     if (receipt()) return 'sent'
-    if (details()?.unanswered) return 'unanswered'
-    return answer() ? 'answered' : 'idle'
+    return details()?.outcome ?? 'done'
   }
   const runsOn = () => {
     const current = run()
@@ -171,7 +168,7 @@ function useSubagentCall(props: SolidToolProps) {
     childId,
     agent,
     instruction,
-    answer,
+    result,
     phase,
     landing,
     land,
@@ -184,10 +181,11 @@ function useSubagentCall(props: SolidToolProps) {
 
 type View = ReturnType<typeof useSubagentCall>
 
-function PhasePill(props: { phase: Phase }) {
+function PhasePill(props: { phase: Phase; id: string }) {
   const look = () => phases[props.phase]
   return (
     <span
+      id={props.id}
       class={cn(
         'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-current/25 px-1.5 text-[10.5px] leading-4',
         look().tone,
@@ -212,7 +210,7 @@ function AgentName(props: { view: View }) {
       {(name) => (
         <Button
           aria-label={`Open the ${name()} definition (#${props.view.childId() ?? '?'}, call ${props.view.label()})`}
-          class="pointer-events-auto block h-auto max-w-[16ch] shrink-0 truncate p-0 font-sans text-[13px] font-medium text-foreground underline decoration-muted-foreground/40 decoration-dotted underline-offset-[3px] hover:text-brand hover:decoration-brand"
+          class="pointer-events-auto block h-auto max-w-[16ch] shrink-0 truncate p-0 font-sans text-[13px] font-medium text-foreground underline decoration-muted-foreground/40 decoration-dotted underline-offset-[3px] hover:text-brand hover:decoration-brand focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
           onClick={() => events.emit('subagents:open-definition', { name: name() })}
           size={null}
           title={`Open the ${name()} definition`}
@@ -314,10 +312,12 @@ export function SubagentCall(props: SolidToolProps) {
   const duration = useToolDuration(view.call)
   const Verb = dynamic(() => verbs[view.action()] ?? ArrowUpRight)
   const live = () => view.phase() === 'working' || view.phase() === 'sending'
+  const status = createUniqueId()
   return (
     <Tool>
       <div class="relative flex items-start pr-1">
         <CollapsibleTrigger
+          aria-describedby={status}
           aria-label={`Subagent ${view.action()} ${view.agent()} #${view.childId() ?? '?'} (call ${view.label()})`}
           class="absolute inset-0 transition-colors hover:bg-accent/40"
         />
@@ -363,7 +363,7 @@ export function SubagentCall(props: SolidToolProps) {
                   </span>
                 )}
               </Show>
-              <PhasePill phase={view.phase()} />
+              <PhasePill id={status} phase={view.phase()} />
               <span class="hidden shrink-0 text-[11px] text-muted-foreground/70 tabular-nums sm:inline">
                 {duration()}
               </span>
@@ -418,15 +418,9 @@ export function SubagentCall(props: SolidToolProps) {
           <Match when={view.action() === 'stop'}>
             <ToolOutput output={view.call().output} />
           </Match>
-          <Match when={view.answer()}>
+          <Match when={view.result()}>
             {(value) => (
-              <ToolSection
-                label={
-                  view.details()?.unanswered
-                    ? `${view.agent()} ended without an answer`
-                    : `${view.agent()} answered`
-                }
-              >
+              <ToolSection label={resultLabel(view)}>
                 <Message class="font-sans text-[13px]" from="assistant">
                   <Markdown text={value()} />
                 </Message>
@@ -434,9 +428,6 @@ export function SubagentCall(props: SolidToolProps) {
             )}
           </Match>
         </Switch>
-        <Show when={view.call().status === 'done' && view.details()?.extra}>
-          {(extra) => <ToolOutput output={extra()} />}
-        </Show>
         <ToolDiagnostics diagnostics={view.call().diagnostics} />
       </ToolContent>
     </Tool>

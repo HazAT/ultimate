@@ -11,7 +11,7 @@ import type { LucideIcon } from '@lucide/solid'
 import { dynamic } from '@solidjs/web'
 import type { JSX } from '@solidjs/web'
 import { cn } from 'cn'
-import { For, omit, Show } from 'solid-js'
+import { createUniqueId, For, omit, Show } from 'solid-js'
 import type { ComponentProps } from 'solid-js'
 import {
   Collapsible,
@@ -81,7 +81,12 @@ const glyphBadge = {
   interrupted: { icon: Minus, tone: 'bg-warning' },
 } as const
 
-export function ToolGlyph(props: { tool: string; state: ToolState; icon?: LucideIcon }) {
+export function ToolGlyph(props: {
+  tool: string
+  state: ToolState
+  icon?: LucideIcon
+  stateId?: string
+}) {
   const entry = () => toolIcon(props.tool)
   const running = () => (props.state === 'running' && !props.icon ? entry().running : undefined)
   const Icon = dynamic(() => running() ?? props.icon ?? entry().icon)
@@ -105,7 +110,7 @@ export function ToolGlyph(props: { tool: string; state: ToolState; icon?: Lucide
             >
               <Badge class="size-2" stroke-width={4} />
             </span>
-            <span class="sr-only">{` (${statuses[props.state].label})`}</span>
+            <span class="sr-only" id={props.stateId}>{` (${statuses[props.state].label})`}</span>
           </>
         )}
       </Show>
@@ -143,15 +148,24 @@ export function ToolHeader(props: ToolHeaderProps) {
 
 function ToolTrigger(props: Omit<ToolHeaderProps, 'action'>) {
   const rest = omit(props, 'class', 'name', 'state', 'icon', 'tool', 'title', 'meta')
+  const stateId = createUniqueId()
+  const described = () =>
+    props['aria-label'] !== undefined && (props.state === 'error' || props.state === 'interrupted')
   return (
     <CollapsibleTrigger
       {...rest}
+      aria-describedby={described() ? stateId : undefined}
       class={cn(
         'flex h-8 w-full min-w-0 items-center gap-2 px-2.5 text-left transition-colors hover:bg-accent/40',
         props.class,
       )}
     >
-      <ToolGlyph icon={props.icon} state={props.state} tool={props.tool ?? props.name} />
+      <ToolGlyph
+        icon={props.icon}
+        state={props.state}
+        stateId={stateId}
+        tool={props.tool ?? props.name}
+      />
       <Show when={props.name}>
         <span class="shrink-0 font-medium text-foreground">{props.name}</span>
       </Show>{' '}

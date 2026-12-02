@@ -21,19 +21,33 @@ vi.mock('@/sdk/solid', async (importOriginal) => {
 import type { ToolCallView } from '@/sdk/solid'
 import { SubagentCall } from '../../call.solid.tsx'
 
+const subagentCall = (call: Partial<ToolCallView>): ToolCallView => ({
+  id: 'call-start1',
+  name: 'subagent',
+  args: {},
+  status: 'done',
+  output: '',
+  images: [],
+  diagnostics: [],
+  ...call,
+})
+
+async function open(container: HTMLElement) {
+  container
+    .querySelector('[data-slot="collapsible-trigger"]')
+    ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  flush()
+  await settle()
+  return container.querySelector('[data-ui="tool"][data-open]')?.textContent ?? ''
+}
+
 it('shows who a start went to, what it runs on and where it stands, keeping its warning', async () => {
-  const extra =
-    'Isolate: /work/34\nBranch: scout-34\nWarning: parent has uncommitted changes; they are not in the worktree.'
-  const call: ToolCallView = {
-    id: 'call-start1',
-    name: 'subagent',
+  const call = subagentCall({
     args: { agent: 'scout', task: 'Count the files', background: true },
-    status: 'done',
-    output: `Started subagent 34. Its report wakes you when it answers; no need to call notify.\n${extra}`,
-    images: [],
-    diagnostics: [],
-    details: { conversationId: 34 as ConversationId, background: true, extra },
-  }
+    output:
+      'Started subagent 34. Its report wakes you when it answers; no need to call notify.\nIsolate: /work/34\nBranch: scout-34\nWarning: parent has uncommitted changes; they are not in the worktree.',
+    details: { conversationId: 34 as ConversationId, background: true },
+  })
   const container = renderSolid(() => <SubagentCall call={call} core={null} />)
   expect(container.querySelector('[aria-label^="Open the scout definition"]')?.textContent).toBe(
     'scout',
@@ -44,12 +58,21 @@ it('shows who a start went to, what it runs on and where it stands, keeping its 
   expect(header).toContain('sent')
   expect(header).toContain('Count the files')
 
-  container
-    .querySelector('[data-slot="collapsible-trigger"]')
-    ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-  flush()
-  await settle()
-  const body = container.querySelector('[data-ui="tool"][data-open]')?.textContent ?? ''
+  const body = await open(container)
   expect(body).toContain('parent has uncommitted changes; they are not in the worktree.')
   expect(body).not.toContain('Its report wakes you')
+})
+
+it('calls a wait recorded without an outcome done, not answered', async () => {
+  const call = subagentCall({
+    args: { action: 'wait', id: 34 },
+    output: 'Subagent 34 ended its turn without an answer. Message it to continue.',
+    details: { conversationId: 34 as ConversationId },
+  })
+  const container = renderSolid(() => <SubagentCall call={call} core={null} />)
+  expect(container.textContent).toContain('done')
+  expect(container.textContent).not.toContain('answered')
+  const body = await open(container)
+  expect(body).toContain('Result')
+  expect(body).toContain('ended its turn without an answer')
 })

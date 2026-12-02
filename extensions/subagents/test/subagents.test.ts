@@ -618,7 +618,9 @@ it('wait uses stored answer identity even when it differs from the configured pr
   )
   const result = await call(f.opened, { action: 'wait', id })
   expect(result.text).toBe('Returned model: actual/different-model\nProvider report')
-  expect(result.tool.model?.[0]).toMatchObject({ details: { answerId: answer.id } })
+  expect(result.tool.model?.[0]).toMatchObject({
+    details: { answerId: answer.id, outcome: 'answered' },
+  })
   expect((await (await f.opened.harness.conversation(id, context))!.agent(context)).model).toEqual({
     provider: 'faux',
     modelId: 'faux-1',
