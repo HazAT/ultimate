@@ -6,11 +6,16 @@ import type { ShowMeScript } from '../../refs.ts'
 
 const frame = document.body.appendChild(document.createElement('iframe'))
 const origin = 'http://127.0.0.1:41234'
-const preview = { id: 'p', url: `${origin}/`, conversationId: 7, running: true }
+const preview = {
+  id: 'p',
+  url: `${origin}/`,
+  conversationId: parseConversationId(7),
+  running: true,
+}
 
 vi.mock('../../../instance/ui.solid.tsx', () => ({
   previews: () => [preview],
-  previewFrameUrl: () => preview.url,
+  previewFrameUrl: (item: typeof preview) => item.url,
   shownPreview: () => ({ preview, url: preview.url }),
   showPreview: () => {},
   previewFrame: () => frame,
@@ -20,7 +25,18 @@ vi.mock('../../../read-aloud/ui.solid.tsx', () => ({
   splitSentences: (text: string) => ({ sentences: [text] }),
 }))
 
-const { startReplay, currentReplay } = await import('../../player.solid.tsx')
+const { startReplay, currentReplay, runningPreviewOf } = await import('../../player.solid.tsx')
+
+it('does not substitute another running preview from the same conversation', () => {
+  const script: ShowMeScript = { status: 'ready', previewUrl: preview.url }
+  expect(
+    runningPreviewOf(
+      [{ ...preview, url: 'http://127.0.0.1:41235/' }],
+      parseConversationId(7),
+      script,
+    ),
+  ).toBeUndefined()
+})
 
 it('replays a script read from a reactive document, whose steps a frame must be able to clone', async () => {
   const [script, setScript] = createStore<ShowMeScript>({

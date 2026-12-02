@@ -48,12 +48,12 @@ export function runningPreviewOf(
   conversation: ConversationId,
   script: ShowMeScript,
 ) {
-  const running = (known ?? []).filter(
-    (preview) => preview.running && preview.conversationId === conversation,
-  )
-  const preview = running.find((item) => item.url === script.previewUrl) ?? running[0]
-  const url = preview && previewFrameUrl(preview)
-  return preview && url ? { preview, url } : undefined
+  for (const preview of known ?? []) {
+    if (!preview.running || preview.conversationId !== conversation) continue
+    const url = previewFrameUrl(preview)
+    if (url && (url === script.previewUrl || url === script.previewTailnet)) return { preview, url }
+  }
+  return undefined
 }
 
 function frameReady(origin: string, loaded: boolean, signal: AbortSignal) {
