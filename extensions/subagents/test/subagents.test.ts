@@ -525,7 +525,7 @@ it('makes an agent on the fly from the call, read-only without a worktree, and r
   expect(agent.instructions).toMatch(/^You were made for one task[\s\S]*List unused exports\.$/)
   expect(agent.cwd).toBe((await f.opened.root.agent(context)).cwd)
   expect(await f.opened.harness.snapshot(Runs, f.opened.root.id, context)).toEqual({
-    [child.conversationId]: { model: 'faux/faux-1', thinking: 'off', adhoc: true },
+    [child.conversationId]: { model: 'faux-1', provider: 'faux', thinking: 'off', adhoc: true },
   })
   expect(await f.opened.harness.snapshot(Metadata, child.conversationId, context)).toMatchObject({
     label: 'dead-code scan',

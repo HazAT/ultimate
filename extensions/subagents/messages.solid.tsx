@@ -151,7 +151,13 @@ export function AgentInput(props: SolidEntryProps) {
               </Button>
             </header>
             <div class="min-w-0 px-3 pt-1 pb-2.5 font-sans text-[13px] leading-relaxed">
-              <Markdown text={withoutReturnedModel(message().body)} />
+              <Markdown
+                text={
+                  message().kind === 'report'
+                    ? withoutReturnedModel(message().body)
+                    : message().body
+                }
+              />
             </div>
           </Card>
         </Fold>

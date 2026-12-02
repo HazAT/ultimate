@@ -1,4 +1,12 @@
-import { Check, ChevronRight, CircleDashed, LoaderCircle, MinusCircle, X } from '@lucide/solid'
+import {
+  Check,
+  ChevronRight,
+  CircleDashed,
+  LoaderCircle,
+  Minus,
+  MinusCircle,
+  X,
+} from '@lucide/solid'
 import type { LucideIcon } from '@lucide/solid'
 import { dynamic } from '@solidjs/web'
 import type { JSX } from '@solidjs/web'
@@ -12,8 +20,7 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog.solid.tsx'
 import { AnsiOutput } from './ansi-output.solid.tsx'
-import { livingIcons } from './living-icons.solid.tsx'
-import { toolIcon } from './tool-icons.ts'
+import { toolIcon } from './tool-icons.solid.tsx'
 
 export type ToolState = 'streaming' | 'pending' | 'running' | 'done' | 'error' | 'interrupted'
 
@@ -69,31 +76,37 @@ const glyphTone = {
   interrupted: 'text-warning',
 } as const
 
-const glyphDot = {
-  streaming: undefined,
-  pending: undefined,
-  running: 'animate-pulse-dot bg-brand',
-  done: undefined,
-  error: 'bg-error',
-  interrupted: 'bg-warning',
+const glyphBadge = {
+  error: { icon: X, tone: 'bg-error' },
+  interrupted: { icon: Minus, tone: 'bg-warning' },
 } as const
 
 export function ToolGlyph(props: { tool: string; state: ToolState; icon?: LucideIcon }) {
-  const living = () =>
-    props.state === 'running' && !props.icon ? livingIcons[props.tool] : undefined
-  const Icon = dynamic(() => living() ?? props.icon ?? toolIcon(props.tool))
-  const dot = () => (living() ? undefined : glyphDot[props.state])
+  const entry = () => toolIcon(props.tool)
+  const running = () => (props.state === 'running' && !props.icon ? entry().running : undefined)
+  const Icon = dynamic(() => running() ?? props.icon ?? entry().icon)
+  const badge = () =>
+    props.state === 'error' || props.state === 'interrupted' ? glyphBadge[props.state] : undefined
+  const Badge = dynamic(() => badge()?.icon)
   return (
     <span class={cn('relative inline-flex shrink-0', glyphTone[props.state])}>
       <Icon aria-hidden="true" class="size-3.5" />
-      <Show when={dot()}>
-        {(tone) => (
-          <span
-            class={cn(
-              'absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-[1.5px] ring-card',
-              tone(),
-            )}
-          />
+      <Show when={props.state === 'running' && !running()}>
+        <span class="absolute -right-0.5 -bottom-0.5 size-1.5 animate-pulse-dot rounded-full bg-brand ring-[1.5px] ring-card" />
+      </Show>
+      <Show when={badge()}>
+        {(look) => (
+          <>
+            <span
+              class={cn(
+                'absolute -right-1 -bottom-1 inline-flex size-2.5 items-center justify-center rounded-full text-card ring-[1.5px] ring-card',
+                look().tone,
+              )}
+            >
+              <Badge class="size-2" stroke-width={4} />
+            </span>
+            <span class="sr-only">{` (${statuses[props.state].label})`}</span>
+          </>
         )}
       </Show>
     </span>

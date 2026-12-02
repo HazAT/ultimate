@@ -196,7 +196,6 @@
   }
 }
 
-/* Running tool icons move one part of their glyph; they are mounted only while the call runs. */
 @layer components {
   .living-bubble,
   .living-scan,

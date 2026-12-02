@@ -271,6 +271,9 @@ const replyText = (id: ConversationId, message: AssistantMessage | undefined) =>
   hasCompletedTextAnswer(message)
     ? answerText(message)
     : `Subagent ${id} ${unanswered(message)}. Message it to continue.`
+const answered = (message: AssistantMessage | undefined) =>
+  hasCompletedTextAnswer(message) ? {} : { unanswered: true as const }
+const extraLines = (text: string) => (text ? { extra: text.replace(/^\n/, '') } : {})
 type ReporterInput = {
   conversationId: ConversationId
   text: string
@@ -511,7 +514,12 @@ const YIELDED =
 const details = (
   conversationId: ConversationId,
   background: boolean,
-  delivery?: { yielded?: true; answerId?: EntryId },
+  delivery?: {
+    yielded?: true
+    answerId?: EntryId
+    unanswered?: true
+    extra?: string
+  },
 ) => ({
   conversationId,
   ...(background ? { background } : {}),
@@ -1514,7 +1522,7 @@ export default function subagents(
                 const runs = await tx.doc(Runs, ROOT_CONVERSATION_ID)
                 const { model: ran, thinkingLevel } = await tx.doc(AgentDoc, child.id)
                 runs[String(child.id)] = {
-                  ...(ran ? { model: `${ran.provider}/${ran.modelId}` } : {}),
+                  ...(ran ? { model: ran.modelId, provider: ran.provider } : {}),
                   ...(thinkingLevel ? { thinking: thinkingLevel } : {}),
                   ...(args.agent ? { agent: definition.name } : { adhoc: true as const }),
                 }
@@ -1566,12 +1574,11 @@ export default function subagents(
             const background =
               args.background === true ||
               (index.agents[String(action.conversationId)]?.background ?? false)
-            const info = details(action.conversationId, background)
-            await api.details(info, context)
+            await api.details(details(action.conversationId, background), context)
             if (background)
               return finish(
                 `${args.action === 'message' ? 'Sent message to subagent' : 'Started subagent'} ${action.conversationId}. Its report wakes you when it answers; no need to call notify.${isolateInfo}`,
-                info,
+                details(action.conversationId, background, extraLines(isolateInfo)),
               )
             if (
               !(await waitForChildLocally(
@@ -1584,7 +1591,10 @@ export default function subagents(
             )
               return finish(
                 `Wait yielded for subagent ${action.conversationId}; work continues. ${YIELDED}${isolateInfo}`,
-                details(action.conversationId, background, { yielded: true }),
+                details(action.conversationId, background, {
+                  yielded: true,
+                  ...extraLines(isolateInfo),
+                }),
               )
             const settled = (await api.snapshot(Subagents, api.conversationId, context))!.actions[
               api.callId
@@ -1603,7 +1613,12 @@ export default function subagents(
               details(
                 action.conversationId,
                 background,
-                settled.answer === undefined ? undefined : { answerId: settled.answer },
+                answer
+                  ? {
+                      answerId: settled.answer,
+                      ...answered(answer.model?.[0] as AssistantMessage | undefined),
+                    }
+                  : { unanswered: true },
               ),
             )
           }
@@ -1714,11 +1729,10 @@ export default function subagents(
           }, context)
           return finish(
             replyText(id, answer?.model?.[0] as AssistantMessage | undefined),
-            details(
-              id,
-              index.agents[String(id)].background,
-              answer === undefined ? undefined : { answerId: answer.id },
-            ),
+            details(id, index.agents[String(id)].background, {
+              ...(answer === undefined ? {} : { answerId: answer.id }),
+              ...answered(answer?.model?.[0] as AssistantMessage | undefined),
+            }),
           )
         },
       }),

@@ -20,9 +20,7 @@ export function RunName(props: { id?: number; label: JSX.Element }) {
       </Show>
       {props.label}
       <Show when={run()?.model}>
-        {(model) => (
-          <span class="text-muted-foreground/70"> · {model().slice(model().indexOf('/') + 1)}</span>
-        )}
+        {(model) => <span class="text-muted-foreground/70"> · {model()}</span>}
       </Show>
     </>
   )
