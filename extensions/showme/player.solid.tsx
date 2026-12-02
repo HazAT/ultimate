@@ -25,6 +25,7 @@ const READ_MS = 1200
 const READ_MS_PER_CHAR = 50
 const RESUME_MS = 400
 const STAGE_MS = 600
+const RECORDED_WIDTH = 1440
 
 export type Replay = {
   conversation: ConversationId
@@ -48,6 +49,32 @@ type ActiveReplay = {
 let run: ActiveReplay | undefined
 let resumed: (() => void) | undefined
 let jump: ((index: number) => void) | undefined
+let unfit: (() => void) | undefined
+
+function fitToRecording(frame: HTMLIFrameElement) {
+  const stage = frame.parentElement
+  if (!stage) return () => {}
+  const fit = () => {
+    const scale = Math.min(1, stage.clientWidth / RECORDED_WIDTH)
+    const style = frame.style
+    style.width = scale < 1 ? `${RECORDED_WIDTH}px` : ''
+    style.height = scale < 1 ? `${stage.clientHeight / scale}px` : ''
+    style.transform = scale < 1 ? `scale(${scale})` : ''
+    style.transformOrigin = 'top left'
+    stage.style.overflow = scale < 1 ? 'hidden' : ''
+  }
+  const observer = new ResizeObserver(fit)
+  observer.observe(stage)
+  fit()
+  return () => {
+    observer.disconnect()
+    stage.style.removeProperty('overflow')
+    frame.style.removeProperty('width')
+    frame.style.removeProperty('height')
+    frame.style.removeProperty('transform')
+    frame.style.removeProperty('transform-origin')
+  }
+}
 
 const update = (change: Partial<Replay>) => {
   const now = replayState.get()
@@ -90,6 +117,10 @@ function frameReady(active: ActiveReplay, url: string) {
     const hello = () => {
       const frame = previewFrame()
       if (frame?.src !== src || !frame.contentWindow) return
+      if (active.frame?.element !== frame) {
+        unfit?.()
+        unfit = fitToRecording(frame)
+      }
       active.frame = { element: frame, window: frame.contentWindow }
       active.frame.window.postMessage({ showme: 'hello', replay } satisfies ToFrame, origin)
     }
@@ -356,6 +387,8 @@ export function stopReplay() {
   run = undefined
   jump = undefined
   if (active) cancel(active)
+  unfit?.()
+  unfit = undefined
   resumed = undefined
   replayState.set(undefined)
 }
