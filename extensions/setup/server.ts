@@ -171,6 +171,7 @@ async function providersArea(host: AreaHost): Promise<SetupIssue | undefined> {
   const failing = providers.filter((provider) => provider.state === 'failing')
   if (failing.length) {
     const billingCannotBeFixedByLogin = failing.every((provider) => provider.cause === 'billing')
+    const loginWasAccepted = failing.every((provider) => provider.cause === 'transient')
     return {
       area: 'Providers',
       status: 'warn',
@@ -179,8 +180,10 @@ async function providersArea(host: AreaHost): Promise<SetupIssue | undefined> {
         .join(' · '),
       impact: billingCannotBeFixedByLogin
         ? 'It refused calls for payment: the account hit a credit or spending limit. Add credits or raise the limit with the provider.'
-        : 'Its login was refused, or its calls kept failing on this machine.',
-      ...(billingCannotBeFixedByLogin
+        : loginWasAccepted
+          ? 'Its calls kept failing or stalling on this machine; its login is fine. Switch to another model, or wait for the provider to recover.'
+          : 'Its login was refused, or its calls kept failing on this machine.',
+      ...(billingCannotBeFixedByLogin || loginWasAccepted
         ? {}
         : { fix: { label: 'Log in again', command: 'auth.login' } }),
     }

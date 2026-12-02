@@ -187,6 +187,11 @@ it('summarises errors to a status, error codes and known keywords', () => {
   expect(sanitize('429 rate_limit_error: Too many requests')).toBe('429 rate_limit_error')
   expect(sanitize('Request failed with status 401: Unauthorized')).toBe('401 unauthorized')
   expect(sanitize('fetch failed: ECONNREFUSED 127.0.0.1:443')).toBe('ECONNREFUSED')
+  // A stall keeps the model that went silent, and stays the same when read back.
+  const stall = sanitize('Model stream stalled: anthropic/claude-opus-5-5 sent nothing for 300 s')
+  expect(stall).toBe('stalled anthropic/claude-opus-5-5')
+  expect(sanitize(stall)).toBe(stall)
+  expect(failureKind(stall)).toBe('transient')
   expect(sanitize('Something odd happened')).toBe('request failed')
   expect(sanitize('a_b_c '.repeat(300))).toBe('request failed')
 })

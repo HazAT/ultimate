@@ -65,6 +65,8 @@ const SAFE_ERROR_WORDS = new Set([
 ])
 
 export function sanitize(error: string) {
+  const stall = /^(?:Model stream stalled: |stalled )([\w.:@/-]+)/.exec(error)
+  if (stall) return `stalled ${stall[1]}`
   const parts: string[] = []
   const status =
     /^\s*([45]\d\d)\b|\b(?:status|http)[\s:=]*([45]\d\d)\b|\berror \(([45]\d\d)\)/i.exec(error)

@@ -155,10 +155,25 @@ export function diagnose(error: string, assistant?: AssistantMessage) {
   }
 }
 
-async function retriesBefore(tx: Tx, recipient: ConversationId, runInputs: SubmissionRecord[]) {
+const STALL = /^Model stream stalled: (\S+) sent nothing for (\d+) s/
+
+function repeatedStall(error: string, previous?: string) {
+  const stall = STALL.exec(error)
+  if (!stall || error !== previous) return undefined
+  return {
+    hint: `${stall[1]} stalled twice in a row (sent nothing for ${stall[2]} s), so the watchdog stopped continuing it. This is a provider stall, not a login problem: switch this conversation to another model, or resume it with a message once ${stall[1]} answers again`,
+    temporary: false,
+  }
+}
+
+async function continuedFrom(
+  tx: Tx,
+  recipient: ConversationId,
+  runInputs: SubmissionRecord[],
+): Promise<{ retries: number; previous?: string }> {
   const continued = runInputs.map(continuedFailure).find((id) => id !== undefined)
-  if (continued === undefined) return 0
-  if (!Number.isInteger(continued)) return 1
+  if (continued === undefined) return { retries: 0 }
+  if (!Number.isInteger(continued)) return { retries: 1 }
   let cursor: Cursor | undefined
   do {
     const page = await tx.scanTasks(
@@ -169,11 +184,14 @@ async function retriesBefore(tx: Tx, recipient: ConversationId, runInputs: Submi
     const previous = page.items.find(
       (task) => (task.input as { failedTask?: number }).failedTask === continued,
     )
-    if (previous) return retriesOf(previous.input as { retried: boolean; retries?: number }) + 1
+    if (previous) {
+      const input = previous.input as WatchdogInput
+      return { retries: retriesOf(input) + 1, previous: input.error }
+    }
     cursor = page.next
   } while (cursor)
   const continuationOfAnUnknownFailureReportsRatherThanLoops = RETRY_DELAYS_MS.length
-  return continuationOfAnUnknownFailureReportsRatherThanLoops
+  return { retries: continuationOfAnUnknownFailureReportsRatherThanLoops }
 }
 
 type Generation = TaskRecord<JsonValue, JsonValue, JsonValue>
@@ -437,8 +455,8 @@ export default function watchdog(host: ExtensionHost) {
         throw new Error('Watchdog needs @ultimate to report a failed run')
       if (task.state.status !== 'terminal' || task.state.outcome.status !== 'failed') return
       const error = task.state.outcome.error.message
-      const { hint, temporary } = diagnose(error, info.assistant)
-      const retries = await retriesBefore(tx, recipient, runInputs)
+      const { retries, previous } = await continuedFrom(tx, recipient, runInputs)
+      const { hint, temporary } = repeatedStall(error, previous) ?? diagnose(error, info.assistant)
       await tx.createTask(
         Watchdog,
         {
