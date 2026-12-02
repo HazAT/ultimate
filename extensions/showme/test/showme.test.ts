@@ -134,7 +134,7 @@ async function fixture() {
   }
 }
 
-it('gathers branch inputs from the person up to the ask, a skill command as typed, quoted intent, and verbatim answers without options', async () => {
+it('gathers branch inputs from the person up to the ask, a skill command as typed and never a skill body, quoted intent, and verbatim answers without options', async () => {
   const f = await fixture()
   const branch = await f.branch()
   const answer =
@@ -149,6 +149,18 @@ it('gathers branch inputs from the person up to the ask, a skill command as type
     await tx.appendEntry(branch, {
       kind: 'pi.user',
       model: [{ role: 'user', content: 'OTHER_AGENT_MESSAGE', timestamp: 2 }],
+    })
+    await tx.appendEntry(branch, {
+      kind: 'pi.user',
+      data: { device: 'desktop chrome on linux' },
+      model: [
+        {
+          role: 'user',
+          content:
+            '<skill name="verify-ui" location="/x/SKILL.md">\nMERGED_SKILL_BODY\n</skill>\n\nalso this',
+          timestamp: 3,
+        },
+      ],
     })
     await tx.appendEntry(branch, {
       kind: 'pi.user',

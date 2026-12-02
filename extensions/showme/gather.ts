@@ -78,7 +78,12 @@ async function personInputs(
         typeof input.content === 'string'
           ? input.content
           : input.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-      const typed = 'typed' in data && typeof data.typed === 'string' ? data.typed : text
+      const typed =
+        'typed' in data && typeof data.typed === 'string'
+          ? data.typed
+          : text.startsWith('<skill ')
+            ? ''
+            : text
       if (typed) inputs.push(typed)
     }
     cursor = page.next
