@@ -197,10 +197,12 @@ it('tells an agent a steer released that the run is still going, with its id, ti
   const released = JSON.stringify(
     (await handle.context(context)).entries.find((entry) => entry.kind === 'pi.tool-result')?.model,
   )
-  expect(released).toMatch(/Test run \d+ is still running \(\d+(\.\d)?(ms|s) so far\)/)
+  expect(released).toMatch(/is still running \(\d+(\.\d)?(ms|s) so far\)/)
   expect(released).toContain('first')
   await writeFile(join(project, 'signals/go'), '')
-  await delivered(server, id, 1)
+  const [result] = await delivered(server, id, 1)
+  expect(released).toContain(`Test run ${result.data.run} is still running`)
+  expect(released).toContain(`Log: ${result.data.log}`)
 })
 
 it('counts a run from its first start when a restart ran it again, and says so', async () => {
@@ -227,4 +229,5 @@ it('stops a run that prints nothing for tester.idleTimeout seconds and reports i
   const [result] = await delivered(server, id, 1)
   expect(result.data.status).toBe('failed')
   expect(result.data.note).toContain('Stopped: no output for 1.0s')
+  expect(result.data.note).toContain('tester.idleTimeout')
 })
