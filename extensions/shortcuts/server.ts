@@ -19,12 +19,31 @@ function stored(settings: JsonObject): JsonObject {
   return value
 }
 
+const modifiers = new Set([
+  'mod',
+  'ctrl',
+  'control',
+  'alt',
+  'option',
+  'opt',
+  'shift',
+  'meta',
+  'cmd',
+  'command',
+])
+
+const validKeys = (keys: string) => {
+  const parts = keys.toLowerCase().split('+')
+  const key = parts.pop()!
+  return Boolean(key) && !modifiers.has(key) && parts.every((part) => modifiers.has(part))
+}
+
 const usable = (value: JsonObject): Shortcuts =>
   Object.fromEntries(
     Object.entries(value).flatMap(([id, keys]): [string, string | null][] =>
       keys === null
         ? [[id, null]]
-        : typeof keys === 'string' && keys.trim()
+        : typeof keys === 'string' && validKeys(keys.trim())
           ? [[id, keys.trim()]]
           : [],
     ),
@@ -53,19 +72,24 @@ export const actions: Record<string, ExtensionAction> = {
     const input = args as { id?: unknown; keys?: unknown } | null
     const id = commandId(input?.id)
     const keys = input?.keys
-    if (keys !== null && (typeof keys !== 'string' || !keys.trim()))
-      throw new Error('keys must be a shortcut such as mod+shift+j, or null to turn it off')
+    if (keys !== null && (typeof keys !== 'string' || !validKeys(keys.trim())))
+      throw new Error(
+        'keys must be modifiers (mod, ctrl, alt, shift, meta) and one key, such as mod+shift+j, or null to turn it off',
+      )
     return change(host.userHome, (map) => {
       map[id] = keys === null ? null : keys.trim()
     })
   }),
   reset: implementAction(ResetAction, async (args, { host }) => {
     const input = args as { id?: unknown } | null
-    if (input?.id === undefined)
+    const fields = input && typeof input === 'object' ? Object.keys(input) : undefined
+    if (!fields || fields.some((field) => field !== 'id'))
+      throw new Error('reset takes {} for every command or { id } for one')
+    if (fields.length === 0)
       return change(host.userHome, (map) => {
         for (const id of Object.keys(usable(map))) delete map[id]
       })
-    const id = commandId(input.id)
+    const id = commandId(input?.id)
     return change(host.userHome, (map) => {
       delete map[id]
     })

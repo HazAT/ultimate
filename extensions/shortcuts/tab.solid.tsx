@@ -1,4 +1,5 @@
 import { BanIcon, OctagonXIcon, RotateCcwIcon, TriangleAlertIcon } from '@lucide/solid'
+import { matchesShortcut } from '@ui-sdk/core'
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
@@ -344,6 +345,7 @@ function Recorder(props: { row: Row; name: string; onRecord: (keys: string) => v
 
 function Listening(props: { name: string; onDone: (keys?: string) => void }) {
   const [held, setHeld] = createSignal('')
+  const [refused, setRefused] = createSignal(false)
   let input: HTMLInputElement | undefined
   onSettled(() => input?.focus())
   const onKeyDown = (event: KeyboardEvent) => {
@@ -351,6 +353,10 @@ function Listening(props: { name: string; onDone: (keys?: string) => void }) {
     if (event.key === 'Escape') return props.onDone()
     const chord = chordOf(event)
     if (!chord || onlyModifiers(chord)) return setHeld(chord)
+    if (!matchesShortcut(event, chord)) {
+      setHeld('')
+      return setRefused(true)
+    }
     props.onDone(chord)
   }
   const onKeyUp = (event: KeyboardEvent) => {
@@ -364,7 +370,13 @@ function Listening(props: { name: string; onDone: (keys?: string) => void }) {
       onBlur={() => props.onDone()}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
-      placeholder={touchKeyboard() ? 'press keys on a keyboard' : 'press keys…'}
+      placeholder={
+        refused()
+          ? 'not usable, try other keys'
+          : touchKeyboard()
+            ? 'press keys on a keyboard'
+            : 'press keys…'
+      }
       readonly
       ref={(element: HTMLInputElement) => (input = element)}
       title="Press the new keys; Esc cancels"

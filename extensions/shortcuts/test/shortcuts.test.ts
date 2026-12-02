@@ -49,9 +49,24 @@ it('keeps the shortcuts in user settings beside other keys, and leaves hand-writ
 it('refuses empty keys and a "shortcuts" that is not an object, writing nothing', async () => {
   const context = await home()
   await expect(actions.set({ id: 'agent.compact', keys: ' ' }, context)).rejects.toThrow(
-    'keys must be a shortcut',
+    'keys must be modifiers',
   )
   await expect(actions.set({ keys: 'mod+j' }, context)).rejects.toThrow('id must be a command id')
+  for (const keys of ['mod+shfit+k', 'mod+shift', 'mod++'])
+    await expect(actions.set({ id: 'agent.compact', keys }, context)).rejects.toThrow(
+      'keys must be modifiers',
+    )
+  const typo = await home({
+    shortcuts: { 'ultimate.palette': 'mod+p', 'agent.compact': 'mod+shfit+k' },
+  })
+  expect(await actions.list(null, typo)).toEqual({
+    'ultimate.palette': 'mod+p',
+  })
+  for (const args of ['ultimate.palette', { ids: ['ultimate.palette'] }, null])
+    await expect(actions.reset(args, typo)).rejects.toThrow('reset takes {}')
+  expect(await settingsOf(typo)).toEqual({
+    shortcuts: { 'ultimate.palette': 'mod+p', 'agent.compact': 'mod+shfit+k' },
+  })
   for (const shortcuts of [['mod+j'], null]) {
     const broken = await home({ shortcuts })
     await expect(actions.list(null, broken)).rejects.toThrow('must be an object')

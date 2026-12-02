@@ -28,15 +28,22 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     const action = /^\/api\/extensions\/shortcuts\/actions\/(\w+)$/.exec(path)?.[1]
     if (action === 'list') return Response.json({ result: harness.shortcuts })
     if (action) {
-      const { args } = JSON.parse(init!.body as string) as { args: { id?: string; keys?: null } }
-      harness.writes.push({ action, args, source: new Headers(init!.headers).get(SOURCE_HEADER) })
+      const { args } = JSON.parse(init!.body as string) as {
+        args: { id?: string; keys?: null }
+      }
+      harness.writes.push({
+        action,
+        args,
+        source: new Headers(init!.headers).get(SOURCE_HEADER),
+      })
       if (harness.failNext) {
         harness.failNext = false
         return Response.json({ error: 'settings.json is not valid JSON' }, { status: 500 })
       }
       const next = { ...harness.shortcuts }
       if (action === 'set') next[args.id!] = args.keys ?? null
-      else delete next[args.id!]
+      else if (args.id === undefined) for (const id of Object.keys(next)) delete next[id]
+      else delete next[args.id]
       harness.shortcuts = next
       return Response.json({ result: next })
     }
@@ -74,7 +81,9 @@ function refFor(label: string) {
   return matches[0].ref
 }
 const press = async (label: string) => {
-  const result = await agent.act({ steps: [{ ref: refFor(label), action: 'press' }] })
+  const result = await agent.act({
+    steps: [{ ref: refFor(label), action: 'press' }],
+  })
   await settle()
   await reads.settledInUse()
   flush()
@@ -142,8 +151,25 @@ it('hands the map to core, and turns off, resets and records shortcuts without h
   )!
   expect(document.activeElement).toBe(recorder)
   expect(recorder.placeholder).toBe('press keys on a keyboard')
+  const writes = harness.writes.length
   recorder.dispatchEvent(
-    new KeyboardEvent('keydown', { key: ' ', code: 'Space', ctrlKey: true, bubbles: true }),
+    new KeyboardEvent('keydown', {
+      key: '+',
+      code: 'Equal',
+      shiftKey: true,
+      bubbles: true,
+    }),
+  )
+  flush()
+  expect(harness.writes.length).toBe(writes)
+  expect(recorder.placeholder).toBe('not usable, try other keys')
+  recorder.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      ctrlKey: true,
+      bubbles: true,
+    }),
   )
   await settle()
   await reads.settledInUse()
@@ -155,6 +181,11 @@ it('hands the map to core, and turns off, resets and records shortcuts without h
   })
   expect(keysOf('ultimate.panel')).toBe('mod+space')
   expect(panel.textContent).not.toContain('settings.json is not valid JSON')
+
+  await press('Reset all shortcuts')
+  expect(harness.writes.at(-1)?.args).toEqual({})
+  expect(keysOf('ultimate.panel')).toBe('mod+alt+b')
+  expect(keysOf('ultimate.palette')).toBe('mod+k')
 })
 
 it('follows a hand edit of the settings file on an open page, and warns about shared and browser keys', async ({
@@ -188,7 +219,10 @@ it('follows a hand edit of the settings file on an open page, and warns about sh
   flush()
   expect(keysOf('ultimate.sidebar')).toBe('mod+b')
 
-  harness.shortcuts = { 'ultimate.sidebar': 'mod+k', 'ultimate.panel': 'mod+w' }
+  harness.shortcuts = {
+    'ultimate.sidebar': 'mod+k',
+    'ultimate.panel': 'mod+w',
+  }
   source.send('system', system('second'))
   await settle()
   await reads.settledInUse()
