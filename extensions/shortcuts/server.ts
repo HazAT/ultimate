@@ -82,7 +82,8 @@ export const actions: Record<string, ExtensionAction> = {
   }),
   reset: implementAction(ResetAction, async (args, { host }) => {
     const input = args as { id?: unknown } | null
-    const fields = input && typeof input === 'object' ? Object.keys(input) : undefined
+    const fields =
+      input && typeof input === 'object' && !Array.isArray(input) ? Object.keys(input) : undefined
     if (!fields || fields.some((field) => field !== 'id'))
       throw new Error('reset takes {} for every command or { id } for one')
     if (fields.length === 0)

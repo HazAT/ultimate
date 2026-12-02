@@ -62,7 +62,7 @@ it('refuses empty keys and a "shortcuts" that is not an object, writing nothing'
   expect(await actions.list(null, typo)).toEqual({
     'ultimate.palette': 'mod+p',
   })
-  for (const args of ['ultimate.palette', { ids: ['ultimate.palette'] }, null])
+  for (const args of ['ultimate.palette', { ids: ['ultimate.palette'] }, [], null])
     await expect(actions.reset(args, typo)).rejects.toThrow('reset takes {}')
   expect(await settingsOf(typo)).toEqual({
     shortcuts: { 'ultimate.palette': 'mod+p', 'agent.compact': 'mod+shfit+k' },
