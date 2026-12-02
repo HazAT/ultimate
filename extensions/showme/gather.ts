@@ -78,13 +78,8 @@ async function personInputs(
         typeof input.content === 'string'
           ? input.content
           : input.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-      const typed =
-        'typed' in data && typeof data.typed === 'string'
-          ? data.typed
-          : /<skill name="[^"\n]*" location="/.test(text)
-            ? ''
-            : text
-      if (typed) inputs.push(typed)
+      const typed = 'typed' in data && typeof data.typed === 'string' ? data.typed : text
+      if (typed && !/<skill name="[^"\n]*" location="/.test(typed)) inputs.push(typed)
     }
     cursor = page.next
   } while (cursor !== undefined)

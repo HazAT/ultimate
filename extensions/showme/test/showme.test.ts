@@ -164,6 +164,15 @@ it('gathers branch inputs from the person up to the ask, a skill command as type
     })
     await tx.appendEntry(branch, {
       kind: 'pi.user',
+      data: {
+        device: 'desktop chrome on linux',
+        typed:
+          '/skill:ship now <skill name="verify-ui" location="/x/SKILL.md">\nRECALLED_SKILL_BODY\n</skill>',
+      },
+      model: [{ role: 'user', content: 'EXPANDED_SHIP', timestamp: 3 }],
+    })
+    await tx.appendEntry(branch, {
+      kind: 'pi.user',
       data: { device: 'desktop chrome on linux', typed: '/skill:verify-ui check the inbox' },
       model: [
         {
