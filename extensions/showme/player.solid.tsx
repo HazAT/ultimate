@@ -55,8 +55,11 @@ export function runningPreviewOf(
     (item) =>
       item.running && item.conversationId === conversation && item.url === script.previewUrl,
   )
-  const url = preview && previewFrameUrl(preview)
-  return preview && url ? { preview, url } : undefined
+  const frameUrl = preview && previewFrameUrl(preview)
+  if (!preview || !frameUrl) return undefined
+  const url = new URL(frameUrl)
+  url.searchParams.set('shell', '')
+  return { preview, url: url.href }
 }
 
 function frameReady(active: ActiveReplay, url: string) {

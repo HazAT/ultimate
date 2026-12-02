@@ -52,7 +52,7 @@ it('replays a reactive script on the tailnet even if the preview was published a
     draft.status = 'ready'
   })
   running = { ...preview, tailnet }
-  frame.src = tailnet
+  frame.src = `${tailnet}?shell=`
   const origin = new URL(tailnet).origin
   const window = frame.contentWindow!
   const answer = (data: FromFrame) =>

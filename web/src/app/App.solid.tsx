@@ -114,7 +114,7 @@ function useDocumentTitle() {
   )
 }
 
-const embedded = window.top !== window
+const embedded = window.top !== window && !new URLSearchParams(location.search).has('shell')
 
 let lastReportedMissingSurface: string | undefined
 
