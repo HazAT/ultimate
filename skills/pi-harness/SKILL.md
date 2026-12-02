@@ -12,7 +12,7 @@ Read the sources, not summaries. Everything below points into `node_modules/@ear
 `pi-durable/README.md` is the manual; each concept is one of its sections.
 
 - **Harness:** one open storage and the machinery that runs agents on it; every change is an atomic commit. Streaming
-  output (partial answers, tool output) is shown before it is stored, so a crash can lose the last second of it. Ultimate opens it in `server/harness.ts` (SQLite).
+  output (partial answers, tool output) is shown before it is stored, so a crash can lose unflushed output. Ultimate opens it in `server/harness.ts` (SQLite).
 - **Conversation, entry, turn, run:** a conversation is a transcript of immutable entries; a turn is one model response
   and its tool calls, a run is the turns from an input to its answer.
 - **Task:** a state machine that checkpoints every phase, so a restart continues from the last one. Every task has an
@@ -45,10 +45,9 @@ not use Chord's objects, facets or plugin reload.
 
 - **Extensions:** `server/extensions.ts` loads each `extensions/<name>/server.ts` and installs it in the Pi Durable
   registry; saving reinstalls it. "Facet" in Ultimate means an extension's server or browser part, not a Chord facet.
-- **Effects and owned work:** anything outside the store (a push, a git change, a post) runs in a durable task: a
-  phase of the task that decides it (the lander pushes in its `land` phase, `extensions/workspaces/lander.ts`), or its
-  own `defineEffect` task created in the deciding commit (`lib/effect.ts`; a post to another Ultimate in
-  `extensions/messages/remote.ts`).
+- **Effects and owned work:** prefer running work outside the store (a push, a git change, a post) in a durable
+  task. The lander pushes in its `land` phase (`extensions/workspaces/lander.ts`); a post to another Ultimate runs in a
+  `defineEffect` task created in the deciding commit (`lib/effect.ts`, `extensions/messages/remote.ts`).
 - **Reload layers:** the table in `AGENTS.md`.
 
 ## Rules that matter
@@ -62,8 +61,8 @@ not use Chord's objects, facets or plugin reload.
 
 Every package ships its full TypeScript source, comments included: `pi-claude-code` as `src/*.ts`, the others inside
 their source maps (`dist/**/*.js.map`, field `sourcesContent`). Read the source there, not the compiled JS; the
-`.d.ts` files carry only the public contracts. The maps are upstream's source: Ultimate's own changes are in
-`patches/` (listed in `docs/pi-upstream.md`) and only in the installed JS.
+`.d.ts` files carry only the public contracts. The maps contain upstream source; for Ultimate's changes, read
+`patches/` and the installed files each patch touches.
 
 `node_modules` is gitignored and its entries are symlinks, so a plain search skips them. Find the files that mention a
 term, maps included:
