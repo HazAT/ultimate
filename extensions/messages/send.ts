@@ -110,7 +110,9 @@ export async function send(
     throw new Error(
       'message is one-way, so leave out reply: true: send your message and end your turn. A conversation you started answers with its report; any other agent answers, if it does, with a message of its own. A child that needs a decision puts the question in its final answer.',
     )
-  const steer = input.steer ?? (from !== 'user' && (from === primaryId || toOwnSubagent))
+  const steer =
+    input.steer ??
+    (answerId !== undefined || (from !== 'user' && (from === primaryId || toOwnSubagent)))
   const fromLabel = via
     ? `user (settled for them by @ultimate, from what they said in its chat)`
     : await senderName(host, from, ctx)

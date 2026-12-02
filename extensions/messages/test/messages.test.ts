@@ -1046,6 +1046,29 @@ it('queues a busy recipient as follow-up, or steers its current run; @ultimate a
     expect(steer ? released === -1 : released < delivered).toBe(true)
   }
 })
+it("steers the user's answer into the asker's current run", async () => {
+  // The user's rule: answering a question is never a follow-up. An answer queued for after the run
+  // reached the asker only once it had finished the work the answer was meant to decide.
+  const f = await fixture()
+  await (
+    await f.recipient.submit(
+      { type: 'input', content: 'SEND ' + JSON.stringify({ to: 'user', text: 'Which option?' }) },
+      context,
+    )
+  ).wait(context)
+  const question = (await f.log())!.messages.at(-1)!
+  await f.recipient.submit({ type: 'input', content: 'HOLD' }, context)
+  await until(f.holding)
+  await f.service().answer(question.id, 'Option 1', context)
+  f.hold.release()
+  await until(() => f.observed.some((t) => t.startsWith('Message from') && t.includes('Option 1')))
+  expect(f.observed).not.toContain('released')
+  const view = await f.recipient.context(context)
+  expect(view.entries.findLast((e) => e.kind === 'board.message')?.data).toMatchObject({
+    text: 'Option 1',
+    delivery: 'steer',
+  })
+})
 async function codemodeFixture() {
   const home = await temp('ultimate-messages-actions-')
   homes.push(home)
