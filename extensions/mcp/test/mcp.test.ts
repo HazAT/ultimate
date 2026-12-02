@@ -144,7 +144,9 @@ it('connects configured servers, lists and calls their tools, and isolates a fai
     output: [{ type: 'text', text: 'echo: hi' }],
     isError: false,
   })
-  expect(await run({ server: 'echo', tool: 'echo', args: {} })).toMatchObject({ isError: true })
+  const refused = await run({ server: 'echo', tool: 'echo', args: {} })
+  expect(refused).toMatchObject({ isError: true })
+  expect(JSON.stringify(refused)).toContain('echo input: {\\"type\\":\\"object\\"')
   const shout = await run({ server: 'echo', tool: 'shout', args: { loud: true } })
   expect(shout).toMatchObject({ isError: true })
   expect(JSON.stringify(shout)).toContain('text is required')
