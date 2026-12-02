@@ -8,3 +8,11 @@ export type AgentOrigin = {
   images?: number
   kind: 'instruction' | 'report'
 }
+
+export type SubagentCallDetails = {
+  conversationId: ConversationId
+  background?: true
+  yielded?: true
+  answerId?: EntryId
+  outcome?: 'answered' | 'unanswered'
+}

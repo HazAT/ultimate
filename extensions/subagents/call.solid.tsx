@@ -1,246 +1,105 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { GitBranch, GitMerge, SquareArrowOutUpRight, Trash2 } from '@lucide/solid'
-import { createMemo, For, Match, Show, Switch } from 'solid-js'
-import type { JSX } from '@solidjs/web'
+import {
+  ArrowUpRight,
+  ChevronRight,
+  CircleStop,
+  GitBranch,
+  GitMerge,
+  Hourglass,
+  List,
+  Play,
+  SquareArrowOutUpRight,
+  Trash2,
+} from '@lucide/solid'
+import type { LucideIcon } from '@lucide/solid'
+import { dynamic } from '@solidjs/web'
+import { createMemo, createUniqueId, For, Match, Show, Switch } from 'solid-js'
 import { Message } from '@/components/ai/message.solid.tsx'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import {
   Tool,
   ToolContent,
   ToolDiagnostics,
-  ToolHeader,
   ToolOutput,
   ToolSection,
 } from '@/components/ai/tool.solid.tsx'
-import { Markdown, MentionText } from '@/components/markdown/markdown.solid.tsx'
+import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
+import { CollapsibleTrigger } from '@/components/ui/collapsible.solid.tsx'
 import {
   Provided,
-  useToolDuration,
   ROOT,
   cn,
+  events,
   plural,
   switchConversation,
   useConversationId,
   useConversationSummary,
   useDocOf,
+  useToolDuration,
   type SolidToolProps,
 } from '@/sdk/solid'
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import { ConversationTaskChip } from '../conversations/ui.solid.tsx'
+import { AgentMark, ConversationTaskChip } from '../conversations/ui.solid.tsx'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
 import type { LandResult } from '../workspaces/types.ts'
+import { RunsDoc } from './refs.ts'
+import type { SubagentCallDetails } from './types.ts'
 import { openAgentSource, RunName } from './run-name.solid.tsx'
+import { withoutReturnedModel } from './source.web.ts'
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
-const workspaceLabels = { preparing: 'Setting up…', failed: 'Setup failed', removed: 'Removed' }
 
-function BusyDot() {
-  return <span class="size-1.5 shrink-0 animate-pulse-dot rounded-full bg-brand" />
+type Phase =
+  | 'sending'
+  | 'working'
+  | 'sent'
+  | 'answered'
+  | 'unanswered'
+  | 'yielded'
+  | 'done'
+  | 'landed'
+  | 'discarded'
+  | 'listed'
+  | 'stopped'
+  | 'failed'
+  | 'interrupted'
+
+const phases: Record<Phase, { label: string; tone: string; dot: string }> = {
+  sending: { label: 'sending', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/60' },
+  working: { label: 'working', tone: 'text-brand', dot: 'animate-pulse-dot bg-brand' },
+  sent: { label: 'sent', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
+  answered: { label: 'answered', tone: 'text-success', dot: 'bg-success' },
+  unanswered: { label: 'no answer', tone: 'text-warning', dot: 'bg-warning' },
+  yielded: { label: 'yielded', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
+  done: { label: 'done', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
+  landed: { label: 'landed', tone: 'text-success', dot: 'bg-success' },
+  discarded: { label: 'discarded', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
+  listed: { label: 'listed', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
+  stopped: { label: 'stopped', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
+  failed: { label: 'failed', tone: 'text-error', dot: 'bg-error' },
+  interrupted: { label: 'interrupted', tone: 'text-warning', dot: 'bg-warning' },
 }
 
-function Tag(props: { children: JSX.Element; class?: string }) {
-  return (
-    <span
-      class={cn(
-        'shrink-0 rounded-sm border border-border/80 px-1 text-[10px] leading-4 text-muted-foreground',
-        props.class,
-      )}
-    >
-      {props.children}
-    </span>
-  )
+const verbs: Record<string, LucideIcon> = {
+  start: Play,
+  message: ArrowUpRight,
+  wait: Hourglass,
+  stop: CircleStop,
+  land: GitMerge,
+  discard: Trash2,
+  list: List,
 }
 
-function IsolateBadge(props: { childId?: ConversationId }) {
-  const workspaces = useDocOf(() => ROOT, WorkspacesDoc)
-  const workspace = () => workspaces()?.items[String(props.childId)]
-  const state = () => {
-    const value = workspace()?.state
-    return value === 'ready' ? undefined : value
-  }
-  return (
-    <Show when={workspace()}>
-      {(item) => (
-        <span class="flex items-center gap-1 font-mono" title={`${item().branch}\n${item().path}`}>
-          <GitBranch class="size-3 shrink-0" />
-          <Show when={state()}>
-            {(status) => (
-              <Tag
-                class={cn(
-                  'font-mono',
-                  status() === 'failed' ? 'border-error/40 text-error' : 'text-muted-foreground/70',
-                )}
-              >
-                <span title={item().landed && `Last landed ${item().landed?.slice(0, 7)}`}>
-                  {workspaceLabels[status()]}
-                </span>
-              </Tag>
-            )}
-          </Show>
-        </span>
-      )}
-    </Show>
-  )
+const acknowledgement =
+  /^(Started subagent|Sent message to subagent) \d+\. Its report wakes you when it answers; no need to call notify\.(\n|$)/
+
+const resultLabels: Partial<Record<Phase, (agent: string) => string>> = {
+  answered: (agent) => `${agent} answered`,
+  unanswered: (agent) => `${agent} ended without an answer`,
 }
 
-type Details = {
-  conversationId?: ConversationId
-  background?: boolean
-  yielded?: boolean
-  answerId?: number
-}
-
-export function SubagentCall(props: SolidToolProps) {
-  const call = () => props.call
-  const duration = useToolDuration(call)
-  const parentId = useConversationId()
-  const action = () => text(call().args.action) || 'start'
-  const details = () => call().details as Details | undefined
-  const childId = () => {
-    const id = call().args.id
-    return (
-      details()?.conversationId ?? (typeof id === 'number' ? parseConversationId(id) : undefined)
-    )
-  }
-  const summary = useConversationSummary(childId)
-  const agent = () => summary()?.label || text(call().args.label) || text(call().args.agent)
-  const background = () => call().args.background === true || details()?.background === true
-  const instruction = () => text(action() === 'start' ? call().args.task : call().args.text)
-  const finished = () => call().status === 'done' || call().status === 'error'
-  const yielded = () => details()?.yielded === true
-  const working = () => summary()?.busy && (background() || yielded() || !finished())
-
-  return (
-    <Tool>
-      <div class="flex items-center">
-        <ToolHeader
-          aria-label={`Subagent ${action()} call ${call().id.slice(-8)}`}
-          class="min-w-0 flex-1"
-          meta={
-            <>
-              <IsolateBadge childId={childId()} />
-              <Show when={background()}>
-                <Tag>bg</Tag>
-              </Show>
-              <Show when={yielded()}>
-                <Tag>wait yielded</Tag>
-              </Show>
-              <Show when={working()}>
-                <span class="flex items-center gap-1.5 text-brand">
-                  <BusyDot /> working
-                </span>
-              </Show>
-              <Show when={duration()}>{(value) => <span>{value()}</span>}</Show>
-            </>
-          }
-          name="subagent"
-          state={call().status}
-          title={
-            <Switch
-              fallback={
-                <>
-                  {action()} <span class="text-foreground/80">#{childId() ?? '?'}</span>
-                  {call().args.steer === false && ' (follow-up)'} {instruction()}
-                </>
-              }
-            >
-              <Match when={action() === 'start'}>
-                <span class="text-brand">
-                  <RunName id={childId()} label={agent() || '…'} />
-                </span>{' '}
-                {instruction()}
-              </Match>
-              <Match when={action() === 'list'}>list children</Match>
-            </Switch>
-          }
-        />
-        <Show when={childId()}>
-          {(id) => (
-            <Provided
-              input={{ conversation: id(), on: `call ${call().id.slice(-8)}` }}
-              last
-              point={ConversationTaskChip}
-            />
-          )}
-        </Show>
-        <Show when={childId()}>
-          {(child) => (
-            <Button
-              aria-label={`Show conversation #${child()} (call ${call().id.slice(-8)})`}
-              class="mr-1 h-6 shrink-0 gap-1 px-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
-              onClick={(event) => {
-                const conversation = parentId()
-                if (conversation === undefined) return
-                const entry = Number(
-                  event.currentTarget.closest('[data-entry-id]')?.getAttribute('data-entry-id'),
-                )
-                openAgentSource(
-                  switchConversation,
-                  { conversation: child(), entry: details()?.answerId },
-                  { conversation, ...(entry ? { entry } : {}) },
-                )
-              }}
-              size="sm"
-              title={`Show conversation #${child()}`}
-              variant="ghost"
-            >
-              <SquareArrowOutUpRight class="size-3" />
-              open #{child()}
-            </Button>
-          )}
-        </Show>
-      </div>
-      <ToolContent>
-        <Show when={instruction()}>
-          {(value) => (
-            <ToolSection label={action() === 'start' ? 'Task' : 'Message'}>
-              <p class="font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90">
-                <MentionText text={value()} />
-              </p>
-            </ToolSection>
-          )}
-        </Show>
-        <Show when={!finished() && call().status !== 'interrupted'}>
-          <ToolSection>
-            <Shimmer class="text-[12px]">
-              {summary()?.busy ? `${agent() || 'subagent'} is working…` : 'starting…'}
-            </Shimmer>
-          </ToolSection>
-        </Show>
-        <Show when={call().status === 'done'}>
-          <Switch>
-            <Match when={action() === 'list'}>
-              <ChildList output={call().output} />
-            </Match>
-            <Match when={action() === 'land' || action() === 'discard'}>
-              <Landed output={call().output} />
-            </Match>
-            <Match when={call().output}>
-              <ToolSection
-                label={
-                  yielded()
-                    ? 'Wait status'
-                    : background() && action() !== 'wait'
-                      ? 'Result'
-                      : 'Answer'
-                }
-              >
-                <Message class="font-sans text-[13px]" from="assistant">
-                  <Markdown text={call().output} />
-                </Message>
-              </ToolSection>
-            </Match>
-          </Switch>
-        </Show>
-        <Show when={call().status === 'error'}>
-          <ToolOutput isError output={call().output} />
-        </Show>
-        <ToolDiagnostics diagnostics={call().diagnostics} />
-      </ToolContent>
-    </Tool>
-  )
-}
+const resultLabel = (view: View) => resultLabels[view.phase()]?.(view.agent()) ?? 'Result'
 
 function parseOutput(output: string): unknown {
   try {
@@ -248,6 +107,335 @@ function parseOutput(output: string): unknown {
   } catch {
     return undefined
   }
+}
+
+function useSubagentCall(props: SolidToolProps) {
+  const call = () => props.call
+  const action = () => text(call().args.action) || 'start'
+  const details = () => call().details as Partial<SubagentCallDetails> | undefined
+  const childId = () => {
+    const id = call().args.id
+    return (
+      details()?.conversationId ?? (typeof id === 'number' ? parseConversationId(id) : undefined)
+    )
+  }
+  const summary = useConversationSummary(childId)
+  const runs = useDocOf(() => ROOT, RunsDoc)
+  const run = () => runs()?.[String(childId())]
+  const agent = () =>
+    action() === 'list'
+      ? 'your subagents'
+      : summary()?.label || text(call().args.label) || text(call().args.agent) || 'agent'
+  const instruction = () => text(action() === 'start' ? call().args.task : call().args.text)
+  const yielded = () => details()?.yielded === true
+  const landing = () => action() === 'land' || action() === 'discard'
+  const output = () => (call().status === 'done' ? call().output : '')
+  const receipt = () => yielded() || (details()?.background === true && action() !== 'wait')
+  const result = () => {
+    if (!['start', 'message', 'wait'].includes(action())) return ''
+    if (yielded()) return output()
+    if (receipt()) return output().replace(acknowledgement, '')
+    return withoutReturnedModel(output())
+  }
+  const land = createMemo(() =>
+    landing() ? (parseOutput(output()) as LandResult | undefined) : undefined,
+  )
+  const phase = (): Phase => {
+    const status = call().status
+    if (status === 'error') return 'failed'
+    if (status === 'interrupted') return 'interrupted'
+    if (status !== 'done') return summary()?.busy ? 'working' : 'sending'
+    if (landing()) return land()?.landed ? 'landed' : 'discarded'
+    if (action() === 'list') return 'listed'
+    if (action() === 'stop') return 'stopped'
+    if (yielded()) return 'yielded'
+    if (receipt()) return 'sent'
+    return details()?.outcome ?? 'done'
+  }
+  const runsOn = () => {
+    const current = run()
+    if (action() !== 'start' || !current?.model) return undefined
+    const model = current.provider ? `${current.provider}/${current.model}` : current.model
+    return [model, current.thinking === 'off' ? undefined : current.thinking]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  const workspaces = useDocOf(() => ROOT, WorkspacesDoc)
+  return {
+    call,
+    action,
+    details,
+    childId,
+    agent,
+    instruction,
+    receipt,
+    result,
+    phase,
+    landing,
+    land,
+    runsOn,
+    definition: () => run()?.agent,
+    workspace: () => workspaces()?.items[String(childId())],
+    label: () => call().id.slice(-8),
+  }
+}
+
+type View = ReturnType<typeof useSubagentCall>
+
+function PhasePill(props: { phase: Phase; id: string }) {
+  const look = () => phases[props.phase]
+  return (
+    <span
+      id={props.id}
+      class={cn(
+        'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-current/25 px-1.5 text-[10.5px] leading-4',
+        look().tone,
+      )}
+    >
+      <span class={cn('size-1.5 shrink-0 rounded-full', look().dot)} />
+      {look().label}
+    </span>
+  )
+}
+
+function AgentName(props: { view: View }) {
+  return (
+    <Show
+      when={props.view.definition()}
+      fallback={
+        <span class="max-w-[16ch] shrink-0 truncate font-sans text-[13px] font-medium text-foreground">
+          {props.view.agent()}
+        </span>
+      }
+    >
+      {(name) => (
+        <Button
+          aria-label={`Open the ${name()} definition (#${props.view.childId() ?? '?'}, call ${props.view.label()})`}
+          class="pointer-events-auto block h-auto max-w-[16ch] shrink-0 truncate p-0 font-sans text-[13px] font-medium text-foreground underline decoration-muted-foreground/40 decoration-dotted underline-offset-[3px] hover:text-brand hover:decoration-brand focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+          onClick={() => events.emit('subagents:open-definition', { name: name() })}
+          size={null}
+          title={`Open the ${name()} definition`}
+          variant={null}
+        >
+          {props.view.agent()}
+        </Button>
+      )}
+    </Show>
+  )
+}
+
+function Subtitle(props: { view: View }) {
+  return (
+    <Switch
+      fallback={
+        props.view.instruction() || (props.view.action() === 'wait' ? 'wait for its answer' : '…')
+      }
+    >
+      <Match when={props.view.call().status === 'error'}>
+        <span class="text-error">
+          {props.view.call().diagnostics.find((item) => item.severity === 'error')?.message ??
+            props.view.call().output.trim().split('\n')[0]}
+        </span>
+      </Match>
+      <Match when={props.view.landing()}>
+        <LandSummary action={props.view.action()} result={props.view.land()} />
+      </Match>
+      <Match when={props.view.action() === 'list'}>list children</Match>
+      <Match when={props.view.action() === 'stop'}>stop its work</Match>
+    </Switch>
+  )
+}
+
+function LandSummary(props: { result?: LandResult; action: string }) {
+  const commits = () => props.result?.commits?.length ?? 0
+  const files = () => props.result?.files ?? []
+  const added = () => files().reduce((sum, file) => sum + file.added, 0)
+  const removed = () => files().reduce((sum, file) => sum + file.removed, 0)
+  return (
+    <Show
+      when={props.result?.landed}
+      fallback={
+        props.result?.text ?? (props.action === 'discard' ? 'remove its worktree' : 'land it')
+      }
+    >
+      {(sha) => (
+        <span class="font-mono text-[11.5px]">
+          {commits()
+            ? `${sha().slice(0, 7)} · ${plural(commits(), 'commit')}`
+            : 'nothing new to land'}
+          <Show when={files().length}>
+            {' · '}
+            <span class="text-diff-add">+{added()}</span>
+            <Show when={removed()}>
+              {' '}
+              <span class="text-diff-del">−{removed()}</span>
+            </Show>
+          </Show>
+        </span>
+      )}
+    </Show>
+  )
+}
+
+function OpenChild(props: { view: View }) {
+  const parentId = useConversationId()
+  return (
+    <Show when={props.view.childId()}>
+      {(child) => (
+        <Button
+          aria-label={`Show conversation #${child()} (call ${props.view.label()})`}
+          class="relative mt-1.5 size-6 shrink-0 text-muted-foreground hover:text-foreground"
+          onClick={(event) => {
+            const conversation = parentId()
+            if (conversation === undefined) return
+            const entry = Number(
+              event.currentTarget.closest('[data-entry-id]')?.getAttribute('data-entry-id'),
+            )
+            openAgentSource(
+              switchConversation,
+              { conversation: child(), entry: props.view.details()?.answerId },
+              { conversation, ...(entry ? { entry } : {}) },
+            )
+          }}
+          size={null}
+          title={`Show conversation #${child()}`}
+          variant="ghost"
+        >
+          <SquareArrowOutUpRight class="size-3" />
+        </Button>
+      )}
+    </Show>
+  )
+}
+
+export function SubagentCall(props: SolidToolProps) {
+  const view = useSubagentCall(props)
+  const duration = useToolDuration(view.call)
+  const Verb = dynamic(() => verbs[view.action()] ?? ArrowUpRight)
+  const live = () => view.phase() === 'working' || view.phase() === 'sending'
+  const status = createUniqueId()
+  return (
+    <Tool>
+      <div class="relative flex items-start pr-1">
+        <CollapsibleTrigger
+          aria-describedby={status}
+          aria-label={`Subagent ${view.action()} ${view.agent()} #${view.childId() ?? '?'} (call ${view.label()})`}
+          class="absolute inset-0 transition-colors hover:bg-accent/40"
+        />
+        <div class="pointer-events-none relative flex min-w-0 flex-1 items-start gap-2.5 px-2.5 py-2">
+          <span class={cn('mt-px inline-flex', live() && 'living-breathe')}>
+            <AgentMark name={view.action() === 'list' ? 'agent' : view.agent()} size="md" />
+          </span>
+          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span class="flex min-w-0 items-center gap-2">
+              <span class="flex h-[18px] min-w-0 flex-1 flex-wrap items-center gap-x-2 overflow-hidden">
+                <AgentName view={view} />
+                <Show when={view.childId()}>
+                  {(id) => (
+                    <span class="shrink-0 text-[11px] text-muted-foreground/60">#{id()}</span>
+                  )}
+                </Show>
+                <Show when={view.workspace()}>
+                  {(item) => (
+                    <span
+                      aria-label={`Worktree ${item().branch}`}
+                      class="flex shrink-0 items-center text-muted-foreground/70"
+                    >
+                      <GitBranch class="size-3" />
+                    </span>
+                  )}
+                </Show>
+                <Show when={view.runsOn()}>
+                  {(model) => (
+                    <span class="max-w-full min-w-[14ch] flex-1 basis-0 truncate text-left text-[11px] text-muted-foreground/80 [direction:rtl]">
+                      <bdi>{model()}</bdi>
+                    </span>
+                  )}
+                </Show>
+              </span>
+              <Show when={view.childId()}>
+                {(id) => (
+                  <span class="pointer-events-auto">
+                    <Provided
+                      input={{ conversation: id(), on: `call ${view.label()}` }}
+                      last
+                      point={ConversationTaskChip}
+                    />
+                  </span>
+                )}
+              </Show>
+              <PhasePill id={status} phase={view.phase()} />
+              <span class="hidden shrink-0 text-[11px] text-muted-foreground/70 tabular-nums sm:inline">
+                {duration()}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                class="size-3 shrink-0 text-muted-foreground/70 transition-transform group-data-open/tool:rotate-90"
+              />
+            </span>
+            <span class="flex min-w-0 items-start gap-1.5 text-muted-foreground">
+              <Verb class="mt-[3px] size-3 shrink-0 text-muted-foreground/70" />
+              <span class="min-w-0 truncate font-sans text-[12.5px] group-data-open/tool:whitespace-pre-wrap group-data-open/tool:text-foreground/90">
+                <Subtitle view={view} />
+              </span>
+            </span>
+          </span>
+        </div>
+        <span class="pointer-events-auto">
+          <OpenChild view={view} />
+        </span>
+      </div>
+      <ToolContent>
+        <Show when={view.runsOn() || view.workspace()}>
+          <ToolSection class="space-y-0.5 text-[11px] text-muted-foreground">
+            <Show when={view.runsOn()}>
+              {(model) => <p class="break-all">runs on {model()}</p>}
+            </Show>
+            <Show when={view.workspace()}>
+              {(item) => (
+                <p class="break-all">
+                  worktree {item().branch} · {item().path}
+                </p>
+              )}
+            </Show>
+          </ToolSection>
+        </Show>
+        <Switch>
+          <Match when={view.call().status === 'error'}>
+            <ToolOutput isError output={view.call().output} />
+          </Match>
+          <Match when={view.phase() === 'sending'}>
+            <ToolSection>
+              <Shimmer class="text-[12px]">{`starting ${view.agent()}…`}</Shimmer>
+            </ToolSection>
+          </Match>
+          <Match when={view.call().status !== 'done'}>{null}</Match>
+          <Match when={view.action() === 'list'}>
+            <ChildList output={view.call().output} />
+          </Match>
+          <Match when={view.landing()}>
+            <Landed output={view.call().output} />
+          </Match>
+          <Match when={view.action() === 'stop'}>
+            <ToolOutput output={view.call().output} />
+          </Match>
+          <Match when={view.receipt() && view.result()}>
+            {(value) => <ToolOutput output={value()} />}
+          </Match>
+          <Match when={view.result()}>
+            {(value) => (
+              <ToolSection label={resultLabel(view)}>
+                <Message class="font-sans text-[13px]" from="assistant">
+                  <Markdown text={value()} />
+                </Message>
+              </ToolSection>
+            )}
+          </Match>
+        </Switch>
+        <ToolDiagnostics diagnostics={view.call().diagnostics} />
+      </ToolContent>
+    </Tool>
+  )
 }
 
 type ChangedFile = { path: string; added?: number; removed?: number }
@@ -360,15 +548,18 @@ function ChildList(props: { output: string }) {
                 size={null}
                 variant={null}
               >
-                <Show when={child().busy} fallback={<span class="size-1.5" />}>
-                  <BusyDot />
-                </Show>
+                <span
+                  class={cn(
+                    'size-1.5 shrink-0 rounded-full',
+                    child().busy && 'animate-pulse-dot bg-brand',
+                  )}
+                />
                 <span class="text-brand">
                   <RunName id={child().conversationId} label={child().agent} />
                 </span>
                 <span class="text-muted-foreground/70">#{child().conversationId}</span>
                 <Show when={child().background}>
-                  <Tag>bg</Tag>
+                  <span class="text-muted-foreground/70">background</span>
                 </Show>
               </Button>
             )}

@@ -33,6 +33,6 @@ it('names a report by its standing agent, a subagent by its definition', () => {
   ))
   const cards = container.querySelectorAll('[data-agent-origin="report"]')
   expect(cards).toHaveLength(2)
-  expect(cards[0].querySelector('header')?.textContent).toMatch(/^@ultimate\s*#43\s*report/)
-  expect(cards[1].querySelector('header')?.textContent).toMatch(/^worker #50\s*report/)
+  expect(cards[0].querySelector('header')?.textContent).toMatch(/^report from\s*@ultimate\s*#43$/)
+  expect(cards[1].querySelector('header')?.textContent).toMatch(/^report from\s*worker #50$/)
 })

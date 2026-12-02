@@ -1,11 +1,18 @@
-import { Check, ChevronRight, CircleDashed, LoaderCircle, MinusCircle, X } from '@lucide/solid'
+import {
+  Check,
+  ChevronRight,
+  CircleDashed,
+  LoaderCircle,
+  Minus,
+  MinusCircle,
+  X,
+} from '@lucide/solid'
 import type { LucideIcon } from '@lucide/solid'
 import { dynamic } from '@solidjs/web'
 import type { JSX } from '@solidjs/web'
 import { cn } from 'cn'
-import { For, omit, Show } from 'solid-js'
+import { createUniqueId, For, omit, Show } from 'solid-js'
 import type { ComponentProps } from 'solid-js'
-import { HighlightedCode } from '@/components/markdown/markdown.solid.tsx'
 import {
   Collapsible,
   CollapsibleContent,
@@ -13,6 +20,7 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog.solid.tsx'
 import { AnsiOutput } from './ansi-output.solid.tsx'
+import { toolIcon } from './tool-icons.solid.tsx'
 
 export type ToolState = 'streaming' | 'pending' | 'running' | 'done' | 'error' | 'interrupted'
 
@@ -59,6 +67,57 @@ export function ToolStatusIcon(props: {
   )
 }
 
+const glyphTone = {
+  streaming: 'text-muted-foreground/50',
+  pending: 'text-muted-foreground/50',
+  running: 'text-brand',
+  done: 'text-muted-foreground',
+  error: 'text-error',
+  interrupted: 'text-warning',
+} as const
+
+const glyphBadge = {
+  error: { icon: X, tone: 'bg-error' },
+  interrupted: { icon: Minus, tone: 'bg-warning' },
+} as const
+
+export function ToolGlyph(props: {
+  tool: string
+  state: ToolState
+  icon?: LucideIcon
+  stateId?: string
+}) {
+  const entry = () => toolIcon(props.tool)
+  const running = () => (props.state === 'running' && !props.icon ? entry().running : undefined)
+  const Icon = dynamic(() => running() ?? props.icon ?? entry().icon)
+  const badge = () =>
+    props.state === 'error' || props.state === 'interrupted' ? glyphBadge[props.state] : undefined
+  const Badge = dynamic(() => badge()?.icon)
+  return (
+    <span class={cn('relative inline-flex shrink-0', glyphTone[props.state])}>
+      <Icon aria-hidden="true" class="size-3.5" />
+      <Show when={props.state === 'running' && !running()}>
+        <span class="absolute -right-0.5 -bottom-0.5 size-1.5 animate-pulse-dot rounded-full bg-brand ring-[1.5px] ring-card" />
+      </Show>
+      <Show when={badge()}>
+        {(look) => (
+          <>
+            <span
+              class={cn(
+                'absolute -right-1 -bottom-1 inline-flex size-2.5 items-center justify-center rounded-full text-card ring-[1.5px] ring-card',
+                look().tone,
+              )}
+            >
+              <Badge class="size-2" stroke-width={4} />
+            </span>
+            <span class="sr-only" id={props.stateId}>{` (${statuses[props.state].label})`}</span>
+          </>
+        )}
+      </Show>
+    </span>
+  )
+}
+
 export type ToolHeaderProps = Omit<
   ComponentProps<typeof CollapsibleTrigger>,
   'title' | 'children' | 'class'
@@ -67,6 +126,7 @@ export type ToolHeaderProps = Omit<
   state: ToolState
   class?: string
   icon?: LucideIcon
+  tool?: string
   title?: JSX.Element
   meta?: JSX.Element
   action?: JSX.Element
@@ -87,16 +147,28 @@ export function ToolHeader(props: ToolHeaderProps) {
 }
 
 function ToolTrigger(props: Omit<ToolHeaderProps, 'action'>) {
-  const rest = omit(props, 'class', 'name', 'state', 'icon', 'title', 'meta')
+  const rest = omit(props, 'class', 'name', 'state', 'icon', 'tool', 'title', 'meta')
+  const stateId = createUniqueId()
+  const described = () =>
+    props['aria-label'] !== undefined && (props.state === 'error' || props.state === 'interrupted')
   return (
     <CollapsibleTrigger
       {...rest}
+      aria-describedby={
+        [props['aria-describedby'], described() ? stateId : undefined].filter(Boolean).join(' ') ||
+        undefined
+      }
       class={cn(
         'flex h-8 w-full min-w-0 items-center gap-2 px-2.5 text-left transition-colors hover:bg-accent/40',
         props.class,
       )}
     >
-      <ToolStatusIcon aria-hidden="true" icon={props.icon} state={props.state} />
+      <ToolGlyph
+        icon={props.icon}
+        state={props.state}
+        stateId={stateId}
+        tool={props.tool ?? props.name}
+      />
       <Show when={props.name}>
         <span class="shrink-0 font-medium text-foreground">{props.name}</span>
       </Show>{' '}
@@ -132,22 +204,6 @@ export function ToolSection(props: SectionProps) {
       </Show>
       {props.children}
     </div>
-  )
-}
-
-export function ToolInput(props: SectionProps & { input: unknown }) {
-  const rest = omit(props, 'input')
-  return (
-    <ToolSection label="Arguments" {...rest}>
-      <div
-        class="group relative w-full overflow-hidden rounded-md border bg-terminal border-none"
-        data-language="json"
-      >
-        <pre class="shiki m-0 overflow-auto px-3 py-2 font-mono text-[12px] leading-[1.6]">
-          <HighlightedCode code={JSON.stringify(props.input, null, 2) ?? ''} language="json" />
-        </pre>
-      </div>
-    </ToolSection>
   )
 }
 

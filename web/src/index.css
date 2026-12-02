@@ -196,6 +196,104 @@
   }
 }
 
+@layer components {
+  .living-bubble,
+  .living-scan,
+  .living-spin,
+  .living-load,
+  .living-breathe {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .living-bubble {
+    animation: living-rise 1.6s ease-in infinite;
+  }
+  .living-cursor {
+    animation: living-blink 1.05s steps(1) infinite;
+  }
+  .living-scan {
+    animation: living-scan 2.2s ease-in-out infinite;
+  }
+  .living-spin {
+    animation: living-spin 2.4s ease-in-out infinite;
+  }
+  .living-load {
+    stroke-dasharray: 4 14;
+    animation: living-load 1.4s linear infinite;
+  }
+  .living-dot {
+    animation: living-dot 1.2s ease-in-out infinite;
+  }
+  .living-breathe {
+    animation: living-breathe 2.6s ease-in-out infinite;
+  }
+  .living-late {
+    animation-delay: 0.55s;
+  }
+  .living-later {
+    animation-delay: 0.8s;
+  }
+  @keyframes living-rise {
+    0% {
+      transform: translateY(0);
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(-7px);
+      opacity: 0;
+    }
+  }
+  @keyframes living-blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  @keyframes living-scan {
+    0%,
+    100% {
+      transform: translate(-1.5px, 0);
+    }
+    50% {
+      transform: translate(1.5px, -1px);
+    }
+  }
+  @keyframes living-spin {
+    0%,
+    100% {
+      transform: scaleX(1);
+    }
+    50% {
+      transform: scaleX(-1);
+    }
+  }
+  @keyframes living-load {
+    to {
+      stroke-dashoffset: -18;
+    }
+  }
+  @keyframes living-dot {
+    0%,
+    100% {
+      opacity: 0.25;
+    }
+    40% {
+      opacity: 1;
+    }
+  }
+  @keyframes living-breathe {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-1px);
+    }
+  }
+}
+
 @utility empty-row {
   &:empty,
   &:has(> [data-empty]:only-child) {

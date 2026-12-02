@@ -70,6 +70,7 @@ import { MessageEntry } from '../entries/api.ts'
 import { ConversationsApi, Marks } from '../conversations/api.ts'
 import type { ConversationsService } from '../conversations/api.ts'
 import type { AgentMarkStyle } from '../conversations/refs.ts'
+import type { SubagentCallDetails } from './types.ts'
 import { Pin } from '../models/api.ts'
 import { ChildFailures, Profile, Runs, Standing, Subagents, SubagentsApi } from './api.ts'
 import type { ChildFailuresService, SubagentsService } from './api.ts'
@@ -267,10 +268,13 @@ async function settleLegacyReported(tx: Tx) {
     delete agent.reported
   }
 }
-const replyText = (id: ConversationId, message: AssistantMessage | undefined) =>
+const answerOf = (id: ConversationId, message: AssistantMessage | undefined) =>
   hasCompletedTextAnswer(message)
-    ? answerText(message)
-    : `Subagent ${id} ${unanswered(message)}. Message it to continue.`
+    ? { text: answerText(message), outcome: 'answered' as const }
+    : {
+        text: `Subagent ${id} ${unanswered(message)}. Message it to continue.`,
+        outcome: 'unanswered' as const,
+      }
 type ReporterInput = {
   conversationId: ConversationId
   text: string
@@ -511,13 +515,13 @@ const YIELDED =
 const details = (
   conversationId: ConversationId,
   background: boolean,
-  delivery?: { yielded?: true; answerId?: EntryId },
-) => ({
+  delivery?: Omit<SubagentCallDetails, 'conversationId' | 'background'>,
+): SubagentCallDetails => ({
   conversationId,
-  ...(background ? { background } : {}),
+  ...(background ? { background: true as const } : {}),
   ...delivery,
 })
-const reply = (text: string, info?: ReturnType<typeof details>) => ({
+const reply = (text: string, info?: SubagentCallDetails) => ({
   output: [{ type: 'text' as const, text }],
   ...(info === undefined ? {} : { details: info }),
 })
@@ -1375,7 +1379,7 @@ export default function subagents(
         execute: async (args, api, context) => {
           const cached = await api.memo<ReturnType<typeof reply>>('result', context)
           if (cached) return cached
-          const finish = (text: string, info?: ReturnType<typeof details>) =>
+          const finish = (text: string, info?: SubagentCallDetails) =>
             api.memo('result', reply(text, info), context)
           const index = (await api.snapshot(Subagents, api.conversationId, context)) ?? {
             agents: {},
@@ -1512,9 +1516,10 @@ export default function subagents(
                 conversationId = child.id
                 await started(host, tx, child, label!, 'child')
                 const runs = await tx.doc(Runs, ROOT_CONVERSATION_ID)
-                const { model: ran } = await tx.doc(AgentDoc, child.id)
+                const { model: ran, thinkingLevel } = await tx.doc(AgentDoc, child.id)
                 runs[String(child.id)] = {
-                  ...(ran ? { model: ran.modelId } : {}),
+                  ...(ran ? { model: ran.modelId, provider: ran.provider } : {}),
+                  ...(thinkingLevel ? { thinking: thinkingLevel } : {}),
                   ...(args.agent ? { agent: definition.name } : { adhoc: true as const }),
                 }
                 state.agents[String(child.id)] = {
@@ -1565,12 +1570,11 @@ export default function subagents(
             const background =
               args.background === true ||
               (index.agents[String(action.conversationId)]?.background ?? false)
-            const info = details(action.conversationId, background)
-            await api.details(info, context)
+            await api.details(details(action.conversationId, background), context)
             if (background)
               return finish(
                 `${args.action === 'message' ? 'Sent message to subagent' : 'Started subagent'} ${action.conversationId}. Its report wakes you when it answers; no need to call notify.${isolateInfo}`,
-                info,
+                details(action.conversationId, background),
               )
             if (
               !(await waitForChildLocally(
@@ -1592,18 +1596,18 @@ export default function subagents(
               settled.answer === undefined
                 ? undefined
                 : await api.commit((tx) => tx.entry(AssistantEntry, settled.answer!), context)
+            const result = answer
+              ? answerOf(action.conversationId, answer.model?.[0] as AssistantMessage | undefined)
+              : {
+                  text: `Subagent ${action.conversationId}: ${settled.status}`,
+                  outcome: 'unanswered' as const,
+                }
             return finish(
-              (answer
-                ? replyText(
-                    action.conversationId,
-                    answer.model?.[0] as AssistantMessage | undefined,
-                  )
-                : `Subagent ${action.conversationId}: ${settled.status}`) + isolateInfo,
-              details(
-                action.conversationId,
-                background,
-                settled.answer === undefined ? undefined : { answerId: settled.answer },
-              ),
+              result.text + isolateInfo,
+              details(action.conversationId, background, {
+                ...(settled.answer === undefined ? {} : { answerId: settled.answer }),
+                outcome: result.outcome,
+              }),
             )
           }
           const id = parseConversationId(args.id!)
@@ -1711,13 +1715,13 @@ export default function subagents(
             } while (!latest && cursor !== undefined)
             return latest
           }, context)
+          const result = answerOf(id, answer?.model?.[0] as AssistantMessage | undefined)
           return finish(
-            replyText(id, answer?.model?.[0] as AssistantMessage | undefined),
-            details(
-              id,
-              index.agents[String(id)].background,
-              answer === undefined ? undefined : { answerId: answer.id },
-            ),
+            result.text,
+            details(id, index.agents[String(id)].background, {
+              ...(answer === undefined ? {} : { answerId: answer.id }),
+              outcome: result.outcome,
+            }),
           )
         },
       }),

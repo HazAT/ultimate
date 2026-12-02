@@ -1,12 +1,12 @@
-import { createMemo } from 'solid-js'
+import { createMemo, For, Show } from 'solid-js'
 import {
   Tool,
   ToolContent,
   ToolDiagnostics,
   ToolHeader,
   ToolImages,
-  ToolInput,
   ToolOutput,
+  ToolSection,
 } from '@/components/ai/tool.solid.tsx'
 import { formatDuration, toolRenderers, useExtensions, useNow } from '../sdk/hooks.ts'
 import { Contributed } from '../sdk/contribution.solid.tsx'
@@ -36,12 +36,41 @@ export function ToolCallBlock(props: { call: ToolCallView }) {
   )
 }
 
-function summary(args: ToolCallView['args']): string {
-  return Object.entries(args)
-    .map(([key, value]) => `${key}=${typeof value === 'string' ? value : JSON.stringify(value)}`)
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .slice(0, 200)
+const leadKeys = ['command', 'query', 'text', 'task', 'path', 'url', 'name', 'action', 'prompt']
+
+function lead(args: ToolCallView['args']) {
+  const key =
+    leadKeys.find((name) => typeof args[name] === 'string') ??
+    Object.keys(args).find((name) => typeof args[name] === 'string')
+  return key === undefined ? undefined : (args[key] as string).replace(/\s+/g, ' ')
+}
+
+function ToolArgs(props: { args: ToolCallView['args'] }) {
+  const entries = () => Object.entries(props.args)
+  return (
+    <Show when={entries().length}>
+      <ToolSection>
+        <dl class="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-3 gap-y-1">
+          <For each={entries()} keyed={false}>
+            {(entry) => (
+              <>
+                <dt class="truncate text-muted-foreground/70">{entry()[0]}</dt>
+                <dd
+                  class={
+                    typeof entry()[1] === 'string'
+                      ? 'font-sans text-[12.5px] break-words whitespace-pre-wrap text-foreground/90'
+                      : 'break-words text-foreground/80'
+                  }
+                >
+                  {typeof entry()[1] === 'string' ? entry()[1] : JSON.stringify(entry()[1])}
+                </dd>
+              </>
+            )}
+          </For>
+        </dl>
+      </ToolSection>
+    </Show>
+  )
 }
 
 export function useToolDuration(call: () => ToolCallView) {
@@ -62,10 +91,10 @@ function GenericToolCall(props: { call: ToolCallView }) {
         meta={duration()}
         name={props.call.name}
         state={props.call.status}
-        title={summary(props.call.args)}
+        title={<span class="text-foreground/80">{lead(props.call.args)}</span>}
       />
       <ToolContent>
-        <ToolInput input={props.call.args} />
+        <ToolArgs args={props.call.args} />
         <ToolOutput isError={props.call.status === 'error'} output={props.call.output} />
         <ToolImages images={props.call.images} />
         <ToolDiagnostics diagnostics={props.call.diagnostics} />

@@ -1,4 +1,4 @@
-import { ArrowLeft, Bot, SquareArrowOutUpRight } from '@lucide/solid'
+import { ArrowDownLeft, ArrowLeft, Bot, SquareArrowOutUpRight } from '@lucide/solid'
 import { createEffect, createSignal, Show } from 'solid-js'
 import { nextTurn } from '../../lib/timers.shared.ts'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
@@ -16,9 +16,9 @@ import {
   plural,
   type SolidEntryProps,
 } from '@/sdk/solid'
-import { ConversationRef, ConversationTaskChip } from '../conversations/ui.solid.tsx'
+import { AgentMark, ConversationRef, ConversationTaskChip } from '../conversations/ui.solid.tsx'
 import { InstructionEntry, ReportEntry } from './refs.ts'
-import { senderAgent, sourceEvent } from './source.web.ts'
+import { senderAgent, sourceEvent, withoutReturnedModel } from './source.web.ts'
 import type { SourceNavigation } from './source.web.ts'
 import type { AgentOrigin } from './types.ts'
 import { openAgentSource } from './run-name.solid.tsx'
@@ -104,10 +104,14 @@ export function AgentInput(props: SolidEntryProps) {
             </>
           }
         >
-          <Card data-agent-origin={message().kind}>
-            <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
-              <Bot class="size-3.5 text-brand" />
-              <span class="min-w-0 text-foreground">
+          <Card class="border-border/80 bg-card/50" data-agent-origin={message().kind}>
+            <header class="flex min-w-0 items-center gap-2 px-3 pt-2 font-mono text-[11px] text-muted-foreground">
+              <ArrowDownLeft class="size-3 shrink-0 text-muted-foreground/70" />
+              <span class="shrink-0">{message().kind === 'report' ? 'report from' : 'from'}</span>
+              <Show when={senderAgent(message(), sender()?.label)}>
+                {(agent) => <AgentMark name={agent()} size="xs" />}
+              </Show>
+              <span class="flex min-w-0 truncate text-foreground/90">
                 <Sender label={sender()?.label} origin={message()} />
               </span>
               <Provided
@@ -118,13 +122,13 @@ export function AgentInput(props: SolidEntryProps) {
                 last
                 point={ConversationTaskChip}
               />
-              <span>{message().kind}</span>
               <Show when={message().images}>
-                {(count) => <span>{plural(count(), 'image')}</span>}
+                {(count) => <span class="shrink-0">· {plural(count(), 'image')}</span>}
               </Show>
+              <span class="flex-1" />
               <Button
                 aria-label={`Open source of ${message().kind} #${props.entry.id}`}
-                class="ml-auto flex items-center gap-1 text-[11px] font-normal hover:text-foreground disabled:opacity-50"
+                class="size-6 shrink-0 text-muted-foreground hover:text-foreground disabled:opacity-50"
                 disabled={!sender()}
                 onClick={() => {
                   const conversation = id()
@@ -141,14 +145,19 @@ export function AgentInput(props: SolidEntryProps) {
                     ? `Open source conversation #${message().sender}`
                     : 'Source conversation unavailable'
                 }
-                variant={null}
+                variant="ghost"
               >
                 <SquareArrowOutUpRight class="size-3" />
-                {sender() ? 'source' : 'source unavailable'}
               </Button>
             </header>
-            <div class="min-w-0 px-3 py-3 font-sans text-[13px] leading-relaxed">
-              <Markdown text={message().body} />
+            <div class="min-w-0 px-3 pt-1 pb-2.5 font-sans text-[13px] leading-relaxed">
+              <Markdown
+                text={
+                  message().kind === 'report'
+                    ? withoutReturnedModel(message().body)
+                    : message().body
+                }
+              />
             </div>
           </Card>
         </Fold>

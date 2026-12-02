@@ -525,7 +525,7 @@ it('makes an agent on the fly from the call, read-only without a worktree, and r
   expect(agent.instructions).toMatch(/^You were made for one task[\s\S]*List unused exports\.$/)
   expect(agent.cwd).toBe((await f.opened.root.agent(context)).cwd)
   expect(await f.opened.harness.snapshot(Runs, f.opened.root.id, context)).toEqual({
-    [child.conversationId]: { model: 'faux-1', adhoc: true },
+    [child.conversationId]: { model: 'faux-1', provider: 'faux', thinking: 'off', adhoc: true },
   })
   expect(await f.opened.harness.snapshot(Metadata, child.conversationId, context)).toMatchObject({
     label: 'dead-code scan',
@@ -618,7 +618,9 @@ it('wait uses stored answer identity even when it differs from the configured pr
   )
   const result = await call(f.opened, { action: 'wait', id })
   expect(result.text).toBe('Returned model: actual/different-model\nProvider report')
-  expect(result.tool.model?.[0]).toMatchObject({ details: { answerId: answer.id } })
+  expect(result.tool.model?.[0]).toMatchObject({
+    details: { answerId: answer.id, outcome: 'answered' },
+  })
   expect((await (await f.opened.harness.conversation(id, context))!.agent(context)).model).toEqual({
     provider: 'faux',
     modelId: 'faux-1',
