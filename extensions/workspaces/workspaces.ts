@@ -742,7 +742,7 @@ export function workspaces(host: Host) {
     const project = await git(host.projectRoot, 'rev-parse', '--show-toplevel')
     if (source !== (await realpath(project))) return
     throw new Error(
-      `${target} in ${source} takes code only through its lander, which runs checks or pushes. Hand this child's commits to a branch (ask @ultimate for one): it merges them in its own workspace and finishes with \`workspace submit\`.`,
+      `${target} in ${source} takes code only through its lander, which runs checks or pushes. Hand this child's commits to a branch: it merges them in its own workspace and finishes with \`workspace submit\`.`,
     )
   }
   async function land(id: ConversationId, context: Context): Promise<LandResult> {
