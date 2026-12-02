@@ -1830,8 +1830,7 @@ it.concurrent('resumes a landing interrupted before its push: pushes and reports
   // The target advances past the landing before its push.
   const later = (await f.service.get(other, context))!.path
   await git(later, 'merge', '-q', landed)
-  await commit(later, 'later.txt')
-  expect((await f.service.land(other, context)).landed).not.toBe(landed)
+  await git(f.projectRoot, 'merge', '-q', '--ff-only', await commit(later, 'later.txt'))
   // Opening starts a lander for the queue left behind, without a new submit.
   await f.reopen()
   const [report] = await submitted(f, id)
@@ -2467,6 +2466,28 @@ async function nestedFixture() {
   const childWorkspace = (await f.service.get(child, context))!
   return { f, parent, child, parentWorkspace, childWorkspace }
 }
+it.concurrent('subagent land refuses the project checkout when its lander checks or pushes, and still lands into a coordinator worktree', async () => {
+  const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture()
+  f.host.projectSettings = async () => ({ lander: { checks: ['true'] } })
+  const tip = await commit(childWorkspace.path)
+  const landed = await f.call(parent, 'subagent', { action: 'land', id: child })
+  expect(JSON.stringify(landed)).toContain('Landed commits')
+  expect(await git(parentWorkspace.path, 'rev-parse', 'HEAD')).toBe(tip)
+  const main = await git(f.projectRoot, 'rev-parse', 'main')
+  await f.call(f.opened.root.id, 'subagent', {
+    action: 'start',
+    agent: 'worker',
+    task: 'finish',
+    isolate: 'worktree',
+  })
+  const direct = Object.values(
+    (await f.opened.harness.snapshot(Subagents, f.opened.root.id, context))!.agents,
+  )[0].conversationId
+  await commit((await f.service.get(direct, context))!.path, 'direct.txt')
+  const refused = await f.call(f.opened.root.id, 'subagent', { action: 'land', id: direct })
+  expect(JSON.stringify(refused)).toContain('workspace submit')
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(main)
+})
 it.concurrent('nested isolates release child before its source parent and can recreate both', async () => {
   const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture()
   expect(childWorkspace.source).toBe(parentWorkspace.path)
