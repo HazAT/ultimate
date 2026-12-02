@@ -52,8 +52,6 @@ function quotedWords(intent: string) {
   return [...blocks, ...inline]
 }
 
-const SKILL_BLOCK = /^<skill name="([^"]+)" location="[^"]*">\n[\s\S]*?\n<\/skill>/
-
 async function personInputs(
   host: Pick<ExtensionHost, 'harness'>,
   conversation: ConversationId,
@@ -80,7 +78,8 @@ async function personInputs(
         typeof input.content === 'string'
           ? input.content
           : input.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-      if (text) inputs.push(text.replace(SKILL_BLOCK, (_, name: string) => `/skill:${name}`))
+      const typed = 'typed' in data && typeof data.typed === 'string' ? data.typed : text
+      if (typed) inputs.push(typed)
     }
     cursor = page.next
   } while (cursor !== undefined)

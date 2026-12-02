@@ -591,13 +591,18 @@ export default host => { host.resource('cleanup.process',()=>{
   })
   it('places each typed input with the login of the person who typed it, queued or not', async () => {
     const origin = 'https://rog.example.ts.net:5799'
-    const { server } = await fixture(false, {
+    const { server, options } = await fixture(false, {
       access: `import { defineExtension } from '@earendil-works/pi-durable'
 export default host => {
   host.access.allow({ origin: '${origin}', verify: async ({ headers }) => ({ login: headers['tailscale-user-login'] }) })
   return defineExtension({ name: 'access' })
 }`,
     })
+    await mkdir(join(options.ultimateRoot, 'skills', 'ship'), { recursive: true })
+    await writeFile(
+      join(options.ultimateRoot, 'skills', 'ship', 'SKILL.md'),
+      '---\nname: ship\ndescription: Ship it.\n---\n\nShip the build.',
+    )
     server.host.faux!.setResponses([held, fauxAssistantMessage('Answered')])
     const submit = (text: string, login?: string, whenBusy?: string, source?: string) =>
       new Promise<number>((resolve, reject) => {
@@ -636,6 +641,7 @@ export default host => {
     )
     expect((await post(server, '/api/conversations/1/abort')).status).toBe(200)
     expect(await submit('next')).toBe(202)
+    expect(await submit('/skill:ship to staging', undefined, 'followUp')).toBe(202)
     await until(
       async () =>
         (await server.harness.snapshot(LiveDoc, server.root.id, context))?.run === undefined,
@@ -680,6 +686,12 @@ export default host => {
       ['follow-up from alice', { ...desktop, login: 'alice@example.com' }],
       ['follow-up by an agent', undefined],
       ['next', desktop],
+      [
+        expect.stringMatching(
+          /^<skill name="ship"[\s\S]*Ship the build\.\n<\/skill>\n\nto staging$/,
+        ),
+        { ...desktop, typed: '/skill:ship to staging' },
+      ],
     ])
   })
   it('orders live-added sections and tools deterministically across reopen', async () => {

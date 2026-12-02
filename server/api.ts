@@ -954,7 +954,17 @@ export async function createApi(
                   content,
                   whenBusy: data.whenBusy,
                   // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched to let a `pi.user` input entry carry data.
-                  ...(person ? { entry: { kind: 'pi.user', data: writerOf(device) } } : {}),
+                  ...(person
+                    ? {
+                        entry: {
+                          kind: 'pi.user',
+                          data: {
+                            ...writerOf(device),
+                            ...(expanded === data.text ? {} : { typed: data.text }),
+                          },
+                        },
+                      }
+                    : {}),
                 },
                 context,
               )

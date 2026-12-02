@@ -152,12 +152,12 @@ it('gathers branch inputs from the person up to the ask, a skill command as type
     })
     await tx.appendEntry(branch, {
       kind: 'pi.user',
-      data: { device: 'desktop chrome on linux' },
+      data: { device: 'desktop chrome on linux', typed: '/skill:verify-ui check the inbox' },
       model: [
         {
           role: 'user',
           content:
-            '<skill name="verify-ui" location="/home/someone/skills/verify-ui/SKILL.md">\nReferences are relative to /home/someone/skills/verify-ui.\n\nSKILL_BODY\n</skill>\n\ncheck the inbox',
+            '<skill name="verify-ui" location="/home/someone/skills/verify-ui/SKILL.md">\nReferences are relative to /home/someone/skills/verify-ui.\n\n```\n</skill>\n```\nSKILL_BODY\n</skill>\n\ncheck the inbox',
           timestamp: 3,
         },
       ],
@@ -253,7 +253,7 @@ it('gathers branch inputs from the person up to the ask, a skill command as type
   ).toEqual({
     ...blind,
     quotedInBrief: [words, blockquoted, curlyQuoted],
-    userInputs: [input, '/skill:verify-ui\n\ncheck the inbox'],
+    userInputs: [input, '/skill:verify-ui check the inbox'],
     answeredQuestions: [
       {
         questions: ['How should this open?', 'Where?'],
