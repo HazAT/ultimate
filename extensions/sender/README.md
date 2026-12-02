@@ -21,9 +21,11 @@ prompt cache holds. Nothing is added to the stored message, the transcript or su
 ## Names
 
 The login is the name until a source knows a better one. Other extensions add sources through `SenderApi.names`
-(`api.ts`); the newest source that knows a login wins, and a found name is kept for the process. `tailscale` adds the
-tailnet's display names (`DisplayName` in `tailscale status --json`), so with it on the line reads
-`Daniel Example <daniel@example.com>`.
+(`api.ts`); the newest source that knows a login wins. Each message's name (or the bare login when no source knows
+it) is looked up once, when the model first sees that message, and saved in the conversation's `sender.names`
+document, so the line never changes afterwards, across restarts too; a source added later names only new messages.
+`tailscale` adds the tailnet's display names from the `tailscale status --json` it reads at start, so with it on the
+line reads `Daniel Example <daniel@example.com>`.
 
 ## Privacy
 
