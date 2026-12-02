@@ -24,7 +24,7 @@ import {
 import { deadline } from '../../lib/timers.shared.ts'
 import type { Cancel } from '../../lib/timers.shared.ts'
 import { MessagesDoc } from '../messages/refs.ts'
-import { keyCard, openQuestions, waitsOnUser } from './open.web.ts'
+import { answerable, keyCard, openQuestions, waitsOnUser } from './open.web.ts'
 import type { Message } from './open.web.ts'
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { QuestionItem } from './question.solid.tsx'
@@ -66,7 +66,7 @@ type CardProps = {
 
 export function MessageQuestions(props: CardProps) {
   return (
-    <Show when={waitsOnUser(props.message) && props.message.id} keyed>
+    <Show when={answerable(props.message) && props.message.id} keyed>
       {(id) => <AnswerCard {...props} id={id} />}
     </Show>
   )
@@ -117,7 +117,7 @@ function AnswerCard(props: CardProps & { id: number }) {
     }
   }
   const Actions = (controls: { disabled: boolean; class?: string }) => (
-    <>
+    <Show when={waitsOnUser(props.message)}>
       <Show when={props.withActions !== false}>
         <Provided point={CardActions} input={{ message: props.message }} last />
       </Show>
@@ -135,7 +135,7 @@ function AnswerCard(props: CardProps & { id: number }) {
       >
         Dismiss
       </Button>
-    </>
+    </Show>
   )
   const alert = () => (
     <Show when={error()}>

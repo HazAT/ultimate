@@ -4,7 +4,7 @@ import { Show, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Card, ROOT, cn, useConversation, useDocOf } from '@/sdk/solid'
 import { openMessage, useAccentOf } from './card-parts.solid.tsx'
-import { openQuestion } from './data.web.ts'
+import { closedWord, openQuestion } from './data.web.ts'
 import { AnsweredEntry, AskedEntry } from './entries.shared.ts'
 import { MessagesDoc } from './refs.ts'
 import type { QuestionNotice } from './refs.ts'
@@ -27,14 +27,18 @@ function Pointer(props: { asked: QuestionNotice }) {
         .entries.filter((candidate) => AnsweredEntry.is(candidate))
         .find((entry) => entry.data.message === props.asked.message)?.data,
   )
+  const message = () => log()?.messages.find((item) => item.id === props.asked.message)
   const open = () => {
-    const message = log()?.messages.find((item) => item.id === props.asked.message)
-    return !outcome() && !!message && openQuestion(message)
+    const asked = message()
+    return !outcome() && !!asked && openQuestion(asked)
   }
   const accent = useAccentOf(() => props.asked.from)
   const state = () => {
     const result = outcome()
-    if (!result) return undefined
+    if (!result) {
+      const asked = message()
+      return asked && closedWord(asked)
+    }
     return `${result.dismissed ? 'dismissed' : 'answered'}${result.via ? ' for you' : ''}`
   }
   const text = () =>

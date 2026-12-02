@@ -3,7 +3,7 @@ import { BACKGROUND_CONTEXT as context, withAbortSignal } from '@earendil-works/
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Messages, MessagesApi } from '../messages/api.ts'
 import { implementAction } from '../../lib/actions.ts'
-import { openQuestion as open } from '../../lib/message-state.shared.ts'
+import { answerable } from '../../lib/message-state.shared.ts'
 import { checkReply, replyText } from '../../lib/question-answers.ts'
 import { AnswerAction, DismissAction } from './refs.ts'
 import type { Reply } from '../../lib/question-answers.ts'
@@ -21,7 +21,7 @@ export const actions = {
     const reply = await host.harness().commit(async (tx) => {
       const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
       const message = log.messages.find((m) => m.id === data.messageId)
-      if (!message || !open(message)) throw new Error(NOT_OPEN)
+      if (!message || !answerable(message)) throw new Error(NOT_OPEN)
       return replyText(data, message.questions ?? [])
     }, context)
     return {

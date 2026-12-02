@@ -63,6 +63,11 @@ export type Message = {
   via?: Via
   /** The Tailscale login of the person whose click sent a user answer or dismissal. */
   login?: string
+  /**
+   * Why a question to the user closed without the user: its asker replaced it with question `replacedBy` (the user
+   * may still answer it), or its asker was concluded.
+   */
+  closed?: { replacedBy: number } | { concluded: true }
 }
 /** Where @ultimate settled a question for the user: its conversation, and the user's input it read the answer from. */
 export type Via = { conversation: ConversationId; entry?: EntryId }
