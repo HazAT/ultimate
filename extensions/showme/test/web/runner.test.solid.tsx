@@ -1,0 +1,100 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { Button } from '@/components/ui/button.solid.tsx'
+import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
+
+vi.mock('../../../../web/src/sdk/client.ts', async () => {
+  const { createStore } = await import('../../../../web/src/sdk/store.ts')
+  const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
+  const { createUiAgent } = await import('../../../../web/src/sdk/agent.ts')
+  return {
+    store: createStore(),
+    uiState: createUiState(undefined),
+    api: {},
+    uiAgent: createUiAgent(),
+  }
+})
+
+import { createRunner } from '../../runner.solid.tsx'
+import type { FromFrame } from '../../protocol.web.ts'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(Element.prototype, 'animate')
+})
+
+it('in a framed page, glides the cursor to the step’s control, presses it and reports the step done', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  Object.defineProperty(Element.prototype, 'animate', {
+    configurable: true,
+    value: () => ({ finished: Promise.resolve() }),
+  })
+  let pressed = 0
+  const container = renderSolid(() => (
+    <>
+      <Button onClick={() => void pressed++}>Open 4 previews</Button>
+      <div data-cursor />
+    </>
+  ))
+  const target = container.querySelector('button')!
+  target.getBoundingClientRect = () => new DOMRect(100, 40, 120, 24)
+  const cursor = container.querySelector<HTMLElement>('[data-cursor]')!
+  const parent = document.body.appendChild(document.createElement('iframe')).contentWindow!
+  const origin = 'http://127.0.0.1:4747'
+  const replies: FromFrame[] = []
+  const answered = new Promise<FromFrame>((resolve) => {
+    parent.postMessage = ((message: FromFrame) => {
+      replies.push(message)
+      if (message.showme === 'done') resolve(message)
+    }) as Window['postMessage']
+  })
+  const stop = createRunner(parent, origin, cursor)
+  const step = {
+    showme: 'step',
+    id: 3,
+    step: {
+      say: 'Open the previews.',
+      do: { label: 'Open 2 previews', kind: 'button', action: 'press' },
+    },
+  }
+  dispatchEvent(
+    new MessageEvent('message', { data: step, origin: 'http://evil.test', source: parent }),
+  )
+  dispatchEvent(new MessageEvent('message', { data: step, origin, source: window }))
+  dispatchEvent(new MessageEvent('message', { data: step, origin, source: parent }))
+  expect(await answered).toEqual({ showme: 'done', id: 3, ok: true })
+  stop()
+  expect(replies).toEqual([{ showme: 'ready' }, { showme: 'done', id: 3, ok: true }])
+  expect(cursor.style.transform).toBe('translate(160px, 52px)')
+  expect(cursor.dataset.shown).toBe('')
+  expect(pressed).toBe(1)
+})
+
+it('reports a step broken when its control is gone', async () => {
+  const container = renderSolid(() => <div data-cursor />)
+  const parent = document.body.appendChild(document.createElement('iframe')).contentWindow!
+  const origin = 'http://127.0.0.1:4747'
+  const answered = new Promise<FromFrame>((resolve) => {
+    parent.postMessage = ((message: FromFrame) => {
+      if (message.showme === 'done') resolve(message)
+    }) as Window['postMessage']
+  })
+  const stop = createRunner(parent, origin, container.querySelector<HTMLElement>('[data-cursor]')!)
+  dispatchEvent(
+    new MessageEvent('message', {
+      data: {
+        showme: 'step',
+        id: 0,
+        step: { say: 'Publish.', do: { label: 'Publish', action: 'press' } },
+      },
+      origin,
+      source: parent,
+    }),
+  )
+  expect(await answered).toEqual({
+    showme: 'done',
+    id: 0,
+    ok: false,
+    broken: 'no control named Publish',
+  })
+  stop()
+})

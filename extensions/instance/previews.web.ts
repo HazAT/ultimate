@@ -18,6 +18,7 @@ export function previewFrameUrl(preview: Preview) {
 
 let previews: Preview[] | undefined
 let shown: { preview: Preview; url: string } | undefined
+let frame: HTMLIFrameElement | undefined
 let refetch = () => {}
 const listeners = new Set<() => void>()
 const changed = () => {
@@ -31,6 +32,12 @@ export const subscribe = (listener: () => void) => {
 export const getPreviews = () => previews
 export const getShown = () => shown
 export const refetchPreviews = () => refetch()
+export const getFrame = () => (frame?.isConnected ? frame : undefined)
+
+export function framed(element: HTMLIFrameElement) {
+  frame = element
+  changed()
+}
 
 export function show(preview: Preview | undefined, url = preview && previewFrameUrl(preview)) {
   shown = preview && url ? { preview, url } : undefined

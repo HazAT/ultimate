@@ -2,7 +2,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import type { Accessor } from 'solid-js'
 import { createEffect, createMemo, For, onCleanup } from 'solid-js'
 import { ROOT, keepLast, useAction, useExternal, useStore } from '@/sdk/solid'
-import { getPreviews, getShown, polled, show, subscribe } from './previews.web.ts'
+import { framed, getPreviews, getShown, polled, show, subscribe } from './previews.web.ts'
 import { ListAction } from './refs.ts'
 
 export function Poll() {
@@ -29,6 +29,7 @@ export function Embedded() {
           <iframe
             allow="clipboard-read; clipboard-write"
             class="size-full border-0"
+            ref={framed}
             src={value().url}
             title={`Preview #${value().preview.conversationId}`}
           />
