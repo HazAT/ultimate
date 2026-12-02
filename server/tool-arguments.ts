@@ -78,11 +78,11 @@ function record(
   sessionId: string | undefined,
 ) {
   const conversationId = trace.conversationOf(sessionId)
-  const extensionCallInheritsTrace = sessionId === undefined
+  const extensionCallInheritsTrace = conversationId === undefined
   const { finish } = trace.begin(
     {
       kind: 'model',
-      caller: sessionId === undefined ? 'extension' : 'agent',
+      caller: extensionCallInheritsTrace ? 'extension' : 'agent',
       callee: model.provider,
       name: `${model.provider}/${model.id}`,
       ...(conversationId === undefined ? {} : { conversationId }),

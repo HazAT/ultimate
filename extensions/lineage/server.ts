@@ -77,6 +77,7 @@ import { hasLogin, hostDefault } from '../../lib/agents.ts'
 import { admitCompaction } from '../../lib/compaction.ts'
 import { githubRepo } from '../../lib/project-identity.ts'
 import { safeToRerun } from '../../lib/replay.ts'
+import { affinity, sideSession } from '../../lib/side-session.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { UiState } from '../../shared/ui-state.ts'
 
@@ -171,6 +172,7 @@ async function ask(
   systemPrompt: string,
   input: string,
   signal: AbortSignal,
+  session: string | undefined,
 ) {
   const model = models.getModel(ref.provider, ref.modelId)
   if (!model) throw new Error(`Model ${ref.provider}/${ref.modelId} is unavailable`)
@@ -181,6 +183,7 @@ async function ask(
       ...(thinking && thinking !== 'off' ? { reasoning: thinking } : {}),
       maxTokens: Math.min(ASK_TOKENS, model.maxTokens || ASK_TOKENS),
       signal,
+      ...affinity(model, session),
     },
   )
   await tx(async (draft) => {
@@ -1325,6 +1328,7 @@ export default function lineageExtension(host: ExtensionHost) {
                 AbortSignal.timeout(300_000),
                 ...(ctx.abortSignal ? [ctx.abortSignal] : []),
               ]),
+              await sideSession(api, api.conversationId, ctx),
             )
             summary = await api.memo(
               'lineage.summary',

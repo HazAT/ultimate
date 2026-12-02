@@ -1,3 +1,4 @@
+import { sideSession } from '../../lib/side-session.ts'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -1173,6 +1174,7 @@ function quietTask(host: ExtensionHost) {
               {
                 model,
                 response: await runtime.memo<ResponseReceipt>(`response:${memo}`, ctx),
+                session: await sideSession(runtime, runtime.conversationId, ctx),
                 save: (answer) => runtime.memo(`response:${memo}`, answer, ctx),
               },
             )

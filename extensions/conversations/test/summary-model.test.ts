@@ -13,6 +13,7 @@ import {
   Harness,
   hook,
   MemoryStorage,
+  ProviderDoc,
   UsageDoc,
 } from '@earendil-works/pi-durable'
 import { afterEach, expect, it } from 'vitest'
@@ -41,13 +42,24 @@ afterEach(async () => {
 /** A summary provider whose models answer with a valid reply summary; `requests` records what was asked. */
 function summaryProvider(provider: string, ids: string[]) {
   const handle = fauxProvider({ provider, models: ids.map((id) => ({ id, reasoning: true })) })
-  const requests: { model: string; reasoning: SimpleStreamOptions['reasoning'] }[] = []
+  for (const model of handle.models)
+    if (model.id === 'routed')
+      Object.assign(model, { compat: { sendSessionAffinityHeaders: true } })
+  const requests: {
+    model: string
+    reasoning: SimpleStreamOptions['reasoning']
+    sessionId?: string
+  }[] = []
   return {
     requests,
     provider: {
       ...handle.provider,
       streamSimple(model: Model<Api>, _context: unknown, options?: SimpleStreamOptions) {
-        requests.push({ model: `${model.provider}/${model.id}`, reasoning: options?.reasoning })
+        requests.push({
+          model: `${model.provider}/${model.id}`,
+          reasoning: options?.reasoning,
+          sessionId: options?.sessionId,
+        })
         const stream = createAssistantMessageEventStream()
         const answer = {
           ...fauxAssistantMessage(
@@ -95,7 +107,7 @@ async function launch({
   const models = createModels()
   const main = fauxProvider({ tokensPerSecond: 100000 })
   const luna = summaryProvider('openai-codex', ['gpt-6-luna'])
-  const acme = summaryProvider('acme', ['mini', 'large'])
+  const acme = summaryProvider('acme', ['mini', 'large', 'routed'])
   models.setProvider(main.provider)
   models.setProvider(luna.provider)
   models.setProvider(acme.provider)
@@ -206,6 +218,7 @@ async function launch({
         delete (await tx.doc(Summaries, root.id)).generatedTitle
         ;(await tx.doc(Metadata, root.id)).title = title
       }, context),
+    providerSession: async () => (await harness.snapshot(ProviderDoc, root.id, context))?.sessionId,
     ledger: async () =>
       Object.keys((await harness.snapshot(UsageDoc, root.id, context))?.models ?? {}),
     start,
@@ -236,6 +249,20 @@ it('asks the configured summary model with its thinking level and records it', a
     { activity: 'Implemented the change.', model: 'acme/mini' },
   ])
   expect(await f.ledger()).toEqual(['faux/faux-1', 'acme/mini'])
+})
+
+it('sends a derived session id only to a summary model that routes by session affinity', async () => {
+  const routed = await launch({ user: { summaryModel: 'acme/routed' } })
+  await routed.submit()
+  await until(async () => (await routed.read())?.assessmentStatus === 'ready')
+  const session = await routed.providerSession()
+  expect(session).toBeDefined()
+  expect(routed.requests().map((request) => request.sessionId)).toEqual([`${session}:side`])
+
+  const plain = await launch({ user: { summaryModel: 'acme/mini' } })
+  await plain.submit()
+  await until(async () => (await plain.read())?.assessmentStatus === 'ready')
+  expect(plain.requests().map((request) => request.sessionId)).toEqual([undefined])
 })
 
 it('uses the tiny family, GPT-6 Luna with low thinking, when no summary model is set', async () => {

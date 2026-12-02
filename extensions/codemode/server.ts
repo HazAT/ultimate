@@ -1,3 +1,4 @@
+import { sideSession } from '../../lib/side-session.ts'
 import { join } from 'node:path'
 import { offsetEntryId } from '../../lib/ids.shared.ts'
 import type {
@@ -544,7 +545,12 @@ export default function codemode(host: ExtensionHost) {
               SUMMARY_SYSTEM,
               task.input.input,
               AbortSignal.any([runtime.signal, AbortSignal.timeout(60_000)]),
-              { model, response, save: (received) => runtime.memo('response', received, ctx) },
+              {
+                model,
+                response,
+                session: await sideSession(runtime, runtime.conversationId, ctx),
+                save: (received) => runtime.memo('response', received, ctx),
+              },
             )
             if (response.stopReason === 'stop') summary = parseSummary(response.text)
           }
