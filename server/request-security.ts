@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 import { BlockList, isIP } from 'node:net'
 import type { Device, UiSource } from '../shared/events.ts'
-import { SOURCE_HEADER } from '../shared/protocol.ts'
+import { SOURCE_HEADER, ZONE_HEADER } from '../shared/protocol.ts'
 import { meansNone } from '../lib/errors.shared.ts'
 
 export interface AccessRule {
@@ -86,6 +86,16 @@ export function sourceOf(headers: IncomingHttpHeaders): UiSource {
   }
 }
 
+function zoneOf(header: string | string[] | undefined) {
+  if (typeof header !== 'string' || header.length > 64 || !/^[\w+-]+(\/[\w+-]+)*$/.test(header))
+    return undefined
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: header }).resolvedOptions().timeZone
+  } catch (error) {
+    return meansNone(error)
+  }
+}
+
 export function deviceOf(headers: IncomingHttpHeaders): Device {
   const agent = headers['user-agent'] ?? ''
   const kind = /Mobi|iPhone|Android/.test(agent) ? 'phone' : 'desktop'
@@ -98,11 +108,25 @@ export function deviceOf(headers: IncomingHttpHeaders): Device {
         : /Safari/.test(agent)
           ? 'safari'
           : 'other'
+  const os = /Android/.test(agent)
+    ? ' on android'
+    : /iPhone|iPad|iPod/.test(agent)
+      ? ' on ios'
+      : /Mac OS X/.test(agent)
+        ? ' on macos'
+        : /Windows/.test(agent)
+          ? ' on windows'
+          : /CrOS/.test(agent)
+            ? ' on chromeos'
+            : /Linux/.test(agent)
+              ? ' on linux'
+              : ''
+  const zone = zoneOf(headers[ZONE_HEADER])
+  const device = { device: `${kind} ${browser}${os}`, ...(zone ? { zone } : {}) }
   const login = headers['tailscale-user-login']
-  if (!proxied(headers) || typeof login !== 'string' || !login)
-    return { device: `${kind} ${browser}` }
+  if (!proxied(headers) || typeof login !== 'string' || !login) return device
   const address = lastProxyVouchedTailnetAddress(headers['x-forwarded-for'])
-  return { device: `${kind} ${browser}`, login, ...(address ? { address } : {}) }
+  return { ...device, login, ...(address ? { address } : {}) }
 }
 
 export function writerDevice(headers: IncomingHttpHeaders): Device {

@@ -73,7 +73,9 @@ export function delivery(host: ExtensionHost) {
             delivery: task.input.note ? 'note' : task.input.steer ? 'steer' : 'followUp',
             ...(replayStableImages.length ? { images: replayStableImages.length } : {}),
             ...(m.remote ? { remote: m.remote } : {}),
+            ...(m.device ? { device: m.device } : {}),
             ...(m.login ? { login: m.login } : {}),
+            ...(m.zone ? { zone: m.zone } : {}),
           },
         }
 

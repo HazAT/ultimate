@@ -3,6 +3,7 @@ import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import type { Reply } from '../questions/refs.ts'
+import type { Writer } from '../../shared/events.ts'
 
 /** How one turn reached the model: the recording itself (`audio`) or its transcript (`text`). */
 export type SideChatRoute = 'audio' | 'text'
@@ -53,7 +54,7 @@ export type SideChatTurn = {
   images?: number
   /** The page that sent it (page-agent's `pageId`): `ui` calls answering it run there. */
   page?: string
-}
+} & Partial<Writer>
 
 /**
  * What an ended side chat hands back, written as a passive `side-chat.summary` entry in the source conversation:
@@ -94,7 +95,7 @@ export type SideChatHandoff = {
   /** How many earlier turns `words` leaves out. */
   earlier?: number
   from: ConversationId
-}
+} & Partial<Writer>
 
 /**
  * On a side chat fork: what it forked from, each recording's transcript by recording id once its durable transcription

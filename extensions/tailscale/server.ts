@@ -12,6 +12,7 @@ import { userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { ExtensionAction } from '../../server/actions.ts'
 import { TailscaleApi } from './api.ts'
+import { SenderApi } from '../sender/api.ts'
 import type { Status } from './api.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { RetryAction, StatusAction } from './refs.ts'
@@ -79,12 +80,16 @@ export default function tailscale(host: ExtensionHost) {
     ) as {
       BackendState?: string
       Self?: { DNSName?: string; UserID?: string }
-      User?: Record<string, { LoginName?: string }>
+      User?: Record<string, { LoginName?: string; DisplayName?: string }>
       CertDomains?: string[]
     }
   const ownerOf = (node: ReturnType<typeof parsePreserving64BitUserIds>) => {
     const login = node.Self?.UserID ? node.User?.[node.Self.UserID]?.LoginName : undefined
     return login ? [login] : undefined
+  }
+  async function displayNameOf(login: string) {
+    const users = parsePreserving64BitUserIds((await command(['status', '--json'])).stdout).User
+    return Object.values(users ?? {}).find((user) => user.LoginName === login)?.DisplayName
   }
   const fail = (state: Status['state'], hint: string) => {
     set({ state, allow: status.allow, hint })
@@ -325,6 +330,10 @@ export default function tailscale(host: ExtensionHost) {
   host.onOpen(startOrJoinCurrentRepair)
   retries.set(host, startOrJoinCurrentRepair)
   host.implement(TailscaleApi, { status: () => status })
+  host.onOpen(async (opened) => {
+    const sender = host.want(SenderApi)
+    if (sender) opened.defer(sender.names((login) => displayNameOf(login)))
+  })
   host.onClose(async () => {
     closed = true
     await opening

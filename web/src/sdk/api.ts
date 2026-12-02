@@ -14,7 +14,7 @@ import type {
   UiUpdateRequest,
   UiUpdateResponse,
 } from '../../../shared/protocol.ts'
-import { SOURCE_HEADER } from '../../../shared/protocol.ts'
+import { SOURCE_HEADER, ZONE_HEADER } from '../../../shared/protocol.ts'
 import { writerNow } from './writer.ts'
 import type { UiWho } from './writer.ts'
 import type { ActionRef } from '../../../shared/extension-api.ts'
@@ -92,6 +92,7 @@ async function postJson<T>(
     headers: {
       'Content-Type': 'application/json',
       [SOURCE_HEADER]: who,
+      [ZONE_HEADER]: Intl.DateTimeFormat().resolvedOptions().timeZone,
     },
     body: JSON.stringify(body),
 

@@ -41,7 +41,7 @@ import type { TraceReader } from './trace.ts'
 import type { Api, Catalogue } from '../shared/extension-api.ts'
 import { inExtensionTests } from '../shared/extension-api.ts'
 import { secretMetadata } from '../lib/secrets.ts'
-import { ChangedEvent } from '../shared/events.ts'
+import { ChangedEvent, writerOf } from '../shared/events.ts'
 import type { Device, UiSource } from '../shared/events.ts'
 import { inProcess, isMissing, meansNone } from '../lib/errors.shared.ts'
 import { closeOnWatchError } from '../lib/watch.ts'
@@ -421,6 +421,7 @@ export async function loadExtensions(
         host: facetHosts.get(name)!,
         conversationId,
         ...(device ? { device } : {}),
+        ...(device && by.source === 'person' ? { writer: writerOf(device) } : {}),
         by,
         uiChanged: async (tx, change) => {
           const data = uiChange(by, { ...change, conversation: conversationId })
