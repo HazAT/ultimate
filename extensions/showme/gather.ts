@@ -9,7 +9,7 @@ export type IntentBrief = { brief: string; quotedInBrief: string[] }
 export type BlindInput = IntentBrief & {
   userInputs: string[]
   answeredQuestions: {
-    questions: { text: string; options: { label: string; detail?: string }[] }[]
+    questions: string[]
     answer: string
   }[]
   previewUrl: string
@@ -37,14 +37,7 @@ function answeredQuestions(
       return []
     const answer = replies.get(message.id)
     if (answer === undefined) return []
-    const questions = message.questions?.map(({ text, options = [] }) => ({
-      text,
-      options: options.map(({ label, detail }) => ({
-        label,
-        ...(detail !== undefined ? { detail } : {}),
-      })),
-    })) ?? [{ text: message.text, options: [] }]
-    return [{ questions, answer }]
+    return [{ questions: message.questions?.map(({ text }) => text) ?? [message.text], answer }]
   })
 }
 
@@ -58,6 +51,8 @@ function quotedWords(intent: string) {
   )
   return [...blocks, ...inline]
 }
+
+const SKILL_BLOCK = /^<skill name="([^"]+)" location="[^"]*">\n[\s\S]*?\n<\/skill>/
 
 async function personInputs(
   host: Pick<ExtensionHost, 'harness'>,
@@ -85,7 +80,7 @@ async function personInputs(
         typeof input.content === 'string'
           ? input.content
           : input.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-      if (text) inputs.push(text)
+      if (text) inputs.push(text.replace(SKILL_BLOCK, (_, name: string) => `/skill:${name}`))
     }
     cursor = page.next
   } while (cursor !== undefined)

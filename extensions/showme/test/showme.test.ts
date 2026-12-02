@@ -134,7 +134,7 @@ async function fixture() {
   }
 }
 
-it('gathers branch inputs from the person up to the ask, quoted intent, and verbatim answers without previews', async () => {
+it('gathers branch inputs from the person up to the ask, a skill command as typed, quoted intent, and verbatim answers without options', async () => {
   const f = await fixture()
   const branch = await f.branch()
   const answer =
@@ -149,6 +149,18 @@ it('gathers branch inputs from the person up to the ask, quoted intent, and verb
     await tx.appendEntry(branch, {
       kind: 'pi.user',
       model: [{ role: 'user', content: 'OTHER_AGENT_MESSAGE', timestamp: 2 }],
+    })
+    await tx.appendEntry(branch, {
+      kind: 'pi.user',
+      data: { device: 'desktop chrome on linux' },
+      model: [
+        {
+          role: 'user',
+          content:
+            '<skill name="verify-ui" location="/home/someone/skills/verify-ui/SKILL.md">\nReferences are relative to /home/someone/skills/verify-ui.\n\nSKILL_BODY\n</skill>\n\ncheck the inbox',
+          timestamp: 3,
+        },
+      ],
     })
     const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
     log.messages.push(
@@ -241,27 +253,10 @@ it('gathers branch inputs from the person up to the ask, quoted intent, and verb
   ).toEqual({
     ...blind,
     quotedInBrief: [words, blockquoted, curlyQuoted],
-    userInputs: [input],
+    userInputs: [input, '/skill:verify-ui\n\ncheck the inbox'],
     answeredQuestions: [
       {
-        questions: [
-          {
-            text: 'How should this open?',
-            options: [
-              { label: 'Inline', detail: 'Keep the list visible' },
-              { label: 'Dialog', detail: 'Open a separate window' },
-              { label: 'In', detail: 'Not the same as Inline' },
-            ],
-          },
-          {
-            text: 'Where?',
-            options: [
-              { label: 'CLI, with flags', detail: 'No interactive setup' },
-              { label: 'CLI', detail: 'Ask every time' },
-              { label: 'Web', detail: 'Show the status' },
-            ],
-          },
-        ],
+        questions: ['How should this open?', 'Where?'],
         answer,
       },
     ],

@@ -134,7 +134,11 @@ function sendStep(active: ActiveReplay, frame: BoundFrame, id: number, step: Sho
     }
     const expire = deadline(ACK_MS, () => {
       stop()
-      reject(new Error('The preview did not acknowledge the step. It may already have run.'))
+      reject(
+        new Error(
+          'The preview did not acknowledge the step. Check its state before replaying: the step may have run.',
+        ),
+      )
     })
     addEventListener(
       'message',

@@ -37,7 +37,7 @@ vi.mock('../../../read-aloud/ui.solid.tsx', () => ({
 const { startReplay, currentReplay, runningPreviewOf } = await import('../../player.solid.tsx')
 
 it('refuses another preview on the same branch even if it reuses the recorded tailnet address', () => {
-  const recorded = { status: 'ready' as const, previewUrl: preview.url, previewTailnet: tailnet }
+  const recorded = { status: 'ready' as const, previewUrl: preview.url }
   const replacement = { ...preview, id: 'replacement', url: 'http://127.0.0.1:41235/', tailnet }
   expect(runningPreviewOf([replacement], preview.conversationId, recorded)).toBeUndefined()
 })
