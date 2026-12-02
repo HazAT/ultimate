@@ -18,3 +18,6 @@ export function agentSource(events: { emit: (channel: string, data: SourceNaviga
 
 export const senderAgent = (origin: AgentOrigin, label?: string) =>
   label === 'agent' ? undefined : (label ?? (origin.kind === 'report' ? origin.agent : undefined))
+
+export const withoutReturnedModel = (text: string) =>
+  text.replace(/^Returned model: \S+\/\S+\n/, '')
