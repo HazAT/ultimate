@@ -331,4 +331,8 @@ it('refuses browser refs, saves a valid script, and uses the original input to r
     broken: { step: 0, reason: 'The filter is disabled.' },
   })
   expect(f.rewrite).toHaveBeenCalledTimes(1)
+  f.previews.splice(0, 1, { url: 'http://127.0.0.1:4899', conversationId: branch })
+  await expect(repair('Try again')).rejects.toThrow('The preview stopped')
+  expect((await f.script(branch, 1))?.status).toBe('broken')
+  expect(f.children).toHaveLength(3)
 })

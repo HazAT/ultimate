@@ -146,6 +146,22 @@ const completed = { status: 'terminal', outcome: { status: 'completed', result: 
 const tools = ['browser', 'showme_save']
 const recordings = new WeakMap<ExtensionHost, ReturnType<typeof recorder>>()
 
+async function requireRecordedPreview(
+  host: ExtensionHost,
+  conversation: ConversationId,
+  previewUrl: string,
+) {
+  const running = await host.want(InstanceApi)?.running()
+  if (
+    !running?.some(
+      (preview) => preview.conversationId === conversation && preview.url === previewUrl,
+    )
+  )
+    throw new Error(
+      'The preview stopped. Start a new preview and ask a new question to record again.',
+    )
+}
+
 function recorder(host: ExtensionHost) {
   const conversations = host.need(ConversationsApi)
   const children = host.need(SubagentsApi)
@@ -222,14 +238,7 @@ function recorder(host: ExtensionHost) {
           )
             throw new Error('Enable browser and ShowMe to record a walkthrough.')
           const { previewUrl } = (await runtime.snapshot(Scripts, conversation, ctx))![message]
-          if (
-            !(await host.want(InstanceApi)?.running())?.some(
-              (preview) => preview.conversationId === conversation && preview.url === previewUrl,
-            )
-          )
-            throw new Error(
-              'The preview stopped. Start a new preview and ask a new question to record again.',
-            )
+          await requireRecordedPreview(host, conversation, previewUrl)
           const input =
             'intent' in source
               ? await gather(
@@ -416,6 +425,7 @@ export const actions = {
       if (script?.status === 'repairing') return { started: false }
       if ((script?.status !== 'ready' && script?.status !== 'broken') || !script.steps?.[step])
         throw new Error('Repair needs an existing ShowMe script and a step within it.')
+      await requireRecordedPreview(host, branch, script.previewUrl)
       script.status = 'repairing'
       script.broken = { step, reason }
       delete script.changed
