@@ -947,14 +947,20 @@ export async function createApi(
                   ]
                 : expanded
               const device = writerDevice(request.headers)
+              const { login } = device
               const submission = await conversation.submit(
                 {
                   type: 'input',
                   content,
                   whenBusy: data.whenBusy,
                   // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched to let a `pi.user` input entry carry data.
-                  ...(device.login
-                    ? { entry: { kind: 'pi.user', data: { login: device.login } } }
+                  ...(sourceOf(request.headers).source === 'person'
+                    ? {
+                        entry: {
+                          kind: 'pi.user',
+                          data: { source: 'person', ...(login ? { login } : {}) },
+                        },
+                      }
                     : {}),
                 },
                 context,

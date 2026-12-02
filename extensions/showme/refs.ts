@@ -14,7 +14,6 @@ export type ShowMeStep = {
 export type ShowMeScript = {
   status: 'recording' | 'ready' | 'stuck' | 'broken' | 'repairing'
   previewUrl: string
-  previewTailnet?: string
   steps?: ShowMeStep[]
   found?: false
   stuck?: string

@@ -1,64 +1,18 @@
 import type { Context } from '@earendil-works/chord/context'
 import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import type { ConversationId } from '@earendil-works/pi-durable'
+import type { ConversationId, Cursor, EntryId } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Messages } from '../messages/api.ts'
-import type { Message, Question } from '../messages/api.ts'
+import type { Message } from '../messages/api.ts'
 
-export type IntentBrief = { brief: string; userInputs: string[] }
+export type IntentBrief = { brief: string; quotedInBrief: string[] }
 export type BlindInput = IntentBrief & {
+  userInputs: string[]
   answeredQuestions: {
-    questions: string[]
+    questions: { text: string; options: { label: string; detail?: string }[] }[]
     answer: string
-    selected: { label: string; detail?: string }[]
   }[]
   previewUrl: string
-}
-
-function commaSeparatedPicks(picks: string, labels: string[]) {
-  const chunks = picks.split(', ')
-  if (labels.every((label) => !label.includes(', '))) return chunks
-  const matches = new Map<number, string[] | null>([[chunks.length, []]])
-  const options = labels.map((label) => ({ label, length: label.split(', ').length }))
-  for (let at = chunks.length - 1; at >= 0; at--) {
-    for (const { label, length } of options) {
-      const rest = matches.get(at + length)
-      if (rest === undefined || chunks.slice(at, at + length).join(', ') !== label) continue
-      if (!rest || matches.has(at)) {
-        matches.set(at, null)
-        break
-      }
-      matches.set(at, [label, ...rest])
-    }
-  }
-  return matches.get(0) ?? []
-}
-
-function selectedOptions(question: Question, blocks: string[]) {
-  const { text, ref, options = [] } = question
-  if (!options.length) return []
-  const heading = ref
-    ? `(?:${RegExp.escape(ref)}: |${RegExp.escape(ref)}(?<keys>[a-z,]+)\\. ${RegExp.escape(text)}: )`
-    : `${RegExp.escape(text)}: `
-  const headingPattern = new RegExp(`^${heading}(?<picks>[\\s\\S]+)$`)
-  const recorded = blocks.map((block) => block.match(headingPattern)?.groups).find(Boolean)
-  if (!recorded) return []
-  const { picks, keys } = recorded
-  const labels = keys
-    ? options.flatMap(({ key, label }) =>
-        key && keys.split(',').includes(key) && `, ${picks}, `.includes(`, ${label}, `)
-          ? [label]
-          : [],
-      )
-    : question.kind === 'multi'
-      ? commaSeparatedPicks(
-          picks,
-          options.map(({ label }) => label),
-        )
-      : [picks]
-  return options.flatMap(({ label, detail }) =>
-    labels.includes(label) ? [{ label, ...(detail !== undefined ? { detail } : {}) }] : [],
-  )
 }
 
 function answeredQuestions(
@@ -83,14 +37,14 @@ function answeredQuestions(
       return []
     const answer = replies.get(message.id)
     if (answer === undefined) return []
-    const blocks = answer.split('\n\n')
-    const note = blocks.findIndex((block) => block.startsWith('Note: '))
-    const selected = (message.questions ?? []).flatMap((question) =>
-      selectedOptions(question, note === -1 ? blocks : blocks.slice(0, note)),
-    )
-    return [
-      { questions: message.questions?.map(({ text }) => text) ?? [message.text], answer, selected },
-    ]
+    const questions = message.questions?.map(({ text, options = [] }) => ({
+      text,
+      options: options.map(({ label, detail }) => ({
+        label,
+        ...(detail !== undefined ? { detail } : {}),
+      })),
+    })) ?? [{ text: message.text, options: [] }]
+    return [{ questions, answer }]
   })
 }
 
@@ -105,24 +59,59 @@ function quotedWords(intent: string) {
   return [...blocks, ...inline]
 }
 
+async function personInputs(
+  host: Pick<ExtensionHost, 'harness'>,
+  conversation: ConversationId,
+  maxEntryId: EntryId,
+  ctx: Context,
+) {
+  const branch = await host.harness().conversation(conversation, ctx)
+  const inputs: string[] = []
+  let cursor: Cursor | undefined
+  do {
+    const page = await branch!.entries({ maxEntryId, order: 'ascending' }, 100, cursor, ctx)
+    for (const { conversationId, kind, data, model } of page.items) {
+      if (
+        conversationId !== conversation ||
+        kind !== 'pi.user' ||
+        !data ||
+        typeof data !== 'object' ||
+        !('source' in data) ||
+        data.source !== 'person'
+      )
+        continue
+      const input = model?.[0]
+      if (input?.role !== 'user') continue
+      const text =
+        typeof input.content === 'string'
+          ? input.content
+          : input.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+      if (text) inputs.push(text)
+    }
+    cursor = page.next
+  } while (cursor !== undefined)
+  return inputs
+}
+
 export async function gather(
   host: Pick<ExtensionHost, 'harness'>,
   conversation: ConversationId,
-  message: number,
+  ask: { message: number; entry: EntryId },
   intent: string,
   previewUrl: string,
   rewrite: (intent: string) => Promise<IntentBrief>,
   ctx: Context,
 ): Promise<BlindInput> {
   const log = await host.harness().snapshot(Messages, ROOT_CONVERSATION_ID, ctx)
-  const { brief, userInputs } = await rewrite(intent)
+  const { brief, quotedInBrief } = await rewrite(intent)
   const quotes = quotedWords(intent)
   return {
     brief,
-    userInputs: userInputs.filter(
+    quotedInBrief: quotedInBrief.filter(
       (words) => words.trim() && quotes.some((quote) => quote.includes(words)),
     ),
-    answeredQuestions: answeredQuestions(log?.messages ?? [], conversation, message),
+    userInputs: await personInputs(host, conversation, ask.entry, ctx),
+    answeredQuestions: answeredQuestions(log?.messages ?? [], conversation, ask.message),
     previewUrl,
   }
 }

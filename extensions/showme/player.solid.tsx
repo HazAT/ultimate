@@ -51,12 +51,12 @@ export function runningPreviewOf(
   conversation: ConversationId,
   script: ShowMeScript,
 ) {
-  for (const preview of known ?? []) {
-    if (!preview.running || preview.conversationId !== conversation) continue
-    const url = previewFrameUrl(preview)
-    if (url && (url === script.previewUrl || url === script.previewTailnet)) return { preview, url }
-  }
-  return undefined
+  const preview = known?.find(
+    (item) =>
+      item.running && item.conversationId === conversation && item.url === script.previewUrl,
+  )
+  const url = preview && previewFrameUrl(preview)
+  return preview && url ? { preview, url } : undefined
 }
 
 function frameReady(active: ActiveReplay, url: string) {
@@ -111,6 +111,11 @@ function frameReady(active: ActiveReplay, url: string) {
   })
 }
 
+const frameGone = () =>
+  new Error(
+    'The preview went away mid-step. Reopen it and check its state before replaying: the last step may have run.',
+  )
+
 function sendStep(active: ActiveReplay, frame: BoundFrame, id: number, step: ShowMeStep) {
   const {
     id: replay,
@@ -119,7 +124,7 @@ function sendStep(active: ActiveReplay, frame: BoundFrame, id: number, step: Sho
   } = active
   return new Promise<string | undefined>((resolve, reject) => {
     if (!isCurrentFrame(frame)) {
-      reject(new Error('The preview went away'))
+      reject(frameGone())
       return
     }
     const listening = new AbortController()
@@ -169,7 +174,7 @@ function cancel(active: ActiveReplay, reason?: Error) {
 
 function watchFrame(active: ActiveReplay, frame: BoundFrame) {
   const gone = () => {
-    if (!active.abort.signal.aborted) cancel(active, new Error('The preview went away'))
+    if (!active.abort.signal.aborted) cancel(active, frameGone())
   }
   const listener = new AbortController()
   const observer = new MutationObserver((changes) => {

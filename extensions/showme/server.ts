@@ -8,7 +8,7 @@ import {
   defineTool,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId, Tx } from '@earendil-works/pi-durable'
 import { arr, lit, map, obj, opt, str, union, unknown, unsafe } from '@earendil-works/pi-schema'
 import { agentDefinitions, hostDefault } from '../../lib/agents.ts'
 import { implementAction } from '../../lib/actions.ts'
@@ -29,7 +29,9 @@ import type { ShowMeScript, ShowMeStep } from './refs.ts'
 
 type Target = { conversation: ConversationId; message: number }
 type Attempt = Target & {
-  source: { intent: string } | { steps: ShowMeStep[]; step: number; reason: string }
+  source:
+    | { intent: string; askEntry: EntryId }
+    | { steps: ShowMeStep[]; step: number; reason: string }
 }
 
 export const Scripts = defineDoc<Record<number, ShowMeScript>>({
@@ -117,20 +119,19 @@ const save = defineTool({
         )
       const { conversation, message } = claim.target
       const scripts = await tx.doc(Scripts, conversation)
-      const { previewUrl, previewTailnet, broken, steps: previous } = scripts[message]
-      const preview = { previewUrl, ...(previewTailnet ? { previewTailnet } : {}) }
+      const { previewUrl, broken, steps: previous } = scripts[message]
       scripts[message] =
         'found' in result
           ? broken
             ? {
-                ...preview,
+                previewUrl,
                 status: 'broken',
                 steps: previous,
                 broken: { step: broken.step, reason: result.stuck },
               }
-            : { ...preview, status: 'stuck', ...result }
+            : { previewUrl, status: 'stuck', ...result }
           : {
-              ...preview,
+              previewUrl,
               status: 'ready',
               steps: result.steps,
               ...(broken && !isDeepStrictEqual(previous, result.steps) ? { changed: true } : {}),
@@ -196,12 +197,12 @@ function recorder(host: ExtensionHost) {
       !('brief' in result) ||
       typeof result.brief !== 'string' ||
       !result.brief.trim() ||
-      !('userInputs' in result) ||
-      !Array.isArray(result.userInputs) ||
-      !result.userInputs.every((words) => typeof words === 'string')
+      !('quotedInBrief' in result) ||
+      !Array.isArray(result.quotedInBrief) ||
+      !result.quotedInBrief.every((words) => typeof words === 'string')
     )
       throw new Error(noBrief)
-    return { brief: result.brief.trim(), userInputs: result.userInputs }
+    return { brief: result.brief.trim(), quotedInBrief: result.quotedInBrief }
   }
   const task = defineTask<
     Attempt,
@@ -244,7 +245,7 @@ function recorder(host: ExtensionHost) {
               ? await gather(
                   host,
                   conversation,
-                  message,
+                  { message, entry: source.askEntry },
                   source.intent,
                   previewUrl,
                   (intent) => rewrite(intent, brief.instructions, runtime.signal),
@@ -381,11 +382,10 @@ export default function showme(host: ExtensionHost) {
       scripts[message] = {
         status: 'recording',
         previewUrl: preview.url,
-        ...(preview.tailnet ? { previewTailnet: preview.tailnet } : {}),
       }
       await tx.createTask(
         task,
-        { conversation: from, message, source: { intent: branch.intent } },
+        { conversation: from, message, source: { intent: branch.intent, askEntry: event.id } },
         taskOwner(from),
       )
     },

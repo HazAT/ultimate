@@ -59,11 +59,10 @@ call: `agent` for an agent's call on the server, or the page's `x-ultimate-sourc
 agent bridge runs an `act`, `app` inside `writingAs('app', …)`, else `person`, or `agent` on a page an agent
 opened). A `/api/ui` op's own `who` overrides the header, so one page-exit request carries several writers. The page's claim is an attribution label, not a
 permission. Who typed an input stays with it: a
-prompt, steer or follow-up typed in the composer through Tailscale Serve is placed as a `pi.user` entry with
-`data: {login}`, an answer from a card as a `board.message` input and a dismissal as a `board.message` note, each with
-`login` in its data, and a review as `review.comments` with `login`. Input from loopback, agents (also an agent driving
-the page, `x-ultimate-source: agent`), automations, other projects, side-chat turns and ACP carries none, and no entry
-stores the address. The login is attribution, not proof: it is what Serve vouched for, and a process with local
+prompt, steer or follow-up a person types in the composer is placed as a `pi.user` entry with `data: {source: 'person'}`
+and the `login` when submitted through Tailscale Serve. A card answer (`board.message` input), dismissal
+(`board.message` note) and review (`review.comments`) also carry the Serve login. Agent and app submits from the
+page carry neither a `source: 'person'` marker nor a login. No entry stores the address. The login is attribution, not proof: it is what Serve vouched for, and a process with local
 access to the machine is inside that trust boundary. The field is optional and open: any server extension that submits a user
 message on someone's behalf, such as a bridge from a chat app or a phone, may set `entry: {kind: 'pi.user', data:
 {login}}`, and readers treat it the same whoever wrote it; a browser cannot set it (typed input takes it only from

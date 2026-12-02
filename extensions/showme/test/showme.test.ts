@@ -32,7 +32,7 @@ const previewUrl = 'http://ultimate.localhost:12345'
 const words = 'Make filtering easy.'
 const intent = `The user asked, "${words}" Implement it in extensions/sample/server.ts: (1) edit; (2) test.`
 const brief = 'Help users find a conversation by filtering the list.'
-const blind = { brief, userInputs: [words], answeredQuestions: [], previewUrl }
+const blind = { brief, quotedInBrief: [words], userInputs: [], answeredQuestions: [], previewUrl }
 const closes: (() => Promise<void>)[] = []
 afterEach(async () => {
   for (const close of closes.splice(0)) await close()
@@ -76,7 +76,7 @@ async function fixture() {
     return child
   }
   const rewrite = vi.fn<() => Promise<{ text: string; stopReason: string }>>(async () => ({
-    text: JSON.stringify({ brief, userInputs: [words] }),
+    text: JSON.stringify({ brief, quotedInBrief: [words] }),
     stopReason: 'stop',
   }))
   services.provided.set('conversations', {
@@ -134,14 +134,20 @@ async function fixture() {
   }
 }
 
-it('gathers only the rewritten brief, the person’s words, answered questions, and the URL', async () => {
+it('gathers branch inputs from the person up to the ask, quoted intent, and verbatim answers without previews', async () => {
   const f = await fixture()
   const branch = await f.branch()
   const answer =
     'How should this open?: Inline\n\n2a,c. Where?: CLI, with flags, Web\n\nNote: Dialog would not work. Give it a shortcut.'
+  const input = 'Give me a keyboard shortcut.'
   await f.h.commit(async (tx) => {
     await tx.appendEntry(branch, {
-      kind: 'board.message',
+      kind: 'pi.user',
+      data: { source: 'person' },
+      model: [{ role: 'user', content: input, timestamp: 2 }],
+    })
+    await tx.appendEntry(branch, {
+      kind: 'pi.user',
       model: [{ role: 'user', content: 'OTHER_AGENT_MESSAGE', timestamp: 2 }],
     })
     const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
@@ -197,13 +203,23 @@ it('gathers only the rewritten brief, the person’s words, answered questions, 
       },
     )
   }, context)
+  const ask = await f.ask(branch, 3)
+  await f.h.commit(
+    (tx) =>
+      tx.appendEntry(branch, {
+        kind: 'pi.user',
+        data: { source: 'person' },
+        model: [{ role: 'user', content: 'AFTER_THE_ASK', timestamp: 2 }],
+      }),
+    context,
+  )
   const blockquoted = 'I need it on my phone, too.'
   const curlyQuoted = 'I use it daily.'
   const quotedIntent = `${intent}\n\n> ${blockquoted}\n\nThe user added, “${curlyQuoted}”`
-  const rewrite = vi.fn<(intent: string) => Promise<{ brief: string; userInputs: string[] }>>(
+  const rewrite = vi.fn<(intent: string) => Promise<{ brief: string; quotedInBrief: string[] }>>(
     async () => ({
       brief,
-      userInputs: [
+      quotedInBrief: [
         words,
         blockquoted,
         curlyQuoted,
@@ -212,18 +228,41 @@ it('gathers only the rewritten brief, the person’s words, answered questions, 
       ],
     }),
   )
-  expect(await gather(f.host, branch, 3, quotedIntent, previewUrl, rewrite, context)).toEqual({
+  expect(
+    await gather(
+      f.host,
+      branch,
+      { message: 3, entry: ask.id },
+      quotedIntent,
+      previewUrl,
+      rewrite,
+      context,
+    ),
+  ).toEqual({
     ...blind,
-    userInputs: [words, blockquoted, curlyQuoted],
+    quotedInBrief: [words, blockquoted, curlyQuoted],
+    userInputs: [input],
     answeredQuestions: [
       {
-        questions: ['How should this open?', 'Where?'],
-        answer,
-        selected: [
-          { label: 'Inline', detail: 'Keep the list visible' },
-          { label: 'CLI, with flags', detail: 'No interactive setup' },
-          { label: 'Web', detail: 'Show the status' },
+        questions: [
+          {
+            text: 'How should this open?',
+            options: [
+              { label: 'Inline', detail: 'Keep the list visible' },
+              { label: 'Dialog', detail: 'Open a separate window' },
+              { label: 'In', detail: 'Not the same as Inline' },
+            ],
+          },
+          {
+            text: 'Where?',
+            options: [
+              { label: 'CLI, with flags', detail: 'No interactive setup' },
+              { label: 'CLI', detail: 'Ask every time' },
+              { label: 'Web', detail: 'Show the status' },
+            ],
+          },
         ],
+        answer,
       },
     ],
   })
@@ -309,7 +348,6 @@ it('refuses browser refs, saves a valid script, and uses the original input to r
   expect(await f.script(branch, 1)).toEqual({
     status: 'ready',
     previewUrl,
-    previewTailnet: tailnet,
     steps: route,
   })
   await settledChild(0)
@@ -331,7 +369,6 @@ it('refuses browser refs, saves a valid script, and uses the original input to r
   expect(await f.script(branch, 1)).toEqual({
     status: 'ready',
     previewUrl,
-    previewTailnet: tailnet,
     steps: repaired,
     changed: true,
   })
@@ -341,7 +378,6 @@ it('refuses browser refs, saves a valid script, and uses the original input to r
   expect(await f.script(branch, 1)).toEqual({
     status: 'broken',
     previewUrl,
-    previewTailnet: tailnet,
     steps: repaired,
     broken: { step: 0, reason: 'The filter is disabled.' },
   })
