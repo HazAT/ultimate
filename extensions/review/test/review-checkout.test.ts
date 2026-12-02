@@ -62,8 +62,15 @@ it('reviews the subfolder repository a conversation works in, the project root b
     const shown = await diff('uncommitted', conversation)
     expect(shown.result).toMatchObject({ spec: 'uncommitted', kind: 'uncommitted', base: first })
     expect(shown.result.files.map((file: { path: string }) => file.path)).toEqual(['feature.txt'])
-    // Without the conversation the same spec is asked of the project root, which is no repository: it says so.
-    expect((await diff('uncommitted')).error).toMatch(/No Git repository in/)
+    // Without the conversation the same spec is asked of the project root, which is no repository: it says so quietly.
+    expect((await diff('uncommitted')).result).toEqual({
+      spec: 'uncommitted',
+      kind: 'uncommitted',
+      title: `Not a Git repository in ${project}`,
+      patch: '',
+      files: [],
+      noRepository: true,
+    })
     // A commit's trailer is read in that checkout too: the review goes to the conversation the commit names.
     await writeFile(join(app, 'b.txt'), 'two\n')
     await git(app, 'add', '-A')
