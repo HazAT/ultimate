@@ -1,6 +1,6 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { MousePointer2, Pause, Play, Square, X } from '@lucide/solid'
-import { Show } from 'solid-js'
+import { Show, snapshot } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { api, cn, errorMessage, ROOT, useExternal } from '@/sdk/solid'
 import { cell } from '../../lib/cell.web.ts'
@@ -126,7 +126,7 @@ export async function startReplay(
 ) {
   stopReplay()
   const target = runningPreviewOf(previews(), conversation, script)
-  const steps = script.steps ?? []
+  const steps = snapshot(script.steps ?? [])
   if (!target || !steps.length) return
   const controller = new AbortController()
   run = controller

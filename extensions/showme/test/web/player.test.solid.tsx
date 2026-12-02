@@ -1,0 +1,44 @@
+import { createStore } from 'solid-js'
+import { expect, it, vi } from 'vitest'
+import { parseConversationId } from '../../../../lib/ids.shared.ts'
+import type { FromFrame, ToFrame } from '../../protocol.web.ts'
+import type { ShowMeScript } from '../../refs.ts'
+
+const frame = document.body.appendChild(document.createElement('iframe'))
+const origin = 'http://127.0.0.1:41234'
+const preview = { id: 'p', url: `${origin}/`, conversationId: 7, running: true }
+
+vi.mock('../../../instance/ui.solid.tsx', () => ({
+  previews: () => [preview],
+  previewFrameUrl: () => preview.url,
+  shownPreview: () => ({ preview, url: preview.url }),
+  showPreview: () => {},
+  previewFrame: () => frame,
+}))
+vi.mock('../../../read-aloud/ui.solid.tsx', () => ({
+  speech: { load() {}, play() {}, stop() {}, idle: () => Promise.resolve() },
+  splitSentences: (text: string) => ({ sentences: [text] }),
+}))
+
+const { startReplay, currentReplay } = await import('../../player.solid.tsx')
+
+it('replays a script read from a reactive document, whose steps a frame must be able to clone', async () => {
+  const [script, setScript] = createStore<ShowMeScript>({
+    status: 'recording',
+    previewUrl: preview.url,
+    steps: [{ say: 'Open the Inbox.', do: { label: 'Inbox', action: 'press' } }],
+  })
+  setScript((draft) => {
+    draft.status = 'ready'
+  })
+  const window = frame.contentWindow!
+  const answer = (data: FromFrame) =>
+    dispatchEvent(new MessageEvent('message', { data, origin, source: window }))
+  window.postMessage = ((message: ToFrame) => {
+    const cloned = structuredClone(message)
+    if (cloned.showme === 'hello') answer({ showme: 'ready' })
+    else if (cloned.showme === 'step') answer({ showme: 'done', id: cloned.id, ok: true })
+  }) as Window['postMessage']
+  await startReplay(parseConversationId(7), 3, script)
+  expect(currentReplay()).toMatchObject({ phase: 'done', index: 0 })
+})
