@@ -1512,9 +1512,10 @@ export default function subagents(
                 conversationId = child.id
                 await started(host, tx, child, label!, 'child')
                 const runs = await tx.doc(Runs, ROOT_CONVERSATION_ID)
-                const { model: ran } = await tx.doc(AgentDoc, child.id)
+                const { model: ran, thinkingLevel } = await tx.doc(AgentDoc, child.id)
                 runs[String(child.id)] = {
-                  ...(ran ? { model: ran.modelId } : {}),
+                  ...(ran ? { model: `${ran.provider}/${ran.modelId}` } : {}),
+                  ...(thinkingLevel ? { thinking: thinkingLevel } : {}),
                   ...(args.agent ? { agent: definition.name } : { adhoc: true as const }),
                 }
                 state.agents[String(child.id)] = {

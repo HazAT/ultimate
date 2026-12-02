@@ -94,10 +94,11 @@ export const Started = defineEvent<{
 }>('subagents.started')
 
 /**
- * What a `subagent start` child was started on: its model id (`gpt-6-astra`) and either the named definition (`agent`)
- * or whether it was made on the fly (`adhoc`).
+ * What a `subagent start` child was started on: its model (`openai-codex/gpt-6-astra`; runs started before the provider
+ * was stored hold only the id), its thinking level, and either the named definition (`agent`) or whether it was made on
+ * the fly (`adhoc`).
  */
-export type Run = { model?: string; agent?: string; adhoc?: true }
+export type Run = { model?: string; thinking?: string; agent?: string; adhoc?: true }
 /** `{ [conversationId]: Run }` of the children `subagent start` made, on conversation 1. */
 export const RunsDoc = docRef<Record<string, Run>>('subagents.runs')
 
