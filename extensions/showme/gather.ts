@@ -81,7 +81,7 @@ async function personInputs(
       const typed =
         'typed' in data && typeof data.typed === 'string'
           ? data.typed
-          : text.startsWith('<skill ')
+          : /<skill name="[^"\n]*" location="/.test(text)
             ? ''
             : text
       if (typed) inputs.push(typed)

@@ -157,7 +157,7 @@ it('gathers branch inputs from the person up to the ask, a skill command as type
         {
           role: 'user',
           content:
-            '<skill name="verify-ui" location="/x/SKILL.md">\nMERGED_SKILL_BODY\n</skill>\n\nalso this',
+            'my draft first <skill name="verify-ui" location="/x/SKILL.md">\nMERGED_SKILL_BODY\n</skill>\n\nalso this',
           timestamp: 3,
         },
       ],
