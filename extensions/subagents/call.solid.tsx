@@ -199,7 +199,7 @@ function AgentName(props: { view: View }) {
     <Show
       when={props.view.definition()}
       fallback={
-        <span class="min-w-0 truncate font-sans text-[13px] font-medium text-foreground">
+        <span class="max-w-[16ch] shrink-0 truncate font-sans text-[13px] font-medium text-foreground">
           {props.view.agent()}
         </span>
       }
@@ -207,7 +207,7 @@ function AgentName(props: { view: View }) {
       {(name) => (
         <Button
           aria-label={`Open the ${name()} definition (#${props.view.childId() ?? '?'}, call ${props.view.label()})`}
-          class="pointer-events-auto h-auto min-w-0 shrink-0 truncate p-0 font-sans text-[13px] font-medium text-foreground underline decoration-muted-foreground/40 decoration-dotted underline-offset-[3px] hover:text-brand hover:decoration-brand"
+          class="pointer-events-auto block h-auto max-w-[16ch] shrink-0 truncate p-0 font-sans text-[13px] font-medium text-foreground underline decoration-muted-foreground/40 decoration-dotted underline-offset-[3px] hover:text-brand hover:decoration-brand"
           onClick={() => events.emit('subagents:open-definition', { name: name() })}
           size={null}
           title={`Open the ${name()} definition`}
@@ -261,8 +261,11 @@ function LandSummary(props: { result?: LandResult; action: string }) {
             : 'nothing new to land'}
           <Show when={files().length}>
             {' · '}
-            <span class="text-diff-add">+{added()}</span>{' '}
-            <span class="text-diff-del">−{removed()}</span>
+            <span class="text-diff-add">+{added()}</span>
+            <Show when={removed()}>
+              {' '}
+              <span class="text-diff-del">−{removed()}</span>
+            </Show>
           </Show>
         </span>
       )}
@@ -319,32 +322,35 @@ export function SubagentCall(props: SolidToolProps) {
           </span>
           <span class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="flex min-w-0 items-center gap-2">
-              <AgentName view={view} />
-              <Show when={view.childId()}>
-                {(id) => <span class="shrink-0 text-[11px] text-muted-foreground/60">#{id()}</span>}
-              </Show>
-              <Show when={view.runsOn()}>
-                {(model) => (
-                  <span
-                    class="min-w-0 truncate text-left text-[11px] text-muted-foreground/80 [direction:rtl]"
-                    title={model()}
-                  >
-                    <bdi>{model()}</bdi>
-                  </span>
-                )}
-              </Show>
-              <Show when={view.workspace()}>
-                {(item) => (
-                  <span
-                    aria-label={`Worktree ${item().branch}`}
-                    class="flex shrink-0 items-center text-muted-foreground/70"
-                    title={`${item().branch}\n${item().path}`}
-                  >
-                    <GitBranch class="size-3" />
-                  </span>
-                )}
-              </Show>
-              <span class="flex-1" />
+              <span class="flex h-[18px] min-w-0 flex-1 flex-wrap items-center gap-x-2 overflow-hidden">
+                <AgentName view={view} />
+                <Show when={view.childId()}>
+                  {(id) => (
+                    <span class="shrink-0 text-[11px] text-muted-foreground/60">#{id()}</span>
+                  )}
+                </Show>
+                <Show when={view.workspace()}>
+                  {(item) => (
+                    <span
+                      aria-label={`Worktree ${item().branch}`}
+                      class="flex shrink-0 items-center text-muted-foreground/70"
+                      title={`${item().branch}\n${item().path}`}
+                    >
+                      <GitBranch class="size-3" />
+                    </span>
+                  )}
+                </Show>
+                <Show when={view.runsOn()}>
+                  {(model) => (
+                    <span
+                      class="max-w-full min-w-[14ch] flex-1 basis-0 truncate text-left text-[11px] text-muted-foreground/80 [direction:rtl]"
+                      title={model()}
+                    >
+                      <bdi>{model()}</bdi>
+                    </span>
+                  )}
+                </Show>
+              </span>
               <Show when={view.childId()}>
                 {(id) => (
                   <span class="pointer-events-auto">
