@@ -82,6 +82,16 @@ export function compactionProfile(contextWindow: number): Partial<CompactionPoli
 
 const maxNodeTimeoutMs = 2147483647
 
+export function streamBudgets(settings: SettingsManager) {
+  const provider = settings.getProviderRetrySettings().timeoutMs
+  const idle =
+    settings.getSettings().httpIdleTimeoutMs === undefined
+      ? undefined
+      : settings.getHttpIdleTimeoutMs()
+  const configured = provider ?? (idle === 0 ? maxNodeTimeoutMs : idle)
+  return { firstEventMs: configured ?? 90_000, silenceMs: configured ?? 60_000 }
+}
+
 export function createHarnessSettings(
   settings: SettingsManager,
   contextWindow: (provider: string, modelId: string) => number | undefined,
@@ -93,9 +103,8 @@ export function createHarnessSettings(
     },
     get stream() {
       const provider = settings.getProviderRetrySettings()
-      const idle = settings.getHttpIdleTimeoutMs()
       return {
-        timeoutMs: provider.timeoutMs ?? (idle === 0 ? maxNodeTimeoutMs : idle),
+        timeoutMs: streamBudgets(settings).firstEventMs,
         maxRetryDelayMs: provider.maxRetryDelayMs,
         ...(provider.maxRetries === undefined ? {} : { maxRetries: provider.maxRetries }),
       }
@@ -169,7 +178,11 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
   const trace = callTrace(() => chapter.trace)
   const modelCalls = modelTrace(trace)
   registry.install(modelCalls.extension)
-  const guardedRuntime = guardToolArguments(runtime, modelCalls)
+  const guardedRuntime = guardToolArguments(
+    runtime,
+    modelCalls,
+    () => streamBudgets(settings).silenceMs,
+  )
   const contextWindow = (provider: string, modelId: string) =>
     guardedRuntime.getModel(provider, modelId)?.contextWindow
   const { faux } = options

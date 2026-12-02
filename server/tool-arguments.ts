@@ -48,13 +48,18 @@ export function modelTrace(trace: Pick<CallTrace, 'begin'>) {
   } satisfies ModelTrace & { extension: unknown }
 }
 
-export function guardToolArguments<T extends Models>(models: T, trace?: ModelTrace): T {
+export function guardToolArguments<T extends Models>(
+  models: T,
+  trace?: ModelTrace,
+  silenceMs?: () => number,
+): T {
   const streamSimple: Models['streamSimple'] = (model, context, options) => {
     const stream = guardStream(
       (signal) => models.streamSimple(model, context, { ...options, signal }),
       model,
       options?.signal,
       options?.timeoutMs,
+      options?.timeoutMs === undefined ? undefined : (silenceMs?.() ?? options.timeoutMs),
     )
     if (trace) record(trace, stream, model, options?.sessionId)
     return stream
@@ -172,6 +177,7 @@ export function guardStream(
   open: (signal: AbortSignal) => AssistantMessageEventStream,
   model: Pick<Model<Api>, 'api' | 'provider' | 'id'>,
   signal?: AbortSignal,
+  firstEventMs?: number,
   silenceMs?: number,
 ): AssistantMessageEventStream {
   const controller = new AbortController()
@@ -204,24 +210,24 @@ export function guardStream(
   }
   let stalled = false
   let cancelStall: Cancel | undefined
-  const restartStallDeadline = () => {
+  const restartStallDeadline = (ms: number | undefined, what: string) => {
     cancelStall?.()
-    if (silenceMs === undefined) return
-    cancelStall = deadline(silenceMs, () => {
+    if (ms === undefined) return
+    cancelStall = deadline(ms, () => {
       stalled = true
       controller.abort()
       fail(
-        `Model stream stalled: ${model.provider}/${model.id} sent nothing for ${Math.round(silenceMs / 1000)} s`,
+        `Model stream stalled: ${model.provider}/${model.id} ${what} for ${Math.round(ms / 1000)} s`,
       )
     })
   }
-  restartStallDeadline()
+  restartStallDeadline(firstEventMs, 'sent no first event')
   inProcess(
     'the guarded model stream belongs to this process',
     (async () => {
       for await (const event of sourceWithFinalResult) {
         if (stalled) return
-        restartStallDeadline()
+        restartStallDeadline(silenceMs, 'went silent mid-stream')
         if (event.type === 'thinking_start')
           thinkingTimes.set(event.contentIndex, { startedAt: Date.now() })
         if (event.type === 'thinking_end') {

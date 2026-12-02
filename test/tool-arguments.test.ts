@@ -118,34 +118,41 @@ it('ends with an error when the source fails', async () => {
   })
 })
 
-it('ends a stream that goes silent with an error Pi does not retry by itself', async () => {
-  // A provider kept connections open without sending anything: calls hung 13 to 65 minutes, then Pi retried them.
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  cleanups.push(async () => void vi.useRealTimers())
-  const { message } = source([])
-  let opened: AbortSignal | undefined
-  const stream = guardStream(
-    (signal) => {
-      opened = signal
-      const silent = createAssistantMessageEventStream()
-      const partial = { ...message, content: [] }
-      silent.push({ type: 'start', partial })
-      return silent
-    },
-    model,
-    undefined,
-    300_000,
-  )
-  const drained = drain(stream)
-  await vi.advanceTimersByTimeAsync(299_000)
-  expect(opened?.aborted).toBe(false)
-  await vi.advanceTimersByTimeAsync(2_000)
-  const { events, result } = await drained
-  expect(events.map((event) => event.type)).toEqual(['start', 'error'])
-  expect(opened?.aborted).toBe(true)
-  expect(result.errorMessage).toBe('Model stream stalled: faux/faux-1 sent nothing for 300 s')
-  expect(isRetryableAssistantError(result)).toBe(false)
-})
+// A provider kept connections open without sending anything: calls hung 13 to 65 minutes, then Pi retried them.
+// One 300 s deadline later cost nine stalls about 2 h; the first event and mid-stream silence now have budgets of their own.
+it.each([
+  [false, 90_000, 'sent no first event for 90 s'],
+  [true, 60_000, 'went silent mid-stream for 60 s'],
+])(
+  'ends a stream that goes silent with an error Pi does not retry by itself (started: %s)',
+  async (started, budget, what) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    cleanups.push(async () => void vi.useRealTimers())
+    const { message } = source([])
+    let opened: AbortSignal | undefined
+    const stream = guardStream(
+      (signal) => {
+        opened = signal
+        const silent = createAssistantMessageEventStream()
+        if (started) silent.push({ type: 'start', partial: { ...message, content: [] } })
+        return silent
+      },
+      model,
+      undefined,
+      90_000,
+      60_000,
+    )
+    const drained = drain(stream)
+    await vi.advanceTimersByTimeAsync(budget - 1_000)
+    expect(opened?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(2_000)
+    const { events, result } = await drained
+    expect(events.map((event) => event.type)).toEqual(started ? ['start', 'error'] : ['error'])
+    expect(opened?.aborted).toBe(true)
+    expect(result.errorMessage).toBe(`Model stream stalled: faux/faux-1 ${what}`)
+    expect(isRetryableAssistantError(result)).toBe(false)
+  },
+)
 
 it('lets the generation retry a degenerate response and answer', async () => {
   const faux = fauxProvider()
