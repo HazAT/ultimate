@@ -15,20 +15,46 @@ export type BlindInput = IntentBrief & {
   previewUrl: string
 }
 
+function commaSeparatedPicks(picks: string, labels: string[]) {
+  const chunks = picks.split(', ')
+  if (labels.every((label) => !label.includes(', '))) return chunks
+  const matches = new Map<number, string[] | null>([[chunks.length, []]])
+  const options = labels.map((label) => ({ label, length: label.split(', ').length }))
+  for (let at = chunks.length - 1; at >= 0; at--) {
+    for (const { label, length } of options) {
+      const rest = matches.get(at + length)
+      if (rest === undefined || chunks.slice(at, at + length).join(', ') !== label) continue
+      if (!rest || matches.has(at)) {
+        matches.set(at, null)
+        break
+      }
+      matches.set(at, [label, ...rest])
+    }
+  }
+  return matches.get(0) ?? []
+}
+
 function selectedOptions(question: Question, blocks: string[]) {
   const { text, ref, options = [] } = question
   if (!options.length) return []
   const heading = ref
-    ? `(?:${RegExp.escape(ref)}: |${RegExp.escape(ref)}[^\\s]*\\. ${RegExp.escape(text)}: )`
+    ? `(?:${RegExp.escape(ref)}: |${RegExp.escape(ref)}(?<keys>[a-z,]+)\\. ${RegExp.escape(text)}: )`
     : `${RegExp.escape(text)}: `
-  const headingPattern = new RegExp(`^${heading}([\\s\\S]+)$`)
-  const picks = blocks.map((block) => block.match(headingPattern)?.[1]).find(Boolean)
-  if (!picks) return []
-  const labels =
-    question.kind === 'multi' && picks.includes(', ')
-      ? options.some(({ label }) => label.includes(', '))
-        ? []
-        : picks.split(', ')
+  const headingPattern = new RegExp(`^${heading}(?<picks>[\\s\\S]+)$`)
+  const recorded = blocks.map((block) => block.match(headingPattern)?.groups).find(Boolean)
+  if (!recorded) return []
+  const { picks, keys } = recorded
+  const labels = keys
+    ? options.flatMap(({ key, label }) =>
+        key && keys.split(',').includes(key) && `, ${picks}, `.includes(`, ${label}, `)
+          ? [label]
+          : [],
+      )
+    : question.kind === 'multi'
+      ? commaSeparatedPicks(
+          picks,
+          options.map(({ label }) => label),
+        )
       : [picks]
   return options.flatMap(({ label, detail }) =>
     labels.includes(label) ? [{ label, ...(detail !== undefined ? { detail } : {}) }] : [],

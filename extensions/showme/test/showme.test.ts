@@ -137,7 +137,8 @@ async function fixture() {
 it('gathers only the rewritten brief, the person’s words, answered questions, and the URL', async () => {
   const f = await fixture()
   const branch = await f.branch()
-  const answer = 'How should this open?: Inline\n\nNote: Dialog would not work. Give it a shortcut.'
+  const answer =
+    'How should this open?: Inline\n\n2a,c. Where?: CLI, with flags, Web\n\nNote: Dialog would not work. Give it a shortcut.'
   await f.h.commit(async (tx) => {
     await tx.appendEntry(branch, {
       kind: 'board.message',
@@ -161,6 +162,16 @@ it('gathers only the rewritten brief, the person’s words, answered questions, 
               { label: 'Inline', detail: 'Keep the list visible', preview: 'diff + SECRET_CODE' },
               { label: 'Dialog', detail: 'Open a separate window', preview: 'OTHER_PREVIEW' },
               { label: 'In', detail: 'Not the same as Inline' },
+            ],
+          },
+          {
+            kind: 'multi',
+            ref: '2',
+            text: 'Where?',
+            options: [
+              { key: 'a', label: 'CLI, with flags', detail: 'No interactive setup' },
+              { key: 'b', label: 'CLI', detail: 'Ask every time' },
+              { key: 'c', label: 'Web', detail: 'Show the status' },
             ],
           },
         ],
@@ -206,9 +217,13 @@ it('gathers only the rewritten brief, the person’s words, answered questions, 
     userInputs: [words, blockquoted, curlyQuoted],
     answeredQuestions: [
       {
-        questions: ['How should this open?'],
+        questions: ['How should this open?', 'Where?'],
         answer,
-        selected: [{ label: 'Inline', detail: 'Keep the list visible' }],
+        selected: [
+          { label: 'Inline', detail: 'Keep the list visible' },
+          { label: 'CLI, with flags', detail: 'No interactive setup' },
+          { label: 'Web', detail: 'Show the status' },
+        ],
       },
     ],
   })
