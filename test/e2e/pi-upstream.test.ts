@@ -10,7 +10,7 @@ const installed = '1.7.0'
 const marker = `// Pi upstream: @earendil-works/pi-durable@${installed}\n`
 const entry = '- `lib/copied.ts` — copied helper; drop when Pi exports it.'
 const docs = (...borrowed: string[]) =>
-  `## Borrowed from Pi\n\n${borrowed.join('\n')}\n\n## Searching Pi's code\n`
+  `## Borrowed from Pi\n\n${borrowed.join('\n')}\n\n## Reference\n`
 
 async function fixture(files: Record<string, string>) {
   const repo = await temp('ultimate-pi-upstream-')
