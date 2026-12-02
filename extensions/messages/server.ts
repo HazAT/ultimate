@@ -139,8 +139,8 @@ async function dismiss(
     {
       to: `#${message.from}`,
       text: reason
-        ? `Your question (message ${messageId}) is closed without an answer: ${reason}\nAsk again only if it still matters.`
-        : `The user dismissed your question (message ${messageId}): ${gist(message)}\nIt is closed without an answer; ask again only if it still matters.`,
+        ? `Your question (message ${messageId}) is closed without an answer: ${reason}\nDo not ask it again unless that reason asks you to.`
+        : `The user dismissed your question (message ${messageId}): ${gist(message)}\nA dismissal is final: do not ask it again, in any words. Decide yourself and go on; send further updates one-way (reply: false).`,
       reply: false,
       re: messageId,
       dismiss: true,
