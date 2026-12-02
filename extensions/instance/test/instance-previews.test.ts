@@ -101,6 +101,7 @@ it('isolates preview cloud environment and host identity', () => {
     ULTIMATE_PROJECT: '/preview/project',
     HOME: '/preview/user',
     ULTIMATE_USER_HOME: '/preview/user',
+    PI_CODING_AGENT_DIR: '/preview/user/.pi/agent',
     ULTIMATE_PORT: '0',
     ULTIMATE_NO_OPEN: '1',
     ULTIMATE_INSTANCE_OWNER: '222',
@@ -180,8 +181,6 @@ it("keeps a preview's ~/.ultimate private while sharing the rest of the home", a
   homes.push(root)
   const [user, copy] = ['user', 'preview'].map((name) => join(root, name))
   await mkdir(join(user, '.ultimate/skills'), { recursive: true })
-  await mkdir(join(user, '.pi/agent'), { recursive: true })
-  await writeFile(join(user, '.pi/agent/auth.json'), '{"login":true}')
 
   await seedUserHome(user, copy)
   await linkHome(user, copy)
@@ -192,7 +191,32 @@ it("keeps a preview's ~/.ultimate private while sharing the rest of the home", a
 
   expect(await readFile(join(copy, '.ultimate/skills/leak/SKILL.md'), 'utf8')).toBe('x')
   await expect(readFile(join(user, '.ultimate/skills/leak/SKILL.md'))).rejects.toThrow('ENOENT')
-  expect(await readFile(join(HOME!, '.pi/agent/auth.json'), 'utf8')).toBe('{"login":true}')
+})
+
+// Regression: a gateway test added a provider to a preview's ~/.pi/agent/models.json and edited the user's tracked file.
+it('gives a preview its own Pi models.json and settings.json while sharing logins', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ultimate-preview-pi-'))
+  homes.push(root)
+  const [user, copy] = ['user', 'preview'].map((name) => join(root, name))
+  const pi = join(user, '.pi/agent')
+  await mkdir(join(user, '.ultimate'), { recursive: true })
+  await mkdir(pi, { recursive: true })
+  await writeFile(join(pi, 'models.json'), '{"providers":{}}')
+  await writeFile(join(pi, 'settings.json'), '{}')
+  await writeFile(join(pi, 'auth.json'), '{"login":true}')
+  vi.stubEnv('PI_CODING_AGENT_DIR', pi)
+
+  await seedUserHome(user, copy)
+  await linkHome(user, copy)
+  const env = previewEnv({}, { home: root, project: root, userHome: copy, ownerPid: 1 })
+  await writeFile(join(env.HOME!, '.pi/agent/models.json'), '{"providers":{"gateway":{}}}')
+  await writeFile(join(env.HOME!, '.pi/agent/settings.json'), '{"x":1}')
+  await writeFile(join(env.HOME!, '.pi/agent/auth.json'), '{"login":"refreshed"}')
+
+  expect(await readFile(join(pi, 'models.json'), 'utf8')).toBe('{"providers":{}}')
+  expect(await readFile(join(pi, 'settings.json'), 'utf8')).toBe('{}')
+  expect(await readFile(join(pi, 'auth.json'), 'utf8')).toBe('{"login":"refreshed"}')
+  expect(env.PI_CODING_AGENT_DIR).toBe(join(env.HOME!, '.pi/agent'))
 })
 
 // Regression: skills linked into a read-only store were copied read-only, and the preview's cleanup failed on them.
