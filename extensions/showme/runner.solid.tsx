@@ -31,7 +31,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export function createRunner(parent: Window, origins: readonly string[], cursor: HTMLElement) {
   const ui = pageAgent()
-  let active: { replay: string; abort: AbortController } | undefined
+  let active: { replay: string; origin: string; abort: AbortController } | undefined
 
   async function glide(element: Element, signal: AbortSignal) {
     element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -124,12 +124,12 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
     if (message.showme === 'hello') {
       if (active?.replay !== replay) {
         active?.abort.abort()
-        active = { replay, abort: new AbortController() }
+        active = { replay, origin: event.origin, abort: new AbortController() }
       }
       if (!active.abort.signal.aborted) reply({ showme: 'ready', replay })
       return
     }
-    if (active?.replay !== replay) return
+    if (active?.replay !== replay || active.origin !== event.origin) return
     if (message.showme === 'cancel') {
       active.abort.abort()
       return
@@ -153,10 +153,17 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
     )
   }
 
+  const gone = () => {
+    if (!active || active.abort.signal.aborted) return
+    active.abort.abort()
+    parent.postMessage({ showme: 'gone', replay: active.replay } satisfies FromFrame, active.origin)
+  }
   addEventListener('message', listen)
+  addEventListener('pagehide', gone)
   return () => {
     removeEventListener('message', listen)
-    active?.abort.abort()
+    removeEventListener('pagehide', gone)
+    gone()
   }
 }
 

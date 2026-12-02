@@ -5,12 +5,12 @@ export type ToFrame = { replay: string } & (
   | { showme: 'step'; id: number; step: ShowMeStep }
 )
 export type FromFrame = { replay: string } & (
-  | { showme: 'ready' }
+  | { showme: 'ready' | 'gone' }
   | { showme: 'done'; id: number; ok: true }
   | { showme: 'done'; id: number; ok: false; broken: string }
 )
 
-const kinds = new Set(['hello', 'step', 'ready', 'done', 'cancel'])
+const kinds = new Set(['hello', 'step', 'ready', 'done', 'cancel', 'gone'])
 
 export const isShowMe = (data: unknown): data is { showme: string; replay: string } =>
   !!data &&

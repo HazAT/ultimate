@@ -20,6 +20,7 @@ import { RepairAction } from './refs.ts'
 import type { ShowMeScript, ShowMeStep } from './refs.ts'
 
 const READY_MS = 30_000
+const ACK_MS = 60_000
 
 export type Replay = {
   conversation: ConversationId
@@ -32,7 +33,8 @@ export type Replay = {
 }
 
 const replayState = cell<Replay | undefined>(undefined)
-type ActiveReplay = { id: string; abort: AbortController; origin: string; frame?: Window }
+type BoundFrame = { element: HTMLIFrameElement; window: Window }
+type ActiveReplay = { id: string; abort: AbortController; origin: string; frame?: BoundFrame }
 let run: ActiveReplay | undefined
 let resumed: (() => void) | undefined
 
@@ -64,7 +66,7 @@ function frameReady(active: ActiveReplay, url: string) {
     origin,
   } = active
   const src = new URL(url).href
-  return new Promise<Window>((resolve, reject) => {
+  return new Promise<BoundFrame>((resolve, reject) => {
     const listening = new AbortController()
     const stop = () => {
       expire()
@@ -74,8 +76,8 @@ function frameReady(active: ActiveReplay, url: string) {
     const hello = () => {
       const frame = previewFrame()
       if (frame?.src !== src || !frame.contentWindow) return
-      active.frame = frame.contentWindow
-      active.frame.postMessage({ showme: 'hello', replay } satisfies ToFrame, origin)
+      active.frame = { element: frame, window: frame.contentWindow }
+      active.frame.window.postMessage({ showme: 'hello', replay } satisfies ToFrame, origin)
     }
     const expire = deadline(READY_MS, () => {
       stop()
@@ -85,7 +87,11 @@ function frameReady(active: ActiveReplay, url: string) {
     addEventListener(
       'message',
       (event: MessageEvent) => {
-        if (event.source !== active.frame || event.origin !== origin || !isShowMe(event.data))
+        if (
+          event.source !== active.frame?.window ||
+          event.origin !== origin ||
+          !isShowMe(event.data)
+        )
           return
         if (event.data.showme !== 'ready' || event.data.replay !== replay || !active.frame) return
         stop()
@@ -105,21 +111,34 @@ function frameReady(active: ActiveReplay, url: string) {
   })
 }
 
-function sendStep(active: ActiveReplay, frame: Window, id: number, step: ShowMeStep) {
+function sendStep(active: ActiveReplay, frame: BoundFrame, id: number, step: ShowMeStep) {
   const {
     id: replay,
     abort: { signal },
     origin,
   } = active
   return new Promise<string | undefined>((resolve, reject) => {
+    if (!isCurrentFrame(frame)) {
+      reject(new Error('The preview went away'))
+      return
+    }
     const listening = new AbortController()
+    const stop = () => {
+      expire()
+      listening.abort()
+    }
+    const expire = deadline(ACK_MS, () => {
+      stop()
+      reject(new Error('The preview did not acknowledge the step. It may already have run.'))
+    })
     addEventListener(
       'message',
       (event: MessageEvent) => {
-        if (event.source !== frame || event.origin !== origin || !isShowMe(event.data)) return
+        if (event.source !== frame.window || event.origin !== origin || !isShowMe(event.data))
+          return
         const message = event.data as FromFrame
         if (message.showme !== 'done' || message.id !== id || message.replay !== replay) return
-        listening.abort()
+        stop()
         resolve(message.ok ? undefined : message.broken)
       },
       { signal: listening.signal },
@@ -127,13 +146,51 @@ function sendStep(active: ActiveReplay, frame: Window, id: number, step: ShowMeS
     signal.addEventListener(
       'abort',
       () => {
-        listening.abort()
+        stop()
         reject(signal.reason)
       },
       { once: true, signal: listening.signal },
     )
-    frame.postMessage({ showme: 'step', replay, id, step } satisfies ToFrame, origin)
+    frame.window.postMessage({ showme: 'step', replay, id, step } satisfies ToFrame, origin)
   })
+}
+
+const isCurrentFrame = ({ element, window }: BoundFrame) =>
+  element.isConnected && previewFrame() === element && element.contentWindow === window
+
+function cancel(active: ActiveReplay, reason?: Error) {
+  active.frame?.window.postMessage(
+    { showme: 'cancel', replay: active.id } satisfies ToFrame,
+    active.origin,
+  )
+  active.abort.abort(reason)
+  if (speech.state.get().key?.startsWith('showme:')) speech.stop()
+}
+
+function watchFrame(active: ActiveReplay, frame: BoundFrame) {
+  const gone = () => {
+    if (!active.abort.signal.aborted) cancel(active, new Error('The preview went away'))
+  }
+  const listener = new AbortController()
+  const observer = new MutationObserver((changes) => {
+    if (!isCurrentFrame(frame) || changes.some(({ type }) => type === 'attributes')) gone()
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  observer.observe(frame.element, { attributes: true, attributeFilter: ['src', 'srcdoc'] })
+  addEventListener(
+    'message',
+    (event: MessageEvent) => {
+      if (event.source !== frame.window || event.origin !== active.origin || !isShowMe(event.data))
+        return
+      if (event.data.showme === 'gone' && event.data.replay === active.id) gone()
+    },
+    { signal: listener.signal },
+  )
+  if (!isCurrentFrame(frame)) gone()
+  return () => {
+    listener.abort()
+    observer.disconnect()
+  }
 }
 
 async function say(key: string, text: string) {
@@ -167,12 +224,14 @@ export async function startReplay(
   run = active
   const { signal } = active.abort
   replayState.set({ conversation, message, steps, index: 0, paused: false, phase: 'opening' })
+  let unwatch: (() => void) | undefined
   try {
     const shown = shownPreview()
     const loaded = shown?.preview.id === target.preview.id && shown.url === target.url
     if (!loaded) showPreview(target.preview, target.url)
     const frame = await frameReady(active, target.url)
     signal.throwIfAborted()
+    unwatch = watchFrame(active, frame)
     update({ phase: 'playing' })
     for (const [index, step] of steps.entries()) {
       await unpaused(signal)
@@ -196,8 +255,12 @@ export async function startReplay(
     }
     update({ phase: 'done' })
   } catch (error) {
-    if (signal.aborted) return
+    if (run !== active) return
+    if (!signal.aborted) cancel(active)
     update({ phase: 'failed', reason: errorMessage(error) })
+  } finally {
+    unwatch?.()
+    if (run === active) run = undefined
   }
 }
 
@@ -214,13 +277,10 @@ export function resumeReplay() {
 }
 
 export function stopReplay() {
-  if (run) {
-    run.frame?.postMessage({ showme: 'cancel', replay: run.id } satisfies ToFrame, run.origin)
-    run.abort.abort()
-    if (speech.state.get().key?.startsWith('showme:')) speech.stop()
-  }
-  resumed = undefined
+  const active = run
   run = undefined
+  if (active) cancel(active)
+  resumed = undefined
   replayState.set(undefined)
 }
 

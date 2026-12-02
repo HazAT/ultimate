@@ -96,7 +96,6 @@ it('only acts for the preview’s parent on an allowed origin, moving the cursor
   send(step, origin, window)
   send(step)
   expect(await answered).toEqual({ showme: 'done', replay, id: 3, ok: true })
-  stop()
   expect(replies).toEqual([
     { showme: 'ready', replay },
     { showme: 'done', replay, id: 3, ok: true },
@@ -104,6 +103,7 @@ it('only acts for the preview’s parent on an allowed origin, moving the cursor
   expect(cursor.style.transform).toBe('translate(160px, 52px)')
   expect(cursor.dataset.shown).toBe('')
   expect(pressed).toBe(1)
+  stop()
 })
 
 it('reports a step broken when its control is gone', async () => {
