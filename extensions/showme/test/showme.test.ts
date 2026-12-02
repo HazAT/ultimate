@@ -137,7 +137,7 @@ async function fixture() {
 it('gathers only the rewritten brief, the person’s words, answered questions, and the URL', async () => {
   const f = await fixture()
   const branch = await f.branch()
-  const answer = 'How should this open?: Inline\n\nNote: Give it a shortcut.'
+  const answer = 'How should this open?: Inline\n\nNote: Dialog would not work. Give it a shortcut.'
   await f.h.commit(async (tx) => {
     await tx.appendEntry(branch, {
       kind: 'board.message',
@@ -159,7 +159,8 @@ it('gathers only the rewritten brief, the person’s words, answered questions, 
             text: 'How should this open?',
             options: [
               { label: 'Inline', detail: 'Keep the list visible', preview: 'diff + SECRET_CODE' },
-              { label: 'Dialog', preview: 'OTHER_PREVIEW' },
+              { label: 'Dialog', detail: 'Open a separate window', preview: 'OTHER_PREVIEW' },
+              { label: 'In', detail: 'Not the same as Inline' },
             ],
           },
         ],
@@ -185,14 +186,33 @@ it('gathers only the rewritten brief, the person’s words, answered questions, 
       },
     )
   }, context)
+  const blockquoted = 'I need it on my phone, too.'
+  const curlyQuoted = 'I use it daily.'
+  const quotedIntent = `${intent}\n\n> ${blockquoted}\n\nThe user added, “${curlyQuoted}”`
   const rewrite = vi.fn<(intent: string) => Promise<{ brief: string; userInputs: string[] }>>(
-    async () => ({ brief, userInputs: [words, 'A paraphrase not in the intent.'] }),
+    async () => ({
+      brief,
+      userInputs: [
+        words,
+        blockquoted,
+        curlyQuoted,
+        'Implement it in extensions/sample/server.ts',
+        'A paraphrase not in the intent.',
+      ],
+    }),
   )
-  expect(await gather(f.host, branch, 3, intent, previewUrl, rewrite, context)).toEqual({
+  expect(await gather(f.host, branch, 3, quotedIntent, previewUrl, rewrite, context)).toEqual({
     ...blind,
-    answeredQuestions: [{ questions: ['How should this open?'], answer }],
+    userInputs: [words, blockquoted, curlyQuoted],
+    answeredQuestions: [
+      {
+        questions: ['How should this open?'],
+        answer,
+        selected: [{ label: 'Inline', detail: 'Keep the list visible' }],
+      },
+    ],
   })
-  expect(rewrite).toHaveBeenCalledExactlyOnceWith(intent)
+  expect(rewrite).toHaveBeenCalledExactlyOnceWith(quotedIntent)
 })
 
 it('starts exactly one fresh child per question on a running preview, and none without a preview', async () => {
