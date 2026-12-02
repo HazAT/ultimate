@@ -61,6 +61,9 @@ it('shows who a start went to, what it runs on and where it stands, keeping its 
   const body = await open(container)
   expect(body).toContain('parent has uncommitted changes; they are not in the worktree.')
   expect(body).not.toContain('Its report wakes you')
+  expect(container.querySelector('[data-ui="tool"][data-open] pre')?.textContent).toContain(
+    'Isolate: /work/34\nBranch: scout-34',
+  )
 })
 
 it('calls a wait recorded without an outcome done, not answered', async () => {

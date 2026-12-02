@@ -130,7 +130,7 @@ function useSubagentCall(props: SolidToolProps) {
   const yielded = () => details()?.yielded === true
   const landing = () => action() === 'land' || action() === 'discard'
   const output = () => (call().status === 'done' ? call().output : '')
-  const receipt = () => details()?.background === true && action() !== 'wait'
+  const receipt = () => yielded() || (details()?.background === true && action() !== 'wait')
   const result = () => {
     if (!['start', 'message', 'wait'].includes(action())) return ''
     if (yielded()) return output()
@@ -168,6 +168,7 @@ function useSubagentCall(props: SolidToolProps) {
     childId,
     agent,
     instruction,
+    receipt,
     result,
     phase,
     landing,
@@ -417,6 +418,9 @@ export function SubagentCall(props: SolidToolProps) {
           </Match>
           <Match when={view.action() === 'stop'}>
             <ToolOutput output={view.call().output} />
+          </Match>
+          <Match when={view.receipt() && view.result()}>
+            {(value) => <ToolOutput output={value()} />}
           </Match>
           <Match when={view.result()}>
             {(value) => (
