@@ -46,9 +46,10 @@ conversation but @ultimate's is busy, `{ until }` until then: in 2 h, tomorrow 9
 goal, as DREAM.md says; its `dream.requested` entry then says so (`agent`). A dream branch marked as the dream closes
 the ask too.
 
-A chapter asks once: while an ask is open, and after a dream branch was marked or a chapter prepared
-(`dream.next.dream` or `prepared`), dream holds both through the `automations.hold` extension point, so a crossing
-neither wakes @ultimate nor opens an ask. A skipped ask opens again at the next fire. The Dream button still starts
+While an ask is open, and after a dream branch was marked or a chapter prepared (`dream.next.dream` or `prepared`),
+dream holds both through the `automations.hold` extension point, so a crossing neither wakes @ultimate nor opens an
+ask. The hold lasts until the user falls asleep or chooses to stay in this chapter (`dismissed`); after that the next
+fire asks again. A skipped ask opens again at the next fire. The Dream button still starts
 one; the next chapter starts with an empty `dream.next`.
 
 A fire's own input wakes @ultimate; reactor `dream/requested` opens the ask (unless one is already open) and adds a

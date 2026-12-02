@@ -496,8 +496,8 @@ export default function dream(host: ExtensionHost) {
   host.implement(Hold, {
     held: async (tx, id) => {
       const next = await tx.doc(Next, ROOT_CONVERSATION_ID)
-      const dreamedPreparedOrAsking = !!next.dream || !!next.prepared || !!next.ask
-      return dreamedPreparedOrAsking && !!(await builtInOf(tx, id))
+      const awaitingSleep = (!!next.dream && !next.dream.dismissed) || !!next.prepared
+      return (awaitingSleep || !!next.ask) && !!(await builtInOf(tx, id))
     },
   })
   host.implement(DreamApi, {

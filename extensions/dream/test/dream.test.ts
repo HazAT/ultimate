@@ -335,7 +335,7 @@ it('keeps the open ask when a second fire passed the hold before the first one o
   expect(await f.requests()).toEqual([{ requestId: `dream.asked:${id}:1`, type: 'write' }])
 })
 
-it('dreams once per chapter: neither built-in fires after a dream ran in it', async () => {
+it('holds both built-ins after a dream ran in this chapter, until the user sleeps or stays', async () => {
   const f = await fixture()
   const id = (await f.own())!
   const pause = (await f.ownPause())!
@@ -352,6 +352,23 @@ it('dreams once per chapter: neither built-in fires after a dream ran in it', as
   expect(await f.record(id)).toMatchObject({ fires: 0, condition: { armed: false } })
   expect(await f.requests()).toEqual([])
   expect(await f.harness.commit((tx) => f.host.need(Hold).held(tx, pause), context)).toBe(true)
+})
+
+it('asks again after the user chose to stay in the chapter a dream ran in', async () => {
+  const f = await fixture()
+  const id = (await f.own())!
+  f.host.harness().resume()
+  await f.harness.commit(async (tx) => {
+    const doc = await tx.doc(Next, ROOT_CONVERSATION_ID)
+    doc.dream = { branch: 9 as ConversationId, requested: 1 as EntryId, at: Date.now() }
+  }, context)
+  await actions.dismiss(null, f.call)
+  await f.usage(71)
+  await until(async () => (await f.record(id)).condition?.value === 71)
+  await f.settle()
+  expect(await f.record(id)).toMatchObject({ fires: 1 })
+  await until(async () => (await f.requests()).length === 1)
+  expect(await f.requests()).toEqual([{ requestId: `dream.asked:${id}:1`, type: 'write' }])
 })
 
 it("asks @ultimate to dream on the user's Dream, prepares the next chapter, and replaces it", async () => {
