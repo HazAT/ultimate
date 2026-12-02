@@ -243,6 +243,9 @@ export interface CommandContribution {
   run(context: UltimateContext): void | Promise<unknown>
 }
 
+/** The user's own shortcuts by command id: the keys that replace a command's `keys`, or `null` to turn them off. */
+export type ShortcutMap = Readonly<Record<string, string | null>>
+
 /**
  * A conversation that uses compact mode: each run of tool calls and thinking between its inputs, messages and answers folds
  * into one "worked · N steps" row that expands to the usual rendering.

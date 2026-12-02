@@ -30,7 +30,14 @@ import { EVENT_FEED } from '../../../shared/events.ts'
 import type { EventData, EventRecord, EventToken } from '../../../shared/events.ts'
 import { deadline, every } from '../../../lib/timers.shared.ts'
 import type { Cancel } from '../../../lib/timers.shared.ts'
-import { actions, allCommands, regionKeys, regionOpenOn, shellKeys } from './actions.ts'
+import {
+  actions,
+  allCommands,
+  regionKeys,
+  regionOpenOn,
+  shellKeys,
+  shortcutMap,
+} from './actions.ts'
 import type { Region } from './actions.ts'
 import type { CommandItem, ExtensionRecord } from './registry.ts'
 import { HOME, panelItems, shownPanels } from './registry.ts'
@@ -46,7 +53,7 @@ import { extensionUiKey, writeUiState } from './ui-state.ts'
 import type { UiUpdate, Widen } from './ui-state.ts'
 import type { State } from './store.ts'
 import { compactDocs, compactTools } from './registry.ts'
-import type { CompactDocs, CompactRow, ComposerTarget } from './types.ts'
+import type { CompactDocs, CompactRow, ComposerTarget, ShortcutMap } from './types.ts'
 import type { ConversationSummary } from '../../../shared/protocol.ts'
 import type { ToolCall } from '@earendil-works/pi-ai'
 import type { TranscriptFrame } from './transcript-frame.ts'
@@ -140,8 +147,10 @@ export type {
   SolidInboxProps,
   SolidEntryProps,
   SolidToolProps,
+  ShortcutMap,
   ToolCallView,
 } from './types.ts'
+export type { CommandItem } from './registry.ts'
 /**
  * The points the core reads: a run's start, the parked runs, a message's reference, the upload target, the empty
  * transcript, the transcript's marks, the composer's placeholder and talk shortcut, a conversation's kind, a final answer's speaker and where
@@ -514,9 +523,14 @@ export const useReady = once((): Accessor<ReturnType<typeof registry.getReady>> 
 })
 
 /** Core and extension commands, as the palette lists them. */
-export const useCommands = once((): Accessor<CommandItem[]> =>
-  createMemo(() => allCommands(useExtensions()())),
-)
+export const useCommands = once((): Accessor<CommandItem[]> => {
+  const [shortcuts, setMap] = createSignal(shortcutMap.get())
+  shortcutMap.subscribe(() => setMap(shortcutMap.get()))
+  return createMemo(() => allCommands(useExtensions()(), shortcuts()))
+})
+
+/** Applies the user's shortcuts to every command, replacing the last map: `{ id: keys }`, `null` turns one off. */
+export const setShortcuts = (shortcuts: ShortcutMap) => shortcutMap.set(shortcuts)
 
 /** How much room the window has: `phone`, `tablet` or `desktop`. */
 export const useViewport = once((): Accessor<Viewport> => {
