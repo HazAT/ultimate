@@ -111,8 +111,11 @@ function defaultBashTimeout() {
   return seconds
 }
 
+const backgroundAdvice =
+  'Run a command that may take over a minute (builds, test suites, installs, servers) with background: true and end your turn: its exit wakes you.'
+
 const bashTripwireMessage = (seconds: number) =>
-  `Tripwire: bash ran past the ${seconds} s default limit and was stopped. Pass timeout for longer commands.`
+  `Tripwire: bash ran past the ${seconds} s default limit and was stopped. ${backgroundAdvice}`
 
 const hookRepoFields = `"$(git symbolic-ref -q --short HEAD)" "$(git rev-parse --show-toplevel)" "$(git rev-parse --path-format=absolute --git-common-dir)"`
 const logCommit = `printf 'commit\\t%s\\t%s\\t%s\\t%s\\n' "$(git rev-parse HEAD)" ${hookRepoFields} 2>/dev/null >> "$ULTIMATE_COMMIT_LOG" || true #`
@@ -440,7 +443,7 @@ export default function codingTools(
     background: opt(
       bool({
         description:
-          'For servers and other long-running processes: start the command in its own process group and return at once with the group id, a log file of its output and the command that stops it. Do not add & yourself. When it ends, its exit code and the last lines of its log arrive as a new input that wakes you: do not poll or sleep on the log to wait for it. Ultimate stops it when this conversation concludes or Ultimate restarts.',
+          'For anything that may take over a minute (builds, test suites, installs, servers, watchers): start the command in its own process group and return at once with the group id, a log file of its output and the command that stops it. Do not add & yourself. When it ends, its exit code and the last lines of its log arrive as a new input that wakes you: do not poll or sleep on the log to wait for it. Ultimate stops it when this conversation concludes or Ultimate restarts.',
       }),
     ),
   })
@@ -541,8 +544,7 @@ export default function codingTools(
       wrapTool(createBashTool(), (bash) => ({
         ...bash,
         async execute(args, api, context) {
-          if (args.timeout !== undefined) return bash.execute(args, api, context)
-          const timeout = defaultBashTimeout()
+          const timeout = args.timeout ?? defaultBashTimeout()
           try {
             return await bash.execute({ ...args, timeout }, api, context)
           } catch (error) {
@@ -550,7 +552,12 @@ export default function codingTools(
               error instanceof Error &&
               /^Command timed out after [\d.e+-]+ seconds$/.test(error.message)
             )
-              throw new Error(bashTripwireMessage(timeout), { cause: error })
+              throw new Error(
+                args.timeout === undefined
+                  ? bashTripwireMessage(timeout)
+                  : `${error.message}. ${backgroundAdvice}`,
+                { cause: error },
+              )
             throw error
           }
         },

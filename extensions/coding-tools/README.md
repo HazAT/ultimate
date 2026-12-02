@@ -11,8 +11,8 @@ The events commit on their own right after the bash call, with its trace context
 Pi's coding tools and how the transcript shows them: `read` as a numbered, highlighted excerpt; `write` with its size and content; `edit` as a unified diff with old and new line numbers; `bash` as a terminal with streamed output, exit status, and duration. `bash-command.ts` parses the command with [unbash](https://github.com/webpro-nl/unbash) (display only): the card stays collapsed once finished (open while running or failed) and its header condenses the command to its programs: pipes as arrows, list operators between steps, repeats folded (`sed ×2 · rg → head`), a heredoc's target file, and a literal leading `cd` as the directory on the right. Expanded, each step gets a highlighted row and every heredoc body is highlighted by its target file or interpreter. Unparsable commands stay raw.
 
 Bash calls without `timeout` have a 600-second tripwire ceiling. `ULTIMATE_BASH_TIMEOUT` overrides that default
-in seconds and is read at each call; it must be positive and finite. A tripwire timeout stops the process and reports
-how to request a longer explicit timeout. Explicit timeouts retain Pi's ordinary timeout error.
+in seconds and is read at each call; it must be positive and finite. A tripwire timeout stops the process; it and an
+explicit timeout's error both tell the agent to run a command that may take over a minute with `background: true`.
 
 A bash call with `interruptible: true` (waits and polls: CI checks, deploys, a file appearing) ends early when a steer
 is queued in its conversation: the tool watches the conversation's `pi.inbox` and cancels the command, which kills its

@@ -35,7 +35,8 @@ const inertHost = {
   react: () => {},
 }
 
-it('uses a 600-second default tripwire and leaves explicit timeouts unchanged', async () => {
+// About 900 bash calls used background once, while 21 calls over 60 s took 78% of bash time.
+it('uses a 600-second default tripwire, and both timeouts point to background', async () => {
   vi.stubEnv('ULTIMATE_BASH_TIMEOUT', undefined)
   const execute = vi
     .fn<ReturnType<typeof createBashTool>['execute']>()
@@ -48,11 +49,11 @@ it('uses a 600-second default tripwire and leaves explicit timeouts unchanged', 
   const bash = wrapper.wrap({ ...createBashTool(), execute })
   const api = {} as ToolExecutionApi
   await expect(bash.execute({ command: 'sleep' }, api, context)).rejects.toThrow(
-    'Tripwire: bash ran past the 600 s default limit',
+    /^Tripwire: bash ran past the 600 s default limit and was stopped\. .*background: true/,
   )
   expect(execute.mock.calls[0][0]).toEqual({ command: 'sleep', timeout: 600 })
   await expect(bash.execute({ command: 'sleep', timeout: 1200 }, api, context)).rejects.toThrow(
-    'Command timed out after 600 seconds',
+    /^Command timed out after 600 seconds\. .*background: true/,
   )
   expect(execute.mock.calls[1][0]).toEqual({ command: 'sleep', timeout: 1200 })
   vi.stubEnv('ULTIMATE_BASH_TIMEOUT', '42')
