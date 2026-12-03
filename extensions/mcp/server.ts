@@ -207,7 +207,8 @@ function toolNames(server: Server, tool: string) {
 
 async function toolHint(server: Server, client: McpClient, tool: string, signal?: AbortSignal) {
   const find = () => server.tools.find((entry) => entry.name === tool)
-  if (find()) return schemaOf(find()!)
+  const listed = find()
+  if (listed) return schemaOf(listed)
   const listedSinceTheGuess = await client.listTools({ signal }).catch(overshadowed)
   if (listedSinceTheGuess && server.client === client) server.tools = listedSinceTheGuess
   const known = find()
