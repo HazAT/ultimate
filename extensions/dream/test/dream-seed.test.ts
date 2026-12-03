@@ -583,6 +583,34 @@ it('seeds a chapter without the optional to-dos extension', async () => {
   })
 })
 
+it('applies a seed written before open work was recorded', async () => {
+  const f = await fixture()
+  await f.source()
+  const { open: _open, ...older } = await buildSeed(f.host, PREPARED)
+  older.questions = older.questions.map(({ from: _from, ...question }) => question)
+  await writeJson(join(f.host.chapter.dir, 'seed.json'), older)
+  const applied = async () =>
+    (await f.harness.snapshot(SeedState, ROOT_CONVERSATION_ID, context))?.applied
+  await applySeed(f.host)
+  const firstApplied = await applied()
+  expect(firstApplied).toBeGreaterThan(0)
+  const memory = f.host.doc('lineage.memory')!
+  expect((await f.harness.snapshot(memory, ROOT_CONVERSATION_ID, context))!.memories).toEqual(
+    older.memories,
+  )
+  const todos = (await f.harness.snapshot(Todos, ROOT_CONVERSATION_ID, context))!.items
+  expect(todos.map((item) => item.text)).toEqual(
+    expect.arrayContaining(['Keep this', expect.stringContaining('Open question')]),
+  )
+  const ultimate = (await f.harness.snapshot(Standing, ROOT_CONVERSATION_ID, context))!.ultimate
+  const conversation = (await f.harness.conversation(ultimate, context))!
+  await conversation.waitForIdle(context)
+  const entries = (await conversation.context(context)).entries
+  expect(entries.filter((entry) => entry.kind === 'dream.chapter')).toHaveLength(1)
+  await applySeed(f.host)
+  expect(await applied()).toBe(firstApplied)
+})
+
 it('merges root memories by updated, maps automation options, and rejects duplicate schedule names', async () => {
   const f = await fixture()
   await f.source()

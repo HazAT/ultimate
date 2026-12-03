@@ -259,8 +259,12 @@ function chapterText(host: ExtensionHost, seed: Seed) {
 }
 
 export async function applySeed(host: ExtensionHost) {
-  const seed = await readJson<Seed | undefined>(join(host.chapter.dir, 'seed.json'), undefined)
-  if (!seed) return undefined
+  const raw = await readJson<(Omit<Seed, 'open'> & { open?: Seed['open'] }) | undefined>(
+    join(host.chapter.dir, 'seed.json'),
+    undefined,
+  )
+  if (!raw) return undefined
+  const seed: Seed = { ...raw, open: raw.open ?? [] }
   const harness = host.harness()
   const state = await harness.snapshot(SeedState, ROOT_CONVERSATION_ID, context)
   const obsoleteUnappliedSeed = state?.applied === undefined && !Array.isArray(seed.learned)
