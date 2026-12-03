@@ -238,9 +238,15 @@ export default function messages(host: ExtensionHost) {
   host.react(
     'concluded-by-another',
     [Concluded],
-    async (tx, { data }) => {
+    async (tx, { data, at }) => {
+      const concludedAt = Date.parse(at)
       for (const m of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages)
-        if (typeof m.from === 'number' && data.conversations.includes(m.from) && answerable(m)) {
+        if (
+          typeof m.from === 'number' &&
+          data.conversations.includes(m.from) &&
+          m.at <= concludedAt &&
+          answerable(m)
+        ) {
           m.state = 'dismissed'
           m.closed = { concluded: true }
         }
