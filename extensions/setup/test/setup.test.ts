@@ -286,7 +286,10 @@ it('names a stalled model without blaming the login', async () => {
       provider: 'anthropic',
       state: 'failing',
       cause: 'transient',
-      error: sanitize('Model stream stalled: anthropic/claude-opus-5-5 sent nothing for 300 s'),
+      error: sanitize(
+        'Model stream stalled: anthropic/claude-opus-5-5 sent nothing for 300 s',
+        'anthropic/claude-opus-5-5',
+      ),
     },
   ]
   const issues = await check({
