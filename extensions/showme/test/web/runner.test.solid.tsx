@@ -168,7 +168,7 @@ it('does not press a control when Stop arrives during the cursor glide', async (
   stop()
 })
 
-function blockedPage(stayOpen: boolean) {
+function blockedPage(dismissible: boolean) {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   Object.defineProperty(Element.prototype, 'animate', {
     configurable: true,
@@ -179,8 +179,8 @@ function blockedPage(stayOpen: boolean) {
   const container = renderSolid(() => (
     <>
       <Button onClick={pressed}>Apply</Button>
-      <Dialog open={open()} onOpenChange={(next) => setOpen(stayOpen || next)}>
-        <DialogContent>
+      <Dialog open={open()} onOpenChange={setOpen}>
+        <DialogContent data-showme-dismiss={dismissible ? '' : undefined}>
           <DialogTitle>Get ready</DialogTitle>
         </DialogContent>
       </Dialog>
@@ -197,8 +197,8 @@ function blockedPage(stayOpen: boolean) {
   return { ...runner, pressed, open }
 }
 
-it('closes a popup open over the page, says so, then runs the step', async () => {
-  const { answered, replies, pressed, open, stop } = blockedPage(false)
+it('closes a popup marked safe to dismiss, says so, then runs the step', async () => {
+  const { answered, replies, pressed, open, stop } = blockedPage(true)
   expect(await answered).toEqual({ showme: 'done', replay, id: 0, ok: true })
   expect(replies).toContainEqual({ showme: 'clearing', replay, id: 0, label: 'Get ready' })
   expect(open()).toBe(false)
@@ -206,8 +206,8 @@ it('closes a popup open over the page, says so, then runs the step', async () =>
   stop()
 })
 
-it('breaks the step with the popup’s label when it will not close', async () => {
-  const { answered, pressed, open, stop } = blockedPage(true)
+it('leaves an unmarked popup open and breaks the step with its label', async () => {
+  const { answered, replies, pressed, open, stop } = blockedPage(false)
   expect(await answered).toEqual({
     showme: 'done',
     replay,
@@ -215,6 +215,7 @@ it('breaks the step with the popup’s label when it will not close', async () =
     ok: false,
     broken: 'Get ready is blocking the page',
   })
+  expect(replies.some((reply) => reply.showme === 'clearing')).toBe(false)
   expect(open()).toBe(true)
   expect(pressed).not.toHaveBeenCalled()
   stop()

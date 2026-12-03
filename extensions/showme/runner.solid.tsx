@@ -37,13 +37,22 @@ async function candidates(ui: Ui, target: Target) {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 const POPUPS = new Set(['dialog', 'alert-dialog', 'popover'])
-const CLOSE_BUTTON = /^(close|dismiss|cancel|not now)$/i
 
 function holds(popup: string, target: string): boolean {
   if (popup === target) return true
   const inner = elementOf(target)
   return !!inner && elementOf(popup).contains(inner)
 }
+
+const named = (element: Element) =>
+  element.getAttribute('aria-label') ??
+  document.getElementById(element.getAttribute('aria-labelledby') ?? '')?.textContent ??
+  ''
+
+const dismissible = (popup: Component) =>
+  [...document.querySelectorAll('[data-showme-dismiss][data-open]')].some(
+    (element) => named(element).trim() === popup.label,
+  )
 
 const openPopup = (listed: readonly Component[]) =>
   listed.find((item) => !item.offPage && item.open === true && POPUPS.has(item.component))
@@ -110,13 +119,8 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
   }
 
   function closing(popup: Component) {
-    if (popup.confirm) return undefined
-    if (popup.actions.includes('setOpen'))
-      return { ref: popup.ref, action: 'setOpen', args: [false] }
-    const button = popup.buttons?.find((text) => CLOSE_BUTTON.test(text.trim()))
-    if (button && popup.actions.includes('press'))
-      return { ref: popup.ref, action: 'press', args: [button] }
-    return undefined
+    if (!dismissible(popup) || popup.confirm || !popup.actions.includes('setOpen')) return undefined
+    return { ref: popup.ref, action: 'setOpen', args: [false] }
   }
 
   async function clearTheWay(
