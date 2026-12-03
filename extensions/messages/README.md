@@ -62,7 +62,9 @@ Beyond the tests, these paths were seen working in real use:
   note (`delivery: 'note'`): it starts no run, and the recipient reads it with its next request.
 - **Reports.** After each run of a branch, its final answer goes to its starter. When nothing of the branch is under
   way (run, queued input, busy subagent, pending submission, open question to the user) it wakes
-  the starter as a report; otherwise it goes as a note, since the branch will run again. A branch that the user or
+  the starter as a report; otherwise it goes as a note, since the branch will run again. A branch that was concluded
+  and that the user reopened by talking to it (typing, a diff review, a card answer) answers them as notes, so the
+  starter doesn't wake to conclude it again; an input from anyone else reports as before. A branch that the user or
   another agent concludes (not its starter, not the lander) reports once that it was concluded and by whom, naming
   `ultimate.entries(id)`, unless its starter is concluded too.
 - **Nothing goes back down.** The primary agent's final answer reaches no branch: it weighs in on a branch with

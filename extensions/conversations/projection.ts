@@ -18,6 +18,15 @@ export async function concludedIn(tx: Tx): Promise<Set<ConversationId>> {
   return new Set(Array.isArray(ids) ? (ids as ConversationId[]) : [])
 }
 
+export async function concludedOnceIn(tx: Tx): Promise<Set<ConversationId>> {
+  const at = (await tx.doc(UiState, ROOT_CONVERSATION_ID))['ext.conversations.concludedAt']
+  return new Set(
+    at && typeof at === 'object' && !Array.isArray(at)
+      ? Object.keys(at).map((id) => Number(id) as ConversationId)
+      : [],
+  )
+}
+
 const ProjectedThroughAtCleanClose = defineDoc<Record<string, EntryId>>({
   kind: 'conversations.projected',
   checkpointWhen: () => true,
