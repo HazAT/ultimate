@@ -306,6 +306,23 @@ it('tells a woken branch that an empty answer sends nothing to its starter', asy
   expect((await fired())[0].model?.[0]?.content).toBe(
     `Automation ${a.id} "Watch" fired (Every 30 minutes)\nYour final answer reaches #34. When nothing needs its attention, end your turn with no text: an empty answer sends nothing.`,
   )
+  const briefing = (await f.action('create', {
+    name: 'Briefing',
+    prompt: 'Brief me',
+    schedule: 'every 1d',
+    subscribers: [target.id],
+  })) as Automation
+  await f.action('run', { id: briefing.id })
+  const finished = async () => {
+    const conversation = (await f.opened.harness.conversation(target.id, context))!
+    return (await conversation.context(context)).entries.filter(
+      (e) => e.conversationId === target.id && e.kind === 'automations.finished',
+    )
+  }
+  await until(async () => (await finished()).length === 1)
+  expect((await finished())[0].model?.[0]?.content).toMatch(
+    /\nYour final answer reaches #34\. When nothing needs its attention, end your turn with no text: an empty answer sends nothing\.$/,
+  )
 })
 
 it("delivers a prompt run's answer to its subscribers when the run ends", async () => {
