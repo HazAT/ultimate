@@ -297,7 +297,7 @@ it('names a stalled model without blaming the login', async () => {
   expect(issue).toMatchObject({
     status: 'warn',
     summary: 'anthropic ✗ stalled anthropic/claude-opus-5-5',
-    impact: expect.stringContaining('its login is fine'),
+    impact: expect.stringContaining('with no login error'),
   })
   expect(issue.fix).toBeUndefined()
 })
