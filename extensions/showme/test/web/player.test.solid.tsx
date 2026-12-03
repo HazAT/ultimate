@@ -206,10 +206,7 @@ it('reads the walkthrough named in the page address', () => {
 
 it('a walkthrough tab plays once from the card, never from a guessed link or a reload, and follows the recording status', () => {
   running = preview
-  const startsBefore = { count: 0 }
-  frame.contentWindow!.postMessage = ((message: ToFrame) => {
-    if (message.showme === 'hello') startsBefore.count++
-  }) as Window['postMessage']
+  frame.contentWindow!.postMessage = (() => {}) as Window['postMessage']
   const page = renderSolid(() => <ReplayStrip />)
   const labels = () =>
     [...page.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))

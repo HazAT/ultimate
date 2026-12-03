@@ -462,9 +462,11 @@ export function takeLaunch() {
   url.searchParams.delete('play')
   history.replaceState(history.state, '', url)
   const stored = localStorage.getItem(LAUNCH_KEY)
-  localStorage.removeItem(LAUNCH_KEY)
   const launch = stored ? (JSON.parse(stored) as { grant: string; walkthrough: string }) : undefined
-  return !!grant && launch?.grant === grant && launch.walkthrough === url.searchParams.get('showme')
+  const granted =
+    !!grant && launch?.grant === grant && launch.walkthrough === url.searchParams.get('showme')
+  if (granted) localStorage.removeItem(LAUNCH_KEY)
+  return granted
 }
 
 export function walkthroughOfPage(search = location.search) {
