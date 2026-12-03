@@ -1945,7 +1945,16 @@ it("leaves a concluded branch's answers to the user talking in it as notes, and 
   await f.opened.harness.commit(async (tx) => {
     ;(await tx.doc(UiState, ROOT_CONVERSATION_ID))['ext.conversations.concluded'] = []
   }, context)
-  await (await b.branch.submit({ type: 'input', content: 'Are we done?' }, context)).wait(context)
+  await (
+    await b.branch.submit(
+      {
+        type: 'input',
+        content: 'Are we done?',
+        entry: { kind: 'pi.user', data: { device: 'desktop chrome on linux' } },
+      },
+      context,
+    )
+  ).wait(context)
   await b.settled()
   const answer = (await b.from()).at(-1)!
   expect(answer).toMatchObject({ to: 1, text: 'Answer: Are we done?' })
@@ -1959,6 +1968,10 @@ it("leaves a concluded branch's answers to the user talking in it as notes, and 
   await until(async () => (await b.from()).length === 3)
   await b.settled()
   expect((await b.from()).at(-1)).toMatchObject({ to: 1, report: true })
+  // Input no person typed (an agent driving the browser, a watchdog retry) still reports.
+  await (await b.branch.submit({ type: 'input', content: 'Retry' }, context)).wait(context)
+  await b.settled()
+  expect((await b.from()).at(-1)).toMatchObject({ to: 1, text: 'Answer: Retry', report: true })
 })
 it("places a branch's one-way message to its starter as a note", async () => {
   const f = await fixture()
