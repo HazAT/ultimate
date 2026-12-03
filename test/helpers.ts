@@ -338,7 +338,12 @@ export async function fauxServer(options: FixtureOptions) {
 export async function prebuiltServer(
   options: Omit<FixtureOptions, 'ultimateRoot' | 'projectRoot'>,
 ) {
-  const { root, web, bundle } = inject('prebuiltWeb')
+  const prebuilt = inject('prebuiltWeb')
+  if (!prebuilt)
+    throw new Error(
+      'No prebuilt web UI: test/e2e/prebuilt-web.ts builds it only when a test file of the run calls prebuiltServer',
+    )
+  const { root, web, bundle } = prebuilt
   const folder = join(options.home, 'web')
   await mkdir(folder, { recursive: true })
   await cp(join(web, 'manifest.json'), join(folder, 'manifest.json'))
