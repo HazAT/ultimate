@@ -254,7 +254,14 @@ export function AssistantView(props: {
                 <Show when={index === textRange()?.end && answerEntry()}>
                   {(entry) => (
                     <RenderedPoint
-                      core={() => <Markdown text={text()} />}
+                      core={() => (
+                        <For
+                          each={props.message.content.slice(textRange()!.first, index + 1)}
+                          keyed={false}
+                        >
+                          {(part) => <Markdown text={(part() as { text: string }).text} />}
+                        </For>
+                      )}
                       fallback={(extension, error, inner) => (
                         <ContributionError error={error} extension={extension}>
                           {inner()}
