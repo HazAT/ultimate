@@ -4,9 +4,10 @@ import { useDocOf, useExternal, useStore } from '@/sdk/solid'
 import { onPreviewsChange, previews } from '../instance/ui.solid.tsx'
 import {
   currentReplay,
-  openedByCard,
   primeReplay,
+  stopReplay,
   startReplay,
+  takeLaunch,
   walkthroughOfPage,
 } from './player.solid.tsx'
 import { ScriptsDoc } from './refs.ts'
@@ -18,18 +19,23 @@ export function Walkthrough() {
   const scripts = useDocOf(() => conversation, ScriptsDoc)
   const known = useExternal(previews, onPreviewsChange)
   const surface = useStore((state) => state.ui.surface?.id)
-  const autostart = openedByCard()
-  let started = false
+  let launch = takeLaunch()
   createEffect(
-    () => (known() && surface() ? scripts()?.[page.message] : undefined),
-    (script) => {
-      if (!script || started) return
+    () => {
+      const script = known() && surface() ? scripts()?.[page.message] : undefined
+      return script && { script, status: script.status }
+    },
+    (seen) => {
+      if (!seen) return
       untrack(() => {
         const now = currentReplay()
-        if (now && now.phase !== 'waiting' && now.phase !== 'failed') return
-        if (!primeReplay(conversation, page.message, script)) return
-        started = true
-        if (autostart) void startReplay(conversation, page.message, script)
+        const playing =
+          now && now.phase !== 'waiting' && now.phase !== 'failed' && now.phase !== 'ready'
+        if (playing && seen.status === 'ready') return
+        if (playing) stopReplay()
+        if (!primeReplay(conversation, page.message, seen.script)) return
+        if (launch) void startReplay(conversation, page.message, seen.script)
+        launch = false
       })
     },
   )

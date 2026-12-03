@@ -1,4 +1,4 @@
-import { createStore, flush } from 'solid-js'
+import { createRoot, createSignal, createStore, flush } from 'solid-js'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
@@ -23,6 +23,13 @@ vi.mock('../../../instance/ui.solid.tsx', () => ({
   shownPreview: () => ({ preview: running, url: frame.src }),
   showPreview: () => {},
   previewFrame: () => frame,
+  onPreviewsChange: () => () => {},
+}))
+const [records, setRecords] = createRoot(() => createSignal<Record<number, ShowMeScript>>({}))
+vi.mock('@/sdk/solid', async (original) => ({
+  ...(await original<typeof import('@/sdk/solid')>()),
+  useDocOf: () => records,
+  useStore: () => () => 'agent',
 }))
 vi.mock('../../../read-aloud/ui.solid.tsx', () => ({
   speech: {
@@ -42,10 +49,10 @@ const {
   jumpToStep,
   primeReplay,
   walkthroughOfPage,
-  openedByCard,
   walkthroughHref,
   ReplayStrip,
 } = await import('../../player.solid.tsx')
+const { Walkthrough } = await import('../../walkthrough.solid.tsx')
 
 afterEach(() => vi.useRealTimers())
 
@@ -192,35 +199,50 @@ it('the walkthrough page has no Close, and Stop then Play runs it again from ste
 it('reads the walkthrough named in the page address', () => {
   expect(walkthroughOfPage('?showme=92:4')).toEqual({ conversation: 92, message: 4 })
   expect(walkthroughOfPage('?showme=92')).toBeUndefined()
-  expect(new URL(walkthroughHref(parseConversationId(92), 4)).search).toBe('?showme=92%3A4')
+  expect(new URL(walkthroughHref(parseConversationId(92), 4)).search).toBe('?showme=92%3A4&play=')
 })
 
-it('a walkthrough tab the card did not open waits for Play, and a recording one shows no Play', () => {
+it('a walkthrough tab plays once from the card link, waits for Play after a reload, and follows the recording status', () => {
+  running = preview
+  const startsBefore = { count: 0 }
+  frame.contentWindow!.postMessage = ((message: ToFrame) => {
+    if (message.showme === 'hello') startsBefore.count++
+  }) as Window['postMessage']
   const page = renderSolid(() => <ReplayStrip />)
   const labels = () =>
     [...page.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))
   const line = () => page.querySelector('[data-showme-line]')?.textContent
-  expect(openedByCard(null)).toBe(false)
-  const foreign = {
-    get location(): Location {
-      throw new DOMException('Blocked a frame', 'SecurityError')
-    },
-  } as unknown as Window
-  expect(openedByCard(foreign)).toBe(false)
-  expect(openedByCard(window)).toBe(true)
-  running = preview
-  const recording: ShowMeScript = { status: 'recording', previewUrl: preview.url }
-  expect(primeReplay(parseConversationId(7), 8, recording)).toBe(false)
+  const mount = (search: string) => {
+    history.replaceState(null, '', search)
+    return renderSolid(() => <Walkthrough />)
+  }
+  setRecords({ 8: { status: 'recording', previewUrl: preview.url } })
+  mount('/?showme=7:8&play=')
   flush()
+  expect(location.search).toBe('?showme=7%3A8')
   expect(line()).toBe('ShowMe is still recording this walkthrough…')
   expect(labels()).toEqual([])
-  const ready: ShowMeScript = { ...recording, status: 'ready', steps: [{ say: 'One.' }] }
-  expect(primeReplay(parseConversationId(7), 8, ready)).toBe(true)
+  const steps = [{ say: 'One.' }]
+  setRecords({ 8: { status: 'ready', previewUrl: preview.url, steps } })
   flush()
-  expect(currentReplay()).toMatchObject({ phase: 'ready', index: 0 })
+  expect(currentReplay()).toMatchObject({ phase: 'opening' })
+  setRecords({
+    8: { status: 'repairing', previewUrl: preview.url, steps, broken: { step: 0, reason: 'Gone' } },
+  })
+  flush()
+  expect(currentReplay()).toMatchObject({ phase: 'waiting' })
+  expect(labels()).toEqual([])
+  setRecords({ 8: { status: 'ready', previewUrl: preview.url, steps } })
+  mount('/?showme=7:8')
+  flush()
+  expect(currentReplay()).toMatchObject({ phase: 'ready' })
   expect(line()).toBe('Press ▶ to start the walkthrough.')
   expect(labels()).toEqual(['Play the walkthrough from step 1'])
-  const stuck: ShowMeScript = { ...recording, status: 'stuck', stuck: 'No timeline here.' }
+  const stuck: ShowMeScript = {
+    status: 'stuck',
+    previewUrl: preview.url,
+    stuck: 'No timeline here.',
+  }
   expect(primeReplay(parseConversationId(7), 8, stuck)).toBe(false)
   flush()
   expect(line()).toBe("ShowMe couldn't use it: No timeline here.")

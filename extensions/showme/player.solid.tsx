@@ -444,15 +444,16 @@ export function primeReplay(conversation: ConversationId, message: number, scrip
 export const walkthroughHref = (conversation: ConversationId, message: number) => {
   const url = new URL(location.origin)
   url.searchParams.set('showme', `${conversation}:${message}`)
+  url.searchParams.set('play', '')
   return url.href
 }
 
-export function openedByCard(opener: Window | null = window.opener as Window | null) {
-  try {
-    return opener?.location.origin === location.origin
-  } catch {
-    return false
-  }
+export function takeLaunch() {
+  const url = new URL(location.href)
+  if (!url.searchParams.has('play')) return false
+  url.searchParams.delete('play')
+  history.replaceState(history.state, '', url)
+  return true
 }
 
 export function walkthroughOfPage(search = location.search) {
@@ -462,7 +463,8 @@ export function walkthroughOfPage(search = location.search) {
 
 export function replayFromStart() {
   const now = replayState.get()
-  if (now) void startReplay(now.conversation, now.message, now.script)
+  if (now && now.script.status === 'ready')
+    void startReplay(now.conversation, now.message, now.script)
 }
 
 function closeReplay() {

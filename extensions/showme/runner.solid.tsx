@@ -49,13 +49,19 @@ const named = (element: Element) =>
   document.getElementById(element.getAttribute('aria-labelledby') ?? '')?.textContent ??
   ''
 
-const dismissible = (popup: Component) =>
+const dismissible = (popup: Component, listed: readonly Component[]) =>
+  listed.filter((item) => openPopups(item) && item.label === popup.label).length === 1 &&
+  [...document.querySelectorAll('[data-open]')].filter(
+    (element) => named(element).trim() === popup.label,
+  ).length === 1 &&
   [...document.querySelectorAll('[data-showme-dismiss][data-open]')].some(
     (element) => named(element).trim() === popup.label,
   )
 
-const openPopup = (listed: readonly Component[]) =>
-  listed.find((item) => !item.offPage && item.open === true && POPUPS.has(item.component))
+const openPopups = (item: Component) =>
+  !item.offPage && item.open === true && POPUPS.has(item.component)
+
+const openPopup = (listed: readonly Component[]) => listed.find(openPopups)
 
 export function createRunner(parent: Window, origins: readonly string[], cursor: HTMLElement) {
   const ui = pageAgent()
@@ -107,7 +113,7 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
         const listed = await candidates(ui, act)
         const found = resolveTarget(listed, act)
         const popup = openPopup(listed)
-        if (popup && !('ref' in found && holds(popup.ref, found.ref))) return { popup }
+        if (popup && !('ref' in found && holds(popup.ref, found.ref))) return { popup, listed }
         if ('ref' in found) return found
         broken = found.broken
         return undefined
@@ -118,8 +124,9 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
     )
   }
 
-  function closing(popup: Component) {
-    if (!dismissible(popup) || popup.confirm || !popup.actions.includes('setOpen')) return undefined
+  function closing(popup: Component, listed: readonly Component[]) {
+    if (!dismissible(popup, listed) || popup.confirm || !popup.actions.includes('setOpen'))
+      return undefined
     return { ref: popup.ref, action: 'setOpen', args: [false] }
   }
 
@@ -132,9 +139,9 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
     for (;;) {
       const found = await find(act, signal)
       if (!('popup' in found)) return found
-      const { popup } = found
+      const { popup, listed } = found
       const label = popup.label || 'A popup'
-      const step = !tried.has(popup.ref) && closing(popup)
+      const step = !tried.has(popup.ref) && closing(popup, listed)
       const blocked = { blocked: `${label} is blocking the page` }
       if (!step) return blocked
       tried.add(popup.ref)
