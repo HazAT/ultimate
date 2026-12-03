@@ -32,7 +32,15 @@ const previewUrl = 'http://ultimate.localhost:12345'
 const words = 'Make filtering easy.'
 const intent = `The user asked, "${words}" Implement it in extensions/sample/server.ts: (1) edit; (2) test.`
 const brief = 'Help users find a conversation by filtering the list.'
-const blind = { brief, quotedInBrief: [words], userInputs: [], answeredQuestions: [], previewUrl }
+const question = 'A filter box now sits above the conversation list; should it stay visible?'
+const blind = {
+  brief,
+  quotedInBrief: [words],
+  question,
+  userInputs: [],
+  answeredQuestions: [],
+  previewUrl,
+}
 const closes: (() => Promise<void>)[] = []
 afterEach(async () => {
   for (const close of closes.splice(0)) await close()
@@ -64,9 +72,7 @@ async function fixture() {
     ...services,
     harness: () => opened.harness,
     metadata: Metadata,
-    system: () => ({
-      process: { url: 'http://127.0.0.1:4747' },
-    }),
+    system: () => ({ process: { url: 'http://127.0.0.1:4747' } }),
     resource: (key: string, create: () => unknown) => {
       if (!resources.has(key)) resources.set(key, create())
       return resources.get(key)
@@ -79,7 +85,7 @@ async function fixture() {
     return child
   }
   const rewrite = vi.fn<() => Promise<{ text: string; stopReason: string }>>(async () => ({
-    text: JSON.stringify({ brief, quotedInBrief: [words] }),
+    text: JSON.stringify({ brief, quotedInBrief: [words], question }),
     stopReason: 'stop',
   }))
   services.provided.set('conversations', {
@@ -125,10 +131,20 @@ async function fixture() {
       return id
     }, context)
   const ask = (from: ConversationId, message: number, reply = true) =>
-    opened.harness.commit(
-      (tx) => host.emit(tx, MessageSent, { from, to: 'user', message, reply, steer: false }),
-      context,
-    )
+    opened.harness.commit(async (tx) => {
+      const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+      if (!log.messages.some(({ id }) => id === message))
+        log.messages.push({
+          id: message,
+          at: 0,
+          from,
+          to: 'user',
+          reply,
+          state: 'delivered',
+          text: 'Q',
+        })
+      return host.emit(tx, MessageSent, { from, to: 'user', message, reply, steer: false })
+    }, context)
   const script = async (id: ConversationId, message: number) =>
     (await opened.harness.snapshot(Scripts, id, context))?.[message]
   return {
@@ -146,7 +162,7 @@ async function fixture() {
   }
 }
 
-it('gathers branch inputs from the person up to the ask, a skill command as typed and never a skill body, quoted intent, and verbatim answers without options', async () => {
+it('gathers branch inputs from the person up to the ask, a skill command as typed and never a skill body, quoted intent, the asked question rewritten, and verbatim answers without options', async () => {
   const f = await fixture()
   const branch = await f.branch()
   const answer =
@@ -244,7 +260,17 @@ it('gathers branch inputs from the person up to the ask, a skill command as type
         to: 'user',
         reply: true,
         state: 'delivered',
-        text: 'UNANSWERED_QUESTION',
+        text: 'The filter is in. Try it on the preview.',
+        questions: [
+          {
+            kind: 'choice',
+            text: 'Keep the filter box visible?',
+            options: [
+              { label: 'Keep it', detail: 'Shown above the list', preview: 'diff + SECRET_CODE' },
+              { label: 'Hide it' },
+            ],
+          },
+        ],
       },
     )
   }, context)
@@ -261,18 +287,19 @@ it('gathers branch inputs from the person up to the ask, a skill command as type
   const blockquoted = 'I need it on my phone, too.'
   const curlyQuoted = 'I use it daily.'
   const quotedIntent = `${intent}\n\n> ${blockquoted}\n\nThe user added, “${curlyQuoted}”`
-  const rewrite = vi.fn<(intent: string) => Promise<{ brief: string; quotedInBrief: string[] }>>(
-    async () => ({
-      brief,
-      quotedInBrief: [
-        words,
-        blockquoted,
-        curlyQuoted,
-        'Implement it in extensions/sample/server.ts',
-        'A paraphrase not in the intent.',
-      ],
-    }),
-  )
+  const rewrite = vi.fn<
+    (source: string) => Promise<{ brief: string; quotedInBrief: string[]; question: string }>
+  >(async () => ({
+    brief,
+    question,
+    quotedInBrief: [
+      words,
+      blockquoted,
+      curlyQuoted,
+      'Implement it in extensions/sample/server.ts',
+      'A paraphrase not in the intent.',
+    ],
+  }))
   expect(
     await gather(
       f.host,
@@ -287,14 +314,21 @@ it('gathers branch inputs from the person up to the ask, a skill command as type
     ...blind,
     quotedInBrief: [words, blockquoted, curlyQuoted],
     userInputs: [input, '/skill:verify-ui check the inbox'],
-    answeredQuestions: [
-      {
-        questions: ['How should this open?', 'Where?'],
-        answer,
-      },
-    ],
+    answeredQuestions: [{ questions: ['How should this open?', 'Where?'], answer }],
   })
-  expect(rewrite).toHaveBeenCalledExactlyOnceWith(quotedIntent)
+  expect(rewrite).toHaveBeenCalledOnce()
+  expect(JSON.parse(rewrite.mock.calls[0][0])).toEqual({
+    intent: quotedIntent,
+    question: {
+      text: 'The filter is in. Try it on the preview.',
+      questions: [
+        {
+          text: 'Keep the filter box visible?',
+          options: [{ label: 'Keep it', detail: 'Shown above the list' }, { label: 'Hide it' }],
+        },
+      ],
+    },
+  })
 })
 
 it('starts exactly one fresh child per question on a running preview, and none without a preview', async () => {
@@ -327,16 +361,7 @@ it('starts exactly one fresh child per question on a running preview, and none w
     (await child.entries({}, 100, undefined, context)).items.filter(
       ({ kind }) => kind === 'pi.user',
     ),
-  ).toMatchObject([
-    {
-      model: [
-        {
-          role: 'user',
-          content: JSON.stringify(blind),
-        },
-      ],
-    },
-  ])
+  ).toMatchObject([{ model: [{ role: 'user', content: JSON.stringify(blind) }] }])
 })
 
 it('shows a route only after its replay passed, reports what does not work to the branch, and repairs the same way', async () => {
@@ -365,7 +390,7 @@ it('shows a route only after its replay passed, reports what does not work to th
         isError: true,
         content: [{ type: 'text', text: expect.stringContaining('visible label') }],
       })
-      return call({ steps: route, report: 'The sort menu throws an error.' })
+      return call({ steps: route })
     },
     async ({ messages }) => {
       expect(messages.at(-1)).toMatchObject({
@@ -385,9 +410,6 @@ it('shows a route only after its replay passed, reports what does not work to th
   await saved.promise.promise
   const first = (await verifyOf())!
   expect(await f.script(branch, 1)).toMatchObject({ status: 'recording', candidate: route })
-  expect(f.sent).toMatchObject([
-    { to: `#${branch}`, text: expect.stringContaining('The sort menu throws an error.') },
-  ])
   await verified({ verify: first, ok: false, step: 0, reason: 'no control named Filter' })
   expect(await f.script(branch, 1)).toMatchObject({
     status: 'recording',
@@ -428,4 +450,33 @@ it('shows a route only after its replay passed, reports what does not work to th
     text: expect.stringContaining('The filter button is gone.'),
   })
   expect(f.rewrite).toHaveBeenCalledTimes(1)
+})
+
+it('ends a recording as reported, never ready, once ShowMe reports a problem with its route', async () => {
+  const f = await fixture()
+  const branch = await f.branch()
+  f.previews.push({ url: previewUrl, conversationId: branch })
+  const route = [
+    { say: 'Open the filter.', do: { label: 'Filter', kind: 'button', action: 'press' } },
+  ]
+  const afterSave = Promise.withResolvers<unknown>()
+  f.faux.setResponses([
+    fauxAssistantMessage(
+      fauxToolCall('showme_save', { steps: route, report: 'The sort menu throws an error.' }),
+      { stopReason: 'toolUse' },
+    ),
+    async () => {
+      afterSave.resolve(await f.script(branch, 1))
+      return fauxAssistantMessage(fauxText('Reported.'))
+    },
+  ])
+  await f.ask(branch, 1)
+  expect(await afterSave.promise).toEqual({
+    status: 'reported',
+    previewUrl,
+    reported: 'The sort menu throws an error.',
+  })
+  expect(f.sent).toMatchObject([
+    { to: `#${branch}`, text: expect.stringContaining('The sort menu throws an error.') },
+  ])
 })

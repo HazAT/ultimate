@@ -105,7 +105,7 @@ function saveTool(host: ExtensionHost) {
       'A save is keyed by its call id: a rerun finds its own candidate or report and sends its report once.',
     ),
     description:
-      'Save a candidate walkthrough {steps:[{say,do?,expect?}], report?} by visible labels, then verify it with the browser call the result names; only a passing replay is shown. {found:false,stuck} reports to the branch that you cannot use the feature. report: anything else that does not work, for the branch to fix.',
+      'Save a candidate walkthrough {steps:[{say,do?,expect?}], report?} by visible labels, then verify it with the browser call the result names; only a passing replay is shown. {found:false,stuck} reports to the branch that you cannot use the feature. report: anything else that does not work; it goes to the branch to fix and ends this recording with nothing shown.',
     parameters: union([
       obj({ steps, report: opt(text()) }),
       obj({ found: lit(false), stuck: text(), steps: opt(steps) }),
@@ -123,6 +123,7 @@ function saveTool(host: ExtensionHost) {
           )
       }
       const verify = api.callId
+      const report = 'found' in result ? result.stuck : result.report
       const { conversation, message } = await api.commit(async (tx) => {
         const claim = await tx.doc(SaveTarget, api.conversationId)
         if (!claim.target) throw new Error('Only the active ShowMe recorder may save; stop here.')
@@ -131,9 +132,9 @@ function saveTool(host: ExtensionHost) {
         if (claim.savedBy === api.callId) return target
         if (script.status !== 'recording' && script.status !== 'repairing')
           throw new Error('This walkthrough is already verified or reported; stop here.')
-        if ('found' in result) {
+        if (report) {
           script.status = 'reported'
-          script.reported = result.stuck
+          script.reported = report
           delete script.steps
           delete script.candidate
           delete script.verify
@@ -145,7 +146,6 @@ function saveTool(host: ExtensionHost) {
         claim.savedBy = api.callId
         return target
       }, ctx)
-      const report = 'found' in result ? result.stuck : result.report
       if (report)
         await tell(
           host,
@@ -156,8 +156,15 @@ function saveTool(host: ExtensionHost) {
           `showme:${api.callId}`,
           ctx,
         )
-      if ('found' in result)
-        return { output: [{ type: 'text', text: 'Reported to the branch. Stop here.' }] }
+      if (report)
+        return {
+          output: [
+            {
+              type: 'text',
+              text: 'Reported to the branch, which fixes it before the user sees a walkthrough. Stop here.',
+            },
+          ],
+        }
       const url = new URL(host.system().process.url)
       url.searchParams.set('showme', `${conversation}:${message}`)
       url.searchParams.set('verify', verify)
@@ -223,7 +230,7 @@ function recorder(host: ExtensionHost) {
   const conversations = host.need(ConversationsApi)
   const children = host.need(SubagentsApi)
   const rewrite = async (
-    intent: string,
+    source: string,
     instructions: string,
     signal: AbortSignal,
   ): Promise<IntentBrief> => {
@@ -235,7 +242,7 @@ function recorder(host: ExtensionHost) {
     const response = await conversations.askSummaryModel(
       host.modelRuntime,
       instructions,
-      intent,
+      source,
       signal,
       { model },
     )
@@ -255,10 +262,17 @@ function recorder(host: ExtensionHost) {
       !result.brief.trim() ||
       !('quotedInBrief' in result) ||
       !Array.isArray(result.quotedInBrief) ||
-      !result.quotedInBrief.every((words) => typeof words === 'string')
+      !result.quotedInBrief.every((words) => typeof words === 'string') ||
+      !('question' in result) ||
+      typeof result.question !== 'string' ||
+      !result.question.trim()
     )
       throw new Error(noBrief)
-    return { brief: result.brief.trim(), quotedInBrief: result.quotedInBrief }
+    return {
+      brief: result.brief.trim(),
+      quotedInBrief: result.quotedInBrief,
+      question: result.question.trim(),
+    }
   }
   const task = defineTask<
     Attempt,
@@ -304,7 +318,7 @@ function recorder(host: ExtensionHost) {
                   { message, entry: source.askEntry },
                   source.intent,
                   previewUrl,
-                  (intent) => rewrite(intent, brief.instructions, runtime.signal),
+                  (material) => rewrite(material, brief.instructions, runtime.signal),
                   ctx,
                 )
               : undefined
@@ -447,10 +461,7 @@ export default function showme(host: ExtensionHost) {
         (item) => item.conversationId === from,
       )
       if (!preview) return
-      scripts[message] = {
-        status: 'recording',
-        previewUrl: preview.url,
-      }
+      scripts[message] = { status: 'recording', previewUrl: preview.url }
       await tx.createTask(
         task,
         { conversation: from, message, source: { intent: branch.intent, askEntry: event.id } },

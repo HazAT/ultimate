@@ -5,13 +5,10 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
 
-export type IntentBrief = { brief: string; quotedInBrief: string[] }
+export type IntentBrief = { brief: string; quotedInBrief: string[]; question: string }
 export type BlindInput = IntentBrief & {
   userInputs: string[]
-  answeredQuestions: {
-    questions: string[]
-    answer: string
-  }[]
+  answeredQuestions: { questions: string[]; answer: string }[]
   previewUrl: string
 }
 
@@ -92,17 +89,31 @@ export async function gather(
   ask: { message: number; entry: EntryId },
   intent: string,
   previewUrl: string,
-  rewrite: (intent: string) => Promise<IntentBrief>,
+  rewrite: (source: string) => Promise<IntentBrief>,
   ctx: Context,
 ): Promise<BlindInput> {
   const log = await host.harness().snapshot(Messages, ROOT_CONVERSATION_ID, ctx)
-  const { brief, quotedInBrief } = await rewrite(intent)
+  const asked = log?.messages.find(({ id }) => id === ask.message)
+  if (!asked) throw new Error('The question ShowMe records for is gone; ask a new question.')
+  const { brief, quotedInBrief, question } = await rewrite(
+    JSON.stringify({
+      intent,
+      question: {
+        text: asked.text,
+        questions: (asked.questions ?? []).map(({ text, options }) => ({
+          text,
+          options: (options ?? []).map(({ label, detail }) => ({ label, detail })),
+        })),
+      },
+    }),
+  )
   const quotes = quotedWords(intent)
   return {
     brief,
     quotedInBrief: quotedInBrief.filter(
       (words) => words.trim() && quotes.some((quote) => quote.includes(words)),
     ),
+    question,
     userInputs: await personInputs(host, conversation, ask.entry, ctx),
     answeredQuestions: answeredQuestions(log?.messages ?? [], conversation, ask.message),
     previewUrl,
