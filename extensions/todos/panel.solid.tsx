@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web'
 import { Check, ChevronRight, Inbox, Play, Plus } from '@lucide/solid'
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
+import { MentionText } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Checkbox } from '@/components/ui/checkbox.solid.tsx'
 import {
@@ -221,7 +222,7 @@ function TodoRow(props: {
             keyed={false}
           >
             {(part, index) => (
-              <Show when={index % 2} fallback={part()}>
+              <Show when={index % 2} fallback={<MentionText text={part()} />}>
                 <a
                   class="wrap-anywhere text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
                   href={part()}
