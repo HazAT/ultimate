@@ -34,7 +34,7 @@ vi.mock('../../../read-aloud/ui.solid.tsx', () => ({
   splitSentences: (text: string) => ({ sentences: [text] }),
 }))
 
-const { startReplay, currentReplay, runningPreviewOf, jumpToStep } =
+const { startReplay, currentReplay, runningPreviewOf, jumpToStep, stopReplay, replayFromStart } =
   await import('../../player.solid.tsx')
 
 afterEach(() => vi.useRealTimers())
@@ -126,5 +126,41 @@ it('back runs the previous step again and forward runs the next one, without und
   await vi.runAllTimersAsync()
   await replay
   expect(ran).toEqual(['One.', 'Two.', 'One.', 'Two.', 'Three.'])
+  expect(currentReplay()).toMatchObject({ phase: 'done' })
+})
+
+it('stop keeps the walkthrough open at step 1, and play runs it again from there', async () => {
+  running = preview
+  frame.src = `${preview.url}?shell=`
+  const origin = new URL(preview.url).origin
+  const window = frame.contentWindow!
+  const ran: string[] = []
+  const cancelled: string[] = []
+  window.postMessage = ((message: ToFrame) => {
+    const reply = (data: FromFrame) =>
+      dispatchEvent(new MessageEvent('message', { data, origin, source: window }))
+    if (message.showme === 'hello') reply({ showme: 'ready', replay: message.replay })
+    else if (message.showme === 'cancel') cancelled.push(message.replay)
+    else if (message.showme === 'step') {
+      ran.push(message.step.say)
+      reply({ showme: 'done', replay: message.replay, id: message.id, ok: true })
+    }
+  }) as Window['postMessage']
+  vi.useFakeTimers()
+  const first = startReplay(parseConversationId(7), 5, {
+    status: 'ready',
+    previewUrl: preview.url,
+    steps: ['One.', 'Two.'].map((say) => ({ say })),
+  })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(ran).toEqual(['One.'])
+  stopReplay()
+  await vi.runAllTimersAsync()
+  await first
+  expect(cancelled).toHaveLength(1)
+  expect(currentReplay()).toMatchObject({ phase: 'stopped', index: 0, message: 5 })
+  replayFromStart()
+  await vi.runAllTimersAsync()
+  expect(ran).toEqual(['One.', 'One.', 'Two.'])
   expect(currentReplay()).toMatchObject({ phase: 'done' })
 })

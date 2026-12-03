@@ -33,7 +33,8 @@ export type Replay = {
   steps: readonly ShowMeStep[]
   index: number
   paused: boolean
-  phase: 'opening' | 'playing' | 'done' | 'broken' | 'failed'
+  phase: 'opening' | 'playing' | 'stopped' | 'done' | 'broken' | 'failed'
+  script: ShowMeScript
   loading: boolean
   clearing?: string
   reason?: string
@@ -289,7 +290,7 @@ export async function startReplay(
   message: number,
   script: ShowMeScript,
 ) {
-  stopReplay()
+  closeReplay()
   const target = runningPreviewOf(previews(), conversation, script)
   const steps = snapshot(script.steps ?? [])
   if (!target || !steps.length) return
@@ -309,6 +310,7 @@ export async function startReplay(
     index: 0,
     paused: false,
     phase: 'opening',
+    script,
     loading: !loaded,
   })
   let unwatch: (() => void) | undefined
@@ -387,11 +389,26 @@ export function resumeReplay() {
   resumed = undefined
 }
 
-export function stopReplay() {
+function halt() {
   const active = run
   run = undefined
   jump = undefined
+  resumed = undefined
   if (active) cancel(active)
+}
+
+export function stopReplay() {
+  halt()
+  update({ phase: 'stopped', index: 0, paused: false, clearing: undefined, reason: undefined })
+}
+
+export function replayFromStart() {
+  const now = replayState.get()
+  if (now) void startReplay(now.conversation, now.message, now.script)
+}
+
+export function closeReplay() {
+  halt()
   unfit?.()
   unfit = undefined
   resumed = undefined
@@ -411,10 +428,12 @@ export function ReplayStrip() {
         const live = () => at().phase === 'playing' || at().phase === 'opening'
         const playing = () => at().phase === 'playing'
         const shown = () => (at().phase === 'done' ? count() : at().index + 1)
+        const again = () => at().phase === 'stopped' || at().phase === 'done'
         const line = () => {
           const state = at()
           if (state.phase === 'opening') return 'Opening the preview…'
           if (state.phase === 'done') return 'That was the whole walkthrough.'
+          if (state.phase === 'stopped') return 'Stopped. Play starts again from step 1.'
           if (state.phase === 'failed') return state.reason
           if (state.phase === 'broken')
             return `Step ${state.index + 1} broke: ${state.reason} · repairing`
@@ -493,12 +512,24 @@ export function ReplayStrip() {
                     <SkipForward />
                   </Button>
                 </Show>
+                <Show when={again()}>
+                  <Button
+                    aria-label="Play the walkthrough from step 1"
+                    class={iconButton}
+                    onClick={() => replayFromStart()}
+                    size={null}
+                    title="Play from step 1"
+                    variant={null}
+                  >
+                    <Play />
+                  </Button>
+                </Show>
                 <Button
                   aria-label={live() ? 'Stop the walkthrough' : 'Close the walkthrough'}
                   class={iconButton}
-                  onClick={() => stopReplay()}
+                  onClick={() => (live() ? stopReplay() : closeReplay())}
                   size={null}
-                  title={live() ? 'Stop' : 'Close'}
+                  title={live() ? 'Stop: back to step 1' : 'Close'}
                   variant={null}
                 >
                   <Show when={live()} fallback={<X />}>
