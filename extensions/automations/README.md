@@ -40,7 +40,9 @@ Each automation has one or both:
 - `subscribers` wakes existing conversations with an `automations.fired` input `{id, name, text}`. A subscriber is
   `#12` or a standing agent's `@name`, resolved at delivery, so `@ultimate` follows it across chapters. With a
   `prompt`, subscribers are woken when each run ends instead, with an `automations.finished` input whose text is the
-  run's answer (or `Run failed: …`); an aborted run wakes no one.
+  run's answer (or `Run failed: …`); an aborted run wakes no one. A subscriber that is a branch is told where its final
+  answer goes (its starter, through `workspaces.branches`) and that an empty answer sends nothing, so a monitor with
+  nothing to report ends its turn quietly.
 
 The owner of an automation can hold its fires through the `automations.hold` extension point: a held fire is dropped
 before it starts a run, wakes a subscriber or emits `automations.fired` (a condition still counts the crossing). Dream
