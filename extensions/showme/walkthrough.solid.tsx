@@ -30,7 +30,11 @@ export function Walkthrough() {
       untrack(() => {
         const now = currentReplay()
         const playing =
-          now && now.phase !== 'waiting' && now.phase !== 'failed' && now.phase !== 'ready'
+          now?.conversation === conversation &&
+          now.message === page.message &&
+          now.phase !== 'waiting' &&
+          now.phase !== 'failed' &&
+          now.phase !== 'ready'
         if (playing && seen.status === 'ready') return
         if (playing) stopReplay()
         if (!primeReplay(conversation, page.message, seen.script)) return

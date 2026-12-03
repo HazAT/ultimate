@@ -1,4 +1,4 @@
-import { createRoot, createSignal, createStore, flush } from 'solid-js'
+import { createRoot, createStore, flush } from 'solid-js'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
@@ -25,10 +25,10 @@ vi.mock('../../../instance/ui.solid.tsx', () => ({
   previewFrame: () => frame,
   onPreviewsChange: () => () => {},
 }))
-const [records, setRecords] = createRoot(() => createSignal<Record<number, ShowMeScript>>({}))
+const [records, setRecords] = createRoot(() => createStore<Record<number, ShowMeScript>>({}))
 vi.mock('@/sdk/solid', async (original) => ({
   ...(await original<typeof import('@/sdk/solid')>()),
-  useDocOf: () => records,
+  useDocOf: () => () => records,
   useStore: () => () => 'agent',
 }))
 vi.mock('../../../read-aloud/ui.solid.tsx', () => ({
@@ -199,10 +199,12 @@ it('the walkthrough page has no Close, and Stop then Play runs it again from ste
 it('reads the walkthrough named in the page address', () => {
   expect(walkthroughOfPage('?showme=92:4')).toEqual({ conversation: 92, message: 4 })
   expect(walkthroughOfPage('?showme=92')).toBeUndefined()
-  expect(new URL(walkthroughHref(parseConversationId(92), 4)).search).toBe('?showme=92%3A4&play=')
+  expect(new URL(walkthroughHref(parseConversationId(92), 4)).searchParams.get('showme')).toBe(
+    '92:4',
+  )
 })
 
-it('a walkthrough tab plays once from the card link, waits for Play after a reload, and follows the recording status', () => {
+it('a walkthrough tab plays once from the card, never from a guessed link or a reload, and follows the recording status', () => {
   running = preview
   const startsBefore = { count: 0 }
   frame.contentWindow!.postMessage = ((message: ToFrame) => {
@@ -216,23 +218,41 @@ it('a walkthrough tab plays once from the card link, waits for Play after a relo
     history.replaceState(null, '', search)
     return renderSolid(() => <Walkthrough />)
   }
-  setRecords({ 8: { status: 'recording', previewUrl: preview.url } })
-  mount('/?showme=7:8&play=')
+  const record = (next: ShowMeScript) =>
+    setRecords((draft) => {
+      draft[8] = next
+    })
+  const change = (edit: (script: ShowMeScript) => void) =>
+    setRecords((draft) => {
+      edit(draft[8])
+    })
+  record({ status: 'ready', previewUrl: preview.url, steps: [{ say: 'One.' }] })
+  mount('/?showme=7:8&play=guessed')
+  flush()
+  expect(location.search).toBe('?showme=7%3A8')
+  expect(currentReplay()).toMatchObject({ phase: 'ready' })
+  record({ status: 'recording', previewUrl: preview.url })
+  mount(new URL(walkthroughHref(parseConversationId(7), 8)).search)
   flush()
   expect(location.search).toBe('?showme=7%3A8')
   expect(line()).toBe('ShowMe is still recording this walkthrough…')
   expect(labels()).toEqual([])
-  const steps = [{ say: 'One.' }]
-  setRecords({ 8: { status: 'ready', previewUrl: preview.url, steps } })
+  change((script) => {
+    script.status = 'ready'
+    script.steps = [{ say: 'One.' }]
+  })
   flush()
   expect(currentReplay()).toMatchObject({ phase: 'opening' })
-  setRecords({
-    8: { status: 'repairing', previewUrl: preview.url, steps, broken: { step: 0, reason: 'Gone' } },
+  change((script) => {
+    script.status = 'repairing'
+    script.broken = { step: 0, reason: 'Gone' }
   })
   flush()
   expect(currentReplay()).toMatchObject({ phase: 'waiting' })
   expect(labels()).toEqual([])
-  setRecords({ 8: { status: 'ready', previewUrl: preview.url, steps } })
+  change((script) => {
+    script.status = 'ready'
+  })
   mount('/?showme=7:8')
   flush()
   expect(currentReplay()).toMatchObject({ phase: 'ready' })

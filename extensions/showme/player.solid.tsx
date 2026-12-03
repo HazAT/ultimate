@@ -441,19 +441,30 @@ export function primeReplay(conversation: ConversationId, message: number, scrip
   return !reason
 }
 
-export const walkthroughHref = (conversation: ConversationId, message: number) => {
+const LAUNCH_KEY = 'ultimate.showme.launch'
+
+export function walkthroughHref(conversation: ConversationId, message: number) {
+  const grant = crypto.randomUUID()
+  localStorage.setItem(
+    LAUNCH_KEY,
+    JSON.stringify({ grant, walkthrough: `${conversation}:${message}` }),
+  )
   const url = new URL(location.origin)
   url.searchParams.set('showme', `${conversation}:${message}`)
-  url.searchParams.set('play', '')
+  url.searchParams.set('play', grant)
   return url.href
 }
 
 export function takeLaunch() {
   const url = new URL(location.href)
-  if (!url.searchParams.has('play')) return false
+  const grant = url.searchParams.get('play')
+  if (grant === null) return false
   url.searchParams.delete('play')
   history.replaceState(history.state, '', url)
-  return true
+  const stored = localStorage.getItem(LAUNCH_KEY)
+  localStorage.removeItem(LAUNCH_KEY)
+  const launch = stored ? (JSON.parse(stored) as { grant: string; walkthrough: string }) : undefined
+  return !!grant && launch?.grant === grant && launch.walkthrough === url.searchParams.get('showme')
 }
 
 export function walkthroughOfPage(search = location.search) {
