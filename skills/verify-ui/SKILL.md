@@ -12,6 +12,10 @@ Never claim a UI change works without an image of it.
 - `web/` and built-in `extensions/` changes in the host's own checkout reload in the running host: omit `url`.
 - A worktree, a branch or a project `.ultimate/extensions/` change does not reach the host: start a preview of the
   checkout (`instance start`) and pass its URL. `server/` or `shared/` changes need a fresh preview.
+- A user extension in `~/.ultimate/extensions/` loads into every project the user runs, the host included: look at it on a
+  preview, not in the user's window. Start the preview after the edit: it copies the user config, user extensions
+  included, when it starts and never picks up later edits (`docs/running.md`). After another edit, stop it and start a
+  fresh one on a new home, since an explicit `home` is seeded only once.
 
 ## How
 
