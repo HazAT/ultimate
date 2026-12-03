@@ -56,6 +56,7 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
   let at: { x: number; y: number } | undefined
 
   async function glide(element: Element, signal: AbortSignal) {
+    signal.throwIfAborted()
     element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const box = element.getBoundingClientRect()
     const x = box.left + box.width / 2
