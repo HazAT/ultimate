@@ -37,6 +37,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
   const { createApi } = await import('../../../../web/src/sdk/api.ts')
   const { createReads } = await import('../../../../web/src/sdk/reads.ts')
+  const { createRegistry } = await import('../../../../web/src/sdk/registry.ts')
   const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
   const subscriptions = (harness.server = fakeSubscriptions(harness.sources))
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -69,7 +70,13 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     fetch: pageFetch,
   })
   const api = createApi(store, { fetch: pageFetch })
-  return { store, api, reads: createReads(api, store), uiState: createUiState(undefined) }
+  return {
+    store,
+    api,
+    reads: createReads(api, store),
+    registry: createRegistry(),
+    uiState: createUiState(undefined),
+  }
 })
 
 class FakeRecorder extends EventTarget {
@@ -395,4 +402,36 @@ it('the recording clock keeps counting when the box it shows in is mounted again
   flush()
   expect(clock()).toBe('0:08')
   await capture.take()?.cancel()
+})
+
+it('records a new talk shortcut while the composer keeps focus on pointerdown', async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => void (harness.settings.shortcut = 'mod+shift+space'))
+  const container = await mount(16, { available: true })
+  const composer = container.appendChild(document.createElement('textarea'))
+  composer.focus()
+  await agent.act({
+    steps: [{ ref: 'Dictation settings for conversation #16', action: 'setOpen', args: [true] }],
+  })
+  flush()
+  const recorder = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Talk shortcut for conversation #16"]',
+  )!
+  recorder.click()
+  flush()
+  document.activeElement!.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: 'j',
+      code: 'KeyJ',
+      ctrlKey: true,
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  )
+  await settle()
+  flush()
+  expect(harness.settings.shortcut).toBe('mod+alt+j')
+  expect(recorder.textContent).toBe('Ctrl+Alt+J')
 })

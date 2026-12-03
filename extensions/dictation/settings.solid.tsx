@@ -117,7 +117,10 @@ function ShortcutRecorder(props: { name: string }) {
         listening() && 'border-brand/60 text-brand',
       )}
       onBlur={stop}
-      onClick={() => setListening(true)}
+      onClick={(event) => {
+        event.currentTarget.focus()
+        setListening(true)
+      }}
       onKeyDown={(event: KeyboardEvent) => listening() && record(event)}
       size={null}
       title="Click, then press a key with a modifier (Ctrl, Alt, Shift); Esc cancels"
