@@ -133,6 +133,7 @@ const SAFE_MODEL_ERROR_CODES = new Set([
   'revoked',
   'overloaded',
   'timeout',
+  'stalled',
   'aborted',
   'quota',
   'unavailable',
@@ -147,6 +148,7 @@ export function classify(stopReason: string, message = '') {
   const parts = [stopReason]
   const status = /^\s*([45]\d\d)\b|\b(?:status|http)[\s:=]*([45]\d\d)\b/i.exec(message)
   if (status) parts.push(status[1] ?? status[2])
+  if (/\btimed out\b/i.test(message)) parts.push('timeout')
   for (const word of message.split(/[^A-Za-z_]+/)) {
     const code = SAFE_MODEL_ERROR_CODES.has(word)
       ? word

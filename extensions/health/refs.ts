@@ -1,4 +1,5 @@
 /** Health in the browser: this machine's model provider health, which the status line warns about. Browser-safe. */
+import type { ConversationId } from '@earendil-works/pi-durable'
 import { defineEvent } from '../../shared/events.ts'
 
 /** One provider's health on this machine. */
@@ -25,3 +26,19 @@ export const Changed = defineEvent<{
   state: ProviderHealth['state']
   error?: string
 }>('health.changed')
+
+/**
+ * A `health.outage` card in `@ultimate`'s conversation: provider `provider` started failing (`state: 'failing'`, with the
+ * failing call's own error text, its model and conversation) or answers again (`state: 'ok'`).
+ */
+export type Outage = {
+  provider: string
+  state: 'failing' | 'ok'
+  at: number
+  /** The sanitised summary health stores, such as `ENOTFOUND` or `request failed`. */
+  summary?: string
+  /** The failing call's error text as the provider gave it, cut at 500 characters. */
+  error?: string
+  model?: string
+  conversation?: ConversationId
+}
