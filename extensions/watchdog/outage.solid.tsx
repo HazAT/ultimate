@@ -19,9 +19,13 @@ const backLine = (outage: OutageData) =>
 export const Outage = renderEntry(OutageEntry, (props) => {
   const live = useDocOf(() => ROOT, OutagesDoc)
   const recovery = () => props.entry.data.state === 'back'
-  const outage = () =>
-    (props.entry.data.state === 'down' && live()?.outages?.[props.entry.data.id]) ||
-    props.entry.data
+  const outage = (): OutageData => {
+    const { data } = props.entry
+    const doc = live()
+    if (data.state !== 'down' || doc === undefined) return data
+    return doc?.outages?.[data.id] ?? { ...data, state: 'ended' }
+  }
+  const ended = () => outage().state === 'ended'
   return (
     <Show
       when={!recovery()}
@@ -36,7 +40,11 @@ export const Outage = renderEntry(OutageEntry, (props) => {
       <section
         class={[
           'min-w-0 rounded-md border border-border border-l-2 bg-muted/20',
-          outage().state === 'back' ? 'border-l-primary/60' : 'border-l-destructive/60',
+          outage().state === 'back'
+            ? 'border-l-primary/60'
+            : ended()
+              ? 'border-l-muted-foreground/40'
+              : 'border-l-destructive/60',
         ]}
       >
         <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
@@ -50,6 +58,9 @@ export const Outage = renderEntry(OutageEntry, (props) => {
             <Match when={outage().state === 'gave-up'}>
               <CircleAlert class="size-3.5 text-destructive" />
             </Match>
+            <Match when={ended()}>
+              <CloudOff class="size-3.5" />
+            </Match>
           </Switch>
           <span class="text-foreground">{outage().failing}</span>
           <span>
@@ -57,14 +68,16 @@ export const Outage = renderEntry(OutageEntry, (props) => {
               ? backLine(outage())
               : outage().state === 'down'
                 ? `${outage().network ? 'unreachable' : 'provider outage'} for ${duration(outage().at - outage().since)}`
-                : `still failing after ${duration(outage().at - outage().since)}`}
+                : ended()
+                  ? 'outage ended'
+                  : `still failing after ${duration(outage().at - outage().since)}`}
           </span>
         </header>
         <div class="space-y-2 px-3 py-3 text-[13px] leading-relaxed">
           <p
             class={[
               'whitespace-pre-wrap',
-              outage().state === 'back' ? 'text-muted-foreground' : 'text-destructive',
+              outage().state === 'back' || ended() ? 'text-muted-foreground' : 'text-destructive',
             ]}
           >
             {outage().error}
@@ -78,10 +91,12 @@ export const Outage = renderEntry(OutageEntry, (props) => {
           </Show>
           <p class="text-[12px] text-muted-foreground">
             {outage().state === 'down'
-              ? `They wait instead of retrying one by one, and recurring automations skip their fires. Ultimate checks ${outage().network ? 'again with growing pauses, up to every 5 min,' : 'the model every 30 s'} and resumes each once it answers.`
+              ? `They wait instead of retrying one by one${outage().network ? ', and recurring automations skip their fires' : ''}. Ultimate checks ${outage().network ? 'again with growing pauses, up to every 5 min,' : 'the model every 30 s'} and resumes each once it answers.`
               : outage().state === 'back'
                 ? `Resumed ${count(outage().conversations.length, 'conversation')} once.`
-                : `Gave up on ${count(outage().conversations.length, 'conversation')}; resume them with a message once the model works.`}
+                : ended()
+                  ? 'Ultimate no longer watches this outage; resume a conversation it stopped with a message if it still needs it.'
+                  : `Gave up on ${count(outage().conversations.length, 'conversation')}; resume them with a message once the model works.`}
           </p>
           <ul class="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px]">
             <For each={outage().conversations} keyed={(item) => item.conversation}>

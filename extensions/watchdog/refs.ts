@@ -15,7 +15,8 @@ export type Failure = {
 /**
  * A provider outage: several conversations failed on the same model's temporary error at once, or on the same
  * provider's network error. `down` when it is noticed, `back` once it answers again and the conversations it stopped
- * are resumed, `gave-up` when a model still fails after the retry window (a network outage never gives up).
+ * are resumed, `gave-up` when a model still fails after the retry window (a network outage never gives up), `ended`
+ * when its task was aborted or its live state is gone.
  */
 export type Outage = {
   /** Its task, under which `OutagesDoc` keeps its live state. */
@@ -25,7 +26,7 @@ export type Outage = {
   /** A network error (DNS, refused, reset or timed-out connection) caused it. */
   network?: true
   error: string
-  state: 'down' | 'back' | 'gave-up'
+  state: 'down' | 'back' | 'gave-up' | 'ended'
   /** When the first of its failures happened (epoch ms). */
   since: number
   /** When it reached this state, or while `down` when it last probed (epoch ms). */

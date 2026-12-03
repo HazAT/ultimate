@@ -33,6 +33,7 @@ import watchdog, {
   docs,
   NETWORK_PROBE_MS,
   OUTAGE_LIMIT_MS,
+  PROBE_MS,
   RETRY_DELAYS_MS,
 } from '../server.ts'
 import type { Held } from '../../automations/api.ts'
@@ -1235,23 +1236,24 @@ it('opens one outage and one card when a provider’s network fails under two of
   expect(await f.entries()).toHaveLength(0)
 })
 
+type Fire = Parameters<Held>[1]
+const every = { id: 'A1', schedule: { kind: 'every', ms: 60_000 } } as Fire
+const once = { id: 'A2', schedule: { kind: 'at', time: new Date().toISOString() } } as Fire
+const heldBy = (f: Awaited<ReturnType<typeof fixture>>, automation: Fire) =>
+  f.harness.commit(async (tx) => {
+    for (const hold of f.holds) if (await hold(tx, automation)) return true
+    return false
+  }, context)
+
 it('skips and counts recurring automation fires while an outage is open, and lets one-shot fires run and join', async () => {
   const { f, outageCards } = await outage()
-  type Fire = Parameters<Held>[1]
-  const every = { id: 'A1', schedule: { kind: 'every', ms: 60_000 } } as Fire
-  const once = { id: 'A2', schedule: { kind: 'at', time: new Date().toISOString() } } as Fire
-  const held = (automation: Fire) =>
-    f.harness.commit(async (tx) => {
-      for (const hold of f.holds) if (await hold(tx, automation)) return true
-      return false
-    }, context)
-  expect(await held(every)).toBe(false)
+  expect(await heldBy(f, every)).toBe(false)
   for (const title of ['First', 'Second', 'Third'])
     await (await f.submit(await f.conversation(title), 'fail')).wait(context)
   await until(async () => (await outageCards()).length === 1)
-  expect(await held(every)).toBe(true)
-  expect(await held(every)).toBe(true)
-  expect(await held(once)).toBe(false)
+  expect(await heldBy(f, every)).toBe(true)
+  expect(await heldBy(f, every)).toBe(true)
+  expect(await heldBy(f, once)).toBe(false)
   const reminder = await f.conversation('Reminder')
   await (await f.submit(reminder, 'fail')).wait(context)
   await until(async () => (await liveOutages(f))[0]?.failed === 4)
@@ -1259,6 +1261,36 @@ it('skips and counts recurring automation fires while an outage is open, and let
   expect((await liveOutages(f))[0].conversations.map((item) => item.conversation)).toContain(
     reminder,
   )
+})
+
+it('holds no automation fire for a model’s outage, nor once a network outage’s task faulted', async () => {
+  const modelOutage = await outage(overloaded)
+  for (const title of ['First', 'Second', 'Third'])
+    await (
+      await modelOutage.f.submit(await modelOutage.f.conversation(title), 'fail')
+    ).wait(context)
+  await until(async () => (await modelOutage.outageCards()).length === 1)
+  expect(await heldBy(modelOutage.f, every)).toBe(false)
+
+  const { f, outageCards } = await outage()
+  for (const title of ['First', 'Second', 'Third'])
+    await (await f.submit(await f.conversation(title), 'fail')).wait(context)
+  await until(async () => (await outageCards()).length === 1)
+  const live = (await liveOutages(f))[0]
+  // Pi Durable faults a task whose phase throws without running its abort: the probe throws on a missing record.
+  const setRecord = (record?: typeof live) =>
+    f.harness.commit(async (tx) => {
+      const { outages } = await tx.doc(docs[0], ROOT_CONVERSATION_ID)
+      if (record) outages[record.id] = record
+      else delete outages[live.id]
+    }, context)
+  await setRecord()
+  f.advance(PROBE_MS)
+  await until(async () => (await outageTasks(f))[0].state.status === 'terminal')
+  expect((await outageTasks(f))[0].state).toMatchObject({ outcome: { status: 'faulted' } })
+  await setRecord(live)
+  expect(await heldBy(f, every)).toBe(false)
+  expect((await liveOutages(f))[0].skipped).toBe(0)
 })
 
 // A laptop asleep overnight with no DNS: a lone scheduled run failed and its continuation failed again, then every

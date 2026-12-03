@@ -38,8 +38,9 @@ export type AutomationsService = {
   hold(held: Held): () => void
 }
 /**
- * Called once for each fire of any automation, in the fire's transaction and before its task writes, so it may read and
- * write documents but not tasks. True holds the fire: it is dropped before it starts a run, wakes its subscribers or
+ * Called once for each fire of any automation, in the fire's transaction and before its task writes. A schedule's fire
+ * is the first thing in its transaction, so for it a holder may also read tasks; for other fires only documents. True
+ * holds the fire: it is dropped before it starts a run, wakes its subscribers or
  * emits `automations.fired`; a condition counts the crossing as fired and re-arms below its threshold as usual.
  */
 export type Held = (tx: Tx, automation: Readonly<Automation>) => Promise<boolean>

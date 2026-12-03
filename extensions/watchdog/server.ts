@@ -356,8 +356,11 @@ export default function watchdog(host: ExtensionHost) {
   const holdRecurringFires: Held = async (tx, automation) => {
     if (!automation.schedule || automation.schedule.kind === 'at') return false
     const { keys, outages } = await tx.doc(Outages, ROOT_CONVERSATION_ID)
-    const open = Object.values(keys).filter(isOpen)
-    for (const tracked of open) outages[tracked.outage].skipped++
+    const open = []
+    for (const [key, tracked] of Object.entries(keys))
+      if (isOpen(tracked) && outages[tracked.outage].network && (await outageOpen(tx, key)))
+        open.push(outages[tracked.outage])
+    for (const outage of open) outage.skipped++
     return open.length > 0
   }
   const Watchdog = defineTask<
@@ -607,9 +610,10 @@ export default function watchdog(host: ExtensionHost) {
     },
     abort: (task, runtime, ctx) =>
       runtime.commit(async (tx) => {
-        const { keys } = await tx.doc(Outages, ROOT_CONVERSATION_ID)
+        const { keys, outages } = await tx.doc(Outages, ROOT_CONVERSATION_ID)
         const key = keyOf(task.input)
         if (keys[key]?.outage === task.id) delete keys[key]
+        Object.assign(outages[task.id], { state: 'ended', at: runtime.now() })
         return { status: 'terminal', outcome: { status: 'aborted' } }
       }, ctx),
   })
