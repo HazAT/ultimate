@@ -26,6 +26,7 @@ export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)'
 const rowGap = (content: Element | undefined) =>
   content ? Number.parseFloat(getComputedStyle(content).rowGap) || 0 : 0
 const preloadOneViewportBeforeTop = '100% 0px 0px 0px'
+const screensKeptAboveTheEnd = 3
 
 export function createScrollKeeper(options: {
   id: ConversationId | undefined
@@ -222,6 +223,19 @@ export function createScrollKeeper(options: {
       )
       observer.observe(sentinel)
       return () => observer.disconnect()
+    },
+  )
+  createEffect(
+    () => (following() && !options.loading() ? history.history() : undefined),
+    (historyWhileFollowing) => {
+      if (!historyWhileFollowing?.length) return
+      const keptFrom =
+        scroll.getBoundingClientRect().top - screensKeptAboveTheEnd * scroll.clientHeight
+      const firstKeptRow = [...content.querySelectorAll(':scope > [data-entry-id]')].find(
+        (row) => row.checkVisibility() && row.getBoundingClientRect().bottom > keptFrom,
+      )
+      if (firstKeptRow)
+        history.letGoBefore(parseEntryId(Number(firstKeptRow.getAttribute('data-entry-id'))))
     },
   )
 
