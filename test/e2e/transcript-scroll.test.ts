@@ -223,6 +223,54 @@ it('lets go of history far above the end while it follows, and pages it back in'
   expect(await turn(60).count()).toBe(1)
 })
 
+// Letting go of rows above a selection the reader is still dragging moved the text under the pointer.
+it('keeps history while the reader selects text, and lets go once the pointer is up', async () => {
+  const home = await temp('ultimate-transcript-let-go-selecting-')
+  cleanup.push(() => removeTemp(home))
+  const server = await prebuiltServer({
+    userHome: home,
+    home: join(home, 'state'),
+    port: 0,
+  })
+  cleanup.push(() => server.close())
+  const answer: FauxResponseFactory = async () => {
+    server.host.faux!.appendResponses([answer])
+    return fauxAssistantMessage(paragraph(1))
+  }
+  server.host.faux!.setResponses([answer])
+  const id = (await post(server, '/api/conversations', {})).data.id as ConversationId
+  const conversation = (await server.harness.conversation(id, context))!
+  const say = async (content: string) =>
+    (await conversation.submit({ type: 'input', content }, context)).wait(context)
+  await say('turn 0')
+
+  const browser = await chromium.launch({
+    executablePath: await browserBinary(),
+    headless: true,
+    env: { ...process.env, TMPDIR: undefined },
+  })
+  cleanup.push(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await page.goto(`${server.url}/?conversation=${id}`)
+  const turn = (n: number) =>
+    page.locator('[data-ui="transcript"]').getByText(`turn ${n}`, { exact: true })
+  await turn(0).waitFor()
+
+  const text = (await page.locator('[data-ui="transcript"] h2').last().boundingBox())!
+  await page.mouse.move(text.x + 2, text.y + text.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(text.x + text.width - 2, text.y + text.height / 2, { steps: 5 })
+  expect(await page.evaluate(() => getSelection()!.toString())).not.toBe('')
+
+  for (let n = 1; n <= 120; n++) await say(`turn ${n}`)
+  await turn(120).waitFor({ state: 'attached' })
+  expect(await turn(0).count()).toBe(1)
+
+  await page.mouse.up()
+  await say('turn 121')
+  await until(async () => (await turn(0).count()) === 0, 10_000)
+})
+
 // Rows that settle their size after a conversation shows (a summary row hiding, a card measuring late) once moved the
 // view up before the follow saw them, and the follow took that for the reader leaving: a warm revisit stayed 95 px
 // short of the end on real data.
