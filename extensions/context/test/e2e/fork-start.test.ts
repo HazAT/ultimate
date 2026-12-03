@@ -80,7 +80,7 @@ it('opens a side chat at the top with its first row clear of the pinned prompt',
 
 // With #520 a short fork let go of its inherited rows while it followed the end, though nothing was above the screen:
 // its inherited history went, and the transcript requested the same history page every frame.
-it('keeps a short fork of a long conversation whole, and pages it once', async () => {
+it('keeps a short fork of a long conversation whole, and stops paging', async () => {
   const home = await temp('ultimate-fork-short-')
   cleanup.push(() => removeTemp(home))
   const server = await prebuiltServer({ userHome: home, home: join(home, 'state'), port: 0 })
