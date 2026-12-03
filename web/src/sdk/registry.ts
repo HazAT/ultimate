@@ -516,8 +516,15 @@ export function textLinks(
           if (typeof part !== 'string') return [part]
           try {
             const linked = link(part)
-            if (!Array.isArray(linked) || !linked.every(isTextPart))
-              throw new Error('textLinks must return an array of strings and { text, href } links')
+            if (
+              !Array.isArray(linked) ||
+              !linked.every(isTextPart) ||
+              linked.map((piece) => (typeof piece === 'string' ? piece : piece.text)).join('') !==
+                part
+            )
+              throw new Error(
+                'textLinks must return strings and { text, href } links whose text joins back into its input',
+              )
             return linked
           } catch (error) {
             report(name, error)

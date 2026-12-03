@@ -74,8 +74,8 @@ of `MentionText`. Facets apply in discovery order, each to the strings the one b
 to what they all leave, so a facet can claim `PR #123` before it becomes a conversation mention.
 Its links then reach the link renderers like any other, so a `link` renderer can show them as chips; without one they
 are the default link. Give `href` an `http(s)` URL or a relative path: Markdown sanitizes it, `MentionText` opens it as
-written. A facet that throws, or returns anything but strings and `{ text, href }` parts, leaves its text plain and
-shows an error notice.
+written. A facet that throws, or returns anything but strings and `{ text, href }` parts whose text joins back into its
+input, leaves its text plain and shows an error notice.
 
 ```tsx
 export const tickets: TextLinks = (text) =>
