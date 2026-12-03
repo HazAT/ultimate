@@ -77,3 +77,55 @@ it('opens a side chat at the top with its first row clear of the pinned prompt',
   await page.mouse.wheel(0, 600)
   await pinned.waitFor()
 })
+
+// With #520 a short fork let go of its inherited rows while it followed the end, though nothing was above the screen:
+// its inherited history went, and the transcript requested the same history page every frame.
+it('keeps a short fork of a long conversation whole, and pages it once', async () => {
+  const home = await temp('ultimate-fork-short-')
+  cleanup.push(() => removeTemp(home))
+  const server = await prebuiltServer({ userHome: home, home: join(home, 'state'), port: 0 })
+  cleanup.push(() => server.close())
+  server.host.faux!.setResponses(Array.from({ length: 130 }, () => fauxAssistantMessage('short')))
+  const { data } = await post(server, '/api/extensions/subagents/actions/standing', {
+    args: { name: 'ultimate' },
+  })
+  const main = data.result as ConversationId
+  const conversation = (await server.harness.conversation(main, context))!
+  for (let n = 0; n < 120; n++)
+    await (
+      await conversation.submit({ type: 'input', content: `turn ${n}` }, context)
+    ).wait(context)
+  await mkdir(join(home, '.ultimate/agents'), { recursive: true })
+  await writeFile(
+    join(home, '.ultimate/agents/side-chat.md'),
+    '---\nname: side-chat\naddTools: []\nmodel: faux/faux-1\n---\n',
+  )
+  const opened = await post(server, '/api/extensions/side-chat/actions/turn', {
+    args: { source: main, key: 'first', text: 'first side question' },
+    conversationId: main,
+  })
+  const side = opened.data.result.conversation as ConversationId
+  await (await server.harness.conversation(side, context))!.waitForIdle(context)
+
+  const browser = await chromium.launch({
+    executablePath: await browserBinary(),
+    headless: true,
+    env: { ...process.env, TMPDIR: undefined },
+  })
+  cleanup.push(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  let pages = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/history?')) pages++
+  })
+  await page.goto(`${server.url}/?conversation=${side}`)
+  const transcript = page.locator('[data-ui="transcript"]')
+  await transcript.getByText('first side question').waitFor()
+  const inherited = transcript.getByText('inherited history')
+  await inherited.waitFor()
+  const settled = pages
+  for (let frame = 0; frame < 30; frame++)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+  expect(pages).toBe(settled)
+  expect(await inherited.count()).toBe(1)
+})

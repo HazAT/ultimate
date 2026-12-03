@@ -14,7 +14,10 @@ it('lets go of history before a row, and pages it back in from there', async () 
     ({ id: parseEntryId(entry), conversationId: id, kind: 'pi.user' }) as EntryRecord
   const request = vi.mocked(api.history)
   request.mockReset()
-  request.mockResolvedValue({ entries: [row(9), row(8)], before: parseEntryId(8) })
+  request.mockResolvedValue({
+    entries: [16, 15, 14, 13, 12, 11, 10].map(row),
+    before: parseEntryId(10),
+  })
   const window = (from: number) => Array.from({ length: 5 }, (_, n) => row(from + n))
   const [active, setActive] = createSignal(window(10))
   const [older, setOlder] = createSignal(parseEntryId(10))
@@ -47,7 +50,10 @@ it('lets go of history before a row, and pages it back in from there', async () 
     await history.loadEarlier(() => {})
     flush()
     expect(request).toHaveBeenCalledWith(id, 17, expect.any(AbortSignal), undefined)
-    expect(history.cursor()).toBe(8)
+    expect(history.cursor()).toBe(10)
+    expect(history.entries().map((entry) => entry.id)).toEqual([
+      10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+    ])
 
     // Letting go of all of it leaves the view as it opened: paging starts at the window again.
     history.letGoBefore(parseEntryId(20))

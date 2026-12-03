@@ -231,6 +231,7 @@ export function createScrollKeeper(options: {
       if (!historyWhileFollowing?.length) return
       const keptFrom =
         content.getBoundingClientRect().bottom - (screensKeptAboveTheEnd + 1) * scroll.clientHeight
+      if (content.getBoundingClientRect().top >= keptFrom) return
       const firstKeptRow = [...content.querySelectorAll(':scope > [data-entry-id]')].find(
         (row) => row.checkVisibility() && row.getBoundingClientRect().bottom > keptFrom,
       )
