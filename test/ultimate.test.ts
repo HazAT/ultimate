@@ -15,6 +15,7 @@ import { Messages } from '../extensions/messages/api.ts'
 import { Branch, Roots } from '../extensions/lineage/api.ts'
 import { rootOf } from '../extensions/lineage/server.ts'
 import { Standing } from '../extensions/subagents/api.ts'
+import { Family } from '../extensions/models/api.ts'
 import { parseDefinition } from '../lib/agents.ts'
 import { fauxServer, seedTally, sourceCopy, temp, removeTemp, until, post } from './helpers.ts'
 
@@ -491,6 +492,38 @@ it('switches a conversation whose pinned model lost its login to its definition 
   expect((await entries(f.server, dice)).filter((e) => e.kind === 'models.fallback')).toHaveLength(
     1,
   )
+})
+
+it('moves a conversation whose model was renamed away to its family model, with a notice', async () => {
+  const f = await fixture()
+  await writeFile(
+    join(f.home, '.ultimate/settings.json'),
+    JSON.stringify({
+      extensions: { enable: ['parallel'] },
+      modelFamilies: { families: { fast: { model: 'faux/faux-think' } } },
+    }),
+  )
+  await writeFile(
+    join(f.home, '.ultimate/agents/dice.md'),
+    '---\nname: dice\ndescription: Dice\nresident: true\nfamily: fast\ntools: [message]\n---\nAnswer concisely.',
+  )
+  const dice = await f.subagents.standing('dice', context)
+  // ultimate-v2, 2026-12-03: the gateway renamed gw/claude-code/opus to gw/claude-opus-5-5; its provider and login
+  // stayed, the families moved, and conversations still holding the old id failed every run.
+  await f.server.harness.commit(
+    (tx) => configure(tx, dice, { model: { provider: 'faux', modelId: 'renamed-away' } }),
+    context,
+  )
+  await ask(f.server, dice, 'roll')
+  const agent = await (await f.server.harness.conversation(dice, context))!.agent(context)
+  expect(agent.model).toEqual({ provider: 'faux', modelId: 'faux-think' })
+  expect(f.requests).toContain('roll')
+  const fallbacks = (await entries(f.server, dice)).filter((e) => e.kind === 'models.fallback')
+  expect(fallbacks.map((e) => e.data)).toEqual([
+    { from: 'faux/renamed-away', to: 'faux/faux-think', reason: 'family', gone: true },
+  ])
+  expect(fallbacks[0].model?.[0]?.content).toContain('no longer exists here')
+  expect((await f.server.harness.snapshot(Family, dice, context))?.name).toBe('fast')
 })
 
 it('keeps a model whose login check is pending or failed, and never trades a subscription for a pay-per-token login', async () => {

@@ -29,8 +29,11 @@ type Current = ReturnType<typeof useCurrentModel>
 export function ModelControl() {
   const current = useCurrentModel()
   const families = useFamilies()
+  const models = useModels()
   const family = createMemo(() =>
-    familyOf(families(), current.ref(), current.thinking(), current.recorded()),
+    models() && !current.model()
+      ? undefined
+      : familyOf(families(), current.ref(), current.thinking(), current.recorded()),
   )
   return (
     <Show

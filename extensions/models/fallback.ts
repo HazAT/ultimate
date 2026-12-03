@@ -3,6 +3,8 @@ import { AgentDoc } from '@earendil-works/pi-durable'
 import type { ConversationId, EntryDraft, Tx } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { configuredModel, familyDefault, hasLogin } from '../../lib/agents.ts'
+import { readFamilies } from '../../lib/families-settings.ts'
+import { refOf } from '../../lib/families.shared.ts'
 import { Family, Pin } from './api.ts'
 import type { Fallback } from './refs.ts'
 import { FallbackEntry } from './entries.shared.ts'
@@ -25,6 +27,16 @@ function needsCheck(host: ExtensionHost, model: Ref | undefined): model is Ref {
     !hasLogin(available, model) &&
     !!host.modelRuntime.getProvider(model.provider)
   )
+}
+
+const goneFromCatalog = (host: ExtensionHost, model: Ref) =>
+  !host.modelRuntime.getModel(model.provider, model.modelId)
+
+async function familyModel(host: ExtensionHost, tx: Tx, conversationId: ConversationId) {
+  const family = (await tx.doc(Family, conversationId)).name
+  if (!family) return undefined
+  const { families } = await readFamilies(host.userHome, host.projectRoot)
+  return Object.hasOwn(families, family) ? refOf(families[family].model) : undefined
 }
 
 type Login = Awaited<ReturnType<typeof loginCheck>>
@@ -54,7 +66,7 @@ export async function checkLogin(
   checks: LoginChecks,
 ) {
   checks.inconclusiveFor.delete(conversationId)
-  if (!needsCheck(host, model)) return
+  if (!needsCheck(host, model) || goneFromCatalog(host, model)) return
   const snapshot = host.modelRuntime.getAvailableSnapshot()
   if ((await conclusiveLogin(host, model.provider, checks)) === 'inconclusive')
     checks.inconclusiveFor.set(conversationId, { provider: model.provider, snapshot })
@@ -84,8 +96,9 @@ export async function fallback(
   const agent = await tx.doc(AgentDoc, conversationId)
   const runtime = host.modelRuntime
   const from = agent.model
-  if (!needsCheck(host, from) || !(await loginMissing(host, conversationId, from.provider, checks)))
-    return undefined
+  if (!needsCheck(host, from)) return undefined
+  const gone = goneFromCatalog(host, from)
+  if (!gone && !(await loginMissing(host, conversationId, from.provider, checks))) return undefined
   const fresh = runtime.getAvailableSnapshot()
   if (hasLogin(fresh, from)) return undefined
   const requiresSubscriptionReplacement = providerDeclaresSubscriptionAuth(host, from.provider)
@@ -97,31 +110,39 @@ export async function fallback(
       model.provider !== from.provider &&
       preservesSubscriptionBilling(model.provider),
   )
-  const sameModelThenPinThenDefault: [Ref | undefined, Fallback['reason']][] = [
+  const sameModelThenFamilyThenPinThenDefault: [Ref | undefined, Fallback['reason']][] = [
     [same && { provider: same.provider, modelId: same.id }, 'same'],
+    [await familyModel(host, tx, conversationId), 'family'],
     [await host.want(Pin)?.pin(tx, conversationId), 'pin'],
     [configuredModel(fresh, host.settings, await familyDefault(host)), 'default'],
   ]
-  const eligibleReplacement = sameModelThenPinThenDefault.find(
+  const eligibleReplacement = sameModelThenFamilyThenPinThenDefault.find(
     ([ref]) => hasLogin(fresh, ref) && preservesSubscriptionBilling(ref!.provider),
   )
   const data: Fallback = eligibleReplacement
-    ? { from: name(from), to: name(eligibleReplacement[0]!), reason: eligibleReplacement[1] }
-    : { from: name(from), reason: 'none' }
+    ? {
+        from: name(from),
+        to: name(eligibleReplacement[0]!),
+        reason: eligibleReplacement[1],
+        ...(gone ? { gone } : {}),
+      }
+    : { from: name(from), reason: 'none', ...(gone ? { gone } : {}) }
   if (!eligibleReplacement && (await newestFallbackAlreadyAsksUser(tx, conversationId, data.from)))
     return undefined
   if (eligibleReplacement) {
     const to = eligibleReplacement[0]!
     agent.model = { provider: to.provider, modelId: to.modelId }
-    const familyClearedByModelFallback = await tx.doc(Family, conversationId)
-    familyClearedByModelFallback.name = null
+    if (data.reason !== 'family') (await tx.doc(Family, conversationId)).name = null
     const model = runtime.getModel(to.provider, to.modelId)
     if (model && agent.thinkingLevel)
       agent.thinkingLevel = clampThinkingLevel(model, agent.thinkingLevel)
   }
+  const why = gone ? 'no longer exists here' : 'has no login here'
   const content = eligibleReplacement
-    ? `Model ${data.from} has no login here; this conversation now runs on ${data.to}.`
-    : `Model ${data.from} has no login here and no subscription login can replace it, so this conversation keeps it until the user logs in to ${from.provider} or picks another model.`
+    ? `Model ${data.from} ${why}; this conversation now runs on ${data.to}.`
+    : gone
+      ? `Model ${data.from} no longer exists here and nothing with a login can replace it, so this conversation keeps it until the user picks another model.`
+      : `Model ${data.from} has no login here and no subscription login can replace it, so this conversation keeps it until the user logs in to ${from.provider} or picks another model.`
   return {
     entries: [
       { kind: FallbackEntry.kind, data, model: [{ role: 'user', content, timestamp: Date.now() }] },

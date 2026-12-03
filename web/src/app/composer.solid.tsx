@@ -62,7 +62,9 @@ function blockedBy(agent: AgentState, models: ModelsResponse | undefined): strin
   const found = models?.models.find(
     (candidate) => candidate.provider === model.provider && candidate.id === model.modelId,
   )
-  if (models && !found?.available)
+  const renamedAwayOnRegisteredProvider =
+    !found && models?.providers.some((provider) => provider.id === model.provider)
+  if (models && !found?.available && !renamedAwayOnRegisteredProvider)
     return `${model.provider}/${model.modelId} is not available. Log in to ${model.provider}.`
   return undefined
 }
