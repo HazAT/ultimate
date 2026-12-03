@@ -19,7 +19,8 @@ import { skillHints } from '../skill-hints.ts'
 import { context } from '../../../server/harness.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
 import { projectSkills } from '../../../server/skills.ts'
-import { temp } from '../../../test/helpers.ts'
+import { settled } from '../../../lib/errors.shared.ts'
+import { temp, until } from '../../../test/helpers.ts'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -101,6 +102,46 @@ it('refuses the secret store however the path is written', async () => {
     'file:///home/someone/.ultimate/secrets.json',
   ])
     await expect(read.execute({ path }, api, context)).rejects.toThrow('Secrets panel')
+})
+
+it('reads a file that a parallel edit is writing only once the edit is done', async () => {
+  const cwd = await temp('ultimate-read-during-edit-')
+  const file = join(cwd, 'styles.css')
+  await writeFile(file, Array.from({ length: 2000 }, (_, i) => `line ${i + 1}`).join('\n'))
+  let release!: () => void
+  const written = new Promise<void>((resolve) => (release = resolve))
+  let truncated = false
+  class TruncateFirstEnv extends NodeExecutionEnv {
+    override async writeFile(path: string, content: string, writeContext: typeof context) {
+      await writeFile(path, '')
+      truncated = true
+      await written
+      return super.writeFile(path, content, writeContext)
+    }
+  }
+  const tools = codingTools({
+    ...inertHost,
+    emit: vi.fn<ExtensionHost['emit']>() as ExtensionHost['emit'],
+  }).tools!
+  const api = { env: new TruncateFirstEnv({ cwd }) } as unknown as ToolExecutionApi
+  const edit = tools
+    .find((tool) => tool.name === 'edit')!
+    .execute(
+      { path: 'styles.css', edits: [{ oldText: 'line 1\n', newText: 'line one\n' }] },
+      api,
+      context,
+    )
+  await until(() => truncated)
+  const read = tools
+    .find((tool) => tool.name === 'read')!
+    .execute({ path: 'styles.css', offset: 1500, limit: 1 }, api, context)
+  const turns = async () => {
+    for (let turn = 0; turn < 100; turn++) await new Promise(setImmediate)
+  }
+  await Promise.race([settled(read), turns()])
+  release()
+  await edit
+  expect(JSON.stringify((await read).output)).toContain('line 1500')
 })
 
 it('reads an image past the 2000 px limit shrunk to fit, keeping its aspect ratio', async () => {
