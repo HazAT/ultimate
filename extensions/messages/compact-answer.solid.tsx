@@ -114,7 +114,14 @@ export function MessageAnswerLabel(props: { entry: EntryRecord }) {
   const conversation = useConversationId()
   const answers = createMemo(() => {
     const id = conversation()
-    return id === undefined ? [] : answeredMessages(log()?.messages ?? [], id, props.entry.id)
+    if (id === undefined) return []
+    const messages = log()?.messages ?? []
+    const reportedTo = new Set(
+      messages.flatMap((m) => (m.from === id && m.routed === props.entry.id ? [m.to] : [])),
+    )
+    return answeredMessages(messages, id, props.entry.id).filter(
+      (message) => message.reply || !reportedTo.has(message.from),
+    )
   })
   return (
     <For each={answers()} keyed={(message) => message.id}>
