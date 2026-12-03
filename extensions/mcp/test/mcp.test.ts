@@ -32,8 +32,7 @@ const echoTools = [
 
 /** A Streamable HTTP MCP server with `tools` (by default `echo` and `shout`), answering only requests that carry the
  * token. A call with `{text: 'busy'}` is refused with a 429, as a rate-limited gateway does; `shout` without `text` gets
- * invalid params. Like Tool Gateway, it refuses a tool it does not list with an error result; `gws_drive_get` answers
- * with the parse error of a backend that got a sign-in page, and `sign_in` with the page itself. */
+ * invalid params. Like Tool Gateway, it refuses a tool it does not list with an error result. */
 let initializes = 0
 async function serve(token: string, tools: object[] = echoTools) {
   const server = createServer((request, response) => {
@@ -74,14 +73,6 @@ async function serve(token: string, tools: object[] = echoTools) {
             result: { content: [{ type: 'text', text: reason }], isError: true },
           }),
         )
-      if (message.method === 'tools/call' && params.name === 'sign_in') {
-        response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><p>Sign in')
-        return
-      }
-      if (message.method === 'tools/call' && params.name === 'gws_drive_get') {
-        refuse(`Error: Unexpected token '<', "<!doctype "... is not valid JSON`)
-        return
-      }
       if (
         message.method === 'tools/call' &&
         !tools.some((tool) => (tool as { name: string }).name === params.name)
@@ -246,15 +237,13 @@ it('lists a server too large for one tool result by name, and gives the schemas 
   expect(short).not.toContain('input:')
 })
 
-it("answers a guessed tool name with the server's real names, and a sign-in page with sign in again", async () => {
+it("answers a guessed tool name with the server's real names", async () => {
   const root = await temp()
   cleanup.push(() => removeTemp(root))
   const tool = (name: string) => ({ name, inputSchema: { type: 'object' } })
   const url = await serve('token', [
     tool('gws_docs_read'),
     tool('gws_docs_list_comments'),
-    tool('gws_drive_get'),
-    tool('sign_in'),
     ...Array.from({ length: 40 }, (_, index) => tool(`gws_sheets_${index}`)),
     tool('observe_query'),
   ])
@@ -289,13 +278,8 @@ it("answers a guessed tool name with the server's real names, and a sign-in page
   expect(hint).toMatch(/^gateway lists no tool gws_docs_get\. Its gws_ tools: gws_docs_read, /)
   expect(hint).toContain('gws_docs_list_comments')
   expect(hint).not.toContain('observe_query')
-  expect(hint).toContain(', and 13 more: mcp {server: "gateway", match: "^gws_"} lists them all.')
+  expect(hint).toContain(', and 12 more: mcp {server: "gateway", match: "^gws_"} lists them all.')
   expect((await call('list_alert_rules'))[1]).toContain('Its tools: ')
-
-  for (const page of ['gws_drive_get', 'sign_in'])
-    expect(await call(page)).toEqual([
-      expect.stringMatching(/^MCP gateway\/\w+: the gateway returned a web page .*Sign in again/),
-    ])
 })
 
 it('declares each ${NAME} of the configured servers as a secret, missing until it is written', async () => {

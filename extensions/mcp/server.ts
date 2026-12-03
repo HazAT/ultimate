@@ -213,10 +213,6 @@ async function unknownToolHint(server: Server, client: McpClient, tool: string) 
   return toolNames(server, tool)
 }
 
-const returnedPage = (text: string) =>
-  /<!doctype html|<html[\s>]|Unexpected token '<'|content type: text\/html/i.test(text)
-const pageHint = (server: string, tool: string) =>
-  `MCP ${server}/${tool}: the gateway returned a web page instead of an MCP reply, usually a sign-in page. Sign in again (for a gateway backend, reconnect it in the gateway's dashboard), then retry.`
 const renewTimeoutOnProgress = () => {}
 const failure = (text: string) => ({ output: [{ type: 'text' as const, text }], isError: true })
 
@@ -434,8 +430,6 @@ export default async function mcp(host: ExtensionHost) {
                 })
                 const output = toLlmContent(result)
                 if (result.isError !== true) return { output, isError: false }
-                if (output.some((part) => part.type === 'text' && returnedPage(part.text)))
-                  return failure(pageHint(name, tool))
                 const hint = known ? schemaOf(known) : await unknownToolHint(server, client, tool)
                 return {
                   output: hint ? [...output, { type: 'text' as const, text: hint }] : output,
@@ -452,7 +446,6 @@ export default async function mcp(host: ExtensionHost) {
                 if (brokenConnectionNoResend && server.client === client)
                   rebuiltOnOpen('open reconnects every configured MCP server', restart(server))
                 const message = redact(server, error)
-                if (returnedPage(message)) return failure(pageHint(name, tool))
                 const hint =
                   error instanceof McpError
                     ? known
