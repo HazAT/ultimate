@@ -142,8 +142,17 @@ it('connects configured servers, lists and calls their tools, and isolates a fai
   expect(JSON.stringify(await run({ server: 'echo' }))).toContain('echo: Says it back')
   expect(await run({ server: 'echo', tool: 'echo', args: { text: 'hi' } })).toEqual({
     output: [{ type: 'text', text: 'echo: hi' }],
-    isError: false,
+    structuredOutput: 'echo: hi',
   })
+  // Scripts parsed results the harness had cut at 50 KB for the model; they get the whole text, up to 1 MB.
+  const large = 'x'.repeat(200_000)
+  expect(await run({ server: 'echo', tool: 'echo', args: { text: large } })).toMatchObject({
+    structuredOutput: `echo: ${large}`,
+  })
+  const huge = (await run({ server: 'echo', tool: 'echo', args: { text: 'x'.repeat(1_100_000) } }))
+    .structuredOutput as string
+  expect(huge.length).toBeLessThan(1024 * 1024 + 50)
+  expect(huge).toMatch(/\n\[truncated: 1048576 of 1100006 chars\]$/)
   expect(await run({ server: 'echo', tool: 'echo', args: {} })).toMatchObject({ isError: true })
   const shout = await run({ server: 'echo', tool: 'shout', args: { loud: true } })
   expect(shout).toMatchObject({ isError: true })
@@ -154,7 +163,7 @@ it('connects configured servers, lists and calls their tools, and isolates a fai
     isError: true,
   })
   expect(await run({ server: 'echo', tool: 'echo', args: { text: 'hi' } })).toMatchObject({
-    isError: false,
+    structuredOutput: 'echo: hi',
   })
   expect(initializes).toBe(connections)
   expect(await run({ server: 'locked', tool: 'echo' })).toMatchObject({

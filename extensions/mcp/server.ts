@@ -184,6 +184,17 @@ function listing(server: Server, match: string | undefined) {
 const schemaOf = (tool: Tool) => `${tool.name} input: ${JSON.stringify(tool.inputSchema)}`
 const renewTimeoutOnProgress = () => {}
 const failure = (text: string) => ({ output: [{ type: 'text' as const, text }], isError: true })
+const SCRIPT_RESULT_CHARS = 1024 * 1024
+function successWithWholeTextForScripts(output: ReturnType<typeof toLlmContent>) {
+  const text = output.flatMap((item) => (item.type === 'text' ? [item.text] : [])).join('\n')
+  return {
+    output,
+    structuredOutput:
+      text.length <= SCRIPT_RESULT_CHARS
+        ? text
+        : `${text.slice(0, SCRIPT_RESULT_CHARS)}\n[truncated: ${SCRIPT_RESULT_CHARS} of ${text.length} chars]`,
+  }
+}
 
 const views = new WeakMap<
   ExtensionHost,
@@ -364,7 +375,7 @@ export default async function mcp(host: ExtensionHost) {
               `Use the tools of the configured MCP servers: ${names.join(', ')}. ` +
               "mcp {server} lists a server's tools with their input schemas, or only their names when the schemas are too large; " +
               'match, a regex on tool names, lists only the tools it matches. mcp {server, tool, args} calls one. ' +
-              'In codemode, tools.mcp(...) runs many calls and filters their results.',
+              'In codemode, tools.mcp(...) runs many calls and filters their results; it resolves to the whole text, up to 1 MB.',
             parameters: obj({
               server: str({ description: `One of: ${names.join(', ')}` }),
               tool: opt(str({ description: "The tool to call; omit to list the server's tools" })),
@@ -379,6 +390,7 @@ export default async function mcp(host: ExtensionHost) {
                 }),
               ),
             }),
+            structuredOutputSchema: str(),
             async execute({ server: name, tool, args, match }, _api, context) {
               const server = servers.get(name)
               if (!server)
@@ -388,7 +400,10 @@ export default async function mcp(host: ExtensionHost) {
                 return failure(
                   `MCP server ${name} is ${server.state}: ${server.error ?? 'not connected'}`,
                 )
-              if (!tool) return { output: [{ type: 'text', text: listing(server, match) }] }
+              if (!tool)
+                return successWithWholeTextForScripts([
+                  { type: 'text', text: listing(server, match) },
+                ])
               const client = server.client
               try {
                 const result = await client.callTool(tool, args ?? {}, {
@@ -396,7 +411,8 @@ export default async function mcp(host: ExtensionHost) {
                   timeoutMs: PROGRESS_RENEWED_CALL_TIMEOUT_MS,
                   onProgress: renewTimeoutOnProgress,
                 })
-                return { output: toLlmContent(result), isError: result.isError === true }
+                if (result.isError === true) return { output: toLlmContent(result), isError: true }
+                return successWithWholeTextForScripts(toLlmContent(result))
               } catch (error) {
                 const brokenConnectionNoResend = !(
                   rateLimited(error) ||
