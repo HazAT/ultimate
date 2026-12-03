@@ -23,6 +23,8 @@ import type {
   ShortcutMap,
   SlotName,
   SurfaceContribution,
+  TextLinks,
+  TextPart,
   ToolRenderer,
   UltimateContext,
   WebExtension,
@@ -140,6 +142,7 @@ const shapes: Record<keyof WebExtension, [Check, string]> = {
   composer: [isComponent, 'a composer renderer component'],
   link: [isComponent, 'a link renderer component'],
   inlineCode: [isComponent, 'an inline code renderer component'],
+  textLinks: [isFunction, 'a function from text to its parts: strings and { text, href } links'],
   codeBlocks: [objectOf(isComponent), 'an object of code block language → component'],
   messageActions: [arrayOf(isComponent), 'an array of message action components'],
   messageDetails: [arrayOf(isComponent), 'an array of message detail components'],
@@ -493,6 +496,29 @@ export function inlineCodeRenderers(
     const component = record.extension?.inlineCode
     return component ? [{ extension: record.name, version: record.version, component }] : []
   })
+}
+
+export function textLinks(
+  records: readonly ExtensionRecord[],
+  report: (extension: string, error: unknown) => void,
+): TextLinks {
+  const linkers = records.flatMap(({ name, extension }) =>
+    extension?.textLinks ? [{ name, link: extension.textLinks }] : [],
+  )
+  return (text) =>
+    linkers.reduce<readonly TextPart[]>(
+      (parts, { name, link }) =>
+        parts.flatMap((part) => {
+          if (typeof part !== 'string') return [part]
+          try {
+            return link(part)
+          } catch (error) {
+            report(name, error)
+            return [part]
+          }
+        }),
+      [text],
+    )
 }
 
 export function codeBlockRenderers(

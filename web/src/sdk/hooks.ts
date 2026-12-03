@@ -61,8 +61,8 @@ import type { ReadState, Reader } from './reads.ts'
 import { extensionUiKey, writeUiState } from './ui-state.ts'
 import type { UiUpdate, Widen } from './ui-state.ts'
 import type { State } from './store.ts'
-import { compactDocs, compactTools } from './registry.ts'
-import type { CompactDocs, CompactRow, ComposerTarget, ShortcutMap } from './types.ts'
+import { compactDocs, compactTools, textLinks } from './registry.ts'
+import type { CompactDocs, CompactRow, ComposerTarget, ShortcutMap, TextLinks } from './types.ts'
 import type { ConversationSummary } from '../../../shared/protocol.ts'
 import type { ToolCall } from '@earendil-works/pi-ai'
 import type { TranscriptFrame } from './transcript-frame.ts'
@@ -143,6 +143,8 @@ export type {
   CompactSummaryProps,
   InlineCodeRenderer,
   LinkRenderer,
+  TextLinks,
+  TextPart,
   Point,
   UltimateActions,
   UltimateContext,
@@ -744,6 +746,21 @@ export function useCompact() {
     }
   })
 }
+
+const textLinkFailures = new Set<string>()
+
+function reportTextLinks(extension: string, error: unknown) {
+  const failure = `extension ${extension}: its text stays plain, its textLinks threw: ${errorMessage(error)}`
+  if (textLinkFailures.has(failure)) return
+  textLinkFailures.add(failure)
+  queueMicrotask(() => store.notify({ level: 'error', message: failure }))
+}
+
+export const useTextLinks = once((): Accessor<TextLinks> => {
+  const records = useExtensions()
+  return createMemo(() => textLinks(records(), reportTextLinks))
+})
+
 const sameDocs = (a: CompactDocs, b: CompactDocs) =>
   Object.keys(a).length === Object.keys(b).length &&
   Object.keys(a).every((kind) => Object.hasOwn(b, kind) && a[kind] === b[kind])

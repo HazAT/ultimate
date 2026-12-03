@@ -65,6 +65,27 @@ export const DocsLink: LinkRenderer = (props) => (
 )
 ```
 
+## Text links
+
+`textLinks` turns words in plain text into links: a function from a piece of text to its parts, each a string that
+stays as written or `{ text, href }`, a link to `href` showing `text`. The parts' text joins back into the text it
+received; return `[text]` to leave it alone. It sees the plain text of Markdown outside code and links, and the text
+of `MentionText`. Facets apply in discovery order, each to the strings the one before left, and the core's mentions
+to what they all leave, so a facet can claim `PR #123` before it becomes a conversation mention.
+Its links then reach the link renderers like any other, so a `link` renderer can show them as chips; without one they
+are the default link. A facet that throws leaves its text plain and shows an error notice.
+
+```tsx
+export const tickets: TextLinks = (text) =>
+  text
+    .split(/\b([A-Z]+-\d+)\b/)
+    .map((part, index) =>
+      index % 2 ? { text: part, href: `https://tickets.example.com/${part}` } : part,
+    )
+
+export default defineWebExtension({ textLinks: tickets })
+```
+
 ## Inline code renderers
 
 `inlineCode` renders the inline code spans in Markdown; fenced blocks never reach it. It

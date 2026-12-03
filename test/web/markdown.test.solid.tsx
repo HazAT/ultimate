@@ -27,8 +27,14 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
   }
 })
 
-import type { CodeBlockRenderer, InlineCodeRenderer } from '../../web/src/sdk/types.ts'
-import { Markdown } from '../../web/src/components/markdown/markdown.solid.tsx'
+import type {
+  CodeBlockRenderer,
+  InlineCodeRenderer,
+  LinkRenderer,
+  TextLinks,
+} from '../../web/src/sdk/types.ts'
+import { Markdown, MentionText } from '../../web/src/components/markdown/markdown.solid.tsx'
+import { store } from '../../web/src/sdk/client.ts'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { settle } from '@ui-sdk/core/testing'
 import { renderSolid } from './solid-dom-setup.ts'
@@ -172,6 +178,54 @@ it('falls back to the core rendering when an extension renderer throws', () => {
     expect(view.querySelector('[data-extension-error="broken"]')?.textContent).toContain('broken')
     expect(view.querySelector('.code-block pre')?.textContent).toBe('let x')
     expect(view.textContent).toContain('After.')
+  } finally {
+    installed.set([])
+  }
+})
+
+it('links the words a textLinks facet finds in plain text, through the link renderers', async () => {
+  const tickets: TextLinks = (text) =>
+    text
+      .split(/(ABC-\d+|PR #\d+)/)
+      .map((part, index) =>
+        index % 2
+          ? { text: part, href: `https://tickets.example.com/${part.replace(' #', '')}` }
+          : part,
+      )
+  const broken: TextLinks = () => {
+    throw new Error('broken')
+  }
+  const Ticket: LinkRenderer = (props) => <span data-ticket={props.href}>{props.children}</span>
+  installed.set([
+    { name: 'tickets', version: 1, extension: { textLinks: tickets, link: Ticket } },
+    { name: 'broken', version: 1, extension: { textLinks: broken } },
+  ])
+  try {
+    const view = renderSolid(() => (
+      <>
+        <Markdown text="Fix ABC-12 (not `ABC-13` or [ABC-14](https://x.dev)), then #157029, PR #157030 and ABC-15." />
+        <MentionText text="Row ABC-16" />
+      </>
+    ))
+    flush()
+    expect(
+      [...view.querySelectorAll('[data-ticket]')].map((link) => [
+        link.textContent,
+        link.getAttribute('data-ticket'),
+      ]),
+    ).toEqual([
+      ['ABC-12', 'https://tickets.example.com/ABC-12'],
+      ['ABC-14', 'https://x.dev/'],
+      ['#157029', '#conversation-157029'],
+      ['PR #157030', 'https://tickets.example.com/PR157030'],
+      ['ABC-15', 'https://tickets.example.com/ABC-15'],
+      ['ABC-16', 'https://tickets.example.com/ABC-16'],
+    ])
+    expect(view.querySelector('code')?.textContent).toBe('ABC-13')
+    await Promise.resolve()
+    expect(store.getState().notices.map((notice) => notice.message)).toEqual([
+      'extension broken: its text stays plain, its textLinks threw: broken',
+    ])
   } finally {
     installed.set([])
   }
