@@ -5,9 +5,19 @@ import { ignoring, isMissing, meansNone } from './errors.shared.ts'
 
 export type GitOptions = { cwd: string; timeout?: number; maxBuffer?: number; signal?: AbortSignal }
 
+export const slowGitTimeoutMs = 300_000
+
 export async function git(cwd: string | GitOptions, ...args: string[]) {
-  const options = typeof cwd === 'string' ? { cwd } : cwd
-  const { stdout } = await exec('git', args, { timeout: 30000, maxBuffer: 1024 * 1024, ...options })
+  const { timeout = 30000, ...options } = typeof cwd === 'string' ? { cwd } : cwd
+  const { stdout } = await exec('git', args, { maxBuffer: 1024 * 1024, ...options, timeout }).catch(
+    (error: Error & { killed?: boolean }) => {
+      if (!error.killed) throw error
+      throw new Error(
+        `git ${args[0]} timed out after ${timeout / 1000} s in ${options.cwd}; run it there by hand to see how long it takes`,
+        { cause: error },
+      )
+    },
+  )
   return stdout.trim()
 }
 

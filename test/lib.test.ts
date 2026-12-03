@@ -114,4 +114,8 @@ it('trims git output, reports a failed command with its stderr and explains why 
   await git(repo, 'init', '-q', '-b', 'main')
   expect(await isolatable(repo)).toEqual({ reason: noCommit })
   expect(await git({ cwd: repo, timeout: 0 }, 'symbolic-ref', '--short', 'HEAD')).toBe('main')
+  await git(repo, 'config', 'alias.hold', `!mkfifo held && read release < held`)
+  await expect(git({ cwd: repo, timeout: 1 }, 'hold')).rejects.toThrow(
+    `git hold timed out after 0.001 s in ${repo}`,
+  )
 })
