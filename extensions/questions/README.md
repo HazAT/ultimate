@@ -30,7 +30,10 @@ A question stays open until the user answers it (its card, or a Reply to that me
 settles it for them from what they said in its chat (messages' `settle`; the card then reads "@ultimate answered for
 you"). Typed input,
 answers to other messages and agent messages leave it open. While it is open, messages starts each of the asker's runs
-with a line listing it by its questions (see [Messages](../messages/README.md)).
+with a line listing it by its questions (see [Messages](../messages/README.md)). A conversation that is not a standing
+agent keeps one open card: its next `ask` replaces the open one, which leaves the Inbox but stays answerable in the
+transcript ("replaced by a newer question · you can still answer it", no Dismiss), and concluding the conversation
+closes both ("closed when this conversation was concluded").
 
 ## Card
 

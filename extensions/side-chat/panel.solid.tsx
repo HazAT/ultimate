@@ -288,11 +288,14 @@ export function ClosingLine(props: {
       <p
         class={cn(
           'text-center font-mono text-[11px] text-muted-foreground/80',
-          props.last.failed && 'text-error',
+          (props.last.failed || props.last.answerNotSent) && 'text-error',
         )}
         title={props.last.failed}
       >
-        {text().reason} · {props.last.summary ? `summary sent to ${props.source}` : text().handback}
+        {text().reason} ·{' '}
+        {props.last.summary && !props.last.answerNotSent
+          ? `summary sent to ${props.source}`
+          : text().handback}
       </p>
     </div>
   )

@@ -25,6 +25,8 @@ export type ConversationsService = {
   concluded: (caller: Context) => Promise<Set<ConversationId>>
   /** Read concluded conversations inside `tx`, including its pending changes. */
   concludedIn(tx: Tx): Promise<Set<ConversationId>>
+  /** Read inside `tx` the conversations ever concluded, including those an input or Resume has reopened since. */
+  concludedOnceIn(tx: Tx): Promise<Set<ConversationId>>
   /**
    * Conclude top-level conversations `ids` inside `tx`, as the Conclude action does before it frees their resources
    * through `Release`; throws for unknown and owned conversations, roots and standing agents. Returns them with every

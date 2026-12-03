@@ -62,6 +62,11 @@ export type Message = {
   questions?: Question[]
   /** A user answer or dismissal that @ultimate settled for the user, not their own click. */
   via?: Via
+  /**
+   * Why a question to the user closed without the user: its asker replaced it with question `replacedBy` (the user
+   * may still answer it), or its asker was concluded.
+   */
+  closed?: { replacedBy: number } | { concluded: true }
 } & Partial<Writer>
 /** Where @ultimate settled a question for the user: its conversation, and the user's input it read the answer from. */
 export type Via = { conversation: ConversationId; entry?: EntryId }

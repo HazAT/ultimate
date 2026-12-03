@@ -441,6 +441,10 @@ function ReviewScope(props: {
   const suggested = useAction(RecipientAction, args, { conversation: ROOT, onError: keepLast })
   const to = () => drafts().to ?? suggested.data()?.conversation
   const data = createMemo(() => (diff.data()?.spec === props.scope.spec ? diff.data() : undefined))
+  const noRepository = createMemo(() => {
+    const current = data()
+    return current?.noRepository ? current : undefined
+  })
   const setSpec = (spec: string) => props.setSpec(spec)
   createEffect(
     () => ({ next: diff.data()?.spec, requested: props.scope.spec }),
@@ -453,13 +457,15 @@ function ReviewScope(props: {
     return current ? parse(current) : new Map<string, FileDiffMetadata>()
   })
   const totals = createMemo(() =>
-    data()?.files.reduce(
-      (sum, file) => ({
-        additions: sum.additions + file.additions,
-        deletions: sum.deletions + file.deletions,
-      }),
-      { additions: 0, deletions: 0 },
-    ),
+    noRepository()
+      ? undefined
+      : data()?.files.reduce(
+          (sum, file) => ({
+            additions: sum.additions + file.additions,
+            deletions: sum.deletions + file.deletions,
+          }),
+          { additions: 0, deletions: 0 },
+        ),
   )
   const compare = () => {
     const repo = github()
@@ -514,7 +520,7 @@ function ReviewScope(props: {
           <Selector
             conversation={props.scope.conversation}
             spec={props.scope.spec}
-            title={data()?.title}
+            title={noRepository() ? undefined : data()?.title}
             onChange={(next) => {
               props.setSent(undefined)
               props.setSpec(next)
@@ -578,6 +584,7 @@ function ReviewScope(props: {
       }
     >
       <Switch fallback={<Loading />}>
+        <Match when={noRepository()}>{(nothing) => <Notice>{nothing().title}</Notice>}</Match>
         <Match when={data()}>
           {(selected) => (
             <Show

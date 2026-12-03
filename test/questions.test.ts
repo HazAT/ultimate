@@ -93,7 +93,10 @@ async function fixture() {
     settleLanded: async () => {},
     get: async () => undefined,
   })
-  services.set('conversations', { concludedIn: async () => new Set() })
+  services.set('conversations', {
+    concludedIn: async () => new Set(),
+    concludedOnceIn: async () => new Set(),
+  })
   prepared.registry.install(messagesExtension(host))
   prepared.registry.install(questionsExtension(host))
   const observed: string[] = []
@@ -422,6 +425,9 @@ describe('questions on a message', () => {
       state: 'delivered',
       text: expect.stringContaining('(message ' + first.id + '): questions 3. Land it?'),
     })
+    expect(log.find((m) => m.id === note)?.text).toContain(
+      'A dismissal is final: do not ask it again, in any words.',
+    )
     const after = await f.entries(id)
     expect(after.findLast((entry) => entry.kind === 'board.message')?.data).toMatchObject({
       id: note,

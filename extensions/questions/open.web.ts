@@ -1,5 +1,5 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { openQuestion } from '../../lib/message-state.shared.ts'
+import { answerable, openQuestion } from '../../lib/message-state.shared.ts'
 import type { Question } from '../messages/refs.ts'
 import { cardKey } from '../../lib/question-cards.shared.ts'
 import type { CardState } from './state.web.ts'
@@ -11,19 +11,22 @@ export type Message = {
   reply: boolean
   state: string
   questions?: Question[]
+  closed?: { replacedBy: number } | { concluded: true }
 }
 
 export const waitsOnUser = (message: Message) => openQuestion(message)
 
+export { answerable }
+
 export function openQuestions(message: Message) {
-  return waitsOnUser(message) ? (message.questions ?? []) : []
+  return answerable(message) ? (message.questions ?? []) : []
 }
 
 export const waiting = <M extends Message>(messages: readonly M[]) =>
   messages.filter(waitsOnUser).toReversed()
 
 export function newestAsked(messages: readonly Message[]) {
-  return messages.findLast((message) => openQuestions(message).length > 0)?.id
+  return messages.findLast((message) => waitsOnUser(message) && !!message.questions?.length)?.id
 }
 
 export const keyCard = (conversation: ConversationId | undefined, messages: readonly Message[]) => {
@@ -33,7 +36,7 @@ export const keyCard = (conversation: ConversationId | undefined, messages: read
 
 export function forgetSettled(cards: Record<string, CardState>, messages: readonly Message[]) {
   const open = new Set(
-    messages.flatMap((message) => (waitsOnUser(message) ? [cardKey(message.id)] : [])),
+    messages.flatMap((message) => (answerable(message) ? [cardKey(message.id)] : [])),
   )
   const kept = Object.entries(cards).filter(([card]) => open.has(card))
   const keepStoreIdentityWhenNothingSettled = kept.length === Object.keys(cards).length

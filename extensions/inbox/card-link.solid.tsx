@@ -14,7 +14,13 @@ import { MessagesDoc } from '../messages/refs.ts'
 import { cardMention, lead } from './items.web.ts'
 import type { CardMention } from './items.web.ts'
 
-const stateWords = { waiting: 'waits on you', answered: 'answered', dismissed: 'dismissed' }
+const stateWords = {
+  waiting: 'waits on you',
+  answered: 'answered',
+  dismissed: 'dismissed',
+  replaced: 'replaced by a newer question',
+  closed: 'closed when its conversation was concluded',
+}
 
 function open(event: MouseEvent, card: CardMention) {
   event.preventDefault()
