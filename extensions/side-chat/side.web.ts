@@ -66,15 +66,14 @@ export function closingReason(reason: SideChatEndReason, minutes: number) {
 export function closing(last: NonNullable<SideChatSourceSession['last']>, minutes: number) {
   return {
     reason: closingReason(last.reason, minutes),
-    handback:
-      last.reason === 'handoff'
+    handback: last.answerNotSent
+      ? 'answer not sent'
+      : last.reason === 'handoff'
         ? 'brief sent'
-        : last.reason === 'answered' && last.failed
-          ? 'answer not sent'
-          : last.summary
-            ? 'summary sent'
-            : last.failed
-              ? 'summary failed'
-              : 'nothing to hand back',
+        : last.summary
+          ? 'summary sent'
+          : last.failed
+            ? 'summary failed'
+            : 'nothing to hand back',
   }
 }
