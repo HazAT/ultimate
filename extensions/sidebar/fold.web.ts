@@ -1,44 +1,62 @@
+export type Group = 'working' | 'waiting' | 'failed' | 'done'
+
 export type FoldLine =
   | { kind: 'row'; id: number; depth: number; fold?: { count: number; open: boolean } }
-  | { kind: 'earlier'; parent: number; count: number; open: boolean }
+  | { kind: 'group'; group: Group; count: number; open: boolean }
 
-const KEEP = 2
+const mostPressingFirst: readonly { group: Group; openByDefault: boolean }[] = [
+  { group: 'working', openByDefault: true },
+  { group: 'waiting', openByDefault: true },
+  { group: 'failed', openByDefault: false },
+  { group: 'done', openByDefault: false },
+]
 
-export const earlierKey = (parent: number) => `earlier:${parent}`
+export const groupKey = (group: Group) => `group:${group}`
 
 export function foldLines(
   root: number,
   children: (id: number) => readonly number[] | undefined,
-  quiet: (id: number) => boolean,
+  stateOf: (id: number) => Group | undefined,
   opened: ReadonlySet<string>,
 ): FoldLine[] {
-  const still = new Map<number, boolean>()
-  const isStill = (id: number): boolean => {
-    let known = still.get(id)
+  const rank = new Map(mostPressingFirst.map(({ group }, index) => [group, index]))
+  const memo = new Map<number, Group>()
+  const groupOf = (id: number): Group => {
+    let known = memo.get(id)
     if (known === undefined) {
-      known = quiet(id) && (children(id) ?? []).every(isStill)
-      still.set(id, known)
+      known = (children(id) ?? []).reduce<Group>(
+        (most, child) => {
+          const group = groupOf(child)
+          return rank.get(group)! < rank.get(most)! ? group : most
+        },
+        stateOf(id) ?? 'done',
+      )
+      memo.set(id, known)
     }
     return known
   }
+  const isStill = (id: number): boolean =>
+    stateOf(id) === 'done' && (children(id) ?? []).every(isStill)
   const size = (id: number): number =>
     (children(id) ?? []).reduce((sum, child) => sum + 1 + size(child), 0)
   const lines: FoldLine[] = []
-  const walk = (id: number, depth: number) => {
-    const ids = children(id) ?? []
-    const older = depth === 0 ? ids.filter(isStill).slice(0, -KEEP) : []
-    const folded = older.length > 1 && !opened.has(earlierKey(id))
+  const walk = (ids: readonly number[], depth: number) => {
     for (const child of ids) {
-      if (older.length > 1 && child === older[0])
-        lines.push({ kind: 'earlier', parent: id, count: older.length, open: !folded })
-      if (folded && older.includes(child)) continue
       const count = size(child)
       const fold =
         count > 0 && isStill(child) ? { count, open: opened.has(String(child)) } : undefined
       lines.push({ kind: 'row', id: child, depth, fold })
-      if (!fold || fold.open) walk(child, depth + 1)
+      if (!fold || fold.open) walk(children(child) ?? [], depth + 1)
     }
   }
-  walk(root, 0)
+  const top = children(root) ?? []
+  for (const { group, openByDefault } of mostPressingFirst) {
+    const members = top.filter((id) => groupOf(id) === group)
+    if (members.length === 0) continue
+    const flipped = opened.has(groupKey(group))
+    const open = openByDefault !== flipped
+    lines.push({ kind: 'group', group, count: members.length, open })
+    if (open) walk(members, 1)
+  }
   return lines
 }

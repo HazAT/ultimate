@@ -37,6 +37,7 @@ import { RunName } from '../subagents/ui.solid.tsx'
 import { Review } from '../workspaces/ui.solid.tsx'
 import { compactConversation, shell, useData } from './state.solid.tsx'
 import type { SidebarConversation } from './state.solid.tsx'
+import type { Group } from './fold.web.ts'
 import { RowEnd } from './points.web.ts'
 import { SummaryHistory } from './summaries.solid.tsx'
 
@@ -511,6 +512,47 @@ export function EpicLine(props: { id: ConversationId; working: boolean }) {
         </Button>
       )}
     </Show>
+  )
+}
+
+const groupMark = { waiting: settled.awaiting, failed: settled.failed, done: settled.done }
+
+export function GroupLine(props: {
+  branch: ConversationId
+  group: Group
+  count: number
+  open: boolean
+  onToggle: () => void
+}) {
+  const mark = () => (props.group === 'working' ? undefined : groupMark[props.group])
+  return (
+    <Button
+      aria-expanded={props.open ? 'true' : 'false'}
+      aria-label={`${props.open ? 'Hide' : 'Show'} ${props.count} ${props.group} subagents of #${props.branch}`}
+      class="mx-2 flex h-7 w-[calc(100%-1rem)] min-w-0 items-center justify-start gap-1.5 rounded-md pr-2 pl-5 text-left font-mono text-[10.5px] font-normal text-muted-foreground/70 outline-none hover:bg-sidebar-accent/50 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+      data-subagent-group={props.group}
+      onClick={() => props.onToggle()}
+      size={null}
+      variant={null}
+    >
+      <ChevronRight
+        class={cn('-mx-0.5 size-3 shrink-0 transition-transform', props.open && 'rotate-90')}
+      />
+      <span
+        class={cn('flex size-3 shrink-0 items-center justify-center', mark()?.tone ?? 'text-brand')}
+      >
+        <Show
+          when={mark()?.Icon}
+          keyed
+          fallback={<span class="size-1.5 animate-pulse-dot rounded-full bg-brand" />}
+        >
+          {(Icon) => <Icon class="size-3.5" />}
+        </Show>
+      </span>
+      <span class="min-w-0 flex-1 truncate">
+        {props.count} {props.group}
+      </span>
+    </Button>
   )
 }
 

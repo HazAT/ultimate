@@ -279,6 +279,55 @@ it('marks a never-opened branch unseen once it answers after seen tracking began
   expect(status()).toBe('unseen')
 })
 
+it("groups a branch's subagents by state and keeps an agent's open group per branch", async ({
+  onTestFinished,
+}) => {
+  await registry.setLoaders({})
+  const { container, root, stream } = await mount(onTestFinished)
+  const runs = { 13: 'working', 14: 'answered', 15: 'answered', 16: 'error' } as const
+  stream.send('conversations', [
+    ...conversations,
+    ...Object.keys(runs).map((id) => ({
+      id: parseConversationId(Number(id)),
+      parentConversationId: branch,
+      ownerTaskId: Number(id) as TaskId,
+      busy: false,
+      label: 'reviewer',
+    })),
+  ])
+  root().send('doc', {
+    kind: OverviewDoc.kind,
+    value: {
+      conversations: Object.fromEntries(
+        Object.entries(runs).map(([id, runState]) => [id, { runState }]),
+      ),
+    },
+  })
+  flush()
+  const li = container.querySelector(`[data-in-flight="${branch}"]`)!.closest('li')!
+  const groups = () =>
+    [...li.querySelectorAll('[data-subagent-group]')].map((line) => line.textContent)
+  const rows = () =>
+    [...li.querySelectorAll('[data-child-conversation]')].map((row) =>
+      row.getAttribute('data-child-conversation'),
+    )
+  expect(groups()).toEqual(['1 working', '1 failed', '2 done'])
+  expect(rows()).toEqual(['13'])
+  await expectDistinctAgentNames(agent)
+  const ref = agent
+    .snapshot()
+    .find((entry) => !entry.offPage && entry.label === 'Show 2 done subagents of #12')!.ref
+  expect(await agent.act({ steps: [{ ref, action: 'press' }] })).toMatchObject({ ok: true })
+  flush()
+  expect(rows()).toEqual(['13', '14', '15'])
+  await uiState.flush()
+  expect(harness.writes).toContainEqual({
+    key: 'ext.conversations.folds',
+    value: { [branch]: ['group:done'] },
+    source: 'agent',
+  })
+})
+
 it('lets an agent switch, rename, and persist a folded section', async ({ onTestFinished }) => {
   await registry.setLoaders({})
   const { container } = await mount(onTestFinished)
