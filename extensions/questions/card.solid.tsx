@@ -298,7 +298,8 @@ function AnswerCard(props: CardProps & { id: number }) {
     const focused = document.activeElement
     return (
       !root.closest('[data-receded]') &&
-      (!focused || root.contains(focused) || !focused.closest('[data-questions-card], button, a'))
+      !focused?.closest('a, [data-href]') &&
+      (!focused || root.contains(focused) || !focused.closest('[data-questions-card], button'))
     )
   }
   const answering = () => keyed() && !locked() && reachable()
