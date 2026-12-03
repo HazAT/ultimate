@@ -102,6 +102,30 @@ it('shows a forwarded screenshot as a zoomable thumbnail from the loaded transcr
   expect(client.api.history).not.toHaveBeenCalled()
 })
 
+it('names a forwarded screenshot by the step that produced it', () => {
+  const shot = {
+    id: imageEntry,
+    conversationId: sender,
+    kind: 'pi.tool-result',
+    model: [
+      { role: 'toolResult', content: [{ type: 'image', data: 'AAAA', mimeType: 'image/png' }] },
+    ],
+  } as unknown as EntryRecord
+  const transcript = createTranscriptFrame(() => [shot])
+  const view = renderSolid(() => (
+    <Transcript value={transcript.frame}>
+      <Bubble
+        from={sender}
+        message={{ ...message, images: { entry: imageEntry, count: 1, label: 'after / pay oos' } }}
+        running={false}
+        text="Look"
+      />
+    </Transcript>
+  ))
+  expect(view.querySelector('img[alt="after / pay oos"]')).not.toBeNull()
+  expect(view.textContent).toContain('after / pay oos')
+})
+
 it('opens the delivered message in the recipient conversation from the agent control', async () => {
   const call: ToolCallView = {
     id: 'post-1',
