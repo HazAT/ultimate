@@ -5,7 +5,7 @@ import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import { cn, errorMessage, useDialog, useModels, writingAs } from '@/sdk/solid'
-import { familyTitle } from '../../lib/families.shared.ts'
+import { DEFAULT_FAMILY, familyTitle } from '../../lib/families.shared.ts'
 import type { FamiliesView, FamilyView } from './refs.ts'
 import { familyOf, modelIdOf, runsOn, thinkingOf } from './family-state.web.ts'
 import { FamilyDot, PickContext, useCurrentModel, useFamilies } from './readers.solid.tsx'
@@ -30,72 +30,114 @@ export function ModelControl() {
   const current = useCurrentModel()
   const families = useFamilies()
   const models = useModels()
+  const gone = () => !!models() && !!current.ref() && !current.model()
   const family = createMemo(() =>
-    models() && !current.model()
+    gone()
       ? undefined
       : familyOf(families(), current.ref(), current.thinking(), current.recorded()),
   )
+  const moveTo = createMemo(() => {
+    if (!gone() || !current.byId) return undefined
+    const named = families()?.families.find(
+      (item) => item.name === (current.recorded() ?? DEFAULT_FAMILY),
+    )
+    const target = named && runsOn(named)
+    if (!target) return undefined
+    const listed = models()?.models.find((model) => `${model.provider}/${model.id}` === target)
+    return listed?.available ? { family: named, target } : undefined
+  })
+  const moving = createWrites()
   return (
-    <Show
-      when={!current.loading() && current.dialog()}
-      keyed
-      fallback={
-        <Button
-          aria-label="Loading model"
-          class={toolbarButton}
-          disabled
-          size={null}
-          title="Loading model"
-          variant={null}
-        >
-          <Cpu class="size-3.5 shrink-0" /> model… <Down />
-        </Button>
-      }
-    >
-      {(dialog) => {
-        const [open, setOpen] = useDialog(dialog)
-        const writes = createWrites()
-        return (
-          <Popover onOpenChange={setOpen} open={open()}>
-            <PopoverTrigger
-              aria-label={current.label}
-              class={cn(toolbarButton, 'min-w-0 shrink')}
-              title={[
-                family() ? familyTitle(family()!.name) : undefined,
-                current.ref()?.modelId ?? 'no model',
-                current.model()?.reasoning ? `thinking ${current.thinking() ?? 'off'}` : undefined,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            >
-              <Trigger
-                family={family()}
-                modelId={current.ref()?.modelId}
-                model={current.model()}
-                thinking={current.thinking() ?? 'off'}
-              />
-            </PopoverTrigger>
-            <PopoverContent
-              align="start"
-              aria-label={`${current.label} options`}
-              class="w-80 p-1 font-mono"
-              side="top"
-            >
-              <Options
-                current={current}
-                families={families()}
-                writes={writes}
-                family={family()?.name}
-                model={current.model()}
-                modelId={current.ref()?.modelId}
-                thinking={current.thinking() ?? 'off'}
-                close={() => setOpen(false)}
-              />
-            </PopoverContent>
-          </Popover>
-        )
-      }}
-    </Show>
+    <>
+      <Show
+        when={!current.loading() && current.dialog()}
+        keyed
+        fallback={
+          <Button
+            aria-label="Loading model"
+            class={toolbarButton}
+            disabled
+            size={null}
+            title="Loading model"
+            variant={null}
+          >
+            <Cpu class="size-3.5 shrink-0" /> model… <Down />
+          </Button>
+        }
+      >
+        {(dialog) => {
+          const [open, setOpen] = useDialog(dialog)
+          const writes = createWrites()
+          return (
+            <Popover onOpenChange={setOpen} open={open()}>
+              <PopoverTrigger
+                aria-label={current.label}
+                class={cn(toolbarButton, 'min-w-0 shrink')}
+                title={[
+                  family() ? familyTitle(family()!.name) : undefined,
+                  current.ref()?.modelId ?? 'no model',
+                  current.model()?.reasoning
+                    ? `thinking ${current.thinking() ?? 'off'}`
+                    : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              >
+                <Trigger
+                  family={family()}
+                  modelId={current.ref()?.modelId}
+                  model={current.model()}
+                  thinking={current.thinking() ?? 'off'}
+                />
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                aria-label={`${current.label} options`}
+                class="w-80 p-1 font-mono"
+                side="top"
+              >
+                <Options
+                  current={current}
+                  families={families()}
+                  writes={writes}
+                  family={family()?.name}
+                  model={current.model()}
+                  modelId={current.ref()?.modelId}
+                  thinking={current.thinking() ?? 'off'}
+                  close={() => setOpen(false)}
+                />
+              </PopoverContent>
+            </Popover>
+          )
+        }}
+      </Show>
+      <Show when={moveTo()}>
+        {(move) => (
+          <Button
+            aria-label={`Switch to ${move().target}`}
+            class={cn(toolbarButton, 'text-foreground')}
+            data-pending={moving.pending() ? '' : undefined}
+            disabled={moving.pending() !== undefined}
+            onClick={(_, details) => {
+              const target = move().target
+              const provider = target.slice(0, target.indexOf('/'))
+              void moving.run('move', () =>
+                current.select(
+                  { provider, modelId: modelIdOf(target) },
+                  details.source,
+                  move().family,
+                ),
+              )
+            }}
+            size={null}
+            title={moving.error() ?? `Switch to ${familyTitle(move().family.name)}'s current model`}
+            variant={null}
+          >
+            → {modelIdOf(move().target)}
+          </Button>
+        )}
+      </Show>
+    </>
   )
 }
 

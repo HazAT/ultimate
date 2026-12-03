@@ -15,7 +15,6 @@ import { Messages } from '../extensions/messages/api.ts'
 import { Branch, Roots } from '../extensions/lineage/api.ts'
 import { rootOf } from '../extensions/lineage/server.ts'
 import { Standing } from '../extensions/subagents/api.ts'
-import { Family } from '../extensions/models/api.ts'
 import { parseDefinition } from '../lib/agents.ts'
 import { fauxServer, seedTally, sourceCopy, temp, removeTemp, until, post } from './helpers.ts'
 
@@ -492,61 +491,6 @@ it('switches a conversation whose pinned model lost its login to its definition 
   expect((await entries(f.server, dice)).filter((e) => e.kind === 'models.fallback')).toHaveLength(
     1,
   )
-})
-
-it('moves a conversation whose model was renamed away to its family model, with a notice', async () => {
-  const f = await fixture()
-  await writeFile(
-    join(f.home, '.ultimate/settings.json'),
-    JSON.stringify({
-      extensions: { enable: ['parallel'] },
-      modelFamilies: { families: { fast: { model: 'faux/faux-think' } } },
-    }),
-  )
-  const created = await post(f.server, '/api/conversations', {})
-  const id = created.data.id as ConversationId
-  // ultimate-v2, 2026-12-03: the gateway renamed gw/claude-code/opus to gw/claude-opus-5-5; its provider and login
-  // stayed, the families moved, and branches still holding the old id failed every run.
-  const renamedAway = async () =>
-    f.server.harness.commit(async (tx) => {
-      await configure(tx, id, { model: { provider: 'faux', modelId: 'renamed-away' } })
-      ;(await tx.doc(Family, id)).name = 'fast'
-    }, context)
-  const model = async () =>
-    (await (await f.server.harness.conversation(id, context))!.agent(context)).model
-  const fallbacks = async () =>
-    (await entries(f.server, id)).filter((e) => e.kind === 'models.fallback')
-  const runtime = f.server.host.modelRuntime
-  const getModel = runtime.getModel.bind(runtime)
-  const loaded = runtime.getAvailableSnapshot()
-  const catalog = vi.spyOn(runtime, 'getModel')
-  const snapshot = vi.spyOn(runtime, 'getAvailableSnapshot')
-  // Mid-refresh, a gateway's catalog can miss a model its family still names (a static sibling restored before the
-  // dynamic list): the family has not moved on, so the conversation keeps its model and nothing is written.
-  await f.server.harness.commit(async (tx) => {
-    await configure(tx, id, { model: { provider: 'faux', modelId: 'faux-think' } })
-    ;(await tx.doc(Family, id)).name = 'fast'
-  }, context)
-  catalog.mockImplementation((provider, modelId) =>
-    modelId === 'faux-think' ? undefined : getModel(provider, modelId),
-  )
-  snapshot.mockReturnValue(loaded.filter((listed) => listed.id !== 'faux-think'))
-  await ask(f.server, id, 'during refresh')
-  catalog.mockRestore()
-  expect(await model()).toEqual({ provider: 'faux', modelId: 'faux-think' })
-  expect(await fallbacks()).toEqual([])
-  // Its family names another model: it follows the family, ahead of the same id on another login.
-  await renamedAway()
-  snapshot.mockReturnValue([...loaded, { ...loaded[0], provider: 'other', id: 'renamed-away' }])
-  await ask(f.server, id, 'roll')
-  snapshot.mockRestore()
-  expect(await model()).toEqual({ provider: 'faux', modelId: 'faux-think' })
-  expect(f.requests).toContain('roll')
-  expect((await fallbacks()).map((e) => e.data)).toEqual([
-    { from: 'faux/renamed-away', to: 'faux/faux-think', reason: 'family', gone: true },
-  ])
-  expect((await fallbacks())[0].model?.[0]?.content).toContain('no longer exists here')
-  expect((await f.server.harness.snapshot(Family, id, context))?.name).toBe('fast')
 })
 
 it('keeps a model whose login check is pending or failed, and never trades a subscription for a pay-per-token login', async () => {

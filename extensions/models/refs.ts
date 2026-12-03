@@ -45,14 +45,8 @@ export const RefreshCatalogAction = actionRef<null, { errors: Record<string, str
  * A `models.fallback` entry: the conversation's model (`provider/id`) had no login here, so its next run switched to
  * `to`: the same model on another provider, its definition's pin or the default model. Without `to` nothing could
  * replace it (or only a pay-per-token login could replace a subscription), so it kept its model and needs the user.
- * With `gone` (reason `family`) the model is missing from the catalog and its family now names `to`.
  */
-export type Fallback = {
-  from: string
-  to?: string
-  reason: 'same' | 'family' | 'pin' | 'default' | 'none'
-  gone?: true
-}
+export type Fallback = { from: string; to?: string; reason: 'same' | 'pin' | 'default' | 'none' }
 
 /**
  * A login or logout of model provider `provider` completed through Ultimate; react to it to drop what you knew about
