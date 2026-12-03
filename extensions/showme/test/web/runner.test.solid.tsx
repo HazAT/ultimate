@@ -1,6 +1,8 @@
 import { settle } from '@ui-sdk/core/testing'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createSignal } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.solid.tsx'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
@@ -163,5 +165,57 @@ it('does not press a control when Stop arrives during the cursor glide', async (
   await settle()
   expect(pressed).not.toHaveBeenCalled()
   expect(replies).toEqual([{ showme: 'ready', replay }])
+  stop()
+})
+
+function blockedPage(stayOpen: boolean) {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  Object.defineProperty(Element.prototype, 'animate', {
+    configurable: true,
+    value: () => ({ finished: Promise.resolve() }),
+  })
+  const pressed = vi.fn<() => void>()
+  const [open, setOpen] = createSignal(true)
+  const container = renderSolid(() => (
+    <>
+      <Button onClick={pressed}>Apply</Button>
+      <Dialog open={open()} onOpenChange={(next) => setOpen(stayOpen || next)}>
+        <DialogContent>
+          <DialogTitle>Get ready</DialogTitle>
+        </DialogContent>
+      </Dialog>
+      <div data-cursor />
+    </>
+  ))
+  const runner = framedRunner(container.querySelector<HTMLElement>('[data-cursor]')!)
+  runner.send({
+    showme: 'step',
+    replay,
+    id: 0,
+    step: { say: 'Apply the change.', do: { label: 'Apply', action: 'press' } },
+  })
+  return { ...runner, pressed, open }
+}
+
+it('closes a popup open over the page, says so, then runs the step', async () => {
+  const { answered, replies, pressed, open, stop } = blockedPage(false)
+  expect(await answered).toEqual({ showme: 'done', replay, id: 0, ok: true })
+  expect(replies).toContainEqual({ showme: 'clearing', replay, id: 0, label: 'Get ready' })
+  expect(open()).toBe(false)
+  expect(pressed).toHaveBeenCalledOnce()
+  stop()
+})
+
+it('breaks the step with the popup’s label when it will not close', async () => {
+  const { answered, pressed, open, stop } = blockedPage(true)
+  expect(await answered).toEqual({
+    showme: 'done',
+    replay,
+    id: 0,
+    ok: false,
+    broken: 'Get ready is blocking the page',
+  })
+  expect(open()).toBe(true)
+  expect(pressed).not.toHaveBeenCalled()
   stop()
 })

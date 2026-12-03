@@ -35,6 +35,7 @@ export type Replay = {
   paused: boolean
   phase: 'opening' | 'playing' | 'done' | 'broken' | 'failed'
   loading: boolean
+  clearing?: string
   reason?: string
 }
 
@@ -191,7 +192,11 @@ function sendStep(active: ActiveReplay, frame: BoundFrame, id: number, step: Sho
         if (event.source !== frame.window || event.origin !== origin || !isShowMe(event.data))
           return
         const message = event.data as FromFrame
-        if (message.showme !== 'done' || message.id !== id || message.replay !== replay) return
+        if (message.replay !== replay || !('id' in message) || message.id !== id) return
+        if (message.showme === 'clearing') {
+          update({ clearing: message.label })
+          return
+        }
         stop()
         resolve(message.ok ? undefined : message.broken)
       },
@@ -330,7 +335,7 @@ export async function startReplay(
       next = index + 1
       requested = false
       skip = new AbortController()
-      update({ index })
+      update({ index, clearing: undefined })
       const step = steps[index]
       const [broken] = await Promise.all([
         sendStep(active, frame, sent++, step),
@@ -413,6 +418,7 @@ export function ReplayStrip() {
           if (state.phase === 'failed') return state.reason
           if (state.phase === 'broken')
             return `Step ${state.index + 1} broke: ${state.reason} · repairing`
+          if (state.clearing) return `Closing a popup in the way: ${state.clearing}`
           return state.steps[state.index]?.say
         }
         const back = () => Math.max(0, at().index - 1)

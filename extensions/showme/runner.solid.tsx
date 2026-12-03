@@ -36,6 +36,18 @@ async function candidates(ui: Ui, target: Target) {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+const POPUPS = new Set(['dialog', 'alert-dialog', 'popover'])
+const CLOSE_BUTTON = /^(close|dismiss|cancel|not now)$/i
+
+function holds(popup: string, target: string): boolean {
+  if (popup === target) return true
+  const inner = elementOf(target)
+  return !!inner && elementOf(popup).contains(inner)
+}
+
+const openPopup = (listed: readonly Component[]) =>
+  listed.find((item) => !item.offPage && item.open === true && POPUPS.has(item.component))
+
 export function createRunner(parent: Window, origins: readonly string[], cursor: HTMLElement) {
   const ui = pageAgent()
   let active: { replay: string; origin: string; abort: AbortController } | undefined
@@ -78,7 +90,63 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
     delete cursor.dataset.landed
   }
 
-  async function run(step: ShowMeStep, signal: AbortSignal): Promise<string | undefined> {
+  async function find(act: Target, signal: AbortSignal) {
+    let broken = ''
+    return ui.until(
+      async () => {
+        const listed = await candidates(ui, act)
+        const found = resolveTarget(listed, act)
+        const popup = openPopup(listed)
+        if (popup && !('ref' in found && holds(popup.ref, found.ref))) return { popup }
+        if ('ref' in found) return found
+        broken = found.broken
+        return undefined
+      },
+      TARGET_MS,
+      () => broken || `no control named ${act.label}`,
+      signal,
+    )
+  }
+
+  function closing(popup: Component) {
+    if (popup.confirm) return undefined
+    if (popup.actions.includes('setOpen'))
+      return { ref: popup.ref, action: 'setOpen', args: [false] }
+    const button = popup.buttons?.find((text) => CLOSE_BUTTON.test(text.trim()))
+    if (button && popup.actions.includes('press'))
+      return { ref: popup.ref, action: 'press', args: [button] }
+    return undefined
+  }
+
+  async function clearTheWay(
+    act: Target,
+    signal: AbortSignal,
+    clearing: (label: string) => void,
+  ): Promise<{ ref: string } | { blocked: string }> {
+    const tried = new Set<string>()
+    for (;;) {
+      const found = await find(act, signal)
+      if (!('popup' in found)) return found
+      const { popup } = found
+      const label = popup.label || 'A popup'
+      const step = !tried.has(popup.ref) && closing(popup)
+      const blocked = { blocked: `${label} is blocking the page` }
+      if (!step) return blocked
+      tried.add(popup.ref)
+      clearing(label)
+      const element = elementOf(popup.ref)
+      if (element) await glide(element, signal)
+      signal.throwIfAborted()
+      const result = await ui.act({ steps: [step] }, { signal })
+      if (!result.ok) return blocked
+    }
+  }
+
+  async function run(
+    step: ShowMeStep,
+    signal: AbortSignal,
+    clearing: (label: string) => void = () => {},
+  ): Promise<string | undefined> {
     const act = step.do
     if (act && 'send' in act) {
       const composer = await ui.until(
@@ -91,18 +159,8 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
       signal.throwIfAborted()
       await api.submit(act.send)
     } else if (act) {
-      let broken = ''
-      const target = await ui.until(
-        async () => {
-          const found = resolveTarget(await candidates(ui, act), act)
-          if ('ref' in found) return found
-          broken = found.broken
-          return undefined
-        },
-        TARGET_MS,
-        () => broken || `no control named ${act.label}`,
-        signal,
-      )
+      const target = await clearTheWay(act, signal, clearing)
+      if ('blocked' in target) return target.blocked
       await glide(elementOf(target.ref), signal)
       signal.throwIfAborted()
       const result = await ui.act(
@@ -157,7 +215,7 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
     const { signal } = active.abort
     if (message.showme !== 'step' || signal.aborted) return
     const { id, step } = message
-    void run(step, signal).then(
+    void run(step, signal, (label) => reply({ showme: 'clearing', replay, id, label })).then(
       (broken) => {
         if (signal.aborted) return
         reply(
