@@ -259,7 +259,11 @@ export function AssistantView(props: {
                           each={props.message.content.slice(textRange()!.first, index + 1)}
                           keyed={false}
                         >
-                          {(part) => <Markdown text={(part() as { text: string }).text} />}
+                          {(part) => (
+                            <Show when={(part() as { text: string }).text}>
+                              {(words) => <Markdown text={words()} />}
+                            </Show>
+                          )}
                         </For>
                       )}
                       fallback={(extension, error, inner) => (
