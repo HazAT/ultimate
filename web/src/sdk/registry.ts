@@ -498,6 +498,10 @@ export function inlineCodeRenderers(
   })
 }
 
+const isTextPart = (part: unknown) =>
+  typeof part === 'string' ||
+  (isObject(part) && typeof part.text === 'string' && typeof part.href === 'string')
+
 export function textLinks(
   records: readonly ExtensionRecord[],
   report: (extension: string, error: unknown) => void,
@@ -511,7 +515,10 @@ export function textLinks(
         parts.flatMap((part) => {
           if (typeof part !== 'string') return [part]
           try {
-            return link(part)
+            const linked = link(part)
+            if (!Array.isArray(linked) || !linked.every(isTextPart))
+              throw new Error('textLinks must return an array of strings and { text, href } links')
+            return linked
           } catch (error) {
             report(name, error)
             return [part]

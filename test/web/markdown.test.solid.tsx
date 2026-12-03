@@ -1,4 +1,4 @@
-import { createSignal, flush } from 'solid-js'
+import { createSignal, flush, Show } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 
 const installed = vi.hoisted(() => {
@@ -37,6 +37,7 @@ import { Markdown, MentionText } from '../../web/src/components/markdown/markdow
 import { store } from '../../web/src/sdk/client.ts'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { settle } from '@ui-sdk/core/testing'
+import { expectDistinctAgentNames } from './agent-names.ts'
 import { renderSolid } from './solid-dom-setup.ts'
 
 const agent = createAgent()
@@ -183,46 +184,63 @@ it('falls back to the core rendering when an extension renderer throws', () => {
   }
 })
 
-it('links the words a textLinks facet finds in plain text, through the link renderers', async () => {
-  const tickets: TextLinks = (text) =>
-    text
-      .split(/(ABC-\d+|PR #\d+)/)
-      .map((part, index) =>
-        index % 2
-          ? { text: part, href: `https://tickets.example.com/${part.replace(' #', '')}` }
-          : part,
-      )
+it('links the words textLinks facets find in plain text, in discovery order, through the link renderers', async () => {
+  const linker =
+    (pattern: RegExp, site: string): TextLinks =>
+    (text) =>
+      text
+        .split(pattern)
+        .map((part, index) =>
+          index % 2 ? { text: part, href: `https://${site}/${part.replace(' #', '')}` } : part,
+        )
   const broken: TextLinks = () => {
     throw new Error('broken')
   }
-  const Ticket: LinkRenderer = (props) => <span data-ticket={props.href}>{props.children}</span>
+  const Claimed: LinkRenderer = (props) => (
+    <Show when={props.href.startsWith('#') || props.href.includes('/PR')} fallback={props.core}>
+      <span data-claimed={props.href}>{props.children}</span>
+    </Show>
+  )
   installed.set([
-    { name: 'tickets', version: 1, extension: { textLinks: tickets, link: Ticket } },
+    {
+      name: 'tickets',
+      version: 1,
+      extension: { textLinks: linker(/(ABC-\d+|PR #\d+)/, 'tickets.example.com'), link: Claimed },
+    },
+    {
+      name: 'later',
+      version: 1,
+      extension: { textLinks: linker(/((?:ABC|XYZ)-\d+)/, 'later.dev') },
+    },
     { name: 'broken', version: 1, extension: { textLinks: broken } },
   ])
   try {
     const view = renderSolid(() => (
       <>
-        <Markdown text="Fix ABC-12 (not `ABC-13` or [ABC-14](https://x.dev)), then #157029, PR #157030 and ABC-15." />
-        <MentionText text="Row ABC-16" />
+        <Markdown text="Fix ABC-12 (not `ABC-13` or [ABC-14](https://x.dev)), then #157029, PR #157030, XYZ-9 and ABC-12." />
+        <MentionText text="Row ABC-16 and ABC-16" />
       </>
     ))
     flush()
     expect(
-      [...view.querySelectorAll('[data-ticket]')].map((link) => [
+      [...view.querySelectorAll('[data-claimed], button.link')].map((link) => [
         link.textContent,
-        link.getAttribute('data-ticket'),
+        link.getAttribute('data-claimed') ?? link.getAttribute('data-href'),
       ]),
     ).toEqual([
       ['ABC-12', 'https://tickets.example.com/ABC-12'],
       ['ABC-14', 'https://x.dev/'],
       ['#157029', '#conversation-157029'],
       ['PR #157030', 'https://tickets.example.com/PR157030'],
-      ['ABC-15', 'https://tickets.example.com/ABC-15'],
+      ['XYZ-9', 'https://later.dev/XYZ-9'],
+      ['ABC-12', 'https://tickets.example.com/ABC-12'],
+      ['ABC-16', 'https://tickets.example.com/ABC-16'],
       ['ABC-16', 'https://tickets.example.com/ABC-16'],
     ])
     expect(view.querySelector('code')?.textContent).toBe('ABC-13')
-    await Promise.resolve()
+    await settle()
+    await expectDistinctAgentNames(agent)
+    expect(view.querySelectorAll('button[aria-label^="Open link ABC-16 ("]')).toHaveLength(2)
     expect(store.getState().notices.map((notice) => notice.message)).toEqual([
       'extension broken: its text stays plain, its textLinks threw: broken',
     ])
