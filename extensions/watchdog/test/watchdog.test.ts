@@ -1155,11 +1155,14 @@ it('reports a held task that fails after a reopen exactly once', async () => {
   // lets the failure below, which the open scan will never see again, be reported at all.
   await f.reopen()
 
+  await f.detach()
   f.release()
-  await until(async () => (await f.entries()).length === 1)
   await f.harness.waitForIdle(context)
+  expect(await f.entries()).toHaveLength(0)
 
   await f.reopen()
+  await until(async () => (await f.entries()).length === 1)
+  await f.harness.waitForIdle(context)
   await f.reopen()
   await f.harness.waitForIdle(context)
   expect(await f.entries()).toHaveLength(1)
