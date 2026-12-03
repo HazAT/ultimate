@@ -192,6 +192,8 @@ it('summarises errors to a status, error codes and known keywords', () => {
   expect(stall).toBe('stalled anthropic/claude-opus-5-5')
   expect(sanitize(stall)).toBe(stall)
   expect(failureKind(stall)).toBe('transient')
+  expect(sanitize('stalled sk-example-secret: status 401')).toBe('401')
+  expect(failureKind('stalled sk-example-secret: status 401')).toBe('auth')
   expect(sanitize('Something odd happened')).toBe('request failed')
   expect(sanitize('a_b_c '.repeat(300))).toBe('request failed')
 })
