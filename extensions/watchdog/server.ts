@@ -613,7 +613,7 @@ export default function watchdog(host: ExtensionHost) {
         const { keys, outages } = await tx.doc(Outages, ROOT_CONVERSATION_ID)
         const key = keyOf(task.input)
         if (keys[key]?.outage === task.id) delete keys[key]
-        Object.assign(outages[task.id], { state: 'ended', at: runtime.now() })
+        if (outages[task.id]) Object.assign(outages[task.id], { state: 'ended', at: runtime.now() })
         return { status: 'terminal', outcome: { status: 'aborted' } }
       }, ctx),
   })
