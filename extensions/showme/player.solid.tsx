@@ -33,7 +33,7 @@ export type Replay = {
   steps: readonly ShowMeStep[]
   index: number
   paused: boolean
-  phase: 'ready' | 'opening' | 'playing' | 'stopped' | 'done' | 'broken' | 'failed'
+  phase: 'waiting' | 'ready' | 'opening' | 'playing' | 'stopped' | 'done' | 'broken' | 'failed'
   script: ShowMeScript
   loading: boolean
   clearing?: string
@@ -402,24 +402,43 @@ export function stopReplay() {
   update({ phase: 'stopped', index: 0, paused: false, clearing: undefined, reason: undefined })
 }
 
+const waiting: Partial<Record<ShowMeScript['status'], (script: ShowMeScript) => string>> = {
+  recording: () => 'ShowMe is still recording this walkthrough…',
+  repairing: (script) =>
+    `Step ${(script.broken?.step ?? 0) + 1} broke: ${script.broken?.reason} · finding a new route…`,
+  stuck: (script) => `ShowMe couldn't use it: ${script.stuck}`,
+  broken: (script) =>
+    `Step ${(script.broken?.step ?? 0) + 1} broke: ${script.broken?.reason} · repair failed`,
+}
+
 export function primeReplay(conversation: ConversationId, message: number, script: ShowMeScript) {
   const target = runningPreviewOf(previews(), conversation, script)
   const steps = snapshot(script.steps ?? [])
-  if (target) showPreview(target.preview, target.url)
+  const unready = waiting[script.status]
+  const reason = unready
+    ? unready(script)
+    : !target
+      ? 'The preview is not running. Start it again, then press Show me on the card.'
+      : !steps.length
+        ? 'This walkthrough has no steps.'
+        : undefined
+  if (target && !unready) showPreview(target.preview, target.url)
   replayState.set({
     conversation,
     message,
     steps,
     index: 0,
     paused: false,
-    phase: target && steps.length ? 'ready' : 'failed',
+    phase: reason
+      ? script.status === 'recording' || script.status === 'repairing'
+        ? 'waiting'
+        : 'failed'
+      : 'ready',
     script,
     loading: false,
-    reason: target
-      ? 'This walkthrough has no steps.'
-      : 'The preview is not running. Start it again, then press Show me on the card.',
+    reason,
   })
-  return !!target && steps.length > 0
+  return !reason
 }
 
 export const walkthroughHref = (conversation: ConversationId, message: number) => {
@@ -428,7 +447,13 @@ export const walkthroughHref = (conversation: ConversationId, message: number) =
   return url.href
 }
 
-export const canSpeak = () => navigator.userActivation.hasBeenActive
+export function openedByCard(opener: Window | null = window.opener as Window | null) {
+  try {
+    return opener?.location.origin === location.origin
+  } catch {
+    return false
+  }
+}
 
 export function walkthroughOfPage(search = location.search) {
   const match = /^(\d+):(\d+)$/.exec(new URLSearchParams(search).get('showme') ?? '')
@@ -466,6 +491,7 @@ export function ReplayStrip() {
         const line = () => {
           const state = at()
           if (state.phase === 'ready') return 'Press ▶ to start the walkthrough.'
+          if (state.phase === 'waiting') return state.reason
           if (state.phase === 'opening') return 'Opening the preview…'
           if (state.phase === 'done') return 'That was the whole walkthrough.'
           if (state.phase === 'stopped') return 'Stopped. Play starts again from step 1.'

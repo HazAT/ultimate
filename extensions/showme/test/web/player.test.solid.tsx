@@ -40,10 +40,9 @@ const {
   currentReplay,
   runningPreviewOf,
   jumpToStep,
-  stopReplay,
-  replayFromStart,
   primeReplay,
   walkthroughOfPage,
+  openedByCard,
   walkthroughHref,
   ReplayStrip,
 } = await import('../../player.solid.tsx')
@@ -146,10 +145,12 @@ it('the walkthrough page has no Close, and Stop then Play runs it again from ste
   const origin = new URL(preview.url).origin
   const window = frame.contentWindow!
   const ran: string[] = []
+  const cancelled: string[] = []
   window.postMessage = ((message: ToFrame) => {
     const reply = (data: FromFrame) =>
       dispatchEvent(new MessageEvent('message', { data, origin, source: window }))
     if (message.showme === 'hello') reply({ showme: 'ready', replay: message.replay })
+    else if (message.showme === 'cancel') cancelled.push(message.replay)
     else if (message.showme === 'step') {
       ran.push(message.step.say)
       reply({ showme: 'done', replay: message.replay, id: message.id, ok: true })
@@ -177,6 +178,7 @@ it('the walkthrough page has no Close, and Stop then Play runs it again from ste
   press('Stop the walkthrough')
   await vi.runAllTimersAsync()
   flush()
+  expect(cancelled).toHaveLength(1)
   expect(currentReplay()).toMatchObject({ phase: 'stopped', index: 0 })
   expect(labels()).toEqual(['Play the walkthrough from step 1'])
   press('Play the walkthrough from step 1')
@@ -193,38 +195,34 @@ it('reads the walkthrough named in the page address', () => {
   expect(new URL(walkthroughHref(parseConversationId(92), 4)).search).toBe('?showme=92%3A4')
 })
 
-it('stop keeps the walkthrough open at step 1, and play runs it again from there', async () => {
+it('a walkthrough tab the card did not open waits for Play, and a recording one shows no Play', () => {
+  const page = renderSolid(() => <ReplayStrip />)
+  const labels = () =>
+    [...page.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))
+  const line = () => page.querySelector('[data-showme-line]')?.textContent
+  expect(openedByCard(null)).toBe(false)
+  const foreign = {
+    get location(): Location {
+      throw new DOMException('Blocked a frame', 'SecurityError')
+    },
+  } as unknown as Window
+  expect(openedByCard(foreign)).toBe(false)
+  expect(openedByCard(window)).toBe(true)
   running = preview
-  frame.src = `${preview.url}?shell=`
-  const origin = new URL(preview.url).origin
-  const window = frame.contentWindow!
-  const ran: string[] = []
-  const cancelled: string[] = []
-  window.postMessage = ((message: ToFrame) => {
-    const reply = (data: FromFrame) =>
-      dispatchEvent(new MessageEvent('message', { data, origin, source: window }))
-    if (message.showme === 'hello') reply({ showme: 'ready', replay: message.replay })
-    else if (message.showme === 'cancel') cancelled.push(message.replay)
-    else if (message.showme === 'step') {
-      ran.push(message.step.say)
-      reply({ showme: 'done', replay: message.replay, id: message.id, ok: true })
-    }
-  }) as Window['postMessage']
-  vi.useFakeTimers()
-  const first = startReplay(parseConversationId(7), 5, {
-    status: 'ready',
-    previewUrl: preview.url,
-    steps: ['One.', 'Two.'].map((say) => ({ say })),
-  })
-  await vi.advanceTimersByTimeAsync(1000)
-  expect(ran).toEqual(['One.'])
-  stopReplay()
-  await vi.runAllTimersAsync()
-  await first
-  expect(cancelled).toHaveLength(1)
-  expect(currentReplay()).toMatchObject({ phase: 'stopped', index: 0, message: 5 })
-  replayFromStart()
-  await vi.runAllTimersAsync()
-  expect(ran).toEqual(['One.', 'One.', 'Two.'])
-  expect(currentReplay()).toMatchObject({ phase: 'done' })
+  const recording: ShowMeScript = { status: 'recording', previewUrl: preview.url }
+  expect(primeReplay(parseConversationId(7), 8, recording)).toBe(false)
+  flush()
+  expect(line()).toBe('ShowMe is still recording this walkthrough…')
+  expect(labels()).toEqual([])
+  const ready: ShowMeScript = { ...recording, status: 'ready', steps: [{ say: 'One.' }] }
+  expect(primeReplay(parseConversationId(7), 8, ready)).toBe(true)
+  flush()
+  expect(currentReplay()).toMatchObject({ phase: 'ready', index: 0 })
+  expect(line()).toBe('Press ▶ to start the walkthrough.')
+  expect(labels()).toEqual(['Play the walkthrough from step 1'])
+  const stuck: ShowMeScript = { ...recording, status: 'stuck', stuck: 'No timeline here.' }
+  expect(primeReplay(parseConversationId(7), 8, stuck)).toBe(false)
+  flush()
+  expect(line()).toBe("ShowMe couldn't use it: No timeline here.")
+  expect(labels()).toEqual([])
 })
