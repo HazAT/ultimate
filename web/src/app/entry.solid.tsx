@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import {
   AnswerSpeaker,
+  AnswerText,
   entryRenderers,
   formatDuration,
   messageItems,
@@ -173,6 +174,10 @@ export function AssistantView(props: {
       .join('\n\n'),
   )
   const shown = (index: number) => !props.blocks || props.blocks.includes(index)
+  const lastText = createMemo(() =>
+    props.message.content.findLastIndex((block) => block.type === 'text' && block.text.trim()),
+  )
+  const answerEntry = () => (final() ? props.entry : undefined)
   const thinkingRun = (index: number) => {
     const content = props.message.content
     const thinking = (at: number) => content[at]?.type === 'thinking' && shown(at)
@@ -239,6 +244,22 @@ export function AssistantView(props: {
                     />
                   </Show>
                 )}
+              </Match>
+              <Match when={answerEntry() && block().type === 'text'}>
+                <Show when={index === lastText() && answerEntry()}>
+                  {(entry) => (
+                    <RenderedPoint
+                      core={() => <Markdown text={text()} />}
+                      fallback={(extension, error, inner) => (
+                        <ContributionError error={error} extension={extension}>
+                          {inner()}
+                        </ContributionError>
+                      )}
+                      input={{ entry: entry() }}
+                      point={AnswerText}
+                    />
+                  )}
+                </Show>
               </Match>
               <Match when={block().type === 'text' && (block() as { text: string }).text}>
                 {(words) => <Markdown streaming={streaming() && index === last()} text={words()} />}

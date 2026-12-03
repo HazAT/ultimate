@@ -1696,6 +1696,11 @@ it("routes a branch's later final answer to its starter once, waking it when the
   await f.opened.root.waitForIdle(context)
   const [, routed] = await b.from()
   expect(routed).toMatchObject({ to: 1, text: 'Answer: Landed abc123', reply: false, report: true })
+  const branchView = await f.opened.harness.conversation(b.id, context)
+  const answer = (await branchView!.context(context)).entries.findLast(
+    (e) => e.kind === 'pi.assistant',
+  )
+  expect(routed.routed).toBe(answer?.id)
   const view = await f.opened.root.context(context)
   const input = view.entries.find(
     (e) => e.kind === 'board.message' && (e.data as { id?: number })?.id === routed.id,

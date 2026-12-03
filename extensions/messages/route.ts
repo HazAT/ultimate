@@ -1,5 +1,6 @@
 import type {
   ConversationId,
+  EntryId,
   GenerationResult,
   SubmissionId,
   TaskId,
@@ -75,6 +76,7 @@ interface Route {
   options: {
     note?: boolean
     report?: boolean
+    routed?: EntryId
   }
 }
 
@@ -183,7 +185,7 @@ export function route(host: ExtensionHost) {
                 to: by,
                 text,
                 requestId: `route:${answer}`,
-                options: { note: !report, report },
+                options: { note: !report, report, routed: answer },
               },
             ]
           }
