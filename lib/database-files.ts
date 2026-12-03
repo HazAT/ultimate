@@ -25,7 +25,9 @@ export async function copyCheckpointed(database: string, copy: string) {
   using db = new DatabaseSync(database, { readOnly: true })
   db.exec('BEGIN')
   db.prepare('SELECT 1 FROM sqlite_master').get()
-  if (existsSync(database + '-wal') && statSync(database + '-wal').size > 0) return false
-  await copyFile(database, copy, constants.COPYFILE_FICLONE)
+  const file = db.location()
+  if (!file) throw new Error(`${database} has no file to copy; back it up with vacuum instead`)
+  if (existsSync(file + '-wal') && statSync(file + '-wal').size > 0) return false
+  await copyFile(file, copy, constants.COPYFILE_FICLONE)
   return true
 }

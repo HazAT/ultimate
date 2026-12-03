@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, symlinkSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -40,6 +40,18 @@ it('backs up a closed chapter as a copy of its database file', async () => {
 it('backs up commits that are still in the write-ahead log', async () => {
   const home = await temp('ultimate-swap-backup-')
   const open = storage(join(home, 'state.sqlite'))
+  try {
+    const { rows } = await backUp(home)
+    expect(rows).toEqual([1, 2, 3])
+  } finally {
+    open.close()
+  }
+})
+
+it('backs up write-ahead commits of a database reached through a symlink', async () => {
+  const home = await temp('ultimate-swap-backup-')
+  const open = storage(join(home, 'target.sqlite'))
+  symlinkSync(join(home, 'target.sqlite'), join(home, 'state.sqlite'))
   try {
     const { rows } = await backUp(home)
     expect(rows).toEqual([1, 2, 3])
