@@ -155,13 +155,13 @@ export function diagnose(error: string, assistant?: AssistantMessage) {
   }
 }
 
-const STALL = /^Model stream stalled: (\S+) sent nothing for (\d+) s/
+const STALL = /^Model stream stalled: (\S+) (.+) for (\d+) s/
 
 function repeatedStall(error: string, previous?: string) {
   const stall = STALL.exec(error)
   if (!stall || error !== previous) return undefined
   return {
-    hint: `${stall[1]} stalled twice in a row (sent nothing for ${stall[2]} s), so the watchdog stopped continuing it. This is a provider stall, not a login problem: switch this conversation to another model, or resume it with a message once ${stall[1]} answers again`,
+    hint: `${stall[1]} stalled twice in a row (${stall[2]} for ${stall[3]} s), so the watchdog stopped continuing it. This is a provider stall, not a login problem: switch this conversation to another model, or resume it with a message once ${stall[1]} answers again`,
     temporary: false,
   }
 }

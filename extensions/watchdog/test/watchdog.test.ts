@@ -563,31 +563,37 @@ it('backs off over four continuations, then reports once after all of them', asy
   expect(new Set(requests).size).toBe(4)
 })
 
-it('reports after the continuation stalls the same way, naming the stall and the model', async () => {
-  const stall = 'Model stream stalled: anthropic/claude-opus-5-5 sent nothing for 300 s'
-  const seen: string[] = []
-  const f = await fixture((transcript) => {
-    const text = inputText(transcript)
-    if (text !== 'fail' && !text.startsWith('Your previous run')) return fauxAssistantMessage('ok')
-    seen.push(text)
-    return error(stall)
-  })
-  const branch = await f.conversation('Silent model')
-  await (await f.submit(branch, 'fail')).wait(context)
-  await f.sleeping()
-  f.advance(RETRY_DELAYS_MS[0])
-  await until(async () => (await f.entries()).length === 1)
-  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
-  expect(seen).toHaveLength(2)
-  expect((await f.entries())[0].data).toMatchObject({
-    conversation: branch,
-    error: stall,
-    retried: true,
-    hint: expect.stringMatching(
-      /^anthropic\/claude-opus-5-5 stalled twice in a row \(sent nothing for 300 s\).*not a login problem/,
-    ),
-  })
-})
+it.each(['sent nothing', 'sent no first event'])(
+  'reports after the continuation stalls the same way (%s), naming the stall and the model',
+  async (wording) => {
+    const stall = `Model stream stalled: anthropic/claude-opus-5-5 ${wording} for 300 s`
+    const seen: string[] = []
+    const f = await fixture((transcript) => {
+      const text = inputText(transcript)
+      if (text !== 'fail' && !text.startsWith('Your previous run'))
+        return fauxAssistantMessage('ok')
+      seen.push(text)
+      return error(stall)
+    })
+    const branch = await f.conversation('Silent model')
+    await (await f.submit(branch, 'fail')).wait(context)
+    await f.sleeping()
+    f.advance(RETRY_DELAYS_MS[0])
+    await until(async () => (await f.entries()).length === 1)
+    await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+    expect(seen).toHaveLength(2)
+    expect((await f.entries())[0].data).toMatchObject({
+      conversation: branch,
+      error: stall,
+      retried: true,
+      hint: expect.stringMatching(
+        new RegExp(
+          `^anthropic/claude-opus-5-5 stalled twice in a row \\(${wording} for 300 s\\).*not a login problem`,
+        ),
+      ),
+    })
+  },
+)
 
 it('drops a pending continuation once the conversation ran again, even if that run failed too', async () => {
   const seen: string[] = []
