@@ -584,7 +584,7 @@ export function ChildRow(props: {
       parked: data.parked(props.id),
     }
     const run = conversationState(facts, data.log())
-    if (run === 'working' || run === 'paused') return run
+    if (run === 'working' || run === 'paused' || run === 'failed') return run
     return conversationWait(facts, data.log(), data.timers()) ? 'awaiting' : run
   })
   const working = () => state() === 'working'

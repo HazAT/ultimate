@@ -20,6 +20,11 @@ export function foldLines(
   opened: ReadonlySet<string>,
 ): FoldLine[] {
   const rank = new Map(mostPressingFirst.map(({ group }, index) => [group, index]))
+  const states = new Map<number, Group | undefined>()
+  const own = (id: number) => {
+    if (!states.has(id)) states.set(id, stateOf(id))
+    return states.get(id)
+  }
   const memo = new Map<number, Group>()
   const groupOf = (id: number): Group => {
     let known = memo.get(id)
@@ -29,14 +34,13 @@ export function foldLines(
           const group = groupOf(child)
           return rank.get(group)! < rank.get(most)! ? group : most
         },
-        stateOf(id) ?? 'done',
+        own(id) ?? 'done',
       )
       memo.set(id, known)
     }
     return known
   }
-  const isStill = (id: number): boolean =>
-    stateOf(id) === 'done' && (children(id) ?? []).every(isStill)
+  const isStill = (id: number): boolean => own(id) === 'done' && (children(id) ?? []).every(isStill)
   const size = (id: number): number =>
     (children(id) ?? []).reduce((sum, child) => sum + 1 + size(child), 0)
   const lines: FoldLine[] = []

@@ -287,8 +287,8 @@ function FlightChildren(props: { id: ConversationId }) {
     }
     const state = conversationState(facts, data.log())
     if (state === 'working') return 'working'
-    if (state === 'paused' || conversationWait(facts, data.log(), data.timers())) return 'waiting'
     if (state === 'failed') return 'failed'
+    if (state === 'paused' || conversationWait(facts, data.log(), data.timers())) return 'waiting'
     return data.row(id) === undefined ? undefined : 'done'
   }
   const lines = createMemo(() =>

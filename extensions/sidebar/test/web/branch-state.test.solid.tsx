@@ -15,6 +15,7 @@ import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import { OverviewDoc } from '../../../conversations/refs.ts'
 import { ConversationPhase } from '../../../conversations/ui.solid.tsx'
 import { RootsDoc } from '../../../lineage/refs.ts'
+import { WaitTimers } from '../../../messages/points.web.ts'
 import { MessagesDoc } from '../../../messages/refs.ts'
 import { RunsDoc, StandingDoc } from '../../../subagents/refs.ts'
 import { Conversations, Seen } from '../../sidebar.solid.tsx'
@@ -282,9 +283,26 @@ it('marks a never-opened branch unseen once it answers after seen tracking began
 it("groups a branch's subagents by state and keeps an agent's open group per branch", async ({
   onTestFinished,
 }) => {
-  await registry.setLoaders({})
+  await registry.setLoaders({
+    'extensions/sample/web.solid.tsx': async () => ({
+      default: {
+        provides: [
+          provide(WaitTimers, () => () => [
+            { name: 'wake me', nextAt: Date.now() + 60_000, subscribers: [16, 18] },
+          ]),
+        ],
+      },
+    }),
+  })
+  await settle()
   const { container, root, stream } = await mount(onTestFinished)
-  const runs = { 13: 'working', 14: 'answered', 15: 'answered', 16: 'error' } as const
+  const runs = {
+    13: 'working',
+    14: 'answered',
+    15: 'answered',
+    16: 'error',
+    18: 'answered',
+  } as const
   stream.send('conversations', [
     ...conversations,
     ...Object.keys(runs).map((id) => ({
@@ -311,8 +329,9 @@ it("groups a branch's subagents by state and keeps an agent's open group per bra
     [...li.querySelectorAll('[data-child-conversation]')].map((row) =>
       row.getAttribute('data-child-conversation'),
     )
-  expect(groups()).toEqual(['1 working', '1 failed', '2 done'])
-  expect(rows()).toEqual(['13'])
+  expect(groups()).toEqual(['1 working', '1 waiting', '1 failed', '2 done'])
+  expect(rows()).toEqual(['13', '18'])
+  expect(li.querySelector('[data-child-conversation="18"]')?.textContent).toContain('waiting')
   await expectDistinctAgentNames(agent)
   const ref = agent
     .snapshot()
@@ -327,7 +346,7 @@ it("groups a branch's subagents by state and keeps an agent's open group per bra
   })
   uiState.receive({ [UI_REVISION]: 2, 'ext.conversations.folds': folds })
   flush()
-  expect(rows()).toEqual(['13', '14', '15'])
+  expect(rows()).toEqual(['13', '18', '14', '15'])
 })
 
 it('lets an agent switch, rename, and persist a folded section', async ({ onTestFinished }) => {
