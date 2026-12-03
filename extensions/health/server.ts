@@ -14,8 +14,8 @@ import { HealthApi } from './api.ts'
 import { LoginChanged } from '../models/api.ts'
 import type { Flip, HealthEntry } from './store.ts'
 import { Changed } from './refs.ts'
-import type { Outage } from './refs.ts'
-import { OutageEntry } from './entries.shared.ts'
+import type { Outage, Recovered } from './refs.ts'
+import { OutageEntry, RecoveredEntry } from './entries.shared.ts'
 import { AutomationsApi } from '../automations/api.ts'
 import { Standing } from '../subagents/api.ts'
 
@@ -70,29 +70,22 @@ async function writeOutageCards(
   const ultimate = (await harness.snapshot(Standing, ROOT_CONVERSATION_ID, context))?.ultimate
   if (ultimate === undefined) return
   const conversation = await harness.conversation(ultimate, context)
-  for (const { provider, to, error } of outages) {
-    const data: Outage =
+  for (const { provider, to, error, cause } of outages) {
+    const outage: Outage = {
+      provider,
+      at,
+      ...(error ? { summary: error } : {}),
+      ...(cause ? { cause } : {}),
+      ...(call
+        ? { error: call.error.slice(0, 500), model: call.model, conversation: call.conversation }
+        : {}),
+    }
+    const entry =
       to === 'failing'
-        ? {
-            provider,
-            state: 'failing',
-            at,
-            ...(error ? { summary: error } : {}),
-            ...(call
-              ? {
-                  error: call.error.slice(0, 500),
-                  model: call.model,
-                  conversation: call.conversation,
-                }
-              : {}),
-          }
-        : { provider, state: 'ok', at }
+        ? { kind: OutageEntry.kind, data: outage }
+        : { kind: RecoveredEntry.kind, data: { provider, at } satisfies Recovered }
     await conversation?.submit(
-      {
-        type: 'write',
-        requestId: `health.outage:${provider}:${to}:${at}`,
-        entry: { kind: OutageEntry.kind, data },
-      },
+      { type: 'write', requestId: `${entry.kind}:${provider}:${at}`, entry },
       context,
     )
   }

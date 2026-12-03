@@ -118,12 +118,13 @@ it('counts a provider failing only after an auth error or a transient streak', a
   // One transient failure after a success stays ok, and so does a second.
   expect(await fail(NOW + 1, 'request failed')).toMatchObject({ from: 'ok', to: 'ok' })
   expect(await fail(NOW + 2, 'ETIMEDOUT')).toMatchObject({ to: 'ok' })
-  // The third in a row flips it, with its error.
+  // The third in a row flips it, with its error and cause.
   expect(await fail(NOW + 3, 'request failed')).toEqual({
     provider: 'p',
     from: 'ok',
     to: 'failing',
     error: 'request failed',
+    cause: 'transient',
   })
   // A success resets the count: two more failures stay ok.
   expect(await record(home, 'p', { lastOk: NOW + 4 })).toMatchObject({ to: 'ok' })
@@ -358,20 +359,39 @@ it("writes an outage card in @ultimate's conversation when a provider starts fai
       await announce(host, [await record(home, 'proxy', { lastFail: at, error })], call, at)
     await announce(host, [await record(home, 'proxy', { lastOk: NOW + 3 })], undefined, NOW + 3)
     await announce(host, [await record(home, 'proxy', { lastOk: NOW + 4 })], undefined, NOW + 4)
-    const cards = (await ultimate.context(context)).entries.filter(
-      (e) => e.kind === 'health.outage',
+    // A refused login flips at once; its card names the cause, since watchdog does not continue those runs.
+    const refused = {
+      error: '401 invalid_grant',
+      model: 'proxy/dev',
+      conversation: 837 as ConversationId,
+    }
+    await announce(
+      host,
+      [await record(home, 'proxy', { lastFail: NOW + 5, error: refused.error })],
+      refused,
+      NOW + 5,
     )
-    expect(cards.map((card) => card.data)).toEqual([
-      {
-        provider: 'proxy',
-        state: 'failing',
-        at: NOW + 2,
-        summary: 'ENOTFOUND',
-        error,
-        model: 'proxy/dev',
-        conversation: 837,
-      },
-      { provider: 'proxy', state: 'ok', at: NOW + 3 },
+    const cards = (await ultimate.context(context)).entries.filter((e) =>
+      e.kind.startsWith('health.'),
+    )
+    expect(cards.map((card) => [card.kind, card.data])).toEqual([
+      [
+        'health.outage',
+        {
+          provider: 'proxy',
+          at: NOW + 2,
+          summary: 'ENOTFOUND',
+          cause: 'transient',
+          error,
+          model: 'proxy/dev',
+          conversation: 837,
+        },
+      ],
+      ['health.recovered', { provider: 'proxy', at: NOW + 3 }],
+      [
+        'health.outage',
+        { provider: 'proxy', at: NOW + 5, summary: '401 invalid_grant', cause: 'auth', ...refused },
+      ],
     ])
   } finally {
     await opened.close()

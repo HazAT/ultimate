@@ -28,17 +28,21 @@ export const Changed = defineEvent<{
 }>('health.changed')
 
 /**
- * A `health.outage` card in `@ultimate`'s conversation: provider `provider` started failing (`state: 'failing'`, with the
- * failing call's own error text, its model and conversation) or answers again (`state: 'ok'`).
+ * A `health.outage` card in `@ultimate`'s conversation: provider `provider` started failing, with the failing call's own
+ * error text, its model and conversation.
  */
 export type Outage = {
   provider: string
-  state: 'failing' | 'ok'
   at: number
   /** The sanitised summary health stores, such as `ENOTFOUND` or `request failed`. */
   summary?: string
+  /** Why it is failing, as `ProviderHealth.cause`: a refused login and a credit limit are not retried. */
+  cause?: ProviderHealth['cause']
   /** The failing call's error text as the provider gave it, cut at 500 characters. */
   error?: string
   model?: string
   conversation?: ConversationId
 }
+
+/** A `health.recovered` line in `@ultimate`'s conversation: provider `provider`, failing before, answers again. */
+export type Recovered = { provider: string; at: number }

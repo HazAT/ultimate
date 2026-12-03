@@ -266,11 +266,13 @@ export async function record(
     const after = apply(before, clean)
     file.providers[provider] = after
     const to = state(after)
+    const cause = failingCause(after)
     flip = {
       provider,
       from: state(before),
       to,
       ...(to === 'failing' && after.error ? { error: after.error } : {}),
+      ...(to === 'failing' && cause ? { cause } : {}),
     }
   })
   return flip
@@ -281,6 +283,7 @@ export type Flip = {
   from: ProviderHealth['state']
   to: ProviderHealth['state']
   error?: string
+  cause?: ProviderHealth['cause']
 }
 
 export async function reset(userHome: string, providers: string[]): Promise<Flip[]> {

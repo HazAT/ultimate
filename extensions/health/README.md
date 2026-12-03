@@ -52,8 +52,10 @@ In every home the `setup` status-line item lists a failing provider with its err
 ## Outage card
 
 A flip to `failing` writes a `health.outage` card into `@ultimate`'s conversation (a passive write that wakes no one):
-the provider, the failing call's own error text (cut at 500 characters), its model and conversation, and that runs on
-it continue by themselves a few times. A flip from `failing` back to `ok` writes a one-line "answers again" card. The
+the provider, the failing call's own error text (cut at 500 characters), its model and conversation, and its `cause`.
+The card says what happens next by cause: transient runs continue by themselves a few times, a refused login (`auth`)
+or a credit limit (`billing`) leaves them stopped until the user acts. The card asks for attention, so it never folds
+away. A flip from `failing` back to `ok` writes a one-line `health.recovered` card that folds like any update. The
 card is written by the home whose call flipped the state; a reset after a login change writes none. Runs that stop on
 the outage are still continued by `watchdog`, which reports a run only once its continuations run out, so without this
 card an outage that every continuation survives leaves no trace in the transcript.
