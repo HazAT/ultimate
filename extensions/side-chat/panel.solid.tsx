@@ -292,7 +292,10 @@ export function ClosingLine(props: {
         )}
         title={props.last.failed}
       >
-        {text().reason} · {props.last.summary ? `summary sent to ${props.source}` : text().handback}
+        {text().reason} ·{' '}
+        {props.last.summary && !props.last.failed
+          ? `summary sent to ${props.source}`
+          : text().handback}
       </p>
     </div>
   )

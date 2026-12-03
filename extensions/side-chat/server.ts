@@ -482,18 +482,21 @@ async function answerCard(
   taskId: TaskId,
   ctx: Context,
 ) {
-  const stillOpen = () =>
+  const card = () =>
     host.harness().commit(async (tx) => {
       const message = await questionMessage(tx, reply.message)
-      return message !== undefined && answerable(message)
+      return message === undefined ? 'gone' : answerable(message) ? 'open' : message.state
     }, ctx)
-  if (await stillOpen())
+  if ((await card()) === 'open')
     await host
       .need(MessagesApi)
       .answer(reply.message, reply.text, ctx, reply.device, { taskId, callId: 'answer' })
       .catch(async (error: unknown) => {
-        if (await stillOpen()) throw error
+        if ((await card()) === 'open') throw error
       })
+  return (await card()) === 'answered'
+    ? undefined
+    : 'Your answer was not sent: the card closed before it arrived'
 }
 
 const DraftReceipts = defineDoc<{ calls: string[] }>({
@@ -1259,13 +1262,16 @@ function quietTask(host: ExtensionHost) {
             ctx,
           )
         }
-        if (fork.ending?.reason === 'answered')
-          await answerCard(host, fork.ending.reply, task.id, ctx)
+        const notSent =
+          fork.ending?.reason === 'answered'
+            ? await answerCard(host, fork.ending.reply, task.id, ctx)
+            : undefined
         await rm(recordings(host, id), { recursive: true, force: true })
         await runtime.commit(async (tx) => {
           const state = await tx.doc(Fork, id)
           const session = await tx.doc(Session, ROOT_CONVERSATION_ID)
-          if (session.sessions?.[source]?.id === id) session.sessions[source] = { last }
+          if (session.sessions?.[source]?.id === id)
+            session.sessions[source] = { last: notSent ? { ...last, failed: notSent } : last }
           state.ended = true
           delete state.ending
           delete state.quiet
