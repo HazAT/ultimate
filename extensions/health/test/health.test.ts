@@ -187,6 +187,17 @@ it('summarises errors to a status, error codes and known keywords', () => {
   expect(sanitize('429 rate_limit_error: Too many requests')).toBe('429 rate_limit_error')
   expect(sanitize('Request failed with status 401: Unauthorized')).toBe('401 unauthorized')
   expect(sanitize('fetch failed: ECONNREFUSED 127.0.0.1:443')).toBe('ECONNREFUSED')
+  // A stall keeps the model that went silent, named by the response, and stays the same when read back.
+  const model = 'anthropic/claude-opus-5-5'
+  const stall = sanitize(`Model stream stalled: ${model} sent nothing for 300 s`, model)
+  expect(stall).toBe(`stalled ${model}`)
+  expect(sanitize(stall, model)).toBe(stall)
+  expect(failureKind(stall)).toBe('transient')
+  // Provider text that only looks like a stall keeps nothing but its codes.
+  expect(sanitize('stalled sk-example-secret: status 401', model)).toBe('401')
+  expect(failureKind('stalled sk-example-secret: status 401')).toBe('auth')
+  expect(sanitize('stalled gateway.example/sk-example-secret', model)).toBe('request failed')
+  expect(sanitize(`Model stream stalled: ${model} sent nothing for 300 s`)).toBe('request failed')
   expect(sanitize('Something odd happened')).toBe('request failed')
   expect(sanitize('a_b_c '.repeat(300))).toBe('request failed')
 })
@@ -244,6 +255,14 @@ it('records real responses in the machine’s health file, merging concurrent wr
     { provider: 'openai', state: 'ok', lastOk: NOW },
   ])
   expect(await readFile(healthPath(home), 'utf8')).not.toContain('sk-live')
+
+  // A real stall names the model of the response that stalled, and survives a write and a read.
+  const stalled = responseEntry(
+    message('error', 'Model stream stalled: anthropic/claude-opus-5-5 sent nothing for 300 s'),
+    NOW + 2,
+  )!
+  await record(home, 'anthropic', stalled, 'claude-opus-5-5')
+  expect((await readHealth(home))[0].error).toBe('stalled anthropic/claude-opus-5-5')
 })
 
 it('reads only providers with a login here, so a removed login leaves no stale failure', async () => {

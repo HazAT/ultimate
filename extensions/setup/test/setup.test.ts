@@ -8,6 +8,8 @@ import type { SetupIssue } from '../refs.ts'
 import { git } from '../../../lib/git.ts'
 import { writeSecret } from '../../secrets/store.ts'
 import { removeTemps, temp } from '../../../test/helpers.ts'
+import { HealthApi } from '../../health/api.ts'
+import { sanitize } from '../../health/store.ts'
 
 afterEach(removeTemps)
 
@@ -275,6 +277,32 @@ it('warns when a modelFamilies setting is invalid, since its families then fall 
       ),
     }),
   ])
+})
+
+it('names a stalled model without blaming the login', async () => {
+  const host = await checkHost({ logins: ['openrouter', 'openai-codex'] })
+  const providers = async () => [
+    {
+      provider: 'anthropic',
+      state: 'failing',
+      cause: 'transient',
+      error: sanitize(
+        'Model stream stalled: anthropic/claude-opus-5-5 sent nothing for 300 s',
+        'anthropic/claude-opus-5-5',
+      ),
+    },
+  ]
+  const issues = await check({
+    ...host,
+    want: ((api: unknown) => (api === HealthApi ? { providers } : undefined)) as never,
+  })
+  const issue = issues.find((candidate) => candidate.area === 'Providers')!
+  expect(issue).toMatchObject({
+    status: 'warn',
+    summary: 'anthropic ✗ stalled anthropic/claude-opus-5-5',
+    impact: expect.stringContaining('with no login error'),
+  })
+  expect(issue.fix).toBeUndefined()
 })
 
 it('has no agent warning once the pinned provider has a login', async () => {

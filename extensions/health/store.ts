@@ -64,7 +64,13 @@ const SAFE_ERROR_WORDS = new Set([
   'EAI_AGAIN',
 ])
 
-export function sanitize(error: string) {
+export function sanitize(error: string, stalledModel?: string) {
+  if (
+    stalledModel &&
+    (error === `stalled ${stalledModel}` ||
+      error.startsWith(`Model stream stalled: ${stalledModel} `))
+  )
+    return `stalled ${stalledModel}`
   const parts: string[] = []
   const status =
     /^\s*([45]\d\d)\b|\b(?:status|http)[\s:=]*([45]\d\d)\b|\berror \(([45]\d\d)\)/i.exec(error)
@@ -223,7 +229,8 @@ export async function readFileHealth(userHome: string): Promise<HealthFile> {
         const at = stamp(fields[key])
         if (at !== undefined) entry[key] = at
       }
-      if (typeof fields.error === 'string') entry.error = sanitize(fields.error)
+      if (typeof fields.error === 'string')
+        entry.error = sanitize(fields.error, /^stalled (\S+)$/.exec(fields.error)?.[1])
       const billing = readStreak(fields.billing)
       if (billing) entry.billing = billing
       const transient = readStreak(fields.transient)
@@ -258,8 +265,12 @@ export async function record(
   userHome: string,
   provider: string,
   update: HealthEntry,
+  model?: string,
 ): Promise<Flip> {
-  const clean = update.error === undefined ? update : { ...update, error: sanitize(update.error) }
+  const clean =
+    update.error === undefined
+      ? update
+      : { ...update, error: sanitize(update.error, model && `${provider}/${model}`) }
   let flip: Flip = { provider, from: 'unknown', to: 'unknown' }
   await serializeHealthWrite(userHome, (file) => {
     const before = file.providers[provider] ?? {}

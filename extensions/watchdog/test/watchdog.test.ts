@@ -563,6 +563,38 @@ it('backs off over four continuations, then reports once after all of them', asy
   expect(new Set(requests).size).toBe(4)
 })
 
+it.each(['sent nothing', 'sent no first event'])(
+  'reports after the continuation stalls the same way (%s), naming the stall and the model',
+  async (wording) => {
+    const stall = `Model stream stalled: anthropic/claude-opus-5-5 ${wording} for 300 s`
+    const seen: string[] = []
+    const f = await fixture((transcript) => {
+      const text = inputText(transcript)
+      if (text !== 'fail' && !text.startsWith('Your previous run'))
+        return fauxAssistantMessage('ok')
+      seen.push(text)
+      return error(stall)
+    })
+    const branch = await f.conversation('Silent model')
+    await (await f.submit(branch, 'fail')).wait(context)
+    await f.sleeping()
+    f.advance(RETRY_DELAYS_MS[0])
+    await until(async () => (await f.entries()).length === 1)
+    await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+    expect(seen).toHaveLength(2)
+    expect((await f.entries())[0].data).toMatchObject({
+      conversation: branch,
+      error: stall,
+      retried: true,
+      hint: expect.stringMatching(
+        new RegExp(
+          `^anthropic/claude-opus-5-5 stalled twice in a row \\(${wording} for 300 s\\).*not a login problem`,
+        ),
+      ),
+    })
+  },
+)
+
 it('drops a pending continuation once the conversation ran again, even if that run failed too', async () => {
   const seen: string[] = []
   const f = await fixture((transcript) => {
@@ -1026,16 +1058,21 @@ it.each([
   expect(diagnose(text, message)).toEqual(hint ? { hint, temporary } : { temporary })
 })
 
-it('prunes receipts.tasks entries at or below highWater while keeping active receipts above it', async () => {
-  const ReceiptsDoc = defineDoc<{ highWater?: number; tasks: Record<string, true> }>({
-    kind: 'watchdog.receipts',
-    version: 1,
-    scope: 'conversation',
-    history: 'latest',
-    fork: 'initial',
-    checkpointWhen: () => false,
-    initial: () => ({ tasks: {} }),
-  })
+const ReceiptsDoc = defineDoc<{
+  highWater?: number
+  tasks: Record<string, true>
+  pending?: Record<string, true>
+}>({
+  kind: 'watchdog.receipts',
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  checkpointWhen: () => false,
+  initial: () => ({ tasks: {} }),
+})
+
+it('advances the watermark past held tasks, tracking them in pending until they settle', async () => {
   const f = await fixture((transcript) => {
     if (inputText(transcript).startsWith('[run failed]')) return fauxAssistantMessage('ok')
     if (inputText(transcript) === 'fail') return error('boom')
@@ -1044,7 +1081,15 @@ it('prunes receipts.tasks entries at or below highWater while keeping active rec
       : fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
   })
   const readReceipts = () => f.harness.snapshot(ReceiptsDoc, ROOT_CONVERSATION_ID, context)
+  const generationTask = async (id: ConversationId) =>
+    (
+      await f.harness.commit(
+        (tx) => tx.scanTasks({ conversationId: id, kind: 'pi.generation' }, 500),
+        context,
+      )
+    ).items[0]
 
+  // First failure runs and settles completely; reopen advances highWater past it and prunes its receipt.
   const first = await f.conversation('First')
   await (await f.submit(first, 'fail')).wait(context)
   await until(async () => (await f.entries()).length === 1)
@@ -1055,28 +1100,72 @@ it('prunes receipts.tasks entries at or below highWater while keeping active rec
   await f.harness.waitForIdle(context)
   expect((await readReceipts())!.tasks).toEqual({})
 
+  // A held older task no longer pins the watermark: reopen advances highWater past the newer failure and
+  // tracks the held task in pending instead, so the newer failure is reported exactly once across reopens.
   const blocker = await f.conversation('Blocker')
   await f.submit(blocker, 'hold')
   await until(async () => f.held())
+  const heldIds = (
+    await f.harness.commit((tx) => tx.scanTasks({ conversationId: blocker }, 500), context)
+  ).items.map((task) => String(task.id))
 
   const second = await f.conversation('Second')
   await (await f.submit(second, 'fail')).wait(context)
   await until(async () => (await f.entries()).length === 2)
-  const activeBeforeReopen = Object.keys((await readReceipts())!.tasks)
-  expect(activeBeforeReopen).toHaveLength(1)
+  await until(async () =>
+    (await f.harness.commit((tx) => tx.scanTasks({}, 500), context)).items.every(
+      (task) => task.conversationId === blocker || task.state.status === 'terminal',
+    ),
+  )
+  const failedTask = await generationTask(second)
+  expect(Object.keys((await readReceipts())!.tasks)).toEqual([String(failedTask.id)])
 
   await f.reopen()
   const duringHold = (await readReceipts())!
-  expect(Object.keys(duringHold.tasks)).toEqual(activeBeforeReopen)
-  expect(Number(activeBeforeReopen[0])).toBeGreaterThan(duringHold.highWater!)
+  expect(duringHold.tasks).toEqual({})
+  expect(Object.keys(duringHold.pending ?? {})).toEqual(heldIds)
+  expect(duringHold.highWater!).toBeGreaterThanOrEqual(failedTask.id)
   expect(await f.entries()).toHaveLength(2)
 
+  // Once the held task finishes, the next reopen clears it from pending.
   f.release()
   await f.harness.waitForIdle(context)
   await f.reopen()
   await f.harness.waitForIdle(context)
   const afterRelease = (await readReceipts())!
   expect(afterRelease.tasks).toEqual({})
-  expect(afterRelease.highWater!).toBeGreaterThanOrEqual(Number(activeBeforeReopen[0]))
+  expect(afterRelease.pending).toEqual({})
+  expect(afterRelease.highWater!).toBeGreaterThanOrEqual(failedTask.id)
   expect(await f.entries()).toHaveLength(2)
+})
+
+it('reports a held task that fails after a reopen exactly once', async () => {
+  const f = await fixture((transcript) => {
+    if (inputText(transcript).startsWith('[run failed]')) return fauxAssistantMessage('ok')
+    return transcript.messages.at(-1)?.role === 'toolResult'
+      ? error('boom')
+      : fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
+  })
+  const readReceipts = () => f.harness.snapshot(ReceiptsDoc, ROOT_CONVERSATION_ID, context)
+
+  const blocker = await f.conversation('Blocker')
+  await f.submit(blocker, 'hold')
+  await until(async () => f.held())
+  // The reopen moves the held conversation's tasks below the watermark and into pending; only that
+  // lets the failure below, which the open scan will never see again, be reported at all.
+  await f.reopen()
+
+  await f.detach()
+  f.release()
+  await f.harness.waitForIdle(context)
+  expect(await f.entries()).toHaveLength(0)
+
+  await f.reopen()
+  await until(async () => (await f.entries()).length === 1)
+  await f.harness.waitForIdle(context)
+  await f.reopen()
+  await f.harness.waitForIdle(context)
+  expect(await f.entries()).toHaveLength(1)
+  expect((await readReceipts())!.pending).toEqual({})
+  expect(f.notices).toEqual([])
 })
