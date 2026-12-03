@@ -503,27 +503,40 @@ it('moves a conversation whose model was renamed away to its family model, with 
       modelFamilies: { families: { fast: { model: 'faux/faux-think' } } },
     }),
   )
-  await writeFile(
-    join(f.home, '.ultimate/agents/dice.md'),
-    '---\nname: dice\ndescription: Dice\nresident: true\nfamily: fast\ntools: [message]\n---\nAnswer concisely.',
-  )
-  const dice = await f.subagents.standing('dice', context)
+  const created = await post(f.server, '/api/conversations', {})
+  const id = created.data.id as ConversationId
   // ultimate-v2, 2026-12-03: the gateway renamed gw/claude-code/opus to gw/claude-opus-5-5; its provider and login
-  // stayed, the families moved, and conversations still holding the old id failed every run.
-  await f.server.harness.commit(
-    (tx) => configure(tx, dice, { model: { provider: 'faux', modelId: 'renamed-away' } }),
-    context,
-  )
-  await ask(f.server, dice, 'roll')
-  const agent = await (await f.server.harness.conversation(dice, context))!.agent(context)
-  expect(agent.model).toEqual({ provider: 'faux', modelId: 'faux-think' })
+  // stayed, the families moved, and branches still holding the old id failed every run.
+  const renamedAway = async () =>
+    f.server.harness.commit(async (tx) => {
+      await configure(tx, id, { model: { provider: 'faux', modelId: 'renamed-away' } })
+      ;(await tx.doc(Family, id)).name = 'fast'
+    }, context)
+  const model = async () =>
+    (await (await f.server.harness.conversation(id, context))!.agent(context)).model
+  const fallbacks = async () =>
+    (await entries(f.server, id)).filter((e) => e.kind === 'models.fallback')
+  const runtime = f.server.host.modelRuntime
+  const loaded = runtime.getAvailableSnapshot()
+  const snapshot = vi.spyOn(runtime, 'getAvailableSnapshot')
+  // While faux's catalog reloads (Pi registers a custom provider empty first), another login keeps the snapshot
+  // nonempty: the model is not known to be gone, so it is kept and nothing is written.
+  await renamedAway()
+  snapshot.mockReturnValue(loaded.map((listed) => ({ ...listed, provider: 'other' })))
+  await ask(f.server, id, 'during refresh')
+  expect(await model()).toEqual({ provider: 'faux', modelId: 'renamed-away' })
+  expect(await fallbacks()).toEqual([])
+  // Settled: the family's current model wins over the same id on another login.
+  snapshot.mockReturnValue([...loaded, { ...loaded[0], provider: 'other', id: 'renamed-away' }])
+  await ask(f.server, id, 'roll')
+  snapshot.mockRestore()
+  expect(await model()).toEqual({ provider: 'faux', modelId: 'faux-think' })
   expect(f.requests).toContain('roll')
-  const fallbacks = (await entries(f.server, dice)).filter((e) => e.kind === 'models.fallback')
-  expect(fallbacks.map((e) => e.data)).toEqual([
+  expect((await fallbacks()).map((e) => e.data)).toEqual([
     { from: 'faux/renamed-away', to: 'faux/faux-think', reason: 'family', gone: true },
   ])
-  expect(fallbacks[0].model?.[0]?.content).toContain('no longer exists here')
-  expect((await f.server.harness.snapshot(Family, dice, context))?.name).toBe('fast')
+  expect((await fallbacks())[0].model?.[0]?.content).toContain('no longer exists here')
+  expect((await f.server.harness.snapshot(Family, id, context))?.name).toBe('fast')
 })
 
 it('keeps a model whose login check is pending or failed, and never trades a subscription for a pay-per-token login', async () => {

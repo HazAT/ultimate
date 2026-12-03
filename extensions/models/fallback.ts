@@ -4,7 +4,7 @@ import type { ConversationId, EntryDraft, Tx } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { configuredModel, familyDefault, hasLogin } from '../../lib/agents.ts'
 import { readFamilies } from '../../lib/families-settings.ts'
-import { refOf } from '../../lib/families.shared.ts'
+import { DEFAULT_FAMILY, refOf } from '../../lib/families.shared.ts'
 import { Family, Pin } from './api.ts'
 import type { Fallback } from './refs.ts'
 import { FallbackEntry } from './entries.shared.ts'
@@ -29,14 +29,26 @@ function needsCheck(host: ExtensionHost, model: Ref | undefined): model is Ref {
   )
 }
 
-const goneFromCatalog = (host: ExtensionHost, model: Ref) =>
-  !host.modelRuntime.getModel(model.provider, model.modelId)
+function goneFromSettledCatalog(host: ExtensionHost, model: Ref) {
+  const providerCatalogLoaded = host.modelRuntime
+    .getAvailableSnapshot()
+    .some((listed) => listed.provider === model.provider)
+  return providerCatalogLoaded && !host.modelRuntime.getModel(model.provider, model.modelId)
+}
 
 async function familyModel(host: ExtensionHost, tx: Tx, conversationId: ConversationId) {
   const family = (await tx.doc(Family, conversationId)).name
   if (!family) return undefined
   const { families } = await readFamilies(host.userHome, host.projectRoot)
-  return Object.hasOwn(families, family) ? refOf(families[family].model) : undefined
+  if (!Object.hasOwn(families, family)) return undefined
+  const followsPiDefault = family === DEFAULT_FAMILY && !families[family].model
+  const provider = host.settings.getDefaultProvider()
+  const modelId = host.settings.getDefaultModel()
+  return followsPiDefault
+    ? provider && modelId
+      ? { provider, modelId }
+      : undefined
+    : refOf(families[family].model)
 }
 
 type Login = Awaited<ReturnType<typeof loginCheck>>
@@ -66,7 +78,7 @@ export async function checkLogin(
   checks: LoginChecks,
 ) {
   checks.inconclusiveFor.delete(conversationId)
-  if (!needsCheck(host, model) || goneFromCatalog(host, model)) return
+  if (!needsCheck(host, model) || goneFromSettledCatalog(host, model)) return
   const snapshot = host.modelRuntime.getAvailableSnapshot()
   if ((await conclusiveLogin(host, model.provider, checks)) === 'inconclusive')
     checks.inconclusiveFor.set(conversationId, { provider: model.provider, snapshot })
@@ -97,7 +109,7 @@ export async function fallback(
   const runtime = host.modelRuntime
   const from = agent.model
   if (!needsCheck(host, from)) return undefined
-  const gone = goneFromCatalog(host, from)
+  const gone = goneFromSettledCatalog(host, from)
   if (!gone && !(await loginMissing(host, conversationId, from.provider, checks))) return undefined
   const fresh = runtime.getAvailableSnapshot()
   if (hasLogin(fresh, from)) return undefined
@@ -110,13 +122,16 @@ export async function fallback(
       model.provider !== from.provider &&
       preservesSubscriptionBilling(model.provider),
   )
-  const sameModelThenFamilyThenPinThenDefault: [Ref | undefined, Fallback['reason']][] = [
+  const goneModelFollowsItsFamilyFirst: [Ref | undefined, Fallback['reason']][] = gone
+    ? [[await familyModel(host, tx, conversationId), 'family']]
+    : []
+  const candidates: [Ref | undefined, Fallback['reason']][] = [
+    ...goneModelFollowsItsFamilyFirst,
     [same && { provider: same.provider, modelId: same.id }, 'same'],
-    [await familyModel(host, tx, conversationId), 'family'],
     [await host.want(Pin)?.pin(tx, conversationId), 'pin'],
     [configuredModel(fresh, host.settings, await familyDefault(host)), 'default'],
   ]
-  const eligibleReplacement = sameModelThenFamilyThenPinThenDefault.find(
+  const eligibleReplacement = candidates.find(
     ([ref]) => hasLogin(fresh, ref) && preservesSubscriptionBilling(ref!.provider),
   )
   const data: Fallback = eligibleReplacement
@@ -127,7 +142,7 @@ export async function fallback(
         ...(gone ? { gone } : {}),
       }
     : { from: name(from), reason: 'none', ...(gone ? { gone } : {}) }
-  if (!eligibleReplacement && (await newestFallbackAlreadyAsksUser(tx, conversationId, data.from)))
+  if (!eligibleReplacement && (await newestFallbackAlreadyAsksUser(tx, conversationId, data)))
     return undefined
   if (eligibleReplacement) {
     const to = eligibleReplacement[0]!
@@ -171,12 +186,16 @@ function providerDeclaresSubscriptionAuth(host: ExtensionHost, provider: string)
   )
 }
 
-async function newestFallbackAlreadyAsksUser(tx: Tx, conversationId: ConversationId, from: string) {
+async function newestFallbackAlreadyAsksUser(
+  tx: Tx,
+  conversationId: ConversationId,
+  { from, gone }: Fallback,
+) {
   for (let page = await tx.scanEntries({ conversationId }, 200); ;) {
     const entry = page.items.find((candidate) => FallbackEntry.is(candidate))
     if (entry) {
       const data = entry.data
-      return data.reason === 'none' && data.from === from
+      return data.reason === 'none' && data.from === from && data.gone === gone
     }
     if (!page.next) return false
     page = await tx.scanEntries({ conversationId }, 200, page.next)
