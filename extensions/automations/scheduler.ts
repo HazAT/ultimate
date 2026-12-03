@@ -10,7 +10,7 @@ import { RUN_TASK } from './types.shared.ts'
 import { settledSubmission, submitAndSleep } from '../../lib/settled.ts'
 import type { Automations as Ledger } from './server.ts'
 import { Escalated, Fired } from './refs.ts'
-import { Hold } from './api.ts'
+import type { Held } from './api.ts'
 import { RunLabel } from './types.shared.ts'
 const MAX_FIRES_PER_HOUR = 6
 const FIRE_WINDOW_MS = 3600000
@@ -161,8 +161,13 @@ export function scheduler(
     const text = status === 'done' ? answer?.trim() || '(no answer)' : `Run failed: ${answer}`
     if (a.subscribers.length) await deliver(tx, a, `run:${runId}`, 'finished', text)
   }
+  const holds = host.resource('automations.holds', () => new Set<Held>())
+  function hold(held: Held) {
+    holds.add(held)
+    return () => void holds.delete(held)
+  }
   async function fire(tx: Tx, a: Automation, firedAt: number, text = '') {
-    if (await host.want(Hold)?.held(tx, a.id)) return { id: a.id }
+    for (const held of holds) if (await held(tx, a)) return { id: a.id }
     const skip =
       !!a.prompt &&
       (a.runs.some((r) => r.status === 'running') || (await scanRunsBeforeWrites(tx)).has(a.id))
@@ -294,7 +299,7 @@ export function scheduler(
       runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
   })
 
-  return { RunTask, Scheduler, fire, scanRunsBeforeWrites }
+  return { RunTask, Scheduler, fire, hold, scanRunsBeforeWrites }
 }
 function finish(
   state: { automations: Record<string, Automation> },

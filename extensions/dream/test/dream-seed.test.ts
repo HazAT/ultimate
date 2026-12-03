@@ -92,6 +92,7 @@ async function fixture({ todos = true } = {}) {
     conversations: () => summaries,
     need: () => ({
       concludedIn: async () => concluded,
+      hold: () => () => {},
       residents: async () => [{ name: 'ultimate', description: '' }],
       standing: async () =>
         opened.harness.commit(async (tx) => {

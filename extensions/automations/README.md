@@ -42,9 +42,11 @@ Each automation has one or both:
   `prompt`, subscribers are woken when each run ends instead, with an `automations.finished` input whose text is the
   run's answer (or `Run failed: …`); an aborted run wakes no one.
 
-The owner of an automation can hold its fires through the `automations.hold` extension point: a held fire is dropped
-before it starts a run, wakes a subscriber or emits `automations.fired` (a condition still counts the crossing). Dream
-provides it to hold its built-ins once the chapter has dreamed.
+Other extensions hold fires through the service's `hold(held)`, called in `onOpen` with its result deferred there, as
+for `trigger`; several may hold at once. Each fire asks every `held(tx, automation)` in its own transaction, before its
+task writes: true drops it before it starts a run, wakes a subscriber or emits `automations.fired` (a condition still
+counts the crossing). Dream holds its built-ins once the chapter has dreamed; watchdog holds recurring schedules while
+a provider outage is open.
 
 Without either, create subscribes the caller; nothing may leave an automation with neither. To be reminded, subscribe:
 a prompt run costs a whole agent turn per fire. The seventh fire within an hour pauses the automation instead,

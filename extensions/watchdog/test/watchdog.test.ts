@@ -28,7 +28,15 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { afterEach, expect, it } from 'vitest'
-import watchdog, { diagnose, RETRY_DELAYS_MS } from '../server.ts'
+import watchdog, {
+  diagnose,
+  docs,
+  NETWORK_PROBE_MS,
+  OUTAGE_LIMIT_MS,
+  PROBE_MS,
+  RETRY_DELAYS_MS,
+} from '../server.ts'
+import type { Held } from '../../automations/api.ts'
 import { WatchdogApi } from '../api.ts'
 import { Messages } from '../../messages/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
@@ -75,7 +83,7 @@ async function fixture(
   let now = 1_000_000
   const registry = createRegistry()
   const models = createModels()
-  const faux = fauxProvider()
+  const faux = fauxProvider({ models: [{ id: 'faux-1' }, { id: 'faux-2' }] })
   models.setProvider(faux.provider)
   const route: FauxResponseFactory = (...args) => {
     faux.appendResponses([route])
@@ -92,6 +100,13 @@ async function fixture(
   const services = apis()
   services.provided.set('conversations', { concludedIn })
   services.provided.set('workspaces', { doc: Workspaces, get: async () => undefined })
+  const holds = new Set<Held>()
+  services.provided.set('automations', {
+    hold: (held: Held) => {
+      holds.add(held)
+      return () => void holds.delete(held)
+    },
+  })
   const host = createTestExtensionHost({
     ...services,
     harness: () => harness,
@@ -181,7 +196,7 @@ async function fixture(
     }),
   )
   if (install) registry.install(backend)
-  async function conversation(title: string, owner?: ConversationId) {
+  async function conversation(title: string, owner?: ConversationId, modelId = model.modelId) {
     return harness.commit(async (tx) => {
       const anchor =
         owner === undefined
@@ -193,7 +208,7 @@ async function fixture(
       const child = await tx.createConversation({
         ownership: anchor === undefined ? { kind: 'ownerless' } : { kind: 'task', taskId: anchor },
       })
-      await configure(tx, child.id, { model })
+      await configure(tx, child.id, { model: { ...model, modelId } })
       Object.assign(await tx.doc(Metadata, child.id), { title })
       if (owner !== undefined)
         (await tx.doc(Subagents, owner)).agents[String(child.id)] = {
@@ -248,6 +263,7 @@ async function fixture(
     submit,
     held: () => entered,
     release: hold.resolve,
+    holds,
     stop: async (id: ConversationId, parent: ConversationId) => {
       const tool = backendForStop.tools!.find((candidate) => candidate.name === 'subagent')!
       const memos = new Map<string, unknown>()
@@ -1079,4 +1095,256 @@ it('prunes receipts.tasks entries at or below highWater while keeping active rec
   expect(afterRelease.tasks).toEqual({})
   expect(afterRelease.highWater!).toBeGreaterThanOrEqual(Number(activeBeforeReopen[0]))
   expect(await f.entries()).toHaveLength(2)
+})
+
+const dns = 'Connection error.: getaddrinfo ENOTFOUND <provider host>'
+async function outage(failure = dns) {
+  const provider = { down: true }
+  const seen: string[] = []
+  const f = await fixture((transcript) => {
+    const text = inputText(transcript)
+    seen.push(text)
+    const reportReachesAParentThatWorks = text.startsWith('[')
+    return provider.down && !reportReachesAParentThatWorks
+      ? error(failure)
+      : fauxAssistantMessage('ok')
+  })
+  const continuations = () => seen.filter((text) => text.startsWith('Your previous run'))
+  const outageCards = async (kind = 'watchdog.outage') =>
+    (await f.entries(f.ultimate, kind)).map(
+      (entry) => entry.data as { state: string; conversations: { conversation: ConversationId }[] },
+    )
+  return { f, provider, seen, continuations, outageCards }
+}
+
+// 2026-11-27: a six-minute proxy DNS outage stopped 42 conversations; each retried on its own timer, and the six whose
+// run answered a reply-expecting message were never retried and had to be resumed by hand.
+it('holds the conversations a provider outage stopped, posts one card, and resumes each once when it answers', async () => {
+  const { f, provider, continuations, outageCards } = await outage()
+  const first = await f.conversation('First')
+  const second = await f.conversation('Second')
+  const messaged = await f.conversation('Messaged')
+  const late = await f.conversation('Late')
+  await f.harness.commit(async (tx) => {
+    ;(await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.push({
+      id: 7,
+      from: f.ultimate,
+      to: messaged,
+      text: 'fail',
+      at: 0,
+      reply: true,
+      state: 'delivered',
+    })
+  }, context)
+  await (await f.submit(first, 'fail')).wait(context)
+  await (await f.submit(second, 'fail')).wait(context)
+  await (await f.submit(messaged, 'fail', 'board:7')).wait(context)
+  await until(async () => (await outageCards()).length === 1)
+  expect((await outageCards())[0]).toMatchObject({
+    state: 'down',
+    conversations: [{ conversation: first }, { conversation: second }, { conversation: messaged }],
+  })
+  await (await f.submit(late, 'fail')).wait(context)
+  f.advance(RETRY_DELAYS_MS[0])
+  await f.harness.waitForIdle(context)
+  expect(continuations()).toEqual([])
+  provider.down = false
+  f.advance(NETWORK_PROBE_MS[1])
+  await until(async () => (await outageCards()).length === 2)
+  await until(async () => continuations().length === 4)
+  expect((await outageCards())[1]).toMatchObject({ state: 'back' })
+  expect((await outageCards())[1].conversations).toHaveLength(4)
+  f.advance(OUTAGE_LIMIT_MS)
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  await f.reopen()
+  await f.harness.waitForIdle(context)
+  expect(continuations()).toHaveLength(4)
+  expect(f.notices).toEqual([])
+  expect(await f.entries()).toHaveLength(0)
+})
+
+it('reports an outage that outlasts the retries once to @ultimate, and a child’s failure still to its parent', async () => {
+  const { f, continuations, outageCards } = await outage(overloaded)
+  const coordinator = await f.conversation('Coordinator')
+  const child = await f.conversation('Scout', coordinator)
+  const first = await f.conversation('First')
+  const second = await f.conversation('Second')
+  for (const id of [child, first, second]) await (await f.submit(id, 'fail')).wait(context)
+  await until(async () => (await outageCards()).length === 1)
+  f.advance(OUTAGE_LIMIT_MS)
+  await until(async () => (await outageCards()).length === 2)
+  expect((await outageCards())[1]).toMatchObject({ state: 'gave-up' })
+  await until(async () => (await f.entries(coordinator)).length === 1)
+  expect((await f.entries(coordinator))[0].data).toMatchObject({ conversation: child })
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  expect(await f.entries()).toHaveLength(0)
+  expect(continuations()).toEqual([])
+  expect(
+    (await f.failures(0)).map((failure) => failure.conversation).toSorted((a, b) => a - b),
+  ).toEqual([child, first, second])
+})
+
+it('resumes @ultimate with the rest, and never a subagent stopped during the outage', async () => {
+  const { f, provider, seen, outageCards } = await outage()
+  const coordinator = await f.conversation('Coordinator')
+  const child = await f.conversation('Scout', coordinator)
+  const other = await f.conversation('Other')
+  for (const id of [child, other, f.ultimate]) await (await f.submit(id, 'fail')).wait(context)
+  await until(async () => (await outageCards()).length === 1)
+  f.advance(RETRY_DELAYS_MS[0])
+  await f.harness.waitForIdle(context)
+  await f.stop(child, coordinator)
+  provider.down = false
+  f.advance(NETWORK_PROBE_MS[1])
+  await until(async () => (await outageCards()).length === 2)
+  await until(async () => seen.filter((text) => text.startsWith('Your previous run')).length === 2)
+  f.advance(OUTAGE_LIMIT_MS)
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  expect((await outageCards())[1].conversations.map((item) => item.conversation)).toEqual([
+    other,
+    f.ultimate,
+  ])
+  const childInputs = (
+    await f.host.scanSubmissions({ conversationId: child }, 100, undefined, context)
+  ).items
+  expect(childInputs.some((input) => input.requestId?.startsWith('watchdog-retry:'))).toBe(false)
+})
+
+const liveOutages = async (f: Awaited<ReturnType<typeof fixture>>) =>
+  Object.values((await f.harness.snapshot(docs[0], ROOT_CONVERSATION_ID, context))?.outages ?? {})
+const outageTasks = async (f: Awaited<ReturnType<typeof fixture>>) =>
+  (await f.harness.commit((tx) => tx.scanTasks({ kind: 'watchdog.outage' }, 100), context)).items
+const ultimateInputs = async (f: Awaited<ReturnType<typeof fixture>>) =>
+  (
+    await f.host.scanSubmissions({ conversationId: f.ultimate }, 100, undefined, context)
+  ).items.filter((input) => input.type === 'input')
+
+it('opens one outage and one card when a provider’s network fails under two of its models', async () => {
+  const { f, continuations, outageCards } = await outage()
+  const first = await f.conversation('First', undefined, 'faux-1')
+  const second = await f.conversation('Second', undefined, 'faux-2')
+  const third = await f.conversation('Third', undefined, 'faux-2')
+  for (const id of [first, second, third]) await (await f.submit(id, 'fail')).wait(context)
+  await until(async () => (await outageCards()).length === 1)
+  expect((await outageCards())[0]).toMatchObject({ failing: 'faux', network: true, state: 'down' })
+  f.advance(RETRY_DELAYS_MS[1])
+  await f.harness.waitForIdle(context)
+  expect(await outageTasks(f)).toHaveLength(1)
+  expect(await outageCards()).toHaveLength(1)
+  expect(continuations()).toEqual([])
+  expect(await ultimateInputs(f)).toEqual([])
+  expect(await f.entries()).toHaveLength(0)
+})
+
+type Fire = Parameters<Held>[1]
+const every = { id: 'A1', schedule: { kind: 'every', ms: 60_000 } } as Fire
+const once = { id: 'A2', schedule: { kind: 'at', time: new Date().toISOString() } } as Fire
+const heldBy = (f: Awaited<ReturnType<typeof fixture>>, automation: Fire) =>
+  f.harness.commit(async (tx) => {
+    for (const hold of f.holds) if (await hold(tx, automation)) return true
+    return false
+  }, context)
+
+it('skips and counts recurring automation fires while an outage is open, and lets one-shot fires run and join', async () => {
+  const { f, outageCards } = await outage()
+  expect(await heldBy(f, every)).toBe(false)
+  for (const title of ['First', 'Second', 'Third'])
+    await (await f.submit(await f.conversation(title), 'fail')).wait(context)
+  await until(async () => (await outageCards()).length === 1)
+  expect(await heldBy(f, every)).toBe(true)
+  expect(await heldBy(f, every)).toBe(true)
+  expect(await heldBy(f, once)).toBe(false)
+  const reminder = await f.conversation('Reminder')
+  await (await f.submit(reminder, 'fail')).wait(context)
+  await until(async () => (await liveOutages(f))[0]?.failed === 4)
+  expect((await liveOutages(f))[0]).toMatchObject({ skipped: 2, state: 'down' })
+  expect((await liveOutages(f))[0].conversations.map((item) => item.conversation)).toContain(
+    reminder,
+  )
+})
+
+it('holds no automation fire for a model’s outage, nor once a network outage’s task faulted', async () => {
+  const modelOutage = await outage(overloaded)
+  for (const title of ['First', 'Second', 'Third'])
+    await (
+      await modelOutage.f.submit(await modelOutage.f.conversation(title), 'fail')
+    ).wait(context)
+  await until(async () => (await modelOutage.outageCards()).length === 1)
+  expect(await heldBy(modelOutage.f, every)).toBe(false)
+
+  const { f, outageCards } = await outage()
+  for (const title of ['First', 'Second', 'Third'])
+    await (await f.submit(await f.conversation(title), 'fail')).wait(context)
+  await until(async () => (await outageCards()).length === 1)
+  const live = (await liveOutages(f))[0]
+  // Pi Durable faults a task whose phase throws without running its abort: the probe throws on a missing record.
+  const setRecord = (record?: typeof live) =>
+    f.harness.commit(async (tx) => {
+      const { outages } = await tx.doc(docs[0], ROOT_CONVERSATION_ID)
+      if (record) outages[record.id] = record
+      else delete outages[live.id]
+    }, context)
+  await setRecord()
+  f.advance(PROBE_MS)
+  await until(async () => (await outageTasks(f))[0].state.status === 'terminal')
+  expect((await outageTasks(f))[0].state).toMatchObject({ outcome: { status: 'faulted' } })
+  await setRecord(live)
+  expect(await heldBy(f, every)).toBe(false)
+  expect((await liveOutages(f))[0].skipped).toBe(0)
+})
+
+// A laptop asleep overnight with no DNS: a lone scheduled run failed and its continuation failed again, then every
+// later run failed the same way, each sending its own card and starting doomed continuations for twelve hours.
+it('opens on a lone run’s second network failure, never gives up, backs off to 5 min and resumes each once', async () => {
+  const { f, provider, seen, outageCards } = await outage()
+  const probes = () => seen.filter((text) => text === 'Reply with OK.').length
+  const nightly = await f.conversation('Nightly')
+  await (await f.submit(nightly, 'fail')).wait(context)
+  await f.sleeping()
+  f.advance(RETRY_DELAYS_MS[0])
+  await until(async () => (await outageCards()).length === 1)
+  expect((await outageCards())[0].conversations).toEqual([
+    { conversation: nightly, title: 'Nightly' },
+  ])
+  const later = [await f.conversation('Later'), await f.conversation('Latest')]
+  for (const id of later) await (await f.submit(id, 'fail')).wait(context)
+  const nextProbeIn = async () => {
+    const sleeping = async () => {
+      const state = (await outageTasks(f))[0].state
+      const wakesAt = state.status === 'sleeping' ? state.until : undefined
+      return wakesAt !== undefined && wakesAt > f.now() ? wakesAt : undefined
+    }
+    await until(async () => (await sleeping()) !== undefined)
+    return (await sleeping())! - f.now()
+  }
+  let delay = await nextProbeIn()
+  const delays = [delay]
+  while (f.now() < 1_000_000 + 12 * 3600_000) {
+    const before = probes()
+    f.advance(delay)
+    await until(async () => probes() === before + 1)
+    delays.push((delay = await nextProbeIn()))
+  }
+  expect(delays).toEqual([
+    ...NETWORK_PROBE_MS,
+    ...Array(delays.length - NETWORK_PROBE_MS.length).fill(NETWORK_PROBE_MS.at(-1)),
+  ])
+  await f.harness.waitForIdle(context)
+  expect(await outageCards()).toHaveLength(1)
+  expect((await liveOutages(f))[0]).toMatchObject({ state: 'down', failed: 4 })
+  expect(await ultimateInputs(f)).toEqual([])
+  provider.down = false
+  f.advance(NETWORK_PROBE_MS.at(-1)!)
+  await until(async () => (await outageCards()).length === 2)
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  expect((await outageCards())[1]).toMatchObject({ state: 'back' })
+  for (const id of [nightly, ...later]) {
+    const inputs = (await f.host.scanSubmissions({ conversationId: id }, 100, undefined, context))
+      .items
+    const resumes = inputs.filter((input) => input.requestId?.startsWith('watchdog-retry:'))
+    expect(resumes).toHaveLength(id === nightly ? 2 : 1)
+  }
+  expect(await ultimateInputs(f)).toEqual([])
+  expect(await f.entries()).toHaveLength(0)
+  expect(f.notices).toEqual([])
 })

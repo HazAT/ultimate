@@ -16,6 +16,7 @@ import { Metadata } from '../../../server/metadata.ts'
 import { Profile } from '../../subagents/api.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
 import automations, { actions, Automations } from '../server.ts'
+import { AutomationsApi } from '../api.ts'
 import type { Automation } from '../server.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import type { SubagentsService } from '../../subagents/api.ts'
@@ -149,6 +150,7 @@ async function fixture() {
   return {
     prepared,
     extension,
+    service: host.need(AutomationsApi),
     disableDependency: () => {
       enabled = false
     },
@@ -250,6 +252,26 @@ it('fires a subscriber-only schedule without creating a run conversation', async
       'automation',
     )
   }
+})
+
+it('drops the fires any registered hold holds, and fires again once that hold is removed', async () => {
+  const f = await fixture()
+  const target = await f.opened.harness.commit(async (tx) => {
+    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+    await configure(tx, child.id, {})
+    return child
+  }, context)
+  const releaseFirst = f.service.hold(async (_tx, a) => a.name === 'First')
+  f.service.hold(async (_tx, a) => a.name === 'Second')
+  for (const name of ['First', 'Second', 'Free'])
+    await f.action('create', { name, schedule: 'every 2s', subscribers: [target.id] })
+  const fires = async (name: string) => (await f.records()).find((a) => a.name === name)!.fires
+  await until(async () => (await fires('Free')) >= 2)
+  expect(await fires('First')).toBe(0)
+  expect(await fires('Second')).toBe(0)
+  releaseFirst()
+  await until(async () => (await fires('First')) >= 1)
+  expect(await fires('Second')).toBe(0)
 })
 
 it('wakes a promptless schedule fire without a dangling colon, naming the schedule', async () => {

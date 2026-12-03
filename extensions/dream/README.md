@@ -47,7 +47,7 @@ goal, as DREAM.md says; its `dream.requested` entry then says so (`agent`). A dr
 the ask too.
 
 A chapter asks once: while an ask is open, and after a dream branch was marked or a chapter prepared
-(`dream.next.dream` or `prepared`), dream holds both through the `automations.hold` extension point, so a crossing
+(`dream.next.dream` or `prepared`), dream holds both through the automations service's `hold`, so a crossing
 neither wakes @ultimate nor opens an ask. A skipped ask opens again at the next fire. The Dream button still starts
 one; the next chapter starts with an empty `dream.next`.
 

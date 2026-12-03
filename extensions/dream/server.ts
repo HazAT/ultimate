@@ -18,7 +18,8 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { CloudApi } from '../cloud/api.ts'
 import { hold, release } from '../../lib/harness-hold.ts'
 import { Standing, Started as StandingStarted } from '../subagents/api.ts'
-import { Fired, Hold } from '../automations/api.ts'
+import { AutomationsApi, Fired } from '../automations/api.ts'
+import type { Held } from '../automations/api.ts'
 import { Branched } from '../lineage/api.ts'
 import {
   AsleepAction,
@@ -85,6 +86,12 @@ export async function branched(
 const LEARNED_LINES = 3
 const SCRIPT_ERROR = 'Script error:'
 const LINE_CHARS = 200
+export const heldAfterDream: Held = async (tx, automation) => {
+  const next = await tx.doc(Next, ROOT_CONVERSATION_ID)
+  const dreamedPreparedOrAsking = !!next.dream || !!next.prepared || !!next.ask
+  return dreamedPreparedOrAsking && !!(await builtInOf(tx, automation.id))
+}
+
 export const HANDOFF_CHARS = 12_000
 
 const detachOverlay = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
@@ -473,7 +480,9 @@ export default function dream(host: ExtensionHost) {
       firstBackup(host).catch((error: unknown) => host.notice(`Chapter backup: ${String(error)}`)),
     )
   }
-  host.onOpen(async () => {
+  const automations = host.need(AutomationsApi)
+  host.onOpen(async (opened) => {
+    opened.defer(automations.hold(heldAfterDream))
     await settleSleep(host)
     if (await applySeed(host)) backupInBackground()
     await initializeWithOwnCommit()
@@ -492,13 +501,6 @@ export default function dream(host: ExtensionHost) {
   )
   host.react('requested', [Fired], (tx, { data }) => fired(host, tx, data.id, data.fire), {
     from: 'now',
-  })
-  host.implement(Hold, {
-    held: async (tx, id) => {
-      const next = await tx.doc(Next, ROOT_CONVERSATION_ID)
-      const dreamedPreparedOrAsking = !!next.dream || !!next.prepared || !!next.ask
-      return dreamedPreparedOrAsking && !!(await builtInOf(tx, id))
-    },
   })
   host.implement(DreamApi, {
     waiting: async (ctx) => {

@@ -31,22 +31,22 @@ export type AutomationsService = {
   trigger(trigger: Trigger): () => void
   /** In the owner's reactor transaction, fire every enabled automation whose event trigger matches `event`. */
   matched(tx: Tx, event: EventRecord): Promise<void>
+  /**
+   * Hold the fires `held` holds, until the returned function removes it. Take the service with `need` at setup, call
+   * this in `onOpen` and defer the returned function there, as with `trigger`; several extensions may hold at once.
+   */
+  hold(held: Held): () => void
 }
+/**
+ * Called once for each fire of any automation, in the fire's transaction and before its task writes. A schedule's fire
+ * is the first thing in its transaction, so for it a holder may also read tasks; for other fires only documents. True
+ * holds the fire: it is dropped before it starts a run, wakes its subscribers or
+ * emits `automations.fired`; a condition counts the crossing as fired and re-arms below its threshold as usual.
+ */
+export type Held = (tx: Tx, automation: Readonly<Automation>) => Promise<boolean>
 /** An owner's event trigger: its token, what it means and its filter fields. */
 export type Trigger = { event: EventToken; description: string; fields: Record<string, string> }
 /** The automations service. */
 export const AutomationsApi = defineApi<AutomationsService>()('automations')
-export type HoldService = {
-  /**
-   * Whether automation `id` is held now, read inside `tx`: a held fire is dropped before it runs, wakes its subscribers
-   * or emits `automations.fired`; a condition counts the crossing as fired and re-arms below its threshold as usual.
-   */
-  held(tx: Tx, id: string): Promise<boolean>
-}
-/**
- * The extension point through which the owner of an automation holds its fires while its own state makes them moot.
- * Dream provides it: no automatic dream in a chapter that already dreamed.
- */
-export const Hold = defineApi<HoldService>()('automations.hold')
 export const tier = 'core'
 export { Fired, Started, Exited, Done, Escalated } from './refs.ts'
