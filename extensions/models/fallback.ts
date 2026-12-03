@@ -29,12 +29,8 @@ function needsCheck(host: ExtensionHost, model: Ref | undefined): model is Ref {
   )
 }
 
-function goneFromSettledCatalog(host: ExtensionHost, model: Ref) {
-  const providerCatalogLoaded = host.modelRuntime
-    .getAvailableSnapshot()
-    .some((listed) => listed.provider === model.provider)
-  return providerCatalogLoaded && !host.modelRuntime.getModel(model.provider, model.modelId)
-}
+const goneFromCatalog = (host: ExtensionHost, model: Ref) =>
+  !host.modelRuntime.getModel(model.provider, model.modelId)
 
 async function familyModel(host: ExtensionHost, tx: Tx, conversationId: ConversationId) {
   const family = (await tx.doc(Family, conversationId)).name
@@ -78,7 +74,7 @@ export async function checkLogin(
   checks: LoginChecks,
 ) {
   checks.inconclusiveFor.delete(conversationId)
-  if (!needsCheck(host, model) || goneFromSettledCatalog(host, model)) return
+  if (!needsCheck(host, model) || goneFromCatalog(host, model)) return
   const snapshot = host.modelRuntime.getAvailableSnapshot()
   if ((await conclusiveLogin(host, model.provider, checks)) === 'inconclusive')
     checks.inconclusiveFor.set(conversationId, { provider: model.provider, snapshot })
@@ -109,8 +105,8 @@ export async function fallback(
   const runtime = host.modelRuntime
   const from = agent.model
   if (!needsCheck(host, from)) return undefined
-  const gone = goneFromSettledCatalog(host, from)
-  if (!gone && !(await loginMissing(host, conversationId, from.provider, checks))) return undefined
+  if (goneFromCatalog(host, from)) return familyMovedOn(host, tx, conversationId, from)
+  if (!(await loginMissing(host, conversationId, from.provider, checks))) return undefined
   const fresh = runtime.getAvailableSnapshot()
   if (hasLogin(fresh, from)) return undefined
   const requiresSubscriptionReplacement = providerDeclaresSubscriptionAuth(host, from.provider)
@@ -122,11 +118,7 @@ export async function fallback(
       model.provider !== from.provider &&
       preservesSubscriptionBilling(model.provider),
   )
-  const goneModelFollowsItsFamilyFirst: [Ref | undefined, Fallback['reason']][] = gone
-    ? [[await familyModel(host, tx, conversationId), 'family']]
-    : []
   const candidates: [Ref | undefined, Fallback['reason']][] = [
-    ...goneModelFollowsItsFamilyFirst,
     [same && { provider: same.provider, modelId: same.id }, 'same'],
     [await host.want(Pin)?.pin(tx, conversationId), 'pin'],
     [configuredModel(fresh, host.settings, await familyDefault(host)), 'default'],
@@ -139,28 +131,52 @@ export async function fallback(
         from: name(from),
         to: name(eligibleReplacement[0]!),
         reason: eligibleReplacement[1],
-        ...(gone ? { gone } : {}),
       }
-    : { from: name(from), reason: 'none', ...(gone ? { gone } : {}) }
+    : { from: name(from), reason: 'none' }
   if (!eligibleReplacement && (await newestFallbackAlreadyAsksUser(tx, conversationId, data)))
     return undefined
   if (eligibleReplacement) {
     const to = eligibleReplacement[0]!
-    agent.model = { provider: to.provider, modelId: to.modelId }
-    if (data.reason !== 'family') (await tx.doc(Family, conversationId)).name = null
-    const model = runtime.getModel(to.provider, to.modelId)
-    if (model && agent.thinkingLevel)
-      agent.thinkingLevel = clampThinkingLevel(model, agent.thinkingLevel)
+    switchModel(host, agent, to)
+    ;(await tx.doc(Family, conversationId)).name = null
   }
-  const why = gone ? 'no longer exists here' : 'has no login here'
   const content = eligibleReplacement
-    ? `Model ${data.from} ${why}; this conversation now runs on ${data.to}.`
-    : gone
-      ? `Model ${data.from} no longer exists here and nothing with a login can replace it, so this conversation keeps it until the user picks another model.`
-      : `Model ${data.from} has no login here and no subscription login can replace it, so this conversation keeps it until the user logs in to ${from.provider} or picks another model.`
+    ? `Model ${data.from} has no login here; this conversation now runs on ${data.to}.`
+    : `Model ${data.from} has no login here and no subscription login can replace it, so this conversation keeps it until the user logs in to ${from.provider} or picks another model.`
   return {
     entries: [
       { kind: FallbackEntry.kind, data, model: [{ role: 'user', content, timestamp: Date.now() }] },
+    ],
+  }
+}
+
+function switchModel(host: ExtensionHost, agent: { model?: Ref; thinkingLevel?: string }, to: Ref) {
+  agent.model = { provider: to.provider, modelId: to.modelId }
+  const model = host.modelRuntime.getModel(to.provider, to.modelId)
+  if (model && agent.thinkingLevel)
+    agent.thinkingLevel = clampThinkingLevel(model, agent.thinkingLevel as never)
+}
+
+async function familyMovedOn(
+  host: ExtensionHost,
+  tx: Tx,
+  conversationId: ConversationId,
+  from: Ref,
+) {
+  const to = await familyModel(host, tx, conversationId)
+  const familyNamesAnotherLoadedModel =
+    !!to && name(to) !== name(from) && hasLogin(host.modelRuntime.getAvailableSnapshot(), to)
+  if (!familyNamesAnotherLoadedModel) return undefined
+  switchModel(host, await tx.doc(AgentDoc, conversationId), to)
+  const data: Fallback = { from: name(from), to: name(to), reason: 'family', gone: true }
+  const content = `Model ${data.from} no longer exists here; this conversation now runs on its family's current model, ${data.to}.`
+  return {
+    entries: [
+      {
+        kind: FallbackEntry.kind,
+        data,
+        model: [{ role: 'user' as const, content, timestamp: Date.now() }],
+      },
     ],
   }
 }
@@ -189,13 +205,13 @@ function providerDeclaresSubscriptionAuth(host: ExtensionHost, provider: string)
 async function newestFallbackAlreadyAsksUser(
   tx: Tx,
   conversationId: ConversationId,
-  { from, gone }: Fallback,
+  { from }: Fallback,
 ) {
   for (let page = await tx.scanEntries({ conversationId }, 200); ;) {
     const entry = page.items.find((candidate) => FallbackEntry.is(candidate))
     if (entry) {
       const data = entry.data
-      return data.reason === 'none' && data.from === from && data.gone === gone
+      return data.reason === 'none' && data.from === from
     }
     if (!page.next) return false
     page = await tx.scanEntries({ conversationId }, 200, page.next)

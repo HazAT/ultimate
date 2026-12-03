@@ -517,16 +517,26 @@ it('moves a conversation whose model was renamed away to its family model, with 
   const fallbacks = async () =>
     (await entries(f.server, id)).filter((e) => e.kind === 'models.fallback')
   const runtime = f.server.host.modelRuntime
+  const getModel = runtime.getModel.bind(runtime)
   const loaded = runtime.getAvailableSnapshot()
+  const catalog = vi.spyOn(runtime, 'getModel')
   const snapshot = vi.spyOn(runtime, 'getAvailableSnapshot')
-  // While faux's catalog reloads (Pi registers a custom provider empty first), another login keeps the snapshot
-  // nonempty: the model is not known to be gone, so it is kept and nothing is written.
-  await renamedAway()
-  snapshot.mockReturnValue(loaded.map((listed) => ({ ...listed, provider: 'other' })))
+  // Mid-refresh, a gateway's catalog can miss a model its family still names (a static sibling restored before the
+  // dynamic list): the family has not moved on, so the conversation keeps its model and nothing is written.
+  await f.server.harness.commit(async (tx) => {
+    await configure(tx, id, { model: { provider: 'faux', modelId: 'faux-think' } })
+    ;(await tx.doc(Family, id)).name = 'fast'
+  }, context)
+  catalog.mockImplementation((provider, modelId) =>
+    modelId === 'faux-think' ? undefined : getModel(provider, modelId),
+  )
+  snapshot.mockReturnValue(loaded.filter((listed) => listed.id !== 'faux-think'))
   await ask(f.server, id, 'during refresh')
-  expect(await model()).toEqual({ provider: 'faux', modelId: 'renamed-away' })
+  catalog.mockRestore()
+  expect(await model()).toEqual({ provider: 'faux', modelId: 'faux-think' })
   expect(await fallbacks()).toEqual([])
-  // Settled: the family's current model wins over the same id on another login.
+  // Its family names another model: it follows the family, ahead of the same id on another login.
+  await renamedAway()
   snapshot.mockReturnValue([...loaded, { ...loaded[0], provider: 'other', id: 'renamed-away' }])
   await ask(f.server, id, 'roll')
   snapshot.mockRestore()

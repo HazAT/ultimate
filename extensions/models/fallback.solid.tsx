@@ -7,9 +7,8 @@ import { FallbackEntry } from './entries.shared.ts'
 import type { Fallback } from './refs.ts'
 import { dialogs, openLogin, openPicker } from './state.web.ts'
 
-const switchedTo: Record<Exclude<Fallback['reason'], 'none'>, string> = {
+const switchedTo: Record<Exclude<Fallback['reason'], 'none' | 'family'>, string> = {
   same: 'the same model through another login',
-  family: 'its family’s current model',
   pin: 'the model its agent definition pins',
   default: 'the default model',
 }
@@ -19,10 +18,8 @@ const providerOf = (data: Fallback) => data.from.split('/')[0]
 function explanation(data: Fallback) {
   const provider = providerOf(data)
   const { reason } = data
-  if (data.gone)
-    return reason !== 'none'
-      ? `${data.from} no longer exists on ${provider}, so this conversation now runs on ${switchedTo[reason]}.`
-      : `${data.from} no longer exists on ${provider}, and no model with a login can take over, so its requests fail until you pick another model.`
+  if (reason === 'family')
+    return `${data.from} no longer exists on ${provider}, so this conversation now runs on its family’s current model.`
   return reason !== 'none'
     ? `${provider} has no login here, so this conversation now runs on ${switchedTo[reason]}.`
     : `${provider} has no login here, and no subscription login can take over, so this conversation keeps its model and its requests fail until you log in to ${provider}.`
@@ -47,13 +44,7 @@ export function FellBack(props: SolidEntryProps) {
         >
           <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
             <Cpu class="size-3.5 text-warning" />
-            <span>
-              {data().to
-                ? 'model switched'
-                : data().gone
-                  ? 'needs you · model gone'
-                  : 'needs you · login missing'}
-            </span>
+            <span>{data().to ? 'model switched' : 'needs you · login missing'}</span>
           </header>
           <div class="space-y-2 px-3 py-3 text-[13px] leading-relaxed">
             <p class="font-mono text-[12px]">
