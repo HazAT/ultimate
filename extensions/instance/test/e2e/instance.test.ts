@@ -114,6 +114,7 @@ async function fixture({ foreign = false } = {}) {
     ...prepared,
     projectSettings: () => projectSettings(project, root),
     harness: () => opened.harness,
+    system: () => ({ process: { url: 'http://127.0.0.1:4747' } }),
     metadata: Metadata,
     emit,
     ...apis(services),

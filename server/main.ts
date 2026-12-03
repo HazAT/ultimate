@@ -105,7 +105,16 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
           response.end('Preparing')
           return
         }
-        response.setHeader('Content-Security-Policy', loopbackPreviewFrameAncestors)
+        const tailnetFrameAncestors = access.origins().flatMap((origin) => {
+          const { protocol, hostname } = new URL(origin)
+          return protocol === 'https:' && /^[a-z0-9.-]+$/.test(hostname)
+            ? [`https://${hostname}:*`]
+            : []
+        })
+        response.setHeader(
+          'Content-Security-Policy',
+          [loopbackPreviewFrameAncestors, ...tailnetFrameAncestors].join(' '),
+        )
         if (await api.handle(request, response)) return
         if (request.method !== 'GET' && request.method !== 'HEAD') {
           response.writeHead(405)

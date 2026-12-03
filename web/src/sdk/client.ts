@@ -9,6 +9,7 @@ import { HOME, createRegistry } from './registry.ts'
 import { createStore } from './store.ts'
 import { createTestHook } from './test-hook.ts'
 import { createUiAgent } from './agent.ts'
+import { createControlWaiter } from './controls.ts'
 import { agentsPage } from './writer.ts'
 import { firstRender } from './resume.ts'
 import { createUiState, tabWrites } from './ui-state.ts'
@@ -49,7 +50,10 @@ export const reads = createReads(api, store)
 
 const { shares: followsSharedUiState, ...tabOnly } = tabWrites({
   driven,
-  detached: sessionStorage.getItem('ultimate.detached') === '1',
+  detached:
+    sessionStorage.getItem('ultimate.detached') === '1' ||
+    initialUrl.searchParams.has('showme') ||
+    initialUrl.searchParams.has('shell'),
   webdriver: navigator.webdriver,
 })
 
@@ -69,13 +73,13 @@ if (followsSharedUiState && !driven) {
 }
 
 export const uiAgent = createUiAgent()
+export const controlWaiter = createControlWaiter(uiAgent.bridge, firstRender, (signal) =>
+  reads.settledInUse(signal),
+)
 
 export const registry = createRegistry()
 
-if (driven)
-  window.ultimate = createTestHook(store, api, uiAgent, uiState, firstRender, (signal) =>
-    reads.settledInUse(signal),
-  )
+if (driven) window.ultimate = createTestHook(store, api, uiAgent, uiState, controlWaiter)
 
 export const bundle = document.querySelector<HTMLMetaElement>('meta[name=ultimate-web]')?.content
 

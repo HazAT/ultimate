@@ -44,6 +44,7 @@ import { spawnGroup, stopGroup, sweepPidFiles } from '../../lib/process-group.ts
 import { within } from '../../lib/timers.shared.ts'
 import type { Group, GroupProcess } from '../../lib/process-group.ts'
 import { Previews } from '../conversations/api.ts'
+import { InstanceApi } from './api.ts'
 import { ListAction } from './refs.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import { readFamilies } from '../../lib/families-settings.ts'
@@ -184,6 +185,7 @@ export function previewEnv(
     project: string
     userHome: string
     ownerPid: number
+    parentOrigins?: string[]
     model?: string
     git?: { common: string; branch: string; config: string }
   },
@@ -205,6 +207,7 @@ export function previewEnv(
             'ULTIMATE_CLOUD_MACHINE',
             'ULTIMATE_MODEL',
             'ULTIMATE_PREVIEW_BRANCH',
+            'ULTIMATE_PREVIEW_PARENT_ORIGINS',
           ].includes(key),
       ),
     ),
@@ -216,6 +219,9 @@ export function previewEnv(
     ULTIMATE_PORT: '0',
     ULTIMATE_NO_OPEN: '1',
     ULTIMATE_INSTANCE_OWNER: String(options.ownerPid),
+    ...(options.parentOrigins?.length && {
+      ULTIMATE_PREVIEW_PARENT_ORIGINS: JSON.stringify(options.parentOrigins),
+    }),
     ...(options.model ? { ULTIMATE_MODEL: options.model } : {}),
     ...(options.git
       ? {
@@ -349,22 +355,26 @@ async function tailnet(host: Pick<ExtensionHost, 'want' | 'userHome'>) {
   )
 }
 
+async function listedPreviews(
+  host: Pick<ExtensionHost, 'resource' | 'onClose' | 'home' | 'want' | 'userHome'>,
+) {
+  const addresses = await tailnet(host)
+  return [...running(host).values()]
+    .filter((item) => item.url && item.conversationId !== undefined)
+    .map((item) => ({
+      ...listed({ ...item, conversationId: item.conversationId! }),
+      running: live(item),
+      ...(live(item) && addresses.has(item.pid) && { tailnet: addresses.get(item.pid) }),
+    }))
+}
+
 export const actions: Record<string, ExtensionAction> = {
-  list: implementAction(ListAction, async (_args, { host }) => {
-    const addresses = await tailnet(host)
-    return [
-      ...[...running(host).values()]
-        .filter((item) => item.url && item.conversationId !== undefined)
-        .map((item) => ({
-          ...listed({ ...item, conversationId: item.conversationId! }),
-          running: live(item),
-          ...(live(item) && addresses.has(item.pid) && { tailnet: addresses.get(item.pid) }),
-        })),
-      ...[...stopped(host).values()]
-        .filter((item) => ![...running(host).values()].some((run) => run.url === item.url))
-        .map((item) => ({ ...item, running: false })),
-    ]
-  }),
+  list: implementAction(ListAction, async (_args, { host }) => [
+    ...(await listedPreviews(host)),
+    ...[...stopped(host).values()]
+      .filter((item) => ![...running(host).values()].some((run) => run.url === item.url))
+      .map((item) => ({ ...item, running: false })),
+  ]),
 }
 
 async function previewGit(project: string, home: string) {
@@ -414,6 +424,7 @@ export default function instanceExtension(
     | 'projectSettings'
     | 'extensions'
     | 'metadata'
+    | 'system'
   >,
 ) {
   host.want(TailscaleApi)
@@ -495,11 +506,21 @@ export default function instanceExtension(
               `${home} links the live ${linked} (seeded by an older Ultimate); start on a fresh home`,
             )
       await linkHome(host.userHome, userHome)
+      const local = new URL(host.system().process.url)
+      const app = new URL(local)
+      app.hostname = 'ultimate.localhost'
+      const published = host.want(TailscaleApi)?.status().url
+      const parentOrigins = [
+        local.origin,
+        app.origin,
+        ...(published ? [new URL(published).origin] : []),
+      ]
       const env = previewEnv(process.env, {
         home,
         project,
         userHome,
         ownerPid: process.pid,
+        parentOrigins,
         model:
           args.model === undefined ? await previewModelSetting(host) : (args.model ?? undefined),
         git: await previewGit(project, home),
@@ -623,6 +644,20 @@ export default function instanceExtension(
     return { cwd, project, conversationId }
   }
 
+  host.implement(InstanceApi, {
+    running: async () =>
+      (await listedPreviews(host)).flatMap((preview) =>
+        preview.running
+          ? [
+              {
+                url: preview.url,
+                ...(preview.tailnet ? { tailnet: preview.tailnet } : {}),
+                conversationId: preview.conversationId,
+              },
+            ]
+          : [],
+      ),
+  })
   host.implement(Previews, {
     stop: async (concludedConversationIds) => {
       const concluded = new Set(concludedConversationIds)

@@ -61,6 +61,7 @@ export function CommandPalette() {
       <DialogContent
         backdropClass="data-ending-style:transition-none"
         class="top-[18%] translate-y-0 gap-0 overflow-hidden p-0 font-mono data-ending-style:transition-none sm:max-w-xl"
+        data-showme-dismiss
         showCloseButton={false}
       >
         <DialogTitle class="sr-only">Command Palette</DialogTitle>

@@ -60,7 +60,7 @@ agent bridge runs an `act`, `app` inside `writingAs('app', …)`, else `person`,
 opened). A `/api/ui` op's own `who` overrides the header, so one page-exit request carries several writers. The page's claim is an attribution label, not a
 permission. Who wrote an input stays with it, as a
 `Writer` (`device`, `zone`, and `login` through Tailscale Serve) in its data: a prompt, steer or follow-up typed in the
-composer is placed as a `pi.user` entry with it, an answer from a card as a `board.message` input and a dismissal as a
+composer is placed as a `pi.user` entry with it (plus `typed`, the text as typed, when a `/skill:` command was expanded), an answer from a card as a `board.message` input and a dismissal as a
 `board.message` note, a review as `review.comments`, a side-chat turn as `side-chat.turn` and a handoff as
 `side-chat.handoff` (its side chat's latest turn's writer). Loopback input carries `device` and `zone` without a login.
 Input from agents (also an agent driving the page, `x-ultimate-source: agent`), the app, automations, other projects

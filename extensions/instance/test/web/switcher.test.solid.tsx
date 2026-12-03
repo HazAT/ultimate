@@ -2,7 +2,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { settle } from '@ui-sdk/core/testing'
 import { flush } from 'solid-js'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
@@ -11,8 +11,13 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   return { store: createStore(), uiState: createUiState(undefined), api: {} }
 })
 
+import { PreviewLink } from '../../link.solid.tsx'
+import { Embedded } from '../../overlays.solid.tsx'
 import { getShown, polled } from '../../previews.web.ts'
 import { Switcher } from '../../switcher.solid.tsx'
+
+const agent = createAgent()
+afterEach(() => vi.unstubAllGlobals())
 
 it('keeps the highlighted preview across polls and lets an agent switch to it and back', async () => {
   const refetched = vi.fn<() => void>()
@@ -35,7 +40,6 @@ it('keeps the highlighted preview across polls and lets an agent switch to it an
   flush()
   const trigger = container.querySelector('[aria-label="Switch to a preview"]')
   expect(trigger?.textContent).toBe('1 preview')
-  const agent = createAgent()
   const menu = agent.snapshot().find((item) => item.label === 'Switch to a preview')
   const opened = await agent.act({ steps: [{ ref: menu!.ref, action: 'setOpen', args: [true] }] })
   expect(opened.ok).toBe(true)
@@ -68,4 +72,54 @@ it('keeps the highlighted preview across polls and lets an agent switch to it an
   expect(back.ok).toBe(true)
   flush()
   expect(getShown()).toBeUndefined()
+})
+
+it('frames the tailnet URL from the switcher or a root link, and leaves local-only previews unavailable', async () => {
+  vi.stubGlobal('location', new URL('https://host.example.ts.net:4747/'))
+  const preview = {
+    id: 'remote',
+    url: 'http://127.0.0.1:41234',
+    tailnet: 'https://host.example.ts.net:42000',
+    conversationId: 12 as ConversationId,
+    running: true,
+  }
+  const local = {
+    id: 'local',
+    url: 'http://127.0.0.1:41235',
+    conversationId: 13 as ConversationId,
+    running: true,
+  }
+  polled([preview, local], () => {})
+  const container = renderSolid(() => (
+    <>
+      <Switcher />
+      <Embedded />
+      <PreviewLink href={`${preview.url}/?conversation=2`} core={null}>
+        Preview conversation
+      </PreviewLink>
+      <PreviewLink href={local.url} core={null}>
+        Local preview
+      </PreviewLink>
+    </>
+  ))
+  const trigger = container.querySelector('[aria-label="Switch to a preview"]')
+  expect(trigger?.textContent).toBe('1 preview')
+  const fromMenu = await agent.act({
+    steps: [
+      { ref: 'Switch to a preview', action: 'setOpen', args: [true] },
+      { ref: 'Switch to a preview', action: 'press', args: ['#12'] },
+    ],
+  })
+  expect(fromMenu.ok).toBe(true)
+  flush()
+  const frameSrc = () => container.querySelector('iframe')?.getAttribute('src')
+  expect(frameSrc()).toBe(preview.tailnet)
+  expect(trigger?.textContent).toBe('#12 · :42000')
+  const fromLink = await agent.act({ steps: [{ ref: 'Preview conversation', action: 'press' }] })
+  expect(fromLink.ok).toBe(true)
+  flush()
+  expect(frameSrc()).toBe(`${preview.tailnet}/?conversation=2`)
+  expect(container.querySelector('[title="Only on this machine"]')?.textContent).toBe(
+    'Local preview',
+  )
 })

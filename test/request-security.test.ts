@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   admit,
+  createAccess,
   deviceOf,
   loopbackAuthority,
   loopbackOrigin,
@@ -48,6 +49,43 @@ it('does not admit forwarded localhost subdomains', async () => {
       new Set(),
     ),
   ).toBe(false)
+})
+
+it('admits only a verified same-site iframe GET navigation to the tailnet UI root', async () => {
+  const host = 'preview.example.ts.net:4799'
+  const access = createAccess()
+  access.allow({
+    origin: `https://${host}`,
+    verify: ({ headers }) =>
+      headers['tailscale-user-login'] === 'owner@example.com'
+        ? { login: 'owner@example.com' }
+        : undefined,
+  })
+  const frame = {
+    method: 'GET',
+    url: '/',
+    headers: {
+      host,
+      'x-forwarded-for': '100.64.0.2',
+      'tailscale-user-login': 'owner@example.com',
+      'sec-fetch-site': 'same-site',
+      'sec-fetch-mode': 'navigate',
+      'sec-fetch-dest': 'iframe',
+    },
+  }
+  const check = (request: Parameters<typeof admit>[0]) => admit(request, '4799', access.rules)
+  expect(await check(frame)).toBe(true)
+  expect(await check({ ...frame, url: '/?conversation=2' })).toBe(true)
+  expect(await check({ ...frame, url: '/api/models' })).toBe(false)
+  expect(await check({ ...frame, method: 'POST' })).toBe(false)
+  for (const headers of [
+    { 'tailscale-user-login': undefined },
+    { 'sec-fetch-site': 'cross-site' },
+    { 'sec-fetch-mode': 'no-cors' },
+    { upgrade: 'websocket' },
+  ]) {
+    expect(await check({ ...frame, headers: { ...frame.headers, ...headers } })).toBe(false)
+  }
 })
 
 it('labels a request by its browser, with the Tailscale login only behind Serve', () => {

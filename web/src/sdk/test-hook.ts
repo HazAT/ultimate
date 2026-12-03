@@ -2,12 +2,13 @@ import { parseConversationId } from '../../../lib/ids.shared.ts'
 import type { ConversationId } from '@earendil-works/pi-durable'
 
 import type { EventRecord } from '../../../shared/events.ts'
-import { deadline, within } from '../../../lib/timers.shared.ts'
+import { deadline } from '../../../lib/timers.shared.ts'
 import { CORE_EVENTS, EVENT_FEED } from '../../../shared/events.ts'
 import type { Api } from './api.ts'
 import { ROOT } from './api.ts'
 import type { UiAgent, UiAgentHandle, UiComponent } from './agent.ts'
 import { agentNameKey, isRef } from './agent.ts'
+import type { createControlWaiter } from './controls.ts'
 import type { UiState } from './ui-state.ts'
 import type { State, Store } from './store.ts'
 
@@ -36,8 +37,7 @@ export function createTestHook(
   api: Api,
   agent: UiAgentHandle,
   uiState: Pick<UiState, 'flush'>,
-  rendered: Promise<void>,
-  readsSettled: (signal: AbortSignal) => Promise<void>,
+  controls: ReturnType<typeof createControlWaiter>,
 ) {
   const saved = JSON.parse(sessionStorage.getItem(SENT_KEY) ?? '{"sent":[]}') as {
     sent: [ConversationId, Sent][]
@@ -95,21 +95,6 @@ export function createTestHook(
     })
   }
 
-  const controlsMounted = (timeoutMs = 30_000) => {
-    const gaveUp = new AbortController()
-    return within(
-      timeoutMs,
-      rendered.then(() => readsSettled(gaveUp.signal)),
-      () => {
-        const error = new Error(
-          `Timed out after ${timeoutMs / 1000}s: the page never rendered its surface with the data its components read`,
-        )
-        gaveUp.abort(error)
-        return error
-      },
-    )
-  }
-
   const firstSnapshotReady = (timeoutMs = 30_000) =>
     whenStoreConditionHolds(
       (state) => (state.view && state.tasks ? true : undefined),
@@ -136,79 +121,17 @@ export function createTestHook(
   }
 
   function untilUi(name: string, is: Record<string, unknown>, timeoutMs: number) {
-    return new Promise<UiComponent>((resolve, reject) => {
-      let ready = false
-      let stopped = false
-      let last: UiComponent | undefined
-      let checking = false
-      let again = false
-      let stopChanges = () => {}
-      const observer = new MutationObserver(() => recheck())
-      const cancel = deadline(timeoutMs, () => {
-        stop()
-        const seen = !ready
-          ? Promise.resolve('the page never rendered its controls')
-          : last
-            ? Promise.resolve(`${name} is ${JSON.stringify(last)}`)
-            : missing(name)
-        void seen.then(
-          (text) => reject(new Error(`Timed out after ${timeoutMs / 1000}s: ${text}`)),
-          reject,
-        )
-      })
-      function stop() {
-        stopped = true
-        stopChanges()
-        observer.disconnect()
-        cancel()
-      }
-      const check = async () => {
-        if (checking) {
-          again = true
-          return
-        }
-        checking = true
-        do {
-          again = false
-          last = await agent.named(name)
-          if (
-            !stopped &&
-            last &&
-            Object.entries(is).every(([key, value]) => same(last![key], value))
-          ) {
-            stop()
-            resolve(last)
-          }
-        } while (again && !stopped)
-        checking = false
-      }
-      function recheck() {
-        if (stopped) return
-        check().catch((error: unknown) => {
-          stop()
-          reject(error instanceof Error ? error : new Error(String(error)))
-        })
-      }
-      controlsMounted(timeoutMs).then(
-        () => {
-          if (stopped) return
-          ready = true
-          stopChanges = agent.bridge().subscribe(recheck)
-          observer.observe(document.body, {
-            subtree: true,
-            childList: true,
-            attributes: true,
-            characterData: true,
-          })
-          recheck()
-        },
-        (error: unknown) => {
-          if (stopped) return
-          stop()
-          reject(error instanceof Error ? error : new Error(String(error)))
-        },
-      )
-    })
+    let last: UiComponent | undefined
+    return controls.until(
+      async () => {
+        last = await agent.named(name)
+        return last && Object.entries(is).every(([key, value]) => same(last![key], value))
+          ? last
+          : undefined
+      },
+      timeoutMs,
+      () => (last ? `${name} is ${JSON.stringify(last)}` : missing(name)),
+    )
   }
 
   async function missing(name: string) {
@@ -250,21 +173,21 @@ export function createTestHook(
 
     ui: {
       async snapshot() {
-        await controlsMounted()
+        await controls.ready()
         return agent
           .bridge()
           .snapshot()
           .filter((component) => !component.offPage)
       },
       async query(input: Parameters<UiAgent['query']>[0]) {
-        await controlsMounted()
+        await controls.ready()
         return agent.bridge().query(input)
       },
       async act(input: Parameters<UiAgent['act']>[0]) {
-        await controlsMounted()
+        await controls.ready()
         return agent.act(input)
       },
-      ready: () => controlsMounted(),
+      ready: controls.ready,
       flush: () => uiState.flush(),
     },
 
