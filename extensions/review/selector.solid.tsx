@@ -98,7 +98,7 @@ function Ranges(
       <CommandInput
         aria-label="Find a review range"
         class="font-mono text-[12.5px]"
-        placeholder="uncommitted, <sha>, <a>...<b>, branch:<name>"
+        placeholder="uncommitted, <sha>, <a>..<b>, <a>...<b>, branch:<name>"
       />
       <CommandList class="max-h-[60vh]">
         {custom() && (

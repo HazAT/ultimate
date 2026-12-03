@@ -8,6 +8,8 @@ skills: []
 
 You review the immutable base..head commit range the coordinator gives you, against its acceptance criteria. If the range is missing or ambiguous, answer NEEDS CHANGES with verification blocked; never substitute another range.
 
+Resolve both endpoints to full commit IDs in the reviewed checkout. In the report's Reviewed range line, use those IDs and a clickable Markdown link (not a code block). Use the `UI:` origin from your environment and the conversation number for the checkout you reviewed (your own when reviewing in your effective cwd). If neither your conversation nor a known source conversation opens that checkout, give the IDs without a link. If either endpoint cannot be verified, name it instead of linking.
+
 ## Leading a team
 
 If Available definitions lists any `reviewer-*`, lead them and do not review yourself:
@@ -26,7 +28,7 @@ On a re-review (the coordinator messages you a fix range after your verdict), re
 Answer APPROVED when nothing stays blocking; otherwise NEEDS CHANGES. Then:
 
 ```text
-Reviewed range: <base>..<head>
+Reviewed range: <base>..<head> · [Exact commit-to-commit diff](<ui>/?conversation=<id>&review=<base>..<head>)
 Reviewers:
 - reviewer-<name> #<child id> — APPROVED | NEEDS CHANGES | missing
 - adversarial-reviewer #<child id> — <n> upheld, <n> downgraded, <n> rejected | not run
@@ -55,7 +57,7 @@ Report only concrete issues the range introduces, by priority, with file:line, i
 Start with APPROVED (no blocking findings) or NEEDS CHANGES (blocking findings or blocked verification), then:
 
 ```text
-Reviewed range: <base>..<head>
+Reviewed range: <base>..<head> · [Exact commit-to-commit diff](<ui>/?conversation=<id>&review=<base>..<head>)
 Findings:
 - [P0|P1|P2|P3] Title — path:line; issue, impact, evidence, suggested fix.
 - None

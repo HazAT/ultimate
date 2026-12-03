@@ -58,6 +58,18 @@ describe('review diffs', () => {
     expect(result.patch.length).toBeLessThan(FILE_CAP)
   })
 
+  it('compares the two endpoint trees of a diverged exact range', async () => {
+    const result = await diff('main..feature')
+    expect(result).toMatchObject({ kind: 'exact', base: sha.main, head: sha.feature })
+    expect(result.files.map(({ status, path }) => [status, path])).toEqual([
+      ['added', 'feature.txt'],
+      ['deleted', 'main.txt'],
+    ])
+    expect(result.patch.trimEnd()).toBe(
+      await git(repo, 'diff', `${sha.main}..${sha.feature}`, '--'),
+    )
+  })
+
   it('shows what a range brought since it forked, and a branch against its target', async () => {
     const range = await diff(`${sha.main}...${sha.feature}`)
     expect(range).toMatchObject({ kind: 'range', base: sha.rename, head: sha.feature })
@@ -95,10 +107,13 @@ describe('review diffs', () => {
     await expect(diff('nope')).rejects.toThrow('Not a commit: nope')
     await expect(diff('branch:nope')).rejects.toThrow('Not a commit: nope')
     await expect(diff(`${sha.main}...nope`)).rejects.toThrow('Not a commit: nope')
+    await expect(diff(`${sha.main}..nope`)).rejects.toThrow('Not a commit: nope')
     for (const spec of [
       '--output=/tmp/x',
       '-p',
       'branch:--all',
+      '..feature',
+      'main..',
       `--all...${sha.main}`,
       `${sha.main}...-x`,
     ])
