@@ -1,5 +1,5 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { MousePointer2, Pause, Play, SkipBack, SkipForward, Square, X } from '@lucide/solid'
+import { MousePointer2, Pause, Play, SkipBack, SkipForward, Square } from '@lucide/solid'
 import { Show, snapshot } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { api, cn, errorMessage, ROOT, useExternal } from '@/sdk/solid'
@@ -33,7 +33,7 @@ export type Replay = {
   steps: readonly ShowMeStep[]
   index: number
   paused: boolean
-  phase: 'opening' | 'playing' | 'stopped' | 'done' | 'broken' | 'failed'
+  phase: 'ready' | 'opening' | 'playing' | 'stopped' | 'done' | 'broken' | 'failed'
   script: ShowMeScript
   loading: boolean
   clearing?: string
@@ -402,12 +402,45 @@ export function stopReplay() {
   update({ phase: 'stopped', index: 0, paused: false, clearing: undefined, reason: undefined })
 }
 
+export function primeReplay(conversation: ConversationId, message: number, script: ShowMeScript) {
+  const target = runningPreviewOf(previews(), conversation, script)
+  const steps = snapshot(script.steps ?? [])
+  if (target) showPreview(target.preview, target.url)
+  replayState.set({
+    conversation,
+    message,
+    steps,
+    index: 0,
+    paused: false,
+    phase: target && steps.length ? 'ready' : 'failed',
+    script,
+    loading: false,
+    reason: target
+      ? 'This walkthrough has no steps.'
+      : 'The preview is not running. Start it again, then press Show me on the card.',
+  })
+  return !!target && steps.length > 0
+}
+
+export const walkthroughHref = (conversation: ConversationId, message: number) => {
+  const url = new URL(location.origin)
+  url.searchParams.set('showme', `${conversation}:${message}`)
+  return url.href
+}
+
+export const canSpeak = () => navigator.userActivation.hasBeenActive
+
+export function walkthroughOfPage(search = location.search) {
+  const match = /^(\d+):(\d+)$/.exec(new URLSearchParams(search).get('showme') ?? '')
+  return match ? { conversation: Number(match[1]), message: Number(match[2]) } : undefined
+}
+
 export function replayFromStart() {
   const now = replayState.get()
   if (now) void startReplay(now.conversation, now.message, now.script)
 }
 
-export function closeReplay() {
+function closeReplay() {
   halt()
   unfit?.()
   unfit = undefined
@@ -428,9 +461,11 @@ export function ReplayStrip() {
         const live = () => at().phase === 'playing' || at().phase === 'opening'
         const playing = () => at().phase === 'playing'
         const shown = () => (at().phase === 'done' ? count() : at().index + 1)
-        const again = () => at().phase === 'stopped' || at().phase === 'done'
+        const again = () =>
+          at().phase === 'ready' || at().phase === 'stopped' || at().phase === 'done'
         const line = () => {
           const state = at()
+          if (state.phase === 'ready') return 'Press ▶ to start the walkthrough.'
           if (state.phase === 'opening') return 'Opening the preview…'
           if (state.phase === 'done') return 'That was the whole walkthrough.'
           if (state.phase === 'stopped') return 'Stopped. Play starts again from step 1.'
@@ -524,18 +559,18 @@ export function ReplayStrip() {
                     <Play />
                   </Button>
                 </Show>
-                <Button
-                  aria-label={live() ? 'Stop the walkthrough' : 'Close the walkthrough'}
-                  class={iconButton}
-                  onClick={() => (live() ? stopReplay() : closeReplay())}
-                  size={null}
-                  title={live() ? 'Stop: back to step 1' : 'Close'}
-                  variant={null}
-                >
-                  <Show when={live()} fallback={<X />}>
+                <Show when={live()}>
+                  <Button
+                    aria-label="Stop the walkthrough"
+                    class={iconButton}
+                    onClick={() => stopReplay()}
+                    size={null}
+                    title="Stop: back to step 1"
+                    variant={null}
+                  >
                     <Square />
-                  </Show>
-                </Button>
+                  </Button>
+                </Show>
               </span>
               <i
                 aria-hidden="true"

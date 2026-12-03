@@ -11,7 +11,7 @@ import {
 import { cn, plural, useDocOf, useExternal } from '@/sdk/solid'
 import { onPreviewsChange, previews } from '../instance/ui.solid.tsx'
 import type { Message } from '../messages/refs.ts'
-import { currentReplay, onReplayChange, runningPreviewOf, startReplay } from './player.solid.tsx'
+import { runningPreviewOf, walkthroughHref } from './player.solid.tsx'
 import { ScriptsDoc } from './refs.ts'
 import type { ShowMeScript, ShowMeStep } from './refs.ts'
 
@@ -56,13 +56,8 @@ function Tried(props: { message: number; steps: readonly ShowMeStep[] }) {
 
 function Chip(props: { conversation: ConversationId; message: Message; script: ShowMeScript }) {
   const known = useExternal(previews, onPreviewsChange)
-  const replaying = useExternal(currentReplay, onReplayChange)
   const steps = () => props.script.steps ?? []
   const playable = () => runningPreviewOf(known(), props.conversation, props.script)
-  const playingHere = () => {
-    const now = replaying()
-    return now?.conversation === props.conversation && now.message === props.message.id
-  }
   const broken = () => props.script.broken
   return (
     <Switch>
@@ -112,8 +107,10 @@ function Chip(props: { conversation: ConversationId; message: Message; script: S
             'group/showme h-auto items-center justify-start text-muted-foreground transition-colors hover:bg-muted/40 disabled:cursor-default disabled:opacity-100 disabled:hover:bg-transparent data-disabled:opacity-100',
           )}
           data-showme-chip
-          disabled={!playable() || playingHere()}
-          onClick={() => void startReplay(props.conversation, props.message.id, props.script)}
+          disabled={!playable()}
+          onClick={() =>
+            void window.open(walkthroughHref(props.conversation, props.message.id), '_blank')
+          }
           size={null}
           title={playable() ? undefined : 'The preview is not running'}
           variant={null}
@@ -126,7 +123,7 @@ function Chip(props: { conversation: ConversationId; message: Message; script: S
           />
           <span class="min-w-0 truncate">
             <span class="text-foreground/90 group-hover/showme:text-foreground group-disabled/showme:text-muted-foreground">
-              {playingHere() ? 'Showing…' : 'Show me'}
+              Show me
             </span>
             {` · ${plural(steps().length, 'step')}`}
             {props.script.changed && ' · route changed'}

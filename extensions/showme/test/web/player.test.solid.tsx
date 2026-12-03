@@ -1,4 +1,5 @@
-import { createStore } from 'solid-js'
+import { createStore, flush } from 'solid-js'
+import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
 import type { Preview } from '../../../instance/refs.ts'
@@ -34,8 +35,18 @@ vi.mock('../../../read-aloud/ui.solid.tsx', () => ({
   splitSentences: (text: string) => ({ sentences: [text] }),
 }))
 
-const { startReplay, currentReplay, runningPreviewOf, jumpToStep, stopReplay, replayFromStart } =
-  await import('../../player.solid.tsx')
+const {
+  startReplay,
+  currentReplay,
+  runningPreviewOf,
+  jumpToStep,
+  stopReplay,
+  replayFromStart,
+  primeReplay,
+  walkthroughOfPage,
+  walkthroughHref,
+  ReplayStrip,
+} = await import('../../player.solid.tsx')
 
 afterEach(() => vi.useRealTimers())
 
@@ -127,6 +138,59 @@ it('back runs the previous step again and forward runs the next one, without und
   await replay
   expect(ran).toEqual(['One.', 'Two.', 'One.', 'Two.', 'Three.'])
   expect(currentReplay()).toMatchObject({ phase: 'done' })
+})
+
+it('the walkthrough page has no Close, and Stop then Play runs it again from step 1', async () => {
+  running = preview
+  frame.src = `${preview.url}?shell=`
+  const origin = new URL(preview.url).origin
+  const window = frame.contentWindow!
+  const ran: string[] = []
+  window.postMessage = ((message: ToFrame) => {
+    const reply = (data: FromFrame) =>
+      dispatchEvent(new MessageEvent('message', { data, origin, source: window }))
+    if (message.showme === 'hello') reply({ showme: 'ready', replay: message.replay })
+    else if (message.showme === 'step') {
+      ran.push(message.step.say)
+      reply({ showme: 'done', replay: message.replay, id: message.id, ok: true })
+    }
+  }) as Window['postMessage']
+  const script: ShowMeScript = {
+    status: 'ready',
+    previewUrl: preview.url,
+    steps: ['One.', 'Two.'].map((say) => ({ say })),
+  }
+  const page = renderSolid(() => <ReplayStrip />)
+  const labels = () =>
+    [...page.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))
+  const press = (label: string) =>
+    page.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click()
+  vi.useFakeTimers()
+  expect(primeReplay(parseConversationId(7), 6, script)).toBe(true)
+  flush()
+  expect(labels()).toEqual(['Play the walkthrough from step 1'])
+  press('Play the walkthrough from step 1')
+  await vi.advanceTimersByTimeAsync(1000)
+  flush()
+  expect(ran).toEqual(['One.'])
+  expect(labels()).not.toContainEqual(expect.stringMatching(/close/i))
+  press('Stop the walkthrough')
+  await vi.runAllTimersAsync()
+  flush()
+  expect(currentReplay()).toMatchObject({ phase: 'stopped', index: 0 })
+  expect(labels()).toEqual(['Play the walkthrough from step 1'])
+  press('Play the walkthrough from step 1')
+  await vi.runAllTimersAsync()
+  flush()
+  expect(ran).toEqual(['One.', 'One.', 'Two.'])
+  expect(currentReplay()).toMatchObject({ phase: 'done' })
+  expect(labels()).toEqual(['Play the walkthrough from step 1'])
+})
+
+it('reads the walkthrough named in the page address', () => {
+  expect(walkthroughOfPage('?showme=92:4')).toEqual({ conversation: 92, message: 4 })
+  expect(walkthroughOfPage('?showme=92')).toBeUndefined()
+  expect(new URL(walkthroughHref(parseConversationId(92), 4)).search).toBe('?showme=92%3A4')
 })
 
 it('stop keeps the walkthrough open at step 1, and play runs it again from there', async () => {

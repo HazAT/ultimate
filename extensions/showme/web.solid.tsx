@@ -3,8 +3,9 @@ import { MessageExtras } from '../messages/ui.solid.tsx'
 import { ShowMeExtras } from './card.solid.tsx'
 import { ReplayStrip } from './player.solid.tsx'
 import { ShowMeRunner } from './runner.solid.tsx'
+import { Walkthrough } from './walkthrough.solid.tsx'
 
 export default defineWebExtension({
   provides: [provide(MessageExtras, ShowMeExtras)],
-  slots: { overlay: [ShowMeRunner, ReplayStrip] },
+  slots: { overlay: [ShowMeRunner, Walkthrough, ReplayStrip] },
 })
