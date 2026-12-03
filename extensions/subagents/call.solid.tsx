@@ -402,6 +402,13 @@ export function SubagentCall(props: SolidToolProps) {
         </Show>
         <Switch>
           <Match when={view.call().status === 'error'}>
+            <Show when={view.instruction().trim()}>
+              <ToolSection label={view.action() === 'start' ? 'Task' : 'Message'}>
+                <p class="font-sans text-[12.5px] whitespace-pre-wrap break-words text-foreground/90">
+                  {view.instruction()}
+                </p>
+              </ToolSection>
+            </Show>
             <ToolOutput isError output={view.call().output} />
           </Match>
           <Match when={view.phase() === 'sending'}>
