@@ -1,6 +1,7 @@
 import { once } from 'node:events'
-import { existsSync } from 'node:fs'
-import { rename, rm } from 'node:fs/promises'
+import { constants, existsSync, statSync } from 'node:fs'
+import { copyFile, rename, rm } from 'node:fs/promises'
+import { DatabaseSync } from 'node:sqlite'
 import { Worker } from 'node:worker_threads'
 
 const databaseSuffixes = ['', '-wal', '-shm']
@@ -18,4 +19,15 @@ export async function vacuum(database: string, copy: string) {
   })
   const [code] = await once(worker, 'exit')
   if (code !== 0) throw new Error(`Database vacuum worker exited with code ${code}`)
+}
+
+export async function copyCheckpointed(database: string, copy: string) {
+  using db = new DatabaseSync(database, { readOnly: true })
+  db.exec('BEGIN')
+  db.prepare('SELECT 1 FROM sqlite_master').get()
+  const file = db.location()
+  if (!file) throw new Error(`${database} has no file to copy; back it up with vacuum instead`)
+  if (existsSync(file + '-wal') && statSync(file + '-wal').size > 0) return false
+  await copyFile(file, copy, constants.COPYFILE_FICLONE)
+  return true
 }

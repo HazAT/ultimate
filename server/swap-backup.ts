@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { vacuum } from '../lib/database-files.ts'
+import { copyCheckpointed, vacuum } from '../lib/database-files.ts'
 import { chapterFiles, PENDING_CHAPTER, readChapters } from '../lib/chapters.ts'
 import { readJson } from '../lib/json-file.ts'
 import type { PendingChapter } from '../lib/chapters.ts'
@@ -23,7 +23,7 @@ async function backUp(home: string, chapter: string, database: string) {
   const copy = join(folder, `${prefix}${Date.now()}.sqlite`)
   const unfinished = join(folder, `${prefix}unfinished.sqlite`)
   await rm(unfinished, { force: true })
-  await vacuum(database, unfinished)
+  if (!(await copyCheckpointed(database, unfinished))) await vacuum(database, unfinished)
   await rename(unfinished, copy)
   const finished = new RegExp(`^${prefix}\\d+\\.sqlite$`)
   const copies = (await readdir(folder)).filter((name) => finished.test(name)).toSorted()
