@@ -205,12 +205,13 @@ function toolNames(server: Server, tool: string) {
   )
 }
 
-async function unknownToolHint(server: Server, client: McpClient, tool: string) {
-  if (server.tools.some((entry) => entry.name === tool)) return undefined
-  const listedSinceTheGuess = await client.listTools().catch(overshadowed)
+async function toolHint(server: Server, client: McpClient, tool: string, signal?: AbortSignal) {
+  const find = () => server.tools.find((entry) => entry.name === tool)
+  if (find()) return schemaOf(find()!)
+  const listedSinceTheGuess = await client.listTools({ signal }).catch(overshadowed)
   if (listedSinceTheGuess && server.client === client) server.tools = listedSinceTheGuess
-  if (server.tools.some((entry) => entry.name === tool)) return undefined
-  return toolNames(server, tool)
+  const known = find()
+  return known ? schemaOf(known) : toolNames(server, tool)
 }
 
 const renewTimeoutOnProgress = () => {}
@@ -421,7 +422,6 @@ export default async function mcp(host: ExtensionHost) {
                 )
               if (!tool) return { output: [{ type: 'text', text: listing(server, match) }] }
               const client = server.client
-              const known = server.tools.find((entry) => entry.name === tool)
               try {
                 const result = await client.callTool(tool, args ?? {}, {
                   signal: context.abortSignal,
@@ -430,9 +430,9 @@ export default async function mcp(host: ExtensionHost) {
                 })
                 const output = toLlmContent(result)
                 if (result.isError !== true) return { output, isError: false }
-                const hint = known ? schemaOf(known) : await unknownToolHint(server, client, tool)
+                const hint = await toolHint(server, client, tool, context.abortSignal)
                 return {
-                  output: hint ? [...output, { type: 'text' as const, text: hint }] : output,
+                  output: [...output, { type: 'text' as const, text: hint }],
                   isError: true,
                 }
               } catch (error) {
@@ -448,9 +448,7 @@ export default async function mcp(host: ExtensionHost) {
                 const message = redact(server, error)
                 const hint =
                   error instanceof McpError
-                    ? known
-                      ? schemaOf(known)
-                      : await unknownToolHint(server, client, tool)
+                    ? await toolHint(server, client, tool, context.abortSignal)
                     : undefined
                 return failure(`MCP ${name}/${tool} failed: ${message}${hint ? `\n${hint}` : ''}`)
               }
