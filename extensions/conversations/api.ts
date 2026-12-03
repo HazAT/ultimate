@@ -27,13 +27,15 @@ export type ConversationsService = {
   concludedIn(tx: Tx): Promise<Set<ConversationId>>
   /**
    * Conclude top-level conversations `ids` inside `tx`, as the Conclude action does before it frees their resources
-   * through `Release`; throws for unknown and owned conversations, roots and standing agents. Returns them with every
-   * conversation they own, as the `Concluded` event it emits lists them.
+   * through `Release`; throws for unknown and owned conversations, roots, standing agents, and targets still holding an
+   * unanswered reply-expected message from `by` unless `options.force` is set. Returns them with every conversation they
+   * own, as the `Concluded` event it emits lists them.
    */
   concludeIn(
     tx: Tx,
     ids: ConversationId[],
     by: ConversationId | 'landing' | 'user',
+    options?: { force?: boolean },
   ): Promise<Set<ConversationId>>
   /** The summary model to ask now, from settings; undefined while none is valid and available. */
   summaryModel(): Promise<SummaryModel | undefined>
@@ -113,6 +115,18 @@ export const Previews = defineApi<PreviewsService>()('conversations.previews')
 export const ExternalSessions = defineApi<{
   stop(ids: readonly ConversationId[]): Promise<Disposable>
 }>()('conversations.external-sessions')
+export type PendingRepliesService = {
+  /**
+   * Find the first unanswered reply-expected message from `caller` held by any conversation in `targets`, read inside `tx`.
+   */
+  pendingReply(
+    tx: Tx,
+    caller: ConversationId | 'user',
+    targets: ReadonlySet<ConversationId>,
+  ): Promise<{ message: number; conversation: ConversationId } | undefined>
+}
+/** The extension point through which concluding checks for unanswered reply-expected messages; messages provides it. */
+export const PendingReplies = defineApi<PendingRepliesService>()('conversations.pending-replies')
 /**
  * How full a conversation's context is, on that conversation: the one measure the status line and automations' context
  * triggers read. The conversations extension keeps it; a fork starts empty until its first answer.

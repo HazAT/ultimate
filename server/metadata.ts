@@ -8,6 +8,7 @@ export const Metadata = defineDoc<{
   inputTitle?: string
   inputAt?: number
   answerAt?: number
+  stoppedBy?: 'user' | 'agent'
 }>({
   kind: 'ultimate.metadata',
   checkpointWhen: checkpointEvery(100),

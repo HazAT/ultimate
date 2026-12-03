@@ -1,17 +1,96 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { boundedMemoState, syncFileMemo } from '../lib/memo.ts'
+import type { FileMemoState } from '../lib/memo.ts'
+import { meansNone } from '../lib/errors.shared.ts'
 import { useProjectSetup } from '../lib/project-setup.ts'
 import { loadSkills, stripFrontmatter } from '@earendil-works/pi-coding-agent'
-import type { Skill } from '@earendil-works/pi-coding-agent'
+import type { ResourceDiagnostic, Skill } from '@earendil-works/pi-coding-agent'
 
 export type SkillScope = 'clone' | 'user' | 'project'
 
 export type ScopedSkill = Skill & { scope: SkillScope; overrides: string[] }
 
-export function projectSkills(
-  host: { ultimateRoot: string; projectRoot: string; userHome: string },
-  cwd = host.projectRoot,
+type SkillHost = {
+  ultimateRoot: string
+  projectRoot: string
+  userHome: string
+  build?: () => { id: string }
+}
+type LoadedSkills = { skills: ScopedSkill[]; diagnostics: ResourceDiagnostic[] }
+
+const ignoreFileNames = ['.gitignore', '.ignore', '.fdignore']
+const skillsMemoByTarget = new Map<string, FileMemoState<LoadedSkills>>()
+
+function collectSkillPaths(
+  directory: string,
+  includeRootFiles: boolean,
+  seenDirectories: Set<string>,
+  paths: string[],
 ) {
+  paths.push(directory)
+  let entries
+  try {
+    const canonical = realpathSync(directory)
+    if (seenDirectories.has(canonical)) return
+    seenDirectories.add(canonical)
+    entries = readdirSync(directory, { withFileTypes: true })
+  } catch (error) {
+    meansNone(error)
+    return
+  }
+  for (const ignoreName of ignoreFileNames)
+    if (entries.some((entry) => entry.name === ignoreName)) paths.push(join(directory, ignoreName))
+  const declaredSkill = entries.find((entry) => entry.name === 'SKILL.md')
+  if (declaredSkill) {
+    const skillPath = join(directory, 'SKILL.md')
+    paths.push(skillPath)
+    let isSkillFile = declaredSkill.isFile()
+    if (declaredSkill.isSymbolicLink()) {
+      try {
+        isSkillFile = statSync(skillPath).isFile()
+      } catch {
+        isSkillFile = false
+      }
+    }
+    if (isSkillFile) return
+  }
+  for (const entry of entries) {
+    if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'SKILL.md')
+      continue
+    const fullPath = join(directory, entry.name)
+    if (entry.isDirectory()) {
+      collectSkillPaths(fullPath, false, seenDirectories, paths)
+      continue
+    }
+    if (entry.isSymbolicLink()) {
+      paths.push(fullPath)
+      try {
+        if (statSync(fullPath).isDirectory())
+          collectSkillPaths(fullPath, false, seenDirectories, paths)
+      } catch {
+        continue
+      }
+      continue
+    }
+    if (includeRootFiles && entry.isFile() && entry.name.endsWith('.md')) paths.push(fullPath)
+  }
+}
+
+function skillPaths(host: SkillHost, cwd: string) {
+  const paths = [join(host.userHome, '.ultimate/trust.json'), join(host.projectRoot, '.git')]
+  const candidateRoots = [
+    join(host.ultimateRoot, 'skills'),
+    join(cwd, '.pi/skills'),
+    join(host.userHome, '.ultimate/skills'),
+    join(host.projectRoot, '.agents/skills'),
+    join(host.projectRoot, '.ultimate/skills'),
+  ]
+  for (const root of candidateRoots) collectSkillPaths(root, true, new Set(), paths)
+  return paths
+}
+
+function readSkills(host: SkillHost, cwd: string): LoadedSkills {
   const trusted = useProjectSetup(host.projectRoot, host.userHome)
   const layersInOverrideOrder: [string, SkillScope][] = [
     [join(host.ultimateRoot, 'skills'), 'clone'],
@@ -26,7 +105,7 @@ export function projectSkills(
   ]
   const agentDir = join(host.userHome, '.ultimate')
   const winnersInScopeOrder = new Map<string, ScopedSkill>()
-  const diagnostics = []
+  const diagnostics: ResourceDiagnostic[] = []
   for (const [path, scope] of layersInOverrideOrder.filter(([folder]) => existsSync(folder))) {
     const loaded = loadSkills({ cwd, agentDir, skillPaths: [path], includeDefaults: false })
     diagnostics.push(...loaded.diagnostics)
@@ -41,6 +120,23 @@ export function projectSkills(
     }
   }
   return { skills: [...winnersInScopeOrder.values()], diagnostics }
+}
+
+export function projectSkills(host: SkillHost, cwd = host.projectRoot): LoadedSkills {
+  const cacheKey = `${host.ultimateRoot}\0${host.projectRoot}\0${host.userHome}\0${cwd}`
+  const cached = syncFileMemo(
+    {
+      paths: () => skillPaths(host, cwd),
+      read: () => readSkills(host, cwd),
+      key: () =>
+        `${host.build?.().id ?? ''}|${String(useProjectSetup(host.projectRoot, host.userHome))}`,
+    },
+    boundedMemoState(skillsMemoByTarget, cacheKey),
+  )()
+  return {
+    skills: cached.skills.map((skill) => ({ ...skill, overrides: [...skill.overrides] })),
+    diagnostics: [...cached.diagnostics],
+  }
 }
 
 export function expandSkillCommand(text: string, skills: readonly Skill[]) {

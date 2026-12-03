@@ -11,13 +11,17 @@ import { Input } from '@/components/ui/input.solid.tsx'
 import {
   ROOT,
   Card,
+  formatAgo,
   formatTime,
+  plural,
+  useAction,
   useDialog,
   useDocOf,
   useNow,
   useSystem,
   type EntryRecord,
 } from '@/sdk/solid'
+import { RecentAction, TallyDoc, useRoots } from '../lineage/ui.solid.tsx'
 import {
   BusyBlocker,
   CHAPTER_NAME,
@@ -40,6 +44,8 @@ const titles: Record<Step, string> = {
   'backing up': 'Back up this chapter',
   switching: 'Switch',
 }
+
+export const STALE_PREPARED_MS = 12 * 60 * 60 * 1000
 
 const elapsed = (now: number, at: number) => {
   const seconds = Math.max(0, Math.floor((now - at) / 1000))
@@ -80,6 +86,7 @@ export function NextChapter(props: {
   sleep?: Sleep
   class?: string
 }) {
+  const now = useNow(60_000)
   const progress = () => props.sleep?.phase !== 'failed' && props.sleep
   return (
     <Card
@@ -91,6 +98,7 @@ export function NextChapter(props: {
         <MoonStarIcon class="size-3.5 text-brand" />
         <span class="text-foreground">Next chapter prepared</span>
         <span>{formatTime(props.prepared.at)}</span>
+        <span data-dream-prepared-age>· {formatAgo(props.prepared.at, now(), { ago: true })}</span>
       </header>
       <ul class="space-y-1.5 px-4 pt-4 pb-3" data-dream-learned>
         <For each={props.prepared.learned}>
@@ -127,6 +135,33 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
   const chapters = useChapters()
   const busy = useBusyElsewhere()
   const system = useSystem()
+  const now = useNow(60_000)
+  const roots = useRoots()
+  const root = () => roots()?.[0] ?? ROOT
+  const tally = useDocOf(root, TallyDoc)
+  const recent = useAction(RecentAction, () => ({ id: root(), limit: 20, types: ['landed'] }), {
+    conversation: ROOT,
+    on: () => `${props.prepared.at}:${tally()?.tokens ?? 0}`,
+    focus: true,
+  })
+  const landedSince = createMemo(
+    () =>
+      (recent.data() ?? []).filter(
+        (event) =>
+          event.type === 'landed' && event.at !== undefined && event.at > props.prepared.at,
+      ).length,
+  )
+  const staleNotice = createMemo(() => {
+    const age = formatAgo(props.prepared.at, now(), { ago: true })
+    const old = now() - props.prepared.at > STALE_PREPARED_MS
+    const landed = landedSince()
+    if (!old && landed === 0) return undefined
+    if (old && landed > 0)
+      return `Prepared ${age}, and ${plural(landed, 'landing')} arrived since — ask @ultimate to prepare again before falling asleep so this handover stays current.`
+    if (landed > 0)
+      return `${plural(landed, 'landing')} arrived since this handover was prepared (${age}) — ask @ultimate to prepare again before falling asleep.`
+    return `Prepared ${age} — ask @ultimate to prepare again before falling asleep if work moved on since.`
+  })
   const [draft, setName] = createSignal<string>()
   const name = () => draft() ?? props.failed?.chapter ?? props.prepared.chapter
   const [starting, setStarting] = createSignal(false)
@@ -144,6 +179,16 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
   return (
     <section class="border-t border-border/60 px-4 pt-3 pb-3.5" data-dream-sleep="ready">
       <Show when={props.failed}>{(sleep) => <Failed sleep={sleep()} />}</Show>
+      <Show when={staleNotice()}>
+        {(notice) => (
+          <p
+            class="mb-3 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-[12px] leading-relaxed text-warning"
+            data-dream-stale
+          >
+            {notice()}
+          </p>
+        )}
+      </Show>
       <div class="flex items-start gap-3">
         <MoonIcon class="mt-0.5 size-4 shrink-0 text-brand" />
         <div class="min-w-0 flex-1 space-y-2.5">

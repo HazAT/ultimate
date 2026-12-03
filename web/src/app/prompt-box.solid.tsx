@@ -31,11 +31,13 @@ import { attached, withAttachments } from './attachments.ts'
 import { bindLongPress } from './hold.ts'
 import type { DraftFile, PastedImage } from './attachments.ts'
 import {
+  beginOptimisticSend,
   boundDraft,
-  clearDraft,
   createLocalDraft,
+  finishOptimisticSend,
   getDraft,
   insertIntoDraft,
+  restoreOptimisticSend,
   setDraftText,
   storedText,
 } from './drafts.ts'
@@ -186,16 +188,13 @@ export function PromptBox(props: PromptBoxProps) {
         mimeType,
       })),
     }
+    if (current !== bound) beginOptimisticSend(current, submitted)
     const submit = props.onSubmit
     try {
       await writingAs(who, () => submit(input, how))
-      if (current === bound) return
-      clearDraft(current, submitted)
-      if (current.get().images === submitted.images) current.set({ images: [] })
-      if (current.get().files === submitted.files) current.set({ files: [] })
+      if (current !== bound) finishOptimisticSend(current)
     } catch (failure) {
-      if (current.key && current.get().revision === submitted.revision)
-        current.set({ text: localStorage.getItem(current.key) ?? '' })
+      if (current !== bound) restoreOptimisticSend(current)
       setError(errorMessage(failure))
     } finally {
       current.set({ sending: false })
@@ -487,7 +486,7 @@ export function PromptBox(props: PromptBoxProps) {
         if (field instanceof HTMLTextAreaElement) field.value = text()
       }}
       placeholder={level() === undefined && !heard() ? props.placeholder : undefined}
-      readonly={!!props.loading || sending()}
+      readonly={!!props.loading || (draft() === bound && sending())}
       ref={(element) => {
         editor = element
         props.ref?.(element)

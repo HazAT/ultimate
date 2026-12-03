@@ -242,3 +242,65 @@ export function clearDraft(draft: DraftStore, snapshot: { text: string; revision
   if (draft.key && stored === snapshot.text) localStorage.removeItem(draft.key)
   draft.set({ text: stored === snapshot.text ? '' : stored })
 }
+
+type UnsentDraft = {
+  text: string
+  images: PastedImage[]
+  files: DraftFile[]
+  revision: number
+}
+
+const unsentByDraft = new WeakMap<DraftStore, UnsentDraft>()
+
+export function beginOptimisticSend(draft: DraftStore, snapshot: Draft) {
+  unsentByDraft.set(draft, {
+    text: snapshot.text,
+    images: snapshot.images,
+    files: snapshot.files,
+    revision: snapshot.revision,
+  })
+  clearDraft(draft, snapshot)
+  draft.set({ images: [], files: [] })
+}
+
+export function prependUnsentSteer(
+  draft: DraftStore,
+  withdrawn: { text: string; images: PastedImage[] },
+): boolean {
+  const current = unsentByDraft.get(draft)
+  if (!current) return false
+  const { text, files } = splitAttachments(withdrawn.text)
+  unsentByDraft.set(draft, {
+    text: [text, current.text].filter(Boolean).join('\n'),
+    images: [...withdrawn.images, ...current.images],
+    files: [...files.map((file) => ({ ...file, id: crypto.randomUUID() })), ...current.files],
+    revision: current.revision,
+  })
+  return true
+}
+
+export function finishOptimisticSend(draft: DraftStore) {
+  unsentByDraft.delete(draft)
+}
+
+export function restoreOptimisticSend(draft: DraftStore) {
+  const unsent = unsentByDraft.get(draft)
+  unsentByDraft.delete(draft)
+  if (!unsent) return
+  const now = draft.get()
+  const editedWhileSending = now.revision !== unsent.revision
+  const nextText =
+    editedWhileSending && now.text
+      ? unsent.text
+        ? `${unsent.text}\n${now.text}`
+        : now.text
+      : unsent.text
+  setDraftText(draft, nextText)
+  if (unsent.images.length || now.images.length)
+    draft.set({ images: [...unsent.images, ...now.images] })
+  if (unsent.files.length || now.files.length)
+    draft.set({
+      files: [...unsent.files, ...now.files],
+      revision: draft.get().revision + 1,
+    })
+}

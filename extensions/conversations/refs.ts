@@ -5,7 +5,7 @@
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
-import type { KeptWork, OverviewState, SummaryRecord } from './types.ts'
+import type { OverviewState, SummaryRecord } from './types.ts'
 
 /**
  * Pi compacted conversation `conversation`: its summary is entry `entry`; `reason` is Pi's (`threshold`, `overflow`,
@@ -73,14 +73,15 @@ export const RenameAction = actionRef<{ id: ConversationId; title: string }, { o
   'rename',
 )
 /**
- * `{ ids }` → `{ concluded, stopped, previews, kept }`: conclude these conversations, stop the work they and their
+ * `{ ids, force? }` → `{ concluded, stopped, previews }`: conclude these conversations, stop the work they and their
  * subagents still run (`stopped` lists the conversations that were busy) and the previews they started (`previews`, by
- * instance id), then free their worktrees; `kept` lists the worktrees kept because they are busy or hold unlanded work.
- * A caller inside a concluded tree is not stopped: it would wait on itself.
+ * instance id), then start freeing their worktrees in the background. Refuses when a target still holds an unanswered
+ * reply-expected message from the caller, unless `force` is `true` on a UI call. A caller inside a concluded tree is
+ * not stopped: it would wait on itself.
  */
 export const ConcludeAction = actionRef<
-  { ids: ConversationId[] },
-  { concluded: ConversationId[]; stopped: ConversationId[]; previews: string[]; kept: KeptWork[] }
+  { ids: ConversationId[]; force?: boolean },
+  { concluded: ConversationId[]; stopped: ConversationId[]; previews: string[] }
 >('conversations', 'conclude')
 /** `{ ids }` → `{ resumed }`: resume these conversations and their ancestors; `resumed` lists the ones concluded before. */
 export const ResumeAction = actionRef<{ ids: ConversationId[] }, { resumed: ConversationId[] }>(

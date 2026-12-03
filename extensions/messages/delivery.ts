@@ -6,9 +6,10 @@ import {
   defineTask,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { SubmissionDraft, SubmissionId } from '@earendil-works/pi-durable'
+import type { ConversationId, SubmissionDraft, SubmissionId, Tx } from '@earendil-works/pi-durable'
 import { answerText } from './answer.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { ConversationsApi } from '../conversations/api.ts'
 import { ChildFailures, Standing, SubagentsApi } from '../subagents/api.ts'
 import { Messages } from './api.ts'
 import type { Message } from './api.ts'
@@ -23,6 +24,19 @@ const questionLinkOutsideLog = (message: Pick<Message, 're'>): Pick<Message, 're
 
 function retainOneWayAnswer(message: Message | undefined, answer: Message['answer']) {
   if (message && answer !== undefined) message.answer = answer
+}
+
+async function isTreeConcluded(
+  host: Pick<ExtensionHost, 'need'>,
+  tx: Tx,
+  id: ConversationId,
+): Promise<boolean> {
+  const concluded = await host.need(ConversationsApi).concludedIn(tx)
+  for (let current: ConversationId | undefined = id; current !== undefined;) {
+    if (concluded.has(current)) return true
+    current = (await tx.conversation(current))?.owner?.conversationId
+  }
+  return false
 }
 
 export function delivery(host: ExtensionHost) {
@@ -247,8 +261,19 @@ export function delivery(host: ExtensionHost) {
             failed &&
             ((settled.status === 'unanswered' && settled.reason === 'aborted') ||
               (model?.role === 'assistant' && model.stopReason === 'aborted'))
+          const concluded = stopped
+            ? await isTreeConcluded(host, tx, settled.conversationId)
+            : false
+          const stoppedBy =
+            stopped && !concluded && host.metadata
+              ? (await tx.doc(host.metadata, settled.conversationId)).stoppedBy
+              : undefined
           const error = stopped
-            ? 'was stopped by the user before it answered'
+            ? concluded
+              ? 'was concluded before it answered'
+              : stoppedBy === 'user'
+                ? 'was stopped by the user before it answered'
+                : 'was stopped before it answered'
             : failed
               ? `ended its turn without an answer (${settled.status === 'unanswered' ? settled.reason : settled.status})`
               : undefined

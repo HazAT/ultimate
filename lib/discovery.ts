@@ -4,13 +4,16 @@ import {
   realpath as resolveLinkTargetOnEveryDiscovery,
   stat,
 } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { discoveryRoots } from './project-paths.ts'
 import type { Source } from './project-paths.ts'
 import { useProjectSetup } from './project-setup.ts'
-import { extensionSettings } from './extension-settings.ts'
+import { extensionSettings, extensionSettingsFiles } from './extension-settings.ts'
 import { coreTier, defaultOff } from '../shared/extension-api.ts'
 import { declaredExtensions } from './declared.ts'
+import { boundedMemoState, fileMemo } from './memo.ts'
+import type { FileMemoState } from './memo.ts'
 
 const sourceOrder = { builtin: 0, user: 1, project: 2 }
 
@@ -35,26 +38,56 @@ export function compareExtensions(
   )
 }
 
-export async function discoverExtensions(
+type DiscoveredWinner = {
+  name: string
+  path: string
+  target: string
+  source: Source
+  files: string[]
+  core?: true
+  requires?: string[]
+  error?: string
+}
+type ExtensionSettings = Awaited<ReturnType<typeof extensionSettings>>
+
+const winnersMemoByRoots = new Map<string, FileMemoState<DiscoveredWinner[]>>()
+const settingsMemoByRoots = new Map<string, FileMemoState<ExtensionSettings>>()
+
+async function extensionDiscoveryPaths(
   ultimateRoot: string,
   projectRoot: string,
   userHome?: string,
-  includeProject = false,
-  settings?: Awaited<ReturnType<typeof extensionSettings>>,
 ) {
-  const winners = new Map<
-    string,
-    {
-      name: string
-      path: string
-      target: string
-      source: Source
-      files: string[]
-      core?: true
-      requires?: string[]
-      error?: string
-    }
-  >()
+  const home = userHome ?? homedir()
+  const folders = await Promise.all(
+    discoveryRoots(ultimateRoot, projectRoot, userHome).map(async (root) => {
+      const directory = join(root.path, 'extensions')
+      const entries = await readdir(directory, { withFileTypes: true }).catch(
+        (error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error
+          return []
+        },
+      )
+      return [
+        directory,
+        ...entries.flatMap((entry) => {
+          if (!entry.isDirectory() && !entry.isSymbolicLink()) return []
+          const path = join(directory, entry.name)
+          return [path, join(path, 'api.ts')]
+        }),
+      ]
+    }),
+  )
+  return [join(home, '.ultimate/trust.json'), join(projectRoot, '.git'), ...folders.flat()]
+}
+
+async function readExtensionWinners(
+  ultimateRoot: string,
+  projectRoot: string,
+  userHome: string | undefined,
+  includeProject: boolean,
+): Promise<DiscoveredWinner[]> {
+  const winners = new Map<string, DiscoveredWinner>()
   const builtinCore = new Set<string>()
   for (const root of discoveryRoots(ultimateRoot, projectRoot, userHome)) {
     if (root.source === 'project' && !includeProject && !useProjectSetup(projectRoot, userHome))
@@ -98,11 +131,51 @@ export async function discoverExtensions(
       }
     }
   }
-  settings ??= await extensionSettings(projectRoot, userHome)
+  return [...winners.values()]
+}
+
+function cachedExtensionSettings(projectRoot: string, userHome?: string) {
+  const home = userHome ?? homedir()
+  const cacheKey = `${projectRoot}\0${home}`
+  return fileMemo(
+    {
+      paths: async () => [
+        ...extensionSettingsFiles(projectRoot, userHome),
+        join(home, '.ultimate/trust.json'),
+        join(projectRoot, '.git'),
+      ],
+      read: () => extensionSettings(projectRoot, userHome),
+      key: () => String(useProjectSetup(projectRoot, userHome)),
+    },
+    boundedMemoState(settingsMemoByRoots, cacheKey),
+  )()
+}
+
+export async function discoverExtensions(
+  ultimateRoot: string,
+  projectRoot: string,
+  userHome?: string,
+  includeProject = false,
+  settings?: ExtensionSettings,
+) {
+  const home = userHome ?? homedir()
+  const includeTrustedProject = includeProject || useProjectSetup(projectRoot, userHome)
+  const winnersKey = `${ultimateRoot}\0${projectRoot}\0${home}\0${includeTrustedProject}`
+  const winners = await fileMemo(
+    {
+      paths: () => extensionDiscoveryPaths(ultimateRoot, projectRoot, userHome),
+      read: () => readExtensionWinners(ultimateRoot, projectRoot, userHome, includeProject),
+      key: () => String(includeTrustedProject),
+    },
+    boundedMemoState(winnersMemoByRoots, winnersKey),
+  )()
+  settings ??= await cachedExtensionSettings(projectRoot, userHome)
   const { overrides } = settings
-  const entries = [...winners.values()]
+  const entries = winners
     .map((entry) => ({
       ...entry,
+      files: [...entry.files],
+      ...(entry.requires ? { requires: [...entry.requires] } : {}),
       enabled:
         entry.core ||
         (overrides.get(entry.name) ??

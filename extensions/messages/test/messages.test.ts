@@ -55,8 +55,10 @@ import { Standing, Subagents } from '../../subagents/api.ts'
 import { BackgroundGroups } from '../../coding-tools/api.ts'
 import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
 import { concludedIn } from '../../conversations/projection.ts'
+import { actions as conversationActions } from '../../conversations/server.ts'
 import { Concluded } from '../../conversations/api.ts'
 import { UiState } from '../../../shared/ui-state.ts'
+import { actionExec } from '../../../server/actions.ts'
 
 const homes: string[] = []
 const hosts: OpenHost[] = []
@@ -206,6 +208,7 @@ async function fixture(sendGate?: {
     // Messages also implements workspaces' branches point; the tests call its own service.
     implement: (api: { name: string }, value: MessagesService) => {
       if (api.name === 'messages') service = value
+      provided.set(api.name, value)
     },
     want: provider,
     need: provider,
@@ -2223,4 +2226,123 @@ it('names the project when another Ultimate cannot be reached, and marks the mes
   await expect(
     stopped.service().tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Hi' }, context),
   ).rejects.toThrow('poe2-rust is not running on this machine')
+})
+
+it('refuses conclude while a target holds an unanswered reply-expected message from the caller unless forced from UI, and distinguishes conclude, agent stop and user stop wording', async () => {
+  const f = await fixture()
+  try {
+    const rootAgent = await f.opened.root.agent(context)
+    const createTopLevel = () =>
+      f.opened.harness.commit(async (tx) => {
+        const { id } = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+        await configure(tx, id, { model: rootAgent.model, tools: rootAgent.tools })
+        return id
+      }, context)
+    const running = async (id: ConversationId) =>
+      Boolean((await f.opened.harness.snapshot(LiveDoc, id, context))?.run)
+
+    const askBranchId = await createTopLevel()
+    const messageId = await sendMessage(
+      f.host,
+      'user',
+      { to: `#${askBranchId}`, text: 'Please answer\nHOLD', reply: true },
+      context,
+    )
+    await until(() => running(askBranchId))
+
+    const baseCtx = {
+      host: f.host,
+      signal: new AbortController().signal,
+      exec: actionExec('.', new AbortController().signal),
+      by: { source: 'person' as const },
+      uiChanged: async () => undefined,
+    }
+    await expect(
+      conversationActions.conclude(
+        { ids: [askBranchId] },
+        { ...baseCtx, device: { device: 'desktop chrome' } },
+      ),
+    ).rejects.toThrow(
+      `Cannot conclude #${askBranchId}: it still holds unanswered reply-expected message ${messageId} from the user`,
+    )
+
+    const agentCallerId = await createTopLevel()
+    const agentMsgId = await f.opened.harness.commit(async (tx) => {
+      const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+      const id = log.next++
+      log.messages.push({
+        id,
+        from: agentCallerId,
+        to: askBranchId,
+        text: 'Pending',
+        at: Date.now(),
+        reply: true,
+        state: 'delivered',
+      })
+      return id
+    }, context)
+    await expect(
+      conversationActions.conclude(
+        { ids: [askBranchId], force: true },
+        { ...baseCtx, by: { source: 'agent' }, conversationId: agentCallerId },
+      ),
+    ).rejects.toThrow(
+      `Cannot conclude #${askBranchId}: it still holds unanswered reply-expected message ${agentMsgId} from #${agentCallerId}`,
+    )
+
+    await expect(
+      conversationActions.conclude(
+        { ids: [askBranchId], force: true },
+        { ...baseCtx, device: { device: 'desktop chrome' } },
+      ),
+    ).resolves.toMatchObject({ concluded: [askBranchId] })
+    await until(
+      async () =>
+        (await f.log())?.messages.find((item) => item.id === messageId)?.state === 'stopped',
+    )
+    expect((await f.log())?.messages.find((item) => item.id === messageId)?.error).toBe(
+      'was concluded before it answered',
+    )
+
+    const agentStoppedId = await createTopLevel()
+    const agentStopMsg = await sendMessage(
+      f.host,
+      'user',
+      { to: `#${agentStoppedId}`, text: 'Agent stops me\nHOLD', reply: true },
+      context,
+    )
+    await until(() => running(agentStoppedId))
+    const agentStoppedHandle = (await f.opened.harness.conversation(agentStoppedId, context))!
+    await agentStoppedHandle.abort(context)
+    await until(
+      async () =>
+        (await f.log())?.messages.find((item) => item.id === agentStopMsg)?.state === 'stopped',
+    )
+    expect((await f.log())?.messages.find((item) => item.id === agentStopMsg)?.error).toBe(
+      'was stopped before it answered',
+    )
+
+    const userStoppedId = await createTopLevel()
+    const userStopMsg = await sendMessage(
+      f.host,
+      'user',
+      { to: `#${userStoppedId}`, text: 'User stops me\nHOLD', reply: true },
+      context,
+    )
+    await until(() => running(userStoppedId))
+    await f.opened.harness.commit(async (tx) => {
+      ;(await tx.doc(Metadata, userStoppedId)).stoppedBy = 'user'
+    }, context)
+    const userStoppedHandle = (await f.opened.harness.conversation(userStoppedId, context))!
+    await userStoppedHandle.abort(context)
+    await until(
+      async () =>
+        (await f.log())?.messages.find((item) => item.id === userStopMsg)?.state === 'stopped',
+    )
+    expect((await f.log())?.messages.find((item) => item.id === userStopMsg)?.error).toBe(
+      'was stopped by the user before it answered',
+    )
+  } finally {
+    f.hold.release()
+  }
 })

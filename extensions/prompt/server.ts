@@ -19,7 +19,8 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import type { ConversationSummary } from '../../shared/protocol.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
 import { git, refFiles } from '../../lib/git.ts'
-import { fileMemo } from '../../lib/memo.ts'
+import { boundedMemoState, fileMemo, syncFileMemo } from '../../lib/memo.ts'
+import type { FileMemoState } from '../../lib/memo.ts'
 import { ignoring, isMissing, meansNone } from '../../lib/errors.shared.ts'
 import { shortTitle } from '../../lib/title.ts'
 import { Profile, Standing } from '../subagents/api.ts'
@@ -116,8 +117,31 @@ async function cloneInstructionPaths(host: ExtensionHost) {
   ]
 }
 
-const projectContext = (host: ExtensionHost) =>
-  loadProjectContextFiles({ cwd: host.projectRoot, agentDir: join(host.userHome, '.ultimate') })
+type ContextFiles = ReturnType<typeof loadProjectContextFiles>
+const contextFilesMemoByTarget = new Map<string, FileMemoState<ContextFiles>>()
+
+function contextLookupPaths(cwd: string, agentDir: string) {
+  const paths = [agentDir, join(agentDir, 'AGENTS.md'), join(agentDir, 'CLAUDE.md')]
+  for (let folder = cwd; ; folder = dirname(folder)) {
+    paths.push(folder, join(folder, 'AGENTS.md'), join(folder, 'CLAUDE.md'))
+    if (dirname(folder) === folder) break
+  }
+  return paths
+}
+
+function cachedProjectContextFiles(host: ExtensionHost, cwd: string): ContextFiles {
+  const agentDir = join(host.userHome, '.ultimate')
+  const cacheKey = `${agentDir}\0${cwd}`
+  return syncFileMemo(
+    {
+      paths: () => contextLookupPaths(cwd, agentDir),
+      read: () => loadProjectContextFiles({ cwd, agentDir }),
+    },
+    boundedMemoState(contextFilesMemoByTarget, cacheKey),
+  )()
+}
+
+const projectContext = (host: ExtensionHost) => cachedProjectContextFiles(host, host.projectRoot)
 
 async function instructionPaths(host: ExtensionHost, own: readonly string[]) {
   const contextFolders = []
@@ -252,6 +276,10 @@ export default function prompt(host: ExtensionHost) {
     paths: () => refFiles(host.ultimateRoot).catch((): string[] => []),
     read: () => git(host.ultimateRoot, 'rev-parse', 'HEAD').catch(meansNone),
   })
+  const preparedTurnInputs = new Map<
+    ConversationId,
+    { instructions?: InstructionReads; head?: string }
+  >()
   const landedByRange = new Map<string, Promise<Landing[]>>()
   const landedBetween = (from: string, to: string) => {
     const range = `${from}..${to}`
@@ -273,31 +301,39 @@ export default function prompt(host: ExtensionHost) {
       hook(GenerationTask, {
         prepareInput: async ({ conversationId }, ctx) => {
           const harness = host.harness()
-          if (
+          const ultimate =
             (await harness.snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate ===
             conversationId
-          )
-            await instructions()
+          const read = ultimate ? await instructions() : undefined
           const head = await cloneHead()
+          preparedTurnInputs.set(conversationId, { instructions: read, head })
           const from = (
             await harness.snapshot(LastRunBuildAndInstructionHashes, conversationId, ctx)
           )?.head
           if (head && from && head !== from) await landedBetween(from, head)
         },
         beforeInput: async function cachePreservingInputNote(_input, { tx, conversationId }) {
+          const prepared = preparedTurnInputs.get(conversationId)
+          preparedTurnInputs.delete(conversationId)
           const build = host.build()
           const seen = await tx.doc(LastRunBuildAndInstructionHashes, conversationId)
           const ultimate =
             (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === conversationId
           const changes = ultimate
-            ? await instructionChanges(host, tx, conversationId, seen, await instructions())
+            ? await instructionChanges(
+                host,
+                tx,
+                conversationId,
+                seen,
+                prepared?.instructions ?? (await instructions()),
+              )
             : { instructions: [], docs: [] }
           const previous = seen.id
           seen.id = build.id
           const built = previous !== undefined && previous !== build.id
           let landed: Landing[] = []
           if (seen.head === undefined || built) {
-            const head = await cloneHead()
+            const head = prepared !== undefined ? prepared.head : await cloneHead()
             if (built && head && seen.head && head !== seen.head)
               landed = await landedBetween(seen.head, head)
             if (head) seen.head = head
@@ -379,10 +415,10 @@ export default function prompt(host: ExtensionHost) {
         ].join('\n')
       }),
       section('project_context', async (input, context) => {
-        const files = loadProjectContextFiles({
-          cwd: input.env?.cwd ?? input.agent.cwd ?? host.projectRoot,
-          agentDir: join(host.userHome, '.ultimate'),
-        })
+        const files = cachedProjectContextFiles(
+          host,
+          input.env?.cwd ?? input.agent.cwd ?? host.projectRoot,
+        )
         if (!files.length) return undefined
         if ((await ownDefinition(host, input, context))?.family === 'tiny')
           return `Project instructions, to read when your task needs them: ${files.map((file) => file.path).join(', ')}`

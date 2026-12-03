@@ -16,7 +16,7 @@ import { familiesPath, readFamilies } from './families-settings.ts'
 import { projectDecision, readDecision, useProjectSetup } from './project-setup.ts'
 import { discoverExtensions } from './discovery.ts'
 import { isMissing } from './errors.shared.ts'
-import { fileMemo } from './memo.ts'
+import { boundedMemoState, fileMemo } from './memo.ts'
 import type { FileMemoState } from './memo.ts'
 import type { ExtensionHost } from '../server/extensions.ts'
 
@@ -467,6 +467,7 @@ export async function discoveryPaths(ultimateRoot: string, projectRoot: string, 
     ...extensionFolders,
     ...extensionFolders.flatMap((folder) => [join(folder, 'api.ts'), join(folder, 'agents')]),
     join(projectRoot, '.ultimate/agents'),
+    join(projectRoot, '.git'),
     join(userHome, '.ultimate/settings.json'),
     join(projectRoot, '.ultimate/settings.json'),
     join(userHome, '.ultimate/trust.json'),
@@ -474,9 +475,43 @@ export async function discoveryPaths(ultimateRoot: string, projectRoot: string, 
   ]
 }
 
-type DiscoveryState = FileMemoState<AgentDiscovery> & {
-  snapshot?: readonly unknown[]
-  snapshots: number
+type RuntimeSnapshotTracker = {
+  available?: readonly unknown[]
+  version: number
+  byTarget: Map<string, FileMemoState<AgentDiscovery>>
+}
+
+const discoveryByRuntime = new WeakMap<ModelRuntime, RuntimeSnapshotTracker>()
+let savedDefinitionsGeneration = 0
+
+function runtimeTracker(modelRuntime: ModelRuntime): RuntimeSnapshotTracker {
+  let tracker = discoveryByRuntime.get(modelRuntime)
+  if (!tracker) {
+    tracker = { version: 0, byTarget: new Map() }
+    discoveryByRuntime.set(modelRuntime, tracker)
+  }
+  const available = modelRuntime.getAvailableSnapshot()
+  if (available !== tracker.available) {
+    tracker.available = available
+    tracker.version++
+  }
+  return tracker
+}
+
+function cloneDiscovery(discovered: AgentDiscovery): AgentDiscovery {
+  return {
+    definitions: discovered.definitions.map((definition) => ({
+      ...definition,
+      ...(definition.tools ? { tools: [...definition.tools] } : {}),
+      ...(definition.addTools ? { addTools: [...definition.addTools] } : {}),
+      ...(definition.denyTools ? { denyTools: [...definition.denyTools] } : {}),
+      ...(definition.skills ? { skills: [...definition.skills] } : {}),
+      ...(definition.overlays ? { overlays: [...definition.overlays] } : {}),
+    })),
+    errors: discovered.errors.map((entry) => ({ ...entry })),
+    replaced: discovered.replaced.map((entry) => ({ ...entry })),
+    projectSetup: discovered.projectSetup,
+  }
 }
 
 export function agentDefinitions(
@@ -486,29 +521,10 @@ export function agentDefinitions(
   >,
   projectRoot = host.projectRoot,
 ): Promise<AgentDiscovery> {
-  const { ultimateRoot, userHome, modelRuntime } = host
-  const byReader = host.resource(
-    `agents.discovery-by-reader:${projectRoot}`,
-    () => new WeakMap<typeof discoverAgents, DiscoveryState>(),
-  )
-  const state = byReader.get(discoverAgents) ?? { snapshots: 0 }
-  byReader.set(discoverAgents, state)
-  return fileMemo(
-    {
-      paths: () => discoveryPaths(ultimateRoot, projectRoot, userHome),
-      read: () => discoverAgents(ultimateRoot, projectRoot, userHome, modelRuntime),
-      key: () => {
-        const replacedWhenModelsOrLoginsChange = modelRuntime.getAvailableSnapshot()
-        if (replacedWhenModelsOrLoginsChange !== state.snapshot) state.snapshots++
-        state.snapshot = replacedWhenModelsOrLoginsChange
-        return String(state.snapshots)
-      },
-    },
-    state,
-  )()
+  return discoverAgents(host.ultimateRoot, projectRoot, host.userHome, host.modelRuntime)
 }
 
-export async function discoverAgents(
+async function readAgentDiscovery(
   ultimateRoot: string,
   projectRoot: string,
   userHome: string,
@@ -584,6 +600,36 @@ export async function discoverAgents(
     replaced,
     projectSetup: decision === true ? 'trusted' : decision === false ? 'declined' : 'undecided',
   }
+}
+
+export async function discoverAgents(
+  ultimateRoot: string,
+  projectRoot: string,
+  userHome: string,
+  modelRuntime: ModelRuntime,
+  skipOverlayToReadItsBase?: string,
+): Promise<AgentDiscovery> {
+  const tracker = runtimeTracker(modelRuntime)
+  const cacheKey = `${ultimateRoot}\0${projectRoot}\0${userHome}\0${skipOverlayToReadItsBase ?? ''}`
+  const discovered = await fileMemo(
+    {
+      paths: () => discoveryPaths(ultimateRoot, projectRoot, userHome),
+      read: () =>
+        readAgentDiscovery(
+          ultimateRoot,
+          projectRoot,
+          userHome,
+          modelRuntime,
+          skipOverlayToReadItsBase,
+        ),
+      key: () => {
+        const current = runtimeTracker(modelRuntime)
+        return `${savedDefinitionsGeneration}|${current.version}|${String(projectDecision(projectRoot, userHome))}|${skipOverlayToReadItsBase ?? ''}`
+      },
+    },
+    boundedMemoState(tracker.byTarget, cacheKey),
+  )()
+  return cloneDiscovery(discovered)
 }
 
 export interface DefinitionFields {
@@ -665,6 +711,7 @@ export async function saveDefinition(
   const text = serializeDefinition(name, frontmatter, instructions)
   const validatedBeforePathWrite = readDefinition(text, join(directory, `${name}.md`), modelRuntime)
   await writeTextAtomically(validatedBeforePathWrite.path, text)
+  savedDefinitionsGeneration++
   return { ...validatedBeforePathWrite, source: scope }
 }
 
@@ -769,6 +816,7 @@ export async function saveOverlay(
   const overlay = `---\n${[`name: ${scalar(name)}`, `addTools: ${toolList(addTools)}`, ...settings].join('\n')}\n---\n${body ? `\n${body}\n` : ''}`
   parseOverlay(overlay, path, modelRuntime)
   await writeTextAtomically(path, overlay)
+  savedDefinitionsGeneration++
   return { path }
 }
 
@@ -785,5 +833,6 @@ export async function deleteDefinition(
     if (isMissing(error)) throw new Error(`No ${scope} definition named ${name}`, { cause: error })
     throw error
   }
+  savedDefinitionsGeneration++
   return { path }
 }

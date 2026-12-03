@@ -12,6 +12,7 @@ const harness = vi.hoisted(() => ({
   server: undefined as ReturnType<typeof fakeSubscriptions> | undefined,
   posts: [] as { path: string; body: unknown; source: string | null }[],
   failSubmit: false,
+  holdSubmit: undefined as Promise<void> | undefined,
 }))
 vi.mock('../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../web/src/sdk/store.ts')
@@ -30,6 +31,7 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
       body: init?.body ? JSON.parse(init.body as string) : undefined,
       source: new Headers(init?.headers).get('x-ultimate-source'),
     })
+    if (path.endsWith('/submit') && harness.holdSubmit) await harness.holdSubmit
     if (harness.failSubmit && path.endsWith('/submit'))
       return Response.json({ error: 'model offline' }, { status: 503 })
     return Response.json({ ok: true, submissionId: 1 })
@@ -67,6 +69,7 @@ beforeEach(({ onTestFinished }) => {
   harness.sources.length = 0
   harness.posts.length = 0
   harness.failSubmit = false
+  harness.holdSubmit = undefined
   localStorage.clear()
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
@@ -588,4 +591,80 @@ it('a transcript that arrives after the box switched drafts lands in the draft i
   expect(getDraft('dictated-a').get().text).toBe('late words')
   expect(getDraft('dictated-b').get().text).toBe('')
   await registry.setLoaders({})
+})
+
+it('clears the draft and chips immediately on Send, and restores failed sends without clobbering newer edits', async () => {
+  await show(25)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+
+  const firstSubmit = Promise.withResolvers<void>()
+  harness.holdSubmit = firstSubmit.promise
+  const firstImage = { data: 'cG5n', mimeType: 'image/png' }
+  const firstFile = {
+    id: 'file-1',
+    name: 'notes.txt',
+    size: '12 B',
+    mimeType: 'text/plain',
+    path: '/uploads/notes.txt',
+  }
+  await act([{ ref: 'Prompt for conversation #25', action: 'setValue', args: ['ship now'] }])
+  getDraft(25).set({
+    images: [firstImage],
+    files: [firstFile],
+    revision: getDraft(25).get().revision + 1,
+  })
+  flush()
+
+  const editor = container.querySelector<HTMLTextAreaElement>('#composer-input')!
+  editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  flush()
+
+  expect(getDraft(25).get()).toMatchObject({
+    text: '',
+    images: [],
+    files: [],
+    sending: true,
+  })
+  expect(editor.value).toBe('')
+  expect(localStorage.getItem('ultimate.draft.25')).toBeNull()
+
+  await act([{ ref: 'Prompt for conversation #25', action: 'setValue', args: ['next thought'] }])
+  firstSubmit.resolve()
+  await settle()
+  flush()
+  expect(getDraft(25).get()).toMatchObject({
+    text: 'next thought',
+    sending: false,
+  })
+
+  const secondSubmit = Promise.withResolvers<void>()
+  harness.holdSubmit = secondSubmit.promise
+  harness.failSubmit = true
+  getDraft(25).set({
+    images: [firstImage],
+    files: [firstFile],
+    revision: getDraft(25).get().revision + 1,
+  })
+  flush()
+  editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  flush()
+  expect(getDraft(25).get()).toMatchObject({ text: '', images: [], files: [], sending: true })
+
+  const secondImage = { data: 'anBn', mimeType: 'image/jpeg' }
+  await act([{ ref: 'Prompt for conversation #25', action: 'setValue', args: ['typed meanwhile'] }])
+  getDraft(25).set({ images: [secondImage], revision: getDraft(25).get().revision + 1 })
+
+  secondSubmit.resolve()
+  await settle()
+  flush()
+  expect(getDraft(25).get()).toMatchObject({
+    text: 'next thought\ntyped meanwhile',
+    images: [firstImage, secondImage],
+    files: [firstFile],
+    error: 'model offline',
+    sending: false,
+  })
+  expect(localStorage.getItem('ultimate.draft.25')).toBe('next thought\ntyped meanwhile')
 })

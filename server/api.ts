@@ -982,6 +982,10 @@ export async function createApi(
               break
             }
             case 'abort': {
+              const stoppedBy = sourceOf(request.headers).source === 'person' ? 'user' : 'agent'
+              await harness.commit(async (tx) => {
+                ;(await tx.doc(Metadata, conversation.id)).stoppedBy = stoppedBy
+              }, context)
               abortUntilIdle: for (;;) {
                 const ownTasksPreservingQueuedInputs = (
                   await harness.inspect(context)

@@ -211,7 +211,8 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     },
     models: async () => (await listModels(guardedRuntime)).models,
     model: (ref: ModelRef) => guardedRuntime.getModel(ref.provider, ref.modelId),
-    skills: (cwd: string) => projectSkills({ ultimateRoot, projectRoot, userHome }, cwd).skills,
+    skills: (cwd: string) =>
+      projectSkills({ ultimateRoot, projectRoot, userHome, build: builds.current }, cwd).skills,
     restart: (approved: (generation: number) => Promise<void>) =>
       requestSwap(approved, builds.current(), holdWebForSwap),
     images: await createNodePhotonImages(),

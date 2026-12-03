@@ -17,6 +17,7 @@ import { MessageEntry, ReplyEntry } from '../entries/refs.ts'
 import type { DeliveredMessage } from '../entries/refs.ts'
 import { accentOf } from './accent.web.ts'
 import { callerOf } from './caller.shared.ts'
+import { stoppedLabel } from './data.web.ts'
 import { Body, Navigate, useAccentOf } from './card-parts.solid.tsx'
 import { InputImages } from './message-images.solid.tsx'
 import { MessagesDoc } from './refs.ts'
@@ -41,12 +42,18 @@ export function MessageInput(props: { entry: EntryRecord }) {
 
 function Incoming(props: { entry: EntryRecord; message: DeliveredMessage }) {
   const receiver = useConversationId()
+  const log = useDocOf(() => ROOT, MessagesDoc)
   const reply = () => props.entry.kind === 'board.reply'
   const accent = useAccentOf(() => props.message.from)
   const label = () => (reply() ? 'Reply' : 'Message')
   const expectation = () => (props.message.reply ? 'expects reply' : 'one-way')
-  const state = () =>
-    props.message.stopped ? 'stopped by the user' : props.message.failed ? 'failed' : undefined
+  const state = () => {
+    if (!props.message.stopped) return props.message.failed ? 'failed' : undefined
+    const reason = reply()
+      ? props.message.text
+      : log()?.messages.find((item) => item.id === props.message.id)?.error
+    return stoppedLabel(reason)
+  }
   const failureClass = () => (state() === 'failed' ? 'text-destructive' : '')
   const delivery = () => {
     const via = props.message.delivery

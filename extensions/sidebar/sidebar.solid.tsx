@@ -187,9 +187,15 @@ function Tree() {
     id: ConversationId
     work?: KeptWork[]
     failure?: string
+    pendingReply?: string
   }>()
   const [error, setError] = createSignal<string>()
-  const setConclude = async (id: ConversationId, close: boolean, who = writerNow()) => {
+  const setConclude = async (
+    id: ConversationId,
+    close: boolean,
+    who = writerNow(),
+    force = false,
+  ) => {
     if (!close) {
       await writingAs(who, () => api.action(ResumeAction, { ids: [id] }))
       return
@@ -197,7 +203,9 @@ function Tree() {
     const shown = data.shownTop()
     const rows = listed()
     const subtree = hiddenConversationIds(data.conversations(), [id])
-    await writingAs(who, () => api.action(ConcludeAction, { ids: [id] }))
+    await writingAs(who, () =>
+      api.action(ConcludeAction, { ids: [id], ...(force ? { force: true } : {}) }),
+    )
     if (shown === undefined || !subtree.has(shown)) return
     const other = (candidate: { id: ConversationId }) => !subtree.has(candidate.id)
     const next = rows.slice(rows.findIndex((c) => c.id === id) + 1).find(other) ?? rows.find(other)
@@ -218,11 +226,20 @@ function Tree() {
         throw failure
       }
     }
-    await setConclude(id, close, who)
+    try {
+      await setConclude(id, close, who)
+    } catch (failure) {
+      const message = errorMessage(failure)
+      if (close && message.includes('unanswered reply-expected message')) {
+        setWarning({ id, pendingReply: message })
+        return
+      }
+      throw failure
+    }
   }
   const confirmConclude = async (id: ConversationId) => {
     try {
-      await setConclude(id, true)
+      await setConclude(id, true, writerNow(), true)
       setWarning(undefined)
     } catch (failure) {
       setError(errorMessage(failure))
@@ -335,7 +352,7 @@ function Tree() {
 }
 
 function ConcludeDialog(props: {
-  warning?: { id: ConversationId; work?: KeptWork[]; failure?: string }
+  warning?: { id: ConversationId; work?: KeptWork[]; failure?: string; pendingReply?: string }
   error?: string
   cancel: () => void
   confirm: (id: ConversationId) => Promise<void>
@@ -343,6 +360,7 @@ function ConcludeDialog(props: {
   const description = () => {
     const warning = props.warning
     if (!warning) return ''
+    if (warning.pendingReply) return `${warning.pendingReply}. Conclude anyway?`
     if (warning.failure)
       return `Couldn't check #${warning.id}'s checkout: ${warning.failure}. Conclude anyway?`
     const details = warning.work

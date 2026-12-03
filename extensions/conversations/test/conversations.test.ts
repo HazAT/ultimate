@@ -635,23 +635,27 @@ it('keeps unmarked Pi input history and makes no metadata writes on an unchanged
   stop?.()
 })
 
-it('conclude merges concurrent additions, deduplicates ids and returns kept checkouts', async () => {
+it('conclude merges concurrent additions, deduplicates ids and releases checkouts without blocking', async () => {
   const { server, create, action } = await launch()
   const first = await create()
   const second = await create()
-  const kept = [{ id: first, uncommitted: 2, unlanded: 1 }]
+  const releaseGate = Promise.withResolvers<void>()
   const released: number[][] = []
+  const notices: string[] = []
   const host = createTestExtensionHost({
     harness: () => server.harness,
     emit: async () => {},
     metadata: Metadata,
+    notice: (message: string) => notices.push(message),
     want: (api: { name: string }) => {
       if (api.name === Previews.name) return { stop: async () => [] }
       if (api.name === Release.name)
         return {
           release: async (ids: number[]) => {
             released.push(ids)
-            return kept
+            await releaseGate.promise
+            if (ids.includes(second)) throw new Error('apfs busy')
+            return [{ id: first, uncommitted: 2, unlanded: 1 }]
           },
         }
       return undefined
@@ -668,8 +672,11 @@ it('conclude merges concurrent additions, deduplicates ids and returns kept chec
     conversationActions.conclude({ ids: [first, first] }, ctx),
     conversationActions.conclude({ ids: [second] }, ctx),
   ])
-  expect(results[0]).toEqual({ concluded: [first], stopped: [], previews: [], kept })
+  expect(results[0]).toEqual({ concluded: [first], stopped: [], previews: [] })
   expect(released).toEqual(expect.arrayContaining([[first], [second]]))
+  releaseGate.resolve()
+  await until(() => notices.length === 1)
+  expect(notices).toEqual(['Workspace release failed: Error: apfs busy'])
   expect((await server.host.uiState(context))['ext.conversations.concluded']).toEqual([
     first,
     second,

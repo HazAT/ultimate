@@ -41,7 +41,7 @@ import {
 import { useExternal } from '../sdk/page.ts'
 import { splitAttachments } from './attachments.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
-import { getDraft, restoreDraft, storedText } from './drafts.ts'
+import { getDraft, prependUnsentSteer, restoreDraft, storedText } from './drafts.ts'
 import { PromptBox } from './prompt-box.solid.tsx'
 import {
   atFirstLine,
@@ -292,12 +292,13 @@ function ComposerEditor(props: { dock?: boolean }) {
       mode === 'steer' && who === 'person'
         ? await withdrawQueuedSteer(api, conversationId, inbox(), login())
         : undefined
+    const trackedInOptimisticSend = withdrawn ? prependUnsentSteer(current, withdrawn) : false
     const input = withdrawn ? mergedSteer(withdrawn, typed) : typed
     events.emit('ultimate:sent', { conversationId })
     try {
       return await writingAs(who, () => api.submit(input.text, mode, conversationId, input.images))
     } catch (failure) {
-      if (withdrawn) {
+      if (withdrawn && !trackedInOptimisticSend) {
         const kept = current.get().revision === typedAt ? storedText(current) : current.get().text
         restoreDraft(current, mergedSteer(withdrawn, { text: kept, images: [] }).text)
         current.set({ images: [...withdrawn.images, ...current.get().images] })

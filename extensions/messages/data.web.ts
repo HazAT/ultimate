@@ -288,10 +288,17 @@ export function messageStatus(message: Message) {
 export const sentStatus = (message: Message | undefined, running: boolean) =>
   message ? messageStatus(message) : running ? 'sending' : undefined
 
+export const stoppedLabel = (reason?: string) =>
+  reason?.includes('concluded')
+    ? 'concluded'
+    : reason?.includes('by the user')
+      ? 'stopped by the user'
+      : 'stopped'
+
 export function outgoingState(message: Message | undefined, toUser: boolean, running: boolean) {
   if (!message) return running ? 'sending' : undefined
   if (message.state === 'failed') return 'failed'
-  if (message.state === 'stopped') return 'stopped by the user'
+  if (message.state === 'stopped') return stoppedLabel(message.error)
   if (message.state === 'answered') return 'answered'
   if (message.state === 'dismissed') return 'dismissed'
   if (message.state === 'sent') return 'sending'

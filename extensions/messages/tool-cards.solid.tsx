@@ -18,7 +18,7 @@ import { Bubble } from './bubble.solid.tsx'
 import { callerOf } from './caller.shared.ts'
 import { ASK } from './ask.shared.ts'
 import { Answers, Body, Navigate, openMessage } from './card-parts.solid.tsx'
-import { outgoingState } from './data.web.ts'
+import { outgoingState, stoppedLabel } from './data.web.ts'
 import { MessagesDoc } from './refs.ts'
 import { Address } from './ui.solid.tsx'
 
@@ -161,7 +161,7 @@ export function BranchCall(props: CallProps) {
   const state = () => {
     if (id() === undefined) return 'starting'
     const status = message()?.state
-    if (status === 'stopped') return 'stopped by the user'
+    if (status === 'stopped') return stoppedLabel(message()?.error)
     if (status === 'answered') return 'reported back'
     return status === 'failed' ? 'failed' : 'working'
   }

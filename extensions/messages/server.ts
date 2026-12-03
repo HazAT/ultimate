@@ -26,7 +26,8 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { LineageApi, Replies } from '../lineage/api.ts'
-import { Concluded, ConversationsApi } from '../conversations/api.ts'
+import { Concluded, ConversationsApi, PendingReplies } from '../conversations/api.ts'
+import { isOpen } from '../../lib/message-state.shared.ts'
 import { append } from './log.ts'
 import { Messages, MessagesApi, MessageSent } from './api.ts'
 import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
@@ -265,6 +266,17 @@ export default function messages(host: ExtensionHost) {
   host.implement(Branches, {
     starter: (id, ctx) => starterOf(host, id, ctx),
     working: (tx, id) => working(tx, id),
+  })
+  host.implement(PendingReplies, {
+    pendingReply: async (tx, caller, targets) => {
+      const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+      const found = log.messages.find(
+        (m) => m.from === caller && typeof m.to === 'number' && targets.has(m.to) && isOpen(m),
+      )
+      return found && typeof found.to === 'number'
+        ? { message: found.id, conversation: found.to }
+        : undefined
+    },
   })
   host.implement(Replies, {
     messaged: async (from, after) => {

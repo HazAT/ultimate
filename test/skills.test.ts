@@ -1,4 +1,4 @@
-import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { loadSkills, ProjectTrustStore } from '@earendil-works/pi-coding-agent'
 import { afterEach, expect, it } from 'vitest'
@@ -95,4 +95,37 @@ it('expands /skill:name args as Pi does and leaves anything else alone', async (
   expect(expandSkillCommand('/skill:ship', skills)).toMatch(/<\/skill>$/)
   expect(expandSkillCommand('/skill:unknown go', skills)).toBe('/skill:unknown go')
   expect(expandSkillCommand('please /skill:ship', skills)).toBe('please /skill:ship')
+})
+
+it('serves cached skills when unchanged and refreshes on temp directory edits, symlinks and build swaps', async () => {
+  let buildId = 'build-1'
+  const base = await setup()
+  const host = { ...base, build: () => ({ id: buildId }) }
+  new ProjectTrustStore(join(host.userHome, '.ultimate')).set(host.projectRoot, true)
+
+  const initial = projectSkills(host)
+  expect(initial.skills.map((item) => [item.name, item.description])).toEqual([
+    ['ship', 'User ship'],
+    ['team', 'Team skill'],
+  ])
+  initial.skills[0].overrides.push('mutated')
+  expect(projectSkills(host).skills[0]?.overrides).toEqual([
+    join(host.ultimateRoot, 'skills/ship/SKILL.md'),
+  ])
+
+  const externalTarget = join(home, 'external-skill')
+  await skill(join(externalTarget, 'SKILL.md'), 'name: linked\ndescription: Linked v1')
+  await symlink(externalTarget, join(host.projectRoot, '.ultimate/skills/linked'))
+  expect(projectSkills(host).skills.find((item) => item.name === 'linked')?.description).toBe(
+    'Linked v1',
+  )
+
+  await skill(join(externalTarget, 'SKILL.md'), 'name: linked\ndescription: Linked v2 updated')
+  expect(projectSkills(host).skills.find((item) => item.name === 'linked')?.description).toBe(
+    'Linked v2 updated',
+  )
+
+  buildId = 'build-2'
+  await rm(join(host.projectRoot, '.ultimate/skills/linked'))
+  expect(projectSkills(host).skills.some((item) => item.name === 'linked')).toBe(false)
 })

@@ -29,6 +29,7 @@ import { parseSummaryModel } from './summary-model-ref.shared.ts'
 import { implementAction } from '../../lib/actions.ts'
 import type { ActionInput } from '../../lib/actions.ts'
 import { chapterHolding } from '../../lib/chapters.ts'
+import { rebuiltOnOpen } from '../../lib/errors.shared.ts'
 import { updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import { overviewBehavior } from './overview.ts'
 import { activityBehavior } from './activity.ts'
@@ -43,6 +44,7 @@ import {
   ExternalSessions,
   Marks,
   Overview,
+  PendingReplies,
   Previews,
   Release,
   Trees,
@@ -160,7 +162,12 @@ export const actions = {
     activityStats(host.harness(), conversationIds(args), withAbortSignal(signal, context)),
   ),
   conclude: implementAction(ConcludeAction, async (args, { host, conversationId, device }) =>
-    concludeAndStopOtherTrees(host, conversationIds(args), device ? undefined : conversationId),
+    concludeAndStopOtherTrees(
+      host,
+      conversationIds(args),
+      device ? undefined : conversationId,
+      Boolean(device && forceConclude(args)),
+    ),
   ),
   resume: implementAction(ResumeAction, async (args, { host }) => {
     const ids = conversationIds(args)
@@ -204,14 +211,45 @@ export const actions = {
   }),
 }
 
+type ReleaseLifecycle = {
+  controller: AbortController
+  inFlight: Set<Promise<unknown>>
+}
+
+function releaseLifecycle(host: Pick<ExtensionHost, 'resource'>): ReleaseLifecycle {
+  if (!host.resource) return { controller: new AbortController(), inFlight: new Set() }
+  return host.resource('conversations.release-lifecycle', () => ({
+    controller: new AbortController(),
+    inFlight: new Set(),
+  }))
+}
+
+function releaseWorktreesInBackground(host: ExtensionHost, ids: ConversationId[]) {
+  const releaseService = host.want(Release)
+  if (!releaseService) return
+  const lifecycle = releaseLifecycle(host)
+  const { signal } = lifecycle.controller
+  const task = releaseService
+    .release(ids, withAbortSignal(signal, context))
+    .catch((error: unknown) => {
+      if (!signal.aborted) host.notice?.(`Workspace release failed: ${String(error)}`)
+    })
+    .finally(() => {
+      lifecycle.inFlight.delete(task)
+    })
+  lifecycle.inFlight.add(task)
+  rebuiltOnOpen('open releases every concluded checkout', task)
+}
+
 async function concludeAndStopOtherTrees(
   host: ExtensionHost,
   ids: ConversationId[],
   from?: ConversationId,
+  force = false,
 ) {
   const harness = host.harness()
   const { tree, callerWouldWaitForItself } = await harness.commit(async (tx) => {
-    const owned = await concludeIn(host, tx, ids, from ?? 'user')
+    const owned = await concludeIn(host, tx, ids, from ?? 'user', { force })
     return { tree: owned, callerWouldWaitForItself: from !== undefined && owned.has(from) }
   }, context)
   using external = await host.want(ExternalSessions)?.stop([...tree])
@@ -231,8 +269,8 @@ async function concludeAndStopOtherTrees(
       )?.abort(context, { background: includeBackgroundTasks })
   }
   const previews = (await host.want(Previews)?.stop([...tree], context)) ?? []
-  const kept = (await host.want(Release)?.release(ids, context)) ?? []
-  return { concluded: ids, stopped, previews, kept }
+  releaseWorktreesInBackground(host, ids)
+  return { concluded: ids, stopped, previews }
 }
 async function ownedTree(tx: Tx, ids: ConversationId[]) {
   const tree = new Set(ids)
@@ -256,16 +294,28 @@ async function ownedTree(tx: Tx, ids: ConversationId[]) {
   return tree
 }
 export async function concludeIn(
-  host: Pick<ExtensionHost, 'want' | 'emit' | 'home' | 'chapter'>,
+  host: Pick<ExtensionHost, 'want' | 'emit' | 'home' | 'chapter'> &
+    Partial<Pick<ExtensionHost, 'metadata'>>,
   tx: Tx,
   ids: ConversationId[],
   by: ConversationId | 'landing' | 'user',
+  options: { force?: boolean } = {},
 ) {
   for (const id of ids) {
     const found = await tx.conversation(id)
     if (!found) throw await unknownConversation(host, id, 'concluded')
     if (found.owner) throw ownedError(id, found.owner.conversationId)
     await refuseFixed(host, tx, id, 'concluded')
+  }
+  const tree = await ownedTree(tx, ids)
+  if (by !== 'landing' && !options.force) {
+    const pending = await host.want(PendingReplies)?.pendingReply(tx, by, tree)
+    if (pending) {
+      const sender = by === 'user' ? 'the user' : `#${by}`
+      throw new Error(
+        `Cannot conclude #${pending.conversation}: it still holds unanswered reply-expected message ${pending.message} from ${sender}`,
+      )
+    }
   }
   const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
   const previous = ui['ext.conversations.concluded']
@@ -282,9 +332,18 @@ export async function concludeIn(
       : {}),
     ...Object.fromEntries(ids.map((id) => [id, now])),
   }
-  const tree = await ownedTree(tx, ids)
+  if (host.metadata) {
+    const stoppedBy = by === 'user' ? 'user' : 'agent'
+    for (const member of tree) (await tx.doc(host.metadata, member)).stoppedBy = stoppedBy
+  }
   await host.emit(tx, Concluded, { conversations: [...tree].toSorted((a, b) => a - b), by })
   return tree
+}
+
+function forceConclude(args: ActionInput<{ ids: number[]; force?: boolean }>) {
+  const force = args && typeof args === 'object' && !Array.isArray(args) ? args.force : undefined
+  if (force !== undefined && typeof force !== 'boolean') throw new Error('force must be a boolean')
+  return force === true
 }
 
 function conversationIds(args: ActionInput<{ ids: number[] }>): ConversationId[] {
@@ -347,9 +406,18 @@ export default (host: ExtensionHost) => {
   host.want(Release)
   host.want(Previews)
   host.want(ExternalSessions)
+  host.want(PendingReplies)
+  host.onOpen(async (opened) => {
+    const lifecycle = releaseLifecycle(host)
+    lifecycle.controller = new AbortController()
+    opened.defer(async () => {
+      lifecycle.controller.abort()
+      await Promise.allSettled(lifecycle.inFlight)
+    })
+  })
   host.implement(ConversationsApi, {
     subject: (id, caller) => subject(host, id, caller),
-    concludeIn: (tx, ids, by) => concludeIn(host, tx, ids, by),
+    concludeIn: (tx, ids, by, options) => concludeIn(host, tx, ids, by, options),
     concludedIn,
     summaryModel: () => summaryModel(host),
     summaryModelStatus: () => summaryModelStatus(host),
@@ -386,6 +454,8 @@ export default (host: ExtensionHost) => {
       hook(GenerationTask, {
         beforeInput: async (_input, api) => {
           await resumeWithAncestorsIn(api.tx, [api.conversationId])
+          const metadata = await api.tx.doc(host.metadata, api.conversationId)
+          if (metadata.stoppedBy !== undefined) delete metadata.stoppedBy
           return identityNoteOncePerContextHead(api.tx, api.conversationId)
         },
         beforeRequest: (request, api) => {

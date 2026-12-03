@@ -56,14 +56,15 @@ conclude and retitle.
 
 Called from the browser with `api.action`, or from codemode with `tools.action({extension: 'conversations', …})`.
 
-- `conclude {ids}`: refuses the whole call for unknown ids, subagents, listed roots and standing agents (marked by the
-  service's `setStanding`, never by label or title). It adds the ids to `ext.conversations.concluded` in one
+- `conclude {ids, force?}`: refuses the whole call for unknown ids, subagents, listed roots, standing agents (marked by
+  the service's `setStanding`, never by label or title), and targets still holding an unanswered reply-expected message
+  from the caller unless `force: true` is passed on a UI call. It adds the ids to `ext.conversations.concluded` in one
   transaction. Then, holding the tree's external harness sessions stopped (`conversations.external-sessions`) until
   cleanup ends, it stops them: `abort({ background: true })` ends every task they own, subagents included, and
   withdraws queued inputs, unless an agent concludes its own tree, since it would wait for itself. It then stops the
-  tree's previews (`conversations.previews` point, instance provides it) and frees checkouts
+  tree's previews (`conversations.previews` point, instance provides it) and starts freeing checkouts in the background
   (`conversations.release`, workspaces provides it; unlanded or uncommitted work is kept). Returns
-  `{ concluded, stopped, previews, kept }`. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
+  `{ concluded, stopped, previews }`. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
   action stops work: the automatic conclude of a landed branch or an ended side chat calls `concludeIn` once the
   conversation is idle, and a finished script automation concludes its watcher in the commit that records the
   finish, even mid-turn.
