@@ -9,7 +9,8 @@ Never claim a UI change works without an image of it.
 
 ## Where to look
 
-- `web/` and built-in `extensions/` changes in the host's own checkout reload in the running host: omit `url`.
+- `web/`, built-in `extensions/` changes in the host's own checkout and user `~/.ultimate/extensions/` reload in the
+  running host: omit `url`. A preview copies user extensions when it starts, so start it after the edit.
 - A worktree, a branch or a project `.ultimate/extensions/` change does not reach the host: start a preview of the
   checkout (`instance start`) and pass its URL. `server/` or `shared/` changes need a fresh preview.
 
