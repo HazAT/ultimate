@@ -44,9 +44,11 @@ export function ModelControl() {
     const target = named && runsOn(named)
     if (!target) return undefined
     const listed = models()?.models.find((model) => `${model.provider}/${model.id}` === target)
-    return listed?.available ? { family: named, target } : undefined
+    return listed?.available
+      ? { family: named, model: { provider: listed.provider, modelId: listed.id } }
+      : undefined
   })
-  const moving = createWrites()
+  const writes = createWrites()
   return (
     <>
       <Show
@@ -67,7 +69,6 @@ export function ModelControl() {
       >
         {(dialog) => {
           const [open, setOpen] = useDialog(dialog)
-          const writes = createWrites()
           return (
             <Popover onOpenChange={setOpen} open={open()}>
               <PopoverTrigger
@@ -114,26 +115,21 @@ export function ModelControl() {
       <Show when={moveTo()}>
         {(move) => (
           <Button
-            aria-label={`Switch to ${move().target}`}
+            aria-label={`Switch to ${move().model.provider}/${move().model.modelId}`}
             class={cn(toolbarButton, 'text-foreground')}
-            data-pending={moving.pending() ? '' : undefined}
-            disabled={moving.pending() !== undefined}
+            data-pending={writes.pending() ? '' : undefined}
+            disabled={writes.pending() !== undefined}
             onClick={(_, details) => {
-              const target = move().target
-              const provider = target.slice(0, target.indexOf('/'))
-              void moving.run('move', () =>
-                current.select(
-                  { provider, modelId: modelIdOf(target) },
-                  details.source,
-                  move().family,
-                ),
+              const { model, family: target } = move()
+              void writes.run(`family/${target.name}`, () =>
+                current.select(model, details.source, target),
               )
             }}
             size={null}
-            title={moving.error() ?? `Switch to ${familyTitle(move().family.name)}'s current model`}
+            title={writes.error() ?? `Switch to ${familyTitle(move().family.name)}'s current model`}
             variant={null}
           >
-            → {modelIdOf(move().target)}
+            → {move().model.modelId}
           </Button>
         )}
       </Show>
