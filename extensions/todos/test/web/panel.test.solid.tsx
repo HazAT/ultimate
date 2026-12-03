@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { ExtensionName } from '@/sdk/solid'
 import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
 import type { UiUpdateRequest } from '../../../../shared/protocol.ts'
+import { parseConversationId } from '../../../../lib/ids.shared.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import type { Todo } from '../../refs.ts'
@@ -239,4 +240,53 @@ it('links the URLs in a to-do, and only its checkbox ticks it', async ({ onTestF
   row.querySelector<HTMLElement>('[role="checkbox"]')!.click()
   await settle()
   expect(harness.actions).toEqual([{ name: 'done', args: { id: 1 }, source: 'person' }])
+})
+
+it('shows a conversation mention in a to-do as its chip, beside its URL links', async ({
+  onTestFinished,
+}) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const { default: conversations } = await import('../../../conversations/web.solid.tsx')
+  await registry.setLoaders({
+    'extensions/conversations/web.solid.tsx': async () => ({ default: conversations }),
+  })
+  store.start()
+  onTestFinished(() => store.stop())
+  harness.sources.at(-1)!.open()
+  harness.actions.length = 0
+  const container = renderSolid(() => (
+    <ExtensionName value="todos">
+      <TodoList />
+    </ExtensionName>
+  ))
+  await settle()
+  harness.sources
+    .at(-1)!
+    .send('conversations', [
+      { id: parseConversationId(123), title: 'Fix the sidebar', busy: false },
+    ])
+  harness.server!.of(1)!.send('doc', {
+    kind: 'todos',
+    value: { next: 2, items: [todo(1, 'user', 'Check #123 and https://example.com')] },
+  })
+  await settle()
+  flush()
+  const row = container.querySelector('[data-todo="1"]')!
+  const chip = row.querySelector<HTMLAnchorElement>('a[data-conversation-mention="123"]')
+  expect(chip).not.toBeNull()
+  expect(
+    [...row.querySelectorAll<HTMLAnchorElement>('a[target="_blank"]')].map((link) => [
+      link.textContent,
+      link.href,
+    ]),
+  ).toEqual([['https://example.com', 'https://example.com/']])
+
+  harness.writes.length = 0
+  chip!.click()
+  await uiState.flush()
+  expect(harness.writes).toContainEqual({ key: 'shell.conversation', value: 123, source: 'person' })
+  expect(harness.actions).toEqual([])
 })
