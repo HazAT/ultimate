@@ -1,7 +1,8 @@
-/** ShowMe in the browser: each question's recording and the action to repair a broken replay. Browser-safe. */
+/** ShowMe in the browser: each question's recording, its verification, and the action to repair a broken replay. Browser-safe. */
 import type { JsonValue } from '@earendil-works/chord/json'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
+import { defineEvent } from '../../shared/events.ts'
 
 export type ShowMeStep = {
   say: string
@@ -11,13 +12,20 @@ export type ShowMeStep = {
   expect?: { label: string; is?: Record<string, JsonValue> }
 }
 
+/**
+ * One question's walkthrough. Only `ready` has a route to show (`steps`), one that passed a replay with the real player.
+ * While `recording` or `repairing`, `candidate` is the route being verified under the one-use token `verify`, and
+ * `failed` the step its last verification broke at. `reported`: ShowMe sent the branch what did not work (`reported`),
+ * so there is nothing to show; the branch fixes it.
+ */
 export type ShowMeScript = {
-  status: 'recording' | 'ready' | 'stuck' | 'broken' | 'repairing'
+  status: 'recording' | 'repairing' | 'ready' | 'reported'
   previewUrl: string
   steps?: ShowMeStep[]
-  found?: false
-  stuck?: string
-  broken?: { step: number; reason: string }
+  candidate?: ShowMeStep[]
+  verify?: string
+  failed?: { step: number; reason: string }
+  reported?: string
   changed?: boolean
 }
 
@@ -32,3 +40,28 @@ export const RepairAction = actionRef<
   { conversation: ConversationId; message: number; step: number; reason: string },
   { started: boolean }
 >('showme', 'repair')
+
+/**
+ * `{ conversation, message, verify, ok, step?, reason? }` → `{}`: the verification replay `verify` of a candidate
+ * walkthrough ended; only a passing one makes it `ready`.
+ */
+export const VerifiedAction = actionRef<
+  {
+    conversation: ConversationId
+    message: number
+    verify: string
+    ok: boolean
+    step?: number
+    reason?: string
+  },
+  Record<string, never>
+>('showme', 'verified')
+
+/** The verification replay `verify` passed every step. */
+export const Verified = defineEvent<{ verify: string }>('showme.verified')
+
+/** The verification replay `verify` broke at zero-based `step` with `reason`. */
+export const VerifyFailed = defineEvent<{ verify: string; step: number; reason: string }>(
+  'showme.verify-failed',
+  { fails: 'showme.verified' },
+)

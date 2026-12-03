@@ -19,6 +19,19 @@ export function Walkthrough() {
   const scripts = useDocOf(() => conversation, ScriptsDoc)
   const known = useExternal(previews, onPreviewsChange)
   const surface = useStore((state) => state.ui.surface?.id)
+  const { verify } = page
+  if (verify) {
+    let started = false
+    createEffect(
+      () => (known() && surface() ? scripts()?.[page.message] : undefined),
+      (script) => {
+        if (!script || started || script.verify !== verify) return
+        started = true
+        untrack(() => void startReplay(conversation, page.message, script, verify))
+      },
+    )
+    return null
+  }
   let launch = takeLaunch()
   createEffect(
     () => {
@@ -34,6 +47,7 @@ export function Walkthrough() {
           now.message === page.message &&
           now.phase !== 'waiting' &&
           now.phase !== 'failed' &&
+          now.phase !== 'broken' &&
           now.phase !== 'ready'
         if (playing && seen.status === 'ready') return
         if (playing) stopReplay()

@@ -26,11 +26,22 @@ vi.mock('../../../instance/ui.solid.tsx', () => ({
   onPreviewsChange: () => () => {},
 }))
 const [records, setRecords] = createRoot(() => createStore<Record<number, ShowMeScript>>({}))
-vi.mock('@/sdk/solid', async (original) => ({
-  ...(await original<typeof import('@/sdk/solid')>()),
-  useDocOf: () => () => records,
-  useStore: () => () => 'agent',
-}))
+const actionCalls: { name: string; args: unknown }[] = []
+vi.mock('@/sdk/solid', async (original) => {
+  const sdk = await original<typeof import('@/sdk/solid')>()
+  return {
+    ...sdk,
+    api: {
+      ...sdk.api,
+      action: async (ref: { name: string }, args: unknown) => {
+        actionCalls.push({ name: ref.name, args })
+        return {}
+      },
+    },
+    useDocOf: () => () => records,
+    useStore: () => () => 'agent',
+  }
+})
 vi.mock('../../../read-aloud/ui.solid.tsx', () => ({
   speech: {
     load() {},
@@ -232,7 +243,7 @@ it('a walkthrough tab plays once from the card, never from a guessed link or a r
   mount(new URL(walkthroughHref(parseConversationId(7), 8)).search)
   flush()
   expect(location.search).toBe('?showme=7%3A8')
-  expect(line()).toBe('ShowMe is still recording this walkthrough…')
+  expect(line()).toBe('ShowMe is still preparing this walkthrough…')
   expect(labels()).toEqual([])
   change((script) => {
     script.status = 'ready'
@@ -242,26 +253,83 @@ it('a walkthrough tab plays once from the card, never from a guessed link or a r
   expect(currentReplay()).toMatchObject({ phase: 'opening' })
   change((script) => {
     script.status = 'repairing'
-    script.broken = { step: 0, reason: 'Gone' }
   })
   flush()
   expect(currentReplay()).toMatchObject({ phase: 'waiting' })
+  expect(line()).toBe('Repairing… ShowMe is finding a route that works, then checks it.')
   expect(labels()).toEqual([])
   change((script) => {
     script.status = 'ready'
+    script.steps = [{ say: 'Two.' }]
+    script.changed = true
   })
+  flush()
+  expect(currentReplay()).toMatchObject({ phase: 'ready', steps: [{ say: 'Two.' }] })
+  expect(labels()).toEqual(['Play the walkthrough from step 1'])
   mount('/?showme=7:8')
   flush()
   expect(currentReplay()).toMatchObject({ phase: 'ready' })
   expect(line()).toBe('Press ▶ to start the walkthrough.')
   expect(labels()).toEqual(['Play the walkthrough from step 1'])
-  const stuck: ShowMeScript = {
-    status: 'stuck',
+  const reported: ShowMeScript = {
+    status: 'reported',
     previewUrl: preview.url,
-    stuck: 'No timeline here.',
+    reported: 'No timeline here.',
   }
-  expect(primeReplay(parseConversationId(7), 8, stuck)).toBe(false)
+  expect(primeReplay(parseConversationId(7), 8, reported)).toBe(false)
   flush()
-  expect(line()).toBe("ShowMe couldn't use it: No timeline here.")
+  expect(line()).toContain('ShowMe told the branch what did not work')
   expect(labels()).toEqual([])
+})
+
+it('a verification replay plays the candidate route silently and reports a broken step instead of repairing', async () => {
+  running = preview
+  frame.src = `${preview.url}?shell=`
+  const origin = new URL(preview.url).origin
+  const window = frame.contentWindow!
+  window.postMessage = ((message: ToFrame) => {
+    const reply = (data: FromFrame) =>
+      dispatchEvent(new MessageEvent('message', { data, origin, source: window }))
+    if (message.showme === 'hello') reply({ showme: 'ready', replay: message.replay })
+    else if (message.showme === 'step')
+      reply(
+        message.step.say === 'Search.'
+          ? {
+              showme: 'done',
+              replay: message.replay,
+              id: message.id,
+              ok: false,
+              broken: 'no control named Search commands',
+            }
+          : { showme: 'done', replay: message.replay, id: message.id, ok: true },
+      )
+  }) as Window['postMessage']
+  actionCalls.length = 0
+  vi.useFakeTimers()
+  const replay = startReplay(
+    parseConversationId(7),
+    9,
+    {
+      status: 'recording',
+      previewUrl: preview.url,
+      candidate: [{ say: 'Open the palette.' }, { say: 'Search.' }],
+      verify: 'v-1',
+    },
+    'v-1',
+  )
+  await vi.runAllTimersAsync()
+  await replay
+  expect(actionCalls).toEqual([
+    {
+      name: 'verified',
+      args: {
+        conversation: 7,
+        message: 9,
+        verify: 'v-1',
+        ok: false,
+        step: 1,
+        reason: 'no control named Search commands',
+      },
+    },
+  ])
 })

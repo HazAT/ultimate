@@ -20,11 +20,19 @@ import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { InstanceApi } from '../instance/api.ts'
 import { Branch } from '../lineage/api.ts'
-import { MessageSent } from '../messages/api.ts'
+import { MessageSent, MessagesApi } from '../messages/api.ts'
+import type { MessagesService } from '../messages/api.ts'
 import { SubagentsApi } from '../subagents/api.ts'
 import { gather } from './gather.ts'
 import type { BlindInput, IntentBrief } from './gather.ts'
-import { ParentOriginsAction, RepairAction, ScriptsDoc } from './refs.ts'
+import {
+  ParentOriginsAction,
+  RepairAction,
+  ScriptsDoc,
+  Verified,
+  VerifiedAction,
+  VerifyFailed,
+} from './refs.ts'
 import type { ShowMeScript, ShowMeStep } from './refs.ts'
 
 type Target = { conversation: ConversationId; message: number }
@@ -88,60 +96,108 @@ const steps = arr(
   { minItems: 1 },
 )
 
-const save = defineTool({
-  name: 'showme_save',
-  deferred: true,
-  callers: ['model'],
-  ...safeToRerun(
-    'Saving and consuming the one-use target commit together; a rerun of that call sees its receipt.',
-  ),
-  description:
-    'Save the walkthrough: {steps:[{say,do?,expect?}]} by visible labels, or {found:false,stuck,steps?} when you cannot use the feature.',
-  parameters: union([obj({ steps }), obj({ found: lit(false), stuck: text(), steps: opt(steps) })]),
-  async execute(result, api, ctx) {
-    for (const step of result.steps ?? []) {
-      const target = step.do && 'label' in step.do ? step.do : undefined
-      if (
-        [target?.label, target?.row, step.expect?.label].some((label) =>
-          /^c\d+$/.test(label?.trim() ?? ''),
+function saveTool(host: ExtensionHost) {
+  return defineTool({
+    name: 'showme_save',
+    deferred: true,
+    callers: ['model'],
+    ...safeToRerun(
+      'A save is keyed by its call id: a rerun finds its own candidate or report and sends its report once.',
+    ),
+    description:
+      'Save a candidate walkthrough {steps:[{say,do?,expect?}], report?} by visible labels, then verify it with the browser call the result names; only a passing replay is shown. {found:false,stuck} reports to the branch that you cannot use the feature. report: anything else that does not work, for the branch to fix.',
+    parameters: union([
+      obj({ steps, report: opt(text()) }),
+      obj({ found: lit(false), stuck: text(), steps: opt(steps) }),
+    ]),
+    async execute(result, api, ctx) {
+      for (const step of result.steps ?? []) {
+        const target = step.do && 'label' in step.do ? step.do : undefined
+        if (
+          [target?.label, target?.row, step.expect?.label].some((label) =>
+            /^c\d+$/.test(label?.trim() ?? ''),
+          )
         )
-      )
-        throw new Error(
-          'Replace browser refs like c12 with the visible label and, if needed, kind and row text.',
+          throw new Error(
+            'Replace browser refs like c12 with the visible label and, if needed, kind and row text.',
+          )
+      }
+      const verify = api.callId
+      const { conversation, message } = await api.commit(async (tx) => {
+        const claim = await tx.doc(SaveTarget, api.conversationId)
+        if (!claim.target) throw new Error('Only the active ShowMe recorder may save; stop here.')
+        const target = { ...claim.target }
+        const script = (await tx.doc(Scripts, target.conversation))[target.message]
+        if (claim.savedBy === api.callId) return target
+        if (script.status !== 'recording' && script.status !== 'repairing')
+          throw new Error('This walkthrough is already verified or reported; stop here.')
+        if ('found' in result) {
+          script.status = 'reported'
+          script.reported = result.stuck
+          delete script.steps
+          delete script.candidate
+          delete script.verify
+        } else {
+          script.candidate = result.steps
+          script.verify = verify
+          delete script.failed
+        }
+        claim.savedBy = api.callId
+        return target
+      }, ctx)
+      const report = 'found' in result ? result.stuck : result.report
+      if (report)
+        await tell(
+          host,
+          api.conversationId,
+          conversation,
+          message,
+          report,
+          `showme:${api.callId}`,
+          ctx,
         )
-    }
-    await api.commit(async (tx) => {
-      const claim = await tx.doc(SaveTarget, api.conversationId)
-      if (claim.savedBy === api.callId) return
-      if (!claim.target)
-        throw new Error(
-          'Only the active ShowMe recorder may save, once; use repair to change a saved script.',
-        )
-      const { conversation, message } = claim.target
-      const scripts = await tx.doc(Scripts, conversation)
-      const { previewUrl, broken, steps: previous } = scripts[message]
-      scripts[message] =
-        'found' in result
-          ? broken
-            ? {
-                previewUrl,
-                status: 'broken',
-                steps: previous,
-                broken: { step: broken.step, reason: result.stuck },
-              }
-            : { previewUrl, status: 'stuck', ...result }
-          : {
-              previewUrl,
-              status: 'ready',
-              steps: result.steps,
-              ...(broken && !isDeepStrictEqual(previous, result.steps) ? { changed: true } : {}),
-            }
-      claim.savedBy = api.callId
-      delete claim.target
-    }, ctx)
-    return { output: [{ type: 'text', text: 'Saved.' }] }
-  },
-})
+      if ('found' in result)
+        return { output: [{ type: 'text', text: 'Reported to the branch. Stop here.' }] }
+      const url = new URL(host.system().process.url)
+      url.searchParams.set('showme', `${conversation}:${message}`)
+      url.searchParams.set('verify', verify)
+      const call = {
+        url: url.href,
+        steps: [{ until: { event: Verified.name, where: { verify } }, timeoutMs: 120_000 }],
+        screenshot: false,
+      }
+      return {
+        output: [
+          {
+            type: 'text',
+            text: `Saved as a candidate; nobody sees it yet. Verify it now with exactly this browser call, which replays your steps with the real player on the preview: ${JSON.stringify(call)}. If it fails, the result names the step and the reason: fix the route and save again. Stop once it passes.`,
+          },
+        ],
+      }
+    },
+  })
+}
+
+async function tell(
+  host: ExtensionHost,
+  from: ConversationId,
+  branch: ConversationId,
+  message: number,
+  problem: string,
+  requestId: string,
+  ctx: Parameters<MessagesService['send']>[3],
+) {
+  await host.need(MessagesApi).send(
+    from,
+    {
+      to: `#${branch}`,
+      text: `ShowMe, preparing the walkthrough for your question #${message} on its preview, found something that does not work. Fix it before the user sees it: ${problem}`,
+      reply: false,
+    },
+    requestId,
+    ctx,
+  )
+}
 
 const completed = { status: 'terminal', outcome: { status: 'completed', result: null } } as const
 const tools = ['browser', 'showme_save']
@@ -309,16 +365,33 @@ function recorder(host: ExtensionHost) {
           }, ctx)
         }
       },
-      settle: ({ input, state: { checkpoint } }, runtime, ctx) =>
-        runtime.commit(async (tx) => {
+      settle: async ({ input, id, state: { checkpoint } }, runtime, ctx) => {
+        const script = (await runtime.snapshot(Scripts, input.conversation, ctx))?.[input.message]
+        const unverified =
+          script && (script.status === 'recording' || script.status === 'repairing')
+        const reason = script?.failed
+          ? `its last replay broke at step ${script.failed.step + 1}: ${script.failed.reason}`
+          : 'it ended without a walkthrough that passed a replay'
+        if (unverified)
+          await tell(
+            host,
+            checkpoint.child,
+            input.conversation,
+            input.message,
+            `ShowMe could not make a walkthrough work: ${reason}.`,
+            `showme:${id}:settle`,
+            ctx,
+          )
+        return runtime.commit(async (tx) => {
           await failed(
             tx,
             input,
-            'ShowMe ended without saving a script. Check its conversation and ask a new question to record again.',
+            `ShowMe could not make a walkthrough work: ${reason}.`,
             checkpoint.child,
           )
           return completed
-        }, ctx),
+        }, ctx)
+      },
     },
     abort: ({ input, state: { checkpoint } }, runtime, ctx) =>
       runtime.commit(async (tx) => {
@@ -340,19 +413,14 @@ async function failed(
   reason: string,
   child?: ConversationId,
 ) {
-  if (child !== undefined) {
-    const claim = await tx.doc(SaveTarget, child)
-    if (!claim.target) return
-    delete claim.target
-  }
+  if (child !== undefined) delete (await tx.doc(SaveTarget, child)).target
   const script = (await tx.doc(Scripts, conversation))[message]
-  if (script.status === 'repairing' && script.broken) {
-    script.status = 'broken'
-    script.broken.reason = reason
-  } else {
-    script.status = 'stuck'
-    script.stuck = reason
-  }
+  if (script.status !== 'recording' && script.status !== 'repairing') return
+  script.status = 'reported'
+  script.reported = reason
+  delete script.steps
+  delete script.candidate
+  delete script.verify
 }
 
 const taskOwner = (conversationId: ConversationId) => ({
@@ -391,7 +459,7 @@ export default function showme(host: ExtensionHost) {
     },
     { from: 'now' },
   )
-  return defineExtension({ name: 'showme', tasks: [task], tools: [save] })
+  return defineExtension({ name: 'showme', tasks: [task], tools: [saveTool(host)] })
 }
 
 export const actions = {
@@ -423,11 +491,10 @@ export const actions = {
     return host.harness().commit(async (tx) => {
       const script = (await tx.doc(Scripts, branch))[message]
       if (script?.status === 'repairing') return { started: false }
-      if ((script?.status !== 'ready' && script?.status !== 'broken') || !script.steps?.[step])
-        throw new Error('Repair needs an existing ShowMe script and a step within it.')
+      if (script?.status !== 'ready' || !script.steps?.[step])
+        throw new Error('Repair needs a ready ShowMe walkthrough and a step within it.')
       await requireRecordedPreview(host, branch, script.previewUrl)
       script.status = 'repairing'
-      script.broken = { step, reason }
       delete script.changed
       await tx.createTask(
         task,
@@ -436,5 +503,39 @@ export const actions = {
       )
       return { started: true }
     }, context)
+  }),
+  verified: implementAction(VerifiedAction, async (args, { host }) => {
+    const { conversation, message, verify, ok, step, reason } =
+      args && typeof args === 'object' && !Array.isArray(args) ? args : {}
+    if (
+      typeof conversation !== 'number' ||
+      typeof message !== 'number' ||
+      typeof verify !== 'string' ||
+      typeof ok !== 'boolean' ||
+      (!ok && (typeof step !== 'number' || typeof reason !== 'string'))
+    )
+      throw new Error('Expected { conversation, message, verify, ok, step?, reason? }.')
+    const branch = parseConversationId(conversation)
+    await host.harness().commit(async (tx) => {
+      const script = (await tx.doc(Scripts, branch))[message]
+      if (!script || script.verify !== verify || !script.candidate)
+        throw new Error('This verification replay is not the current one; save and verify again.')
+      if (!ok) {
+        const failure = { step: Number(step), reason: String(reason) }
+        script.failed = failure
+        await host.emit(tx, VerifyFailed, { verify, ...failure })
+        return
+      }
+      const repaired = script.status === 'repairing'
+      script.changed = repaired && !isDeepStrictEqual(script.steps, script.candidate)
+      if (!script.changed) delete script.changed
+      script.steps = script.candidate
+      script.status = 'ready'
+      delete script.candidate
+      delete script.verify
+      delete script.failed
+      await host.emit(tx, Verified, { verify })
+    }, context)
+    return {}
   }),
 }

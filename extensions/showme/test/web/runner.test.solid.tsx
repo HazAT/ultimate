@@ -220,3 +220,65 @@ it('leaves an unmarked popup open and breaks the step with its label', async () 
   expect(pressed).not.toHaveBeenCalled()
   stop()
 })
+
+it('keeps open a marked popup the previous step opened, and acts inside it', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  Object.defineProperty(Element.prototype, 'animate', {
+    configurable: true,
+    value: () => ({ finished: Promise.resolve() }),
+  })
+  const searched = vi.fn<() => void>()
+  const [open, setOpen] = createSignal(false)
+  const container = renderSolid(() => (
+    <>
+      <Button onClick={() => setOpen(true)}>Open commands</Button>
+      <Dialog open={open()} onOpenChange={setOpen}>
+        <DialogContent data-showme-dismiss="">
+          <DialogTitle>Command Palette</DialogTitle>
+          <Button onClick={searched}>Show recent activity</Button>
+        </DialogContent>
+      </Dialog>
+      <div data-cursor />
+    </>
+  ))
+  const frame = document.body.appendChild(document.createElement('iframe'))
+  const parent = frame.contentWindow!
+  const done: FromFrame[] = []
+  const answered = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  parent.postMessage = (message: FromFrame) => {
+    if (message.showme !== 'done') return
+    done.push(message)
+    answered[message.id].resolve()
+  }
+  const stop = createRunner(
+    parent,
+    [origin],
+    container.querySelector<HTMLElement>('[data-cursor]')!,
+  )
+  const send = (data: ToFrame) =>
+    dispatchEvent(new MessageEvent('message', { data, origin, source: parent }))
+  send({ showme: 'hello', replay })
+  send({
+    showme: 'step',
+    replay,
+    id: 0,
+    step: { say: 'Open the palette.', do: { label: 'Open commands', action: 'press' } },
+  })
+  await answered[0].promise
+  await settle()
+  expect(document.querySelector('[data-showme-dismiss][data-open]')).not.toBeNull()
+  send({
+    showme: 'step',
+    replay,
+    id: 1,
+    step: { say: 'Pick activity.', do: { label: 'Show recent activity', action: 'press' } },
+  })
+  await answered[1].promise
+  expect(done).toEqual([
+    { showme: 'done', replay, id: 0, ok: true },
+    { showme: 'done', replay, id: 1, ok: true },
+  ])
+  expect(searched).toHaveBeenCalledOnce()
+  stop()
+  frame.remove()
+})
