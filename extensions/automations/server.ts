@@ -32,7 +32,7 @@ import { SubagentsApi } from '../subagents/api.ts'
 import { MessagesApi } from '../messages/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
-import { AutomationsApi, Hold } from './api.ts'
+import { AutomationsApi } from './api.ts'
 import {
   CreateAction,
   DeleteAction,
@@ -836,7 +836,6 @@ export default function automations(host: ExtensionHost) {
   host.need(SubagentsApi)
   host.need(MessagesApi)
   host.need(WorkspacesApi)
-  host.want(Hold)
   host.need(ConversationsApi)
   const api = backend(host)
   backends.set(host, api)
@@ -859,6 +858,7 @@ export default function automations(host: ExtensionHost) {
     },
     trigger: api.trigger.register,
     matched: api.trigger.matched,
+    hold: api.hold,
   })
   api.trigger.install()
   host.onOpen(async (opened) => {

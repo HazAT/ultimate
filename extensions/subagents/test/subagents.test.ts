@@ -175,7 +175,8 @@ async function fixture(
       continues: (input) => input.requestId?.startsWith('watchdog-retry:') === true,
       continuations: async () => [],
     })
-  if (failures === 'watchdog')
+  if (failures === 'watchdog') {
+    services.provided.set('automations', { hold: () => () => {} })
     prepared.registry.install(
       watchdog(
         createTestExtensionHost({
@@ -189,6 +190,7 @@ async function fixture(
         }),
       ),
     )
+  }
   prepared.registry.install(
     codemode({
       ...prepared,

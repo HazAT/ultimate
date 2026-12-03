@@ -20,9 +20,15 @@ import { Standing } from '../../subagents/api.ts'
 import { ContextUsageDoc } from '../../conversations/api.ts'
 import { SubmitAfter, submitAfter } from '../../conversations/submit.ts'
 import automations, { actions as automationActions, Automations } from '../../automations/server.ts'
-import { Hold } from '../../automations/api.ts'
 import { DreamApi } from '../api.ts'
-import dream, { actions, branched, Next, toolStats, userActions } from '../server.ts'
+import dream, {
+  actions,
+  branched,
+  heldAfterDream,
+  Next,
+  toolStats,
+  userActions,
+} from '../server.ts'
 import { buildSeed } from '../seed.ts'
 import {
   AUTOMATION_NAME,
@@ -299,7 +305,8 @@ it("asks the user on a built-in's fire instead of dreaming, and Start launches @
   expect(await f.lastAsk()).toContain('park {handoff}')
   expect(await ask()).toMatchObject({ automation: { id, name: AUTOMATION_NAME } })
   // While it is open, neither built-in asks again.
-  expect(await f.harness.commit((tx) => f.host.need(Hold).held(tx, pause), context)).toBe(true)
+  const pauseRecord = await f.record(pause)
+  expect(await f.harness.commit((tx) => heldAfterDream(tx, pauseRecord), context)).toBe(true)
   expect(await actions.park({ handoff: 'Open: three branches.' }, f.call)).toMatchObject({
     parked: expect.any(Number),
   })
@@ -351,7 +358,8 @@ it('dreams once per chapter: neither built-in fires after a dream ran in it', as
   // The crossing counts (it re-arms below 60 as usual) but fires nothing: no wake-up, no dream ask.
   expect(await f.record(id)).toMatchObject({ fires: 0, condition: { armed: false } })
   expect(await f.requests()).toEqual([])
-  expect(await f.harness.commit((tx) => f.host.need(Hold).held(tx, pause), context)).toBe(true)
+  const pauseRecord = await f.record(pause)
+  expect(await f.harness.commit((tx) => heldAfterDream(tx, pauseRecord), context)).toBe(true)
 })
 
 it("asks @ultimate to dream on the user's Dream, prepares the next chapter, and replaces it", async () => {
