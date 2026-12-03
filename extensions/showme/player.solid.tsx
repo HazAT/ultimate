@@ -478,6 +478,9 @@ export function ReplayStrip() {
         const back = () => Math.max(0, at().index - 1)
         return (
           <>
+            <Show when={walkthroughOfPage()}>
+              <div aria-hidden="true" class="fixed inset-0 z-[39] bg-background" />
+            </Show>
             <div
               aria-hidden="true"
               class={cn(
