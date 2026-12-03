@@ -22,7 +22,16 @@ import {
 import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
-import { api, cn, errorMessage, formatAgo, notify, Provided, useProvided } from '@/sdk/solid'
+import {
+  api,
+  cn,
+  errorMessage,
+  formatAgo,
+  notify,
+  plural,
+  Provided,
+  useProvided,
+} from '@/sdk/solid'
 import { RenameAction } from '../conversations/refs.ts'
 import {
   ConversationEpic,
@@ -528,7 +537,7 @@ export function GroupLine(props: {
   return (
     <Button
       aria-expanded={props.open ? 'true' : 'false'}
-      aria-label={`${props.open ? 'Hide' : 'Show'} ${props.count} ${props.group} subagents of #${props.branch}`}
+      aria-label={`${props.open ? 'Hide' : 'Show'} ${plural(props.count, `${props.group} subagent`)} of #${props.branch}`}
       class="mx-2 flex h-7 w-[calc(100%-1rem)] min-w-0 items-center justify-start gap-1.5 rounded-md pr-2 pl-5 text-left font-mono text-[10.5px] font-normal text-muted-foreground/70 outline-none hover:bg-sidebar-accent/50 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
       data-subagent-group={props.group}
       onClick={() => props.onToggle()}
