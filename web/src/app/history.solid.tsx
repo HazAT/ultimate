@@ -132,5 +132,16 @@ export function createHistory(
     retry: () => setError(''),
     loadEarlier: (arrived: (rows: EntryRecord[]) => void) => load(undefined, arrived),
     loadDown: (target: EntryId, arrived: () => void) => load(target, arrived),
+    letGoBefore: (from: EntryId) => {
+      const rows = untrack(history)
+      const kept = rows.filter((entry) => entry.id >= from)
+      if (kept.length === rows.length) return
+      paging?.abort()
+      paging = null
+      setPending(false)
+      setHistory(kept)
+      setBefore(kept.length ? from : undefined)
+      setExhausted(false)
+    },
   }
 }

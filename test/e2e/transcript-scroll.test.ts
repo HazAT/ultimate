@@ -167,6 +167,62 @@ it('follows, escapes, returns and keeps the read row in place while history page
   await until(async () => (await place()).distance <= 1, 10_000)
 })
 
+// A tab left open kept every entry that streamed past the window as history, so it only grew: on a long branch
+// conversation it reached 48,664 DOM nodes and 85,000 accessibility nodes, and Chrome's browser process, which mirrors
+// the accessibility tree whenever an assistive app is running, held about 80 MB more for that one tab.
+it('lets go of history far above the end while it follows, and pages it back in', async () => {
+  const home = await temp('ultimate-transcript-let-go-')
+  cleanup.push(() => removeTemp(home))
+  const server = await prebuiltServer({
+    userHome: home,
+    home: join(home, 'state'),
+    port: 0,
+  })
+  cleanup.push(() => server.close())
+  const answer: FauxResponseFactory = async () => {
+    server.host.faux!.appendResponses([answer])
+    return fauxAssistantMessage(paragraph(1))
+  }
+  server.host.faux!.setResponses([answer])
+  const id = (await post(server, '/api/conversations', {})).data.id as ConversationId
+  const conversation = (await server.harness.conversation(id, context))!
+  const say = async (content: string) =>
+    (await conversation.submit({ type: 'input', content }, context)).wait(context)
+  await say('turn 0')
+
+  const browser = await chromium.launch({
+    executablePath: await browserBinary(),
+    headless: true,
+    env: { ...process.env, TMPDIR: undefined },
+  })
+  cleanup.push(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await page.goto(`${server.url}/?conversation=${id}`)
+  const turn = (n: number) =>
+    page.locator('[data-ui="transcript"]').getByText(`turn ${n}`, { exact: true })
+  await turn(0).waitFor()
+  const distance = () =>
+    page.evaluate(() => {
+      const scroll = document.querySelector('[data-ui="transcript"]')!.parentElement!
+      return scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight
+    })
+
+  // 120 turns stream past the open tab, more than its window holds: the first one goes, and the view stays at the end.
+  for (let n = 1; n <= 120; n++) await say(`turn ${n}`)
+  await turn(120).waitFor()
+  await until(async () => (await turn(0).count()) === 0, 10_000)
+  await until(async () => (await distance()) <= 1, 10_000)
+  expect(await turn(120).isVisible()).toBe(true)
+
+  // Scrolling up pages it all back in.
+  await until(async () => {
+    await page.locator('[data-ui="transcript"]').hover()
+    await page.mouse.wheel(0, -100_000)
+    return (await turn(0).count()) > 0
+  }, 20_000)
+  expect(await turn(60).count()).toBe(1)
+})
+
 // Rows that settle their size after a conversation shows (a summary row hiding, a card measuring late) once moved the
 // view up before the follow saw them, and the follow took that for the reader leaving: a warm revisit stayed 95 px
 // short of the end on real data.

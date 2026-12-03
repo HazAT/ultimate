@@ -8,6 +8,57 @@ import type { Api } from '../../web/src/sdk/api.ts'
 
 vi.mock('../../web/src/sdk/client.ts', () => ({ api: { history: vi.fn<Api['history']>() } }))
 
+it('lets go of history before a row, and pages it back in from there', async () => {
+  const id = parseConversationId(4)
+  const row = (entry: number) =>
+    ({ id: parseEntryId(entry), conversationId: id, kind: 'pi.user' }) as EntryRecord
+  const request = vi.mocked(api.history)
+  request.mockReset()
+  request.mockResolvedValue({ entries: [row(9), row(8)], before: parseEntryId(8) })
+  const window = (from: number) => Array.from({ length: 5 }, (_, n) => row(from + n))
+  const [active, setActive] = createSignal(window(10))
+  const [older, setOlder] = createSignal(parseEntryId(10))
+  const { history, dispose } = createRoot((cleanup) => ({
+    history: createHistory(id, active, older),
+    dispose: cleanup,
+  }))
+  try {
+    flush()
+    // The window moves on twice: the entries it drops stay as history.
+    setActive(window(15))
+    setOlder(parseEntryId(15))
+    flush()
+    setActive(window(20))
+    setOlder(parseEntryId(20))
+    flush()
+    expect(history.history().map((entry) => entry.id)).toEqual([
+      10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    ])
+
+    history.letGoBefore(parseEntryId(17))
+    flush()
+    expect(history.history().map((entry) => entry.id)).toEqual([17, 18, 19])
+    expect(history.entries()[0].id).toBe(17)
+    expect(history.cursor()).toBe(17)
+    history.letGoBefore(parseEntryId(17))
+    flush()
+    expect(history.history()).toHaveLength(3)
+
+    await history.loadEarlier(() => {})
+    flush()
+    expect(request).toHaveBeenCalledWith(id, 17, expect.any(AbortSignal), undefined)
+    expect(history.cursor()).toBe(8)
+
+    // Letting go of all of it leaves the view as it opened: paging starts at the window again.
+    history.letGoBefore(parseEntryId(20))
+    flush()
+    expect(history.history()).toEqual([])
+    expect(history.cursor()).toBe(20)
+  } finally {
+    dispose()
+  }
+})
+
 it('aborts in-flight history gap-fills on cleanup without reporting an error', async () => {
   const id = parseConversationId(4)
   const row = (entry: number) =>
