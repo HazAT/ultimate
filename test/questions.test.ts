@@ -93,7 +93,10 @@ async function fixture() {
     settleLanded: async () => {},
     get: async () => undefined,
   })
-  services.set('conversations', { concludedIn: async () => new Set() })
+  services.set('conversations', {
+    concludedIn: async () => new Set(),
+    concludedOnceIn: async () => new Set(),
+  })
   prepared.registry.install(messagesExtension(host))
   prepared.registry.install(questionsExtension(host))
   const observed: string[] = []

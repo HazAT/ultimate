@@ -54,7 +54,7 @@ import { Branch, Roots, Tally } from '../../lineage/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
 import { BackgroundGroups } from '../../coding-tools/api.ts'
 import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
-import { concludedIn } from '../../conversations/projection.ts'
+import { concludedIn, concludedOnceIn } from '../../conversations/projection.ts'
 import { Concluded } from '../../conversations/api.ts'
 import { UiState } from '../../../shared/ui-state.ts'
 
@@ -187,7 +187,7 @@ async function fixture(sendGate?: {
               git: async () => '',
             }
           : name === 'conversations'
-            ? { concludedIn }
+            ? { concludedIn, concludedOnceIn }
             : name === 'lineage'
               ? {
                   rootOf: (id: number, ctx: Context) => rootOf(host, id as ConversationId, ctx),
@@ -1883,6 +1883,35 @@ it("wakes the starter with a branch's answer to the user typing in it", async ()
     expect.objectContaining({ delivery: 'followUp' }),
     true,
   ])
+})
+it("leaves a concluded branch's answers to the user talking in it as notes, and still reports the starter's work", async () => {
+  // A user kept talking to three branches @ultimate had concluded: typing reopened each one, every answer woke
+  // @ultimate, and @ultimate concluded the branch again, once aborting the answer the user was waiting for.
+  const f = await fixture()
+  const b = await branched(f)
+  await f.opened.harness.commit(async (tx) => {
+    const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
+    ui['ext.conversations.concluded'] = [b.id]
+    ui['ext.conversations.concludedAt'] = { [b.id]: Date.now() }
+  }, context)
+  // The user's input reopens it, as the conversations extension's beforeInput hook does.
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(UiState, ROOT_CONVERSATION_ID))['ext.conversations.concluded'] = []
+  }, context)
+  await (await b.branch.submit({ type: 'input', content: 'Are we done?' }, context)).wait(context)
+  await b.settled()
+  const answer = (await b.from()).at(-1)!
+  expect(answer).toMatchObject({ to: 1, text: 'Answer: Are we done?' })
+  expect(answer.report).toBeUndefined()
+  expect([(await placed(f, 1, answer.id))?.data, (await placed(f, 1, answer.id))?.input]).toEqual([
+    expect.objectContaining({ delivery: 'note' }),
+    undefined,
+  ])
+  // Work the starter gives it reports as before.
+  await f.send(`#${b.id}`, 'One more check', { reply: false })
+  await until(async () => (await b.from()).length === 3)
+  await b.settled()
+  expect((await b.from()).at(-1)).toMatchObject({ to: 1, report: true })
 })
 it("places a branch's one-way message to its starter as a note", async () => {
   const f = await fixture()
