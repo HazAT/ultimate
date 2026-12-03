@@ -295,6 +295,11 @@ it('records a failed model call by classification only, never the provider messa
   expect(classify('error', 'socket hang up: ECONNRESET at status: 503')).toBe(
     'error 503 ECONNRESET',
   )
+  // An overnight proxy outage left these as a bare `error` in the trace.
+  expect(classify('error', 'Model stream stalled: my-proxy sent nothing for 300 s')).toBe(
+    'error stalled',
+  )
+  expect(classify('error', 'Request timed out.')).toBe('error timeout')
 
   // A direct completeSimple call (health's pings) is one model row as well.
   faux.setResponses([fauxAssistantMessage('pong')])
