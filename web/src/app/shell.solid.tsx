@@ -274,7 +274,11 @@ function TabIcon(props: { panel: PanelItem }) {
   )
 }
 
-function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
+function PanelTabs(props: {
+  panels: PanelItem[]
+  active: PanelItem
+  choose: (id: string) => void
+}) {
   let row!: HTMLDivElement
   let measurements!: HTMLDivElement
   const [fit, setFit] = createSignal<Fit>({ compact: false, overflow: new Set() })
@@ -383,7 +387,7 @@ function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
           </For>
         </TabsList>
         <Show when={hidden().length > 0}>
-          <DropdownMenu modal={false} onAction={(id) => openPanel(id)}>
+          <DropdownMenu modal={false} onAction={(id) => props.choose(id)}>
             <DropdownMenuTrigger
               aria-label={`${hidden().length} more panels`}
               class={cn(tab, tabButton, 'data-open:text-foreground')}
@@ -415,7 +419,7 @@ function PanelContent(props: {
 }) {
   return (
     <Tabs bind={[() => props.panel.id, props.choose]} class="flex min-h-0 flex-1 flex-col">
-      <PanelTabs active={props.panel} panels={props.tabs} />
+      <PanelTabs active={props.panel} choose={props.choose} panels={props.tabs} />
       <For each={props.tabs} keyed={key}>
         {(shown) => (
           <TabsPanel

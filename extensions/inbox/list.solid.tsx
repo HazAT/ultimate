@@ -24,7 +24,7 @@ function InboxRow(props: {
   return (
     <Button
       aria-current={props.current ? 'true' : undefined}
-      aria-label={`Read ${props.row.title} (${props.row.message === undefined ? props.row.key : `#${props.row.message}`})`}
+      aria-label={`${props.current ? 'Stop reading' : 'Read'} ${props.row.title} (${props.row.message === undefined ? props.row.key : `#${props.row.message}`})`}
       class={cn(
         'flex w-full flex-col items-stretch gap-1 px-3 py-2.5 text-left focus-visible:ring-1 hover:bg-accent/40',
         props.current && 'bg-accent/60 hover:bg-accent/60',
@@ -112,7 +112,7 @@ export function List(props: { rows: readonly Row[]; phone: boolean }) {
     description: 'Inbox: open its conversation',
   }))
   useShortcut('escape', clear, () => ({
-    ...keys(),
+    ...moves(),
     repeat: false,
     description: 'Inbox: show the panels instead',
   }))

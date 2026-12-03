@@ -109,7 +109,7 @@ it('clears the selection when the agent presses the shown row, and j picks it ag
   await settle()
   const row = agent
     .snapshot()
-    .find((entry) => !entry.offPage && entry.label === 'Read Question 21 (#21)')!
+    .find((entry) => !entry.offPage && entry.label === 'Stop reading Question 21 (#21)')!
   expect(await agent.act({ steps: [{ ref: row.ref, action: 'press' }] })).toMatchObject({
     ok: true,
   })
@@ -120,9 +120,16 @@ it('clears the selection when the agent presses the shown row, and j picks it ag
   expect(container.querySelector('[aria-current="true"]')?.getAttribute('data-inbox-row')).toBe(
     '21',
   )
+  const escape = () =>
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  escape()
+  flush()
+  expect(container.querySelector('[aria-current="true"]')).toBeNull()
+  escape()
+  flush()
   await uiState.flush()
   expect(harness.writes.map(({ value, source }) => ({ value, source }))).toEqual([
     { value: { key: 'message:21', at: 2100, open: true, cleared: true }, source: 'agent' },
-    { value: { key: 'message:21', at: 2100, open: true }, source: 'person' },
+    { value: { key: 'message:21', at: 2100, open: true, cleared: true }, source: 'person' },
   ])
 })

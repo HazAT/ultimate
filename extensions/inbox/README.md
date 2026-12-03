@@ -32,7 +32,8 @@ out behind its inline error card. Items are entries keyed by string; a question'
   branch's transcript keeps its own rule (`keyCard`) when the Inbox is not on screen.
 - **Cleared** (desktop): `Esc`, or a click on the shown row, reads nothing and fills the pane with the right panel's
   tabs (`<Panels fill />`), on the tab the right panel shows. A newer arrival does not take the pane back; `j`/`k` or a
-  click on a row reads again, `j`/`k` starting at the row the selection left.
+  click on a row reads again, `j`/`k` starting at the row the selection left. The Inbox keeps `Esc` while cleared, so
+  a second press never reaches the shown conversation's "Stop the run".
 - **Phone**: the list full width; a tap shows the item full screen with a back arrow, the answer card after the text.
 - **Zero**: "Nothing waits on you", the questions answered or dismissed today, and **Back to @ultimate**; on desktop
   in the list's column, with the panel tabs beside it.
