@@ -48,7 +48,8 @@ async function concludedOrWorkUnderway(
 }
 
 function theUsersOwnInput(entry: EntryRecord | undefined): boolean {
-  if (entry?.kind === 'pi.user') return typeof (entry.data as { device?: unknown })?.device === 'string'
+  if (entry?.kind === 'pi.user')
+    return typeof (entry.data as { device?: unknown })?.device === 'string'
   if (entry?.kind === 'review.comments') return true
   return MessageEntry.is(entry) && entry.data.from === 'user' && entry.data.re !== undefined
 }
