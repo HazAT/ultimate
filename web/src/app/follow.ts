@@ -105,6 +105,7 @@ export function follow(scroll: HTMLElement, content: HTMLElement, changed: () =>
     atBottom: () => atBottom,
     left,
     place,
+    selecting,
     stop: () => report({ following: false }),
     toBottom: (instant = false) => {
       report({ following: true })
