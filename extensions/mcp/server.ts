@@ -22,7 +22,7 @@ import type { ExtensionAction } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ReconnectAction, StatusAction } from './refs.ts'
 import type { McpServerStatus } from './refs.ts'
-import { rebuiltOnOpen } from '../../lib/errors.shared.ts'
+import { overshadowed, rebuiltOnOpen } from '../../lib/errors.shared.ts'
 
 export const reloadOnSettings = true
 export const pollActions = ['status']
@@ -182,6 +182,39 @@ function listing(server: Server, match: string | undefined) {
   ].join('\n')
 }
 const schemaOf = (tool: Tool) => `${tool.name} input: ${JSON.stringify(tool.inputSchema)}`
+
+const NAMES_IN_HINT = 30
+const wordsOf = (name: string) => name.toLowerCase().split(/[^a-z0-9]+/)
+
+function toolNames(server: Server, tool: string) {
+  if (!server.tools.length) return `${server.name} lists no tools.`
+  const prefix = `${tool.split('_')[0]}_`
+  const backend = server.tools.filter((entry) => entry.name.startsWith(prefix))
+  const guessed = new Set(wordsOf(tool))
+  const shared = (name: string) => wordsOf(name).filter((word) => guessed.has(word)).length
+  const names = (backend.length ? backend : server.tools)
+    .map((entry) => entry.name)
+    .toSorted((a, b) => shared(b) - shared(a))
+  const more = names.length - NAMES_IN_HINT
+  return (
+    `${server.name} lists no tool ${tool}. ${backend.length ? `Its ${prefix} tools` : 'Its tools'}: ` +
+    names.slice(0, NAMES_IN_HINT).join(', ') +
+    (more > 0
+      ? `, and ${more} more: mcp {server: "${server.name}"${backend.length ? `, match: "^${prefix}"` : ''}} lists them all.`
+      : '.')
+  )
+}
+
+async function toolHint(server: Server, client: McpClient, tool: string, signal?: AbortSignal) {
+  const find = () => server.tools.find((entry) => entry.name === tool)
+  const listed = find()
+  if (listed) return schemaOf(listed)
+  const listedSinceTheGuess = await client.listTools({ signal }).catch(overshadowed)
+  if (listedSinceTheGuess && server.client === client) server.tools = listedSinceTheGuess
+  const known = find()
+  return known ? schemaOf(known) : toolNames(server, tool)
+}
+
 const renewTimeoutOnProgress = () => {}
 const failure = (text: string) => ({ output: [{ type: 'text' as const, text }], isError: true })
 
@@ -396,7 +429,13 @@ export default async function mcp(host: ExtensionHost) {
                   timeoutMs: PROGRESS_RENEWED_CALL_TIMEOUT_MS,
                   onProgress: renewTimeoutOnProgress,
                 })
-                return { output: toLlmContent(result), isError: result.isError === true }
+                const output = toLlmContent(result)
+                if (result.isError !== true) return { output, isError: false }
+                const hint = await toolHint(server, client, tool, context.abortSignal)
+                return {
+                  output: [...output, { type: 'text' as const, text: hint }],
+                  isError: true,
+                }
               } catch (error) {
                 const brokenConnectionNoResend = !(
                   rateLimited(error) ||
@@ -407,11 +446,12 @@ export default async function mcp(host: ExtensionHost) {
                 )
                 if (brokenConnectionNoResend && server.client === client)
                   rebuiltOnOpen('open reconnects every configured MCP server', restart(server))
-                const known = server.tools.find((entry) => entry.name === tool)
-                return failure(
-                  `MCP ${name}/${tool} failed: ${redact(server, error)}` +
-                    (error instanceof McpError && known ? `\n${schemaOf(known)}` : ''),
-                )
+                const message = redact(server, error)
+                const hint =
+                  error instanceof McpError
+                    ? await toolHint(server, client, tool, context.abortSignal)
+                    : undefined
+                return failure(`MCP ${name}/${tool} failed: ${message}${hint ? `\n${hint}` : ''}`)
               }
             },
           }),

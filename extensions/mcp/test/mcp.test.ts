@@ -32,7 +32,7 @@ const echoTools = [
 
 /** A Streamable HTTP MCP server with `tools` (by default `echo` and `shout`), answering only requests that carry the
  * token. A call with `{text: 'busy'}` is refused with a 429, as a rate-limited gateway does; `shout` without `text` gets
- * invalid params. */
+ * invalid params. Like Tool Gateway, it refuses a tool it does not list with an error result. */
 let initializes = 0
 async function serve(token: string, tools: object[] = echoTools) {
   const server = createServer((request, response) => {
@@ -62,6 +62,23 @@ async function serve(token: string, tools: object[] = echoTools) {
             id: message.id,
             result: { content: [{ type: 'text', text: 'ratelimited' }], isError: true },
           }),
+        )
+        return
+      }
+      const refuse = (reason: string) =>
+        response.writeHead(200, { 'content-type': 'application/json' }).end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: message.id,
+            result: { content: [{ type: 'text', text: reason }], isError: true },
+          }),
+        )
+      if (
+        message.method === 'tools/call' &&
+        !tools.some((tool) => (tool as { name: string }).name === params.name)
+      ) {
+        refuse(
+          `Tool "${params.name}" is not exposed by this gateway. Use tools/list to see the currently available operations.`,
         )
         return
       }
@@ -144,7 +161,9 @@ it('connects configured servers, lists and calls their tools, and isolates a fai
     output: [{ type: 'text', text: 'echo: hi' }],
     isError: false,
   })
-  expect(await run({ server: 'echo', tool: 'echo', args: {} })).toMatchObject({ isError: true })
+  const refused = await run({ server: 'echo', tool: 'echo', args: {} })
+  expect(refused).toMatchObject({ isError: true })
+  expect(JSON.stringify(refused)).toContain('echo input: {\\"type\\":\\"object\\"')
   const shout = await run({ server: 'echo', tool: 'shout', args: { loud: true } })
   expect(shout).toMatchObject({ isError: true })
   expect(JSON.stringify(shout)).toContain('text is required')
@@ -216,6 +235,51 @@ it('lists a server too large for one tool result by name, and gives the schemas 
   const short = await text({ server: 'short' })
   expect(short).toContain('\nshort_699')
   expect(short).not.toContain('input:')
+})
+
+it("answers a guessed tool name with the server's real names", async () => {
+  const root = await temp()
+  cleanup.push(() => removeTemp(root))
+  const tool = (name: string) => ({ name, inputSchema: { type: 'object' } })
+  const url = await serve('token', [
+    tool('gws_docs_read'),
+    tool('gws_docs_list_comments'),
+    ...Array.from({ length: 40 }, (_, index) => tool(`gws_sheets_${index}`)),
+    tool('observe_query'),
+  ])
+  const closers: (() => Promise<void>)[] = []
+  const host = createTestExtensionHost({
+    userHome: root,
+    projectRoot: root,
+    projectSettings: async () => ({
+      mcpServers: { gateway: { url, headers: { Authorization: 'Bearer token' } } },
+    }),
+    onOpen: (callback: () => Promise<void>) => void callback(),
+    onClose: (callback: () => Promise<void>) => closers.push(callback),
+  })
+  const [mcpTool] = (await mcp(host)).tools!
+  cleanup.push(async () => {
+    for (const close of closers) await close()
+  })
+  const status = () => actions.status(null, { host } as never) as unknown as McpServerStatus[]
+  await until(() => status().every((server) => server.state === 'connected'))
+  const call = async (name: string) => {
+    const result = await mcpTool.execute(
+      { server: 'gateway', tool: name, args: {} },
+      {} as never,
+      {} as never,
+    )
+    expect(result.isError).toBe(true)
+    return (result.output as { text: string }[]).map((part) => part.text)
+  }
+
+  const [refusal, hint] = await call('gws_docs_get')
+  expect(refusal).toContain('is not exposed by this gateway')
+  expect(hint).toMatch(/^gateway lists no tool gws_docs_get\. Its gws_ tools: gws_docs_read, /)
+  expect(hint).toContain('gws_docs_list_comments')
+  expect(hint).not.toContain('observe_query')
+  expect(hint).toContain(', and 12 more: mcp {server: "gateway", match: "^gws_"} lists them all.')
+  expect((await call('list_alert_rules'))[1]).toContain('Its tools: ')
 })
 
 it('declares each ${NAME} of the configured servers as a secret, missing until it is written', async () => {
