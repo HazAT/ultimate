@@ -390,13 +390,19 @@ export default async function mcp(host: ExtensionHost) {
                 )
               if (!tool) return { output: [{ type: 'text', text: listing(server, match) }] }
               const client = server.client
+              const known = server.tools.find((entry) => entry.name === tool)
               try {
                 const result = await client.callTool(tool, args ?? {}, {
                   signal: context.abortSignal,
                   timeoutMs: PROGRESS_RENEWED_CALL_TIMEOUT_MS,
                   onProgress: renewTimeoutOnProgress,
                 })
-                return { output: toLlmContent(result), isError: result.isError === true }
+                const output = toLlmContent(result)
+                if (result.isError !== true) return { output, isError: false }
+                return {
+                  output: known ? [...output, { type: 'text', text: schemaOf(known) }] : output,
+                  isError: true,
+                }
               } catch (error) {
                 const brokenConnectionNoResend = !(
                   rateLimited(error) ||
@@ -407,7 +413,6 @@ export default async function mcp(host: ExtensionHost) {
                 )
                 if (brokenConnectionNoResend && server.client === client)
                   rebuiltOnOpen('open reconnects every configured MCP server', restart(server))
-                const known = server.tools.find((entry) => entry.name === tool)
                 return failure(
                   `MCP ${name}/${tool} failed: ${redact(server, error)}` +
                     (error instanceof McpError && known ? `\n${schemaOf(known)}` : ''),
