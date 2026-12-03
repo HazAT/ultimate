@@ -42,3 +42,30 @@ it('folds adjacent thinking blocks into one row with the summed duration', () =>
   flush()
   expect(rows[0].textContent).toContain('Then check the tests.')
 })
+
+it('renders each text block of a final answer on its own when no extension wraps it', () => {
+  const message = {
+    role: 'assistant',
+    content: [
+      { type: 'text', text: '```ts\nconst open = 1' },
+      { type: 'text', text: 'Plain prose after.' },
+    ],
+    stopReason: 'stop',
+    timestamp: 0,
+  } as unknown as AssistantMessage
+  const entry = { id: 30, conversationId: 7, kind: 'pi.assistant', model: [message] }
+  const container = renderSolid(() => (
+    <AssistantView
+      busy={false}
+      entry={entry as never}
+      message={message}
+      results={new Map()}
+      slots={new Map()}
+    />
+  ))
+  flush()
+  expect([...container.querySelectorAll('pre')].map((pre) => pre.textContent)).toEqual([
+    'const open = 1',
+  ])
+  expect(container.querySelector('p')?.textContent).toBe('Plain prose after.')
+})

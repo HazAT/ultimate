@@ -1,4 +1,4 @@
-import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId, TaskId, Tx } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -74,6 +74,7 @@ export async function send(
     device?: Device
     via?: Via
     report?: boolean
+    routed?: EntryId
     stillReports?: (tx: Tx) => Promise<boolean>
   } = {},
 ) {
@@ -179,6 +180,7 @@ export async function send(
       ...(images ? { images } : {}),
       ...(questions ? { questions } : {}),
       ...(report ? { report: true as const } : {}),
+      ...(options.routed === undefined ? {} : { routed: options.routed }),
       ...(via ? { via } : {}),
       ...(from === 'user' && !via && device ? writerOf(device) : {}),
     })

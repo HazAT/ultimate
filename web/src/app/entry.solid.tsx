@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import {
   AnswerSpeaker,
+  AnswerText,
   entryRenderers,
   formatDuration,
   messageItems,
@@ -173,6 +174,15 @@ export function AssistantView(props: {
       .join('\n\n'),
   )
   const shown = (index: number) => !props.blocks || props.blocks.includes(index)
+  const textRange = createMemo(() => {
+    const content = props.message.content
+    const isText = (block: (typeof content)[number]) => block.type === 'text' && !!block.text.trim()
+    const first = content.findIndex(isText)
+    const end = content.findLastIndex(isText)
+    const between = content.slice(first, end + 1)
+    return between.every((block) => block.type === 'text') ? { first, end } : undefined
+  })
+  const answerEntry = () => (final() && textRange() ? props.entry : undefined)
   const thinkingRun = (index: number) => {
     const content = props.message.content
     const thinking = (at: number) => content[at]?.type === 'thinking' && shown(at)
@@ -239,6 +249,33 @@ export function AssistantView(props: {
                     />
                   </Show>
                 )}
+              </Match>
+              <Match when={answerEntry() && block().type === 'text'}>
+                <Show when={index === textRange()?.end && answerEntry()}>
+                  {(entry) => (
+                    <RenderedPoint
+                      core={() => (
+                        <For
+                          each={props.message.content.slice(textRange()!.first, index + 1)}
+                          keyed={false}
+                        >
+                          {(part) => (
+                            <Show when={(part() as { text: string }).text}>
+                              {(words) => <Markdown text={words()} />}
+                            </Show>
+                          )}
+                        </For>
+                      )}
+                      fallback={(extension, error, inner) => (
+                        <ContributionError error={error} extension={extension}>
+                          {inner()}
+                        </ContributionError>
+                      )}
+                      input={{ entry: entry() }}
+                      point={AnswerText}
+                    />
+                  )}
+                </Show>
               </Match>
               <Match when={block().type === 'text' && (block() as { text: string }).text}>
                 {(words) => <Markdown streaming={streaming() && index === last()} text={words()} />}

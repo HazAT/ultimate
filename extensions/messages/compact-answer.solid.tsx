@@ -10,7 +10,7 @@ import {
 import { ROOT, useCompact, useConversationId, useDocOf } from '@/sdk/solid'
 import { Bubble } from './bubble.solid.tsx'
 import { Answers } from './card-parts.solid.tsx'
-import { answeredMessages, sentBy } from './data.web.ts'
+import { answeredMessages, reportOf, sentBy } from './data.web.ts'
 import { MessagesDoc } from './refs.ts'
 import { Address } from './ui.solid.tsx'
 
@@ -114,7 +114,12 @@ export function MessageAnswerLabel(props: { entry: EntryRecord }) {
   const conversation = useConversationId()
   const answers = createMemo(() => {
     const id = conversation()
-    return id === undefined ? [] : answeredMessages(log()?.messages ?? [], id, props.entry.id)
+    if (id === undefined) return []
+    const messages = log()?.messages ?? []
+    const report = reportOf(messages, props.entry)
+    return answeredMessages(messages, id, props.entry.id).filter(
+      (message) => message.reply || message.from !== report?.to,
+    )
   })
   return (
     <For each={answers()} keyed={(message) => message.id}>

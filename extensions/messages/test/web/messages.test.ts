@@ -17,6 +17,7 @@ import {
   offscreen,
   openMessages,
   outgoingState,
+  reportOf,
   scriptMessaged,
   sentBy,
   sentStatus,
@@ -568,5 +569,32 @@ describe('conversation state', () => {
     expect(conversationState({ id: 5, kind: 'other', runState: 'answered' }, messagesLog())).toBe(
       'idle',
     )
+  })
+})
+
+describe('reportOf', () => {
+  const report: Message = {
+    id: 9,
+    from: 7 as ConversationId,
+    to: 1 as ConversationId,
+    text: 'A',
+    at: 0,
+    reply: false,
+    state: 'delivered',
+    report: true,
+    routed: 30 as EntryId,
+  }
+  const answer = (stopReason: string, ...content: object[]) =>
+    row('pi.assistant', undefined, { role: 'assistant', stopReason, content }).entry
+  const text = (words: string) => ({ type: 'text', text: words })
+  const thinking = { type: 'thinking', thinking: 'hm' }
+
+  it('finds the report a stopped answer was routed as', () => {
+    expect(reportOf([report], answer('stop', thinking, text('A')))).toBe(report)
+  })
+
+  it('leaves alone answers the card cannot show whole', () => {
+    expect(reportOf([report], answer('length', text('A')))).toBeUndefined()
+    expect(reportOf([report], answer('stop', text('A'), thinking, text('B')))).toBeUndefined()
   })
 })
