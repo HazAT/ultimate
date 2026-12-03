@@ -35,7 +35,7 @@ import { activityBehavior } from './activity.ts'
 import { activityStats } from './activity-stats.ts'
 import { compactionEvents } from './compactions.ts'
 import { contextBehavior } from './context.ts'
-import { concludedIn } from './projection.ts'
+import { concludedIn, concludedOnceIn } from './projection.ts'
 import { SubmitAfter, submitAfter } from './submit.ts'
 import {
   ContextUsageDoc,
@@ -351,6 +351,7 @@ export default (host: ExtensionHost) => {
     subject: (id, caller) => subject(host, id, caller),
     concludeIn: (tx, ids, by) => concludeIn(host, tx, ids, by),
     concludedIn,
+    concludedOnceIn,
     summaryModel: () => summaryModel(host),
     summaryModelStatus: () => summaryModelStatus(host),
     requestSummary: (tx, id, request, model) => requestSummary(tx, host, id, request, model),

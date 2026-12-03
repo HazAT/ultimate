@@ -36,7 +36,7 @@ import { defineEffect } from '../../lib/effect.ts'
 import { transcribe as transcribeAudio, transcriber } from '../../lib/transcribe.ts'
 import { imagesOf, isInput } from '../../lib/entries.shared.ts'
 import { offsetEntryId, parseConversationId } from '../../lib/ids.shared.ts'
-import { openQuestion as isOpenQuestion } from '../../lib/message-state.shared.ts'
+import { answerable, openQuestion as isOpenQuestion } from '../../lib/message-state.shared.ts'
 import { checkReply, replyText } from '../../lib/question-answers.ts'
 import {
   cardKey,
@@ -482,18 +482,20 @@ async function answerCard(
   taskId: TaskId,
   ctx: Context,
 ) {
-  const stillOpen = () =>
+  const stillAnswerable = () =>
     host.harness().commit(async (tx) => {
       const message = await questionMessage(tx, reply.message)
-      return message !== undefined && isOpenQuestion(message)
+      return message !== undefined && answerable(message)
     }, ctx)
-  if (await stillOpen())
+  try {
     await host
       .need(MessagesApi)
       .answer(reply.message, reply.text, ctx, reply.device, { taskId, callId: 'answer' })
-      .catch(async (error: unknown) => {
-        if (await stillOpen()) throw error
-      })
+    return true
+  } catch (error) {
+    if (await stillAnswerable()) throw error
+    return false
+  }
 }
 
 const DraftReceipts = defineDoc<{ calls: string[] }>({
@@ -531,7 +533,7 @@ const draftAnswersTool = defineTool({
       if (fork.question === undefined) throw new Error('Only a question side chat drafts answers')
       if (fork.ending || fork.ended) throw new Error('This side chat is ending')
       const message = await questionMessage(tx, fork.question)
-      if (!message || !isOpenQuestion(message))
+      if (!message || !answerable(message))
         throw new Error('The question is no longer open; nothing to fill in')
       const questions = message.questions ?? []
       if (
@@ -1259,13 +1261,15 @@ function quietTask(host: ExtensionHost) {
             ctx,
           )
         }
-        if (fork.ending?.reason === 'answered')
-          await answerCard(host, fork.ending.reply, task.id, ctx)
+        const answerNotSent =
+          fork.ending?.reason === 'answered' &&
+          !(await answerCard(host, fork.ending.reply, task.id, ctx))
         await rm(recordings(host, id), { recursive: true, force: true })
         await runtime.commit(async (tx) => {
           const state = await tx.doc(Fork, id)
           const session = await tx.doc(Session, ROOT_CONVERSATION_ID)
-          if (session.sessions?.[source]?.id === id) session.sessions[source] = { last }
+          if (session.sessions?.[source]?.id === id)
+            session.sessions[source] = { last: answerNotSent ? { ...last, answerNotSent } : last }
           state.ended = true
           delete state.ending
           delete state.quiet

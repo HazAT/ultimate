@@ -693,3 +693,14 @@ it('resolves the root per tree for notes, the prompt and compaction', async () =
   expect(await compacted(other.id)).toContain('LINEAGE SUMMARY of This is the tally')
   expect(await compacted(branch)).toContain('LINEAGE SUMMARY of This is a branch')
 })
+
+it('branches in a project root that is no Git repository without asking Git for a commit', async () => {
+  const { server } = await fixture()
+  const first = await branchFrom(server, { from: 1, prompt: 'Add notes between conversations' })
+  await settled(server, first)
+  expect(
+    server.extensions.trace
+      .query()
+      .filter((row) => row.callee === 'workspaces' && row.name === 'workspaces.git'),
+  ).toEqual([])
+})

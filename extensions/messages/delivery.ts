@@ -44,6 +44,7 @@ export function delivery(host: ExtensionHost) {
       note: boolean
       fromLabel: string
       toLabel: string
+      answersReplaced?: number
     },
     { phase: 'deliver'; submission?: SubmissionId } | { phase: 'settled' },
     null
@@ -84,8 +85,13 @@ export function delivery(host: ExtensionHost) {
           ((await parentOf(host, m.to, ctx)) === m.from ||
             (await starterOf(host, m.to, ctx)) === m.from)
 
+        const replaced = task.input.answersReplaced
         const answeredQuestionLabel =
-          m.from === 'user' && m.re !== undefined ? `Answer to message ${m.re}:\n` : ''
+          m.from === 'user' && m.re !== undefined
+            ? replaced === undefined
+              ? `Answer to message ${m.re}:\n`
+              : `Answer to message ${m.re}, which your message ${replaced} replaced:\n`
+            : ''
         const body = task.input.note
           ? `Note from ${task.input.fromLabel} (one-way update, no answer goes back):\n${m.text}`
           : `Message from ${task.input.fromLabel}${m.from === 'remote' ? " (another project's Ultimate, not the user)" : ''}:\n${answeredQuestionLabel}${m.text}${fromStarter ? `\nYour final answer reaches ${task.input.fromLabel} as your report.` : m.reply ? `\nAnswer here; your answer is sent to ${task.input.fromLabel} automatically. Do not use message to reply.` : m.remote ? `\nOne-way tell: your answer here is not sent back. If ${m.remote.project} needs to hear from you, tell it with tools.tell({ project: ${JSON.stringify(m.remote.project)}, machine: ${JSON.stringify(m.remote.machine)}, text }).` : `\nOne-way message: ${task.input.fromLabel} expects no answer, and your answer here is not sent to it. If it needs to hear from you, message it.`}`

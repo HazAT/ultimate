@@ -27,7 +27,10 @@ afterEach(async () => {
 const step = (n: number) =>
   `## Step ${n}\n\n${'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(12)}\n\n- one\n- two\n- three`
 
-/** A branch asking two questions between long answers, another conversation, and a browser. */
+/**
+ * A branch asking a question between long answers, a second branch whose question is its newest entry (a branch keeps
+ * one open card, so the two come from two branches), another conversation, and a browser.
+ */
 async function setup() {
   const home = await temp('ultimate-question-reveal-')
   cleanup.push(() => removeTemp(home))
@@ -68,10 +71,11 @@ async function setup() {
   server.host.faux!.setResponses([route])
   const created = async () =>
     (await post(server, '/api/conversations', {})).data.id as ConversationId
-  const [branch, other] = [await created(), await created()]
-  // Started by another conversation, the branch may ask the user.
+  const [branch, late, other] = [await created(), await created(), await created()]
+  // Started by another conversation, the branches may ask the user.
   await server.harness.commit(async (tx) => {
     ;(await tx.doc(Started, branch)).by = other
+    ;(await tx.doc(Started, late)).by = other
   }, context)
   const say = async (id: number, content: string) =>
     (
@@ -81,8 +85,9 @@ async function setup() {
       )
     ).wait(context)
   // One question sits between long answers, far above the bottom the conversation opens at; the other is the newest.
-  for (const content of ['one', 'two', 'ask early', 'three', 'four', 'five', 'six', 'ask last'])
+  for (const content of ['one', 'two', 'ask early', 'three', 'four', 'five', 'six'])
     await say(branch, content)
+  for (const content of ['one', 'two', 'ask last']) await say(late, content)
   await say(other, 'hello')
   const log = () => server.harness.snapshot(Messages, ROOT_CONVERSATION_ID, context)
   const asked = (await log())!.messages.filter((message) => message.to === 'user')

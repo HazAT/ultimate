@@ -112,8 +112,9 @@ export const gist = (message: Pick<Message, 'text' | 'questions'>) => {
 }
 
 export async function openQuestionsNote(tx: Tx, conversationId: ConversationId, now: number) {
-  const canSettleEveryOpenQuestion =
-    (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === conversationId
+  const standing = await tx.doc(Standing, ROOT_CONVERSATION_ID)
+  const canSettleEveryOpenQuestion = standing.ultimate === conversationId
+  const keepsOneCard = !Object.values(standing).includes(conversationId)
   const open = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.filter(
     (m) => openQuestion(m) && (canSettleEveryOpenQuestion || m.from === conversationId),
   )
@@ -126,7 +127,7 @@ export async function openQuestionsNote(tx: Tx, conversationId: ConversationId, 
     )
     .join(
       '\n',
-    )}${canSettleEveryOpenQuestion ? `\nWhen the user decides one in your chat, settle it with tools.action({extension: 'messages', action: 'settle', args: { messageId, text }}).` : ''}`
+    )}${canSettleEveryOpenQuestion ? `\nWhen the user decides one in your chat, settle it with tools.action({extension: 'messages', action: 'settle', args: { messageId, text }}).` : ''}${keepsOneCard ? '\nA new ask replaces it: put in what still needs their decision.' : ''}`
   const perInputCacheReminder = {
     kind: 'board.open',
     data: { ids: open.map((m) => m.id) },

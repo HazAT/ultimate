@@ -26,6 +26,8 @@ export type SideChatSourceSession = {
     handedOff: boolean
     summary?: string
     failed?: string
+    /** The user's answer was not sent: its card closed, or was answered elsewhere, before it arrived. */
+    answerNotSent?: true
   }
 }
 

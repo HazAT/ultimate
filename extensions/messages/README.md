@@ -62,7 +62,9 @@ Beyond the tests, these paths were seen working in real use:
   note (`delivery: 'note'`): it starts no run, and the recipient reads it with its next request.
 - **Reports.** After each run of a branch, its final answer goes to its starter. When nothing of the branch is under
   way (run, queued input, busy subagent, pending submission, open question to the user) it wakes
-  the starter as a report; otherwise it goes as a note, since the branch will run again. A branch that the user or
+  the starter as a report; otherwise it goes as a note, since the branch will run again. A branch that was concluded
+  and that the user reopened by talking to it (typing, a diff review, a card answer) answers them as notes, so the
+  starter doesn't wake to conclude it again; an input from anyone else reports as before. A branch that the user or
   another agent concludes (not its starter, not the lander) reports once that it was concluded and by whom, naming
   `ultimate.entries(id)`, unless its starter is concluded too.
 - **Nothing goes back down.** The primary agent's final answer reaches no branch: it weighs in on a branch with
@@ -87,8 +89,15 @@ cannot call it, since a script cannot end the run. While a user message it has r
 and stays open, so it can ask one card after another.
 
 The message stays open until the user answers it: the answer card, or a typed Reply, whose input reads
-`Answer to message N:` so an asker with several cards open never guesses. Dismissing it sends the sender a one-way
-note. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
+`Answer to message N:` so the asker never guesses which card it answers. Dismissing it sends the sender a one-way
+note.
+
+**One open card per asker.** A conversation that is not a standing agent has at most one open question: its next `ask`
+closes the open one in the same commit (`state: 'dismissed'`, `closed: { replacedBy }`), and the ask's result names it.
+The replaced card leaves the Inbox and every count but stays answerable, so an answer the user was sending still
+arrives, read as `Answer to message N, which your message M replaced:`. Standing agents keep several, since
+@ultimate's cards cover different branches. When conversations are concluded, the `Concluded` reactor closes their open
+and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits in the Inbox. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
 started it (@ultimate when a coordinator or side chat started it), and the answer a `board.answered` note there;
 neither starts a run. While a sender has questions open, its next input is preceded by a `board.open` line listing
 them. `questions` render as the [questions](../questions/README.md) extension's answer card.
@@ -128,7 +137,7 @@ the message is never the user's.
 
 `Messages` (kind `board`) on the root: `{ messages: Message[]; next: number }`, the newest 300 (transcripts keep
 delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation id, `'user'` or `'remote'`; `state` is
-`sent`, `delivered`, `answered`, `dismissed`, `failed` or `stopped`.
+`sent`, `delivered`, `answered`, `dismissed`, `failed` or `stopped`; `closed` says why a question closed without the user.
 
 - `board.message`: `{ id, from, text, reply, delivery: 'steer' | 'followUp' | 'note', images?, remote? }`.
 - `board.reply`: `{ id, re, from, text, failed, stopped?, images?, remote? }`, a reply in older histories; nothing
