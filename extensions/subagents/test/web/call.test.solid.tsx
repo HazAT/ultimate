@@ -79,3 +79,36 @@ it('calls a wait recorded without an outcome done, not answered', async () => {
   expect(body).toContain('Result')
   expect(body).toContain('ended its turn without an answer')
 })
+
+it.each([
+  [{ agent: 'scout', task: 'Count the files' }, 'Task', 'Count the files'],
+  [{ action: 'message', id: 34, text: 'Check the tests too' }, 'Message', 'Check the tests too'],
+])('keeps the failed instruction in the expanded card: %j', async (args, label, instruction) => {
+  const call = subagentCall({
+    args,
+    status: 'error',
+    output: 'Subagent 34 is not running.\nTry again later.',
+  })
+  const container = renderSolid(() => <SubagentCall call={call} core={null} />)
+  expect(container.textContent).toContain('Subagent 34 is not running.')
+  expect(container.textContent).not.toContain(instruction)
+  const body = await open(container)
+  expect(body).toContain(label)
+  expect(body).toContain(instruction)
+  expect(body).toContain('Try again later.')
+})
+
+it.each([[{ action: 'stop', id: 34 }], [{ action: 'message', id: 34, text: '   ' }]])(
+  'shows no instruction section for a failed call without one: %j',
+  async (args) => {
+    const call = subagentCall({
+      args,
+      status: 'error',
+      output: 'Subagent 34 is not running.',
+    })
+    const container = renderSolid(() => <SubagentCall call={call} core={null} />)
+    const body = await open(container)
+    expect(body).not.toContain('Task')
+    expect(body).not.toContain('Message')
+  },
+)
