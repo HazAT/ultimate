@@ -27,10 +27,6 @@ const rowGap = (content: Element | undefined) =>
   content ? Number.parseFloat(getComputedStyle(content).rowGap) || 0 : 0
 const preloadOneViewportBeforeTop = '100% 0px 0px 0px'
 const screensKeptAboveTheEnd = 3
-const selectingIn = (element: Element) => {
-  const selection = getSelection()
-  return !!selection && !selection.isCollapsed && element.contains(selection.anchorNode)
-}
 
 export function createScrollKeeper(options: {
   id: ConversationId | undefined
@@ -233,9 +229,10 @@ export function createScrollKeeper(options: {
     () => (following() && !options.loading() ? history.history() : undefined),
     (historyWhileFollowing) => {
       const keptHeight = screensKeptAboveTheEnd * scroll.clientHeight
-      if (!historyWhileFollowing?.length || scroll.scrollTop <= keptHeight || selectingIn(scroll))
-        return
-      const keptFrom = scroll.getBoundingClientRect().top - keptHeight
+      const selecting = scroller()?.selecting() ?? false
+      if (!historyWhileFollowing?.length || scroll.scrollTop <= keptHeight || selecting) return
+      const viewTop = scroll.getBoundingClientRect().top
+      const keptFrom = viewTop - keptHeight
       const shown = [...content.children].filter(
         (child) => child.checkVisibility() && child.getBoundingClientRect().height > 0,
       )
@@ -243,7 +240,10 @@ export function createScrollKeeper(options: {
       const firstKeptRow = shown
         .slice(0, firstKept + 1)
         .findLast((child) => child.hasAttribute('data-entry-id'))
-      if (firstKeptRow)
+      const sentinelStaysOutOfReach =
+        !!firstKeptRow &&
+        firstKeptRow.getBoundingClientRect().top <= viewTop - 2 * scroll.clientHeight
+      if (sentinelStaysOutOfReach)
         history.letGoBefore(parseEntryId(Number(firstKeptRow.getAttribute('data-entry-id'))))
     },
   )
