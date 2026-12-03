@@ -40,7 +40,7 @@ import {
   ConversationTaskChip,
   FeatureTag,
 } from '../conversations/ui.solid.tsx'
-import { conversationState } from '../messages/ui.solid.tsx'
+import { conversationState, conversationWait } from '../messages/ui.solid.tsx'
 import type { ConversationState } from '../messages/ui.solid.tsx'
 import { RunName } from '../subagents/ui.solid.tsx'
 import { Review } from '../workspaces/ui.solid.tsx'
@@ -575,18 +575,18 @@ export function ChildRow(props: {
   const task = useProvided(ConversationTask, () => props.id)
   const conversation = createMemo(() => data.byConversation(props.id))
   const activity = () => data.row(props.id)?.activity
-  const state = createMemo(() =>
-    conversationState(
-      {
-        id: props.id,
-        kind: 'subagent',
-        runState: data.row(props.id)?.runState,
-        busy: conversation().busy,
-        parked: data.parked(props.id),
-      },
-      data.log(),
-    ),
-  )
+  const state = createMemo((): ConversationState => {
+    const facts = {
+      id: props.id,
+      kind: 'subagent' as const,
+      runState: data.row(props.id)?.runState,
+      busy: conversation().busy,
+      parked: data.parked(props.id),
+    }
+    const run = conversationState(facts, data.log())
+    if (run === 'working' || run === 'paused') return run
+    return conversationWait(facts, data.log(), data.timers()) ? 'awaiting' : run
+  })
   const working = () => state() === 'working'
   const known = () => settledState(state())
   const compact = () => props.depth !== undefined

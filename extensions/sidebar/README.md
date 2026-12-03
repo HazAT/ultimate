@@ -50,7 +50,7 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
   **failed** and **done** (answered or idle), with its mark and count, shown only when it has members. A child joins
   the most pressing group of its own subtree. Working and waiting start open, failed and done folded; a click flips a
   group, kept per branch as `group:<name>` in `ext.conversations.folds`. Inside a group each child follows at any depth
-  (`ChildRow`: mark, plan chip, role, `#id`, state), its subtree folded into its row (`+N`) while all of it is done.
+  (`ChildRow`: mark, plan chip, role, `#id`, state, `waiting` while it waits on a timer or an agent), its subtree folded into its row (`+N`) while all of it is done.
 - **Earlier · N**, then **Concluded · N**, both collapsed: landed branches and older conversations, nested under their
   source (`branchOf`) with one indent per depth. Isolated rows carry a `#<id>` badge.
 

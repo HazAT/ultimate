@@ -318,14 +318,16 @@ it("groups a branch's subagents by state and keeps an agent's open group per bra
     .snapshot()
     .find((entry) => !entry.offPage && entry.label === 'Show 2 done subagents of #12')!.ref
   expect(await agent.act({ steps: [{ ref, action: 'press' }] })).toMatchObject({ ok: true })
-  flush()
-  expect(rows()).toEqual(['13', '14', '15'])
   await uiState.flush()
+  const folds = { [branch]: ['group:done'] }
   expect(harness.writes).toContainEqual({
     key: 'ext.conversations.folds',
-    value: { [branch]: ['group:done'] },
+    value: folds,
     source: 'agent',
   })
+  uiState.receive({ [UI_REVISION]: 2, 'ext.conversations.folds': folds })
+  flush()
+  expect(rows()).toEqual(['13', '14', '15'])
 })
 
 it('lets an agent switch, rename, and persist a folded section', async ({ onTestFinished }) => {
