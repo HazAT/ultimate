@@ -26,6 +26,7 @@ export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)'
 const rowGap = (content: Element | undefined) =>
   content ? Number.parseFloat(getComputedStyle(content).rowGap) || 0 : 0
 const preloadOneViewportBeforeTop = '100% 0px 0px 0px'
+const readingWhereThisTabLeftScrolledUp = new Map<ConversationId, Reading>()
 
 export function createScrollKeeper(options: {
   id: ConversationId | undefined
@@ -70,7 +71,20 @@ export function createScrollKeeper(options: {
         : keepAcrossReload(`transcript:${id}`, () =>
             controller.following() ? undefined : readingRow(),
           )
+    let frame = 0
+    const keepPlace = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (id === undefined || reading) return
+        const row = controller.following() ? undefined : readingRow()
+        if (row) readingWhereThisTabLeftScrolledUp.set(id, row)
+        else readingWhereThisTabLeftScrolledUp.delete(id)
+      })
+    }
+    scroll.addEventListener('scroll', keepPlace, { passive: true })
     return () => {
+      cancelAnimationFrame(frame)
+      scroll.removeEventListener('scroll', keepPlace)
       release?.()
       controller.dispose()
     }
@@ -88,19 +102,42 @@ export function createScrollKeeper(options: {
       top: row.getBoundingClientRect().top - viewTop,
     }
   }
-  let reading =
+  const fromLastPage =
     id === undefined ? undefined : (takeFromLastPage(`transcript:${id}`) as Reading | undefined)
+  let reading =
+    (id === undefined ? undefined : readingWhereThisTabLeftScrolledUp.get(id)) ?? fromLastPage
+  let pagedDownToReading = false
   createEffect(
-    () => ({ rows: history.entries().length, controller: scroller() }),
-    ({ rows, controller }) => {
-      if (!reading || !controller || rows === 0) return
+    () => ({
+      rows: history.entries().length,
+      controller: scroller(),
+      pending: history.pending(),
+      error: history.error(),
+      filling: history.filling(),
+    }),
+    ({ rows, controller, pending, error, filling }) => {
+      if (!reading || !controller || rows === 0 || pending) return
       const { entryId, last, top } = reading
-      reading = undefined
       const entry = parseEntryId(entryId)
       const row =
         content.querySelector(anchorSelector({ entryId: entry, last })) ??
         content.querySelector(anchorSelector({ entryId: entry }))
-      if (!row) return
+      if (!row) {
+        const cursor = history.cursor()
+        if (!error && cursor !== undefined && entry < cursor) {
+          pagedDownToReading = true
+          void history.loadDown(entry, () => {
+            if (reading) controller.stop()
+          })
+          return
+        }
+        if (!error && filling) return
+        reading = undefined
+        if (id !== undefined) readingWhereThisTabLeftScrolledUp.delete(id)
+        if (pagedDownToReading) controller.toBottom(true)
+        return
+      }
+      reading = undefined
       controller.stop()
       const viewTop = scroll.getBoundingClientRect().top
       controller.place(scroll.scrollTop + row.getBoundingClientRect().top - viewTop - top)
@@ -108,6 +145,7 @@ export function createScrollKeeper(options: {
   )
 
   const toEnd = (instant = false) => {
+    reading = undefined
     held = null
     setTailSpace(0)
     scroller()?.toBottom(instant)
@@ -250,6 +288,7 @@ export function createScrollKeeper(options: {
     for (const element of [scroll, content, pinned]) resize.observe(element)
     const release = () => {
       held = null
+      reading = undefined
     }
     const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown']
     for (const type of inputs) scroll.addEventListener(type, release, { passive: true })
@@ -283,6 +322,7 @@ export function createScrollKeeper(options: {
     toEnd,
     stop,
     holdInView: (element: Element) => {
+      reading = undefined
       stop()
       held = element
       maxPinnedCover = 0
