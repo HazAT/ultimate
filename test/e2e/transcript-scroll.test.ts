@@ -223,6 +223,55 @@ it('lets go of history far above the end while it follows, and pages it back in'
   expect(await turn(60).count()).toBe(1)
 })
 
+// A short transcript whose history is all rows that show nothing kept its sentinel in view: letting that history go
+// paged it straight back in, forever.
+it('pages history behind empty rows in once, and keeps it while the transcript is short', async () => {
+  const home = await temp('ultimate-transcript-let-go-short-')
+  cleanup.push(() => removeTemp(home))
+  const server = await prebuiltServer({
+    userHome: home,
+    home: join(home, 'state'),
+    port: 0,
+  })
+  cleanup.push(() => server.close())
+  const answer: FauxResponseFactory = async () => {
+    server.host.faux!.appendResponses([answer])
+    return fauxAssistantMessage('Done.')
+  }
+  server.host.faux!.setResponses([answer])
+  const id = (await post(server, '/api/conversations', {})).data.id as ConversationId
+  const conversation = (await server.harness.conversation(id, context))!
+  const say = async (content: string) =>
+    (await conversation.submit({ type: 'input', content }, context)).wait(context)
+  await say('turn 0')
+  for (let n = 0; n < 400; n++)
+    await server.harness.commit(
+      (tx) => tx.appendEntry(id, { kind: 'conversations.identity', data: {} }),
+      context,
+    )
+  await say('turn 1')
+
+  const browser = await chromium.launch({
+    executablePath: await browserBinary(),
+    headless: true,
+    env: { ...process.env, TMPDIR: undefined },
+  })
+  cleanup.push(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  let pages = 0
+  page.on('request', (request) => {
+    if (/\/api\/conversations\/[^/]+\/history/.test(request.url())) pages++
+  })
+  await page.goto(`${server.url}/?conversation=${id}`)
+  const turn = (n: number) =>
+    page.locator('[data-ui="transcript"]').getByText(`turn ${n}`, { exact: true })
+  await turn(1).waitFor()
+  await until(async () => (await turn(0).count()) > 0, 15_000)
+  const shown = pages
+  await page.waitForTimeout(2000)
+  expect({ shown, later: pages }).toEqual({ shown, later: shown })
+})
+
 // Rows that settle their size after a conversation shows (a summary row hiding, a card measuring late) once moved the
 // view up before the follow saw them, and the follow took that for the reader leaving: a warm revisit stayed 95 px
 // short of the end on real data.
