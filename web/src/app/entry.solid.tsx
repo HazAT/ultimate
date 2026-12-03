@@ -174,10 +174,15 @@ export function AssistantView(props: {
       .join('\n\n'),
   )
   const shown = (index: number) => !props.blocks || props.blocks.includes(index)
-  const lastText = createMemo(() =>
-    props.message.content.findLastIndex((block) => block.type === 'text' && block.text.trim()),
-  )
-  const answerEntry = () => (final() ? props.entry : undefined)
+  const textRange = createMemo(() => {
+    const content = props.message.content
+    const isText = (block: (typeof content)[number]) => block.type === 'text' && !!block.text.trim()
+    const first = content.findIndex(isText)
+    const end = content.findLastIndex(isText)
+    const between = content.slice(first, end + 1)
+    return between.every((block) => block.type === 'text') ? { first, end } : undefined
+  })
+  const answerEntry = () => (final() && textRange() ? props.entry : undefined)
   const thinkingRun = (index: number) => {
     const content = props.message.content
     const thinking = (at: number) => content[at]?.type === 'thinking' && shown(at)
@@ -246,7 +251,7 @@ export function AssistantView(props: {
                 )}
               </Match>
               <Match when={answerEntry() && block().type === 'text'}>
-                <Show when={index === lastText() && answerEntry()}>
+                <Show when={index === textRange()?.end && answerEntry()}>
                   {(entry) => (
                     <RenderedPoint
                       core={() => <Markdown text={text()} />}

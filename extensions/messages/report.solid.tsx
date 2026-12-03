@@ -4,17 +4,13 @@ import type { JSX } from '@solidjs/web'
 import { Show, createMemo } from 'solid-js'
 import { Card, ROOT, cn, useDocOf } from '@/sdk/solid'
 import { Navigate, openMessage } from './card-parts.solid.tsx'
-import { outgoingState } from './data.web.ts'
+import { outgoingState, reportOf } from './data.web.ts'
 import { MessagesDoc } from './refs.ts'
 import { Address } from './ui.solid.tsx'
 
 export function ReportText(props: { entry: EntryRecord; core: JSX.Element }) {
   const log = useDocOf(() => ROOT, MessagesDoc)
-  const sent = createMemo(() =>
-    log()?.messages.find(
-      (m) => m.from === props.entry.conversationId && m.routed === props.entry.id,
-    ),
-  )
+  const sent = createMemo(() => reportOf(log()?.messages ?? [], props.entry))
   return (
     <Show fallback={props.core} when={sent()}>
       {(message) => {

@@ -10,7 +10,7 @@ import {
 import { ROOT, useCompact, useConversationId, useDocOf } from '@/sdk/solid'
 import { Bubble } from './bubble.solid.tsx'
 import { Answers } from './card-parts.solid.tsx'
-import { answeredMessages, sentBy } from './data.web.ts'
+import { answeredMessages, reportOf, sentBy } from './data.web.ts'
 import { MessagesDoc } from './refs.ts'
 import { Address } from './ui.solid.tsx'
 
@@ -116,11 +116,9 @@ export function MessageAnswerLabel(props: { entry: EntryRecord }) {
     const id = conversation()
     if (id === undefined) return []
     const messages = log()?.messages ?? []
-    const reportedTo = new Set(
-      messages.flatMap((m) => (m.from === id && m.routed === props.entry.id ? [m.to] : [])),
-    )
+    const report = reportOf(messages, props.entry)
     return answeredMessages(messages, id, props.entry.id).filter(
-      (message) => message.reply || !reportedTo.has(message.from),
+      (message) => message.reply || message.from !== report?.to,
     )
   })
   return (

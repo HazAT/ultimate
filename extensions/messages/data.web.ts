@@ -167,7 +167,17 @@ export function backgroundRow({
   return false
 }
 
-const routedTo = (messages: readonly Message[], entry: EntryRecord) =>
+export function reportOf(messages: readonly Message[], entry: EntryRecord) {
+  const answer = entry.model?.[0]
+  if (answer?.role !== 'assistant' || answer.stopReason !== 'stop') return undefined
+  const content = answer.content
+  const isText = (block: (typeof content)[number]) => block.type === 'text' && !!block.text.trim()
+  const between = content.slice(content.findIndex(isText), content.findLastIndex(isText) + 1)
+  if (!between.length || between.some((block) => block.type !== 'text')) return undefined
+  return routedTo(messages, entry)[0]
+}
+
+export const routedTo = (messages: readonly Message[], entry: EntryRecord) =>
   messages.filter((m) => m.from === entry.conversationId && m.routed === entry.id)
 
 export function threadRow(
