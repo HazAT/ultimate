@@ -16,7 +16,7 @@ import { speech, splitSentences } from '../read-aloud/ui.solid.tsx'
 import type { Preview } from '../instance/refs.ts'
 import type { FromFrame, ToFrame } from './protocol.web.ts'
 import { isShowMe } from './protocol.web.ts'
-import { RepairAction } from './refs.ts'
+import { RepairAction, VerifiedAction } from './refs.ts'
 import type { ShowMeScript, ShowMeStep } from './refs.ts'
 
 const READY_MS = 30_000
@@ -289,11 +289,26 @@ export async function startReplay(
   conversation: ConversationId,
   message: number,
   script: ShowMeScript,
+  verify?: string,
 ) {
   closeReplay()
   const target = runningPreviewOf(previews(), conversation, script)
-  const steps = snapshot(script.steps ?? [])
-  if (!target || !steps.length) return
+  const steps = snapshot((verify ? script.candidate : script.steps) ?? [])
+  const verified = (outcome: { ok: true } | { ok: false; step: number; reason: string }) =>
+    verify &&
+    api.action(
+      VerifiedAction,
+      { conversation, message, verify, ...outcome },
+      { conversationId: ROOT },
+    )
+  if (!target || !steps.length) {
+    await verified({
+      ok: false,
+      step: 0,
+      reason: target ? 'The route has no steps.' : 'The preview is not running.',
+    })
+    return
+  }
   const active = {
     id: crypto.randomUUID(),
     abort: new AbortController(),
@@ -341,25 +356,31 @@ export async function startReplay(
       const step = steps[index]
       const [broken] = await Promise.all([
         sendStep(active, frame, sent++, step),
-        narrate(`showme:${conversation}/${message}:${index}`, step.say, skip.signal),
+        verify
+          ? undefined
+          : narrate(`showme:${conversation}/${message}:${index}`, step.say, skip.signal),
       ])
       signal.throwIfAborted()
       if (broken) {
         speech.stop()
         update({ phase: 'broken', reason: broken })
-        await api.action(
-          RepairAction,
-          { conversation, message, step: index, reason: broken },
-          { conversationId: ROOT },
-        )
+        if (verify) await verified({ ok: false, step: index, reason: broken })
+        else
+          await api.action(
+            RepairAction,
+            { conversation, message, step: index, reason: broken },
+            { conversationId: ROOT },
+          )
         return
       }
     }
     update({ phase: 'done' })
+    await verified({ ok: true })
   } catch (error) {
     if (run !== active) return
     if (!signal.aborted) cancel(active)
     update({ phase: 'failed', reason: errorMessage(error) })
+    await verified({ ok: false, step: replayState.get()?.index ?? 0, reason: errorMessage(error) })
   } finally {
     unwatch?.()
     if (run === active) {
@@ -402,13 +423,10 @@ export function stopReplay() {
   update({ phase: 'stopped', index: 0, paused: false, clearing: undefined, reason: undefined })
 }
 
-const waiting: Partial<Record<ShowMeScript['status'], (script: ShowMeScript) => string>> = {
-  recording: () => 'ShowMe is still recording this walkthrough…',
-  repairing: (script) =>
-    `Step ${(script.broken?.step ?? 0) + 1} broke: ${script.broken?.reason} · finding a new route…`,
-  stuck: (script) => `ShowMe couldn't use it: ${script.stuck}`,
-  broken: (script) =>
-    `Step ${(script.broken?.step ?? 0) + 1} broke: ${script.broken?.reason} · repair failed`,
+const waiting: Partial<Record<ShowMeScript['status'], string>> = {
+  recording: 'ShowMe is still preparing this walkthrough…',
+  repairing: 'Repairing… ShowMe is finding a route that works, then checks it.',
+  reported: 'ShowMe told the branch what did not work; it gets fixed before you see a walkthrough.',
 }
 
 export function primeReplay(conversation: ConversationId, message: number, script: ShowMeScript) {
@@ -416,7 +434,7 @@ export function primeReplay(conversation: ConversationId, message: number, scrip
   const steps = snapshot(script.steps ?? [])
   const unready = waiting[script.status]
   const reason = unready
-    ? unready(script)
+    ? unready
     : !target
       ? 'The preview is not running. Start it again, then press Show me on the card.'
       : !steps.length
@@ -429,11 +447,7 @@ export function primeReplay(conversation: ConversationId, message: number, scrip
     steps,
     index: 0,
     paused: false,
-    phase: reason
-      ? script.status === 'recording' || script.status === 'repairing'
-        ? 'waiting'
-        : 'failed'
-      : 'ready',
+    phase: reason ? (unready ? 'waiting' : 'failed') : 'ready',
     script,
     loading: false,
     reason,
@@ -470,8 +484,12 @@ export function takeLaunch() {
 }
 
 export function walkthroughOfPage(search = location.search) {
-  const match = /^(\d+):(\d+)$/.exec(new URLSearchParams(search).get('showme') ?? '')
-  return match ? { conversation: Number(match[1]), message: Number(match[2]) } : undefined
+  const query = new URLSearchParams(search)
+  const match = /^(\d+):(\d+)$/.exec(query.get('showme') ?? '')
+  const verify = query.get('verify') ?? undefined
+  return match
+    ? { conversation: Number(match[1]), message: Number(match[2]), ...(verify ? { verify } : {}) }
+    : undefined
 }
 
 export function replayFromStart() {

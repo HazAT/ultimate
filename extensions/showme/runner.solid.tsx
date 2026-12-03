@@ -38,30 +38,34 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 const POPUPS = new Set(['dialog', 'alert-dialog', 'popover'])
 
-function holds(popup: string, target: string): boolean {
-  if (popup === target) return true
-  const inner = elementOf(target)
-  return !!inner && elementOf(popup).contains(inner)
-}
-
 const named = (element: Element) =>
   element.getAttribute('aria-label') ??
   document.getElementById(element.getAttribute('aria-labelledby') ?? '')?.textContent ??
   ''
 
-const dismissible = (popup: Component, listed: readonly Component[]) =>
-  listed.filter((item) => openPopups(item) && item.label === popup.label).length === 1 &&
+const contentsOf = (popup: Component) =>
   [...document.querySelectorAll('[data-open]')].filter(
     (element) => named(element).trim() === popup.label,
-  ).length === 1 &&
+  )
+
+function holds(popup: Component, target: string): boolean {
+  if (popup.ref === target) return true
+  const inner = elementOf(target)
+  return (
+    !!inner &&
+    [elementOf(popup.ref), ...contentsOf(popup)].some((element) => element?.contains(inner))
+  )
+}
+
+const dismissible = (popup: Component, listed: readonly Component[]) =>
+  listed.filter((item) => openPopups(item) && item.label === popup.label).length === 1 &&
+  contentsOf(popup).length === 1 &&
   [...document.querySelectorAll('[data-showme-dismiss][data-open]')].some(
     (element) => named(element).trim() === popup.label,
   )
 
 const openPopups = (item: Component) =>
   !item.offPage && item.open === true && POPUPS.has(item.component)
-
-const openPopup = (listed: readonly Component[]) => listed.find(openPopups)
 
 export function createRunner(parent: Window, origins: readonly string[], cursor: HTMLElement) {
   const ui = pageAgent()
@@ -106,14 +110,21 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
     delete cursor.dataset.landed
   }
 
+  let opened = new Set<string>()
+
   async function find(act: Target, signal: AbortSignal) {
     let broken = ''
     return ui.until(
       async () => {
         const listed = await candidates(ui, act)
         const found = resolveTarget(listed, act)
-        const popup = openPopup(listed)
-        if (popup && !('ref' in found && holds(popup.ref, found.ref))) return { popup, listed }
+        const popup = listed.find(
+          (item) =>
+            openPopups(item) &&
+            !opened.has(item.ref) &&
+            !('ref' in found && holds(item, found.ref)),
+        )
+        if (popup) return { popup, listed }
         if ('ref' in found) return found
         broken = found.broken
         return undefined
@@ -182,6 +193,7 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
         { signal },
       )
       if (!result.ok) return result.error?.message ?? `${act.label} refused ${act.action}`
+      opened = new Set(ui.snapshot().flatMap((item) => (openPopups(item) ? [item.ref] : [])))
     }
     const expect = step.expect
     if (expect)
@@ -214,6 +226,7 @@ export function createRunner(parent: Window, origins: readonly string[], cursor:
         active?.abort.abort()
         hide()
         active = { replay, origin: event.origin, abort: new AbortController() }
+        opened = new Set()
       }
       if (!active.abort.signal.aborted) reply({ showme: 'ready', replay })
       return

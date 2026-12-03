@@ -64,6 +64,9 @@ async function fixture() {
     ...services,
     harness: () => opened.harness,
     metadata: Metadata,
+    system: () => ({
+      process: { url: 'http://127.0.0.1:4747' },
+    }),
     resource: (key: string, create: () => unknown) => {
       if (!resources.has(key)) resources.set(key, create())
       return resources.get(key)
@@ -86,6 +89,14 @@ async function fixture() {
   })
   services.provided.set('instance', { running: async () => previews })
   services.provided.set('subagents', { createChild: create })
+  const sent: { from: ConversationId; to: string; text: string; requestId: string }[] = []
+  services.provided.set('messages', {
+    send: async (from: ConversationId, input: { to: string; text: string }, requestId: string) => {
+      if (!sent.some((each) => each.requestId === requestId))
+        sent.push({ from, to: input.to, text: input.text, requestId })
+      return sent.length
+    },
+  })
   const fakeTool = (name: string) =>
     defineTool({
       name,
@@ -127,6 +138,7 @@ async function fixture() {
     previews,
     children,
     rewrite,
+    sent,
     branch,
     ask,
     script,
@@ -295,10 +307,16 @@ it('starts exactly one fresh child per question on a running preview, and none w
   await f.ask(branch, 3)
   await f.ask(branch, 3)
   await f.settleEvents()
-  await until(async () => (await f.script(branch, 3))?.status === 'stuck')
+  await until(async () => (await f.script(branch, 3))?.status === 'reported')
   expect(await f.script(branch, 3)).toMatchObject({
-    stuck: expect.stringContaining('ended without saving'),
+    reported: expect.stringContaining('without a walkthrough that passed a replay'),
   })
+  expect(f.sent).toMatchObject([
+    {
+      to: `#${branch}`,
+      text: expect.stringContaining('without a walkthrough that passed a replay'),
+    },
+  ])
   expect(f.children).toHaveLength(1)
   expect(await f.script(branch, 1)).toBeUndefined()
   expect(await f.script(withoutPreview, 2)).toBeUndefined()
@@ -321,25 +339,24 @@ it('starts exactly one fresh child per question on a running preview, and none w
   ])
 })
 
-it('refuses browser refs, saves a valid script, and uses the original input to repair it', async () => {
+it('shows a route only after its replay passed, reports what does not work to the branch, and repairs the same way', async () => {
   const f = await fixture()
   const branch = await f.branch()
-  const tailnet = 'https://preview.example:12345'
-  f.previews.push({ url: previewUrl, tailnet, conversationId: branch })
+  f.previews.push({ url: previewUrl, conversationId: branch })
   const route = [
     { say: 'Open the filter.', do: { label: 'Filter', kind: 'button', action: 'press' } },
   ]
-  const repaired = [
+  const fixed = [
     { say: 'Show the filters.', do: { label: 'Show filters', kind: 'button', action: 'press' } },
   ]
   const call = (args: Parameters<typeof fauxToolCall>[1]) =>
     fauxAssistantMessage(fauxToolCall('showme_save', args), { stopReason: 'toolUse' })
-  const settledChild = (index: number) =>
-    until(async () => {
-      const child = f.children[index]
-      if (!child) return false
-      return !(await f.h.snapshot(LiveDoc, child, context))?.run
-    })
+  const verifyOf = async () => (await f.script(branch, 1))?.verify
+  const verified = (args: { verify: string; ok: boolean; step?: number; reason?: string }) =>
+    actions.verified({ conversation: branch, message: 1, ...args }, {
+      host: f.host,
+    } as ActionContext)
+  const saved = { promise: Promise.withResolvers<void>() }
   f.faux.setResponses([
     call({ steps: [{ say: 'Open the filter.', do: { label: 'c12', action: 'press' } }] }),
     ({ messages }) => {
@@ -348,58 +365,67 @@ it('refuses browser refs, saves a valid script, and uses the original input to r
         isError: true,
         content: [{ type: 'text', text: expect.stringContaining('visible label') }],
       })
-      return call({ steps: route })
+      return call({ steps: route, report: 'The sort menu throws an error.' })
     },
-    fauxAssistantMessage(fauxText('Saved.')),
-    call({ steps: repaired }),
-    fauxAssistantMessage(fauxText('Repaired.')),
-    call({ found: false, stuck: 'The filter is disabled.' }),
+    async ({ messages }) => {
+      expect(messages.at(-1)).toMatchObject({
+        role: 'toolResult',
+        content: [{ type: 'text', text: expect.stringContaining('verify=') }],
+      })
+      saved.promise.resolve()
+      await until(async () => (await f.script(branch, 1))?.failed !== undefined)
+      return call({ steps: fixed })
+    },
+    async () => {
+      await until(async () => (await f.script(branch, 1))?.status === 'ready')
+      return fauxAssistantMessage(fauxText('Verified.'))
+    },
   ])
   await f.ask(branch, 1)
-  await until(
-    async () =>
-      (await f.script(branch, 1))?.status !== 'recording' &&
-      (await f.script(branch, 1)) !== undefined,
-  )
-  expect(await f.script(branch, 1)).toEqual({
-    status: 'ready',
-    previewUrl,
-    steps: route,
+  await saved.promise.promise
+  const first = (await verifyOf())!
+  expect(await f.script(branch, 1)).toMatchObject({ status: 'recording', candidate: route })
+  expect(f.sent).toMatchObject([
+    { to: `#${branch}`, text: expect.stringContaining('The sort menu throws an error.') },
+  ])
+  await verified({ verify: first, ok: false, step: 0, reason: 'no control named Filter' })
+  expect(await f.script(branch, 1)).toMatchObject({
+    status: 'recording',
+    failed: { step: 0, reason: 'no control named Filter' },
   })
-  await settledChild(0)
+  expect((await f.script(branch, 1))?.steps).toBeUndefined()
+  await until(async () => (await verifyOf()) !== first)
+  await expect(verified({ verify: first, ok: true })).rejects.toThrow('not the current one')
+  await verified({ verify: (await verifyOf())!, ok: true })
+  expect(await f.script(branch, 1)).toEqual({ status: 'ready', previewUrl, steps: fixed })
+  await until(async () => !(await f.h.snapshot(LiveDoc, f.children[0], context))?.run)
+
+  f.faux.setResponses([
+    call({ found: false, stuck: 'The filter button is gone.' }),
+    fauxAssistantMessage(fauxText('Reported.')),
+  ])
   const repair = (reason: string) =>
     actions.repair({ conversation: branch, message: 1, step: 0, reason }, {
       host: f.host,
     } as ActionContext)
-  expect(await repair('Filter no longer appears')).toEqual({ started: true })
-  await until(async () => (await f.script(branch, 1))?.status !== 'repairing')
-  const child = (await f.h.conversation(f.children[1], context))!
-  const input = (await child.entries({}, 100, undefined, context)).items.find(
-    ({ kind }) => kind === 'pi.user',
-  )?.model?.[0]
-  expect(input?.role).toBe('user')
+  expect(await repair('Show filters no longer appears')).toEqual({ started: true })
+  expect((await f.script(branch, 1))?.status).toBe('repairing')
+  await until(async () => (await f.script(branch, 1))?.status === 'reported')
+  expect(await f.script(branch, 1)).toEqual({
+    status: 'reported',
+    previewUrl,
+    reported: 'The filter button is gone.',
+  })
+  const input = (
+    await (await f.h.conversation(f.children[1], context))!.entries({}, 100, undefined, context)
+  ).items.find(({ kind }) => kind === 'pi.user')?.model?.[0]
   expect(JSON.parse((input as { content: string }).content)).toEqual({
     ...blind,
-    repair: { steps: route, step: 0, reason: 'Filter no longer appears' },
+    repair: { steps: fixed, step: 0, reason: 'Show filters no longer appears' },
   })
-  expect(await f.script(branch, 1)).toEqual({
-    status: 'ready',
-    previewUrl,
-    steps: repaired,
-    changed: true,
-  })
-  await settledChild(1)
-  expect(await repair('Show filters no longer works')).toEqual({ started: true })
-  await until(async () => (await f.script(branch, 1))?.status !== 'repairing')
-  expect(await f.script(branch, 1)).toEqual({
-    status: 'broken',
-    previewUrl,
-    steps: repaired,
-    broken: { step: 0, reason: 'The filter is disabled.' },
+  expect(f.sent.at(-1)).toMatchObject({
+    to: `#${branch}`,
+    text: expect.stringContaining('The filter button is gone.'),
   })
   expect(f.rewrite).toHaveBeenCalledTimes(1)
-  f.previews.splice(0, 1, { url: 'http://127.0.0.1:4899', conversationId: branch })
-  await expect(repair('Try again')).rejects.toThrow('The preview stopped')
-  expect((await f.script(branch, 1))?.status).toBe('broken')
-  expect(f.children).toHaveLength(3)
 })
