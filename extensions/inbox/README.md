@@ -30,13 +30,17 @@ out behind its inline error card. Items are entries keyed by string; a question'
 - **Keys** (desktop): `j`/`k` move the selection, `⇧O` opens the branch (plain `o` is the card's "Something else…"),
   and the card's own keys (1–9, letters, ↵, ⇧↵) answer the shown item: the Inbox passes `keys` to the card. A
   branch's transcript keeps its own rule (`keyCard`) when the Inbox is not on screen.
+- **Cleared** (desktop): `Esc`, or a click on the shown row, reads nothing and fills the pane with the right panel's
+  tabs (`<Panels fill />`), on the tab the right panel shows. A newer arrival does not take the pane back; `j`/`k` or a
+  click on a row reads again, `j`/`k` starting at the row the selection left.
 - **Phone**: the list full width; a tap shows the item full screen with a back arrow, the answer card after the text.
-- **Zero**: "Nothing waits on you", the questions answered or dismissed today, and **Back to @ultimate**.
+- **Zero**: "Nothing waits on you", the questions answered or dismissed today, and **Back to @ultimate**; on desktop
+  in the list's column, with the panel tabs beside it.
 
-The durable UI key `ext.inbox.selected` holds `{ key, at, open }`. The list and the reading pane show that key if
+The durable UI key `ext.inbox.selected` holds `{ key, at, open, cleared? }`. The list and the reading pane show that key if
 present. If it leaves, they show the next one in the list's order (by age, then key), or the last entry if none is
 that new, and the selection moves to that entry, so a newer arrival never takes its place.
-With no selection they show the oldest entry. Desktop ignores `open`; the phone's back arrow clears `open` without
+With no selection they show the oldest entry. `cleared` survives these moves. Desktop ignores `open`; the phone's back arrow clears `open` without
 forgetting the selection.
 
 `?inbox=<key>` on load opens the surface at that entry and removes the parameter from the address. The

@@ -80,14 +80,20 @@ const keyClass = 'h-4 min-w-4 rounded-[3px] px-1 font-mono text-[10px]'
 export function List(props: { rows: readonly Row[]; phone: boolean }) {
   const now = useNow(60_000)
   const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
-  const current = createMemo(() => shown(props.rows, selected()))
+  const anchor = createMemo(() => shown(props.rows, selected()))
+  const current = () => (!props.phone && selected()?.cleared ? undefined : anchor())
   const select = ({ key, at }: Anchor) => setSelected({ key, at, open: true })
+  const clear = () => {
+    const row = current()
+    if (row) setSelected({ key: row.key, at: row.at, open: true, cleared: true })
+  }
+  const pick = (row: Anchor) => (!props.phone && row.key === current()?.key ? clear() : select(row))
 
   const move = (step: number) => () => {
-    const row = current()
+    const row = anchor()
     const rows = props.rows
     const at = rows.findIndex((candidate) => candidate.key === row?.key)
-    select(rows[Math.max(0, Math.min(rows.length - 1, at + step))])
+    select(rows[Math.max(0, Math.min(rows.length - 1, at + (current() ? step : 0)))])
   }
   const open = () => {
     const { conversation, message } = current() ?? {}
@@ -97,12 +103,18 @@ export function List(props: { rows: readonly Row[]; phone: boolean }) {
     switchConversation(conversation)
   }
   const keys = () => ({ when: () => !props.phone && !!current(), repeat: true })
-  useShortcut('j', move(1), () => ({ ...keys(), description: 'Inbox: next item' }))
-  useShortcut('k', move(-1), () => ({ ...keys(), description: 'Inbox: previous item' }))
+  const moves = () => ({ when: () => !props.phone && !!anchor(), repeat: true })
+  useShortcut('j', move(1), () => ({ ...moves(), description: 'Inbox: next item' }))
+  useShortcut('k', move(-1), () => ({ ...moves(), description: 'Inbox: previous item' }))
   useShortcut('shift+o', open, () => ({
     ...keys(),
     repeat: false,
     description: 'Inbox: open its conversation',
+  }))
+  useShortcut('escape', clear, () => ({
+    ...keys(),
+    repeat: false,
+    description: 'Inbox: show the panels instead',
   }))
 
   return (
@@ -120,7 +132,7 @@ export function List(props: { rows: readonly Row[]; phone: boolean }) {
               current={!props.phone && row().key === current()?.key}
               now={now()}
               row={row()}
-              select={select}
+              select={pick}
             />
           )}
         </For>
@@ -136,6 +148,9 @@ export function List(props: { rows: readonly Row[]; phone: boolean }) {
           </span>
           <span class="flex items-center gap-1">
             <Kbd class={keyClass}>⇧O</Kbd> open branch
+          </span>
+          <span class="flex items-center gap-1">
+            <Kbd class={keyClass}>esc</Kbd> panels
           </span>
         </div>
       </Show>
