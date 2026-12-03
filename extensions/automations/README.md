@@ -36,11 +36,13 @@ Each automation has one or both:
 
 - `prompt` starts a fresh run conversation per fire, labelled `automation`, titled with the name and local fire time; a
   nonempty FIRE text is appended as `\n\nFired: <text>`. Runs record status and the first answer line; the ledger keeps
-  the last 50 per automation, and a run that is still going until it ends.
+  the last 50 per automation, and a run that is still going until it ends. A failed run whose conversation answers
+  later (a watchdog continuation after a provider error, or a message) becomes `done` with that answer and keeps its
+  failure as `firstTurnFailure`; on open, answers missed while the host was down are caught up.
 - `subscribers` wakes existing conversations with an `automations.fired` input `{id, name, text}`. A subscriber is
   `#12` or a standing agent's `@name`, resolved at delivery, so `@ultimate` follows it across chapters. With a
   `prompt`, subscribers are woken when each run ends instead, with an `automations.finished` input whose text is the
-  run's answer (or `Run failed: …`); an aborted run wakes no one.
+  run's answer (or `Run failed: …`, then the answer again if it recovers); an aborted run wakes no one.
 
 The owner of an automation can hold its fires through the `automations.hold` extension point: a held fire is dropped
 before it starts a run, wakes a subscriber or emits `automations.fired` (a condition still counts the crossing). Dream
