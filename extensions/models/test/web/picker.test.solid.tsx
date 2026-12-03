@@ -219,6 +219,37 @@ it('lets an agent pick a model and a family by name, recording both writes as th
   ])
 })
 
+it('names a model its provider no longer lists and switches to its family’s model only on a click', async () => {
+  // ultimate-v2, 2026-12-03: after a gateway rename the picker put a ✓ on the family while the conversation still held
+  // the dead model, so nothing showed what to fix.
+  const page = renderSolid(() => <ModelControl />)
+  await sync()
+  server.of()!.send('view', view(1, 'renamed-away', 'high'))
+  server.of()!.send('doc', { kind: 'models.family', value: { name: 'Review' } })
+  await sync()
+  const trigger = page.querySelector('[aria-label="Model and thinking"]')!
+  expect(trigger.getAttribute('title')).toBe('renamed-away')
+  expect(await act('Model and thinking', 'setOpen', true)).toMatchObject({ ok: true })
+  expect(
+    page.querySelector('[aria-label="Review family"]')?.getAttribute('aria-current'),
+  ).toBeNull()
+  expect(await act('Model and thinking', 'setOpen', false)).toMatchObject({ ok: true })
+  expect(writes()).toEqual([])
+  expect(await act('Switch to faux/atlas', 'press')).toMatchObject({ ok: true })
+  expect(writes()).toEqual([
+    {
+      path: '/api/conversations/1/configure',
+      body: { model: { provider: 'faux', modelId: 'atlas' }, thinkingLevel: 'high' },
+      source: 'agent',
+    },
+    {
+      path: '/api/extensions/models/actions/setFamily',
+      body: { args: { family: 'Review' }, conversationId: 1 },
+      source: 'agent',
+    },
+  ])
+})
+
 it('targets the side chat from thinking controls and the picker, including after a provider login', async () => {
   const release = store.watchConversation(side)
   const container = renderSolid(() => (

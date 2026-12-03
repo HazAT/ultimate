@@ -24,7 +24,8 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
     const path = input as string
     const answered = subscriptions.handle(path, init)
     if (answered) return answered
-    if (path === '/api/models') return Response.json({ providers: [], models: [faux] })
+    if (path === '/api/models')
+      return Response.json({ providers: [{ id: 'faux', name: 'Faux' }], models: [faux] })
     harness.posts.push({
       path,
       body: init?.body ? JSON.parse(init.body as string) : undefined,
@@ -79,14 +80,18 @@ beforeEach(({ onTestFinished }) => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-async function show(id: number, docs: Record<string, unknown> = {}) {
+async function show(
+  id: number,
+  docs: Record<string, unknown> = {},
+  model = { provider: 'faux', modelId: 'faux-1' },
+) {
   const conversation = parseConversationId(id)
   store.show(conversation)
   await settle()
   harness.server!.of(id)!.send('view', {
     conversation: { id: conversation },
     entries: [],
-    docs: { 'pi.agent': { model: { provider: 'faux', modelId: 'faux-1' } }, ...docs },
+    docs: { 'pi.agent': { model }, ...docs },
   })
   await store.refreshModels()
   flush()
@@ -121,6 +126,17 @@ it('sends what an agent types as the agent’s, and clears the draft', async () 
   ])
   expect(getDraft(7).get().text).toBe('')
   expect(localStorage.getItem('ultimate.draft.7')).toBeNull()
+})
+
+it('names a model its provider no longer lists, instead of asking for a login', async () => {
+  // ultimate-v2, 2026-12-03: the gateway renamed gw/claude-code/opus; the composer said "Log in to gw" though the login
+  // was fine, and the user could not tell the model was gone.
+  await show(9, {}, { provider: 'faux', modelId: 'renamed-away' })
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  expect(container.textContent).toContain('faux/renamed-away no longer exists. Pick a model.')
+  expect(container.textContent).not.toContain('Log in to faux')
 })
 
 it('steers on Enter, queues a follow-up on Alt+Enter, cancels a queued input and stops the run', async () => {

@@ -101,7 +101,16 @@ export function ModelPicker() {
 }
 
 function Picker(props: { close: () => void }) {
-  const { target: pickedFor, ref, thinking, recorded, loading, select, byId } = useCurrentModel()
+  const {
+    target: pickedFor,
+    ref,
+    model: currentInCatalog,
+    thinking,
+    recorded,
+    loading,
+    select,
+    byId,
+  } = useCurrentModel()
   const models = useModels()
   const families = useFamilies()
   const [, setLogin] = useDialog(dialogs.login)
@@ -116,7 +125,11 @@ function Picker(props: { close: () => void }) {
   const providers = createMemo(
     () => new Map(models()?.providers.map((provider) => [provider.id, provider])),
   )
-  const current = createMemo(() => familyOf(families(), ref(), thinking(), recorded())?.name)
+  const current = createMemo(() =>
+    models() && !currentInCatalog()
+      ? undefined
+      : familyOf(families(), ref(), thinking(), recorded())?.name,
+  )
   const shownFamilies = createMemo(() =>
     (families()?.families ?? []).filter((family) => {
       const target = runsOn(family)
