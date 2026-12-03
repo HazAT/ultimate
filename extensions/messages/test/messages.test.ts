@@ -1095,7 +1095,7 @@ import { landingPending, Workspaces } from ${JSON.stringify(resolve('extensions/
 export default (host) => {
   host.implement(SubagentsApi, { residents: async () => [] })
   host.implement(WorkspacesApi, { doc: Workspaces, landingPending, settleLanded: async () => {}, get: async () => undefined })
-  host.implement(ConversationsApi, { concludedIn: async () => new Set() })
+  host.implement(ConversationsApi, { concludedIn: async () => new Set(), concludedOnceIn: async () => new Set() })
   return { name: 'core-stand-ins' }
 }
 `,
