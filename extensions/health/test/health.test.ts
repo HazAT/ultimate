@@ -1,13 +1,16 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { readFile } from 'node:fs/promises'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
+import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, expect, it } from 'vitest'
 import healthExtension, { announce, responseEntry } from '../server.ts'
 import { HealthApi } from '../api.ts'
 import { actions as models } from '../../models/server.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import { failureKind, healthPath, merge, readHealth, record, sanitize, state } from '../store.ts'
-import { prepareHarness } from '../../../server/harness.ts'
+import { context, prepareHarness } from '../../../server/harness.ts'
+import { Standing } from '../../subagents/api.ts'
 import { LoginChanged } from '../../models/api.ts'
 import { Changed as HealthChanged } from '../refs.ts'
 import {
@@ -115,12 +118,13 @@ it('counts a provider failing only after an auth error or a transient streak', a
   // One transient failure after a success stays ok, and so does a second.
   expect(await fail(NOW + 1, 'request failed')).toMatchObject({ from: 'ok', to: 'ok' })
   expect(await fail(NOW + 2, 'ETIMEDOUT')).toMatchObject({ to: 'ok' })
-  // The third in a row flips it, with its error.
+  // The third in a row flips it, with its error and cause.
   expect(await fail(NOW + 3, 'request failed')).toEqual({
     provider: 'p',
     from: 'ok',
     to: 'failing',
     error: 'request failed',
+    cause: 'transient',
   })
   // A success resets the count: two more failures stay ok.
   expect(await record(home, 'p', { lastOk: NOW + 4 })).toMatchObject({ to: 'ok' })
@@ -324,6 +328,71 @@ it("Ultimate's logout resets the provider's health through models.login-changed"
       { provider: 'anthropic', state: 'ok' },
     ])
     expect(await events.eventLog.recent({ events: [HealthChanged] })).toHaveLength(4)
+  } finally {
+    await opened.close()
+  }
+})
+
+it("writes an outage card in @ultimate's conversation when a provider starts failing, and one when it answers again", async () => {
+  // An overnight proxy outage stopped 18 runs and left no card: each run continued by itself, and only the status line knew.
+  const home = await temp('ultimate-health-outage-')
+  const prepared = await prepareHarness({
+    home,
+    ultimateRoot: home,
+    userHome: home,
+    faux: fauxProvider(),
+  })
+  const opened = await prepared.open()
+  try {
+    const events = eventHost(() => opened.harness, 'health')
+    const host = { harness: () => opened.harness, emit: events.emit }
+    const ultimate = await opened.harness.createConversation(
+      { ownership: { kind: 'ownerless' } },
+      context,
+    )
+    await opened.harness.commit(async (tx) => {
+      ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = ultimate.id
+    }, context)
+    const error = 'Connection error.: getaddrinfo ENOTFOUND proxy.example'
+    const call = { error, model: 'proxy/dev', conversation: 837 as ConversationId }
+    for (const at of [NOW, NOW + 1, NOW + 2])
+      await announce(host, [await record(home, 'proxy', { lastFail: at, error })], call, at)
+    await announce(host, [await record(home, 'proxy', { lastOk: NOW + 3 })], undefined, NOW + 3)
+    await announce(host, [await record(home, 'proxy', { lastOk: NOW + 4 })], undefined, NOW + 4)
+    // A refused login flips at once; its card names the cause, since watchdog does not continue those runs.
+    const refused = {
+      error: '401 invalid_grant',
+      model: 'proxy/dev',
+      conversation: 837 as ConversationId,
+    }
+    await announce(
+      host,
+      [await record(home, 'proxy', { lastFail: NOW + 5, error: refused.error })],
+      refused,
+      NOW + 5,
+    )
+    const cards = (await ultimate.context(context)).entries.filter((e) =>
+      e.kind.startsWith('health.'),
+    )
+    expect(cards.map((card) => [card.kind, card.data])).toEqual([
+      [
+        'health.outage',
+        {
+          provider: 'proxy',
+          at: NOW + 2,
+          summary: 'ENOTFOUND',
+          cause: 'transient',
+          error,
+          model: 'proxy/dev',
+          conversation: 837,
+        },
+      ],
+      ['health.recovered', { provider: 'proxy', at: NOW + 3 }],
+      [
+        'health.outage',
+        { provider: 'proxy', at: NOW + 5, summary: '401 invalid_grant', cause: 'auth', ...refused },
+      ],
+    ])
   } finally {
     await opened.close()
   }
