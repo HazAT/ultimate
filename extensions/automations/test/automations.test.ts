@@ -148,6 +148,7 @@ async function fixture() {
     Object.values((await opened.harness.snapshot(Automations, context))?.automations ?? {})
   return {
     prepared,
+    provided,
     extension,
     disableDependency: () => {
       enabled = false
@@ -275,6 +276,52 @@ it('wakes a promptless schedule fire without a dangling colon, naming the schedu
   await until(async () => (await fired()).length === 1)
   expect((await fired())[0].model?.[0]?.content).toBe(
     `Automation ${a.id} "Watch" fired (Every 30 minutes)`,
+  )
+})
+
+it('tells a woken branch that an empty answer sends nothing to its starter', async () => {
+  // A monitor branch sent "No change." to its starter every 30 minutes for hours: nothing told it that ending with no text stays quiet.
+  const f = await fixture()
+  const target = await f.opened.harness.commit(async (tx) => {
+    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+    await configure(tx, child.id, {})
+    return child
+  }, context)
+  f.provided.set('workspaces.branches', {
+    starter: async (id: ConversationId) => (id === target.id ? 34 : undefined),
+  })
+  const a = (await f.action('create', {
+    name: 'Watch',
+    schedule: 'every 30m',
+    subscribers: [target.id],
+  })) as Automation
+  await f.action('run', { id: a.id })
+  const fired = async () => {
+    const conversation = (await f.opened.harness.conversation(target.id, context))!
+    return (await conversation.context(context)).entries.filter(
+      (e) => e.conversationId === target.id && e.kind === 'automations.fired',
+    )
+  }
+  await until(async () => (await fired()).length === 1)
+  expect((await fired())[0].model?.[0]?.content).toBe(
+    `Automation ${a.id} "Watch" fired (Every 30 minutes)\nYour final answer reaches #34. When nothing needs its attention, end your turn with no text: an empty answer sends nothing.`,
+  )
+  const briefing = (await f.action('create', {
+    name: 'Briefing',
+    prompt: 'Brief me',
+    schedule: 'every 1d',
+    subscribers: [target.id],
+  })) as Automation
+  await f.action('run', { id: briefing.id })
+  const finished = async () => {
+    const conversation = (await f.opened.harness.conversation(target.id, context))!
+    return (await conversation.context(context)).entries.filter(
+      (e) => e.conversationId === target.id && e.kind === 'automations.finished',
+    )
+  }
+  await until(async () => (await finished()).length === 1)
+  expect((await finished())[0].model?.[0]?.content).toMatch(
+    /\nYour final answer reaches #34\. When nothing needs its attention, end your turn with no text: an empty answer sends nothing\.$/,
   )
 })
 

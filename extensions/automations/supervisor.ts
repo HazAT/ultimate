@@ -28,7 +28,7 @@ import { readSecret, validateName } from '../../lib/secrets.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { MessagesApi } from '../messages/api.ts'
-import { WorkspacesApi } from '../workspaces/api.ts'
+import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Done, Escalated, Exited, Started } from './refs.ts'
 import { describeSchedule } from './schedule.ts'
 import type { Automations as Ledger } from './server.ts'
@@ -400,9 +400,16 @@ export function supervisor(
           const requestId = `automations:${sub.id}:${event}:${target}`
           const conversation = await runtime.conversation(id, ctx)
           if (!conversation) throw new Error(`Automation ${sub.id}: conversation #${id} is missing`)
+          const starter =
+            kind === 'fired' || kind === 'finished'
+              ? await host.want(Branches)?.starter(id, ctx)
+              : undefined
           const input: InputSubmissionDraft = {
             type: 'input',
-            content,
+            content:
+              starter === undefined
+                ? content
+                : `${content}\nYour final answer reaches #${starter}. When nothing needs its attention, end your turn with no text: an empty answer sends nothing.`,
             whenBusy: 'followUp',
             requestId,
             entry: {
