@@ -8,7 +8,7 @@ import { actions } from '../sdk/actions.ts'
 import { Contribution, ContributedIcon, Slot } from '../sdk/contribution.solid.tsx'
 import { HOME, slotItems, surfaceItems } from '../sdk/registry.ts'
 import { inlineFailure, SurfaceMenu, useHeaderShown, wordmark } from './header.solid.tsx'
-import { CommandKeys, useCommandKeys } from './palette.solid.tsx'
+import { CommandKeys, ShortcutCap, useCommandKeys } from './palette.solid.tsx'
 import { isPreview, projectName } from './project.ts'
 import { sidebarWidthBeyondPhone as alignSurfaceTabsWithSidebar } from './shell.solid.tsx'
 
@@ -136,6 +136,10 @@ function SurfaceItems() {
               size={null}
               variant={null}
             >
+              <ShortcutCap
+                class="-mr-1.5 in-data-mod-held:mr-0"
+                command={`ultimate.surface.${surface().id}`}
+              />
               {surface().title}
               <Show when={surface().badge}>
                 {(badge) => (

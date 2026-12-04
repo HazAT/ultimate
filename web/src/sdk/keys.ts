@@ -1,4 +1,5 @@
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
+export const isMacDesktop = navigator.platform.startsWith('Mac') && navigator.maxTouchPoints <= 1
 
 /**
  * The shortcut a key press spells, as the shortcut registry matches it: the letter it types (on any layout), else its

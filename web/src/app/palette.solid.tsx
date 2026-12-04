@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { createMemo, For, Show } from 'solid-js'
 import {
   Command,
@@ -36,6 +37,36 @@ export function useCommandKeys() {
 export function CommandKeys(props: { command: string }) {
   const keysOf = useCommandKeys()
   return <Show when={keysOf(props.command)}>{(keys) => <Shortcut keys={keys()} />}</Show>
+}
+
+const safariKeepsDigits = /^((?!chrome|chromium|crios|fxios|edg).)*safari/i.test(
+  navigator.userAgent,
+)
+
+export function ShortcutCap(props: { command: string; class: string }) {
+  const keysOf = useCommandKeys()
+  const cap = () => {
+    const keys = keysOf(props.command)
+    const held = /\b(?:mod|cmd|command|meta)\+/i
+    if (!keys || !held.test(keys)) return undefined
+    const key = keys.replace(held, '')
+    return safariKeepsDigits && /^\d$/.test(key) ? undefined : formatKeys(key).join('')
+  }
+  return (
+    <Show when={cap()}>
+      {(text) => (
+        <span
+          aria-hidden="true"
+          class={cn(
+            'inline-flex max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity,margin] duration-80 ease-out in-data-mod-held:max-w-40 in-data-mod-held:opacity-100 in-data-mod-held:duration-150 pointer-coarse:hidden motion-reduce:transition-none',
+            props.class,
+          )}
+        >
+          <Kbd class="normal-case">{text()}</Kbd>
+        </span>
+      )}
+    </Show>
+  )
 }
 
 export function CommandPalette() {
