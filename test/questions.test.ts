@@ -577,6 +577,33 @@ describe('answer text', () => {
     ).toEqual(['This repo', 'Other repos too'])
   })
 
+  it('refuses options that say "you" post and questions that point at text above the card', () => {
+    const pick = (options: NonNullable<Question['options']>, text = 'Who posts the reply?') =>
+      checkQuestions([{ text, kind: 'choice', options }])
+    expect(() => pick([{ label: 'I post it' }, { label: 'You post it yourself' }])).toThrow(
+      /option "You post it yourself", says "You post".*third person/,
+    )
+    expect(() =>
+      pick([{ label: 'Post now' }, { label: 'Wait', detail: "You'll send it after the sync." }]),
+    ).toThrow(/says "You'll send"/)
+    expect(() =>
+      pick([{ label: 'Yes' }, { label: 'No' }], 'Post the reply as drafted above?'),
+    ).toThrow(/points at "drafted above".*preview/)
+    expect(() =>
+      checkQuestions([{ text: 'Does the text above read right?', kind: 'confirm' }]),
+    ).toThrow(/points at "text above"/)
+    expect(
+      pick(
+        [
+          { label: 'I post it as the user', preview: 'You post updates here weekly.' },
+          { label: 'The user posts it themselves', detail: 'Text on their clipboard.' },
+          { label: 'You decide later', detail: 'Once usage is above the limit.' },
+        ],
+        'Who posts the reply? Values above 10 are capped.',
+      ).map((q) => q.options!.length),
+    ).toEqual([3])
+  })
+
   it('names a message by its questions in the open-questions note, else by its asking line', () => {
     expect(gist({ text: 'Decide.', questions: decisions })).toBe(
       'questions 1. Scope; 2. Suites; 3. Land it?; 4. How finished is it?; 5. Name',

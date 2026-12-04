@@ -42,6 +42,25 @@ export const questionsParameter = arr(
   },
 )
 
+const youActs = /\byou(?:'ll|'d| will| can| could)?\s+(?:post|send|reply|paste|comment|publish)\b/i
+const pointsAbove = /\b(?:see|text|drafts?|drafted|written|wording)\s+above\b/i
+
+function checkWording(where: string, text: string) {
+  const above = pointsAbove.exec(text)
+  if (above)
+    throw new Error(
+      `${where} points at "${above[0]}", outside the card: the user answers from the Inbox and may never see the chat. Put the exact text in the message or in an option's preview.`,
+    )
+}
+
+function checkActor(where: string, text: string) {
+  const you = youActs.exec(text)
+  if (you)
+    throw new Error(
+      `${where} says "${you[0]}": on a card the user answers, "you" also reads as an order to you, the agent. Name who acts in the third person, with the user's name: "I post it as <name>" or "<name> posts it themselves (text on their clipboard)".`,
+    )
+}
+
 export function checkQuestions(questions: Question[]): Question[] {
   if (!questions.length) throw new Error('questions must name at least one question')
   const refs = new Set<string>()
@@ -50,6 +69,7 @@ export function checkQuestions(questions: Question[]): Question[] {
     const where = `question ${question.ref ?? index + 1}`
     const text = question.text.trim()
     if (!text) throw new Error(`${where} has no text`)
+    checkWording(where, text)
     if (texts.has(text)) throw new Error(`${where} repeats another question's text`)
     texts.add(text)
     if (question.ref !== undefined) {
@@ -79,6 +99,11 @@ export function checkQuestions(questions: Question[]): Question[] {
       if (new Set(keys).size !== keys.length) throw new Error(`${where} repeats an option key`)
       if (options.some((o) => /^(something else|other)[.…]*$/i.test(o.label)))
         throw new Error(`${where}: the card offers "Something else…" itself; leave that option out`)
+      for (const option of options)
+        for (const part of [option.label, option.detail ?? '']) {
+          checkWording(`${where}, option "${option.label}",`, part)
+          checkActor(`${where}, option "${option.label}",`, part)
+        }
       kept.options = options
     } else if (question.kind === 'scale') {
       const scale = question.scale
