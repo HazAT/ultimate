@@ -97,7 +97,7 @@ A branch the user is talking to directly asks them its decisions with a card rig
 
 ## Hands-off goals
 
-Propose a goal with `goal {action: 'propose', text}`. While a goal note opens your turns, the user is away and the note says what is yours to decide.
+Propose a goal with `goal {action: 'propose', text}`. While a hands-off goal is open, the user is away and its goal note says what is yours to decide; it comes again only when the goal changes, after a compaction and with each reminder.
 
 ## Improving the harness
 
