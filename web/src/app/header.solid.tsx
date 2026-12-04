@@ -33,7 +33,7 @@ import { ContributedIcon, Slot, useProvided } from '../sdk/contribution.solid.ts
 import { useExternal } from '../sdk/page.ts'
 import { HOME, panelItems, slotItems, surfaceItems } from '../sdk/registry.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
-import { CommandKeys, Shortcut, useCommandKeys } from './palette.solid.tsx'
+import { CommandKeys, Shortcut, ShortcutCap, useCommandKeys } from './palette.solid.tsx'
 import { projectTitle } from './project.ts'
 
 export function IconButton(props: {
@@ -52,7 +52,7 @@ export function IconButton(props: {
           <Button
             {...trigger}
             class={cn(
-              'size-7 text-muted-foreground hover:text-foreground pointer-coarse:size-9',
+              'h-7 w-auto min-w-7 text-muted-foreground hover:text-foreground pointer-coarse:size-9',
               props.active && 'text-foreground',
             )}
             size="icon"
@@ -60,6 +60,9 @@ export function IconButton(props: {
           />
         )}
       >
+        <Show when={props.command}>
+          {(command) => <ShortcutCap class="-mr-2 in-data-mod-held:mr-0" command={command()} />}
+        </Show>
         {props.children}
       </TooltipTrigger>
       <TooltipContent class="flex items-center gap-2">
