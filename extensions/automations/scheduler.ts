@@ -14,6 +14,7 @@ import type { Automations as Ledger } from './server.ts'
 import { Escalated, Fired } from './refs.ts'
 import { Hold } from './api.ts'
 import { RunLabel } from './types.shared.ts'
+import { SCAN_PAGE } from '../../lib/images.ts'
 const MAX_FIRES_PER_HOUR = 6
 const FIRE_WINDOW_MS = 3600000
 const RETAINED_RUNS = 50
@@ -163,12 +164,7 @@ export function scheduler(
     const text = status === 'done' ? answer?.trim() || '(no answer)' : `Run failed: ${answer}`
     if (a.subscribers.length) await deliver(tx, a, `run:${runId}`, 'finished', text)
   }
-  async function recover(
-    tx: Tx,
-    conversationId: ConversationId,
-    answer: EntryId,
-    wakeSubscribers: boolean,
-  ) {
+  async function recover(tx: Tx, conversationId: ConversationId, answer: EntryId, wake: boolean) {
     const state = await tx.doc(Automations)
     for (const a of Object.values(state.automations)) {
       const run = a.runs.find((r) => r.conversationId === conversationId)
@@ -177,45 +173,71 @@ export function scheduler(
       run.firstTurnFailure = run.answer ?? 'failed'
       const text = await host.need(MessagesApi).answerText(tx, conversationId, answer)
       finish(state, a.id, run.id, 'done', text)
-      if (wakeSubscribers && a.subscribers.length)
+      if (wake && a.subscribers.length)
         await deliver(tx, a, `run:${run.id}:recovered`, 'finished', text.trim() || '(no answer)')
       return
     }
   }
-  async function recoverAnswered(only?: ConversationId) {
-    const answeredJustNow = only !== undefined
+  async function failedRuns() {
     const ledger = await host.harness().snapshot(Automations, BACKGROUND_CONTEXT)
-    const failed = Object.values(ledger?.automations ?? {}).flatMap((a) =>
-      a.runs.flatMap((r) =>
-        r.status === 'failed' &&
-        r.conversationId !== undefined &&
-        (only === undefined || r.conversationId === only)
-          ? [r.conversationId]
-          : [],
+    return new Set(
+      Object.values(ledger?.automations ?? {}).flatMap((a) =>
+        a.runs.flatMap((r) =>
+          r.status === 'failed' && r.conversationId !== undefined ? [r.conversationId] : [],
+        ),
       ),
     )
-    for (const conversationId of failed) {
-      const { items } = await host.scanSubmissions(
-        { conversationId, status: 'done', order: 'descending' },
-        20,
-        undefined,
+  }
+  async function firstAnswer(conversationId: ConversationId) {
+    let cursor: Cursor | undefined
+    do {
+      const page = await host.scanSubmissions(
+        { conversationId, status: 'done' },
+        SCAN_PAGE,
+        cursor,
         BACKGROUND_CONTEXT,
       )
-      const answered = items.find((s) => s.type === 'input' && s.status === 'done')
-      if (answered?.type === 'input' && answered.status === 'done')
+      for (const s of page.items) if (s.type === 'input' && s.status === 'done') return s.answer
+      cursor = page.next
+    } while (cursor)
+    return undefined
+  }
+  async function recoverAnswered(
+    answered?: { conversationId: ConversationId; answer: EntryId },
+    answeredLive?: Set<ConversationId>,
+  ) {
+    const failed = await failedRuns()
+    const targets = answered
+      ? failed.has(answered.conversationId)
+        ? [answered]
+        : []
+      : await Promise.all(
+          [...failed].map(async (conversationId) => ({
+            conversationId,
+            answer: await firstAnswer(conversationId),
+          })),
+        )
+    for (const { conversationId, answer } of targets)
+      if (answer)
         await host
           .harness()
           .commit(
-            (tx) => recover(tx, conversationId, answered.answer, answeredJustNow),
+            (tx) =>
+              recover(
+                tx,
+                conversationId,
+                answer,
+                !answeredLive || answeredLive.has(conversationId),
+              ),
             BACKGROUND_CONTEXT,
           )
-    }
   }
   function doneWhenFailedRunsAnswer() {
+    let answeredDuringCatchUp: Set<ConversationId> | undefined = new Set()
     let recovery = Promise.resolve()
-    const queue = (only?: ConversationId) => {
+    const queue = (task: () => Promise<void>) => {
       recovery = recovery
-        .then(() => recoverAnswered(only))
+        .then(task)
         .catch((error: unknown) => host.notice(`Automation run recovery failed: ${String(error)}`))
     }
     const unsubscribe = onCommit(host.harness(), (publication) => {
@@ -224,10 +246,19 @@ export function scheduler(
           change.type === 'submission' &&
           change.value.type === 'input' &&
           change.value.status === 'done'
-        )
-          queue(change.value.conversationId)
+        ) {
+          const answered = {
+            conversationId: change.value.conversationId,
+            answer: change.value.answer,
+          }
+          answeredDuringCatchUp?.add(answered.conversationId)
+          queue(() => recoverAnswered(answered))
+        }
     })
-    queue()
+    queue(async () => {
+      await recoverAnswered(undefined, answeredDuringCatchUp)
+      answeredDuringCatchUp = undefined
+    })
     return async () => {
       unsubscribe()
       await recovery

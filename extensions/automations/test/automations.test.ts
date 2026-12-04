@@ -582,9 +582,10 @@ it('catches up on a failed run answered while the host was not watching', async 
   await until(async () => (await f.records())[0].runs[0]?.status === 'failed')
   const { conversationId } = (await f.records())[0].runs[0]
   const child = (await f.opened.harness.conversation(conversationId!, context))!
-  await (
-    await child.submit({ type: 'input', content: 'Continue', requestId: 'resume' }, context)
-  ).wait(context)
+  for (const content of ['Continue', 'Follow-up'])
+    await (
+      await child.submit({ type: 'input', content, requestId: content }, context)
+    ).wait(context)
   expect((await f.records())[0].runs[0].status).toBe('failed')
   await f.open()
   await until(async () => (await f.records())[0].runs[0].status === 'done')
