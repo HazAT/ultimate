@@ -12,7 +12,7 @@ import {
 } from '@earendil-works/pi-durable'
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { Family, LoginChanged } from './api.ts'
+import { Backups, Family, LoginChanged } from './api.ts'
 import { implementAction } from '../../lib/actions.ts'
 import type { ActionInput } from '../../lib/actions.ts'
 import {
@@ -31,6 +31,7 @@ import type { SaveFamilies } from './refs.ts'
 import { DEFAULT_FAMILY } from '../../lib/families.shared.ts'
 import { familiesView, saveFamilies, setDefault } from './families.ts'
 import { checkLogin, fallback, loginChecks as newLoginChecks } from './fallback.ts'
+import { backups, Limits } from './backup.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -57,7 +58,7 @@ export const Logins = defineDoc<{ flows: Record<string, LoginFlow> }>({
   fork: 'initial',
   initial: () => ({ flows: {} }),
 })
-export const docs = [Logins, Family]
+export const docs = [Logins, Family, Limits]
 
 interface ProcessLocalLoginFlow {
   controller: AbortController
@@ -262,6 +263,8 @@ export const actions = {
 export default function models(host: ExtensionHost) {
   const live = liveFlows(host)
   const loginChecks = host.resource('models.login-checks', newLoginChecks)
+  const backup = backups(host)
+  host.implement(Backups, backup.service)
   host.onOpen(async () => {
     await host.harness().commit(async (tx) => {
       const { flows } = await tx.doc(Logins, ROOT_CONVERSATION_ID)
@@ -274,6 +277,7 @@ export default function models(host: ExtensionHost) {
   })
   return defineExtension({
     name: 'models',
+    tasks: backup.tasks,
     hooks: [
       hook(GenerationTask, {
         // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook.
@@ -281,8 +285,9 @@ export default function models(host: ExtensionHost) {
           const agent = await host.harness().snapshot(AgentDoc, conversationId, ctx)
           await checkLogin(host, conversationId, agent?.model, loginChecks)
         },
-        beforeInput: (_input, { tx, conversationId }) =>
-          fallback(host, tx, conversationId, loginChecks),
+        beforeInput: async (_input, { tx, conversationId }) =>
+          (await fallback(host, tx, conversationId, loginChecks)) ??
+          backup.followLimit(tx, conversationId),
       }),
     ],
   })

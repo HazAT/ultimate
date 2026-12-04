@@ -20,8 +20,9 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { rateLimited } from '../../lib/rate-limit.ts'
+import { rateLimited, usageLimit } from '../../lib/rate-limit.ts'
 import { expiredCredential } from '../../lib/expired-credential.ts'
+import { Backups } from '../models/api.ts'
 import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
 import { ChildFailures, Standing } from '../subagents/api.ts'
@@ -121,6 +122,11 @@ async function lastErrorBeforeNextGeneration(tx: Tx, task: Generation, next?: Ge
 }
 
 export function diagnose(error: string, assistant?: AssistantMessage) {
+  if (usageLimit(error))
+    return {
+      hint: `${assistant?.provider ?? 'The provider'}’s usage limit is reached, which resets hours or days from now: switch this agent to a model of another provider, then resume this conversation with a message`,
+      temporary: false,
+    }
   if (rateLimited(error))
     return {
       hint: 'Still rate limited after Pi’s retries; once the limit resets (or the agent has another model), resume this conversation with a message',
@@ -478,25 +484,34 @@ export default function watchdog(host: ExtensionHost) {
         throw new Error('Watchdog needs @ultimate to report a failed run')
       if (task.state.status !== 'terminal' || task.state.outcome.status !== 'failed') return
       const error = task.state.outcome.error.message
-      const { retries, previous } = await continuedFrom(tx, recipient, runInputs)
-      const { hint, temporary } = repeatedStall(error, previous) ?? diagnose(error, info.assistant)
-      await tx.createTask(
-        Watchdog,
-        {
-          failedTask: task.id,
-          conversation: child.id,
-          recipient,
-          title: info.title,
-          error,
-          step: info.step,
-          ...(hint ? { hint } : {}),
-          retried: retries > 0,
-          retries,
-          temporary,
-          until: (task.endedAt ?? Date.now()) + retryDelay(retries),
-        },
-        { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },
-      )
+      const switched = await host.want(Backups)?.switchOnFailure(tx, child.id, error, ultimate)
+      const ended = task.endedAt ?? Date.now()
+      const continuation = (retries: number, temporary: boolean, until: number, hint?: string) =>
+        tx.createTask(
+          Watchdog,
+          {
+            failedTask: task.id,
+            conversation: child.id,
+            recipient,
+            title: info.title,
+            error,
+            step: info.step,
+            ...(hint ? { hint } : {}),
+            retried: retries > 0,
+            retries,
+            temporary,
+            until,
+          },
+          { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },
+        )
+      if (switched) {
+        await continuation(0, true, ended)
+        return
+      }
+      const continued = await continuedFrom(tx, recipient, runInputs)
+      const { hint, temporary } =
+        repeatedStall(error, continued.previous) ?? diagnose(error, info.assistant)
+      await continuation(continued.retries, temporary, ended + retryDelay(continued.retries), hint)
     }, context)
   }
 

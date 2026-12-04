@@ -2,6 +2,7 @@ import { ChevronDown, Plus } from '@lucide/solid'
 import { createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { Button } from '@/components/ui/button.solid.tsx'
+import { Checkbox } from '@/components/ui/checkbox.solid.tsx'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,7 +35,13 @@ const control =
   'h-7 w-full min-w-0 rounded-md border border-border/80 bg-background px-2 font-mono text-[11.5px] outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40'
 
 type Spec = SaveFamilies['families'][string]
-const specOf = ({ model, thinking, color }: FamilyView): Spec => ({ model, thinking, color })
+const specOf = ({ model, thinking, color, backup, backupOnRateLimit }: FamilyView): Spec => ({
+  model,
+  thinking,
+  color,
+  backup,
+  backupOnRateLimit,
+})
 const specsOf = (view: FamiliesView) =>
   Object.fromEntries(view.families.map((family) => [family.name, specOf(family)]))
 const assignmentsOf = (view: FamiliesView) =>
@@ -203,6 +210,38 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+      </div>
+      <div class="flex flex-col gap-1">
+        <div class="section-label">Backup model</div>
+        <ModelSelect
+          class={control}
+          inherit={draft().backup ? 'No backup' : undefined}
+          name={`${name()} family backup`}
+          onChange={(next) =>
+            set({
+              backup: next,
+              backupOnRateLimit: next ? draft().backupOnRateLimit : undefined,
+            })
+          }
+          placeholder="None"
+          value={draft().backup}
+        />
+        <Show when={draft().backup}>
+          <label class="flex items-center gap-2 pt-0.5 text-[12px] text-muted-foreground">
+            <Checkbox
+              aria-label={`Also use ${name()} family backup on rate limits`}
+              bind={[
+                () => draft().backupOnRateLimit === true,
+                (on) => set({ backupOnRateLimit: on ? true : undefined }),
+              ]}
+            />
+            Also on rate limits
+          </label>
+        </Show>
+        <p class="text-[11px] text-muted-foreground">
+          When this model's usage runs out, its conversations move here. They move back when it
+          answers again.
+        </p>
       </div>
       <Show when={error()}>
         <p class="font-mono text-[11px] break-words text-error">{error()}</p>

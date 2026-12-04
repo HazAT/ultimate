@@ -32,3 +32,17 @@ it('opens the model picker for the fallback entry’s conversation', async () =>
   expect(store.getState().ui.dialogs[dialogs.picker]).toBe(true)
   expect(pickerTarget.get()).toBe(conversationId)
 })
+
+it('explains a usage-limit move without asking for a login', () => {
+  const entry = {
+    conversationId: parseConversationId(17),
+    kind: 'models.fallback',
+    data: { from: 'ollama/glm', to: 'faux/atlas', reason: 'limit' },
+  } as unknown as EntryRecord
+  const Fallback = models.entries?.['models.fallback'] as Component<SolidEntryProps>
+  const page = renderSolid(() => <Fallback core={null} entry={entry} />)
+  flush()
+  expect(page.textContent).toContain('hit its usage limit')
+  expect(page.textContent).toContain('faux/atlas')
+  expect(page.querySelector('button')).toBeNull()
+})
