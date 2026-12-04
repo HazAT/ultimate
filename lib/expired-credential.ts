@@ -1,14 +1,17 @@
-const HOSTNAME = /^(?:[a-z0-9-]+\.)+[a-z0-9-]+\.?$|^\[[0-9a-f:.]+\]$/
+const HOST = /^(?:(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]+\.?|\[[0-9a-f:.]+\])(?::\d+)?/iu
+const CLOSING_QUOTE = /^[.,;:)]*\\?["'](?:[\s,.;:}\])]|$)/
 
 export function httpsOrigin(text: string) {
-  const match = /https:\/\/([^ /?#]*)(.?)/.exec(text)
-  if (!match || match[1].includes('@')) return undefined
-  const authority = /^[^\s"'<>\\]*/.exec(match[1])![0]
-  const pathFollows = authority === match[1] && /[/?#]/.test(match[2])
-  const host = pathFollows ? authority : authority.replace(/[.,;:)]+$/, '')
-  if (!URL.canParse(`https://${host}`)) return undefined
-  const url = new URL(`https://${host}`)
-  return HOSTNAME.test(url.hostname) ? url.origin : undefined
+  const [, authority = '', path] = /https:\/\/([^/?#]*)([/?#]?)/.exec(text) ?? []
+  const host = HOST.exec(authority)?.[0].replace(path ? '' : /\.$/, '')
+  const after = authority.slice(host?.length)
+  const ends =
+    after === '' ||
+    CLOSING_QUOTE.test(after) ||
+    (/^[.,;:)]*(?:\s|$)/.test(after) && !after.includes('@') && !path)
+  return host && ends && URL.canParse(`https://${host}`)
+    ? new URL(`https://${host}`).origin
+    : undefined
 }
 
 export function expiredCredential(error: string): { renewAt?: string } | undefined {
