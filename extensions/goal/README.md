@@ -12,8 +12,9 @@ Hands-off goals: put @ultimate on a goal and go away; it decides what it would o
    context restarted since the last one (a compaction or reset; `goal.noted` on @ultimate's conversation keeps the
    last note's text and context head), and on each reminder fire. Any other input carries none: the last note is
    still in context. A compaction or reset queued to land with the input counts as one that restarted it; a rewind
-   past the last note does not, so the note comes back with the next change or reminder. The note is never a system-prompt section, so the prompt cache holds. Nothing else switches:
-   the prompts of @ultimate and the coordinators point to the note.
+   past the last note does not, so the note comes back with the next change or reminder. The note is never a
+   system-prompt section, so the prompt cache holds. Nothing else switches: the prompts of @ultimate and the
+   coordinators point to the note.
 3. @ultimate keeps the goal with its deferred `goal` tool (any other caller is refused):
    - `criteria {criteria}` writes what done means, each checkable;
    - `decide {question, picked, reason, conversation?, images?}` records a decision it took for the user, such as a
