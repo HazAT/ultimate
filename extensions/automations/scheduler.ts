@@ -14,10 +14,10 @@ import type { Automations as Ledger } from './server.ts'
 import { Escalated, Fired } from './refs.ts'
 import { Hold } from './api.ts'
 import { RunLabel } from './types.shared.ts'
-import { SCAN_PAGE } from '../../lib/images.ts'
 const MAX_FIRES_PER_HOUR = 6
 const FIRE_WINDOW_MS = 3600000
 const RETAINED_RUNS = 50
+const SUBMISSION_PAGE = 200
 const owner = {
   ownership: { kind: 'conversation' as const },
   conversationId: ROOT_CONVERSATION_ID,
@@ -164,7 +164,12 @@ export function scheduler(
     const text = status === 'done' ? answer?.trim() || '(no answer)' : `Run failed: ${answer}`
     if (a.subscribers.length) await deliver(tx, a, `run:${runId}`, 'finished', text)
   }
-  async function recover(tx: Tx, conversationId: ConversationId, answer: EntryId, wake: boolean) {
+  async function recover(
+    tx: Tx,
+    conversationId: ConversationId,
+    answer: EntryId,
+    listeningSince: number,
+  ) {
     const state = await tx.doc(Automations)
     for (const a of Object.values(state.automations)) {
       const run = a.runs.find((r) => r.conversationId === conversationId)
@@ -173,7 +178,10 @@ export function scheduler(
       run.firstTurnFailure = run.answer ?? 'failed'
       const text = await host.need(MessagesApi).answerText(tx, conversationId, answer)
       finish(state, a.id, run.id, 'done', text)
-      if (wake && a.subscribers.length)
+      const answered = (await tx.entry(answer))?.model?.[0]
+      const answeredWhileListening =
+        answered?.role === 'assistant' && answered.timestamp > listeningSince
+      if (answeredWhileListening && a.subscribers.length)
         await deliver(tx, a, `run:${run.id}:recovered`, 'finished', text.trim() || '(no answer)')
       return
     }
@@ -193,7 +201,7 @@ export function scheduler(
     do {
       const page = await host.scanSubmissions(
         { conversationId, status: 'done' },
-        SCAN_PAGE,
+        SUBMISSION_PAGE,
         cursor,
         BACKGROUND_CONTEXT,
       )
@@ -203,8 +211,8 @@ export function scheduler(
     return undefined
   }
   async function recoverAnswered(
+    listeningSince: number,
     answered?: { conversationId: ConversationId; answer: EntryId },
-    answeredLive?: Set<ConversationId>,
   ) {
     const failed = await failedRuns()
     const targets = answered
@@ -221,23 +229,14 @@ export function scheduler(
       if (answer)
         await host
           .harness()
-          .commit(
-            (tx) =>
-              recover(
-                tx,
-                conversationId,
-                answer,
-                !answeredLive || answeredLive.has(conversationId),
-              ),
-            BACKGROUND_CONTEXT,
-          )
+          .commit((tx) => recover(tx, conversationId, answer, listeningSince), BACKGROUND_CONTEXT)
   }
   function doneWhenFailedRunsAnswer() {
-    let answeredDuringCatchUp: Set<ConversationId> | undefined = new Set()
+    const listeningSince = Date.now()
     let recovery = Promise.resolve()
-    const queue = (task: () => Promise<void>) => {
+    const queue = (answered?: { conversationId: ConversationId; answer: EntryId }) => {
       recovery = recovery
-        .then(task)
+        .then(() => recoverAnswered(listeningSince, answered))
         .catch((error: unknown) => host.notice(`Automation run recovery failed: ${String(error)}`))
     }
     const unsubscribe = onCommit(host.harness(), (publication) => {
@@ -246,19 +245,10 @@ export function scheduler(
           change.type === 'submission' &&
           change.value.type === 'input' &&
           change.value.status === 'done'
-        ) {
-          const answered = {
-            conversationId: change.value.conversationId,
-            answer: change.value.answer,
-          }
-          answeredDuringCatchUp?.add(answered.conversationId)
-          queue(() => recoverAnswered(answered))
-        }
+        )
+          queue({ conversationId: change.value.conversationId, answer: change.value.answer })
     })
-    queue(async () => {
-      await recoverAnswered(undefined, answeredDuringCatchUp)
-      answeredDuringCatchUp = undefined
-    })
+    queue()
     return async () => {
       unsubscribe()
       await recovery
