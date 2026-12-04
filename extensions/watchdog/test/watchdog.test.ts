@@ -5,7 +5,15 @@ import type {
   Task,
   ToolExecutionApi,
 } from '@earendil-works/pi-durable'
-import { apis, openers, until, createTestExtensionHost } from '../../../test/helpers.ts'
+import type { ExtensionHost } from '../../../server/extensions.ts'
+import {
+  apis,
+  openers,
+  until,
+  createTestExtensionHost,
+  removeTemps,
+  temp,
+} from '../../../test/helpers.ts'
 import { BACKGROUND_CONTEXT as context, awaitWithContext } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { obj } from '@earendil-works/pi-schema'
@@ -37,10 +45,14 @@ import subagents from '../../subagents/server.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
 import { concludedIn } from '../../conversations/projection.ts'
 import { Metadata } from '../../../server/metadata.ts'
+import { backups } from '../../models/backup.ts'
+import { Family } from '../../models/api.ts'
+import { writeFamilies } from '../../../lib/families-settings.ts'
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
   for (const close of cleanups.splice(0)) await close()
+  await removeTemps()
 })
 const error = (text = 'invalid model configuration') =>
   fauxAssistantMessage('', { stopReason: 'error', errorMessage: text })
@@ -77,6 +89,15 @@ async function fixture(
   const models = createModels()
   const faux = fauxProvider()
   models.setProvider(faux.provider)
+  const spare = fauxProvider({ provider: 'spare', api: 'spare', models: [{ id: 'spare-1' }] })
+  models.setProvider(spare.provider)
+  const onSpare: string[] = []
+  const spareRoute: FauxResponseFactory = (transcript) => {
+    spare.appendResponses([spareRoute])
+    onSpare.push(inputText(transcript))
+    return fauxAssistantMessage('ok')
+  }
+  spare.setResponses([spareRoute])
   const route: FauxResponseFactory = (...args) => {
     faux.appendResponses([route])
     return respond?.(...args) ?? fauxAssistantMessage('ok')
@@ -92,6 +113,18 @@ async function fixture(
   const services = apis()
   services.provided.set('conversations', { concludedIn })
   services.provided.set('workspaces', { doc: Workspaces, get: async () => undefined })
+  const userHome = await temp('ultimate-watchdog-')
+  const backup = backups({
+    userHome,
+    projectRoot: userHome,
+    want: services.want,
+    modelRuntime: {
+      getAvailableSnapshot: () => models.getModels(),
+      getModel: (provider: string, id: string) => models.getModel(provider, id),
+      streamSimple: models.streamSimple.bind(models),
+    } as unknown as ExtensionHost['modelRuntime'],
+  })
+  services.provided.set('models.backups', backup.service)
   const host = createTestExtensionHost({
     ...services,
     harness: () => harness,
@@ -162,6 +195,7 @@ async function fixture(
   }
   const hold = Promise.withResolvers<void>()
   let entered = false
+  registry.install(defineExtension({ name: 'models', tasks: backup.tasks }))
   registry.install(
     defineExtension({
       name: 'test',
@@ -239,6 +273,8 @@ async function fixture(
     root,
     registry,
     host,
+    userHome,
+    onSpare,
     failures: (since: number) => services.need(WatchdogApi).failures(since),
     ultimate,
     notices,
@@ -1024,12 +1060,19 @@ it.each([
     rateHint,
   ],
   ['429 Too Many Requests', false, rateHint],
-  // Quota and billing errors are not rate limits Pi retries: they fail as usual, without the pause's hint.
+  // Ollama Cloud's weekly limit paused the whole host for days (2026-11-15): it resets too late to wait for.
+  [
+    '429: {"message":"you (someone) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: 85cd92bc)"}',
+    false,
+    'faux’s usage limit is reached, which resets hours or days from now: switch this agent to a model of another provider, then resume this conversation with a message',
+  ],
+  // An exhausted quota is a usage limit: it resets too late to wait for.
   [
     'You exceeded your current quota, please check your plan and billing details. (insufficient_quota)',
     false,
-    undefined,
+    'faux’s usage limit is reached, which resets hours or days from now: switch this agent to a model of another provider, then resume this conversation with a message',
   ],
+  // Billing errors are not rate limits Pi retries: they fail as usual, without the pause's hint.
   [
     'Claude Code billing: this request was charged to Claude usage credits instead of your plan limits (rate limit status allowed_warning, five_hour).',
     false,
@@ -1179,4 +1222,120 @@ it('reports a held task that fails after a reopen exactly once', async () => {
   expect(await f.entries()).toHaveLength(1)
   expect((await readReceipts())!.pending).toEqual({})
   expect(f.notices).toEqual([])
+})
+
+const weekly =
+  '429: {"message":"you (someone) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade (ref: 85cd92bc)"}'
+
+async function onFamily(
+  f: Awaited<ReturnType<typeof fixture>>,
+  id: ConversationId,
+  spec: { backup?: string; backupOnRateLimit?: true },
+) {
+  await writeFamilies(f.userHome, f.userHome, {
+    families: { cloud: { model: 'faux/faux-1', ...spec } },
+  })
+  await f.harness.commit(async (tx) => {
+    ;(await tx.doc(Family, id)).name = 'cloud'
+  }, context)
+}
+const modelOf = async (f: Awaited<ReturnType<typeof fixture>>, id: ConversationId) =>
+  (await (await f.harness.conversation(id, context))!.agent(context)).model
+const continuations = async (f: Awaited<ReturnType<typeof fixture>>, id: ConversationId) =>
+  (await f.host.scanSubmissions({ conversationId: id }, 100, undefined, context)).items.filter(
+    (input) => input.requestId?.startsWith('watchdog-retry:'),
+  )
+const limitChecks = async (f: Awaited<ReturnType<typeof fixture>>) =>
+  (await f.harness.commit((tx) => tx.scanTasks({ kind: 'models.limit-check' }, 100), context)).items
+
+it('moves a family conversation to its backup on a usage limit and continues it there once, also across a replay', async () => {
+  let probes = 0
+  let limited = true
+  const f = await fixture((transcript) => {
+    const text = inputText(transcript)
+    if (text === 'Reply with OK.') {
+      probes++
+      return limited ? error(weekly) : fauxAssistantMessage('OK')
+    }
+    return text === 'fail' ? error(weekly) : fauxAssistantMessage('ok')
+  })
+  const branch = await f.conversation('Review')
+  await onFamily(f, branch, { backup: 'spare/spare-1' })
+  await (await f.submit(branch, 'fail')).wait(context)
+  await until(async () => f.onSpare.some((text) => text.startsWith('Your previous run')))
+  await f.harness.waitForIdle(context)
+  // Each reopen scans the failed run again past the watermark: detect runs again and must neither switch nor report.
+  await f.reopen()
+  await f.reopen()
+  await f.harness.waitForIdle(context)
+  expect(await modelOf(f, branch)).toEqual({ provider: 'spare', modelId: 'spare-1' })
+  expect((await f.entries(branch, 'models.fallback')).map((entry) => entry.data)).toEqual([
+    { from: 'faux/faux-1', to: 'spare/spare-1', reason: 'limit' },
+  ])
+  expect(await continuations(f, branch)).toHaveLength(1)
+  expect(f.onSpare.filter((text) => text.startsWith('Your previous run'))).toHaveLength(1)
+  expect(await f.entries()).toEqual([])
+  expect(await f.failures(0)).toEqual([])
+  expect(await limitChecks(f)).toHaveLength(1)
+  expect((await f.entries(f.ultimate, 'models.limit')).map((entry) => entry.data)).toEqual([
+    { provider: 'faux', state: 'limited', error: weekly },
+  ])
+
+  // The limit check asks every 30 minutes; a refusal keeps the mark, an answer clears it and says so once.
+  f.advance(30 * 60_000)
+  await until(async () => probes === 1)
+  await f.harness.waitForIdle(context)
+  expect(await f.entries(f.ultimate, 'models.limit')).toHaveLength(1)
+  limited = false
+  f.advance(30 * 60_000)
+  await until(async () => (await f.entries(f.ultimate, 'models.limit')).length === 2)
+  await f.reopen()
+  await f.harness.waitForIdle(context)
+  expect(probes).toBe(2)
+  expect((await f.entries(f.ultimate, 'models.limit')).map((entry) => entry.data)).toEqual([
+    { provider: 'faux', state: 'limited', error: weekly },
+    { provider: 'faux', state: 'back' },
+  ])
+  expect((await limitChecks(f)).map((task) => task.state.status)).toEqual(['terminal'])
+})
+
+it('reports a usage limit as before without a backup, and for @ultimate', async () => {
+  const f = await fixture((transcript) =>
+    inputText(transcript) === 'fail' ? error(weekly) : fauxAssistantMessage('ok'),
+  )
+  const branch = await f.conversation('No backup')
+  await onFamily(f, branch, {})
+  await (await f.submit(branch, 'fail')).wait(context)
+  await until(async () => (await f.entries()).length === 1)
+  expect((await f.entries())[0].data).toMatchObject({
+    conversation: branch,
+    hint: expect.stringContaining('usage limit is reached'),
+  })
+  await onFamily(f, f.ultimate, { backup: 'spare/spare-1' })
+  await (await f.submit(f.ultimate, 'fail')).wait(context)
+  await until(async () => (await f.entries(f.ultimate, 'watchdog.standing-failure')).length === 1)
+  await f.harness.waitForIdle(context)
+  expect(await modelOf(f, f.ultimate)).toEqual(model)
+  expect(await modelOf(f, branch)).toEqual(model)
+  expect(await f.entries(f.ultimate, 'models.fallback')).toEqual([])
+  expect(await limitChecks(f)).toEqual([])
+})
+
+it('moves on a rate limit only when the family opts in', async () => {
+  const f = await fixture((transcript) =>
+    inputText(transcript) === 'fail' ? error('429 Too Many Requests') : fauxAssistantMessage('ok'),
+  )
+  const plain = await f.conversation('Plain')
+  await onFamily(f, plain, { backup: 'spare/spare-1' })
+  await (await f.submit(plain, 'fail')).wait(context)
+  await until(async () => (await f.entries()).length === 1)
+  expect((await f.entries())[0].data).toMatchObject({ conversation: plain, hint: rateHint })
+  expect(await modelOf(f, plain)).toEqual(model)
+  const opted = await f.conversation('Opted in')
+  await onFamily(f, opted, { backup: 'spare/spare-1', backupOnRateLimit: true })
+  await (await f.submit(opted, 'fail')).wait(context)
+  await until(async () => f.onSpare.some((text) => text.startsWith('Your previous run')))
+  await f.harness.waitForIdle(context)
+  expect(await modelOf(f, opted)).toEqual({ provider: 'spare', modelId: 'spare-1' })
+  expect(await f.entries()).toHaveLength(1)
 })
