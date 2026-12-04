@@ -2,12 +2,12 @@ import { deadline } from '../../../lib/timers.shared.ts'
 import type { Cancel } from '../../../lib/timers.shared.ts'
 import { shellKeys } from '../sdk/actions.ts'
 import { uiState } from '../sdk/client.ts'
-import { isMac } from '../sdk/keys.ts'
+import { isMacDesktop } from '../sdk/keys.ts'
 
 const holdMs = 250
 
 export function installModifierHint() {
-  if (!isMac) return () => {}
+  if (!isMacDesktop) return () => {}
   const root = document.documentElement
   let cancel: Cancel | undefined
   const clear = () => {

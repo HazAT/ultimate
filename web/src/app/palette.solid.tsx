@@ -58,7 +58,7 @@ export function ShortcutCap(props: { command: string; class: string }) {
         <span
           aria-hidden="true"
           class={cn(
-            'inline-flex max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity,margin] duration-80 ease-out in-data-mod-held:max-w-12 in-data-mod-held:opacity-100 in-data-mod-held:duration-150 pointer-coarse:hidden motion-reduce:transition-none',
+            'inline-flex max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity,margin] duration-80 ease-out in-data-mod-held:max-w-40 in-data-mod-held:opacity-100 in-data-mod-held:duration-150 pointer-coarse:hidden motion-reduce:transition-none',
             props.class,
           )}
         >

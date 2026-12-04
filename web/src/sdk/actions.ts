@@ -2,7 +2,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { cell } from '../../../lib/cell.web.ts'
 import { registry, replaceNextSelection, store, uiState } from './client.ts'
 import { errorMessage } from './format.ts'
-import { isMac } from './keys.ts'
+import { isMacDesktop } from './keys.ts'
 import { writerNow, writingAs } from './writer.ts'
 import {
   HOME,
@@ -210,12 +210,16 @@ const core: CommandContribution[] = [
     when: () => layout.has('sidebar') && slotItems(registry.getSnapshot(), 'sidebar').length > 0,
     run: (context) => context.toggleSidebar(),
   },
-  {
-    id: 'ultimate.modifierHints',
-    title: 'Toggle shortcut hints while ⌘ is held',
-    when: () => isMac,
-    run: () => uiState.set(shellKeys.modifierHints, uiState.get(shellKeys.modifierHints) === false),
-  },
+  ...(isMacDesktop
+    ? [
+        {
+          id: 'ultimate.modifierHints',
+          title: 'Toggle shortcut hints while ⌘ is held',
+          run: () =>
+            uiState.set(shellKeys.modifierHints, uiState.get(shellKeys.modifierHints) === false),
+        },
+      ]
+    : []),
 ]
 const coreCommands: CommandItem[] = core.map((command) => ({
   ...command,
