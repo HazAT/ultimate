@@ -90,6 +90,7 @@ it('stores no renewal link when the url in an expired-credential error carries a
     "https://sample.key';token=part/renew",
     "https:///sample.key',part@gateway.example/renew",
     '"https://sample.key\\"part/renew"',
+    `"https://sample.key',part/renew"`,
   ]) {
     await record(home, 'p', { lastFail: NOW, error: `401 token_expired: renew at ${url}` })
     expect((await readHealth(home, NOW))[0].renew).toBeUndefined()

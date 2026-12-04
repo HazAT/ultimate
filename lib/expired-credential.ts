@@ -6,8 +6,10 @@ export function httpsOrigin(text: string) {
     return undefined
   const after = text.slice(match.index + match[0].length)
   const opening = text.slice(Math.max(0, match.index - 2), match.index).replace(/^[^\\]/, '')
-  const closed = /^\\?["']$|^<$/.test(opening) && after.startsWith(opening.replace('<', '>'))
-  if (!closed && !/^(?: |$|["'](?:[\s,)\]}]|$))/.test(after)) return undefined
+  const ends = /^\\?["']$|^<$/.test(opening)
+    ? after.startsWith(opening.replace('<', '>'))
+    : /^(?: |$|["'](?:[\s,)\]}]|$))/.test(after)
+  if (!ends) return undefined
   const url = match[0].replace(/[.,;:)]+$/, '')
   if (!URL.canParse(url)) return undefined
   const { username, password, hostname, origin } = new URL(url)
