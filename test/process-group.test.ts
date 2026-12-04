@@ -42,7 +42,7 @@ it('never turns a pid that names no group into a group signal', () => {
   expect(child.kill).not.toHaveBeenCalled()
 })
 
-it('recognizes Darwin zombies beside unrelated unknown states without hiding a target permission failure', () => {
+it('recognizes Darwin zombie and exiting groups beside unrelated unknown states without hiding a target permission failure', () => {
   Object.defineProperty(process, 'platform', { value: 'darwin' })
   const denied = Object.assign(new Error('kill EPERM'), { code: 'EPERM' })
   vi.spyOn(process, 'kill').mockImplementation(() => {
@@ -50,11 +50,17 @@ it('recognizes Darwin zombies beside unrelated unknown states without hiding a t
   })
   const inspect = vi.spyOn(childProcess, 'execFileSync')
   syncBuiltinESMExports()
-  for (const state of ['?', '?E']) {
+  for (const state of ['?', '?s']) {
     inspect.mockReturnValue(`  999 ${state}\n   42 Z\n`)
     expect(groupAlive(42)).toBe(false)
 
     inspect.mockReturnValue(`  999 Z\n   42 ${state}\n`)
     expect(() => groupAlive(42)).toThrow(denied)
   }
+  // A group killed a moment ago answers EPERM while its members still exit (ps state ?E); the browser e2e test threw
+  // here at the d26c5af landing.
+  inspect.mockReturnValue(`   42 ?Es\n   42 ?E\n`)
+  expect(groupAlive(42)).toBe(false)
+  inspect.mockReturnValue(`   42 ?E\n   42 S\n`)
+  expect(() => groupAlive(42)).toThrow(denied)
 })
