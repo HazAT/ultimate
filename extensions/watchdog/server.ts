@@ -21,6 +21,7 @@ import {
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { rateLimited } from '../../lib/rate-limit.ts'
+import { expiredCredential } from '../../lib/expired-credential.ts'
 import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
 import { ChildFailures, Standing } from '../subagents/api.ts'
@@ -142,6 +143,12 @@ export function diagnose(error: string, assistant?: AssistantMessage) {
       temporary: false,
     }
   const provider = /OAuth refresh failed for ([\w-]+)/i.exec(error)?.[1] ?? assistant?.provider
+  const expired = expiredCredential(error)
+  if (expired)
+    return {
+      hint: `The ${provider ?? 'provider'} credential expired, so every retry fails the same way: ${expired.renewAt ? `generate a new one at ${expired.renewAt}` : `log in to ${provider ?? 'the provider'} again (⌘K → Log in to a provider)`}, then resume this conversation with a message`,
+      temporary: false,
+    }
   if (/OAuth refresh failed|invalid_grant/i.test(error))
     return {
       hint: `Log in to ${provider ?? 'the provider'} again: ⌘K → Log in to a provider`,

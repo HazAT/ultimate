@@ -12,6 +12,8 @@ export interface ProviderHealth {
   /** The last failed call. */
   lastFail?: number
   error?: string
+  /** Where to renew the expired credential of the last failure: the https origin its `token_expired` error named. */
+  renew?: string
   /** The last call. */
   lastUsed?: number
 }
