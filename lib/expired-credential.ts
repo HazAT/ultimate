@@ -1,16 +1,17 @@
 const HOST = /^(?:(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]+\.?|\[[0-9a-f:.]+\])(?::\d+)?/iu
-const CLOSING_QUOTE = /^[.,;:)]*\\?["'](?:[\s,.;:}\])]|$)/
+const CLEAN_END = /^(?:\s|[.,;:)]*\\?["'](?:[\s,.;:)\]}]|$)|[.,;:)]*\s)/
 
 export function httpsOrigin(text: string) {
-  const [, authority = '', path] = /https:\/\/([^/?#]*)([/?#]?)/.exec(text) ?? []
-  const host = HOST.exec(authority)?.[0].replace(path ? '' : /\.$/, '')
-  const after = authority.slice(host?.length)
-  const ends =
-    /^\\?["'](?:,\\?"|[}\]])/.test(after) ||
-    (!after.includes('@') &&
-      (after === '' || CLOSING_QUOTE.test(after) || (/^[.,;:)]*(?:\s|$)/.test(after) && !path)))
-  return host && ends && URL.canParse(`https://${host}`)
-    ? new URL(`https://${host}`).origin
+  const match = /https:\/\/([^/?#]*)/.exec(text)
+  if (!match || match[1].includes('@')) return undefined
+  const authority = match[1]
+  const pathFollows = match.index + match[0].length < text.length
+  const host = HOST.exec(authority)?.[0]
+  const rest = authority.slice(host?.length)
+  const clean = rest === '' || CLEAN_END.test(rest) || (!pathFollows && /^[.,;:)]+$/.test(rest))
+  const bare = rest === '' && pathFollows ? host : host?.replace(/\.$/, '')
+  return bare && clean && URL.canParse(`https://${bare}`)
+    ? new URL(`https://${bare}`).origin
     : undefined
 }
 

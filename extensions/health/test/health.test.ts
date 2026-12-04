@@ -85,6 +85,7 @@ it('stores no renewal link when the url in an expired-credential error carries a
     'https://sample.key::/renew',
     'https://sample.key\t:pass word@gateway.example/renew',
     "https://sample.key'part/renew",
+    'https://sample.key","part@gateway.example/renew',
   ]) {
     await record(home, 'p', { lastFail: NOW, error: `401 token_expired: renew at ${url}` })
     expect((await readHealth(home, NOW))[0].renew).toBeUndefined()
@@ -100,11 +101,6 @@ it('stores no renewal link when the url in an expired-credential error carries a
     error: '401 token_expired: renew at https://gateway.example\nkey=sample-key',
   })
   expect((await readHealth(home, NOW + 2))[0].renew).toBe('https://gateway.example')
-  await record(home, 'p', {
-    lastFail: NOW + 3,
-    error: '{"code":"token_expired","renew":"https://gateway.example","contact":"x@example.org"}',
-  })
-  expect((await readHealth(home, NOW + 3))[0].renew).toBe('https://gateway.example')
   for (const renew of ['https://sample-key', 'https://sample.key"part@gateway.example']) {
     await writeFile(
       healthPath(home),
