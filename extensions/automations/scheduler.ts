@@ -240,8 +240,16 @@ export function scheduler(
       await recovery
     }
   }
-  async function fire(tx: Tx, a: Automation, firedAt: number, text = '') {
-    if (await host.want(Hold)?.held(tx, a.id)) return { id: a.id }
+  async function fire(
+    tx: Tx,
+    a: Automation,
+    firedAt: number,
+    text = '',
+    fromCondition = false,
+  ): Promise<Run | { id: string } | { id: string; deferred: true }> {
+    const held = await host.want(Hold)?.held(tx, a.id, fromCondition)
+    if (held === 'defer') return { id: a.id, deferred: true }
+    if (held === 'drop') return { id: a.id }
     const skip =
       !!a.prompt &&
       (a.runs.some((r) => r.status === 'running') || (await scanRunsBeforeWrites(tx)).has(a.id))
