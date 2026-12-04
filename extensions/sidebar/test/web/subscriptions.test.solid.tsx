@@ -130,7 +130,7 @@ it('keeps the same work and activity subscriptions when in-flight branches reord
   expect([...work, ...activity].every((read) => !read.closed)).toBe(true)
 })
 
-it('nests branches a standing agent started under its row, folded, with an attention count', async ({
+it('lists branches a standing agent started in In flight via the agent, with a count on its row', async ({
   onTestFinished,
 }) => {
   const { stream, container } = mount(onTestFinished)
@@ -171,25 +171,23 @@ it('nests branches a standing agent started under its row, folded, with an atten
   ])
     server.of(id)!.send('doc', { kind: StartedDoc.kind, value: { by } })
   flush()
-  const rows = (selector: string) =>
-    [...container.querySelectorAll<HTMLElement>(`${selector} [data-in-flight]`)].map(
-      (row) => row.dataset.inFlight,
-    )
-  const group = () => container.querySelector('[data-standing-flights="triage"]')!
-  expect(rows('[data-sidebar-section="in-flight"]')).toEqual(['10'])
-  expect(group().previousElementSibling?.querySelector('[data-standing="triage"]')).not.toBeNull()
-  expect(group().querySelector('[aria-label="Branches of @triage"]')?.textContent).toContain('2')
-  expect(group().querySelector('[data-attention]')?.textContent).toBe('1')
-  expect(rows('[data-standing-flights="triage"]')).toEqual([])
+  const flight = () => [
+    ...container.querySelectorAll<HTMLElement>(
+      '[data-sidebar-section="in-flight"] [data-in-flight]',
+    ),
+  ]
+  const agent = () => container.querySelector('[data-standing="triage"]')!
+  expect(flight().map((row) => row.dataset.inFlight)).toEqual(['10', '11', '12'])
+  expect(
+    flight().map((row) => row.closest('li')?.querySelector('[data-via]')?.textContent ?? ''),
+  ).toEqual(['', 'via @triage', 'via @triage'])
+  expect(agent().querySelector('[data-standing-flights]')?.textContent).toBe('2 in flight')
+  expect(agent().querySelector('[data-attention]')?.textContent).toBe('1')
+  expect(container.querySelector('[data-standing="ultimate"] [data-standing-flights]')).toBeNull()
   root.send('doc', {
     kind: OverviewDoc.kind,
     value: { conversations: { [quiet]: { runState: 'error' } } },
   })
   flush()
-  expect(group().querySelector('[data-attention]')?.textContent).toBe('2')
-
-  group().querySelector<HTMLElement>('[aria-label="Branches of @triage"]')!.click()
-  flush()
-  await settle()
-  expect(rows('[data-standing-flights="triage"]')).toEqual(['11', '12'])
+  expect(agent().querySelector('[data-attention]')?.textContent).toBe('2')
 })

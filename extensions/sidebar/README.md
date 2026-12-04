@@ -21,7 +21,7 @@ another surface such as lineage's Memory.
 ## Sections
 
 Every section folds the same way (`Section`, `section.solid.tsx`): a quiet mono heading with a chevron and a count,
-its fold state in `ext.conversations.closedSections` (or `openedSections` for those folded by default). Top to bottom:
+its fold state in `ext.conversations.closedSections`. Top to bottom:
 
 - **Project** (`project.solid.tsx`): a bar of its colour (`ProjectSwatch`), its prettified folder name and its path
   from home (`#<worktree>` in a branch checkout, `preview · …` on a preview), and, when `origin` is on GitHub, its
@@ -33,8 +33,8 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
 - **Agents**: the lander first, with its **Landed · N** section right under it, then other standing agents by id.
   The lander shows `landing` or `idle`, `queue N` while submissions wait and the age of its latest landing; others
   `working` or `idle`. Standing rows are never concluded or hidden, show no summary and only offer Compact context.
-  A branch started by a standing agent other than @ultimate sits under that agent in a **Branches · N** section
-  (`StandingFlights`), folded by default, with an amber count of those that wait on you or failed.
+  A standing agent other than @ultimate with open branches it started (messages' `board.started`) adds `N in flight`
+  to its row, with an amber count of those that wait on you or failed; the branches themselves are in In flight.
 - **Landed** (`landed.solid.tsx`): the latest 20 landings of every root (lineage's `recent`), newest first, one row per
   feature: its tag, `×N`, the commits summed and the age. The count opens the range in Review when Review is
   available, the group's landings follow each other on the target and the oldest has a base (`groupRange`,
@@ -42,7 +42,8 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
   branch that landed it, else the root at its landing note. Five show; `+N more` unfolds the rest (`landedAll`).
 - The `sidebar.top` slot: background work optional extensions contribute, such as automations' **Scheduled**.
 - **In flight · N** (`InFlight`): every open branch of every tree, newest input first. A branch is open until it is
-  concluded or landed after its latest input. Each row shows its title, feature tag, state and age. A branch with a
+  concluded or landed after its latest input. Each row shows its title, feature tag, state and age, and `via @<agent>`
+  when a standing agent other than @ultimate started it. A branch with a
   worktree also shows `N commits` not yet on its target and `+ N edits`, each opening Review (workspaces' `progress`,
   read again only when an agent commits, a worktree changes or a run starts or ends, never on a timer). A coordinator
   working its epic itself shows `E1 · <title>` first (`EpicLine`); its subagents follow at any depth (`ChildRow`:

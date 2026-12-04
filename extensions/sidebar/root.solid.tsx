@@ -1,5 +1,4 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import type { JSX } from '@solidjs/web'
 import { ChevronRight } from '@lucide/solid'
 import { createMemo, For, mapArray, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
@@ -125,37 +124,56 @@ function Edits(props: { id: ConversationId; count: number; spec: string }) {
 
 const silentTooLong = 10 * 60_000
 
-function ActivityLine(props: { id: ConversationId; activity: Activity }) {
+function ActivityLine(props: { id: ConversationId; activity?: Activity; via?: string }) {
   const data = useData()
   const working = () => data.working().get(props.id) === 'self'
-  const idle = () => (props.activity.lastAt === undefined ? 0 : data.now() - props.activity.lastAt)
+  const lastAt = () => props.activity?.lastAt
+  const idle = () => (lastAt() === undefined ? 0 : data.now() - lastAt()!)
   const silent = () => working() && idle() >= silentTooLong
-  const workers = () => props.activity.workers
-  const company = () => (workers() > 0 ? `with ${plural(workers(), 'worker')}` : 'alone')
   return (
     <span
       class="flex min-w-0 items-center gap-1.5 pr-2 pb-0.5 pl-[30px] font-mono text-[10px] leading-4 text-muted-foreground/70"
       data-flight-activity={props.id}
-      title={`#${props.id}: ${props.activity.turns} turns and ${props.activity.calls} tool calls of its own; ${formatCost(props.activity.cost)} with its subagents`}
     >
-      <span class="min-w-0 truncate">
-        {[
-          plural(props.activity.turns, 'turn'),
-          plural(props.activity.calls, 'call'),
-          formatCost(props.activity.cost),
-          company(),
-        ].join(' · ')}
-      </span>
-      <Show when={props.activity.lastAt !== undefined && idle() >= 60_000}>
+      <Show when={props.via}>
+        {(name) => (
+          <>
+            <span class="shrink-0" data-via={name()} title={`Started by @${name()}`}>
+              via @{name()}
+            </span>
+            <Show when={props.activity}>
+              <span aria-hidden="true" class="shrink-0">
+                ·
+              </span>
+            </Show>
+          </>
+        )}
+      </Show>
+      <Show when={props.activity}>
+        {(activity) => (
+          <span
+            class="min-w-0 truncate"
+            title={`#${props.id}: ${activity().turns} turns and ${activity().calls} tool calls of its own; ${formatCost(activity().cost)} with its subagents`}
+          >
+            {[
+              plural(activity().turns, 'turn'),
+              plural(activity().calls, 'call'),
+              formatCost(activity().cost),
+              activity().workers > 0 ? `with ${plural(activity().workers, 'worker')}` : 'alone',
+            ].join(' · ')}
+          </span>
+        )}
+      </Show>
+      <Show when={lastAt() !== undefined && idle() >= 60_000}>
         <span aria-hidden="true" class="shrink-0">
           ·
         </span>
         <span
           class={cn('shrink-0', silent() && 'text-amber-700 dark:text-amber-300')}
           data-silent={silent() || undefined}
-          title={`Last activity ${formatAgo(props.activity.lastAt!, data.now(), { ago: true })}`}
+          title={`Last activity ${formatAgo(lastAt()!, data.now(), { ago: true })}`}
         >
-          idle {formatAgo(props.activity.lastAt!, data.now())}
+          idle {formatAgo(lastAt()!, data.now())}
         </span>
       </Show>
     </span>
@@ -170,6 +188,7 @@ function PhasedFlightRow(props: {
   work?: Work
   activity?: Activity
   reviewing: boolean
+  via?: string
   onConclude: (conclude: boolean) => void
 }) {
   const data = useData()
@@ -264,8 +283,8 @@ function PhasedFlightRow(props: {
           </Show>
         </span>
       </Show>
-      <Show when={props.activity}>
-        {(activity) => <ActivityLine activity={activity()} id={props.id} />}
+      <Show when={props.activity || props.via}>
+        <ActivityLine activity={props.activity} id={props.id} via={props.via} />
       </Show>
       <EpicLine id={props.id} working={data.working().get(props.id) === 'self'} />
       <Provided point={UnderRow} input={{ conversation: props.id }} />
@@ -447,54 +466,10 @@ function useFlightActivity(branches: () => readonly ConversationId[]) {
   }
 }
 
-export function StandingFlights(props: {
-  name: string
-  ids: readonly ConversationId[]
-  onConclude: (id: ConversationId, conclude: boolean) => void
-}) {
-  const data = useData()
-  const attention = createMemo(
-    () =>
-      props.ids.filter((id) => {
-        const state = conversationState(data.facts(id), data.log(), data.timers())
-        return state === 'waits' || state === 'failed'
-      }).length,
-  )
-  return (
-    <div class="ml-4 border-l border-border/60" data-standing-flights={props.name}>
-      <InFlight
-        badge={
-          <Show when={attention()}>
-            {(count) => (
-              <span
-                class="ml-auto rounded-full bg-amber-400/20 px-1.5 text-amber-700 tabular-nums dark:text-amber-300"
-                data-attention={count()}
-                title={count() === 1 ? '1 branch needs you' : `${count()} branches need you`}
-              >
-                {count()}
-              </span>
-            )}
-          </Show>
-        }
-        folded
-        id={`standing-${props.name}`}
-        ids={props.ids}
-        label="Branches"
-        name={`Branches of @${props.name}`}
-        onConclude={props.onConclude}
-      />
-    </div>
-  )
-}
-
 export function InFlight(props: {
   ids: readonly ConversationId[]
+  via: (id: ConversationId) => string | undefined
   onConclude: (id: ConversationId, conclude: boolean) => void
-  id?: string
-  label?: string
-  name?: string
-  folded?: boolean
-  badge?: JSX.Element
 }) {
   const data = useData()
   const runs = useDocOf(() => ROOT, RunsDoc)
@@ -513,14 +488,7 @@ export function InFlight(props: {
     })
   return (
     <Show when={props.ids.length > 0}>
-      <Section
-        badge={props.badge}
-        count={props.ids.length}
-        folded={props.folded}
-        id={props.id ?? 'in-flight'}
-        label={props.label ?? 'In flight'}
-        name={props.name}
-      >
+      <Section count={props.ids.length} id="in-flight" label="In flight">
         <ul class="flex flex-col gap-0.5">
           <For each={props.ids}>
             {(id) => (
@@ -529,6 +497,7 @@ export function InFlight(props: {
                 onConclude={(conclude) => props.onConclude(id, conclude)}
                 activity={activityOf(id)}
                 reviewing={reviewing(id)}
+                via={props.via(id)}
                 work={workOfId(id)}
               />
             )}

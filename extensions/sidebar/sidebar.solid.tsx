@@ -56,7 +56,7 @@ import { Landed, useLandings } from './landed.solid.tsx'
 import { LanderState } from './lander.solid.tsx'
 import { RowEnd, UnderRow, UnderUltimate } from './points.web.ts'
 import { Project } from './project.solid.tsx'
-import { InFlight, inFlight, MemoryRow, StandingFlights } from './root.solid.tsx'
+import { InFlight, inFlight, MemoryRow } from './root.solid.tsx'
 import { ChildRow, Row, RowMenu } from './rows.solid.tsx'
 import {
   shell,
@@ -134,10 +134,12 @@ function Tree() {
     }
     return result
   })
-  const nested = createMemo(() => new Set([...standingFlights().values()].flat()))
-  const standingName = (id: ConversationId) =>
-    Object.entries(data.standingIds() ?? {}).find(([, standing]) => standing === id)?.[0] ??
-    `#${id}`
+  const via = createMemo(() => {
+    const names = new Map<ConversationId, string>()
+    for (const [name, agent] of Object.entries(data.standingIds() ?? {}))
+      for (const id of standingFlights().get(agent) ?? []) names.set(id, name)
+    return names
+  })
   const flightIds = createMemo(() => new Set(flights()))
   const earlier = createMemo(() => {
     const rest = listed().filter((c) => !data.roots().has(c.id) && !flightIds().has(c.id))
@@ -274,18 +276,13 @@ function Tree() {
                 <Show
                   when={agent().label === 'lander' && index() === 0}
                   fallback={
-                    <div>
-                      {tree(agent().id)}
-                      <Show when={standingFlights().get(agent().id)}>
-                        {(ids) => (
-                          <StandingFlights
-                            ids={ids()}
-                            name={standingName(agent().id)}
-                            onConclude={onConclude}
-                          />
-                        )}
-                      </Show>
-                    </div>
+                    <ConversationTree
+                      id={agent().id}
+                      closed={false}
+                      flights={standingFlights().get(agent().id)}
+                      onConclude={onConclude}
+                      branches={ownBranches}
+                    />
                   }
                 >
                   <div>
@@ -298,7 +295,7 @@ function Tree() {
           </fieldset>
         </Show>
         <Slot name="sidebar.top" variant="inline" />
-        <InFlight ids={flights().filter((id) => !nested().has(id))} onConclude={onConclude} />
+        <InFlight ids={flights()} via={(id) => via().get(id)} onConclude={onConclude} />
       </nav>
       <Show when={summary()}>
         {(row) => (
@@ -425,6 +422,7 @@ type TreeProps = {
   id: ConversationId
   closed: boolean
   nested?: boolean
+  flights?: readonly ConversationId[]
   branches: (id: ConversationId, closed: boolean) => readonly ConversationId[]
   onConclude: (id: ConversationId, close: boolean) => void
 }
@@ -449,7 +447,7 @@ function ConversationTree(props: TreeProps) {
           <ChildRow id={props.id} />
         </Match>
         <Match when={standingAgent(conversation())}>
-          <StandingRow id={props.id} />
+          <StandingRow id={props.id} flights={props.flights} />
         </Match>
         <Match when={root()}>
           <MemoryRow id={props.id} working={data.working().get(props.id) === 'self'} />
@@ -511,7 +509,7 @@ function ConversationTree(props: TreeProps) {
   )
 }
 
-function StandingRow(props: { id?: ConversationId }) {
+function StandingRow(props: { id?: ConversationId; flights?: readonly ConversationId[] }) {
   const data = useData()
   const conversation = createMemo(() =>
     props.id === undefined ? undefined : data.byConversation(props.id),
@@ -640,6 +638,7 @@ function StandingRow(props: { id?: ConversationId }) {
                   >
                     {(id) => <StandingPhase id={id()} />}
                   </Show>
+                  <InFlightCount ids={props.flights ?? []} />
                   <Show when={latest()}>
                     {(at) => (
                       <span
@@ -660,6 +659,46 @@ function StandingRow(props: { id?: ConversationId }) {
       </Button>
       <Show when={conversation()}>{(row) => <RowMenu conversation={row()} />}</Show>
     </div>
+  )
+}
+
+function InFlightCount(props: { ids: readonly ConversationId[] }) {
+  const data = useData()
+  const attention = createMemo(
+    () =>
+      props.ids.filter((id) => {
+        const state = conversationState(data.facts(id), data.log(), data.timers())
+        return state === 'waits' || state === 'failed'
+      }).length,
+  )
+  return (
+    <Show when={props.ids.length}>
+      {(count) => (
+        <>
+          <span aria-hidden="true" class="-mx-1 shrink-0">
+            ·
+          </span>
+          <span
+            class="shrink-0 text-muted-foreground/70"
+            data-standing-flights={count()}
+            title="Branches it started, listed in In flight"
+          >
+            {count()} in flight
+          </span>
+          <Show when={attention()}>
+            {(waiting) => (
+              <span
+                class="shrink-0 rounded-full bg-amber-400/20 px-1.5 text-amber-700 tabular-nums dark:text-amber-300"
+                data-attention={waiting()}
+                title={waiting() === 1 ? '1 branch needs you' : `${waiting()} branches need you`}
+              >
+                {waiting()}
+              </span>
+            )}
+          </Show>
+        </>
+      )}
+    </Show>
   )
 }
 
