@@ -8,7 +8,11 @@ usually docked beside it. The `documents` extension provides the Documents tab.
 
 - **Switching**: the title bar lists the surfaces as tabs (Agent first, then by `order`, then title); on phones the brand
   opens them as a menu. ⌘K has "Switch to …"; `mod+1…9` select the first nine (Ctrl+1…9 off macOS, which Chrome lets
-  the page take before its tab switching). In code: `showSurface(id)` from `@/sdk/solid` or
+  the page take before its tab switching). On macOS, holding ⌘ alone for 250 ms opens a key cap to the left of each
+  tab and header button with its final key (`2`, `B`, `⌥B`; no digit caps in Safari, which keeps ⌘1…9 for itself),
+  read from the same command keys as the tooltips; the row widens while they show. Any other key, a click, scrolling
+  or leaving the window hides them. ⌘K "Toggle shortcut hints while ⌘ is held" turns them off for the project
+  (`shell.modifierHints` in durable UI state). In code: `showSurface(id)` from `@/sdk/solid` or
   `context.showSurface(id)` in a command. Switching never interrupts the agent: the run goes on, and the transcript and
   the composer's draft are where they were.
 - **Durable**: the choice is UI state `shell.surface`; it survives reloads and restarts and follows every tab. Until the
