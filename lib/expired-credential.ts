@@ -1,18 +1,17 @@
-const HOST = /^(?:(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]+\.?|\[[0-9a-f:.]+\])(?::\d+)?/iu
-const CLEAN_END = /^(?:\s|[.,;:)]*\\?["'](?:[\s,.;:)\]}]|$)|[.,;:)]*\s)/
+const HOSTNAME = /^(?:(?:[a-z0-9-]+\.)+[a-z0-9-]+\.?|\[[0-9a-f:.]+\])$/
 
 export function httpsOrigin(text: string) {
-  const match = /https:\/\/([^/?#]*)/.exec(text)
-  if (!match || match[1].includes('@')) return undefined
-  const authority = match[1]
-  const pathFollows = match.index + match[0].length < text.length
-  const host = HOST.exec(authority)?.[0]
-  const rest = authority.slice(host?.length)
-  const clean = rest === '' || CLEAN_END.test(rest) || (!pathFollows && /^[.,;:)]+$/.test(rest))
-  const bare = rest === '' && pathFollows ? host : host?.replace(/\.$/, '')
-  return bare && clean && URL.canParse(`https://${bare}`)
-    ? new URL(`https://${bare}`).origin
-    : undefined
+  const match = /https:\/\/[^\s"'<>\\]*/.exec(text)
+  if (!match || /^[^/?#]*@/.test(text.slice(match.index + 8))) return undefined
+  const after = text.slice(match.index + match[0].length)
+  const opening = text[match.index - 1] ?? ''
+  const closed =
+    /["'<]/.test(opening) && after.replace(/^\\/, '').startsWith(opening.replace('<', '>'))
+  if (!closed && !/^(?: |$|\\?["'](?:[\s,)\]}]|$))/.test(after)) return undefined
+  const url = match[0].replace(/[.,;:)]+$/, '')
+  if (!URL.canParse(url)) return undefined
+  const { username, password, hostname, origin } = new URL(url)
+  return !username && !password && HOSTNAME.test(hostname) ? origin : undefined
 }
 
 export function expiredCredential(error: string): { renewAt?: string } | undefined {
