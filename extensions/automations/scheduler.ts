@@ -164,12 +164,7 @@ export function scheduler(
     const text = status === 'done' ? answer?.trim() || '(no answer)' : `Run failed: ${answer}`
     if (a.subscribers.length) await deliver(tx, a, `run:${runId}`, 'finished', text)
   }
-  async function recover(
-    tx: Tx,
-    conversationId: ConversationId,
-    answer: EntryId,
-    listeningSince: number,
-  ) {
+  async function recover(tx: Tx, conversationId: ConversationId, answer: EntryId) {
     const state = await tx.doc(Automations)
     for (const a of Object.values(state.automations)) {
       const run = a.runs.find((r) => r.conversationId === conversationId)
@@ -178,10 +173,7 @@ export function scheduler(
       run.firstTurnFailure = run.answer ?? 'failed'
       const text = await host.need(MessagesApi).answerText(tx, conversationId, answer)
       finish(state, a.id, run.id, 'done', text)
-      const answered = (await tx.entry(answer))?.model?.[0]
-      const answeredWhileListening =
-        answered?.role === 'assistant' && answered.timestamp > listeningSince
-      if (answeredWhileListening && a.subscribers.length)
+      if (a.subscribers.length)
         await deliver(tx, a, `run:${run.id}:recovered`, 'finished', text.trim() || '(no answer)')
       return
     }
@@ -210,10 +202,7 @@ export function scheduler(
     } while (cursor)
     return undefined
   }
-  async function recoverAnswered(
-    listeningSince: number,
-    answered?: { conversationId: ConversationId; answer: EntryId },
-  ) {
+  async function recoverAnswered(answered?: { conversationId: ConversationId; answer: EntryId }) {
     const failed = await failedRuns()
     const targets = answered
       ? failed.has(answered.conversationId)
@@ -227,16 +216,13 @@ export function scheduler(
         )
     for (const { conversationId, answer } of targets)
       if (answer)
-        await host
-          .harness()
-          .commit((tx) => recover(tx, conversationId, answer, listeningSince), BACKGROUND_CONTEXT)
+        await host.harness().commit((tx) => recover(tx, conversationId, answer), BACKGROUND_CONTEXT)
   }
   function doneWhenFailedRunsAnswer() {
-    const listeningSince = Date.now()
     let recovery = Promise.resolve()
     const queue = (answered?: { conversationId: ConversationId; answer: EntryId }) => {
       recovery = recovery
-        .then(() => recoverAnswered(listeningSince, answered))
+        .then(() => recoverAnswered(answered))
         .catch((error: unknown) => host.notice(`Automation run recovery failed: ${String(error)}`))
     }
     const unsubscribe = onCommit(host.harness(), (publication) => {

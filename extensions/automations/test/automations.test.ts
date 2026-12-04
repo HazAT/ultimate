@@ -577,6 +577,7 @@ it('catches up on a failed run answered while the host was not watching', async 
     name: 'Flaky',
     prompt: 'FAIL',
     schedule: 'every 15m',
+    subscribers: [ROOT_CONVERSATION_ID],
   })) as Automation
   await f.action('run', { id: a.id })
   await until(async () => (await f.records())[0].runs[0]?.status === 'failed')
@@ -590,6 +591,14 @@ it('catches up on a failed run answered while the host was not watching', async 
   await f.open()
   await until(async () => (await f.records())[0].runs[0].status === 'done')
   expect((await f.records())[0].runs[0].answer).toBe('Answer: Continue')
+  const root = (await f.opened.harness.conversation(ROOT_CONVERSATION_ID, context))!
+  await until(async () =>
+    (await root.context(context)).entries.some(
+      (e) =>
+        e.kind === 'automations.finished' &&
+        (e.data as { text?: string }).text === 'Answer: Continue\nSecond line',
+    ),
+  )
 })
 
 it('refuses resuming a spent one-shot through the action', async () => {
