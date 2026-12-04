@@ -103,12 +103,17 @@ function fakeHost(tx: ReturnType<typeof fakeTx>) {
     readByKey: async (_tx: Tx, key: string) =>
       structuredClone([...ledger.values()].find((item) => item.key === key)),
   }
+  const reactors: ((tx: Tx, event: { data: never }) => Promise<void>)[] = []
   const host = createTestExtensionHost({
     harness: () => ({ commit: (fn: (tx: Tx) => unknown) => fn(tx) }),
     need: () => service,
     want: () => service,
     doc: () => undefined,
+    react: (_name, _events, handler) => void reactors.push(handler as never),
   })
+  const emit = async (data: object) => {
+    for (const reactor of reactors) await reactor(tx, { data } as never)
+  }
   const sync = async () => {
     const runtime = { commit: (fn: (tx: Tx) => unknown) => fn(tx) }
     for (const task of tx.tasks.splice(0).filter((item) => item.name === 'goal.reminder'))
@@ -118,7 +123,7 @@ function fakeHost(tx: ReturnType<typeof fakeTx>) {
         BACKGROUND_CONTEXT,
       )
   }
-  return { host, ledger, service, sync }
+  return { host, ledger, service, sync, emit }
 }
 
 it('keeps one goal open at a time and ends it once', async () => {
@@ -225,6 +230,7 @@ it("notes the open goal on @ultimate's runs only, and lets only @ultimate keep i
           void tx.submitted.push({ to, draft }),
       }),
       want: () => undefined,
+      react: () => undefined,
     }),
   )
   const hooks = extension.hooks![0].handlers as GenerationHooks
@@ -375,7 +381,7 @@ it('grants nothing through a start card still queued after the user ended its go
 
 it('notes the goal at its start, when it reads differently, after a compaction and on each reminder', async () => {
   const tx = fakeTx()
-  const { host, sync } = fakeHost(tx)
+  const { host, sync, emit } = fakeHost(tx)
   const extension = goalExtension(host)
   const hooks = extension.hooks![0].handlers as GenerationHooks
   const tool = extension.tools!.find((candidate) => candidate.name === 'goal')!
@@ -425,5 +431,13 @@ it('notes the goal at its start, when it reads differently, after a compaction a
   expect(await note('pi.user')).toBeUndefined()
   await run({ action: 'failed', n: 2 })
   expect(await note('pi.user')).toContain(`2. [open, 1/${TRIES} failed tries] Small`)
+  expect(await note('pi.user')).toBeUndefined()
+  // Paused, the reminder stops: going back past the paused note must bring it back with the next reply.
+  await run({ action: 'pause', reason: 'Needs a login' })
+  expect(await note('pi.user')).toContain('Waiting on the user')
+  await emit({ conversation: 99 })
+  expect(await note('pi.user')).toBeUndefined()
+  await emit({ conversation: ULTIMATE })
+  expect(await note('pi.user')).toContain("goal {action: 'resume'}")
   expect(await note('pi.user')).toBeUndefined()
 })
