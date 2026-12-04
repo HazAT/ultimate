@@ -564,7 +564,7 @@ it('refuses a coordinator subagent outside @ultimate, naming the fix: ask @ultim
   expect(await children(f.opened)).toHaveLength(1)
 })
 
-it('routes asynchronous leaf reports only to their lead, not the root', async () => {
+it("routes a leaf's report only to its lead, and the lead's answer to it on to the root", async () => {
   const f = await fixture()
   await writeFile(
     join(f.ultimateRoot, 'agents/lead.md'),
@@ -594,7 +594,8 @@ it('routes asynchronous leaf reports only to their lead, not the root', async ()
     sender: leafId,
     kind: 'report',
   })
-  expect(await reports(f.opened)).toHaveLength(0)
+  await until(async () => (await reports(f.opened)).length === 1)
+  expect((await reports(f.opened))[0].data).toMatchObject({ sender: leadId, kind: 'report' })
   expect((await children(f.opened)).map((child) => child.conversationId)).toEqual([leadId])
 })
 
@@ -1158,6 +1159,40 @@ describe('turns without an answer', () => {
     const last = view.entries.at(-1)!
     expect(last.model?.[0]).toMatchObject({ role: 'assistant' })
     expect(JSON.stringify(last.model)).toContain('Report received')
+  })
+  // A worker answered "still running", then its background test run woke it and its final answer was dropped.
+  it('reports the answer of a run its own background process woke after the call was answered', async () => {
+    const f = await fixture()
+    await call(f.opened, { action: 'start', agent: 'scout', task: 'Ready', background: true })
+    await until(async () => (await reports(f.opened)).length === 1)
+    await f.opened.harness.waitForIdle(context)
+    const [child] = await children(f.opened)
+    await call(f.opened, { action: 'message', id: child.conversationId, text: 'Finish and report' })
+    await until(async () => (await reports(f.opened)).length === 2)
+    await f.opened.harness.waitForIdle(context)
+    const handle = (await f.opened.harness.conversation(child.conversationId, context))!
+    await (
+      await handle.submit(
+        {
+          type: 'input',
+          requestId: 'background-ended:tests',
+          content: 'Background process group 1 exited with code 0: pnpm test',
+          entry: {
+            kind: 'coding-tools.background-ended',
+            data: { command: 'pnpm test', pgid: 1, exitCode: 0, signal: null, log: '', tail: '' },
+          },
+        },
+        context,
+      )
+    ).wait(context)
+    await until(async () => (await reports(f.opened)).length === 3)
+    expect(
+      (await reports(f.opened)).map((report) => (report.data as { body: string }).body),
+    ).toEqual([
+      expect.stringContaining('Child: Ready'),
+      expect.stringContaining('Child: Finish and report'),
+      expect.stringContaining('Child: Background process group 1 exited'),
+    ])
   })
   it('reports a one-way message answer once while a later queued follow-up is pending', async () => {
     const f = await gatedFixture()

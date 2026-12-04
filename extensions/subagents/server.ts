@@ -1068,20 +1068,6 @@ export default function subagents(
             : childActions.find(({ reporter }) => reporter === settledReporter)
         if (action?.status === undefined)
           return settledReporter === undefined ? action?.reporter : undefined
-        const interrupted = action.status === 'interrupted'
-        if (!['unanswered', 'failed', 'given-up'].includes(action.status) && !interrupted)
-          return undefined
-        const failed = await tx.submissionByRequest(
-          submission.conversationId,
-          `subagent:${action.reporter}`,
-        )
-        const invalidContinuation =
-          failed?.status !== 'unanswered' ||
-          (failed.reason === 'aborted') !== interrupted ||
-          (failed.entry === undefined && !interrupted)
-        if (invalidContinuation) return undefined
-        const notNewerThanFailure = submission.entry <= (failed.entry ?? failed.id)
-        if (notNewerThanFailure) return undefined
       }
       const answer = (await tx.entry(AssistantEntry, submission.answer))?.model?.[0] as
         | AssistantMessage
