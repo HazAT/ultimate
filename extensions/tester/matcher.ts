@@ -1,7 +1,18 @@
 import { parse } from 'unbash'
 import type { Command, CompoundList, PipelineNode, Statement } from 'unbash'
 
-const wrappers = new Set(['timeout', 'sudo', 'env', 'nice', 'nohup', 'command', 'exec', 'stdbuf'])
+const wrappers = new Set([
+  'timeout',
+  'sudo',
+  'env',
+  'nice',
+  'nohup',
+  'command',
+  'exec',
+  'stdbuf',
+  'npx',
+  'bunx',
+])
 const packageManagers = new Set(['pnpm', 'npm', 'yarn', 'bun'])
 const flagsWithValue = new Set(['-C', '--dir', '--prefix', '--cwd', '-F', '--filter', '-w'])
 
@@ -30,11 +41,13 @@ function operands(manager: string, args: readonly string[]) {
 
 const isTestScript = (name = '') => name === 'test' || name.startsWith('test:')
 
-function runsTests(command: Command) {
-  const [name = '', ...args] = program(command)
+function runsTests([name = '', ...args]: readonly string[]): boolean {
   if (packageManagers.has(name)) {
     const [sub, script] = operands(name, args)
-    return isTestScript(sub) || (sub === 'run' && isTestScript(script))
+    if (!sub) return false
+    if (isTestScript(sub) || (sub === 'run' && isTestScript(script))) return true
+    const rest = args.slice(args.indexOf(sub) + 1)
+    return runsTests(sub === 'exec' || sub === 'dlx' ? rest : [sub, ...rest])
   }
   if (name === 'vitest') return true
   if (name === 'vp') return operands(name, args)[0] === 'test'
@@ -98,7 +111,7 @@ function plain(command: Command, source: string) {
 export function testCommand(source: string): { matched: string; alone: boolean } | undefined {
   const script = parse(source)
   if (script.errors?.length) return undefined
-  const found = script.commands.flatMap(commands).find(runsTests)
+  const found = script.commands.flatMap(commands).find((command) => runsTests(program(command)))
   if (!found) return undefined
   const [statement] = script.commands
   return {
