@@ -144,7 +144,7 @@ const Anchor = defineTask<null, { phase: 'done' }, null>({
   abort: (_task, runtime, context) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
 })
-const Recovered = defineDoc<{ highWater?: number }>({
+export const Recovered = defineDoc<{ highWater?: number; answersSince?: number }>({
   kind: 'ultimate.subagents-recovered',
   version: 1,
   scope: 'conversation',
@@ -1135,8 +1135,9 @@ export default function subagents(
           .catch((error: unknown) => host.notice(`Standing agent @${name}: ${String(error)}`))
     }
     const pending = new Map<TaskId, Map<SubmissionRecord['id'], SubmissionRecord>>()
-    const recover = async (submission: SubmissionRecord) => {
+    const recover = async (submission: SubmissionRecord, news = true) => {
       await reportFailedRun(submission)
+      if (!news) return false
       const reporter = await recoverUnreportedAnswer(submission)
       if (reporter === undefined) return false
       const submissions = pending.get(reporter) ?? new Map()
@@ -1146,9 +1147,10 @@ export default function subagents(
     }
     let recovery = Promise.resolve().then(async () => {
       await host.harness().commit(settleLegacyReported, BACKGROUND_CONTEXT)
-      const recovered =
-        (await host.harness().snapshot(Recovered, ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT))
-          ?.highWater ?? 0
+      const marks = await host
+        .harness()
+        .snapshot(Recovered, ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT)
+      const recovered = marks?.highWater ?? 0
       const unseen: SubmissionRecord[] = []
       let cursor: Cursor | undefined
       do {
@@ -1161,16 +1163,17 @@ export default function subagents(
         unseen.push(...page.items.filter((submission) => submission.id > recovered))
         cursor = (page.items.at(-1)?.id ?? 0) > recovered ? page.next : undefined
       } while (cursor)
+      const answersSince = marks?.answersSince ?? unseen[0]?.id ?? recovered
       let unsettled: SubmissionRecord | undefined
       for (const submission of unseen.toReversed()) {
-        const waitingForReporter = await recover(submission)
+        const waitingForReporter = await recover(submission, submission.id > answersSince)
         if (submission.status === 'queued' || submission.status === 'placed' || waitingForReporter)
           unsettled ??= submission
       }
       await host.harness().commit(async (tx) => {
-        ;(await tx.doc(Recovered, ROOT_CONVERSATION_ID)).highWater = unsettled
-          ? unsettled.id - 1
-          : (unseen[0]?.id ?? recovered)
+        const doc = await tx.doc(Recovered, ROOT_CONVERSATION_ID)
+        doc.answersSince ??= answersSince
+        doc.highWater = unsettled ? unsettled.id - 1 : (unseen[0]?.id ?? recovered)
       }, BACKGROUND_CONTEXT)
     })
     const unsubscribe = onCommit(host.harness(), (publication) => {
@@ -1639,6 +1642,21 @@ export default function subagents(
                 ].map((request) => tx.submissionByRequest(id, request)),
               )
             }, context)
+            const queuedReports = await api.commit(async (tx) => {
+              const childActions = Object.values(
+                (await tx.doc(Subagents, api.conversationId)).actions,
+              ).filter((action) => action.conversationId === id)
+              const reports = await Promise.all(
+                childActions.flatMap(({ answer }) =>
+                  answer === undefined
+                    ? []
+                    : [tx.submissionByRequest(api.conversationId, reportRequestForAnswer(answer))],
+                ),
+              )
+              return reports.flatMap((report) => (report?.status === 'queued' ? [report.id] : []))
+            }, context)
+            for (const report of queuedReports)
+              await host.harness().abortSubmission(report, context, api.conversationId)
             for (const submission of submissions)
               if (submission?.status === 'queued')
                 await host.harness().abortSubmission(submission.id, context, id)
