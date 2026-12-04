@@ -1033,6 +1033,7 @@ export default function subagents(
       const agent = state.agents[String(submission.conversationId)]
       if (
         !agent ||
+        state.actions[reportRequestForAnswer(submission.answer)] ||
         (await tx.submissionByRequest(parent, reportRequestForAnswer(submission.answer)))
       )
         return undefined
@@ -1082,7 +1083,7 @@ export default function subagents(
         },
         { conversationId: parent, ownership: { kind: 'conversation' }, background: true },
       )
-      state.actions[`subagent-answer:${submission.answer}`] = {
+      state.actions[reportRequestForAnswer(submission.answer)] = {
         conversationId: submission.conversationId,
         reporter,
         answer: submission.answer,

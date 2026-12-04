@@ -565,37 +565,35 @@ it('refuses a coordinator subagent outside @ultimate, naming the fix: ask @ultim
 })
 
 it("routes a leaf's report only to its lead, and the lead's answer to it on to the root", async () => {
-  const f = await fixture()
+  const f = await gatedFixture()
   await writeFile(
     join(f.ultimateRoot, 'agents/lead.md'),
-    '---\nname: lead\ndescription: Lead\ntools: [read, bash, subagent]\n---\nLead role\n',
+    '---\nname: lead\ndescription: Lead\ntools: [read, bash, subagent, hold]\n---\nLead role\n',
   )
   await call(f.opened, { action: 'start', agent: 'lead', task: 'Ready' })
   const leadId = (await children(f.opened))[0].conversationId
   await call(f.opened, {
     action: 'message',
     id: leadId,
-    text: `CALL ${JSON.stringify({ action: 'start', agent: 'scout', task: 'Leaf report', background: true })}`,
+    text: `CALL ${JSON.stringify({ action: 'start', agent: 'scout', task: 'HOLD', background: true })}`,
   })
   const lead = (await f.opened.harness.conversation(leadId, context))!
-  await until(async () => {
-    const view = await lead.context(context)
-    const delivered = view.entries.some((entry) => entry.kind === 'subagents.report')
-    return delivered
-  })
   await lead.waitForIdle(context)
-  const view = await lead.context(context)
-  const report = view.entries.find((entry) => entry.kind === 'subagents.report')!
-  expect(report).toBeDefined()
   const leafId = Object.values(
     (await f.opened.harness.snapshot(Subagents, leadId, context))!.agents,
   )[0].conversationId
-  expect(report.data).toMatchObject({
+  await until(async () => f.holding.has(leafId))
+  expect(await reports(f.opened)).toHaveLength(0)
+  f.childGate.release()
+  await until(async () => (await reports(f.opened)).length === 1)
+  const view = await lead.context(context)
+  expect(view.entries.find((entry) => entry.kind === 'subagents.report')!.data).toMatchObject({
     sender: leafId,
     kind: 'report',
   })
-  await until(async () => (await reports(f.opened)).length === 1)
-  expect((await reports(f.opened))[0].data).toMatchObject({ sender: leadId, kind: 'report' })
+  expect((await reports(f.opened)).map((report) => report.data)).toMatchObject([
+    { sender: leadId, kind: 'report', body: expect.stringContaining('Report received') },
+  ])
   expect((await children(f.opened)).map((child) => child.conversationId)).toEqual([leadId])
 })
 
@@ -1457,6 +1455,40 @@ describe('turns without an answer', () => {
     await resumed.harness.waitForIdle(context)
     expect(await reports(resumed)).toHaveLength(2)
   })
+  it('stops the one reporter of an answer two inputs share, so nothing is reported after stop', async () => {
+    const open = gate()
+    open.release()
+    const held = { promise: open.promise, entered: false }
+    const f = await gatedFixture(held)
+    await call(f.opened, { action: 'start', agent: 'scout', task: 'Ready', background: true })
+    await until(async () => (await reports(f.opened)).length === 1)
+    await f.opened.harness.waitForIdle(context)
+    const closed = gate()
+    held.promise = closed.promise
+    held.entered = false
+    const [child] = await children(f.opened)
+    const handle = (await f.opened.harness.conversation(child.conversationId, context))!
+    const first = await handle.submit({ type: 'input', content: 'HOLD' }, context)
+    await until(async () => f.holding.has(child.conversationId))
+    const second = await handle.submit(
+      { type: 'input', content: 'steered', whenBusy: 'steer' },
+      context,
+    )
+    f.childGate.release()
+    await first.wait(context)
+    await second.wait(context)
+    await until(async () => held.entered)
+    expect((await call(f.opened, { action: 'stop', id: child.conversationId })).text).toBe(
+      `Stopped ${child.conversationId}.`,
+    )
+    closed.release()
+    await f.opened.harness.waitForIdle(context)
+    await f.opened.close()
+    hosts.splice(hosts.indexOf(f.opened), 1)
+    const resumed = await f.reopen()
+    await resumed.harness.waitForIdle(context)
+    expect(await reports(resumed)).toHaveLength(1)
+  })
   it('keeps a child-side stop when the parent stops the child during the report, and reports the next answer', async () => {
     const held = { ...gate(), entered: false }
     const f = await gatedFixture(held)
@@ -1821,9 +1853,12 @@ describe('subagents', () => {
     expect(await submission.status(context)).toMatchObject({ status: 'placed' })
     f.childGate.release()
     expect(await submission.wait(context)).toMatchObject({ status: 'done' })
-    // The person's Stop came before the parent's stop reached the run: it is reported, the newer run's answer is not.
+    // The person's Stop came before the parent's stop reached the run: both it and the newer run's answer report once.
+    await until(async () => (await reports(resumed)).length === 2)
+    await resumed.harness.waitForIdle(context)
     expect((await reports(resumed)).map((report) => report.data)).toMatchObject([
       { failed: true, body: 'Failed: stopped by the user before it answered' },
+      { failed: false, body: expect.stringContaining('Result: released') },
     ])
     expect(f.errors).toEqual([])
   })
