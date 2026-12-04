@@ -20,6 +20,7 @@ export type Run = {
   status: 'running' | 'done' | 'failed' | 'aborted' | 'skipped'
   finishedAt?: number
   answer?: string
+  firstTurnFailure?: string
 }
 export type Subscriber = ConversationId | StandingAgentName
 export type Automation = {
