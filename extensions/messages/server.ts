@@ -465,7 +465,7 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: ASK,
         description:
-          'Ask the user a decision or an approval with an answer card. text explains, questions decide. It is your final answer: the run ends after this tool round, and the text also goes where your final answer goes. images forwards screenshots from your conversation. Their answer arrives as your next input. Unless you are a standing agent, a new ask replaces your open one, so put in everything that still needs their decision.',
+          'Ask the user a decision or an approval with an answer card. text explains, questions decide. It is your final answer: the run ends after this tool round, and the text also goes where your final answer goes. images forwards screenshots from your conversation. Their answer arrives as your next input. Unless you are a standing agent, a new ask replaces your open one, so put in everything that still needs their decision. The user may answer from the Inbox without the chat: put drafts in a question\'s text or an option\'s preview, and name who acts ("I post it", "<name> posts it"), never "you".',
         parameters: obj({
           text: str({ minLength: 1 }),
           questions: questionsParameter,
