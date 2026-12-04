@@ -1,5 +1,5 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { afterEach, expect, it } from 'vitest'
 import healthExtension, { announce, responseEntry } from '../server.ts'
@@ -70,6 +70,54 @@ it('keeps where to renew an expired credential, and only its origin', async () =
   expect(await readFile(healthPath(home), 'utf8')).not.toContain('sk-live')
   await record(home, 'p', { lastFail: NOW + 2, error: '401 invalid_grant' })
   expect((await readHealth(home, NOW + 2))[0].renew).toBeUndefined()
+})
+
+it('stores no renewal link when the url in an expired-credential error carries a key', async () => {
+  const home = await temp()
+  for (const url of [
+    "https://sample-key'part@gateway.example/renew",
+    'https://sample-key\\part@gateway.example/renew',
+    'https://sample.key"part@gateway.example/renew',
+    'https://sample.key]/renew',
+    'https://sample.key:notaport/renew',
+    'https://sample.key:password\tpart@gateway.example/renew',
+    'https://gateway.example;token=sample-key/renew',
+    'https://sample.key::/renew',
+    'https://sample.key\t:pass word@gateway.example/renew',
+    "https://sample.key'part/renew",
+    'https://sample.key","part@gateway.example/renew',
+    'https://sample.key\t:bad-port/renew',
+    "https://sample.key';token=part/renew",
+    "https:///sample.key',part@gateway.example/renew",
+    '"https://sample.key\\"part/renew"',
+    `"https://sample.key',part/renew"`,
+    'https://sample.key::.',
+  ]) {
+    await record(home, 'p', { lastFail: NOW, error: `401 token_expired: renew at ${url}` })
+    expect((await readHealth(home, NOW))[0].renew).toBeUndefined()
+    expect(await readFile(healthPath(home), 'utf8')).not.toContain('sample')
+  }
+  await record(home, 'p', {
+    lastFail: NOW + 1,
+    error: '401 token_expired: renew at https://[2001:db8::1]:8443/renew.',
+  })
+  expect((await readHealth(home, NOW + 1))[0].renew).toBe('https://[2001:db8::1]:8443')
+  await record(home, 'p', {
+    lastFail: NOW + 2,
+    error: '401 token_expired: renew at <https://gateway.example>',
+  })
+  expect((await readHealth(home, NOW + 2))[0].renew).toBe('https://gateway.example')
+  for (const renew of [
+    'https://sample-key',
+    'https://sample.key"part@gateway.example',
+    `"https://sample.key',part/renew"`,
+  ]) {
+    await writeFile(
+      healthPath(home),
+      JSON.stringify({ providers: { p: { lastFail: NOW, renew } } }),
+    )
+    expect((await readHealth(home, NOW))[0].renew).toBeUndefined()
+  }
 })
 
 it('reports a 402 streak as a billing failure, not a broken login', async () => {
