@@ -1222,6 +1222,32 @@ describe('turns without an answer', () => {
     await until(async () => (await reports(resumed)).length === 2)
     expect(((await reports(resumed))[1].data as { body: string }).body).toContain('Child: later')
   })
+  it('reports an answer to an input that was still running when recovery first ran', async () => {
+    const f = await gatedFixture()
+    await call(f.opened, { action: 'start', agent: 'scout', task: 'Ready', background: true })
+    await until(async () => (await reports(f.opened)).length === 1)
+    await f.opened.harness.waitForIdle(context)
+    const [child] = await children(f.opened)
+    await f.lifecycle.close()
+    await f.opened.harness.commit(async (tx) => {
+      delete (await tx.doc(Recovered, ROOT_CONVERSATION_ID)).answersSince
+    }, context)
+    const handle = (await f.opened.harness.conversation(child.conversationId, context))!
+    const running = await handle.submit({ type: 'input', content: 'HOLD' }, context)
+    await until(async () => f.holding.has(child.conversationId))
+    await f.lifecycle.open()
+    await f.lifecycle.close()
+    f.childGate.release()
+    await running.wait(context)
+    await f.opened.close()
+    hosts.splice(hosts.indexOf(f.opened), 1)
+    const resumed = await f.reopen()
+    await until(async () => (await reports(resumed)).length === 2)
+    await resumed.harness.waitForIdle(context)
+    expect(((await reports(resumed))[1].data as { body: string }).body).toContain(
+      'Result: released',
+    )
+  })
   // A coordinator stopped a child while its reports still waited in the coordinator's inbox; each arrived after stop.
   it('drops reports still queued for the parent when it stops the child', async () => {
     const f = await gatedFixture()
@@ -1245,12 +1271,16 @@ describe('turns without an answer', () => {
           context,
         )
       ).wait(context)
-    await until(
-      async () =>
-        Object.keys(
-          (await f.opened.harness.snapshot(Subagents, f.opened.root.id, context))!.actions,
-        ).filter((key) => key.startsWith('subagent-answer:')).length === 2,
-    )
+    await until(async () => {
+      const keys = Object.keys(
+        (await f.opened.harness.snapshot(Subagents, f.opened.root.id, context))!.actions,
+      ).filter((key) => key.startsWith('subagent-answer:'))
+      const queued = await f.opened.harness.commit(
+        async (tx) => Promise.all(keys.map((key) => tx.submissionByRequest(f.opened.root.id, key))),
+        context,
+      )
+      return queued.filter((report) => report?.status === 'queued').length === 2
+    })
     f.parentGate.release()
     await stop.wait(context)
     await f.opened.harness.waitForIdle(context)

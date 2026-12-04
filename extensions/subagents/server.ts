@@ -1163,10 +1163,22 @@ export default function subagents(
         unseen.push(...page.items.filter((submission) => submission.id > recovered))
         cursor = (page.items.at(-1)?.id ?? 0) > recovered ? page.next : undefined
       } while (cursor)
-      const answersSince = marks?.answersSince ?? unseen[0]?.id ?? recovered
+      const answersSince =
+        marks?.answersSince ??
+        unseen.reduce(
+          (newest, submission) =>
+            Math.max(
+              newest,
+              submission.status === 'done' ? (submission.answer ?? submission.id) : submission.id,
+            ),
+          recovered,
+        )
       let unsettled: SubmissionRecord | undefined
       for (const submission of unseen.toReversed()) {
-        const waitingForReporter = await recover(submission, submission.id > answersSince)
+        const waitingForReporter = await recover(
+          submission,
+          submission.status !== 'done' || (submission.answer ?? 0) > answersSince,
+        )
         if (submission.status === 'queued' || submission.status === 'placed' || waitingForReporter)
           unsettled ??= submission
       }
@@ -1645,7 +1657,7 @@ export default function subagents(
             const queuedReports = await api.commit(async (tx) => {
               const childActions = Object.values(
                 (await tx.doc(Subagents, api.conversationId)).actions,
-              ).filter((action) => action.conversationId === id)
+              ).filter((action) => capturedStopTarget.reporters.includes(action.reporter))
               const reports = await Promise.all(
                 childActions.flatMap(({ answer }) =>
                   answer === undefined
