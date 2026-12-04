@@ -92,6 +92,19 @@ export async function chapterHolding(home: string, active: string, id: number) {
   return undefined
 }
 
+export async function inputToUnknown(
+  host: { home: string; chapter: { name: string } },
+  id: number,
+  plain: string,
+) {
+  const chapter = await chapterHolding(host.home, host.chapter.name, id)
+  return new Error(
+    chapter
+      ? `#${id} is in closed chapter ${chapter} and takes no inputs from this one. Continue it here with tools.action({ extension: 'subagents', action: 'continue', args: { id: ${id} } }) and use the id it returns, or read it with codemode ultimate.entries(${id}, { chapter: '${chapter}' }).`
+      : plain,
+  )
+}
+
 export function inFlight(database: string): number[] {
   if (!existsSync(database)) return []
   // Pi upstream: @earendil-works/pi-durable@1.7.0 src/storage/sqlite/migrations.ts — tasks.status is terminal once a task ended; background tasks (schedules, watchers) always live. Drop when Pi Durable reads a closed store's task graph.
