@@ -81,6 +81,8 @@ it('stores no renewal link when the url in an expired-credential error carries a
     'https://sample.key]/renew',
     'https://sample.key:notaport/renew',
     'https://sample.key:password\tpart@gateway.example/renew',
+    'https://gateway.example;token=sample-key/renew',
+    'https://sample.key::/renew',
   ]) {
     await record(home, 'p', { lastFail: NOW, error: `401 token_expired: renew at ${url}` })
     expect((await readHealth(home, NOW))[0].renew).toBeUndefined()
@@ -91,6 +93,11 @@ it('stores no renewal link when the url in an expired-credential error carries a
     error: '401 token_expired: renew at https://[2001:db8::1]:8443/renew.',
   })
   expect((await readHealth(home, NOW + 1))[0].renew).toBe('https://[2001:db8::1]:8443')
+  await record(home, 'p', {
+    lastFail: NOW + 2,
+    error: '401 token_expired: renew at https://gateway.example\nkey=sample-key',
+  })
+  expect((await readHealth(home, NOW + 2))[0].renew).toBe('https://gateway.example')
   for (const renew of ['https://sample-key', 'https://sample.key"part@gateway.example']) {
     await writeFile(
       healthPath(home),
