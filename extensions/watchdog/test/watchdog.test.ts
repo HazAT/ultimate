@@ -1053,6 +1053,17 @@ it.each([
     false,
     undefined,
   ],
+  // Five runs failed on an expired gateway credential; their cards showed only the raw 401 body.
+  [
+    `401 {"type":"error","error":{"type":"authentication_error","message":"Credential has expired. Generate a new one at https://gateway.example.com","code":"token_expired","param":null},"location":"proxy","log_level":"warn","description":"The proxy threw an 'AuthenticationError' error","reason":"Credential has expired. Generate a new one at https://gateway.example.com","details":null}`,
+    false,
+    'The faux credential expired, so every retry fails the same way: generate a new one at https://gateway.example.com, then resume this conversation with a message',
+  ],
+  [
+    '401 {"error":{"message":"Provided authentication token is expired.","code":"token_expired"}}',
+    false,
+    'The faux credential expired, so every retry fails the same way: log in to faux again (⌘K → Log in to a provider), then resume this conversation with a message',
+  ],
 ] as const)('diagnoses %s', (text, temporary, hint) => {
   const message = error(text)
   expect(diagnose(text, message)).toEqual(hint ? { hint, temporary } : { temporary })

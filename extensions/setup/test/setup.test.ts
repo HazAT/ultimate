@@ -305,6 +305,30 @@ it('names a stalled model without blaming the login', async () => {
   expect(issue.fix).toBeUndefined()
 })
 
+it('says where to renew an expired credential instead of asking for a login', async () => {
+  const host = await checkHost({ logins: ['openrouter', 'openai-codex'] })
+  const providers = async () => [
+    {
+      provider: 'anthropic',
+      state: 'failing',
+      cause: 'auth',
+      error: '401 authentication_error expired token_expired',
+      renew: 'https://gateway.example.com',
+    },
+  ]
+  const issues = await check({
+    ...host,
+    want: ((api: unknown) => (api === HealthApi ? { providers } : undefined)) as never,
+  })
+  const issue = issues.find((candidate) => candidate.area === 'Providers')!
+  expect(issue).toMatchObject({
+    status: 'warn',
+    impact:
+      'Its credential expired. Generate a new one at https://gateway.example.com, then resume the failed conversations with a message.',
+  })
+  expect(issue.fix).toBeUndefined()
+})
+
 it('has no agent warning once the pinned provider has a login', async () => {
   const issues = await check(await checkHost({ logins: ['openrouter', 'openai-codex'] }))
   expect(issues.find((issue) => issue.area === 'Agent models')?.status).toBe('ok')
