@@ -20,7 +20,7 @@ const schema = {
   clobberPrefix: '',
   protocols: {
     ...defaultSchema.protocols,
-    href: [...(defaultSchema.protocols?.href ?? []), 'tel', 'streamdown'],
+    href: [...(defaultSchema.protocols?.href ?? []), 'tel', 'obsidian', 'streamdown'],
     src: [...(defaultSchema.protocols?.src ?? []), 'streamdown'],
   },
   attributes: {
