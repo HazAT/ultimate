@@ -222,6 +222,15 @@ it('links a relative path as written and still blocks a script link', () => {
   expect(view.textContent).toBe('a b c [blocked]')
 })
 
+it('links an Obsidian vault note', () => {
+  const view = renderSolid(() => <Markdown text="[note](obsidian://open?vault=Notes&file=a%2Fb)" />)
+  flush()
+  expect(view.querySelector('button.link')?.getAttribute('data-href')).toBe(
+    'obsidian://open?vault=Notes&file=a%2Fb',
+  )
+  expect(view.textContent).toBe('note')
+})
+
 it('leaves a finished message as written', () => {
   const view = renderSolid(() => (
     <Markdown text="Workers edit extensions/conversations/*, web/src/sdk." />
