@@ -33,6 +33,10 @@ export function follow(scroll: HTMLElement, content: HTMLElement, changed: () =>
   const steering = () => pressed || touching || keyScrolls()
   const left = () => steering() && scroll.scrollTop < seen - 1 && distance() > 1
   const selecting = () => pressed && !!getSelection()?.toString()
+  const press = (down: boolean) => {
+    pressed = down
+    changed()
+  }
   const onScroll = () => {
     if (key) key.moved = true
     const top = scroll.scrollTop
@@ -67,9 +71,9 @@ export function follow(scroll: HTMLElement, content: HTMLElement, changed: () =>
     return event.key === ' ' && target.matches('button, a[href], [role="button"], input')
   }
   const reader = {
-    pointerdown: () => (pressed = true),
-    pointerup: () => (pressed = false),
-    pointercancel: () => (pressed = false),
+    pointerdown: () => press(true),
+    pointerup: () => press(false),
+    pointercancel: () => press(false),
     touchstart: () => (touching = true),
     touchend: () => (touching = false),
     touchcancel: () => (touching = false),
@@ -105,6 +109,7 @@ export function follow(scroll: HTMLElement, content: HTMLElement, changed: () =>
     atBottom: () => atBottom,
     left,
     place,
+    pressed: () => pressed,
     selecting,
     stop: () => report({ following: false }),
     toBottom: (instant = false) => {
