@@ -5,8 +5,8 @@ export function httpsOrigin(text: string) {
   if (!match?.[1] || match[1].endsWith(':') || /^[^/?#]*@/.test(text.slice(match.index + 8)))
     return undefined
   const after = text.slice(match.index + match[0].length)
-  const opening = text.slice(Math.max(0, match.index - 2), match.index).replace(/^[^\\]/, '')
-  const ends = /^\\?["']$|^<$/.test(opening)
+  const opening = /\\?["']$|<$/.exec(text.slice(0, match.index))?.[0]
+  const ends = opening
     ? after.startsWith(opening.replace('<', '>'))
     : /^(?: |$|["'](?:[\s,)\]}]|$))/.test(after)
   if (!ends) return undefined

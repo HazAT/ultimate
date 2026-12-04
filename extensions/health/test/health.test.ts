@@ -106,7 +106,11 @@ it('stores no renewal link when the url in an expired-credential error carries a
     error: '401 token_expired: renew at <https://gateway.example>',
   })
   expect((await readHealth(home, NOW + 2))[0].renew).toBe('https://gateway.example')
-  for (const renew of ['https://sample-key', 'https://sample.key"part@gateway.example']) {
+  for (const renew of [
+    'https://sample-key',
+    'https://sample.key"part@gateway.example',
+    `"https://sample.key',part/renew"`,
+  ]) {
     await writeFile(
       healthPath(home),
       JSON.stringify({ providers: { p: { lastFail: NOW, renew } } }),
