@@ -40,9 +40,12 @@ function fakeTx(
   ]
   const tasks: { name: string; input: object }[] = []
   const submitted: { to: number; draft: SubmissionDraft }[] = []
+  let head: number | undefined
   return {
     tasks,
     submitted,
+    compact: (at: number) => void (head = at),
+    latestHeadMarker: async () => (head === undefined ? undefined : { id: head, head }),
     createTask: async ({ definition }: { definition: { name: string } }, input: never) => {
       tasks.push({ name: definition.name, input })
     },
@@ -62,7 +65,11 @@ function fakeTx(
     scanEntries: async ({ conversationId }: { conversationId: number }) => ({
       items: entries.filter((entry) => entry.conversationId === conversationId),
     }),
-  } as unknown as Tx & { tasks: typeof tasks; submitted: typeof submitted }
+  } as unknown as Tx & {
+    tasks: typeof tasks
+    submitted: typeof submitted
+    compact: (at: number) => void
+  }
 }
 
 type Reminder = {
@@ -309,12 +316,12 @@ it('keeps a reminder while the goal is open: paused while waiting on the user, g
     agent: () => Promise.reject(new Error('Unused')),
   }
   const note = async (input: object) =>
-    (await hooks.beforeInput(input as never, placement, BACKGROUND_CONTEXT))!.entries![0].model![0]
-      .content as string
+    (await hooks.beforeInput(input as never, placement, BACKGROUND_CONTEXT))?.entries![0].model![0]
+      .content as string | undefined
   expect(await note({ kind: 'automations.fired', data: { id: 'A1' } })).toContain(
     'This is the goal reminder',
   )
-  expect(await note({ kind: 'pi.user' })).not.toContain('This is the goal reminder')
+  expect(await note({ kind: 'pi.user' })).toBeUndefined()
 
   await expect(run({ action: 'pause' })).rejects.toThrow('reason')
   await expect(run({ action: 'resume' })).rejects.toThrow('not paused')
@@ -363,4 +370,51 @@ it('grants nothing through a start card still queued after the user ended its go
       BACKGROUND_CONTEXT,
     ),
   ).toBeUndefined()
+})
+
+it('notes the goal at its start, when it reads differently, after a compaction and on each reminder', async () => {
+  const tx = fakeTx()
+  const { host, sync } = fakeHost(tx)
+  const extension = goalExtension(host)
+  const hooks = extension.hooks![0].handlers as GenerationHooks
+  const tool = extension.tools!.find((candidate) => candidate.name === 'goal')!
+  const run = (args: object) =>
+    tool.execute(
+      args as never,
+      { conversationId: ULTIMATE, commit: (fn: (tx: Tx) => unknown) => fn(tx) } as never,
+      undefined as never,
+    )
+  const placement = {
+    tx,
+    conversationId: ULTIMATE,
+    agent: () => Promise.reject(new Error('Unused')),
+  }
+  const note = async (kind: string, data?: object) =>
+    (await hooks.beforeInput({ kind, data } as never, placement, BACKGROUND_CONTEXT))?.entries![0]
+      .model![0].content as string | undefined
+  const decide = { action: 'decide', question: 'q', picked: 'p', reason: 'r' }
+
+  await actions.start({ text: 'Make it fast' }, { host } as never)
+  await sync()
+  expect(await note('goal.started')).toContain('Hands-off goal 1')
+  expect(await note('pi.user')).toBeUndefined()
+  await run({ action: 'criteria', criteria: ['Fast', 'Small'] })
+  expect(await note('subagents.report')).toContain('1. [open] Fast')
+  // A decision is in the tool result that recorded it; the note reads the same, so none comes.
+  await run(decide)
+  await run(decide)
+  expect(await note('pi.user')).toBeUndefined()
+  await run({ action: 'met', n: 1 })
+  expect(await note('pi.user')).toContain('1. [met] Fast')
+  expect(await note('pi.user')).toBeUndefined()
+  expect(await note('automations.fired', { id: 'A1' })).toContain('This is the goal reminder')
+  expect(await note('automations.fired', { id: 'A2' })).toBeUndefined()
+  expect(await note('pi.user')).toBeUndefined()
+  // The compaction summarised the last note away: the next input brings it back, once.
+  tx.compact(90)
+  expect(await note('pi.user')).toContain('1. [met] Fast')
+  expect(await note('pi.user')).toBeUndefined()
+  await run({ action: 'failed', n: 2 })
+  expect(await note('pi.user')).toContain(`2. [open, 1/${TRIES} failed tries] Small`)
+  expect(await note('pi.user')).toBeUndefined()
 })
