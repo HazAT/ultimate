@@ -1033,24 +1033,23 @@ export default function subagents(
       const agent = state.agents[String(submission.conversationId)]
       if (
         !agent ||
+        state.actions[reportRequestForAnswer(submission.answer)] ||
         (await tx.submissionByRequest(parent, reportRequestForAnswer(submission.answer)))
       )
         return undefined
       const childActions = Object.values(state.actions).filter(
         (candidate) => candidate.conversationId === submission.conversationId,
       )
-      const input = await tx.entry(submission.entry)
-      let parentMessageNeedsReporter = MessageEntry.is(input) && input.data.from === parent
       for (const action of childActions) {
-        if (!parentMessageNeedsReporter || action.status !== undefined) continue
-        const sibling = await tx.submissionByRequest(
+        const call = await tx.submissionByRequest(
           submission.conversationId,
           `subagent:${action.reporter}`,
         )
-        if (sibling?.status === 'done' && sibling.answer === submission.answer)
-          parentMessageNeedsReporter = false
+        if (call?.status === 'done' && call.answer === submission.answer) return undefined
       }
-      if (!parentMessageNeedsReporter && !failures()?.continues(submission)) {
+      const input = await tx.entry(submission.entry)
+      const parentMessage = MessageEntry.is(input) && input.data.from === parent
+      if (!parentMessage && !failures()?.continues(submission)) {
         const earlierActions = []
         for (const action of childActions) {
           const instruction = await tx.submissionByRequest(
@@ -1068,20 +1067,6 @@ export default function subagents(
             : childActions.find(({ reporter }) => reporter === settledReporter)
         if (action?.status === undefined)
           return settledReporter === undefined ? action?.reporter : undefined
-        const interrupted = action.status === 'interrupted'
-        if (!['unanswered', 'failed', 'given-up'].includes(action.status) && !interrupted)
-          return undefined
-        const failed = await tx.submissionByRequest(
-          submission.conversationId,
-          `subagent:${action.reporter}`,
-        )
-        const invalidContinuation =
-          failed?.status !== 'unanswered' ||
-          (failed.reason === 'aborted') !== interrupted ||
-          (failed.entry === undefined && !interrupted)
-        if (invalidContinuation) return undefined
-        const notNewerThanFailure = submission.entry <= (failed.entry ?? failed.id)
-        if (notNewerThanFailure) return undefined
       }
       const answer = (await tx.entry(AssistantEntry, submission.answer))?.model?.[0] as
         | AssistantMessage
@@ -1096,7 +1081,7 @@ export default function subagents(
         },
         { conversationId: parent, ownership: { kind: 'conversation' }, background: true },
       )
-      state.actions[`subagent-answer:${submission.answer}`] = {
+      state.actions[reportRequestForAnswer(submission.answer)] = {
         conversationId: submission.conversationId,
         reporter,
         answer: submission.answer,
