@@ -1,5 +1,7 @@
 import { AgentDoc, defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { onCommit } from '../../lib/commits.ts'
+import type { ConversationId, Cursor, EntryId, Tx } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { SubagentsApi } from '../subagents/api.ts'
 import { MessagesApi } from '../messages/api.ts'
@@ -15,6 +17,7 @@ import { RunLabel } from './types.shared.ts'
 const MAX_FIRES_PER_HOUR = 6
 const FIRE_WINDOW_MS = 3600000
 const RETAINED_RUNS = 50
+const SUBMISSION_PAGE = 200
 const owner = {
   ownership: { kind: 'conversation' as const },
   conversationId: ROOT_CONVERSATION_ID,
@@ -161,6 +164,82 @@ export function scheduler(
     const text = status === 'done' ? answer?.trim() || '(no answer)' : `Run failed: ${answer}`
     if (a.subscribers.length) await deliver(tx, a, `run:${runId}`, 'finished', text)
   }
+  async function recover(tx: Tx, conversationId: ConversationId, answer: EntryId) {
+    const state = await tx.doc(Automations)
+    for (const a of Object.values(state.automations)) {
+      const run = a.runs.find((r) => r.conversationId === conversationId)
+      if (!run) continue
+      if (run.status !== 'failed') return
+      run.firstTurnFailure = run.answer ?? 'failed'
+      const text = await host.need(MessagesApi).answerText(tx, conversationId, answer)
+      finish(state, a.id, run.id, 'done', text)
+      if (a.subscribers.length)
+        await deliver(tx, a, `run:${run.id}:recovered`, 'finished', text.trim() || '(no answer)')
+      return
+    }
+  }
+  async function failedRuns() {
+    const ledger = await host.harness().snapshot(Automations, BACKGROUND_CONTEXT)
+    return new Set(
+      Object.values(ledger?.automations ?? {}).flatMap((a) =>
+        a.runs.flatMap((r) =>
+          r.status === 'failed' && r.conversationId !== undefined ? [r.conversationId] : [],
+        ),
+      ),
+    )
+  }
+  async function firstAnswer(conversationId: ConversationId) {
+    let cursor: Cursor | undefined
+    do {
+      const page = await host.scanSubmissions(
+        { conversationId, status: 'done' },
+        SUBMISSION_PAGE,
+        cursor,
+        BACKGROUND_CONTEXT,
+      )
+      for (const s of page.items) if (s.type === 'input' && s.status === 'done') return s.answer
+      cursor = page.next
+    } while (cursor)
+    return undefined
+  }
+  async function recoverAnswered(answered?: { conversationId: ConversationId; answer: EntryId }) {
+    const failed = await failedRuns()
+    const targets = answered
+      ? failed.has(answered.conversationId)
+        ? [answered]
+        : []
+      : await Promise.all(
+          [...failed].map(async (conversationId) => ({
+            conversationId,
+            answer: await firstAnswer(conversationId),
+          })),
+        )
+    for (const { conversationId, answer } of targets)
+      if (answer)
+        await host.harness().commit((tx) => recover(tx, conversationId, answer), BACKGROUND_CONTEXT)
+  }
+  function doneWhenFailedRunsAnswer() {
+    let recovery = Promise.resolve()
+    const queue = (answered?: { conversationId: ConversationId; answer: EntryId }) => {
+      recovery = recovery
+        .then(() => recoverAnswered(answered))
+        .catch((error: unknown) => host.notice(`Automation run recovery failed: ${String(error)}`))
+    }
+    const unsubscribe = onCommit(host.harness(), (publication) => {
+      for (const change of publication.changes)
+        if (
+          change.type === 'submission' &&
+          change.value.type === 'input' &&
+          change.value.status === 'done'
+        )
+          queue({ conversationId: change.value.conversationId, answer: change.value.answer })
+    })
+    queue()
+    return async () => {
+      unsubscribe()
+      await recovery
+    }
+  }
   async function fire(tx: Tx, a: Automation, firedAt: number, text = '') {
     if (await host.want(Hold)?.held(tx, a.id)) return { id: a.id }
     const skip =
@@ -294,7 +373,7 @@ export function scheduler(
       runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
   })
 
-  return { RunTask, Scheduler, fire, scanRunsBeforeWrites }
+  return { RunTask, Scheduler, fire, doneWhenFailedRunsAnswer, scanRunsBeforeWrites }
 }
 function finish(
   state: { automations: Record<string, Automation> },

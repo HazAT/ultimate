@@ -42,6 +42,7 @@ export function createScrollKeeper(options: {
   let sentinel: HTMLDivElement | undefined
   const [scroller, setScroller] = createSignal<Follow>()
   const [following, setFollowing] = createSignal(true)
+  const [pressed, setPressed] = createSignal(false)
   let held: Element | null = null
   let maxPinnedCover = 0
   let releaseTailOnResize: (() => void) | undefined
@@ -58,6 +59,7 @@ export function createScrollKeeper(options: {
     transcript.mount({ scroll, content })
     const controller = follow(scroll, content, () => {
       setFollowing(controller.following())
+      setPressed(controller.pressed())
       transcript.setAtBottom(controller.atBottom())
       scroll.style.overflowAnchor = controller.following() ? 'none' : ''
     })
@@ -226,9 +228,12 @@ export function createScrollKeeper(options: {
     },
   )
   createEffect(
-    () => (following() && !options.loading() ? history.history() : undefined),
-    (historyWhileFollowing) => {
-      if (!historyWhileFollowing?.length || scroller()?.selecting()) return
+    () =>
+      following() && !options.loading()
+        ? { rows: history.history(), pressed: pressed() }
+        : undefined,
+    (whileFollowing) => {
+      if (!whileFollowing?.rows.length || scroller()?.selecting()) return
       const keptFrom =
         content.getBoundingClientRect().bottom - (screensKeptAboveTheEnd + 1) * scroll.clientHeight
       if (content.getBoundingClientRect().top >= keptFrom) return

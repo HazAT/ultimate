@@ -20,14 +20,16 @@ import type { Automation } from '../server.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import type { SubagentsService } from '../../subagents/api.ts'
 import { createChild } from '../../subagents/children.ts'
-import { apis, eventHost, temp, until as waitFor } from '../../../test/helpers.ts'
+import { apis, eventHost, openers, temp, until as waitFor } from '../../../test/helpers.ts'
 
 // Advance scheduler time while the shared helper measures IO against a real deadline.
 const until = (test: () => boolean | Promise<boolean>, timeout = 7000) =>
   waitFor(test, timeout, () => vi.advanceTimersByTimeAsync(50))
 
 const hosts: OpenHost[] = []
+const lifecycles: ReturnType<typeof openers>[] = []
 afterEach(async () => {
+  for (const lifecycle of lifecycles.splice(0)) await lifecycle.close()
   for (const host of hosts.splice(0)) await host.close()
   vi.useRealTimers()
 })
@@ -92,6 +94,8 @@ async function fixture() {
     }),
   )
   const resources = new Map<string, unknown>()
+  const lifecycle = openers()
+  lifecycles.push(lifecycle)
   const host = {
     ...prepared,
     resource: (key: string, create: () => unknown) => {
@@ -99,7 +103,10 @@ async function fixture() {
       return resources.get(key)
     },
     ...eventHost(() => opened.harness, 'automations'),
-    onOpen: () => {},
+    onOpen: lifecycle.onOpen,
+    notice: (message: string) => {
+      throw new Error(message)
+    },
     onClose: () => {},
     projectSetup: async () => ({ decision: false }),
     harness: () => opened.harness,
@@ -128,6 +135,8 @@ async function fixture() {
       typeof last.content === 'string'
         ? last.content
         : last.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
+    if (last.role === 'user' && text === 'FAIL')
+      return fauxAssistantMessage('', { stopReason: 'error', errorMessage: 'Provider exploded' })
     if (last.role === 'user' && text === 'HOLD')
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
     if (last.role === 'user' && text.startsWith('AUTOMATION '))
@@ -157,6 +166,7 @@ async function fixture() {
     get opened() {
       return opened
     },
+    open: () => lifecycle.open(),
     action,
     records,
     held: () => !!release,
@@ -508,6 +518,86 @@ it('fails removed profiles clearly and requires the subagents extension', async 
   f.disableDependency()
   await expect(f.action('list')).rejects.toThrow(
     'automations needs the subagents extension enabled',
+  )
+})
+
+it('marks a failed run done when a later run in its conversation answers', async () => {
+  const f = await fixture()
+  await f.open()
+  const a = (await f.action('create', {
+    name: 'Flaky',
+    prompt: 'FAIL',
+    schedule: 'every 15m',
+    subscribers: [ROOT_CONVERSATION_ID],
+  })) as Automation
+  await f.action('run', { id: a.id })
+  await until(async () => (await f.records())[0].runs[0]?.status === 'failed')
+  await vi.advanceTimersByTimeAsync(2000)
+  const failed = (await f.records())[0].runs[0]
+  expect(failed).toMatchObject({
+    status: 'failed',
+    answer: 'ended without an answer (model_error)',
+  })
+  expect(failed.firstTurnFailure).toBeUndefined()
+
+  const child = (await f.opened.harness.conversation(failed.conversationId!, context))!
+  await (
+    await child.submit(
+      { type: 'input', content: 'Continue', requestId: 'watchdog-retry:1' },
+      context,
+    )
+  ).wait(context)
+  await until(async () => (await f.records())[0].runs[0].status === 'done')
+  const recovered = (await f.records())[0].runs[0]
+  expect(recovered).toMatchObject({
+    id: failed.id,
+    answer: 'Answer: Continue',
+    firstTurnFailure: 'ended without an answer (model_error)',
+  })
+  expect(recovered.finishedAt).toBeGreaterThan(failed.finishedAt!)
+  const root = (await f.opened.harness.conversation(ROOT_CONVERSATION_ID, context))!
+  await until(async () =>
+    (await root.context(context)).entries.some(
+      (e) =>
+        e.kind === 'automations.finished' &&
+        (e.data as { text?: string }).text === 'Answer: Continue\nSecond line',
+    ),
+  )
+
+  await (
+    await child.submit({ type: 'input', content: 'Again', requestId: 'later' }, context)
+  ).wait(context)
+  await vi.advanceTimersByTimeAsync(500)
+  expect((await f.records())[0].runs[0]).toMatchObject({ answer: 'Answer: Continue' })
+})
+
+it('catches up on a failed run answered while the host was not watching', async () => {
+  const f = await fixture()
+  const a = (await f.action('create', {
+    name: 'Flaky',
+    prompt: 'FAIL',
+    schedule: 'every 15m',
+    subscribers: [ROOT_CONVERSATION_ID],
+  })) as Automation
+  await f.action('run', { id: a.id })
+  await until(async () => (await f.records())[0].runs[0]?.status === 'failed')
+  const { conversationId } = (await f.records())[0].runs[0]
+  const child = (await f.opened.harness.conversation(conversationId!, context))!
+  for (const content of ['Continue', 'Follow-up'])
+    await (
+      await child.submit({ type: 'input', content, requestId: content }, context)
+    ).wait(context)
+  expect((await f.records())[0].runs[0].status).toBe('failed')
+  await f.open()
+  await until(async () => (await f.records())[0].runs[0].status === 'done')
+  expect((await f.records())[0].runs[0].answer).toBe('Answer: Continue')
+  const root = (await f.opened.harness.conversation(ROOT_CONVERSATION_ID, context))!
+  await until(async () =>
+    (await root.context(context)).entries.some(
+      (e) =>
+        e.kind === 'automations.finished' &&
+        (e.data as { text?: string }).text === 'Answer: Continue\nSecond line',
+    ),
   )
 })
 
