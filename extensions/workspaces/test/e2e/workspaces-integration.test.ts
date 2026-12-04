@@ -2018,6 +2018,23 @@ it.concurrent('lands only the commit every check ran on, never one added to its 
   expect(await git(f.projectRoot, 'rev-parse', 'HEAD')).toBe(head)
 })
 
+it.concurrent('reports a merge that fails without conflicts by its error, not as a conflict', async () => {
+  const f = await fixture()
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const tip = await commit((await f.service.get(id, context))!.path)
+  const head = await git(f.projectRoot, 'rev-parse', 'HEAD')
+  const merge = await holdGit(f.projectRoot, 'merge', true)
+  await f.service.submit(id, 'None', context)
+  await merge.started()
+  await merge.release()
+  const [report] = await submitted(f, id)
+  expect(report).toContain(`was not landed: merging ${tip.slice(0, 7)} failed:`)
+  expect(report).toContain('update aborted by the reference-transaction hook')
+  expect(report).not.toContain('conflicts')
+  expect(await git(f.projectRoot, 'rev-parse', 'HEAD')).toBe(head)
+})
+
 it.concurrent('resumes a group after a restart without a third run of its twice-failed member', async () => {
   const f = await fixture()
   const runs = join(f.directory, 'runs')
