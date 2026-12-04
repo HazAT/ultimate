@@ -6,6 +6,7 @@ import type {
   EntryId,
 } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { InboxDoc } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import { reminderTask } from '../reminder.ts'
 import goalExtension, { act, actions, end, Goals, openGoal, start, TRIES } from '../server.ts'
@@ -412,6 +413,14 @@ it('notes the goal at its start, when it reads differently, after a compaction a
   expect(await note('pi.user')).toBeUndefined()
   // The compaction summarised the last note away: the next input brings it back, once.
   tx.compact(90)
+  expect(await note('pi.user')).toContain('1. [met] Fast')
+  expect(await note('pi.user')).toBeUndefined()
+  // A background compaction finished while busy: its summary is queued to land just before the next input.
+  const inbox = await tx.doc(InboxDoc, ULTIMATE)
+  inbox.items.push({ id: 7, mode: 'write', entry: { kind: 'pi.compaction', head: 95 } } as never)
+  expect(await note('pi.user')).toContain('1. [met] Fast')
+  inbox.items.length = 0
+  tx.compact(95)
   expect(await note('pi.user')).toContain('1. [met] Fast')
   expect(await note('pi.user')).toBeUndefined()
   await run({ action: 'failed', n: 2 })

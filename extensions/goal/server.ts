@@ -8,6 +8,7 @@ import {
   defineTool,
   GenerationTask,
   hook,
+  InboxDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
@@ -34,7 +35,7 @@ export const Goals = defineDoc<{ next: number; goals: Goal[] }>({
   fork: 'initial',
   initial: () => ({ next: 1, goals: [] }),
 })
-export const Noted = defineDoc<{ note?: string; head?: EntryId | null }>({
+export const Noted = defineDoc<{ note?: string; head?: number }>({
   kind: 'goal.noted',
   checkpointWhen: checkpointEvery(100),
   version: 1,
@@ -311,9 +312,12 @@ export default function goalExtension(host: ExtensionHost) {
             input.kind === 'automations.fired' &&
             (input.data as { id?: string } | undefined)?.id === goal.reminder
           const note = noteText(goal)
-          const head = (await tx.latestHeadMarker(conversationId))?.id ?? null
+          const head = (await tx.latestHeadMarker(conversationId))?.id ?? 0
+          const restartBeforeInput = (await tx.doc(InboxDoc, conversationId)).items.some(
+            (item) => item.mode === 'write' && item.entry.head !== undefined,
+          )
           const noted = await tx.doc(Noted, conversationId)
-          const inContext = noted.note === note && noted.head === head
+          const inContext = noted.note === note && noted.head === head && !restartBeforeInput
           if (inContext && !reminded) return undefined
           noted.note = note
           noted.head = head
