@@ -3,15 +3,17 @@ import { settle } from '@ui-sdk/core/testing'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { ROOT } from '@/sdk/solid'
+import { provide } from '@/sdk/types.ts'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import { store } from '../../../../web/src/sdk/client.ts'
+import { registry, store } from '../../../../web/src/sdk/client.ts'
 import { ActivityAction, OverviewDoc } from '../../../conversations/refs.ts'
 import { RootsDoc } from '../../../lineage/refs.ts'
 import { MessagesDoc, StartedDoc } from '../../../messages/refs.ts'
 import { StandingDoc } from '../../../subagents/refs.ts'
 import { ProgressAction, WorkspacesDoc } from '../../../workspaces/refs.ts'
+import { Unlisted } from '../../points.web.ts'
 import { Conversations } from '../../sidebar.solid.tsx'
 
 const harness = vi.hoisted(() => ({ sources: [] as FakeSource[] }))
@@ -192,4 +194,42 @@ it('nests branches a standing agent started under its row, folded, with an atten
   flush()
   await settle()
   expect(rows('[data-standing-flights="triage"]')).toEqual(['11', '12'])
+})
+
+it('keeps the branches of a standing agent an extension unlisted in flight', async ({
+  onTestFinished,
+}) => {
+  const ultimate = parseConversationId(2)
+  const triage = parseConversationId(3)
+  const branch = parseConversationId(10)
+  await registry.setLoaders({
+    'extensions/sample/web.solid.tsx': async () => ({
+      default: { provides: [provide(Unlisted, () => () => new Set([triage]))] },
+    }),
+  })
+  onTestFinished(() => void registry.setLoaders({}))
+  const { stream, container } = mount(onTestFinished)
+  stream.send('conversations', [
+    { id: ROOT, busy: false },
+    { id: ultimate, title: '@ultimate', label: 'agent', busy: false },
+    { id: triage, title: '@triage', label: 'agent', busy: false },
+    { id: branch, branchOf: { conversationId: ROOT, at: parseEntryId(1) }, busy: false },
+  ])
+  await settle()
+  const root = server.of(ROOT)!
+  root.send('doc', { kind: RootsDoc.kind, value: { roots: [ROOT] } })
+  root.send('doc', { kind: StandingDoc.kind, value: { ultimate, triage } })
+  root.send('doc', { kind: WorkspacesDoc.kind, value: { items: {}, queue: [], results: {} } })
+  flush()
+  await settle()
+  server.of(branch)!.send('doc', { kind: StartedDoc.kind, value: { by: triage } })
+  flush()
+  expect(container.querySelector('[data-standing="triage"]')).toBeNull()
+  expect(
+    [
+      ...container.querySelectorAll<HTMLElement>(
+        '[data-sidebar-section="in-flight"] [data-in-flight]',
+      ),
+    ].map((row) => row.dataset.inFlight),
+  ).toEqual(['10'])
 })
