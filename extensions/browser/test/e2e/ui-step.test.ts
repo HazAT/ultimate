@@ -73,6 +73,10 @@ async function boot() {
     port: 0,
   })
   cleanup.push(() => server.close())
+  // The first page request builds the web UI with the digest facet: 25 s and more under load, which the first test's
+  // 30 s browser step then had to absorb. Build it here, inside this hook's budget.
+  const page = await fetch(server.url)
+  if (!page.ok) throw new Error(`The web UI did not build: ${page.status} ${await page.text()}`)
 
   const host = createTestExtensionHost({
     home: join(home, 'shots'),
