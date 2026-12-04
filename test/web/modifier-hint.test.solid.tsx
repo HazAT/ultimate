@@ -6,9 +6,10 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-async function install(platform: string) {
+async function install(platform: string, touchPoints = 0) {
   vi.resetModules()
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+  Object.defineProperty(navigator, 'maxTouchPoints', { value: touchPoints, configurable: true })
   const { installModifierHint } = await import('../../web/src/app/modifier-hint.ts')
   const { uiState } = await import('../../web/src/sdk/client.ts')
   vi.useFakeTimers()
@@ -71,7 +72,7 @@ it('shows the caps after ⌘ is held alone for 250 ms, and clears them on anythi
   expect(held()).toBe(false)
 })
 
-it('arms in a focused composer, but never when turned off or off macOS', async ({
+it('arms in a focused composer, but never when turned off, off macOS or on an iPad', async ({
   onTestFinished,
 }) => {
   const { uninstall, uiState } = await install('MacIntel')
@@ -97,6 +98,11 @@ it('arms in a focused composer, but never when turned off or off macOS', async (
   const off = await install('Win32')
   onTestFinished(off.uninstall)
   fire('keydown', 'Control', { metaKey: false, ctrlKey: true })
+  holdMeta()
+  expect(held()).toBe(false)
+
+  const iPad = await install('MacIntel', 5)
+  onTestFinished(iPad.uninstall)
   holdMeta()
   expect(held()).toBe(false)
 })
