@@ -1,4 +1,4 @@
-import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { loadSkills, ProjectTrustStore } from '@earendil-works/pi-coding-agent'
 import { afterEach, expect, it } from 'vitest'
@@ -67,6 +67,32 @@ it('loads every scope, lets later scopes override and keeps Pi diagnostics', asy
       path: join(host.projectRoot, '.ultimate/skills/broken/SKILL.md'),
     },
   ])
+})
+
+it('keeps the skill list until a skill folder or file changes', async () => {
+  const host = await setup()
+  const names = () => projectSkills(host).skills.map((s) => [s.name, s.description])
+  expect(projectSkills(host)).toBe(projectSkills(host))
+
+  await skill(
+    join(host.userHome, '.ultimate/skills/group/deploy/SKILL.md'),
+    'name: deploy\ndescription: Nested deploy',
+  )
+  expect(names()).toEqual([
+    ['deploy', 'Nested deploy'],
+    ['ship', 'User ship'],
+  ])
+  await skill(
+    join(host.userHome, '.ultimate/skills/ship/SKILL.md'),
+    'name: ship\ndescription: User ship, edited',
+  )
+  expect(names()).toEqual([
+    ['deploy', 'Nested deploy'],
+    ['ship', 'User ship, edited'],
+  ])
+
+  await rm(join(host.userHome, '.ultimate/skills/group/deploy'), { recursive: true })
+  expect(names()).toEqual([['ship', 'User ship, edited']])
 })
 
 // Two project skills once had an unquoted `: ` in their description, so YAML refused them and they never loaded.
