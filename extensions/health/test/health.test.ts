@@ -48,6 +48,30 @@ it('classifies failures as auth, capacity or transient', () => {
   expect(failureKind('request failed')).toBe('transient')
 })
 
+it('keeps where to renew an expired credential, and only its origin', async () => {
+  // Five runs failed on an expired gateway credential; the setup popover said only "Log in again".
+  const home = await temp()
+  const expired =
+    '401 {"error":{"type":"authentication_error","message":"Credential has expired. Generate a new one at https://gateway.example.com/keys?user=sk-live-123abc.","code":"token_expired"}}'
+  expect(failureKind(expired)).toBe('auth')
+  await record(home, 'p', { lastOk: NOW })
+  await record(home, 'p', { lastFail: NOW + 1, error: expired })
+  expect(await readHealth(home, NOW + 1)).toEqual([
+    {
+      provider: 'p',
+      state: 'failing',
+      cause: 'auth',
+      lastOk: NOW,
+      lastFail: NOW + 1,
+      error: '401 authentication_error expired token_expired',
+      renew: 'https://gateway.example.com',
+    },
+  ])
+  expect(await readFile(healthPath(home), 'utf8')).not.toContain('sk-live')
+  await record(home, 'p', { lastFail: NOW + 2, error: '401 invalid_grant' })
+  expect((await readHealth(home, NOW + 2))[0].renew).toBeUndefined()
+})
+
 it('reports a 402 streak as a billing failure, not a broken login', async () => {
   // OpenRouter's in_flight_budget_exhausted came back as 402 and the setup popover said "Log in again".
   const home = await temp()
