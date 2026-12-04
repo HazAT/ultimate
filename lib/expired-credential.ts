@@ -6,9 +6,9 @@ export function httpsOrigin(text: string) {
   const host = HOST.exec(authority)?.[0].replace(path ? '' : /\.$/, '')
   const after = authority.slice(host?.length)
   const ends =
-    after === '' ||
-    CLOSING_QUOTE.test(after) ||
-    (/^[.,;:)]*(?:\s|$)/.test(after) && !after.includes('@') && !path)
+    /^\\?["'](?:,\\?"|[}\]])/.test(after) ||
+    (!after.includes('@') &&
+      (after === '' || CLOSING_QUOTE.test(after) || (/^[.,;:)]*(?:\s|$)/.test(after) && !path)))
   return host && ends && URL.canParse(`https://${host}`)
     ? new URL(`https://${host}`).origin
     : undefined
