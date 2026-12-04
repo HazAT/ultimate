@@ -558,7 +558,8 @@ export { uncoveredComposer } from './actions.ts'
 /**
  * `fillComposer(id, text)` replaces conversation `id`'s composer draft, `insertIntoComposer(id, text)` inserts at its
  * cursor. `composerDraft(id)` reads the text, images and number of attached files in its composer (`id` may be a `ComposerTarget`'s `draft` key),
- * and `attachments`, the prompt lines of the files that finished uploading;
+ * and `attachments`, the prompt lines of the files that finished uploading; `busy` is true while a send is under way
+ * or a file is still uploading; `moveTo(id)` carries this draft's text, images and files into another conversation's;
  * `reserve()` marks the draft as being sent, which locks the box and Enter (undefined when a send already holds it),
  * and returns `release(sent)`: `'all'` or `'attachments'` removes the images and finished files that were sent (and with
  * `'all'` the text) unless they changed meanwhile, nothing keeps it; `subscribe(listener)` hears every change to that draft.

@@ -41,7 +41,7 @@ import {
 import { useExternal } from '../sdk/page.ts'
 import { splitAttachments } from './attachments.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
-import { getDraft, restoreDraft, storedText } from './drafts.ts'
+import { getDraft, prependUnsent, restoreDraft } from './drafts.ts'
 import { PromptBox } from './prompt-box.solid.tsx'
 import {
   atFirstLine,
@@ -257,7 +257,7 @@ function ComposerEditor(props: { dock?: boolean }) {
   const conversation = useConversation()
   const scoped = useContext(ConversationScope)
   const target = useContext(ComposerRedirect)
-  const id = createMemo(() => conversation().id)
+  const id = createMemo(() => conversation().id ?? scoped ?? undefined)
   const loading = createMemo(() => conversation().loading)
   const busy = createMemo(() => conversation().busy)
   const inbox = createMemo(() => conversation().inbox)
@@ -290,24 +290,15 @@ function ComposerEditor(props: { dock?: boolean }) {
     if (conversationId === undefined) throw new Error('No conversation to send to yet')
     const who = writerNow()
     const current = draft()
-    const typedAt = current.get().revision
     const mode = busy() ? (how ?? 'steer') : undefined
     const withdrawn =
       mode === 'steer' && who === 'person'
         ? await withdrawQueuedSteer(api, conversationId, inbox(), login())
         : undefined
+    if (withdrawn) prependUnsent(current, withdrawn)
     const input = withdrawn ? mergedSteer(withdrawn, typed) : typed
     events.emit('ultimate:sent', { conversationId })
-    try {
-      return await writingAs(who, () => api.submit(input.text, mode, conversationId, input.images))
-    } catch (failure) {
-      if (withdrawn) {
-        const kept = current.get().revision === typedAt ? storedText(current) : current.get().text
-        restoreDraft(current, mergedSteer(withdrawn, { text: kept, images: [] }).text)
-        current.set({ images: [...withdrawn.images, ...current.get().images] })
-      }
-      throw failure
-    }
+    return writingAs(who, () => api.submit(input.text, mode, conversationId, input.images))
   }
 
   async function recall() {
@@ -394,7 +385,7 @@ function ComposerEditor(props: { dock?: boolean }) {
           </Show>
         }
         id={scoped === null ? 'composer-input' : `composer-input-${scoped}`}
-        loading={loading()}
+        loading={!target() && loading()}
         name={label()}
         onKeyDown={recallOnUp}
         onSubmit={submit}
