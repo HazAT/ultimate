@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import {
   type FauxResponseFactory,
   fauxAssistantMessage,
@@ -10,17 +10,14 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { changes } from '../../server.ts'
 import { context } from '../../../../server/harness.ts'
 import { LiveDoc } from '@earendil-works/pi-durable'
-import { fauxServer, post, removeTemp, temp, until } from '../../../../test/helpers.ts'
+import { prebuiltServer, post, removeTemp, temp, until } from '../../../../test/helpers.ts'
 
 let directory: string
-let server: Awaited<ReturnType<typeof fauxServer>>
+let server: Awaited<ReturnType<typeof prebuiltServer>>
+// The run's shared source copy: a copy of its own made this hook overrun its 10 s on a loaded 2-worker CI.
 beforeAll(async () => {
   directory = await temp('ultimate-bash-interrupt-')
-  server = await fauxServer({
-    ultimateRoot: resolve('.'),
-    home: join(directory, 'home'),
-    userHome: directory,
-  })
+  server = await prebuiltServer({ home: join(directory, 'home'), userHome: directory })
 })
 afterAll(async () => {
   await server.close()
