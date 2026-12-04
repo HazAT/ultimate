@@ -73,13 +73,14 @@ it('keeps where to renew an expired credential, and only its origin', async () =
 })
 
 it('stores no renewal link when the url in an expired-credential error carries a key', async () => {
-  // An error naming https://sample-key'part@gateway.example/renew stored https://sample-key as the renewal link.
   const home = await temp()
   for (const url of [
     "https://sample-key'part@gateway.example/renew",
     'https://sample-key\\part@gateway.example/renew',
     'https://sample.key"part@gateway.example/renew',
     'https://sample.key]/renew',
+    'https://sample.key:notaport/renew',
+    'https://sample.key:password\tpart@gateway.example/renew',
   ]) {
     await record(home, 'p', { lastFail: NOW, error: `401 token_expired: renew at ${url}` })
     expect((await readHealth(home, NOW))[0].renew).toBeUndefined()
