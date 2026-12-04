@@ -1489,6 +1489,44 @@ describe('turns without an answer', () => {
     await resumed.harness.waitForIdle(context)
     expect(await reports(resumed)).toHaveLength(1)
   })
+  it("reports nothing after stop when a steered wake shares the stopped call's answer, and a later wake still reports", async () => {
+    const open = gate()
+    open.release()
+    const held = { promise: open.promise, entered: false }
+    const f = await gatedFixture(held)
+    await call(f.opened, { action: 'start', agent: 'scout', task: 'Ready', background: true })
+    await until(async () => (await reports(f.opened)).length === 1)
+    await f.opened.harness.waitForIdle(context)
+    const closed = gate()
+    held.promise = closed.promise
+    held.entered = false
+    const [child] = await children(f.opened)
+    await call(f.opened, { action: 'message', id: child.conversationId, text: 'HOLD' })
+    await until(async () => f.holding.has(child.conversationId))
+    const handle = (await f.opened.harness.conversation(child.conversationId, context))!
+    const wake = await handle.submit(
+      { type: 'input', content: 'tests ended', whenBusy: 'steer' },
+      context,
+    )
+    f.childGate.release()
+    await wake.wait(context)
+    await until(async () => held.entered)
+    expect((await call(f.opened, { action: 'stop', id: child.conversationId })).text).toBe(
+      `Stopped ${child.conversationId}.`,
+    )
+    await f.opened.close()
+    hosts.splice(hosts.indexOf(f.opened), 1)
+    const resumed = await f.reopen()
+    closed.release()
+    await resumed.harness.waitForIdle(context)
+    expect(await reports(resumed)).toHaveLength(1)
+    const reopened = (await resumed.harness.conversation(child.conversationId, context))!
+    await (await reopened.submit({ type: 'input', content: 'later' }, context)).wait(context)
+    await until(async () => JSON.stringify(await reports(resumed)).includes('Child: later'))
+    expect(
+      (await reports(resumed)).map((report) => (report.data as { body: string }).body),
+    ).toEqual([expect.stringContaining('Child: Ready'), expect.stringContaining('Child: later')])
+  })
   it('keeps a child-side stop when the parent stops the child during the report, and reports the next answer', async () => {
     const held = { ...gate(), entered: false }
     const f = await gatedFixture(held)

@@ -1040,18 +1040,16 @@ export default function subagents(
       const childActions = Object.values(state.actions).filter(
         (candidate) => candidate.conversationId === submission.conversationId,
       )
-      const input = await tx.entry(submission.entry)
-      let parentMessageNeedsReporter = MessageEntry.is(input) && input.data.from === parent
       for (const action of childActions) {
-        if (!parentMessageNeedsReporter || action.status !== undefined) continue
-        const sibling = await tx.submissionByRequest(
+        const call = await tx.submissionByRequest(
           submission.conversationId,
           `subagent:${action.reporter}`,
         )
-        if (sibling?.status === 'done' && sibling.answer === submission.answer)
-          parentMessageNeedsReporter = false
+        if (call?.status === 'done' && call.answer === submission.answer) return undefined
       }
-      if (!parentMessageNeedsReporter && !failures()?.continues(submission)) {
+      const input = await tx.entry(submission.entry)
+      const parentMessage = MessageEntry.is(input) && input.data.from === parent
+      if (!parentMessage && !failures()?.continues(submission)) {
         const earlierActions = []
         for (const action of childActions) {
           const instruction = await tx.submissionByRequest(
