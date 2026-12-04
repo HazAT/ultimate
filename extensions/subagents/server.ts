@@ -144,7 +144,10 @@ const Anchor = defineTask<null, { phase: 'done' }, null>({
   abort: (_task, runtime, context) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
 })
-export const Recovered = defineDoc<{ highWater?: number; answersSince?: number }>({
+export const Recovered = defineDoc<{
+  highWater?: number
+  answersSince?: { input: number; open: number[] }
+}>({
   kind: 'ultimate.subagents-recovered',
   version: 1,
   scope: 'conversation',
@@ -1163,29 +1166,29 @@ export default function subagents(
         unseen.push(...page.items.filter((submission) => submission.id > recovered))
         cursor = (page.items.at(-1)?.id ?? 0) > recovered ? page.next : undefined
       } while (cursor)
-      const answersSince =
-        marks?.answersSince ??
-        unseen.reduce(
-          (newest, submission) =>
-            Math.max(
-              newest,
-              submission.status === 'done' ? (submission.answer ?? submission.id) : submission.id,
-            ),
-          recovered,
-        )
+      const cutoff = await host.harness().commit(async (tx) => {
+        const doc = await tx.doc(Recovered, ROOT_CONVERSATION_ID)
+        doc.answersSince ??= {
+          input: unseen[0]?.id ?? recovered,
+          open: unseen.flatMap((submission) =>
+            submission.status === 'queued' || submission.status === 'placed' ? [submission.id] : [],
+          ),
+        }
+        return { input: doc.answersSince.input, open: new Set(doc.answersSince.open) }
+      }, BACKGROUND_CONTEXT)
       let unsettled: SubmissionRecord | undefined
       for (const submission of unseen.toReversed()) {
         const waitingForReporter = await recover(
           submission,
-          submission.status !== 'done' || (submission.answer ?? 0) > answersSince,
+          submission.id > cutoff.input || cutoff.open.has(submission.id),
         )
         if (submission.status === 'queued' || submission.status === 'placed' || waitingForReporter)
           unsettled ??= submission
       }
       await host.harness().commit(async (tx) => {
-        const doc = await tx.doc(Recovered, ROOT_CONVERSATION_ID)
-        doc.answersSince ??= answersSince
-        doc.highWater = unsettled ? unsettled.id - 1 : (unseen[0]?.id ?? recovered)
+        ;(await tx.doc(Recovered, ROOT_CONVERSATION_ID)).highWater = unsettled
+          ? unsettled.id - 1
+          : (unseen[0]?.id ?? recovered)
       }, BACKGROUND_CONTEXT)
     })
     const unsubscribe = onCommit(host.harness(), (publication) => {
