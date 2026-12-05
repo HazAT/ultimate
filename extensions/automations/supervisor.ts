@@ -278,9 +278,10 @@ export function supervisor(
           }
         else if (sub?.scope === 'project') {
           const before = sub.script!.to
-          sub.subscribers = [
-            ...new Set([...sub.subscribers.filter((s) => s !== before), ...(m.to ? [m.to] : [])]),
-          ]
+          if (m.to !== before)
+            sub.subscribers = [
+              ...new Set([...sub.subscribers.filter((s) => s !== before), ...(m.to ? [m.to] : [])]),
+            ]
           delete sub.script!.secrets
           delete sub.script!.to
           for (const key of RUN_PROFILE) delete sub[key]
