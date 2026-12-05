@@ -67,9 +67,11 @@ Beyond the tests, these paths were seen working in real use:
   starter doesn't wake to conclude it again; an input from anyone else reports as before. A branch that the user or
   another agent concludes (not its starter, not the lander) reports once that it was concluded and by whom, naming
   `ultimate.entries(id)`, unless its starter is concluded too.
-- **Declared waits.** While an extension declares a wait, an answer that would report goes as a note instead and
-  is held. If the last wait clears while the branch is idle, the held answer goes as a report once. Answers with a
-  `Decisions:` block still report, and conclusion clears waits and the held answer.
+- **Declared waits.** An extension declares what a branch waits on that will settle without it (an approval card,
+  a CI run) with `setWaits`. While any is declared, an answer that would report goes as a note instead and is held,
+  so a branch that only waits stops without waking its starter. When the last wait clears while the branch is idle,
+  the held answer goes as a report once, naming what it waited on. An answer with a `Decisions:` block still
+  reports, and conclusion clears the waits and the held answer.
 - **Nothing goes back down.** The primary agent's final answer reaches no branch: it weighs in on a branch with
   `message`, which wakes or steers it.
 - **Everything else wakes:** messages from anyone who is not the recipient's child or branch.

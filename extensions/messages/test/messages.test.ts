@@ -1883,6 +1883,8 @@ it('clears declared waits and the held answer even when conclusion does not repo
   await until(f.reactorsSettled)
   expect((await f.log())?.waits?.[b.id]).toBeUndefined()
   expect((await f.opened.harness.snapshot(Started, b.id, context))?.held).toBeUndefined()
+  await service.setWaits(b.id, 'ci', [{ key: '1', reason: 'CI' }], context)
+  expect((await f.log())?.waits?.[b.id]).toBeUndefined() // A concluded branch takes no new waits.
   await service.setWaits(b.id, 'ci', [], context)
   await b.settled()
   expect(await b.from()).toHaveLength(2)

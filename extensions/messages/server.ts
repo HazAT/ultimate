@@ -220,6 +220,7 @@ function setWaits(
       })),
     ]
     if (next.length) {
+      if ((await host.need(ConversationsApi).concludedIn(tx)).has(id)) return
       log.waits = { ...log.waits, [id]: next }
       return
     }
