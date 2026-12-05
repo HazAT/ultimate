@@ -65,7 +65,7 @@ export async function openMcp(
   admit: (tx: Tx) => Promise<void>,
   shutdown: AbortSignal,
 ) {
-  const directory = await mkdtemp(join(host.home, 'acp-'))
+  const directory = await mkdtemp('/tmp/ultimate-acp-')
   const path = join(directory, 'mcp')
   const sockets = new Set<Socket>()
   let turn: { stop: AbortController; running: Set<Promise<Json>> } | undefined
