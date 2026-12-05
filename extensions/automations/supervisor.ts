@@ -249,7 +249,9 @@ export function supervisor(
     const needsIdleAgentConversation = [...found.keys()].some((id) => !current[id])
     const prepared = needsIdleAgentConversation ? await agentFor() : undefined
     const trust = await trusted()
+    const unprofiled: [string, string[]][] = []
     const removed = await host.harness().commit(async (tx) => {
+      unprofiled.length = 0
       const state = await tx.doc(Automations)
       const stops: Effect[] = []
       const now = Date.now()
@@ -278,10 +280,12 @@ export function supervisor(
           }
         else if (sub?.scope === 'project') {
           const before = sub.script!.to
-          if (m.to !== before)
+          if (m.to !== before || (!m.prompt && !sub.subscribers.length))
             sub.subscribers = [
               ...new Set([...sub.subscribers.filter((s) => s !== before), ...(m.to ? [m.to] : [])]),
             ]
+          const dropped = RUN_PROFILE.filter((key) => sub[key] && !m[key])
+          if (dropped.length && !Object.keys(profileOf(m)).length) unprofiled.push([id, dropped])
           delete sub.script!.secrets
           delete sub.script!.to
           for (const key of RUN_PROFILE) delete sub[key]
@@ -309,6 +313,10 @@ export function supervisor(
       }
       return stops
     }, BACKGROUND_CONTEXT)
+    for (const [id, keys] of unprofiled)
+      host.notice(
+        `Automation ${id}: its ${keys.join(', ')} now comes from ${MANIFEST}, which has none; if it should keep one, add it there or set it again with update`,
+      )
     for (const stop of removed) await apply(stop)
   }
   async function agentConversation(tx: Tx, prepared: Prepared, id: string, name: string) {
