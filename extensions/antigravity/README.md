@@ -1,40 +1,23 @@
-Lets Ultimate's agents hand a whole task to Google's Antigravity agent, the unmodified `agy -p` CLI, and get its result back as an input.
+Lets Ultimate's agents delegate a task to Antigravity through `agy acp` and get the result as an input.
 
-Install the Antigravity CLI and run `agy` once interactively to log in, then enable `antigravity` in the Extensions tab.
-An agent gets the deferred `antigravity` tool when its definition names it: `addTools: [antigravity]` in an overlay
-(this repository's `.ultimate/agents/` gives it to @ultimate and coordinators) or in its `tools` list.
+Install the Antigravity CLI and run `agy` once interactively to log in. Enable `acp` and `antigravity` in the Extensions tab. An agent gets the deferred `antigravity` tool when its definition names it: `addTools: [antigravity]` in an overlay or `antigravity` in its `tools` list.
 
 ## The `antigravity` tool
 
-`antigravity { task, conversation?, wait? }` starts an `antigravity.run` task on the root that runs, in the caller's
-working directory and its own process group:
+`antigravity { task, conversation?, wait? }` opens an ACP conversation in the caller's working directory and sends the task. Pass the Ultimate ACP conversation id as `conversation` to send another task to the same conversation. Only the agent that started it can continue it with this tool.
 
-```sh
-agy -p <task> --output-format stream-json --dangerously-skip-permissions [--conversation <id>]
-```
+[Google's Antigravity terms](https://antigravity.google/terms), §6 (rewritten around November 30, 2026), say that “running the unmodified Antigravity harness through its supported interfaces—such as wrapping it with a third-party user interface (e.g., via agent client protocol), calling it as a tool or subagent from another harness, …, or configuring it through supported customization and extension mechanisms (such as custom agents, MCP servers, …)—is permitted”. Antigravity owns its login, model and history. Ultimate sends no system prompt or transcript history and offers the caller's eligible tools over [MCP](../acp/README.md). Delegated sessions run with `--dangerously-skip-permissions`, so use a worktree if Antigravity should change files.
 
-That is all Ultimate passes: no system prompt, tools, MCP servers, model choice or transcript. agy stays the agent with
-its own tools, model, settings and history, which Google's terms (December 1, 2026, §6) permit for a harness calling
-the unmodified CLI as a tool or subagent. The login stays inside agy; Ultimate never reads it. Every tool permission is
-granted, so agy can change and run anything in that directory: call it from a worktree when it should edit files.
+The caller gets one `antigravity.result` input with Antigravity's answer, the stop reason (`SUCCESS` for `end_turn`), the Ultimate ACP conversation id, and token usage if Antigravity reports it. The card links to the transcript. Concluded callers get nothing. By default the tool returns at once; with `wait: true` it waits for the outcome or a steer.
 
-The result is one `antigravity.result` input (`whenBusy: 'steer'`) to the caller: agy's terminal status (`SUCCESS`,
-`ERROR`, …), its answer, its conversation id (pass it as `conversation` to continue), the error and how to fix it,
-duration, total tokens and the log (`<home>/antigravity/<run>.log`, the raw stream and stderr). Concluded conversations
-get nothing. Without `wait` the tool returns at once; with `wait: true` it blocks until the run ends or a steer.
-
-A restart stops a running agy and never starts it again, since a second run would repeat its edits. The run is
-delivered as `interrupted` with agy's conversation id when agy had printed it.
+A restart interrupts a running turn and never repeats its prompt, since it may have already changed files. The `interrupted` result includes the ACP conversation id if the session started.
 
 ## Telemetry
 
-Antigravity's "Enable Telemetry" is saved with the Google account, not in agy's `settings.json`, so Ultimate cannot
-read or set it. While it is on, Google may use the tasks and the code agy reads for training (terms §3, §5). Turn it
-off in agy's `/config`. The tool description and each result card say so.
+Antigravity's "Enable Telemetry" is saved with the Google account, not in agy's `settings.json`, so Ultimate cannot read or set it. While it is on, Google may use the tasks and the code agy reads for training (terms §3, §5). Turn it off in agy's `/config`.
 
 ## Sharing
 
-Only one person's entitlement may be used. `acp` refuses actions from any Tailscale login other than the machine
-owner's; this tool runs for whoever is behind the agent that calls it, so don't enable it on an instance others drive.
+Only one person's entitlement may be used. `acp` refuses browser actions from any Tailscale login other than the machine owner's. This tool runs for whoever is behind the agent that calls it, so don't enable it on an instance others drive.
 
 `ULTIMATE_AGY_COMMAND` overrides the executable (defaults to `agy`). Tests use a fake agy.

@@ -10,6 +10,8 @@ const sessionId = 'fake-session'
 let model = 'gemini-pro'
 let loaded = false
 let permission
+let holding
+let prompts = 0
 let mcp
 let tools
 async function startMcp([server]) {
@@ -54,9 +56,9 @@ const send = (message) =>
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
 const update = (sessionUpdate, fields) =>
   send({ method: 'session/update', params: { sessionId, update: { sessionUpdate, ...fields } } })
-const answer = (id, text) => {
+const answer = (id, text, usage) => {
   update('agent_message_chunk', { content: { type: 'text', text } })
-  send({ id, result: { stopReason: 'end_turn' } })
+  send({ id, result: { stopReason: 'end_turn', usage } })
 }
 
 process.on('SIGTERM', () => {
@@ -118,6 +120,20 @@ for await (const line of createInterface({ input: process.stdin })) {
         answer(id, JSON.stringify(toolResult))
         break
       }
+      if (skip) {
+        prompts++
+        if (text === 'Hold until restart') {
+          holding = id
+          update('agent_message_chunk', { content: { type: 'text', text: 'Waiting for restart.' } })
+        } else {
+          answer(
+            id,
+            `Fake ACP turn ${prompts}: ${text}`,
+            prompts === 1 ? { totalTokens: 1234 } : undefined,
+          )
+        }
+        break
+      }
       if (text !== 'Inspect the file') {
         answer(id, `Fake ACP: ${text}`)
         break
@@ -146,7 +162,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       break
     }
     case 'session/cancel':
-      send({ id: permission, result: { stopReason: 'cancelled' } })
+      send({ id: permission ?? holding, result: { stopReason: 'cancelled' } })
+      holding = undefined
       break
     case undefined:
       assert.equal(id, 'permission')

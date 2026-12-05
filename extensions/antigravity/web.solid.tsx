@@ -9,6 +9,10 @@ const AntigravityResult = renderEntry(AntigravityResultEntry, (props) => {
   const data = () => props.entry.data
   const ok = () => data().status === 'SUCCESS' && !data().error
   const firstLine = () => data().task.split('\n')[0]
+  const conversation = () => {
+    const id = data().conversation
+    return typeof id === 'number' ? id : undefined
+  }
   return (
     <Tool data-antigravity-result={data().run}>
       <ToolHeader
@@ -31,8 +35,17 @@ const AntigravityResult = renderEntry(AntigravityResultEntry, (props) => {
         }
       />
       <ToolContent>
-        <ToolSection class="truncate text-muted-foreground/70" title={data().log}>
-          {data().conversation ? `agy ${data().conversation} · ` : ''}
+        <ToolSection class="truncate text-muted-foreground/70" title={data().cwd}>
+          <Show when={conversation()}>
+            {(id) => (
+              <>
+                <a class="text-brand hover:underline" href={`?conversation=${id()}`}>
+                  Antigravity #{id()}
+                </a>
+                {' · '}
+              </>
+            )}
+          </Show>
           {data().cwd}
         </ToolSection>
         <Show when={data().error}>

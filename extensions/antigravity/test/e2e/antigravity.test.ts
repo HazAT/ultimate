@@ -1,18 +1,19 @@
-import { execFileSync } from 'node:child_process'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
-import { configure } from '@earendil-works/pi-durable'
+import { AgentDoc, configure } from '@earendil-works/pi-durable'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { context } from '../../../../server/harness.ts'
 import { fauxServer, post, removeTemp, temp, until } from '../../../../test/helpers.ts'
+import { Turn } from '../../../acp/updates.ts'
+import { PendingWork } from '../../../coding-tools/api.ts'
 import { AntigravityResultEntry } from '../../refs.ts'
 
 type Server = Awaited<ReturnType<typeof fauxServer>>
-const fake = fileURLToPath(new URL('./fake-agy.mjs', import.meta.url))
+const fake = fileURLToPath(new URL('../../../acp/test/e2e/fake-agy.mjs', import.meta.url))
 let directory: string
 let project: string
 const servers: Server[] = []
@@ -23,8 +24,8 @@ beforeEach(async () => {
   project = join(directory, 'project')
   const settings = join(project, '.ultimate/settings.json')
   await mkdir(dirname(settings), { recursive: true })
-  await writeFile(settings, JSON.stringify({ extensions: { enable: ['antigravity'] } }))
-  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: project })
+  await writeFile(settings, JSON.stringify({ extensions: { enable: ['acp', 'antigravity'] } }))
+  await mkdir(join(project, 'work'))
 })
 afterEach(async () => {
   for (const server of servers.splice(0)) await server.close()
@@ -50,19 +51,17 @@ async function boot() {
         })
       : fauxAssistantMessage('ok')
   }
-  server.host.faux!.setResponses(Array.from({ length: 50 }, () => reply))
+  server.host.faux!.setResponses(Array.from({ length: 20 }, () => reply))
   return server
 }
 
 async function conversation(server: Server) {
-  const id = (await post(server, '/api/conversations', {})).data.id as ConversationId
+  const id = (await post(server, '/api/conversations', { cwd: join(project, 'work') })).data
+    .id as ConversationId
   const tool = (await server.root.agent(context)).deferred.find(
     (one) => one.name === 'antigravity',
   )!
-  await server.harness.commit(
-    (tx) => configure(tx, id, { cwd: project, modelTools: { add: [tool] } }),
-    context,
-  )
+  await server.harness.commit((tx) => configure(tx, id, { modelTools: { add: [tool] } }), context)
   return id
 }
 
@@ -79,103 +78,84 @@ async function results(server: Server, id: ConversationId, count: number) {
     (await handle.context(context)).entries.filter((entry) => AntigravityResultEntry.is(entry))
   await until(async () => (await found()).length >= count)
   await handle.waitForIdle(context)
-  return (await found()).map((entry) => {
-    if (!AntigravityResultEntry.is(entry)) throw new Error('Not an Antigravity result')
-    return entry
-  })
+  return found()
 }
 
-const calls = async () =>
-  (await readFile(join(project, 'agy-calls.jsonl'), 'utf8'))
-    .trim()
-    .split('\n')
-    .map((line) => JSON.parse(line) as string[])
-
-it('hands the task alone to agy in the caller directory, delivers its answer once and continues its conversation', async () => {
+it('delivers an ACP answer and continues the same Ultimate session', async () => {
   const server = await boot()
-  const id = await conversation(server)
-  await delegate(server, id, { task: 'Fix the README' })
-  const [first] = await results(server, id, 1)
+  const caller = await conversation(server)
+  const cwd = join(project, 'work')
+  await delegate(server, caller, { task: 'Fix the README' })
+  const [first] = await results(server, caller, 1)
   expect(first.data).toMatchObject({
     status: 'SUCCESS',
-    conversation: 'agy-1',
-    response: 'Did: Fix the README',
-    cwd: project,
+    conversation: expect.any(Number),
+    response: 'Fake ACP turn 1: Fix the README',
+    cwd,
     tokens: 1234,
   })
-  expect(JSON.stringify(first.model)).toContain('1234 tokens')
-  expect(JSON.stringify(first.model)).toContain('pass it as `conversation` to continue')
-  await delegate(server, id, { task: 'And the docs', conversation: 'agy-1' })
-  const [, second] = await results(server, id, 2)
-  expect(second.data.response).toBe('Did: And the docs (continued agy-1)')
-  expect(await calls()).toEqual([
-    ['-p', 'Fix the README', '--output-format', 'stream-json', '--dangerously-skip-permissions'],
-    [
-      '-p',
-      'And the docs',
-      '--output-format',
-      'stream-json',
-      '--dangerously-skip-permissions',
-      '--conversation',
-      'agy-1',
-    ],
+  const id = first.data.conversation!
+  expect(JSON.stringify(first.model)).toContain(`Ultimate ACP conversation #${id}`)
+  expect(await server.harness.snapshot(AgentDoc, id, context)).toMatchObject({ cwd })
+
+  const other = await conversation(server)
+  await delegate(server, other, { task: 'Do not run this', conversation: id })
+  const [refused] = await results(server, other, 1)
+  expect(refused.data).toMatchObject({
+    status: 'error',
+    error: 'This Antigravity conversation belongs to a different caller',
+  })
+
+  await delegate(server, caller, { task: 'And the docs', conversation: id, wait: true })
+  const all = await results(server, caller, 2)
+  expect(all).toHaveLength(2)
+  expect(all[1].data).toMatchObject({
+    status: 'SUCCESS',
+    conversation: id,
+    response: 'Fake ACP turn 2: And the docs',
+  })
+  expect(all[1].data.tokens).toBeUndefined()
+  const acp = (await server.harness.conversation(id, context))!
+  expect(
+    (await acp.context(context)).entries
+      .filter((entry) => entry.kind === 'pi.user')
+      .map((entry) => entry.model?.[0]),
+  ).toEqual([
+    expect.objectContaining({ content: 'Fix the README' }),
+    expect.objectContaining({ content: 'And the docs' }),
   ])
+  expect(
+    (await server.harness.snapshot(PendingWork, server.root.id, context))?.pending[caller],
+  ).toBeUndefined()
 })
 
-it('names the fix when agy is logged out or exits without a result', async () => {
+it('delivers an in-flight turn as interrupted after reopen without resending the prompt', async () => {
   const server = await boot()
-  const id = await conversation(server)
-  await delegate(server, id, { task: 'logged out' })
-  const [loggedOut] = await results(server, id, 1)
-  expect(loggedOut.data).toMatchObject({ status: 'failed', exitCode: 1 })
-  expect(loggedOut.data.error).toContain('run `agy` once interactively to log in')
-  await delegate(server, id, { task: 'crash' })
-  const [, crashed] = await results(server, id, 2)
-  expect(crashed.data).toMatchObject({ status: 'failed', conversation: 'agy-1', exitCode: 3 })
-  expect(crashed.data.error).toContain('agy exited 3: agy: something broke. Its full output is in')
-  await delegate(server, id, { task: 'internal' })
-  const [, , internal] = await results(server, id, 3)
-  expect(internal.data).toMatchObject({ status: 'ERROR', exitCode: 1 })
-  expect(internal.data.error).toContain('agy exited 1: internal error. Its full output is in')
-  expect(internal.data.error).toContain('call antigravity again with this conversation')
-  vi.stubEnv('ULTIMATE_AGY_COMMAND', join(directory, 'no-such-agy'))
-  await delegate(server, id, { task: 'anything' })
-  const [, , , missing] = await results(server, id, 4)
-  expect(missing.data.error).toContain('was not found: install the Antigravity CLI')
-})
+  const caller = await conversation(server)
+  await delegate(server, caller, { task: 'Hold until restart' })
+  let acpId: ConversationId | undefined
+  await until(async () => {
+    const [run] = (
+      await server.harness.commit((tx) => tx.scanTasks({ kind: 'antigravity.run' }, 1), context)
+    ).items
+    if (run?.state.status !== 'running') return false
+    acpId = (run.state.checkpoint as { conversation?: ConversationId }).conversation
+    if (acpId === undefined) return false
+    return (
+      (await server.harness.snapshot(Turn, acpId, context))?.open?.text === 'Waiting for restart.'
+    )
+  })
+  await server.harness.close(context)
+  await server.close()
+  servers.splice(0)
 
-it.each([
-  { title: 'a new run once agy named its conversation', args: {}, expected: 'agy-1' },
-  { title: 'a continuation', args: { conversation: 'agy-7' }, expected: 'agy-7' },
-])(
-  'delivers $title cut off by a restart as interrupted with its conversation, without running agy again',
-  async ({ args, expected }) => {
-    const server = await boot()
-    const id = await conversation(server)
-    await delegate(server, id, { task: 'wait for go', ...args })
-    const running = async () =>
-      (
-        await server.harness.commit(
-          (tx) => tx.scanTasks({ kind: 'antigravity.run' }, 1, undefined),
-          context,
-        )
-      ).items[0]
-    await until(async () => {
-      if (args.conversation) return (await calls().catch(() => [])).length === 1
-      const state = (await running())?.state
-      return (
-        state?.status === 'running' &&
-        (state.checkpoint as { conversation?: string }).conversation === expected
-      )
-    })
-    await server.close()
-    servers.splice(0)
-    await writeFile(join(project, 'go'), '')
-    const reopened = await boot()
-    const found = await results(reopened, id, 1)
-    expect(found).toHaveLength(1)
-    expect(found[0].data).toMatchObject({ status: 'interrupted', conversation: expected })
-    expect(found[0].data.error).toContain('not repeated')
-    expect(await calls()).toHaveLength(1)
-  },
-)
+  const reopened = await boot()
+  const found = await results(reopened, caller, 1)
+  expect(found).toHaveLength(1)
+  expect(found[0].data).toMatchObject({ status: 'interrupted', conversation: acpId })
+  expect(found[0].data.error).toContain('not repeated')
+  const acp = (await reopened.harness.conversation(acpId!, context))!
+  expect(
+    (await acp.context(context)).entries.filter((entry) => entry.kind === 'pi.user'),
+  ).toHaveLength(1)
+})

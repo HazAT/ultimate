@@ -1,8 +1,5 @@
-import { createWriteStream } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
-import { join } from 'node:path'
 import { withCancel } from '@earendil-works/chord/context'
-import { bool, obj, opt, str } from '@earendil-works/pi-schema'
+import { bool, int, obj, opt, str } from '@earendil-works/pi-schema'
 import {
   defineExtension,
   defineTask,
@@ -10,59 +7,26 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
-import { meansNone } from '../../lib/errors.shared.ts'
 import { formatDuration } from '../../lib/format.shared.ts'
-import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
+import { parseConversationId } from '../../lib/ids.shared.ts'
 import { watchSteer } from '../../lib/steer.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { AcpApi } from '../acp/api.ts'
+import type { AcpTurnResult } from '../acp/api.ts'
 import { PendingWork } from '../coding-tools/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { AntigravityResultEntry } from './refs.ts'
 import type { AntigravityResult as Result } from './refs.ts'
 
-const command = () => process.env.ULTIMATE_AGY_COMMAND || 'agy'
 const telemetry =
   "Antigravity's telemetry is an account setting (agy's /config); while it is on, Google may use the task and the code agy reads for training."
 
-type Input = { task: string; cwd: string; conversation?: string; caller: ConversationId }
-type State = { phase: 'run'; conversation?: string } | { phase: 'deliver'; result: Result }
-
-type Event = {
-  event?: string
-  conversation_id?: string
-  result?: {
-    conversation_id?: string
-    status?: string
-    response?: string
-    error?: string
-    usage?: { total_tokens?: number }
-  }
-}
-
-const parse = (line: string): Event | undefined => {
-  if (!line.trim().startsWith('{')) return undefined
-  try {
-    return JSON.parse(line) as Event
-  } catch (error) {
-    return meansNone(error)
-  }
-}
-
-export function agyArgs(task: string, conversation?: string) {
-  return [
-    '-p',
-    task,
-    '--output-format',
-    'stream-json',
-    '--dangerously-skip-permissions',
-    ...(conversation ? ['--conversation', conversation] : []),
-  ]
-}
+type Input = { task: string; cwd: string; conversation?: ConversationId; caller: ConversationId }
+type State = { phase: 'run'; conversation?: ConversationId } | { phase: 'deliver'; result: Result }
 
 const content = (result: Result) =>
   [
-    `Antigravity run ${result.run} ${result.status} in ${formatDuration(result.ms)}${result.tokens === undefined ? '' : `, ${result.tokens} tokens`}${result.conversation ? ` (agy conversation ${result.conversation}; pass it as \`conversation\` to continue)` : ''}.`,
-    `Log: ${result.log}`,
+    `Antigravity run ${result.run} ${result.status} in ${formatDuration(result.ms)}${result.tokens === undefined ? '' : `, ${result.tokens} tokens`}${result.conversation ? ` (Ultimate ACP conversation #${result.conversation}; pass its id as \`conversation\` to continue)` : ''}.`,
     ...(result.error ? [`Error: ${result.error}`] : []),
     result.response ? `Response:\n${result.response}` : '(no response)',
   ].join('\n')
@@ -75,17 +39,11 @@ async function clearPending(tx: Tx, caller: ConversationId, task: TaskId) {
   if (!Object.keys(work).length) delete pending[caller]
 }
 
-export default function antigravity(
-  host: Pick<ExtensionHost, 'harness' | 'home' | 'need' | 'notice' | 'onOpen'>,
-) {
-  const directory = join(host.home, 'antigravity')
-  host.onOpen(() =>
-    sweepPidFiles(directory, (name) => name.startsWith(`${process.pid}-`)).catch((error: unknown) =>
-      host.notice(`Stopping Antigravity runs an earlier Ultimate left: ${String(error)}`),
-    ),
-  )
+export default function antigravity(host: Pick<ExtensionHost, 'need'>) {
+  const acp = host.need(AcpApi)
+  const conversations = host.need(ConversationsApi)
   const concludedWithOwners = async (tx: Tx, conversation: ConversationId) => {
-    const ended = await host.need(ConversationsApi).concludedIn(tx)
+    const ended = await conversations.concludedIn(tx)
     for (let id: ConversationId | undefined = conversation; id !== undefined;) {
       if (ended.has(id)) return true
       id = (await tx.conversation(id))?.owner?.conversationId
@@ -101,8 +59,8 @@ export default function antigravity(
       run: async (task, runtime, context) => {
         const run = String(runtime.taskId)
         const { input } = task
-        const log = join(directory, `${run}.log`)
-        const base = { run, task: input.task, cwd: input.cwd, log }
+        const { cwd, caller } = input
+        const base = { run, task: input.task, cwd }
         const deliver = (result: Result) =>
           runtime.commit(
             () => ({ status: 'running', checkpoint: { phase: 'deliver', result } }),
@@ -121,91 +79,35 @@ export default function antigravity(
           })
         }
         await runtime.memo('spawned', true, context)
-        await mkdir(directory, { recursive: true })
-        const out = createWriteStream(log)
-        const closed = new Promise<void>((done) => out.once('close', done))
-        let logFailed: string | undefined
-        out.on('error', (error) => {
-          logFailed ??= `Writing the log ${log} failed: ${error.message}`
-        })
-        const write = (text: string) => {
-          if (!logFailed) out.write(text)
-        }
-        let checkpointFailed: unknown
-        let partial = ''
-        let stderr = ''
-        let last: Event['result']
         let conversation = input.conversation
-        let recorded: Promise<void> = Promise.resolve()
-        const onLine = (line: string) => {
-          const event = parse(line)
-          if (event?.event === 'init' && event.conversation_id && !conversation) {
-            conversation = event.conversation_id
-            const id = conversation
-            recorded = runtime
-              .commit(
-                () => ({ status: 'running', checkpoint: { phase: 'run', conversation: id } }),
-                context,
-              )
-              .then(meansNone, (error: unknown) => {
-                checkpointFailed = error
-              })
-          }
-          if (event?.event === 'result') last = event.result
-        }
-        let exitCode = 1
-        let spawnError: string | undefined
+        let result: AcpTurnResult
         try {
-          exitCode = (
-            await runGroup(command(), agyArgs(input.task, input.conversation), {
-              cwd: input.cwd,
-              pidFile: join(directory, `${process.pid}-${run}.pid`),
-              signal: runtime.signal,
-              onStderr: (text) => {
-                write(text)
-                stderr = (stderr + text).slice(-4000)
-              },
-              onOutput: (text) => {
-                write(text)
-                const lines = (partial + text).split('\n')
-                partial = lines.pop()!
-                for (const line of lines) onLine(line)
-              },
-            })
-          ).code
-          onLine(partial)
+          if (conversation === undefined) {
+            conversation = await acp.start({ cwd, caller, skipPermissions: true }, runtime.signal)
+            const id = conversation
+            await runtime.commit(
+              () => ({ status: 'running', checkpoint: { phase: 'run', conversation: id } }),
+              context,
+            )
+          }
+          runtime.signal.throwIfAborted()
+          result = await acp.prompt(conversation, input.task, caller, runtime.signal)
         } catch (error) {
           runtime.signal.throwIfAborted()
-          spawnError = String(error)
-        } finally {
-          out.end()
-          await closed
-          await recorded
+          result = {
+            stopReason: 'error',
+            response: '',
+            error: error instanceof Error ? error.message : String(error),
+          }
         }
-        if (checkpointFailed) throw checkpointFailed
-        const tail = stderr.trim().split('\n').slice(-10).join('\n')
-        const failure =
-          exitCode === 127 || /ENOENT/.test(spawnError ?? '')
-            ? `\`${command()}\` was not found: install the Antigravity CLI and log in by running \`agy\` once.`
-            : /authentication required/i.test(`${last?.error ?? ''}\n${stderr}`)
-              ? 'agy is not logged in: run `agy` once interactively to log in, then call antigravity again.'
-              : spawnError ||
-                (exitCode !== 0 || !last
-                  ? `agy exited ${exitCode}: ${last?.error || tail || 'no output'}. Its full output is in ${log}; fix the cause it names and call antigravity again${conversation ? ' with this conversation to continue' : ''}.`
-                  : last.error)
-        const error = [failure, logFailed].filter(Boolean).join('\n') || undefined
-        const tokens = last?.usage?.total_tokens
         return deliver({
           ...base,
-          status: last?.status ?? 'failed',
-          ...(last?.conversation_id || conversation
-            ? { conversation: last?.conversation_id || conversation }
-            : {}),
-          response: last?.response ?? '',
-          ...(error ? { error } : {}),
-          exitCode,
+          status: result.stopReason === 'end_turn' ? 'SUCCESS' : result.stopReason,
+          ...(conversation === undefined ? {} : { conversation }),
+          response: result.response,
+          ...(result.error ? { error: result.error } : {}),
           ms: Date.now() - startedAt,
-          ...(tokens === undefined ? {} : { tokens }),
+          ...(result.tokens === undefined ? {} : { tokens: result.tokens }),
         })
       },
       deliver: async (task, runtime, context) => {
@@ -236,10 +138,12 @@ export default function antigravity(
   const tool = defineTool({
     name: 'antigravity',
     deferred: true,
-    description: `Hand a whole task to Google's Antigravity agent: runs the unmodified \`agy -p <task>\` (all its tool permissions granted) in your working directory as a durable background run. agy works with its own tools, model and history; it sees only the task text, so write it self-contained. It returns at once and the result (agy's status, its answer, its conversation id) arrives as your next input; wait: true blocks until it ends or a steering message arrives. Pass conversation to continue an earlier agy conversation. A restart stops a run and never repeats it. Call it from a worktree when agy should change files. ${telemetry}`,
+    description: `Hand a whole task to Google's Antigravity agent through \`agy acp\` in your working directory, with Antigravity's tool permissions skipped. It gets its own tools and your eligible Ultimate tools over MCP. No system prompt or transcript is passed, so make the task self-contained. The tool returns at once; the status, answer and Ultimate conversation id arrive as your next input. Set wait: true to wait for the outcome or a steer. Pass conversation to continue an earlier Antigravity conversation you started. A restart stops the turn and never repeats the prompt. Call from a worktree when Antigravity should change files. ${telemetry}`,
     parameters: obj({
       task: str({ description: 'The task for agy, self-contained' }),
-      conversation: opt(str({ description: 'An agy conversation id to continue' })),
+      conversation: opt(
+        int({ minimum: 1, description: 'The Ultimate ACP conversation id to continue' }),
+      ),
       wait: opt(bool({ description: 'Block until the run ends or a steering message arrives' })),
     }),
     async execute({ task: text, conversation, wait }, api, context) {
@@ -249,7 +153,14 @@ export default function antigravity(
       const task = await api.commit(async (tx) => {
         const id = await tx.createTask(
           Run,
-          { task: text, cwd: api.env!.cwd, caller, ...(conversation ? { conversation } : {}) },
+          {
+            task: text,
+            cwd: api.env!.cwd,
+            caller,
+            ...(conversation === undefined
+              ? {}
+              : { conversation: parseConversationId(conversation) }),
+          },
           {
             conversationId: ROOT_CONVERSATION_ID,
             ownership: { kind: 'conversation' },

@@ -3,13 +3,24 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
 
 export type AcpStart = { cwd: string; caller: ConversationId; skipPermissions: boolean }
-export type AcpTurnResult = { stopReason: string; response: string; error?: string }
+/** The ACP stop reason, streamed answer, optional error and total tokens reported for the turn. */
+export type AcpTurnResult = {
+  stopReason: string
+  response: string
+  error?: string
+  tokens?: number
+}
 
 export type AcpService = {
-  /** Start a new ACP conversation in `cwd`, with `caller`'s tools and the requested CLI permission mode. */
-  start(options: AcpStart): Promise<ConversationId>
-  /** Send `text` as the owning agent and wait for the ACP turn's stop reason and answer. */
-  prompt(id: ConversationId, text: string, caller: ConversationId): Promise<AcpTurnResult>
+  /** Start a session in `cwd` with `caller`'s tools and requested permission mode. `signal` can stop startup. */
+  start(options: AcpStart, signal?: AbortSignal): Promise<ConversationId>
+  /** Send `text` as the owning agent and wait for the result. `signal` can stop the active turn. */
+  prompt(
+    id: ConversationId,
+    text: string,
+    caller: ConversationId,
+    signal?: AbortSignal,
+  ): Promise<AcpTurnResult>
 }
 
 /** ACP sessions for agents. The composer uses the separate browser actions. */

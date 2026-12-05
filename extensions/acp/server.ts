@@ -66,7 +66,9 @@ type Live = {
 }
 
 type Prompt = { stopped: boolean; response: string }
-type PromptFrom = { caller: ConversationId } | { by: UiAttribution; writer?: Writer }
+type PromptFrom =
+  | { caller: ConversationId; signal?: AbortSignal }
+  | { by: UiAttribution; writer?: Writer }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -235,8 +237,9 @@ export function makeClient(host: ExtensionHost) {
       throw new Error('This ACP conversation is concluded')
   }
 
-  async function connect(id: ConversationId, prompt?: Prompt) {
+  async function connect(id: ConversationId, prompt?: Prompt, signal?: AbortSignal) {
     const check = () => {
+      signal?.throwIfAborted()
       if (closed || holds.has(id) || prompt?.stopped) throw new Error(offline)
     }
     check()
@@ -347,7 +350,10 @@ export function makeClient(host: ExtensionHost) {
     live.set(id, agent)
     child.on('error', (error) => rpc.close(error))
     run(agent.finished)
+    const abort = () => run(stopAgent(agent))
+    signal?.addEventListener('abort', abort, { once: true })
     try {
+      check()
       const init = record(
         await rpc.request('initialize', {
           protocolVersion: 1,
@@ -384,6 +390,8 @@ export function makeClient(host: ExtensionHost) {
     } catch (error) {
       await stopAgent(agent)
       throw error
+    } finally {
+      signal?.removeEventListener('abort', abort)
     }
   }
 
@@ -431,6 +439,8 @@ export function makeClient(host: ExtensionHost) {
     },
     async prompt(id: ConversationId, words: string, from: PromptFrom) {
       if (!words.trim()) throw new Error('Expected prompt text')
+      const signal = 'caller' in from ? from.signal : undefined
+      signal?.throwIfAborted()
       if (prompts.has(id)) throw new Error('Antigravity is still working')
       const prompt: Prompt = { stopped: false, response: '' }
       prompts.set(id, prompt)
@@ -440,6 +450,7 @@ export function makeClient(host: ExtensionHost) {
       try {
         await commit(async (tx) => {
           await admit(tx, id)
+          signal?.throwIfAborted()
           if (prompt.stopped) throw new Error(offline)
           const session = await tx.doc(Session, id)
           if (!session.status) throw new Error('This is not an ACP conversation')
@@ -468,7 +479,10 @@ export function makeClient(host: ExtensionHost) {
         response: prompt.response,
         error: 'Antigravity was stopped; the prompt was not repeated.',
       })
+      const abort = () => run(stopSession(id))
       const finish = async (): Promise<AcpTurnResult> => {
+        signal?.addEventListener('abort', abort, { once: true })
+        if (signal?.aborted) abort()
         try {
           const agent = (active = await connect(id, prompt))
           if (agent.stopping || prompt.stopped) return interrupted()
@@ -482,6 +496,7 @@ export function makeClient(host: ExtensionHost) {
           endPermission(agent)
           await flush(id, agent)
           const stopReason = text(result, 'stopReason')
+          const tokens = record(result.usage).totalTokens
           await commit(async (tx) => {
             if (prompt.stopped) return
             const session = await tx.doc(Session, id)
@@ -497,12 +512,19 @@ export function makeClient(host: ExtensionHost) {
                 stopReason === 'cancelled' ? 'Stopped' : `Stopped: ${stopReason}`,
               )
           })
-          return prompt.stopped ? interrupted() : { stopReason, response: prompt.response }
+          return prompt.stopped
+            ? interrupted()
+            : {
+                stopReason,
+                response: prompt.response,
+                ...(typeof tokens === 'number' ? { tokens } : {}),
+              }
         } catch (error) {
           if (prompt.stopped || active?.stopping || closed) return interrupted()
           await fail(id, error)
           return { stopReason: 'error', response: prompt.response, error: errorText(error) }
         } finally {
+          signal?.removeEventListener('abort', abort)
           forget()
         }
       }
@@ -558,18 +580,19 @@ export function makeClient(host: ExtensionHost) {
     },
   }
   host.implement(AcpApi, {
-    async start(options) {
+    async start(options, signal) {
+      signal?.throwIfAborted()
       const id = await create(options)
       try {
-        await connect(id)
+        await connect(id, undefined, signal)
       } catch (error) {
         await fail(id, error)
         throw error
       }
       return id
     },
-    async prompt(id, words, caller) {
-      return (await client.prompt(id, words, { caller })).done
+    async prompt(id, words, caller, signal) {
+      return (await client.prompt(id, words, { caller, signal })).done
     },
   })
   return client
