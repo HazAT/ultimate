@@ -166,13 +166,13 @@ export function createAttach(options: {
     (options.inlineImages() && file.type.startsWith('image/'))
 
   async function paste(event: ClipboardEvent) {
-    if (options.disabled()) {
-      event.preventDefault()
-      return
-    }
     const items = Array.from(event.clipboardData?.items ?? []).filter(
       (item) => item.kind === 'file',
     )
+    if (options.disabled()) {
+      if (items.length) event.preventDefault()
+      return
+    }
     const files = items.filter(accepts).flatMap((item) => {
       const file = item.getAsFile()
       return file ? [file] : []

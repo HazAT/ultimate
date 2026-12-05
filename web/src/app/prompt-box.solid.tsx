@@ -31,13 +31,13 @@ import { attached, withAttachments } from './attachments.ts'
 import { bindLongPress } from './hold.ts'
 import type { DraftFile, PastedImage } from './attachments.ts'
 import {
+  beginSend,
   boundDraft,
-  clearDraft,
-  createLocalDraft,
+  createDraft,
   getDraft,
   insertIntoDraft,
   setDraftText,
-  storedText,
+  syncStoredDraft,
 } from './drafts.ts'
 import type { Draft, DraftStore } from './drafts.ts'
 
@@ -60,7 +60,7 @@ function keepKeyboard(editor: () => HTMLTextAreaElement | undefined) {
 }
 
 function createDraftState(props: PromptBoxProps) {
-  const local = createLocalDraft()
+  const local = createDraft()
   const bound = boundDraft(
     readValue(props),
     writeValue(props),
@@ -79,10 +79,8 @@ function createDraftState(props: PromptBoxProps) {
   })
   createEffect(draft, (current) => {
     const unsubscribe = current.subscribe(() => setChanges((n) => n + 1))
-    if (!current.key) return unsubscribe
-    const stored = storedText(current)
-    if (stored !== current.get().text)
-      current.set({ text: stored, revision: current.get().revision + 1 })
+    setChanges((n) => n + 1)
+    syncStoredDraft(current)
     return unsubscribe
   })
   return { draft, value, bound }
@@ -178,7 +176,6 @@ export function PromptBox(props: PromptBoxProps) {
       return
     const submitted = current.get()
     const who = writerNow()
-    current.set({ sending: true, error: undefined })
     const input = {
       text: withAttachments(submitted.text.trim(), submitted.files),
       images: submitted.images.map(({ data, mimeType }) => ({
@@ -186,19 +183,17 @@ export function PromptBox(props: PromptBoxProps) {
         mimeType,
       })),
     }
+    const pending = current === bound ? undefined : beginSend(current)
+    if (!pending) current.set({ sending: true, error: undefined })
     const submit = props.onSubmit
     try {
       await writingAs(who, () => submit(input, how))
-      if (current === bound) return
-      clearDraft(current, submitted)
-      if (current.get().images === submitted.images) current.set({ images: [] })
-      if (current.get().files === submitted.files) current.set({ files: [] })
+      pending?.retire()
     } catch (failure) {
-      if (current.key && current.get().revision === submitted.revision)
-        current.set({ text: localStorage.getItem(current.key) ?? '' })
-      setError(errorMessage(failure))
+      pending?.restore()
+      current.set({ error: errorMessage(failure) })
     } finally {
-      current.set({ sending: false })
+      current.set({ sending: false, optimistic: false })
     }
   }
 
@@ -487,7 +482,7 @@ export function PromptBox(props: PromptBoxProps) {
         if (field instanceof HTMLTextAreaElement) field.value = text()
       }}
       placeholder={level() === undefined && !heard() ? props.placeholder : undefined}
-      readonly={!!props.loading || sending()}
+      readonly={!!props.loading || (sending() && !value().optimistic)}
       ref={(element) => {
         editor = element
         props.ref?.(element)
