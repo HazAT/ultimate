@@ -399,8 +399,30 @@ it("asks @ultimate to dream on the user's Dream, prepares the next chapter, and 
   expect(await f.lastAsk()).toContain(
     'The handoff does not name this open work: #41 Side chat. Say in it what each needs',
   )
-  const { unmentioned: _, ...stored } = second
+  const { unmentioned: _, uncarried: __, ...stored } = second
   expect((await f.harness.snapshot(Next, ROOT_CONVERSATION_ID, context))?.prepared).toEqual(stored)
+})
+
+it('names the automations the next chapter will not recreate by itself when preparing it', async () => {
+  const f = await fixture()
+  const signal = new AbortController().signal
+  const create = (args: JsonValue) => f.host.invoke('automations', 'create', args, signal)
+  const reminder = (await create({
+    name: 'Check the deploy',
+    schedule: 'at 2099-01-02T15:00:00Z',
+    subscribers: [f.ultimate],
+  })) as { id: string }
+  await create({ name: 'Standup', schedule: 'every 1d', subscribers: ['@ultimate'] })
+  await create({ name: 'Read the queue', schedule: 'every 1d', prompt: 'Read it.' })
+  const prepared = await actions.prepare(
+    { chapter: 'fresh-roots', learned: ['One.', 'Two.', 'Three.'], handoff: 'Open: nothing.' },
+    f.call,
+  )
+  const named = `${reminder.id} Check the deploy (at 2099-01-02T15:00:00.000Z; wakes conversation ids only)`
+  expect(prepared.uncarried).toEqual([named])
+  expect(await f.lastAsk()).toContain(
+    `These automations do not carry over by themselves, so the new chapter only gets a to-do to recreate each: ${named}.`,
+  )
 })
 
 it("marks the branch a dream request's turn started as the dream, and asks @ultimate to prepare on Fall asleep", async () => {
