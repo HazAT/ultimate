@@ -543,9 +543,10 @@ function backend(host: ExtensionHost) {
       return {}
     }
     if (args.action === 'events') return {}
+    const subscribers =
+      args.action === 'update' && args.subscribers ? await resolveAll(args.subscribers) : undefined
     const prepared: Prepared = await prepareScript(args, caller)
-    if (args.action === 'update' && args.subscribers)
-      prepared.subscribers = await resolveAll(args.subscribers)
+    if (subscribers) prepared.subscribers = subscribers
     const condition =
       args.condition ??
       (args.action === 'resume'
