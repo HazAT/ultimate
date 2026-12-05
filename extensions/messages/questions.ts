@@ -65,7 +65,7 @@ export const decisionParameter = obj(
     question: opt(
       str({
         description:
-          'The ref of the question it decides; default the first choice or yes/no question.',
+          'The number on the card of the question it decides; default the first choice or yes/no question.',
       }),
     ),
     pick: opt(strEnum(['yes', 'no'], { description: 'Your pick, for a yes/no question.' })),

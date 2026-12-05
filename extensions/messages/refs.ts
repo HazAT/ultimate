@@ -39,7 +39,7 @@ export type Stake = { level: 'low' | 'med' | 'high'; reason: string }
  * What an `ask` decides, stated so cards read and compare the same way: the decision in one sentence, how well the
  * asker's pick is proven (`evidence`), and, when the asker knows them, who it touches (`reach`) and how hard it is to
  * take back (`undo`). The pick is the decided question's `recommended` option, or `pick` for a yes/no question;
- * `question` names the decided question by ref when it isn't the first choice or yes/no one.
+ * `question` names the decided question by its number on the card when it isn't the first choice or yes/no one.
  */
 export type Decision = {
   ask: string

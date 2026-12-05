@@ -21,8 +21,7 @@ export function DecisionStakes(props: { decision: Decision }) {
           {(pick) => (
             <div class="contents" data-stake="pick">
               <dt>Pick</dt>
-              <dd class="text-foreground">{pick()}</dd>
-              <dd />
+              <dd class="col-span-2 text-foreground">{pick()}</dd>
             </div>
           )}
         </Show>
