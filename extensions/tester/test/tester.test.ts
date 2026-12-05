@@ -31,6 +31,11 @@ it('matches test runners wherever they run in a command, alone only as one plain
     'node --test a.mjs',
     'node scripts/test.ts affected',
     'CI=1 timeout 600 pnpm test',
+    'pnpm vitest run',
+    'pnpm exec vitest run x.test.ts',
+    'npx vitest',
+    'yarn vitest run',
+    'bunx vitest',
   ])
     expect(testCommand(command)).toEqual(alone(command))
   expect(testCommand('cd app && timeout 60 npm run test:e2e -- a | tail')).toEqual({
@@ -49,6 +54,7 @@ it('matches test runners wherever they run in a command, alone only as one plain
     'echo pnpm test',
     'rg "pnpm test" docs',
     'npm run build',
+    'pnpm vite build',
     'node server.ts',
   ])
     expect(testCommand(command)).toBeUndefined()
