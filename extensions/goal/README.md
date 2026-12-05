@@ -6,8 +6,13 @@ Hands-off goals: put @ultimate on a goal and go away; it decides what it would o
    they want), or presses **Start this goal** on a goal @ultimate proposed with `goal {action: 'propose', text}`, after
    editing it if they like. User-only `start` records goal N in the `goal` document on conversation 1 and submits a `goal.started`
    input to @ultimate (request id `goal.started:N`, a follow-up when busy). Only one goal is open at a time.
-2. While the goal is open, every run of @ultimate starts with a `goal.note`: the goal, its criteria with their state,
-   and the rule: decide instead of asking, record each decision, keep going. The note is per input, never a
+2. While the goal is open, @ultimate's input carries a `goal.note`: the goal, its criteria with their state, and the
+   rule: decide instead of asking, record each decision, keep going. It comes with the first input after the start,
+   then only when it would read differently (criteria written, met, failed or blocked; paused or resumed), when the
+   context restarted since the last one (a compaction or reset; `goal.noted` on @ultimate's conversation keeps the
+   last note's text and context head), and on each reminder fire. Any other input carries none: the last note is
+   still in context. A compaction or reset queued to land with the input counts as one that restarted it, and going
+   back (`lineage.rewound`) may have set the last note aside, so the next input brings it back. The note is never a
    system-prompt section, so the prompt cache holds. Nothing else switches: the prompts of @ultimate and the
    coordinators point to the note.
 3. @ultimate keeps the goal with its deferred `goal` tool (any other caller is refused):

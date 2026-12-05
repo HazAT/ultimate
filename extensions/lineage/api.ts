@@ -92,7 +92,7 @@ export type LineageService = {
     ctx: Context,
   ) => Promise<{ root: ConversationId; memories: Record<string, MemoryItem> } | undefined>
 }
-export { Branched, Rooted } from './refs.ts'
+export { Branched, Rewound, Rooted } from './refs.ts'
 
 export type MemorySearchService = {
   /** The slugs of `memories` that `query` is about, best first, at most five; throws when no search is possible. */

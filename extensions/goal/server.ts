@@ -8,6 +8,7 @@ import {
   defineTool,
   GenerationTask,
   hook,
+  InboxDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
@@ -16,6 +17,7 @@ import { imagesOf, latestImagesEntry } from '../../lib/entries.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { AutomationsApi } from '../automations/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
+import { Rewound } from '../lineage/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { enqueueReminderSync as enqueue, reminderTask } from './reminder.ts'
 import { EndAction, GoalDoc, ImagesAction, StartAction } from './refs.ts'
@@ -34,7 +36,16 @@ export const Goals = defineDoc<{ next: number; goals: Goal[] }>({
   fork: 'initial',
   initial: () => ({ next: 1, goals: [] }),
 })
-export const docs = [Goals]
+export const Noted = defineDoc<{ note?: string; head?: number }>({
+  kind: 'goal.noted',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({}),
+})
+export const docs = [Goals, Noted]
 
 const detachGoal = (goal: Goal) => JSON.parse(JSON.stringify(goal)) as Goal
 
@@ -89,7 +100,7 @@ export function noteText(goal: Goal, reminded = false) {
   return [
     `Hands-off goal ${goal.id}, granted by the user, who is away: ${goal.text}`,
     `Done means:\n${criteria}`,
-    `Work toward it without the user: decide what you would ask them yourself (a go, a decision, a UI preview approval against the criteria) as they would, from their words and memory; record each with goal {action: 'decide'} and its reason, answer the branch "decided", and keep going. ${goal.decisions.length} decided so far. What their own UI keeps (secrets, logins) and force pushes stay theirs: put those on their to-do list and work on what you can. The goal reminder replaces a night watch, and its report card the morning message. Mark criteria met or failed as you check them; a criterion is blocked after ${TRIES} failed tries, so learn from each failure before the next try. Finish with goal {action: 'finish'} when every criterion is met or every open one is blocked. Only when you are truly blocked on the user, goal {action: 'pause', reason} stops the reminder that wakes you.`,
+    `Work toward it without the user: decide what you would ask them yourself (a go, a decision, a UI preview approval against the criteria) as they would, from their words and memory; record each with goal {action: 'decide'} and its reason, answer the branch "decided", and keep going. What their own UI keeps (secrets, logins) and force pushes stay theirs: put those on their to-do list and work on what you can. The goal reminder replaces a night watch, and its report card the morning message. Mark criteria met or failed as you check them; a criterion is blocked after ${TRIES} failed tries, so learn from each failure before the next try. Finish with goal {action: 'finish'} when every criterion is met or every open one is blocked. Only when you are truly blocked on the user, goal {action: 'pause', reason} stops the reminder that wakes you.`,
     ...(goal.waiting
       ? [
           `Waiting on the user since ${new Date(goal.waiting.at).toISOString()}: ${goal.waiting.reason}. The reminder is paused. Once they answer and you can go on, goal {action: 'resume'} turns it back on.`,
@@ -288,6 +299,15 @@ export const actions = {
 
 export default function goalExtension(host: ExtensionHost) {
   host.need(AutomationsApi)
+  host.react(
+    'rewound',
+    [Rewound],
+    async (tx, { data }) => {
+      if ((await ultimateOf(tx)) === data.conversation)
+        delete (await tx.doc(Noted, data.conversation)).note
+    },
+    { from: 'now' },
+  )
   return defineExtension({
     name: 'goal',
     tasks: [reminderTask(host, Goals)],
@@ -301,18 +321,28 @@ export default function goalExtension(host: ExtensionHost) {
           const reminded =
             input.kind === 'automations.fired' &&
             (input.data as { id?: string } | undefined)?.id === goal.reminder
-          const perRunGoalNote = {
+          const note = noteText(goal)
+          const head = (await tx.latestHeadMarker(conversationId))?.id ?? 0
+          const restartBeforeInput = (await tx.doc(InboxDoc, conversationId)).items.some(
+            (item) => item.mode === 'write' && item.entry.head !== undefined,
+          )
+          const noted = await tx.doc(Noted, conversationId)
+          const inContext = noted.note === note && noted.head === head && !restartBeforeInput
+          if (inContext && !reminded) return undefined
+          noted.note = note
+          noted.head = head
+          const goalNote = {
             kind: 'goal.note',
             data: { goal: goal.id },
             model: [
               {
                 role: 'user' as const,
-                content: noteText(goal, reminded),
+                content: reminded ? noteText(goal, true) : note,
                 timestamp: Date.now(),
               },
             ],
           }
-          return { entries: [perRunGoalNote] }
+          return { entries: [goalNote] }
         },
       }),
     ],

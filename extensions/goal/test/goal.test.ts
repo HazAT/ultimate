@@ -6,6 +6,7 @@ import type {
   EntryId,
 } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { InboxDoc } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import { reminderTask } from '../reminder.ts'
 import goalExtension, { act, actions, end, Goals, openGoal, start, TRIES } from '../server.ts'
@@ -40,9 +41,12 @@ function fakeTx(
   ]
   const tasks: { name: string; input: object }[] = []
   const submitted: { to: number; draft: SubmissionDraft }[] = []
+  let head: number | undefined
   return {
     tasks,
     submitted,
+    compact: (at: number) => void (head = at),
+    latestHeadMarker: async () => (head === undefined ? undefined : { id: head, head }),
     createTask: async ({ definition }: { definition: { name: string } }, input: never) => {
       tasks.push({ name: definition.name, input })
     },
@@ -62,7 +66,11 @@ function fakeTx(
     scanEntries: async ({ conversationId }: { conversationId: number }) => ({
       items: entries.filter((entry) => entry.conversationId === conversationId),
     }),
-  } as unknown as Tx & { tasks: typeof tasks; submitted: typeof submitted }
+  } as unknown as Tx & {
+    tasks: typeof tasks
+    submitted: typeof submitted
+    compact: (at: number) => void
+  }
 }
 
 type Reminder = {
@@ -95,12 +103,17 @@ function fakeHost(tx: ReturnType<typeof fakeTx>) {
     readByKey: async (_tx: Tx, key: string) =>
       structuredClone([...ledger.values()].find((item) => item.key === key)),
   }
+  const reactors: ((tx: Tx, event: { data: never }) => Promise<void>)[] = []
   const host = createTestExtensionHost({
     harness: () => ({ commit: (fn: (tx: Tx) => unknown) => fn(tx) }),
     need: () => service,
     want: () => service,
     doc: () => undefined,
+    react: (_name, _events, handler) => void reactors.push(handler as never),
   })
+  const emit = async (data: object) => {
+    for (const reactor of reactors) await reactor(tx, { data } as never)
+  }
   const sync = async () => {
     const runtime = { commit: (fn: (tx: Tx) => unknown) => fn(tx) }
     for (const task of tx.tasks.splice(0).filter((item) => item.name === 'goal.reminder'))
@@ -110,7 +123,7 @@ function fakeHost(tx: ReturnType<typeof fakeTx>) {
         BACKGROUND_CONTEXT,
       )
   }
-  return { host, ledger, service, sync }
+  return { host, ledger, service, sync, emit }
 }
 
 it('keeps one goal open at a time and ends it once', async () => {
@@ -217,6 +230,7 @@ it("notes the open goal on @ultimate's runs only, and lets only @ultimate keep i
           void tx.submitted.push({ to, draft }),
       }),
       want: () => undefined,
+      react: () => undefined,
     }),
   )
   const hooks = extension.hooks![0].handlers as GenerationHooks
@@ -309,12 +323,12 @@ it('keeps a reminder while the goal is open: paused while waiting on the user, g
     agent: () => Promise.reject(new Error('Unused')),
   }
   const note = async (input: object) =>
-    (await hooks.beforeInput(input as never, placement, BACKGROUND_CONTEXT))!.entries![0].model![0]
-      .content as string
+    (await hooks.beforeInput(input as never, placement, BACKGROUND_CONTEXT))?.entries![0].model![0]
+      .content as string | undefined
   expect(await note({ kind: 'automations.fired', data: { id: 'A1' } })).toContain(
     'This is the goal reminder',
   )
-  expect(await note({ kind: 'pi.user' })).not.toContain('This is the goal reminder')
+  expect(await note({ kind: 'pi.user' })).toBeUndefined()
 
   await expect(run({ action: 'pause' })).rejects.toThrow('reason')
   await expect(run({ action: 'resume' })).rejects.toThrow('not paused')
@@ -363,4 +377,67 @@ it('grants nothing through a start card still queued after the user ended its go
       BACKGROUND_CONTEXT,
     ),
   ).toBeUndefined()
+})
+
+it('notes the goal at its start, when it reads differently, after a compaction and on each reminder', async () => {
+  const tx = fakeTx()
+  const { host, sync, emit } = fakeHost(tx)
+  const extension = goalExtension(host)
+  const hooks = extension.hooks![0].handlers as GenerationHooks
+  const tool = extension.tools!.find((candidate) => candidate.name === 'goal')!
+  const run = (args: object) =>
+    tool.execute(
+      args as never,
+      { conversationId: ULTIMATE, commit: (fn: (tx: Tx) => unknown) => fn(tx) } as never,
+      undefined as never,
+    )
+  const placement = {
+    tx,
+    conversationId: ULTIMATE,
+    agent: () => Promise.reject(new Error('Unused')),
+  }
+  const note = async (kind: string, data?: object) =>
+    (await hooks.beforeInput({ kind, data } as never, placement, BACKGROUND_CONTEXT))?.entries![0]
+      .model![0].content as string | undefined
+  const decide = { action: 'decide', question: 'q', picked: 'p', reason: 'r' }
+
+  await actions.start({ text: 'Make it fast' }, { host } as never)
+  await sync()
+  expect(await note('goal.started')).toContain('Hands-off goal 1')
+  expect(await note('pi.user')).toBeUndefined()
+  await run({ action: 'criteria', criteria: ['Fast', 'Small'] })
+  expect(await note('subagents.report')).toContain('1. [open] Fast')
+  // A decision is in the tool result that recorded it; the note reads the same, so none comes.
+  await run(decide)
+  await run(decide)
+  expect(await note('pi.user')).toBeUndefined()
+  await run({ action: 'met', n: 1 })
+  expect(await note('pi.user')).toContain('1. [met] Fast')
+  expect(await note('pi.user')).toBeUndefined()
+  expect(await note('automations.fired', { id: 'A1' })).toContain('This is the goal reminder')
+  expect(await note('automations.fired', { id: 'A2' })).toBeUndefined()
+  expect(await note('pi.user')).toBeUndefined()
+  // The compaction summarised the last note away: the next input brings it back, once.
+  tx.compact(90)
+  expect(await note('pi.user')).toContain('1. [met] Fast')
+  expect(await note('pi.user')).toBeUndefined()
+  // A background compaction finished while busy: its summary is queued to land just before the next input.
+  const inbox = await tx.doc(InboxDoc, ULTIMATE)
+  inbox.items.push({ id: 7, mode: 'write', entry: { kind: 'pi.compaction', head: 95 } } as never)
+  expect(await note('pi.user')).toContain('1. [met] Fast')
+  inbox.items.length = 0
+  tx.compact(95)
+  expect(await note('pi.user')).toContain('1. [met] Fast')
+  expect(await note('pi.user')).toBeUndefined()
+  await run({ action: 'failed', n: 2 })
+  expect(await note('pi.user')).toContain(`2. [open, 1/${TRIES} failed tries] Small`)
+  expect(await note('pi.user')).toBeUndefined()
+  // Paused, the reminder stops: going back past the paused note must bring it back with the next reply.
+  await run({ action: 'pause', reason: 'Needs a login' })
+  expect(await note('pi.user')).toContain('Waiting on the user')
+  await emit({ conversation: 99 })
+  expect(await note('pi.user')).toBeUndefined()
+  await emit({ conversation: ULTIMATE })
+  expect(await note('pi.user')).toContain("goal {action: 'resume'}")
+  expect(await note('pi.user')).toBeUndefined()
 })
