@@ -376,6 +376,12 @@ async function fixture(sendGate?: {
         ],
         { stopReason: 'toolUse' },
       )
+    // A run that holds, then ends with no text.
+    if (last.role === 'user' && text === 'HOLDSILENT')
+      return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
+    const asked = transcript.messages.findLast((m) => m.role === 'user')
+    if (last.role === 'toolResult' && asked?.content === 'HOLDSILENT')
+      return fauxAssistantMessage([fauxText('')])
     if (last.role === 'user' && (text === 'HOLD' || text.includes('\nHOLD')))
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
     // A branch updates its starter and keeps working in the same round, as with a submit.
@@ -1762,6 +1768,164 @@ it("routes a branch's later final answer to its starter once, waking it when the
   // A reopen replays nothing: the answer was routed exactly once.
   await f.opened.close()
   await f.open()
+  await b.settled()
+  expect(await b.from()).toHaveLength(2)
+})
+it('holds a branch answer as a note and wakes its starter once when the last wait clears', async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const service = f.service()
+  await service.setWaits(b.id, 'approval', [{ key: '12', reason: 'G-12' }], context)
+  const modelCalls = f.observed.length
+  await b.later('Waiting on approval')
+
+  const [, held] = await b.from()
+  expect(held.report).toBeUndefined()
+  const entries = (await f.opened.root.context(context)).entries
+  const note = entries.find((e) => MessageEntry.is(e) && e.data.id === held.id)
+  expect(note?.data).toMatchObject({ delivery: 'note', text: 'Answer: Waiting on approval' })
+  expect(note?.input).toBeUndefined()
+  expect(f.observed).toHaveLength(modelCalls + 1) // Only the branch ran.
+
+  await service.setWaits(b.id, 'approval', [], context)
+  await b.settled()
+  const [, , released] = await b.from()
+  const text = `Nothing of #${b.id} waits any more (it waited on G-12). Its last answer, which reached you as a note:\n\nAnswer: Waiting on approval`
+  expect(released).toMatchObject({ from: b.id, to: 1, text, reply: false, report: true })
+  expect(released.answer).toBeDefined()
+
+  await service.setWaits(b.id, 'approval', [], context)
+  await b.settled()
+  expect(await b.from()).toHaveLength(3)
+})
+it("only clears the declaring source's waits and releases on the last clear", async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const service = f.service()
+  await service.setWaits(b.id, 'approval', [{ key: '12', reason: 'G-12' }], context)
+  await service.setWaits(
+    b.id,
+    'ci',
+    [
+      { key: '1', reason: 'CI' },
+      { key: '2', reason: 'Build' },
+    ],
+    context,
+  )
+  await b.later('Waiting on approval and CI')
+  expect((await f.log())?.waits?.[b.id]?.map(({ source }) => source)).toEqual([
+    'approval',
+    'ci',
+    'ci',
+  ])
+  await service.setWaits(b.id, 'approval', [], context)
+  await b.settled()
+  expect(await b.from()).toHaveLength(2)
+  expect((await f.log())?.waits?.[b.id]?.map(({ reason }) => reason)).toEqual(['CI', 'Build'])
+
+  await service.setWaits(b.id, 'ci', [], context)
+  await b.settled()
+  expect((await b.from()).slice(1)).toMatchObject([
+    { text: 'Answer: Waiting on approval and CI' },
+    { report: true, text: expect.stringContaining('(it waited on CI, Build)') },
+  ])
+  expect((await f.log())?.waits?.[b.id]).toBeUndefined()
+})
+it('reports a Decisions block despite a wait and replaces the held answer', async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const service = f.service()
+  await service.setWaits(b.id, 'ci', [{ key: '1', reason: 'CI' }], context)
+  await b.later('Waiting on CI')
+  expect((await b.from())[1].report).toBeUndefined()
+  const decision = 'CI is still running.\n\nDecisions:\n1. Scope: (a) Keep it; (b) Expand it.'
+  await b.later(decision)
+  expect((await b.from())[2]).toMatchObject({ report: true, text: `Answer: ${decision}` })
+
+  await service.setWaits(b.id, 'ci', [], context)
+  await b.settled()
+  expect(await b.from()).toHaveLength(3)
+})
+it("reports a branch's answer to its starter's message, and Decisions lines in any form, despite a wait", async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const service = f.service()
+  await service.setWaits(b.id, 'ci', [{ key: '1', reason: 'CI' }], context)
+  await f.send(`#${b.id}`, 'Where are you?', { reply: false })
+  await until(async () => (await b.from()).length === 2)
+  await b.settled()
+  expect((await b.from())[1]).toMatchObject({ report: true }) // The starter asked: it waits for this answer.
+  await b.later('Waiting\n\nDecisions: none for you.')
+  expect((await b.from())[2].report).toBeUndefined()
+  await b.later('CI runs.\n\n## Decisions\n1. Scope: (a) keep; (b) expand.')
+  expect((await b.from())[3]).toMatchObject({ report: true })
+  await b.later('CI runs.\n- **Decisions:** 1. Scope: (a) keep; (b) expand.')
+  expect((await b.from())[4]).toMatchObject({ report: true })
+})
+it('releases a held answer when the run its waits ended with says nothing', async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const service = f.service()
+  await service.setWaits(b.id, 'approval', [{ key: '12', reason: 'G-12' }], context)
+  await b.later('Waiting on approval')
+  await b.branch.submit({ type: 'input', content: 'HOLDSILENT' }, context)
+  await until(f.holding)
+  await service.setWaits(b.id, 'approval', [], context)
+  expect(await b.from()).toHaveLength(2) // Under way: the run may still answer.
+  f.hold.release()
+  await b.settled()
+  expect((await b.from())[2]).toMatchObject({
+    report: true,
+    text: `Nothing of #${b.id} waits any more. Its last answer, which reached you as a note:\n\nAnswer: Waiting on approval`,
+  })
+  expect((await f.opened.harness.snapshot(Started, b.id, context))?.held).toBeUndefined()
+})
+it('does not release a held answer if clearing the wait also queues branch work', async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const service = f.service()
+  await service.setWaits(b.id, 'approval', [{ key: '12', reason: 'G-12' }], context)
+  await b.later('Waiting on approval')
+
+  await b.branch.submit({ type: 'input', content: 'HOLD' }, context)
+  await until(f.holding)
+  await b.branch.submit(
+    { type: 'input', content: 'Approval arrived', whenBusy: 'followUp' },
+    context,
+  )
+  expect((await f.opened.harness.snapshot(InboxDoc, b.id, context))?.items).toHaveLength(1)
+  await service.setWaits(b.id, 'approval', [], context)
+  expect(await b.from()).toHaveLength(2)
+  expect((await f.opened.harness.snapshot(Started, b.id, context))?.held?.text).toBe(
+    'Answer: Waiting on approval',
+  )
+
+  f.hold.release()
+  await b.settled()
+  expect((await b.from()).slice(1).filter((m) => m.report)).toMatchObject([
+    { text: 'Answer: Approval arrived' },
+  ])
+  expect((await f.opened.harness.snapshot(Started, b.id, context))?.held).toBeUndefined()
+})
+it('clears declared waits and the held answer even when conclusion does not report', async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const service = f.service()
+  await service.setWaits(b.id, 'ci', [{ key: '1', reason: 'CI' }], context)
+  await b.later('Waiting on CI')
+  expect((await b.from())[1].report).toBeUndefined()
+
+  await f.opened.harness.commit(async (tx) => {
+    const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
+    ui['ext.conversations.concluded'] = [b.id]
+    await f.host.emit(tx, Concluded, { conversations: [b.id], by: ROOT_CONVERSATION_ID })
+  }, context)
+  await until(f.reactorsSettled)
+  expect((await f.log())?.waits?.[b.id]).toBeUndefined()
+  expect((await f.opened.harness.snapshot(Started, b.id, context))?.held).toBeUndefined()
+  await service.setWaits(b.id, 'ci', [{ key: '1', reason: 'CI' }], context)
+  expect((await f.log())?.waits?.[b.id]).toBeUndefined() // A concluded branch takes no new waits.
+  await service.setWaits(b.id, 'ci', [], context)
   await b.settled()
   expect(await b.from()).toHaveLength(2)
 })

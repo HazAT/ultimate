@@ -8,7 +8,7 @@ import { defineDoc } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
 import type { Device } from '../../shared/events.ts'
 import { MessagesDoc } from './refs.ts'
-import type { Message } from './refs.ts'
+import type { MessagesData } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
 /**
@@ -25,7 +25,7 @@ export const AskedCalls = defineDoc<{ calls: string[] }>({
   initial: () => ({ calls: [] }),
 })
 /** Every message between conversations and the user, on the root conversation. */
-export const Messages = defineDoc<{ messages: Message[]; next: number }>({
+export const Messages = defineDoc<MessagesData>({
   kind: MessagesDoc.kind,
   checkpointWhen: checkpointEvery(100),
   version: 1,
@@ -66,6 +66,16 @@ export type MessagesService = {
     device?: Device,
     call?: { taskId: TaskId; callId: string },
   ): Promise<number>
+  /**
+   * Replace `source`'s waits for `id`; pass `[]` when none remain. Use stable keys and short reasons the sidebar
+   * can show. Restating the same waits changes nothing. Clearing the last wait can report a held branch answer.
+   */
+  setWaits(
+    id: ConversationId,
+    source: string,
+    waits: { key: string; reason: string }[],
+    ctx: Context,
+  ): Promise<void>
   /** Send a one-way message from conversation `from` to `to` (`#id` or `@name`), once per `requestId`. */
   send(
     from: ConversationId,

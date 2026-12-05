@@ -50,6 +50,7 @@ export function conversationWait(
       conversation.runState === 'working' ||
       conversation.runState === 'queued',
     messages: log.messages,
+    declared: log.waits?.[String(conversation.id)],
     automations,
   })
 }
@@ -81,6 +82,8 @@ export function waitLabel(wait: Wait | undefined) {
       return 'working'
     case 'user':
       return 'waits on you'
+    case 'declared':
+      return `waits on ${wait.reason}`
     case 'timer':
       return `waits on ${wait.name} · ${formatTime(wait.at)}`
   }
