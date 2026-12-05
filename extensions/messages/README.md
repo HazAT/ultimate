@@ -69,9 +69,10 @@ Beyond the tests, these paths were seen working in real use:
   `ultimate.entries(id)`, unless its starter is concluded too.
 - **Declared waits.** An extension declares what a branch waits on that will settle without it (an approval card,
   a CI run) with `setWaits`. While any is declared, an answer that would report goes as a note instead and is held,
-  so a branch that only waits stops without waking its starter. When the last wait clears while the branch is idle,
-  the held answer goes as a report once, naming what it waited on. An answer with a `Decisions:` block still
-  reports, and conclusion clears the waits and the held answer.
+  so a branch that only waits stops without waking its starter. Once the last wait clears and nothing of the branch
+  is under way (or the run that followed ends with no text), the held answer reports once, naming the waits that
+  ended. An answer to the starter's own message, or one with a `Decisions:` line (not `Decisions: none`), reports
+  at once. A concluded branch takes no waits, and conclusion clears them and the held answer.
 - **Nothing goes back down.** The primary agent's final answer reaches no branch: it weighs in on a branch with
   `message`, which wakes or steers it.
 - **Everything else wakes:** messages from anyone who is not the recipient's child or branch.
@@ -80,10 +81,9 @@ Routing cannot loop: answers go only up, to the starter.
 
 ### Waits
 
-A conversation's wait is derived from existing records, in order: work, an open user question, a subscribed timer (the
-`WaitTimers` point, which automations provides). Rows name it (`waits on <timer> · <time>`). A declared wait comes
-between a user question and a timer, and the row names it (`waits on <reason>`). A branch that only reported, or
-@ultimate after a tell, waits on nothing.
+A conversation's wait is derived from existing records, in order: work, an open user question, a declared wait, a
+subscribed timer (the `WaitTimers` point, which automations provides). Rows name it (`waits on <reason>`, or
+`waits on <timer> · <time>`). A branch that only reported, or @ultimate after a tell, waits on nothing.
 
 ## Asking the user
 

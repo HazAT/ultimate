@@ -514,6 +514,18 @@ describe('conversation state', () => {
     expect(conversationState({ ...branch, runState: 'error' }, log)).toBe('failed')
   })
 
+  it('names the waits an extension declared for an idle branch', () => {
+    const branch = { id: 5, kind: 'other' as const }
+    const waits = (reasons: string[]) => ({
+      ...messagesLog(),
+      waits: { '5': reasons.map((reason, i) => ({ source: 'git-gate', key: String(i), reason })) },
+    })
+    expect(waitLabel(conversationWait(branch, waits(['G-12'])))).toBe('waits on G-12')
+    expect(waitLabel(conversationWait(branch, waits(['G-12', 'CI on #7'])))).toBe('waits on G-12 +1')
+    expect(conversationState(branch, waits(['G-12']))).toBe('awaiting')
+    expect(conversationState({ ...branch, busy: true }, waits(['G-12']))).toBe('working')
+  })
+
   // The stale tell in another project's store (2026-11-05) kept showing as waiting once nothing could answer it.
   it('lists only user questions as waiting, never an old reply-expected tell either way, and one-way messages in delivery', () => {
     const remote = { project: 'my-app', machine: 'local', key: 'test' }

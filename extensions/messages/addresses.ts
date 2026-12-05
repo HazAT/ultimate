@@ -1,7 +1,7 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
-import { defineDoc, ROOT_CONVERSATION_ID, type EntryId } from '@earendil-works/pi-durable'
+import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing, Subagents, SubagentsApi } from '../subagents/api.ts'
 import type { Remote } from './refs.ts'
@@ -12,7 +12,8 @@ export const Started = defineDoc<{
   by?: ConversationId
   yielded?: TaskId
   lastRoute?: TaskId<null>
-  held?: { answer: EntryId; text: string }
+  /** The answer last routed as a note because the branch waited; reported once nothing waits. */
+  held?: { text: string }
 }>({
   kind: 'board.started',
   checkpointWhen: checkpointEvery(100),

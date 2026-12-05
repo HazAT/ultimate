@@ -19,7 +19,8 @@ import { WorkspacesApi } from '../workspaces/api.ts'
 import { Messages } from './api.ts'
 import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
-import { terminal } from './log.ts'
+import { append, terminal } from './log.ts'
+import { delivery } from './delivery.ts'
 import type { Message } from './api.ts'
 import { send } from './send.ts'
 import { Started } from './addresses.ts'
@@ -47,11 +48,79 @@ export async function concludedOrWorkUnderway(
   return busy(tx, id, false)
 }
 
+/**
+ * A line that carries decisions for the starter: `Decisions:`, `## Decisions` or `- **Decisions:** …`, but not
+ * `Decisions: none`. Such an answer reports even while the branch waits, since the starter must weigh in.
+ */
+const DECISIONS = /^[\s#>*-]*Decisions\b(?![*:\s]*none\b)/im
+
+/** A one-way report from branch `id` to its starter `by`, delivered by its own durable task. */
+export async function reportToStarter(
+  host: ExtensionHost,
+  tx: Tx,
+  id: ConversationId,
+  by: ConversationId,
+  text: string,
+) {
+  const message = await append(tx, {
+    from: id,
+    to: by,
+    text,
+    reply: false,
+    state: 'sent',
+    report: true,
+  })
+  await tx.createTask(
+    delivery(host),
+    { message, steer: false, note: false, fromLabel: `#${id}`, toLabel: `#${by}` },
+    {
+      conversationId: ROOT_CONVERSATION_ID,
+      ownership: { kind: 'conversation' },
+      background: true,
+    },
+  )
+}
+
+/**
+ * Inside `tx`: when nothing of branch `id` waits or is under way, report the answer held while it waited, once.
+ * `reasons` names the waits that just ended.
+ */
+export async function releaseHeld(
+  host: ExtensionHost,
+  tx: Tx,
+  id: ConversationId,
+  reasons?: string,
+) {
+  const started = await tx.doc(Started, id)
+  const { held, by } = started
+  if (!held || by === undefined) return
+  if ((await tx.doc(Messages, ROOT_CONVERSATION_ID)).waits?.[id]?.length) return
+  if (await concludedOrWorkUnderway(host, tx, id)) return
+  const waited = reasons ? ` (it waited on ${reasons})` : ''
+  await reportToStarter(
+    host,
+    tx,
+    id,
+    by,
+    `Nothing of #${id} waits any more${waited}. Its last answer, which reached you as a note:\n\n${held.text}`,
+  )
+  delete started.held
+}
+
 function theUsersOwnInput(entry: EntryRecord | undefined): boolean {
   if (entry?.kind === 'pi.user')
     return typeof (entry.data as { device?: unknown })?.device === 'string'
   if (entry?.kind === 'review.comments') return true
   return MessageEntry.is(entry) && entry.data.from === 'user' && entry.data.re !== undefined
+}
+
+/** Whether the answer settles a message from the starter, which is waiting for that answer. */
+async function answersTheStarter(tx: Tx, by: ConversationId, inputs: { entry: EntryId }[]) {
+  for (const { entry } of inputs) {
+    const record = await tx.entry(entry)
+    if (MessageEntry.is(record) && record.data.from === by) return true
+  }
+  return false
 }
 
 async function answersTheUserInAConcludedBranch(
@@ -191,6 +260,12 @@ export function route(host: ExtensionHost) {
                 : [],
             )
             if (!inputsSettledByThisAnswer.length) return []
+            // A run that says nothing after its waits ended (woken by the event that ended them) still owes the
+            // starter the answer it held.
+            const releaseIfSilent = async () => {
+              await releaseHeld(host, tx, id)
+              return []
+            }
             const message = (await tx.entry(answer))?.model?.[0]
             const text =
               message?.role === 'assistant' &&
@@ -198,14 +273,18 @@ export function route(host: ExtensionHost) {
               message.stopReason !== 'aborted'
                 ? await answerText(tx, id, answer)
                 : ''
-            if (!text.trim()) return []
+            if (!text.trim()) return releaseIfSilent()
             const report =
               !(await concludedOrWorkUnderway(host, tx, id)) &&
               !(await answersTheUserInAConcludedBranch(host, tx, id, inputsSettledByThisAnswer))
-            const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-            const held = report && !!log.waits?.[id]?.length && !/^Decisions:/m.test(text)
+            const waiting = !!(await tx.doc(Messages, ROOT_CONVERSATION_ID)).waits?.[id]?.length
+            const held =
+              report &&
+              waiting &&
+              !DECISIONS.test(text) &&
+              !(await answersTheStarter(tx, by, inputsSettledByThisAnswer))
             const started = await tx.doc(Started, id)
-            if (held) started.held = { answer, text }
+            if (held) started.held = { text }
             else delete started.held
             return [
               {

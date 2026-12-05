@@ -376,6 +376,12 @@ async function fixture(sendGate?: {
         ],
         { stopReason: 'toolUse' },
       )
+    // A run that holds, then ends with no text.
+    if (last.role === 'user' && text === 'HOLDSILENT')
+      return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
+    const asked = transcript.messages.findLast((m) => m.role === 'user')
+    if (last.role === 'toolResult' && asked?.content === 'HOLDSILENT')
+      return fauxAssistantMessage([fauxText('')])
     if (last.role === 'user' && (text === 'HOLD' || text.includes('\nHOLD')))
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
     // A branch updates its starter and keeps working in the same round, as with a submit.
@@ -1839,6 +1845,40 @@ it('reports a Decisions block despite a wait and replaces the held answer', asyn
   await service.setWaits(b.id, 'ci', [], context)
   await b.settled()
   expect(await b.from()).toHaveLength(3)
+})
+it("reports a branch's answer to its starter's message, and Decisions lines in any form, despite a wait", async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const service = f.service()
+  await service.setWaits(b.id, 'ci', [{ key: '1', reason: 'CI' }], context)
+  await f.send(`#${b.id}`, 'Where are you?', { reply: false })
+  await until(async () => (await b.from()).length === 2)
+  await b.settled()
+  expect((await b.from())[1]).toMatchObject({ report: true }) // The starter asked: it waits for this answer.
+  await b.later('Waiting\n\nDecisions: none for you.')
+  expect((await b.from())[2].report).toBeUndefined()
+  await b.later('CI runs.\n\n## Decisions\n1. Scope: (a) keep; (b) expand.')
+  expect((await b.from())[3]).toMatchObject({ report: true })
+  await b.later('CI runs.\n- **Decisions:** 1. Scope: (a) keep; (b) expand.')
+  expect((await b.from())[4]).toMatchObject({ report: true })
+})
+it('releases a held answer when the run its waits ended with says nothing', async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const service = f.service()
+  await service.setWaits(b.id, 'approval', [{ key: '12', reason: 'G-12' }], context)
+  await b.later('Waiting on approval')
+  await b.branch.submit({ type: 'input', content: 'HOLDSILENT' }, context)
+  await until(f.holding)
+  await service.setWaits(b.id, 'approval', [], context)
+  expect(await b.from()).toHaveLength(2) // Under way: the run may still answer.
+  f.hold.release()
+  await b.settled()
+  expect((await b.from())[2]).toMatchObject({
+    report: true,
+    text: `Nothing of #${b.id} waits any more. Its last answer, which reached you as a note:\n\nAnswer: Waiting on approval`,
+  })
+  expect((await f.opened.harness.snapshot(Started, b.id, context))?.held).toBeUndefined()
 })
 it('does not release a held answer if clearing the wait also queues branch work', async () => {
   const f = await fixture()

@@ -71,7 +71,7 @@ export type Message = {
 /** Where @ultimate settled a question for the user: its conversation, and the user's input it read the answer from. */
 export type Via = { conversation: ConversationId; entry?: EntryId }
 /** A wait an extension declares for a conversation; `reason` names it in the sidebar. */
-export type DeclaredWait = { source: string; key: string; reason: string; since: number }
+export type DeclaredWait = { source: string; key: string; reason: string }
 export type MessagesData = {
   messages: Message[]
   next: number

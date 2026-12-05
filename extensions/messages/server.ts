@@ -44,7 +44,7 @@ import { delivery } from './delivery.ts'
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
-import { concludedOrWorkUnderway, route, working } from './route.ts'
+import { releaseHeld, reportToStarter, route, working } from './route.ts'
 import { projectsSection, remoteAction, tellTask, tell } from './remote.ts'
 import { branchTool } from './branch.ts'
 import { safeToRerun } from '../../lib/replay.ts'
@@ -169,32 +169,6 @@ async function userRunInput(host: ExtensionHost, id: ConversationId, ctx: Contex
   return found
 }
 
-async function reportToStarter(
-  host: ExtensionHost,
-  tx: Tx,
-  id: ConversationId,
-  by: ConversationId,
-  text: string,
-) {
-  const message = await append(tx, {
-    from: id,
-    to: by,
-    text,
-    reply: false,
-    state: 'sent',
-    report: true,
-  })
-  await tx.createTask(
-    delivery(host),
-    { message, steer: false, note: false, fromLabel: `#${id}`, toLabel: `#${by}` },
-    {
-      conversationId: ROOT_CONVERSATION_ID,
-      ownership: { kind: 'conversation' },
-      background: true,
-    },
-  )
-}
-
 function setWaits(
   host: ExtensionHost,
   ...[id, source, waits, ctx]: Parameters<MessagesService['setWaits']>
@@ -208,37 +182,19 @@ function setWaits(
       own.every((wait, i) => wait.key === waits[i].key && wait.reason === waits[i].reason)
     )
       return
-
-    const now = Date.now()
+    if (!(await tx.conversation(id))) throw new Error(`Unknown conversation #${id}`)
     const next = [
       ...before.filter((wait) => wait.source !== source),
-      ...waits.map(({ key, reason }) => ({
-        source,
-        key,
-        reason,
-        since: own.find((wait) => wait.key === key)?.since ?? now,
-      })),
+      ...waits.map(({ key, reason }) => ({ source, key, reason })),
     ]
     if (next.length) {
       if ((await host.need(ConversationsApi).concludedIn(tx)).has(id)) return
+      // A new map: a key set on a map just assigned to the draft is lost.
       log.waits = { ...log.waits, [id]: next }
       return
     }
-
     if (log.waits) delete log.waits[id]
-    const started = await tx.doc(Started, id)
-    const { held, by } = started
-    if (!held || by === undefined || (await concludedOrWorkUnderway(host, tx, id))) return
-
-    const reasons = own.map((wait) => wait.reason).join(', ')
-    await reportToStarter(
-      host,
-      tx,
-      id,
-      by,
-      `Nothing of #${id} waits any more (it waited on ${reasons}). Its last answer, which reached you as a note:\n\n${held.text}`,
-    )
-    delete started.held
+    await releaseHeld(host, tx, id, own.map((wait) => wait.reason).join(', '))
   }, ctx)
 }
 
@@ -466,7 +422,7 @@ export default function messages(host: ExtensionHost) {
         const upward =
           starter === undefined
             ? ''
-            : ` #${starter} started you: when you stop with nothing under way (no subagent or landing pending), your final answer goes to it and wakes it; while work is under way it arrives as a note, and so do your messages to it.`
+            : ` #${starter} started you: when you stop with nothing under way (no subagent or landing pending), your final answer goes to it and wakes it; while work is under way it arrives as a note, and so do your messages to it. While you wait on something an extension declared (a card before the user, a CI run), your answer also arrives as a note and reaches it as a report once nothing waits; an answer to its message, or one with a Decisions: line, wakes it at once.`
         const asking = input.agent.tools.some((tool) => tool.name === ASK)
           ? ' Your final answer is what the user reads in your conversation; to ask them a decision, call ask, which is your final answer.'
           : ''
