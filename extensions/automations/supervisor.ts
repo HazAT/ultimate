@@ -236,6 +236,7 @@ export function supervisor(
         sub.script!.secrets,
         sub.script!.to,
         profileOf(sub),
+        !!sub.script!.profileFromManifest,
       ])
     const differs = (subs: Record<string, Automation>) =>
       [...found].some(([id, m]) => {
@@ -244,7 +245,15 @@ export function supervisor(
           !sub ||
           (sub.scope === 'project' &&
             fields(sub) !==
-              JSON.stringify([m.name, m.ask, m.once, m.secrets, m.to, profileFor(sub, m)]))
+              JSON.stringify([
+                m.name,
+                m.ask,
+                m.once,
+                m.secrets,
+                m.to,
+                profileFor(sub, m),
+                hasProfile(m) || !!sub.script!.profileFromManifest,
+              ]))
         )
       }) || Object.values(subs).some(gone)
     const current =
