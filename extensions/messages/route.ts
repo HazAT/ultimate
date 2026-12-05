@@ -44,8 +44,10 @@ async function hasBackgroundWork(tx: Tx, id: ConversationId) {
   if ((await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[id]?.length) return true
   for (const task of Object.keys(
     (await tx.doc(PendingWork, ROOT_CONVERSATION_ID)).pending[id] ?? {},
-  ))
-    if ((await tx.task(parseTaskId(Number(task))))?.state.status !== 'terminal') return true
+  )) {
+    const status = (await tx.task(parseTaskId(Number(task))))?.state.status
+    if (status !== undefined && status !== 'terminal') return true
+  }
   return false
 }
 
