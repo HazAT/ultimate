@@ -101,7 +101,12 @@ Commit shared scripts as:
 ```
 
 `ask` is required; `name` defaults to its first 80 characters, `once` to true, `to` (the standing agent woken on every
-machine) to `@ultimate`. Slugs match `^[a-z][a-z0-9-]*$`, at most 63 characters. Runtime state stays machine-local.
+machine) to `@ultimate`. The manifest may also hold the run profile, `prompt` with optional `agent`, `model`
+(`{"provider":"…","modelId":"…"}`) and `thinking`, so each FIRE starts a prompt run in every chapter and on every
+machine; a profile set by `create` or `update` is written there. A field of the wrong shape makes the manifest invalid;
+an unknown `agent` or model fails each run at FIRE. With a `prompt`, `to` defaults to no one: name it to wake that
+agent with each run's answer. Slugs match `^[a-z][a-z0-9-]*$`, at most 63 characters. Runtime state stays
+machine-local.
 Discovery runs only in a project chosen as local: a new manifest becomes a stopped record with an idle watcher, never
 starting itself; changed manifests update it; a removed folder or revoked trust forgets it. `delete` forgets the record,
 not the folder. `run` executes from the host checkout; a watcher's repairs edit the committed file, and a branch's
