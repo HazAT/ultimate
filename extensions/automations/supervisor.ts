@@ -84,6 +84,8 @@ const exists = (path: string) =>
 const filled = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
 const profileOf = (from: RunProfile): RunProfile =>
   Object.fromEntries(RUN_PROFILE.flatMap((key) => (from[key] ? [[key, from[key]]] : [])))
+const profileFor = (sub: RunProfile, m: Manifest) =>
+  Object.keys(profileOf(m)).length ? profileOf(m) : profileOf(sub)
 function manifest(value: unknown): Manifest | undefined {
   if (!value || typeof value !== 'object') return undefined
   const { name, ask, once, secrets, to, prompt, agent, model, thinking } = value as Record<
@@ -240,7 +242,8 @@ export function supervisor(
         return (
           !sub ||
           (sub.scope === 'project' &&
-            fields(sub) !== JSON.stringify([m.name, m.ask, m.once, m.secrets, m.to, profileOf(m)]))
+            fields(sub) !==
+              JSON.stringify([m.name, m.ask, m.once, m.secrets, m.to, profileFor(sub, m)]))
         )
       }) || Object.values(subs).some(gone)
     const current =
@@ -249,9 +252,7 @@ export function supervisor(
     const needsIdleAgentConversation = [...found.keys()].some((id) => !current[id])
     const prepared = needsIdleAgentConversation ? await agentFor() : undefined
     const trust = await trusted()
-    const unprofiled: [string, string[]][] = []
     const removed = await host.harness().commit(async (tx) => {
-      unprofiled.length = 0
       const state = await tx.doc(Automations)
       const stops: Effect[] = []
       const now = Date.now()
@@ -284,13 +285,12 @@ export function supervisor(
             sub.subscribers = [
               ...new Set([...sub.subscribers.filter((s) => s !== before), ...(m.to ? [m.to] : [])]),
             ]
-          const dropped = RUN_PROFILE.filter((key) => sub[key] && !m[key])
-          if (dropped.length && !Object.keys(profileOf(m)).length) unprofiled.push([id, dropped])
           delete sub.script!.secrets
           delete sub.script!.to
+          const profile = profileFor(sub, m)
           for (const key of RUN_PROFILE) delete sub[key]
           sub.name = m.name
-          Object.assign(sub, profileOf(m))
+          Object.assign(sub, profile)
           Object.assign(sub.script!, {
             ask: m.ask,
             once: m.once,
@@ -313,10 +313,6 @@ export function supervisor(
       }
       return stops
     }, BACKGROUND_CONTEXT)
-    for (const [id, keys] of unprofiled)
-      host.notice(
-        `Automation ${id}: its ${keys.join(', ')} now comes from ${MANIFEST}, which has none; if it should keep one, add it there or set it again with update`,
-      )
     for (const stop of removed) await apply(stop)
   }
   async function agentConversation(tx: Tx, prepared: Prepared, id: string, name: string) {
