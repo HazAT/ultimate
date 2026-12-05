@@ -12,7 +12,6 @@ export const Started = defineDoc<{
   by?: ConversationId
   yielded?: TaskId
   lastRoute?: TaskId<null>
-  /** The answer last routed as a note because the branch waited; reported once nothing waits. */
   held?: { text: string }
 }>({
   kind: 'board.started',

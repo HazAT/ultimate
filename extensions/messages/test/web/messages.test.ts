@@ -521,7 +521,9 @@ describe('conversation state', () => {
       waits: { '5': reasons.map((reason, i) => ({ source: 'git-gate', key: String(i), reason })) },
     })
     expect(waitLabel(conversationWait(branch, waits(['G-12'])))).toBe('waits on G-12')
-    expect(waitLabel(conversationWait(branch, waits(['G-12', 'CI on #7'])))).toBe('waits on G-12 +1')
+    expect(waitLabel(conversationWait(branch, waits(['G-12', 'CI on #7'])))).toBe(
+      'waits on G-12 +1',
+    )
     expect(conversationState(branch, waits(['G-12']))).toBe('awaiting')
     expect(conversationState({ ...branch, busy: true }, waits(['G-12']))).toBe('working')
   })

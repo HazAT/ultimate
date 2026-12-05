@@ -37,7 +37,7 @@ async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, notifies:
   )
 }
 
-export async function concludedOrWorkUnderway(
+async function concludedOrWorkUnderway(
   host: ExtensionHost,
   tx: Tx,
   id: ConversationId,
@@ -48,13 +48,8 @@ export async function concludedOrWorkUnderway(
   return busy(tx, id, false)
 }
 
-/**
- * A line that carries decisions for the starter: `Decisions:`, `## Decisions` or `- **Decisions:** …`, but not
- * `Decisions: none`. Such an answer reports even while the branch waits, since the starter must weigh in.
- */
 const DECISIONS = /^[\s#>*-]*Decisions\b(?![*:\s]*none\b)/im
 
-/** A one-way report from branch `id` to its starter `by`, delivered by its own durable task. */
 export async function reportToStarter(
   host: ExtensionHost,
   tx: Tx,
@@ -81,10 +76,6 @@ export async function reportToStarter(
   )
 }
 
-/**
- * Inside `tx`: when nothing of branch `id` waits or is under way, report the answer held while it waited, once.
- * `reasons` names the waits that just ended.
- */
 export async function releaseHeld(
   host: ExtensionHost,
   tx: Tx,
@@ -114,7 +105,6 @@ function theUsersOwnInput(entry: EntryRecord | undefined): boolean {
   return MessageEntry.is(entry) && entry.data.from === 'user' && entry.data.re !== undefined
 }
 
-/** Whether the answer settles a message from the starter, which is waiting for that answer. */
 async function answersTheStarter(tx: Tx, by: ConversationId, inputs: { entry: EntryId }[]) {
   for (const { entry } of inputs) {
     const record = await tx.entry(entry)
@@ -260,12 +250,6 @@ export function route(host: ExtensionHost) {
                 : [],
             )
             if (!inputsSettledByThisAnswer.length) return []
-            // A run that says nothing after its waits ended (woken by the event that ended them) still owes the
-            // starter the answer it held.
-            const releaseIfSilent = async () => {
-              await releaseHeld(host, tx, id)
-              return []
-            }
             const message = (await tx.entry(answer))?.model?.[0]
             const text =
               message?.role === 'assistant' &&
@@ -273,7 +257,10 @@ export function route(host: ExtensionHost) {
               message.stopReason !== 'aborted'
                 ? await answerText(tx, id, answer)
                 : ''
-            if (!text.trim()) return releaseIfSilent()
+            if (!text.trim()) {
+              await releaseHeld(host, tx, id)
+              return []
+            }
             const report =
               !(await concludedOrWorkUnderway(host, tx, id)) &&
               !(await answersTheUserInAConcludedBranch(host, tx, id, inputsSettledByThisAnswer))

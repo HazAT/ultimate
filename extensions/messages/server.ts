@@ -27,7 +27,6 @@ import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { LineageApi, Replies } from '../lineage/api.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
-import { append } from './log.ts'
 import { Messages, MessagesApi, MessageSent } from './api.ts'
 import type { Message, MessagesService } from './api.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
@@ -189,7 +188,6 @@ function setWaits(
     ]
     if (next.length) {
       if ((await host.need(ConversationsApi).concludedIn(tx)).has(id)) return
-      // A new map: a key set on a map just assigned to the draft is lost.
       log.waits = { ...log.waits, [id]: next }
       return
     }
