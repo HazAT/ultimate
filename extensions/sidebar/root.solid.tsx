@@ -169,7 +169,7 @@ function ActivityLine(props: { id: ConversationId; activity: Activity }) {
           data-silent={silent() || undefined}
           title={`Last activity ${formatAgo(props.activity.lastAt!, data.now(), { ago: true })}`}
         >
-          idle {formatAgo(props.activity.lastAt!, data.now())}
+          quiet {formatAgo(props.activity.lastAt!, data.now())}
         </span>
       </Show>
     </span>
