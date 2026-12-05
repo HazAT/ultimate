@@ -25,6 +25,7 @@ const harness = vi.hoisted(() => ({
   writes: [] as { key: string; value: unknown; source: string | null }[],
   renames: [] as { body: ExtensionActionRequest; source: string | null }[],
   activity: {} as Record<string, unknown>,
+  echo: undefined as ((ops: UiUpdateRequest['ops']) => number) | undefined,
 }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
@@ -38,7 +39,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     if (path === '/api/ui') {
       const { ops } = JSON.parse(init!.body as string) as UiUpdateRequest
       for (const { key, value } of ops) harness.writes.push({ key, value, source })
-      return Response.json({ ok: true, rev: 1 })
+      return Response.json({ ok: true, rev: harness.echo?.(ops) ?? 1 })
     }
     if (path.endsWith('/conversations/actions/rename')) {
       harness.renames.push({
@@ -277,6 +278,94 @@ it('marks a never-opened branch unseen once it answers after seen tracking began
   answered(6_000, 5_000)
   flush()
   expect(status()).toBe('unseen')
+})
+
+it('lets an agent mark a read row unread until it is opened again', async ({ onTestFinished }) => {
+  await registry.setLoaders({})
+  const { container, root, stream } = await mount(onTestFinished)
+  renderSolid(() => <Seen />)
+  let ui: Parameters<typeof uiState.receive>[0] = {
+    [UI_REVISION]: 2,
+    'ext.conversations.seen': { [branch]: 5_000, [earlier]: 5_000 },
+  }
+  harness.echo = (ops) => {
+    const rev = (ui[UI_REVISION] as number) + 1
+    const written = ops.flatMap(({ key, value }) => (value === undefined ? [] : [[key, value]]))
+    ui = { ...ui, ...Object.fromEntries(written), [UI_REVISION]: rev }
+    uiState.receive(ui)
+    return rev
+  }
+  const surface = store.getState().ui.surface
+  onTestFinished(() => {
+    harness.echo = undefined
+    store.setUi({ surface })
+    store.show(undefined)
+  })
+  uiState.receive(ui)
+  stream.send(
+    'conversations',
+    conversations.map((c) => (c.id === branch || c.id === earlier ? { ...c, answerAt: 5_000 } : c)),
+  )
+  flush()
+  const items = (label: string) => agent.snapshot().find((entry) => entry.label === label)?.buttons
+  const act = async (label: string, action: string, args?: unknown[]) => {
+    const ref = agent.snapshot().find((entry) => entry.label === label)?.ref ?? label
+    expect(await agent.act({ steps: [{ ref, action, args }] })).toMatchObject({ ok: true })
+    flush()
+  }
+  const status = () =>
+    container
+      .querySelector(`[data-in-flight="${branch}"] [data-status]`)
+      ?.getAttribute('data-status')
+  expect(status()).toBe('idle')
+  await act('Conversation actions for #12', 'setOpen', [true])
+  await expectDistinctAgentNames(agent)
+  expect(items('Conversation actions for #12')).toContain('Mark unread')
+  await act('Conversation actions for #12', 'press', ['Mark unread'])
+  await uiState.flush()
+  expect(harness.writes).toContainEqual({
+    key: 'ext.conversations.seen',
+    value: { [branch]: 4_999, [earlier]: 5_000 },
+    source: 'agent',
+  })
+  expect(status()).toBe('unseen')
+  await act('Conversation actions for #12', 'setOpen', [true])
+  expect(items('Conversation actions for #12')).not.toContain('Mark unread')
+  await act('Conversation actions for #12', 'setOpen', [false])
+  await act('Earlier conversations', 'setOpen', [true])
+  const overview = (runState?: string) =>
+    root().send('doc', {
+      kind: OverviewDoc.kind,
+      value: { conversations: runState ? { [earlier]: { runState } } : {} },
+    })
+  overview('error')
+  flush()
+  await act('Conversation actions for #17', 'setOpen', [true])
+  expect(items('Conversation actions for #17')).not.toContain('Mark unread')
+  await act('Conversation actions for #17', 'setOpen', [false])
+  overview()
+  flush()
+  const earlierMark = () =>
+    container.querySelector(`[data-conversation="${earlier}"] [data-status]`)
+  expect(earlierMark()).toBeNull()
+  await act('Conversation actions for #17', 'press', ['Mark unread'])
+  expect(earlierMark()).not.toBeNull()
+  store.show(branch)
+  flush()
+  await uiState.flush()
+  expect(harness.writes).toContainEqual({
+    key: 'ext.conversations.seen',
+    value: { [branch]: 5_000, [earlier]: 4_999 },
+    source: 'app',
+  })
+  expect(status()).toBe('idle')
+  await act('Conversation actions for #12', 'setOpen', [true])
+  expect(items('Conversation actions for #12')).not.toContain('Mark unread')
+  await act('Conversation actions for #12', 'setOpen', [false])
+  store.setUi({ surface: { id: 'inbox', title: 'Inbox' } })
+  flush()
+  await act('Conversation actions for #12', 'setOpen', [true])
+  expect(items('Conversation actions for #12')).not.toContain('Mark unread')
 })
 
 it('lets an agent switch, rename, and persist a folded section', async ({ onTestFinished }) => {
