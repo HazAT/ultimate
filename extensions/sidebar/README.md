@@ -45,8 +45,13 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
   concluded or landed after its latest input. Each row shows its title, feature tag, state and age. A branch with a
   worktree also shows `N commits` not yet on its target and `+ N edits`, each opening Review (workspaces' `progress`,
   read again only when an agent commits, a worktree changes or a run starts or ends, never on a timer). A coordinator
-  working its epic itself shows `E1 · <title>` first (`EpicLine`); its subagents follow at any depth (`ChildRow`:
-  mark, plan chip, role, `#id`, state).
+  working its epic itself shows `E1 · <title>` first (`EpicLine`); its subagents follow in state groups
+  (`foldLines`, `fold.web.ts`): one line each for **working**, **waiting** (paused, or subscribed to a timer),
+  **failed** and **done** (answered or idle), with its mark and count, shown only when it has members. A child joins
+  the most pressing group of its own subtree. Working and waiting start open, failed and done folded; a click flips a
+  group, kept per branch as `group:<name>` in `ext.conversations.folds`. Inside a group each child follows at any
+  depth (`ChildRow`: mark, plan chip, role, `#id`, state, `waiting` while a timer it subscribed to is due), its
+  subtree folded into its row (`+N`) while all of it is done.
 - **Earlier · N**, then **Concluded · N**, both collapsed: landed branches and older conversations, nested under their
   source (`branchOf`) with one indent per depth. Isolated rows carry a `#<id>` badge.
 
