@@ -81,12 +81,12 @@ reported, or @ultimate after a tell, waits on nothing.
 
 ## Asking the user
 
-`ask { text, questions, decision?, images? }` asks the user with an answer card in the caller's own conversation and is the
-run's final answer; any conversation except a subagent may call it. It stores a reply-expected message to `user` and
+`ask { text, questions, decision?, images? }` asks the user with an answer card in the caller's own conversation and is
+the run's final answer; any conversation except a subagent may call it. It stores a reply-expected message to `user` and
 ends the run after its tool round, even beside other calls (an `afterTools` hook returns `{ terminate: true }`). Routing
-reads the ask's `text` as the run's answer (`answer.ts`), so it goes where the run's final answer goes. A codemode script
-cannot call it, since a script cannot end the run. While a user message it has read is open, @ultimate's ask answers it
-and stays open, so it can ask one card after another.
+reads the ask's `text` as the run's answer (`answer.ts`), so it goes where the run's final answer goes. A codemode
+script cannot call it, since a script cannot end the run. While a user message it has read is open, @ultimate's ask
+answers it and stays open, so it can ask one card after another.
 
 The message stays open until the user answers it: the answer card, or a typed Reply, whose input reads
 `Answer to message N:` so the asker never guesses which card it answers. Dismissing it sends the sender a one-way
@@ -107,10 +107,10 @@ read and compare the same way: the decision in one sentence, how well the asker'
 a recorded run proves it, med for tests or reads only, low for judgement), and, when the asker knows them, who it
 touches (`reach`) and how hard it is to take back (`undo`). Each stake is `{ level: 'low' | 'med' | 'high', reason }`,
 the reason at most 100 characters. The pick is the decided question's one `recommended` option, or `pick` for a yes/no
-question; `question` names the decided question by ref, else it is the first choice or yes/no one. The schema holds the
-levels, and `checkDecision` (`questions.ts`) refuses the rest with the fix: no ask, an empty or long reason, a missing or
-second pick, a question it can't decide. It is stored on the message as `decision`, and the answer card shows it above
-the questions.
+question; `question` names the decided question by its number on the card, else it is the first choice or yes/no one.
+The schema holds the levels, and `checkDecision` (`questions.ts`) refuses the rest with the fix: no ask, an empty or
+long reason, a missing or second pick, a question it can't decide. It is stored on the message as `decision`, and the
+answer card shows it above the questions.
 
 `/?conversation=<c>&message=<m>` (a notification's link) opens at that question while it is open, as
 `messages:open {conversation, message}` does.

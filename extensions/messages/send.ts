@@ -101,10 +101,8 @@ export async function send(
   if (input.questions !== undefined && (input.to !== 'user' || input.reply === false))
     throw new Error('questions go only with a reply-expected message to the user')
   const questions = input.questions === undefined ? undefined : checkQuestions(input.questions)
-  if (input.decision !== undefined && !questions)
-    throw new Error('a decision goes only with the questions it decides')
   const decision =
-    input.decision === undefined ? undefined : checkDecision(input.decision, questions!)
+    input.decision === undefined ? undefined : checkDecision(input.decision, questions ?? [])
   if (parent !== undefined && input.to.replace(/^#/, '') !== String(parent))
     throw new Error(
       `Subagents report to the conversation that started them: message only #${parent}. Your final answer reaches it anyway.`,

@@ -92,7 +92,7 @@ export type MessagesService = {
   answerText(tx: Tx, id: ConversationId, entry: EntryId): Promise<string>
 }
 export { MessageSent } from './refs.ts'
-export type { Decision, Message, Question, Stake } from './refs.ts'
+export type { Decision, Message, Question } from './refs.ts'
 /** Messages between conversations; core, so `need` it. */
 export const MessagesApi = defineApi<MessagesService>()('messages')
 

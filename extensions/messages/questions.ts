@@ -4,6 +4,7 @@ import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { formatAgo } from '../../lib/format.shared.ts'
 import { openQuestion } from '../../lib/message-state.shared.ts'
+import { position } from '../../lib/question-cards.shared.ts'
 import { Messages } from './api.ts'
 import { Standing } from '../subagents/api.ts'
 import type { Message } from './api.ts'
@@ -77,11 +78,10 @@ export const decisionParameter = obj(
 
 function checkStake(name: string, stake: Stake): Stake {
   const reason = stake.reason.trim()
-  if (!reason)
-    throw new Error(`decision.${name} has no reason: say why it is ${stake.level} in one line`)
+  if (!reason) throw new Error(`decision.${name} has no reason: say why it is ${stake.level}`)
   if (reason.length > REASON_CHARS)
     throw new Error(
-      `decision.${name}.reason runs ${reason.length} characters; keep it to ${REASON_CHARS}, one line`,
+      `decision.${name}.reason runs ${reason.length} characters; keep it to ${REASON_CHARS}`,
     )
   return { level: stake.level, reason }
 }
@@ -89,16 +89,17 @@ function checkStake(name: string, stake: Stake): Stake {
 export function checkDecision(decision: Decision, questions: readonly Question[]): Decision {
   const ask = decision.ask.trim()
   if (!ask) throw new Error('decision has no ask: write the decision in one sentence')
-  const decided = decision.question
-    ? questions.find((q) => q.ref === decision.question)
-    : questions.find((q) => q.kind === 'choice' || q.kind === 'confirm')
+  const index = decision.question
+    ? questions.findIndex((q, i) => position(q, i) === decision.question)
+    : questions.findIndex((q) => q.kind === 'choice' || q.kind === 'confirm')
+  const decided = questions[index]
   if (!decided)
     throw new Error(
       decision.question
         ? `decision names question ${decision.question}, which the card doesn't have`
-        : 'decision needs a choice or yes/no question to decide; add one or name it with question',
+        : 'decision needs a choice or yes/no question to decide; add one',
     )
-  const where = `decision's question ${decided.ref ?? questions.indexOf(decided) + 1}`
+  const where = `decision's question ${position(decided, index)}`
   if (decided.kind === 'confirm') {
     if (!decision.pick) throw new Error(`${where} is yes/no: give your pick as pick: "yes" or "no"`)
   } else if (decided.kind === 'choice') {

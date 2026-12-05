@@ -1,4 +1,4 @@
-import { For } from 'solid-js'
+import { For, Show } from 'solid-js'
 import type { Decision } from '../messages/refs.ts'
 
 const STAKES = [
@@ -17,6 +17,15 @@ export function DecisionStakes(props: { decision: Decision }) {
     <div data-decision class="mx-3 mb-1.5 space-y-1 text-xs">
       <p class="text-foreground">{props.decision.ask}</p>
       <dl class="grid grid-cols-[auto_auto_1fr] gap-x-2 gap-y-0.5 font-mono text-[11px] text-muted-foreground">
+        <Show when={props.decision.pick}>
+          {(pick) => (
+            <div class="contents" data-stake="pick">
+              <dt>Pick</dt>
+              <dd class="text-foreground">{pick()}</dd>
+              <dd />
+            </div>
+          )}
+        </Show>
         <For each={stakes()}>
           {(stake) => (
             <div class="contents" data-stake={stake.label.toLowerCase()}>

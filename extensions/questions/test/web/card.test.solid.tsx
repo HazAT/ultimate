@@ -133,6 +133,26 @@ it('shows the decision above its questions: the ask and each declared stake', ()
   )
   expect(decision?.querySelector('[data-stake="undo"]')?.textContent).toBe('Undolowone revert')
   expect(decision?.querySelector('[data-stake="reach"]')).toBeNull()
+  expect(decision?.querySelector('[data-stake="pick"]')).toBeNull()
+})
+
+it("shows a yes/no decision's pick, which no option carries", () => {
+  const card = renderSolid(() => (
+    <MessageQuestions
+      message={{
+        ...message,
+        decision: {
+          ask: 'Land it?',
+          evidence: { level: 'high', reason: 'recorded run' },
+          question: '2',
+          pick: 'no',
+        },
+      }}
+      keys={false}
+      withActions={false}
+    />
+  ))
+  expect(card.querySelector('[data-decision] [data-stake="pick"]')?.textContent).toBe('Pickno')
 })
 
 it('shows no decision on a card that declares none', () => {

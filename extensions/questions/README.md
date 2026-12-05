@@ -28,8 +28,8 @@ or keys, an option that is "Something else"/"Other" (the card adds it), a scale 
 
 An ask may also carry a `decision` (the decision in one sentence and its evidence, reach and undo; see
 [messages](../messages/README.md#asking-the-user)). The card shows it between its header and the questions:
-`decision.solid.tsx`'s `DecisionStakes`, the ask on one line and one row per declared stake (`Evidence med tests pass,
-no live run`).
+`decision.solid.tsx`'s `DecisionStakes`, the ask on one line, then a `Pick` row for a yes/no question (whose options
+carry no `recommended`) and one row per declared stake (`Evidence med tests pass, no live run`).
 
 A question stays open until the user answers it (its card, or a Reply to that message) or dismisses it, or @ultimate
 settles it for them from what they said in its chat (messages' `settle`; the card then reads "@ultimate answered for

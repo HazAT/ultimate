@@ -346,7 +346,28 @@ describe('questions on a message', () => {
       decision: { ask: 'Land it?', evidence, question: '3', pick: 'no' },
     })
     expect(yesNo.message?.decision).toMatchObject({ question: '3', pick: 'no' })
-    expect((await f.log()).messages.filter((m) => m.decision)).toHaveLength(2)
+    await refused({ ask: 'X?', evidence }, '2 options marked recommended', [
+      {
+        text: 'Which?',
+        kind: 'choice',
+        options: [
+          { label: 'a', recommended: true },
+          { label: 'b', recommended: true },
+        ],
+      },
+    ])
+    // Questions without refs are named by their number on the card, as answers name them.
+    const refless = await f.ask(id, {
+      text: 'Decide.',
+      questions: [
+        { text: 'Which?', kind: 'choice', options: [{ label: 'a' }, { label: 'b' }] },
+        { text: 'Land it?', kind: 'confirm' },
+      ],
+      decision: { ask: 'Land it?', evidence, question: '2', pick: 'yes' },
+    })
+    expect(refless.error).toBeUndefined()
+    expect(refless.message?.decision).toMatchObject({ question: '2', pick: 'yes' })
+    expect((await f.log()).messages.filter((m) => m.decision)).toHaveLength(3)
   })
 
   it('answers in the message numbering for every kind, with a note after the answers', async () => {
