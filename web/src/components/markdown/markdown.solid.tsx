@@ -29,8 +29,14 @@ import {
   linkRenderers,
   useCopy,
   useExtensions,
+  useTextLinks,
 } from '../../sdk/hooks.ts'
-import type { CodeBlockRenderer, InlineCodeRenderer, LinkRenderer } from '../../sdk/hooks.ts'
+import type {
+  CodeBlockRenderer,
+  InlineCodeRenderer,
+  LinkRenderer,
+  TextPart,
+} from '../../sdk/hooks.ts'
 import { highlight, plainLines } from './highlight.ts'
 import type { Line } from './highlight.ts'
 import {
@@ -138,7 +144,7 @@ function ConfirmedLink(props: {
       <Button
         {...omitHref(props.attributes)}
         aria-label={`Open link ${props.text} (${props.at ?? ''}: ${props.href})`}
-        class="link inline h-auto rounded-none p-0 align-baseline text-[length:inherit] [font-weight:inherit] whitespace-normal"
+        class="link inline h-auto rounded-none p-0 align-baseline text-[length:inherit] [font-weight:inherit] whitespace-normal text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
         data-href={props.href}
         onClick={() => setOpen(true)}
         size={null}
@@ -431,9 +437,10 @@ function Block(props: {
   without?: readonly string[]
 }) {
   const source = createMemo(() => (props.streaming ? closeUnfinished(props.source) : props.source))
+  const links = useTextLinks()
   const tree = createProjection<{ nodes: ElementContent[]; openFences: number[] }>(
     (draft) => {
-      const parsed = parse(source())
+      const parsed = parse(source(), links())
       draft.nodes = parsed.nodes
       draft.openFences = props.streaming ? parsed.openFences : []
     },
@@ -486,14 +493,12 @@ export function Markdown(props: {
   )
 }
 
-type Mention = Exclude<ReturnType<typeof splitMentions>[number], string>
-
-function Part(props: { part: string | Mention }) {
+function Part(props: { part: TextPart; at: string }) {
   const mention = () => (typeof props.part === 'string' ? undefined : props.part)
   return (
     <Show when={mention()} fallback={<>{props.part as string}</>}>
       {(link) => (
-        <Anchor attributes={{}} href={link().href}>
+        <Anchor at={props.at} attributes={{}} href={link().href} text={link().text}>
           {link().text}
         </Anchor>
       )}
@@ -502,9 +507,11 @@ function Part(props: { part: string | Mention }) {
 }
 
 export function MentionText(props: { text: string }) {
+  const place = ++markdowns
+  const links = useTextLinks()
   return (
-    <For each={splitMentions(props.text)} keyed={false}>
-      {(part) => <Part part={part()} />}
+    <For each={splitMentions(props.text, links())} keyed={false}>
+      {(part, index) => <Part at={`${place}.${index}`} part={part()} />}
     </For>
   )
 }
