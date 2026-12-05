@@ -71,7 +71,7 @@ export async function appendAssistant(
   const session = await tx.doc(Session, id)
   const selected = session.config?.find((option) => option.category === 'model')
   const model = selected?.options.find((choice) => choice.value === selected.value)?.name
-  await tx.appendEntry(id, {
+  return tx.appendEntry(id, {
     kind: 'pi.assistant',
     model: [
       {
@@ -96,7 +96,8 @@ export async function appendAssistant(
   })
 }
 
-async function settleOpen(tx: Tx, id: ConversationId, turn: LiveTurn) {
+export async function settleOpen(tx: Tx, id: ConversationId, turn?: LiveTurn) {
+  turn ??= await tx.doc(Turn, id)
   const block = turn.open
   if (!block) return
   delete turn.open
@@ -155,7 +156,12 @@ export async function apply(
     if (turn.open && turn.open.type !== type) await settleOpen(tx, id, turn)
     turn.open = { type, text: (turn.open?.text ?? '') + chunk }
   } else if (kind === 'tool_call' || kind === 'tool_call_update') {
-    if (typeof update.toolCallId !== 'string') return
+    if (
+      typeof update.toolCallId !== 'string' ||
+      str(update.name).startsWith('mcp_ultimate_') ||
+      str(update.title).startsWith('Run mcp_ultimate_')
+    )
+      return
     await settleOpen(tx, id, turn)
     const key = `tool:${update.toolCallId}`
     const known = turn.tools[key]

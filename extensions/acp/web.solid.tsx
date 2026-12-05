@@ -55,8 +55,6 @@ import type { AcpSession, ConfigOption, LiveTool, PermissionAsk } from './refs.t
 
 const toolbarButton =
   'inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 font-mono text-[11.5px] font-normal text-muted-foreground hover:bg-accent hover:text-foreground'
-const onlyPerson = 'Only you can drive an Antigravity session.'
-
 const statusText: Record<AcpSession['status'], string> = {
   connecting: 'starting',
   idle: 'ready',
@@ -82,7 +80,7 @@ export function AcpComposer(props: SolidComposerProps) {
                 <Button
                   aria-label={`Stop Antigravity in #${conversation}`}
                   class="ml-1 size-7 rounded-md pointer-coarse:size-9"
-                  data-agent-confirm={onlyPerson}
+                  data-agent-confirm="Stop this Antigravity turn"
                   onClick={() => api.action(CancelAction, null, { conversationId: conversation })}
                   size="icon"
                   title="Stop (Esc)"
@@ -183,7 +181,7 @@ function ConfigPicker(props: { id: ConversationId; option: ConfigOption; disable
             {(choice) => (
               <DropdownMenuRadioItem
                 aria-label={`Antigravity ${props.option.name} (${props.option.id}): ${choice().name} (${choice().value}) in #${props.id}`}
-                data-agent-confirm={onlyPerson}
+                data-agent-confirm="Change an Antigravity setting"
                 value={choice().value}
               >
                 {choice().name}
@@ -281,7 +279,7 @@ function Permission(props: { ask: PermissionAsk; id: ConversationId }) {
           {(option) => (
             <Button
               aria-label={`${option().name} (${option().optionId}) for Antigravity #${props.id}`}
-              data-agent-confirm={onlyPerson}
+              data-agent-confirm="Answer Antigravity's permission request"
               onClick={() =>
                 api.action(
                   PermitAction,
@@ -330,7 +328,6 @@ export function agentRows(input: () => { query: string }) {
                 ? 'Enter to start · agy acp'
                 : 'Install agy to start',
           disabled: installed !== true,
-          confirm: onlyPerson,
           activate: () => start(false),
           worktree: { title: 'Start Antigravity in a new worktree', activate: () => start(true) },
         },

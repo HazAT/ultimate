@@ -1,12 +1,42 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { connectRpc } from '../../rpc.ts'
 
-assert.deepEqual(process.argv.slice(2), ['acp'])
+const skip = process.argv.includes('--dangerously-skip-permissions')
+assert.deepEqual(process.argv.slice(2), skip ? ['acp', '--dangerously-skip-permissions'] : ['acp'])
 const sessionId = 'fake-session'
 let model = 'gemini-pro'
 let loaded = false
 let permission
+let mcp
+let tools
+async function startMcp([server]) {
+  assert.equal(server.name, 'ultimate')
+  const child = spawn(server.command, server.args, {
+    env: {
+      ...process.env,
+      ...Object.fromEntries(server.env.map(({ name, value }) => [name, value])),
+    },
+    stdio: ['pipe', 'pipe', 'inherit'],
+  })
+  mcp = connectRpc(child.stdout, child.stdin, {
+    disconnect: () => child.kill(),
+    notify() {},
+    async request(method) {
+      assert.fail(`Unexpected MCP server request ${method}`)
+    },
+  })
+  await assert.rejects(mcp.request('server/discover', null), { code: -32601 })
+  const protocolVersion = '2025-11-25'
+  const init = await mcp.request('initialize', { protocolVersion })
+  assert.equal(init.protocolVersion, protocolVersion)
+  assert.deepEqual(init.capabilities, { tools: {} })
+  mcp.notify('notifications/initialized', null)
+  ;({ tools } = await mcp.request('tools/list', null))
+  mcp.notify('notifications/roots/list_changed', null)
+}
 const configOptions = () => [
   {
     id: 'model',
@@ -48,12 +78,14 @@ for await (const line of createInterface({ input: process.stdin })) {
       send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } })
       break
     case 'session/new':
-      assert.deepEqual(params.mcpServers, [])
       assert.equal(params.cwd, process.cwd())
+      await startMcp(params.mcpServers)
       send({ id, result: { sessionId, configOptions: configOptions() } })
       break
     case 'session/load':
-      assert.deepEqual(params, { sessionId, cwd: process.cwd(), mcpServers: [] })
+      assert.equal(params.sessionId, sessionId)
+      assert.equal(params.cwd, process.cwd())
+      await startMcp(params.mcpServers)
       loaded = true
       update('agent_message_chunk', { content: { type: 'text', text: 'Do not replay this' } })
       send({ id, result: { configOptions: configOptions() } })
@@ -68,10 +100,29 @@ for await (const line of createInterface({ input: process.stdin })) {
       const text = params.prompt[0].text
       assert.deepEqual(params, { sessionId, prompt: [{ type: 'text', text }] })
       if (text.startsWith('Continue')) assert.equal(loaded, true)
+      if (text.startsWith('Use Ultimate: ')) {
+        assert.equal(skip, true)
+        const call = JSON.parse(text.slice('Use Ultimate: '.length))
+        assert.equal(tools.find((tool) => tool.name === call.name)?.inputSchema.type, 'object')
+        const name = `mcp_ultimate_${call.name}`
+        const title = `Run ${name}`
+        const toolCallId = 'mcp-1'
+        const rawInput = { ...call.arguments, toolSummary: 'Not an MCP argument' }
+        update('agent_thought_chunk', { content: { type: 'text', text: 'Ask Ultimate.' } })
+        update('tool_call', { toolCallId, name, title, rawInput, status: 'in_progress' })
+        const toolResult = await mcp.request('tools/call', {
+          ...call,
+          _meta: { 'antigravity.google/conversation_id': sessionId, progressToken: 1 },
+        })
+        update('tool_call_update', { toolCallId, name, title, status: 'completed' })
+        answer(id, JSON.stringify(toolResult))
+        break
+      }
       if (text !== 'Inspect the file') {
         answer(id, `Fake ACP: ${text}`)
         break
       }
+      assert.equal(skip, false)
       update('agent_thought_chunk', { content: { type: 'text', text: 'Ask before reading.' } })
       update('tool_call', {
         toolCallId: 'read-file',

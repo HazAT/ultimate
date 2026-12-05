@@ -1,5 +1,5 @@
 /** Antigravity's ACP session, streaming tail and user-only controls. Browser-safe. */
-import type { JsonObject } from '@earendil-works/pi-durable'
+import type { ConversationId, JsonObject } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 
 /** A select option Antigravity offers, such as its model or mode. */
@@ -21,6 +21,8 @@ export type PermissionAsk = {
 /** The Antigravity session, including its last known status and configuration. */
 export type AcpSession = {
   sessionId?: string
+  caller?: ConversationId
+  skipPermissions?: boolean
   status: 'connecting' | 'idle' | 'running' | 'offline' | 'error'
   config: ConfigOption[]
   permission?: PermissionAsk

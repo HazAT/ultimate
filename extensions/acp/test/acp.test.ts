@@ -165,8 +165,8 @@ it('settles a concluded prompt before its reconnect finishes preparing the workt
   const host = createTestExtensionHost({
     need: (api: { name: string }) =>
       api.name === ConversationsApi.name ? { concludedIn: async () => concluded } : workspaces,
-    implement: (_api: typeof ExternalSessions, service: { stop: typeof stop }) => {
-      stop = service.stop
+    implement: (api: typeof ExternalSessions, service: { stop: typeof stop }) => {
+      if (api.name === ExternalSessions.name) stop = service.stop
     },
     onOpen: (opener: Opener) => {
       open = opener
@@ -178,7 +178,7 @@ it('settles a concluded prompt before its reconnect finishes preparing the workt
   const client = makeClient(host)
   await using opened = new AsyncDisposableStack()
   await open(opened)
-  await client.prompt(ID, 'Continue')
+  await client.prompt(ID, 'Continue', { by: { source: 'person' } })
   await enteredReady.promise
   expect(session.status).toBe('running')
   concluded.add(ID)

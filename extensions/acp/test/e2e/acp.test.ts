@@ -6,12 +6,11 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
-import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
 import { fauxServer, post, temp, until } from '../../../../test/helpers.ts'
 import { Session } from '../../updates.ts'
 
 it('streams the fake ACP agent, binds approval to the request, and saves output before shutdown or conclusion', async () => {
-  vi.stubEnv('ULTIMATE_AGY_COMMAND', fileURLToPath(new URL('../fake-agy.mjs', import.meta.url)))
+  vi.stubEnv('ULTIMATE_AGY_COMMAND', fileURLToPath(new URL('./fake-agy.mjs', import.meta.url)))
   const home = await temp()
   const projectRoot = join(home, 'project')
   const settings = join(projectRoot, '.ultimate/settings.json')
@@ -51,14 +50,13 @@ it('streams the fake ACP agent, binds approval to the request, and saves output 
     await until(async () => (await session())?.status === 'idle')
     const workspace = join(home, 'state', 'worktrees', String(id))
     expect(await server.harness.snapshot(AgentDoc, id, context)).toMatchObject({
-      tools: [],
       cwd: workspace,
     })
     expect((await server.harness.snapshot(AgentDoc, id, context))?.model).toBeUndefined()
     const conversation = (await server.harness.conversation(id, context))!
     await expect(
       conversation.submit({ type: 'input', content: 'Not a typed ACP prompt' }, context),
-    ).rejects.toThrow('Antigravity takes only your own input')
+    ).rejects.toThrow('Send Antigravity prompts from its composer or the antigravity tool.')
 
     expect((await action('config', { option: 'model', value: 'gemini-flash' }, id)).status).toBe(
       200,
@@ -129,41 +127,91 @@ it('streams the fake ACP agent, binds approval to the request, and saves output 
   }
 })
 
-it('refuses the browser agent source and the in-process agent action', async () => {
+it('runs an agent-started ACP session’s MCP call as a native Ultimate tool', async () => {
+  vi.stubEnv('ULTIMATE_AGY_COMMAND', fileURLToPath(new URL('./fake-agy.mjs', import.meta.url)))
   const home = await temp()
-  const userHome = join(home, 'user')
-  await mkdir(join(userHome, '.ultimate'), { recursive: true })
+  const projectRoot = join(home, 'project')
+  const extension = join(projectRoot, '.ultimate/extensions/acp-probe')
+  await mkdir(extension, { recursive: true })
   await writeFile(
-    join(userHome, '.ultimate/settings.json'),
+    join(projectRoot, '.ultimate/settings.json'),
     JSON.stringify({ extensions: { enable: ['acp'] } }),
   )
-  const server = await fauxServer({ ultimateRoot: resolve('.'), home, userHome })
-  try {
-    for (const name of ['start', 'prompt', 'cancel', 'permit', 'config']) {
-      const response = await fetch(`${server.url}/api/extensions/acp/actions/${name}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Origin: server.url,
-          [SOURCE_HEADER]: 'agent',
-        },
-        body: JSON.stringify({ args: null }),
-      })
-      expect(response.status).toBe(500)
-      expect(await response.json()).toMatchObject({
-        error: 'Antigravity takes only your own input',
-      })
-      await expect(
-        server.extensions.invoke(
-          'acp',
-          name,
-          null,
-          new AbortController().signal,
-          undefined,
-          'agent',
-        ),
-      ).rejects.toThrow('is a user-only action')
+  await writeFile(
+    join(extension, 'server.ts'),
+    `
+    import { defineExtension, defineTool } from '@earendil-works/pi-durable'
+    import { obj, str } from '@earendil-works/pi-schema'
+    import { AcpApi } from ${JSON.stringify(resolve('extensions/acp/api.ts'))}
+
+    const echo = defineTool({
+      name: 'echo_word',
+      description: 'Echo a word',
+      parameters: obj({ word: str() }),
+      async execute(args, api) {
+        return { output: [{ type: 'text', text: 'Echo: ' + args.word + ' from #' + api.conversationId }] }
+      },
+    })
+    export default defineExtension({ name: 'acp-probe', tools: [echo] })
+    export const actions = {
+      async test(_args, { host, conversationId: caller }) {
+        const acp = host.need(AcpApi)
+        const id = await acp.start({ cwd: host.projectRoot, caller, skipPermissions: true })
+        const request = { name: 'echo_word', arguments: { word: 'triangle' } }
+        return { id, ...await acp.prompt(id, 'Use Ultimate: ' + JSON.stringify(request), caller) }
+      },
     }
+  `,
+  )
+  const server = await fauxServer({ ultimateRoot: resolve('.'), home, projectRoot, userHome: home })
+  try {
+    await expect(
+      server.extensions.invoke(
+        'acp',
+        'start',
+        null,
+        new AbortController().signal,
+        undefined,
+        'agent',
+      ),
+    ).rejects.toThrow('is a user-only action')
+    const caller = server.root.id
+    const reply = await server.extensions.invoke(
+      'acp-probe',
+      'test',
+      null,
+      new AbortController().signal,
+      caller,
+      'agent',
+    )
+    const { id, stopReason, response } = reply as {
+      id: number
+      stopReason: string
+      response: string
+    }
+    const output = [{ type: 'text', text: `Echo: triangle from #${id}` }]
+    expect(stopReason).toBe('end_turn')
+    expect(JSON.parse(response)).toEqual({ isError: false, content: output })
+    const conversation = (await server.harness.conversation(parseConversationId(id), context))!
+    const { entries } = await conversation.context(context)
+    expect(entries.map((entry) => entry.kind)).toEqual([
+      'pi.user',
+      'pi.assistant',
+      'pi.assistant',
+      'pi.tool-result',
+      'pi.assistant',
+    ])
+    expect(entries[0].data).toEqual({ source: 'agent', conversation: caller })
+    expect(entries[1].model?.[0]).toMatchObject({
+      content: [{ type: 'thinking', thinking: 'Ask Ultimate.' }],
+    })
+    expect(entries[2].model?.[0]).toMatchObject({
+      content: [{ type: 'toolCall', name: 'echo_word', arguments: { word: 'triangle' } }],
+    })
+    expect(entries[3]).toMatchObject({
+      byTaskId: expect.any(Number),
+      model: [{ role: 'toolResult', toolName: 'echo_word', content: output, isError: false }],
+    })
   } finally {
     await server.close()
   }

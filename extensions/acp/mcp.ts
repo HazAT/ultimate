@@ -1,0 +1,216 @@
+import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import type { Socket } from 'node:net'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { randomUUID } from 'node:crypto'
+import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context'
+import { ToolResultEntry, ToolTask } from '@earendil-works/pi-durable'
+import type { ConversationId, Harness, JsonObject, TaskId, Tx } from '@earendil-works/pi-durable'
+import { inProcess } from '../../lib/errors.shared.ts'
+import type { ExtensionHost } from '../../server/extensions.ts'
+import { connectRpc, RpcError } from './rpc.ts'
+import type { Json } from './rpc.ts'
+import { appendAssistant, record, settleOpen, str } from './updates.ts'
+
+const excluded = new Set([
+  'read',
+  'write',
+  'edit',
+  'bash',
+  'grep',
+  'find',
+  'ls',
+  'web_search',
+  'web_fetch',
+  'subagent',
+  'antigravity',
+])
+export async function offered(harness: Harness, id: ConversationId, context = BACKGROUND_CONTEXT) {
+  const conversation = await harness.conversation(id, context)
+  if (!conversation) throw new Error(`Unknown conversation #${id}`)
+  return (await conversation.agent(context)).tools.filter((tool) => !excluded.has(tool.name))
+}
+
+const rerun = { type: 'text', text: 'Rerun the tool if needed.' }
+const failed = (text: string): Json => ({ isError: true, content: [{ type: 'text', text }, rerun] })
+
+export async function openMcp(
+  host: ExtensionHost,
+  id: ConversationId,
+  flush: () => Promise<void>,
+  admit: (tx: Tx) => Promise<void>,
+) {
+  const directory = await mkdtemp(join(host.home, 'acp-'))
+  const path = join(directory, 'mcp')
+  const shutdown = new AbortController()
+  const sockets = new Set<Socket>()
+  const running = new Set<Promise<Json>>()
+  const report = (error: unknown) => host.notice(`ACP MCP: ${String(error)}`)
+
+  async function call(params: Json, signal: AbortSignal): Promise<Json> {
+    const request = record(params)
+    const name = str(request.name)
+    let harness: Harness | undefined
+    let task: TaskId | undefined
+    let safe = false
+    const context = withAbortSignal(signal, BACKGROUND_CONTEXT)
+    try {
+      const active = (harness = host.harness())
+      const tools = await offered(active, id, context)
+      const tool = tools.find((one) => one.name === name)
+      if (!tool)
+        return failed(
+          `Unknown Ultimate tool ${JSON.stringify(name)}. Available: ${tools.map((one) => one.name).join(', ') || '(none)'}.`,
+        )
+      safe = tool.replay === 'safe'
+      await flush()
+      const callId = randomUUID()
+      const taskId = await active.commit(async (tx) => {
+        await admit(tx)
+        await settleOpen(tx, id)
+        const entry = await appendAssistant(
+          tx,
+          id,
+          [
+            {
+              type: 'toolCall',
+              id: callId,
+              name,
+              arguments: record(request.arguments) as JsonObject,
+            },
+          ],
+          'toolUse',
+        )
+        return tx.createTask(
+          ToolTask,
+          { kind: 'model', assistant: entry.id, callId },
+          {
+            conversationId: id,
+            ownership: { kind: 'conversation' },
+            abandonOnRestart: true,
+          },
+        )
+      }, context)
+      task = taskId
+      const {
+        state: { outcome },
+      } = await active.waitForTask(taskId, context)
+      if (outcome.status === 'aborted')
+        return failed(
+          `Ultimate tool ${name} was interrupted${safe ? '' : ' and may have partially run'}.`,
+        )
+      const receipt = 'result' in outcome ? outcome.result : undefined
+      if (receipt?.kind !== 'model')
+        return failed(
+          `Ultimate tool ${name} ended without a result (${outcome.status})${safe ? '' : ' and may have partially run'}.`,
+        )
+      const result = await active.commit(
+        (tx) => tx.entry(ToolResultEntry, receipt.entryId),
+        context,
+      )
+      const message = result?.model?.[0]
+      if (message?.role !== 'toolResult')
+        return failed(`Ultimate tool ${name} ran, but its result was not saved.`)
+      const content = message.content.map((block): Json =>
+        block.type === 'text'
+          ? { type: 'text', text: block.text }
+          : { type: 'image', data: block.data, mimeType: block.mimeType },
+      )
+      if (message.isError) {
+        if (!message.content.some((block) => block.type === 'text' && block.text.trim()))
+          content.push({
+            type: 'text',
+            text: `Ultimate tool ${name} reported an error without a message.`,
+          })
+        content.push(rerun)
+      }
+      return { isError: message.isError, content }
+    } catch (error) {
+      if (harness && task !== undefined && signal.aborted)
+        inProcess(
+          'this tool belongs to the ended ACP connection and is abandoned on restart',
+          harness.abortTask(task, BACKGROUND_CONTEXT).catch(report),
+        )
+      const detail = error instanceof Error ? error.message : String(error)
+      if (signal.aborted || /(?:Harness|Session) is (?:not open|closed)/i.test(detail))
+        return failed(
+          `Ultimate tool ${name} was interrupted${task !== undefined && !safe ? ' and may have partially run' : ''}.`,
+        )
+      return failed(`Ultimate tool ${name} failed: ${detail}`)
+    }
+  }
+
+  const server = createServer((socket) => {
+    sockets.add(socket)
+    const disconnected = new AbortController()
+    socket.once('close', () => {
+      sockets.delete(socket)
+      disconnected.abort()
+    })
+    const signal = AbortSignal.any([shutdown.signal, disconnected.signal])
+    connectRpc(socket, socket, {
+      disconnect: () => socket.destroy(),
+      notify() {},
+      async request(method, params): Promise<Json> {
+        if (method === 'initialize')
+          return {
+            protocolVersion: str(record(params).protocolVersion),
+            capabilities: { tools: {} },
+            serverInfo: { name: 'ultimate', version: '1' },
+            instructions:
+              'Use these tools when you need Ultimate capabilities. If a call is interrupted, check for partial effects before retrying.',
+          }
+        if (method === 'tools/list')
+          return {
+            tools: (await offered(host.harness(), id)).map(({ name, description, parameters }) => ({
+              name,
+              description,
+              inputSchema: parameters as Json,
+            })),
+          }
+        if (method === 'tools/call') {
+          const work = call(params, signal)
+          running.add(work)
+          try {
+            return await work
+          } finally {
+            running.delete(work)
+          }
+        }
+        throw new RpcError(-32601, `${method} is not supported by Ultimate MCP`)
+      },
+    })
+  })
+  try {
+    await once(server.listen(path), 'listening')
+  } catch (error) {
+    await rm(directory, { recursive: true, force: true })
+    throw error
+  }
+  server.on('error', report)
+  const interrupt = async () => {
+    shutdown.abort()
+    await Promise.all(running)
+  }
+  return {
+    servers: [
+      {
+        name: 'ultimate',
+        command: process.execPath,
+        args: [fileURLToPath(new URL('./mcp-pipe.mjs', import.meta.url)), path],
+        env: [],
+      },
+    ],
+    interrupt,
+    async close() {
+      await interrupt()
+      for (const socket of sockets) socket.destroy()
+      const ended = once(server, 'close')
+      server.close()
+      await ended
+      await rm(directory, { recursive: true, force: true })
+    },
+  }
+}
