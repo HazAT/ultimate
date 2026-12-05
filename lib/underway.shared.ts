@@ -14,11 +14,13 @@ export function underwayOf(
     queue,
     started,
     pending,
+    live,
   }: {
     overview?: Readonly<Record<string, { runState?: string }>>
     queue?: readonly { conversationId: number }[]
     started?: Readonly<Record<string, readonly string[]>>
     pending?: Readonly<Record<string, Readonly<Record<string, 'test' | 'agy'>>>>
+    live: Readonly<Record<string, unknown>>
   },
 ) {
   const parents = new Map<number, number>()
@@ -53,7 +55,7 @@ export function underwayOf(
     if (groups.length) background(Number(id))
   }
   for (const [id, work] of Object.entries(pending ?? {})) {
-    if (Object.keys(work).length) background(Number(id))
+    if (Object.keys(work).some((task) => task in live)) background(Number(id))
   }
   return (id: number) => states.get(id)
 }

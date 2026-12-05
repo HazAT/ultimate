@@ -142,7 +142,7 @@ it('joins an identical request to the running one, and reuses a pass of the same
     (await server.harness.snapshot(PendingWork, ROOT_CONVERSATION_ID, context))?.pending
   await callTest(server, first, command)
   const firstWaiter = (await pending())?.[first]
-  expect(Object.entries(firstWaiter ?? {})).toEqual([[expect.stringMatching(/^test:\d+$/), 'test']])
+  expect(Object.entries(firstWaiter ?? {})).toEqual([[expect.stringMatching(/^\d+$/), 'test']])
   await callTest(server, second, command)
   expect(await pending()).toEqual({ [first]: firstWaiter, [second]: firstWaiter })
   expect(await logs(server)).toHaveLength(1)
@@ -150,7 +150,7 @@ it('joins an identical request to the running one, and reuses a pass of the same
   const [one] = await delivered(server, first, 1)
   const [two] = await delivered(server, second, 1)
   expect(one.data.run).toBe(two.data.run)
-  expect(firstWaiter).toEqual({ [`test:${one.data.run}`]: 'test' })
+  expect(firstWaiter).toEqual({ [one.data.run]: 'test' })
   expect(await pending()).toEqual({})
   expect(one.data.reused).toBeUndefined()
 

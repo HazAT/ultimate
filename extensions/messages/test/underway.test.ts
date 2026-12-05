@@ -9,11 +9,14 @@ it('rolls up foreground and background work through every owned ancestor', () =>
   ]
   const working = underwayOf(tree, {
     started: { 1: ['bash'] },
-    pending: { 2: { 'test:4': 'test' } },
+    pending: { 2: { '4': 'test' } },
+    live: { '4': {} },
   })
   expect([1, 2, 3].map(working)).toEqual(['below', 'below', 'self'])
 
   const idleTree = tree.map((node) => ({ ...node, busy: false }))
-  const background = underwayOf(idleTree, { pending: { 3: { 'agy:5': 'agy' } } })
+  const background = underwayOf(idleTree, { pending: { 3: { '5': 'agy' } }, live: { '5': {} } })
   expect([1, 2, 3].map(background)).toEqual(['background', 'background', 'background'])
+  const ended = underwayOf(idleTree, { pending: { 3: { '5': 'agy' } }, live: {} })
+  expect([1, 2, 3].map(ended)).toEqual([undefined, undefined, undefined])
 })

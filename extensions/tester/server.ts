@@ -57,7 +57,7 @@ async function clearPending(tx: Tx, task: TaskId, waiters: ConversationId[]) {
   for (const id of waiters) {
     const work = pending[id]
     if (!work) continue
-    delete work[`test:${task}`]
+    delete work[String(task)]
     if (!Object.keys(work).length) delete pending[id]
   }
 }
@@ -477,7 +477,7 @@ export default function tester(
         const runs = await tx.doc(Runs, ROOT_CONVERSATION_ID)
         const recordPending = async (id: TaskId) => {
           const { pending } = await tx.doc(PendingWork, ROOT_CONVERSATION_ID)
-          pending[me] = { ...pending[me], [`test:${id}`]: 'test' }
+          pending[me] = { ...pending[me], [String(id)]: 'test' }
         }
         const found = runs.runs[key]
         if (found && (await tx.task(found.task))?.state.status !== 'terminal') {

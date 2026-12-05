@@ -71,7 +71,7 @@ async function clearPending(tx: Tx, caller: ConversationId, task: TaskId) {
   const { pending } = await tx.doc(PendingWork, ROOT_CONVERSATION_ID)
   const work = pending[caller]
   if (!work) return
-  delete work[`agy:${task}`]
+  delete work[String(task)]
   if (!Object.keys(work).length) delete pending[caller]
 }
 
@@ -257,7 +257,7 @@ export default function antigravity(
           },
         )
         const { pending } = await tx.doc(PendingWork, ROOT_CONVERSATION_ID)
-        pending[caller] = { ...pending[caller], [`agy:${id}`]: 'agy' }
+        pending[caller] = { ...pending[caller], [String(id)]: 'agy' }
         return id
       }, context)
       const reply = (line: string) => ({ output: [{ type: 'text' as const, text: line }] })

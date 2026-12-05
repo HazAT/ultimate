@@ -173,6 +173,8 @@ function localReads(host: ExtensionHost, context: Context) {
   }
   const listed = async () => {
     const harness = host.harness()
+    const graph = await harness.watchTaskGraph(context)
+    await graph.stop()
     const [ui, records, groups, work] = await Promise.all([
       host.uiState(context),
       conversations(),
@@ -181,7 +183,11 @@ function localReads(host: ExtensionHost, context: Context) {
     ])
     const live = host.conversations()
     const summaries = new Map(live.map((summary) => [summary.id, summary]))
-    const underway = underwayOf(live, { started: groups?.started, pending: work?.pending })
+    const underway = underwayOf(live, {
+      started: groups?.started,
+      pending: work?.pending,
+      live: graph.value.tasks,
+    })
     const done = concludedWithOwners(records, ui['ext.conversations.concluded'])
     return records.map((record) => {
       const summary = summaries.get(record.id)

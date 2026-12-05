@@ -52,7 +52,7 @@ import { BranchReceipts, rootOf, startBranch } from '../../lineage/server.ts'
 import type { BranchInput } from '../../lineage/server.ts'
 import { Branch, Roots, Tally } from '../../lineage/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
-import { BackgroundGroups } from '../../coding-tools/api.ts'
+import { BackgroundGroups, PendingWork } from '../../coding-tools/api.ts'
 import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
 import { concludedIn, concludedOnceIn } from '../../conversations/projection.ts'
 import { Concluded } from '../../conversations/api.ts'
@@ -1921,6 +1921,40 @@ it("wakes the starter with a branch's final answer while the branch waits on a n
   // A landing still keeps the branch open for the notify's result (review of 0db0157).
   expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBe(true)
   await f.opened.harness.abortTask(notify, context)
+})
+it("keeps a landed branch open while an idle worker's test result is still owed", async () => {
+  // Review of bedd54a3: the landing checked only the branch's own pending work and concluded it, so the worker's
+  // result was dropped; a task that ended without delivering must not hold the branch open.
+  const f = await fixture()
+  const b = await branched(f)
+  const run = await f.opened.harness.commit(async (tx) => {
+    const owner = await tx.createTask(anchor, null, {
+      ownership: { kind: 'conversation' },
+      conversationId: b.id,
+      background: true,
+    })
+    const { id } = await tx.createConversation({ ownership: { kind: 'task', taskId: owner } })
+    ;(await tx.doc(Subagents, b.id)).agents[String(id)] = {
+      conversationId: id,
+      agent: 'worker',
+      background: true,
+    }
+    const task = await tx.createTask(
+      pendingNotify,
+      { target: 999, wake: false },
+      {
+        conversationId: ROOT_CONVERSATION_ID,
+        ownership: { kind: 'conversation' },
+        background: true,
+      },
+    )
+    ;(await tx.doc(PendingWork, ROOT_CONVERSATION_ID)).pending[id] = { [String(task)]: 'test' }
+    return task
+  }, context)
+  expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBe(true)
+  await f.opened.harness.abortTask(run, context)
+  await f.opened.harness.waitForTask(run, context)
+  expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBe(false)
 })
 it("wakes the starter with a branch's answer to the user typing in it", async () => {
   const f = await fixture()
