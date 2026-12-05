@@ -89,6 +89,7 @@ export function makeClient(host: ExtensionHost) {
   const prompts = new Map<ConversationId, Prompt>()
   const holds = new Map<ConversationId, number>()
   let closed = true
+  let shutdown = new AbortController()
   const commit = <T>(change: (tx: Tx) => Promise<T>) => host.harness().commit(change, context)
   const edit = (id: ConversationId, change: (session: Partial<AcpSession>) => void) =>
     commit(async (tx) => change(await tx.doc(Session, id)))
@@ -206,8 +207,10 @@ export function makeClient(host: ExtensionHost) {
   })
 
   host.onOpen(async (opened) => {
+    shutdown = new AbortController()
     opened.defer(async () => {
       closed = true
+      shutdown.abort()
       ;(await stop([...new Set([...live.keys(), ...prompts.keys()])]))[Symbol.dispose]()
     })
     const ids = await commit(async (tx) => {
@@ -298,6 +301,7 @@ export function makeClient(host: ExtensionHost) {
       id,
       () => flush(id, agent),
       (tx) => admit(tx, id),
+      shutdown.signal,
     )
     let child
     try {
@@ -396,6 +400,10 @@ export function makeClient(host: ExtensionHost) {
     child.on('error', (error) => rpc.close(error))
     run(agent.finished)
     const abort = () => run(stopAgent(agent))
+    const setupFailure = (error: unknown): never => {
+      if (signal?.aborted || agent.stopping || prompt?.stopped || prompt?.cancelled) throw error
+      throw new Error(`${errorText(error)}. ${setup}`, { cause: error })
+    }
     signal?.addEventListener('abort', abort, { once: true })
     try {
       check()
@@ -409,10 +417,7 @@ export function makeClient(host: ExtensionHost) {
             },
             clientInfo: { name: 'ultimate', title: 'Ultimate', version: '1' },
           })
-          .catch((error: unknown) => {
-            if (signal?.aborted || agent.stopping || prompt?.stopped) throw error
-            throw new Error(`${errorText(error)}. ${setup}`, { cause: error })
-          }),
+          .catch(setupFailure),
       )
       let session: Record<string, unknown>
       if (previous) {
@@ -420,12 +425,16 @@ export function makeClient(host: ExtensionHost) {
           throw new Error('Antigravity cannot reload this session')
         agent.loading = true
         session = record(
-          await rpc.request('session/load', { sessionId: previous, cwd, mcpServers: mcp.servers }),
+          await rpc
+            .request('session/load', { sessionId: previous, cwd, mcpServers: mcp.servers })
+            .catch(setupFailure),
         )
         agent.loading = false
         agent.sessionId = previous
       } else {
-        session = record(await rpc.request('session/new', { cwd, mcpServers: mcp.servers }))
+        session = record(
+          await rpc.request('session/new', { cwd, mcpServers: mcp.servers }).catch(setupFailure),
+        )
         agent.sessionId = text(session, 'sessionId')
       }
       if (agent.stopping || live.get(id) !== agent) throw new Error(offline)
@@ -539,40 +548,45 @@ export function makeClient(host: ExtensionHost) {
         error: 'Antigravity was stopped; the prompt was not repeated.',
       })
       const abort = () => run(stopSession(id))
+      const settle = (stopReason: string, agent?: Live) =>
+        commit(async (tx) => {
+          if (prompt.stopped) return
+          const session = await tx.doc(Session, id)
+          session.status = agent && live.get(id) === agent ? 'idle' : 'offline'
+          delete session.permission
+          await settleTurn(tx, id)
+          if (stopReason !== 'end_turn')
+            await appendAssistant(
+              tx,
+              id,
+              [],
+              stopReason === 'cancelled' ? 'aborted' : 'error',
+              stopReason === 'cancelled' ? 'Stopped' : `Stopped: ${stopReason}`,
+            )
+        })
       const finish = async (): Promise<AcpTurnResult> => {
         signal?.addEventListener('abort', abort, { once: true })
         if (signal?.aborted) abort()
         try {
           const agent = (active = await connect(id, prompt))
           if (agent.stopping || prompt.stopped) return interrupted()
-          agent.mirroredTools.clear()
-          agent.mcp.startTurn()
-          const result = record(
-            await agent.rpc.request('session/prompt', {
-              sessionId: agent.sessionId!,
-              prompt: [{ type: 'text', text: words }],
-            }),
-          )
+          let result: Record<string, unknown> = {}
+          if (!prompt.cancelled) {
+            agent.mirroredTools.clear()
+            agent.mcp.startTurn()
+            result = record(
+              await agent.rpc.request('session/prompt', {
+                sessionId: agent.sessionId!,
+                prompt: [{ type: 'text', text: words }],
+              }),
+            )
+          }
           if (agent.stopping || prompt.stopped) return interrupted()
           endPermission(agent)
           await flush(id, agent)
           const stopReason = prompt.cancelled ? 'cancelled' : text(result, 'stopReason')
           const tokens = record(result.usage).totalTokens
-          await commit(async (tx) => {
-            if (prompt.stopped) return
-            const session = await tx.doc(Session, id)
-            session.status = live.get(id) === agent ? 'idle' : 'offline'
-            delete session.permission
-            await settleTurn(tx, id)
-            if (stopReason !== 'end_turn')
-              await appendAssistant(
-                tx,
-                id,
-                [],
-                stopReason === 'cancelled' ? 'aborted' : 'error',
-                stopReason === 'cancelled' ? 'Stopped' : `Stopped: ${stopReason}`,
-              )
-          })
+          await settle(stopReason, agent)
           return prompt.stopped
             ? interrupted()
             : {
@@ -581,7 +595,12 @@ export function makeClient(host: ExtensionHost) {
                 ...(typeof tokens === 'number' ? { tokens } : {}),
               }
         } catch (error) {
-          if (prompt.stopped || active?.stopping || closed) return interrupted()
+          if (prompt.stopped || closed) return interrupted()
+          if (prompt.cancelled) {
+            await settle('cancelled', active)
+            return { stopReason: 'cancelled', response: response() }
+          }
+          if (active?.stopping) return interrupted()
           await fail(id, error)
           return { stopReason: 'error', response: response(), error: errorText(error) }
         } finally {
@@ -595,11 +614,11 @@ export function makeClient(host: ExtensionHost) {
       return { done }
     },
     async cancel(id: ConversationId) {
+      const prompt = prompts.get(id)
+      if (prompt) prompt.cancelled = true
       const agent = live.get(id)
       if (!agent) return stopSession(id)
       const request = agent.permission?.ask.id
-      const prompt = prompts.get(id)
-      if (prompt) prompt.cancelled = true
       await agent.mcp.endTurn()
       cancelAgent(agent)
       if (!agent.sessionId) agent.child.kill()

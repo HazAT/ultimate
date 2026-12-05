@@ -8,7 +8,6 @@ import { randomUUID } from 'node:crypto'
 import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context'
 import { ToolResultEntry, ToolTask } from '@earendil-works/pi-durable'
 import type { ConversationId, Harness, JsonObject, TaskId, Tx } from '@earendil-works/pi-durable'
-import { inProcess } from '../../lib/errors.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { connectRpc, RpcError } from './rpc.ts'
 import type { Json } from './rpc.ts'
@@ -43,12 +42,14 @@ export async function offered(
 
 const rerun = { type: 'text', text: 'Rerun the tool if needed.' }
 const failed = (text: string): Json => ({ isError: true, content: [{ type: 'text', text }, rerun] })
-const interrupted = (name: string, safe: boolean): Json => ({
+const harnessClosed = (error: unknown) =>
+  error instanceof Error && /(?:Harness|Session) is (?:not open|closed)/i.test(error.message)
+const interrupted = (name: string, started: boolean): Json => ({
   isError: true,
   content: [
     {
       type: 'text',
-      text: `Ultimate tool ${name} was interrupted${safe ? '; it is safe to rerun.' : ' and may have partially run; check its effects before rerunning.'}`,
+      text: `Ultimate tool ${name} was interrupted${started ? ' and may have run; check its effects before rerunning.' : '; it is safe to rerun.'}`,
     },
   ],
 })
@@ -58,19 +59,20 @@ export async function openMcp(
   id: ConversationId,
   flush: () => Promise<void>,
   admit: (tx: Tx) => Promise<void>,
+  shutdown: AbortSignal,
 ) {
   const directory = await mkdtemp(join(host.home, 'acp-'))
   const path = join(directory, 'mcp')
   const sockets = new Set<Socket>()
   let turn: { stop: AbortController; running: Set<Promise<Json>> } | undefined
   const report = (error: unknown) => host.notice(`ACP MCP: ${String(error)}`)
+  const settlement = withAbortSignal(shutdown, BACKGROUND_CONTEXT)
 
   async function call(params: Json, signal: AbortSignal): Promise<Json> {
     const request = record(params)
     const name = str(request.name)
     let harness: Harness | undefined
     let task: TaskId | undefined
-    let safe = false
     const context = withAbortSignal(signal, BACKGROUND_CONTEXT)
     try {
       const active = (harness = host.harness())
@@ -80,7 +82,6 @@ export async function openMcp(
         return failed(
           `Unknown Ultimate tool ${JSON.stringify(name)}. Available: ${tools.map((one) => one.name).join(', ') || '(none)'}.`,
         )
-      safe = tool.replay === 'safe'
       await flush()
       const callId = randomUUID()
       const taskId = await active.commit(async (tx) => {
@@ -113,11 +114,11 @@ export async function openMcp(
       const {
         state: { outcome },
       } = await active.waitForTask(taskId, context)
-      if (outcome.status === 'aborted') return interrupted(name, safe)
+      if (outcome.status === 'aborted') return interrupted(name, true)
       const receipt = 'result' in outcome ? outcome.result : undefined
       if (receipt?.kind !== 'model')
         return failed(
-          `Ultimate tool ${name} ended without a result (${outcome.status})${safe ? '' : ' and may have partially run'}.`,
+          `Ultimate tool ${name} ended without a result (${outcome.status}) and may have run; check its effects before rerunning.`,
         )
       const result = await active.commit(
         (tx) => tx.entry(ToolResultEntry, receipt.entryId),
@@ -141,15 +142,18 @@ export async function openMcp(
       }
       return { isError: message.isError, content }
     } catch (error) {
-      if (harness && task !== undefined && signal.aborted)
-        inProcess(
-          'this tool belongs to the ended ACP turn or connection and is abandoned on restart',
-          harness.abortTask(task, BACKGROUND_CONTEXT).catch(report),
-        )
-      const detail = error instanceof Error ? error.message : String(error)
-      if (signal.aborted || /(?:Harness|Session) is (?:not open|closed)/i.test(detail))
-        return interrupted(name, safe || task === undefined)
-      return failed(`Ultimate tool ${name} failed: ${detail}`)
+      if (harness && task !== undefined && signal.aborted) {
+        try {
+          await harness.abortTask(task, settlement)
+          await harness.waitForTask(task, settlement)
+        } catch (failure) {
+          if (!shutdown.aborted && !harnessClosed(failure)) throw failure
+        }
+      }
+      if (signal.aborted || harnessClosed(error)) return interrupted(name, task !== undefined)
+      return failed(
+        `Ultimate tool ${name} failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
     }
   }
 
