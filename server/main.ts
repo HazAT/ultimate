@@ -28,6 +28,7 @@ import { viteLogger } from './vite-logger.ts'
 import type { Notice } from '../shared/protocol.ts'
 
 const send = (message: ChildMessage) => process.send?.(message)
+const teardown = (step: string) => reportCore({ type: 'teardown', step })
 
 const loopbackPreviewFrameAncestors =
   "frame-ancestors 'self' http://127.0.0.1:* http://localhost:* http://*.localhost:*"
@@ -271,17 +272,21 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
     url,
     port: address.port,
     web,
-    release: () =>
-      serial(async () => {
+    release: () => {
+      teardown('waiting for the previous lifecycle step')
+      return serial(async () => {
         webHeldForSwap = true
-        if (opened) await extensions.released()
+        if (opened) await extensions.released(teardown)
+        teardown('closing the API')
         await api?.close()
         api = undefined
         http.closeAllConnections()
+        teardown('closing the Harness')
         await opened?.close()
         opened = undefined
         reportCore({ type: 'web', state: 'stopped' })
-      }),
+      })
+    },
     go: (activationError?: string) =>
       serial(async () => {
         processInfo.activationError = activationError
@@ -293,21 +298,27 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
       }),
     close() {
       extensions.stopWatching()
+      teardown('waiting for the previous lifecycle step')
       return serial(async () => {
         const stopped = new Promise<void>((resolve, reject) =>
           http.close((error) => (error ? reject(error) : resolve())),
         )
-        if (opened) await extensions.released()
+        if (opened) await extensions.released(teardown)
+        teardown('closing the API')
         await api?.close()
+        teardown('closing the Harness')
         await opened?.close()
         opened = undefined
-        await extensions.close()
+        await extensions.close(teardown)
+        teardown('closing the web build')
         await web?.close()
         await system?.close()
         await vite.close()
+        teardown('flushing telemetry')
         await host.closeTelemetry()
         reportCore({ type: 'web', state: 'stopped' })
         http.closeAllConnections()
+        teardown('closing open connections')
         await stopped
       })
     },
