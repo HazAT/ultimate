@@ -18,6 +18,7 @@ import type { ContextUsage } from '../conversations/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { describeSchedule } from './schedule.ts'
 import type { Automations as Ledger } from './server.ts'
+import type { scheduler } from './scheduler.ts'
 import type { Automation, TriggerEvent } from './types.shared.ts'
 import { RUN_TASK, STANDING } from './types.shared.ts'
 
@@ -97,7 +98,7 @@ function summary(event: EventRecord): string {
 export function triggers(
   host: ExtensionHost,
   Automations: typeof Ledger,
-  fire: (tx: Tx, a: Automation, at: number, text?: string) => Promise<unknown>,
+  fire: ReturnType<typeof scheduler>['fire'],
   scanRunsBeforeWrites: (tx: Tx) => Promise<unknown>,
 ) {
   const registered = host.resource('automations.triggers', () => new Map<string, Trigger>())
@@ -141,19 +142,27 @@ export function triggers(
     const condition = a.condition!
     const sleeper = condition.waker === undefined ? undefined : await tx.task(condition.waker)
     const sleepsUntil =
-      sleeper && sleeper.state.status !== 'terminal'
-        ? (sleeper.input as { until: number }).until
-        : undefined
+      sleeper?.state.status === 'sleeping'
+        ? sleeper.state.until
+        : sleeper && sleeper.state.status !== 'terminal'
+          ? (sleeper.input as { until: number }).until
+          : undefined
     if (!(sleepsUntil! <= until))
       condition.waker = await tx.createTask(IdleWaker, { id: a.id, until }, onRoot)
   }
   async function schedule(tx: Tx, a: Automation) {
     if (a.enabled && a.condition?.idleFor) await sleepUntil(tx, a, Date.now())
   }
-  async function evaluate(tx: Tx, a: Automation, id?: ConversationId, measured?: ContextUsage) {
-    if (!a.enabled || !a.condition || !id) return
+  async function evaluate(
+    tx: Tx,
+    a: Automation,
+    id?: ConversationId,
+    measured?: ContextUsage,
+    rechecking = false,
+  ): Promise<number | undefined> {
+    if (!a.enabled || !a.condition || !id) return undefined
     const usage = measured ?? (await tx.doc(ContextUsageDoc, id))
-    if (usage.percent === undefined) return
+    if (usage.percent === undefined) return undefined
     const condition = a.condition
     condition.value = usage.percent
     const rearmBelowPercent = condition.above - 10
@@ -161,21 +170,29 @@ export function triggers(
     const now = Date.now()
     const paused = condition.idleFor ? now - (condition.inputAt ?? a.createdAt) : undefined
     const due = firesAt(a)
-    if (usage.percent < condition.above || !condition.armed) return
+    if (usage.percent < condition.above || !condition.armed) return undefined
     if (due > now) {
       if (condition.idleFor) await sleepUntil(tx, a, due)
-      return
+      return undefined
     }
     const count = (n: number) =>
       Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
-    await fire(
+    const result = await fire(
       tx,
       a,
       now,
       `${condition.of} context ${Math.round(usage.percent)}%${usage.tokens !== undefined && usage.window !== undefined ? ` (${count(usage.tokens)}/${count(usage.window)})` : ''}${paused === undefined ? '' : ` after ${formatDuration(paused)} without the user's input`}`,
+      true,
     )
+    if ('deferred' in result) {
+      const recheckAt = now + RETRY_MS
+      if (rechecking) return recheckAt
+      await sleepUntil(tx, a, recheckAt)
+      return undefined
+    }
     condition.armed = false
     condition.firedAt = now
+    return undefined
   }
   const IdleWaker = defineTask<
     { id: string; until: number },
@@ -207,7 +224,15 @@ export function triggers(
                 checkpoint: { phase: 'retry' },
               }
             delete a.condition.waker
-            await evaluate(tx, a, target)
+            const recheckAt = await evaluate(tx, a, target, undefined, true)
+            if (recheckAt !== undefined) {
+              a.condition.waker = task.id
+              return {
+                status: 'sleeping',
+                until: recheckAt,
+                checkpoint: { phase: 'retry' },
+              }
+            }
             return { status: 'terminal', outcome: { status: 'completed', result: null } }
           }, ctx)
         })

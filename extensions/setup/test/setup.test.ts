@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
 import { afterEach, expect, it } from 'vitest'
 import { fallbackModel, summaryModelStatus } from '../../conversations/summary-model.ts'
-import { check, noteFor } from '../server.ts'
+import { check, noteFor, setupNote } from '../server.ts'
 import type { SetupIssue } from '../refs.ts'
 import { git } from '../../../lib/git.ts'
 import { writeSecret } from '../../secrets/store.ts'
@@ -303,6 +303,35 @@ it('names a stalled model without blaming the login', async () => {
     impact: expect.stringContaining('with no login error'),
   })
   expect(issue.fix).toBeUndefined()
+})
+
+it('gives network errors their own guidance even when another provider refused a login', async () => {
+  const host = await checkHost({ logins: ['dns', 'reset', 'login'] })
+  const providers = async () => [
+    {
+      provider: 'dns',
+      state: 'failing',
+      cause: 'transient',
+      error: sanitize('getaddrinfo ENOTFOUND example.com'),
+    },
+    { provider: 'reset', state: 'failing', cause: 'transient', error: sanitize('read ECONNRESET') },
+    { provider: 'login', state: 'failing', cause: 'auth', error: '401' },
+  ]
+  const issues = (
+    await check({
+      ...host,
+      want: ((api: unknown) => (api === HealthApi ? { providers } : undefined)) as never,
+    })
+  ).filter(({ area }) => area === 'Providers')
+  expect(issues.map(({ summary, fix }) => [summary, fix?.label])).toEqual([
+    ['dns ✗ ENOTFOUND', undefined],
+    ['reset ✗ ECONNRESET', undefined],
+    ['login ✗ 401', 'Log in to login again'],
+  ])
+  const note = setupNote(issues)
+  expect(note).toContain('dns ✗ ENOTFOUND. Its last call hit a network error.')
+  expect(note).toContain('reset ✗ ECONNRESET. Its last call hit a network error.')
+  expect(note).toContain('login ✗ 401. Its login was refused.')
 })
 
 it('says where to renew an expired credential instead of asking for a login', async () => {

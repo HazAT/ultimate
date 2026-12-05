@@ -4,7 +4,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
-import { defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { AgentDoc, defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { rebuiltOnOpen, meansNone, settled } from '../../lib/errors.shared.ts'
 import {
@@ -16,6 +16,7 @@ import {
 } from '../../lib/chapters.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { CloudApi } from '../cloud/api.ts'
+import { HealthApi } from '../health/api.ts'
 import { hold, release } from '../../lib/harness-hold.ts'
 import { Standing, Started as StandingStarted } from '../subagents/api.ts'
 import { Fired, Hold } from '../automations/api.ts'
@@ -494,10 +495,30 @@ export default function dream(host: ExtensionHost) {
     from: 'now',
   })
   host.implement(Hold, {
-    held: async (tx, id) => {
+    held: async (tx, id, fromCondition) => {
+      if (!(await builtInOf(tx, id))) return undefined
       const next = await tx.doc(Next, ROOT_CONVERSATION_ID)
-      const dreamedPreparedOrAsking = !!next.dream || !!next.prepared || !!next.ask
-      return dreamedPreparedOrAsking && !!(await builtInOf(tx, id))
+      if (next.dream || next.prepared || next.ask) return 'drop'
+      if (!fromCondition) return undefined
+      const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
+      if (ultimate === undefined) return undefined
+      const provider = (await tx.doc(AgentDoc, ultimate)).model?.provider
+      if (!provider) return undefined
+      const health = await host
+        .want(HealthApi)
+        ?.providers()
+        .catch((error: unknown) => {
+          host.notice(`Dream provider health: ${String(error)}`)
+          return []
+        })
+      if (
+        health?.some(
+          (entry) =>
+            entry.provider === provider && entry.state === 'failing' && entry.cause === 'transient',
+        )
+      )
+        return 'defer'
+      return undefined
     },
   })
   host.implement(DreamApi, {

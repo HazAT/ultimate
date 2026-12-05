@@ -48,8 +48,11 @@ the ask too.
 
 A chapter asks once: while an ask is open, and after a dream branch was marked or a chapter prepared
 (`dream.next.dream` or `prepared`), dream holds both through the `automations.hold` extension point, so a crossing
-neither wakes @ultimate nor opens an ask. A skipped ask opens again at the next fire. The Dream button still starts
-one; the next chapter starts with an empty `dream.next`.
+neither wakes @ultimate nor opens an ask. If health records a transient outage for @ultimate's provider, a due
+condition stays armed and rechecks each minute without a model call or inbox ask. It can fire once the provider
+is no longer marked failing and the context and idle thresholds still hold. A successful call or login change
+clears the failure; without either, the transient failure record ages out of the health check. A skipped ask opens
+again at the next fire. The Dream button still starts one; the next chapter starts with an empty `dream.next`.
 
 A fire's own input wakes @ultimate; reactor `dream/requested` opens the ask (unless one is already open) and adds a
 passive `dream.asked` entry beside it (request id `dream.asked:<automation>:<fire>`), which asks @ultimate to park its

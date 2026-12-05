@@ -38,14 +38,14 @@ export type Trigger = { event: EventToken; description: string; fields: Record<s
 export const AutomationsApi = defineApi<AutomationsService>()('automations')
 export type HoldService = {
   /**
-   * Whether automation `id` is held now, read inside `tx`: a held fire is dropped before it runs, wakes its subscribers
-   * or emits `automations.fired`; a condition counts the crossing as fired and re-arms below its threshold as usual.
+   * Whether to hold automation `id`, read inside `tx`. A held fire neither runs nor wakes subscribers. `drop`
+   * consumes a condition crossing as usual; `defer` keeps an automatic condition crossing armed and rechecks it in a minute.
    */
-  held(tx: Tx, id: string): Promise<boolean>
+  held(tx: Tx, id: string, fromCondition?: boolean): Promise<'drop' | 'defer' | undefined>
 }
 /**
- * The extension point through which the owner of an automation holds its fires while its own state makes them moot.
- * Dream provides it: no automatic dream in a chapter that already dreamed.
+ * The extension point through which an automation's owner can drop or defer a fire.
+ * Dream provides it to avoid duplicate asks or automatic asks during provider outages.
  */
 export const Hold = defineApi<HoldService>()('automations.hold')
 export const tier = 'core'

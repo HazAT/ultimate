@@ -8,7 +8,7 @@ button (a ⌘K command, or the Secrets panel at the missing secret).
 | Summary model     | the configured model has no login here (the default falls back, see below)                                                    | Summary model…    |
 | Agent models      | a definition pins a model whose provider has no login here                                                                    | Log in            |
 | Agent definitions | a definition file fails to parse, or a user or project file replaces a built-in whole instead of extending it with `addTools` |                   |
-| Providers         | a provider's latest call on this machine failed (`health`); a credit limit (402) only says to add credits                     | Log in again      |
+| Providers         | a provider is failing on this machine (`health`); each failure gets its own advice                                            | Depends on cause  |
 | Secrets           | an extension the user turned on lacks a secret it declares; `info` (optional) for a built-in that is on by default            | the Secrets panel |
 | Extensions        | an enabled extension's server facet failed to load                                                                            | Extensions panel  |
 | Project setup     | the project's `.ultimate/` is undecided (neither used nor kept global); Lander checks and Worktree setup wait for it          | Extensions panel  |
@@ -21,9 +21,9 @@ button (a ⌘K command, or the Secrets panel at the missing secret).
 A definition pinned to a provider without a login still loads (Pi resolves its model among every known model) and
 fails at its first model call, so its row says that.
 
-A provider whose calls keep failing or stalling with no login error (`cause: 'transient'`) gets no Log in again
-fix: its row says to switch models or wait, and names a stalled model (`stalled <model>`). A provider whose
-credential expired (`token_expired`, with `renew` from `health`) gets none either: its row says where to generate a new one.
+Only a refused login offers to log in again. Network errors such as `ENOTFOUND` and `ECONNRESET` say to check the
+connection; a stall names the stalled model (`stalled <model>`). A credit limit (402) says to add credits or raise
+the limit. An expired credential (`token_expired`, with `renew` from `health`) says where to generate a new one.
 
 ## Summary model fallback
 
