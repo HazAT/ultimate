@@ -1,4 +1,5 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
+import { inputToUnknown } from '../../lib/chapters.ts'
 import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -66,7 +67,8 @@ export async function resolveRecipient(
   if (id === undefined) throw new Error(`No recipient for ${to}`)
   if (id === from) throw new Error('You cannot message yourself')
   await host.harness().commit(async (tx) => {
-    if (!(await tx.conversation(id))) throw new Error(`Unknown conversation #${id}`)
+    if (!(await tx.conversation(id)))
+      throw await inputToUnknown(host, id, `Unknown conversation #${id}`)
     const { roots } = await tx.doc(Roots, ROOT_CONVERSATION_ID)
     if (roots.includes(id) && (await tx.doc(Tally, id)).since !== undefined)
       throw new Error(`#${id} is a tally and takes no inputs; use note instead`)

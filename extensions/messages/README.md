@@ -42,7 +42,8 @@ Beyond the tests, these paths were seen working in real use:
 
 - **Who may message whom.** Agents reach the user only through their own conversation (the final answer, and `ask`),
   so `to: 'user'` is refused. A subagent may message only its parent. Self-messages, unknown conversations, tallies
-  (use `note`) and the lander are refused; an unknown standing name lists the valid ones.
+  (use `note`) and the lander are refused; an unknown standing name lists the valid ones, and an id from a closed
+  chapter names that chapter and the `subagents` `continue` action that reaches it.
 - **Delivery.** An idle recipient wakes. A busy one gets a follow-up after its current run, or steering with
   `steer: true` (the default for @ultimate's messages and a parent's to its own subagent, as with `subagent message`). A message to a concluded conversation resumes it.
 - **Answers.** A message between agents is one-way: no answer comes back from it. `reply: false` is accepted and
