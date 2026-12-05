@@ -78,6 +78,7 @@ import { hasLogin, hostDefault } from '../../lib/agents.ts'
 import { admitCompaction } from '../../lib/compaction.ts'
 import { githubRepo } from '../../lib/project-identity.ts'
 import { safeToRerun } from '../../lib/replay.ts'
+import { inputToUnknown } from '../../lib/chapters.ts'
 import { affinity, sideSession } from '../../lib/side-session.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { UiState } from '../../shared/ui-state.ts'
@@ -1351,12 +1352,13 @@ export default function lineageExtension(host: ExtensionHost) {
           to: union([int({ minimum: 1 }), lit('root')]),
           text: str({ minLength: 1 }),
         }),
-        async execute({ to, text }, api) {
-          const target = await leaveNote(
-            host,
-            typeof to === 'number' ? parseConversationId(to) : to,
-            text,
-            { from: api.conversationId },
+        async execute({ to, text }, api, ctx) {
+          const id = typeof to === 'number' ? parseConversationId(to) : to
+          const target = await leaveNote(host, id, text, { from: api.conversationId }).catch(
+            async (error: unknown) => {
+              if (id === 'root' || (await host.harness().conversation(id, ctx))) throw error
+              throw await inputToUnknown(host, id, `No conversation #${id}`)
+            },
           )
           return { output: [{ type: 'text', text: `Left a note in #${target}.` }] }
         },
@@ -1392,7 +1394,9 @@ export default function lineageExtension(host: ExtensionHost) {
             const receipt = await tx.doc(NotifyReceipts, api.taskId)
             if (receipt.calls[api.callId]) return [...receipt.calls[api.callId]]
             if (!(await tx.conversation(target)))
-              throw new Error(
+              throw await inputToUnknown(
+                host,
+                target,
                 `No conversation #${target}; check the id with codemode \`ultimate.conversations()\`.`,
               )
             if (await concludedTree(host, tx, target))
