@@ -441,6 +441,31 @@ it('carries subscriber-only schedules as to-dos instead of recreating stale conv
   )
 })
 
+it("leaves a goal's own reminder behind with its goal", async () => {
+  const f = await fixture()
+  await f.source()
+  const signal = new AbortController().signal
+  await f.host.invoke(
+    'automations',
+    'create',
+    {
+      name: 'Goal reminder · goal 3',
+      schedule: 'every 30m',
+      subscribers: ['@ultimate'],
+      key: 'goal.reminder:3',
+    },
+    signal,
+  )
+  await f.host.invoke(
+    'automations',
+    'create',
+    { name: 'Standup', schedule: 'every 1d', subscribers: ['@ultimate'] },
+    signal,
+  )
+  const seed = await buildSeed(f.host, PREPARED)
+  expect(seed.automations.map(({ name }) => name)).toEqual(['Standup'])
+})
+
 it('carries event and standing context triggers, but leaves numeric context targets for recreation', async () => {
   const f = await fixture()
   await f.source()
