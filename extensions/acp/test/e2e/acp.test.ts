@@ -255,3 +255,79 @@ it('runs an agent-started ACP session’s MCP call as a native Ultimate tool', a
     await server.close()
   }
 })
+
+it('stopping a delegated turn cancels agy before its Ultimate tool settles', async () => {
+  vi.stubEnv('ULTIMATE_AGY_COMMAND', fileURLToPath(new URL('./fake-agy.mjs', import.meta.url)))
+  const home = await temp()
+  const projectRoot = join(home, 'project')
+  const entered = join(home, 'entered')
+  const cancelled = join(home, 'cancelled')
+  vi.stubEnv('FAKE_AGY_CANCELLED', cancelled)
+  const extension = join(projectRoot, '.ultimate/extensions/acp-hold')
+  await mkdir(extension, { recursive: true })
+  await writeFile(
+    join(projectRoot, '.ultimate/settings.json'),
+    JSON.stringify({ extensions: { enable: ['acp'] } }),
+  )
+  await writeFile(
+    join(extension, 'server.ts'),
+    `
+    import { writeFileSync } from 'node:fs'
+    import { defineExtension, defineTool } from '@earendil-works/pi-durable'
+    import { obj } from '@earendil-works/pi-schema'
+    import { AcpApi } from ${JSON.stringify(resolve('extensions/acp/api.ts'))}
+
+    const hold = Promise.withResolvers()
+    const stop = new AbortController()
+    const tool = defineTool({
+      name: 'hold_tool',
+      description: 'Hold until released',
+      parameters: obj({}),
+      async execute() {
+        writeFileSync(${JSON.stringify(entered)}, 'entered')
+        await hold.promise
+        return { output: [{ type: 'text', text: 'released' }] }
+      },
+    })
+    export default defineExtension({ name: 'acp-hold', tools: [tool] })
+    export const actions = {
+      async test(_args, { host, conversationId: caller }) {
+        const acp = host.need(AcpApi)
+        const id = await acp.start({ cwd: host.projectRoot, caller, skipPermissions: true })
+        const request = { name: 'hold_tool', arguments: {} }
+        return acp.prompt(id, 'Use Ultimate: ' + JSON.stringify(request), caller, stop.signal)
+      },
+      async stop() { stop.abort(); return null },
+      async release() { hold.resolve(); return null },
+    }
+  `,
+  )
+  const server = await fauxServer({ ultimateRoot: resolve('.'), home, projectRoot, userHome: home })
+  const invoke = (action: string) =>
+    server.extensions.invoke(
+      'acp-hold',
+      action,
+      null,
+      new AbortController().signal,
+      server.root.id,
+      'agent',
+    )
+  const exists = async (path: string) => (await lstat(path).catch(() => undefined)) !== undefined
+  try {
+    let settled = false
+    const turn = invoke('test')
+    void turn.then(
+      () => (settled = true),
+      () => (settled = true),
+    )
+    await until(() => exists(entered))
+    await invoke('stop')
+    await until(() => exists(cancelled))
+    expect(settled).toBe(false)
+    await invoke('release')
+    await expect(turn).resolves.toMatchObject({ stopReason: 'interrupted' })
+  } finally {
+    await invoke('release')
+    await server.close()
+  }
+})

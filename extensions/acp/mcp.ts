@@ -144,7 +144,7 @@ export async function openMcp(
     } catch (error) {
       if (harness && task !== undefined && signal.aborted) {
         try {
-          await harness.abortTask(task, settlement)
+          await harness.abortTask(task, BACKGROUND_CONTEXT)
           await harness.waitForTask(task, settlement)
         } catch (failure) {
           if (!shutdown.aborted && !harnessClosed(failure)) throw failure

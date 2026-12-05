@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { connectRpc } from '../../rpc.ts'
 
 const skip = process.argv.includes('--dangerously-skip-permissions')
 assert.deepEqual(process.argv.slice(2), skip ? ['acp', '--dangerously-skip-permissions'] : ['acp'])
 const sessionId = 'fake-session'
+const marker = process.env.FAKE_AGY_CANCELLED
+const cancelled = Promise.withResolvers()
 let model = 'gemini-pro'
 let loaded = false
 let permission
@@ -61,12 +64,17 @@ const answer = (id, text, usage) => {
   send({ id, result: { stopReason: 'end_turn', usage } })
 }
 
+const exit = () => process.stdout.write('', () => process.exit(0))
 process.on('SIGTERM', () => {
+  if (marker) {
+    void cancelled.promise.then(exit)
+    return
+  }
   if (permission !== undefined) {
     assert.ok(process.cwd())
     update('agent_message_chunk', { content: { type: 'text', text: 'Final output before exit.' } })
   }
-  process.stdout.write('', () => process.exit(0))
+  exit()
 })
 
 for await (const line of createInterface({ input: process.stdin })) {
@@ -112,12 +120,20 @@ for await (const line of createInterface({ input: process.stdin })) {
         const rawInput = { ...call.arguments, toolSummary: 'Not an MCP argument' }
         update('agent_thought_chunk', { content: { type: 'text', text: 'Ask Ultimate.' } })
         update('tool_call', { toolCallId, name, title, rawInput, status: 'in_progress' })
-        const toolResult = await mcp.request('tools/call', {
+        const pendingTool = mcp.request('tools/call', {
           ...call,
           _meta: { 'antigravity.google/conversation_id': sessionId, progressToken: 1 },
         })
-        update('tool_call_update', { toolCallId, status: 'completed' })
-        answer(id, JSON.stringify(toolResult))
+        if (marker) {
+          holding = id
+          void pendingTool.catch((error) => {
+            throw error
+          })
+        } else {
+          const toolResult = await pendingTool
+          update('tool_call_update', { toolCallId, status: 'completed' })
+          answer(id, JSON.stringify(toolResult))
+        }
         break
       }
       if (skip) {
@@ -162,6 +178,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       break
     }
     case 'session/cancel':
+      if (marker) {
+        writeFileSync(marker, 'cancelled')
+        cancelled.resolve()
+      }
       send({ id: permission ?? holding, result: { stopReason: 'cancelled' } })
       holding = undefined
       break

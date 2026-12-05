@@ -135,11 +135,11 @@ export function makeClient(host: ExtensionHost) {
   async function stopAgent(agent: Live) {
     if (agent.stopping) return agent.finished
     agent.stopping = true
-    await agent.mcp.endTurn()
     cancelAgent(agent)
     agent.child.kill()
     const cancelDeadline = deadline(1500, () => agent.child.kill('SIGKILL'))
     try {
+      await agent.mcp.endTurn()
       await agent.finished
     } finally {
       cancelDeadline()
@@ -619,9 +619,9 @@ export function makeClient(host: ExtensionHost) {
       const agent = live.get(id)
       if (!agent) return stopSession(id)
       const request = agent.permission?.ask.id
-      await agent.mcp.endTurn()
       cancelAgent(agent)
       if (!agent.sessionId) agent.child.kill()
+      await agent.mcp.endTurn()
       await edit(id, (session) => {
         if (session.permission?.id === request) delete session.permission
       })
