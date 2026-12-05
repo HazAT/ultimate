@@ -38,7 +38,9 @@ import {
   fireText,
   isId,
   isSlug,
+  RUN_PROFILE,
   STANDING,
+  THINKING,
   trimLog,
   WatcherLabel,
 } from './types.shared.ts'
@@ -47,6 +49,7 @@ import type {
   Automation,
   AutomationListItem,
   Effect,
+  RunProfile,
   Subscriber,
 } from './types.shared.ts'
 
@@ -78,10 +81,24 @@ const exists = (path: string) =>
     () => true,
     () => false,
   )
+const filled = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
+const profileOf = (from: RunProfile): RunProfile =>
+  Object.fromEntries(RUN_PROFILE.flatMap((key) => (from[key] ? [[key, from[key]]] : [])))
+const hasProfile = (m: Manifest) => Object.keys(profileOf(m)).length > 0
+const profileFor = (sub: Automation, m: Manifest) =>
+  hasProfile(m) || sub.script!.profileFromManifest ? profileOf(m) : profileOf(sub)
 function manifest(value: unknown): Manifest | undefined {
   if (!value || typeof value !== 'object') return undefined
-  const { name, ask, once, secrets, to } = value as Record<string, unknown>
+  const { name, ask, once, secrets, to, prompt, agent, model, thinking } = value as Record<
+    string,
+    unknown
+  >
   if (typeof ask !== 'string' || !ask.trim()) return undefined
+  if ([prompt, agent].some((field) => field !== undefined && !filled(field))) return undefined
+  const { provider, modelId } = (model ?? {}) as Record<string, unknown>
+  if (model !== undefined && !(filled(provider) && filled(modelId))) return undefined
+  if (thinking !== undefined && !THINKING.includes(thinking as (typeof THINKING)[number]))
+    return undefined
   if (name !== undefined && (typeof name !== 'string' || !name.trim())) return undefined
   if (once !== undefined && typeof once !== 'boolean') return undefined
   if (to !== undefined && (typeof to !== 'string' || !STANDING.test(to))) return undefined
@@ -90,17 +107,24 @@ function manifest(value: unknown): Manifest | undefined {
     (!Array.isArray(secrets) || secrets.some((s) => typeof s !== 'string'))
   )
     return undefined
+  const wakes = to ?? (prompt === undefined ? '@ultimate' : undefined)
   return {
     name: name?.trim() ?? ask.trim().slice(0, 80),
     ask: ask.trim(),
     once: once ?? true,
     ...(secrets?.length ? { secrets: secrets as string[] } : {}),
-    to: to ?? '@ultimate',
+    ...(wakes ? { to: wakes } : {}),
+    ...profileOf({
+      prompt: (prompt as string | undefined)?.trim(),
+      agent: (agent as string | undefined)?.trim(),
+      ...(model ? { model: { provider: provider as string, modelId: modelId as string } } : {}),
+      thinking: thinking as RunProfile['thinking'],
+    }),
   }
 }
 const committedManifest = ({ to, ...rest }: Manifest) => ({
   ...rest,
-  ...(to === '@ultimate' ? {} : { to }),
+  ...(to === undefined || (to === '@ultimate' && !rest.prompt) ? {} : { to }),
 })
 type Delivery = {
   sub: Automation
@@ -211,6 +235,8 @@ export function supervisor(
         sub.script!.once,
         sub.script!.secrets,
         sub.script!.to,
+        profileOf(sub),
+        !!sub.script!.profileFromManifest,
       ])
     const differs = (subs: Record<string, Automation>) =>
       [...found].some(([id, m]) => {
@@ -218,7 +244,16 @@ export function supervisor(
         return (
           !sub ||
           (sub.scope === 'project' &&
-            fields(sub) !== JSON.stringify([m.name, m.ask, m.once, m.secrets, m.to]))
+            fields(sub) !==
+              JSON.stringify([
+                m.name,
+                m.ask,
+                m.once,
+                m.secrets,
+                m.to,
+                profileFor(sub, m),
+                hasProfile(m) || !!sub.script!.profileFromManifest,
+              ]))
         )
       }) || Object.values(subs).some(gone)
     const current =
@@ -243,11 +278,13 @@ export function supervisor(
               ask: m.ask,
               once: m.once,
               ...(m.secrets ? { secrets: m.secrets } : {}),
-              to: m.to,
+              ...(m.to ? { to: m.to } : {}),
+              ...(hasProfile(m) ? { profileFromManifest: true } : {}),
               conversationId: await agentConversation(tx, prepared, id, m.name),
               state: 'stopped',
             },
-            subscribers: [m.to],
+            ...profileOf(m),
+            subscribers: m.to ? [m.to] : [],
             runs: [],
             createdAt: now,
             updatedAt: now,
@@ -255,14 +292,22 @@ export function supervisor(
           }
         else if (sub?.scope === 'project') {
           const before = sub.script!.to
-          sub.subscribers = [...new Set([...sub.subscribers.filter((s) => s !== before), m.to])]
+          if (m.to !== before || (!m.prompt && !sub.subscribers.length))
+            sub.subscribers = [
+              ...new Set([...sub.subscribers.filter((s) => s !== before), ...(m.to ? [m.to] : [])]),
+            ]
           delete sub.script!.secrets
+          delete sub.script!.to
+          const profile = profileFor(sub, m)
+          for (const key of RUN_PROFILE) delete sub[key]
           sub.name = m.name
+          Object.assign(sub, profile)
           Object.assign(sub.script!, {
             ask: m.ask,
             once: m.once,
-            to: m.to,
+            ...(m.to ? { to: m.to } : {}),
             ...(m.secrets ? { secrets: m.secrets } : {}),
+            ...(hasProfile(m) ? { profileFromManifest: true } : {}),
           })
           sub.updatedAt = now
         }
@@ -829,6 +874,7 @@ export function supervisor(
     projectDir,
     manifest,
     committedManifest,
+    profileOf,
     snapshot,
     validId,
     agentConversation,

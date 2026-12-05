@@ -51,6 +51,7 @@ export type Automation = {
     once: boolean
     secrets?: string[]
     to?: string
+    profileFromManifest?: true
     conversationId: ConversationId
     state: 'writing' | 'running' | 'investigating' | 'failed' | 'stopped' | 'done'
     failures?: ConsecutiveUnplannedExits
@@ -105,7 +106,16 @@ export type Args = Partial<CreateArgs> & {
   lines?: number
   reason?: string
 }
-export type Manifest = { name: string; ask: string; once: boolean; secrets?: string[]; to: string }
+export const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+export type RunProfile = Pick<Automation, 'prompt' | 'agent' | 'model' | 'thinking'>
+export const RUN_PROFILE = ['prompt', 'agent', 'model', 'thinking'] as const
+export type Manifest = {
+  name: string
+  ask: string
+  once: boolean
+  secrets?: string[]
+  to?: string
+} & RunProfile
 export const STANDING = /^@[a-zA-Z0-9_-]+$/
 export const FAILURE_LIMIT = 3
 export type Effect = { id: string; action: string; previousPid?: number }
