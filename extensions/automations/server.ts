@@ -265,6 +265,8 @@ function backend(host: ExtensionHost) {
       prepared.previousOnce = script.once
       const changed = (key: (typeof RUN_PROFILE)[number]) =>
         args[key] === undefined ? sub[key] : args[key] || undefined
+      if (!changed('prompt') && args.subscribers?.length === 0)
+        throw new Error('At least one of prompt or subscribers is required')
       await writeJson(
         join(projectDir(id), MANIFEST),
         committedManifest(
