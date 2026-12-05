@@ -35,7 +35,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
   const images = createMemo(() => {
     const item = message()
     return item?.images && typeof item.from === 'number'
-      ? { from: item.from, entry: item.images.entry }
+      ? { from: item.from, entry: item.images.entry, label: item.images.label }
       : undefined
   })
   const sender = createMemo(() => senderOf(props.entry))
@@ -109,7 +109,11 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
           <Show when={images()}>
             {(image) => (
               <div class="mt-4 overflow-hidden rounded-lg border border-border/70 bg-card/60 [&>div]:border-t-0">
-                <MessageImages conversation={image().from} entry={image().entry} />
+                <MessageImages
+                  conversation={image().from}
+                  entry={image().entry}
+                  label={image().label}
+                />
               </div>
             )}
           </Show>

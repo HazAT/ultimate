@@ -75,7 +75,13 @@ export function Bubble(props: {
         data-ui="message-card-body"
       >
         <Show when={props.message?.images}>
-          {(images) => <MessageImages conversation={props.from} entry={images().entry} />}
+          {(images) => (
+            <MessageImages
+              conversation={props.from}
+              entry={images().entry}
+              label={images().label}
+            />
+          )}
         </Show>
         {props.children}
         <Show when={answer()}>

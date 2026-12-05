@@ -18,7 +18,7 @@ import { join, resolve } from 'node:path'
 import { awaitWithContext } from '@earendil-works/chord/context'
 import { fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
-import { obj } from '@earendil-works/pi-schema'
+import { obj, str } from '@earendil-works/pi-schema'
 import {
   configure,
   defineExtension,
@@ -271,6 +271,13 @@ async function fixture(sendGate?: {
           },
         }),
         defineTool({
+          name: 'shot',
+          description: 'Like reading a screenshot file: returns one image',
+          parameters: obj({ path: str() }),
+          replay: 'safe',
+          execute: async () => ({ output: [png(0)] }),
+        }),
+        defineTool({
           name: 'noop',
           description: 'Like a remember call beside an ask; a background entry lands mid-round',
           parameters: obj({}),
@@ -287,6 +294,7 @@ async function fixture(sendGate?: {
   )
   const observed: string[] = []
   const transcripts: string[] = []
+  let shotSend: { to: string; path: string } | undefined
   const route: FauxResponseFactory = (transcript) => {
     prepared.faux!.appendResponses([route])
     transcripts.push(JSON.stringify(transcript.messages))
@@ -301,6 +309,17 @@ async function fixture(sendGate?: {
       return fauxAssistantMessage([fauxToolCall('branch', JSON.parse(command.slice(7)))], {
         stopReason: 'toolUse',
       })
+    if (last.role === 'user' && command.startsWith('SHOT ')) {
+      shotSend = JSON.parse(command.slice(5))
+      return fauxAssistantMessage([fauxToolCall('shot', { path: shotSend!.path })], {
+        stopReason: 'toolUse',
+      })
+    }
+    if (last.role === 'toolResult' && last.toolName === 'shot' && shotSend)
+      return fauxAssistantMessage(
+        [fauxToolCall('message', { to: shotSend.to, text: 'See this', images: 'latest' })],
+        { stopReason: 'toolUse' },
+      )
     if (last.role === 'user' && command.startsWith('SEND ')) {
       const {
         to,
@@ -1336,6 +1355,14 @@ it('forwards images from the sender to a message recipient, by latest in this tu
   const byId = messages.find((m) => m.text === 'By id')!
   await until(async () => (await placed(f, f.recipient.id, byId.id)) !== undefined)
   expect(imagesIn(await placed(f, f.recipient.id, byId.id))).toEqual([png(0), png(1)])
+})
+it('labels images forwarded from a tool result with the step that produced them', async () => {
+  const f = await fixture()
+  const to = `#${f.recipient.id}`
+  const shot = `SHOT ${JSON.stringify({ to, path: '/tmp/cuv50/after/pay-oos.png' })}`
+  await (await f.opened.root.submit({ type: 'input', content: shot }, context)).wait(context)
+  await until(async () => (await f.log())!.messages[0]?.images !== undefined)
+  expect((await f.log())!.messages[0].images).toMatchObject({ count: 1, label: 'after / pay oos' })
 })
 it('refuses image references that do not resolve or exceed the limits', async () => {
   const f = await fixture()
