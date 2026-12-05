@@ -5,7 +5,11 @@ import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
-import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context'
+import {
+  awaitWithContext,
+  BACKGROUND_CONTEXT,
+  withAbortSignal,
+} from '@earendil-works/chord/context'
 import { ToolResultEntry, ToolTask } from '@earendil-works/pi-durable'
 import type { ConversationId, Harness, JsonObject, TaskId, Tx } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -144,7 +148,7 @@ export async function openMcp(
     } catch (error) {
       if (harness && task !== undefined && signal.aborted) {
         try {
-          await harness.abortTask(task, BACKGROUND_CONTEXT)
+          await awaitWithContext(harness.abortTask(task, BACKGROUND_CONTEXT), settlement)
           await harness.waitForTask(task, settlement)
         } catch (failure) {
           if (!shutdown.aborted && !harnessClosed(failure)) throw failure
