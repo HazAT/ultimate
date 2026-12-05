@@ -196,6 +196,7 @@ function localReads(host: ExtensionHost, context: Context) {
       return database ? readChapterOffThread(database, op, args, context.abortSignal) : live(args)
     }
   return {
+    system: () => host.system(),
     conversations: history('conversations', 0, () => listed()),
     entries: history('entries', 1, ([conversation, options]) =>
       entries(conversation, options as EntriesOptions),
@@ -261,8 +262,8 @@ function helpers(host: ExtensionHost): Helper[] {
   return [
     {
       name: 'system',
-      summary: '() — host, process and build',
-      execute: () => host.system(),
+      summary: '(options?) — host, process and build',
+      execute: read('system', 0),
     },
     {
       name: 'projects',

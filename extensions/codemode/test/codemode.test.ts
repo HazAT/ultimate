@@ -772,7 +772,8 @@ it("reads another running project's history through its API, and names a project
     const tail = await ultimate.entries(list[0].id, { project: 'POE2-RUST', kinds: ['pi.user'], limit: 1 });
     const own = await ultimate.search(needle);
     const theirs = await ultimate.doc('pi.codemode.store', undefined, { project: 'poe2-rust' });
-    return { found: found.length, tail: tail[0].kind, own: own.length, theirs: JSON.stringify(theirs) };`,
+    const system = await ultimate.system({ project: 'poe2-rust' });
+    return { found: found.length, tail: tail[0].kind, own: own.length, theirs: JSON.stringify(theirs), root: system.project.root };`,
   )
   // Their conversation 1 ran a script but stored nothing.
   expect(asked.value).toEqual({
@@ -780,6 +781,7 @@ it("reads another running project's history through its API, and names a project
     tail: 'pi.user',
     own: 0,
     theirs: '{"values":{}}',
+    root: otherRoot,
   })
   // Naming this project reads here, defaulting to the calling conversation as without a project.
   await run(server, `store('here-key', 1); return 1`)
@@ -795,6 +797,9 @@ it("reads another running project's history through its API, and names a project
   const stopped = await run(server, `return await ultimate.entries(1, { project: 'poe2-rust' })`)
   expect(stopped.data.isError).toBe(true)
   expect(stopped.text).toContain('poe2-rust is not running on this machine; start it to query it')
+  const stoppedSystem = await run(server, `return await ultimate.system({ project: 'poe2-rust' })`)
+  expect(stoppedSystem.data.isError).toBe(true)
+  expect(stoppedSystem.text).toContain('poe2-rust is not running on this machine')
   const unknown = await run(server, `return await ultimate.entries(1, { project: 'nope' })`)
   expect(unknown.text).toContain('Unknown project nope')
   expect(unknown.text).toContain('poe2-rust')

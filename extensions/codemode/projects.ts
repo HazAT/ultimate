@@ -2,7 +2,15 @@ import type { JsonValue } from '@earendil-works/chord/json'
 import { locate, postAction } from '../../lib/remote.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 
-export const READS = ['conversations', 'entries', 'search', 'trace', 'traceTree', 'doc'] as const
+export const READS = [
+  'system',
+  'conversations',
+  'entries',
+  'search',
+  'trace',
+  'traceTree',
+  'doc',
+] as const
 export type Read = (typeof READS)[number]
 
 export async function readProject(
