@@ -25,6 +25,7 @@ import { watchSteer } from '../../lib/steer.ts'
 import { debounce } from '../../lib/timers.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
+import { PendingWork } from '../coding-tools/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { Profile } from '../subagents/api.ts'
 import { testCommand } from './matcher.ts'
@@ -49,6 +50,16 @@ type Joined = {
   waiters: ConversationId[]
   delivered?: ConversationId[]
   status?: Result['status']
+}
+
+async function clearPending(tx: Tx, task: TaskId, waiters: ConversationId[]) {
+  const { pending } = await tx.doc(PendingWork, ROOT_CONVERSATION_ID)
+  for (const id of waiters) {
+    const work = pending[id]
+    if (!work) continue
+    delete work[String(task)]
+    if (!Object.keys(work).length) delete pending[id]
+  }
 }
 
 const recentPasses = 100
@@ -405,6 +416,7 @@ export default function tester(
               if (!saved) return
               saved.delivered = [...(saved.delivered ?? []), waiter]
               saved.status = result.status
+              await clearPending(tx, runtime.taskId, [waiter])
             }, context)
           }
           let joinedMeanwhile = false
@@ -423,7 +435,11 @@ export default function tester(
     abort: (task, runtime, context) =>
       runtime.commit(async (tx) => {
         const runs = await tx.doc(Runs, ROOT_CONVERSATION_ID)
-        if (runs.runs[task.input.key]?.task === runtime.taskId) delete runs.runs[task.input.key]
+        const saved = runs.runs[task.input.key]
+        if (saved?.task === runtime.taskId) {
+          await clearPending(tx, runtime.taskId, saved.waiters)
+          delete runs.runs[task.input.key]
+        }
         return { status: 'terminal', outcome: { status: 'aborted' } } as const
       }, context),
   })
@@ -459,9 +475,16 @@ export default function tester(
       const me = api.conversationId
       const { task, joined } = await api.commit(async (tx) => {
         const runs = await tx.doc(Runs, ROOT_CONVERSATION_ID)
+        const recordPending = async (id: TaskId) => {
+          const { pending } = await tx.doc(PendingWork, ROOT_CONVERSATION_ID)
+          pending[me] = { ...pending[me], [String(id)]: 'test' }
+        }
         const found = runs.runs[key]
         if (found && (await tx.task(found.task))?.state.status !== 'terminal') {
-          if (!found.waiters.includes(me)) found.waiters.push(me)
+          if (!found.waiters.includes(me)) {
+            found.waiters.push(me)
+            await recordPending(found.task)
+          }
           return { task: found.task, joined: true }
         }
         const id = await tx.createTask(
@@ -474,6 +497,7 @@ export default function tester(
           },
         )
         runs.runs[key] = { task: id, waiters: [me] }
+        await recordPending(id)
         return { task: id, joined: false }
       }, context)
       const text = (line: string) => ({

@@ -79,7 +79,7 @@ function useStates() {
             ? ('subagent' as const)
             : ('other' as const),
       runState: overview()[id]?.runState,
-      busy: own?.ownerTaskId !== undefined ? own.busy : underway(id),
+      busy: underway(id) !== undefined,
       parked: parked()?.has(id) ?? false,
     }
     return {
@@ -194,9 +194,7 @@ function Lanes() {
   const list = () => lanes()?.data?.lanes ?? noLanes
   const states = createMemo(() => new Map(list().map((lane) => [lane.conversation, stateOf(lane)])))
   const running = () =>
-    list().filter(
-      (lane) => lane.runs.length && states().get(lane.conversation)?.state === 'running',
-    ).length
+    list().filter((lane) => states().get(lane.conversation)?.state === 'running').length
   const waits = () => [...states().values()].some((entry) => entry.state === 'waits')
   return (
     <main class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">

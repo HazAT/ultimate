@@ -1,8 +1,17 @@
-/** Coding tools in the browser: the event each commit made through the bash tool records. Browser-safe. */
+/** Coding tools in the browser: bash groups, pending work, cancellation and commit events. Browser-safe. */
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { defineEntry } from '@earendil-works/pi-durable'
 import { defineEvent } from '../../shared/events.ts'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
+
+/** On the root: bash groups still running, by the conversation that started them. */
+export const BackgroundGroupsDoc = docRef<{ started: Record<string, string[]> }>(
+  'coding-tools.background',
+)
+/** On the root: test and Antigravity task keys that still owe each conversation an input. */
+export const PendingWorkDoc = docRef<{ pending: Record<string, Record<string, 'test' | 'agy'>> }>(
+  'coding-tools.pending',
+)
 
 /** Per conversation: the bash calls the user cancelled and are still running, by call id → when (ms). */
 export const CancelledDoc = docRef<{ calls: Record<string, number> }>('coding-tools.cancelled')

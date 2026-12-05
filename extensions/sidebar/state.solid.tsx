@@ -11,7 +11,6 @@ import {
   useDocOf,
   useNow,
   useStore,
-  useTasks,
   useUiState,
   useAllProvided,
   useProvided,
@@ -82,7 +81,6 @@ export function useSidebarData() {
   const workspaces = useDocOf(() => ROOT, WorkspacesDoc)
   const index = () => workspaces() ?? emptyWorkspaces
   const conversations = useConversations()
-  const tasks = useTasks()
   const standingIds = useDocOf(() => ROOT, StandingDoc)
   const ultimateId = () => standingIds()?.ultimate
   const parkedRuns = useProvided(ParkedRuns, () => null)
@@ -100,16 +98,7 @@ export function useSidebarData() {
   const byId = createMemo(
     () => new Map(conversations().map((conversation) => [conversation.id, conversation])),
   )
-  const foreground = createMemo(
-    () =>
-      new Set(
-        Object.values(tasks()?.tasks ?? {})
-          .filter((task) => !task.background)
-          .map((task) => task.conversationId),
-      ),
-  )
-  const busy = (id: ConversationId) =>
-    !parked(id) && (foreground().has(id) || row(id)?.runState === 'working')
+  const busy = (id: ConversationId) => !parked(id) && underway(id) === 'self'
   const byConversation = (id: ConversationId): SidebarConversation => ({
     ...byId().get(id)!,
     busy: busy(id),
@@ -122,16 +111,6 @@ export function useSidebarData() {
     return current?.id
   }
   const shownTop = createMemo(() => topOf(shownId()))
-  const working = createMemo(() => {
-    const result = new Map<ConversationId, 'self' | 'subagents'>()
-    for (const { id, parentConversationId, ownerTaskId } of conversations()) {
-      if (parentConversationId !== undefined && ownerTaskId === undefined) continue
-      if (!busy(id)) continue
-      const top = topOf(id)
-      if (top !== undefined) result.set(top, top === id ? 'self' : (result.get(top) ?? 'subagents'))
-    }
-    return result
-  })
   const hidden = createMemo(() => hiddenConversationIds(conversations(), concludedIds()))
   const topLevel = createMemo(() =>
     topLevelRows(conversations(), unlisted()).toSorted(newestInputFirst),
@@ -147,11 +126,11 @@ export function useSidebarData() {
     }
     return result
   })
-  const facts = (id: ConversationId, live = underway(id)) => ({
+  const facts = (id: ConversationId) => ({
     id,
     kind: 'other' as const,
     runState: row(id)?.runState,
-    busy: live,
+    busy: underway(id) !== undefined,
     parked: parked(id),
   })
   const unseen = (conversation: SidebarConversation) => {
@@ -186,7 +165,6 @@ export function useSidebarData() {
     ultimateId,
     underway,
     unseen,
-    working,
   }
 }
 

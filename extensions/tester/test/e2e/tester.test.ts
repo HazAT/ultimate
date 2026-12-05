@@ -3,10 +3,11 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
-import type { ConversationId } from '@earendil-works/pi-durable'
+import { ROOT_CONVERSATION_ID, type ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { context } from '../../../../server/harness.ts'
 import { fauxServer, post, removeTemp, temp, until } from '../../../../test/helpers.ts'
+import { PendingWork } from '../../../coding-tools/api.ts'
 import { TestResultEntry } from '../../refs.ts'
 
 type Server = Awaited<ReturnType<typeof fauxServer>>
@@ -137,13 +138,20 @@ it('joins an identical request to the running one, and reuses a pass of the same
     'waits.test.mjs',
     "while (!existsSync('signals/go')) await new Promise((r) => setTimeout(r, 50))",
   )
+  const pending = async () =>
+    (await server.harness.snapshot(PendingWork, ROOT_CONVERSATION_ID, context))?.pending
   await callTest(server, first, command)
+  const firstWaiter = (await pending())?.[first]
+  expect(Object.entries(firstWaiter ?? {})).toEqual([[expect.stringMatching(/^\d+$/), 'test']])
   await callTest(server, second, command)
+  expect(await pending()).toEqual({ [first]: firstWaiter, [second]: firstWaiter })
   expect(await logs(server)).toHaveLength(1)
   await writeFile(join(project, 'signals/go'), '')
   const [one] = await delivered(server, first, 1)
   const [two] = await delivered(server, second, 1)
   expect(one.data.run).toBe(two.data.run)
+  expect(firstWaiter).toEqual({ [one.data.run]: 'test' })
+  expect(await pending()).toEqual({})
   expect(one.data.reused).toBeUndefined()
 
   await callTest(server, first, command)

@@ -9,12 +9,13 @@ import {
   defineTool,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
 import { meansNone } from '../../lib/errors.shared.ts'
 import { formatDuration } from '../../lib/format.shared.ts'
 import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import { watchSteer } from '../../lib/steer.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { PendingWork } from '../coding-tools/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { AntigravityResultEntry } from './refs.ts'
 import type { AntigravityResult as Result } from './refs.ts'
@@ -65,6 +66,14 @@ const content = (result: Result) =>
     ...(result.error ? [`Error: ${result.error}`] : []),
     result.response ? `Response:\n${result.response}` : '(no response)',
   ].join('\n')
+
+async function clearPending(tx: Tx, caller: ConversationId, task: TaskId) {
+  const { pending } = await tx.doc(PendingWork, ROOT_CONVERSATION_ID)
+  const work = pending[caller]
+  if (!work) return
+  delete work[String(task)]
+  if (!Object.keys(work).length) delete pending[caller]
+}
 
 export default function antigravity(
   host: Pick<ExtensionHost, 'harness' | 'home' | 'need' | 'notice' | 'onOpen'>,
@@ -212,15 +221,16 @@ export default function antigravity(
               entry: { kind: AntigravityResultEntry.kind, data: result },
               content: content(result),
             })
+          await clearPending(tx, caller, runtime.taskId)
           return { status: 'terminal', outcome: { status: 'completed', result: result.status } }
         }, context)
       },
     },
-    abort: (_task, runtime, context) =>
-      runtime.commit(
-        () => ({ status: 'terminal', outcome: { status: 'aborted' } }) as const,
-        context,
-      ),
+    abort: (task, runtime, context) =>
+      runtime.commit(async (tx) => {
+        await clearPending(tx, task.input.caller, runtime.taskId)
+        return { status: 'terminal', outcome: { status: 'aborted' } } as const
+      }, context),
   })
 
   const tool = defineTool({
@@ -236,19 +246,20 @@ export default function antigravity(
       if (!text.trim()) throw new Error('Give agy a task')
       if (!api.env) throw new Error('No execution environment is configured')
       const caller = api.conversationId
-      const task = await api.commit(
-        (tx) =>
-          tx.createTask(
-            Run,
-            { task: text, cwd: api.env!.cwd, caller, ...(conversation ? { conversation } : {}) },
-            {
-              conversationId: ROOT_CONVERSATION_ID,
-              ownership: { kind: 'conversation' },
-              background: true,
-            },
-          ),
-        context,
-      )
+      const task = await api.commit(async (tx) => {
+        const id = await tx.createTask(
+          Run,
+          { task: text, cwd: api.env!.cwd, caller, ...(conversation ? { conversation } : {}) },
+          {
+            conversationId: ROOT_CONVERSATION_ID,
+            ownership: { kind: 'conversation' },
+            background: true,
+          },
+        )
+        const { pending } = await tx.doc(PendingWork, ROOT_CONVERSATION_ID)
+        pending[caller] = { ...pending[caller], [String(id)]: 'agy' }
+        return id
+      }, context)
       const reply = (line: string) => ({ output: [{ type: 'text' as const, text: line }] })
       if (!wait)
         return reply(

@@ -23,6 +23,7 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
 import { api, cn, errorMessage, formatAgo, notify, Provided, useProvided } from '@/sdk/solid'
+import type { Underway } from '../../lib/underway.shared.ts'
 import { RenameAction } from '../conversations/refs.ts'
 import {
   ConversationEpic,
@@ -61,10 +62,14 @@ const settled = {
 const settledState = (state: ConversationState) =>
   settled[state as keyof typeof settled] as (typeof settled)[keyof typeof settled] | undefined
 
-type Working = 'self' | 'subagents'
+export const workingLabels: Record<Underway, string> = {
+  self: 'Working',
+  below: 'Subagents working',
+  background: 'Background running',
+}
 function Mark(props: {
   id: ConversationId
-  working?: Working
+  working?: Underway
   unseen?: boolean
   state: ConversationState
   wait?: string
@@ -73,9 +78,7 @@ function Mark(props: {
   const known = () => (props.working ? undefined : settledState(props.state))
   const label = () =>
     props.working
-      ? props.working === 'self'
-        ? 'Working'
-        : 'Subagents working'
+      ? workingLabels[props.working]
       : ((props.state === 'awaiting' ? props.wait : undefined) ?? known()?.label ?? 'New answer')
   const glyph = () => (
     <Show
@@ -216,11 +219,8 @@ export function Row(props: {
   const facts = createMemo(() => data.facts(id()))
   const state = createMemo(() => conversationState(facts(), data.log(), data.timers()))
   const wait = () => (state() === 'awaiting' ? data.labelOf(facts()) : undefined)
-  const working = () =>
-    state() === 'waits'
-      ? undefined
-      : (data.working().get(id()) ?? (state() === 'working' ? 'self' : undefined))
-  const phase = useProvided(ConversationPhase, () => (working() ? id() : undefined))
+  const working = () => (state() === 'working' ? data.underway(id()) : undefined)
+  const phase = useProvided(ConversationPhase, () => (working() === 'self' ? id() : undefined))
   const unseen = () => data.unseen(props.conversation) && !working()
   const activity = () => data.row(id())?.activity
   const feature = () => data.row(id())?.feature
@@ -530,7 +530,7 @@ export function ChildRow(props: {
         id: props.id,
         kind: 'subagent',
         runState: data.row(props.id)?.runState,
-        busy: conversation().busy,
+        busy: data.underway(props.id) !== undefined,
         parked: data.parked(props.id),
       },
       data.log(),
@@ -595,7 +595,12 @@ export function ChildRow(props: {
             )}
           </Show>
         </Show>
-        <Mark id={props.id} inert state={state()} working={working() ? 'self' : undefined} />
+        <Mark
+          id={props.id}
+          inert
+          state={state()}
+          working={working() ? data.underway(props.id) : undefined}
+        />
         <span class="pointer-events-auto contents">
           <Provided
             point={ConversationTaskChip}

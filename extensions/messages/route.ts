@@ -10,6 +10,8 @@ import type {
 import { awaitWithContext } from '@earendil-works/chord/context'
 import type { Context } from '@earendil-works/chord/context'
 import { defineTask, InboxDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { parseTaskId } from '../../lib/ids.shared.ts'
+import { BackgroundGroups, PendingWork } from '../coding-tools/api.ts'
 import { onCommit } from '../../lib/commits.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
@@ -28,12 +30,25 @@ import { scanNonterminalTasks } from './tasks.ts'
 async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, notifies: boolean) {
   if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return true
   if ((await scanNonterminalTasks(tx, 'ultimate.subagent-reporter', id)).length) return true
-  return (
-    notifies &&
+  if (!notifies) return false
+  if (
     (await scanNonterminalTasks(tx, 'lineage.notify', id)).some(
       (task) => (task.input as { wake?: unknown }).wake !== false,
     )
   )
+    return true
+  return hasBackgroundWork(tx, id)
+}
+
+async function hasBackgroundWork(tx: Tx, id: ConversationId) {
+  if ((await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[id]?.length) return true
+  for (const task of Object.keys(
+    (await tx.doc(PendingWork, ROOT_CONVERSATION_ID)).pending[id] ?? {},
+  )) {
+    const status = (await tx.task(parseTaskId(Number(task))))?.state.status
+    if (status !== undefined && status !== 'terminal') return true
+  }
+  return false
 }
 
 async function concludedOrWorkUnderway(

@@ -17,7 +17,6 @@ import { git, isolatable } from '../../lib/git.ts'
 import { meansNone, overshadowed, settled } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { BackgroundGroups } from '../coding-tools/api.ts'
 import { ConversationsApi, ExternalSessions } from '../conversations/api.ts'
 import { Branches } from './api.ts'
 import { StillOpenEntry, WorkspacesDoc } from './refs.ts'
@@ -222,8 +221,7 @@ export function workspaces(host: Host) {
     (): { last?: WorkspaceDisk; running?: Promise<WorkspaceDisk> } => ({}),
   )
   const working = async (tx: Tx, id: ConversationId) =>
-    Boolean((await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[id]?.length) ||
-    ((await host.want(Branches)?.working(tx, id)) ?? false)
+    (await host.want(Branches)?.working(tx, id)) ?? false
   const Lander = createLander(host, Workspaces, serializeSourceWrites, {
     starter: async (id, context) => host.want(Branches)?.starter(id, context),
     working,

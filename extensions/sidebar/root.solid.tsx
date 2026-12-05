@@ -31,7 +31,14 @@ import type { Landing } from './landings.web.ts'
 import { earlierKey, foldLines } from './fold.web.ts'
 import type { FoldLine } from './fold.web.ts'
 import { PreviewUp, RowEnd, UnderRow } from './points.web.ts'
-import { ChildRow, EpicLine, RenameField, RowMenu, useRename } from './rows.solid.tsx'
+import {
+  ChildRow,
+  EpicLine,
+  RenameField,
+  RowMenu,
+  useRename,
+  workingLabels,
+} from './rows.solid.tsx'
 import { Section } from './section.solid.tsx'
 import { shell, useData, useSidebarState, useSurface } from './state.solid.tsx'
 import type { SidebarConversation } from './state.solid.tsx'
@@ -75,9 +82,9 @@ const appearance = {
 
 function useBranchState(id: () => ConversationId, reviewing: () => boolean) {
   const data = useData()
-  const phase = useProvided(ConversationPhase, () => (data.working().has(id()) ? id() : undefined))
+  const phase = useProvided(ConversationPhase, () => (data.busy(id()) ? id() : undefined))
   const previewUp = useProvided(PreviewUp, id)
-  const facts = createMemo(() => data.facts(id(), data.working().has(id()) || data.underway(id())))
+  const facts = createMemo(() => data.facts(id()))
   const wait = createMemo(() => conversationWait(facts(), data.log(), data.timers()))
   return createMemo((): { label: string; tone: keyof typeof appearance } => {
     const queued = data.index().queue.find((item) => item.conversationId === id())
@@ -87,8 +94,15 @@ function useBranchState(id: () => ConversationId, reviewing: () => boolean) {
     const state = conversationState(facts(), data.log(), data.timers())
     if (state === 'working') {
       const current = phase()
+      const work = data.underway(id())
       return {
-        label: reviewing() ? 'reviewing' : current && !current.waiting ? current.word : 'working',
+        label: reviewing()
+          ? 'reviewing'
+          : current && !current.waiting
+            ? current.word
+            : work === 'below' || work === 'background'
+              ? workingLabels[work]
+              : 'working',
         tone: 'brand',
       }
     }
@@ -127,7 +141,7 @@ const silentTooLong = 10 * 60_000
 
 function ActivityLine(props: { id: ConversationId; activity: Activity }) {
   const data = useData()
-  const working = () => data.working().get(props.id) === 'self'
+  const working = () => data.busy(props.id)
   const idle = () => (props.activity.lastAt === undefined ? 0 : data.now() - props.activity.lastAt)
   const silent = () => working() && idle() >= silentTooLong
   const workers = () => props.activity.workers
@@ -155,7 +169,7 @@ function ActivityLine(props: { id: ConversationId; activity: Activity }) {
           data-silent={silent() || undefined}
           title={`Last activity ${formatAgo(props.activity.lastAt!, data.now(), { ago: true })}`}
         >
-          idle {formatAgo(props.activity.lastAt!, data.now())}
+          quiet {formatAgo(props.activity.lastAt!, data.now())}
         </span>
       </Show>
     </span>
@@ -267,7 +281,7 @@ function PhasedFlightRow(props: {
       <Show when={props.activity}>
         {(activity) => <ActivityLine activity={activity()} id={props.id} />}
       </Show>
-      <EpicLine id={props.id} working={data.working().get(props.id) === 'self'} />
+      <EpicLine id={props.id} working={data.busy(props.id)} />
       <Provided point={UnderRow} input={{ conversation: props.id }} />
       <FlightChildren id={props.id} />
     </li>
@@ -283,7 +297,7 @@ function FlightChildren(props: { id: ConversationId }) {
       id,
       kind: 'subagent' as const,
       runState: data.row(id)?.runState,
-      busy: data.byConversation(parseConversationId(id)).busy,
+      busy: data.underway(id) !== undefined,
       parked: data.parked(parseConversationId(id)),
     }
     const state = conversationState(facts, data.log())
@@ -415,7 +429,7 @@ function useFlightActivity(branches: () => readonly ConversationId[]) {
       )
       .join(' '),
   )
-  const anyBusy = createMemo(() => branches().some((id) => data.working().has(id)))
+  const anyBusy = createMemo(() => branches().some((id) => data.underway(id) !== undefined))
   const reads = mapArray(keys, (key) =>
     useAction(
       ActivityAction,

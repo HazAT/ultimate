@@ -12,6 +12,7 @@ import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
+import { BackgroundGroupsDoc } from '../../../coding-tools/refs.ts'
 import { OverviewDoc } from '../../../conversations/refs.ts'
 import { ConversationPhase } from '../../../conversations/ui.solid.tsx'
 import { RootsDoc } from '../../../lineage/refs.ts'
@@ -203,7 +204,7 @@ it("shows the coordinator's own turns and calls, the tree's cost, its workers an
     flush()
     expect(line()?.textContent).toContain('3 turns · 41 calls · $2.25 · with 1 worker')
   })
-  expect(line()?.textContent).toContain('with 1 worker·idle 20m')
+  expect(line()?.textContent).toContain('with 1 worker·quiet 20m')
   expect(line()?.querySelector('[data-silent]')).not.toBeNull()
   root().send('doc', {
     kind: OverviewDoc.kind,
@@ -220,6 +221,45 @@ it("shows the coordinator's own turns and calls, the tree's cost, its workers an
   })
   expect(line()?.querySelector('[data-silent]')).toBeNull()
   harness.activity = {}
+})
+
+it('keeps a coordinator and its owned subagent working until the background group ends', async ({
+  onTestFinished,
+}) => {
+  await registry.setLoaders({})
+  const { container, root, stream } = await mount(onTestFinished)
+  const coordinator = parseConversationId(10)
+  const worker = parseConversationId(11)
+  stream.send('conversations', [
+    ...conversations,
+    {
+      id: coordinator,
+      title: 'Coordinator',
+      branchOf: { conversationId: earlier, at: parseEntryId(1) },
+      busy: false,
+    },
+    { id: worker, parentConversationId: coordinator, ownerTaskId: 3 as TaskId, busy: false },
+  ])
+  const background = (started: Record<string, string[]>) => {
+    root().send('doc', { kind: BackgroundGroupsDoc.kind, value: { started } })
+    flush()
+  }
+  background({ [worker]: ['g'] })
+  for (const label of ['Earlier conversations', `Sub-agents of conversation ${coordinator}`]) {
+    const ref = agent.snapshot().find((entry) => !entry.offPage && entry.label === label)!.ref
+    expect(await agent.act({ steps: [{ ref, action: 'setOpen', args: [true] }] })).toMatchObject({
+      ok: true,
+    })
+    flush()
+  }
+  const row = container.querySelector(`[data-conversation="${coordinator}"]`)!
+  const childRow = container.querySelector(`[data-child-conversation="${worker}"]`)!
+  expect(row.querySelector('[data-status="working"]')).not.toBeNull()
+  expect(row.querySelector('[aria-label="Background running · row #10"]')).not.toBeNull()
+  expect(childRow.textContent).toContain('Working')
+  background({})
+  expect(row.querySelector('[data-status="working"]')).toBeNull()
+  expect(childRow.textContent).toContain('Idle')
 })
 
 it('marks a never-opened branch unseen once it answers after seen tracking began', async ({

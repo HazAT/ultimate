@@ -40,7 +40,7 @@ import {
 } from './refs.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { defineEffect } from '../../lib/effect.ts'
-import { BackgroundGroups } from './api.ts'
+import { BackgroundGroups, PendingWork } from './api.ts'
 import {
   dropHostNodeEnv,
   forgetCommand,
@@ -186,7 +186,7 @@ const DurableCancellations = defineDoc<{ calls: Record<string, number> }>({
   fork: 'initial',
   initial: () => ({ calls: {} }),
 })
-export const docs = [DurableCancellations, BackgroundGroups, SkillHints]
+export const docs = [DurableCancellations, BackgroundGroups, PendingWork, SkillHints]
 
 async function untilStopped(
   run: (context: Context) => Promise<ToolExecutionResult | ToolPark>,
