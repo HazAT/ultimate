@@ -116,7 +116,7 @@ for await (const line of createInterface({ input: process.stdin })) {
           ...call,
           _meta: { 'antigravity.google/conversation_id': sessionId, progressToken: 1 },
         })
-        update('tool_call_update', { toolCallId, name, title, status: 'completed' })
+        update('tool_call_update', { toolCallId, status: 'completed' })
         answer(id, JSON.stringify(toolResult))
         break
       }

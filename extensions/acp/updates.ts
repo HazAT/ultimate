@@ -156,12 +156,7 @@ export async function apply(
     if (turn.open && turn.open.type !== type) await settleOpen(tx, id, turn)
     turn.open = { type, text: (turn.open?.text ?? '') + chunk }
   } else if (kind === 'tool_call' || kind === 'tool_call_update') {
-    if (
-      typeof update.toolCallId !== 'string' ||
-      str(update.name).startsWith('mcp_ultimate_') ||
-      str(update.title).startsWith('Run mcp_ultimate_')
-    )
-      return
+    if (typeof update.toolCallId !== 'string') return
     await settleOpen(tx, id, turn)
     const key = `tool:${update.toolCallId}`
     const known = turn.tools[key]

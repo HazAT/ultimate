@@ -328,6 +328,7 @@ export function agentRows(input: () => { query: string }) {
                 ? 'Enter to start · agy acp'
                 : 'Install agy to start',
           disabled: installed !== true,
+          confirm: 'Start an Antigravity composer chat',
           activate: () => start(false),
           worktree: { title: 'Start Antigravity in a new worktree', activate: () => start(true) },
         },

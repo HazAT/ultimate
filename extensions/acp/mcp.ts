@@ -27,14 +27,31 @@ const excluded = new Set([
   'subagent',
   'antigravity',
 ])
-export async function offered(harness: Harness, id: ConversationId, context = BACKGROUND_CONTEXT) {
+export async function offered(
+  harness: Harness,
+  id: ConversationId,
+  context = BACKGROUND_CONTEXT,
+  includeDeferred = false,
+) {
   const conversation = await harness.conversation(id, context)
   if (!conversation) throw new Error(`Unknown conversation #${id}`)
-  return (await conversation.agent(context)).tools.filter((tool) => !excluded.has(tool.name))
+  const { tools, deferred } = await conversation.agent(context)
+  return (includeDeferred ? [...tools, ...deferred] : tools).filter(
+    (tool) => !excluded.has(tool.name),
+  )
 }
 
 const rerun = { type: 'text', text: 'Rerun the tool if needed.' }
 const failed = (text: string): Json => ({ isError: true, content: [{ type: 'text', text }, rerun] })
+const interrupted = (name: string, safe: boolean): Json => ({
+  isError: true,
+  content: [
+    {
+      type: 'text',
+      text: `Ultimate tool ${name} was interrupted${safe ? '; it is safe to rerun.' : ' and may have partially run; check its effects before rerunning.'}`,
+    },
+  ],
+})
 
 export async function openMcp(
   host: ExtensionHost,
@@ -44,9 +61,8 @@ export async function openMcp(
 ) {
   const directory = await mkdtemp(join(host.home, 'acp-'))
   const path = join(directory, 'mcp')
-  const shutdown = new AbortController()
   const sockets = new Set<Socket>()
-  const running = new Set<Promise<Json>>()
+  let turn: { stop: AbortController; running: Set<Promise<Json>> } | undefined
   const report = (error: unknown) => host.notice(`ACP MCP: ${String(error)}`)
 
   async function call(params: Json, signal: AbortSignal): Promise<Json> {
@@ -97,10 +113,7 @@ export async function openMcp(
       const {
         state: { outcome },
       } = await active.waitForTask(taskId, context)
-      if (outcome.status === 'aborted')
-        return failed(
-          `Ultimate tool ${name} was interrupted${safe ? '' : ' and may have partially run'}.`,
-        )
+      if (outcome.status === 'aborted') return interrupted(name, safe)
       const receipt = 'result' in outcome ? outcome.result : undefined
       if (receipt?.kind !== 'model')
         return failed(
@@ -130,14 +143,12 @@ export async function openMcp(
     } catch (error) {
       if (harness && task !== undefined && signal.aborted)
         inProcess(
-          'this tool belongs to the ended ACP connection and is abandoned on restart',
+          'this tool belongs to the ended ACP turn or connection and is abandoned on restart',
           harness.abortTask(task, BACKGROUND_CONTEXT).catch(report),
         )
       const detail = error instanceof Error ? error.message : String(error)
       if (signal.aborted || /(?:Harness|Session) is (?:not open|closed)/i.test(detail))
-        return failed(
-          `Ultimate tool ${name} was interrupted${task !== undefined && !safe ? ' and may have partially run' : ''}.`,
-        )
+        return interrupted(name, safe || task === undefined)
       return failed(`Ultimate tool ${name} failed: ${detail}`)
     }
   }
@@ -149,7 +160,6 @@ export async function openMcp(
       sockets.delete(socket)
       disconnected.abort()
     })
-    const signal = AbortSignal.any([shutdown.signal, disconnected.signal])
     connectRpc(socket, socket, {
       disconnect: () => socket.destroy(),
       notify() {},
@@ -171,7 +181,10 @@ export async function openMcp(
             })),
           }
         if (method === 'tools/call') {
-          const work = call(params, signal)
+          if (!turn || turn.stop.signal.aborted)
+            return failed('Antigravity has no active turn for this Ultimate tool call.')
+          const { stop, running } = turn
+          const work = call(params, AbortSignal.any([stop.signal, disconnected.signal]))
           running.add(work)
           try {
             return await work
@@ -190,9 +203,12 @@ export async function openMcp(
     throw error
   }
   server.on('error', report)
-  const interrupt = async () => {
-    shutdown.abort()
-    await Promise.all(running)
+  const endTurn = async () => {
+    const active = turn
+    if (!active) return
+    active.stop.abort()
+    await Promise.all(active.running)
+    if (turn === active) turn = undefined
   }
   return {
     servers: [
@@ -203,9 +219,12 @@ export async function openMcp(
         env: [],
       },
     ],
-    interrupt,
+    startTurn() {
+      turn = { stop: new AbortController(), running: new Set() }
+    },
+    endTurn,
     async close() {
-      await interrupt()
+      await endTurn()
       for (const socket of sockets) socket.destroy()
       const ended = once(server, 'close')
       server.close()

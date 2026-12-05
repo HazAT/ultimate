@@ -51,6 +51,9 @@ export const docs = [Session, Turn]
 const command = () => process.env.ULTIMATE_AGY_COMMAND || 'agy'
 const acpInput = 'Send Antigravity prompts from its composer or the antigravity tool.'
 const offline = 'Antigravity is offline'
+const composerOnly =
+  'Antigravity composer controls are for people. Agents use the antigravity tool.'
+const setup = 'Install the Antigravity CLI and run `agy` once to log in.'
 
 type Live = {
   child: ChildProcess
@@ -59,13 +62,14 @@ type Live = {
   sessionId?: string
   loading: boolean
   updates: Record<string, unknown>[]
+  mirroredTools: Set<string>
   flush: ReturnType<typeof batch>
   finished: Promise<void>
   stopping?: boolean
   permission?: { ask: PermissionAsk; answer: (outcome: Json) => void }
 }
 
-type Prompt = { stopped: boolean; response: string }
+type Prompt = { stopped: boolean; cancelled?: boolean; response: string; lastResponse?: string }
 type PromptFrom =
   | { caller: ConversationId; signal?: AbortSignal }
   | { by: UiAttribution; writer?: Writer }
@@ -130,7 +134,7 @@ export function makeClient(host: ExtensionHost) {
   async function stopAgent(agent: Live) {
     if (agent.stopping) return agent.finished
     agent.stopping = true
-    await agent.mcp.interrupt()
+    await agent.mcp.endTurn()
     cancelAgent(agent)
     agent.child.kill()
     const cancelDeadline = deadline(1500, () => agent.child.kill('SIGKILL'))
@@ -175,7 +179,31 @@ export function makeClient(host: ExtensionHost) {
       throw error
     }
   }
-  host.implement(ExternalSessions, { stop })
+  async function included(tx: Tx, id: ConversationId, blocked: Pick<Set<ConversationId>, 'has'>) {
+    if (blocked.has(id)) return true
+    for (let caller = (await tx.doc(Session, id)).caller; caller !== undefined;) {
+      if (blocked.has(caller)) return true
+      caller = (await tx.conversation(caller))?.owner?.conversationId
+    }
+    return false
+  }
+
+  async function affected(
+    tx: Tx,
+    blocked: Set<ConversationId>,
+    candidates: Iterable<ConversationId> = new Set([...live.keys(), ...prompts.keys()]),
+  ) {
+    const ids: ConversationId[] = []
+    for (const id of candidates) if (await included(tx, id, blocked)) ids.push(id)
+    return ids
+  }
+
+  host.implement(ExternalSessions, {
+    async stop(ids) {
+      const delegated = await commit((tx) => affected(tx, new Set(ids)))
+      return stop([...new Set([...ids, ...delegated])])
+    },
+  })
 
   host.onOpen(async (opened) => {
     opened.defer(async () => {
@@ -204,8 +232,10 @@ export function makeClient(host: ExtensionHost) {
   const StopConcluded = defineEffect<{ ids: ConversationId[] }, null>(
     'acp.stop-concluded',
     async ({ ids }) => {
-      const concluded = await commit((tx) => conversations.concludedIn(tx))
-      ;(await stop(ids.filter((id) => concluded.has(id))))[Symbol.dispose]()
+      const concluded = await commit(async (tx) =>
+        affected(tx, await conversations.concludedIn(tx), ids),
+      )
+      ;(await stop(concluded))[Symbol.dispose]()
       return null
     },
     async (_tx, _input, outcome) => {
@@ -216,7 +246,7 @@ export function makeClient(host: ExtensionHost) {
     'stop-concluded',
     [Concluded],
     async (tx, event) => {
-      const ids = event.data.conversations.filter((id) => live.has(id) || prompts.has(id))
+      const ids = await affected(tx, new Set(event.data.conversations))
       if (!ids.length) return
       await tx.createTask(
         StopConcluded,
@@ -232,9 +262,9 @@ export function makeClient(host: ExtensionHost) {
   )
 
   async function admit(tx: Tx, id: ConversationId) {
-    if (closed || holds.has(id)) throw new Error(offline)
-    if ((await conversations.concludedIn(tx)).has(id))
-      throw new Error('This ACP conversation is concluded')
+    if (closed || (await included(tx, id, holds))) throw new Error(offline)
+    if (await included(tx, id, await conversations.concludedIn(tx)))
+      throw new Error('This ACP conversation or its caller is concluded')
   }
 
   async function connect(id: ConversationId, prompt?: Prompt, signal?: AbortSignal) {
@@ -293,7 +323,21 @@ export function makeClient(host: ExtensionHost) {
         if (turn && update.sessionUpdate === 'agent_message_chunk') {
           const content = record(update.content)
           if (content.type === 'text') turn.response += str(content.text)
-        } else if (turn && update.sessionUpdate === 'tool_call') turn.response = ''
+        } else if (turn && update.sessionUpdate === 'tool_call') {
+          if (turn.response.trim()) turn.lastResponse = turn.response
+          turn.response = ''
+        }
+        if (
+          (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
+          typeof update.toolCallId === 'string'
+        ) {
+          if (
+            str(update.name).startsWith('mcp_ultimate_') ||
+            str(update.title).startsWith('Run mcp_ultimate_')
+          )
+            agent.mirroredTools.add(update.toolCallId)
+          if (agent.mirroredTools.has(update.toolCallId)) return
+        }
         agent.updates.push(update)
         agent.flush()
       },
@@ -334,6 +378,7 @@ export function makeClient(host: ExtensionHost) {
       mcp,
       loading: false,
       updates: [],
+      mirroredTools: new Set(),
       flush: batch(120, () => run(flush(id, agent))),
       finished: exited.then(async () => {
         rpc.close(new Error(offline))
@@ -355,14 +400,19 @@ export function makeClient(host: ExtensionHost) {
     try {
       check()
       const init = record(
-        await rpc.request('initialize', {
-          protocolVersion: 1,
-          clientCapabilities: {
-            fs: { readTextFile: false, writeTextFile: false },
-            terminal: false,
-          },
-          clientInfo: { name: 'ultimate', title: 'Ultimate', version: '1' },
-        }),
+        await rpc
+          .request('initialize', {
+            protocolVersion: 1,
+            clientCapabilities: {
+              fs: { readTextFile: false, writeTextFile: false },
+              terminal: false,
+            },
+            clientInfo: { name: 'ultimate', title: 'Ultimate', version: '1' },
+          })
+          .catch((error: unknown) => {
+            if (signal?.aborted || agent.stopping || prompt?.stopped) throw error
+            throw new Error(`${errorText(error)}. ${setup}`, { cause: error })
+          }),
       )
       let session: Record<string, unknown>
       if (previous) {
@@ -379,7 +429,9 @@ export function makeClient(host: ExtensionHost) {
         agent.sessionId = text(session, 'sessionId')
       }
       if (agent.stopping || live.get(id) !== agent) throw new Error(offline)
-      await edit(id, (state) => {
+      await commit(async (tx) => {
+        await admit(tx, id)
+        const state = await tx.doc(Session, id)
         state.sessionId = agent.sessionId
         if (Array.isArray(session.configOptions))
           state.config = configOptions(session.configOptions)
@@ -401,7 +453,12 @@ export function makeClient(host: ExtensionHost) {
     skipPermissions,
     isolated,
   }: Partial<AcpStart> & { cwd: string; isolated?: boolean }) {
-    const tools = await offered(host.harness(), caller ?? ROOT_CONVERSATION_ID)
+    const tools = await offered(
+      host.harness(),
+      caller ?? ROOT_CONVERSATION_ID,
+      context,
+      caller !== undefined,
+    )
     const id = await commit(async (tx) => {
       if (closed) throw new Error(offline)
       const { id: created } = await tx.createConversation({ ownership: { kind: 'ownerless' } })
@@ -474,9 +531,11 @@ export function makeClient(host: ExtensionHost) {
         throw error
       }
       let active: Live | undefined
+      const response = () =>
+        prompt.response.trim() ? prompt.response : (prompt.lastResponse ?? '')
       const interrupted = (): AcpTurnResult => ({
         stopReason: 'interrupted',
-        response: prompt.response,
+        response: response(),
         error: 'Antigravity was stopped; the prompt was not repeated.',
       })
       const abort = () => run(stopSession(id))
@@ -486,6 +545,8 @@ export function makeClient(host: ExtensionHost) {
         try {
           const agent = (active = await connect(id, prompt))
           if (agent.stopping || prompt.stopped) return interrupted()
+          agent.mirroredTools.clear()
+          agent.mcp.startTurn()
           const result = record(
             await agent.rpc.request('session/prompt', {
               sessionId: agent.sessionId!,
@@ -495,7 +556,7 @@ export function makeClient(host: ExtensionHost) {
           if (agent.stopping || prompt.stopped) return interrupted()
           endPermission(agent)
           await flush(id, agent)
-          const stopReason = text(result, 'stopReason')
+          const stopReason = prompt.cancelled ? 'cancelled' : text(result, 'stopReason')
           const tokens = record(result.usage).totalTokens
           await commit(async (tx) => {
             if (prompt.stopped) return
@@ -516,15 +577,16 @@ export function makeClient(host: ExtensionHost) {
             ? interrupted()
             : {
                 stopReason,
-                response: prompt.response,
+                response: response(),
                 ...(typeof tokens === 'number' ? { tokens } : {}),
               }
         } catch (error) {
           if (prompt.stopped || active?.stopping || closed) return interrupted()
           await fail(id, error)
-          return { stopReason: 'error', response: prompt.response, error: errorText(error) }
+          return { stopReason: 'error', response: response(), error: errorText(error) }
         } finally {
           signal?.removeEventListener('abort', abort)
+          await active?.mcp.endTurn()
           forget()
         }
       }
@@ -536,6 +598,9 @@ export function makeClient(host: ExtensionHost) {
       const agent = live.get(id)
       if (!agent) return stopSession(id)
       const request = agent.permission?.ask.id
+      const prompt = prompts.get(id)
+      if (prompt) prompt.cancelled = true
+      await agent.mcp.endTurn()
       cancelAgent(agent)
       if (!agent.sessionId) agent.child.kill()
       await edit(id, (session) => {
@@ -600,6 +665,7 @@ export function makeClient(host: ExtensionHost) {
 
 const clients = new WeakMap<ExtensionHost, ReturnType<typeof makeClient>>()
 const client = (ctx: ActionContext) => {
+  if (ctx.by.source !== 'person') throw new Error(composerOnly)
   const owner = ctx.host.want(TailscaleApi)?.status().owner
   if (ctx.by.login && ctx.by.login !== owner)
     throw new Error(

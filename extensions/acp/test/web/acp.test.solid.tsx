@@ -28,6 +28,13 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
         source: new Headers(init?.headers).get('x-ultimate-source'),
         body: JSON.parse(init!.body as string),
       })
+      if (path.endsWith('/prompt'))
+        return Response.json(
+          {
+            error: 'Antigravity composer controls are for people. Agents use the antigravity tool.',
+          },
+          { status: 500 },
+        )
     }
     return Response.json({ result: null })
   })

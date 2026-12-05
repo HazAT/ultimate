@@ -1,11 +1,16 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { AgentDoc } from '@earendil-works/pi-durable'
 import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import { request } from 'node:http'
+import type { IncomingMessage } from 'node:http'
+import { json } from 'node:stream/consumers'
 import { lstat, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
+import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
 import { fauxServer, post, temp, until } from '../../../../test/helpers.ts'
 import { Session } from '../../updates.ts'
 
@@ -152,7 +157,14 @@ it('runs an agent-started ACP session’s MCP call as a native Ultimate tool', a
         return { output: [{ type: 'text', text: 'Echo: ' + args.word + ' from #' + api.conversationId }] }
       },
     })
-    export default defineExtension({ name: 'acp-probe', tools: [echo] })
+    export default (host) => {
+      host.access.allow({
+        origin: 'https://acp.example.ts.net',
+        verify: async ({ headers }) => headers['tailscale-user-login'] === 'guest@example.com'
+          ? { login: 'guest@example.com' } : undefined,
+      })
+      return defineExtension({ name: 'acp-probe', tools: [echo] })
+    }
     export const actions = {
       async test(_args, { host, conversationId: caller }) {
         const acp = host.need(AcpApi)
@@ -175,6 +187,33 @@ it('runs an agent-started ACP session’s MCP call as a native Ultimate tool', a
         'agent',
       ),
     ).rejects.toThrow('is a user-only action')
+    const remote = (source: 'person' | 'agent') => {
+      const outgoing = request(`${server.url}/api/extensions/acp/actions/start`, {
+        method: 'POST',
+        headers: {
+          host: 'acp.example.ts.net',
+          origin: 'https://acp.example.ts.net',
+          'x-forwarded-for': '100.64.0.2',
+          'tailscale-user-login': 'guest@example.com',
+          [SOURCE_HEADER]: source,
+          'content-type': 'application/json',
+        },
+      })
+      const response = once(outgoing, 'response') as Promise<[IncomingMessage]>
+      outgoing.end('{"args":{"isolated":false}}')
+      return response.then(async ([incoming]) => ({
+        status: incoming.statusCode,
+        data: await json(incoming),
+      }))
+    }
+    expect(await remote('person')).toMatchObject({
+      status: 500,
+      data: { error: expect.stringContaining('guest@example.com cannot') },
+    })
+    expect(await remote('agent')).toMatchObject({
+      status: 500,
+      data: { error: expect.stringContaining('Agents use the antigravity tool') },
+    })
     const caller = server.root.id
     const reply = await server.extensions.invoke(
       'acp-probe',

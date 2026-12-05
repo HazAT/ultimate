@@ -8,7 +8,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { context } from '../../../../server/harness.ts'
 import { fauxServer, post, removeTemp, temp, until } from '../../../../test/helpers.ts'
-import { Turn } from '../../../acp/updates.ts'
+import { Session, Turn } from '../../../acp/updates.ts'
 import { PendingWork } from '../../../coding-tools/api.ts'
 import { AntigravityResultEntry } from '../../refs.ts'
 
@@ -129,9 +129,7 @@ it('delivers an ACP answer and continues the same Ultimate session', async () =>
   ).toBeUndefined()
 })
 
-it('delivers an in-flight turn as interrupted after reopen without resending the prompt', async () => {
-  const server = await boot()
-  const caller = await conversation(server)
+async function heldSession(server: Server, caller: ConversationId) {
   await delegate(server, caller, { task: 'Hold until restart' })
   let acpId: ConversationId | undefined
   await until(async () => {
@@ -145,6 +143,36 @@ it('delivers an in-flight turn as interrupted after reopen without resending the
       (await server.harness.snapshot(Turn, acpId, context))?.open?.text === 'Waiting for restart.'
     )
   })
+  return acpId!
+}
+
+it('stops the delegated ACP session before concluding its caller', async () => {
+  const server = await boot()
+  const caller = await conversation(server)
+  const acpId = await heldSession(server, caller)
+  expect(
+    await post(server, '/api/extensions/conversations/actions/conclude', {
+      args: { ids: [caller] },
+    }),
+  ).toMatchObject({ status: 200 })
+  expect(await server.harness.snapshot(Session, acpId, context)).toMatchObject({
+    status: 'offline',
+  })
+  expect(
+    await post(server, '/api/extensions/acp/actions/prompt', {
+      conversationId: acpId,
+      args: { text: 'Do not run again' },
+    }),
+  ).toMatchObject({
+    status: 500,
+    data: { error: 'This ACP conversation or its caller is concluded' },
+  })
+})
+
+it('delivers an in-flight turn as interrupted after reopen without resending the prompt', async () => {
+  const server = await boot()
+  const caller = await conversation(server)
+  const acpId = await heldSession(server, caller)
   await server.harness.close(context)
   await server.close()
   servers.splice(0)
@@ -154,7 +182,7 @@ it('delivers an in-flight turn as interrupted after reopen without resending the
   expect(found).toHaveLength(1)
   expect(found[0].data).toMatchObject({ status: 'interrupted', conversation: acpId })
   expect(found[0].data.error).toContain('not repeated')
-  const acp = (await reopened.harness.conversation(acpId!, context))!
+  const acp = (await reopened.harness.conversation(acpId, context))!
   expect(
     (await acp.context(context)).entries.filter((entry) => entry.kind === 'pi.user'),
   ).toHaveLength(1)
