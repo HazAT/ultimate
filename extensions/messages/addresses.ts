@@ -1,5 +1,5 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId, TaskId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -12,6 +12,7 @@ export const Started = defineDoc<{
   by?: ConversationId
   yielded?: TaskId
   lastRoute?: TaskId<null>
+  held?: { answer: EntryId; text: string }
 }>({
   kind: 'board.started',
   checkpointWhen: checkpointEvery(100),

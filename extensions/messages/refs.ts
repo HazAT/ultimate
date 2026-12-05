@@ -70,7 +70,13 @@ export type Message = {
 } & Partial<Writer>
 /** Where @ultimate settled a question for the user: its conversation, and the user's input it read the answer from. */
 export type Via = { conversation: ConversationId; entry?: EntryId }
-export type MessagesData = { messages: Message[]; next: number }
+/** A wait an extension declares for a conversation; `reason` names it in the sidebar. */
+export type DeclaredWait = { source: string; key: string; reason: string; since: number }
+export type MessagesData = {
+  messages: Message[]
+  next: number
+  waits?: Record<string, DeclaredWait[]>
+}
 
 /** A branch's question pointer in @ultimate. */
 export type QuestionNotice = {

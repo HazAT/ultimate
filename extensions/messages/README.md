@@ -67,6 +67,9 @@ Beyond the tests, these paths were seen working in real use:
   starter doesn't wake to conclude it again; an input from anyone else reports as before. A branch that the user or
   another agent concludes (not its starter, not the lander) reports once that it was concluded and by whom, naming
   `ultimate.entries(id)`, unless its starter is concluded too.
+- **Declared waits.** While an extension declares a wait, an answer that would report goes as a note instead and
+  is held. If the last wait clears while the branch is idle, the held answer goes as a report once. Answers with a
+  `Decisions:` block still report, and conclusion clears waits and the held answer.
 - **Nothing goes back down.** The primary agent's final answer reaches no branch: it weighs in on a branch with
   `message`, which wakes or steers it.
 - **Everything else wakes:** messages from anyone who is not the recipient's child or branch.
@@ -76,8 +79,9 @@ Routing cannot loop: answers go only up, to the starter.
 ### Waits
 
 A conversation's wait is derived from existing records, in order: work, an open user question, a subscribed timer (the
-`WaitTimers` point, which automations provides). Rows name it (`waits on <timer> · <time>`). A branch that only
-reported, or @ultimate after a tell, waits on nothing.
+`WaitTimers` point, which automations provides). Rows name it (`waits on <timer> · <time>`). A declared wait comes
+between a user question and a timer, and the row names it (`waits on <reason>`). A branch that only reported, or
+@ultimate after a tell, waits on nothing.
 
 ## Asking the user
 

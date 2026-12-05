@@ -36,7 +36,7 @@ async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, notifies:
   )
 }
 
-async function concludedOrWorkUnderway(
+export async function concludedOrWorkUnderway(
   host: ExtensionHost,
   tx: Tx,
   id: ConversationId,
@@ -202,12 +202,17 @@ export function route(host: ExtensionHost) {
             const report =
               !(await concludedOrWorkUnderway(host, tx, id)) &&
               !(await answersTheUserInAConcludedBranch(host, tx, id, inputsSettledByThisAnswer))
+            const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+            const held = report && !!log.waits?.[id]?.length && !/^Decisions:/m.test(text)
+            const started = await tx.doc(Started, id)
+            if (held) started.held = { answer, text }
+            else delete started.held
             return [
               {
                 to: by,
                 text,
                 requestId: `route:${answer}`,
-                options: { note: !report, report, routed: answer },
+                options: { note: !report || held, report: report && !held, routed: answer },
               },
             ]
           }
