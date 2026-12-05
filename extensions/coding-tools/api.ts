@@ -2,6 +2,8 @@
 import { defineDoc } from '@earendil-works/pi-durable'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
+import { BackgroundGroupsDoc, PendingWorkDoc } from './refs.ts'
+
 export { Committed } from './refs.ts'
 export const tier = 'core'
 
@@ -10,11 +12,22 @@ export const tier = 'core'
  * group leaves when it ends, when its conversation or an owner concludes, or when the process that started it exits.
  */
 export const BackgroundGroups = defineDoc<{ started: Record<string, string[]> }>({
-  kind: 'coding-tools.background',
+  kind: BackgroundGroupsDoc.kind,
   checkpointWhen: checkpointEvery(100),
   version: 1,
   scope: 'conversation',
   history: 'latest',
   fork: 'initial',
   initial: () => ({ started: {} }),
+})
+
+/** On the root: test and Antigravity tasks that still owe a conversation an input, by conversation → task key → kind. */
+export const PendingWork = defineDoc<{ pending: Record<string, Record<string, 'test' | 'agy'>> }>({
+  kind: PendingWorkDoc.kind,
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({ pending: {} }),
 })

@@ -2,7 +2,7 @@ import { Pause } from '@lucide/solid'
 import { createMemo, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
-import { useProvided, cn, ParkedRuns, ROOT, useDocOf, useTasks } from '@/sdk/solid'
+import { useProvided, cn, ParkedRuns, ROOT, useDocOf } from '@/sdk/solid'
 import { OverviewDoc } from '../conversations/refs.ts'
 import { AgentMark, ConversationPhase } from '../conversations/ui.solid.tsx'
 import { MessagesDoc } from '../messages/refs.ts'
@@ -46,7 +46,6 @@ export function UltimateButton() {
   const standing = useDocOf(() => ROOT, StandingDoc)
   const id = () => standing()?.ultimate
   const timers = useProvided(WaitTimers, () => null)
-  const tasks = useTasks()
   const messages = useDocOf(() => ROOT, MessagesDoc)
   const log = () => messages() ?? emptyMessages
   const overview = useDocOf(() => ROOT, OverviewDoc)
@@ -55,20 +54,12 @@ export function UltimateButton() {
   const underway = useUnderway()
   const paused = () => id() !== undefined && parked()?.has(id()!) === true
   const runState = () => overview()?.conversations[id() ?? -1]?.runState
-  const working = createMemo(
-    () =>
-      id() !== undefined &&
-      !paused() &&
-      (runState() === 'working' ||
-        Object.values(tasks()?.tasks ?? {}).some(
-          (task) => !task.background && task.conversationId === id(),
-        )),
-  )
+  const working = () => !paused() && underway(id() ?? -1) === 'self'
   const facts = createMemo(() => ({
     id: id() ?? -1,
     kind: 'primary' as const,
     runState: runState(),
-    busy: working() || (!paused() && underway(id() ?? -1)),
+    busy: !paused() && underway(id() ?? -1) !== undefined,
     parked: paused(),
   }))
   const state = createMemo(() => conversationState(facts(), log(), timers()))
