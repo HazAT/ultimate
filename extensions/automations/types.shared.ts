@@ -51,6 +51,7 @@ export type Automation = {
     once: boolean
     secrets?: string[]
     to?: string
+    profileFromManifest?: true
     conversationId: ConversationId
     state: 'writing' | 'running' | 'investigating' | 'failed' | 'stopped' | 'done'
     failures?: ConsecutiveUnplannedExits

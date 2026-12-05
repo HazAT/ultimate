@@ -84,8 +84,9 @@ const exists = (path: string) =>
 const filled = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
 const profileOf = (from: RunProfile): RunProfile =>
   Object.fromEntries(RUN_PROFILE.flatMap((key) => (from[key] ? [[key, from[key]]] : [])))
-const profileFor = (sub: RunProfile, m: Manifest) =>
-  Object.keys(profileOf(m)).length ? profileOf(m) : profileOf(sub)
+const hasProfile = (m: Manifest) => Object.keys(profileOf(m)).length > 0
+const profileFor = (sub: Automation, m: Manifest) =>
+  hasProfile(m) || sub.script!.profileFromManifest ? profileOf(m) : profileOf(sub)
 function manifest(value: unknown): Manifest | undefined {
   if (!value || typeof value !== 'object') return undefined
   const { name, ask, once, secrets, to, prompt, agent, model, thinking } = value as Record<
@@ -269,6 +270,7 @@ export function supervisor(
               once: m.once,
               ...(m.secrets ? { secrets: m.secrets } : {}),
               ...(m.to ? { to: m.to } : {}),
+              ...(hasProfile(m) ? { profileFromManifest: true } : {}),
               conversationId: await agentConversation(tx, prepared, id, m.name),
               state: 'stopped',
             },
@@ -296,6 +298,7 @@ export function supervisor(
             once: m.once,
             ...(m.to ? { to: m.to } : {}),
             ...(m.secrets ? { secrets: m.secrets } : {}),
+            ...(hasProfile(m) ? { profileFromManifest: true } : {}),
           })
           sub.updatedAt = now
         }
