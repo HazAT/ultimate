@@ -19,6 +19,10 @@ Whenever the open list changed since @ultimate last heard it, the input that sta
 `todos.note` entry listing its open to-dos and the user's, by id (`No to-dos are open.` once the last one is ticked).
 An unchanged list adds nothing, and the note is never part of the system prompt, so the prompt cache holds.
 
+When the user ticks one of their own to-dos in the panel, @ultimate gets `Done: to-do #<id>: <text>` as the user's
+input, after its current run if it is busy, so work that waited on it resumes. Ticking @ultimate's to-dos, an agent
+ticking through the panel, and reopening wake nothing; a tick wakes it once (the input's request id carries the tick).
+
 ## Other projects
 
 Each project keeps its own list. Another project's @ultimate reads it with codemode
@@ -48,5 +52,5 @@ forgotten, and using it again adds a new to-do. Without a key every add adds.
 All user-only, for the panel; the HTTP endpoint still calls them.
 
 - `add { text, owner, key? }` → the new to-do, or the one `key` already added (above).
-- `done { id }` → the to-do, ticked.
+- `done { id }` → the to-do, ticked; a user's own to-do also wakes @ultimate (above).
 - `reopen { id }` → the to-do, open again.

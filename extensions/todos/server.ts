@@ -12,6 +12,7 @@ import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { ConversationsApi } from '../conversations/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { TodosApi } from './api.ts'
 import { AddAction, DoneAction, ReopenAction, TodosDoc } from './refs.ts'
@@ -171,8 +172,20 @@ export const actions = {
         context,
       ),
   ),
-  done: implementAction(DoneAction, (args, { host }) =>
-    host.harness().commit((tx) => mark(tx, field(args, 'id'), true), context),
+  done: implementAction(DoneAction, (args, { host, by }) =>
+    host.harness().commit(async (tx) => {
+      const todo = await mark(tx, field(args, 'id'), true)
+      if (todo.owner !== 'user' || by.source !== 'person') return todo
+      const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
+      if (ultimate !== undefined)
+        await host.need(ConversationsApi).submitAfter(tx, ultimate, {
+          type: 'input',
+          requestId: `todos.done:${todo.id}:${todo.done}`,
+          content: `Done: to-do #${todo.id}: ${todo.text}`,
+          whenBusy: 'followUp',
+        })
+      return todo
+    }, context),
   ),
   reopen: implementAction(ReopenAction, (args, { host }) =>
     host.harness().commit((tx) => mark(tx, field(args, 'id'), false), context),
