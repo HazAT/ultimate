@@ -31,7 +31,13 @@ import { append } from './log.ts'
 import { Messages, MessagesApi, MessageSent } from './api.ts'
 import type { Message } from './api.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
-import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
+import {
+  decisionParameter,
+  gist,
+  openQuestion,
+  openQuestionsNote,
+  questionsParameter,
+} from './questions.ts'
 import { callerOf } from './caller.shared.ts'
 import { AskAnswers, answerText } from './answer.ts'
 import { ASK } from './ask.shared.ts'
@@ -465,10 +471,11 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: ASK,
         description:
-          'Ask the user a decision or an approval with an answer card. text explains, questions decide. It is your final answer: the run ends after this tool round, and the text also goes where your final answer goes. images forwards screenshots from your conversation. Their answer arrives as your next input. Unless you are a standing agent, a new ask replaces your open one, so put in everything that still needs their decision.',
+          'Ask the user a decision or an approval with an answer card. text explains, questions decide. It is your final answer: the run ends after this tool round, and the text also goes where your final answer goes. images forwards screenshots from your conversation. Their answer arrives as your next input. Unless you are a standing agent, a new ask replaces your open one, so put in everything that still needs their decision. decision states what the card decides, how well your pick is proven and, when you know them, its reach and undo; the card shows them beside the questions.',
         parameters: obj({
           text: str({ minLength: 1 }),
           questions: questionsParameter,
+          decision: opt(decisionParameter),
           images: opt(imagesParameter),
         }),
         ...safeToRerun(
@@ -486,6 +493,7 @@ export default function messages(host: ExtensionHost) {
                   to: 'user',
                   text: input.text,
                   questions: input.questions,
+                  decision: input.decision,
                   images:
                     typeof input.images === 'number' ? parseEntryId(input.images) : input.images,
                 },

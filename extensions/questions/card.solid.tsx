@@ -27,6 +27,7 @@ import { MessagesDoc } from '../messages/refs.ts'
 import { answerable, keyCard, openQuestions, waitsOnUser } from './open.web.ts'
 import type { Message } from './open.web.ts'
 import type { EntryRecord } from '@earendil-works/pi-durable'
+import { DecisionStakes } from './decision.solid.tsx'
 import { QuestionItem } from './question.solid.tsx'
 import { AnswerAction, DismissAction } from './refs.ts'
 import type { Reply } from './refs.ts'
@@ -447,6 +448,9 @@ function AnswerCard(props: CardProps & { id: number }) {
             </span>
           </Show>
         </div>
+        <Show when={props.message.decision}>
+          {(decision) => <DecisionStakes decision={decision()} />}
+        </Show>
         <div class="space-y-0.5 px-1.5">
           <For each={questions()} keyed={false}>
             {(question, index) => (

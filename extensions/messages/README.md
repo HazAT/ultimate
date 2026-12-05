@@ -81,7 +81,7 @@ reported, or @ultimate after a tell, waits on nothing.
 
 ## Asking the user
 
-`ask { text, questions, images? }` asks the user with an answer card in the caller's own conversation and is the
+`ask { text, questions, decision?, images? }` asks the user with an answer card in the caller's own conversation and is the
 run's final answer; any conversation except a subagent may call it. It stores a reply-expected message to `user` and
 ends the run after its tool round, even beside other calls (an `afterTools` hook returns `{ terminate: true }`). Routing
 reads the ask's `text` as the run's answer (`answer.ts`), so it goes where the run's final answer goes. A codemode script
@@ -101,6 +101,16 @@ and replaced questions (`closed: { concluded: true }`) without a note, so nothin
 started it (@ultimate when a coordinator or side chat started it), and the answer a `board.answered` note there;
 neither starts a run. While a sender has questions open, its next input is preceded by a `board.open` line listing
 them. `questions` render as the [questions](../questions/README.md) extension's answer card.
+
+**What a card decides.** `decision { ask, evidence, reach?, undo?, question?, pick? }` states it in one shape, so cards
+read and compare the same way: the decision in one sentence, how well the asker's pick is proven (`evidence`: high when
+a recorded run proves it, med for tests or reads only, low for judgement), and, when the asker knows them, who it
+touches (`reach`) and how hard it is to take back (`undo`). Each stake is `{ level: 'low' | 'med' | 'high', reason }`,
+the reason at most 100 characters. The pick is the decided question's one `recommended` option, or `pick` for a yes/no
+question; `question` names the decided question by ref, else it is the first choice or yes/no one. The schema holds the
+levels, and `checkDecision` (`questions.ts`) refuses the rest with the fix: no ask, an empty or long reason, a missing or
+second pick, a question it can't decide. It is stored on the message as `decision`, and the answer card shows it above
+the questions.
 
 `/?conversation=<c>&message=<m>` (a notification's link) opens at that question while it is open, as
 `messages:open {conversation, message}` does.

@@ -111,6 +111,37 @@ async function press(label: string) {
   expect(await result).toMatchObject({ ok: true })
 }
 
+it('shows the decision above its questions: the ask and each declared stake', () => {
+  const card = renderSolid(() => (
+    <MessageQuestions
+      message={{
+        ...message,
+        decision: {
+          ask: 'Ship the card first?',
+          evidence: { level: 'med', reason: 'tests pass, no live run' },
+          undo: { level: 'low', reason: 'one revert' },
+        },
+      }}
+      keys={false}
+      withActions={false}
+    />
+  ))
+  const decision = card.querySelector('[data-decision]')
+  expect(decision?.textContent).toContain('Ship the card first?')
+  expect(decision?.querySelector('[data-stake="evidence"]')?.textContent).toBe(
+    'Evidencemedtests pass, no live run',
+  )
+  expect(decision?.querySelector('[data-stake="undo"]')?.textContent).toBe('Undolowone revert')
+  expect(decision?.querySelector('[data-stake="reach"]')).toBeNull()
+})
+
+it('shows no decision on a card that declares none', () => {
+  const card = renderSolid(() => (
+    <MessageQuestions message={message} keys={false} withActions={false} />
+  ))
+  expect(card.querySelector('[data-decision]')).toBeNull()
+})
+
 it('shows the saved picks, note and open question on a fresh mount', () => {
   uiState.receive({
     [CARDS_KEY]: {

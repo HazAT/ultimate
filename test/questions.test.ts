@@ -298,6 +298,57 @@ describe('questions on a message', () => {
     expect((await f.log()).messages.filter((m) => m.to === 'user')).toHaveLength(0)
   })
 
+  it('stores the decision its questions settle, refusing a decision that breaks the shape', async () => {
+    const f = await fixture()
+    const id = await f.ultimate()
+    const evidence = { level: 'med', reason: ' tests pass, no live run ' }
+    const sent = await f.ask(id, {
+      text: 'Decide these.',
+      questions: decisions,
+      decision: {
+        ask: ' Take all of it? ',
+        evidence,
+        undo: { level: 'low', reason: 'one revert' },
+      },
+    })
+    expect(sent.error).toBeUndefined()
+    expect(sent.message?.decision).toEqual({
+      ask: 'Take all of it?',
+      evidence: { level: 'med', reason: 'tests pass, no live run' },
+      undo: { level: 'low', reason: 'one revert' },
+    })
+    const refused = async (decision: unknown, reason: string, questions = decisions) => {
+      const { error } = await f.ask(id, { text: 'Decide.', questions, decision })
+      expect(error).toContain(reason)
+    }
+    // A level the schema doesn't know is the tool's own error, as is a reach without one.
+    await refused({ ask: 'X?', evidence: { level: 'sure', reason: 'yes' } }, 'level')
+    await refused({ ask: 'X?', evidence, reach: { reason: 'every branch' } }, 'level')
+    await refused(
+      { ask: 'X?', evidence: { level: 'high', reason: '   ' } },
+      'decision.evidence has no reason',
+    )
+    await refused(
+      { ask: 'X?', evidence: { level: 'high', reason: 'x'.repeat(101) } },
+      '101 characters',
+    )
+    await refused({ ask: '  ', evidence }, 'decision has no ask')
+    await refused({ ask: 'X?', evidence, question: '9' }, 'names question 9')
+    await refused({ ask: 'X?', evidence, question: '2' }, 'is a multi question')
+    await refused({ ask: 'X?', evidence, question: '3' }, 'pick: "yes" or "no"')
+    await refused({ ask: 'X?', evidence, pick: 'yes' }, 'mark your pick recommended')
+    await refused({ ask: 'X?', evidence }, 'no option marked recommended', [
+      { text: 'Which?', kind: 'choice', options: [{ label: 'a' }, { label: 'b' }] },
+    ])
+    const yesNo = await f.ask(id, {
+      text: 'Decide.',
+      questions: decisions,
+      decision: { ask: 'Land it?', evidence, question: '3', pick: 'no' },
+    })
+    expect(yesNo.message?.decision).toMatchObject({ question: '3', pick: 'no' })
+    expect((await f.log()).messages.filter((m) => m.decision)).toHaveLength(2)
+  })
+
   it('answers in the message numbering for every kind, with a note after the answers', async () => {
     const f = await fixture()
     const id = await f.ultimate()

@@ -4,9 +4,9 @@ import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing } from '../subagents/api.ts'
 import { AskedCalls, Messages, MessageSent } from './api.ts'
-import type { Message, Question } from './api.ts'
+import type { Decision, Message, Question } from './api.ts'
 import type { Via } from './refs.ts'
-import { checkQuestions, gist, openQuestion } from './questions.ts'
+import { checkDecision, checkQuestions, gist, openQuestion } from './questions.ts'
 import { answerable, isOwed, replacedBy } from '../../lib/message-state.shared.ts'
 import { UserInputEvent, writerOf } from '../../shared/events.ts'
 import type { Device } from '../../shared/events.ts'
@@ -63,6 +63,7 @@ export async function send(
     images?: ImagesRef
     dismiss?: boolean
     questions?: Question[]
+    decision?: Decision
   },
   ctx: Context,
   options: {
@@ -100,6 +101,10 @@ export async function send(
   if (input.questions !== undefined && (input.to !== 'user' || input.reply === false))
     throw new Error('questions go only with a reply-expected message to the user')
   const questions = input.questions === undefined ? undefined : checkQuestions(input.questions)
+  if (input.decision !== undefined && !questions)
+    throw new Error('a decision goes only with the questions it decides')
+  const decision =
+    input.decision === undefined ? undefined : checkDecision(input.decision, questions!)
   if (parent !== undefined && input.to.replace(/^#/, '') !== String(parent))
     throw new Error(
       `Subagents report to the conversation that started them: message only #${parent}. Your final answer reaches it anyway.`,
@@ -179,6 +184,7 @@ export async function send(
       ...(callId === undefined ? {} : { call: callId }),
       ...(images ? { images } : {}),
       ...(questions ? { questions } : {}),
+      ...(decision ? { decision } : {}),
       ...(report ? { report: true as const } : {}),
       ...(options.routed === undefined ? {} : { routed: options.routed }),
       ...(via ? { via } : {}),
