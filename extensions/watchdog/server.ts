@@ -4,9 +4,11 @@ import type {
   Cursor,
   SubmissionRecord,
   TaskRecord,
+  TaskRuntime,
   Tx,
 } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import type { Context } from '@earendil-works/chord/context'
 import { onCommit } from '../../lib/commits.ts'
 import type { JsonValue } from '@earendil-works/chord/json'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
@@ -37,7 +39,13 @@ async function isTally(tx: Tx, id: ConversationId) {
   return (await tx.doc(Tally, id)).since !== undefined
 }
 
-export const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000]
+const RETRY_TAIL_MS = 30 * 60_000
+export const RETRY_DELAYS_MS = [
+  60_000,
+  5 * 60_000,
+  15 * 60_000,
+  ...Array<number>(15).fill(RETRY_TAIL_MS),
+]
 export const FAILURE_LIMIT = 20
 
 const RETRY = 'watchdog-retry:'
@@ -168,8 +176,8 @@ function repeatedStall(error: string, previous?: string) {
   const stall = STALL.exec(error)
   if (!stall || error !== previous) return undefined
   return {
-    hint: `${stall[1]} stalled twice in a row (${stall[2]} for ${stall[3]} s), so the watchdog stopped continuing it. This is a provider stall, not a login problem: switch this conversation to another model, or resume it with a message once ${stall[1]} answers again`,
-    temporary: false,
+    hint: `${stall[1]} stalled twice in a row (${stall[2]} for ${stall[3]} s). This is a provider stall, not a login problem: the watchdog keeps continuing this conversation every ${RETRY_TAIL_MS / 60_000} minutes for up to about ${Math.round(RETRY_DELAYS_MS.reduce((sum, delay) => sum + delay) / 3_600_000)} hours, so it resumes once ${stall[1]} answers again; switch it to another model to go on sooner`,
+    temporary: true,
   }
 }
 
@@ -177,7 +185,7 @@ async function continuedFrom(
   tx: Tx,
   recipient: ConversationId,
   runInputs: SubmissionRecord[],
-): Promise<{ retries: number; previous?: string }> {
+): Promise<{ retries: number; previous?: string; noticed?: boolean }> {
   const continued = runInputs.map(continuedFailure).find((id) => id !== undefined)
   if (continued === undefined) return { retries: 0 }
   if (!Number.isInteger(continued)) return { retries: 1 }
@@ -193,7 +201,11 @@ async function continuedFrom(
     )
     if (previous) {
       const input = previous.input as WatchdogInput
-      return { retries: retriesOf(input) + 1, previous: input.error }
+      return {
+        retries: retriesOf(input) + 1,
+        previous: input.error,
+        noticed: input.stallNotice !== undefined,
+      }
     }
     cursor = page.next
   } while (cursor)
@@ -288,20 +300,77 @@ type WatchdogInput = Failure & {
   temporary: boolean
   until: number
   delivery?: true
+  stallNotice?: 'send' | 'sent'
+}
+
+async function post(
+  input: WatchdogInput,
+  runtime: Pick<TaskRuntime<WatchdogInput, unknown, null, object>, 'conversation'>,
+  ctx: Context,
+  requestId: string,
+  next: string,
+) {
+  const { conversation, title, error, step, hint, recipient } = input
+  const retries = retriesOf(input)
+  const data: Failure = {
+    conversation,
+    title,
+    error,
+    step,
+    retried: retries > 0,
+    ...(retries > 1 ? { retries } : {}),
+    ...(hint ? { hint } : {}),
+  }
+  const content = `[run failed] #${conversation} "${title}": ${error}. Last step: ${step}.${retries ? ` After ${retries === 1 ? 'one automatic retry' : `${retries} automatic retries`}.` : ''}${hint ? ` ${hint}.` : ''}`
+  if (recipient === conversation && !input.delivery) {
+    const own = (await runtime.conversation(conversation, ctx))!
+    await own.submit(
+      { type: 'write', requestId, entry: { kind: StandingFailureEntry.kind, data } },
+      ctx,
+    )
+  } else {
+    const target = (await runtime.conversation(recipient, ctx))!
+    await target.submit(
+      {
+        type: 'input',
+        content: `${content}\n${next}`,
+        entry: { kind: FailureEntry.kind, data },
+        requestId,
+        whenBusy: 'steer',
+      },
+      ctx,
+    )
+  }
+  return data
 }
 
 export default function watchdog(host: ExtensionHost) {
   const Watchdog = defineTask<
     WatchdogInput,
-    { phase: 'wait' } | { phase: 'retry' } | { phase: 'report' },
+    { phase: 'notice' } | { phase: 'wait' } | { phase: 'retry' } | { phase: 'report' },
     null
   >({
     name: 'watchdog.failure',
     version: 1,
     initial: (input) => ({
-      phase: input.temporary && retriesOf(input) < RETRY_DELAYS_MS.length ? 'wait' : 'report',
+      phase:
+        input.temporary && retriesOf(input) < RETRY_DELAYS_MS.length
+          ? input.stallNotice === 'send'
+            ? 'notice'
+            : 'wait'
+          : 'report',
     }),
     phases: {
+      notice: async (task, runtime, ctx) => {
+        await post(
+          task.input,
+          runtime,
+          ctx,
+          `watchdog-notice:${task.input.failedTask}`,
+          'The watchdog keeps continuing it; tell the user if it needs them.',
+        )
+        return runtime.sleepUntil(task.input.until, { phase: 'retry' }, ctx)
+      },
       wait: (task, runtime, ctx) => runtime.sleepUntil(task.input.until, { phase: 'retry' }, ctx),
       retry: async (task, runtime, ctx) => {
         const { conversation, failedTask, error } = task.input
@@ -338,41 +407,15 @@ export default function watchdog(host: ExtensionHost) {
         await runtime.commit(() => terminal, ctx)
       },
       report: async (task, runtime, ctx) => {
-        const { conversation, title, error, step, hint, failedTask, recipient } = task.input
+        const { failedTask } = task.input
+        const data = await post(
+          task.input,
+          runtime,
+          ctx,
+          `watchdog-report:${failedTask}`,
+          'Check the conversation; resume it with a message, or tell the user if it needs them.',
+        )
         const retries = retriesOf(task.input)
-        const data: Failure = {
-          conversation,
-          title,
-          error,
-          step,
-          retried: retries > 0,
-          ...(retries > 1 ? { retries } : {}),
-          ...(hint ? { hint } : {}),
-        }
-        const content = `[run failed] #${conversation} "${title}": ${error}. Last step: ${step}.${retries ? ` After ${retries === 1 ? 'one automatic retry' : `${retries} automatic retries`}.` : ''}${hint ? ` ${hint}.` : ''}`
-        if (recipient === conversation && !task.input.delivery) {
-          const own = (await runtime.conversation(conversation, ctx))!
-          await own.submit(
-            {
-              type: 'write',
-              requestId: `watchdog-report:${failedTask}`,
-              entry: { kind: StandingFailureEntry.kind, data },
-            },
-            ctx,
-          )
-        } else {
-          const target = (await runtime.conversation(recipient, ctx))!
-          await target.submit(
-            {
-              type: 'input',
-              content: `${content}\nCheck the conversation; resume it with a message, or tell the user if it needs them.`,
-              entry: { kind: FailureEntry.kind, data },
-              requestId: `watchdog-report:${failedTask}`,
-              whenBusy: 'steer',
-            },
-            ctx,
-          )
-        }
         await runtime.commit(async (tx) => {
           const reported = await tx.doc(Reported, ROOT_CONVERSATION_ID)
           reported.failures.push({
@@ -478,8 +521,10 @@ export default function watchdog(host: ExtensionHost) {
         throw new Error('Watchdog needs @ultimate to report a failed run')
       if (task.state.status !== 'terminal' || task.state.outcome.status !== 'failed') return
       const error = task.state.outcome.error.message
-      const { retries, previous } = await continuedFrom(tx, recipient, runInputs)
-      const { hint, temporary } = repeatedStall(error, previous) ?? diagnose(error, info.assistant)
+      const { retries, previous, noticed } = await continuedFrom(tx, recipient, runInputs)
+      const stall =
+        !noticed && retries < RETRY_DELAYS_MS.length ? repeatedStall(error, previous) : undefined
+      const { hint, temporary } = stall ?? diagnose(error, info.assistant)
       await tx.createTask(
         Watchdog,
         {
@@ -493,6 +538,11 @@ export default function watchdog(host: ExtensionHost) {
           retried: retries > 0,
           retries,
           temporary,
+          ...(stall
+            ? { stallNotice: 'send' as const }
+            : noticed
+              ? { stallNotice: 'sent' as const }
+              : {}),
           until: (task.endedAt ?? Date.now()) + retryDelay(retries),
         },
         { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },

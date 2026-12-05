@@ -529,7 +529,7 @@ it('waits 60 s, then continues once, and a reopen repeats nothing', async () => 
   expect(seen).toHaveLength(2)
 })
 
-it('backs off over four continuations, then reports once after all of them', async () => {
+it('backs off from 1 minute to every 30 minutes for about 8 hours, then reports once after all of them', async () => {
   const seen: string[] = []
   const f = await fixture((transcript) => {
     const text = inputText(transcript)
@@ -553,42 +553,54 @@ it('backs off over four continuations, then reports once after all of them', asy
   }
   await until(async () => (await f.entries()).length === 1)
   await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
-  expect((await f.entries())[0].data).toMatchObject({ retried: true, retries: 4 })
-  expect(seen).toHaveLength(5)
+  expect((await f.entries())[0].data).toMatchObject({
+    retried: true,
+    retries: RETRY_DELAYS_MS.length,
+  })
+  expect(seen).toHaveLength(RETRY_DELAYS_MS.length + 1)
+  expect(RETRY_DELAYS_MS.slice(3).every((delay) => delay === 30 * 60_000)).toBe(true)
+  expect(RETRY_DELAYS_MS.reduce((sum, delay) => sum + delay)).toBeGreaterThan(7.5 * 3_600_000)
   const requests = (
     await f.host.scanSubmissions({ conversationId: branch }, 100, undefined, context)
   ).items.flatMap((input) =>
     input.requestId?.startsWith('watchdog-retry:') ? [input.requestId] : [],
   )
-  expect(new Set(requests).size).toBe(4)
+  expect(new Set(requests).size).toBe(RETRY_DELAYS_MS.length)
 })
 
 it.each(['sent nothing', 'sent no first event'])(
-  'reports after the continuation stalls the same way (%s), naming the stall and the model',
+  'tells the owner once when a continuation stalls the same way (%s), and keeps continuing until the model answers',
   async (wording) => {
     const stall = `Model stream stalled: anthropic/claude-opus-5-5 ${wording} for 300 s`
     const seen: string[] = []
+    const stalls = 6
     const f = await fixture((transcript) => {
       const text = inputText(transcript)
       if (text !== 'fail' && !text.startsWith('Your previous run'))
         return fauxAssistantMessage('ok')
       seen.push(text)
-      return error(stall)
+      return seen.length <= stalls ? error(stall) : fauxAssistantMessage('recovered')
     })
     const branch = await f.conversation('Silent model')
     await (await f.submit(branch, 'fail')).wait(context)
-    await f.sleeping()
-    f.advance(RETRY_DELAYS_MS[0])
-    await until(async () => (await f.entries()).length === 1)
+    for (const delay of RETRY_DELAYS_MS.slice(0, stalls)) {
+      await f.sleeping()
+      f.advance(delay)
+      const attempts = seen.length
+      await until(async () => seen.length === attempts + 1)
+      await f.harness.waitForIdle(context)
+    }
     await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
-    expect(seen).toHaveLength(2)
-    expect((await f.entries())[0].data).toMatchObject({
+    expect(seen).toHaveLength(stalls + 1)
+    const entries = await f.entries()
+    expect(entries).toHaveLength(1)
+    expect(entries[0].data).toMatchObject({
       conversation: branch,
       error: stall,
       retried: true,
       hint: expect.stringMatching(
         new RegExp(
-          `^anthropic/claude-opus-5-5 stalled twice in a row \\(${wording} for 300 s\\).*not a login problem`,
+          `^anthropic/claude-opus-5-5 stalled twice in a row \\(${wording} for 300 s\\).*not a login problem.*keeps continuing`,
         ),
       ),
     })

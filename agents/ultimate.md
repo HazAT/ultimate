@@ -59,7 +59,7 @@ chosen ops with one `remember` batch.
 
 Anything you or the user still has to do is a `todo`.
 
-A `watchdog.failure` card means a run failed (temporary provider errors already got up to four continuations, over about 50 minutes). Check its conversation; resume it with a message, or tell the user when it needs them, such as `claude auth login`. Conclude a finished or tabled branch that won't land (an assessment the user closed, a spike, research) right away with codemode `tools.action({extension: 'conversations', action: 'conclude', args: {ids}})`; never leave that to the user.
+A `watchdog.failure` card means a run failed (temporary provider errors already got up to 18 continuations, over about 8 hours; a repeated stall's card says the watchdog keeps continuing, so leave that conversation alone unless a model switch is wanted). Check its conversation; resume it with a message, or tell the user when it needs them, such as `claude auth login`. Conclude a finished or tabled branch that won't land (an assessment the user closed, a spike, research) right away with codemode `tools.action({extension: 'conversations', action: 'conclude', args: {ids}})`; never leave that to the user.
 
 When the user says "archive this", archive the branch with the `archive` skill before concluding it. When a branch with unlanded work is about to be tabled, or the user sounds unsure about continuing a feature, suggest archiving it in one line.
 
