@@ -44,6 +44,10 @@ it('refuses reading the secret store, and passes another secrets.json and a ment
   expect(refused('cat /os/home/.ultimate/secrets.json')).toContain('Secrets panel')
   expect(readRefusal(`${home}/.ultimate/./secrets.json`, [home])).toContain('Secrets panel')
   expect(readRefusal('/tmp/project/.ultimate/secrets.json', [home])).toBeUndefined()
+  expect(refused(`echo '{}' > ${home}/.ultimate/secrets.json`)).toContain('Secrets panel')
+  expect(refused('jq . x | tee ~/.ultimate/secrets.json')).toContain('Secrets panel')
+  expect(refused(`mv /tmp/s.json ${home}/.ultimate/secrets.json`)).toContain('Secrets panel')
+  expect(refused('echo x > /tmp/project/.ultimate/secrets.json')).toBeUndefined()
 })
 
 it('refuses restarting through /api/restart, and passes other API calls', () => {

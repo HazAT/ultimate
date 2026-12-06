@@ -81,6 +81,19 @@ async function inFileTurn<T>(
   }
 }
 
+async function refuseSecretStore(
+  path: string,
+  api: ToolExecutionApi,
+  context: Context,
+  userHome: string,
+) {
+  if (!api.env) throw new Error('No execution environment is configured')
+  const opened = getOrThrow(await api.env.absolutePath(path.replace(/^@/, ''), context))
+  const refused = readRefusal(opened, homesOf(userHome))
+  if (refused) throw new Error(refused)
+  return opened
+}
+
 function refusingSecretReads(
   read: ReturnType<typeof createReadTool>,
   userHome: string,
@@ -89,10 +102,7 @@ function refusingSecretReads(
   return defineTool({
     ...read,
     async execute(args, api, context) {
-      if (!api.env) throw new Error('No execution environment is configured')
-      const opened = getOrThrow(await api.env.absolutePath(args.path.replace(/^@/, ''), context))
-      const refused = readRefusal(opened, homesOf(userHome))
-      if (refused) throw new Error(refused)
+      const opened = await refuseSecretStore(args.path, api, context, userHome)
       const result = await inFileTurn(api, args.path, context, () =>
         read.execute(args, api, context),
       )
@@ -105,10 +115,12 @@ function refusingSecretReads(
 function withEditAdvice(
   edit: ReturnType<typeof createEditTool>,
   hints: ReturnType<typeof skillHints>,
+  userHome: string,
 ) {
   return defineTool({
     ...edit,
     async execute(args, api, context) {
+      await refuseSecretStore(args.path, api, context, userHome)
       try {
         const result = await inFileTurn(api, args.path, context, () =>
           edit.execute(args, api, context),
@@ -348,6 +360,7 @@ export default function codingTools(
   const advisedWrite = defineTool({
     ...write,
     async execute(args, api, context) {
+      await refuseSecretStore(args.path, api, context, host.userHome)
       const newExtension = await createsExtension(args.path, api, context)
       const result = await inFileTurn(api, args.path, context, () =>
         write.execute(args, api, context),
@@ -558,7 +571,7 @@ export default function codingTools(
     tools: [
       refusingSecretReads(createReadTool({ images: host.images }), host.userHome, hints.read),
       { ...advisedWrite, callers: ['model'] },
-      { ...withEditAdvice(createEditTool(), hints), callers: ['model'] },
+      { ...withEditAdvice(createEditTool(), hints, host.userHome), callers: ['model'] },
       tracedBashTool,
     ] as ToolRegistration[],
     wraps: [

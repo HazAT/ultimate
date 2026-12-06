@@ -2,7 +2,7 @@ import { chmod, mkdir, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { fauxServer, removeTemp, temp, until } from '../../../../test/helpers.ts'
-import { readSecret, secretMetadata, validateValue } from '../../../../lib/secrets.ts'
+import { readSecret, readStore, secretMetadata, validateValue } from '../../../../lib/secrets.ts'
 import { writeSecret } from '../../store.ts'
 
 const homes: string[] = []
@@ -101,4 +101,44 @@ it('surfaces valid declarations, metadata including declaredBy, and never leaks 
     ).toMatch(/secret/)
     await new Promise((done) => setTimeout(done, 100))
   }
+})
+async function store(root: string, secrets: Record<string, unknown>) {
+  await mkdir(join(root, '.ultimate'), { recursive: true })
+  await writeFile(join(root, '.ultimate/secrets.json'), JSON.stringify({ secrets }), {
+    mode: 0o600,
+  })
+}
+it('reads every secret when a hand-written entry has no updatedAt', async () => {
+  const root = await home()
+  await store(root, {
+    GOOD_KEY: { value: 'good', updatedAt: '2026-12-06T00:00:00.000Z' },
+    HAND_WRITTEN: { value: 'hand' },
+  })
+  expect(await readSecret(root, 'GOOD_KEY')).toBe('good')
+  expect(await readSecret(root, 'HAND_WRITTEN')).toBe('hand')
+})
+it('skips an unusable entry, names it without its value, and keeps it on the next write', async () => {
+  const root = await home()
+  await store(root, {
+    GOOD_KEY: { value: 'good', updatedAt: '2026-12-06T00:00:00.000Z' },
+    'bad-name': { value: 'sentinel-bad-name', updatedAt: '2026-12-06T00:00:00.000Z' },
+    BAD_VALUE: { value: 42 },
+  })
+  expect(await readSecret(root, 'GOOD_KEY')).toBe('good')
+  const { invalid } = await readStore(root)
+  expect(Object.keys(invalid)).toEqual(['bad-name', 'BAD_VALUE'])
+  expect(JSON.stringify(invalid)).not.toContain('sentinel')
+  await expect(readSecret(root, 'BAD_VALUE')).rejects.toThrow('BAD_VALUE')
+  await writeSecret(root, 'OTHER_KEY', 'other')
+  expect(Object.keys((await readStore(root)).invalid)).toEqual(['bad-name', 'BAD_VALUE'])
+  await writeSecret(root, 'BAD_VALUE', 'fixed')
+  expect(await readSecret(root, 'BAD_VALUE')).toBe('fixed')
+})
+it('still refuses a store without a secrets object', async () => {
+  const root = await home()
+  await mkdir(join(root, '.ultimate'), { recursive: true })
+  await writeFile(join(root, '.ultimate/secrets.json'), '{"GOOD_KEY":{"value":"x"}}', {
+    mode: 0o600,
+  })
+  await expect(readSecret(root, 'GOOD_KEY')).rejects.toThrow('Invalid secret store')
 })

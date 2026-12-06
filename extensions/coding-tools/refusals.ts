@@ -12,6 +12,9 @@ const secretReaders = new Set([
   'tail',
   'jq',
   'cp',
+  'mv',
+  'install',
+  'tee',
   'scp',
   'base64',
   'xxd',
@@ -89,7 +92,7 @@ const readsStore = (word: Word, homes: readonly string[]) =>
   })
 
 export const secretStoreRefusal =
-  "~/.ultimate/secrets.json holds the user's secrets, and agents never read, print or copy it. The user manages them in the Secrets panel (⌘K → Secrets): when a tool reports a missing secret, tell the user its name and to add it there."
+  "~/.ultimate/secrets.json holds the user's secrets, and agents never read, print, copy or write it: a hand-written entry can break every secret. The user manages them in the Secrets panel (⌘K → Secrets), whose set action is the user's alone: when a tool reports a missing or unreadable secret, tell the user its name and to set it there."
 
 const literal = (word: Command['args'][number] | Command['name']) =>
   word?.type === 'Word' ? word.value : (word?.text ?? '')
@@ -191,9 +194,7 @@ function commandRefusal(
       ? words.filter((_, index) => !jqArgumentValue(args, index))
       : words
   const inputs = command.redirects.flatMap((redirect) =>
-    redirect.type === 'Redirect' && redirect.operator === '<' && redirect.target
-      ? [redirect.target]
-      : [],
+    redirect.type === 'Redirect' && redirect.target ? [redirect.target] : [],
   )
   if ([...operands, ...inputs].some((word) => word.type === 'Word' && readsStore(word, homes)))
     return secretStoreRefusal

@@ -13,11 +13,11 @@ export async function writeSecret(userHome: string, name: string, value?: string
   const path = join(directory, 'secrets.json')
   const lock = await acquireLock(path + '.lock', { pid: process.pid }, 120000)
   try {
-    const store = await readStore(userHome)
+    const secrets = (await readStore(userHome)).file
     const updatedAt = new Date().toISOString()
-    if (value === undefined) delete store.secrets[name]
-    else store.secrets[name] = { value, updatedAt }
-    await writeJson(path, store, { mode: 0o600 })
+    if (value === undefined) delete secrets[name]
+    else secrets[name] = { value, updatedAt }
+    await writeJson(path, { secrets }, { mode: 0o600 })
     return { name, set: value !== undefined, ...(value === undefined ? {} : { updatedAt }) }
   } finally {
     await lock.close()

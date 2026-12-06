@@ -21,7 +21,7 @@ import { isolatable } from '../../lib/git.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
-import { readSecret, secretMetadata } from '../../lib/secrets.ts'
+import { readSecret, readStore, validName } from '../../lib/secrets.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { HealthApi } from '../health/api.ts'
@@ -201,7 +201,8 @@ async function providersArea(host: AreaHost): Promise<SetupIssue | undefined> {
 }
 
 async function secretsArea(host: AreaHost): Promise<SetupIssue[]> {
-  const set = new Set((await secretMetadata(host.userHome)).map((secret) => secret.name))
+  const { secrets, invalid } = await readStore(host.userHome)
+  const set = new Set(Object.keys(secrets))
   const chosen = new Map<string, string[]>()
   const optional = new Map<string, string[]>()
   for (const extension of host.extensions()) {
@@ -212,9 +213,16 @@ async function secretsArea(host: AreaHost): Promise<SetupIssue[]> {
         missing.set(name, [...(missing.get(name) ?? []), extension.name])
   }
   for (const name of chosen.keys()) optional.delete(name)
-  if (!chosen.size && !optional.size) return [{ area: 'Secrets', status: 'ok', summary: 'all set' }]
+  const issues: SetupIssue[] = Object.entries(invalid).map(([name, impact]) => ({
+    area: 'Secrets',
+    status: 'warn',
+    summary: `${JSON.stringify(name)} unreadable in ~/.ultimate/secrets.json`,
+    impact,
+    ...(validName(name) ? { fix: { label: 'Set again', secret: name } } : {}),
+  }))
+  if (!chosen.size && !optional.size && !issues.length)
+    return [{ area: 'Secrets', status: 'ok', summary: 'all set' }]
   const users = (missing: Map<string, string[]>) => [...new Set([...missing.values()].flat())]
-  const issues: SetupIssue[] = []
   if (chosen.size) {
     const names = [...chosen.keys()]
     issues.push({
