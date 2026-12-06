@@ -238,7 +238,7 @@ export function HighlightedCode(props: { code: string; language: string; lineNum
                 {index + 1}
               </span>
             </Show>
-            <Show when={line().length} fallback={'\n'}>
+            <Show when={line().some((token) => token.content)} fallback={'\n'}>
               <For each={line()} keyed={false}>
                 {(token) => <span style={token().htmlStyle}>{token().content}</span>}
               </For>
