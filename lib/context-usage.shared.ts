@@ -1,6 +1,6 @@
 import type { AssistantMessage, Message, Tool, Usage } from '@earendil-works/pi-ai'
 import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
-import type { EntryRecord } from '@earendil-works/pi-durable'
+import type { CompactionPolicy, EntryRecord } from '@earendil-works/pi-durable'
 
 export const promptTokens = (usage: Pick<Usage, 'input' | 'cacheRead' | 'cacheWrite'>) =>
   usage.input + usage.cacheRead + usage.cacheWrite
@@ -66,14 +66,30 @@ export function cacheBusts(entries: readonly EntryRecord[]): Map<number, CacheBu
 
 const cacheBustsByTranscript = new WeakMap<readonly EntryRecord[], Map<number, CacheBust>>()
 
+export function compactionLine(
+  window: number,
+  { enabled, reserveTokens, backgroundTokens }: CompactionPolicy,
+): number | undefined {
+  if (!enabled) return undefined
+  const blocking = window - reserveTokens
+  const backgroundStart = backgroundTokens > 0 ? blocking - backgroundTokens : blocking
+  return backgroundStart > 0 ? backgroundStart : undefined
+}
+
 export function contextUsage(
-  { tokens, window, estimated }: { tokens?: number; window?: number; estimated?: boolean },
+  {
+    tokens,
+    window,
+    compactAt,
+    estimated,
+  }: { tokens?: number; window?: number; compactAt?: number; estimated?: boolean },
   at: number,
 ) {
   return {
     ...(tokens === undefined ? {} : { tokens }),
     ...(window === undefined ? {} : { window }),
     ...(tokens === undefined || !window ? {} : { percent: (tokens / window) * 100 }),
+    ...(compactAt === undefined ? {} : { compactAt }),
     ...(estimated === undefined ? {} : { estimated }),
     at,
   }

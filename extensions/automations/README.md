@@ -15,7 +15,10 @@ Exactly one per automation:
   stands for that standing agent's conversation when the event comes, so `conversations.compacted where
   conversation=@ultimate` follows @ultimate across chapters. Events from the automation's own prompt runs are ignored.
 - **Context.** `condition: {metric: 'context', of: '@name' | '#id', above: 80, cooldownMs?: 3600000, idleFor?}` fires
-  when the conversation's context crosses `above`, then re-arms only after it drops below `above - 10`. The cooldown
+  when the conversation's context crosses `above`, then re-arms only after it drops below `above - 10`. With
+  `metric: 'compaction'`, `above` is a percent of its compaction line instead of its window: the token count at which
+  its automatic compaction starts (`ContextUsage.compactAt`, from Pi Durable's policy for its model and compaction
+  settings), so it follows any compaction setting; it reads nothing while that line is unknown or compaction is off. The cooldown
   counts from the condition's own last crossing, not manual runs. With `idleFor` (ms) it also waits until the user gave
   `of` no input for that long (`idleFor: 0` on update removes it): above the threshold it sleeps in an
   `ultimate.automation-idle` task until then, and user input in the meantime makes it sleep again from that input. Dream ships two of these on `@ultimate`

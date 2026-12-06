@@ -566,7 +566,7 @@ function EventFields(props: FieldsProps) {
 }
 
 const contextNumbers = [
-  { key: 'above', name: 'Context reaches (%)', min: 1, max: 99, step: 1 },
+  { key: 'above', name: 'Reaches (%)', min: 1, max: 99, step: 1 },
   { key: 'cooldownMinutes', name: 'Cooldown (minutes)', min: 0, step: 'any' },
   { key: 'idleHours', name: 'After a pause (hours without your input)', min: 0, step: 'any' },
 ] as const
@@ -584,6 +584,14 @@ function ContextFields(props: FieldsProps) {
           value={props.draft.of}
         />
       </Field>
+      <SegmentedControl
+        aria-label="Percent of"
+        bind={[() => props.draft.metric, (metric) => props.set({ metric })]}
+        class="self-start"
+      >
+        <SegmentedControlItem value="context">Of its context window</SegmentedControlItem>
+        <SegmentedControlItem value="compaction">Of its compaction line</SegmentedControlItem>
+      </SegmentedControl>
       <div class="grid grid-cols-2 gap-2">
         <For each={contextNumbers}>
           {(number) => (
@@ -611,6 +619,8 @@ function ContextFields(props: FieldsProps) {
         >
           {(value) => (
             <>
+              {value().metric === 'compaction' &&
+                'The compaction line is where its automatic compaction starts. '}
               {value().idleFor > 0 &&
                 `Waits until you gave it no input for ${value().idleFor === 3600000 ? 'an hour' : `${value().idleFor / 3600000} hours`}. `}
               {value().above <= 10

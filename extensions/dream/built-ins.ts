@@ -14,11 +14,11 @@ import { Next } from './next.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
 export const AUTOMATION_NAME = 'Dream before compaction'
-export const CONDITION = { metric: 'context' as const, of: '@ultimate', above: 70 }
+export const CONDITION = { metric: 'compaction' as const, of: '@ultimate', above: 90 }
 export const PAUSE_NAME = 'Dream after a pause'
 const IDLE_WITH_RENEWED_KEEP_WARM_CACHE_MS = 8 * 3600_000
 export const PAUSE_CONDITION = {
-  metric: 'context' as const,
+  metric: 'compaction' as const,
   of: '@ultimate',
   above: 50,
   idleFor: IDLE_WITH_RENEWED_KEEP_WARM_CACHE_MS,
@@ -28,7 +28,9 @@ function discardLegacySeedDeletion(value: unknown) {
   return id === undefined ? {} : { id }
 }
 
-export const BuiltInDoc = defineDoc<{ id?: string; deleted?: true }>({
+type BuiltInState = { id?: string; deleted?: true; movedOntoCompactionLine?: true }
+
+export const BuiltInDoc = defineDoc<BuiltInState>({
   kind: 'dream.after-compaction',
   checkpointWhen: checkpointEvery(100),
   version: 2,
@@ -39,7 +41,7 @@ export const BuiltInDoc = defineDoc<{ id?: string; deleted?: true }>({
   initial: () => ({}),
 })
 
-export const PauseDoc = defineDoc<{ id?: string; deleted?: true }>({
+export const PauseDoc = defineDoc<BuiltInState>({
   kind: 'dream.after-pause',
   checkpointWhen: checkpointEvery(100),
   version: 1,
@@ -85,7 +87,7 @@ async function ensureOne(host: ExtensionHost, builtIn: BuiltIn, seed: Seed | und
   const harness = host.harness()
   const state = await harness.snapshot(doc, ROOT_CONVERSATION_ID, context)
   if (state?.deleted) return
-  const remember = (change: { id?: string; deleted?: true }) =>
+  const remember = (change: BuiltInState) =>
     harness.commit(async (tx) => {
       Object.assign(await tx.doc(doc, ROOT_CONVERSATION_ID), change)
     }, context)
@@ -94,9 +96,17 @@ async function ensureOne(host: ExtensionHost, builtIn: BuiltIn, seed: Seed | und
   const signal = new AbortController().signal
   if (state?.id) {
     const list = (await host.invoke('automations', 'list', null, signal)) as Automation[]
-    const deletedByUser = !list.some((item) => item.id === state.id)
-    if (deletedByUser) return remember({ deleted: true })
-    return
+    const existing = list.find((item) => item.id === state.id)
+    if (!existing) return remember({ deleted: true })
+    if (state.movedOntoCompactionLine) return
+    if (existing.condition?.metric === 'context')
+      await host.invoke(
+        'automations',
+        'update',
+        { id: state.id, condition: { ...condition, cooldownMs: existing.condition.cooldownMs } },
+        signal,
+      )
+    return remember({ movedOntoCompactionLine: true })
   }
   const ultimate = (await harness.snapshot(Standing, ROOT_CONVERSATION_ID, context))?.ultimate
   if (ultimate === undefined) return
@@ -113,7 +123,7 @@ async function ensureOne(host: ExtensionHost, builtIn: BuiltIn, seed: Seed | und
   )) as Automation
   if (carried?.enabled === false && createdOrRecoveredByKey.enabled)
     await host.need(AutomationsApi).pause(createdOrRecoveredByKey.id)
-  await remember({ id: createdOrRecoveredByKey.id })
+  await remember({ id: createdOrRecoveredByKey.id, movedOntoCompactionLine: true })
 }
 
 export async function builtInOf(tx: Tx, id: string) {

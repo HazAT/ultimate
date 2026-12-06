@@ -25,9 +25,12 @@ A dream is ordinary work; code keeps only which branch is the dream, so its end 
 
 ### Built-in triggers
 
-Dream ships two ordinary context automations that subscribe @ultimate (`built-ins.ts`): **Dream before compaction**
-(`condition {metric: 'context', of: '@ultimate', above: 70}`) and **Dream after a pause** (`above: 50, idleFor:
-8 h`; at 8 hours keep-warm has just renewed the prompt cache, so the handoff reads it instead of rewriting it). Each
+Dream ships two ordinary context automations that subscribe @ultimate (`built-ins.ts`), both measured against
+@ultimate's compaction line, where its automatic compaction starts: **Dream before compaction**
+(`condition {metric: 'compaction', of: '@ultimate', above: 90}`) and **Dream after a pause** (`above: 50, idleFor:
+8 h`; at 8 hours keep-warm has just renewed the prompt cache, so the handoff reads it instead of rewriting it). A
+built-in made on a percent of the window by an older Ultimate is moved onto the line once, keeping its cooldown
+(`movedOntoCompactionLine`); a condition the user sets after that stays. Each
 is made once per chapter when the harness opens or @ultimate first starts; their ids are kept in
 `dream.after-compaction` and `dream.after-pause` on conversation 1. They show in the Automations panel like any other:
 thresholds are edited there, pausing one stops its dreams, deleting one is remembered (dream does not make it again),

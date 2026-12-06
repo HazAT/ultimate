@@ -21,7 +21,7 @@ import type { Automation } from '../types.shared.ts'
 import type { AutomationsService } from '../api.ts'
 import { Changed } from '../../health/refs.ts'
 import { Applied } from '../../update/refs.ts'
-import { IDLE_WAKER } from '../triggers.ts'
+import { describeTrigger, IDLE_WAKER } from '../triggers.ts'
 import {
   temp,
   eventHost,
@@ -147,12 +147,15 @@ async function fixture() {
   const emit = (name: string, data: JsonValue = {}) =>
     opened.harness.commit((tx) => host.emit(tx, defineEvent(name), data), context)
   const settle = () => until(async () => (await events.settled()) && (await owner.settled()))
-  const usage = (percent: number) =>
+  const usage = (percent: number, compactAt?: number) =>
     opened.harness.commit(async (tx) => {
-      Object.assign(await tx.doc(ContextUsageDoc, target), {
+      const doc = await tx.doc(ContextUsageDoc, target)
+      delete doc.compactAt
+      Object.assign(doc, {
         percent,
         tokens: percent * 10000,
         window: 1000000,
+        ...(compactAt === undefined ? {} : { compactAt }),
         at: Date.now(),
       })
     }, context)
@@ -460,6 +463,31 @@ it('uses context hysteresis and cooldown and catches a missed crossing on open o
   expect((await f.record(a.id)).fires).toBe(3)
   await f.opener()
   expect((await f.record(a.id)).fires).toBe(3)
+})
+
+it('measures a compaction condition against where compaction starts, not the window', async () => {
+  const f = await fixture()
+  await f.harness.commit(async (tx) => {
+    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = f.target
+  }, context)
+  const a = (await f.action('create', {
+    name: 'Before compaction',
+    condition: { metric: 'compaction', of: '@ultimate', above: 90 },
+  })) as Automation
+  expect(describeTrigger(a)).toBe('when @ultimate context ≥ 90% of its compaction line')
+  // 28% of the 1M window, 280k tokens; without a known line it reads nothing.
+  await f.usage(28)
+  await f.settle()
+  expect((await f.record(a.id)).condition?.value).toBeUndefined()
+  // A line at 320k: 87.5% of it, below the threshold.
+  await f.usage(28, 320000)
+  await until(async () => (await f.record(a.id)).condition?.value === 87.5)
+  expect((await f.record(a.id)).fires).toBe(0)
+  // A line at 300k: 93.3% of it, so it fires though the window is only 28% full.
+  await f.usage(28, 300000)
+  await until(async () => (await f.record(a.id)).fires === 1)
+  expect((await f.record(a.id)).condition?.value).toBeCloseTo(93.33, 1)
+  expect((await f.record(a.id)).condition?.armed).toBe(false)
 })
 
 it('fires an idle condition only after the pause, at the threshold, and re-arms below the line', async () => {

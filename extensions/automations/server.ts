@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
-import { arr, bool, int, lit, map, num, obj, opt, str, union } from '@earendil-works/pi-schema'
+import { arr, bool, int, map, num, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { strEnum } from '../../lib/schema.ts'
 import {
   defineDoc,
@@ -487,7 +487,8 @@ function backend(host: ExtensionHost) {
     }
     if (args.condition !== undefined) {
       const c = args.condition
-      if (c.metric !== 'context') throw new Error('condition metric must be context')
+      if (c.metric !== 'context' && c.metric !== 'compaction')
+        throw new Error('condition metric must be context or compaction')
       if (!Number.isInteger(c.above) || c.above < 1 || c.above > 99)
         throw new Error('above must be an integer from 1 to 99')
       if (c.cooldownMs !== undefined && (!Number.isFinite(c.cooldownMs) || c.cooldownMs < 0))
@@ -927,7 +928,7 @@ export default function automations(host: ExtensionHost) {
         ),
         executionMode: SUBSCRIBERS_IN_CALL_ORDER,
         description:
-          'Automate background work: one trigger (schedule, ask, event or condition) and one or both actions (prompt, subscribers: #id|@name). create {name, trigger, prompt?, subscribers?, key?, …}; with neither action the caller subscribes. To be reminded or woken, subscribe (cheap); add a prompt only when fresh work must run (a whole agent turn every fire). schedule: cron "0 9 * * 1-5" Europe/Vienna, at <ISO time>, in 30m, every 15m. ask: a watcher writes a supervised script that fires on stdout FIRE (tokens only for setup and repair); once defaults to true, so the first FIRE finishes it: pass once:false to keep watching. event {name,where?}: action events lists them. condition {metric:"context",of:"@name"|"#id",above}. list; these take {id}: update, pause, resume, run, runs, log, abort {runId}, escalate {reason}, subscribe/unsubscribe {to?}, delete. Details: extensions/automations/README.md in the Ultimate clone.',
+          'Automate background work: one trigger (schedule, ask, event or condition) and one or both actions (prompt, subscribers: #id|@name). create {name, trigger, prompt?, subscribers?, key?, …}; with neither action the caller subscribes. To be reminded or woken, subscribe (cheap); add a prompt only when fresh work must run (a whole agent turn every fire). schedule: cron "0 9 * * 1-5" Europe/Vienna, at <ISO time>, in 30m, every 15m. ask: a watcher writes a supervised script that fires on stdout FIRE (tokens only for setup and repair); once defaults to true, so the first FIRE finishes it: pass once:false to keep watching. event {name,where?}: action events lists them. condition {metric:"context"|"compaction",of:"@name"|"#id",above} (compaction: percent of the point where its compaction starts). list; these take {id}: update, pause, resume, run, runs, log, abort {runId}, escalate {reason}, subscribe/unsubscribe {to?}, delete. Details: extensions/automations/README.md in the Ultimate clone.',
         parameters: obj({
           action: strEnum(operations),
           id: opt(str()),
@@ -942,7 +943,7 @@ export default function automations(host: ExtensionHost) {
           ),
           condition: opt(
             obj({
-              metric: lit('context'),
+              metric: strEnum(['context', 'compaction']),
               of: str(),
               above: int({ minimum: 1, maximum: 99 }),
               cooldownMs: opt(num({ minimum: 0 })),

@@ -329,7 +329,13 @@ it('shows watcher output and safely switches to its durable source pane', async 
 })
 
 it('rejects a cleared context number instead of using zero', () => {
-  const draft = { of: '@ultimate', above: '80', cooldownMinutes: '15', idleHours: '0' }
+  const draft = {
+    metric: 'context' as const,
+    of: '@ultimate',
+    above: '80',
+    cooldownMinutes: '15',
+    idleHours: '0',
+  }
   expect(contextCondition(draft)).toMatchObject({ above: 80, cooldownMs: 900000, idleFor: 0 })
   expect(contextCondition({ ...draft, cooldownMinutes: '' })).toBeUndefined()
   expect(contextCondition({ ...draft, above: ' ' })).toBeUndefined()

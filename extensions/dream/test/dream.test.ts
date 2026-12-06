@@ -134,13 +134,17 @@ async function fixture() {
   const ids = async () => Object.keys((await harness.snapshot(Automations, context))!.automations)
   const record = async (id: string) =>
     (await harness.snapshot(Automations, context))!.automations[id]
-  /** @ultimate's context usage, as conversations measures it after an answer. */
+  /**
+   * @ultimate's context usage at `percent` of its compaction line (300k of a 1M window), as conversations measures it
+   * after an answer.
+   */
   const usage = (percent: number) =>
     harness.commit(async (tx) => {
       Object.assign(await tx.doc(ContextUsageDoc, ultimate), {
-        percent,
-        tokens: percent * 10000,
+        percent: percent * 0.3,
+        tokens: percent * 3000,
         window: 1000000,
+        compactAt: 300000,
         at: Date.now(),
       })
     }, context)
@@ -195,13 +199,13 @@ it('ships both built-in triggers, each waking @ultimate, and keeps a deletion', 
   expect(await f.record(id)).toMatchObject({
     name: AUTOMATION_NAME,
     enabled: true,
-    condition: { metric: 'context', of: '@ultimate', above: 70, armed: true },
+    condition: { metric: 'compaction', of: '@ultimate', above: 90, armed: true },
     subscribers: ['@ultimate'],
   })
   expect(await f.record(pause)).toMatchObject({
     name: PAUSE_NAME,
     enabled: true,
-    condition: { of: '@ultimate', above: 50, idleFor: 8 * 3600_000 },
+    condition: { metric: 'compaction', of: '@ultimate', above: 50, idleFor: 8 * 3600_000 },
     subscribers: ['@ultimate'],
   })
   // Opening again (a facet reload, a restart) makes no second one.
@@ -211,6 +215,36 @@ it('ships both built-in triggers, each waking @ultimate, and keeps a deletion', 
   await f.action('delete', { id })
   await ensureAutomation(f.host)
   expect(await f.ids()).toEqual([pause])
+})
+
+it('moves built-ins made on a context-window percent onto the compaction line once', async () => {
+  const f = await fixture()
+  const id = (await f.own())!
+  const pause = (await f.ownPause())!
+  // Built-ins an older Ultimate made: a percent of the window, the user's cooldown, nothing recorded about the line.
+  await f.action('update', {
+    id,
+    condition: { metric: 'context', of: '@ultimate', above: 50, cooldownMs: 600_000 },
+  })
+  await f.action('update', {
+    id: pause,
+    condition: { metric: 'context', of: '@ultimate', above: 50, idleFor: 8 * 3600_000 },
+  })
+  await f.harness.commit(async (tx) => {
+    for (const doc of [BuiltInDoc, PauseDoc])
+      delete (await tx.doc(doc, ROOT_CONVERSATION_ID)).movedOntoCompactionLine
+  }, context)
+  await ensureAutomation(f.host)
+  expect(await f.record(id)).toMatchObject({
+    condition: { metric: 'compaction', of: '@ultimate', above: 90, cooldownMs: 600_000 },
+  })
+  expect(await f.record(pause)).toMatchObject({
+    condition: { metric: 'compaction', of: '@ultimate', above: 50, idleFor: 8 * 3600_000 },
+  })
+  // Once: a percent of the window the user sets afterwards stays.
+  await f.action('update', { id, condition: { metric: 'context', of: '@ultimate', above: 60 } })
+  await ensureAutomation(f.host)
+  expect(await f.record(id)).toMatchObject({ condition: { metric: 'context', above: 60 } })
 })
 
 it('adopts its own automation after a lost receipt, and keeps a chapter seed paused or deleted', async () => {
@@ -291,7 +325,7 @@ it("asks the user on a built-in's fire instead of dreaming, and Start launches @
   const pause = (await f.ownPause())!
   const ask = async () => (await f.harness.snapshot(Next, ROOT_CONVERSATION_ID, context))?.ask
   f.host.harness().resume()
-  await f.usage(71)
+  await f.usage(91)
   await f.settle()
   // The fire opens the ask; @ultimate is asked only to park its handoff, in the fire's own run.
   await until(async () => (await f.requests()).length === 1)
@@ -345,10 +379,10 @@ it('dreams once per chapter: neither built-in fires after a dream ran in it', as
     const doc = await tx.doc(Next, ROOT_CONVERSATION_ID)
     doc.dream = { branch: 9 as ConversationId, requested: 1 as EntryId, at: Date.now() }
   }, context)
-  await f.usage(71)
-  await until(async () => (await f.record(id)).condition?.value === 71)
+  await f.usage(91)
+  await until(async () => (await f.record(id)).condition?.value === 91)
   await f.settle()
-  // The crossing counts (it re-arms below 60 as usual) but fires nothing: no wake-up, no dream ask.
+  // The crossing counts (it re-arms below 80 as usual) but fires nothing: no wake-up, no dream ask.
   expect(await f.record(id)).toMatchObject({ fires: 0, condition: { armed: false } })
   expect(await f.requests()).toEqual([])
   expect(await f.harness.commit((tx) => f.host.need(Hold).held(tx, pause), context)).toBe(true)

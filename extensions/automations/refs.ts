@@ -12,6 +12,7 @@ import type {
 export type {
   Automation,
   AutomationListItem,
+  ConditionMetric,
   CreateArgs,
   Run,
   Schedule,

@@ -44,8 +44,8 @@ branch's prompt.
 
 ### Asked
 
-A built-in automation firing never starts a dream: "Dream before compaction" (your context passed 70% by default) and
-"Dream after a pause" (50% after the user was away 8 hours) open an Inbox item that asks the user "Start dreaming
+A built-in automation firing never starts a dream: "Dream before compaction" (your context passed 90% of the point
+where your compaction starts, by default) and "Dream after a pause" (50% of it after the user was away 8 hours) open an Inbox item that asks the user "Start dreaming
 now?", with what is running and your context. Its fire wakes you with a `dream.asked` entry. In that turn write the
 same handoff as above and park it with dream's `park {handoff}` action (at most 12,000 characters), so compaction
 cannot lose it; start no branch, and end with one line. The user presses Start, Later (when nothing's running, in 2 h,
