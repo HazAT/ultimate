@@ -358,6 +358,7 @@ export async function createApi(
         ...(record.owner ? { ownerTaskId: record.owner.taskId } : {}),
         ...(metadata?.label ? { label: metadata.label } : {}),
         ...(metadata?.external ? { external: metadata.external } : {}),
+        ...(metadata?.managedBy ? { managedBy: metadata.managedBy } : {}),
         ...(title ? { title } : {}),
         cwd: agent.cwd,
         ...(metadata?.inputAt === undefined ? {} : { inputAt: metadata.inputAt }),

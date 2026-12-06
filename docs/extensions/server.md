@@ -43,8 +43,10 @@ Server factories receive exactly these `ExtensionHost` fields (import its type o
 - `invoke(name, action, args, signal, conversationId?)`: call an installed extension action on behalf of a conversation; rejects user-only actions.
 - `harness()`, `uiState(context)`, `doc(kind)`: durable harness, root UI snapshot and exported conversation document token.
 - `implement(api, value)`, `need(api)`, `want(api)`, `catalogue()`: publish and use typed process-local services; see [contracts](contracts.md). Registrations are staged until installation succeeds, replaced on reload, and removed when the facet is disabled, removed or closed; a failed replacement keeps the old provider.
-- `metadata`: the core's `ultimate.metadata` conversation document, `{ title?, label? }`; the shell names a conversation
-  by them, so set them on conversations you create (`subagents` labels each child with its definition).
+- `metadata`: the core's `ultimate.metadata` conversation document, `{ title?, label?, managedBy? }`; the shell names a
+  conversation by `title` and `label`, so set them on conversations you create (`subagents` labels each child with its
+  definition). Set `managedBy` to your extension's name on a conversation that you run for a system outside Ultimate,
+  such as a work queue that sends its inputs: the dream then does not list it as open work.
 - `emit(tx, event, data)`, `react(name, events, handler)`, `eventLog`: durable events; see [events](events.md).
 - `trace`: the recorded calls (services, actions, reactor runs, tools); see [tracing](introspection.md#tracing).
 - `access.allow({ origin, verify })`: register an HTTP origin with an identity verifier; returns a disposer and is automatically removed when the facet unloads or reloads. HTTP, API, and websocket upgrades use the same admission rules.
