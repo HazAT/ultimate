@@ -18,7 +18,7 @@ import type { ContextUsage } from '../conversations/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { describeSchedule } from './schedule.ts'
 import type { Automations as Ledger } from './server.ts'
-import type { Automation, TriggerEvent } from './types.shared.ts'
+import type { Automation, ConditionMetric, TriggerEvent } from './types.shared.ts'
 import { RUN_TASK, STANDING } from './types.shared.ts'
 
 const CORE_TRIGGERS: Trigger[] = [
@@ -69,8 +69,18 @@ export function describeTrigger(a: Automation): string {
         : ''
     }`
   if (a.condition)
-    return `when ${a.condition.of} context ≥ ${a.condition.above}%${a.condition.idleFor ? ` after ${+(a.condition.idleFor / 3_600_000).toFixed(2)}h without the user's input` : ''}`
+    return `when ${a.condition.of} context ≥ ${a.condition.above}%${ofLine(a.condition.metric)}${a.condition.idleFor ? ` after ${+(a.condition.idleFor / 3_600_000).toFixed(2)}h without the user's input` : ''}`
   return a.script!.state
+}
+
+export const ofLine = (metric: ConditionMetric) =>
+  metric === 'compaction' ? ' of its compaction line' : ''
+
+export function conditionPercent(metric: ConditionMetric, usage: ContextUsage) {
+  if (metric === 'context') return usage.percent
+  return usage.tokens === undefined || !usage.compactAt
+    ? undefined
+    : (usage.tokens * 100) / usage.compactAt
 }
 
 export const IDLE_WAKER = 'ultimate.automation-idle'
@@ -153,26 +163,28 @@ export function triggers(
   async function evaluate(tx: Tx, a: Automation, id?: ConversationId, measured?: ContextUsage) {
     if (!a.enabled || !a.condition || !id) return
     const usage = measured ?? (await tx.doc(ContextUsageDoc, id))
-    if (usage.percent === undefined) return
     const condition = a.condition
-    condition.value = usage.percent
+    const percent = conditionPercent(condition.metric, usage)
+    if (percent === undefined) return
+    condition.value = percent
     const rearmBelowPercent = condition.above - 10
-    if (usage.percent < rearmBelowPercent) condition.armed = true
+    if (percent < rearmBelowPercent) condition.armed = true
     const now = Date.now()
     const paused = condition.idleFor ? now - (condition.inputAt ?? a.createdAt) : undefined
     const due = firesAt(a)
-    if (usage.percent < condition.above || !condition.armed) return
+    if (percent < condition.above || !condition.armed) return
     if (due > now) {
       if (condition.idleFor) await sleepUntil(tx, a, due)
       return
     }
     const count = (n: number) =>
       Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+    const whole = condition.metric === 'compaction' ? usage.compactAt : usage.window
     await fire(
       tx,
       a,
       now,
-      `${condition.of} context ${Math.round(usage.percent)}%${usage.tokens !== undefined && usage.window !== undefined ? ` (${count(usage.tokens)}/${count(usage.window)})` : ''}${paused === undefined ? '' : ` after ${formatDuration(paused)} without the user's input`}`,
+      `${condition.of} context ${Math.round(percent)}%${ofLine(condition.metric)}${usage.tokens !== undefined && whole !== undefined ? ` (${count(usage.tokens)}/${count(whole)})` : ''}${paused === undefined ? '' : ` after ${formatDuration(paused)} without the user's input`}`,
     )
     condition.armed = false
     condition.firedAt = now

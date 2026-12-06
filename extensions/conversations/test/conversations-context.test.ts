@@ -3,7 +3,12 @@ import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
-import { createRegistry, Harness, MemoryStorage } from '@earendil-works/pi-durable'
+import {
+  createRegistry,
+  DEFAULT_COMPACTION_POLICY,
+  Harness,
+  MemoryStorage,
+} from '@earendil-works/pi-durable'
 import type { ConversationId, EntryRecord } from '@earendil-works/pi-durable'
 import { afterEach, expect, it } from 'vitest'
 import { onCommit } from '../../../lib/commits.ts'
@@ -18,6 +23,9 @@ import {
 import { openers, until } from '../../../test/helpers.ts'
 
 const cleanups: (() => Promise<void>)[] = []
+/** Where Pi Durable's default policy starts compaction in the large model's 1M window: reserve and background below. */
+const defaultLine =
+  1000000 - DEFAULT_COMPACTION_POLICY.reserveTokens - DEFAULT_COMPACTION_POLICY.backgroundTokens
 afterEach(async () => {
   for (const close of cleanups.splice(0)) await close()
 })
@@ -201,6 +209,7 @@ it('estimates the prompt, tools, summary and kept entries once after compaction;
     ...estimated,
     window: 1000000,
     percent: (expected / 1000000) * 100,
+    compactAt: defaultLine,
   })
   await f.answer(500)
   expect(await f.read()).toMatchObject({ tokens: 560, estimated: false })
@@ -239,7 +248,12 @@ it('updates the model window, clears unknown windows, and does not write for unr
   const measured = await f.read()
   await f.root.configure({ model: { provider: 'faux', modelId: 'large' } }, context)
   await until(async () => (await f.read())?.window === 1000000)
-  expect(await f.read()).toEqual({ ...measured, window: 1000000, percent: (360 / 1000000) * 100 })
+  expect(await f.read()).toEqual({
+    ...measured,
+    window: 1000000,
+    percent: (360 / 1000000) * 100,
+    compactAt: defaultLine,
+  })
   let writes = 0
   const stop = onCommit(f.harness, (publication) => {
     writes += publication.changes.filter(
@@ -262,6 +276,27 @@ it('updates the model window, clears unknown windows, and does not write for unr
     at: measured!.at,
     entry: measured!.entry,
   })
+})
+
+it("measures where compaction starts from the conversation's own compaction settings", async () => {
+  const f = await fixture()
+  await f.answer()
+  // The small model's 10k window cannot hold the default reserve and background: no line.
+  expect((await f.read())?.compactAt).toBeUndefined()
+  await f.root.configure({ model: { provider: 'faux', modelId: 'large' } }, context)
+  await until(async () => (await f.read())?.compactAt === defaultLine)
+  await f.root.configure(
+    {
+      compaction: {
+        modelOverrides: { 'faux/large': { reserveTokens: 32768, backgroundTokens: 540000 } },
+      },
+    },
+    context,
+  )
+  await until(async () => (await f.read())?.compactAt === 1000000 - 32768 - 540000)
+  await f.root.configure({ compaction: { enabled: false } }, context)
+  await until(async () => (await f.read())?.compactAt === undefined)
+  expect(await f.read()).toMatchObject({ tokens: 360, window: 1000000 })
 })
 
 it('reports projection failures and recovers on the next agent commit without overwriting the last measure', async () => {

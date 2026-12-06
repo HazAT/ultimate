@@ -25,7 +25,7 @@ export function triggerWords(automation: Automation) {
     return `on ${automation.event.name}${filters.length ? ` where ${filters.join(', ')}` : ''}`
   }
   if (automation.condition)
-    return `when ${automation.condition.of} context ≥ ${automation.condition.above}%`
+    return `when ${automation.condition.of} context ≥ ${automation.condition.above}%${automation.condition.metric === 'compaction' ? ' of its compaction line' : ''}`
   return ''
 }
 

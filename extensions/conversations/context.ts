@@ -3,6 +3,7 @@ import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { AgentDoc } from '@earendil-works/pi-durable'
 import {
+  compactionLine,
   contextUsage,
   estimateAfterHead,
   lastAssistant,
@@ -21,6 +22,12 @@ export function contextBehavior(
     const { model } = await tx.doc(AgentDoc, id)
     return model
       ? host.modelRuntime.getModel(model.provider, model.modelId)?.contextWindow
+      : undefined
+  }
+  const compactAtOf = async (tx: Tx, id: ConversationId, window: number | undefined) => {
+    const { model, compaction } = await tx.doc(AgentDoc, id)
+    return model && window
+      ? compactionLine(window, host.harness().compactionPolicy(model, compaction))
       : undefined
   }
   const reconcile = async (id: ConversationId) => {
@@ -59,6 +66,7 @@ export function contextBehavior(
       const previous = await tx.doc(ContextUsageDoc, id)
       if (record?.parent && latest === 0 && previous.at === 0) return
       const window = await windowOf(tx, id)
+      const compactAt = await compactAtOf(tx, id, window)
       const at = current
         ? saved.at
         : source.message
@@ -68,7 +76,7 @@ export function contextBehavior(
             : 0
       const next = {
         ...contextUsage(
-          { tokens, window, estimated: current ? saved.estimated : source.stale },
+          { tokens, window, compactAt, estimated: current ? saved.estimated : source.stale },
           at,
         ),
         ...(latest ? { entry: latest } : {}),
@@ -79,10 +87,12 @@ export function contextBehavior(
         previous.tokens === next.tokens &&
         previous.window === next.window &&
         previous.percent === next.percent &&
+        previous.compactAt === next.compactAt &&
         previous.estimated === next.estimated
       )
         return
-      for (const key of ['tokens', 'window', 'percent', 'estimated'] as const) delete previous[key]
+      for (const key of ['tokens', 'window', 'percent', 'compactAt', 'estimated'] as const)
+        delete previous[key]
       Object.assign(previous, next)
     }, context)
   }
@@ -95,7 +105,9 @@ export function contextBehavior(
       stale: async (tx, { id, parent }) => {
         const saved = await tx.doc(ContextUsageDoc, id)
         const untouchedFork = !!parent && saved.at === 0 && saved.entry === undefined
-        return !untouchedFork && saved.window !== (await windowOf(tx, id))
+        if (untouchedFork) return false
+        const window = await windowOf(tx, id)
+        return saved.window !== window || saved.compactAt !== (await compactAtOf(tx, id, window))
       },
     },
     (change, add) => {

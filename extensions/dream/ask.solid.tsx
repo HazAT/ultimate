@@ -46,9 +46,16 @@ function useAskState() {
   const running = createMemo(
     () => conversations().filter((item) => item.busy && item.id !== ultimate()).length,
   )
-  const percent = () => (ultimate() === undefined ? undefined : usage()?.percent)
+  const measured = () => (ultimate() === undefined ? undefined : usage())
+  const percent = () => measured()?.percent
+  const compactionSoon = () => {
+    const { tokens, compactAt } = measured() ?? {}
+    return (
+      tokens !== undefined && !!compactAt && tokens * 100 >= COMPACTION_SOON_PERCENT * compactAt
+    )
+  }
   const waits = createMemo(() => askWaits(ask(), running(), now()))
-  return { ask, running, percent, waits, ultimate }
+  return { ask, running, percent, compactionSoon, waits, ultimate }
 }
 
 const runningText = (running: number) =>
@@ -88,7 +95,7 @@ function AskPane(props: { state: ReturnType<typeof useAskState> }) {
 
 function AskBody(props: { ask: Ask; state: ReturnType<typeof useAskState> }) {
   const [failure, setFailure] = createSignal<string>()
-  const soon = () => (props.state.percent() ?? 0) >= COMPACTION_SOON_PERCENT
+  const soon = () => props.state.compactionSoon()
   const run = async (step: () => Promise<unknown>) => {
     setFailure(undefined)
     try {

@@ -252,18 +252,20 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..50b02eff3253f8f32a003bded2e80504
                  status: "unanswered",
                  reason: "turn_limit",
 diff --git a/dist/harness/harness.js b/dist/harness/harness.js
-index 0d2d784019ed1d09e622dfe1b74571129ffe5111..29dc7fbbdb83323bebd4a8ca9bf2e2a0eb952ca1 100644
+index 0d2d784019ed1d09e622dfe1b74571129ffe5111..ac3a93a1942b13797a22d2a88672816574d42556 100644
 --- a/dist/harness/harness.js
 +++ b/dist/harness/harness.js
-@@ -6,7 +6,7 @@ import { ResetEntry } from "../entries.js";
+@@ -6,8 +6,8 @@ import { ResetEntry } from "../entries.js";
  import { contained, SessionImpl } from "../session/session.js";
  import { hostTimers } from "../timers.js";
  import { ROOT_CONVERSATION_ID } from "../types.js";
 -import { AgentDoc, configure, createAgent, resolveAgent, resolveSettings } from "./agent.js";
+-import { createCompaction } from "./compaction.js";
 +import { AgentDoc, agentHooks, configure, createAgent, resolveAgent, resolveSettings } from "./agent.js";
- import { createCompaction } from "./compaction.js";
++import { compactionPolicy, createCompaction } from "./compaction.js";
  import { readContext } from "./context.js";
  import { InboxDoc, withdrawAbortedInputs } from "./inbox.js";
+ import { LIMITS_RESTARTS, LiveDoc, settleSchedulerOutcome } from "./live.js";
 @@ -161,6 +161,44 @@ class HarnessImpl extends SessionImpl {
              create: (target, createOptions, context) => this.#create(target, createOptions, context),
          };
@@ -309,7 +311,7 @@ index 0d2d784019ed1d09e622dfe1b74571129ffe5111..29dc7fbbdb83323bebd4a8ca9bf2e2a0
      /** Resolve a conversation's committed `pi.agent` against `snapshot`, or the current one, and the current settings. */
      async resolveAgent(id, snapshot, context) {
          const registry = snapshot ?? this.#options.registry.snapshot();
-@@ -183,6 +221,12 @@ class HarnessImpl extends SessionImpl {
+@@ -183,6 +221,15 @@ class HarnessImpl extends SessionImpl {
          this.assertUsable();
          this.#tasks.resume();
      }
@@ -318,6 +320,9 @@ index 0d2d784019ed1d09e622dfe1b74571129ffe5111..29dc7fbbdb83323bebd4a8ca9bf2e2a0
 +    }
 +    release() {
 +        this.#tasks.release();
++    }
++    compactionPolicy(model, conversation) {
++        return compactionPolicy(resolveSettings(this.#hostSettings()), model, conversation);
 +    }
      wake() {
          this.assertUsable();
@@ -684,7 +689,7 @@ index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..9c0bae0f849b08ea42588e198e5466fb
              });
              if (block !== undefined) {
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index b122613225b7b4238ecc80497f726d8efaf5f44d..d6f67b100a26819b4e9f238ae0895911ad573869 100644
+index b122613225b7b4238ecc80497f726d8efaf5f44d..14f13cde9233db6d3b955fb3f2a7c6df63af200f 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
 @@ -54,7 +54,7 @@ export type SubmissionDraft = {
@@ -696,17 +701,22 @@ index b122613225b7b4238ecc80497f726d8efaf5f44d..d6f67b100a26819b4e9f238ae0895911
      readonly entry?: InputEntry;
  } | {
      readonly type: "write";
-@@ -923,6 +923,9 @@ export interface Harness extends Session {
+@@ -923,6 +923,14 @@ export interface Harness extends Session {
       * never do.
       */
      resume(): void;
 +    /** Start no task run until `release()`, whatever `resume()` says; running invocations and abort handlers go on. */
 +    hold(): void;
 +    release(): void;
++    /**
++     * The compaction policy generation applies to a conversation on `model` with its own settings `conversation`
++     * (`AgentState.compaction`), from the current host settings.
++     */
++    compactionPolicy(model: ModelRef, conversation: CompactionSettings | undefined): CompactionPolicy;
      /**
       * When this Session next needs a running process, from the scheduler's memory: `active` while some task can run now
       * or is running, `at` for the earliest sleep. Answers also while scheduling is paused. A host that wakes the
-@@ -1004,6 +1007,12 @@ export interface HookApi extends DocumentReader {
+@@ -1004,6 +1012,12 @@ export interface HookApi extends DocumentReader {
  export type HookResult<T> = T | undefined | Promise<T | undefined>;
  /** Hooks of the built-in generation task. */
  export interface GenerationHooks {

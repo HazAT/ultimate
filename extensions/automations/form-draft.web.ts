@@ -1,10 +1,11 @@
-import type { Automation } from './refs.ts'
+import type { Automation, ConditionMetric } from './refs.ts'
 
 export type Mode = 'cron' | 'at' | 'every'
 export type FilterType = 'string' | 'number' | 'boolean'
 export interface Draft {
   trigger: 'schedule' | 'script' | 'ultimate'
   ultimate: 'event' | 'context'
+  metric: ConditionMetric
   event: string
   filters: Record<string, string>
   filterTypes: Record<string, FilterType>
@@ -32,6 +33,7 @@ export function draftOf(automation?: Automation): Draft {
   const draft: Draft = {
     trigger: 'schedule',
     ultimate: 'context',
+    metric: 'context',
     event: '',
     filters: {},
     filterTypes: {},
@@ -62,6 +64,7 @@ export function draftOf(automation?: Automation): Draft {
       filterTypes: Object.fromEntries(
         filters.map(([key, value]) => [key, typeof value as FilterType]),
       ),
+      metric: automation.condition?.metric ?? 'context',
       of: automation.condition?.of ?? '@ultimate',
       above: String(automation.condition?.above ?? 80),
       cooldownMinutes: String((automation.condition?.cooldownMs ?? 3600000) / 60000),
@@ -114,7 +117,7 @@ export function scheduleOf(draft: Draft): string | undefined {
 const fieldNumber = (text: string) => (text.trim() === '' ? NaN : Number(text))
 
 export function contextCondition(
-  draft: Pick<Draft, 'of' | 'above' | 'cooldownMinutes' | 'idleHours'>,
+  draft: Pick<Draft, 'metric' | 'of' | 'above' | 'cooldownMinutes' | 'idleHours'>,
 ) {
   const above = fieldNumber(draft.above)
   const cooldown = fieldNumber(draft.cooldownMinutes)
@@ -131,7 +134,7 @@ export function contextCondition(
   )
     return undefined
   return {
-    metric: 'context' as const,
+    metric: draft.metric,
     of: draft.of,
     above,
     cooldownMs: cooldown * 60000,

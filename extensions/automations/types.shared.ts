@@ -23,6 +23,7 @@ export type Run = {
   firstTurnFailure?: string
 }
 export type Subscriber = ConversationId | StandingAgentName
+export type ConditionMetric = 'context' | 'compaction'
 export type Automation = {
   id: string
   scope?: 'project'
@@ -34,7 +35,7 @@ export type Automation = {
   schedule?: Schedule
   event?: { name: string; where?: Record<string, string | number | boolean>; sinceEvent: number }
   condition?: {
-    metric: 'context'
+    metric: ConditionMetric
     of: string
     above: number
     cooldownMs: number
@@ -80,7 +81,7 @@ export type CreateArgs = {
   ask?: string
   event?: { name: string; where?: Record<string, string | number | boolean> }
   condition?: {
-    metric: 'context'
+    metric: ConditionMetric
     of: string
     above: number
     cooldownMs?: number
