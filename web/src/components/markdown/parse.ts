@@ -9,6 +9,7 @@ import remarkRehype from 'remark-rehype'
 import remend from 'remend'
 import { unified } from 'unified'
 import { remarkMentions } from '../ai/mentions.ts'
+import type { TextLinks } from '../../sdk/types.ts'
 
 export const incompleteLink = 'streamdown:incomplete-link'
 
@@ -89,7 +90,6 @@ declare module 'mdast' {
 
 const markdownTree = unified().use(remarkParse).use(remarkGfm).use(remarkClosedFences)
 const toHast = unified()
-  .use(remarkMentions)
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
   .use(rehypeSanitize, schema)
@@ -114,7 +114,10 @@ function descendants(node: MdastNodes): MdastNodes[] {
   return 'children' in node ? node.children.flatMap((child) => [child, ...descendants(child)]) : []
 }
 
-export function parse(markdown: string): { nodes: ElementContent[]; openFences: number[] } {
+export function parse(
+  markdown: string,
+  links?: TextLinks,
+): { nodes: ElementContent[]; openFences: number[] } {
   const mdast = markdownTree.parse(markdown)
   const last = descendants(mdast).findLast((node): node is Code => node.type === 'code')
   const start = last?.position!.start.offset
@@ -122,6 +125,7 @@ export function parse(markdown: string): { nodes: ElementContent[]; openFences: 
     start !== undefined && last?.data?.fence === 'open' && stillExtends(markdown, start)
       ? [start]
       : []
+  remarkMentions(links)(mdast)
   const tree = toHast.runSync(mdast, markdown)
   return { nodes: tree.children.filter((node) => node.type !== 'doctype'), openFences }
 }

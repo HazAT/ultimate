@@ -163,6 +163,8 @@ export type {
   SolidToolProps,
   ShortcutMap,
   SystemInfo,
+  TextLinks,
+  TextPart,
   ToolCallView,
   UltimateActions,
   UltimateContext,
