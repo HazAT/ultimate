@@ -16,6 +16,7 @@ let permission
 let holding
 let prompts = 0
 let mcp
+let afterSync
 let tools
 async function startMcp([server]) {
   assert.equal(server.name, 'ultimate')
@@ -120,19 +121,22 @@ for await (const line of createInterface({ input: process.stdin })) {
         const rawInput = { ...call.arguments, toolSummary: 'Not an MCP argument' }
         update('agent_thought_chunk', { content: { type: 'text', text: 'Ask Ultimate.' } })
         update('tool_call', { toolCallId, name, title, rawInput, status: 'in_progress' })
-        const pendingTool = mcp.request('tools/call', {
-          ...call,
-          _meta: { 'antigravity.google/conversation_id': sessionId, progressToken: 1 },
-        })
-        if (marker) {
-          holding = id
-          void pendingTool.catch((error) => {
-            throw error
+        send({ id: 'sync', method: 'fs/read_text_file', params: { sessionId, path: '/' } })
+        afterSync = async () => {
+          const pendingTool = mcp.request('tools/call', {
+            ...call,
+            _meta: { 'antigravity.google/conversation_id': sessionId, progressToken: 1 },
           })
-        } else {
-          const toolResult = await pendingTool
-          update('tool_call_update', { toolCallId, status: 'completed' })
-          answer(id, JSON.stringify(toolResult))
+          if (marker) {
+            holding = id
+            void pendingTool.catch((error) => {
+              throw error
+            })
+          } else {
+            const toolResult = await pendingTool
+            update('tool_call_update', { toolCallId, status: 'completed' })
+            answer(id, JSON.stringify(toolResult))
+          }
         }
         break
       }
@@ -186,6 +190,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       holding = undefined
       break
     case undefined:
+      if (id === 'sync') {
+        await afterSync()
+        break
+      }
       assert.equal(id, 'permission')
       if (result.outcome.outcome === 'cancelled') break
       assert.deepEqual(result.outcome, { outcome: 'selected', optionId: 'allow' })
