@@ -31,7 +31,13 @@ import { append } from './log.ts'
 import { Messages, MessagesApi, MessageSent } from './api.ts'
 import type { Message } from './api.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
-import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
+import {
+  decisionParameter,
+  gist,
+  openQuestion,
+  openQuestionsNote,
+  questionsParameter,
+} from './questions.ts'
 import { callerOf } from './caller.shared.ts'
 import { AskAnswers, answerText } from './answer.ts'
 import { ASK } from './ask.shared.ts'
@@ -469,6 +475,7 @@ export default function messages(host: ExtensionHost) {
         parameters: obj({
           text: str({ minLength: 1 }),
           questions: questionsParameter,
+          decision: opt(decisionParameter),
           images: opt(imagesParameter),
         }),
         ...safeToRerun(
@@ -486,6 +493,7 @@ export default function messages(host: ExtensionHost) {
                   to: 'user',
                   text: input.text,
                   questions: input.questions,
+                  decision: input.decision,
                   images:
                     typeof input.images === 'number' ? parseEntryId(input.images) : input.images,
                 },

@@ -32,6 +32,24 @@ export type Question = {
   placeholder?: string
 }
 
+/** A stake's level and why, in one short line. */
+export type Stake = { level: 'low' | 'med' | 'high'; reason: string }
+
+/**
+ * What an `ask` decides, stated so cards read and compare the same way: the decision in one sentence, how well the
+ * asker's pick is proven (`evidence`), and, when the asker knows them, who it touches (`reach`) and how hard it is to
+ * take back (`undo`). The pick is the decided question's `recommended` option, or `pick` for a yes/no question;
+ * `question` names the decided question by its number on the card when it isn't the first choice or yes/no one.
+ */
+export type Decision = {
+  ask: string
+  evidence: Stake
+  reach?: Stake
+  undo?: Stake
+  question?: string
+  pick?: 'yes' | 'no'
+}
+
 /** One message as the log stores it; a user's answer or dismissal carries who clicked it. */
 export type Message = {
   id: number
@@ -60,6 +78,8 @@ export type Message = {
   remote?: Remote
   /** The questions a reply-expected message to the user asks, answered on its card. */
   questions?: Question[]
+  /** The decision its questions settle, as `ask` declared it. */
+  decision?: Decision
   /** A user answer or dismissal that @ultimate settled for the user, not their own click. */
   via?: Via
   /**

@@ -111,6 +111,57 @@ async function press(label: string) {
   expect(await result).toMatchObject({ ok: true })
 }
 
+it('shows the decision above its questions: the ask and each declared stake', () => {
+  const card = renderSolid(() => (
+    <MessageQuestions
+      message={{
+        ...message,
+        decision: {
+          ask: 'Ship the card first?',
+          evidence: { level: 'med', reason: 'tests pass, no live run' },
+          undo: { level: 'low', reason: 'one revert' },
+        },
+      }}
+      keys={false}
+      withActions={false}
+    />
+  ))
+  const decision = card.querySelector('[data-decision]')
+  expect(decision?.textContent).toContain('Ship the card first?')
+  expect(decision?.querySelector('[data-stake="evidence"]')?.textContent).toBe(
+    'Evidencemedtests pass, no live run',
+  )
+  expect(decision?.querySelector('[data-stake="undo"]')?.textContent).toBe('Undolowone revert')
+  expect(decision?.querySelector('[data-stake="reach"]')).toBeNull()
+  expect(decision?.querySelector('[data-stake="pick"]')).toBeNull()
+})
+
+it("shows a yes/no decision's pick, which no option carries", () => {
+  const card = renderSolid(() => (
+    <MessageQuestions
+      message={{
+        ...message,
+        decision: {
+          ask: 'Land it?',
+          evidence: { level: 'high', reason: 'recorded run' },
+          question: '2',
+          pick: 'no',
+        },
+      }}
+      keys={false}
+      withActions={false}
+    />
+  ))
+  expect(card.querySelector('[data-decision] [data-stake="pick"]')?.textContent).toBe('Pickno')
+})
+
+it('shows no decision on a card that declares none', () => {
+  const card = renderSolid(() => (
+    <MessageQuestions message={message} keys={false} withActions={false} />
+  ))
+  expect(card.querySelector('[data-decision]')).toBeNull()
+})
+
 it('shows the saved picks, note and open question on a fresh mount', () => {
   uiState.receive({
     [CARDS_KEY]: {
