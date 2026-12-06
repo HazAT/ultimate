@@ -1,9 +1,15 @@
 // Pi upstream: @earendil-works/pi-coding-agent@1.7.0 dist/core/model-runtime.js — the patched ModelRuntime observes requests, so pi.ai.request spans reach the harness telemetry. Drop with the patch when upstream observes them.
-import { mkdir, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  DefaultPackageManager,
+  getAgentDir,
+  SettingsManager,
+} from '@earendil-works/pi-coding-agent'
 import { join, resolve } from 'node:path'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import { afterAll, expect, it } from 'vitest'
 import { context } from '../server/harness.ts'
+import { startPiOtel } from '../server/pi-otel.ts'
 import { fauxServer, linkDependencies, temp } from './helpers.ts'
 
 type Recorded = {
@@ -38,17 +44,51 @@ export async function startHostTelemetry(service) {
 `
 
 const settingsFile = join(process.env.PI_CODING_AGENT_DIR!, 'settings.json')
-afterAll(() => writeFile(settingsFile, '{}\n'))
+const piUserScopeGitClone = join(getAgentDir(), 'git/github.com/akshatagarwl/pi-otel')
+const gitSource = 'git:github.com/akshatagarwl/pi-otel'
+afterAll(async () => {
+  await writeFile(settingsFile, '{}\n')
+  await rm(piUserScopeGitClone, { recursive: true, force: true })
+})
 
-it("exports Pi Durable and Pi AI spans through the configured pi-otel package's host entry", async () => {
-  const pkg = await temp('ultimate-pi-otel-')
+const fakePackage = async (root: string, exports: Record<string, string>) => {
+  await mkdir(root, { recursive: true })
   await writeFile(
-    join(pkg, 'package.json'),
-    JSON.stringify({ name: 'pi-otel', exports: { './host': './src/host.ts' } }),
+    join(root, 'package.json'),
+    JSON.stringify({ name: '@akshatagarwl/pi-otel', exports }),
   )
-  await mkdir(join(pkg, 'src'))
-  await writeFile(join(pkg, 'src/host.ts'), fakePiOtel)
-  await writeFile(settingsFile, JSON.stringify({ packages: [pkg] }))
+  await writeFile(join(root, 'host.js'), fakePiOtel)
+}
+
+const configured = async (packages: string[]) => {
+  await writeFile(settingsFile, JSON.stringify({ packages }))
+  const cwd = await temp()
+  return new DefaultPackageManager({
+    cwd,
+    agentDir: getAgentDir(),
+    settingsManager: SettingsManager.create(cwd),
+  }).listConfiguredPackages()
+}
+
+it('is off without a configured pi-otel', async () => {
+  expect(await startPiOtel(await configured([]))).toBeUndefined()
+})
+
+it('reports a configured npm pi-otel that is not installed', async () => {
+  await expect(startPiOtel(await configured(['npm:@akshatagarwl/pi-otel@1.0.0']))).rejects.toThrow(
+    'run pi install npm:@akshatagarwl/pi-otel@1.0.0',
+  )
+})
+
+it('reports a pi-otel without a ./host export', async () => {
+  const pkg = await temp('ultimate-pi-otel-')
+  await fakePackage(pkg, { './adapter': './host.js' })
+  await expect(startPiOtel(await configured([pkg]))).rejects.toThrow(/host/)
+})
+
+it("exports Pi Durable and Pi AI spans through a git-installed pi-otel's host entry", async () => {
+  await fakePackage(piUserScopeGitClone, { './host': './host.js' })
+  await writeFile(settingsFile, JSON.stringify({ packages: [gitSource] }))
 
   const root = await temp('ultimate-otel-root-')
   await linkDependencies(root)
