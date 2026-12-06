@@ -1,6 +1,7 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import {
   CircleCheck,
+  CircleDot,
   CircleHelp,
   ChevronRight,
   CircleX,
@@ -222,6 +223,8 @@ export function Row(props: {
   const working = () => (state() === 'working' ? data.underway(id()) : undefined)
   const phase = useProvided(ConversationPhase, () => (working() === 'self' ? id() : undefined))
   const unseen = () => data.unseen(props.conversation) && !working()
+  const canMarkUnread = () =>
+    !working() && !settledState(state()) && data.canMarkUnread(props.conversation)
   const activity = () => data.row(id())?.activity
   const feature = () => data.row(id())?.feature
   const hasActivity = () => !!(phase() || activity())
@@ -340,6 +343,7 @@ export function Row(props: {
             concluded={data.hidden().has(id())}
             conversation={props.conversation}
             onConclude={props.onConclude}
+            onMarkUnread={canMarkUnread() ? () => data.markUnread(props.conversation) : undefined}
             onRename={rename.begin}
           />
         </Show>
@@ -355,6 +359,7 @@ type MenuProps = {
   conversation: SidebarConversation
   concluded?: boolean
   onRename?: () => void
+  onMarkUnread?: () => void
   onConclude?: (conclude: boolean) => void
 }
 export function RowMenu(props: MenuProps) {
@@ -392,6 +397,9 @@ function ActionsMenu(props: MenuProps & { review?: () => void }) {
         break
       case 'rename':
         props.onRename?.()
+        break
+      case 'unread':
+        props.onMarkUnread?.()
         break
       case 'compact':
         compactConversation(props.conversation.id)
@@ -439,6 +447,12 @@ function ActionsMenu(props: MenuProps & { review?: () => void }) {
           <DropdownMenuItem class="text-[12.5px]" value="rename">
             <Pencil />
             Rename
+          </DropdownMenuItem>
+        </Show>
+        <Show when={props.onMarkUnread}>
+          <DropdownMenuItem class="text-[12.5px]" value="unread">
+            <CircleDot />
+            Mark unread
           </DropdownMenuItem>
         </Show>
         <DropdownMenuItem class="text-[12.5px]" disabled={props.conversation.busy} value="compact">

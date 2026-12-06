@@ -260,6 +260,11 @@ function PhasedFlightRow(props: {
             <RowMenu
               conversation={conversation()}
               onConclude={props.onConclude}
+              onMarkUnread={
+                state().tone === 'quiet' && data.canMarkUnread(conversation())
+                  ? () => data.markUnread(conversation())
+                  : undefined
+              }
               onRename={rename.begin}
             />
           </div>
