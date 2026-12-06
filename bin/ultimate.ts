@@ -172,6 +172,10 @@ const pending = new Set<Socket>()
 const sockets = new Set<Socket>()
 const children = new Set<Core>()
 const tail = (text: string) => text.split('\n').slice(-200).join('\n')
+const swapFailure = (error: unknown, detail: string) => {
+  const [head = '', ...rest] = String(error).split('\n')
+  return `${head.slice(0, 1000)}\n${tail([...rest, detail].join('\n')).slice(-3000)}`
+}
 const escape = (text: string) =>
   text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 function route(socket: Socket) {
@@ -485,7 +489,7 @@ async function swap(old: Core, requestId: string, previousBuild?: BuildInfo) {
     await exit(old)
   } catch (error) {
     if (next) await kill(next)
-    stderr = tail(String(error) + '\n' + (next?.stderr ?? ''))
+    stderr = swapFailure(error, next?.stderr ?? '')
     display.log('error', 'supervisor', stderr)
     if (!released && old.child.connected)
       send(old, { type: 'swap-result', requestId, ok: false, error: stderr })

@@ -350,8 +350,6 @@ export async function loadExtensions(
     })()
     await current.ending
   }
-  const nameOf = (facetHost: ExtensionHost) =>
-    [...facetHosts].find(([, current]) => current === facetHost)?.[0] ?? 'a replaced extension'
   const endOpens = async (step: TeardownStep) => {
     const ending = new Map(
       [...openRuns.keys()].map((callback) => [callback, openers.get(callback) ?? 'a removed one']),
@@ -1036,7 +1034,7 @@ export async function loadExtensions(
       step('waiting for extension reloads')
       await chain
       for (const facetHost of subscriptions.keys()) {
-        step(`disposing ${nameOf(facetHost)}`)
+        step(`disposing ${extensionOf(facetHost) ?? 'a replaced extension'}`)
         await dispose(facetHost)
       }
       await endOpens(step)

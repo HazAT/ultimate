@@ -99,7 +99,15 @@ describe('supervisor restart', () => {
     expect(owner.pid).toBe(pid)
   }, 60000)
   it('names the step a release stalled on when it rolls back', async () => {
-    const running = await fixture((root) => slowRelease(root, 13_000))
+    const running = await fixture(async (root) => {
+      await slowRelease(root, 13_000)
+      const file = join(root, 'extensions/attachments/server.ts')
+      await writeFile(
+        file,
+        `for (let line = 0; line < 300; line++) console.error('noisy core ' + line + ' ' + 'x'.repeat(40))\n` +
+          (await readFile(file, 'utf8')),
+      )
+    })
     const stream = await attach(running.url)
     await post(running.url, '/api/conversations/1/submit', { text: 'restart yourself' })
     await until(() => transcript(stream.view()).includes('rolled back to generation 1'), 45_000)
