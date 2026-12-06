@@ -1283,7 +1283,7 @@ export const actions = {
     expect(await runs()).toBe(stopped)
     await third.close()
   })
-  it('serves published titles and activity to clients and server facets without deriving entries', async () => {
+  it('serves published titles, activity and the managing extension to clients and server facets without deriving entries', async () => {
     const { server } = await fixture(false, {
       summaries: `import { defineExtension } from '@earendil-works/pi-durable'
 
@@ -1303,6 +1303,7 @@ export const actions = { list: async (_args, ctx) => ctx.host.conversations() }`
         inputTitle: 'Published input title',
         inputAt: 1000,
         answerAt: 2000,
+        managedBy: 'work-queue',
       })
     }, context)
     await until(() => summary()?.answerAt === 2000)
@@ -1310,6 +1311,7 @@ export const actions = { list: async (_args, ctx) => ctx.host.conversations() }`
       title: 'Published input title',
       inputAt: 1000,
       answerAt: 2000,
+      managedBy: 'work-queue',
     })
     await until(() =>
       stream.conversations().some((item) => item.id === created && item.answerAt === 2000),

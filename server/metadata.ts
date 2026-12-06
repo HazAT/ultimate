@@ -5,6 +5,7 @@ export const Metadata = defineDoc<{
   title?: string
   label?: string
   external?: string
+  managedBy?: string
   inputTitle?: string
   inputAt?: number
   answerAt?: number

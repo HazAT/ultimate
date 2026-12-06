@@ -59,6 +59,7 @@ export interface ConversationSummary {
   ownerTaskId?: TaskId
   label?: string
   external?: string
+  managedBy?: string
   title?: string
   cwd?: string
   busy: boolean
