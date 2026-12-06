@@ -2,6 +2,7 @@
  * Models in the browser: provider login flows, which a conversation's login dialog follows, and the actions that
  * start, answer and cancel them or log out, and the event of a completed login or logout. Browser-safe.
  */
+import type { ConversationId } from '@earendil-works/pi-durable'
 import type { AuthEvent, AuthPrompt, AuthType, ModelThinkingLevel } from '@earendil-works/pi-ai'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
@@ -45,8 +46,28 @@ export const RefreshCatalogAction = actionRef<null, { errors: Record<string, str
  * A `models.fallback` entry: the conversation's model (`provider/id`) had no login here, so its next run switched to
  * `to`: the same model on another provider, its definition's pin or the default model. Without `to` nothing could
  * replace it (or only a pay-per-token login could replace a subscription), so it kept its model and needs the user.
+ * `limit`: its provider's usage ran out, so it moved to its family's backup; `back`: the limit reset and its prompt cache
+ * was cold, so it moved back to its family's model.
  */
-export type Fallback = { from: string; to?: string; reason: 'same' | 'pin' | 'default' | 'none' }
+export type Fallback = {
+  from: string
+  to?: string
+  reason: 'same' | 'pin' | 'default' | 'none' | 'limit' | 'back'
+}
+
+/** One limited provider: since when (ms), the error that marked it and the model the limit check asks, and @ultimate's conversation, which never follows the mark. */
+export type ProviderLimit = {
+  since: number
+  error: string
+  model: string
+  ultimate?: ConversationId
+}
+/** The providers whose usage ran out, by provider id, on the root conversation; a limit check clears each. */
+export const LimitsDoc = docRef<{ providers: Record<string, ProviderLimit> }>('models.limits')
+/** A display-only `models.limit` entry in @ultimate's transcript: `provider` hit its limit, or answers again. */
+export type Limit =
+  | { provider: string; state: 'limited'; error: string }
+  | { provider: string; state: 'back' }
 
 /**
  * A login or logout of model provider `provider` completed through Ultimate; react to it to drop what you knew about
@@ -71,6 +92,10 @@ export type FamilyView = {
   /** `provider/id`; unset for a default family that follows Pi's default model (`follows`). */
   model?: string
   thinking?: ModelThinkingLevel
+  /** `provider/id` its conversations move to when the model's usage runs out. */
+  backup?: string
+  /** Also move to the backup on a rate limit that outlasts Pi's retries. */
+  backupOnRateLimit?: true
   /** Pi's default model and thinking, which a default family without its own runs. */
   follows?: string
   followsThinking?: ModelThinkingLevel
@@ -113,7 +138,16 @@ export type FamiliesView = {
 export const FamiliesAction = actionRef<null, FamiliesView>('models', 'families')
 
 export type SaveFamilies = {
-  families: Record<string, { model?: string; thinking?: ModelThinkingLevel; color: string }>
+  families: Record<
+    string,
+    {
+      model?: string
+      thinking?: ModelThinkingLevel
+      color: string
+      backup?: string
+      backupOnRateLimit?: true
+    }
+  >
   /** Which family each feature (`summaries`, `preview`) runs on; agents keep theirs in their definitions. */
   assign: Record<string, string>
   /** Features whose user-settings pin (`summaryModel`, `instance.model`) a family replaces. */

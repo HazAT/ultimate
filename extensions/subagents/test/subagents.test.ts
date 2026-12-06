@@ -183,6 +183,7 @@ async function fixture(
           harness: () => opened!.harness,
           metadata: Metadata,
           implement: services.implement,
+          want: services.want,
           need,
           notice: (message: string) => errors.push(message),
           onOpen: lifecycle.onOpen,
