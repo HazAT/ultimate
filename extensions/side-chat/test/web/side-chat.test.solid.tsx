@@ -96,6 +96,7 @@ import {
 import { capture } from '../../../dictation/capture.web.ts'
 import { DictationShortcuts } from '../../../dictation/routing.solid.tsx'
 import {
+  coldDraft,
   composeIn,
   dock,
   opening,
@@ -1053,4 +1054,42 @@ it('a refused first turn leaves no opening behind and keeps its reason on screen
   await expect(sendTyped('never opened')).rejects.toThrow('No side chat is open')
   expect(opening()).toBeUndefined()
   expect(dock.error()).toBe('side-chat/turn: No side chat is open')
+})
+
+it('carries text typed while the first side-chat send is pending into the new fork’s composer', async () => {
+  const cold = coldDraft(parseConversationId(ultimate))
+  getDraft(cold).set({ text: '', images: [], files: [], sending: false })
+  getDraft(fork).set({ text: '', images: [], files: [], sending: false })
+  localStorage.clear()
+
+  const view = renderSolid(() => <SideChatPanel />)
+  await root({ sessions: {} })
+  const held = Promise.withResolvers<void>()
+  harness.statusGate = held.promise
+  expect(
+    await agent.act({
+      steps: [{ ref: 'Prompt for Side chat', action: 'setValue', args: ['first question'] }],
+    }),
+  ).toMatchObject({ ok: true })
+  view.querySelector<HTMLButtonElement>('[aria-label="Send prompt to Side chat"]')!.click()
+  flush()
+  expect(view.querySelector('textarea')!.value).toBe('')
+  expect(view.querySelector('textarea')!.readOnly).toBe(false)
+
+  expect(
+    await agent.act({
+      steps: [{ ref: 'Prompt for Side chat', action: 'setValue', args: ['follow-up detail'] }],
+    }),
+  ).toMatchObject({ ok: true })
+  await root({ sessions: { [ultimate]: { id: fork, startedAt: 1 } } })
+  composeIn(fork)
+  expect(view.querySelector('textarea')!.value).toBe('follow-up detail')
+
+  held.resolve()
+  await settle()
+  flush()
+  expect(view.querySelector('textarea')!.value).toBe('follow-up detail')
+  expect(getDraft(fork).get().text).toBe('follow-up detail')
+  expect(getDraft(cold).get().text).toBe('')
+  expect(localStorage.getItem(`ultimate.draft.${cold}`)).toBeNull()
 })
