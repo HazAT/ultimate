@@ -121,6 +121,16 @@ export async function activationFailure(root: string) {
       ),
   )
 }
+export async function slowRelease(root: string, ms: number) {
+  const file = join(root, 'extensions/attachments/server.ts')
+  await writeFile(
+    file,
+    (await readFile(file, 'utf8')).replace(
+      'host.onOpen(async () => {',
+      `host.onOpen(async (opened) => {\n    opened.defer(() => new Promise((resolve) => setTimeout(resolve, ${ms})))`,
+    ),
+  )
+}
 export function transcript(view: ConversationView) {
   return JSON.stringify(view.entries)
 }

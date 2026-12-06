@@ -172,6 +172,10 @@ const pending = new Set<Socket>()
 const sockets = new Set<Socket>()
 const children = new Set<Core>()
 const tail = (text: string) => text.split('\n').slice(-200).join('\n')
+const swapFailure = (error: unknown, detail: string) => {
+  const [head = '', ...rest] = String(error).split('\n')
+  return `${head.slice(0, 1000)}\n${tail([...rest, detail].join('\n')).slice(-3000)}`
+}
 const escape = (text: string) =>
   text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 function route(socket: Socket) {
@@ -280,8 +284,11 @@ type Core = {
   readyAt?: number
   stderr: string
   messages: ChildMessage[]
-  reports: Map<'web' | 'access', CoreReport>
+  reports: Map<'web' | 'access', Exclude<CoreReport, { type: 'teardown' }>>
+  teardown?: string
 }
+const stalledAt = (core: Core) =>
+  core.teardown ? `stalled ${core.teardown}` : 'no teardown step reported'
 function wait(
   core: Core,
   type: ChildMessage['type'],
@@ -329,6 +336,12 @@ async function exit(core: Core) {
     const exited = once(core.child, 'exit')
     send(core, { type: 'exit' })
     await Promise.race([exited, pace(10000)])
+    if (core.child.exitCode === null && core.child.signalCode === null)
+      display.log(
+        'error',
+        'supervisor',
+        `Core ${core.generation} did not exit within 10 s (${stalledAt(core)}); killing it`,
+      )
   } catch {
     await kill(core)
     return
@@ -364,7 +377,8 @@ function boot(previousBuild?: BuildInfo): Core {
   })
   child.on('message', (message: ChildMessage) => {
     if (isCoreReport(message)) {
-      if (message.type === 'log') {
+      if (message.type === 'teardown') core.teardown = message.step
+      else if (message.type === 'log') {
         display.log(message.level, `${message.source} · core ${core.generation}`, message.text)
       } else {
         core.reports.set(message.type, message)
@@ -467,12 +481,15 @@ async function swap(old: Core, requestId: string, previousBuild?: BuildInfo) {
     released = true
     const release = wait(old, 'released', requestId, 10000)
     send(old, { type: 'release', requestId })
-    await release
+    await release.catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new Error(`Core ${old.generation} did not release (${stalledAt(old)}): ${reason}`)
+    })
     await start(next)
     await exit(old)
   } catch (error) {
     if (next) await kill(next)
-    stderr = tail(String(error) + '\n' + (next?.stderr ?? ''))
+    stderr = swapFailure(error, next?.stderr ?? '')
     display.log('error', 'supervisor', stderr)
     if (!released && old.child.connected)
       send(old, { type: 'swap-result', requestId, ok: false, error: stderr })

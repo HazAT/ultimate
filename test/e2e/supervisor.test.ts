@@ -4,7 +4,14 @@ import { readFile, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { cleanEnv, until, post } from '../helpers.ts'
-import { children, fixture, attach, activationFailure, transcript } from './supervisor-helpers.ts'
+import {
+  children,
+  fixture,
+  attach,
+  activationFailure,
+  slowRelease,
+  transcript,
+} from './supervisor-helpers.ts'
 describe('supervisor restart', () => {
   it('replays a memoed restart in generation 2 and reconnects SSE to the finished transcript', async () => {
     const running = await fixture()
@@ -90,6 +97,32 @@ describe('supervisor restart', () => {
     expect((await fetch(running.url + '/api/models')).status).toBe(200)
     const owner = JSON.parse(await readFile(join(running.home, 'storage.lock'), 'utf8'))
     expect(owner.pid).toBe(pid)
+  }, 60000)
+  it('names the step a release stalled on when it rolls back', async () => {
+    const running = await fixture(async (root) => {
+      await slowRelease(root, 13_000)
+      const file = join(root, 'extensions/attachments/server.ts')
+      await writeFile(
+        file,
+        `for (let line = 0; line < 300; line++) console.error('noisy core ' + line + ' ' + 'x'.repeat(40))\n` +
+          (await readFile(file, 'utf8')),
+      )
+    })
+    const stream = await attach(running.url)
+    await post(running.url, '/api/conversations/1/submit', { text: 'restart yourself' })
+    await until(() => transcript(stream.view()).includes('rolled back to generation 1'), 45_000)
+    const stalled = 'Core 1 did not release (stalled ending the open runs of attachments)'
+    expect(transcript(stream.view())).toContain(stalled)
+    expect(running.output()).toContain(stalled)
+    expect(stream.system().process.generation).toBe(1)
+  }, 60000)
+  it('names the step a stopping core stalled on before killing it', async () => {
+    const running = await fixture((root) => slowRelease(root, 30_000))
+    running.child.kill('SIGTERM')
+    await once(running.child, 'exit')
+    expect(running.output()).toContain(
+      'Core 1 did not exit within 10 s (stalled ending the open runs of attachments); killing it',
+    )
   }, 60000)
   it('settles the original API restart request on rollback and keeps standalone off storage', async () => {
     const running = await fixture(async (root) => {

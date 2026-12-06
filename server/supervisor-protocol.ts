@@ -6,6 +6,7 @@ export type CoreReport =
   | { type: 'log'; level: 'info' | 'warn' | 'error'; source: string; text: string }
   | { type: 'web'; state: 'preparing' | 'ready' | 'stopped' }
   | { type: 'access'; origins: string[] }
+  | { type: 'teardown'; step: string }
 
 export function reportCore(message: CoreReport) {
   if (process.send && process.connected) process.send(message, () => {})
@@ -13,7 +14,10 @@ export function reportCore(message: CoreReport) {
 
 export function isCoreReport(message: ChildMessage): message is CoreReport {
   const presentationOutsideLifecycleQueue =
-    message.type === 'log' || message.type === 'web' || message.type === 'access'
+    message.type === 'log' ||
+    message.type === 'web' ||
+    message.type === 'access' ||
+    message.type === 'teardown'
   return presentationOutsideLifecycleQueue
 }
 
