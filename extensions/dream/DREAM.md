@@ -87,7 +87,10 @@ On `dream.ready`, call `prepare` once:
 It puts the Fall asleep card in your conversation and pins it in the status line. It also lists the open work: every
 branch and side chat not concluded, and every open question card. The new chapter's first input lists them again,
 and `prepare` answers with `unmentioned`: the ones your handoff does not name as `#id`. Name each in the handoff with
-what it needs, or conclude it, and call `prepare` again until that list is empty. Then tell the user in your final answer what
+what it needs, or conclude it, and call `prepare` again until that list is empty. It also answers with `uncarried`:
+the enabled automations of this chapter the new one will not recreate by itself, only as a to-do (a reminder that wakes
+a conversation id, a script of this chapter). Give one that should carry a prompt or an `@name` subscriber, or say in
+the handoff what it is for. Then tell the user in your final answer what
 the chapter carries, and that the card's Fall asleep button switches when they are ready. Only they press it. Fall
 asleep refuses while any conversation, branches included, is busy and names them; a branch still
 running is finished or stopped first, and one waiting on an answer should be named in the handover. `prepare` again

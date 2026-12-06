@@ -53,6 +53,75 @@ const builtInOf = (item: Automation | undefined) =>
       }
     : null
 
+const remindsAGoalThatStaysInItsChapter = (item: Automation) =>
+  item.key?.startsWith('goal.reminder:') === true
+
+function carriedAutomations(automations: Automation[], builtIns: (string | undefined)[]) {
+  return {
+    triggers: automations.filter(
+      (item) =>
+        !builtIns.includes(item.id) &&
+        item.enabled &&
+        (item.schedule || item.event || item.condition) &&
+        !remindsAGoalThatStaysInItsChapter(item),
+    ),
+    scripts: automations.filter((item) => item.enabled && item.script),
+  }
+}
+
+function seedTrigger(item: Automation): Seed['automations'][number] {
+  const { name, prompt, agent, model, thinking } = item
+  const standingSubscribers = item.subscribers.filter((s): s is string => typeof s === 'string')
+  return {
+    name,
+    prompt,
+    ...(standingSubscribers.length ? { subscribers: standingSubscribers } : {}),
+    ...(item.schedule ? { schedule: item.schedule } : {}),
+    ...(item.event
+      ? {
+          event: {
+            name: item.event.name,
+            ...(item.event.where ? { where: item.event.where } : {}),
+          },
+        }
+      : {}),
+    ...(item.condition ? { condition: conditionOf(item.condition) } : {}),
+    ...(agent ? { agent } : {}),
+    ...(model ? { model } : {}),
+    ...(thinking ? { thinking } : {}),
+  }
+}
+
+const whenOf = ({ schedule, event, condition }: Automation) =>
+  schedule?.kind === 'at'
+    ? `at ${schedule.time}`
+    : schedule?.kind === 'cron'
+      ? `cron ${schedule.expr} ${schedule.tz}`
+      : schedule
+        ? `every ${schedule.ms / 60_000}m`
+        : event
+          ? `on ${event.name}`
+          : `when ${condition!.of} is above ${condition!.above}%`
+
+export async function uncarried(tx: Tx, automations: Automation[]) {
+  const builtIns = [
+    (await tx.doc(BuiltInDoc, ROOT_CONVERSATION_ID)).id,
+    (await tx.doc(PauseDoc, ROOT_CONVERSATION_ID)).id,
+  ]
+  const { triggers, scripts } = carriedAutomations(automations, builtIns)
+  return [
+    ...triggers
+      .filter((item) => !portableTrigger(seedTrigger(item)))
+      .map(
+        (item) =>
+          `${item.id} ${item.name} (${whenOf(item)}; ${item.condition?.of.startsWith('#') ? `watches ${item.condition.of}` : 'wakes conversation ids only'})`,
+      ),
+    ...scripts
+      .filter((item) => item.scope !== 'project')
+      .map((item) => `${item.id} ${item.name} (a script of this chapter)`),
+  ]
+}
+
 const RUN_LABELS = new Set(['watcher', 'automation'])
 
 export async function openConversations(host: ExtensionHost, tx: Tx): Promise<Seed['open']> {
@@ -142,55 +211,23 @@ export async function buildSeed(host: ExtensionHost, prepared: Prepared): Promis
     const builtInPause = automations.find((item) => item.id === ownPause)
     const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
     if (ultimate === undefined) throw new Error('@ultimate has no conversation yet')
-    const triggers = automations
-      .filter(
-        (item) =>
-          item.id !== own &&
-          item.id !== ownPause &&
-          item.enabled &&
-          (item.schedule || item.event || item.condition),
-      )
-      .map((item) => {
-        const { name, prompt, agent, model, thinking } = item
-        const standingSubscribers = item.subscribers.filter(
-          (s): s is string => typeof s === 'string',
-        )
-        return {
-          name,
-          prompt,
-          ...(standingSubscribers.length ? { subscribers: standingSubscribers } : {}),
-          ...(item.schedule ? { schedule: item.schedule } : {}),
-          ...(item.event
-            ? {
-                event: {
-                  name: item.event.name,
-                  ...(item.event.where ? { where: item.event.where } : {}),
-                },
-              }
-            : {}),
-          ...(item.condition ? { condition: conditionOf(item.condition) } : {}),
-          ...(agent ? { agent } : {}),
-          ...(model ? { model } : {}),
-          ...(thinking ? { thinking } : {}),
-        }
-      })
+    const { triggers: carried, scripts } = carriedAutomations(automations, [own, ownPause])
+    const triggers = carried.map(seedTrigger)
     const names = new Set<string>()
     for (const { name } of triggers) {
       if (names.has(name)) throw new Error(`Chapter seed needs unique automation names: ${name}`)
       names.add(name)
     }
-    const watchers = automations
-      .filter((item) => item.enabled && item.script)
-      .map(({ id, scope, name, script, prompt, agent, model, thinking }) => ({
-        id,
-        ...(scope ? { scope } : {}),
-        name,
-        ask: script!.ask,
-        ...(prompt ? { prompt } : {}),
-        ...(agent ? { agent } : {}),
-        ...(model ? { model } : {}),
-        ...(thinking ? { thinking } : {}),
-      }))
+    const watchers = scripts.map(({ id, scope, name, script, prompt, agent, model, thinking }) => ({
+      id,
+      ...(scope ? { scope } : {}),
+      name,
+      ask: script!.ask,
+      ...(prompt ? { prompt } : {}),
+      ...(agent ? { agent } : {}),
+      ...(model ? { model } : {}),
+      ...(thinking ? { thinking } : {}),
+    }))
     return detachTransactionOverlays({
       from: { name: host.chapter.name, number: host.chapter.number },
       learned: prepared.learned,
