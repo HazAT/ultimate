@@ -47,9 +47,9 @@ Each automation has one or both:
   answer goes (its starter, through `workspaces.branches`) and that an empty answer sends nothing, so a monitor with
   nothing to report ends its turn quietly.
 
-The owner of an automation can hold its fires through the `automations.hold` extension point: a held fire is dropped
-before it starts a run, wakes a subscriber or emits `automations.fired` (a condition still counts the crossing). Dream
-provides it to hold its built-ins once the chapter has dreamed.
+The owner of an automation can hold its fires through `automations.hold`: it starts no run, wakes no subscriber and
+emits no `automations.fired`. `drop` consumes a condition crossing; `defer` leaves it armed and rechecks it in a
+minute. Dream uses `drop` after the chapter has dreamed and `defer` during a known transient provider outage.
 
 Without either, create subscribes the caller; nothing may leave an automation with neither. To be reminded, subscribe:
 a prompt run costs a whole agent turn per fire. The seventh fire within an hour pauses the automation instead,

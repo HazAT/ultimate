@@ -25,6 +25,7 @@ import { readSecret, readStore, validName } from '../../lib/secrets.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { HealthApi } from '../health/api.ts'
+import type { ProviderHealth } from '../health/api.ts'
 import { Memory, Roots, Tally } from '../lineage/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
@@ -165,34 +166,49 @@ const shortPath = (host: Pick<CheckHost, 'projectRoot' | 'userHome'>, path: stri
       ? `~${path.slice(host.userHome.length)}`
       : path
 
-async function providersArea(host: AreaHost): Promise<SetupIssue | undefined> {
+const NETWORK_ERROR = /\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b/
+
+function providerAdvice({
+  provider,
+  cause,
+  error,
+  renew,
+}: ProviderHealth): Pick<SetupIssue, 'impact' | 'fix'> {
+  if (renew)
+    return {
+      impact: `Its credential expired. Generate a new one at ${renew}, then resume the failed conversations with a message.`,
+    }
+  const networkError = NETWORK_ERROR.test(error ?? '')
+  const latestFailedOnNetwork = networkError ? 'Its last call hit a network error. ' : ''
+  if (cause === 'auth')
+    return {
+      impact: networkError
+        ? `${latestFailedOnNetwork}An earlier login refusal is still unresolved.`
+        : 'Its login was refused.',
+      fix: { label: `Log in to ${provider} again`, command: 'auth.login' },
+    }
+  if (cause === 'billing')
+    return {
+      impact: `${latestFailedOnNetwork}The account hit a credit or spending limit. Add credits or raise the limit with the provider.`,
+    }
+  return {
+    impact: networkError
+      ? `${latestFailedOnNetwork}Check the connection, switch models, or wait for the provider to recover.`
+      : 'Its calls kept failing or stalling on this machine, with no login error. Switch to another model, or wait for the provider to recover.',
+  }
+}
+
+async function providersArea(host: AreaHost): Promise<SetupAreaResult> {
   const providers = await host.want(HealthApi)?.providers()
   if (!providers?.length) return undefined
   const failing = providers.filter((provider) => provider.state === 'failing')
-  if (failing.length) {
-    const billingCannotBeFixedByLogin = failing.every((provider) => provider.cause === 'billing')
-    const noLoginError = failing.every((provider) => provider.cause === 'transient')
-    const renewals = failing.every((provider) => provider.renew)
-      ? [...new Set(failing.map((provider) => provider.renew))]
-      : []
-    return {
+  if (failing.length)
+    return failing.map((provider) => ({
       area: 'Providers',
       status: 'warn',
-      summary: failing
-        .map((provider) => `${provider.provider} ✗ ${provider.error ?? 'failed'}`)
-        .join(' · '),
-      impact: renewals.length
-        ? `Its credential expired. Generate a new one at ${renewals.join(' and ')}, then resume the failed conversations with a message.`
-        : billingCannotBeFixedByLogin
-          ? 'It refused calls for payment: the account hit a credit or spending limit. Add credits or raise the limit with the provider.'
-          : noLoginError
-            ? 'Its calls kept failing or stalling on this machine, with no login error. Switch to another model, or wait for the provider to recover.'
-            : 'Its login was refused, or its calls kept failing on this machine.',
-      ...(renewals.length || billingCannotBeFixedByLogin || noLoginError
-        ? {}
-        : { fix: { label: 'Log in again', command: 'auth.login' } }),
-    }
-  }
+      summary: `${provider.provider} ✗ ${provider.error ?? 'failed'}`,
+      ...providerAdvice(provider),
+    }))
   return {
     area: 'Providers',
     status: 'ok',

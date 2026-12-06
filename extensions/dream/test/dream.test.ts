@@ -21,6 +21,7 @@ import { ContextUsageDoc } from '../../conversations/api.ts'
 import { SubmitAfter, submitAfter } from '../../conversations/submit.ts'
 import automations, { actions as automationActions, Automations } from '../../automations/server.ts'
 import { Hold } from '../../automations/api.ts'
+import type { HealthService } from '../../health/api.ts'
 import { DreamApi } from '../api.ts'
 import dream, { actions, branched, Next, toolStats, userActions } from '../server.ts'
 import { buildSeed } from '../seed.ts'
@@ -54,7 +55,7 @@ afterEach(async () => {
 })
 
 /** A real harness with automations and dream installed, and @ultimate. */
-async function fixture() {
+async function fixture(providers?: HealthService['providers']) {
   const home = await temp('ultimate-dream-')
   const prepared = await prepareHarness({
     ultimateRoot: home,
@@ -84,6 +85,7 @@ async function fixture() {
       ],
     ]),
   )
+  if (providers) services.provided.set('health', { providers })
   const invoke = vi.fn<ExtensionHost['invoke']>(async (extension, action, args) => {
     if (extension !== 'automations') throw new Error(`Unexpected ${extension}/${action}`)
     return automationActions[action as 'list'](args, { host } as ActionContext)
@@ -122,7 +124,7 @@ async function fixture() {
   openedHosts.push(opened)
   const ultimate = await opened.harness.commit(async (tx) => {
     const created = await tx.createConversation({ ownership: { kind: 'ownerless' } })
-    await configure(tx, created.id, {})
+    await configure(tx, created.id, { model: { provider: 'faux', modelId: 'faux-1' } })
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = created.id
     return created.id
   }, context)
@@ -299,7 +301,7 @@ it("asks the user on a built-in's fire instead of dreaming, and Start launches @
   expect(await f.lastAsk()).toContain('park {handoff}')
   expect(await ask()).toMatchObject({ automation: { id, name: AUTOMATION_NAME } })
   // While it is open, neither built-in asks again.
-  expect(await f.harness.commit((tx) => f.host.need(Hold).held(tx, pause), context)).toBe(true)
+  expect(await f.harness.commit((tx) => f.host.need(Hold).held(tx, pause), context)).toBe('drop')
   expect(await actions.park({ handoff: 'Open: three branches.' }, f.call)).toMatchObject({
     parked: expect.any(Number),
   })
@@ -351,7 +353,50 @@ it('dreams once per chapter: neither built-in fires after a dream ran in it', as
   // The crossing counts (it re-arms below 60 as usual) but fires nothing: no wake-up, no dream ask.
   expect(await f.record(id)).toMatchObject({ fires: 0, condition: { armed: false } })
   expect(await f.requests()).toEqual([])
-  expect(await f.harness.commit((tx) => f.host.need(Hold).held(tx, pause), context)).toBe(true)
+  expect(await f.harness.commit((tx) => f.host.need(Hold).held(tx, pause), context)).toBe('drop')
+})
+
+it.each([
+  ['compaction', false],
+  ['a pause', true],
+] as const)('defers the dream before %s until its provider recovers', async (_name, pause) => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  let failing = true
+  const f = await fixture(async () => [
+    { provider: 'other', state: 'failing', cause: 'transient' },
+    failing
+      ? { provider: 'faux', state: 'failing', cause: 'transient' }
+      : { provider: 'faux', state: 'ok' },
+  ])
+  const [idle, compaction] = [(await f.ownPause())!, (await f.own())!]
+  const id = pause ? idle : compaction
+  await f.action('pause', { id: pause ? compaction : idle })
+  if (pause) vi.setSystemTime(Date.now() + 8 * 3600_000)
+  f.harness.resume()
+  await f.usage(71)
+  const wakerAtNextMinute = async () => {
+    const waker = (await f.record(id)).condition?.waker
+    if (!waker) return undefined
+    const task = await f.harness.commit((tx) => tx.task(waker), context)
+    return task?.state.status === 'sleeping' && task.state.until === Date.now() + 60_000
+      ? waker
+      : undefined
+  }
+  await until(async () => !!(await wakerAtNextMinute()))
+  const waker = await wakerAtNextMinute()
+  vi.setSystemTime(Date.now() + 60_000)
+  f.harness.resume()
+  await until(async () => !!(await wakerAtNextMinute()))
+  expect(await wakerAtNextMinute()).toBe(waker)
+  expect(await f.record(id)).toMatchObject({ fires: 0, condition: { armed: true } })
+  expect(await f.requests()).toEqual([])
+
+  failing = false
+  vi.setSystemTime(Date.now() + 60_000)
+  f.harness.resume()
+  await until(async () => (await f.requests()).length === 1)
+  expect(await f.record(id)).toMatchObject({ fires: 1, condition: { armed: false } })
+  expect(await f.requests()).toEqual([{ requestId: `dream.asked:${id}:1`, type: 'write' }])
 })
 
 it("asks @ultimate to dream on the user's Dream, prepares the next chapter, and replaces it", async () => {
