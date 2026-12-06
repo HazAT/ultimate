@@ -83,6 +83,14 @@ it('keeps the item that took the shown one’s place when a newer one arrives, m
   expect(shown([a, b, d], selected)?.key).toBe('b')
 })
 
+it('stays cleared when the anchored item leaves or a newer one arrives', () => {
+  const [a, b, d] = [at('a', 10), at('b', 20), at('d', 40)]
+  let selected = step([a, d], { key: 'b', at: 20, open: true, cleared: true })
+  expect(selected).toEqual({ key: 'd', at: 40, open: true, cleared: true })
+  selected = step([a, b, d], selected)
+  expect(selected).toEqual({ key: 'd', at: 40, open: true, cleared: true })
+})
+
 it('waits for a linked key, then moves on from it by its real age', () => {
   const [a, b, c] = [at('a', 10), at('b', 20), at('c', 30)]
   let selected = step([a, c], { key: 'b', at: UNLOADED, open: true })

@@ -74,6 +74,9 @@ and the Agent surface is nothing but these.
 | `<Panels />`                              | The right panel with every extension's panel tabs, toggled with `mod+alt+b`. Drag its left edge to resize, double-click it to reset; the width persists across surfaces (`shell.panelWidth`). Neither widens past the point where the conversation beside them would drop below 360px.              |
 | `<Slot name variant? />`                  | Any slot by name, each item in its own error boundary; `variant="inline"` for one-line places                                                                                                                                                                                                       |
 
+`<Panels fill />` fills its box with the same tabs instead, on the tab the right panel shows, with no toggle or resize:
+an app's empty pane, as the Inbox's when nothing is read.
+
 Everything else on a surface is your own components, styled like the rest of Ultimate (see [styling](styling.md)).
 A transcript card (a subagent report, a message, a catch-up) is a `<Card>`: a bordered section with the brand accent on
 its left edge; `className` adds layout, such as padding or `overflow-hidden`.
