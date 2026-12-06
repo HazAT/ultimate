@@ -103,7 +103,14 @@ async function ensureOne(host: ExtensionHost, builtIn: BuiltIn, seed: Seed | und
       await host.invoke(
         'automations',
         'update',
-        { id: state.id, condition: { ...condition, cooldownMs: existing.condition.cooldownMs } },
+        {
+          id: state.id,
+          condition: {
+            ...condition,
+            cooldownMs: existing.condition.cooldownMs,
+            ...(existing.condition.idleFor ? { idleFor: existing.condition.idleFor } : {}),
+          },
+        },
         signal,
       )
     return remember({ movedOntoCompactionLine: true })

@@ -29,7 +29,7 @@ Dream ships two ordinary context automations that subscribe @ultimate (`built-in
 @ultimate's compaction line, where its automatic compaction starts: **Dream before compaction**
 (`condition {metric: 'compaction', of: '@ultimate', above: 90}`) and **Dream after a pause** (`above: 50, idleFor:
 8 h`; at 8 hours keep-warm has just renewed the prompt cache, so the handoff reads it instead of rewriting it). A
-built-in made on a percent of the window by an older Ultimate is moved onto the line once, keeping its cooldown
+built-in made on a percent of the window by an older Ultimate is moved onto the line once, keeping its cooldown and pause length
 (`movedOntoCompactionLine`); a condition the user sets after that stays. Each
 is made once per chapter when the harness opens or @ultimate first starts; their ids are kept in
 `dream.after-compaction` and `dream.after-pause` on conversation 1. They show in the Automations panel like any other:

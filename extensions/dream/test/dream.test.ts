@@ -228,7 +228,7 @@ it('moves built-ins made on a context-window percent onto the compaction line on
   })
   await f.action('update', {
     id: pause,
-    condition: { metric: 'context', of: '@ultimate', above: 50, idleFor: 8 * 3600_000 },
+    condition: { metric: 'context', of: '@ultimate', above: 50, idleFor: 4 * 3600_000 },
   })
   await f.harness.commit(async (tx) => {
     for (const doc of [BuiltInDoc, PauseDoc])
@@ -239,7 +239,7 @@ it('moves built-ins made on a context-window percent onto the compaction line on
     condition: { metric: 'compaction', of: '@ultimate', above: 90, cooldownMs: 600_000 },
   })
   expect(await f.record(pause)).toMatchObject({
-    condition: { metric: 'compaction', of: '@ultimate', above: 50, idleFor: 8 * 3600_000 },
+    condition: { metric: 'compaction', of: '@ultimate', above: 50, idleFor: 4 * 3600_000 },
   })
   // Once: a percent of the window the user sets afterwards stays.
   await f.action('update', { id, condition: { metric: 'context', of: '@ultimate', above: 60 } })
