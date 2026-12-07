@@ -571,7 +571,7 @@ it('marks a failed run done when a later run in its conversation answers', async
   expect((await f.records())[0].runs[0]).toMatchObject({ answer: 'Answer: Continue' })
 })
 
-it('leaves a failed run failed when its conversation answers only after a later fire', async () => {
+it('leaves a failed run failed when its conversation answers only after a later run succeeded', async () => {
   const f = await fixture()
   await f.open()
   const a = (await f.action('create', {
@@ -583,8 +583,9 @@ it('leaves a failed run failed when its conversation answers only after a later 
   await f.action('run', { id: a.id })
   await until(async () => (await f.records())[0].runs[0]?.status === 'failed')
   await vi.advanceTimersByTimeAsync(2000)
+  await f.action('update', { id: a.id, prompt: 'Report' })
   await f.action('run', { id: a.id })
-  await until(async () => (await f.records())[0].runs[1]?.status === 'failed')
+  await until(async () => (await f.records())[0].runs[1]?.status === 'done')
   const first = (await f.records())[0].runs[0]
   const child = (await f.opened.harness.conversation(first.conversationId!, context))!
   await (

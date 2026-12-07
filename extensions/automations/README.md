@@ -39,9 +39,9 @@ Each automation has one or both:
   nonempty FIRE text is appended as `\n\nFired: <text>`. Runs record status and the first answer line; the ledger keeps
   the last 50 per automation, and a run that is still going until it ends. A failed run whose conversation answers
   later (a watchdog continuation after a provider error, or a message) becomes `done` with that answer and keeps its
-  failure as `firstTurnFailure`; on open, answers missed while the host was down are caught up the same way. A run a
-  later fire replaced stays failed when its conversation answers, so a continuation that waited out the host's sleep
-  sends no second answer.
+  failure as `firstTurnFailure`; on open, answers missed while the host was down are caught up the same way. A run whose
+  conversation answers only after a later run succeeded stays failed, so a continuation that waited out the host's
+  sleep sends no second answer.
 - `subscribers` wakes existing conversations with an `automations.fired` input `{id, name, text}`. A subscriber is
   `#12` or a standing agent's `@name`, resolved at delivery, so `@ultimate` follows it across chapters. With a
   `prompt`, subscribers are woken when each run ends instead, with an `automations.finished` input whose text is the
