@@ -15,12 +15,14 @@ import { WorkspaceCall } from '../../call.solid.tsx'
 import { LandingNote } from '../../landing-note.solid.tsx'
 import { Review } from '../../landing-points.web.ts'
 import { LandingCard } from '../../landing.solid.tsx'
+import { LanderLogEntry } from '../../log.solid.tsx'
 import { WorkspacesDoc } from '../../refs.ts'
 import type { LanderStep, WorkspaceIndex } from '../../types.ts'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
   server: undefined as ReturnType<typeof fakeSubscriptions> | undefined,
+  withdraw: vi.fn<(args: { submission: string }) => Promise<Response>>(),
 }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
@@ -32,6 +34,8 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     const path = input as string
     if (path === '/api/extensions/workspaces/actions/github')
       return Response.json({ result: 'sample/project' })
+    if (path === '/api/extensions/workspaces/actions/withdraw')
+      return harness.withdraw(JSON.parse(init?.body as string).args)
     return harness.server?.handle(path, init) ?? Response.json({ ok: true })
   }
   const { answerReadsWith } = await import('../../../../test/web/fake-source.ts')
@@ -181,6 +185,101 @@ it('replaces running checks as results arrive, leaving their unfinished siblings
     advance,
   ])
   expect(running()).toEqual(['fast-forwarding'])
+})
+
+it('clears a network error when the document confirms withdrawal', async ({ onTestFinished }) => {
+  store.start()
+  harness.sources.at(-1)!.open()
+  onTestFinished(() => store.stop())
+  const call: ToolCallView = {
+    id: 'submit-1',
+    name: 'workspace',
+    status: 'done',
+    args: { action: 'submit' },
+    images: [],
+    diagnostics: [],
+    output: JSON.stringify({ id: 'submit', lander, text: 'Submitted' }),
+  }
+  const container = renderSolid(() => <WorkspaceCall call={call} />)
+  await settle()
+  const entry = {
+    id: 'submit',
+    source: '/repo',
+    target: 'main',
+    tip: 'abcdef0',
+    state: 'queued',
+    at: parseEntryId(50),
+    conversationId: branch,
+    divergence: 'None',
+    steps: [{ step: 'queued', at: 1 }],
+  } as const
+  const send = async (value: Partial<WorkspaceIndex>) => {
+    harness.server!.of(ROOT)!.send('doc', {
+      kind: WorkspacesDoc.kind,
+      value: { items: {}, results: {}, landers: {}, landerConversations: {}, queue: [], ...value },
+    })
+    await settle()
+    flush()
+  }
+  await send({ queue: [{ ...entry, steps: [...entry.steps] }] })
+  container
+    .querySelector<HTMLButtonElement>('[aria-label="Toggle workspace call submit-1"]')!
+    .click()
+  await settle()
+  const withdraw = () =>
+    container.querySelector<HTMLButtonElement>('button[data-agent-confirm^="Withdraws"]')
+  const rejected = Promise.withResolvers<Response>()
+  harness.withdraw.mockReturnValueOnce(rejected.promise)
+  expect(withdraw()?.textContent).toBe('Withdraw')
+  withdraw()!.click()
+  await settle()
+  expect(withdraw()?.textContent).toBe('Withdrawing…')
+  expect(withdraw()?.disabled).toBe(true)
+  rejected.resolve(Response.json({ error: 'The lander has already started' }, { status: 500 }))
+  await settle()
+  expect(container.querySelector('[role="alert"].text-error')?.textContent).toBe(
+    'The lander has already started',
+  )
+  expect(withdraw()?.textContent).toBe('Withdraw')
+  const lost = Promise.withResolvers<Response>()
+  harness.withdraw.mockReturnValueOnce(lost.promise)
+  withdraw()!.click()
+  await settle()
+  expect(container.querySelector('[role="alert"].text-error')).toBeNull()
+  expect(harness.withdraw).toHaveBeenLastCalledWith({ submission: 'submit' })
+  lost.reject(new TypeError('Failed to fetch'))
+  await settle()
+  expect(container.querySelector('[role="alert"].text-error')?.textContent).toBe('Failed to fetch')
+  await send({
+    results: { submit: { ...entry, steps: [...entry.steps], lander, outcome: 'withdrawn' } },
+  })
+  expect(withdraw()).toBeNull()
+  expect(container.textContent).toContain('Withdrawn')
+  expect(container.querySelector('[role="alert"].text-error')).toBeNull()
+
+  const log = renderSolid(() => (
+    <LanderLogEntry
+      entry={
+        {
+          id: 88,
+          kind: 'ultimate.lander',
+          data: {
+            submission: 'submit',
+            outcome: 'withdrawn',
+            conversationId: branch,
+            tip: entry.tip,
+            target: 'main',
+            at: 1,
+          },
+        } as unknown as EntryRecord
+      }
+    />
+  ))
+  await settle()
+  expect(
+    log.querySelector('[data-lander-outcome="withdrawn"] button span.text-muted-foreground')
+      ?.textContent,
+  ).toBe('withdrawn')
 })
 
 it('starts a landing folded to one line, and lets an agent expand it, open the review range, expand the landing state, and switch to the branch', async ({

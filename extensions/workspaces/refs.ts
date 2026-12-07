@@ -39,6 +39,11 @@ export const PendingAction = actionRef<{ ids: ConversationId[] }, KeptWork[]>(
   'workspaces',
   'pending',
 )
+/** Withdraw by submission id before landing starts. */
+export const WithdrawAction = actionRef<
+  { submission: string },
+  WorkspaceIndex['results'][string] & { id: string; outcome: 'withdrawn' }
+>('workspaces', 'withdraw')
 /** No arguments → how many worktrees there are in total and in each state, for the workspaces panel. */
 export const StatsAction = actionRef<null, WorkspaceStats>('workspaces', 'stats')
 /** No arguments → the disk space the worktrees take (on btrfs also with shared blocks counted once), at most a minute old. */
@@ -59,14 +64,14 @@ export type LandedData = {
   submission: string
   /** The submitting conversation, and its latest entry when it submitted. */
   conversationId: ConversationId
-  at: EntryId
+  at?: EntryId
   /** The target's new tip, the tip it moved from, and the branch. */
   sha: string
   base: string
   target: string
   /** The lander conversation that landed it. */
   lander: ConversationId
-  divergence: string
+  divergence?: string
   /** The submitter's title and summary as they were at submit time. */
   title: string
   summary?: string
@@ -93,6 +98,13 @@ export const SubmissionFailed = defineEvent<{
   target: string
   reason: string
 }>('workspaces.landing-failed', { fails: 'workspaces.landed' })
+/** A queued submission was withdrawn. It ends a wait for `workspaces.landed`; `by` names an agent caller. */
+export const SubmissionWithdrawn = defineEvent<{
+  submission: string
+  conversationId: ConversationId
+  target: string
+  by?: ConversationId
+}>('workspaces.withdrawn', { fails: 'workspaces.landed' })
 /**
  * The lander ran check `command` on submission `submission`: `passed`, `failed`, `flaky` (its rerun passed) or `timeout`
  * (a watchdog stopped it), taking `ms`. Once per run, the rerun too, in the commit that logs its result; a crash

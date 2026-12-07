@@ -65,7 +65,7 @@ export function inFlight(
     (result) =>
       result.conversationId === conversation.id &&
       result.outcome === 'landed' &&
-      (result.steps.at(-1)?.at ?? result.at) >= (conversation.inputAt ?? 0),
+      (result.steps.at(-1)?.at ?? result.at ?? -1) >= (conversation.inputAt ?? 0),
   )
 }
 

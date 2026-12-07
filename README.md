@@ -224,6 +224,7 @@ The building blocks that make it possible:
   ([Status](extensions/status/README.md)).
 - **Reaching other machines:** the [Tailscale](extensions/tailscale/README.md) extension serves each instance on
   your tailnet, to your own login only.
+  For Withdraw, Conclude and Stop, Ultimate trusts an admitted Tailscale viewer session to act as the person signed in to it.
 
 ## Building blocks
 

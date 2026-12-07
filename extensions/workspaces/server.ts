@@ -1,4 +1,5 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
+import { copyJson } from '@earendil-works/chord/json'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { onCommit } from '../../lib/commits.ts'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
@@ -16,25 +17,28 @@ import {
 } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { hostDefault } from '../../lib/agents.ts'
-import type { ActionInput } from '../../lib/actions.ts'
 import { empty, git, isolatable, noCommit, noRepository } from '../../lib/git.ts'
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi, Release } from '../conversations/api.ts'
 import { Branches, WorkspacesApi } from './api.ts'
+import { canWithdraw } from './entries.shared.ts'
 import {
   DiskAction,
   GithubAction,
   InfoAction,
   IsolationAction,
+  LanderReportEntry,
   PendingAction,
   ProgressAction,
   RepoAction,
   StatsAction,
+  SubmissionWithdrawn,
+  WithdrawAction,
 } from './refs.ts'
 import type { GithubRepo } from './refs.ts'
 import { githubRepo, readGithubRepo } from '../../lib/project-identity.ts'
-import { sweepChecks } from './lander.ts'
+import { log, recordOutcome, sweepChecks } from './lander.ts'
 import { landingPending, Workspaces, workspaces } from './workspaces.ts'
 import { rebuiltOnOpen } from '../../lib/errors.shared.ts'
 export const order = -200
@@ -50,8 +54,8 @@ function readRepo(key: string) {
 const finish = (value: unknown) => ({
   output: [{ type: 'text' as const, text: JSON.stringify(value) }],
 })
-function workspaceId(args: ActionInput<{ id: number }>) {
-  const id = args && typeof args === 'object' && !Array.isArray(args) ? args.id : undefined
+function workspaceId(args: unknown) {
+  const id = args && typeof args === 'object' && 'id' in args ? args.id : undefined
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1)
     throw new Error('Expected a workspace conversation id')
   return parseConversationId(id)
@@ -131,6 +135,67 @@ export const actions = {
   discard(args: JsonValue, { host }: ActionContext) {
     return workspaces(host).discard(workspaceId(args), context)
   },
+  withdraw: implementAction(WithdrawAction, async (args, ctx) => {
+    const { host, by, device, writer, conversationId } = ctx
+    const agent = by.source === 'agent' && !device ? conversationId : undefined
+    const submission =
+      args && typeof args === 'object' && 'submission' in args ? args.submission : undefined
+    if (typeof submission !== 'string' || !submission.trim())
+      throw new Error('Specify { submission } with the queued submission id')
+    if (agent === undefined && !writer?.login)
+      throw new Error(
+        'Only the submitter, @ultimate, or a signed-in Tailscale viewer can withdraw a submission. Open Ultimate through its Tailscale URL to withdraw from the browser.',
+      )
+
+    return host.harness().commit(async (tx) => {
+      const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
+      const entry = index.queue.find((item) => item.id === submission)
+      const previous = Object.hasOwn(index.results, submission)
+        ? index.results[submission]
+        : undefined
+
+      if (agent !== undefined && agent !== (entry?.conversationId ?? previous?.conversationId)) {
+        const standing = host.doc('ultimate.standing-agents')
+        if (!standing || (await tx.doc(standing, ROOT_CONVERSATION_ID)).ultimate !== agent)
+          throw new Error('Only the submitter or @ultimate can withdraw a submission as an agent')
+      }
+      const outcome = { outcome: 'withdrawn' } as const
+      if (!entry) {
+        if (previous?.outcome === 'withdrawn')
+          return { ...(copyJson(previous) as typeof previous), id: submission, ...outcome }
+        if (previous) throw new Error(`Submission ${submission} is already ${previous.outcome}`)
+        throw new Error(`Unknown submission ${submission}`)
+      }
+      if (!canWithdraw(entry))
+        throw new Error(
+          entry.steps?.length || entry.state === 'landing' || entry.landed || entry.checked
+            ? `Submission ${entry.id} has already started landing and can no longer be withdrawn`
+            : `Submission ${entry.id} has no queue history. Let the lander handle it.`,
+        )
+
+      const lander = index.landerConversations[entry.source]
+      const recorded = recordOutcome(index, entry, lander, outcome)
+      const result = copyJson(recorded) as typeof recorded
+      await log(tx, lander, entry, outcome)
+      await host.emit(tx, SubmissionWithdrawn, {
+        submission: entry.id,
+        conversationId: entry.conversationId,
+        target: entry.target,
+        ...(agent === undefined ? {} : { by: agent }),
+      })
+      const content = `Your submission ${entry.id} (${result.tip.slice(0, 7)}) was withdrawn from the ${result.target} queue by ${agent === undefined ? 'the user' : `#${agent}`}. Submit again to requeue.`
+      await host.need(ConversationsApi).submitAfter(tx, entry.conversationId, {
+        type: 'write',
+        requestId: `withdraw:${entry.id}`,
+        entry: {
+          kind: LanderReportEntry.kind,
+          data: { id: entry.id, outcome: result },
+          model: [{ role: 'user', content, timestamp: Date.now() }],
+        },
+      })
+      return { ...result, id: entry.id }
+    }, context)
+  }),
   stats: implementAction(StatsAction, (_args, { host }) => workspaces(host).stats(context)),
   disk: implementAction(DiskAction, (_args, { host }) => workspaces(host).disk()),
 }

@@ -1,5 +1,5 @@
 import { LoaderCircle } from '@lucide/solid'
-import { createMemo, createSignal, Match, Show, Switch } from 'solid-js'
+import { createEffect, createMemo, createSignal, Match, Show, Switch } from 'solid-js'
 import {
   Tool,
   ToolContent,
@@ -7,19 +7,35 @@ import {
   ToolOutput,
   ToolSection,
 } from '@/components/ai/tool.solid.tsx'
-import { type ToolCallView, useToolDuration, cn, ROOT, useDocOf } from '@/sdk/solid'
+import { Button } from '@/components/ui/button.solid.tsx'
+import {
+  type ToolCallView,
+  api,
+  errorMessage,
+  useToolDuration,
+  cn,
+  ROOT,
+  useDocOf,
+} from '@/sdk/solid'
+import { canWithdraw } from './entries.shared.ts'
 import { Subject } from './landing.solid.tsx'
 import { Elapsed, OutcomeBody, short, Steps } from './log-parts.solid.tsx'
-import { WorkspacesDoc } from './refs.ts'
+import { WithdrawAction, WorkspacesDoc } from './refs.ts'
 import type { LanderOutcome, QueueEntry, SubmitResult, WorkspaceIndex } from './types.ts'
 
 type Submission =
-  | (QueueEntry & { position: number; landing: boolean; outcome?: undefined })
+  | (QueueEntry & {
+      position: number
+      landing: boolean
+      withdrawable: boolean
+      outcome?: undefined
+    })
   | (Omit<WorkspaceIndex['results'][string], 'outcome'> & {
       outcome: LanderOutcome
       landing?: undefined
       position?: undefined
       step?: undefined
+      withdrawable?: undefined
     })
 
 function useSubmission(id: () => string | undefined) {
@@ -32,7 +48,9 @@ function useSubmission(id: () => string | undefined) {
     if (queued)
       return {
         ...queued,
+        steps: queued.steps ?? [],
         landing: queued.state === 'landing',
+        withdrawable: canWithdraw(queued),
         position: index.queue.filter((item) => item.source === queued.source).indexOf(queued) + 1,
       }
     const outcome = index.results[submission]
@@ -53,6 +71,9 @@ function StatusChip(props: { state: Submission }) {
   const outcome = () => props.state.outcome
   return (
     <Switch fallback={<span class={chip}>queued #{props.state.position}</span>}>
+      <Match when={outcome()?.outcome === 'withdrawn'}>
+        <span class={cn(chip, 'text-muted-foreground')}>Withdrawn</span>
+      </Match>
       <Match when={outcome()}>
         {(result) => {
           const failed = () => result().outcome === 'failed'
@@ -97,6 +118,25 @@ export function WorkspaceCall(props: { call: ToolCallView }) {
   )
   const state = useSubmission(() => submitted()?.id)
   const [overrideOpen, setOverrideOpen] = createSignal<boolean>()
+  const [withdrawing, setWithdrawing] = createSignal(false)
+  const [withdrawError, setWithdrawError] = createSignal<string>()
+  const withdrawn = () => state()?.outcome?.outcome === 'withdrawn'
+  createEffect(withdrawn, (confirmed) => {
+    if (confirmed) setWithdrawError(undefined)
+  })
+  async function withdraw() {
+    const submission = submitted()?.id
+    if (!submission || withdrawing()) return
+    setWithdrawError(undefined)
+    setWithdrawing(true)
+    try {
+      await api.action(WithdrawAction, { submission })
+    } catch (failure) {
+      if (!withdrawn()) setWithdrawError(errorMessage(failure))
+    } finally {
+      setWithdrawing(false)
+    }
+  }
   return (
     <Tool>
       <ToolHeader
@@ -129,6 +169,29 @@ export function WorkspaceCall(props: { call: ToolCallView }) {
         )}
       </Show>
       <ToolContent>
+        <Show when={state()?.withdrawable || withdrawError()}>
+          <ToolSection class="space-y-1.5" label="Lander">
+            <Show when={state()?.withdrawable}>
+              <Button
+                aria-label={`${withdrawing() ? 'Withdrawing' : 'Withdraw'} submission ${submitted()!.id}`}
+                data-agent-confirm="Withdraws this submission from the lander queue."
+                disabled={withdrawing()}
+                onClick={withdraw}
+                size="xs"
+                variant="outline"
+              >
+                {withdrawing() ? 'Withdrawing…' : 'Withdraw'}
+              </Button>
+            </Show>
+            <Show when={withdrawError()}>
+              {(message) => (
+                <p role="alert" class="text-xs text-error">
+                  {message()}
+                </p>
+              )}
+            </Show>
+          </ToolSection>
+        </Show>
         <Show when={state()?.outcome}>
           {(outcome) => (
             <ToolSection class="space-y-1.5" label="Lander">

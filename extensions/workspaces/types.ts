@@ -10,6 +10,7 @@ export type Workspace = {
   state: 'preparing' | 'ready' | 'failed' | 'removed'
   error?: string
   landed?: string
+  latestSubmission?: string
   landedOpen?: { submission: string; escalated?: true }
 }
 type SubmitTimeEntryId = EntryId
@@ -28,13 +29,14 @@ export type QueueEntry = {
   source: string
   target: string
   tip: string
-  at: SubmitTimeEntryId
-  divergence: string
+  at?: SubmitTimeEntryId
+  divergence?: string
   state: 'queued' | 'landing'
   subject?: SubmitTimeSubject
   step?: string
   steps: LanderStep[]
   landed?: Landed
+  checked?: { base: string; from: string; integrated: string; flaky: string[] }
 }
 export type Landed = {
   sha: string
@@ -58,7 +60,7 @@ export type LanderStep = {
   check?: LanderCheck
 }
 export type LanderOutcome = {
-  outcome: 'landed' | 'failed'
+  outcome: 'landed' | 'failed' | 'withdrawn'
   divergence?: string
   sha?: string
   base?: TargetTipBeforeLanding
@@ -102,8 +104,7 @@ export type WorkspaceIndex = {
       steps: LanderStep[]
       conversationId?: ConversationId
       subject?: SubmitTimeSubject
-      at: SubmitTimeEntryId
-      divergence: string
+      at?: SubmitTimeEntryId
     }
   >
 }

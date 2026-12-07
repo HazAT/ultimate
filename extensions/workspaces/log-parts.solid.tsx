@@ -27,9 +27,11 @@ import { restartBadge, restartLine } from './restart.shared.ts'
 export const short = (sha: string) => sha.slice(0, 7)
 export const time = (at: number) => formatTime(at, true)
 export const toneOf = (outcome: LanderOutcome): LandingTone =>
-  outcome.outcome === 'failed' ? 'failed' : outcome.reason ? 'pushFailed' : 'landed'
+  outcome.outcome !== 'landed' ? outcome.outcome : outcome.reason ? 'pushFailed' : 'landed'
 
 export function headline(outcome: LanderOutcome, target?: string) {
+  if (outcome.outcome === 'withdrawn')
+    return target ? `Withdrawn from the ${target} queue` : 'Withdrawn'
   if (outcome.outcome === 'failed') return `Not landed: ${outcome.reason ?? 'failed'}`
   const on = target ? ` on ${target}` : ''
   const landed = outcome.commits?.length

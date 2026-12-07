@@ -143,6 +143,16 @@ merge and checks, pushes `landed.sha` if the target still holds it, and reports 
 restarts a missing or ended lander for every non-empty queue on open, on each reload and when a task of the previous
 code faults; a fault of the current code waits for the next submit, so a deterministic fault does not loop.
 
+### Withdraw a submission
+
+Open Ultimate through its Tailscale URL, then choose **Withdraw** on a queued `workspace submit` card before the
+lander starts it. As with Conclude, viewers admitted by Tailscale can use the action. Browser withdrawal needs
+the signed-in viewer's login from Tailscale Serve. Localhost browsers have no Tailscale login.
+
+Agents call `workspaces.withdraw` in-process as the submitter or `@ultimate` with `{ submission }`.
+A repeat for that submission returns its retained withdrawal. Withdrawing leaves the branch open for
+resubmission and adds a report to the submitter's transcript without waking it.
+
 ### Stale references
 
 Every landing, in every project, warns about paths that no longer exist in the agents, skills and READMEs agents read
@@ -169,6 +179,8 @@ Anything that must follow every landing (a deploy, a notification) is an automat
   is often stale; it freezes the submitter's abstract instead (see the lineage README).
 - `workspaces.landing-failed` (`SubmissionFailed`): submission, submitter, target and `reason`. It `fails`
   `workspaces.landed`, so a wait on a landing ends with it. Failed submissions leave no root note.
+- `workspaces.withdrawn` (`SubmissionWithdrawn`): submission, submitter, target and `by` for an agent caller.
+  It commits with the withdrawal and ends a wait on `workspaces.landed`.
 - `workspaces.check` (`CheckRan`): submission, command, `passed`, `failed`, `flaky` or `timeout`, and `ms`, once per
   run, reruns included.
 
@@ -176,6 +188,6 @@ Anything that must follow every landing (a deploy, a notification) is an automat
 
 Nobody has to open the lander conversation: the submitter follows its submission from the root document. The
 `workspace submit` card shows `submit · <tip> → <target>` with a status chip (`queued #2`, the current step, `Landed
-<sha> · pushed`, `Not landed`) and an "N steps" toggle, open while it runs, ending in "full log in #<lander>". The
+<sha> · pushed`, `Not landed`, `Withdrawn`) and an "N steps" toggle, open while it runs, ending in "full log in #<lander>". The
 outcome renders as `LandingCard` (`landing.solid.tsx`: feature tag, title, summary, outcome), the same in the lander
 log, the submitter's report and the root's landing note: landed starts folded to one line, failed stays open.

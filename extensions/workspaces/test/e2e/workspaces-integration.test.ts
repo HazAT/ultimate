@@ -1,4 +1,8 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
+import { once } from 'node:events'
+import { request as httpRequest } from 'node:http'
+import type { IncomingMessage } from 'node:http'
+import { json, text as readText } from 'node:stream/consumers'
 import { cp, mkdir, readdir, readFile, writeFile, access, realpath, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { obj } from '@earendil-works/pi-schema'
@@ -17,6 +21,7 @@ import { context, prepareHarness } from '../../../../server/harness.ts'
 import { Metadata } from '../../../../server/metadata.ts'
 import { eventLog, eventStatusReader } from '../../../../server/events.ts'
 import { UiState } from '../../../../shared/ui-state.ts'
+import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
 import type { ExtensionHost } from '../../../../server/extensions.ts'
 import type { ActionContext } from '../../../../server/actions.ts'
 import workspaceExtension, { actions, order as workspacesOrder } from '../../server.ts'
@@ -25,7 +30,7 @@ import { git } from '../../../../lib/git.ts'
 import { setup } from '../../setup.ts'
 import type { LanderEntry, WorkspaceIndex } from '../../types.ts'
 import { createLander, landerCheckout, landerPath } from '../../lander.ts'
-import { CheckRan, SubmissionFailed, SubmissionLanded } from '../../api.ts'
+import { CheckRan, SubmissionFailed, SubmissionLanded, SubmissionWithdrawn } from '../../api.ts'
 import lineage, { leaveNote, startBranch } from '../../../lineage/server.ts'
 import { Roots } from '../../../lineage/api.ts'
 import {
@@ -54,6 +59,7 @@ import {
   temp,
   until,
   createTestExtensionHost,
+  fauxServer,
 } from '../../../../test/helpers.ts'
 
 /** The part of the conversations service a test stands in for; standing a lander turns its summaries off and marks it standing. */
@@ -157,7 +163,7 @@ async function fixture(
     notice,
     onOpen: lifecycle.onOpen,
     onClose: (close: () => Promise<void>) => closers.push(close),
-    doc: () => undefined,
+    doc: (kind) => (kind === Standing.definition.kind ? Standing : undefined),
     conversations: () => [],
     build: () => ({ id: 'test-build' }),
     system: () => ({ process: {} }),
@@ -1548,6 +1554,326 @@ it.concurrent('lands two submissions in order onto a moved target and reports bo
   // Lineage is disabled in this fixture: landings leave no root note.
   expect(await rootNotes(f)).toHaveLength(0)
 })
+it.concurrent('retries withdrawal by immutable id without cancelling the replacement', async () => {
+  const f = await lander({})
+  const gate = heldCheck(f)
+  f.host.projectSettings = async () => ({ lander: { checks: [gate.command] } })
+  const [first, branch, next] = await Promise.all([f.create(), f.create(), f.create()])
+  const coordinator = f.opened.root.id
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = coordinator
+  }, context)
+  for (const [id, file] of [
+    [first, 'first.txt'],
+    [branch, 'withdrawn.txt'],
+    [next, 'next.txt'],
+  ] as const) {
+    await f.service.ready(id, context)
+    await commit((await f.service.get(id, context))!.path, file)
+  }
+  const asAgent = (conversationId: ConversationId) =>
+    ({ host: f.host, by: { source: 'agent' }, conversationId }) as ActionContext
+  const { id: active } = await f.service.submit(first, 'None', context)
+  await gate.started()
+  let submission: string
+  try {
+    await expect(actions.withdraw({ submission: active }, asAgent(first))).rejects.toThrow(
+      'already started landing',
+    )
+    ;({ id: submission } = await f.service.submit(branch, 'None', context))
+    const { id: nextSubmission } = await f.service.submit(next, 'None', context)
+    await expect(actions.withdraw({ id: branch }, asAgent(branch))).rejects.toThrow(
+      /specify \{ submission \}/i,
+    )
+    await expect(actions.withdraw({ submission }, asAgent(next))).rejects.toThrow(
+      'Only the submitter',
+    )
+    await expect(
+      actions.withdraw(
+        { submission },
+        {
+          ...asAgent(coordinator),
+          device: { device: 'desktop:chrome' },
+        },
+      ),
+    ).rejects.toThrow('Only the submitter')
+    const result = await actions.withdraw({ submission }, asAgent(coordinator))
+    const replacement = await f.service.submit(branch, 'None', context)
+    expect(replacement.id).not.toBe(submission)
+    await expect(actions.withdraw({ id: branch }, asAgent(branch))).rejects.toThrow(
+      /specify \{ submission \}/i,
+    )
+    expect(await actions.withdraw({ submission }, asAgent(branch))).toEqual(result)
+    const index = (await f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!
+    expect(index.queue.map((item) => item.id)).toEqual([active, nextSubmission, replacement.id])
+    expect(index.results[submission]).toMatchObject({
+      outcome: 'withdrawn',
+      conversationId: branch,
+    })
+    expect(
+      (await landerLog(f)).log
+        .filter((line) => line.submission === submission)
+        .map((line) => line.step ?? line.outcome),
+    ).toEqual(['queued', 'withdrawn'])
+    expect(await f.host.eventLog.recent({ events: [SubmissionWithdrawn] })).toMatchObject([
+      {
+        fails: 'workspaces.landed',
+        data: { submission, conversationId: branch, target: 'main', by: coordinator },
+      },
+    ])
+    await until(
+      async () =>
+        (
+          await f.opened.harness.commit(
+            (tx) => tx.submissionByRequest(branch, `withdraw:${submission}`),
+            context,
+          )
+        )?.status === 'done',
+    )
+    const conversation = (await f.opened.harness.conversation(branch, context))!
+    const reports = (await conversation.context(context)).entries.filter(
+      (entry) => entry.kind === 'workspaces.lander-report',
+    )
+    expect(reports.map((entry) => JSON.stringify(entry.model))).toEqual([
+      expect.stringContaining('Submit again to requeue.'),
+    ])
+  } finally {
+    await gate.release()
+  }
+  expect(await submitted(f, next)).toContainEqual(expect.stringContaining('landed as'))
+  expect(await readFile(join(f.projectRoot, 'first.txt'), 'utf8')).toBe('first.txt')
+  expect(await readFile(join(f.projectRoot, 'next.txt'), 'utf8')).toBe('next.txt')
+  expect(await submitted(f, branch)).toContainEqual(expect.stringContaining('landed as'))
+  expect(await readFile(join(f.projectRoot, 'withdrawn.txt'), 'utf8')).toBe('withdrawn.txt')
+})
+
+it('allows a signed-in viewer to withdraw and rejects browser requests with only person attribution', async ({
+  onTestFinished,
+}) => {
+  const paths = await repository()
+  const origin = 'https://workspaces.example.ts.net'
+  const login = 'viewer@example.com'
+  const extension = join(paths.projectRoot, '.ultimate/extensions/test-access')
+  await mkdir(extension, { recursive: true })
+  await writeFile(
+    join(extension, 'server.ts'),
+    `import { defineExtension } from '@earendil-works/pi-durable'
+export default (host) => {
+  host.access.allow({
+    origin: ${JSON.stringify(origin)},
+    verify: async ({ headers }) => headers['tailscale-user-login'] === ${JSON.stringify(login)}
+      ? { login: ${JSON.stringify(login)} } : undefined,
+  })
+  return defineExtension({ name: 'test-access' })
+}
+`,
+  )
+  const server = await fauxServer({
+    ...paths,
+    userHome: paths.directory,
+    ultimateRoot: process.cwd(),
+  })
+  onTestFinished(() => server.close())
+  const submission = 'queued-for-another-conversation'
+  await server.harness.commit(async (tx) => {
+    const branch = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+    const { id: at } = await tx.appendEntry(branch.id, { kind: 'test.submission', data: {} })
+    const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
+    index.landerConversations[paths.projectRoot] = server.root.id
+    index.queue.push({
+      id: submission,
+      conversationId: branch.id,
+      source: paths.projectRoot,
+      target: 'main',
+      tip: 'abcdef0',
+      at,
+      state: 'queued',
+      steps: [{ step: 'queued', at: 1 }],
+    })
+  }, context)
+  const withdraw = async (headers: Record<string, string>) => {
+    const outgoing = httpRequest(`${server.url}/api/extensions/workspaces/actions/withdraw`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: server.url, ...headers },
+    })
+    const response = once(outgoing, 'response') as Promise<[IncomingMessage]>
+    outgoing.end(JSON.stringify({ args: { submission } }))
+    const [incoming] = await response
+    const data = incoming.headers['content-type']?.startsWith('application/json')
+      ? await json(incoming)
+      : await readText(incoming)
+    return { status: incoming.statusCode, data }
+  }
+  const viewer = {
+    host: new URL(origin).host,
+    origin,
+    'x-forwarded-for': '100.64.0.2',
+    'tailscale-user-login': login,
+  }
+  const refused = {
+    status: 500,
+    data: { error: expect.stringContaining('a signed-in Tailscale viewer') },
+  }
+  expect(
+    await withdraw({ [SOURCE_HEADER]: 'person', 'tailscale-user-login': login }),
+  ).toMatchObject(refused)
+  expect(await withdraw({ ...viewer, [SOURCE_HEADER]: 'agent' })).toMatchObject(refused)
+  expect(
+    await withdraw({ ...viewer, [SOURCE_HEADER]: 'person', 'tailscale-user-login': 'unknown' }),
+  ).toMatchObject({ status: 403 })
+  expect(await withdraw({ ...viewer, [SOURCE_HEADER]: 'person' })).toMatchObject({
+    status: 200,
+    data: { result: { id: submission, outcome: 'withdrawn' } },
+  })
+})
+
+it.concurrent('keeps a branch open when its newer submission is withdrawn during an older landing', async () => {
+  const { f, id } = await concluding()
+  const gate = heldCheck(f)
+  f.host.projectSettings = async () => ({ lander: { checks: [gate.command] } })
+  const workspace = (await f.service.get(id, context))!
+  const first = await f.service.submit(id, 'None', context)
+  await gate.started()
+  try {
+    await commit(workspace.path, 'newer.txt')
+    const next = await f.service.submit(id, 'None', context)
+    await actions.withdraw({ submission: next.id }, {
+      host: f.host,
+      conversationId: id,
+      by: { source: 'agent' },
+    } as ActionContext)
+    expect(await f.service.get(id, context)).toMatchObject({ latestSubmission: next.id })
+  } finally {
+    await gate.release()
+  }
+  expect(await submitted(f, id)).toContainEqual(expect.stringContaining('landed as'))
+  expect(await concludedIds(f)).not.toContain(id)
+  expect(await f.service.get(id, context)).toMatchObject({ state: 'ready' })
+  expect((await f.service.get(id, context))?.landedOpen).toBeUndefined()
+  await expect(access(join(f.projectRoot, 'newer.txt'))).rejects.toThrow('ENOENT')
+  const replacement = await f.service.submit(id, 'None', context)
+  expect(replacement.id).not.toBe(first.id)
+  await submitted(f, id)
+  expect(await concludedIds(f)).toContain(id)
+})
+
+it.concurrent.each(['queued', 'withdrawn'] as const)(
+  'keeps a migrated branch open when the newer submission is %s and its clock ran backward',
+  async (state) => {
+    const { f, id } = await concluding()
+    const { path, source, target } = (await f.service.get(id, context))!
+    const olderTip = await git(path, 'rev-parse', 'HEAD')
+    const newerTip = await commit(path, 'newer.txt')
+    await f.service.standLander(context)
+    const queued = (tip: string, at: number) => ({
+      id: `${id}-${tip.slice(0, 7)}-${at.toString(36)}`,
+      conversationId: id,
+      source,
+      target,
+      tip,
+      state: 'queued' as const,
+      steps: [{ step: 'queued', at }],
+    })
+    const older = queued(olderTip, 2_000)
+    const newer = queued(newerTip, 1_000)
+    await f.opened.harness.commit(async (tx) => {
+      const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
+      const migrated = Workspaces.definition.migrate!(
+        {
+          ...index,
+          queue: state === 'queued' ? [older, newer] : [older],
+          results:
+            state === 'queued'
+              ? {}
+              : {
+                  [newer.id]: {
+                    conversationId: id,
+                    tip: newer.tip,
+                    target,
+                    lander: index.landerConversations[source],
+                    steps: newer.steps,
+                    outcome: 'withdrawn',
+                  },
+                },
+        },
+        4,
+      )
+      Object.assign(index, migrated)
+    }, context)
+    if (state === 'queued')
+      await actions.withdraw({ submission: newer.id }, {
+        host: f.host,
+        conversationId: id,
+        by: { source: 'agent' },
+      } as ActionContext)
+    await f.service.resume(context)
+    expect(await submitted(f, id)).toContainEqual(expect.stringContaining('landed as'))
+    expect(await concludedIds(f)).not.toContain(id)
+    expect(await f.service.get(id, context)).toMatchObject({ state: 'ready' })
+    expect((await f.service.get(id, context))?.landedOpen).toBeUndefined()
+    await expect(access(join(f.projectRoot, 'newer.txt'))).rejects.toThrow('ENOENT')
+  },
+)
+
+it.concurrent('lands a version 2 queue row and withdraws a version 4 row with legacy metadata', async () => {
+  const f = await lander({})
+  const id = await f.create()
+  const source = f.projectRoot
+  await f.service.ready(id, context)
+  const tip = await commit((await f.service.get(id, context))!.path, 'legacy.txt')
+  const asAgent = { host: f.host, by: { source: 'agent' }, conversationId: id } as ActionContext
+  const at = 1_790_000_000_000
+  const queueEntry = {
+    id: `${id}-${tip.slice(0, 7)}-${at.toString(36)}`,
+    conversationId: id,
+    source,
+    target: 'main',
+    tip,
+    at,
+    state: 'queued' as const,
+  }
+  const seed = async (version: 2 | 4, queue: JsonObject[]) =>
+    f.opened.harness.commit(async (tx) => {
+      const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
+      const historical = { items: index.items, queue, landers: {} }
+      const migrated = Workspaces.definition.migrate!(
+        version === 2
+          ? historical
+          : {
+              ...historical,
+              landerConversations: index.landerConversations,
+              results: index.results,
+            },
+        version,
+      )
+      Object.assign(index, migrated)
+    }, context)
+  await seed(2, [queueEntry])
+  await expect(actions.withdraw({ submission: queueEntry.id }, asAgent)).rejects.toThrow(
+    'no queue history',
+  )
+  expect(
+    (await f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!.queue,
+  ).toMatchObject([{ id: queueEntry.id, steps: [] }])
+  await f.service.standLander(context)
+  await f.service.resume(context)
+  expect(await submitted(f, id)).toContainEqual(expect.stringContaining('landed as'))
+  const [event] = await f.host.eventLog.recent({ events: [SubmissionLanded] })
+  expect(event.data).not.toHaveProperty('at')
+  expect(event.data).not.toHaveProperty('divergence')
+
+  const submission = `${id}-${tip.slice(0, 7)}-${(at + 1).toString(36)}`
+  await seed(4, [{ ...queueEntry, id: submission, steps: [{ step: 'queued', at: at + 1 }] }])
+  const result = await actions.withdraw({ submission }, asAgent)
+  expect(result).toMatchObject({ id: submission, outcome: 'withdrawn' })
+  expect(result).not.toHaveProperty('at')
+  expect(result).not.toHaveProperty('divergence')
+  const { log } = await landerLog(f)
+  expect(log.at(-1)).toMatchObject({ submission, outcome: 'withdrawn' })
+  expect(log.at(-1)).not.toHaveProperty('sourceEntry')
+  expect(log.at(-1)).not.toHaveProperty('divergence')
+})
+
 it.concurrent('runs a check group concurrently and records each summary', async () => {
   const f = await fixture()
   /** Both checks must start before either gate is released; serial execution cannot pass. */
@@ -1917,7 +2243,7 @@ it.concurrent('starts a lander for queued submissions left by a lander task that
   f.host.projectSettings = async () => ({
     lander: { checks: [`while [ ! -f '${gate}' ]; do sleep 0.05; done`] },
   })
-  await f.service.submit(id, 'None', context)
+  const { id: submission } = await f.service.submit(id, 'None', context)
   const index = () => f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context)
   await until(async () => (await index())!.queue[0]?.state === 'landing')
   const first = Object.values((await index())!.landers)[0]
@@ -1927,6 +2253,13 @@ it.concurrent('starts a lander for queued submissions left by a lander task that
       (await f.opened.harness.commit((tx) => tx.task(first), context))!.state.status === 'terminal',
   )
   expect((await index())!.queue).toMatchObject([{ state: 'queued' }])
+  await expect(
+    actions.withdraw({ submission }, {
+      host: f.host,
+      conversationId: id,
+      by: { source: 'agent' },
+    } as ActionContext),
+  ).rejects.toThrow('already started landing')
   await writeFile(gate, '')
   await f.reopen()
   const second = Object.values((await index())!.landers)[0]

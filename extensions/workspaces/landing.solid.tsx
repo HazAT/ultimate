@@ -1,5 +1,5 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { Check, SquareArrowOutUpRight, TriangleAlert, X } from '@lucide/solid'
+import { Check, Minus, SquareArrowOutUpRight, TriangleAlert, X } from '@lucide/solid'
 import { dynamic } from '@solidjs/web'
 import type { JSX } from '@solidjs/web'
 import { createMemo, For, Show } from 'solid-js'
@@ -72,7 +72,7 @@ export function Subject(props: {
   )
 }
 
-export type LandingTone = 'landed' | 'pushFailed' | 'failed'
+export type LandingTone = 'landed' | 'pushFailed' | 'failed' | 'withdrawn'
 const tones = {
   landed: { border: 'border-l-success/70', color: 'text-success', icon: Check, label: 'landed' },
   pushFailed: {
@@ -82,6 +82,12 @@ const tones = {
     label: 'push failed',
   },
   failed: { border: 'border-l-error/70', color: 'text-error', icon: X, label: 'not landed' },
+  withdrawn: {
+    border: 'border-l-border',
+    color: 'text-muted-foreground',
+    icon: Minus,
+    label: 'withdrawn',
+  },
 }
 
 export function LandingCard(props: {
@@ -101,6 +107,7 @@ export function LandingCard(props: {
   children?: JSX.Element
 }) {
   const tone = () => tones[props.tone]
+  const landed = () => props.tone === 'landed' || props.tone === 'pushFailed'
   const Icon = dynamic(() => tone().icon)
   const named = useSubject(
     () => props.from,
@@ -115,8 +122,8 @@ export function LandingCard(props: {
         <>
           <Icon class={cn('size-3 shrink-0', tone().color)} />
           <span class={cn('shrink-0', tone().color)}>
-            {props.tone === 'failed' ? tone().label : props.sha ? 'landed' : 'nothing new to land'}
-            {props.tone !== 'failed' && props.target ? ` on ${props.target}` : ''}
+            {landed() ? (props.sha ? 'landed' : 'nothing new to land') : tone().label}
+            {landed() && props.target ? ` on ${props.target}` : ''}
             {props.tone === 'pushFailed' ? ` · ${tone().label}` : ''}
           </span>
           <Show when={named()?.feature}>
@@ -184,7 +191,7 @@ export function LandingCard(props: {
             )}
           </Show>
           {props.children}
-          <Show when={props.tone !== 'failed'}>
+          <Show when={landed()}>
             <Show when={props.submission}>
               {(submission) => (
                 <Provided

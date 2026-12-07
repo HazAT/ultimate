@@ -1,6 +1,6 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, readdir, realpath, rm } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
@@ -52,30 +52,57 @@ import { checkpointEvery } from '../../shared/checkpoint.ts'
 export const Workspaces = defineDoc<WorkspaceIndex>({
   kind: WorkspacesDoc.kind,
   checkpointWhen: checkpointEvery(100),
-  version: 4,
+  version: 5,
   scope: 'conversation',
   history: 'latest',
   fork: 'initial',
   initial: () => ({ items: {}, queue: [], landers: {}, landerConversations: {}, results: {} }),
   migrate: (value, from) => {
-    if (from < 3)
+    const saved = value as WorkspaceIndex
+    const queue = (saved.queue ?? []).map((item) => {
+      const { at, ...entry } = item
       return {
-        ...(from < 2
-          ? { items: (value as Pick<WorkspaceIndex, 'items'>).items, queue: [], landers: {} }
-          : (value as Pick<WorkspaceIndex, 'items' | 'queue' | 'landers'>)),
-        landerConversations: {},
-        results: {},
+        ...entry,
+        ...(item.divergence !== undefined && at !== undefined ? { at } : {}),
+        steps: item.steps ?? [],
       }
-    const indexBeforeSubmissionSteps = value as WorkspaceIndex
+    })
+    const results =
+      from < 3
+        ? {}
+        : Object.fromEntries(
+            Object.entries(saved.results).map(([id, { at, ...result }]) => [
+              id,
+              {
+                ...result,
+                ...(result.divergence !== undefined && at !== undefined ? { at } : {}),
+                tip: result.tip ?? id.split('-')[1],
+                steps: result.steps ?? [],
+              },
+            ]),
+          )
+    const latestByBranch = new Map<string, string>()
+    const branchesWithWithdrawals = new Set<string>()
+    for (const [id, result] of Object.entries(results)) {
+      const branch = id.split('-')[0]
+      if (result.outcome === 'withdrawn') branchesWithWithdrawals.add(branch)
+      else latestByBranch.set(branch, id)
+    }
+    for (const entry of queue) latestByBranch.set(String(entry.conversationId), entry.id)
+    for (const [branch, workspace] of Object.entries(saved.items)) {
+      if (!branchesWithWithdrawals.has(branch)) {
+        const latest = latestByBranch.get(branch) ?? workspace.landedOpen?.submission
+        if (latest !== undefined) workspace.latestSubmission ??= latest
+      }
+      if (workspace.landedOpen?.submission !== workspace.latestSubmission)
+        delete workspace.landedOpen
+    }
     return {
-      ...indexBeforeSubmissionSteps,
-      queue: indexBeforeSubmissionSteps.queue.map((item) => ({ ...item, steps: [] })),
-      results: Object.fromEntries(
-        Object.entries(indexBeforeSubmissionSteps.results).map(([id, result]) => [
-          id,
-          { ...result, tip: id.split('-')[1], steps: [] },
-        ]),
-      ),
+      ...saved,
+      queue,
+      landers: saved.landers ?? {},
+      landerConversations: saved.landerConversations ?? {},
+      results,
     }
   },
 })
@@ -844,14 +871,15 @@ export function workspaces(host: Host) {
       if (at === undefined)
         throw new Error('Submitting requires a conversation entry for its breadcrumb')
       const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
-      const { source, target } = index.items[String(id)]
+      const current = index.items[String(id)]
+      const { source, target } = current
       const idleReadBeforeWrites = await landerIdle(tx, index, source)
       const lander = await ensureLanderBeforeWrites(tx, index, source, target, path)
       const queued = index.queue.find(
         (item) => item.conversationId === id && item.tip === tip && item.state === 'queued',
       )
       const entry = queued ?? {
-        id: `${id}-${tip.slice(0, 7)}-${Date.now().toString(36)}`,
+        id: `${id}-${tip.slice(0, 7)}-${randomUUID()}`,
         conversationId: id,
         source,
         target,
@@ -865,7 +893,8 @@ export function workspaces(host: Host) {
       if (!queued) {
         await log(tx, lander, entry, { step: 'queued' })
         index.queue.push(entry)
-        delete index.items[String(id)].landedOpen
+        current.latestSubmission = entry.id
+        delete current.landedOpen
       }
       if (idleReadBeforeWrites) await startIdleLander(tx, index, source)
       const position = index.queue

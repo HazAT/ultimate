@@ -73,7 +73,7 @@ export const log = (
 ) => {
   const at = Date.now()
   if (data.step)
-    entry.steps.push({
+    (entry.steps ??= []).push({
       step: data.step,
       at,
       ...(data.runs ? { runs: data.runs } : {}),
@@ -86,8 +86,8 @@ export const log = (
       tip: entry.tip,
       target: entry.target,
       at,
-      sourceEntry: entry.at,
-      divergence: entry.divergence,
+      ...(entry.at === undefined ? {} : { sourceEntry: entry.at }),
+      ...(entry.divergence === undefined ? {} : { divergence: entry.divergence }),
       ...(entry.subject && (data.step === 'queued' || data.step === 'started' || data.outcome)
         ? { subject: entry.subject }
         : {}),
@@ -95,6 +95,30 @@ export const log = (
     },
   })
 }
+export function recordOutcome<T extends LanderOutcome>(
+  index: WorkspaceIndex,
+  entry: QueueEntry,
+  lander: ConversationId,
+  outcome: T,
+) {
+  const result = {
+    ...outcome,
+    ...(entry.at === undefined ? {} : { at: entry.at }),
+    ...(entry.divergence === undefined ? {} : { divergence: entry.divergence }),
+    target: entry.target,
+    tip: entry.tip,
+    lander,
+    steps: entry.steps ?? [],
+    conversationId: entry.conversationId,
+    ...(entry.subject ? { subject: entry.subject } : {}),
+  }
+  index.queue = index.queue.filter((item) => item.id !== entry.id)
+  index.results[entry.id] = result
+  for (const old of Object.keys(index.results).slice(0, -recentSubmitCardOutcomeLimit))
+    delete index.results[old]
+  return result
+}
+
 const starterLine = (
   branch: ConversationId,
   sha: string,
@@ -301,7 +325,9 @@ type CheckedIntegration = {
   flaky: string[]
   refs?: string[]
 }
-const landedOutcome = (landed: Landed): LanderOutcome => ({
+type LandingOutcome = LanderOutcome & { outcome: 'landed' | 'failed' }
+
+const landedOutcome = (landed: Landed): LandingOutcome => ({
   outcome: 'landed',
   sha: landed.sha,
   base: landed.base,
@@ -318,6 +344,7 @@ type CommittedDeliveryDecision = {
   headline: string
   outcome: WorkspaceIndex['results'][string]
   concluded: boolean
+  superseded?: true
   starter?: ConversationId
 }
 type ConcludedBranchRelease = { phase: 'release'; conversationId: ConversationId }
@@ -434,25 +461,12 @@ export function createLander(
                 ms: Math.round(ran.ms),
               })
           }, context)
-        const commitLandingOutcome = (text: string, outcome: LanderOutcome, sha = outcome.sha) =>
+        const commitLandingOutcome = (text: string, outcome: LandingOutcome, sha = outcome.sha) =>
           runtime.commit(async (tx) => {
             const draft = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
-            const steps = draft.queue.find((item) => item.id === id)!.steps
-            draft.queue = draft.queue.filter((item) => item.id !== id)
             if (outcome.sha) draft.items[String(entry.conversationId)].landed = outcome.sha
-            draft.results[id] = {
-              ...outcome,
-              at: entry.at,
-              divergence: entry.divergence,
-              target: entry.target,
-              tip: entry.tip,
-              lander: runtime.conversationId,
-              steps,
-              conversationId: entry.conversationId,
-              ...(entry.subject ? { subject: entry.subject } : {}),
-            }
-            for (const old of Object.keys(draft.results).slice(0, -recentSubmitCardOutcomeLimit))
-              delete draft.results[old]
+            const saved = draft.queue.find((item) => item.id === id)!
+            const result = recordOutcome(draft, saved, runtime.conversationId, outcome)
             await log(tx, runtime.conversationId, entry, outcome)
             if (outcome.outcome === 'failed')
               await host.emit(tx, SubmissionFailed, {
@@ -470,12 +484,12 @@ export function createLander(
               await host.emit(tx, SubmissionLanded, {
                 submission: id,
                 conversationId: entry.conversationId,
-                at: entry.at,
+                ...(result.at === undefined ? {} : { at: result.at }),
                 sha: outcome.sha!,
                 base: outcome.base!,
                 target: entry.target,
                 lander: runtime.conversationId,
-                divergence: entry.divergence,
+                ...(result.divergence === undefined ? {} : { divergence: result.divergence }),
                 title:
                   subject.title ?? (await tx.doc(host.metadata, entry.conversationId)).title ?? '',
                 ...(subject.summary ? { summary: subject.summary } : {}),
@@ -492,8 +506,8 @@ export function createLander(
                 phase: 'report',
                 id,
                 conversationId: entry.conversationId,
-                outcome: draft.results[id],
-                headline: starterLine(entry.conversationId, sha ?? '', draft.results[id]),
+                outcome: result,
+                headline: starterLine(entry.conversationId, sha ?? '', result),
                 text: `[lander] Submission ${id} (#${entry.conversationId}, ${entry.tip.slice(0, 7)}) ${text}\nLog: lander conversation #${runtime.conversationId}.`,
               },
             }
@@ -885,17 +899,18 @@ export function createLander(
         await runtime.commit(async (tx) => {
           let concludedInThisCommit = false
           const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
-          const newerSubmissionQueued = index.queue.some((item) => item.conversationId === branch)
-          if (newerSubmissionQueued) delete index.items[String(branch)].landedOpen
-          else if (await after.working(tx, branch))
-            index.items[String(branch)].landedOpen = { submission: id }
-          else
-            try {
-              await after.conclude(tx, branch)
-              concludedInThisCommit = true
-            } catch (error) {
-              host.notice(`Not concluding #${branch} after landing: ${String(error)}`)
-            }
+          const workspace = index.items[String(branch)]
+          const superseded = workspace.latestSubmission !== id
+          if (!superseded) {
+            if (await after.working(tx, branch)) workspace.landedOpen = { submission: id }
+            else
+              try {
+                await after.conclude(tx, branch)
+                concludedInThisCommit = true
+              } catch (error) {
+                host.notice(`Not concluding #${branch} after landing: ${String(error)}`)
+              }
+          }
           return {
             status: 'running',
             checkpoint: {
@@ -905,6 +920,7 @@ export function createLander(
               headline,
               outcome,
               concluded: concludedInThisCommit,
+              ...(superseded ? { superseded: true } : {}),
               ...(starter !== undefined && starter !== branch ? { starter } : {}),
             },
           }
@@ -917,10 +933,20 @@ export function createLander(
           headline,
           outcome,
           concluded: conclusionCommitted,
+          superseded,
           starter,
         } = task.state.checkpoint
         const entry = { kind: LanderReportEntry.kind, data: { id, outcome } }
-        const content = `${headline}\nDiverged: ${outcome.divergence}\n${conclusionCommitted ? `#${conversationId} is concluded.` : `#${conversationId} still has work under way; it reports when it stops and is concluded once a run ends with nothing under way.`}`
+        const status = conclusionCommitted
+          ? `#${conversationId} is concluded.`
+          : superseded
+            ? `#${conversationId} remains open because this landing could not be confirmed as its latest submission.`
+            : `#${conversationId} still has work under way; it reports when it stops and is concluded once a run ends with nothing under way.`
+        const content = [
+          headline,
+          ...(outcome.divergence === undefined ? [] : [`Diverged: ${outcome.divergence}`]),
+          status,
+        ].join('\n')
         const to = starter === undefined ? undefined : await runtime.conversation(starter, context)
         await runtime.commit(async (tx) => {
           if (to && conclusionCommitted)

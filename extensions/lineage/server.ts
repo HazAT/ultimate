@@ -532,16 +532,17 @@ const WOKEN_OTHER_TEXT =
 
 function landingNote(landing: LandedData) {
   const more = landing.commitCount - landing.commits.length
+  const from = `#${landing.conversationId}${landing.at === undefined ? '' : `/${landing.at}`}`
   const modelTextWithoutStaleSubmitSummary = [
-    `Landed ${landing.sha.slice(0, 7)} on ${landing.target} from #${landing.conversationId}/${landing.at} ${landing.title}${landing.feature ? ` (${landing.feature})` : ''}:`,
-    `Diverged: ${landing.divergence}`,
+    `Landed ${landing.sha.slice(0, 7)} on ${landing.target} from ${from} ${landing.title}${landing.feature ? ` (${landing.feature})` : ''}:`,
+    ...(landing.divergence === undefined ? [] : [`Diverged: ${landing.divergence}`]),
     ...landing.commits.map((commit) => commit.subject),
     ...(more ? [`and ${more} more`] : []),
     `Changed: ${landing.paths.join(', ')}`,
   ].join('\n')
   const cardDataIncludingSubmitSummary = {
-    at: landing.at,
-    divergence: landing.divergence,
+    ...(landing.at === undefined ? {} : { at: landing.at }),
+    ...(landing.divergence === undefined ? {} : { divergence: landing.divergence }),
     sha: landing.sha,
     submission: landing.submission,
     base: landing.base,
