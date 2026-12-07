@@ -413,3 +413,36 @@ it('shows active ACP sessions working in flight and nests delegated runs under t
   expect(branchRow.querySelector('[data-status="idle"]')).not.toBeNull()
   expect(nestedRow.textContent).toContain('idle')
 })
+
+it('lists a run delegated from a root in flight, since the root row has no sub-agents', async ({
+  onTestFinished,
+}) => {
+  await registry.setLoaders({})
+  const { container, stream } = await mount(onTestFinished)
+  const delegated = parseConversationId(22)
+  stream.send('conversations', [
+    ...conversations,
+    {
+      id: delegated,
+      title: 'Summarise the repo',
+      label: 'antigravity',
+      external: 'antigravity',
+      parentConversationId: ROOT,
+      ownerTaskId: 8 as TaskId,
+      busy: true,
+      inputAt: 6,
+    },
+    {
+      id: parseConversationId(23),
+      title: 'Dream pass',
+      label: 'agent',
+      parentConversationId: ROOT,
+      ownerTaskId: 9 as TaskId,
+      busy: true,
+      inputAt: 7,
+    },
+  ])
+  flush()
+  expect(container.querySelector(`[data-in-flight="${delegated}"]`)).not.toBeNull()
+  expect(container.querySelector('[data-in-flight="23"]')).toBeNull()
+})
