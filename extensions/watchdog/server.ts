@@ -293,18 +293,16 @@ type WatchdogInput = Failure & {
   temporary: boolean
   until: number
   delivery?: true
-  model?: { provider: string; id: string }
   cutOffBySleep?: true
 }
 
 export const WAKE_POLL_MS = 60_000
-export const OFFLINE_LIMIT_MS = 30 * 60_000
 export const SLEEP_CUTS_OFF_WITHIN_MS = 10 * 60_000
 
 export default function watchdog(host: ExtensionHost, wake: Wake = createWake()) {
   const Watchdog = defineTask<
     WatchdogInput,
-    { phase: 'wait' } | { phase: 'retry'; offline?: number } | { phase: 'report' },
+    { phase: 'wait' } | { phase: 'retry' } | { phase: 'report' },
     null
   >({
     name: 'watchdog.failure',
@@ -315,44 +313,31 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
     phases: {
       wait: (task, runtime, ctx) => runtime.sleepUntil(task.input.until, { phase: 'retry' }, ctx),
       retry: async (task, runtime, ctx) => {
-        const { conversation, failedTask, error, model } = task.input
+        const { conversation, failedTask, error } = task.input
         const request = `${RETRY}${failedTask}`
         const child = (await runtime.conversation(conversation, ctx))!
-        const stillDue = async () => {
-          let due = false
-          await runtime.commit(async (tx) => {
-            const retryAlreadySubmitted = !!(await tx.submissionByRequest(child.id, request))
-            const newest = (
-              await tx.scanTasks(
-                {
-                  conversationId: child.id,
-                  kind: GenerationTask.definition.name,
-                  order: 'descending',
-                },
-                1,
-              )
-            ).items[0]
-            const movedOn =
-              (await tx.doc(LiveDoc, child.id)).run !== undefined ||
-              (newest !== undefined && newest.id > failedTask)
-            due = !retryAlreadySubmitted && !movedOn
-          }, ctx)
-          return due
-        }
-        if (await stillDue()) {
-          const now = runtime.now()
-          const offline = task.state.checkpoint.offline ?? 0
-          if (wake.asleep(now, now))
-            return runtime.sleepUntil(now + WAKE_POLL_MS, { phase: 'retry', offline }, ctx)
-          const url = model && runtime.models.getModel(model.provider, model.id)?.baseUrl
-          if (offline < OFFLINE_LIMIT_MS && !(await wake.online(url)))
-            return runtime.sleepUntil(
-              now + WAKE_POLL_MS,
-              { phase: 'retry', offline: offline + WAKE_POLL_MS },
-              ctx,
+        let retryAlreadySubmitted = false
+        let movedOn = false
+        await runtime.commit(async (tx) => {
+          retryAlreadySubmitted = !!(await tx.submissionByRequest(child.id, request))
+          const newest = (
+            await tx.scanTasks(
+              {
+                conversationId: child.id,
+                kind: GenerationTask.definition.name,
+                order: 'descending',
+              },
+              1,
             )
-        }
-        if (await stillDue())
+          ).items[0]
+          movedOn =
+            (await tx.doc(LiveDoc, child.id)).run !== undefined ||
+            (newest !== undefined && newest.id > failedTask)
+        }, ctx)
+        if (!retryAlreadySubmitted && !movedOn) {
+          const now = runtime.now()
+          if (wake.asleep(now, now))
+            return runtime.sleepUntil(now + WAKE_POLL_MS, { phase: 'retry' }, ctx)
           await child.submit(
             {
               type: 'input',
@@ -362,6 +347,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
             },
             ctx,
           )
+        }
         await runtime.commit(() => terminal, ctx)
       },
       report: async (task, runtime, ctx) => {
@@ -532,9 +518,6 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           temporary,
           until: end + retryDelay(retries),
           ...(cutOffBySleep ? { cutOffBySleep: true as const } : {}),
-          ...(info.assistant
-            ? { model: { provider: info.assistant.provider, id: info.assistant.model } }
-            : {}),
         },
         { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },
       )

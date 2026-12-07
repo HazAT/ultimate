@@ -1,16 +1,11 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { createWake, LATE_MS, SETTLE_MS, TICK_MS } from '../wake.ts'
-
-afterEach(() => {
-  vi.useRealTimers()
-})
 
 function clock() {
   let now = 1_000_000
   let tick = () => {}
   const wake = createWake({
     now: () => now,
-    resolve: async () => {},
     every: (next) => {
       tick = next
       return () => {}
@@ -67,30 +62,4 @@ it('stops reading the host as asleep once stopped', () => {
   expect(c.wake.asleep(c.now(), c.now())).toBe(true)
   stop()
   expect(c.wake.asleep(c.now(), c.now())).toBe(false)
-})
-
-it('reads the network as up when the provider host resolves, and down when it fails or hangs; a local process needs no network', async () => {
-  const names: string[] = []
-  let answer: () => Promise<unknown> = async () => {}
-  const wake = createWake({
-    resolve: (name) => {
-      names.push(name)
-      return answer()
-    },
-    every: () => () => {},
-  })
-  expect(await wake.online(undefined)).toBe(true)
-  expect(await wake.online('not a url')).toBe(true)
-  expect(await wake.online('process://claude-code')).toBe(true)
-  expect(await wake.online('https://proxy.example.test/v1')).toBe(true)
-  answer = async () => {
-    throw new Error('getaddrinfo ENOTFOUND proxy.example.test')
-  }
-  expect(await wake.online('https://proxy.example.test/v1')).toBe(false)
-  vi.useFakeTimers()
-  answer = () => new Promise(() => {})
-  const hanging = wake.online('https://proxy.example.test/v1')
-  await vi.advanceTimersByTimeAsync(5_000)
-  expect(await hanging).toBe(false)
-  expect(names).toEqual(['proxy.example.test', 'proxy.example.test', 'proxy.example.test'])
 })
