@@ -32,6 +32,7 @@ const LastRunBuildAndInstructionHashes = defineDoc<{
   id?: string
   head?: string
   files?: Record<string, string>
+  own?: string[]
 }>({
   kind: 'prompt.build',
   checkpointWhen: checkpointEvery(100),
@@ -164,7 +165,7 @@ function instructionRead(host: ExtensionHost, name: string) {
     own = definition ? [definition.path, ...(definition.overlays ?? [])] : []
     return {
       definition,
-      unreadFileMayHoldItsAdditions: discovered.errors.some((error) => error.name === name),
+      unreadable: discovered.errors.map((error) => error.path),
       files: await files(),
     }
   }
@@ -194,17 +195,19 @@ async function instructionChanges(
   host: ExtensionHost,
   tx: Tx,
   conversationId: ConversationId,
-  seen: { files?: Record<string, string> },
+  seen: { files?: Record<string, string>; own?: string[] },
   name: string,
-  { definition, unreadFileMayHoldItsAdditions, files: hashesByAbsolutePath }: InstructionReads,
+  { definition, unreadable, files: hashesByAbsolutePath }: InstructionReads,
 ) {
-  if (unreadFileMayHoldItsAdditions) return { instructions: [], docs: [] }
+  const unreadFileHeldAppliedInstructions = unreadable.some((path) => seen.own?.includes(path))
+  if (unreadFileHeldAppliedInstructions) return { instructions: [], docs: [] }
   const definitionDiffersFromConversation =
     definition !== undefined &&
     (await tx.doc(AgentDoc, conversationId)).instructions !== definition.instructions
   if (definitionDiffersFromConversation)
     await configure(tx, conversationId, { instructions: definition.instructions })
   const own = definition ? [definition.path, ...(definition.overlays ?? [])] : []
+  seen.own = own
   const previous = seen.files
   seen.files = hashesByAbsolutePath
   const changed = previous

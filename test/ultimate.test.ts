@@ -490,7 +490,7 @@ it('re-applies an edited standing definition on a typed input and notes it witho
   await ask(f.server, dice, 'third')
   expect(await notes()).toHaveLength(1)
   // An overlay that stops parsing keeps the instructions it added, with no note.
-  const overlay = join(f.root, '.ultimate/agents/dice.md')
+  const overlay = join(f.root, '.ultimate/agents/dice-extra.md')
   await writeFile(overlay, '---\nname: dice\naddTools: []\n---\n\nRoll twice.\n')
   await ask(f.server, dice, 'fourth')
   expect(await agentInstructions(f, dice)).toContain('Roll twice.')
