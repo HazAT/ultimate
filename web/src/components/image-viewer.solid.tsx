@@ -137,7 +137,10 @@ function ImageViewer(props: { shown: Shown; onStep: (shown: Shown) => void; onCl
     const image = size()
     const room = stage()
     if (!image || !room) return false
-    return image.width * scale() > room.width + 1 || image.height * scale() > room.height + 1
+    return (
+      image.width * scale() + 2 * PAD_PX > room.width + 1 ||
+      image.height * scale() + PAD_PX + BAR_PX > room.height + 1
+    )
   }
 
   const step = (by: number) => {
@@ -290,7 +293,9 @@ function ImageViewer(props: { shown: Shown; onStep: (shown: Shown) => void; onCl
       id: event.pointerId,
       kind: event.pointerType,
     }
-    if (event.pointerType === 'mouse') scroller.setPointerCapture(event.pointerId)
+    if (event.pointerType !== 'mouse') return
+    event.preventDefault()
+    scroller.setPointerCapture(event.pointerId)
   }
   const pointerMove = (event: PointerEvent) => {
     if (!scroller || press?.id !== event.pointerId || press.kind !== 'mouse') return
