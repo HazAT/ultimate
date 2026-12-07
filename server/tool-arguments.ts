@@ -7,6 +7,7 @@ import type {
   AssistantMessageEventStream,
   Model,
   Models,
+  ToolCall,
 } from '@earendil-works/pi-ai'
 import { defineExtension, GenerationTask, hook, ProviderDoc } from '@earendil-works/pi-durable'
 import { traceContext } from './trace.ts'
@@ -183,6 +184,8 @@ export function guardStream(
   const guarded = createAssistantMessageEventStream()
   const whitespaceRunsIncludingStringValues = new Map<number, number>()
   const thinkingTimes = new Map<number, ThinkingTime>()
+  const openBlocks = new Set<number>()
+  const completedToolCalls = new Map<number, ToolCall>()
   let partial: AssistantMessage = {
     role: 'assistant',
     content: [],
@@ -212,6 +215,16 @@ export function guardStream(
     cancelStall = deadline(silenceMs, () => {
       stalled = true
       controller.abort()
+      const finishedToolTurn =
+        completedToolCalls.size > 0 && openBlocks.size === 0 && !signal?.aborted
+      if (finishedToolTurn) {
+        const content = [...partial.content]
+        for (const [index, call] of completedToolCalls) content[index] = call
+        const message: AssistantMessage = { ...partial, content, stopReason: 'toolUse' }
+        stampThinking(message, thinkingTimes)
+        guarded.push({ type: 'done', reason: 'toolUse', message })
+        return
+      }
       fail(
         `Model stream stalled: ${model.provider}/${model.id} sent nothing for ${Math.round(silenceMs / 1000)} s`,
       )
@@ -224,6 +237,21 @@ export function guardStream(
       for await (const event of sourceWithFinalResult) {
         if (stalled) return
         restartStallDeadline()
+        if (
+          event.type === 'thinking_start' ||
+          event.type === 'text_start' ||
+          event.type === 'toolcall_start'
+        )
+          openBlocks.add(event.contentIndex)
+        if (
+          event.type === 'thinking_end' ||
+          event.type === 'text_end' ||
+          event.type === 'toolcall_end'
+        )
+          openBlocks.delete(event.contentIndex)
+        if (event.type === 'toolcall_start') completedToolCalls.delete(event.contentIndex)
+        if (event.type === 'toolcall_end')
+          completedToolCalls.set(event.contentIndex, event.toolCall)
         if (event.type === 'thinking_start')
           thinkingTimes.set(event.contentIndex, { startedAt: Date.now() })
         if (event.type === 'thinking_end') {
