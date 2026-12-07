@@ -8,7 +8,7 @@ import {
   hook,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { ConversationId, Cursor, TaskId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
 import { lit } from '@earendil-works/pi-schema'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -127,24 +127,22 @@ export function makeClient(host: ExtensionHost) {
   const workspaces = host.need(WorkspacesApi)
   const live = new Map<ConversationId, Live>()
   const prompts = new Map<ConversationId, Prompt>()
-  const activeTasks = new Map<ConversationId, TaskId>()
   const holds = new Map<ConversationId, number>()
   let closed = true
   let shutdown = new AbortController()
   const commit = <T>(change: (tx: Tx) => Promise<T>) => host.harness().commit(change, context)
   const beginTurn = async (tx: Tx, id: ConversationId) => {
-    const task = await tx.createTask(ActiveTurn, null, {
+    ;(await tx.doc(Session, id)).turnTask = await tx.createTask(ActiveTurn, null, {
       conversationId: id,
       ownership: { kind: 'conversation' },
       abandonOnRestart: true,
     })
-    activeTasks.set(id, task)
-    return task
   }
   const endTurn = async (tx: Tx, id: ConversationId) => {
-    const task = activeTasks.get(id)
+    const session = await tx.doc(Session, id)
+    const task = session.turnTask
     if (task === undefined) return
-    activeTasks.delete(id)
+    delete session.turnTask
     await tx.signal(task, TurnEnded, 'end', true)
   }
   const edit = (id: ConversationId, change: (session: Partial<AcpSession>) => void) =>
@@ -209,9 +207,9 @@ export function makeClient(host: ExtensionHost) {
     if (prompt) prompt.stopped = true
     const agent = live.get(id)
     if (agent) return stopAgent(agent)
-    if (!prompt && !activeTasks.has(id)) return
     await commit(async (tx) => {
       const session = await tx.doc(Session, id)
+      if (!prompt && session.turnTask === undefined) return
       if (session.status !== 'running' && session.status !== 'connecting') return
       await endTurn(tx, id)
       const wasRunning = session.status === 'running'

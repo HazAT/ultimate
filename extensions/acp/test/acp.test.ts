@@ -206,6 +206,34 @@ it('settles a concluded prompt before its reconnect finishes preparing the workt
   expect(workspaces.get).toHaveBeenCalledTimes(1)
 })
 
+it('ends the turn task a reloaded client finds in the saved session, so the row stops working', async () => {
+  const { tx, docs, signals } = fakeTx()
+  const session = { status: 'running', sessionId: 'saved-session', turnTask: 5 as TaskId }
+  docs.set('acp.session', session)
+  let open!: Opener
+  let stop!: (ids: readonly ConversationId[]) => Promise<Disposable>
+  const host = createTestExtensionHost({
+    need: (api: { name: string }) =>
+      api.name === ConversationsApi.name ? { concludedIn: async () => new Set() } : {},
+    implement: (api: typeof ExternalSessions, service: { stop: typeof stop }) => {
+      if (api.name === ExternalSessions.name) stop = service.stop
+    },
+    onOpen: (opener: Opener) => {
+      open = opener
+    },
+    react: () => undefined,
+    notice: vi.fn<(message: string) => void>(),
+    harness: () => ({ commit: async (runTx: (tx: Tx) => Promise<unknown>) => runTx(tx) }),
+  })
+  makeClient(host)
+  await using opened = new AsyncDisposableStack()
+  await open(opened)
+  ;(await stop([ID]))[Symbol.dispose]()
+  expect(signals).toEqual([5])
+  expect(session).toMatchObject({ status: 'offline' })
+  expect(session.turnTask).toBeUndefined()
+})
+
 it('closes a call the agent never finished when its turn ends, so no card stays running', async () => {
   const { tx, entries } = fakeTx()
   await run(tx, {
