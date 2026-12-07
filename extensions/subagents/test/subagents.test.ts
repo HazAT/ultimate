@@ -545,7 +545,7 @@ it('refuses an isolated start outside a git repository, naming the fix', async (
     task: 'Build',
   })
   expect(refused.text).toContain(
-    "This folder isn't a git repository: pick a repo, or start with `isolate: none`",
+    'Isolation needs a Git repository: pick a repo, or start with `isolate: none`',
   )
   expect(await children(f.opened)).toHaveLength(0)
 })
