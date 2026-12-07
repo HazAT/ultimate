@@ -1,6 +1,6 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { answerable, openQuestion } from '../../lib/message-state.shared.ts'
-import type { Question } from '../messages/refs.ts'
+import type { Decision, Question } from '../messages/refs.ts'
 import { cardKey } from '../../lib/question-cards.shared.ts'
 import type { CardState } from './state.web.ts'
 
@@ -11,6 +11,7 @@ export type Message = {
   reply: boolean
   state: string
   questions?: Question[]
+  decision?: Decision
   closed?: { replacedBy: number } | { concluded: true }
 }
 

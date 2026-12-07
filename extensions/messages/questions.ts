@@ -4,10 +4,11 @@ import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { formatAgo } from '../../lib/format.shared.ts'
 import { openQuestion } from '../../lib/message-state.shared.ts'
+import { position } from '../../lib/question-cards.shared.ts'
 import { Messages } from './api.ts'
 import { Standing } from '../subagents/api.ts'
 import type { Message } from './api.ts'
-import type { Question } from './refs.ts'
+import type { Decision, Question, Stake } from './refs.ts'
 
 const optionSchema = obj({
   label: str({
@@ -41,6 +42,87 @@ export const questionsParameter = arr(
       'The decisions you ask, shown as the answer card: choice (one option), multi (any), confirm (yes/no), text (typed), scale (min–max with end labels). The card adds "Something else…" and a note field itself.',
   },
 )
+
+const REASON_CHARS = 100
+
+const stakeSchema = (what: string) =>
+  obj(
+    {
+      level: strEnum(['low', 'med', 'high']),
+      reason: str({ minLength: 1, description: `Why, at most ${REASON_CHARS} characters.` }),
+    },
+    { description: what },
+  )
+
+export const decisionParameter = obj(
+  {
+    ask: str({ minLength: 1, description: 'The decision, in one sentence.' }),
+    evidence: stakeSchema(
+      'How well your pick is proven: high when a recorded run proves it, med for tests or reads only, low for judgement.',
+    ),
+    reach: opt(stakeSchema('Who sees or is touched by it, when you know.')),
+    undo: opt(stakeSchema('How hard it is to take back, when you know.')),
+    question: opt(
+      str({
+        description:
+          'The number on the card of the question it decides; default the first choice or yes/no question.',
+      }),
+    ),
+    pick: opt(strEnum(['yes', 'no'], { description: 'Your pick, for a yes/no question.' })),
+  },
+  {
+    description:
+      "What the card decides. Your pick is the decided question's recommended option (exactly one), or pick for a yes/no question.",
+  },
+)
+
+function checkStake(name: string, stake: Stake): Stake {
+  const reason = stake.reason.trim()
+  if (!reason) throw new Error(`decision.${name} has no reason: say why it is ${stake.level}`)
+  if (reason.length > REASON_CHARS)
+    throw new Error(
+      `decision.${name}.reason runs ${reason.length} characters; keep it to ${REASON_CHARS}`,
+    )
+  return { level: stake.level, reason }
+}
+
+export function checkDecision(decision: Decision, questions: readonly Question[]): Decision {
+  const ask = decision.ask.trim()
+  if (!ask) throw new Error('decision has no ask: write the decision in one sentence')
+  const index = decision.question
+    ? questions.findIndex((q, i) => position(q, i) === decision.question)
+    : questions.findIndex((q) => q.kind === 'choice' || q.kind === 'confirm')
+  const decided = questions[index]
+  if (!decided)
+    throw new Error(
+      decision.question
+        ? `decision names question ${decision.question}, which the card doesn't have`
+        : 'decision needs a choice or yes/no question to decide; add one',
+    )
+  const where = `decision's question ${position(decided, index)}`
+  if (decided.kind === 'confirm') {
+    if (!decision.pick) throw new Error(`${where} is yes/no: give your pick as pick: "yes" or "no"`)
+  } else if (decided.kind === 'choice') {
+    if (decision.pick)
+      throw new Error(`${where} is a choice: mark your pick recommended instead of pick`)
+    const picks = (decided.options ?? []).filter((option) => option.recommended).length
+    if (picks !== 1)
+      throw new Error(
+        `${where} has ${picks === 0 ? 'no option' : `${picks} options`} marked recommended; mark exactly one as your pick`,
+      )
+  } else
+    throw new Error(
+      `${where} is a ${decided.kind} question; a decision needs a choice or yes/no question`,
+    )
+  return {
+    ask,
+    evidence: checkStake('evidence', decision.evidence),
+    ...(decision.reach ? { reach: checkStake('reach', decision.reach) } : {}),
+    ...(decision.undo ? { undo: checkStake('undo', decision.undo) } : {}),
+    ...(decision.question ? { question: decision.question } : {}),
+    ...(decision.pick ? { pick: decision.pick } : {}),
+  }
+}
 
 export function checkQuestions(questions: Question[]): Question[] {
   if (!questions.length) throw new Error('questions must name at least one question')
