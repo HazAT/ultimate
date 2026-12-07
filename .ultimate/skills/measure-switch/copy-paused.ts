@@ -26,11 +26,14 @@ try {
     db.prepare('SELECT next_seq FROM durable_metadata WHERE singleton = 1').get()!.next_seq,
   )
   const now = Date.now()
+  const schema = Number(
+    db.prepare('SELECT max(version) AS version FROM durable_schema').get()!.version,
+  )
   const doc = db
     .prepare(
-      `SELECT id FROM documents WHERE kind IN ('pause.state', '"pause.state"') AND scope_kind = 'conversation' AND owner_id = 1 AND retired_at IS NULL`,
+      `SELECT id FROM documents WHERE kind = ? AND scope_kind = 'conversation' AND owner_id = 1 AND retired_at IS NULL`,
     )
-    .get()?.id as number | undefined
+    .get(schema >= 3 ? 'pause.state' : JSON.stringify('pause.state'))?.id as number | undefined
   // A home that was never paused has no document to extend; pause it once (⌘K Pause, then Play) and copy again.
   if (doc === undefined)
     throw new Error('The source has no pause.state document; pause and play it once first')
