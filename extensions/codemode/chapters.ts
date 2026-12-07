@@ -1,3 +1,4 @@
+import { addAbortListener } from 'node:events'
 import { Worker } from 'node:worker_threads'
 import { settled } from '../../lib/errors.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
@@ -138,28 +139,31 @@ export async function closedChapter(home: string, active: string, options: unkno
 
 let previousChapterRead: Promise<void> = Promise.resolve()
 
-export function readChapterOffThread(
+export async function readChapterOffThread(
   database: string,
   op: HistoryRead,
   args: unknown[],
   signal?: AbortSignal,
 ) {
-  const read = previousChapterRead.then(
-    () =>
-      new Promise<unknown>((resolve, reject) => {
-        signal?.throwIfAborted()
-        const worker = new Worker(new URL('./chapter-worker.ts', import.meta.url), {
-          workerData: { database, op, args },
-        })
-        worker.once('message', resolve)
-        worker.once('error', reject)
-        worker.once('exit', (code) =>
-          reject(new Error(`Chapter read worker exited with code ${code} without an answer`)),
-        )
-      }),
-  )
+  signal?.throwIfAborted()
+  const cancelled = Promise.withResolvers<never>()
+  using listeners = new DisposableStack()
+  if (signal) listeners.use(addAbortListener(signal, () => cancelled.reject(signal.reason)))
+  const read = previousChapterRead.then(async () => {
+    signal?.throwIfAborted()
+    await using worker = new Worker(new URL('./chapter-worker.ts', import.meta.url), {
+      workerData: { database, op, args },
+    })
+    const { promise, resolve, reject } = Promise.withResolvers<unknown>()
+    worker.once('message', resolve)
+    worker.once('error', reject)
+    worker.once('exit', (code) =>
+      reject(new Error(`Chapter read worker exited with code ${code} without an answer`)),
+    )
+    return await Promise.race([promise, cancelled.promise])
+  })
   previousChapterRead = settled(read)
-  return read
+  return await Promise.race([read, cancelled.promise])
 }
 
 export function readChapter(database: string, op: HistoryRead, args: unknown[]) {
