@@ -1,10 +1,6 @@
 // Pi upstream: @earendil-works/pi-coding-agent@1.7.0 dist/core/model-runtime.js — the patched ModelRuntime observes requests, so pi.ai.request spans reach the harness telemetry. Drop with the patch when upstream observes them.
 import { mkdir, rm, symlink, writeFile } from 'node:fs/promises'
-import {
-  DefaultPackageManager,
-  getAgentDir,
-  SettingsManager,
-} from '@earendil-works/pi-coding-agent'
+import { getAgentDir } from '@earendil-works/pi-coding-agent'
 import { join, resolve } from 'node:path'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import { afterAll, expect, it } from 'vitest'
@@ -59,16 +55,20 @@ const fakePackage = async (root: string, exports: Record<string, string>) => {
 
 const configured = async (packages: string[]) => {
   await writeFile(settingsFile, JSON.stringify({ packages }))
-  const cwd = await temp()
-  return new DefaultPackageManager({
-    cwd,
-    agentDir: getAgentDir(),
-    settingsManager: SettingsManager.create(cwd),
-  }).listConfiguredPackages()
+  return temp()
 }
 
 it('is off without a configured pi-opentelemetry', async () => {
   expect(await startPiOpenTelemetry(await configured([]))).toBeUndefined()
+})
+
+it('ignores a pi-opentelemetry configured by the project', async () => {
+  const pkg = await temp('ultimate-pi-opentelemetry-')
+  await fakePackage(pkg, { './host': './host.js' })
+  const cwd = await configured([])
+  await mkdir(join(cwd, '.pi'))
+  await writeFile(join(cwd, '.pi/settings.json'), JSON.stringify({ packages: [pkg] }))
+  expect(await startPiOpenTelemetry(cwd)).toBeUndefined()
 })
 
 it('reports a configured npm pi-opentelemetry that is not installed', async () => {
