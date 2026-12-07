@@ -17,6 +17,7 @@ import type { Context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { onCommit } from '../../lib/commits.ts'
 import { isMissing, meansNone } from '../../lib/errors.shared.ts'
+import { shortSha } from '../../lib/format.shared.ts'
 import { awaitWithContext, BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { arr, bool, int, lit, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { strEnum } from '../../lib/schema.ts'
@@ -533,7 +534,7 @@ const WOKEN_OTHER_TEXT =
 function landingNote(landing: LandedData) {
   const more = landing.commitCount - landing.commits.length
   const modelTextWithoutStaleSubmitSummary = [
-    `Landed ${landing.sha.slice(0, 7)} on ${landing.target} from #${landing.conversationId}/${landing.at} ${landing.title}${landing.feature ? ` (${landing.feature})` : ''}:`,
+    `Landed ${shortSha(landing.sha)} on ${landing.target} from #${landing.conversationId}/${landing.at} ${landing.title}${landing.feature ? ` (${landing.feature})` : ''}:`,
     `Diverged: ${landing.divergence}`,
     ...landing.commits.map((commit) => commit.subject),
     ...(more ? [`and ${more} more`] : []),

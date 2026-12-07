@@ -13,6 +13,7 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { exec } from '../../lib/exec.ts'
+import { shortSha } from '../../lib/format.shared.ts'
 import { git, isolatable } from '../../lib/git.ts'
 import { meansNone, overshadowed, settled } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
@@ -875,7 +876,7 @@ export function workspaces(host: Host) {
         id: entry.id,
         position: position + 1,
         lander,
-        text: `Submitted ${tip.slice(0, 7)} as ${entry.id}, position ${position + 1} in the ${target} queue. A failure comes back here; a landing reaches whoever started you and concludes you unless work is still under way. Log: lander conversation #${lander}.`,
+        text: `Submitted ${shortSha(tip)} as ${entry.id}, position ${position + 1} in the ${target} queue. A failure comes back here; a landing reaches whoever started you and concludes you unless work is still under way. Log: lander conversation #${lander}.`,
       }
     }, context)
     host.harness().resume()

@@ -5,6 +5,8 @@ const units = [
   [1, 's'],
 ] as const
 
+export const shortSha = (sha: string) => sha.slice(0, 12)
+
 export function formatDuration(ms: number): string {
   if (!(ms >= 1000)) return `${Math.max(0, Math.floor(ms))}ms`
   if (ms < 10_000) return `${(Math.floor(ms / 100) / 10).toFixed(1)}s`

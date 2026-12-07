@@ -93,7 +93,7 @@ it('notes a landing in its tree root once, across a failed attempt and a restart
     more: 11,
     lander: 2,
     feature: 'Landing',
-    text: `Landed s1abcde on main from #${first}/3 Land me (Landing):\nDiverged: None\nfeat: s1\nand 11 more\nChanged: landed.txt`,
+    text: `Landed s1abcdef0 on main from #${first}/3 Land me (Landing):\nDiverged: None\nfeat: s1\nand 11 more\nChanged: landed.txt`,
     from: first,
     source: 'lander',
     abstract: { at: 3, text: 'State: done.' },

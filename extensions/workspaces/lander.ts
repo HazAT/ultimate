@@ -18,7 +18,7 @@ import { debounce, deadline } from '../../lib/timers.shared.ts'
 import { git, slowGitTimeoutMs } from '../../lib/git.ts'
 import { overshadowed, retriedLater } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
-import { formatDuration } from '../../lib/format.shared.ts'
+import { formatDuration, shortSha } from '../../lib/format.shared.ts'
 import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import { landingWeight } from '../../lib/token-weight.ts'
 import { formatStaleRef, projectFiles, staleRefs, touchedBy } from '../../lib/stale-refs.ts'
@@ -101,7 +101,7 @@ const starterLine = (
   outcome: WorkspaceIndex['results'][string],
 ) =>
   [
-    `#${branch}${outcome.subject?.title ? ` ${outcome.subject.title}` : ''} ${outcome.commits?.length ? `landed as ${sha.slice(0, 7)} on ${outcome.target}` : `had nothing new to land on ${outcome.target}`}`,
+    `#${branch}${outcome.subject?.title ? ` ${outcome.subject.title}` : ''} ${outcome.commits?.length ? `landed as ${shortSha(sha)} on ${outcome.target}` : `had nothing new to land on ${outcome.target}`}`,
     ...(outcome.pushed ? [`pushed`] : []),
     ...(outcome.reason ? [outcome.reason] : []),
     ...(outcome.needsRestart ? [restartBadge(outcome)] : []),
@@ -494,14 +494,14 @@ export function createLander(
                 conversationId: entry.conversationId,
                 outcome: draft.results[id],
                 headline: starterLine(entry.conversationId, sha ?? '', draft.results[id]),
-                text: `[lander] Submission ${id} (#${entry.conversationId}, ${entry.tip.slice(0, 7)}) ${text}\nLog: lander conversation #${runtime.conversationId}.`,
+                text: `[lander] Submission ${id} (#${entry.conversationId}, ${shortSha(entry.tip)}) ${text}\nLog: lander conversation #${runtime.conversationId}.`,
               },
             }
           }, context)
         const summary = (landed: Landed, sha: string, how = '') =>
           [
             landed.commits.length
-              ? `landed${how} as ${sha.slice(0, 7)} on ${entry.target}.`
+              ? `landed${how} as ${shortSha(sha)} on ${entry.target}.`
               : `had nothing new to land on ${entry.target}.`,
             ...(landed.commits.length ? [`Commits:\n${landed.commits.join('\n')}`] : []),
             ...landed.flaky.map((command) => `Flaky: ${command}`),
@@ -631,7 +631,7 @@ export function createLander(
                   const conflicts = await git(path, 'diff', '--name-only', '--diff-filter=U')
                   await rewriteTree(path, 'merge', '--abort').catch(overshadowed)
                   if (conflicts) await fail(reason, conflicts, hint)
-                  else await fail(`merging ${commit.slice(0, 7)} failed`, failure(error))
+                  else await fail(`merging ${shortSha(commit)} failed`, failure(error))
                   return true
                 }
               }
@@ -819,7 +819,7 @@ export function createLander(
           })
           if (refused)
             return fail(
-              `the checkout of ${target} refused the fast-forward to ${integrated.slice(0, 7)}`,
+              `the checkout of ${target} refused the fast-forward to ${shortSha(integrated)}`,
               refused,
             )
           if (moved) {

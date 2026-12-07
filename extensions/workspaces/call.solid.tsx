@@ -9,7 +9,8 @@ import {
 } from '@/components/ai/tool.solid.tsx'
 import { type ToolCallView, useToolDuration, cn, ROOT, useDocOf } from '@/sdk/solid'
 import { Subject } from './landing.solid.tsx'
-import { Elapsed, OutcomeBody, short, Steps } from './log-parts.solid.tsx'
+import { Elapsed, OutcomeBody, Steps } from './log-parts.solid.tsx'
+import { shortSha } from '../../lib/format.shared.ts'
 import { WorkspacesDoc } from './refs.ts'
 import type { LanderOutcome, QueueEntry, SubmitResult, WorkspaceIndex } from './types.ts'
 
@@ -59,7 +60,7 @@ function StatusChip(props: { state: Submission }) {
           const color = () =>
             failed() ? 'text-error' : result().reason ? 'text-warning' : 'text-success'
           const landed = () =>
-            result().commits?.length ? `Landed ${short(result().sha!)}` : 'Nothing new'
+            result().commits?.length ? `Landed ${shortSha(result().sha!)}` : 'Nothing new'
           return (
             <span class={cn(chip, color())}>
               {failed()
@@ -108,7 +109,7 @@ export function WorkspaceCall(props: { call: ToolCallView }) {
         }
         name="workspace"
         state={props.call.status}
-        title={state() ? `${action()} · ${short(state()!.tip)} → ${state()!.target}` : action()}
+        title={state() ? `${action()} · ${shortSha(state()!.tip)} → ${state()!.target}` : action()}
       />
       <Show when={state()}>
         {(current) => (

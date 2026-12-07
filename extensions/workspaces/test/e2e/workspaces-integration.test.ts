@@ -980,7 +980,7 @@ it.concurrent('emits one landed event and notes the root once, across a replayed
     paths: ['landed.txt'],
   })
   expect((notes[0].data as { text: string }).text).toContain(
-    `Landed ${sha.slice(0, 7)} on main from #${id}/${submittedAt} Write the feature (Landing):\nDiverged: Added a landing file instead of changing the UI.`,
+    `Landed ${sha.slice(0, 12)} on main from #${id}/${submittedAt} Write the feature (Landing):\nDiverged: Added a landing file instead of changing the UI.`,
   )
   await f.reopen()
   await reacted(f)
@@ -1188,7 +1188,7 @@ it.concurrent('notes a clean landing without a branch run, concludes and release
       (entry) => entry.kind === 'workspaces.lander-report',
     )
     expect(reports).toHaveLength(1)
-    const sha = (reports[0].data as { outcome: { sha: string } }).outcome.sha.slice(0, 7)
+    const sha = (reports[0].data as { outcome: { sha: string } }).outcome.sha.slice(0, 12)
     expect(reports[0].model?.[0]?.content).toMatch(
       new RegExp(`^#${id} .*landed as ${sha} on main\nDiverged: None\n#${id} is concluded[.]$`),
     )
@@ -1835,7 +1835,7 @@ it.concurrent('resumes a landing interrupted before its push: pushes and reports
   // Opening starts a lander for the queue left behind, without a new submit.
   await f.reopen()
   const [report] = await submitted(f, id)
-  expect(report).toContain(`landed as ${landed.slice(0, 7)} on main.`)
+  expect(report).toContain(`landed as ${landed.slice(0, 12)} on main.`)
   expect(report).toContain('landed.txt')
   expect(report).toContain('Pushed to origin/main.')
   expect(report).not.toContain('nothing new')
@@ -1867,7 +1867,7 @@ it.concurrent('reports a local landing whose push retry conflicts as landed loca
   await push.release()
   const [report] = await submitted(f, id)
   const landed = await git(f.projectRoot, 'rev-parse', 'main')
-  expect(report).toContain(`landed locally as ${landed.slice(0, 7)} on main.`)
+  expect(report).toContain(`landed locally as ${landed.slice(0, 12)} on main.`)
   expect(report).toContain('Push failed: origin/main conflicts with local main:')
   expect(report).not.toContain('was not landed')
   expect(
@@ -2029,7 +2029,7 @@ it.concurrent('reports a merge that fails without conflicts by its error, not as
   await merge.started()
   await merge.release()
   const [report] = await submitted(f, id)
-  expect(report).toContain(`was not landed: merging ${tip.slice(0, 7)} failed:`)
+  expect(report).toContain(`was not landed: merging ${tip.slice(0, 12)} failed:`)
   expect(report).toContain('update aborted by the reference-transaction hook')
   expect(report).not.toContain('conflicts')
   expect(await git(f.projectRoot, 'rev-parse', 'HEAD')).toBe(head)

@@ -4,6 +4,7 @@ import { For, Show, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { CopyValue } from '@/components/ui/copy-value.solid.tsx'
 import { Row, Rows } from '@/components/ui/rows.solid.tsx'
+import { shortSha } from '../../lib/format.shared.ts'
 import {
   ROOT,
   cn,
@@ -153,7 +154,7 @@ function Checkout(props: {
           <Row label="ahead">{plural(ahead()!, 'commit')}</Row>
         </Show>
         <Show when={workspace().landed}>
-          {(sha) => <Row label="landed">{sha().slice(0, 7)}</Row>}
+          {(sha) => <Row label="landed">{shortSha(sha())}</Row>}
         </Show>
       </Rows>
       <Show when={error()}>
@@ -178,7 +179,7 @@ function LanderQueue(props: { queue: QueueEntry[] }) {
             {(item) => (
               <li class="flex min-w-0 items-center gap-2">
                 <ConversationRef class="max-w-1/2" id={item().conversationId} />
-                <span class="shrink-0 text-muted-foreground">{item().tip.slice(0, 7)}</span>
+                <span class="shrink-0 text-muted-foreground">{shortSha(item().tip)}</span>
                 <span
                   class={cn(
                     'min-w-0 flex-1 truncate',
