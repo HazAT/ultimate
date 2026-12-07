@@ -31,6 +31,8 @@ import type { ReportedFailure } from './api.ts'
 import type { Failure } from './refs.ts'
 import { FailureEntry, StandingFailureEntry } from './entries.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
+import { createWake } from './wake.ts'
+import type { Wake } from './wake.ts'
 
 async function isTally(tx: Tx, id: ConversationId) {
   if (!(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.includes(id)) return false
@@ -193,7 +195,10 @@ async function continuedFrom(
     )
     if (previous) {
       const input = previous.input as WatchdogInput
-      return { retries: retriesOf(input) + 1, previous: input.error }
+      return {
+        retries: retriesOf(input) + 1,
+        ...(input.cutOffBySleep ? {} : { previous: input.error }),
+      }
     }
     cursor = page.next
   } while (cursor)
@@ -288,12 +293,18 @@ type WatchdogInput = Failure & {
   temporary: boolean
   until: number
   delivery?: true
+  model?: { provider: string; id: string }
+  cutOffBySleep?: true
 }
 
-export default function watchdog(host: ExtensionHost) {
+export const WAKE_POLL_MS = 60_000
+export const OFFLINE_LIMIT_MS = 30 * 60_000
+export const SLEEP_CUTS_OFF_WITHIN_MS = 10 * 60_000
+
+export default function watchdog(host: ExtensionHost, wake: Wake = createWake()) {
   const Watchdog = defineTask<
     WatchdogInput,
-    { phase: 'wait' } | { phase: 'retry' } | { phase: 'report' },
+    { phase: 'wait' } | { phase: 'retry'; offline?: number } | { phase: 'report' },
     null
   >({
     name: 'watchdog.failure',
@@ -304,7 +315,7 @@ export default function watchdog(host: ExtensionHost) {
     phases: {
       wait: (task, runtime, ctx) => runtime.sleepUntil(task.input.until, { phase: 'retry' }, ctx),
       retry: async (task, runtime, ctx) => {
-        const { conversation, failedTask, error } = task.input
+        const { conversation, failedTask, error, model } = task.input
         const request = `${RETRY}${failedTask}`
         const child = (await runtime.conversation(conversation, ctx))!
         let retryAlreadySubmitted = false
@@ -325,6 +336,19 @@ export default function watchdog(host: ExtensionHost) {
             (await tx.doc(LiveDoc, child.id)).run !== undefined ||
             (newest !== undefined && newest.id > failedTask)
         }, ctx)
+        if (!retryAlreadySubmitted && !movedOn) {
+          const now = runtime.now()
+          const offline = task.state.checkpoint.offline ?? 0
+          if (wake.asleep(now, now))
+            return runtime.sleepUntil(now + WAKE_POLL_MS, { phase: 'retry', offline }, ctx)
+          const url = model && runtime.models.getModel(model.provider, model.id)?.baseUrl
+          if (offline < OFFLINE_LIMIT_MS && !(await wake.online(url)))
+            return runtime.sleepUntil(
+              now + WAKE_POLL_MS,
+              { phase: 'retry', offline: offline + WAKE_POLL_MS },
+              ctx,
+            )
+        }
         if (!retryAlreadySubmitted && !movedOn)
           await child.submit(
             {
@@ -478,8 +502,18 @@ export default function watchdog(host: ExtensionHost) {
         throw new Error('Watchdog needs @ultimate to report a failed run')
       if (task.state.status !== 'terminal' || task.state.outcome.status !== 'failed') return
       const error = task.state.outcome.error.message
-      const { retries, previous } = await continuedFrom(tx, recipient, runInputs)
-      const { hint, temporary } = repeatedStall(error, previous) ?? diagnose(error, info.assistant)
+      const end = task.endedAt ?? Date.now()
+      const providerError =
+        (task.state.outcome.error.detail as { reason?: string } | undefined)?.reason ===
+        'model_error'
+      const cutOffBySleep =
+        providerError &&
+        wake.asleep(Math.max(task.startedAt ?? end, end - SLEEP_CUTS_OFF_WITHIN_MS), end)
+      const continued = await continuedFrom(tx, recipient, runInputs)
+      const retries = cutOffBySleep ? Math.max(0, continued.retries - 1) : continued.retries
+      const { hint, temporary }: { hint?: string; temporary: boolean } = cutOffBySleep
+        ? { temporary: true }
+        : (repeatedStall(error, continued.previous) ?? diagnose(error, info.assistant))
       await tx.createTask(
         Watchdog,
         {
@@ -493,7 +527,11 @@ export default function watchdog(host: ExtensionHost) {
           retried: retries > 0,
           retries,
           temporary,
-          until: (task.endedAt ?? Date.now()) + retryDelay(retries),
+          until: end + retryDelay(retries),
+          ...(cutOffBySleep ? { cutOffBySleep: true as const } : {}),
+          ...(info.assistant
+            ? { model: { provider: info.assistant.provider, id: info.assistant.model } }
+            : {}),
         },
         { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },
       )
@@ -546,8 +584,10 @@ export default function watchdog(host: ExtensionHost) {
           .catch((error: unknown) => host.notice(`Watchdog recovery failed: ${String(error)}`))
       }
     })
+    const stopWake = wake.start()
     opened.defer(async () => {
       unsubscribe()
+      stopWake()
       await recovery
     })
     const { scanned, rechecked } = await host.harness().commit(async (tx) => {

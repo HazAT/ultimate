@@ -571,6 +571,44 @@ it('marks a failed run done when a later run in its conversation answers', async
   expect((await f.records())[0].runs[0]).toMatchObject({ answer: 'Answer: Continue' })
 })
 
+it('leaves a failed run failed when its conversation answers only after a later fire', async () => {
+  const f = await fixture()
+  await f.open()
+  const a = (await f.action('create', {
+    name: 'Slept through',
+    prompt: 'FAIL',
+    schedule: 'every 15m',
+    subscribers: [ROOT_CONVERSATION_ID],
+  })) as Automation
+  await f.action('run', { id: a.id })
+  await until(async () => (await f.records())[0].runs[0]?.status === 'failed')
+  await vi.advanceTimersByTimeAsync(2000)
+  await f.action('run', { id: a.id })
+  await until(async () => (await f.records())[0].runs[1]?.status === 'failed')
+  const first = (await f.records())[0].runs[0]
+  const child = (await f.opened.harness.conversation(first.conversationId!, context))!
+  await (
+    await child.submit(
+      { type: 'input', content: 'Continue', requestId: 'watchdog-retry:1' },
+      context,
+    )
+  ).wait(context)
+  await vi.advanceTimersByTimeAsync(500)
+  expect((await f.records())[0].runs[0]).toMatchObject({
+    id: first.id,
+    status: 'failed',
+    answer: 'ended without an answer (model_error)',
+  })
+  const root = (await f.opened.harness.conversation(ROOT_CONVERSATION_ID, context))!
+  expect(
+    (await root.context(context)).entries.some(
+      (e) =>
+        e.kind === 'automations.finished' &&
+        (e.data as { text?: string }).text?.startsWith('Answer: Continue'),
+    ),
+  ).toBe(false)
+})
+
 it('catches up on a failed run answered while the host was not watching', async () => {
   const f = await fixture()
   const a = (await f.action('create', {
