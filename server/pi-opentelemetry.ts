@@ -5,12 +5,12 @@ import { pathToFileURL } from 'node:url'
 import type { PackageManager } from '@earendil-works/pi-coding-agent'
 import type { HarnessOptions } from '@earendil-works/pi-durable'
 
-export interface PiOtel {
+export interface PiOpenTelemetry {
   readonly context: NonNullable<HarnessOptions['telemetry']>
   close(): Promise<void>
 }
 
-type StartHostTelemetry = (service: { name: string }) => Promise<PiOtel | undefined>
+type StartHostTelemetry = (service: { name: string }) => Promise<PiOpenTelemetry | undefined>
 
 type PiConfiguredPackages = ReturnType<PackageManager['listConfiguredPackages']>
 
@@ -27,9 +27,9 @@ const nameAt = (root: string) => {
 const resolveOwnExport = (root: string, subpath: string) =>
   createRequire(join(root, 'package.json')).resolve(`${NAME}/${subpath}`)
 
-export async function startPiOtel(
+export async function startPiOpenTelemetry(
   piConfiguredPackages: PiConfiguredPackages,
-): Promise<PiOtel | undefined> {
+): Promise<PiOpenTelemetry | undefined> {
   const root = piConfiguredPackages.find(
     (pkg) => pkg.installedPath && nameAt(pkg.installedPath) === NAME,
   )?.installedPath

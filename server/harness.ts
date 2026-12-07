@@ -9,7 +9,7 @@ import { identify } from '../lib/process-group.ts'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { FauxProviderHandle } from '@earendil-works/pi-ai/providers/faux'
-import { startPiOtel } from './pi-otel.ts'
+import { startPiOpenTelemetry } from './pi-opentelemetry.ts'
 import {
   DefaultPackageManager,
   getAgentDir,
@@ -153,7 +153,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     agentDir: getAgentDir(),
     settingsManager: settings,
   }).listConfiguredPackages()
-  const otel = await startPiOtel(packages).catch((error: unknown) => {
+  const otel = await startPiOpenTelemetry(packages).catch((error: unknown) => {
     options.report?.({
       level: 'error',
       message: `OpenTelemetry export is off: ${error instanceof Error ? error.message : String(error)}`,
