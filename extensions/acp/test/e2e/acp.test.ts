@@ -120,10 +120,14 @@ it('streams the fake ACP agent, binds approval to the request, and saves output 
 
     expect((await action('prompt', { text: 'Inspect the file' }, id)).status).toBe(200)
     await until(async () => !!(await session())?.permission)
-    expect((await post(server, `/api/conversations/${id}/abort`)).status).toBe(200)
+    expect(await post(server, `/api/conversations/${id}/abort`)).toMatchObject({
+      status: 409,
+      data: { error: 'Stop Antigravity with its own Stop button or Esc' },
+    })
+    expect((await session())?.status).toBe('running')
+    expect((await action('cancel', null, id)).status).toBe(200)
     await until(async () => (await session())?.status === 'idle')
-    expect((await session())?.permission).toBeUndefined()
-    expect(await activeTasks()).toEqual([])
+    await until(async () => (await activeTasks()).length === 0)
 
     expect((await action('prompt', { text: 'Inspect the file' }, id)).status).toBe(200)
     await until(async () => !!(await session())?.permission)

@@ -991,6 +991,8 @@ export async function createApi(
               break
             }
             case 'abort': {
+              if ((await harness.snapshot(Metadata, conversation.id, context))?.external)
+                throw new HttpError(409, 'Stop Antigravity with its own Stop button or Esc')
               abortUntilIdle: for (;;) {
                 const ownTasksPreservingQueuedInputs = (
                   await harness.inspect(context)
