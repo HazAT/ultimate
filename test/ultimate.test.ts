@@ -466,6 +466,29 @@ it('re-applies an updated @ultimate definition on a typed input and notes change
   ).toBe(false)
 })
 
+it('re-applies an edited standing definition on a typed input and notes it without docs', async () => {
+  const f = await fixture()
+  const dice = await f.subagents.standing('dice', context)
+  const notes = async () =>
+    (await entries(f.server, dice)).filter((entry) => entry.kind === 'prompt.build')
+  await ask(f.server, dice, 'first')
+  expect(await notes()).toEqual([])
+  await writeFile(
+    join(f.home, '.ultimate/agents/dice.md'),
+    '---\nname: dice\ndescription: Dice\nresident: true\ntools: [message]\n---\nAnswer in one word.',
+  )
+  await writeFile(join(f.root, 'docs/subagents.md'), 'Changed docs.\n')
+  // A typed input, not a Messages delivery, picks up the edited definition.
+  await ask(f.server, dice, 'second')
+  expect(await agentInstructions(f, dice)).toBe('Answer in one word.')
+  const [note] = await notes()
+  // Only @ultimate hears about changed docs.
+  expect(note.data).toEqual({ instructions: ['~/.ultimate/agents/dice.md'] })
+  expect(note.model?.[0]?.content).toContain('Instructions changed: ~/.ultimate/agents/dice.md')
+  await ask(f.server, dice, 'third')
+  expect(await notes()).toHaveLength(1)
+})
+
 it('switches a conversation whose pinned model lost its login to its definition pin at the next input, with a notice', async () => {
   const f = await fixture()
   await writeFile(

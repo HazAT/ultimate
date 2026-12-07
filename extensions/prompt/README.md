@@ -6,11 +6,12 @@ changed: <old> → <new> · generation N · changed: …". The note is decided i
 patched `beforeInput` hook), and the `prompt.build` document records the last build each conversation saw. A new
 conversation records its first build silently, and a fork starts from its parent's.
 
-The primary agent (@ultimate) also follows its instructions there. When its definition's
-text differs from the conversation's, the hook re-applies it, so a typed input picks up an updated `agents/ultimate.md`
-as Messages deliveries already did. The document keeps a hash of each project context file (`AGENTS.md`) and of the
-clone's `AGENTS.md`, `docs/*.md` and `agents/*.md`, and the note names the definition re-applied and the files changed
-since the last run ("Instructions changed: … · Docs changed: …"). Other agents keep the instructions they started with.
+Standing agents also follow their instructions there. When a standing agent's definition text differs from the
+conversation's, the hook re-applies it, so a typed input, an automation fire or an extension's wake picks up an updated
+`agents/<name>.md` as Messages deliveries already did. The document keeps a hash of each project context file
+(`AGENTS.md`) and of the clone's `AGENTS.md`, `docs/*.md` and `agents/*.md`, and the note names the definition
+re-applied and, for @ultimate only, the files changed since the last run ("Instructions changed: … · Docs changed: …").
+Other conversations (children, branches, side chats, the root) keep the instructions they started with.
 
 A build note also names what landed: the document keeps the clone's commit each run started on, and the first-parent
 commits since then, grouped by the branch that made them (a lander merge's `from #N`, else the `Ultimate-Conversation`
