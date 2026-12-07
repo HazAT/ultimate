@@ -469,9 +469,11 @@ it('re-applies an updated @ultimate definition on a typed input and notes change
 it('re-applies an edited standing definition on a typed input and notes it without docs', async () => {
   const f = await fixture()
   const dice = await f.subagents.standing('dice', context)
+  const ultimate = await f.subagents.standing('ultimate', context)
   const notes = async () =>
     (await entries(f.server, dice)).filter((entry) => entry.kind === 'prompt.build')
   await ask(f.server, dice, 'first')
+  await ask(f.server, ultimate, 'first')
   expect(await notes()).toEqual([])
   await writeFile(
     join(f.home, '.ultimate/agents/dice.md'),
@@ -496,6 +498,11 @@ it('re-applies an edited standing definition on a typed input and notes it witho
   await ask(f.server, dice, 'fifth')
   expect(await agentInstructions(f, dice)).toContain('Roll twice.')
   expect(await notes()).toHaveLength(2)
+  // Another agent's broken file does not hold @ultimate's own update.
+  const path = join(f.root, 'agents/ultimate.md')
+  await writeFile(path, (await readFile(path, 'utf8')) + '\nNew rule.\n')
+  await ask(f.server, ultimate, 'second')
+  expect(await agentInstructions(f, ultimate)).toContain('New rule.')
 })
 
 it('switches a conversation whose pinned model lost its login to its definition pin at the next input, with a notice', async () => {

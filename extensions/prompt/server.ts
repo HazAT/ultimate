@@ -164,7 +164,7 @@ function instructionRead(host: ExtensionHost, name: string) {
     own = definition ? [definition.path, ...(definition.overlays ?? [])] : []
     return {
       definition,
-      unreadFileMayHoldItsAdditions: discovered.errors.length > 0,
+      unreadFileMayHoldItsAdditions: discovered.errors.some((error) => error.name === name),
       files: await files(),
     }
   }
