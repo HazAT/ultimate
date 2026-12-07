@@ -1264,9 +1264,9 @@ it('continues a run that failed while the host slept without counting it, and a 
   await until(async () => seen.length === 2)
   await until(async () => (await f.tasks()).length === 2)
   const second = (await f.tasks()).find((task) => task.state.status !== 'terminal')!
-  expect(second.input).toMatchObject({ retries: 1, temporary: true, error: stall })
+  expect(second.input).toMatchObject({ retries: 0, temporary: true, error: stall })
   expect(second.input).not.toHaveProperty('cutOffBySleep')
-  f.advance(RETRY_DELAYS_MS[1])
+  f.advance(RETRY_DELAYS_MS[0])
   await until(async () => seen.length === 3)
   await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
   expect(await f.entries()).toHaveLength(0)

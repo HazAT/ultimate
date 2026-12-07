@@ -195,10 +195,9 @@ async function continuedFrom(
     )
     if (previous) {
       const input = previous.input as WatchdogInput
-      return {
-        retries: retriesOf(input) + 1,
-        ...(input.cutOffBySleep ? {} : { previous: input.error }),
-      }
+      return input.cutOffBySleep
+        ? { retries: retriesOf(input) }
+        : { retries: retriesOf(input) + 1, previous: input.error }
     }
     cursor = page.next
   } while (cursor)
@@ -308,7 +307,10 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
     name: 'watchdog.failure',
     version: 1,
     initial: (input) => ({
-      phase: input.temporary && retriesOf(input) < RETRY_DELAYS_MS.length ? 'wait' : 'report',
+      phase:
+        input.cutOffBySleep || (input.temporary && retriesOf(input) < RETRY_DELAYS_MS.length)
+          ? 'wait'
+          : 'report',
     }),
     phases: {
       wait: (task, runtime, ctx) => runtime.sleepUntil(task.input.until, { phase: 'retry' }, ctx),
@@ -498,11 +500,10 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
       const cutOffBySleep =
         providerError &&
         wake.asleep(Math.max(task.startedAt ?? end, end - SLEEP_CUTS_OFF_WITHIN_MS), end)
-      const continued = await continuedFrom(tx, recipient, runInputs)
-      const retries = cutOffBySleep ? Math.max(0, continued.retries - 1) : continued.retries
+      const { retries, previous } = await continuedFrom(tx, recipient, runInputs)
       const { hint, temporary }: { hint?: string; temporary: boolean } = cutOffBySleep
         ? { temporary: true }
-        : (repeatedStall(error, continued.previous) ?? diagnose(error, info.assistant))
+        : (repeatedStall(error, previous) ?? diagnose(error, info.assistant))
       await tx.createTask(
         Watchdog,
         {

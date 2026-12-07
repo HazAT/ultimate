@@ -164,15 +164,20 @@ export function scheduler(
     const text = status === 'done' ? answer?.trim() || '(no answer)' : `Run failed: ${answer}`
     if (a.subscribers.length) await deliver(tx, a, `run:${runId}`, 'finished', text)
   }
-  const replacedByALaterFire = (a: Automation, run: Run) =>
-    a.runs.some((later) => later.firedAt > run.firedAt && later.status !== 'skipped')
+  const answeredAfterALaterFire = (a: Automation, run: Run, answer: EntryId) =>
+    a.runs.some(
+      (later) =>
+        later.status !== 'skipped' &&
+        Number(later.id) > Number(run.id) &&
+        Number(later.id) < Number(answer),
+    )
   async function recover(tx: Tx, conversationId: ConversationId, answer: EntryId) {
     const state = await tx.doc(Automations)
     for (const a of Object.values(state.automations)) {
       const run = a.runs.find((r) => r.conversationId === conversationId)
       if (!run) continue
       if (run.status !== 'failed') return
-      if (replacedByALaterFire(a, run)) return
+      if (answeredAfterALaterFire(a, run, answer)) return
       run.firstTurnFailure = run.answer ?? 'failed'
       const text = await host.need(MessagesApi).answerText(tx, conversationId, answer)
       finish(state, a.id, run.id, 'done', text)
