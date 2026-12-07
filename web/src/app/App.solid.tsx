@@ -1,7 +1,17 @@
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  createSignal,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+} from 'solid-js'
 import {
   errorMessage,
   ROOT,
+  SurfaceActive,
   useConversation,
   useConversations,
   useExtensions,
@@ -57,41 +67,137 @@ function SurfaceFailed(props: { surface: SurfaceItem; error: unknown; onFailed: 
   return null
 }
 
-function Surfaces(props: { surfaces: readonly SurfaceItem[] }) {
-  return (
-    <Show when={props.surfaces[0]} fallback={<BareConversationFallback />}>
-      {(first) => (
-        <For
-          each={[first()]}
-          keyed={(surface) => `${surface.extension}:${surface.id}:${surface.version}`}
-        >
-          {(surface) => <SurfaceLevel rest={props.surfaces.slice(1)} surface={surface()} />}
-        </For>
-      )}
-    </Show>
-  )
-}
+const surfaceKey = (surface: SurfaceItem) => `${surface.extension}:${surface.id}:${surface.version}`
 
-function SurfaceLevel(props: { surface: SurfaceItem; rest: readonly SurfaceItem[] }) {
-  const [failed, setFailed] = createSignal(false)
+const sameSurfaces = (a: readonly SurfaceItem[], b: readonly SurfaceItem[]) =>
+  a.length === b.length &&
+  a.every(
+    (item, at) =>
+      item.extension === b[at].extension &&
+      item.id === b[at].id &&
+      item.version === b[at].version &&
+      item.component === b[at].component,
+  )
+
+function Surfaces(props: { surfaces: readonly SurfaceItem[]; available: readonly SurfaceItem[] }) {
+  const [failed, setFailed] = createSignal<ReadonlySet<string>>(new Set())
+  const markFailed = (key: string) =>
+    setFailed((previous) => {
+      if (previous.has(key)) return previous
+      const next = new Set(previous)
+      next.add(key)
+      return next
+    })
+  const active = createMemo(() =>
+    props.surfaces.find((surface) => !failed().has(surfaceKey(surface))),
+  )
+  const mounted = createMemo<readonly SurfaceItem[]>(
+    (previous = []) => {
+      const byKey = new Map(props.available.map((item) => [surfaceKey(item), item]))
+      const failedKeys = failed()
+      const kept = previous
+        .map((item) => {
+          const current = byKey.get(surfaceKey(item))
+          return current?.component === item.component ? current : undefined
+        })
+        .filter(
+          (item): item is SurfaceItem => item !== undefined && !failedKeys.has(surfaceKey(item)),
+        )
+      const current = active()
+      if (current && !kept.some((item) => surfaceKey(item) === surfaceKey(current)))
+        kept.push(current)
+      return kept
+    },
+    { equals: sameSurfaces },
+  )
+  const activeKey = createMemo(() => {
+    const current = active()
+    return current ? surfaceKey(current) : undefined
+  })
   createEffect(
-    () => (failed() ? undefined : { id: props.surface.id, title: props.surface.title }),
+    () => {
+      const current = active()
+      return current ? { id: current.id, title: current.title } : undefined
+    },
     (shown) => {
       if (shown) onScreen(shown)
     },
   )
   return (
-    <Contribution
-      fallback={(_, error) => (
-        <>
-          <SurfaceFailed error={error} onFailed={() => setFailed(true)} surface={props.surface} />
-          <Surfaces surfaces={props.rest} />
-        </>
-      )}
-      item={props.surface}
-      props={{}}
-    />
+    <>
+      <For each={mounted()} keyed={surfaceKey}>
+        {(surface) => (
+          <SurfacePane
+            active={activeKey() === surfaceKey(surface())}
+            onFailed={() => markFailed(surfaceKey(surface()))}
+            surface={surface()}
+          />
+        )}
+      </For>
+      <Show when={!active()}>
+        <BareConversationFallback />
+      </Show>
+    </>
   )
+}
+
+function SurfacePane(props: { surface: SurfaceItem; active: boolean; onFailed: () => void }) {
+  const active = createMemo(() => props.active)
+  const scrolled = new Map<Element, { top: number; left: number }>()
+  const pane = (
+    <div
+      class="flex min-h-0 min-w-0 flex-1 flex-col [&[hidden]]:hidden"
+      data-surface-pane={props.surface.id}
+    >
+      <SurfaceActive value={active}>
+        <Contribution
+          fallback={(_, error) => (
+            <SurfaceFailed error={error} onFailed={props.onFailed} surface={props.surface} />
+          )}
+          item={props.surface}
+          props={{}}
+        />
+      </SurfaceActive>
+    </div>
+  ) as HTMLDivElement
+  const recordScroll = (event: Event) => {
+    if (pane.hidden) return
+    const target = event.target
+    if (target instanceof Element) {
+      if (target.scrollTop === 0 && target.scrollLeft === 0) scrolled.delete(target)
+      else scrolled.set(target, { top: target.scrollTop, left: target.scrollLeft })
+    }
+  }
+  pane.addEventListener('scroll', recordScroll, { capture: true, passive: true })
+  onCleanup(() => pane.removeEventListener('scroll', recordScroll, { capture: true }))
+  createRenderEffect(active, (shown, previous) => {
+    if (shown) {
+      pane.hidden = false
+      pane.inert = false
+      pane.removeAttribute('aria-hidden')
+      if (previous === false) {
+        for (const [node, pos] of scrolled) {
+          if (!node.isConnected) {
+            scrolled.delete(node)
+            continue
+          }
+          node.scrollTop = pos.top
+          node.scrollLeft = pos.left
+        }
+      }
+      return
+    }
+    if (pane.contains(document.activeElement) && document.activeElement instanceof HTMLElement)
+      document.activeElement.blur()
+    for (const [node] of scrolled) {
+      if (!node.isConnected) scrolled.delete(node)
+      else scrolled.set(node, { top: node.scrollTop, left: node.scrollLeft })
+    }
+    pane.hidden = true
+    pane.inert = true
+    pane.setAttribute('aria-hidden', 'true')
+  })
+  return pane
 }
 
 function useDocumentTitle() {
@@ -166,25 +272,18 @@ export function App() {
   createEffect(ready, (on) => (on ? installShortcuts() : undefined))
   createEffect(ready, (on) => (on ? installModifierHint() : undefined))
 
+  const availableSurfaces = createMemo(() => surfaceItems(extensions()), {
+    equals: sameSurfaces,
+  })
   const line = createMemo(
     () => {
       const surface = resolved().surface
-      const home = surfaceItems(extensions()).find((item) => item.id === HOME)
+      const home = availableSurfaces().find((item) => item.id === HOME)
       return [surface, surface?.id === HOME ? undefined : home].filter(
         (item): item is SurfaceItem => item !== undefined,
       )
     },
-    {
-      equals: (a, b) =>
-        a.length === b.length &&
-        a.every(
-          (item, at) =>
-            item.extension === b[at].extension &&
-            item.id === b[at].id &&
-            item.version === b[at].version &&
-            item.component === b[at].component,
-        ),
-    },
+    { equals: sameSurfaces },
   )
   const outOfFlow = (extension: string, error: unknown, trace?: string) => (
     <StackedFailure error={error} extension={extension} stack={stack} trace={trace} />
@@ -200,7 +299,7 @@ export function App() {
             <TitleBar />
           </Show>
           <Show when={ready() && !pending()}>
-            <Surfaces surfaces={line()} />
+            <Surfaces available={availableSurfaces()} surfaces={line()} />
           </Show>
         </div>
       </div>

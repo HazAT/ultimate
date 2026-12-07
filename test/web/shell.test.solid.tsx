@@ -25,11 +25,16 @@ vi.stubGlobal('matchMedia', () => ({
 
 import { App } from '../../web/src/app/App.solid.tsx'
 import { ExtensionErrors, ReportedErrorCard } from '../../web/src/app/error-stack.solid.tsx'
+import { Header, useHeaderShown } from '../../web/src/app/header.solid.tsx'
 import { PageBoundary } from '../../web/src/app/page-failure.solid.tsx'
 import { CommandPalette } from '../../web/src/app/palette.solid.tsx'
-import { Panels } from '../../web/src/app/shell.solid.tsx'
+import { Panels, Sidebar } from '../../web/src/app/shell.solid.tsx'
+import { Button } from '../../web/src/components/ui/button.solid.tsx'
+import { layout } from '../../web/src/sdk/actions.ts'
 import { registry, store, uiState } from '../../web/src/sdk/client.ts'
 import { RenderedPoint } from '../../web/src/sdk/contribution.solid.tsx'
+import { useShortcut } from '../../web/src/sdk/shortcuts.ts'
+import { useSurfaceActive } from '../../web/src/sdk/surface-active.ts'
 import { definePoint, ErrorReport, provide } from '../../web/src/sdk/types.ts'
 import { writerNow } from '../../web/src/sdk/writer.ts'
 import { allowAgentNameCollisions, renderSolid } from './solid-dom-setup.ts'
@@ -347,4 +352,155 @@ it('shows a reload card instead of halting when core page code throws', async ()
   flush()
   expect(container.querySelector('output')?.textContent).toBe('1')
   expect(agent.snapshot().some((entry) => entry.label === 'Reload page')).toBe(true)
+})
+
+it('keeps visited surfaces mounted, hides inactive ones from focus, shortcuts, layout and the agent bridge, and restores scroll', async () => {
+  allowAgentNameCollisions(
+    'ui-sdk registers each surface TooltipTrigger and its Button',
+    'Agent',
+    'Work',
+    'Unvisited',
+  )
+  const mounts = { agent: 0, work: 0, unvisited: 0 }
+  const shortcutHits: string[] = []
+  const icon = () => null
+  function AgentSurface() {
+    mounts.agent++
+    const active = useSurfaceActive()
+    const [count, setCount] = createSignal(0)
+    useShortcut('j', () => shortcutHits.push('agent'), { description: 'Agent shortcut' })
+    return (
+      <>
+        <Sidebar />
+        <Header>
+          <span>Agent header</span>
+        </Header>
+        <div data-agent-body="" data-active={String(active())}>
+          <div data-agent-scroll="" />
+          <Button onClick={() => setCount((n) => n + 1)}>Shared action</Button>
+          <output data-agent-count="">{count()}</output>
+        </div>
+      </>
+    )
+  }
+  function WorkSurface() {
+    mounts.work++
+    const active = useSurfaceActive()
+    useShortcut('j', () => shortcutHits.push('work'), { description: 'Work shortcut' })
+    return (
+      <div data-work-body="" data-active={String(active())}>
+        <Button onClick={() => {}}>Shared action</Button>
+      </div>
+    )
+  }
+  function UnvisitedSurface() {
+    mounts.unvisited++
+    return <p>never shown</p>
+  }
+  await registry.setLoaders({
+    'extensions/agent/web.solid.tsx': async () => ({
+      default: { surfaces: [{ id: 'agent', title: 'Agent', icon, component: AgentSurface }] },
+    }),
+    'extensions/work/web.solid.tsx': async () => ({
+      default: { surfaces: [{ id: 'work', title: 'Work', icon, component: WorkSurface }] },
+    }),
+    'extensions/unvisited/web.solid.tsx': async () => ({
+      default: {
+        surfaces: [{ id: 'unvisited', title: 'Unvisited', icon, component: UnvisitedSurface }],
+      },
+    }),
+  })
+  registry.receiveSystem()
+  uiState.set('shell.surface', 'agent')
+  function HeaderProbe() {
+    const shown = useHeaderShown()
+    return <output data-header-shown="">{String(shown())}</output>
+  }
+  const container = renderSolid(() => (
+    <>
+      <App />
+      <HeaderProbe />
+    </>
+  ))
+  const headerShown = () => container.querySelector('[data-header-shown]')?.textContent === 'true'
+  flush()
+  await settle()
+
+  expect(mounts).toEqual({ agent: 1, work: 0, unvisited: 0 })
+  expect(layout.has('sidebar')).toBe(true)
+  expect(headerShown()).toBe(true)
+
+  const agentNode = container.querySelector('[data-agent-body]')!
+  const scroller = container.querySelector<HTMLDivElement>('[data-agent-scroll]')!
+  scroller.scrollTop = 240
+  scroller.dispatchEvent(new Event('scroll'))
+
+  const pressed = await agent.act({ steps: [{ ref: 'Shared action', action: 'press' }] })
+  expect(pressed.ok).toBe(true)
+  flush()
+  expect(container.querySelector('[data-agent-count]')?.textContent).toBe('1')
+
+  const agentButton = agentNode.querySelector<HTMLButtonElement>('button')!
+  agentButton.focus()
+  expect(document.activeElement).toBe(agentButton)
+
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }))
+  expect(shortcutHits).toEqual(['agent'])
+
+  uiState.set('shell.surface', 'work')
+  flush()
+  await settle()
+
+  expect(mounts).toEqual({ agent: 1, work: 1, unvisited: 0 })
+  const agentPane = container.querySelector<HTMLDivElement>('[data-surface-pane="agent"]')!
+  const workPane = container.querySelector<HTMLDivElement>('[data-surface-pane="work"]')!
+  expect(agentPane.hidden).toBe(true)
+  expect(agentPane.inert).toBe(true)
+  expect(workPane.hidden).toBe(false)
+  expect(workPane.inert).toBe(false)
+  expect(agentNode.getAttribute('data-active')).toBe('false')
+  expect(container.querySelector('[data-work-body]')?.getAttribute('data-active')).toBe('true')
+  expect(document.activeElement).not.toBe(agentButton)
+  expect(layout.has('sidebar')).toBe(false)
+  expect(headerShown()).toBe(false)
+  expect(store.getState().ui.surface).toEqual({ id: 'work', title: 'Work' })
+
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }))
+  expect(shortcutHits).toEqual(['agent', 'work'])
+
+  const workAction = await agent.query({ text: 'Shared action' })
+  expect(
+    Array.isArray(workAction) ? workAction.filter((entry) => !entry.offPage) : [],
+  ).toHaveLength(1)
+
+  scroller.scrollTop = 0
+  uiState.set('shell.surface', 'agent')
+  flush()
+  await settle()
+
+  expect(mounts).toEqual({ agent: 1, work: 1, unvisited: 0 })
+  expect(container.querySelector('[data-agent-body]')).toBe(agentNode)
+  expect(container.querySelector('[data-agent-count]')?.textContent).toBe('1')
+  expect(agentPane.hidden).toBe(false)
+  expect(agentPane.inert).toBe(false)
+  expect(workPane.hidden).toBe(true)
+  expect(workPane.inert).toBe(true)
+  expect(scroller.scrollTop).toBe(240)
+  expect(layout.has('sidebar')).toBe(true)
+  expect(headerShown()).toBe(true)
+  expect(store.getState().ui.surface).toEqual({ id: 'agent', title: 'Agent' })
+
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }))
+  expect(shortcutHits).toEqual(['agent', 'work', 'agent'])
+
+  await registry.setLoaders({
+    'extensions/agent/web.solid.tsx': async () => ({
+      default: { surfaces: [{ id: 'agent', title: 'Agent', icon, component: AgentSurface }] },
+    }),
+  })
+  flush()
+  await settle()
+  expect(container.querySelector('[data-surface-pane="work"]')).toBeNull()
+  container.remove()
+  await registry.setLoaders({})
 })

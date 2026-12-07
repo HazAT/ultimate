@@ -34,6 +34,7 @@ import {
   usePanels,
   useRegionOpen,
   useStore,
+  useSurfaceActive,
   useUiState,
   useViewport,
 } from '../sdk/hooks.ts'
@@ -45,7 +46,7 @@ import type { PanelItem } from '../sdk/registry.ts'
 import { Composer } from './composer.solid.tsx'
 import { reportedFailure } from './error-stack.solid.tsx'
 import { IconButton, inlineFailure } from './header.solid.tsx'
-import { setStatusTarget } from './status-target.ts'
+import { setStatusTarget, statusTarget } from './status-target.ts'
 import { Transcript } from './transcript.solid.tsx'
 
 export const sidebarWidthBeyondPhone = 'md:w-(--sidebar-width,18rem)'
@@ -82,14 +83,18 @@ export function StatusLine() {
 }
 
 function ComposerStatusTarget() {
+  const surfaceActive = useSurfaceActive()
   const target = (
     <div class="flex min-w-0 shrink items-center gap-3 overflow-hidden empty:hidden" />
   ) as HTMLDivElement
-  createRenderEffect(
-    () => target,
+  createEffect(
+    () => (surfaceActive() ? target : undefined),
     (element) => {
+      if (!element) return undefined
       setStatusTarget(element)
-      return () => setStatusTarget(null)
+      return () => {
+        if (statusTarget() === element) setStatusTarget(null)
+      }
     },
   )
   return target
@@ -123,10 +128,11 @@ export function Conversation(props: { variant?: 'main' | 'dock' }) {
   )
 }
 
-function mountRegionBeforePaint(region: 'sidebar' | 'panels') {
-  createRenderEffect(
-    () => region,
-    (mounted) => layout.mount(mounted),
+function mountRegion(region: 'sidebar' | 'panels') {
+  const surfaceActive = useSurfaceActive()
+  createEffect(
+    () => (surfaceActive() ? region : undefined),
+    (mounted) => (mounted ? layout.mount(mounted) : undefined),
   )
 }
 
@@ -214,16 +220,30 @@ function createRegionWidth(region: 'sidebar' | 'panels') {
   })
 }
 
+let sidebarWidthOwners = 0
+
 export function Sidebar() {
-  mountRegionBeforePaint('sidebar')
+  mountRegion('sidebar')
+  const surfaceActive = useSurfaceActive()
   const open = useRegionOpen('sidebar')
   const viewport = useViewport()
   const extensions = useExtensions()
   const resize = createRegionWidth('sidebar')
-  createRenderEffect(resize.width, (width) => {
-    document.documentElement.style.setProperty('--sidebar-width', `${width}px`)
-    return () => document.documentElement.style.removeProperty('--sidebar-width')
+  createRenderEffect(surfaceActive, (active) => {
+    if (!active) return undefined
+    sidebarWidthOwners++
+    return () => {
+      sidebarWidthOwners--
+      if (sidebarWidthOwners === 0) document.documentElement.style.removeProperty('--sidebar-width')
+    }
   })
+  createRenderEffect(
+    () => (surfaceActive() ? resize.width() : undefined),
+    (width) => {
+      if (width !== undefined)
+        document.documentElement.style.setProperty('--sidebar-width', `${width}px`)
+    },
+  )
   const empty = () => slotItems(extensions(), 'sidebar').length === 0
   const look = 'border-sidebar-border bg-sidebar text-sidebar-foreground'
   return (
@@ -275,12 +295,15 @@ function TabIcon(props: { panel: PanelItem }) {
 }
 
 function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
+  const surfaceActive = useSurfaceActive()
   let row!: HTMLDivElement
   let measurements!: HTMLDivElement
   const [fit, setFit] = createSignal<Fit>({ compact: false, overflow: new Set() })
   createEffect(
-    () => ({ panels: props.panels, active: props.active }),
-    ({ panels, active }) => {
+    () => (surfaceActive() ? { panels: props.panels, active: props.active } : undefined),
+    (shown) => {
+      if (!shown) return undefined
+      const { panels, active } = shown
       const compute = () => {
         const width = (name: string) =>
           measurements.querySelector<HTMLElement>(`[data-measure="${name}"]`)!.offsetWidth
@@ -409,7 +432,7 @@ function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
 }
 
 export function Panels() {
-  mountRegionBeforePaint('panels')
+  mountRegion('panels')
   const { open, active, tabs } = usePanels()
   const viewport = useViewport()
   const resize = createRegionWidth('panels')

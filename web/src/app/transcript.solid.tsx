@@ -15,6 +15,7 @@ import {
   useConversation,
   useEvent,
   useStore,
+  useSurfaceActive,
 } from '../sdk/hooks.ts'
 import { RenderedPoint, Slot, useAllProvided } from '../sdk/contribution.solid.tsx'
 import { Provided } from '../sdk/parts.solid.tsx'
@@ -199,6 +200,7 @@ function TranscriptView(props: {
     setShownBetween((count) => count + 1)
   }
 
+  const surfaceActive = useSurfaceActive()
   const [reveal, setReveal] = createSignal<{ entry: EntryId; call?: string }>()
   useEvent('ultimate:reveal-entry', (value) => {
     const target = value as
@@ -215,7 +217,7 @@ function TranscriptView(props: {
   createEffect(
     () => ({
       target: reveal(),
-      waiting: props.loading || history.pending() || !keeper.placed(),
+      waiting: !surfaceActive() || props.loading || history.pending() || !keeper.placed(),
       error: history.error(),
       entries: history.entries(),
       filling: history.filling(),

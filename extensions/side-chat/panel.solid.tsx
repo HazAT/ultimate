@@ -776,7 +776,9 @@ export function SideChatOverlay() {
   const measure = (element: HTMLElement) => {
     observer?.disconnect()
     observer = new ResizeObserver(() => {
-      const line = document.querySelector<HTMLElement>('[data-ui="status-line"]')
+      const line = [...document.querySelectorAll<HTMLElement>('[data-ui="status-line"]')].find(
+        (candidate) => !candidate.closest('[inert]'),
+      )
       const room = element.offsetHeight - (line?.offsetHeight ?? 0)
       setSheetRoom(Math.max(0, Math.min(room, window.innerHeight * REST)))
     })

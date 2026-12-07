@@ -62,6 +62,7 @@ export {
   useRestart,
   useStore,
   useSurface,
+  useSurfaceActive,
   useSystem,
   useTasks,
   useUiState,

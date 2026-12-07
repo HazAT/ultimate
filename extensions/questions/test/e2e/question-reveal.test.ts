@@ -130,7 +130,7 @@ it('brings the question card to the top of the view below the pinned strip', asy
   await page.goto(`${server.url}/?conversation=${other}`)
   // From another conversation, then within the branch: the Inbox's Open in branch.
   for (const { id } of asked) {
-    await page.locator('[data-inbox-sidebar]').click()
+    await page.locator('[data-inbox-sidebar]:visible').click()
     await page.locator(`[data-inbox-row="${id}"]`).click()
     await page.locator(`[data-inbox-item="${id}"] button:has-text("Open in branch")`).click()
     expect(await drift(page, id)).toBeLessThan(4)
