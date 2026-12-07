@@ -19,6 +19,7 @@ import type {
 import { settledSubmission, submitAndSleep } from '../../lib/settled.ts'
 import { existsSync } from 'node:fs'
 import { onCommit } from '../../lib/commits.ts'
+import { isolatable } from '../../lib/git.ts'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
@@ -1452,6 +1453,9 @@ export default function subagents(
             const label = definition && (args.agent ? (args.label ?? definition.name) : args.label!)
             const isolated =
               definition && (args.isolate ?? definition.isolate ?? 'none') === 'worktree'
+            const checkout = isolated && (await isolatable(parent.cwd ?? host.projectRoot))
+            if (checkout && 'reason' in checkout)
+              throw new Error(`${checkout.reason}: pick a repo, or start with \`isolate: none\``)
             const warning =
               isolated &&
               (await workspaces.git(parent.cwd ?? host.projectRoot, 'status', '--porcelain'))

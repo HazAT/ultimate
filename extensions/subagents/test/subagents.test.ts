@@ -533,6 +533,23 @@ it('makes an agent on the fly from the call, read-only without a worktree, and r
   })
 })
 
+// Six subagent starts in a folder that is not a git repository hit a raw git error (#571826).
+it('refuses an isolated start outside a git repository, naming the fix', async () => {
+  const f = await fixture()
+  const refused = await call(f.opened, {
+    action: 'start',
+    label: 'builder',
+    model: 'faux/faux-1',
+    tools: ['read', 'edit'],
+    instructions: 'Build it.',
+    task: 'Build',
+  })
+  expect(refused.text).toContain(
+    'Isolation needs a Git repository: pick a repo, or start with `isolate: none`',
+  )
+  expect(await children(f.opened)).toHaveLength(0)
+})
+
 // 6 of 11 recent subagent failures named a definition and passed its brief as instructions (#1227388).
 it('refuses a definition with instructions, naming the fix: the brief goes in task', async () => {
   const f = await fixture()
