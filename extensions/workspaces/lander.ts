@@ -9,7 +9,6 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { mkdir, readdir, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { stripVTControlCharacters } from 'node:util'
 import { copyJson } from '@earendil-works/chord/json'
 import type { Context } from '@earendil-works/chord/context'
 import { withAbortSignal } from '@earendil-works/chord/context'
@@ -30,6 +29,7 @@ import type { Landed, LanderEntry, LanderOutcome, QueueEntry, WorkspaceIndex } f
 import { LanderLog } from './entries.shared.ts'
 import { restartBadge, restartLine } from './restart.shared.ts'
 import { LanderReportEntry } from './refs.ts'
+import { captureCheckOutput } from './check-output.ts'
 
 const recentSubmitCardOutcomeLimit = 50
 export async function landerPath(home: string, source: string, settings: JsonObject) {
@@ -137,7 +137,6 @@ export const limitsFor = (check: Check, limits: CheckLimits): CheckLimits =>
   check.timeout === undefined
     ? limits
     : { stall: Math.min(limits.stall, check.timeout), total: check.timeout }
-const vitestFailureLine = /^\s*(FAIL|×|✗)\s/
 
 export const checkPids = (home: string) => join(home, 'lander-checks')
 export const sweepChecks = async (home: string) => {
@@ -163,10 +162,8 @@ export async function runLanderCheck(
   base?: string,
 ): Promise<CheckRun> {
   const tmp = createTempBeforeWatchdog(temp)
-  let output = ''
-  let partial = ''
-  const failed = new Set<string>()
-  let stopped: string | undefined
+  const output = captureCheckOutput()
+  let stopped: ReturnType<typeof output.report> | undefined
   const watchdog = new AbortController()
   const signal = AbortSignal.any([
     watchdog.signal,
@@ -174,7 +171,7 @@ export async function runLanderCheck(
   ])
   const stop = (reason: string) => {
     if (signal.aborted) return
-    stopped = reason
+    stopped = output.report(reason, 'Failed tests so far:', true)
     watchdog.abort()
   }
   const stalled = () =>
@@ -184,24 +181,13 @@ export async function runLanderCheck(
   const cancelTotal = deadline(limits.total * 1000, () =>
     stop(`Timed out after ${formatDuration(limits.total * 1000)}`),
   )
-  const report = (reason: string, heading: string) => {
-    const tests = [...failed].slice(-20)
-    const failedFiles = [...failed]
-      .filter((test) => test.startsWith('FAIL'))
-      .map((test) => test.slice('FAIL'.length).replace(/\s+/g, ' ').trim())
-    return {
-      failure: [reason, ...(tests.length ? [heading, ...tests] : []), output].join('\n').trim(),
-      cause: [reason, ...failedFiles.slice(0, 5)].join(': '),
-    }
-  }
-  const onOutput = (text: string) => {
-    output = (output + text).slice(-3000)
-    const split = (partial + text).split('\n')
-    partial = split.pop()!.slice(-1000)
-    for (const line of split) {
-      const plain = stripVTControlCharacters(line).trim()
-      if (vitestFailureLine.test(plain)) failed.add(plain.slice(0, 300))
-    }
+  const failedRun = ({ details, cause }: ReturnType<typeof output.report>) => ({
+    failure: [details, output.tail].join('\n').trim(),
+    cause,
+    timedOut: stopped !== undefined,
+  })
+  const onOutput = (text: string, stream: 'stdout' | 'stderr') => {
+    output.append(text, stream)
     stallDeadline()
   }
   try {
@@ -213,18 +199,19 @@ export async function runLanderCheck(
         pidFile: join(pids, `${process.pid}-${randomUUID()}.pid`),
         signal,
         grace: 2000,
-        onOutput,
+        onOutput: (text) => onOutput(text, 'stdout'),
+        onStderr: (text) => onOutput(text, 'stderr'),
       })
     } catch (error) {
       context.abortSignal?.throwIfAborted()
-      return { failure: `${output}\n${String(error)}`.trim(), cause: String(error) }
+      return failedRun(stopped ?? output.report(String(error), 'Failed tests:'))
     }
     context.abortSignal?.throwIfAborted()
-    if (stopped) return { ...report(stopped, 'Failed tests so far:'), timedOut: true }
-    if (exit.outOfMemory) return report(`Out of memory: exit ${exit.code}`, 'Failed tests so far:')
-    if (exit.code !== 0) return report(`exit ${exit.code}`, 'Failed tests:')
-    const last = lines(stripVTControlCharacters(output)).findLast((line) => line.trim())
-    return { summary: last?.trim().slice(0, 200) }
+    if (stopped) return failedRun(stopped)
+    if (exit.outOfMemory)
+      return failedRun(output.report(`Out of memory: exit ${exit.code}`, 'Failed tests so far:'))
+    if (exit.code !== 0) return failedRun(output.report(`exit ${exit.code}`, 'Failed tests:'))
+    return { summary: output.summary() }
   } finally {
     stallDeadline.cancel()
     cancelTotal()
@@ -715,10 +702,8 @@ export function createLander(
                   memoizedFirstRun = await runtime.memo(attemptMemoKey, unmemoizedResult, context)
                 }
                 if (memoizedFirstRun === 'passed') return {}
-                let rerun = await runtime.memo<{ failure?: string }>(
-                  `${attemptMemoKey}:rerun`,
-                  context,
-                )
+                type Rerun = { failure?: string; timedOut?: boolean }
+                let rerun = await runtime.memo<Rerun>(`${attemptMemoKey}:rerun`, context)
                 if (!rerun) {
                   await step(`rerunning: ${command}`, { runs: command })
                   const began = performance.now()
@@ -742,13 +727,16 @@ export function createLander(
                         ms: Math.round(timing.ms),
                       })
                     }, context)
-                  rerun = await runtime.memo<{ failure?: string }>(
+                  rerun = await runtime.memo<Rerun>(
                     `${attemptMemoKey}:rerun`,
-                    ran.failure === undefined ? {} : { failure: ran.failure },
+                    ran.failure === undefined
+                      ? {}
+                      : { failure: ran.failure, timedOut: ran.timedOut ?? false },
                     context,
                   )
                 }
-                if (rerun.failure !== undefined) return { failure: rerun.failure }
+                if (rerun.failure !== undefined)
+                  return { failure: rerun.failure, timedOut: rerun.timedOut }
                 const cause = await runtime.memo<string>(causeMemoKey, context)
                 return { flaky: cause ? `${command} · ${cause}` : command }
               }
@@ -760,12 +748,14 @@ export function createLander(
                 return outcome.value
               })
               const failed = results.findIndex((result) => result.failure !== undefined)
-              if (failed !== -1)
+              if (failed !== -1) {
+                const { failure: output, timedOut } = results[failed]
                 return await fail(
-                  `check failed twice: ${commands[failed]}`,
-                  results[failed].failure,
+                  `${timedOut ? 'check timed out on rerun' : 'check failed twice'}: ${commands[failed]}`,
+                  output,
                   'Fix it at its cause (a flaky test too: fix or delete it), verify and submit again.',
                 )
+              }
               flaky.push(...results.flatMap((result) => result.flaky ?? []))
             }
             const checkedTreeChanged =

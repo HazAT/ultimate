@@ -1667,6 +1667,32 @@ it.concurrent('reruns only the failing command of a group, reports its output tw
   expect(runs(submissions[0])).toEqual(['if [ failed', 'if [ flaky', 'true passed'])
   for (const event of checks) expect(event.data.ms).toEqual(expect.any(Number))
 })
+it.concurrent('names the stage and tests in the landing failure after a watchdog rerun', async () => {
+  const command =
+    "echo 'apps/server test$ node --test'; echo 'apps/server test: ✖ reads settings (3.4ms)'; exec sleep 60"
+  const f = await lander({ checks: [{ command, timeout: 1 }] })
+  const id = await f.create()
+  await f.service.ready(id, context)
+  await commit((await f.service.get(id, context))!.path)
+  const { id: submission } = await f.service.submit(id, 'None', context)
+  const [report] = await submitted(f, id)
+  const details =
+    'Last active stage: apps/server test\nFailed tests so far:\napps/server test: ✖ reads settings\n'
+  expect(report).toContain('check timed out on rerun')
+  expect(report).toContain(details.replaceAll('\n', '\\n'))
+  const rows = (await landerLog(f)).log.filter((row) => row.submission === submission)
+  expect(rows.find((row) => row.check)).toMatchObject({ output: expect.stringContaining(details) })
+  expect(rows.at(-1)).toMatchObject({
+    outcome: 'failed',
+    reason: `check timed out on rerun: ${command}`,
+    output: expect.stringContaining(details),
+  })
+  const checks = await f.host.eventLog.recent({ events: [CheckRan], limit: 10 })
+  expect(checks.map((event) => [event.data.submission, event.data.result])).toEqual([
+    [submission, 'timeout'],
+    [submission, 'timeout'],
+  ])
+})
 it.concurrent('fast-forwards the worktree that has the target checked out, past unrelated dirty files but not over overlapping ones', async () => {
   const f = await lander({})
   const id = await f.create()

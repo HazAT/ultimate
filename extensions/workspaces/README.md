@@ -115,8 +115,10 @@ For each submission it:
 2. Merges the submitted tip; a conflict reports the conflicting paths. Setup then runs on the merged revision.
 3. Runs `lander.checks` in order. An entry is a check or an array of checks run concurrently; a check is a command or
    `{ "command": "pnpm test", "timeout": 180 }`. A watchdog kills the process group after 2 minutes without output or 10
-   minutes in total (or the check's own `timeout`, which also caps the silence limit), naming the limit, the failed test
-   lines seen so far and the output tail. A failing check reruns once: passing then is flaky, with a note naming what
+   minutes in total (or the check's own `timeout`, which also caps the silence limit). A timeout names the limit and the
+   last active pnpm lifecycle stage, or the last output line when no stage is active. The failure report includes
+   observed lifecycle timings and up to 20 distinct Vitest or Node spec failure lines, including pnpm-prefixed lines,
+   even after those lines leave the output tail. A failing check reruns once: passing then is flaky, with a note naming what
    failed first. A passed check records its last output line as `summary`; a failed run keeps its output tail in the
    log, so a flaky one can still be diagnosed.
    Then it looks for stale references (below) and keeps those the landing touched as warnings.

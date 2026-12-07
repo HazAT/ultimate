@@ -47,7 +47,9 @@ it('resets the stall timer on output but stops continuous output at the total li
   hanging(50)
   const ran = runLanderCheck('.', 'print', context, { stall: 0.1, total: 0.3 })
   await vi.advanceTimersByTimeAsync(300)
-  expect((await ran).failure).toMatch(/^Timed out after 300ms\nprogress/)
+  expect((await ran).failure).toMatch(
+    /^Timed out after 300ms\nLast output before timeout: progress/,
+  )
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -59,7 +61,9 @@ it('defaults to a 2-minute stall and a 10-minute total cap', async () => {
   hanging(60 * 1000)
   const printing = runLanderCheck('.', 'print', context)
   await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
-  expect((await printing).failure).toMatch(/^Timed out after 10m\nprogress/)
+  expect((await printing).failure).toMatch(
+    /^Timed out after 10m\nLast output before timeout: progress/,
+  )
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -93,7 +97,7 @@ it('names the tests that failed before the watchdog fired, even when they left t
   await vi.advanceTimersByTimeAsync(50)
   const failure = (await ran).failure!
   expect(failure).toMatch(
-    /^Timed out after 50ms\nFailed tests so far:\nFAIL {2}test\/cloud-lease.test.ts > hangs on a lease\nnoise/,
+    /^Timed out after 50ms\nLast output before timeout: noise\nFailed tests so far:\nFAIL {2}test\/cloud-lease.test.ts > hangs on a lease\nnoise/,
   )
   expect(failure.match(/FAIL/g)).toHaveLength(1)
 })
@@ -112,6 +116,49 @@ it('names the failed tests of a check that exits nonzero', async () => {
   expect('cause' in ran && ran.cause).toBe(
     'exit 1: solid-dom test/models.test.ts > falls back on logout',
   )
+})
+
+it('retains pnpm-prefixed Node and Vitest failures after they leave the output tail', async () => {
+  vi.mocked(runGroup).mockImplementation(async (_program, _args, options) => {
+    options.onOutput('apps/server test: \u001b[31m✖ saves the ')
+    options.onStderr!('apps/web test: FAIL test/settings.test.ts\n')
+    options.onOutput(
+      'draft\u001b[39m (389ms)\napps/server test: ✖ failing tests:\n' +
+        'apps/server test: ✖ saves the draft (2ms)\n' +
+        'noise\n'.repeat(600),
+    )
+    return { code: 1, outOfMemory: false }
+  })
+  expect((await runLanderCheck('.', 'pnpm test', context)).failure).toMatch(
+    /^exit 1\nFailed tests:\napps\/web test: FAIL test\/settings.test.ts\napps\/server test: ✖ saves the draft\nnoise/,
+  )
+})
+
+it('reports the stage active at the timeout even when it finishes during shutdown', async () => {
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
+  vi.mocked(runGroup).mockImplementation(async (_program, _args, options) => {
+    options.onOutput('packages/lib test$ node --test\napps/server test$ node --test\n')
+    const completed = setTimeout(
+      () => options.onOutput('packages/lib test: Done\napps/server test: ✖ reads settings (2ms)'),
+      20,
+    )
+    await new Promise<void>((resolve) =>
+      options.signal!.addEventListener('abort', () => resolve(), { once: true }),
+    )
+    clearTimeout(completed)
+    options.onOutput('\napps/server test: Failed\n[ELIFECYCLE] Command failed.\n')
+    return { code: 143, outOfMemory: false }
+  })
+  const ran = runLanderCheck('.', 'pnpm test', context, { stall: 1, total: 0.05 })
+  await vi.advanceTimersByTimeAsync(50)
+  expect(await ran).toMatchObject({
+    timedOut: true,
+    failure: expect.stringContaining(
+      'Last active stage: apps/server test\n' +
+        'Failed tests so far:\napps/server test: ✖ reads settings\n' +
+        'Elapsed: 50ms\npackages/lib test · 20ms\napps/server test · 50ms before timeout\n',
+    ),
+  })
 })
 
 const settings = (checks: unknown) =>
