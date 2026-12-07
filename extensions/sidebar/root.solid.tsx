@@ -22,7 +22,7 @@ import { ActivityAction } from '../conversations/refs.ts'
 import { AgentMark, ConversationPhase, FeatureTag } from '../conversations/ui.solid.tsx'
 import { MemoryDoc, TallyDoc } from '../lineage/refs.ts'
 import { MEMORY_SURFACE, useOpenMemory } from '../lineage/ui.solid.tsx'
-import { conversationState, conversationWait, waitLabel } from '../messages/ui.solid.tsx'
+import { conversationState, conversationWait } from '../messages/ui.solid.tsx'
 import { RunsDoc } from '../subagents/refs.ts'
 import { ProgressAction } from '../workspaces/refs.ts'
 import type { WorkspaceIndex } from '../workspaces/types.ts'
@@ -85,13 +85,12 @@ function useBranchState(id: () => ConversationId, reviewing: () => boolean) {
   const phase = useProvided(ConversationPhase, () => (data.busy(id()) ? id() : undefined))
   const previewUp = useProvided(PreviewUp, id)
   const facts = createMemo(() => data.facts(id()))
-  const wait = createMemo(() => conversationWait(facts(), data.log(), data.timers()))
   return createMemo((): { label: string; tone: keyof typeof appearance } => {
     const queued = data.index().queue.find((item) => item.conversationId === id())
     if (queued?.state === 'landing') return { label: 'landing', tone: 'success' }
     if (queued) return { label: 'submitted', tone: 'success' }
     if (data.parked(id())) return { label: 'paused', tone: 'paused' }
-    const state = conversationState(facts(), data.log(), data.timers())
+    const state = conversationState(facts(), data.logOf(id()), data.timers())
     if (state === 'working') {
       const current = phase()
       const work = data.underway(id())
@@ -108,7 +107,7 @@ function useBranchState(id: () => ConversationId, reviewing: () => boolean) {
     }
     if (state === 'waits')
       return { label: previewUp() ? 'preview awaits you' : 'waits on you', tone: 'waiting' }
-    if (state === 'awaiting') return { label: waitLabel(wait())!, tone: 'awaiting' }
+    if (state === 'awaiting') return { label: data.labelOf(facts())!, tone: 'awaiting' }
     if (state === 'failed') return { label: 'failed', tone: 'failed' }
     return previewUp()
       ? { label: 'preview up', tone: 'awaiting' }
@@ -293,18 +292,15 @@ function FlightChildren(props: { id: ConversationId }) {
   const [folds, setFolds] = useSidebarState<Record<string, string[]>>('folds', {})
   const opened = () => folds()[props.id] ?? []
   const quiet = (id: number) => {
-    const facts = {
-      id,
-      kind: 'subagent' as const,
-      runState: data.row(id)?.runState,
-      busy: data.underway(id) !== undefined,
-      parked: data.parked(parseConversationId(id)),
-    }
-    const state = conversationState(facts, data.log())
+    const row = data.row(id)
+    if (!row || row.runState === 'error') return false
     return (
-      data.row(id) !== undefined &&
-      (state === 'done' || state === 'idle') &&
-      !conversationWait(facts, data.log(), data.timers())
+      !data.parked(parseConversationId(id)) &&
+      !conversationWait(
+        { id, kind: 'subagent', runState: row.runState, busy: data.underway(id) !== undefined },
+        data.logOf(id),
+        data.timers(),
+      )
     )
   }
   const lines = createMemo(() =>
@@ -470,7 +466,7 @@ export function StandingFlights(props: {
   const attention = createMemo(
     () =>
       props.ids.filter((id) => {
-        const state = conversationState(data.facts(id), data.log(), data.timers())
+        const state = conversationState(data.facts(id), data.logOf(id), data.timers())
         return state === 'waits' || state === 'failed'
       }).length,
   )
