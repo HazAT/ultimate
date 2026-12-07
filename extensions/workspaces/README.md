@@ -119,7 +119,16 @@ For each submission it:
    lines seen so far and the output tail. A failing check reruns once: passing then is flaky, with a note naming what
    failed first. A passed check records its last output line as `summary`; a failed run keeps its output tail in the
    log, so a flaky one can still be diagnosed.
+
+   If a check waits for a slot, set `"admission": true` for a 30-minute admission limit, or give the limit in positive
+   seconds (at most 2,147,483). After acquiring the slot, the wrapper must print the value of `ULTIMATE_LANDER_READY`
+   as a complete stdout line with `printf '\n%s\n' "$ULTIMATE_LANDER_READY"`. That starts the execution timeout.
+   The silence watchdog runs throughout, so print progress if the wait could reach the silence limit. A check that
+   exits successfully before sending the signal fails. Unset the variable before running the payload and keep the
+   slot until the payload exits.
+
    Then it looks for stale references (below) and keeps those the landing touched as warnings.
+
 4. Fast-forwards the target in the source checkout. If the target moved meanwhile it starts again, at most three
    attempts.
 5. With `lander.push`, pushes (never forced); a rejection integrates again once, then is reported.

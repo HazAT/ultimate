@@ -124,19 +124,22 @@ type Host = Pick<
   | 'extensions'
 >
 type Seconds = number
-type Check = { command: string; timeout?: Seconds }
+type Check = { command: string; timeout?: Seconds; admission?: Seconds }
+const defaultAdmissionSeconds = 30 * 60
+const maxAdmissionSeconds = Math.floor(2_147_483_647 / 1000)
 type ConcurrentCheckGroup = Check[]
 type Settings = {
   checks: (Check | ConcurrentCheckGroup)[]
   push?: string
 }
 const maxTargetMoveAttempts = 3
-type CheckLimits = { stall: Seconds; total: Seconds }
+type CheckLimits = { stall: Seconds; total: Seconds; admission?: Seconds }
 const defaultCheckLimitsSeconds: CheckLimits = { stall: 2 * 60, total: 10 * 60 }
-export const limitsFor = (check: Check, limits: CheckLimits): CheckLimits =>
-  check.timeout === undefined
-    ? limits
-    : { stall: Math.min(limits.stall, check.timeout), total: check.timeout }
+export const limitsFor = (check: Check, limits: CheckLimits): CheckLimits => {
+  const total = check.timeout ?? limits.total
+  const stall = check.timeout === undefined ? limits.stall : Math.min(limits.stall, check.timeout)
+  return { stall, total, ...(check.admission === undefined ? {} : { admission: check.admission }) }
+}
 const vitestFailureLine = /^\s*(FAIL|×|✗)\s/
 
 export const checkPids = (home: string) => join(home, 'lander-checks')
@@ -163,6 +166,11 @@ export async function runLanderCheck(
   base?: string,
 ): Promise<CheckRun> {
   const tmp = createTempBeforeWatchdog(temp)
+  const { admission } = limits
+  const readyLine = admission === undefined ? undefined : `ULTIMATE_LANDER_READY=${randomUUID()}`
+  let awaitingAdmission = readyLine !== undefined
+  let pendingStdout = ''
+  let continuedStdoutLine = false
   let output = ''
   let partial = ''
   const failed = new Set<string>()
@@ -181,9 +189,16 @@ export async function runLanderCheck(
     stop(`Stalled: no output for ${formatDuration(limits.stall * 1000)}, stopped`)
   const stallDeadline = debounce(limits.stall * 1000, stalled)
   stallDeadline()
-  const cancelTotal = deadline(limits.total * 1000, () =>
-    stop(`Timed out after ${formatDuration(limits.total * 1000)}`),
-  )
+  const startExecutionDeadline = () =>
+    deadline(limits.total * 1000, () =>
+      stop(`Timed out after ${formatDuration(limits.total * 1000)}`),
+    )
+  let cancelDeadline =
+    admission === undefined
+      ? startExecutionDeadline()
+      : deadline(admission * 1000, () =>
+          stop(`Timed out waiting for check admission after ${formatDuration(admission * 1000)}`),
+        )
   const report = (reason: string, heading: string) => {
     const tests = [...failed].slice(-20)
     const failedFiles = [...failed]
@@ -204,16 +219,46 @@ export async function runLanderCheck(
     }
     stallDeadline()
   }
+  const onStdout = readyLine
+    ? (text: string) => {
+        const complete = (pendingStdout + text).split('\n')
+        pendingStdout = complete.pop()!
+        const visible: string[] = []
+        for (const line of complete) {
+          if (continuedStdoutLine || line !== readyLine) visible.push(line + '\n')
+          else if (awaitingAdmission && !signal.aborted) {
+            awaitingAdmission = false
+            cancelDeadline()
+            cancelDeadline = startExecutionDeadline()
+          }
+          continuedStdoutLine = false
+        }
+        if (continuedStdoutLine || !readyLine.startsWith(pendingStdout)) {
+          visible.push(pendingStdout)
+          pendingStdout = ''
+          continuedStdoutLine = true
+        }
+        onOutput(visible.join(''))
+      }
+    : onOutput
   try {
     let exit: Awaited<ReturnType<typeof runGroup>>
     try {
       exit = await runGroup('/bin/bash', ['-c', command], {
         cwd: path,
-        env: { ...process.env, TMPDIR: tmp, ...(base && { ULTIMATE_LANDER_BASE: base }) },
+        env: {
+          ...process.env,
+          TMPDIR: tmp,
+          ...(base && { ULTIMATE_LANDER_BASE: base }),
+          ...(readyLine && { ULTIMATE_LANDER_READY: readyLine }),
+        },
         pidFile: join(pids, `${process.pid}-${randomUUID()}.pid`),
         signal,
         grace: 2000,
-        onOutput,
+        onOutput: onStdout,
+        onStderr: onOutput,
+      }).finally(() => {
+        if (pendingStdout) onOutput(pendingStdout)
       })
     } catch (error) {
       context.abortSignal?.throwIfAborted()
@@ -223,11 +268,13 @@ export async function runLanderCheck(
     if (stopped) return { ...report(stopped, 'Failed tests so far:'), timedOut: true }
     if (exit.outOfMemory) return report(`Out of memory: exit ${exit.code}`, 'Failed tests so far:')
     if (exit.code !== 0) return report(`exit ${exit.code}`, 'Failed tests:')
+    if (awaitingAdmission)
+      return report('Check exited without signaling admission', 'Failed tests:')
     const last = lines(stripVTControlCharacters(output)).findLast((line) => line.trim())
     return { summary: last?.trim().slice(0, 200) }
   } finally {
     stallDeadline.cancel()
-    cancelTotal()
+    cancelDeadline()
     await rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(
       retriedLater,
     )
@@ -246,10 +293,20 @@ function createTempBeforeWatchdog(temp: string) {
 const parseCheck = (value: unknown): Check | undefined => {
   if (typeof value === 'string') return { command: value }
   if (!value || typeof value !== 'object') return undefined
-  const { command, timeout } = value as { command?: unknown; timeout?: unknown }
+  const { command, timeout, admission } = value as Record<string, unknown>
   if (typeof command !== 'string') return undefined
-  if (timeout === undefined) return { command }
-  return typeof timeout === 'number' && timeout > 0 ? { command, timeout } : undefined
+  if (timeout !== undefined && !(typeof timeout === 'number' && timeout > 0)) return undefined
+  const seconds = admission === true ? defaultAdmissionSeconds : admission
+  if (
+    seconds !== undefined &&
+    !(typeof seconds === 'number' && seconds > 0 && seconds <= maxAdmissionSeconds)
+  )
+    return undefined
+  return {
+    command,
+    ...(timeout === undefined ? {} : { timeout }),
+    ...(seconds === undefined ? {} : { admission: seconds }),
+  }
 }
 export const landerSettings = async (host: Pick<Host, 'projectSettings'>): Promise<Settings> => {
   const lander = (await host.projectSettings()).lander as
@@ -267,7 +324,7 @@ export const landerSettings = async (host: Pick<Host, 'projectSettings'>): Promi
     : undefined
   if (!checks?.every((group) => (Array.isArray(group) ? group.every(Boolean) : group)))
     throw new Error(
-      'lander.checks must be an array of checks or check groups; a check is a command or { "command", "timeout" } with timeout in seconds',
+      `lander.checks must be an array of checks or check groups; a check is a command or { "command", "timeout", "admission" } with timeout in seconds and admission true or positive seconds up to ${maxAdmissionSeconds}`,
     )
   if (lander?.push !== undefined && typeof lander.push !== 'string')
     throw new Error('lander.push must be a remote name')

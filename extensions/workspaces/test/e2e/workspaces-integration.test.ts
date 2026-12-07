@@ -1548,12 +1548,19 @@ it.concurrent('lands two submissions in order onto a moved target and reports bo
   // Lineage is disabled in this fixture: landings leave no root note.
   expect(await rootNotes(f)).toHaveLength(0)
 })
-it.concurrent('runs a check group concurrently and records each summary', async () => {
+it.concurrent('runs a check group concurrently and records the summaries of plain and admitted checks', async () => {
   const f = await fixture()
   /** Both checks must start before either gate is released; serial execution cannot pass. */
   const meet = (name: string) =>
     `mkfifo '${join(f.directory, name)}.gate'; touch '${join(f.directory, name)}'; read release < '${join(f.directory, name)}.gate'; printf 'log\\n\\033[32m${name} met\\033[0m\\n\\n'`
-  const group = [meet('one'), meet('two')]
+  const group = [
+    meet('one'),
+    {
+      command:
+        meet('two') + '; printf "%s\\n" "${ULTIMATE_LANDER_READY:-admission marker missing}"',
+      admission: true,
+    },
+  ]
   f.host.projectSettings = async () => ({ lander: { checks: ['true', group] } })
   const id = await f.create()
   await f.service.ready(id, context)

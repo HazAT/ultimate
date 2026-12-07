@@ -35,6 +35,48 @@ function hanging(outputEvery?: number, line = 'progress\n') {
   })
 }
 
+it('gives the check its full timeout once a complete stdout line signals admission', async () => {
+  hanging(50)
+  const ran = runLanderCheck('.', 'check', context, { stall: 0.1, total: 0.2, admission: 1 })
+  const { env, onOutput, onStderr = onOutput, signal } = vi.mocked(runGroup).mock.calls[0][2]
+  const ready = env?.ULTIMATE_LANDER_READY ?? 'missing admission marker'
+  onOutput('prefix ')
+  onOutput(`${ready}\n`)
+  onStderr(`${ready}\n`)
+  await vi.advanceTimersByTimeAsync(900)
+  expect(signal!.aborted).toBe(false)
+
+  onOutput(ready.slice(0, 10))
+  onStderr('admission progress\n')
+  onOutput(`${ready.slice(10)}\n`)
+  await vi.advanceTimersByTimeAsync(199)
+  expect(signal!.aborted).toBe(false)
+  onOutput(`${ready}\n`)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(await ran).toMatchObject({ cause: 'Timed out after 200ms', timedOut: true })
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('times out admission even when the waiting check keeps printing', async () => {
+  hanging(50)
+  const ran = runLanderCheck('.', 'check', context, { stall: 0.1, total: 0.2, admission: 1 })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(await ran).toMatchObject({
+    cause: 'Timed out waiting for check admission after 1.0s',
+    timedOut: true,
+  })
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('fails a check that exits zero without a complete admission line', async () => {
+  vi.mocked(runGroup).mockImplementation(async (_program, _args, options) => {
+    options.onOutput(options.env!.ULTIMATE_LANDER_READY ?? 'missing admission marker')
+    return { code: 0, outOfMemory: false }
+  })
+  const ran = await runLanderCheck('.', 'check', context, { stall: 1, total: 1, admission: 1 })
+  expect(ran).toMatchObject({ cause: 'Check exited without signaling admission' })
+})
+
 it('stops a silent check at the stall limit', async () => {
   hanging()
   const ran = runLanderCheck('.', 'sleep', context, { stall: 0.1, total: 0.3 })
@@ -119,23 +161,28 @@ const settings = (checks: unknown) =>
     projectSettings: async () => ({ lander: { checks } }) as never,
   })
 
-it('reads plain commands and commands with their own timeout from settings', async () => {
+it('reads plain commands and per-check timeout and admission limits from settings', async () => {
   expect(
     (
       await settings([
         'pnpm check',
         [{ command: 'pnpm test', timeout: 120 }, 'pnpm test:e2e'],
-        { command: 'pnpm build', timeout: 60 },
+        { command: 'pnpm build', timeout: 60, admission: true },
+        { command: 'pnpm lint', admission: 100 },
       ])
     ).checks,
   ).toEqual([
     { command: 'pnpm check' },
     [{ command: 'pnpm test', timeout: 120 }, { command: 'pnpm test:e2e' }],
-    { command: 'pnpm build', timeout: 60 },
+    { command: 'pnpm build', timeout: 60, admission: 1800 },
+    { command: 'pnpm lint', admission: 100 },
   ])
   for (const invalid of [
     [{ command: 'pnpm test', timeout: 0 }],
     [{ command: 'pnpm test', timeout: '2m' }],
+    [{ command: 'pnpm test', admission: 0 }],
+    [{ command: 'pnpm test', admission: 2147484 }],
+    [{ command: 'pnpm test', admission: '30m' }],
     [{ timeout: 60 }],
     [[]],
     'pnpm test',
