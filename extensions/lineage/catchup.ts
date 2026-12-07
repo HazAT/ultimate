@@ -281,7 +281,7 @@ export function catchupPreparation(
 
 type NoteBaselineAndInputCommitTogether = Tx
 
-// Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook. Drop when Pi ships input-placement hooks.
+// Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook. Drop when Pi ships input-placement hooks.
 async function catchup(
   placement: { conversationId: ConversationId; tx: NoteBaselineAndInputCommitTogether },
   prepared: CatchupPlacedOnlyWhileBaselineHolds | undefined,

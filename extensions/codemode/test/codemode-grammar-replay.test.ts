@@ -1,5 +1,5 @@
-// Pi upstream: @earendil-works/pi-ai@1.7.0 dist/api/openai-responses-shared.js convertResponsesMessages — the replay
-// patches/@earendil-works__pi-ai@1.7.0.patch fixes. Drop with the patch.
+// Pi upstream: @earendil-works/pi-ai@1.8.0 dist/api/openai-responses-shared.js convertResponsesMessages — the replay
+// patches/@earendil-works__pi-ai@1.8.0.patch fixes. Drop with the patch.
 import type { AssistantMessage, Message, Model, Tool } from '@earendil-works/pi-ai'
 import { createGrammarToolInputProperties } from '@earendil-works/pi-ai/api/constrained-sampling'
 import { convertResponsesMessages } from '@earendil-works/pi-ai/api/openai-responses-shared'

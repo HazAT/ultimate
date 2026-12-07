@@ -196,7 +196,7 @@ export default function todosExtension(host: ExtensionHost) {
     name: 'todos',
     hooks: [
       hook(GenerationTask, {
-        // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook.
+        // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook.
         beforeInput: async function cachePreservingInputNote(_input, { tx, conversationId }) {
           return (await callerIsUltimate(tx, conversationId))
             ? noteFor(tx, conversationId, Date.now())

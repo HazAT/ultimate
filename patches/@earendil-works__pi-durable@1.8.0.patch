@@ -1,8 +1,8 @@
 diff --git a/dist/codemode/codemode.js b/dist/codemode/codemode.js
-index 6a3a2b9283e91e2fa62d3b06b1b3ae2bfd2640d3..295bb24072138dd092b88b3da16e9cf82db6d3b1 100644
+index 6fafd93..579dc57 100644
 --- a/dist/codemode/codemode.js
 +++ b/dist/codemode/codemode.js
-@@ -725,7 +725,16 @@ class CodemodeCall {
+@@ -764,7 +764,16 @@ class CodemodeCall {
              const [name] = args;
              if (typeof name !== "string")
                  throw new Error("describeTool() expects a tool name");
@@ -21,7 +21,7 @@ index 6a3a2b9283e91e2fa62d3b06b1b3ae2bfd2640d3..295bb24072138dd092b88b3da16e9cf8
          if (call.name === "describeNamespace") {
              const [name] = args;
 diff --git a/dist/env/node.d.ts b/dist/env/node.d.ts
-index 7dc4337e83009a92045cb0b1ae4fd6a71aa86abe..7c14065c10e5a216b0f84b7cbb84681e055f5ffc 100644
+index b93f63e..982b5ae 100644
 --- a/dist/env/node.d.ts
 +++ b/dist/env/node.d.ts
 @@ -9,11 +9,14 @@ export declare class NodeExecutionEnv implements ExecutionEnv {
@@ -40,10 +40,10 @@ index 7dc4337e83009a92045cb0b1ae4fd6a71aa86abe..7c14065c10e5a216b0f84b7cbb84681e
      watch(targets: readonly WatchTarget[], onChange: (change: FileChange) => void, context: Context): Promise<Result<FileWatcher, FileError>>;
      absolutePath(path: string, _context: Context): Promise<Result<string, FileError>>;
 diff --git a/dist/env/node.js b/dist/env/node.js
-index b2e5b3368cafd4ce8fa47a6a3a2a27bbe57108a9..a9593d0b0b7999d4badb7727d99818b2433fe3e4 100644
+index 118ab7a..39e5f85 100644
 --- a/dist/env/node.js
 +++ b/dist/env/node.js
-@@ -576,8 +576,10 @@ export class NodeExecutionEnv {
+@@ -599,8 +599,10 @@ export class NodeExecutionEnv {
      shellEnv;
      watchOptions;
      activeChildPids = new Set();
@@ -54,7 +54,7 @@ index b2e5b3368cafd4ce8fa47a6a3a2a27bbe57108a9..a9593d0b0b7999d4badb7727d99818b2
          this.shellPath = options.shellPath;
          this.shellEnv = options.shellEnv;
          this.watchOptions = options.watch ?? {};
-@@ -657,6 +659,9 @@ export class NodeExecutionEnv {
+@@ -682,6 +684,9 @@ export class NodeExecutionEnv {
              const onAbort = () => {
                  if (child?.pid)
                      killProcessTree(child.pid);
@@ -64,7 +64,7 @@ index b2e5b3368cafd4ce8fa47a6a3a2a27bbe57108a9..a9593d0b0b7999d4badb7727d99818b2
              };
              const failCallback = (error) => {
                  if (callbackError !== undefined)
-@@ -759,7 +764,7 @@ export class NodeExecutionEnv {
+@@ -784,7 +789,7 @@ export class NodeExecutionEnv {
                  });
              };
              try {
@@ -72,8 +72,8 @@ index b2e5b3368cafd4ce8fa47a6a3a2a27bbe57108a9..a9593d0b0b7999d4badb7727d99818b2
 +                child = this.spawn(program, args, {
                      cwd,
                      detached: process.platform !== "win32",
-                     env: getShellEnv(this.shellEnv, options?.env, options?.inheritEnv),
-@@ -768,6 +773,8 @@ export class NodeExecutionEnv {
+                     env: getShellEnv(this.shellEnv, envCommand === undefined ? options?.env : { ...options?.env, [SHELL_COMMAND_ENV_VAR]: envCommand }, options?.inheritEnv),
+@@ -793,6 +798,8 @@ export class NodeExecutionEnv {
                  });
                  if (child.pid)
                      this.activeChildPids.add(child.pid);
@@ -83,13 +83,16 @@ index b2e5b3368cafd4ce8fa47a6a3a2a27bbe57108a9..a9593d0b0b7999d4badb7727d99818b2
                      child.stdin?.on("error", () => { });
                      child.stdin?.end(stdinCommand);
 diff --git a/dist/errors.js b/dist/errors.js
-index 555bc15b3d8d0feb67c4678023838f436a31f901..1d7cc0acab3b2eaad618ced5bddedb5186e04003 100644
+index 555bc15..dfa5432 100644
 --- a/dist/errors.js
 +++ b/dist/errors.js
-@@ -74,3 +74,16 @@ export class ConversationIdle extends Error {
+@@ -73,4 +73,18 @@ export class ConversationIdle extends Error {
+         this.conversationId = conversationId;
      }
  }
- //# sourceMappingURL=errors.js.map
+-//# sourceMappingURL=errors.js.map
+\ No newline at end of file
++
 +/**
 + * Internal: a `beforeInput` hook threw for the queued submission `submission`. The Session rolls the commit back and
 + * runs its whole callback again with that submission refused, at most once per submission: the callback's transaction
@@ -103,8 +106,9 @@ index 555bc15b3d8d0feb67c4678023838f436a31f901..1d7cc0acab3b2eaad618ced5bddedb51
 +        this.submission = submission;
 +    }
 +}
++//# sourceMappingURL=errors.js.map
 diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
-index c403297c5dc7f4e7738f3928225ffb7baf0a7e79..7bd363e6c316b54faa3d99ab6a928dcca881fbbb 100644
+index c403297..7bd363e 100644
 --- a/dist/harness/compaction.js
 +++ b/dist/harness/compaction.js
 @@ -94,7 +94,8 @@ export const CompactionTask = defineTask({
@@ -118,7 +122,7 @@ index c403297c5dc7f4e7738f3928225ffb7baf0a7e79..7bd363e6c316b54faa3d99ab6a928dcc
                  firstKept,
              };
 diff --git a/dist/harness/generation.js b/dist/harness/generation.js
-index cb9461c181f2aba124f5a0e57f8f45251026544f..50b02eff3253f8f32a003bded2e805042c2bb0a0 100644
+index cb9461c..50b02ef 100644
 --- a/dist/harness/generation.js
 +++ b/dist/harness/generation.js
 @@ -6,7 +6,7 @@ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.j
@@ -252,7 +256,7 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..50b02eff3253f8f32a003bded2e80504
                  status: "unanswered",
                  reason: "turn_limit",
 diff --git a/dist/harness/harness.js b/dist/harness/harness.js
-index 0d2d784019ed1d09e622dfe1b74571129ffe5111..29dc7fbbdb83323bebd4a8ca9bf2e2a0eb952ca1 100644
+index 0d2d784..29dc7fb 100644
 --- a/dist/harness/harness.js
 +++ b/dist/harness/harness.js
 @@ -6,7 +6,7 @@ import { ResetEntry } from "../entries.js";
@@ -323,7 +327,7 @@ index 0d2d784019ed1d09e622dfe1b74571129ffe5111..29dc7fbbdb83323bebd4a8ca9bf2e2a0
          this.assertUsable();
          return this.#tasks.wake();
 diff --git a/dist/harness/inbox.d.ts b/dist/harness/inbox.d.ts
-index b263cfb8f44c686ce0dfa0269cf0a15369c43f42..d284241b7f0d24abfe77b0174de4bc2cefd90c18 100644
+index b263cfb..d284241 100644
 --- a/dist/harness/inbox.d.ts
 +++ b/dist/harness/inbox.d.ts
 @@ -26,6 +26,9 @@ export declare const InboxDoc: import("../types.ts").ConversationDocToken<InboxS
@@ -354,7 +358,7 @@ index b263cfb8f44c686ce0dfa0269cf0a15369c43f42..d284241b7f0d24abfe77b0174de4bc2c
  /** The kind and data of an input's entry as strict JSON, without other fields an untyped caller might pass. */
  export declare function pickInputEntry({ kind, data }: InputEntry): JsonRepresentation<InputEntry>;
 diff --git a/dist/harness/inbox.js b/dist/harness/inbox.js
-index 35d2c0b8383b5d494a5f432e6fca9197bc36514e..b04728fce33844f75439745e2a3048ac06184037 100644
+index 35d2c0b..b04728f 100644
 --- a/dist/harness/inbox.js
 +++ b/dist/harness/inbox.js
 @@ -1,6 +1,7 @@
@@ -493,7 +497,7 @@ index 35d2c0b8383b5d494a5f432e6fca9197bc36514e..b04728fce33844f75439745e2a3048ac
  /** The kind and data of an input's entry as strict JSON, without other fields an untyped caller might pass. */
  export function pickInputEntry({ kind, data }) {
 diff --git a/dist/harness/scheduler.d.ts b/dist/harness/scheduler.d.ts
-index 5881fa888ef51eec3c39e20bf75dbf30bafda05c..62cf3cc82854ddf75a6e0ddce6c644b533bb2478 100644
+index 5881fa8..62cf3cc 100644
 --- a/dist/harness/scheduler.d.ts
 +++ b/dist/harness/scheduler.d.ts
 @@ -119,6 +119,8 @@ export declare class TaskScheduler {
@@ -506,7 +510,7 @@ index 5881fa888ef51eec3c39e20bf75dbf30bafda05c..62cf3cc82854ddf75a6e0ddce6c644b5
       * Why a live task cannot run here, if it cannot: its definition is missing, too old, or failed to migrate. A running
       * task, an abort-marked one, and one holding its outcome are never blocked.
 diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
-index 64e6e6e8761cab44477f2477028851b64a03c475..643f549efe08c5288b7527ae65e8a664b5ef6eb0 100644
+index 64e6e6e..643f549 100644
 --- a/dist/harness/scheduler.js
 +++ b/dist/harness/scheduler.js
 @@ -194,6 +194,7 @@ export class TaskScheduler {
@@ -572,7 +576,7 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..643f549efe08c5288b7527ae65e8a664
                      catch (error) {
                          if (invocation.controller.signal.aborted)
 diff --git a/dist/harness/submissions.js b/dist/harness/submissions.js
-index 908492f520c857c8198355820ad9de96fc6ff713..880de51580667db6005b76825937901ccefc792b 100644
+index 908492f..880de51 100644
 --- a/dist/harness/submissions.js
 +++ b/dist/harness/submissions.js
 @@ -2,9 +2,10 @@ import { withTelemetry } from "@earendil-works/chord/context";
@@ -660,7 +664,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..880de51580667db6005b76825937901c
      const input = { ...fields, type: "input", status: "placed", entry: entry.id };
      const { id } = await tx.createSubmission(input);
 diff --git a/dist/harness/tool.js b/dist/harness/tool.js
-index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..9c0bae0f849b08ea42588e198e5466fbc8d434e0 100644
+index 83571ac..9c0bae0 100644
 --- a/dist/harness/tool.js
 +++ b/dist/harness/tool.js
 @@ -72,7 +72,7 @@ export const ToolTask = defineTask({
@@ -684,7 +688,7 @@ index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..9c0bae0f849b08ea42588e198e5466fb
              });
              if (block !== undefined) {
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index b122613225b7b4238ecc80497f726d8efaf5f44d..d6f67b100a26819b4e9f238ae0895911ad573869 100644
+index b122613..d6f67b1 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
 @@ -54,7 +54,7 @@ export type SubmissionDraft = {
@@ -720,7 +724,7 @@ index b122613225b7b4238ecc80497f726d8efaf5f44d..d6f67b100a26819b4e9f238ae0895911
      beforeRequest(request: {
          readonly messages: readonly Message[];
 diff --git a/dist/session/session.d.ts b/dist/session/session.d.ts
-index c7843cd0c2e0a722f4aa3324d1c8cf58863a3f21..8c1d00290ab5cd08b65359940603e4b120638334 100644
+index c7843cd..8c1d002 100644
 --- a/dist/session/session.d.ts
 +++ b/dist/session/session.d.ts
 @@ -1,7 +1,7 @@
@@ -744,7 +748,7 @@ index c7843cd0c2e0a722f4aa3324d1c8cf58863a3f21..8c1d00290ab5cd08b65359940603e4b1
       * Runs inside every transaction that creates or forks a conversation, after the conversation record is staged. A
       * plain Session stages nothing; a Harness stages its built-in documents.
 diff --git a/dist/session/session.js b/dist/session/session.js
-index 86978d80b597c7cd059f36ab23cd4fa115da55f5..93ee2bd8d764cd88d2d1424a2cdb2db08a401adc 100644
+index 9167948..ad79a8d 100644
 --- a/dist/session/session.js
 +++ b/dist/session/session.js
 @@ -2,7 +2,7 @@ import { awaitWithContext, BACKGROUND_CONTEXT, withoutAbortSignal } from "@earen
@@ -753,7 +757,7 @@ index 86978d80b597c7cd059f36ab23cd4fa115da55f5..93ee2bd8d764cd88d2d1424a2cdb2db0
  import { addressId, checkRecordScope, checkRecordVersion, materializeDocument, resolveAddress, } from "../documents.js";
 -import { ReadOnlySession, SessionFailed, StorageRequestError } from "../errors.js";
 +import { PlacementRefused, ReadOnlySession, SessionFailed, StorageRequestError } from "../errors.js";
- import { idFromNumber } from "../ids.js";
+ import { identityProblem, idFromNumber } from "../ids.js";
  import { hostTimers } from "../timers.js";
  import { CachedStorage, scopeOf } from "./cached-storage.js";
 @@ -224,6 +224,8 @@ export class SessionImpl {
@@ -804,7 +808,7 @@ index 86978d80b597c7cd059f36ab23cd4fa115da55f5..93ee2bd8d764cd88d2d1424a2cdb2db0
          try {
              result = await change(tx);
 diff --git a/dist/session/transaction.d.ts b/dist/session/transaction.d.ts
-index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..86e690609b7384eac4c2500fb47994f3f290ee8b 100644
+index 8bdc817..86e6906 100644
 --- a/dist/session/transaction.d.ts
 +++ b/dist/session/transaction.d.ts
 @@ -50,6 +50,8 @@ export interface TransactionHost {
@@ -828,10 +832,10 @@ index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..86e690609b7384eac4c2500fb47994f3
      appendEntry<D extends JsonValue>(token: Entry<D>, conversationId: ConversationId, value: TypedEntryDraft<NoInfer<D>>): Promise<TypedEntry<D>>;
      createTask<I, S extends {
 diff --git a/dist/session/transaction.js b/dist/session/transaction.js
-index c8dda056ccd1290af3dd4b1f1a7d153025097113..c6a327a54b8116b62f680d0444703c5a8cf7ebaf 100644
+index 9ce3e9f..487d8f6 100644
 --- a/dist/session/transaction.js
 +++ b/dist/session/transaction.js
-@@ -59,10 +59,15 @@ export class Transaction {
+@@ -60,10 +60,15 @@ export class Transaction {
      #documents = [];
      /** Latest transaction-local incarnation or retirement marker at each logical address. */
      #latestDocumentByAddress = new Map();
@@ -848,7 +852,7 @@ index c8dda056ccd1290af3dd4b1f1a7d153025097113..c6a327a54b8116b62f680d0444703c5a
      }
      /** Internal: the context of the commit this transaction belongs to. */
      get context() {
-@@ -168,6 +173,12 @@ export class Transaction {
+@@ -169,6 +174,12 @@ export class Transaction {
          this.#assertOpen();
          return record;
      }
@@ -862,7 +866,7 @@ index c8dda056ccd1290af3dd4b1f1a7d153025097113..c6a327a54b8116b62f680d0444703c5a
          if (typeof first === "number")
              return this.#appendEntry(first, second);
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index 2bc11e93fba8eb8439f370cefc68281381d56b0a..d4b3bd44dc3af5471018c554563d24c2467a6d23 100644
+index d8435c7..76f70d8 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
 @@ -223,9 +223,10 @@ export type PhaseHandler<I, P, S, R, H extends object> = (task: RunningTask<I, P

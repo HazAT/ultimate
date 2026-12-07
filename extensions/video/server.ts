@@ -163,7 +163,7 @@ export default function videoExtension(
     tasks: [Prepare, Remove],
     hooks: [
       hook(GenerationTask, {
-        // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook.
+        // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook.
         beforeInput: async (input, { conversationId, agent }) =>
           videoRouteNote(input, await agent(conversationId), Date.now()),
       }),

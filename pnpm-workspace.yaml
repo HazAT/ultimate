@@ -3,15 +3,15 @@ allowBuilds:
   esbuild: true
   protobufjs: false
 minimumReleaseAgeExclude:
-  - '@earendil-works/chord@1.7.0'
-  - '@earendil-works/pi-agent-core@1.7.0'
-  - '@earendil-works/pi-ai@1.7.0'
-  - '@earendil-works/pi-codemode@1.7.0'
-  - '@earendil-works/pi-coding-agent@1.7.0'
-  - '@earendil-works/pi-durable@1.7.0'
-  - '@earendil-works/pi-mcp@1.7.0'
-  - '@earendil-works/pi-telemetry@1.7.0'
-  - '@earendil-works/pi-tui@1.7.0'
+  - '@earendil-works/chord@1.8.0'
+  - '@earendil-works/pi-agent-core@1.8.0'
+  - '@earendil-works/pi-ai@1.8.0'
+  - '@earendil-works/pi-codemode@1.8.0'
+  - '@earendil-works/pi-coding-agent@1.8.0'
+  - '@earendil-works/pi-durable@1.8.0'
+  - '@earendil-works/pi-mcp@1.8.0'
+  - '@earendil-works/pi-telemetry@1.8.0'
+  - '@earendil-works/pi-tui@1.8.0'
   - '@voidzero-dev/vite-plus-darwin-arm64@1.4.0'
   - '@voidzero-dev/vite-plus-darwin-x64@1.4.0'
   - '@voidzero-dev/vite-plus-linux-arm64-gnu@1.4.0'
@@ -21,23 +21,23 @@ minimumReleaseAgeExclude:
   - '@voidzero-dev/vite-plus-win32-arm64-msvc@1.4.0'
   - '@voidzero-dev/vite-plus-win32-x64-msvc@1.4.0'
   - vite-plus@1.4.0
-  - '@earendil-works/pi-schema@1.7.0'
+  - '@earendil-works/pi-schema@1.8.0'
   - '@lucide/solid@1.76.0'
   - '@solidjs/signals@2.0.3'
   - '@solidjs/web@2.0.3'
   - solid-js@2.0.3
-# Pi upstream: @earendil-works/chord@1.7.0 dist/output.js — sanitizeOutput keeps numeric SGR colours, which 1.7.0 strips with the other escape sequences. Drop when Pi keeps SGR.
-# Pi upstream: @earendil-works/pi-durable@1.7.0 dist/harness/inbox.js, dist/harness/harness.js — transactional beforeInput hook places entries before a new run’s first input; its api.agent(id) resolves agents within that transaction, and hooks of extensions an earlier hook enabled run too. Drop when Pi ships input-placement hooks.
-# Pi upstream: @earendil-works/pi-durable@1.7.0 dist/harness/inbox.js, dist/harness/submissions.js, dist/harness/generation.js — refuseInput refuses an input at submit and settles queued inputs unanswered at a boundary, keeping the finished answer (also when beforeInput throws there); prepareInput runs off the commit line first; a boundary that places no input (afterRun hold, turn limit) runs no beforeInput. Drop when Pi ships input-placement hooks.
-# Pi upstream: @earendil-works/pi-durable@1.7.0 dist/harness/inbox.js, dist/types.d.ts — mark entries placed from input submissions. Drop when Pi ships input provenance.
-# Pi upstream: @earendil-works/pi-durable@1.7.0 dist/harness/scheduler.js, dist/harness/harness.js — Harness.hold()/release() keep the scheduler from starting task runs. Drop when Pi Durable ships a scheduler hold.
-# Pi upstream: @earendil-works/pi-durable@1.7.0 dist/env/node.js — NodeExecutionEnv takes a spawn option (lib/spawn.ts starts processes from a small helper). Drop when Pi Durable lets an environment choose how it starts processes.
-# Pi upstream: @earendil-works/pi-durable@1.7.0 dist/harness/compaction.js: a compaction summary may use the model's output limit, as pi-coding-agent's has since pi #9512, instead of 0.8 × reserveTokens, which reasoning used up. Drop when Pi Durable sizes summaries the same way.
-# Pi upstream: @earendil-works/pi-durable@1.7.0 dist/harness/scheduler.js, dist/harness/tool.js, dist/types.d.ts — HookRunner.each passes each handler's extension name, and a beforeTool hook that throws blocks the call with a message naming that extension instead of the bare error. Drop when Pi Durable names the extension.
-# patches/@earendil-works__chord@1.7.0.patch and patches/@earendil-works__pi-durable@1.7.0.patch: pnpm errors when a versioned patch no longer matches.
-# Pi upstream: @earendil-works/pi-ai@1.7.0 dist/api/constrained-sampling.js — getGrammarToolInput replays a recorded grammar tool call without its string input as its JSON instead of throwing, which failed every later request of the conversation. Drop when upstream replays such calls.
-# Pi upstream: @earendil-works/pi-coding-agent@1.7.0 dist/core/model-runtime.js — ModelRuntime.create() passes an authContext option to createModels, so provider keys in Ultimate's Secrets resolve like environment variables (lib/secrets.ts secretsAuthContext). Drop when upstream accepts an authContext.
-# Pi upstream: @earendil-works/pi-ai@1.7.0 dist/models.js, dist/models.d.ts and @earendil-works/pi-coding-agent@1.7.0 dist/core/model-runtime.js — ModelRuntime's stream, streamSimple and streamDeferred observe each request with pi-ai's observeModelRequest, as pi-ai's own Models does, so a request given a telemetry span emits pi.ai.request spans and model metrics (1.7.0 passes no observer). Drop when upstream observes ModelRuntime requests.
+# Pi upstream: @earendil-works/chord@1.8.0 dist/output.js — sanitizeOutput keeps numeric SGR colours, which 1.8.0 strips with the other escape sequences. Drop when Pi keeps SGR.
+# Pi upstream: @earendil-works/pi-durable@1.8.0 dist/harness/inbox.js, dist/harness/harness.js — transactional beforeInput hook places entries before a new run’s first input; its api.agent(id) resolves agents within that transaction, and hooks of extensions an earlier hook enabled run too. Drop when Pi ships input-placement hooks.
+# Pi upstream: @earendil-works/pi-durable@1.8.0 dist/harness/inbox.js, dist/harness/submissions.js, dist/harness/generation.js — refuseInput refuses an input at submit and settles queued inputs unanswered at a boundary, keeping the finished answer (also when beforeInput throws there); prepareInput runs off the commit line first; a boundary that places no input (afterRun hold, turn limit) runs no beforeInput. Drop when Pi ships input-placement hooks.
+# Pi upstream: @earendil-works/pi-durable@1.8.0 dist/harness/inbox.js, dist/types.d.ts — mark entries placed from input submissions. Drop when Pi ships input provenance.
+# Pi upstream: @earendil-works/pi-durable@1.8.0 dist/harness/scheduler.js, dist/harness/harness.js — Harness.hold()/release() keep the scheduler from starting task runs. Drop when Pi Durable ships a scheduler hold.
+# Pi upstream: @earendil-works/pi-durable@1.8.0 dist/env/node.js — NodeExecutionEnv takes a spawn option (lib/spawn.ts starts processes from a small helper). Drop when Pi Durable lets an environment choose how it starts processes.
+# Pi upstream: @earendil-works/pi-durable@1.8.0 dist/harness/compaction.js: a compaction summary may use the model's output limit, as pi-coding-agent's has since pi #9512, instead of 0.8 × reserveTokens, which reasoning used up. Drop when Pi Durable sizes summaries the same way.
+# Pi upstream: @earendil-works/pi-durable@1.8.0 dist/harness/scheduler.js, dist/harness/tool.js, dist/types.d.ts — HookRunner.each passes each handler's extension name, and a beforeTool hook that throws blocks the call with a message naming that extension instead of the bare error. Drop when Pi Durable names the extension.
+# patches/@earendil-works__chord@1.8.0.patch and patches/@earendil-works__pi-durable@1.8.0.patch: pnpm errors when a versioned patch no longer matches.
+# Pi upstream: @earendil-works/pi-ai@1.8.0 dist/api/constrained-sampling.js — getGrammarToolInput replays a recorded grammar tool call without its string input as its JSON instead of throwing, which failed every later request of the conversation. Drop when upstream replays such calls.
+# Pi upstream: @earendil-works/pi-coding-agent@1.8.0 dist/core/model-runtime.js — ModelRuntime.create() passes an authContext option to createModels, so provider keys in Ultimate's Secrets resolve like environment variables (lib/secrets.ts secretsAuthContext). Drop when upstream accepts an authContext.
+# Pi upstream: @earendil-works/pi-ai@1.8.0 dist/models.js, dist/models.d.ts and @earendil-works/pi-coding-agent@1.8.0 dist/core/model-runtime.js — ModelRuntime's stream, streamSimple and streamDeferred observe each request with pi-ai's observeModelRequest, as pi-ai's own Models does, so a request given a telemetry span emits pi.ai.request spans and model metrics (1.8.0 passes no observer). Drop when upstream observes ModelRuntime requests.
 # Pi upstream: @earendil-works/pi-claude-code@0.1.0 (d5b5e04c314d3452d357174d16d10dda34daa2d2) src/claude-cli.ts — rebuild replay cache markers within Claude's four-block limit; word a response that ends without Claude Code's own error so pi-ai retries it ("stream ended without"), with stderr as detail only (#562356); accept the bare-string first user message Claude Code sends when replaying a history that starts with "/"; src/stream.ts — resolve a tool named without its MCP prefix instead of ending the turn, and parse a streaming tool call's partial arguments; src/transcript.ts — define later tools inline (inline-tools beta) instead of falling back to one merged system prompt after a tool redefinition. Drop when upstream fixes this.
 # Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/claude-cli.ts — drain waits remove error listeners, and turn and discovery stdin absorb write errors without a pending drain. Drop when upstream fixes this.
 # Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/claude-cli.ts — useSpawn() sets how Claude Code's processes start (lib/spawn.ts). Drop when upstream accepts a spawn function.
@@ -56,8 +56,8 @@ minimumReleaseAgeExclude:
 overrides:
   vite: 8.3.5
 patchedDependencies:
-  '@earendil-works/chord@1.7.0': patches/@earendil-works__chord@1.7.0.patch
-  '@earendil-works/pi-ai@1.7.0': patches/@earendil-works__pi-ai@1.7.0.patch
+  '@earendil-works/chord@1.8.0': patches/@earendil-works__chord@1.8.0.patch
+  '@earendil-works/pi-ai@1.8.0': patches/@earendil-works__pi-ai@1.8.0.patch
   '@earendil-works/pi-claude-code@0.1.0': patches/@earendil-works__pi-claude-code@0.1.0.patch
-  '@earendil-works/pi-coding-agent@1.7.0': patches/@earendil-works__pi-coding-agent@1.7.0.patch
-  '@earendil-works/pi-durable@1.7.0': patches/@earendil-works__pi-durable@1.7.0.patch
+  '@earendil-works/pi-coding-agent@1.8.0': patches/@earendil-works__pi-coding-agent@1.8.0.patch
+  '@earendil-works/pi-durable@1.8.0': patches/@earendil-works__pi-durable@1.8.0.patch

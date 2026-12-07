@@ -8,7 +8,7 @@ import type {
   JsonObject,
 } from '@earendil-works/pi-durable'
 
-// Pi upstream: @earendil-works/pi-durable@1.7.0 src/storage/sqlite/migrations.ts — conversation/entry JSON records and document revisions; fork cutoffs follow src/storage/sqlite/storage.ts. Drop when Pi's SQLite storage opens over a read-only connection: 1.7.0's readOnly Harness still sets WAL mode, runs migrations and checkpoints the file on close.
+// Pi upstream: @earendil-works/pi-durable@1.8.0 src/storage/sqlite/migrations.ts — conversation/entry JSON records and document revisions; fork cutoffs follow src/storage/sqlite/storage.ts. Drop when Pi's SQLite storage opens over a read-only connection: 1.7.0's readOnly Harness still sets WAL mode, runs migrations and checkpoints the file on close.
 export function openChapter(database: string) {
   const db = new DatabaseSync(database, { readOnly: true })
   const conversations = () =>
@@ -43,9 +43,9 @@ export function openChapter(database: string) {
   const document = (kind: string, owner: number) => {
     const row = db
       .prepare(
-        "SELECT id FROM documents WHERE kind = ? AND scope_kind = 'conversation' AND owner_id = ? AND family = 0 AND retired_at IS NULL ORDER BY created_at DESC LIMIT 1",
+        "SELECT id FROM documents WHERE kind IN (?, ?) AND scope_kind = 'conversation' AND owner_id = ? AND family = 0 AND retired_at IS NULL ORDER BY created_at DESC LIMIT 1",
       )
-      .get(JSON.stringify(kind), owner)
+      .get(kind, JSON.stringify(kind), owner)
     if (!row) return undefined
     const base = db
       .prepare(

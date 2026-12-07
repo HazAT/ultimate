@@ -17,7 +17,7 @@ const live = new DatabaseSync(source, { readOnly: true })
 live.exec(`VACUUM INTO '${target.replaceAll("'", "''")}'`)
 live.close()
 
-// Pi upstream: @earendil-works/pi-durable@1.7.0 src/storage/sqlite/migrations.ts — a document is a `documents` row
+// Pi upstream: @earendil-works/pi-durable@1.8.0 src/storage/sqlite/migrations.ts — a document is a `documents` row
 // plus `document_revisions` (a base, then deltas of chord ops), each revision numbered from durable_metadata.next_seq.
 const db = new DatabaseSync(target)
 try {
@@ -28,7 +28,7 @@ try {
   const now = Date.now()
   const doc = db
     .prepare(
-      `SELECT id FROM documents WHERE kind = '"pause.state"' AND scope_kind = 'conversation' AND owner_id = 1 AND retired_at IS NULL`,
+      `SELECT id FROM documents WHERE kind = 'pause.state' AND scope_kind = 'conversation' AND owner_id = 1 AND retired_at IS NULL`,
     )
     .get()?.id as number | undefined
   // A home that was never paused has no document to extend; pause it once (⌘K Pause, then Play) and copy again.
