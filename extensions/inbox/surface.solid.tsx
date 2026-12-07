@@ -10,12 +10,13 @@ import { useSelection } from './selection.solid.tsx'
 import { Waiting } from './ui.solid.tsx'
 
 export function Inbox() {
-  const { entries, messages, failures } = Waiting()
+  const { entries, all, messages, failures } = Waiting()
   const viewport = useViewport()
   const phone = () => viewport() !== 'desktop'
   const now = useNow(60_000)
-  const { item, selected, setSelected } = useSelection(entries)
-  const rows = createMemo(() => entries().map(toRow))
+  const today = createMemo(() => (entries().length ? [] : answeredToday(messages(), now())))
+  const { item, selected, setSelected } = useSelection(all)
+  const rows = createMemo(() => all().map(toRow))
   const paneFailures = (<span class="contents" />) as HTMLElement
   const close = () => setSelected((current) => current && { ...current, open: false })
   const takeover = useProvided(
@@ -57,21 +58,18 @@ export function Inbox() {
           {failures}
           {paneFailures}
         </div>
-        <Show
-          when={entries().length > 0 || takeover() != null}
-          fallback={<Zero today={answeredToday(messages(), now())} />}
-        >
+        <Show when={all().length > 0 || takeover() != null} fallback={<Zero today={today()} />}>
           <Show
             when={!phone()}
             fallback={
-              <Show when={reading()} fallback={<List phone rows={rows()} />}>
+              <Show when={reading()} fallback={<List phone rows={rows()} today={today()} />}>
                 {pane()}
               </Show>
             }
           >
             <div class="flex min-h-0 flex-1">
               <div class="flex w-[24rem] shrink-0 flex-col border-r border-border/70">
-                <List phone={false} rows={rows()} />
+                <List phone={false} rows={rows()} today={today()} />
               </div>
               {pane()}
             </div>
@@ -117,6 +115,6 @@ export function AppBadge() {
 }
 
 export function WaitingLink() {
-  const { entries } = Waiting()
-  return <LinkOverlay entries={entries()} />
+  const { all } = Waiting()
+  return <LinkOverlay entries={all()} />
 }

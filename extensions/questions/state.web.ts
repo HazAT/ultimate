@@ -1,6 +1,6 @@
 import type { Question } from '../messages/refs.ts'
 import { choices } from '../../lib/question-cards.shared.ts'
-import type { Draft } from '../../lib/question-cards.shared.ts'
+import type { CardState, Choice, Draft } from '../../lib/question-cards.shared.ts'
 
 export {
   cardKey,
@@ -34,6 +34,29 @@ export function answerOf(question: Question, draft: Draft | undefined) {
     return draft.text?.trim() ?? ''
   const labels = labelsIncludingTypedMultiAnswer(question, draft)
   return question.kind === 'multi' ? labels.join(', ') : (labels[0] ?? '')
+}
+
+export function selectChoice(
+  old: CardState,
+  index: number,
+  option: number,
+  choice: Choice,
+  multi: boolean,
+  pressed?: boolean,
+): CardState {
+  const previous = old.drafts[index] ?? { chosen: [] }
+  const on = pressed ?? !(choice.custom ? previous.other : previous.chosen.includes(option))
+  const next = multi
+    ? choice.custom
+      ? { ...previous, other: on }
+      : {
+          ...previous,
+          chosen: on
+            ? [...new Set([...previous.chosen, option])].toSorted((a, b) => a - b)
+            : previous.chosen.filter((i) => i !== option),
+        }
+    : { ...previous, chosen: choice.custom ? [] : [option], other: !!choice.custom }
+  return { ...old, current: index, drafts: { ...old.drafts, [index]: next } }
 }
 
 export const answered = (questions: Question[], drafts: Record<number, Draft | undefined>) =>

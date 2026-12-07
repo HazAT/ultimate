@@ -11,6 +11,7 @@ export type InboxItem = {
   title: string
   gist?: string
   pane: JSX.Element
+  settled?: { at: number; by: string }
 }
 
 export const InboxItems = definePoint<null, InboxItem[]>('inbox.items')

@@ -12,7 +12,7 @@ export const SELECTED = 'ext.inbox.selected'
 export const WAIT_WARNING_AFTER_MS = 60 * 60_000
 export const amber = 'text-amber-700 dark:text-amber-300'
 
-export type Anchor = { key: string; at: number }
+export type Anchor = { key: string; at: number; settledAt?: number }
 export type Selection = (Anchor & { open: boolean }) | null
 export type Entry = Anchor &
   ({ message: Message; item?: undefined } | { item: InboxItem; message?: undefined })
@@ -24,6 +24,7 @@ export type Row = Anchor &
     gist?: string
     more?: number
     message?: number
+    settled?: InboxItem['settled']
   }
 export type Answered = Sender & { id: number; at: number; title: string }
 
@@ -48,17 +49,37 @@ export const inboxItems = (
         at: message.at,
         message,
       })),
-    ...provided.flat().map((item) => ({ key: item.key, at: item.at, item })),
-  ].toSorted(byAge)
+    ...provided
+      .flat()
+      .map((item) => ({ key: item.key, at: item.at, settledAt: item.settled?.at, item })),
+  ].toSorted(byDisplayOrder)
 
 const byAge = (a: Anchor, b: Anchor) => a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
 
+function byDisplayOrder(a: Anchor, b: Anchor) {
+  if (a.settledAt === undefined) return b.settledAt === undefined ? byAge(a, b) : -1
+  if (b.settledAt === undefined) return 1
+  return b.settledAt - a.settledAt || byAge(a, b)
+}
+
+export const selectAnchor = ({ key, at, settledAt }: Anchor, open: boolean): Selection => ({
+  key,
+  at,
+  ...(settledAt === undefined ? {} : { settledAt }),
+  open,
+})
+
 export function shown<T extends Anchor>(entries: readonly T[], selected: Selection): T | undefined {
   if (!selected) return entries[0]
+  const exact = entries.find((entry) => entry.key === selected.key)
+  if (exact) return exact
+  const group = entries.filter(
+    (entry) => (entry.settledAt === undefined) === (selected.settledAt === undefined),
+  )
   return (
-    entries.find((entry) => entry.key === selected.key) ??
-    entries.find((entry) => byAge(entry, selected) > 0) ??
-    entries.at(-1)
+    group.find((entry) => byDisplayOrder(entry, selected) > 0) ??
+    group.at(-1) ??
+    (selected.settledAt === undefined ? entries[0] : entries.at(-1))
   )
 }
 
@@ -70,11 +91,14 @@ export function selectionAfterChange(
 ): Selection | undefined {
   if (!selected) return undefined
   const entry = entries.find((candidate) => candidate.key === selected.key)
-  if (entry) return entry.at === selected.at ? undefined : { ...selected, at: entry.at }
+  if (entry)
+    return entry.at === selected.at && entry.settledAt === selected.settledAt
+      ? undefined
+      : selectAnchor(entry, selected.open)
   const linkStillLoading = selected.at === UNLOADED
   if (linkStillLoading) return undefined
   const successor = shown(entries, selected)
-  return successor && { key: successor.key, at: successor.at, open: selected.open }
+  return successor && selectAnchor(successor, selected.open)
 }
 
 export type CardMention = {
@@ -140,16 +164,18 @@ export const senderOf = (entry: Entry): Sender =>
   sender(entry.message ? entry.message.from : entry.item.conversation)
 
 export function toRow(entry: Entry): Row {
-  const { key, at, message, item } = entry
+  const { key, at, settledAt, message, item } = entry
   return {
     key,
     at,
+    settledAt,
     ...senderOf(entry),
     tag: tagOf(entry),
     title: readerText(message ? lead(message.text).title : item.title),
     gist: message ? message.questions?.[0]?.text : item.gist,
     more: Math.max(0, (message?.questions?.length ?? 0) - 1),
     message: message?.id,
+    settled: item?.settled,
   }
 }
 

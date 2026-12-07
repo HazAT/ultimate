@@ -15,16 +15,17 @@ export function Waiting() {
   const failures = (<span class="contents" />) as HTMLElement
   const provided = useAllProvided(InboxItems, () => null, failures)
   const messages = () => (log() ?? emptyMessages).messages
-  const entries = createMemo(() => inboxItems(messages(), provided()))
+  const all = createMemo(() => inboxItems(messages(), provided()))
+  const entries = createMemo(() => all().filter((entry) => entry.settledAt === undefined))
   const loaded = () => log() !== undefined
-  return { entries, messages, failures, loaded }
+  return { entries, all, messages, failures, loaded }
 }
-/** Every provider's waiting items, merged in the Inbox and its counters in waiting order. */
+/** Provider items shown in the Inbox, with only unsettled items counted as waiting. */
 export { InboxItems } from './points.web.ts'
 /** A pane to show instead of the focused question, or undefined to keep the Inbox's own pane. */
 export { QuestionPane } from './points.web.ts'
 /**
  * A waiting item, whose unique key selects it from `?inbox=<key>` or `inbox:open { key }`; `at` is when it started
- * waiting, in epoch milliseconds, and orders the list oldest first.
+ * waiting, in epoch milliseconds. Keep the key and asked time when setting `settled`, and supply a read-only pane.
  */
 export type { InboxItem } from './points.web.ts'

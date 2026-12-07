@@ -27,7 +27,7 @@ import { MessagesDoc } from '../messages/refs.ts'
 import { answerable, keyCard, openQuestions, waitsOnUser } from './open.web.ts'
 import type { Message } from './open.web.ts'
 import type { EntryRecord } from '@earendil-works/pi-durable'
-import { QuestionItem } from './question.solid.tsx'
+import { QuestionFormView } from './form.solid.tsx'
 import { AnswerAction, DismissAction } from './refs.ts'
 import type { Reply } from './refs.ts'
 import { ANSWER_UNDO_WINDOW_MS, SendButton } from './send.solid.tsx'
@@ -41,6 +41,7 @@ import {
   choiceForKey,
   choices,
   keyOf,
+  selectChoice,
 } from './state.web.ts'
 import type { CardState, Draft } from './state.web.ts'
 
@@ -205,22 +206,7 @@ function AnswerCard(props: CardProps & { id: number }) {
     const question = questions()[index]
     const choice = question && choices(question)[option]
     if (!choice) return
-    change((old) => {
-      const previous = old.drafts[index] ?? { chosen: [] }
-      const on = pressed ?? !(choice.custom ? previous.other : previous.chosen.includes(option))
-      const next =
-        question.kind === 'multi'
-          ? choice.custom
-            ? { ...previous, other: on }
-            : {
-                ...previous,
-                chosen: on
-                  ? [...new Set([...previous.chosen, option])].toSorted((a, b) => a - b)
-                  : previous.chosen.filter((i) => i !== option),
-              }
-          : { ...previous, chosen: choice.custom ? [] : [option], other: !!choice.custom }
-      return { ...old, current: index, drafts: { ...old.drafts, [index]: next } }
-    })
+    change((old) => selectChoice(old, index, option, choice, question.kind === 'multi', pressed))
     advance?.()
     if (question.kind !== 'multi' && click && !choice.custom && index < questions().length - 1)
       advance = deadline(CHECK_LANDING_BEFORE_ADVANCE_MS, go.bind(null, index + 1, true))
@@ -421,136 +407,93 @@ function AnswerCard(props: CardProps & { id: number }) {
   )
   return (
     <Show when={questions().length} fallback={textOnly()}>
-      <div class={frame()} data-questions-card={card()} ref={root}>
-        <div class="flex items-center gap-2 px-3 pt-2.5 pb-1 font-mono text-[11px] text-muted-foreground">
-          <MessageCircleQuestion class="size-3.5 text-brand" />
-          <span class="text-foreground">
-            {questions().length === 1 ? '1 question' : `${questions().length} questions`}
-          </span>
-          <Show when={questions().length > 1}>
-            <span class="ml-auto flex items-center gap-2">
-              <span>
-                {ready().length}/{questions().length}
-              </span>
-              <span class="flex items-center gap-1" aria-hidden="true">
-                <For each={questions()} keyed={false}>
-                  {(_, i) => (
-                    <span
-                      class={cn(
-                        'h-1 rounded-full transition-[width,background-color] duration-300 ease-out',
-                        word(i) ? 'w-3 bg-brand' : 'w-1.5 bg-muted-foreground/30',
-                      )}
-                    />
-                  )}
-                </For>
-              </span>
+      <QuestionFormView
+        class={frame()}
+        card={card()}
+        frameRef={(element) => {
+          root = element
+        }}
+        allowFiles
+        questions={questions()}
+        scope={`message ${props.id}`}
+        previewMode="markdown"
+        drafts={drafts()}
+        current={current()}
+        disabled={disabled()}
+        hints={hints()}
+        ready={ready().length}
+        onOpen={go}
+        onSelect={(index, option, pressed) => select(index, option, true, pressed)}
+        onText={(index, value) => draft(index, (old) => ({ ...old, text: value }), true)}
+        onFieldKey={fieldKey}
+        onFieldSend={enter}
+        onUploading={uploadingIn}
+        note={note()}
+        onNote={(value) => change((old) => ({ ...old, note: value }), true)}
+        onNoteKey={(event) => {
+          if (event.key !== 'Escape') return false
+          event.preventDefault()
+          event.currentTarget.blur()
+          return true
+        }}
+        onNoteSend={() => Promise.resolve(send(false, writerNow()))}
+        noteRef={(element) => {
+          noteField = element
+        }}
+      >
+        <Show when={hints() && phase() === 'undo'}>
+          <span class="flex items-center gap-x-2.5 font-mono text-[10px] text-muted-foreground/80 max-md:hidden">
+            <span class="flex items-center gap-1">
+              <Key>esc</Key> undo
             </span>
-          </Show>
-        </div>
-        <div class="space-y-0.5 px-1.5">
-          <For each={questions()} keyed={false}>
-            {(question, index) => (
-              <div data-question={index}>
-                <QuestionItem
-                  question={question()}
-                  index={index}
-                  messageId={props.id}
-                  draft={drafts()[index]}
-                  current={index === current()}
-                  disabled={disabled()}
-                  hints={hints()}
-                  onOpen={() => go(index)}
-                  onSelect={(option, pressed) => select(index, option, true, pressed)}
-                  onText={(value) => draft(index, (old) => ({ ...old, text: value }), true)}
-                  onFieldKey={fieldKey}
-                  onFieldSend={enter}
-                  onUploading={uploadingIn(`question ${index}`)}
-                />
-              </div>
-            )}
-          </For>
-        </div>
-        <div class="px-3 pt-2" data-note-box>
-          <PromptBox
-            accepts={{ images: false }}
-            disabled={disabled()}
-            draft={undefined}
-            label={`A note to send with your answer to message ${props.id}`}
-            minimal
-            name={`the note to message ${props.id}`}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape') return false
-              event.preventDefault()
-              event.currentTarget.blur()
-              return true
-            }}
-            onSubmit={() => Promise.resolve(send(false, writerNow()))}
-            onUploading={uploadingIn('note')}
-            onValue={(value) => change((old) => ({ ...old, note: value }), true)}
-            placeholder="Anything else? Sent with your answers, or on its own…"
-            ready={() => ready().length > 0}
-            ref={(element) => {
-              noteField = element
-            }}
-            sendButton={false}
-            value={note()}
+            <span class="flex items-center gap-1">
+              <Key>↵</Key> send now
+            </span>
+          </span>
+        </Show>
+        <Show when={hints() && !locked()}>
+          <span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[10px] text-muted-foreground/80 max-md:hidden">
+            <Show when={shownKeys().length}>
+              <span class="flex items-center gap-1">
+                <For each={shownKeys()}>{(key) => <Key>{key}</Key>}</For> choose
+              </span>
+            </Show>
+            <Show when={questions().length > 1}>
+              <span class="flex items-center gap-1">
+                <Key>↑</Key>
+                <Key>↓</Key> move
+              </span>
+            </Show>
+            <span class="flex items-center gap-1">
+              <Key>↵</Key>
+              {beforeLast() ? 'next' : 'send'}
+            </span>
+            <Show when={!note()}>
+              <span class="flex items-center gap-1">
+                <Key>/</Key> note
+              </span>
+            </Show>
+            <Show when={questions()[current()] && word(current())}>
+              <span class="flex items-center gap-1">
+                <Key>esc</Key> clear
+              </span>
+            </Show>
+          </span>
+        </Show>
+        <span class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+          <Actions disabled={disabled()} class="max-md:h-11" />
+          <SendButton
+            messageId={props.id}
+            phase={phase()}
+            disabled={(!locked() && !ready().length && !note().trim()) || busy() || uploading()}
+            label={sendLabel()}
+            onSend={(source) => send(false, source)}
+            onSendNow={() => send(true)}
+            onUndo={undo}
           />
-        </div>
-        <div class="flex flex-wrap items-center gap-2 px-3 pt-2 pb-2.5">
-          <Show when={hints() && phase() === 'undo'}>
-            <span class="flex items-center gap-x-2.5 font-mono text-[10px] text-muted-foreground/80 max-md:hidden">
-              <span class="flex items-center gap-1">
-                <Key>esc</Key> undo
-              </span>
-              <span class="flex items-center gap-1">
-                <Key>↵</Key> send now
-              </span>
-            </span>
-          </Show>
-          <Show when={hints() && !locked()}>
-            <span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[10px] text-muted-foreground/80 max-md:hidden">
-              <Show when={shownKeys().length}>
-                <span class="flex items-center gap-1">
-                  <For each={shownKeys()}>{(key) => <Key>{key}</Key>}</For> choose
-                </span>
-              </Show>
-              <Show when={questions().length > 1}>
-                <span class="flex items-center gap-1">
-                  <Key>↑</Key>
-                  <Key>↓</Key> move
-                </span>
-              </Show>
-              <span class="flex items-center gap-1">
-                <Key>↵</Key>
-                {beforeLast() ? 'next' : 'send'}
-              </span>
-              <Show when={!note()}>
-                <span class="flex items-center gap-1">
-                  <Key>/</Key> note
-                </span>
-              </Show>
-              <Show when={questions()[current()] && word(current())}>
-                <span class="flex items-center gap-1">
-                  <Key>esc</Key> clear
-                </span>
-              </Show>
-            </span>
-          </Show>
-          <span class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-            <Actions disabled={disabled()} class="max-md:h-11" />
-            <SendButton
-              messageId={props.id}
-              phase={phase()}
-              disabled={(!locked() && !ready().length && !note().trim()) || busy() || uploading()}
-              label={sendLabel()}
-              onSend={(source) => send(false, source)}
-              onSendNow={() => send(true)}
-              onUndo={undo}
-            />
-          </span>
-          {alert()}
-        </div>
-      </div>
+        </span>
+        {alert()}
+      </QuestionFormView>
     </Show>
   )
 }

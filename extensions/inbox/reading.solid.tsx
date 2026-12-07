@@ -86,19 +86,26 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
             <span class="shrink-0 rounded border border-border/70 px-1 font-mono text-[10px] leading-4 text-muted-foreground">
               {tagOf(props.entry)}
             </span>
-            <span class="ml-auto flex items-center gap-1">
-              waited
-              <time
-                class={cn(
-                  'shrink-0 font-mono text-[11px] tabular-nums',
-                  props.now - props.entry.at > WAIT_WARNING_AFTER_MS && amber,
-                )}
-                datetime={time().toISOString()}
-                title={`Asked ${time().toLocaleString()}`}
-              >
-                {formatAgo(props.entry.at, props.now)}
-              </time>
-            </span>
+            <Show
+              when={props.entry.item?.settled}
+              fallback={
+                <span class="ml-auto flex items-center gap-1">
+                  waited
+                  <time
+                    class={cn(
+                      'shrink-0 font-mono text-[11px] tabular-nums',
+                      props.now - props.entry.at > WAIT_WARNING_AFTER_MS && amber,
+                    )}
+                    datetime={time().toISOString()}
+                    title={`Asked ${time().toLocaleString()}`}
+                  >
+                    {formatAgo(props.entry.at, props.now)}
+                  </time>
+                </span>
+              }
+            >
+              {(settled) => <span class="ml-auto">Answered by {settled().by}</span>}
+            </Show>
           </header>
           <h2 class="mt-3 text-[17px] leading-7 font-semibold tracking-[-0.01em]">
             <Markdown text={asOneParagraph(text().title)} without={['img']} />

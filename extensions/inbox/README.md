@@ -1,18 +1,20 @@
 Everything that waits on the user, oldest first, answered in place: the `inbox` surface, first tab after Agent. Its
-items are the open questions in the live Messages log merged with the items other extensions provide (`items.ts`);
-a question leaves the moment it is answered or dismissed, wherever
-that happened, a provided item when its provider stops listing it. Browser only: no `server.ts`, no documents, no
+items are the open questions in the live Messages log merged with the items other extensions provide (`items.web.ts`).
+A native question leaves the waiting list when answered or dismissed. Provided items can move to Answered and stay
+available for reading as long as their provider lists them. Browser only: no `server.ts`, no documents, no
 actions of its own.
 
 ## Provided items (`ui.solid.tsx`)
 
 Another extension puts its own things to do in the Inbox (a command to run in a terminal, say) by providing the
 `InboxItems` point from its `web.solid.tsx`: `provide(InboxItems, () => items)`, where `items` is an accessor of
-`{ key, at, conversation?, tag, title, gist?, pane }[]`. `key` is unique across providers (`shell:12`), `at` when it
+`{ key, at, conversation?, tag, title, gist?, pane, settled? }[]`. `key` is unique across providers (`shell:12`), `at` when it
 started waiting, `tag` the row's kind tag, `title` one line of inline Markdown (rendered without images in the
 reading pane, text only in the list), `pane` the reading pane's content below the title, its buttons included;
-with `conversation` the row names it and the pane offers **Open in branch**. Every provider's items count in the
-sidebar row and the To-dos' "For you" row too: they all read `Waiting` from `ui.solid.tsx`. A provider that throws is left
+with `conversation` the row names it and the pane offers **Open in branch**. To keep an answered item, keep its `key`
+and `at`, supply a read-only `pane` and set `settled: { at, by }` with the answer time in epoch milliseconds and the
+answerer's display name. Answered items sort newest answer first. The sidebar, app badge, and To-dos' "For you" row
+count waiting items. A provider that throws is left
 out behind its inline error card. Items are entries keyed by string; a question's key is `message:<id>`.
 
 ## Surface (`web.solid.tsx`)
@@ -31,12 +33,13 @@ out behind its inline error card. Items are entries keyed by string; a question'
   and the card's own keys (1–9, letters, ↵, ⇧↵) answer the shown item: the Inbox passes `keys` to the card. A
   branch's transcript keeps its own rule (`keyCard`) when the Inbox is not on screen.
 - **Phone**: the list full width; a tap shows the item full screen with a back arrow, the answer card after the text.
-- **Zero**: "Nothing waits on you", the questions answered or dismissed today, and **Back to @ultimate**.
+- **Zero**: "Nothing waits on you" whenever the waiting list is empty, with **Back to @ultimate** when no provided
+  items remain. Questions answered or dismissed today join the **Answered** section when nothing waits.
 
-The durable UI key `ext.inbox.selected` holds `{ key, at, open }`. The list and the reading pane show that key if
-present. If it leaves, they show the next one in the list's order (by age, then key), or the last entry if none is
-that new, and the selection moves to that entry, so a newer arrival never takes its place.
-With no selection they show the oldest entry. Desktop ignores `open`; the phone's back arrow clears `open` without
+The durable UI key `ext.inbox.selected` holds `{ key, at, settledAt?, open }`. The list and reading pane follow that key
+even when its item moves to Answered. If it leaves, the selection follows the next or last entry in its group, falling
+back to the other group when needed. With no selection they show the first waiting item, or the latest answer when
+nothing waits. Desktop ignores `open`; the phone's back arrow clears `open` without
 forgetting the selection.
 
 `?inbox=<key>` on load opens the surface at that entry and removes the parameter from the address. The

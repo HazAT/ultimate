@@ -65,13 +65,15 @@ type FieldKey = KeyboardEvent & { currentTarget: HTMLTextAreaElement }
 function Field(props: {
   value: string
   name: string
+  draftKey?: string
   placeholder: string
   focus?: boolean
   disabled: boolean
   onChange: (value: string) => void
   onKey: (event: FieldKey) => boolean
-  onSend: () => void
-  onUploading: (busy: boolean) => void
+  onSend?: () => void
+  allowFiles?: boolean
+  onUploading?: (busy: boolean) => void
 }) {
   let input: HTMLTextAreaElement | undefined
   createEffect(
@@ -82,15 +84,16 @@ function Field(props: {
   )
   return (
     <PromptBox
-      accepts={{ images: false }}
+      accepts={{ images: false, files: props.allowFiles === true }}
       disabled={props.disabled}
-      draft={undefined}
+      draft={props.draftKey}
       label={`Your answer to ${props.name}`}
       minimal
       name={props.name}
-      onKeyDown={(event) => props.onKey(event)}
-      onSubmit={() => Promise.resolve(props.onSend())}
-      onUploading={(busy) => props.onUploading(busy)}
+      onKeyDown={(event) => props.onKey(event) || (!props.onSend && event.key === 'Enter')}
+      onSubmit={() => Promise.resolve(props.onSend?.())}
+      sendButton={props.onSend ? undefined : false}
+      onUploading={props.onUploading}
       onValue={(value) => props.onChange(value)}
       placeholder={props.placeholder}
       ref={(element) => {
@@ -104,7 +107,9 @@ function Field(props: {
 export function QuestionItem(props: {
   question: Question
   index: number
-  messageId: number
+  scope: string
+  draftKey?: string
+  previewMode: 'markdown' | 'plain'
   draft: Draft | undefined
   current: boolean
   disabled: boolean
@@ -113,14 +118,15 @@ export function QuestionItem(props: {
   onSelect: (choice: number, pressed?: boolean) => void
   onText: (text: string) => void
   onFieldKey: (event: FieldKey) => boolean
-  onFieldSend: () => void
-  onUploading: (busy: boolean) => void
+  onFieldSend?: () => void
+  allowFiles?: boolean
+  onUploading?: (busy: boolean) => void
 }) {
   const list = createMemo(() => choices(props.question))
   const [active, setActive] = createSignal<number>()
   const words = createMemo(() => answerOf(props.question, props.draft))
   const number = () => position(props.question, props.index)
-  const name = () => `question ${number()} · message ${props.messageId}`
+  const name = () => `question ${number()} · ${props.scope}`
   const multi = () => props.question.kind === 'multi'
   const confirm = () => props.question.kind === 'confirm'
   const previews = createMemo(() => list().some((choice) => choice.preview))
@@ -149,13 +155,15 @@ export function QuestionItem(props: {
     <Field
       value={props.draft?.text ?? ''}
       name={name()}
+      draftKey={props.draftKey}
       placeholder={placeholder}
       focus={focus}
       disabled={props.disabled}
       onChange={(value) => props.onText(value)}
       onKey={(event) => props.onFieldKey(event)}
-      onSend={() => props.onFieldSend()}
-      onUploading={(busy) => props.onUploading(busy)}
+      onSend={props.onFieldSend}
+      allowFiles={props.allowFiles}
+      onUploading={props.onUploading}
     />
   )
   const options = () => (
@@ -325,7 +333,14 @@ export function QuestionItem(props: {
                               <span class="text-muted-foreground">No preview for this option.</span>
                             }
                           >
-                            {(text) => <Markdown text={text()} />}
+                            {(text) => (
+                              <Show
+                                when={props.previewMode === 'plain'}
+                                fallback={<Markdown text={text()} />}
+                              >
+                                <pre class="whitespace-pre-wrap break-words">{text()}</pre>
+                              </Show>
+                            )}
                           </Show>
                         </div>
                       </div>

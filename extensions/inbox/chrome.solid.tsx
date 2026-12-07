@@ -1,4 +1,5 @@
 import { Check, ChevronRight, Inbox } from '@lucide/solid'
+import type { JSX } from '@solidjs/web'
 import { For, Show, onSettled } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
@@ -15,7 +16,7 @@ import {
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { StandingAction } from '../subagents/refs.ts'
-import { SELECTED, SURFACE, UNLOADED, amber, keyOf } from './items.web.ts'
+import { SELECTED, SURFACE, UNLOADED, amber, keyOf, selectAnchor } from './items.web.ts'
 import type { Anchor, Answered, Selection } from './items.web.ts'
 
 async function backToUltimate(source: string) {
@@ -33,44 +34,63 @@ export function Zero(props: { today: readonly Answered[] }) {
         <span class="flex size-10 items-center justify-center rounded-full bg-muted/60">
           <Check class="size-5 text-muted-foreground" />
         </span>
-        <h2 class="mt-4 text-[17px] font-semibold tracking-[-0.01em]">Nothing waits on you</h2>
+        <NothingWaiting class="mt-4" />
         <p class="mt-1 text-[14px] text-muted-foreground">Every branch has what it needs.</p>
         <Button class="mt-6" onClick={(_, { source }) => backToUltimate(source)}>
           Back to @ultimate
         </Button>
-        <Show when={props.today.length > 0}>
-          <div class="mt-10 w-full text-left">
-            <div class="section-label px-1 pb-2">Answered today · {props.today.length}</div>
-            <For each={props.today} keyed={(row) => row.id}>
-              {(row) => (
-                <div class="flex min-w-0 items-center gap-2 px-1 py-1.5">
-                  <Check class="size-3 shrink-0 text-muted-foreground/70" />
-                  <span class="max-w-44 shrink-0">
-                    <Show
-                      when={row().conversation}
-                      fallback={<span class="font-mono text-[10.5px]">{row().from}</span>}
-                    >
-                      {(id) => (
-                        <ConversationRef
-                          class="font-mono text-[10.5px] text-muted-foreground/70"
-                          id={id()}
-                        />
-                      )}
-                    </Show>
-                  </span>
-                  <span class="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
-                    {row().title}
-                  </span>
-                  <span class="shrink-0 font-mono text-[11px] text-muted-foreground/70">
-                    {formatTime(row().at)}
-                  </span>
-                </div>
-              )}
-            </For>
-          </div>
+        <Show when={props.today.length}>
+          <AnsweredSection today={props.today} class="mt-10 w-full text-left" />
         </Show>
       </div>
     </div>
+  )
+}
+
+export function NothingWaiting(props: { class: string }) {
+  return (
+    <h2 class={cn('text-[17px] font-semibold tracking-[-0.01em]', props.class)}>
+      Nothing waits on you
+    </h2>
+  )
+}
+
+export function AnsweredSection(props: {
+  today: readonly Answered[]
+  class: string
+  children?: JSX.Element
+}) {
+  return (
+    <section aria-label="Answered" class={props.class}>
+      <div class="section-label px-3 pb-2">Answered</div>
+      {props.children}
+      <For each={props.today} keyed={(row) => row.id}>
+        {(row) => (
+          <div class="flex min-w-0 items-center gap-2 px-3 py-1.5">
+            <Check class="size-3 shrink-0 text-muted-foreground/70" />
+            <span class="max-w-44 shrink-0">
+              <Show
+                when={row().conversation}
+                fallback={<span class="font-mono text-[10.5px]">{row().from}</span>}
+              >
+                {(id) => (
+                  <ConversationRef
+                    class="font-mono text-[10.5px] text-muted-foreground/70"
+                    id={id()}
+                  />
+                )}
+              </Show>
+            </span>
+            <span class="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
+              {row().title}
+            </span>
+            <span class="shrink-0 font-mono text-[11px] text-muted-foreground/70">
+              {formatTime(row().at)}
+            </span>
+          </div>
+        )}
+      </For>
+    </section>
   )
 }
 
@@ -126,8 +146,8 @@ export function LinkOverlay(props: { entries: readonly Anchor[] }) {
   const [, setSelected] = useUiState<Selection>(SELECTED, null)
   const open = (key: string | undefined) => {
     if (key !== undefined) {
-      const at = props.entries.find((entry) => entry.key === key)?.at ?? UNLOADED
-      setSelected({ key, at, open: true })
+      const entry = props.entries.find((candidate) => candidate.key === key)
+      setSelected(selectAnchor(entry ?? { key, at: UNLOADED }, true))
     }
     showSurface(SURFACE)
   }

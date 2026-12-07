@@ -9,7 +9,7 @@ import { provide } from '../../../../web/src/sdk/types.ts'
 import { MessagesDoc } from '../../../messages/refs.ts'
 import type { InboxItem } from '../../points.web.ts'
 import { InboxItems } from '../../points.web.ts'
-import { AppBadge } from '../../surface.solid.tsx'
+import { AppBadge, Inbox } from '../../surface.solid.tsx'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
@@ -41,43 +41,143 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 harness.server = fakeSubscriptions(harness.sources)
 
-it('shows the waiting count on the app icon once it has loaded, and clears it at zero', async ({
+it('shows one Answered section under the empty Inbox headline and keeps the selected item', async ({
   onTestFinished,
 }) => {
   const setAppBadge = vi.fn<Navigator['setAppBadge']>(async () => {})
   const clearAppBadge = vi.fn<Navigator['clearAppBadge']>(async () => {})
-  vi.stubGlobal(
-    'navigator',
-    Object.assign(Object.create(navigator), { setAppBadge, clearAppBadge }),
-  )
+  Object.assign(navigator, { setAppBadge, clearAppBadge })
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
   store.start()
   onTestFinished(() => {
     store.stop()
+    Reflect.deleteProperty(navigator, 'setAppBadge')
+    Reflect.deleteProperty(navigator, 'clearAppBadge')
     vi.unstubAllGlobals()
   })
   harness.sources[0].open()
-  const item = (key: string): InboxItem => ({ key, at: 1, tag: 'task', title: key, pane: null })
-  const [items, setItems] = createSignal([item('a:1'), item('a:2')])
+  const item = (key: string, at: number): InboxItem => ({
+    key,
+    at,
+    tag: 'task',
+    title: key,
+    pane: null,
+  })
+  const [items, setItems] = createSignal([item('a:1', 2), item('a:2', 1), item('a:3', 3)])
   await registry.setLoaders({
     'extensions/provider/web.solid.tsx': async () => ({
       default: { provides: [provide(InboxItems, () => items)] },
     }),
   })
-  renderSolid(() => <AppBadge />)
+  const container = renderSolid(() => (
+    <>
+      <Inbox />
+      <AppBadge />
+    </>
+  ))
   flush()
   await settle()
   expect(setAppBadge).not.toHaveBeenCalled()
   expect(clearAppBadge).not.toHaveBeenCalled()
 
-  harness
-    .server!.of(ROOT)!
-    .send('doc', { kind: MessagesDoc.kind, value: { messages: [], next: 1 } })
+  const at = Date.now()
+  harness.server!.of(ROOT)!.send('doc', {
+    kind: MessagesDoc.kind,
+    value: {
+      next: 5,
+      messages: [
+        {
+          id: 1,
+          from: 'remote',
+          to: 'user',
+          text: 'Native question',
+          at,
+          reply: true,
+          state: 'answered',
+        },
+        {
+          id: 2,
+          from: 'user',
+          to: 'remote',
+          text: 'Native reply',
+          at,
+          re: 1,
+          reply: false,
+          state: 'delivered',
+        },
+        {
+          id: 3,
+          from: 'remote',
+          to: 'user',
+          text: 'Provided question',
+          at,
+          reply: true,
+          state: 'answered',
+        },
+        {
+          id: 4,
+          from: 'user',
+          to: 'remote',
+          text: 'Native reply',
+          at,
+          re: 3,
+          reply: false,
+          state: 'delivered',
+        },
+      ],
+    },
+  })
   flush()
   await settle()
-  expect(setAppBadge).toHaveBeenLastCalledWith(2)
+  expect(setAppBadge).toHaveBeenLastCalledWith(3)
+  expect(container.textContent).not.toContain('accept picks')
+  expect(container.textContent).not.toContain('open branch')
+  expect(container.querySelector('[aria-label="Answered"]')).toBeNull()
 
-  setItems([])
+  container.querySelector<HTMLButtonElement>('[data-inbox-row="a:1"]')!.click()
+  flush()
+  setItems([
+    { ...item('a:1', 2), settled: { at: 9, by: 'Casey' }, pane: <p>Read-only answer</p> },
+    { ...item('a:2', 1), settled: { at: 5, by: 'Lee' } },
+    {
+      ...item('message:3', 3),
+      title: 'Provided question',
+      settled: { at: 4, by: 'Morgan' },
+    },
+  ])
   flush()
   await settle()
   expect(clearAppBadge).toHaveBeenCalledOnce()
+  expect(container.querySelector('h2')?.textContent).toBe('Nothing waits on you')
+  expect(container.textContent).not.toContain('Waiting on you · 0')
+  expect(container.textContent).not.toContain('Answered today')
+  const sections = container.querySelectorAll('section[aria-label="Answered"]')
+  expect(sections).toHaveLength(1)
+  const history = sections[0]
+  expect(
+    [...history.querySelectorAll('[data-inbox-row]')].map((row) =>
+      row.getAttribute('data-inbox-row'),
+    ),
+  ).toEqual(['a:1', 'a:2', 'message:3'])
+  expect(history.querySelector('time')?.dateTime).toBe(new Date(9).toISOString())
+  expect(history.querySelector('time')?.title).toMatch(/^Answered /)
+  expect(history.textContent?.match(/Native question/g)).toHaveLength(1)
+  expect(history.textContent?.match(/Provided question/g)).toHaveLength(1)
+  expect(container.querySelector('[data-inbox-row="1"]')).toBeNull()
+  expect(history.querySelector('[aria-current="true"]')?.textContent).toContain('Answered by Casey')
+  const reading = container.querySelector('[data-inbox-item="a:1"]')!
+  expect(reading.textContent).toContain('Answered by Casey')
+  expect(reading.textContent).toContain('Read-only answer')
+
+  setItems((current) => current.filter((entry) => entry.key !== 'a:1'))
+  flush()
+  await settle()
+  expect(history.querySelector('[aria-current="true"]')?.getAttribute('data-inbox-row')).toBe('a:2')
+  expect(container.querySelector('[data-inbox-item="a:2"]')?.textContent).toContain(
+    'Answered by Lee',
+  )
 })

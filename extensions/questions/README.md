@@ -62,6 +62,16 @@ What the user picked and typed on a card lives in durable UI state, by message (
 surface for another, a reload or another window or device shows it again where they left it; it goes as soon as the
 message settles (answered, dismissed, or settled for them by @ultimate).
 
+## Standalone forms
+
+Other extensions can render `QuestionForm` from `ui.solid.tsx` with their own `questions`, a unique `draftKey`, and
+`previewMode` set to `markdown` or `plain`. The form keeps the picks and note in durable UI state under that key.
+The accessible `label` defaults to the first question's text. Send and Enter in an answer or note field call
+`onSubmit` with answered questions, each with selected labels and any typed answer, plus an optional note.
+Shift+Enter inserts a newline. A successful send clears the draft and marks the form sent for that key. Use
+`onDismiss` if the extension can close the form without an answer. The caller owns where the submission goes
+and when to remove the form.
+
 ## Where open questions wait
 
 The Inbox (`extensions/inbox`) lists every message that waits on the user, oldest first, and shows this card under the

@@ -1,9 +1,10 @@
 import { createAgent } from '@ui-sdk/solid/agent'
-import { flush } from 'solid-js'
+import { createSignal, flush, Show } from 'solid-js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
+import type { Question } from '../../../messages/refs.ts'
 import type { Message } from '../../open.web.ts'
 import { CARDS_KEY } from '../../state.web.ts'
 
@@ -57,9 +58,10 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 })
 
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
-import { FileUpload, provide } from '../../../../web/src/sdk/solid.ts'
+import { FileUpload, provide, writerNow } from '../../../../web/src/sdk/solid.ts'
 import { installShortcuts } from '../../../../web/src/app/keyboard.ts'
-import { MessageQuestions } from '../../card.solid.tsx'
+import { MessageQuestions, QuestionForm } from '../../ui.solid.tsx'
+import type { QuestionSubmission } from '../../ui.solid.tsx'
 
 const agent = createAgent()
 const message: Message = {
@@ -91,12 +93,14 @@ beforeEach(async () => {
   harness.sources.length = 0
   harness.actions.length = 0
   harness.writers.length = 0
+  uiState.restarted()
   uiState.receive({})
   store.start()
   harness.sources[0].open()
   await vi.advanceTimersByTimeAsync(10)
 })
-afterEach(() => {
+afterEach(async () => {
+  await uiState.flush()
   store.stop()
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -110,6 +114,200 @@ async function press(label: string) {
   flush()
   expect(await result).toMatchObject({ ok: true })
 }
+
+it('keeps standalone drafts separate and requires a person to send', async () => {
+  const markup = '**plain** <img src="https://example.test/preview">'
+  const questions: readonly Question[] = [
+    {
+      text: 'Which places?',
+      kind: 'multi',
+      options: [{ label: 'East', preview: markup }, { label: 'West' }],
+    },
+    { text: 'Skip this?', kind: 'confirm' },
+  ]
+  const onSubmit = vi.fn<(submission: QuestionSubmission, source: string) => void>()
+  const form = (draftKey: string) => (
+    <QuestionForm
+      questions={questions}
+      draftKey={draftKey}
+      previewMode="plain"
+      onSubmit={(value) => {
+        onSubmit(value, writerNow())
+      }}
+    />
+  )
+  const card = renderSolid(() => form('review:one'))
+  expect(card.querySelector('pre')?.textContent).toBe(markup)
+  expect(card.querySelector('pre')?.firstChild?.nodeType).toBe(Node.TEXT_NODE)
+  expect(card.querySelector('pre img, pre strong, [aria-label^="Dismiss"]')).toBeNull()
+  for (const label of ['Option 2 · West', 'Option 1 · East', 'Option 3 · Something else…']) {
+    card.querySelector<HTMLButtonElement>(`[aria-label^="${label}"]`)!.click()
+    flush()
+  }
+  const field = card.querySelector<HTMLTextAreaElement>('[data-question="0"] textarea')!
+  const note = card.querySelector<HTMLTextAreaElement>('[data-note-box] textarea')!
+  for (const [input, text] of [
+    [field, '  North  '],
+    [note, '  after Friday  '],
+  ] as const) {
+    input.value = text
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    flush()
+  }
+  window.dispatchEvent(new Event('pagehide'))
+  expect(onSubmit).not.toHaveBeenCalled()
+  const other = renderSolid(() => form('review:two'))
+  const otherNote = other.querySelector<HTMLTextAreaElement>('[data-note-box] textarea')!
+  expect(otherNote.value).toBe('')
+  expect(otherNote.dataset.resume).not.toBe(note.dataset.resume)
+  expect(other.querySelector('[data-agent-confirm]')).toHaveProperty('disabled', true)
+  other.remove()
+  expect(note.value).toBe('  after Friday  ')
+  const final = agent.snapshot().find((entry) => entry.label === 'Send: answer to Which places?')!
+  const result = agent.act({ steps: [{ ref: final.ref, action: 'press' }] })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(await result).toMatchObject({
+    ok: false,
+    error: { message: expect.stringMatching(/needs a person/i) },
+  })
+  expect(onSubmit).not.toHaveBeenCalled()
+  card.querySelector<HTMLButtonElement>('[data-agent-confirm]')!.click()
+  expect(onSubmit.mock.calls).toEqual([
+    [
+      {
+        answers: [{ question: 'Which places?', selected: ['East', 'West'], other: 'North' }],
+        note: 'after Friday',
+      },
+      'person',
+    ],
+  ])
+})
+
+it('uses a readable standalone label and matching mobile targets for Dismiss and Send', () => {
+  const card = renderSolid(() => (
+    <QuestionForm
+      questions={[{ kind: 'text', text: 'Where?' }]}
+      draftKey="internal:37"
+      label="Delivery details"
+      previewMode="plain"
+      onSubmit={() => undefined}
+      onDismiss={() => undefined}
+    />
+  ))
+  expect(
+    card.querySelector('[aria-label="Your answer to question 1 · Delivery details"]'),
+  ).toBeTruthy()
+  expect(
+    card.querySelector('[aria-label="A note to send with your answer to Delivery details"]'),
+  ).toBeTruthy()
+  for (const label of ['Dismiss Delivery details', 'Send: answer to Delivery details']) {
+    const control = card.querySelector(`button[aria-label="${label}"]`)!
+    expect([...control.classList]).toEqual(expect.arrayContaining(['max-md:h-11', 'max-md:px-4']))
+  }
+  expect(card.querySelector('[aria-label*="internal:37"]')).toBeNull()
+})
+
+it.each([
+  {
+    field: 'answer',
+    selector: '[data-question="0"] textarea',
+    payload: { answers: [{ question: 'Where?', selected: [], other: 'North' }] },
+  },
+  {
+    field: 'note',
+    selector: '[data-note-box] textarea',
+    payload: { answers: [], note: 'North' },
+  },
+])('sends a standalone form on Enter in the $field field', async ({ selector, payload }) => {
+  const onSubmit = vi.fn<(submission: QuestionSubmission) => void>()
+  const card = renderSolid(() => (
+    <QuestionForm
+      questions={[{ kind: 'text', text: 'Where?' }]}
+      draftKey="keyboard"
+      previewMode="plain"
+      onSubmit={onSubmit}
+    />
+  ))
+  const input = card.querySelector<HTMLTextAreaElement>(selector)!
+  input.value = 'North'
+  input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  flush()
+  const enter = (shiftKey: boolean) =>
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', shiftKey, bubbles: true, cancelable: true }),
+    )
+  expect(enter(true)).toBe(true)
+  expect(onSubmit).not.toHaveBeenCalled()
+  expect(enter(false)).toBe(false)
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith(payload)
+  await vi.advanceTimersByTimeAsync(0)
+})
+
+it('keeps failed drafts and shows sent answers read-only after remount', async () => {
+  const sent = Promise.withResolvers<void>()
+  const onSubmit = vi
+    .fn<() => Promise<void>>()
+    .mockRejectedValueOnce(new Error('Try again'))
+    .mockReturnValueOnce(sent.promise)
+  const form = () => (
+    <QuestionForm
+      questions={[
+        {
+          kind: 'choice',
+          text: 'Where?',
+          options: [{ label: 'North', recommended: true }, { label: 'South' }],
+        },
+      ]}
+      draftKey="submit-once"
+      previewMode="plain"
+      onSubmit={onSubmit}
+    />
+  )
+  const [mounted, setMounted] = createSignal(true)
+  const card = renderSolid(() => <Show when={mounted()}>{form()}</Show>)
+  card.querySelector<HTMLButtonElement>('[aria-label^="Option 2 · South"]')!.click()
+  flush()
+  const button = card.querySelector<HTMLButtonElement>('[data-agent-confirm]')!
+  const note = card.querySelector<HTMLTextAreaElement>('[data-note-box] textarea')!
+  note.value = 'After Friday'
+  note.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  flush()
+  button.click()
+  await vi.advanceTimersByTimeAsync(0)
+  flush()
+  expect(card.querySelector('[role="alert"]')?.textContent).toBe('Try again')
+  expect(note.value).toBe('After Friday')
+  expect(button.disabled).toBe(false)
+
+  button.click()
+  button.click()
+  expect(onSubmit).toHaveBeenCalledTimes(2)
+  sent.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  flush()
+
+  const expectSent = () => {
+    const sentButton = card.querySelector<HTMLButtonElement>('[data-agent-confirm]')!
+    expect(sentButton).toMatchObject({ textContent: 'Sent', disabled: true })
+    expect(card.querySelector('[aria-label^="Option 2 · South"]')).toMatchObject({
+      disabled: true,
+      ariaCurrent: 'true',
+    })
+    expect(card.querySelector('[data-note-box] textarea')).toMatchObject({
+      value: 'After Friday',
+      disabled: true,
+    })
+    sentButton.click()
+  }
+  expectSent()
+  setMounted(false)
+  flush()
+  expect(card.querySelector('[data-agent-confirm]')).toBeNull()
+  setMounted(true)
+  flush()
+  expectSent()
+  expect(onSubmit).toHaveBeenCalledTimes(2)
+})
 
 it('shows the saved picks, note and open question on a fresh mount', () => {
   uiState.receive({

@@ -12,8 +12,9 @@ import {
   useUiState,
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { SELECTED, WAIT_WARNING_AFTER_MS, amber, shown } from './items.web.ts'
-import type { Anchor, Row, Selection } from './items.web.ts'
+import { AnsweredSection, NothingWaiting } from './chrome.solid.tsx'
+import { SELECTED, WAIT_WARNING_AFTER_MS, amber, keyOf, selectAnchor, shown } from './items.web.ts'
+import type { Anchor, Answered, Row, Selection } from './items.web.ts'
 
 function InboxRow(props: {
   row: Row
@@ -21,6 +22,7 @@ function InboxRow(props: {
   current: boolean
   select: (row: Anchor) => void
 }) {
+  const time = () => props.row.settledAt ?? props.row.at
   return (
     <Button
       aria-current={props.current ? 'true' : undefined}
@@ -53,16 +55,23 @@ function InboxRow(props: {
           <time
             class={cn(
               'shrink-0 font-mono text-[11px] tabular-nums',
-              props.now - props.row.at > WAIT_WARNING_AFTER_MS ? amber : 'text-muted-foreground',
+              !props.row.settled && props.now - props.row.at > WAIT_WARNING_AFTER_MS
+                ? amber
+                : 'text-muted-foreground',
             )}
-            datetime={new Date(props.row.at).toISOString()}
-            title={`Asked ${new Date(props.row.at).toLocaleString()}`}
+            datetime={new Date(time()).toISOString()}
+            title={`${props.row.settled ? 'Answered' : 'Asked'} ${new Date(time()).toLocaleString()}`}
           >
-            {formatAgo(props.row.at, props.now)}
+            {formatAgo(time(), props.now)}
           </time>
         </span>
       </span>
       <span class="truncate text-[13px] font-medium text-foreground">{props.row.title}</span>
+      <Show when={props.row.settled}>
+        {(settled) => (
+          <span class="truncate text-xs text-muted-foreground">Answered by {settled().by}</span>
+        )}
+      </Show>
       <Show when={props.row.gist}>
         <span class="truncate text-[12px] font-normal text-muted-foreground">
           {props.row.gist}
@@ -77,11 +86,11 @@ function InboxRow(props: {
 
 const keyClass = 'h-4 min-w-4 rounded-[3px] px-1 font-mono text-[10px]'
 
-export function List(props: { rows: readonly Row[]; phone: boolean }) {
+export function List(props: { rows: readonly Row[]; phone: boolean; today?: readonly Answered[] }) {
   const now = useNow(60_000)
   const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
   const current = createMemo(() => shown(props.rows, selected()))
-  const select = ({ key, at }: Anchor) => setSelected({ key, at, open: true })
+  const select = (row: Anchor) => setSelected(selectAnchor(row, true))
 
   const move = (step: number) => () => {
     const row = current()
@@ -105,25 +114,41 @@ export function List(props: { rows: readonly Row[]; phone: boolean }) {
     description: 'Inbox: open its conversation',
   }))
 
+  const waiting = createMemo(() => props.rows.filter((row) => !row.settled))
+  const history = createMemo(() => props.rows.filter((row) => row.settled))
+  const today = createMemo(() => {
+    const historyKeys = new Set(history().map((row) => row.key))
+    return (props.today ?? []).filter((row) => !historyKeys.has(keyOf(row.id)!))
+  })
+  const Rows = (group: { rows: readonly Row[] }) => (
+    <For each={group.rows} keyed={(row) => row.key}>
+      {(row) => (
+        <InboxRow
+          current={!props.phone && row().key === current()?.key}
+          now={now()}
+          row={row()}
+          select={select}
+        />
+      )}
+    </For>
+  )
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex items-center justify-between px-5 pt-4 pb-2">
-        <span class="section-label">
-          Waiting on you · <span class={amber}>{props.rows.length}</span>
-        </span>
-        <span class="section-label">oldest first</span>
-      </div>
+      <Show when={waiting().length} fallback={<NothingWaiting class="px-5 pt-4 pb-2" />}>
+        <div class="flex items-center justify-between px-5 pt-4 pb-2">
+          <span class="section-label">
+            Waiting on you · <span class={amber}>{waiting().length}</span>
+          </span>
+          <span class="section-label">oldest first</span>
+        </div>
+      </Show>
       <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-4" data-inbox-list>
-        <For each={props.rows} keyed={(row) => row.key}>
-          {(row) => (
-            <InboxRow
-              current={!props.phone && row().key === current()?.key}
-              now={now()}
-              row={row()}
-              select={select}
-            />
-          )}
-        </For>
+        <Rows rows={waiting()} />
+        <Show when={history().length || today().length}>
+          <AnsweredSection class="pt-4" today={today()}>
+            <Rows rows={history()} />
+          </AnsweredSection>
+        </Show>
       </div>
       <Show when={!props.phone}>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/70 px-5 py-2 font-mono text-[11px] text-muted-foreground">
@@ -131,12 +156,16 @@ export function List(props: { rows: readonly Row[]; phone: boolean }) {
             <Kbd class={keyClass}>j</Kbd>
             <Kbd class={keyClass}>k</Kbd> next
           </span>
-          <span class="flex items-center gap-1">
-            <Kbd class={keyClass}>⇧↵</Kbd> accept picks
-          </span>
-          <span class="flex items-center gap-1">
-            <Kbd class={keyClass}>⇧O</Kbd> open branch
-          </span>
+          <Show when={current()?.message !== undefined}>
+            <span class="flex items-center gap-1">
+              <Kbd class={keyClass}>⇧↵</Kbd> accept picks
+            </span>
+          </Show>
+          <Show when={current()?.conversation !== undefined}>
+            <span class="flex items-center gap-1">
+              <Kbd class={keyClass}>⇧O</Kbd> open branch
+            </span>
+          </Show>
         </div>
       </Show>
     </div>
