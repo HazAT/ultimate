@@ -48,6 +48,10 @@ export function meaning(
   switch (task.kind) {
     case 'ultimate.subagent-anchor':
       return { group: 'running', text: task.conversations.length > 1 ? 'Subagents' : 'Subagent' }
+    case 'acp.anchor':
+      return { group: 'running', text: 'Antigravity' }
+    case 'acp.turn':
+      return { group: 'running', text: 'Antigravity turn' }
     case 'pi.generation':
       return { group: 'running', text: 'Turn' }
     case 'pi.tool':

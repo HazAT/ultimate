@@ -7,6 +7,7 @@ import { AgentDoc, configure } from '@earendil-works/pi-durable'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { context } from '../../../../server/harness.ts'
+import { Metadata } from '../../../../server/metadata.ts'
 import { fauxServer, post, removeTemp, temp, until } from '../../../../test/helpers.ts'
 import { Session, Turn } from '../../../acp/updates.ts'
 import { PendingWork } from '../../../coding-tools/api.ts'
@@ -97,6 +98,14 @@ it('delivers an ACP answer and continues the same Ultimate session', async () =>
   const id = first.data.conversation!
   expect(JSON.stringify(first.model)).toContain(`Ultimate ACP conversation #${id}`)
   expect(await server.harness.snapshot(AgentDoc, id, context)).toMatchObject({ cwd })
+  const record = await server.harness.commit((tx) => tx.conversation(id), context)
+  expect(record?.owner).toMatchObject({ conversationId: caller, taskId: expect.any(Number) })
+  const metadata = await server.harness.snapshot(Metadata, id, context)
+  expect(metadata).toMatchObject({
+    label: 'antigravity',
+    external: 'antigravity',
+    title: 'Fix the README',
+  })
 
   const other = await conversation(server)
   await delegate(server, other, { task: 'Do not run this', conversation: id })
@@ -150,6 +159,12 @@ it('stops the delegated ACP session before concluding its caller', async () => {
   const server = await boot()
   const caller = await conversation(server)
   const acpId = await heldSession(server, caller)
+  await until(async () =>
+    (await server.harness.inspect(context)).tasks.some(
+      ({ record: task }) =>
+        task.conversationId === acpId && task.kind === 'acp.turn' && !task.background,
+    ),
+  )
   expect(
     await post(server, '/api/extensions/conversations/actions/conclude', {
       args: { ids: [caller] },
@@ -158,6 +173,13 @@ it('stops the delegated ACP session before concluding its caller', async () => {
   expect(await server.harness.snapshot(Session, acpId, context)).toMatchObject({
     status: 'offline',
   })
+  await until(
+    async () =>
+      !(await server.harness.inspect(context)).tasks.some(
+        ({ record: task }) =>
+          task.conversationId === acpId && task.kind === 'acp.turn' && !task.background,
+      ),
+  )
   expect(
     await post(server, '/api/extensions/acp/actions/prompt', {
       conversationId: acpId,

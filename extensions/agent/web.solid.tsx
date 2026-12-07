@@ -1,6 +1,6 @@
 import { ROOT } from '@/sdk/solid'
 import { MessagesSquareIcon } from '@lucide/solid'
-import { api, defineWebExtension, getConversation } from '@/sdk/solid'
+import { api, defineWebExtension, getConversation, getState } from '@/sdk/solid'
 import type { CommandContribution } from '@/sdk/solid'
 import { CompactAction, getRoots } from '../lineage/ui.solid.tsx'
 import { PanelActions } from './panel-actions.solid.tsx'
@@ -12,7 +12,9 @@ const commands: CommandContribution[] = [
     title: 'Stop the run',
     keys: 'escape',
     whileTyping: true,
-    when: (context) => getConversation(context.conversationId).busy,
+    when: (context) =>
+      getConversation(context.conversationId).busy &&
+      !getState().conversations.find(({ id }) => id === context.conversationId)?.external,
     run: (context) => api.abort(context.conversationId),
   },
   {

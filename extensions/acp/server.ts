@@ -2,11 +2,14 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import {
   configure,
   defineExtension,
+  defineSignal,
+  defineTask,
   GenerationTask,
   hook,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
+import { lit } from '@earendil-works/pi-schema'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { implementAction } from '../../lib/actions.ts'
@@ -55,6 +58,43 @@ const composerOnly =
   'Antigravity composer controls are for people. Agents use the antigravity tool.'
 const setup = 'Install the Antigravity CLI and run `agy` once to log in.'
 
+const TurnEnded = defineSignal({ name: 'acp.turn-ended', version: 1, schema: lit(true) })
+const Anchor = defineTask<null, { phase: 'done' }, null>({
+  name: 'acp.anchor',
+  version: 1,
+  initial: () => ({ phase: 'done' }),
+  phases: {
+    done: (_task, runtime, ctx) =>
+      runtime.commit(
+        () => ({ status: 'terminal', outcome: { status: 'completed', result: null } }),
+        ctx,
+      ),
+  },
+  abort: (_task, runtime, ctx) =>
+    runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
+})
+const ActiveTurn = defineTask<null, { phase: 'wait' }, null>({
+  name: 'acp.turn',
+  version: 1,
+  initial: () => ({ phase: 'wait' }),
+  phases: {
+    wait: (task, runtime, ctx) =>
+      runtime.commit(
+        () =>
+          task.state.wake
+            ? { status: 'terminal', outcome: { status: 'completed', result: null } }
+            : {
+                status: 'sleeping',
+                signals: [TurnEnded.key('end')],
+                checkpoint: { phase: 'wait' },
+              },
+        ctx,
+      ),
+  },
+  abort: (_task, runtime, ctx) =>
+    runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
+})
+
 type Live = {
   child: ChildProcess
   rpc: Rpc
@@ -91,6 +131,20 @@ export function makeClient(host: ExtensionHost) {
   let closed = true
   let shutdown = new AbortController()
   const commit = <T>(change: (tx: Tx) => Promise<T>) => host.harness().commit(change, context)
+  const beginTurn = async (tx: Tx, id: ConversationId) => {
+    ;(await tx.doc(Session, id)).turnTask = await tx.createTask(ActiveTurn, null, {
+      conversationId: id,
+      ownership: { kind: 'conversation' },
+      abandonOnRestart: true,
+    })
+  }
+  const endTurn = async (tx: Tx, id: ConversationId) => {
+    const session = await tx.doc(Session, id)
+    const task = session.turnTask
+    if (task === undefined) return
+    delete session.turnTask
+    await tx.signal(task, TurnEnded, 'end', true)
+  }
   const edit = (id: ConversationId, change: (session: Partial<AcpSession>) => void) =>
     commit(async (tx) => change(await tx.doc(Session, id)))
   const report = (error: unknown) => host.notice(`ACP: ${String(error)}`)
@@ -111,6 +165,7 @@ export function makeClient(host: ExtensionHost) {
   const fail = (id: ConversationId, error: unknown) => {
     if (closed || holds.has(id)) return Promise.resolve()
     return commit(async (tx) => {
+      await endTurn(tx, id)
       const session = await tx.doc(Session, id)
       if (session.status !== 'offline') session.status = 'error'
       delete session.permission
@@ -121,6 +176,7 @@ export function makeClient(host: ExtensionHost) {
   }
 
   async function markOffline(tx: Tx, id: ConversationId, turnStarted = true) {
+    await endTurn(tx, id)
     const session = await tx.doc(Session, id)
     session.status = 'offline'
     delete session.permission
@@ -151,14 +207,18 @@ export function makeClient(host: ExtensionHost) {
     if (prompt) prompt.stopped = true
     const agent = live.get(id)
     if (agent) return stopAgent(agent)
-    if (!prompt) return
     await commit(async (tx) => {
       const session = await tx.doc(Session, id)
-      if (session.status !== 'running') return
+      if (!prompt && session.turnTask === undefined) return
+      if (session.status !== 'running' && session.status !== 'connecting') return
+      await endTurn(tx, id)
+      const wasRunning = session.status === 'running'
       session.status = 'offline'
       delete session.permission
-      await settleTurn(tx, id)
-      await appendAssistant(tx, id, [], 'aborted', 'Stopped')
+      if (wasRunning) {
+        await settleTurn(tx, id)
+        await appendAssistant(tx, id, [], 'aborted', 'Stopped')
+      }
     })
     if (prompts.get(id) === prompt) prompts.delete(id)
   }
@@ -441,10 +501,12 @@ export function makeClient(host: ExtensionHost) {
       await commit(async (tx) => {
         await admit(tx, id)
         const state = await tx.doc(Session, id)
+        const finishedConnecting = state.status === 'connecting'
+        if (finishedConnecting) await endTurn(tx, id)
         state.sessionId = agent.sessionId
         if (Array.isArray(session.configOptions))
           state.config = configOptions(session.configOptions)
-        if (state.status === 'connecting') state.status = 'idle'
+        if (finishedConnecting) state.status = 'idle'
         delete state.error
       })
       return agent
@@ -461,6 +523,7 @@ export function makeClient(host: ExtensionHost) {
     caller,
     skipPermissions,
     isolated,
+    title,
   }: Partial<AcpStart> & { cwd: string; isolated?: boolean }) {
     const tools = await offered(
       host.harness(),
@@ -470,7 +533,20 @@ export function makeClient(host: ExtensionHost) {
     )
     const id = await commit(async (tx) => {
       if (closed) throw new Error(offline)
-      const { id: created } = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+      if (caller !== undefined && (await conversations.concludedIn(tx)).has(caller))
+        throw new Error('This ACP conversation or its caller is concluded')
+      const ownership =
+        caller === undefined
+          ? ({ kind: 'ownerless' } as const)
+          : ({
+              kind: 'task',
+              taskId: await tx.createTask(Anchor, null, {
+                conversationId: caller,
+                ownership: { kind: 'conversation' },
+                background: true,
+              }),
+            } as const)
+      const { id: created } = await tx.createConversation({ ownership })
       await configure(tx, created, {
         cwd,
         tools,
@@ -479,8 +555,8 @@ export function makeClient(host: ExtensionHost) {
         compaction: { enabled: false },
       })
       Object.assign(await tx.doc(host.metadata, created), {
-        title: agentName,
-        label: 'acp',
+        title: title?.trim() || agentName,
+        label: caller === undefined ? 'acp' : 'antigravity',
         external: 'antigravity',
       })
       await conversations.setAutomaticSummaries(tx, created, false)
@@ -489,6 +565,7 @@ export function makeClient(host: ExtensionHost) {
         config: [],
         ...(caller === undefined ? {} : { caller, skipPermissions }),
       } satisfies AcpSession)
+      await beginTurn(tx, created)
       if (isolated) await workspaces.create(tx, created, cwd)
       return created
     })
@@ -524,6 +601,7 @@ export function makeClient(host: ExtensionHost) {
             throw new Error('This Antigravity conversation belongs to a different caller')
           if (session.status === 'running' || session.status === 'connecting')
             throw new Error('Antigravity is still working')
+          await endTurn(tx, id)
           await tx.appendEntry(id, {
             kind: 'pi.user',
             model: [{ role: 'user', content: words, timestamp: Date.now() }],
@@ -532,6 +610,7 @@ export function makeClient(host: ExtensionHost) {
                 ? { source: 'agent', conversation: from.caller }
                 : { source: from.by.source, ...from.writer },
           })
+          await beginTurn(tx, id)
           session.status = 'running'
           delete session.error
         })
@@ -551,6 +630,7 @@ export function makeClient(host: ExtensionHost) {
       const settle = (stopReason: string, agent?: Live) =>
         commit(async (tx) => {
           if (prompt.stopped) return
+          await endTurn(tx, id)
           const session = await tx.doc(Session, id)
           session.status = agent && live.get(id) === agent ? 'idle' : 'offline'
           delete session.permission
@@ -736,7 +816,7 @@ export default function acp(host: ExtensionHost) {
   clients.set(host, local)
   return defineExtension({
     name: 'acp',
-    tasks: [local.StopConcluded],
+    tasks: [local.StopConcluded, Anchor, ActiveTurn],
     hooks: [
       hook(GenerationTask, {
         refuseInput: async (_input, { tx, conversationId }) =>

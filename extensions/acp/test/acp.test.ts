@@ -1,4 +1,4 @@
-import type { ConversationId, EntryDraft, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryDraft, TaskId, Tx } from '@earendil-works/pi-durable'
 import { expect, it, vi } from 'vitest'
 import type { ExtensionHost, Opener } from '../../../server/extensions.ts'
 import { ConversationsApi, ExternalSessions } from '../../conversations/api.ts'
@@ -15,6 +15,8 @@ const metadata = { definition: { kind: 'ultimate.metadata', initial: () => ({}) 
 function fakeTx() {
   const docs = new Map<string, object>()
   const entries: EntryDraft[] = []
+  const tasks: { id: TaskId; kind: string }[] = []
+  const signals: TaskId[] = []
   const tx = {
     scanConversations: async () => ({ items: [] }),
     doc: async ({ definition: def }: { definition: { kind: string; initial: () => object } }) => {
@@ -25,8 +27,17 @@ function fakeTx() {
       entries.push(entry)
       return { ...entry, id: entries.length }
     },
+    createTask: async (task: { definition: { name: string } }) => {
+      const id = (tasks.length + 1) as TaskId
+      tasks.push({ id, kind: task.definition.name })
+      return id
+    },
+    signal: async (taskId: TaskId) => {
+      signals.push(taskId)
+      return 'delivered' as const
+    },
   } as unknown as Tx
-  return { tx, entries, docs }
+  return { tx, entries, docs, tasks, signals }
 }
 const run = async (tx: Tx, ...updates: Record<string, unknown>[]) => {
   for (const update of updates)
@@ -147,7 +158,7 @@ it('shows file:// links, which the transcript blocks, as code paths', () => {
 })
 
 it('settles a concluded prompt before its reconnect finishes preparing the worktree', async () => {
-  const { tx, entries, docs } = fakeTx()
+  const { tx, entries, docs, tasks, signals } = fakeTx()
   const session = { status: 'offline', sessionId: 'saved-session' }
   docs.set('acp.session', session)
   const enteredReady = Promise.withResolvers<void>()
@@ -181,9 +192,11 @@ it('settles a concluded prompt before its reconnect finishes preparing the workt
   await client.prompt(ID, 'Continue', { by: { source: 'person' } })
   await enteredReady.promise
   expect(session.status).toBe('running')
+  expect(tasks).toEqual([{ id: 1, kind: 'acp.turn' }])
   concluded.add(ID)
   const hold = await stop([ID])
   expect(session.status).toBe('offline')
+  expect(signals).toEqual([1])
   expect(entries.map((entry) => entry.kind)).toEqual(['pi.user', 'pi.assistant'])
   expect(entries[1].model?.[0]).toMatchObject({ stopReason: 'aborted', errorMessage: 'Stopped' })
   hold[Symbol.dispose]()
@@ -191,6 +204,34 @@ it('settles a concluded prompt before its reconnect finishes preparing the workt
   ready.resolve()
   await ready.promise
   expect(workspaces.get).toHaveBeenCalledTimes(1)
+})
+
+it('ends the turn task a reloaded client finds in the saved session, so the row stops working', async () => {
+  const { tx, docs, signals } = fakeTx()
+  const session = { status: 'running', sessionId: 'saved-session', turnTask: 5 as TaskId }
+  docs.set('acp.session', session)
+  let open!: Opener
+  let stop!: (ids: readonly ConversationId[]) => Promise<Disposable>
+  const host = createTestExtensionHost({
+    need: (api: { name: string }) =>
+      api.name === ConversationsApi.name ? { concludedIn: async () => new Set() } : {},
+    implement: (api: typeof ExternalSessions, service: { stop: typeof stop }) => {
+      if (api.name === ExternalSessions.name) stop = service.stop
+    },
+    onOpen: (opener: Opener) => {
+      open = opener
+    },
+    react: () => undefined,
+    notice: vi.fn<(message: string) => void>(),
+    harness: () => ({ commit: async (runTx: (tx: Tx) => Promise<unknown>) => runTx(tx) }),
+  })
+  makeClient(host)
+  await using opened = new AsyncDisposableStack()
+  await open(opened)
+  ;(await stop([ID]))[Symbol.dispose]()
+  expect(signals).toEqual([5])
+  expect(session).toMatchObject({ status: 'offline' })
+  expect(session.turnTask).toBeUndefined()
 })
 
 it('closes a call the agent never finished when its turn ends, so no card stays running', async () => {

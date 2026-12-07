@@ -49,10 +49,15 @@ it('streams the fake ACP agent, binds approval to the request, and saves output 
     expect(started.status).toBe(200)
     const id = parseConversationId(started.data.result.id)
     const session = () => server.harness.snapshot(Session, id, context)
+    const activeTasks = async () =>
+      (await server.harness.inspect(context)).tasks.filter(
+        ({ record: task }) => task.conversationId === id && !task.background,
+      )
     const entries = async () =>
       (await server.harness.commit((tx) => tx.scanEntries({ conversationId: id }, 20), context))
         .items
     await until(async () => (await session())?.status === 'idle')
+    await until(async () => (await activeTasks()).length === 0)
     const workspace = join(home, 'state', 'worktrees', String(id))
     expect(await server.harness.snapshot(AgentDoc, id, context)).toMatchObject({
       cwd: workspace,
@@ -68,6 +73,9 @@ it('streams the fake ACP agent, binds approval to the request, and saves output 
     )
     expect((await action('prompt', { text: 'Inspect the file' }, id)).status).toBe(200)
     await until(async () => !!(await session())?.permission)
+    await until(async () =>
+      (await activeTasks()).some(({ record: task }) => task.kind === 'acp.turn'),
+    )
     const ask = (await session())!.permission!
     expect(ask.options.map((option) => option.name)).toEqual(['Allow once', 'Reject'])
     const stale = await action('permit', { request: 'previous-request', option: 'allow' }, id)
@@ -77,6 +85,7 @@ it('streams the fake ACP agent, binds approval to the request, and saves output 
     expect((await entries()).some((entry) => entry.kind === 'pi.tool-result')).toBe(false)
     expect((await action('permit', { request: ask.id, option: 'allow' }, id)).status).toBe(200)
     await until(async () => (await session())?.status === 'idle')
+    await until(async () => (await activeTasks()).length === 0)
     const stored = await entries()
     expect(stored).toEqual(
       expect.arrayContaining([
@@ -105,8 +114,20 @@ it('streams the fake ACP agent, binds approval to the request, and saves output 
     expect(JSON.stringify(await entries())).toContain('Final output before exit.')
     expect((await action('prompt', { text: 'Continue' }, id)).status).toBe(200)
     await until(async () => (await session())?.status === 'idle')
+    await until(async () => (await activeTasks()).length === 0)
     expect(JSON.stringify(await entries())).toContain('Fake ACP: Continue')
     expect(JSON.stringify(await entries())).not.toContain('Do not replay this')
+
+    expect((await action('prompt', { text: 'Inspect the file' }, id)).status).toBe(200)
+    await until(async () => !!(await session())?.permission)
+    expect(await post(server, `/api/conversations/${id}/abort`)).toMatchObject({
+      status: 409,
+      data: { error: 'Stop Antigravity with its own Stop button or Esc' },
+    })
+    expect((await session())?.status).toBe('running')
+    expect((await action('cancel', null, id)).status).toBe(200)
+    await until(async () => (await session())?.status === 'idle')
+    await until(async () => (await activeTasks()).length === 0)
 
     expect((await action('prompt', { text: 'Inspect the file' }, id)).status).toBe(200)
     await until(async () => !!(await session())?.permission)
@@ -125,6 +146,7 @@ it('streams the fake ACP agent, binds approval to the request, and saves output 
     expect(resumed).toMatchObject({ status: 200, data: { result: { resumed: [id] } } })
     expect((await action('prompt', { text: 'Continue after conclusion' }, id)).status).toBe(200)
     await until(async () => (await session())?.status === 'idle')
+    await until(async () => (await activeTasks()).length === 0)
     expect((await lstat(workspace)).isDirectory()).toBe(true)
     expect(JSON.stringify(await entries())).toContain('Fake ACP: Continue after conclusion')
   } finally {
