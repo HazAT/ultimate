@@ -10,6 +10,7 @@ import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
 import { formatDuration } from '../../lib/format.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { watchSteer } from '../../lib/steer.ts'
+import { shortTitle } from '../../lib/title.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { AcpApi } from '../acp/api.ts'
 import type { AcpTurnResult } from '../acp/api.ts'
@@ -83,7 +84,10 @@ export default function antigravity(host: Pick<ExtensionHost, 'need'>) {
         let result: AcpTurnResult
         try {
           if (conversation === undefined) {
-            conversation = await acp.start({ cwd, caller, skipPermissions: true }, runtime.signal)
+            conversation = await acp.start(
+              { cwd, caller, skipPermissions: true, title: shortTitle(input.task) },
+              runtime.signal,
+            )
             const id = conversation
             await runtime.commit(
               () => ({ status: 'running', checkpoint: { phase: 'run', conversation: id } }),
