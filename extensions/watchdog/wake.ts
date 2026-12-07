@@ -13,9 +13,11 @@ export const SETTLE_MS = 60_000
 const PROBE_MS = 5_000
 const KEPT_SUSPENSIONS = 32
 
-const hostOf = (url: string | undefined) => {
+const NETWORK_SCHEMES = ['http:', 'https:', 'ws:', 'wss:']
+const networkHostOf = (url: string | undefined) => {
   try {
-    return url ? new URL(url).hostname : ''
+    const parsed = new URL(url ?? '')
+    return NETWORK_SCHEMES.includes(parsed.protocol) ? parsed.hostname : ''
   } catch {
     return ''
   }
@@ -50,7 +52,7 @@ export function createWake({
       )
     },
     async online(url) {
-      const host = hostOf(url)
+      const host = networkHostOf(url)
       if (!host) return true
       return within(PROBE_MS, resolve(host), () => new Error(`${host} did not resolve`)).then(
         () => true,

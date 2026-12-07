@@ -110,11 +110,13 @@ async function fixture(
   const backendForStop = subagents(subagentsHost)
   let tick = () => {}
   let reachable = true
+  let probeAnswer: Promise<void> | undefined
   const probed: string[] = []
   const wake = createWake({
     now: () => now,
     resolve: async (name) => {
       probed.push(name)
+      await probeAnswer
       if (!reachable) throw new Error(`getaddrinfo ENOTFOUND ${name}`)
     },
     every: (next) => {
@@ -320,6 +322,11 @@ async function fixture(
       reachable = !down
     },
     probed,
+    holdProbe: () => {
+      const answer = Promise.withResolvers<void>()
+      probeAnswer = answer.promise
+      return answer.resolve
+    },
     now: () => now,
     sleeping: async () => {
       await until(async () => (await tasks()).some((task) => task.state.status === 'sleeping'))
@@ -1439,4 +1446,25 @@ it('still reports a run with no model at once when it fails while the host sleep
     retried: false,
   })
   expect((await f.tasks())[0].input).not.toHaveProperty('cutOffBySleep')
+})
+
+it('sends no continuation when the conversation ran again while the network check was pending', async () => {
+  const seen: string[] = []
+  const f = await fixture((transcript) => {
+    const text = inputText(transcript)
+    seen.push(text)
+    return text === 'fail' ? error(overloaded) : fauxAssistantMessage('ok')
+  })
+  const branch = await f.conversation('Resumed during the probe')
+  await (await f.submit(branch, 'fail')).wait(context)
+  await f.sleeping()
+  const answerProbe = f.holdProbe()
+  f.advance(RETRY_DELAYS_MS[0])
+  await until(async () => f.probed.length === 1)
+  await (await f.submit(branch, 'carry on')).wait(context)
+  answerProbe()
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  await f.harness.waitForIdle(context)
+  expect(seen).toEqual(['fail', 'carry on'])
+  expect(await continuations(f, branch)).toHaveLength(0)
 })

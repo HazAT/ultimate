@@ -69,7 +69,7 @@ it('stops reading the host as asleep once stopped', () => {
   expect(c.wake.asleep(c.now(), c.now())).toBe(false)
 })
 
-it('reads the network as up when the provider host resolves, and down when it fails or hangs', async () => {
+it('reads the network as up when the provider host resolves, and down when it fails or hangs; a local process needs no network', async () => {
   const names: string[] = []
   let answer: () => Promise<unknown> = async () => {}
   const wake = createWake({
@@ -81,6 +81,7 @@ it('reads the network as up when the provider host resolves, and down when it fa
   })
   expect(await wake.online(undefined)).toBe(true)
   expect(await wake.online('not a url')).toBe(true)
+  expect(await wake.online('process://claude-code')).toBe(true)
   expect(await wake.online('https://proxy.example.test/v1')).toBe(true)
   answer = async () => {
     throw new Error('getaddrinfo ENOTFOUND proxy.example.test')

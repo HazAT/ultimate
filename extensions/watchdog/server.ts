@@ -318,25 +318,28 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
         const { conversation, failedTask, error, model } = task.input
         const request = `${RETRY}${failedTask}`
         const child = (await runtime.conversation(conversation, ctx))!
-        let retryAlreadySubmitted = false
-        let movedOn = false
-        await runtime.commit(async (tx) => {
-          retryAlreadySubmitted = !!(await tx.submissionByRequest(child.id, request))
-          const newest = (
-            await tx.scanTasks(
-              {
-                conversationId: child.id,
-                kind: GenerationTask.definition.name,
-                order: 'descending',
-              },
-              1,
-            )
-          ).items[0]
-          movedOn =
-            (await tx.doc(LiveDoc, child.id)).run !== undefined ||
-            (newest !== undefined && newest.id > failedTask)
-        }, ctx)
-        if (!retryAlreadySubmitted && !movedOn) {
+        const stillDue = async () => {
+          let due = false
+          await runtime.commit(async (tx) => {
+            const retryAlreadySubmitted = !!(await tx.submissionByRequest(child.id, request))
+            const newest = (
+              await tx.scanTasks(
+                {
+                  conversationId: child.id,
+                  kind: GenerationTask.definition.name,
+                  order: 'descending',
+                },
+                1,
+              )
+            ).items[0]
+            const movedOn =
+              (await tx.doc(LiveDoc, child.id)).run !== undefined ||
+              (newest !== undefined && newest.id > failedTask)
+            due = !retryAlreadySubmitted && !movedOn
+          }, ctx)
+          return due
+        }
+        if (await stillDue()) {
           const now = runtime.now()
           const offline = task.state.checkpoint.offline ?? 0
           if (wake.asleep(now, now))
@@ -349,7 +352,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
               ctx,
             )
         }
-        if (!retryAlreadySubmitted && !movedOn)
+        if (await stillDue())
           await child.submit(
             {
               type: 'input',
