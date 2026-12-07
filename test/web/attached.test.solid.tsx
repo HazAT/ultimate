@@ -67,6 +67,16 @@ it('shows a pasted image as a small blob thumbnail and revokes it when removed',
   expect(container.querySelector('img[src^="data:"]')).toBeNull()
   expect(harness.canvases).toEqual([[304, 190]])
 
+  container.querySelector<HTMLButtonElement>('[aria-label="Zoom image 1"]')!.click()
+  flush()
+  await settle()
+  expect(document.querySelector('[role="dialog"][data-open] img')?.getAttribute('src')).toBe(
+    `data:image/png;base64,${screenshot.data}`,
+  )
+  document.querySelector<HTMLButtonElement>('[aria-label="Close image viewer"]')!.click()
+  flush()
+  await settle()
+
   container.querySelector<HTMLButtonElement>('[aria-label="Remove image 1"]')!.click()
   flush()
   expect(container.querySelector('[data-ui="file-chip"]')).toBeNull()
