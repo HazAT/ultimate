@@ -157,11 +157,16 @@ function instructionRead(host: ExtensionHost, name: string) {
     key: () => own.join('\0'),
   })
   return async () => {
-    const definition = (await agentDefinitions(host)).definitions.find(
+    const discovered = await agentDefinitions(host)
+    const definition = discovered.definitions.find(
       (candidate) => candidate.name === name && candidate.resident === true,
     )
     own = definition ? [definition.path, ...(definition.overlays ?? [])] : []
-    return { definition, files: await files() }
+    return {
+      definition,
+      unreadFileMayHoldItsAdditions: discovered.errors.length > 0,
+      files: await files(),
+    }
   }
 }
 type InstructionReads = Awaited<ReturnType<ReturnType<typeof instructionRead>>>
@@ -191,8 +196,9 @@ async function instructionChanges(
   conversationId: ConversationId,
   seen: { files?: Record<string, string> },
   name: string,
-  { definition, files: hashesByAbsolutePath }: InstructionReads,
+  { definition, unreadFileMayHoldItsAdditions, files: hashesByAbsolutePath }: InstructionReads,
 ) {
+  if (unreadFileMayHoldItsAdditions) return { instructions: [], docs: [] }
   const definitionDiffersFromConversation =
     definition !== undefined &&
     (await tx.doc(AgentDoc, conversationId)).instructions !== definition.instructions
