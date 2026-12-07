@@ -108,6 +108,8 @@ export const Release = defineApi<ReleaseService>()('conversations.release')
 export type PreviewsService = {
   /** Stop the previews conversations `ids` started (each listed, descendants included); returns their instance ids. */
   stop(ids: ConversationId[], caller: Context): Promise<string[]>
+  /** Whether a running preview serves `path` as its project, as one started on a subagent's worktree does. */
+  serves(path: string): boolean
 }
 /** The extension point the Conclude action stops previews through; instance provides it. */
 export const Previews = defineApi<PreviewsService>()('conversations.previews')

@@ -1335,7 +1335,7 @@ export default function subagents(
       defineTool({
         name: 'subagent',
         description:
-          'Delegate to an agent. images on start or message forwards images to the child, which must run on a model that reads images. start returns its answer (foreground) or id (background; its answer joins your run after the tool round, or wakes you). message steers a busy child (steer: false queues it); wait returns the latest answer; stop stops current work and lists files left uncommitted (children outlive their parent until stopped); list shows your children; land fast-forwards a finished worktree child; discard removes its worktree, keeping the branch. fork: true starts it with your history.',
+          'Delegate to an agent. images on start or message forwards images to the child, which must run on a model that reads images. start returns its answer (foreground) or id (background; its answer joins your run after the tool round, or wakes you). message steers a busy child (steer: false queues it); wait returns the latest answer; stop stops current work and lists files left uncommitted (children outlive their parent until stopped); list shows your children; land fast-forwards a finished worktree child; discard removes its worktree, keeping the branch (an idle child loses its worktree by itself after a while; land and message still work). fork: true starts it with your history.',
         ...safeToRerun(
           'Call-id receipts deduplicate starts/messages; memoized targets and guards protect stop/workspace replays.',
         ),

@@ -239,6 +239,7 @@ interface Instance {
   id: string
   url: string
   home: string
+  project: string
   pid: number
   temporary: boolean
   conversationId?: ConversationId
@@ -539,6 +540,7 @@ export default function instanceExtension(
         id,
         url: '',
         home,
+        project,
         pid: child.pid ?? 0,
         temporary: !args.home,
         conversationId,
@@ -670,6 +672,7 @@ export default function instanceExtension(
       }
       return ended
     },
+    serves: (path) => [...instances.values()].some((item) => live(item) && item.project === path),
   })
   return defineExtension({
     name: 'instance',

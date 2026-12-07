@@ -37,6 +37,8 @@ made in the project's settings; all three keys are optional:
   repeat.
 - `remove`: replaces `git worktree remove`, run only on a checkout without modified or untracked files; it must leave
   `{path}` unregistered.
+- `removeIdleAfter`: minutes a subagent's checkout may sit idle before it is released (below); default 30, `0` keeps
+  it until the conversation concludes.
 
 `add` and `remove` get five minutes each. Preparation then runs each `isolates.worktree.setup` command (two minutes
 each) with `ULTIMATE_SOURCE` set to the source checkout; setup must be safe to repeat. What a project's setup should do (dependencies, `.env`, a copy-on-write
@@ -65,6 +67,12 @@ never races its own removal; recovery finishes interrupted removals and returns 
 On open, a background pass releases concluded conversations' checkouts, then `sweep` removes clean checkouts in
 `<home>/worktrees` that no record knows (an earlier chapter made them), naming the others in a notice.
 
+Every five minutes, `releaseIdle` releases the checkout of each subagent (a conversation with an owner) whose last input
+and answer are older than `removeIdleAfter`. It skips a subagent with work under way (a run, queued input, a background
+command, an open question), a checkout a running preview serves, and one that is the source of another open checkout.
+Release keeps the dirty ones, so this frees only the disk of finished workers: their branch stays, `subagent land`
+lands the branch (after `discard` too), and a new message recreates the checkout from it.
+
 ## Tool, actions and service
 
 `workspace status` returns `{ conversationId, workspace }` (the record and tips); `workspace submit` is the lander's,
@@ -82,10 +90,11 @@ below.
   `du` (on btrfs also the real size with shared blocks counted once), one at a time and cached for a minute.
 
 `WorkspacesApi` (`api.ts`) exposes the records (`get`, `create`, `ready`, `discard`, `release`) and `land(id)`, which
-fast-forwards a worker's source to its clean tip for `subagent land`; it refuses moved or diverged targets and never
-rebases or pushes. When the project's lander runs checks or pushes, it also refuses the project's own checkout, which
-takes code only through `workspace submit`; a coordinator's worktree still takes its children's tips. Workspaces provides `conversations.release` and wants `workspaces.branches` (messages provides it):
-`starter` and `working`, for the starter's landing wake.
+fast-forwards a worker's source to its clean tip for `subagent land` (to its branch's tip once its checkout is
+released); it refuses moved or diverged targets and never rebases or pushes. When the project's lander runs checks or
+pushes, it also refuses the project's own checkout, which takes code only through `workspace submit`; a coordinator's
+worktree still takes its children's tips. Workspaces provides `conversations.release` and wants `workspaces.branches`
+(messages provides it): `starter` and `working`, for the starter's landing wake and the idle release.
 
 Browser points (`landing-points.web.ts`): `workspaces.review` (opens a range in Review), `workspaces.landed-note` and
 `workspaces.landing-extras` (additions to a landing card).

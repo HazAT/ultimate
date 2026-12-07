@@ -34,7 +34,7 @@ import {
   subject,
 } from '../../../conversations/server.ts'
 import { concludedIn, concludedOnceIn } from '../../../conversations/projection.ts'
-import { ConversationsApi } from '../../../conversations/api.ts'
+import { ConversationsApi, Previews } from '../../../conversations/api.ts'
 import type { ConversationsService } from '../../../conversations/api.ts'
 import { setAutomaticSummaries, Summaries } from '../../../conversations/summary.ts'
 import { setStanding } from '../../../conversations/server.ts'
@@ -42,6 +42,7 @@ import { SubmitAfter, submitAfter } from '../../../conversations/submit.ts'
 import self from '../../../self/server.ts'
 import codingTools from '../../../coding-tools/server.ts'
 import { BackgroundEndedEntry } from '../../../coding-tools/refs.ts'
+import { BackgroundGroups } from '../../../coding-tools/api.ts'
 import messagesExtension from '../../../messages/server.ts'
 import { Messages, MessagesApi } from '../../../messages/api.ts'
 import { Started } from '../../../messages/addresses.ts'
@@ -649,7 +650,8 @@ it.concurrent('queues discard behind a source write', async () => {
     if (source === f.projectRoot) waiting.shift()?.resolve()
     return set(source, write)
   })
-  const discard = f.service.discard(second, context)
+  const finished: string[] = []
+  const discard = f.service.discard(second, context).finally(() => finished.push('discard'))
   let queued: Promise<unknown> | undefined
   try {
     const order = await Promise.race([
@@ -658,7 +660,7 @@ it.concurrent('queues discard behind a source write', async () => {
     ])
     expect(order).toBe('queued')
     await expect(access(path)).resolves.toBeUndefined()
-    queued = f.service.land(second, context).catch((error: Error) => error)
+    queued = f.service.land(second, context).finally(() => finished.push('land'))
     await landQueued.promise
   } finally {
     spy.mockRestore()
@@ -667,7 +669,8 @@ it.concurrent('queues discard behind a source write', async () => {
     await discard
   }
   expect((await f.service.get(second, context))!.state).toBe('removed')
-  expect(await queued).toMatchObject({ message: 'Workspace is removed' })
+  expect(await queued).toMatchObject({ text: 'Nothing to land.' })
+  expect(finished).toEqual(['discard', 'land'])
 })
 it.concurrent('requires nonempty divergence for submit before queuing anything', async () => {
   const f = await lander({})
@@ -2467,8 +2470,8 @@ it.concurrent('reconcile and recreate keep new work found in an interrupted remo
   expect(await readFile(join(workspace.path, 'precious.txt'), 'utf8')).toBe('keep me')
 })
 
-async function nestedFixture() {
-  const f = await fixture()
+async function nestedFixture(messagesEnabled = false) {
+  const f = await fixture([], undefined, messagesEnabled)
   const parent = await f.create()
   await f.service.ready(parent, context)
   const parentWorkspace = (await f.service.get(parent, context))!
@@ -2580,6 +2583,90 @@ it('resuming a child after its removal keeps the parent in the same release batc
     expect(workspace.state).toBe('ready')
     await access(workspace.path)
   }
+})
+
+it.concurrent("releases an idle worker's checkout, keeps its branch, recreates it on input and lands from the branch", async () => {
+  const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture(true)
+  const minute = 60_000
+  const answered = async (id: ConversationId, at: number) =>
+    f.opened.harness.commit(async (tx) => {
+      ;(await tx.doc(Metadata, id)).answerAt = at
+    }, context)
+  const tip = await commit(childWorkspace.path)
+  await answered(parent, Date.now() - 60 * minute)
+  await answered(child, Date.now() - 10 * minute)
+  expect(await f.service.releaseIdle(context)).toEqual([])
+  expect((await f.service.get(child, context))!.state).toBe('ready')
+
+  // A running preview of the worker's checkout keeps it; so does turning the setting off.
+  await answered(child, Date.now() - 31 * minute)
+  f.host.implement(Previews, {
+    stop: async () => [],
+    serves: (path: string) => path === childWorkspace.path,
+  })
+  expect(await f.service.releaseIdle(context)).toEqual([])
+  f.host.implement(Previews, { stop: async () => [], serves: () => false })
+  const settings = await f.host.projectSettings()
+  f.host.projectSettings = async () => ({ isolates: { worktree: { removeIdleAfter: 0 } } })
+  expect(await f.service.releaseIdle(context)).toEqual([])
+  f.host.projectSettings = async () => settings
+  // A background command still running in the checkout keeps it too.
+  const backgroundCommand = async (running: boolean) =>
+    f.opened.harness.commit(async (tx) => {
+      ;(await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[child] = running
+        ? ['dev-server']
+        : []
+    }, context)
+  await backgroundCommand(true)
+  expect(await f.service.releaseIdle(context)).toEqual([])
+  await backgroundCommand(false)
+  expect((await f.service.get(child, context))!.state).toBe('ready')
+
+  // Past 30 minutes the worker's checkout goes and its branch stays; the parent, no subagent, keeps its own.
+  expect(await f.service.releaseIdle(context)).toEqual([])
+  expect((await f.service.get(child, context))!.state).toBe('removed')
+  await expect(access(childWorkspace.path)).rejects.toThrow('ENOENT')
+  expect(await git(f.projectRoot, 'rev-parse', childWorkspace.branch)).toBe(tip)
+  expect((await f.service.get(parent, context))!.state).toBe('ready')
+
+  // A new input recreates the checkout from the kept branch.
+  expect(JSON.stringify(await f.call(child, 'bash', { command: 'git rev-parse HEAD' }))).toContain(
+    tip,
+  )
+  expect((await f.service.get(child, context))!.state).toBe('ready')
+
+  // A dirty checkout stays; once clean and idle again it goes, and land takes the branch's tip.
+  await writeFile(join(childWorkspace.path, 'precious.txt'), 'keep me')
+  await answered(child, Date.now() - 31 * minute)
+  expect(await f.service.releaseIdle(context)).toEqual([{ id: child, uncommitted: 1, unlanded: 0 }])
+  await unlink(join(childWorkspace.path, 'precious.txt'))
+  expect(await f.service.releaseIdle(context)).toEqual([])
+  expect((await f.service.get(child, context))!.state).toBe('removed')
+  expect((await f.service.land(child, context)).commits).toEqual([
+    expect.stringContaining('change.txt'),
+  ])
+  expect(await git(parentWorkspace.path, 'rev-parse', 'HEAD')).toBe(tip)
+})
+
+it.concurrent('idle release keeps a subagent checkout that is the source of another open checkout', async () => {
+  const { f, child, childWorkspace } = await nestedFixture()
+  const grandchild = '99999'
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(Metadata, child)).answerAt = Date.now() - 31 * 60_000
+    ;(await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).items[grandchild] = {
+      ...childWorkspace,
+      path: join(f.directory, 'grandchild'),
+      source: childWorkspace.path,
+      state: 'ready',
+    }
+  }, context)
+  expect(await f.service.releaseIdle(context)).toEqual([])
+  expect((await f.service.get(child, context))!.state).toBe('ready')
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).items[grandchild].state = 'removed'
+  }, context)
+  expect(await f.service.releaseIdle(context)).toEqual([])
+  expect((await f.service.get(child, context))!.state).toBe('removed')
 })
 
 it.concurrent('releases a detached checkout with no commits outside its branch or target and recreates at the target', async () => {

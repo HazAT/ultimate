@@ -34,12 +34,14 @@ import {
 } from './refs.ts'
 import type { GithubRepo } from './refs.ts'
 import { githubRepo, readGithubRepo } from '../../lib/project-identity.ts'
+import { every } from '../../lib/timers.shared.ts'
 import { sweepChecks } from './lander.ts'
 import { landingPending, Workspaces, workspaces } from './workspaces.ts'
 import { rebuiltOnOpen } from '../../lib/errors.shared.ts'
 export const order = -200
 export const docs = [Workspaces]
 export const userActions = ['setupGit']
+const idleSubagentCheckoutLookEveryMs = 5 * 60_000
 const githubReposOncePerProcess = new Map<string, Promise<GithubRepo>>()
 function readRepo(key: string) {
   let repo = githubReposOncePerProcess.get(key)
@@ -164,9 +166,25 @@ export default function workspaceExtension(host: ExtensionHost) {
       .catch((error: unknown) => {
         host.notice(`Workspace release failed: ${String(error)}`)
       })
+    let releasingIdle: Promise<void> | undefined
+    const stopIdleRelease = every(idleSubagentCheckoutLookEveryMs, () => {
+      releasingIdle ??= releasing
+        .then(() => service.releaseIdle(context, signal))
+        .then(
+          () => {},
+          (error: unknown) => {
+            host.notice(`Idle workspace release failed: ${String(error)}`)
+          },
+        )
+        .finally(() => {
+          releasingIdle = undefined
+        })
+    })
     opened.defer(async () => {
+      stopIdleRelease()
       releaseController.abort()
       await releasing
+      await releasingIdle
     })
     const unsubscribe = onCommit(host.harness(), (publication) => {
       for (const change of publication.changes) {

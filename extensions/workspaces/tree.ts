@@ -20,6 +20,16 @@ function layout(settings: JsonObject) {
   return { path: read('path'), add: read('add'), remove: read('remove') }
 }
 
+const defaultMinutesIdleBeforeRelease = 30
+export function minutesIdleBeforeSubagentCheckoutRelease(settings: JsonObject) {
+  const value = (settings as { isolates?: { worktree?: { removeIdleAfter?: unknown } } }).isolates
+    ?.worktree?.removeIdleAfter
+  if (value === undefined) return defaultMinutesIdleBeforeRelease
+  if (typeof value !== 'number' || !(value >= 0))
+    throw new Error('isolates.worktree.removeIdleAfter must be a number of minutes, 0 or more')
+  return value
+}
+
 export const treeName = (branch: string) => `ult-${branch.replace(/^ultimate\//, '')}`
 
 export async function treePath(settings: JsonObject, name: string) {

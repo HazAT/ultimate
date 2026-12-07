@@ -17,7 +17,7 @@ import { git, isolatable } from '../../lib/git.ts'
 import { meansNone, overshadowed, settled } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { ConversationsApi, ExternalSessions } from '../conversations/api.ts'
+import { ConversationsApi, ExternalSessions, Previews } from '../conversations/api.ts'
 import { Branches } from './api.ts'
 import { StillOpenEntry, WorkspacesDoc } from './refs.ts'
 import { setup } from './setup.ts'
@@ -25,6 +25,7 @@ import {
   addCheckout,
   clearCheckout,
   hasAddCommand,
+  minutesIdleBeforeSubagentCheckoutRelease,
   removeCheckout as removeCheckoutWithoutForce,
   treeName,
   treePath,
@@ -201,6 +202,19 @@ async function registeredCheckout(
     const { stderr } = error as Error & { stderr?: string }
     return { registered: false, error: stderr?.trim() || failure(error) }
   }
+}
+function sourcesOpenCheckout(index: WorkspaceIndex, path: string) {
+  const sources = new Set([path])
+  let size: number
+  do {
+    size = sources.size
+    for (const descendant of Object.values(index.items)) {
+      if (!sources.has(descendant.source)) continue
+      if (descendant.state !== 'removed') return true
+      sources.add(descendant.path)
+    }
+  } while (size !== sources.size)
+  return false
 }
 export function workspaces(host: Host) {
   const sourceWriteQueues = host.resource(
@@ -684,6 +698,34 @@ export function workspaces(host: Host) {
     }
     return kept
   }
+  async function releaseIdle(context: Context, signal?: AbortSignal, now = Date.now()) {
+    const minutes = minutesIdleBeforeSubagentCheckoutRelease(await host.projectSettings())
+    if (!minutes) return []
+    const harness = host.harness()
+    const index = await harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context)
+    const previews = host.want(Previews)
+    const kept: KeptWork[] = []
+    for (const [key, workspace] of Object.entries(index?.items ?? {})) {
+      if (signal?.aborted) break
+      if (
+        workspace.state !== 'ready' ||
+        previews?.serves(workspace.path) ||
+        sourcesOpenCheckout(index!, workspace.path)
+      )
+        continue
+      const id = parseConversationId(Number(key))
+      const finishedSubagent = await harness.commit(
+        async (tx) => Boolean((await tx.conversation(id))?.owner) && !(await working(tx, id)),
+        context,
+      )
+      if (!finishedSubagent) continue
+      const activity = await harness.snapshot(host.metadata, id, context)
+      const last = Math.max(activity?.inputAt ?? 0, activity?.answerAt ?? 0)
+      if (!last || now - last < minutes * 60_000) continue
+      kept.push(...(await release([id], context, signal)))
+    }
+    return kept
+  }
   async function sweep(context: Context, signal?: AbortSignal) {
     const directory = join(host.home, 'worktrees')
     const names = await readdir(directory).catch((error: NodeJS.ErrnoException) => {
@@ -750,17 +792,32 @@ export function workspaces(host: Host) {
       const workspace = (await get(id, context))!
       const source = workspace.source
       await idle(id, context)
-      if (workspace.state !== 'ready') throw new Error(`Workspace is ${workspace.state}`)
-      const dirty = await git(workspace.path, 'status', '--porcelain')
-      if (dirty) throw new Error(`Worktree is dirty:\n${dirty}`)
+      const removed = workspace.state === 'removed'
+      if (!removed && workspace.state !== 'ready')
+        throw new Error(`Workspace is ${workspace.state}`)
+      if (!removed) {
+        const dirty = await git(workspace.path, 'status', '--porcelain')
+        if (dirty) throw new Error(`Worktree is dirty:\n${dirty}`)
+      }
       if (
         (await git(source, 'symbolic-ref', '--short', 'HEAD').catch(() => '')) !== workspace.target
       )
         throw new Error(`Target branch changed; check out ${workspace.target} first`)
-      if ((await git(workspace.path, 'symbolic-ref', '--short', 'HEAD')) !== workspace.branch)
+      if (
+        !removed &&
+        (await git(workspace.path, 'symbolic-ref', '--short', 'HEAD')) !== workspace.branch
+      )
         throw new Error('Workspace branch changed')
       await refuseLanderBypass(source, workspace.target)
-      const tip = await git(workspace.path, 'rev-parse', 'HEAD')
+      const tip = removed
+        ? await git(source, 'rev-parse', '--verify', '-q', `refs/heads/${workspace.branch}`).catch(
+            () => {
+              throw new Error(
+                `Workspace is removed and its branch ${workspace.branch} cannot be read in ${source}`,
+              )
+            },
+          )
+        : await git(workspace.path, 'rev-parse', 'HEAD')
       const head = await git(source, 'rev-parse', 'HEAD')
       const integrated = await git(source, 'merge-base', '--is-ancestor', tip, head).then(
         () => true,
@@ -783,10 +840,10 @@ export function workspaces(host: Host) {
           throw new Error(
             `Target moved or diverged; update the workspace onto ${workspace.target} and verify again`,
           )
-        const commits = (await git(workspace.path, 'log', '--oneline', `${head}..${tip}`))
+        const commits = (await git(source, 'log', '--oneline', `${head}..${tip}`))
           .split('\n')
           .filter(Boolean)
-        const files = (await git(workspace.path, 'diff', '--numstat', '--no-renames', head, tip))
+        const files = (await git(source, 'diff', '--numstat', '--no-renames', head, tip))
           .split('\n')
           .filter(Boolean)
           .map((line) => {
@@ -1023,6 +1080,7 @@ export function workspaces(host: Host) {
     pending,
     progress,
     release,
+    releaseIdle,
     settleLanded,
     sweep,
     async create(tx: Tx, id: ConversationId, cwd: string) {

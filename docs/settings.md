@@ -50,7 +50,8 @@ recent context and start compacting in the background earlier. `compaction.model
 `reserveTokens`, `keepRecentTokens`, `backgroundTokens`, `enabled`), replaces them field by field. Pi's settings files
 are read when the server starts.
 User config is independent of `ULTIMATE_HOME`. A project's `isolates.worktree` sets its checkouts' `setup` commands and, optionally, where they live (`path`) and
-how they are made and removed (`add`, `remove`); see `extensions/workspaces/README.md`.
+how they are made and removed (`add`, `remove`), and how many idle minutes a subagent's checkout stays before it is
+removed with its branch kept (`removeIdleAfter`, default 30, `0` off); see `extensions/workspaces/README.md`.
 This repository's `.ultimate/settings.json` holds its isolate setup,
 lander checks and preview model.
 
