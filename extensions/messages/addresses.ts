@@ -13,6 +13,7 @@ export const Started = defineDoc<{
   by?: ConversationId
   yielded?: TaskId
   lastRoute?: TaskId<null>
+  held?: { text: string }
 }>({
   kind: 'board.started',
   checkpointWhen: checkpointEvery(100),

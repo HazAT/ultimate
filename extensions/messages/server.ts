@@ -27,9 +27,8 @@ import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { LineageApi, Replies } from '../lineage/api.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
-import { append } from './log.ts'
 import { Messages, MessagesApi, MessageSent } from './api.ts'
-import type { Message } from './api.ts'
+import type { Message, MessagesService } from './api.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
 import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
 import { callerOf } from './caller.shared.ts'
@@ -44,7 +43,7 @@ import { delivery } from './delivery.ts'
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
-import { route, working } from './route.ts'
+import { releaseHeld, reportToStarter, route, working } from './route.ts'
 import { projectsSection, remoteAction, tellTask, tell } from './remote.ts'
 import { branchTool } from './branch.ts'
 import { safeToRerun } from '../../lib/replay.ts'
@@ -169,6 +168,34 @@ async function userRunInput(host: ExtensionHost, id: ConversationId, ctx: Contex
   return found
 }
 
+function setWaits(
+  host: ExtensionHost,
+  ...[id, source, waits, ctx]: Parameters<MessagesService['setWaits']>
+) {
+  return host.harness().commit(async (tx) => {
+    const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+    const before = log.waits?.[id] ?? []
+    const own = before.filter((wait) => wait.source === source)
+    if (
+      own.length === waits.length &&
+      own.every((wait, i) => wait.key === waits[i].key && wait.reason === waits[i].reason)
+    )
+      return
+    if (!(await tx.conversation(id))) throw new Error(`Unknown conversation #${id}`)
+    const next = [
+      ...before.filter((wait) => wait.source !== source),
+      ...waits.map(({ key, reason }) => ({ source, key, reason })),
+    ]
+    if (next.length) {
+      if ((await host.need(ConversationsApi).concludedIn(tx)).has(id)) return
+      log.waits = { ...log.waits, [id]: next }
+      return
+    }
+    if (log.waits) delete log.waits[id]
+    await releaseHeld(host, tx, id, own.map((wait) => wait.reason).join(', '))
+  }, ctx)
+}
+
 export const actions = {
   [CallerAction.name]: implementAction(CallerAction, async (args, { host }) => {
     const { conversation, call } = (args ?? {}) as Record<string, unknown>
@@ -240,7 +267,8 @@ export default function messages(host: ExtensionHost) {
     [Concluded],
     async (tx, { data, at }) => {
       const concludedAt = Date.parse(at)
-      for (const m of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages)
+      const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+      for (const m of log.messages)
         if (
           typeof m.from === 'number' &&
           data.conversations.includes(m.from) &&
@@ -253,30 +281,22 @@ export default function messages(host: ExtensionHost) {
       const concluded = await host.need(ConversationsApi).concludedIn(tx)
       const reports = []
       for (const id of data.conversations) {
-        const by = (await tx.doc(Started, id)).by
+        if (log.waits) delete log.waits[id]
+        const started = await tx.doc(Started, id)
+        delete started.held
+        const { by } = started
         if (by !== undefined && ![by, id, 'landing'].includes(data.by) && !concluded.has(by))
           reports.push({ id, by })
       }
       const who = data.by === 'user' ? 'the user' : `#${data.by}`
-      for (const { id, by } of reports) {
-        const message = await append(tx, {
-          from: id,
-          to: by,
-          text: `Failed: #${id} was concluded by ${who}. If its work still matters, read it with ultimate.entries(${id}) and start a new branch.`,
-          reply: false,
-          state: 'sent',
-          report: true,
-        })
-        await tx.createTask(
-          delivery(host),
-          { message, steer: false, note: false, fromLabel: `#${id}`, toLabel: `#${by}` },
-          {
-            conversationId: ROOT_CONVERSATION_ID,
-            ownership: { kind: 'conversation' },
-            background: true,
-          },
+      for (const { id, by } of reports)
+        await reportToStarter(
+          host,
+          tx,
+          id,
+          by,
+          `Failed: #${id} was concluded by ${who}. If its work still matters, read it with ultimate.entries(${id}) and start a new branch.`,
         )
-      }
     },
     { from: 'now' },
   )
@@ -314,6 +334,7 @@ export default function messages(host: ExtensionHost) {
           : [],
       ),
     dismiss: (messageId, ctx, device, call) => dismiss(host, messageId, ctx, { device, call }),
+    setWaits: (id, source, waits, ctx) => setWaits(host, id, source, waits, ctx),
     send: (from, input, requestId, ctx) => send(host, from, input, ctx, { requestId }),
     tell: (from, input, ctx) => tell(host, from, input, ctx),
     answerText,
@@ -399,7 +420,7 @@ export default function messages(host: ExtensionHost) {
         const upward =
           starter === undefined
             ? ''
-            : ` #${starter} started you: when you stop with nothing under way (no subagent or landing pending), your final answer goes to it and wakes it; while work is under way it arrives as a note, and so do your messages to it.`
+            : ` #${starter} started you: when you stop with nothing under way (no subagent or landing pending), your final answer goes to it and wakes it; while work is under way it arrives as a note, and so do your messages to it. While you wait on something an extension declared (a card before the user, a CI run), your answer also arrives as a note and reaches it as a report once nothing waits; an answer to its message, or one with a Decisions: line, wakes it at once.`
         const asking = input.agent.tools.some((tool) => tool.name === ASK)
           ? ' Your final answer is what the user reads in your conversation; to ask them a decision, call ask, which is your final answer.'
           : ''

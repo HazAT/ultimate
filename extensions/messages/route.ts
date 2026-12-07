@@ -21,7 +21,8 @@ import { WorkspacesApi } from '../workspaces/api.ts'
 import { Messages } from './api.ts'
 import { answerText } from './answer.ts'
 import { isOpen } from '../../lib/message-state.shared.ts'
-import { terminal } from './log.ts'
+import { append, terminal } from './log.ts'
+import { delivery } from './delivery.ts'
 import type { Message } from './api.ts'
 import { send } from './send.ts'
 import { Started } from './addresses.ts'
@@ -62,11 +63,69 @@ async function concludedOrWorkUnderway(
   return busy(tx, id, false)
 }
 
+const DECISIONS = /^[\s#>*-]*Decisions\b(?![*:\s]*none\b)/im
+
+export async function reportToStarter(
+  host: ExtensionHost,
+  tx: Tx,
+  id: ConversationId,
+  by: ConversationId,
+  text: string,
+) {
+  const message = await append(tx, {
+    from: id,
+    to: by,
+    text,
+    reply: false,
+    state: 'sent',
+    report: true,
+  })
+  await tx.createTask(
+    delivery(host),
+    { message, steer: false, note: false, fromLabel: `#${id}`, toLabel: `#${by}` },
+    {
+      conversationId: ROOT_CONVERSATION_ID,
+      ownership: { kind: 'conversation' },
+      background: true,
+    },
+  )
+}
+
+export async function releaseHeld(
+  host: ExtensionHost,
+  tx: Tx,
+  id: ConversationId,
+  reasons?: string,
+) {
+  const started = await tx.doc(Started, id)
+  const { held, by } = started
+  if (!held || by === undefined) return
+  if ((await tx.doc(Messages, ROOT_CONVERSATION_ID)).waits?.[id]?.length) return
+  if (await concludedOrWorkUnderway(host, tx, id)) return
+  const waited = reasons ? ` (it waited on ${reasons})` : ''
+  await reportToStarter(
+    host,
+    tx,
+    id,
+    by,
+    `Nothing of #${id} waits any more${waited}. Its last answer, which reached you as a note:\n\n${held.text}`,
+  )
+  delete started.held
+}
+
 function theUsersOwnInput(entry: EntryRecord | undefined): boolean {
   if (entry?.kind === 'pi.user')
     return typeof (entry.data as { device?: unknown })?.device === 'string'
   if (entry?.kind === 'review.comments') return true
   return MessageEntry.is(entry) && entry.data.from === 'user' && entry.data.re !== undefined
+}
+
+async function answersTheStarter(tx: Tx, by: ConversationId, inputs: { entry: EntryId }[]) {
+  for (const { entry } of inputs) {
+    const record = await tx.entry(entry)
+    if (MessageEntry.is(record) && record.data.from === by) return true
+  }
+  return false
 }
 
 async function answersTheUserInAConcludedBranch(
@@ -213,16 +272,28 @@ export function route(host: ExtensionHost) {
               message.stopReason !== 'aborted'
                 ? await answerText(tx, id, answer)
                 : ''
-            if (!text.trim()) return []
+            if (!text.trim()) {
+              await releaseHeld(host, tx, id)
+              return []
+            }
             const report =
               !(await concludedOrWorkUnderway(host, tx, id)) &&
               !(await answersTheUserInAConcludedBranch(host, tx, id, inputsSettledByThisAnswer))
+            const waiting = !!(await tx.doc(Messages, ROOT_CONVERSATION_ID)).waits?.[id]?.length
+            const held =
+              report &&
+              waiting &&
+              !DECISIONS.test(text) &&
+              !(await answersTheStarter(tx, by, inputsSettledByThisAnswer))
+            const started = await tx.doc(Started, id)
+            if (held) started.held = { text }
+            else delete started.held
             return [
               {
                 to: by,
                 text,
                 requestId: `route:${answer}`,
-                options: { note: !report, report, routed: answer },
+                options: { note: !report || held, report: report && !held, routed: answer },
               },
             ]
           }
