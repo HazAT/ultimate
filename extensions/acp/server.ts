@@ -73,28 +73,6 @@ const Anchor = defineTask<null, { phase: 'done' }, null>({
   abort: (_task, runtime, ctx) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
 })
-const ActiveTurn = defineTask<null, { phase: 'wait' }, null>({
-  name: 'acp.turn',
-  version: 1,
-  initial: () => ({ phase: 'wait' }),
-  phases: {
-    wait: (task, runtime, ctx) =>
-      runtime.commit(
-        () =>
-          task.state.wake
-            ? { status: 'terminal', outcome: { status: 'completed', result: null } }
-            : {
-                status: 'sleeping',
-                signals: [TurnEnded.key('end')],
-                checkpoint: { phase: 'wait' },
-              },
-        ctx,
-      ),
-  },
-  abort: (_task, runtime, ctx) =>
-    runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
-})
-
 type Live = {
   child: ChildProcess
   rpc: Rpc
@@ -131,6 +109,29 @@ export function makeClient(host: ExtensionHost) {
   let closed = true
   let shutdown = new AbortController()
   const commit = <T>(change: (tx: Tx) => Promise<T>) => host.harness().commit(change, context)
+  const ActiveTurn = defineTask<null, { phase: 'wait' }, null>({
+    name: 'acp.turn',
+    version: 1,
+    initial: () => ({ phase: 'wait' }),
+    phases: {
+      wait: (task, runtime, ctx) =>
+        runtime.commit(
+          () =>
+            task.state.wake
+              ? { status: 'terminal', outcome: { status: 'completed', result: null } }
+              : {
+                  status: 'sleeping',
+                  signals: [TurnEnded.key('end')],
+                  checkpoint: { phase: 'wait' },
+                },
+          ctx,
+        ),
+    },
+    abort: async (_task, runtime, ctx) => {
+      await client.cancel(runtime.conversationId)
+      await runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx)
+    },
+  })
   const beginTurn = async (tx: Tx, id: ConversationId) => {
     ;(await tx.doc(Session, id)).turnTask = await tx.createTask(ActiveTurn, null, {
       conversationId: id,
@@ -575,6 +576,7 @@ export function makeClient(host: ExtensionHost) {
 
   const client = {
     StopConcluded,
+    ActiveTurn,
     async start(isolated: boolean) {
       const id = await create({ isolated, cwd: host.projectRoot })
       run(connect(id).catch((error: unknown) => fail(id, error)))
@@ -816,7 +818,7 @@ export default function acp(host: ExtensionHost) {
   clients.set(host, local)
   return defineExtension({
     name: 'acp',
-    tasks: [local.StopConcluded, Anchor, ActiveTurn],
+    tasks: [local.StopConcluded, local.ActiveTurn, Anchor],
     hooks: [
       hook(GenerationTask, {
         refuseInput: async (_input, { tx, conversationId }) =>

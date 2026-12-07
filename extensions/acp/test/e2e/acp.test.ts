@@ -120,6 +120,13 @@ it('streams the fake ACP agent, binds approval to the request, and saves output 
 
     expect((await action('prompt', { text: 'Inspect the file' }, id)).status).toBe(200)
     await until(async () => !!(await session())?.permission)
+    expect((await post(server, `/api/conversations/${id}/abort`)).status).toBe(200)
+    await until(async () => (await session())?.status === 'idle')
+    expect((await session())?.permission).toBeUndefined()
+    expect(await activeTasks()).toEqual([])
+
+    expect((await action('prompt', { text: 'Inspect the file' }, id)).status).toBe(200)
+    await until(async () => !!(await session())?.permission)
     const concluded = await post(server, '/api/extensions/conversations/actions/conclude', {
       args: { ids: [id] },
     })
