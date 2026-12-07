@@ -60,7 +60,7 @@ export type LandedData = {
   /** The submitting conversation, and its latest entry when it submitted. */
   conversationId: ConversationId
   at: EntryId
-  /** The target's new tip, the tip it moved from, and the branch. */
+  /** The landed commit, the previous local target tip and the target branch. */
   sha: string
   base: string
   target: string
@@ -77,10 +77,12 @@ export type LandedData = {
   paths: string[]
   /** `<remote>/<target>` it was pushed to; absent when not pushed or the push failed. */
   pushed?: string
+  /** False when the push succeeded but the local target could not be updated. */
+  local?: false
 }
 /**
- * The lander landed a submission: the target moved to `sha`. Emitted in the commit that records the outcome, also when
- * only the push failed afterwards; react to it for anything that must follow every landing exactly once.
+ * The lander landed a submission locally or at its push destination. Emitted in the commit that records the outcome.
+ * React to it for anything that must follow every landing exactly once.
  */
 export const SubmissionLanded = defineEvent<LandedData>('workspaces.landed')
 /**

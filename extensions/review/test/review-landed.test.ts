@@ -25,9 +25,11 @@ it('shows a landed branch as its landing range once its ref is gone, and moves o
   await git(project, 'add', '-A')
   await git(project, 'commit', '-q', '-m', 'add feature')
   const tip = await git(project, 'rev-parse', 'HEAD')
-  // It landed: main fast-forwarded to its tip, and the worktree's removal deleted its branch.
+  // A rebase rewrote the submitted tip and the worktree's removal deleted its branch.
   await git(project, 'checkout', '-q', 'main')
-  await git(project, 'merge', '-q', '--ff-only', tip)
+  await git(project, 'cherry-pick', '--no-commit', tip)
+  await git(project, 'commit', '-qm', 'rebased feature')
+  const sha = await git(project, 'rev-parse', 'HEAD')
   await git(project, 'branch', '-q', '-D', 'ultimate/feature')
   const server = await fauxServer({
     ultimateRoot: resolve('.'),
@@ -47,12 +49,12 @@ it('shows a landed branch as its landing range once its ref is gone, and moves o
     }
     await server.harness.commit(async (tx) => {
       const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
-      index.items['7'] = { ...workspace, branch: 'ultimate/feature', state: 'removed', landed: tip }
+      index.items['7'] = { ...workspace, branch: 'ultimate/feature', state: 'removed', landed: sha }
       index.items['8'] = { ...workspace, branch: 'ultimate/dropped', state: 'removed' }
       index.results.s1 = {
         ...lander,
         outcome: 'landed',
-        sha: tip,
+        sha,
         base,
         tip,
         conversationId: 7 as ConversationId,
@@ -67,7 +69,7 @@ it('shows a landed branch as its landing range once its ref is gone, and moves o
       spec: 'branch:ultimate/feature',
       kind: 'range',
       base,
-      head: tip,
+      head: sha,
     })
     expect(landed.files.map((file: { path: string }) => file.path)).toEqual(['feature.txt'])
     // Without a landing, the panel moves on to the working tree instead of asking for the deleted ref.

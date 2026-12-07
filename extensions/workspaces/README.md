@@ -83,7 +83,7 @@ below.
 
 `WorkspacesApi` (`api.ts`) exposes the records (`get`, `create`, `ready`, `discard`, `release`) and `land(id)`, which
 fast-forwards a worker's source to its clean tip for `subagent land`; it refuses moved or diverged targets and never
-rebases or pushes. When the project's lander runs checks or pushes, it also refuses the project's own checkout, which
+rebases or pushes. When the project's lander runs checks, rebases or pushes, it also refuses the project's own checkout, which
 takes code only through `workspace submit`; a coordinator's worktree still takes its children's tips. Workspaces provides `conversations.release` and wants `workspaces.branches` (messages provides it):
 `starter` and `working`, for the starter's landing wake.
 
@@ -111,23 +111,33 @@ submission ends, its steps and outcome move to the root document's `results` (th
 For each submission it:
 
 1. Resets its detached checkout (`<home>/lander/<hash of source>`) to the target tip. With `lander.push` it fetches
-   the remote branch and merges it when ahead.
-2. Merges the submitted tip; a conflict reports the conflicting paths. Setup then runs on the merged revision.
+   the exact remote target after recording a fingerprint of the configured remote's resolved push URLs.
+2. Merges the remote target if needed, then merges the submitted tip. With `lander.rebase`, it rebases the submission
+   onto the newer of the local and fetched tips, including any unpushed local commits. Rebase mode refuses diverged
+   targets and submitted ranges containing a merge. The first landing replays the commits after the merge base of the
+   target and submitted tip. Later submissions must descend from the workspace's last landed submission and replay
+   exactly the commits after that submitted tip. A commit that becomes empty is skipped. A conflict reports its paths.
+   Setup then runs on the integrated revision.
 3. Runs `lander.checks` in order. An entry is a check or an array of checks run concurrently; a check is a command or
    `{ "command": "pnpm test", "timeout": 180 }`. A watchdog kills the process group after 2 minutes without output or 10
    minutes in total (or the check's own `timeout`, which also caps the silence limit), naming the limit, the failed test
    lines seen so far and the output tail. A failing check reruns once: passing then is flaky, with a note naming what
    failed first. A passed check records its last output line as `summary`; a failed run keeps its output tail in the
    log, so a flaky one can still be diagnosed.
-   Then it looks for stale references (below) and keeps those the landing touched as warnings.
-4. Fast-forwards the target in the source checkout. If the target moved meanwhile it starts again, at most three
-   attempts.
-5. With `lander.push`, pushes (never forced); a rejection integrates again once, then is reported.
+   Checks receive the integration base in `ULTIMATE_LANDER_BASE`. Then the lander keeps stale references (below)
+   that the landing touched as warnings.
+4. If the local target moved during checks, starts again, at most three attempts. It saves the checked commit and,
+   with `lander.push`, pushes it by remote name before advancing the local target. It compares the resolved push URLs
+   with the saved fingerprint immediately before and after the push. A change fails the landing. There is an accepted
+   race between the last check and Git resolving the remote name. Repointing the remote in that interval can send
+   the commit to the new destination. A confirmed rejection integrates again once. Rebase landings support one push URL per remote.
+5. Fast-forwards the target in the source checkout. If a push succeeded and the local target has since moved or
+   refuses the update, the report names the local problem and records the push.
 6. Records the outcome and reports to the submitter: commits, flaky checks, whether it pushed, and "Restarts the host"
    when the landing touches `server/`, `shared/`, `patches/` or `pnpm-lock.yaml` of the running clone
    (`needsRestart`, `lib/layers.ts`); the host restarts itself when the `update` extension is on and this is not a
    preview instance. Every write carries the request id `lander:<submission>`, so a replay writes once.
-   - A failure wakes the submitter (`workspaces.lander-report`), which fixes the cause and submits again.
+   - A failure wakes or steers the submitter (`workspaces.lander-report`), which fixes the cause and submits again.
    - A landing ends the branch's work. The report is a note in the submitter. A later commit concludes the branch
      unless work remains: a running background command, or messages' `working` (a run, queued input, a busy subagent,
      an open request from another project, a pending notify); a branch still under way is marked `landedOpen` instead. Next the starter gets the card cut to
@@ -136,12 +146,14 @@ For each submission it:
      `workspaces.still-open`. A concluded branch's checkout is released. Roots and standing agents stay open; any later
      input resumes a concluded branch.
 
-Each attempt starts from a reset checkout and the integrated commit is memoized after the checks, so a crash resumes
-safely. The fast-forward records `landed` on the queue entry in the same commit as the workspace's state; a task that
-ends before its report (say, faulted by a reload that changed the document) is resumed by the next one, which skips
-merge and checks, pushes `landed.sha` if the target still holds it, and reports the original landing. The extension
-restarts a missing or ended lander for every non-empty queue on open, on each reload and when a task of the previous
-code faults; a fault of the current code waits for the next submit, so a deterministic fault does not loop.
+The queue saves the checked commit and its report details before any push or local fast-forward. If a push loses its
+acknowledgement, the lander checks the push destination for the commit before retrying. When the destination cannot
+confirm the outcome, the queue waits for the next submit or restart. Resubmitting the same tip resumes that submission.
+A confirmed push survives a restart and does not require the remote to be reachable again. Pending landings from
+earlier versions still report the original locally landed commit, with a warning if the remote cannot be confirmed.
+Upgrade from older releases with an empty lander queue. Older records can identify a push remote only by name.
+Recovery cannot detect a remote repointed while a legacy push was interrupted.
+The extension restarts an ended lander on open or reload. A fault in the current code waits for another submit.
 
 ### Stale references
 
@@ -155,16 +167,16 @@ and the fix. They never block a landing. `node scripts/refs.ts [project]` lists 
 line of `.ultimate/refs-ignore`, as written; a line naming a file accepts all its references. One file, no inline
 markers, so the exceptions of a project are reviewed in one place and the scanned Markdown stays clean.
 
-Settings (`.ultimate/settings.json`), both optional:
-`"lander": { "checks": ["pnpm check", [{ "command": "pnpm test", "timeout": 180 }, "pnpm test:e2e"]], "push": "origin" }`.
+Settings (`.ultimate/settings.json`), all optional. Rebase is off by default.
+`"lander": { "checks": ["pnpm check", [{ "command": "pnpm test", "timeout": 180 }, "pnpm test:e2e"]], "push": "origin", "rebase": true }`.
 Anything that must follow every landing (a deploy, a notification) is an automation on `workspaces.landed`.
 
 ### Events
 
-- `workspaces.landed` (`SubmissionLanded`): emitted in the commit that records a landing, also when only its push
-  failed: submission, submitter and `at`, `sha`, `base`, `target`, lander, divergence, the submit-time subject, the
-  first ten commits with `commitCount`, the first eight paths and `pushed`. Lineage reacts with one landing note in the
-  submitter's tree root (unless the submitter is that root or has none); the lander calls no lineage service. The
+- `workspaces.landed` (`SubmissionLanded`) is emitted when a landing is recorded. It carries the submission,
+  submitter and `at`, `sha`, `base`, `target`, lander, divergence, the submit-time subject, the first ten commits with
+  `commitCount`, the first eight paths and `pushed`. It includes `local: false` when only the push succeeded.
+  Lineage reacts with one landing note in the submitter's tree root when the submitter has a separate root. The
   note's model text cites `#<from>/<at>` and always says `Diverged: …`, but leaves out the submit-time summary, which
   is often stale; it freezes the submitter's abstract instead (see the lineage README).
 - `workspaces.landing-failed` (`SubmissionFailed`): submission, submitter, target and `reason`. It `fails`

@@ -3,7 +3,13 @@ import { dirname, join } from 'node:path'
 import { exec } from './exec.ts'
 import { ignoring, isMissing, meansNone } from './errors.shared.ts'
 
-export type GitOptions = { cwd: string; timeout?: number; maxBuffer?: number; signal?: AbortSignal }
+export type GitOptions = {
+  cwd: string
+  timeout?: number
+  maxBuffer?: number
+  signal?: AbortSignal
+  env?: NodeJS.ProcessEnv
+}
 
 export const slowGitTimeoutMs = 300_000
 

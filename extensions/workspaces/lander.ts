@@ -10,13 +10,13 @@ import { mkdir, readdir, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
-import { copyJson } from '@earendil-works/chord/json'
 import type { Context } from '@earendil-works/chord/context'
 import { withAbortSignal } from '@earendil-works/chord/context'
 import { defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { debounce, deadline } from '../../lib/timers.shared.ts'
+import { exec } from '../../lib/exec.ts'
 import { git, slowGitTimeoutMs } from '../../lib/git.ts'
-import { overshadowed, retriedLater } from '../../lib/errors.shared.ts'
+import { ignoring, isMissing, overshadowed, retriedLater } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
 import { formatDuration } from '../../lib/format.shared.ts'
 import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
@@ -26,7 +26,14 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { CheckRan, SubmissionFailed, SubmissionLanded } from './api.ts'
 import { setup } from './setup.ts'
 import { addCheckout, treePath } from './tree.ts'
-import type { Landed, LanderEntry, LanderOutcome, QueueEntry, WorkspaceIndex } from './types.ts'
+import type {
+  CheckedIntegration,
+  Landed,
+  LanderEntry,
+  LanderOutcome,
+  QueueEntry,
+  WorkspaceIndex,
+} from './types.ts'
 import { LanderLog } from './entries.shared.ts'
 import { restartBadge, restartLine } from './restart.shared.ts'
 import { LanderReportEntry } from './refs.ts'
@@ -129,6 +136,7 @@ type ConcurrentCheckGroup = Check[]
 type Settings = {
   checks: (Check | ConcurrentCheckGroup)[]
   push?: string
+  rebase?: boolean
 }
 const maxTargetMoveAttempts = 3
 type CheckLimits = { stall: Seconds; total: Seconds }
@@ -253,7 +261,7 @@ const parseCheck = (value: unknown): Check | undefined => {
 }
 export const landerSettings = async (host: Pick<Host, 'projectSettings'>): Promise<Settings> => {
   const lander = (await host.projectSettings()).lander as
-    | { checks?: unknown; push?: unknown }
+    | { checks?: unknown; push?: unknown; rebase?: unknown }
     | undefined
   const entries = lander?.checks ?? []
   const checks = Array.isArray(entries)
@@ -271,18 +279,26 @@ export const landerSettings = async (host: Pick<Host, 'projectSettings'>): Promi
     )
   if (lander?.push !== undefined && typeof lander.push !== 'string')
     throw new Error('lander.push must be a remote name')
+  if (lander?.rebase !== undefined && typeof lander.rebase !== 'boolean')
+    throw new Error('lander.rebase must be a boolean')
   const pushOutsidePreview =
     lander?.push && !process.env.ULTIMATE_PREVIEW_BRANCH ? lander.push : undefined
   return {
     checks: checks as Settings['checks'],
     ...(pushOutsidePreview ? { push: pushOutsidePreview } : {}),
+    ...(lander?.rebase ? { rebase: true } : {}),
   }
 }
-export const contains = (cwd: string, ancestor: string, descendant: string) =>
+const isAncestor = (cwd: string, ancestor: string, descendant: string) =>
   git(cwd, 'merge-base', '--is-ancestor', ancestor, descendant).then(
     () => true,
-    () => false,
+    (error: { code?: unknown }) => {
+      if (error.code === 1) return false
+      throw error
+    },
   )
+export const contains = (cwd: string, ancestor: string, descendant: string) =>
+  isAncestor(cwd, ancestor, descendant).catch(() => false)
 const lines = (text: string) => text.split('\n').filter(Boolean)
 const failure = (error: unknown) => {
   const output = error as Error & { stdout?: string; stderr?: string }
@@ -295,11 +311,27 @@ const remote = (cwd: string, signal: AbortSignal, ...args: string[]) =>
 const rewriteTree = (cwd: string, ...args: string[]) =>
   git({ cwd, timeout: slowGitTimeoutMs }, ...args)
 
-type CheckedIntegration = {
-  base: string
-  integrated: string
-  flaky: string[]
-  refs?: string[]
+class UnconfirmedLanding extends Error {}
+class PushDestinationChanged extends Error {}
+
+async function fetchTarget(checkout: string, signal: AbortSignal, location: string, ref: string) {
+  const advertised = await remote(checkout, signal, 'ls-remote', '--', location, ref)
+  const tip = lines(advertised)
+    .map((line) => line.split('\t'))
+    .find(([, name]) => name === ref)?.[0]
+  if (!tip) return undefined
+  await remote(
+    checkout,
+    signal,
+    'fetch',
+    '-q',
+    '--no-tags',
+    '--no-write-fetch-head',
+    '--',
+    location,
+    tip,
+  )
+  return tip
 }
 const landedOutcome = (landed: Landed): LanderOutcome => ({
   outcome: 'landed',
@@ -318,6 +350,7 @@ type CommittedDeliveryDecision = {
   headline: string
   outcome: WorkspaceIndex['results'][string]
   concluded: boolean
+  superseded?: true
   starter?: ConversationId
 }
 type ConcludedBranchRelease = { phase: 'release'; conversationId: ConversationId }
@@ -349,6 +382,28 @@ export async function hasPendingLanderReport(tx: Tx, index: WorkspaceIndex, id: 
   return false
 }
 
+export function ownsLatestSubmission(
+  index: WorkspaceIndex,
+  branch: ConversationId,
+  id: string,
+  outcome = index.results[id],
+) {
+  const workspace = index.items[String(branch)]
+  if (!workspace) return false
+  if (workspace.latestSubmission !== undefined) return workspace.latestSubmission === id
+  if (index.queue.some((item) => item.conversationId === branch)) return false
+  const queuedAt = outcome?.steps.find((step) => step.step === 'queued')?.at
+  return (
+    queuedAt === undefined ||
+    !Object.values(index.results).some(
+      (result) =>
+        result.conversationId === branch &&
+        result.outcome === 'withdrawn' &&
+        result.steps.some((step) => step.step === 'queued' && step.at >= queuedAt),
+    )
+  )
+}
+
 export function createLander(
   host: Host,
   Workspaces: ConversationDocToken<WorkspaceIndex>,
@@ -369,6 +424,16 @@ export function createLander(
       serializeSourceWrites,
       tip,
     )
+    const rebaseState = await git(
+      path,
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-path',
+      'rebase-merge',
+    )
+    if (await readdir(rebaseState).then(() => true, ignoring(isMissing)))
+      await rewriteTree(path, 'rebase', '--abort')
+    await rewriteTree(path, 'cherry-pick', '--quit')
     await rewriteTree(path, 'reset', '--hard', '-q')
     await rewriteTree(path, 'checkout', '-q', '--detach', '--force', tip)
     await rewriteTree(path, 'clean', '-fdq')
@@ -397,10 +462,6 @@ export function createLander(
         const { signal } = runtime
         const index = (await runtime.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!
         const entry = index.queue.find((item) => item.id === id)!
-        const recordedFirstFastForward = async () =>
-          (await runtime.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!.queue.find(
-            (item) => item.id === id,
-          )?.landed
         const step = (
           text: string,
           {
@@ -439,7 +500,11 @@ export function createLander(
             const draft = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
             const steps = draft.queue.find((item) => item.id === id)!.steps
             draft.queue = draft.queue.filter((item) => item.id !== id)
-            if (outcome.sha) draft.items[String(entry.conversationId)].landed = outcome.sha
+            if (outcome.sha) {
+              const workspace = draft.items[String(entry.conversationId)]
+              workspace.landed = outcome.sha
+              workspace.landedTip = entry.tip
+            }
             draft.results[id] = {
               ...outcome,
               at: entry.at,
@@ -484,6 +549,7 @@ export function createLander(
                 commitCount: commits.length,
                 paths: (outcome.paths ?? []).slice(0, 8),
                 ...(outcome.pushed ? { pushed: outcome.pushed } : {}),
+                ...(outcome.local === false ? { local: false as const } : {}),
               })
             }
             return {
@@ -507,32 +573,30 @@ export function createLander(
             ...landed.flaky.map((command) => `Flaky: ${command}`),
             ...(landed.refs ?? []).map((ref) => `Stale reference: ${ref}`),
           ].join('\n')
-        const fail = async (reason: string, output?: string, hint?: string) => {
-          const landed = await recordedFirstFastForward()
-          const detail = [output ? `${reason}:\n${output}` : reason, ...(hint ? [hint] : [])].join(
-            '\n',
+        const fail = (reason: string, output?: string, hint?: string) =>
+          commitLandingOutcome(
+            `was not landed: ${[output ? `${reason}:\n${output}` : reason, hint].filter(Boolean).join('\n')}`,
+            { outcome: 'failed', reason, ...(output ? { output } : {}), ...(hint ? { hint } : {}) },
           )
-          const facts = {
-            reason: landed ? `Push failed: ${reason}` : reason,
-            ...(output ? { output } : {}),
-            ...(hint ? { hint } : {}),
-          }
-          return landed
-            ? commitLandingOutcome(
-                `${summary(landed, landed.sha, ' locally')}\nPush failed: ${detail}`,
-                {
-                  ...landedOutcome(landed),
-                  ...facts,
-                },
-              )
-            : commitLandingOutcome(`was not landed: ${detail}`, {
-                outcome: 'failed',
-                ...facts,
-              })
-        }
+        const saveProgress = (update: Pick<QueueEntry, 'checked' | 'pushTarget'>) =>
+          runtime.commit(async (tx) => {
+            const saved = (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).queue.find(
+              (item) => item.id === id,
+            )!
+            Object.assign(saved, update)
+          }, context)
         const retry = (retried = pushRetried) =>
-          runtime.commit(
-            () => ({
+          runtime.commit(async (tx) => {
+            const saved = (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).queue.find(
+              (item) => item.id === id,
+            )!
+            if (
+              saved.step?.startsWith('pushing to ') &&
+              !saved.steps.some((row) => row.step === saved.step)
+            )
+              saved.steps.push({ step: saved.step, at: Date.now() })
+            delete saved.checked
+            return {
               status: 'running',
               checkpoint: {
                 phase: 'land',
@@ -540,37 +604,116 @@ export function createLander(
                 attempt: attempt + 1,
                 ...(retried ? { pushRetried: retried } : {}),
               },
-            }),
-            context,
-          )
-        const { source, target } = entry
-        const checkContext = withAbortSignal(signal, context)
-        const push = async (settings: Settings, checkedCommit: string) => {
-          if (!settings.push) return { text: 'Not pushed.' }
-          await step(`pushing to ${settings.push}`)
-          try {
-            await remote(
-              source,
-              signal,
-              'push',
-              '-q',
-              settings.push,
-              `${checkedCommit}:refs/heads/${target}`,
-            )
-            return {
-              remote: `${settings.push}/${target}`,
-              text: `Pushed to ${settings.push}/${target}.`,
             }
-          } catch (error) {
-            if (signal.aborted) throw error
-            if (!pushRetried) return { retry: retry(true) }
-            return { retry: fail(`${settings.push} rejected the push`, failure(error)) }
-          }
+          }, context)
+        const { source, target } = entry
+        const targetRef = `refs/heads/${target}`
+        const checkContext = withAbortSignal(signal, context)
+        const localTip = () => git(source, 'rev-parse', targetRef)
+        const retryMovedTarget = () =>
+          attempt < maxTargetMoveAttempts
+            ? retry()
+            : fail(`${target} kept moving during ${maxTargetMoveAttempts} attempts.`)
+        const legacyChecked =
+          entry.checked && 'integrated' in entry.checked ? entry.checked : undefined
+        let checked = entry.checked && 'landing' in entry.checked ? entry.checked : undefined
+        let localWriteAttempted = false
+        const gitUrlOutput = async (...args: string[]) =>
+          (await exec('git', args, { cwd: source, timeout: 30000 })).stdout.replace(/\n$/, '')
+        const pushDestinations = async (name: string, expected?: QueueEntry['pushTarget']) => {
+          const urls = await gitUrlOutput('remote', 'get-url', '--push', '--all', name)
+            .then(lines)
+            .catch((error: { code?: number }) => {
+              if (error.code === 2) return []
+              throw error
+            })
+          const destination = `${name}/${target}`
+          const fingerprint = createHash('sha256').update(JSON.stringify(urls)).digest('hex')
+          if (
+            expected &&
+            (destination !== expected.destination || fingerprint !== expected.fingerprint)
+          )
+            throw new PushDestinationChanged(
+              `Push URLs for ${name} changed. Check the remote branch before submitting again.`,
+            )
+          if (!urls.length) throw new Error(`Set a push URL for ${name} before landing`)
+          return { name, urls, destination, fingerprint }
         }
-        const landedReport = async (settings: Settings, landed: Landed, sha: string) => {
-          const pushed = await push(settings, sha)
-          if (pushed.retry) return pushed.retry
+        type Destinations = Awaited<ReturnType<typeof pushDestinations>>
+        const expectedPush = entry.pushTarget ?? checked?.push
+        const preparePush = async (name: string) => {
+          const destinations = await pushDestinations(name, expectedPush)
+          if (!entry.pushTarget) {
+            const { destination, fingerprint } = destinations
+            await saveProgress({ pushTarget: { destination, fingerprint } })
+          }
+          return destinations
+        }
+        const fetchUrl = (location: string) =>
+          gitUrlOutput('ls-remote', '--get-url', '--', location)
+        const fetchLocation = async (name: string, url: string) => {
+          if ((await fetchUrl(url)) === url) return url
+          const configured = await gitUrlOutput(
+            'config',
+            '--get-all',
+            `remote.${name}.pushurl`,
+          ).catch((error: { code?: number }) => {
+            if (error.code !== 1) throw error
+            return gitUrlOutput('config', '--get-all', `remote.${name}.url`)
+          })
+          for (const location of [name, ...lines(configured)])
+            if ((await fetchUrl(location)) === url) return location
+          throw new UnconfirmedLanding(
+            `Could not confirm the push to ${name}: remove the conflicting fetch URL rewrite and resume the landing.`,
+          )
+        }
+        const confirmPush = async (sha: string, destinations: Destinations) => {
+          const applied = await Promise.all(
+            destinations.urls.map(async (url) => {
+              const location = await fetchLocation(destinations.name, url)
+              const tip = await fetchTarget(source, signal, location, targetRef)
+              if ((await fetchUrl(location)) !== url)
+                throw new UnconfirmedLanding(
+                  `The fetch URL for ${destinations.name} changed during confirmation. Verify its configuration and resume the landing.`,
+                )
+              return tip !== undefined && (await isAncestor(source, sha, tip))
+            }),
+          ).catch((error: unknown) => {
+            signal.throwIfAborted()
+            if (error instanceof UnconfirmedLanding) throw error
+            throw new UnconfirmedLanding(
+              `Could not confirm ${sha} on ${destinations.destination}`,
+              { cause: error },
+            )
+          })
+          await pushDestinations(destinations.name, destinations)
+          if (applied.every(Boolean)) return 'all'
+          return applied.some(Boolean) ? 'some' : 'none'
+        }
+        const push = async (destinations: Destinations, sha: string) => {
+          await pushDestinations(destinations.name, destinations)
+          const rejection = await remote(
+            source,
+            signal,
+            'push',
+            '-q',
+            '--',
+            destinations.name,
+            `${sha}:${targetRef}`,
+          ).then(() => undefined, failure)
+          signal.throwIfAborted()
+          await pushDestinations(destinations.name, destinations)
+          return rejection
+        }
+        const landedReport = async (
+          landed: Landed,
+          pushed?: string,
+          reason?: string,
+          updatedLocal = true,
+        ) => {
+          const sha = landed.sha
           const needsRestart =
+            updatedLocal &&
             (await realpath(source)) === (await realpath(host.ultimateRoot)) &&
             restartNeeded(landed.paths)
           const restartsItself =
@@ -579,45 +722,128 @@ export function createLander(
             host.extensions().some((extension) => extension.name === 'update' && extension.enabled)
           return commitLandingOutcome(
             [
-              summary(landed, sha),
-              pushed.text,
+              summary(landed, sha, entry.landed && !pushed && reason ? ' locally' : ''),
+              pushed ? `Pushed to ${pushed}.` : reason ? undefined : 'Not pushed.',
+              reason,
               ...(needsRestart ? [restartLine(restartsItself)] : []),
-            ].join('\n'),
+            ]
+              .filter(Boolean)
+              .join('\n'),
             {
               ...landedOutcome(landed),
-              ...(pushed.remote ? { pushed: pushed.remote } : {}),
+              ...(pushed ? { pushed } : {}),
+              ...(reason ? (updatedLocal ? { reason } : { hint: reason }) : {}),
+              ...(!updatedLocal ? { local: false } : {}),
               ...(needsRestart ? { needsRestart } : {}),
               ...(restartsItself ? { restartsItself } : {}),
             },
-            sha,
+          )
+        }
+        const recoverLegacyLanding = async (landed: Landed, name?: string) => {
+          const destination = name ? `${name}/${target}` : `local ${target}`
+          try {
+            if (!(await isAncestor(source, landed.sha, await localTip())))
+              return landedReport(
+                landed,
+                undefined,
+                `Local ${target} no longer contains ${landed.sha}.`,
+                false,
+              )
+            if (!name) return landedReport(landed)
+            const destinations = await preparePush(name)
+            await step(`pushing to ${name}`)
+            if ((await confirmPush(landed.sha, destinations)) !== 'all') {
+              const rejection = await push(destinations, landed.sha)
+              if (
+                rejection !== undefined &&
+                (await confirmPush(landed.sha, destinations)) !== 'all'
+              )
+                return pushRetried
+                  ? landedReport(landed, undefined, `Push failed: ${rejection}`)
+                  : retry(true)
+            }
+            return landedReport(landed, destination)
+          } catch (error) {
+            signal.throwIfAborted()
+            if (error instanceof PushDestinationChanged) return fail(error.message)
+            return landedReport(
+              landed,
+              undefined,
+              `Could not confirm it on ${destination}. ${failure(error)}`,
+            )
+          }
+        }
+        if (entry.landed && (entry.checked || entry.landed.pushed)) {
+          const { landed } = entry
+          return landedReport(
+            landed,
+            landed.pushed,
+            landed.reason,
+            !landed.reason?.includes(`Local ${target} was not fast-forwarded:`),
           )
         }
         try {
-          const settings = await landerSettings(host)
-          const landingFromEarlierTask = entry.landed
-          if (
-            landingFromEarlierTask &&
-            attempt === 1 &&
-            !pushRetried &&
-            (await contains(source, landingFromEarlierTask.sha, `refs/heads/${target}`))
-          )
-            return await landedReport(settings, landingFromEarlierTask, landingFromEarlierTask.sha)
-          let checkedIntegration = await runtime.memo<CheckedIntegration>(
-            `prepared:${id}:${attempt}`,
-            context,
-          )
-          if (!checkedIntegration) {
-            let mergedBeforeChecks = await runtime.memo<{ base: string; sha: string }>(
-              `merged:${id}:${attempt}`,
-              context,
+          const settings: Settings = checked?.push?.confirmed
+            ? { checks: [] }
+            : await landerSettings(host)
+          const legacySha = legacyChecked?.integrated ?? entry.landed?.sha
+          const landedLocally =
+            !settings.push && legacySha && (await isAncestor(source, legacySha, await localTip()))
+          if (!checked?.push && !landedLocally) {
+            const prefix = 'pushing to '
+            const savedStep = entry.step?.startsWith(prefix)
+              ? entry.step
+              : entry.steps.findLast((row) => row.step.startsWith(prefix))?.step
+            const savedRemote = savedStep?.slice(prefix.length)
+            if (legacyChecked && !savedRemote)
+              return fail(
+                'The legacy landing has no recorded push remote. Verify the destination and submit again.',
+              )
+            if (savedRemote && savedRemote !== settings.push)
+              return fail(
+                `The landing recorded a push to ${savedRemote}, but lander.push is ${settings.push ?? 'disabled'}. Verify the destination and submit again.`,
+              )
+          }
+          if (!settings.push && expectedPush && !checked?.push?.confirmed && !landedLocally)
+            return fail(
+              `The landing recorded a push to ${expectedPush.destination}, but lander.push is disabled. Verify the destination and submit again.`,
             )
+          if (entry.landed)
+            return landedLocally
+              ? landedReport(entry.landed)
+              : recoverLegacyLanding(entry.landed, settings.push)
+          const destinations = settings.push ? await preparePush(settings.push) : undefined
+          if (checked?.push && !checked.push.confirmed && destinations) {
+            const confirmation = await confirmPush(checked.landing.sha, destinations)
+            if (confirmation === 'all') {
+              checked = { ...checked, push: { ...checked.push, confirmed: true } }
+              await saveProgress({ checked })
+            } else if (confirmation === 'none') {
+              checked = { landing: checked.landing }
+            }
+          }
+          let checkedIntegration =
+            legacyChecked ??
+            (checked
+              ? undefined
+              : await runtime.memo<CheckedIntegration>(`prepared:${id}:${attempt}`, context))
+          if (!checked && !checkedIntegration) {
+            let mergedBeforeChecks = await runtime.memo<{
+              base: string
+              from?: string
+              sha: string
+            }>(`merged:${id}:${attempt}`, context)
             const path = await resetTrackedIntegration(
               source,
-              mergedBeforeChecks?.sha ?? (await git(source, 'rev-parse', `refs/heads/${target}`)),
+              mergedBeforeChecks?.sha ?? (await localTip()),
             )
             if (!mergedBeforeChecks) {
               await step('preparing')
-              const base = await git(path, 'rev-parse', 'HEAD')
+              const from = await git(path, 'rev-parse', 'HEAD')
+              let base = from
+              const fetched = settings.push
+                ? await fetchTarget(source, signal, settings.push, targetRef)
+                : undefined
               const mergeOrReportConflict = async (
                 commit: string,
                 message: string,
@@ -635,39 +861,80 @@ export function createLander(
                   return true
                 }
               }
-              if (settings.push) {
-                if (
-                  await remote(path, signal, 'ls-remote', settings.push, `refs/heads/${target}`)
-                ) {
-                  await remote(path, signal, 'fetch', '-q', settings.push, target)
-                  const fetched = await git(path, 'rev-parse', 'FETCH_HEAD')
-                  if (!(await contains(path, fetched, 'HEAD'))) {
-                    await step(`merging ${settings.push}/${target}`)
-                    if (
-                      await mergeOrReportConflict(
-                        fetched,
-                        `Merge ${settings.push}/${target}`,
-                        `${settings.push}/${target} conflicts with local ${target}`,
-                        `Reconcile ${settings.push}/${target} with local ${target}, then submit again.`,
-                      )
+              if (settings.rebase) {
+                if (fetched && (await isAncestor(path, from, fetched))) base = fetched
+                else if (fetched && !(await isAncestor(path, fetched, from)))
+                  return await fail(
+                    `local ${target} and ${settings.push}/${target} have diverged`,
+                    undefined,
+                    `Reconcile local ${target} with ${settings.push}/${target}, then submit again.`,
+                  )
+                const { landedTip } = index.items[String(entry.conversationId)]
+                if (landedTip && !(await contains(path, landedTip, entry.tip)))
+                  return await fail(
+                    `This branch no longer builds on its last landing (${landedTip.slice(0, 7)}). Rebase it onto ${target} and submit again.`,
+                  )
+                const start = landedTip ?? (await git(path, 'merge-base', base, entry.tip))
+                const replay = lines(
+                  await git(path, 'rev-list', '--reverse', '--parents', `${start}..${entry.tip}`),
+                ).map((row) => row.split(' '))
+                if (replay.some((commit) => commit.length > 2))
+                  return await fail(
+                    'the submitted range contains a merge commit',
+                    undefined,
+                    `Rebase or squash onto ${target}, then submit again.`,
+                  )
+                await step('rebasing')
+                await rewriteTree(path, 'checkout', '-q', '--detach', base)
+                try {
+                  if (replay.length)
+                    await remote(
+                      path,
+                      signal,
+                      'cherry-pick',
+                      '--ff',
+                      '--allow-empty',
+                      '--empty=drop',
+                      ...replay.map(([sha]) => sha),
                     )
-                      return
-                  }
+                } catch (error) {
+                  signal.throwIfAborted()
+                  const conflicts = await git(path, 'diff', '--name-only', '--diff-filter=U')
+                  await rewriteTree(path, 'cherry-pick', '--abort').catch(overshadowed)
+                  if (!conflicts) throw error
+                  return await fail(
+                    `it conflicts with ${target} in`,
+                    conflicts,
+                    `Rebase your workspace onto ${target}, resolve, verify and submit again.`,
+                  )
                 }
-              }
-              await step('merging')
-              if (
-                await mergeOrReportConflict(
-                  entry.tip,
-                  `Merge ${entry.tip.slice(0, 7)} from #${entry.conversationId} into ${target}\n\nUltimate-Conversation: ${entry.conversationId}`,
-                  `it conflicts with ${target} in`,
-                  `Merge ${target} into your workspace, resolve, verify and submit again.`,
+              } else {
+                if (fetched && !(await isAncestor(path, fetched, 'HEAD'))) {
+                  await step(`merging ${settings.push}/${target}`)
+                  if (
+                    await mergeOrReportConflict(
+                      fetched,
+                      `Merge ${settings.push}/${target}`,
+                      `${settings.push}/${target} conflicts with local ${target}`,
+                      `Reconcile ${settings.push}/${target} with local ${target}, then submit again.`,
+                    )
+                  )
+                    return
+                }
+                await step('merging')
+                if (
+                  await mergeOrReportConflict(
+                    entry.tip,
+                    `Merge ${entry.tip.slice(0, 7)} from #${entry.conversationId} into ${target}\n\nUltimate-Conversation: ${entry.conversationId}`,
+                    `it conflicts with ${target} in`,
+                    `Merge ${target} into your workspace, resolve, verify and submit again.`,
+                  )
                 )
-              )
-                return
+                  return
+              }
               mergedBeforeChecks = await runtime.memo(
                 `merged:${id}:${attempt}`,
-                { base, sha: await git(path, 'rev-parse', 'HEAD') },
+                { base, from, sha: await git(path, 'rev-parse', 'HEAD') },
                 context,
               )
             }
@@ -783,70 +1050,147 @@ export function createLander(
             ).map(formatStaleRef)
             checkedIntegration = await runtime.memo<CheckedIntegration>(
               `prepared:${id}:${attempt}`,
-              { base, integrated: mergedBeforeChecks.sha, flaky, refs },
+              {
+                base,
+                from: mergedBeforeChecks.from ?? base,
+                integrated: mergedBeforeChecks.sha,
+                flaky,
+                refs,
+              },
               context,
             )
           }
-          const { base, integrated, flaky, refs } = checkedIntegration
-          await step('fast-forwarding')
-          let refused: string | undefined
-          const moved = await serializeSourceWrites(source, async () => {
-            const current = await git(source, 'rev-parse', `refs/heads/${target}`)
-            const replayAfterFastForward = current === integrated
-            if (replayAfterFastForward) return false
-            if (current !== base) return true
+          if (!checked) {
+            const { base, from = base, integrated, flaky, refs } = checkedIntegration!
             try {
+              const weight = await landingWeight(source, from, integrated)
+              checked = {
+                landing: {
+                  sha: integrated,
+                  base: from,
+                  commits: lines(await git(source, 'log', '--oneline', `${from}..${integrated}`)),
+                  paths: lines(await git(source, 'diff', '--name-only', from, integrated)),
+                  flaky,
+                  ...(refs?.length ? { refs } : {}),
+                  ...(weight ? { weight } : {}),
+                },
+              }
+            } catch (error) {
+              signal.throwIfAborted()
+              const landed = await isAncestor(source, integrated, await localTip()).catch(
+                (cause: unknown) => {
+                  signal.throwIfAborted()
+                  throw new UnconfirmedLanding(`Could not read local ${target}`, { cause })
+                },
+              )
+              if (landed)
+                throw new UnconfirmedLanding(
+                  `Could not read landing details for ${integrated}: ${failure(error)}`,
+                  { cause: error },
+                )
+              throw error
+            }
+            if (landedLocally) return landedReport(checked.landing)
+            if (legacyChecked && destinations) {
+              const { destination, fingerprint } = destinations
+              const confirmation = await confirmPush(integrated, destinations)
+              if (confirmation !== 'none')
+                checked.push = {
+                  destination,
+                  fingerprint,
+                  ...(confirmation === 'all' ? { confirmed: true } : {}),
+                }
+            }
+            if (!legacyChecked || checked.push?.confirmed) await saveProgress({ checked })
+          }
+          const { sha, base } = checked.landing
+          if (!checked.push) {
+            const current = await localTip()
+            if (current !== base && current !== sha) {
+              if (destinations) return fail(`${target} moved during checks; submit again.`)
+              if (!(await isAncestor(source, sha, current))) return retryMovedTarget()
+            }
+          }
+
+          if (destinations && !checked.push?.confirmed) {
+            const { name, destination, fingerprint } = destinations
+            await step(`pushing to ${name}`)
+            checked = { ...checked, push: { destination, fingerprint } }
+            await saveProgress({ checked })
+            const rejection = await push(destinations, sha)
+            if (rejection !== undefined) {
+              const confirmation = await confirmPush(sha, destinations)
+              if (confirmation === 'some')
+                throw new UnconfirmedLanding(
+                  `Only some destinations for ${destination} contain ${sha}`,
+                )
+              if (confirmation === 'none')
+                return pushRetried
+                  ? fail(`${destination} rejected the push`, rejection)
+                  : retry(true)
+            }
+            checked = { ...checked, push: { destination, fingerprint, confirmed: true } }
+            await saveProgress({ checked })
+          }
+
+          const pushed = checked.push?.destination
+          const local = await serializeSourceWrites<{ moved?: boolean; refused?: string }>(
+            source,
+            async () => {
+              const tip = await localTip()
+              if (await isAncestor(source, sha, tip)) return {}
+              if (tip !== base) return { moved: true }
+              await step('fast-forwarding')
               const checkoutHoldingTargetBranch = (
                 await git(source, 'worktree', 'list', '--porcelain')
               )
                 .split('\n\n')
                 .map((record) => record.split('\n'))
-                .find((record) => record.includes(`branch refs/heads/${target}`))?.[0]
+                .find((record) => record.includes(`branch ${targetRef}`))?.[0]
                 .slice('worktree '.length)
+              localWriteAttempted = true
               if (checkoutHoldingTargetBranch)
-                await rewriteTree(
-                  checkoutHoldingTargetBranch,
-                  'merge',
-                  '-q',
-                  '--ff-only',
-                  integrated,
-                )
-              else await git(source, 'update-ref', `refs/heads/${target}`, integrated, base)
-            } catch (error) {
-              refused = failure(error)
-            }
-            return false
+                await rewriteTree(checkoutHoldingTargetBranch, 'merge', '-q', '--ff-only', sha)
+              else await git(source, 'update-ref', targetRef, sha, base)
+              return {}
+            },
+          ).catch(async (error: unknown) => {
+            signal.throwIfAborted()
+            if (pushed) return { refused: failure(error) }
+            if (!localWriteAttempted) throw error
+            const tip = await localTip()
+            if (await isAncestor(source, sha, tip)) return {}
+            localWriteAttempted = false
+            return tip === base ? { refused: failure(error) } : { moved: true }
           })
-          if (refused)
-            return fail(
-              `the checkout of ${target} refused the fast-forward to ${integrated.slice(0, 7)}`,
-              refused,
-            )
-          if (moved) {
-            if (attempt < maxTargetMoveAttempts) return retry()
-            return fail(`${target} kept moving during ${maxTargetMoveAttempts} attempts.`)
+          if (!pushed) {
+            if (local.moved) return retryMovedTarget()
+            if (local.refused !== undefined)
+              return fail(`The checkout of ${target} refused the fast-forward`, local.refused)
           }
-          const weight = await landingWeight(source, base, integrated)
-          const firstFastForwardCandidate: Landed = {
-            sha: integrated,
-            base,
-            commits: lines(await git(source, 'log', '--oneline', `${base}..${integrated}`)),
-            paths: lines(await git(source, 'diff', '--name-only', base, integrated)),
-            flaky,
-            ...(refs?.length ? { refs } : {}),
-            ...(weight ? { weight } : {}),
-          }
-          let landed = firstFastForwardCandidate
-          await runtime.commit(async (tx) => {
-            const draft = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
-            const saved = draft.queue.find((item) => item.id === id)!
-            saved.landed ??= firstFastForwardCandidate
-            landed = copyJson(saved.landed) as Landed
-            draft.items[String(entry.conversationId)].landed = integrated
-          }, context)
-          return await landedReport(settings, landed, integrated)
+          const reason = local.moved
+            ? `Local ${target} was not fast-forwarded because the target moved.`
+            : local.refused !== undefined
+              ? `Local ${target} refused the fast-forward: ${local.refused}`
+              : undefined
+          return landedReport(checked.landing, pushed, reason, !reason)
         } catch (error) {
-          if (signal.aborted) throw error
+          signal.throwIfAborted()
+          if (error instanceof PushDestinationChanged) return fail(error.message)
+          if (
+            error instanceof UnconfirmedLanding ||
+            checked?.push ||
+            localWriteAttempted ||
+            legacyChecked ||
+            (checked && entry.checked)
+          ) {
+            host.notice(
+              `Lander submission ${id}: ${failure(error)}. Submit again or restart to resume the queue for ${target}.`,
+            )
+            throw error
+          }
+          if (entry.landed)
+            return landedReport(entry.landed, undefined, `Push failed: ${failure(error)}`)
           return fail('it failed', failure(error))
         }
       },
@@ -863,7 +1207,7 @@ export function createLander(
               type: 'input',
               content: text,
               entry,
-              whenBusy: 'followUp',
+              whenBusy: 'steer',
               requestId: `lander:${id}`,
             },
             context,
@@ -885,17 +1229,18 @@ export function createLander(
         await runtime.commit(async (tx) => {
           let concludedInThisCommit = false
           const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
-          const newerSubmissionQueued = index.queue.some((item) => item.conversationId === branch)
-          if (newerSubmissionQueued) delete index.items[String(branch)].landedOpen
-          else if (await after.working(tx, branch))
-            index.items[String(branch)].landedOpen = { submission: id }
-          else
-            try {
-              await after.conclude(tx, branch)
-              concludedInThisCommit = true
-            } catch (error) {
-              host.notice(`Not concluding #${branch} after landing: ${String(error)}`)
-            }
+          const ownsSubmission = ownsLatestSubmission(index, branch, id, outcome)
+          if (ownsSubmission) {
+            if (await after.working(tx, branch))
+              index.items[String(branch)].landedOpen = { submission: id }
+            else
+              try {
+                await after.conclude(tx, branch)
+                concludedInThisCommit = true
+              } catch (error) {
+                host.notice(`Not concluding #${branch} after landing: ${String(error)}`)
+              }
+          }
           return {
             status: 'running',
             checkpoint: {
@@ -905,6 +1250,7 @@ export function createLander(
               headline,
               outcome,
               concluded: concludedInThisCommit,
+              ...(!ownsSubmission ? { superseded: true } : {}),
               ...(starter !== undefined && starter !== branch ? { starter } : {}),
             },
           }
@@ -917,10 +1263,16 @@ export function createLander(
           headline,
           outcome,
           concluded: conclusionCommitted,
+          superseded,
           starter,
         } = task.state.checkpoint
         const entry = { kind: LanderReportEntry.kind, data: { id, outcome } }
-        const content = `${headline}\nDiverged: ${outcome.divergence}\n${conclusionCommitted ? `#${conversationId} is concluded.` : `#${conversationId} still has work under way; it reports when it stops and is concluded once a run ends with nothing under way.`}`
+        const status = conclusionCommitted
+          ? `#${conversationId} is concluded.`
+          : superseded
+            ? `#${conversationId} remains open.`
+            : `#${conversationId} still has work under way; it reports when it stops and is concluded once a run ends with nothing under way.`
+        const content = `${headline}\nDiverged: ${outcome.divergence}\n${status}`
         const to = starter === undefined ? undefined : await runtime.conversation(starter, context)
         await runtime.commit(async (tx) => {
           if (to && conclusionCommitted)

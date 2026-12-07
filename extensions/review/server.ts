@@ -65,7 +65,7 @@ async function resolveLandedBranch(host: ExtensionHost, cwd: string, spec: strin
   const landed = Object.values(doc?.results ?? {}).findLast(
     (result) => result.outcome === 'landed' && String(result.conversationId) === owner,
   )
-  if (landed?.base) return `${landed.base}...${landed.tip}`
+  if (landed?.base && landed.sha) return `${landed.base}...${landed.sha}`
 
   const [event] = await host.eventLog
     .recent({ events: [SubmissionLanded], limit: 200 })

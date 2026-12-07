@@ -37,6 +37,7 @@ import {
   landerPath,
   landerSettings,
   log,
+  ownsLatestSubmission,
 } from './lander.ts'
 import type {
   LandResult,
@@ -109,10 +110,17 @@ type Host = Pick<
   | 'notice'
   | 'emit'
 >
+async function landedSourceTip(workspace: WorkspaceIndex['items'][string]) {
+  const { landed, landedTip, source, target } = workspace
+  if (landed && landedTip && (await contains(source, landed, `refs/heads/${target}`)))
+    return landedTip
+  return undefined
+}
 async function changes(
   id: ConversationId,
   workspace: WorkspaceIndex['items'][string],
 ): Promise<KeptWork> {
+  const landedTip = await landedSourceTip(workspace)
   return {
     id,
     uncommitted: (await git(workspace.path, 'status', '--porcelain')).split('\n').filter(Boolean)
@@ -122,8 +130,11 @@ async function changes(
         workspace.path,
         'rev-list',
         '--count',
-        `${workspace.target}..${workspace.branch}`,
-        `${workspace.target}..HEAD`,
+        workspace.branch,
+        'HEAD',
+        '--not',
+        `refs/heads/${workspace.target}`,
+        ...(landedTip ? [landedTip] : []),
       ),
     ),
   }
@@ -241,11 +252,17 @@ export function workspaces(host: Host) {
         ? undefined
         : await host.harness().conversation(starter, context)
     const concluded = await host.harness().commit(async (tx) => {
-      const open = (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).items[String(id)]?.landedOpen
+      const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
+      const workspace = index.items[String(id)]
+      const open = workspace?.landedOpen
       if (!open) return false
       if ((await host.need(ConversationsApi).concludedIn(tx)).has(id)) {
-        delete (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).items[String(id)].landedOpen
+        delete workspace.landedOpen
         return true
+      }
+      if (!ownsLatestSubmission(index, id, open.submission)) {
+        delete workspace.landedOpen
+        return false
       }
       if (!(await current(tx))) return false
       if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return false
@@ -261,7 +278,7 @@ export function workspaces(host: Host) {
         open.escalated = true
         return false
       }
-      delete (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).items[String(id)].landedOpen
+      delete workspace.landedOpen
       try {
         await host.need(ConversationsApi).concludeIn(tx, [id], id)
         return true
@@ -274,6 +291,11 @@ export function workspaces(host: Host) {
   }
   type IdleReadBeforeWrites = string
   const startIdleLander = async (tx: Tx, index: WorkspaceIndex, source: IdleReadBeforeWrites) => {
+    for (const item of index.queue)
+      if (item.source === source) {
+        item.state = 'queued'
+        if (!item.checked) delete item.step
+      }
     index.landers[source] = await tx.createTask(
       Lander,
       { source },
@@ -340,14 +362,7 @@ export function workspaces(host: Host) {
       )
       const stopped: string[] = []
       for (const source of sources) if (await landerIdle(tx, index, source)) stopped.push(source)
-      for (const source of stopped) {
-        for (const item of index.queue)
-          if (item.source === source) {
-            item.state = 'queued'
-            delete item.step
-          }
-        await startIdleLander(tx, index, source)
-      }
+      for (const source of stopped) await startIdleLander(tx, index, source)
       return stopped.length
     }, context)
     if (restarted) host.harness().resume()
@@ -579,18 +594,19 @@ export function workspaces(host: Host) {
           throw new Error(`Workspace path is not a registered checkout: ${workspace.path}`)
         await rm(workspace.path, { recursive: true, force: true })
       }
-      if (await git(workspace.source, 'branch', '--list', workspace.branch)) {
-        const merged = await git(
-          workspace.source,
-          'merge-base',
-          '--is-ancestor',
-          workspace.branch,
-          workspace.target,
-        ).then(
-          () => true,
-          () => false,
+      const { source, branch, target } = workspace
+      if (await git(source, 'branch', '--list', branch)) {
+        const ref = `refs/heads/${branch}`
+        const tip = await git(source, 'rev-parse', ref)
+        if (await contains(source, tip, `refs/heads/${target}`))
+          await git(source, 'branch', '-D', branch)
+        else if (
+          tip === (await landedSourceTip(workspace)) &&
+          !(await git(source, 'worktree', 'list', '--porcelain'))
+            .split('\n')
+            .includes(`branch ${ref}`)
         )
-        if (merged) await git(workspace.source, 'branch', '-D', workspace.branch)
+          await git(source, 'update-ref', '-d', ref, tip)
       }
       return undefined
     } catch (error) {
@@ -735,12 +751,12 @@ export function workspaces(host: Host) {
     return kept
   }
   async function refuseLanderBypass(source: string, target: string) {
-    const { checks, push } = await landerSettings(host)
-    if (!checks?.length && !push) return
+    const { checks, push, rebase } = await landerSettings(host)
+    if (!checks.length && !push && !rebase) return
     const project = await git(host.projectRoot, 'rev-parse', '--show-toplevel')
     if (source !== (await realpath(project))) return
     throw new Error(
-      `${target} in ${source} takes code only through its lander, which runs checks or pushes. Hand this child's commits to a branch: it merges them in its own workspace and finishes with \`workspace submit\`.`,
+      `${target} in ${source} takes code only through its lander, which runs checks, rebases or pushes. Hand this child's commits to a branch: it merges them in its own workspace and finishes with \`workspace submit\`.`,
     )
   }
   async function land(id: ConversationId, context: Context): Promise<LandResult> {
@@ -847,9 +863,7 @@ export function workspaces(host: Host) {
       const { source, target } = index.items[String(id)]
       const idleReadBeforeWrites = await landerIdle(tx, index, source)
       const lander = await ensureLanderBeforeWrites(tx, index, source, target, path)
-      const queued = index.queue.find(
-        (item) => item.conversationId === id && item.tip === tip && item.state === 'queued',
-      )
+      const queued = index.queue.find((item) => item.conversationId === id && item.tip === tip)
       const entry = queued ?? {
         id: `${id}-${tip.slice(0, 7)}-${Date.now().toString(36)}`,
         conversationId: id,
@@ -865,7 +879,9 @@ export function workspaces(host: Host) {
       if (!queued) {
         await log(tx, lander, entry, { step: 'queued' })
         index.queue.push(entry)
-        delete index.items[String(id)].landedOpen
+        const saved = index.items[String(id)]
+        saved.latestSubmission = entry.id
+        delete saved.landedOpen
       }
       if (idleReadBeforeWrites) await startIdleLander(tx, index, source)
       const position = index.queue
@@ -975,6 +991,7 @@ export function workspaces(host: Host) {
           saved.state = 'preparing'
           delete saved.error
           delete saved.landed
+          if (!preserve) delete saved.landedTip
           await tx.createTask(
             Preparation,
             { id, reset: true, preserve },
@@ -1069,12 +1086,18 @@ export function workspaces(host: Host) {
     async info(id: ConversationId, context: Context): Promise<WorkspaceInfo | null> {
       const workspace = await get(id, context)
       if (!workspace) return null
+      const landedTip = await landedSourceTip(workspace)
       return {
         ...workspace,
-        ahead: await git(workspace.source, 'rev-list', '--count', `HEAD..${workspace.branch}`).then(
-          Number,
-          () => null,
-        ),
+        ahead: await git(
+          workspace.source,
+          'rev-list',
+          '--count',
+          workspace.branch,
+          '--not',
+          'HEAD',
+          ...(landedTip ? [landedTip] : []),
+        ).then(Number, () => null),
         tip: await git(workspace.path, 'rev-parse', 'HEAD').catch(() => null),
         sourceTip: await git(workspace.source, 'rev-parse', 'HEAD').catch(() => null),
         currentBranch: await git(workspace.path, 'symbolic-ref', '--short', 'HEAD').catch(
@@ -1134,16 +1157,8 @@ export function workspaces(host: Host) {
             if (await git(workspace.path, 'status', '--porcelain').catch(() => '')) stats.dirty++
             if (!tip || tip === workspace.base) stats.fresh++
             else if (
-              await git(
-                workspace.source,
-                'merge-base',
-                '--is-ancestor',
-                tip,
-                `refs/heads/${workspace.target}`,
-              ).then(
-                () => true,
-                () => false,
-              )
+              (await contains(workspace.source, tip, `refs/heads/${workspace.target}`)) ||
+              tip === (await landedSourceTip(workspace))
             )
               stats.landed++
             else stats.ahead++

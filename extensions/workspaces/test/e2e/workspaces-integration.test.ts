@@ -1,5 +1,16 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
-import { cp, mkdir, readdir, readFile, writeFile, access, realpath, unlink } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import {
+  cp,
+  mkdir,
+  readdir,
+  readFile,
+  writeFile,
+  access,
+  realpath,
+  rename,
+  unlink,
+} from 'node:fs/promises'
 import { join } from 'node:path'
 import { obj } from '@earendil-works/pi-schema'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
@@ -8,6 +19,7 @@ import {
   defineExtension,
   defineTask,
   defineTool,
+  InboxDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { CodingTools } from '@earendil-works/pi-durable/tools'
@@ -22,6 +34,7 @@ import type { ActionContext } from '../../../../server/actions.ts'
 import workspaceExtension, { actions, order as workspacesOrder } from '../../server.ts'
 import { Workspaces, workspaces } from '../../workspaces.ts'
 import { git } from '../../../../lib/git.ts'
+import { onCommit } from '../../../../lib/commits.ts'
 import { setup } from '../../setup.ts'
 import type { LanderEntry, WorkspaceIndex } from '../../types.ts'
 import { createLander, landerCheckout, landerPath } from '../../lander.ts'
@@ -304,7 +317,7 @@ case "$(ps -ww -p "$PPID" -o args=)" in "git ${command} "* | */"git ${command} "
 mkfifo '${gate}'
 touch '${started}'
 read release < '${gate}'
-${fail ? 'exit 1' : ''}
+${fail ? "echo 'Ref update refused by the test hook' >&2\nexit 1" : ''}
 `,
     { mode: 0o755 },
   )
@@ -1354,6 +1367,45 @@ it.concurrent('leaves a branch open when a newer submission was queued before th
   await writeFile(join(f.directory, 'go'), '')
   await submitted(f, id)
 })
+it.concurrent.each([false, true])(
+  'keeps the branch open after its newer submission was withdrawn (legacy=%s)',
+  async (legacy) => {
+    const { f, id } = await concluding()
+    const held = heldCheck(f)
+    f.host.projectSettings = async () => ({ lander: { checks: [held.command] } })
+    const first = await f.service.submit(id, 'None', context)
+    try {
+      await held.started()
+      const workspace = (await f.service.get(id, context))!
+      await commit(workspace.path, 'newer.txt')
+      const second = await f.service.submit(id, 'None', context)
+      await f.opened.harness.commit(async (tx) => {
+        const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
+        const entry = index.queue.find((item) => item.id === second.id)!
+        index.queue = index.queue.filter((item) => item.id !== second.id)
+        if (legacy) {
+          delete index.items[String(id)].latestSubmission
+          index.results[second.id] = {
+            outcome: 'withdrawn',
+            conversationId: id,
+            lander: second.lander,
+            target: entry.target,
+            tip: entry.tip,
+            steps: entry.steps,
+            at: entry.at,
+            divergence: entry.divergence,
+          }
+        }
+      }, context)
+    } finally {
+      await held.release()
+    }
+    expect(await submitted(f, id)).toEqual([expect.stringContaining(first.id)])
+    expect(await concludedIds(f)).not.toContain(id)
+    expect(await f.service.get(id, context)).toMatchObject({ state: 'ready' })
+    expect((await f.service.get(id, context))?.landedOpen).toBeUndefined()
+  },
+)
 it.concurrent('wakes the starter once when a landed branch ends a run still busy', async () => {
   const { f, id, branchRuns } = await landedWhileBusy()
   await branchRuns()
@@ -1787,7 +1839,7 @@ async function holdPush(f: Awaited<ReturnType<typeof fixture>>) {
   const gate = join(f.directory, 'push-gate')
   await writeFile(
     join(f.projectRoot, '.git/hooks/pre-push'),
-    `#!/bin/sh\ncat >/dev/null\ntouch '${started}'\nwhile [ ! -f '${gate}' ]; do sleep 0.02; done\n`,
+    `#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' "$@" > '${started}'\nwhile [ ! -f '${gate}' ]; do sleep 0.02; done\n`,
     { mode: 0o755 },
   )
   return {
@@ -1798,82 +1850,795 @@ async function holdPush(f: Awaited<ReturnType<typeof fixture>>) {
           () => false,
         ),
       ),
+    arguments: () => readFile(started, 'utf8'),
     release: () => writeFile(gate, ''),
   }
 }
-it.concurrent('resumes a landing interrupted before its push: pushes and reports what it landed, not the moved target', async () => {
-  const { paths, bare } = await withRemote()
-  const f = await lander({ push: 'origin' }, paths, true)
-  const id = await f.create()
-  const other = await f.create()
-  await f.service.ready(id, context)
-  await f.service.ready(other, context)
-  await commit((await f.service.get(id, context))!.path, 'landed.txt')
-  const push = await holdPush(f)
-  const { id: submission } = await f.service.submit(id, 'None', context)
-  await push.started()
-  // Fast-forwarded, push pending: the lander task ends here, as one faulted by a reload of its code does.
-  const index = () => f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context)
-  const landed = await git(f.projectRoot, 'rev-parse', 'main')
-  expect((await index())!.queue[0].landed).toMatchObject({
-    sha: landed,
-    commits: [expect.stringContaining('landed.txt')],
-  })
-  const first = Object.values((await index())!.landers)[0]
-  await f.opened.harness.abortTask(first, context)
+const workspaceIndex = (f: Awaited<ReturnType<typeof fixture>>) =>
+  f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context)
+
+async function abortLanding(f: Awaited<ReturnType<typeof fixture>>) {
+  const task = Object.values((await workspaceIndex(f))!.landers)[0]
+  await f.opened.harness.abortTask(task, context)
   await until(
     async () =>
-      (await f.opened.harness.commit((tx) => tx.task(first), context))!.state.status === 'terminal',
+      (await f.opened.harness.commit((tx) => tx.task(task), context))?.state.status === 'terminal',
   )
-  await push.release()
-  expect(await git(bare, 'rev-parse', 'main')).not.toBe(landed)
-  expect((await index())!.queue).toMatchObject([{ id: submission, state: 'queued' }])
-  // The target advances past the landing before its push.
-  const later = (await f.service.get(other, context))!.path
-  await git(later, 'merge', '-q', landed)
-  await git(f.projectRoot, 'merge', '-q', '--ff-only', await commit(later, 'later.txt'))
-  // Opening starts a lander for the queue left behind, without a new submit.
+}
+
+it.concurrent('resumes a checked landing interrupted during push without checking it again', async () => {
+  const { paths, bare } = await withRemote()
+  const f = await lander({ push: 'origin', checks: ['true'] }, paths, true)
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const base = await git(f.projectRoot, 'rev-parse', 'main')
+  const tip = await commit((await f.service.get(id, context))!.path, 'landed.txt')
+  const push = await holdPush(f)
+  const { id: submission } = await f.service.submit(id, 'None', context)
+  try {
+    await push.started()
+    expect(await push.arguments()).toBe(`origin\n${bare}\n`)
+    expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(base)
+    await abortLanding(f)
+  } finally {
+    await push.release()
+  }
   await f.reopen()
-  const [report] = await submitted(f, id)
-  expect(report).toContain(`landed as ${landed.slice(0, 7)} on main.`)
-  expect(report).toContain('landed.txt')
-  expect(report).toContain('Pushed to origin/main.')
-  expect(report).not.toContain('nothing new')
-  expect(await git(bare, 'rev-parse', 'main')).toBe(landed)
-  const result = (await index())!.results[submission]
-  expect(result).toMatchObject({ outcome: 'landed', sha: landed, pushed: 'origin/main' })
-  // The resumed task merged and checked nothing again: it pushed what had landed.
-  const steps = result.steps.map((row) => row.step)
-  expect(steps.slice(steps.lastIndexOf('started'))).toEqual(['started', 'pushing to origin'])
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('Pushed to origin/main.')])
+  expect(await git(bare, 'rev-parse', 'main')).toBe(tip)
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(tip)
+  const result = (await workspaceIndex(f))!.results[submission]
+  expect(result.steps.filter((row) => row.step === 'checking: true')).toHaveLength(1)
   expect(await messageLog(f)).toEqual([])
 })
-it.concurrent('reports a local landing whose push retry conflicts as landed locally', async () => {
+
+async function interruptLegacyCheck(
+  f: Awaited<ReturnType<typeof fixture>>,
+  id: ConversationId,
+  integrated: string,
+  recorded: 'step' | 'log' | undefined,
+  next?: ConversationId,
+) {
+  const base = await git(f.projectRoot, 'rev-parse', 'main')
+  const held = heldCheck(f)
+  f.host.projectSettings = async () => ({ lander: { checks: [held.command] } })
+  const { id: submission } = await f.service.submit(id, 'None', context)
+  try {
+    await held.started()
+    if (next !== undefined) await f.service.submit(next, 'None', context)
+    await abortLanding(f)
+  } finally {
+    await held.release()
+  }
+  await f.opened.harness.commit(async (tx) => {
+    const saved = (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).queue[0]
+    saved.checked = { base, from: base, integrated, flaky: ['legacy check'] }
+    if (recorded === 'step') saved.step = 'pushing to origin'
+    if (recorded === 'log') saved.steps.push({ step: 'pushing to origin', at: Date.now() })
+  }, context)
+  return submission
+}
+
+it.concurrent.each([false, true])(
+  'recovers the exact legacy checked commit (already pushed=%s)',
+  async (published) => {
+    const { paths, bare } = await withRemote()
+    const f = await lander({}, paths)
+    const id = await f.create()
+    await f.service.ready(id, context)
+    const base = await git(f.projectRoot, 'rev-parse', 'main')
+    const tip = await commit((await f.service.get(id, context))!.path, 'legacy.txt')
+    const integrated = await git(
+      f.projectRoot,
+      'commit-tree',
+      `${tip}^{tree}`,
+      '-p',
+      base,
+      '-m',
+      'checked',
+    )
+    const submission = await interruptLegacyCheck(f, id, integrated, published ? 'step' : 'log')
+    let local = integrated
+    if (published) {
+      await git(f.projectRoot, 'push', '-q', 'origin', `${integrated}:refs/heads/main`)
+      local = await commit(f.projectRoot, 'later.txt')
+      await writeFile(join(bare, 'hooks/pre-receive'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    }
+    f.host.projectSettings = async () => ({ lander: { push: 'origin', checks: ['false'] } })
+    await f.reopen()
+    expect(await submitted(f, id)).toEqual([expect.stringContaining('Pushed to origin/main.')])
+    const result = (await workspaceIndex(f))!.results[submission]
+    expect(result).toMatchObject({ outcome: 'landed', sha: integrated, flaky: ['legacy check'] })
+    expect(result.local).toBe(published ? false : undefined)
+    expect(result.steps.filter((row) => row.step === 'pushing to origin')).toHaveLength(
+      published ? 0 : 2,
+    )
+    expect(await git(bare, 'rev-parse', 'main')).toBe(integrated)
+    expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(local)
+  },
+)
+
+it.concurrent.each([true, false])(
+  'fails the legacy entry and advances the queue when the configured remote differs or is unknown (recorded=%s)',
+  async (recorded) => {
+    const { paths, bare } = await withRemote()
+    const f = await lander({}, paths)
+    const id = await f.create()
+    const next = await f.create()
+    await f.service.ready(id, context)
+    await f.service.ready(next, context)
+    const tip = await commit((await f.service.get(id, context))!.path, 'legacy.txt')
+    const nextTip = await commit((await f.service.get(next, context))!.path, 'next.txt')
+    const submission = await interruptLegacyCheck(f, id, tip, recorded ? 'log' : undefined, next)
+    const replacement = join(f.directory, 'replacement.git')
+    await git(f.directory, 'clone', '-q', '--bare', bare, replacement)
+    await git(f.projectRoot, 'remote', 'add', 'replacement', replacement)
+    await git(f.projectRoot, 'push', '-q', 'origin', `${tip}:refs/heads/main`)
+    f.host.projectSettings = async () => ({ lander: { push: 'replacement' } })
+    await f.reopen()
+    const reason = recorded
+      ? 'recorded a push to origin, but lander.push is replacement'
+      : 'no recorded push remote'
+    expect(await submitted(f, id)).toEqual([expect.stringContaining(reason)])
+    expect((await workspaceIndex(f))!.results[submission].outcome).toBe('failed')
+    expect(await submitted(f, next)).toEqual([
+      expect.stringContaining('Pushed to replacement/main.'),
+    ])
+    expect(await git(bare, 'rev-parse', 'main')).toBe(tip)
+    expect(await git(replacement, 'rev-parse', 'main')).toBe(nextTip)
+  },
+)
+
+it.concurrent.each([false, true])(
+  'reports a completed legacy landing at its recorded destination (local refusal=%s)',
+  async (localRefused) => {
+    const { paths, bare } = await withRemote()
+    const f = await lander({}, paths)
+    const id = await f.create()
+    await f.service.ready(id, context)
+    const base = await git(f.projectRoot, 'rev-parse', 'main')
+    const tip = await commit((await f.service.get(id, context))!.path, 'legacy.txt')
+    const held = heldCheck(f)
+    f.host.projectSettings = async () => ({ lander: { checks: [held.command] } })
+    const { id: submission } = await f.service.submit(id, 'None', context)
+    try {
+      await held.started()
+      await abortLanding(f)
+    } finally {
+      await held.release()
+    }
+    const replacement = join(f.directory, 'replacement.git')
+    await git(f.directory, 'clone', '-q', '--bare', bare, replacement)
+    await git(f.projectRoot, 'push', '-q', 'origin', `${tip}:refs/heads/main`)
+    await git(f.projectRoot, 'remote', 'add', 'replacement', replacement)
+    if (!localRefused) await git(f.projectRoot, 'merge', '-q', '--ff-only', tip)
+    const reason = localRefused ? 'Local main was not fast-forwarded: the target moved.' : undefined
+    await f.opened.harness.commit(async (tx) => {
+      const saved = (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).queue[0]
+      saved.checked = { base, from: base, integrated: tip, flaky: [] }
+      saved.landed = {
+        sha: tip,
+        base,
+        commits: [`${tip.slice(0, 7)} legacy.txt`],
+        paths: ['legacy.txt'],
+        flaky: [],
+        pushed: 'origin/main',
+        ...(reason ? { reason } : {}),
+      }
+    }, context)
+    f.host.projectSettings = async () => ({ lander: { push: 'replacement' } })
+    await f.reopen()
+    const [report] = await submitted(f, id)
+    expect(report).toContain('Pushed to origin/main.')
+    expect(report.includes('Local main was not fast-forwarded')).toBe(localRefused)
+    const result = (await workspaceIndex(f))!.results[submission]
+    expect(result).toMatchObject({
+      outcome: 'landed',
+      sha: tip,
+      pushed: 'origin/main',
+    })
+    expect(result.local).toBe(localRefused ? false : undefined)
+    expect(result.hint).toBe(reason)
+    expect(await git(replacement, 'rev-parse', 'main')).toBe(base)
+  },
+)
+
+it.concurrent.each([false, true])(
+  'reports a landing recorded before an upgrade (offline=%s)',
+  async (offline) => {
+    const { paths, bare } = await withRemote()
+    const f = await lander({}, paths)
+    const id = await f.create()
+    await f.service.ready(id, context)
+    const held = heldCheck(f)
+    f.host.projectSettings = async () => ({ lander: { checks: [held.command] } })
+    const base = await git(f.projectRoot, 'rev-parse', 'main')
+    const tip = await commit((await f.service.get(id, context))!.path, 'legacy.txt')
+    const { id: submission } = await f.service.submit(id, 'None', context)
+    try {
+      await held.started()
+      await abortLanding(f)
+    } finally {
+      await held.release()
+    }
+    await git(f.projectRoot, 'merge', '-q', '--ff-only', tip)
+    await commit(f.projectRoot, 'later.txt')
+    await f.opened.harness.commit(async (tx) => {
+      const saved = (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).queue[0]
+      saved.landed = {
+        sha: tip,
+        base,
+        commits: [`${tip.slice(0, 7)} legacy.txt`],
+        paths: ['legacy.txt'],
+        flaky: [],
+      }
+    }, context)
+    if (offline) await rename(bare, `${bare}.offline`)
+    f.host.projectSettings = async () => ({ lander: { push: 'origin', checks: ['false'] } })
+    await f.reopen()
+    const report = offline ? 'Could not confirm it on origin/main.' : 'Pushed to origin/main.'
+    expect(await submitted(f, id)).toEqual([expect.stringContaining(report)])
+    expect((await workspaceIndex(f))!.results[submission]).toMatchObject({
+      outcome: 'landed',
+      sha: tip,
+    })
+    expect(await git(offline ? `${bare}.offline` : bare, 'rev-parse', 'main')).toBe(
+      offline ? base : tip,
+    )
+  },
+)
+
+it.concurrent.each(['replacement', ''])(
+  'checks the saved push remote of a legacy local landing (push=%s)',
+  async (push) => {
+    const { paths, bare } = await withRemote()
+    const f = await lander({}, paths)
+    const id = await f.create()
+    await f.service.ready(id, context)
+    const base = await git(bare, 'rev-parse', 'main')
+    const tip = await commit((await f.service.get(id, context))!.path, 'legacy.txt')
+    const submission = await interruptLegacyCheck(f, id, tip, 'log')
+    await git(f.projectRoot, 'merge', '-q', '--ff-only', tip)
+    await f.opened.harness.commit(async (tx) => {
+      const saved = (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).queue[0]
+      saved.landed = { base, sha: tip, commits: [], paths: ['legacy.txt'], flaky: [] }
+      delete saved.checked
+    }, context)
+    await git(f.projectRoot, 'remote', 'add', 'replacement', bare)
+    f.host.projectSettings = async () => ({ lander: { push } })
+    await f.reopen()
+    expect(await submitted(f, id)).toEqual([
+      expect.stringContaining(
+        push ? 'recorded a push to origin, but lander.push is replacement' : 'Not pushed.',
+      ),
+    ])
+    expect((await workspaceIndex(f))!.results[submission].outcome).toBe(push ? 'failed' : 'landed')
+    expect(await git(bare, 'rev-parse', 'main')).toBe(base)
+  },
+)
+
+it.concurrent('recovers a legacy local fast-forward saved only as a checked integration', async () => {
+  const f = await lander({})
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const tip = await commit((await f.service.get(id, context))!.path, 'legacy.txt')
+  const submission = await interruptLegacyCheck(f, id, tip, undefined)
+  await git(f.projectRoot, 'merge', '-q', '--ff-only', tip)
+  const later = await commit(f.projectRoot, 'later.txt')
+  f.host.projectSettings = async () => ({ lander: { checks: ['false'] } })
+  await f.reopen()
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('Not pushed.')])
+  expect((await workspaceIndex(f))!.results[submission]).toMatchObject({
+    outcome: 'landed',
+    sha: tip,
+    flaky: ['legacy check'],
+  })
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(later)
+})
+
+it.concurrent('advances the queue after a resumed local fast-forward is refused', async () => {
+  const f = await lander({})
+  const id = await f.create()
+  const next = await f.create()
+  await f.service.ready(id, context)
+  await f.service.ready(next, context)
+  const base = await git(f.projectRoot, 'rev-parse', 'main')
+  const path = (await f.service.get(id, context))!.path
+  await writeFile(join(path, 'base.txt'), 'submitted change')
+  const tip = await commit(path)
+  const nextTip = await commit((await f.service.get(next, context))!.path, 'unrelated.txt')
+  const held = heldCheck(f)
+  f.host.projectSettings = async () => ({ lander: { checks: [held.command] } })
+  const first = await f.service.submit(id, 'None', context)
+  let second: typeof first
+  try {
+    await held.started()
+    second = await f.service.submit(next, 'None', context)
+    await abortLanding(f)
+  } finally {
+    await held.release()
+  }
+  await f.opened.harness.commit(async (tx) => {
+    const saved = (await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).queue[0]
+    saved.checked = { landing: { sha: tip, base, commits: [], paths: ['base.txt'], flaky: [] } }
+  }, context)
+  await writeFile(join(f.projectRoot, 'base.txt'), 'local edit')
+  f.host.projectSettings = async () => ({})
+  await f.reopen()
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('refused the fast-forward')])
+  const { results } = (await workspaceIndex(f))!
+  expect(results[first.id].outcome).toBe('failed')
+  expect(results[second.id].outcome).toBe('landed')
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(nextTip)
+  expect(await readFile(join(f.projectRoot, 'base.txt'), 'utf8')).toBe('local edit')
+})
+
+it.concurrent('leaves local main unchanged when a racing push requires a conflicting integration', async () => {
   const { paths, bare } = await withRemote()
   const f = await lander({ push: 'origin' }, paths)
   const id = await f.create()
   await f.service.ready(id, context)
   const workspace = (await f.service.get(id, context))!
+  const base = await git(f.projectRoot, 'rev-parse', 'main')
   await writeFile(join(workspace.path, 'base.txt'), 'workspace')
-  const tip = await commit(workspace.path)
+  await commit(workspace.path)
   const push = await holdPush(f)
   await f.service.submit(id, 'None', context)
-  await push.started()
-  // The remote moves with a conflicting change while the lander pushes.
-  const other = join(f.directory, 'other')
-  await git(f.directory, 'clone', '-q', bare, other)
-  await writeFile(join(other, 'base.txt'), 'remote')
-  await git(other, '-c', 'user.email=t@e.com', '-c', 'user.name=T', 'commit', '-qam', 'remote')
-  await git(other, 'push', '-q', 'origin', 'main')
-  await push.release()
+  let moved: string
+  try {
+    await push.started()
+    const other = await remoteWriter(f.directory, bare)
+    await writeFile(join(other, 'base.txt'), 'remote')
+    moved = await commit(other, 'remote.txt')
+    await git(other, 'push', '-q', 'origin', 'main')
+  } finally {
+    await push.release()
+  }
   const [report] = await submitted(f, id)
-  const landed = await git(f.projectRoot, 'rev-parse', 'main')
-  expect(report).toContain(`landed locally as ${landed.slice(0, 7)} on main.`)
-  expect(report).toContain('Push failed: origin/main conflicts with local main:')
-  expect(report).not.toContain('was not landed')
-  expect(
-    await git(f.projectRoot, 'merge-base', '--is-ancestor', tip, landed).then(() => true),
-  ).toBe(true)
-  expect((await f.service.get(id, context))!.landed).toBe(landed)
+  expect(report).toContain('was not landed: it conflicts with main in:')
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(base)
+  expect(await git(bare, 'rev-parse', 'main')).toBe(moved)
+})
+
+async function remoteWriter(directory: string, bare: string) {
+  const other = join(directory, 'other')
+  await git(directory, 'clone', '-q', bare, other)
+  await git(other, 'config', 'user.email', 'test@example.com')
+  await git(other, 'config', 'user.name', 'Test')
+  return other
+}
+
+it.concurrent.each(['local', 'remote'])(
+  'rebases onto an advanced %s main and releases the workspace',
+  async (advanced) => {
+    const { paths, bare } = await withRemote()
+    await git(paths.projectRoot, 'remote', 'set-url', 'origin', '../remote.git')
+    const checks = join(paths.directory, 'checks')
+    const f = await lander(
+      { rebase: true, push: 'origin', checks: [`echo "$ULTIMATE_LANDER_BASE" >> '${checks}'`] },
+      paths,
+    )
+    const id = await f.create()
+    await f.service.ready(id, context)
+    const workspace = (await f.service.get(id, context))!
+    const original = await commit(workspace.path, 'submitted.txt')
+    const other = advanced === 'local' ? f.projectRoot : await remoteWriter(f.directory, bare)
+    const moved = await commit(other, 'meanwhile.txt')
+    if (advanced === 'remote') {
+      await git(other, 'tag', 'main', `${moved}^`)
+      await git(other, 'push', '-q', 'origin', 'refs/heads/main', 'refs/tags/main')
+    }
+    await f.service.submit(id, 'None', context)
+    expect(await submitted(f, id)).toEqual([expect.stringContaining('Pushed to origin/main.')])
+    const landed = await git(f.projectRoot, 'rev-parse', 'main')
+    expect(landed).not.toBe(original)
+    expect(await git(bare, 'rev-parse', 'refs/heads/main')).toBe(landed)
+    expect(await git(f.projectRoot, 'rev-parse', 'refs/remotes/origin/main')).toBe(landed)
+    expect(await git(f.projectRoot, 'rev-list', '--parents', '-1', landed)).toBe(
+      `${landed} ${moved}`,
+    )
+    expect(await readFile(checks, 'utf8')).toBe(`${moved}\n`)
+    expect(await f.service.pending([id], context)).toEqual([])
+    expect(await f.service.release([id], context)).toEqual([])
+    expect(await git(f.projectRoot, 'branch', '--list', workspace.branch)).toBe('')
+  },
+)
+
+it.concurrent('replays a first submission after main reverts an equivalent patch', async () => {
+  const f = await lander({ rebase: true })
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const workspace = (await f.service.get(id, context))!
+  await writeFile(join(workspace.path, 'base.txt'), 'updated')
+  await git(workspace.path, 'commit', '-qam', 'submitted patch')
+  await writeFile(join(f.projectRoot, 'base.txt'), 'updated')
+  await git(f.projectRoot, 'commit', '-qam', 'equivalent patch on main')
+  await git(f.projectRoot, 'revert', '--no-edit', 'HEAD')
+  await f.service.submit(id, 'None', context)
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('landed as')])
+  expect(await readFile(join(f.projectRoot, 'base.txt'), 'utf8')).toBe('updated')
+  expect(await f.service.pending([id], context)).toEqual([])
+  expect((await f.service.info(id, context))?.ahead).toBe(0)
+
+  await commit(workspace.path, 'next.txt')
+  expect(await f.service.pending([id], context)).toEqual([{ id, uncommitted: 0, unlanded: 1 }])
+  await f.service.submit(id, 'None', context)
+  expect(await submitted(f, id)).toHaveLength(2)
+  expect(await readFile(join(f.projectRoot, 'base.txt'), 'utf8')).toBe('updated')
+  expect(await readFile(join(f.projectRoot, 'next.txt'), 'utf8')).toBe('next.txt')
+})
+
+it.concurrent('keeps a file that both tips add when the workspace removes and adds it again', async () => {
+  const f = await lander({ rebase: true })
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const { path } = (await f.service.get(id, context))!
+  await commit(path, 'x')
+  await git(path, 'rm', 'x')
+  await git(path, 'commit', '-qm', 'remove x')
+  await commit(path, 'x')
+  await writeFile(join(f.projectRoot, 'x'), 'x')
+  await git(f.projectRoot, 'add', 'x')
+  await git(f.projectRoot, 'commit', '-qm', 'independently add x')
+  const base = await git(f.projectRoot, 'rev-parse', 'main')
+  await f.service.submit(id, 'None', context)
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('landed as')])
+  expect(await readFile(join(f.projectRoot, 'x'), 'utf8')).toBe('x')
+  expect(await git(f.projectRoot, 'log', '--reverse', '--format=%s', `${base}..main`)).toBe(
+    'remove x\nx',
+  )
+})
+
+it.concurrent('refuses a fork from part of a previous landing and keeps its last submitted tip', async () => {
+  const f = await lander({ rebase: true })
+  const sourceFile = join(f.projectRoot, 'base.txt')
+  await writeFile(sourceFile, 'top\nmiddle\nbottom\n')
+  await git(f.projectRoot, 'commit', '-qam', 'three lines')
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const { path } = (await f.service.get(id, context))!
+  const a = await commit(path, 'a.txt')
+  await writeFile(join(path, 'base.txt'), 'top\nmiddle\nb\n')
+  await git(path, 'commit', '-qam', 'B')
+  const b = await git(path, 'rev-parse', 'HEAD')
+  const mainContent = 'main\nmiddle\nbottom\n'
+  await writeFile(sourceFile, mainContent)
+  await git(f.projectRoot, 'commit', '-qam', 'change context around B')
+  await f.service.submit(id, 'None', context)
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('landed as')])
+  await git(f.projectRoot, 'revert', '--no-edit', 'main')
+  const reverted = await git(f.projectRoot, 'rev-parse', 'main')
+  await git(path, 'reset', '--hard', a)
+  await commit(path, 'c.txt')
+  const { id: submission } = await f.service.submit(id, 'None', context)
+  const reason = `This branch no longer builds on its last landing (${b.slice(0, 7)}). Rebase it onto main and submit again.`
+  expect((await submitted(f, id)).at(-1)).toContain(reason)
+  expect((await workspaceIndex(f))!.results[submission]).toMatchObject({
+    outcome: 'failed',
+    reason,
+  })
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(reverted)
+
+  await git(path, 'reset', '--hard', b)
+  await commit(path, 'd.txt')
+  await f.service.submit(id, 'None', context)
+  expect((await submitted(f, id)).at(-1)).toContain('landed as')
+  expect(await git(f.projectRoot, 'rev-parse', 'main^')).toBe(reverted)
+  expect(await readFile(sourceFile, 'utf8')).toBe(mainContent)
+  expect(await readFile(join(f.projectRoot, 'd.txt'), 'utf8')).toBe('d.txt')
+})
+
+it.concurrent('replays every commit after the last landing, including a shared commit main later reverted', async () => {
+  const f = await lander({ rebase: true })
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const workspace = (await f.service.get(id, context))!
+  await commit(workspace.path, 'first.txt')
+  await f.service.submit(id, 'None', context)
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('landed as')])
+
+  const shared = await commit(f.projectRoot, 'reverted.txt')
+  await git(workspace.path, 'merge', '-q', '--ff-only', shared)
+  await commit(workspace.path, 'second.txt')
+  await git(f.projectRoot, 'revert', '--no-edit', shared)
+  const reverted = await git(f.projectRoot, 'rev-parse', 'main')
+  const { id: submission } = await f.service.submit(id, 'None', context)
+  expect(await submitted(f, id)).toHaveLength(2)
+  expect((await workspaceIndex(f))!.results[submission]).toMatchObject({
+    outcome: 'landed',
+    paths: ['reverted.txt', 'second.txt'],
+  })
+  expect(await git(f.projectRoot, 'rev-parse', 'main~2')).toBe(reverted)
+  expect(await readFile(join(f.projectRoot, 'reverted.txt'), 'utf8')).toBe('reverted.txt')
+})
+
+it.concurrent.each(['merge', 'diverged targets'])(
+  'refuses rebase with %s and leaves the target unchanged',
+  async (kind) => {
+    const { paths, bare } = await withRemote()
+    const f = await lander({ rebase: true, push: 'origin' }, paths)
+    const id = await f.create()
+    await f.service.ready(id, context)
+    const workspace = (await f.service.get(id, context))!
+    await commit(workspace.path, 'submitted.txt')
+    let remote = await git(bare, 'rev-parse', 'main')
+    let reason: string
+    if (kind === 'merge') {
+      await git(workspace.path, 'checkout', '-qb', 'side')
+      await commit(workspace.path, 'side.txt')
+      await git(workspace.path, 'checkout', '-q', workspace.branch)
+      await git(workspace.path, 'merge', '-q', '--no-ff', 'side')
+      reason = 'the submitted range contains a merge commit'
+    } else {
+      await commit(f.projectRoot, 'local.txt')
+      const other = await remoteWriter(f.directory, bare)
+      remote = await commit(other, 'remote.txt')
+      await git(other, 'push', '-q', 'origin', 'main')
+      reason = 'local main and origin/main have diverged'
+    }
+    const local = await git(f.projectRoot, 'rev-parse', 'main')
+    await f.service.submit(id, 'None', context)
+    expect(await submitted(f, id)).toEqual([expect.stringContaining(reason)])
+    expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(local)
+    expect(await git(bare, 'rev-parse', 'main')).toBe(remote)
+  },
+)
+
+it.concurrent('records a successful push when local main moved during it', async () => {
+  const { paths, bare } = await withRemote()
+  const f = await lander({ rebase: true, push: 'origin' }, paths)
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const workspace = (await f.service.get(id, context))!
+  const tip = await commit(workspace.path, 'submitted.txt')
+  const push = await holdPush(f)
+  await f.service.submit(id, 'None', context)
+  let moved: string
+  try {
+    await push.started()
+    moved = await commit(f.projectRoot, 'local.txt')
+  } finally {
+    await push.release()
+  }
+  expect(await submitted(f, id)).toEqual([
+    expect.stringContaining('Local main was not fast-forwarded'),
+  ])
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(moved)
+  expect(await git(bare, 'rev-parse', 'main')).toBe(tip)
+  expect(await f.host.eventLog.recent({ events: [SubmissionLanded] })).toMatchObject([
+    { data: { sha: tip, pushed: 'origin/main', local: false } },
+  ])
+  expect(await f.service.release([id], context)).toEqual([])
+  expect(await git(f.projectRoot, 'rev-parse', workspace.branch)).toBe(tip)
+})
+
+it.concurrent('steers a busy submitter with a rebase conflict and leaves both targets in place', async () => {
+  const { paths, bare } = await withRemote()
+  const f = await lander({ rebase: true, push: 'origin' }, paths)
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const workspace = (await f.service.get(id, context))!
+  const base = await git(f.projectRoot, 'rev-parse', 'main')
+  await writeFile(join(workspace.path, 'base.txt'), 'workspace')
+  await commit(workspace.path)
+  const other = await remoteWriter(f.directory, bare)
+  await writeFile(join(other, 'base.txt'), 'remote')
+  const moved = await commit(other, 'remote.txt')
+  await git(other, 'push', '-q', 'origin', 'main')
+  const busy = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  f.prepared.faux!.setResponses([
+    async () => {
+      busy.resolve()
+      await finish.promise
+      return fauxAssistantMessage('done')
+    },
+    () => fauxAssistantMessage('fixing the conflict'),
+  ])
+  const conversation = (await f.opened.harness.conversation(id, context))!
+  await conversation.submit({ type: 'input', content: 'Hold this run' }, context)
+  try {
+    await busy.promise
+    await f.service.submit(id, 'None', context)
+    const inbox = () => f.opened.harness.snapshot(InboxDoc, id, context)
+    await until(async () => Boolean((await inbox())?.items.length))
+    expect((await inbox())?.items).toEqual([
+      expect.objectContaining({ mode: 'steer', content: expect.stringContaining('base.txt') }),
+    ])
+  } finally {
+    finish.resolve()
+  }
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('it conflicts with main in:')])
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(base)
+  expect(await git(bare, 'rev-parse', 'main')).toBe(moved)
+})
+
+it.concurrent('stops after two rejected pushes without advancing either target', async () => {
+  const { paths, bare } = await withRemote()
+  const runs = join(paths.directory, 'pushes')
+  await writeFile(
+    join(bare, 'hooks/pre-receive'),
+    `#!/bin/sh\necho rejected >> '${runs}'\nexit 1\n`,
+    { mode: 0o755 },
+  )
+  const f = await lander({ rebase: true, push: 'origin' }, paths)
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const base = await git(f.projectRoot, 'rev-parse', 'main')
+  await commit((await f.service.get(id, context))!.path, 'submitted.txt')
+  await f.service.submit(id, 'None', context)
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('origin/main rejected the push')])
+  expect(await readFile(runs, 'utf8')).toBe('rejected\nrejected\n')
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(base)
+  expect(await git(bare, 'rev-parse', 'main')).toBe(base)
+})
+
+it.concurrent.each([false, true])(
+  'refuses a remote repointed after the initial fetch during checks (restart=%s)',
+  async (restart) => {
+    const { paths, bare } = await withRemote()
+    const base = await git(bare, 'rev-parse', 'main')
+    const replacement = `${bare} `
+    await git(paths.directory, 'clone', '-q', '--bare', bare, replacement)
+    const other = await remoteWriter(paths.directory, bare)
+    const remoteTip = await commit(other, 'only-on-origin.txt')
+    await git(other, 'push', '-q', 'origin', 'main')
+    const f = await lander({}, paths)
+    const id = await f.create()
+    await f.service.ready(id, context)
+    await commit((await f.service.get(id, context))!.path, 'submitted.txt')
+    const held = heldCheck(f)
+    f.host.projectSettings = async () => ({
+      lander: { rebase: true, push: 'origin', checks: [held.command] },
+    })
+    const { id: submission } = await f.service.submit(id, 'None', context)
+    try {
+      await held.started()
+      if (restart) await abortLanding(f)
+      await git(f.projectRoot, 'remote', 'set-url', 'origin', replacement)
+    } finally {
+      await held.release()
+    }
+    if (restart) await f.reopen()
+    expect(await submitted(f, id)).toEqual([
+      expect.stringContaining('Push URLs for origin changed'),
+    ])
+    expect((await workspaceIndex(f))!.results[submission].outcome).toBe('failed')
+    expect(await git(replacement, 'rev-parse', 'main')).toBe(base)
+    expect(await git(bare, 'rev-parse', 'main')).toBe(remoteTip)
+    expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(base)
+  },
+)
+
+it.concurrent.each(['before push', 'during push', 'during a push that loses its acknowledgement'])(
+  'fails the landing when the push URLs change %s',
+  async (when) => {
+    const { paths, bare: original } = await withRemote()
+    const bare = join(paths.directory, 'remote=original.git')
+    await rename(original, bare)
+    await git(paths.projectRoot, 'remote', 'set-url', 'origin', bare)
+    const replacement = join(paths.directory, 'replacement.git')
+    await git(paths.directory, 'clone', '-q', '--bare', bare, replacement)
+    if (when === 'during a push that loses its acknowledgement') {
+      const wrapper = join(paths.directory, 'receive-pack')
+      await writeFile(wrapper, '#!/bin/sh\ngit receive-pack "$@" || exit $?\nexit 1\n', {
+        mode: 0o755,
+      })
+      await git(paths.projectRoot, 'config', 'remote.origin.receivepack', wrapper)
+    }
+    const f = await lander({ push: 'origin' }, paths)
+    const id = await f.create()
+    await f.service.ready(id, context)
+    const base = await git(f.projectRoot, 'rev-parse', 'main')
+    const tip = await commit((await f.service.get(id, context))!.path, 'submitted.txt')
+    if (when !== 'before push')
+      await writeFile(
+        join(f.projectRoot, '.git/hooks/pre-push'),
+        `#!/bin/sh\ngit remote set-url --push origin '${replacement}'\n`,
+        { mode: 0o755 },
+      )
+    let changed = false
+    const detach = onCommit(f.opened.harness, ({ changes }) => {
+      if (changed || when !== 'before push') return
+      for (const change of changes) {
+        if (
+          change.type !== 'document' ||
+          change.kind !== 'change' ||
+          change.record.kind !== Workspaces.definition.kind
+        )
+          continue
+        const { checked } = (change.value as unknown as WorkspaceIndex).queue[0] ?? {}
+        if (!checked || !('landing' in checked) || !checked.push) continue
+        const options = { cwd: f.projectRoot }
+        execFileSync('git', ['remote', 'set-url', '--push', 'origin', replacement], options)
+        execFileSync('git', ['config', `url.${replacement}.insteadOf`, bare], options)
+        changed = true
+      }
+    })
+    try {
+      const { id: submission } = await f.service.submit(id, 'None', context)
+      expect(await submitted(f, id)).toEqual([
+        expect.stringContaining('Push URLs for origin changed'),
+      ])
+      expect((await workspaceIndex(f))!.results[submission]).toMatchObject({ outcome: 'failed' })
+      expect((await workspaceIndex(f))!.results[submission].pushed).toBeUndefined()
+    } finally {
+      detach()
+    }
+    expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(base)
+    expect(await git(bare, 'rev-parse', 'main')).toBe(when === 'before push' ? base : tip)
+    expect(await git(replacement, 'rev-parse', 'main')).toBe(base)
+  },
+)
+
+it.concurrent('reuses the submission when a push loses its acknowledgement and the remote disappears', async () => {
+  const { paths, bare } = await withRemote()
+  const checks = join(paths.directory, 'checks')
+  const f = await lander(
+    { rebase: true, push: 'origin', checks: [`echo check >> '${checks}'`] },
+    paths,
+  )
+  const offline = `${bare}.offline`
+  const wrapper = join(f.directory, 'receive-pack')
+  await writeFile(
+    wrapper,
+    `#!/bin/sh\ngit receive-pack "$@" || exit $?\nmv '${bare}' '${offline}' || exit $?\nexit 1\n`,
+    { mode: 0o755 },
+  )
+  await git(f.projectRoot, 'config', 'remote.origin.receivepack', wrapper)
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const base = await git(f.projectRoot, 'rev-parse', 'main')
+  const tip = await commit((await f.service.get(id, context))!.path, 'submitted.txt')
+  const { id: submission } = await f.service.submit(id, 'None', context)
+  const task = Object.values((await workspaceIndex(f))!.landers)[0]
+  await until(
+    async () =>
+      (await f.opened.harness.commit((tx) => tx.task(task), context))?.state.status === 'terminal',
+  )
+  expect((await workspaceIndex(f))!.queue).toMatchObject([{ id: submission }])
+  expect(f.notice).toHaveBeenCalledWith(expect.stringContaining('Could not confirm'))
+  expect(await git(offline, 'rev-parse', 'main')).toBe(tip)
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(base)
+  await rename(offline, bare)
+  expect(await f.service.submit(id, 'None', context)).toMatchObject({ id: submission, position: 1 })
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('Pushed to origin/main.')])
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(tip)
+  expect(await git(bare, 'rev-parse', 'main')).toBe(tip)
+  expect(await readFile(checks, 'utf8')).toBe('check\n')
+})
+
+it.concurrent('finishes a partial push without reintegrating the submission', async () => {
+  const { paths, bare } = await withRemote()
+  const second = join(paths.directory, 'second.git')
+  await git(paths.directory, 'clone', '-q', '--bare', bare, second)
+  const hook = join(second, 'hooks/pre-receive')
+  await writeFile(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  await git(paths.projectRoot, 'config', `url.${second}.insteadOf`, 'secondary:')
+  await git(paths.projectRoot, 'config', `url.${bare}.insteadOf`, second)
+  for (const url of [bare, 'secondary:'])
+    await git(paths.projectRoot, 'config', '--add', 'remote.origin.pushurl', url)
+  const f = await lander({ rebase: true, push: 'origin', checks: ['true'] }, paths)
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const base = await git(f.projectRoot, 'rev-parse', 'main')
+  const tip = await commit((await f.service.get(id, context))!.path, 'submitted.txt')
+  const { id: submission } = await f.service.submit(id, 'None', context)
+  const task = Object.values((await workspaceIndex(f))!.landers)[0]
+  await until(
+    async () =>
+      (await f.opened.harness.commit((tx) => tx.task(task), context))?.state.status === 'terminal',
+  )
+  expect(await git(bare, 'rev-parse', 'main')).toBe(tip)
+  expect(await git(second, 'rev-parse', 'main')).toBe(base)
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(base)
+  await unlink(hook)
+  expect(await f.service.submit(id, 'None', context)).toMatchObject({ id: submission })
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('Pushed to origin/main.')])
+  expect(await git(second, 'rev-parse', 'main')).toBe(tip)
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(tip)
+  const result = (await workspaceIndex(f))!.results[submission]
+  expect(result.steps.filter((row) => row.step === 'checking: true')).toHaveLength(1)
 })
 it.concurrent('resumes checks after a restart without rerunning passed ones and keeps flaky notes', async () => {
   const f = await fixture()
@@ -2000,6 +2765,73 @@ function heldCheck(f: Awaited<ReturnType<typeof fixture>>, then = 'true') {
   }
 }
 
+it.concurrent('does not replay the reverted patch when reopening a preserved workspace', async () => {
+  const { paths, bare } = await withRemote()
+  const f = await fixture([], paths)
+  const held = heldCheck(f)
+  f.host.projectSettings = async () => ({
+    lander: { rebase: true, push: 'origin', checks: [held.command] },
+  })
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const { path, branch } = (await f.service.get(id, context))!
+  const first = await commit(path, 'first.txt')
+  await commit(f.projectRoot, 'meanwhile.txt')
+  await f.service.submit(id, 'None', context)
+  let second: string
+  try {
+    await held.started()
+    second = await commit(path, 'second.txt')
+  } finally {
+    await held.release()
+  }
+  expect(await submitted(f, id)).toEqual([expect.stringContaining('Pushed to origin/main.')])
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).not.toBe(first)
+  expect(await f.service.release([id], context)).toEqual([])
+  await expect(access(path)).rejects.toThrow('ENOENT')
+  expect(await git(f.projectRoot, 'rev-parse', branch)).toBe(second)
+
+  await git(f.projectRoot, 'revert', '--no-edit', 'main')
+  const reverted = await git(f.projectRoot, 'rev-parse', 'main')
+  await f.service.ready(id, context)
+  await f.service.submit(id, 'None', context)
+  expect((await submitted(f, id)).at(-1)).toContain('Pushed to origin/main.')
+  expect(await git(f.projectRoot, 'rev-parse', 'main^')).toBe(reverted)
+  expect(await git(bare, 'rev-parse', 'main')).toBe(await git(f.projectRoot, 'rev-parse', 'main'))
+  await expect(access(join(f.projectRoot, 'first.txt'))).rejects.toThrow('ENOENT')
+  expect(await readFile(join(f.projectRoot, 'second.txt'), 'utf8')).toBe('second.txt')
+})
+
+it.concurrent('does not push a checked no-op landing past a local revert', async () => {
+  const { paths, bare } = await withRemote()
+  const f = await fixture([], paths)
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const { path } = (await f.service.get(id, context))!
+  await commit(path, 'submitted.txt')
+  const remote = await git(bare, 'rev-parse', 'main')
+  await writeFile(join(f.projectRoot, 'submitted.txt'), 'submitted.txt')
+  await git(f.projectRoot, 'add', 'submitted.txt')
+  await git(f.projectRoot, 'commit', '-qm', 'equivalent patch on main')
+  const local = await git(f.projectRoot, 'rev-parse', 'main')
+  const held = heldCheck(f, `test "$(git rev-parse HEAD)" = '${local}'`)
+  f.host.projectSettings = async () => ({
+    lander: { rebase: true, push: 'origin', checks: [held.command] },
+  })
+  await f.service.submit(id, 'None', context)
+  try {
+    await held.started()
+    await git(f.projectRoot, 'revert', '--no-edit', local)
+  } finally {
+    await held.release()
+  }
+  expect(await submitted(f, id)).toEqual([
+    expect.stringContaining('main moved during checks; submit again'),
+  ])
+  expect(await git(f.projectRoot, 'rev-parse', 'main^')).toBe(local)
+  expect(await git(bare, 'rev-parse', 'main')).toBe(remote)
+})
+
 it.concurrent('lands only the commit every check ran on, never one added to its checkout meanwhile', async () => {
   const f = await fixture()
   const held = heldCheck(f)
@@ -2030,7 +2862,7 @@ it.concurrent('reports a merge that fails without conflicts by its error, not as
   await merge.release()
   const [report] = await submitted(f, id)
   expect(report).toContain(`was not landed: merging ${tip.slice(0, 7)} failed:`)
-  expect(report).toContain('update aborted by the reference-transaction hook')
+  expect(report).toContain('Ref update refused by the test hook')
   expect(report).not.toContain('conflicts')
   expect(await git(f.projectRoot, 'rev-parse', 'HEAD')).toBe(head)
 })
@@ -2484,28 +3316,31 @@ async function nestedFixture() {
   const childWorkspace = (await f.service.get(child, context))!
   return { f, parent, child, parentWorkspace, childWorkspace }
 }
-it.concurrent('subagent land refuses the project checkout when its lander checks or pushes, and still lands into a coordinator worktree', async () => {
-  const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture()
-  f.host.projectSettings = async () => ({ lander: { checks: ['true'] } })
-  const tip = await commit(childWorkspace.path)
-  const landed = await f.call(parent, 'subagent', { action: 'land', id: child })
-  expect(JSON.stringify(landed)).toContain('Landed commits')
-  expect(await git(parentWorkspace.path, 'rev-parse', 'HEAD')).toBe(tip)
-  const main = await git(f.projectRoot, 'rev-parse', 'main')
-  await f.call(f.opened.root.id, 'subagent', {
-    action: 'start',
-    agent: 'worker',
-    task: 'finish',
-    isolate: 'worktree',
-  })
-  const direct = Object.values(
-    (await f.opened.harness.snapshot(Subagents, f.opened.root.id, context))!.agents,
-  )[0].conversationId
-  await commit((await f.service.get(direct, context))!.path, 'direct.txt')
-  const refused = await f.call(f.opened.root.id, 'subagent', { action: 'land', id: direct })
-  expect(JSON.stringify(refused)).toContain('workspace submit')
-  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(main)
-})
+it.concurrent.each<JsonObject>([{ checks: ['true'] }, { rebase: true }])(
+  'subagent land refuses a project lander with %j, and still lands into a coordinator worktree',
+  async (settings) => {
+    const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture()
+    f.host.projectSettings = async () => ({ lander: settings })
+    const tip = await commit(childWorkspace.path)
+    const landed = await f.call(parent, 'subagent', { action: 'land', id: child })
+    expect(JSON.stringify(landed)).toContain('Landed commits')
+    expect(await git(parentWorkspace.path, 'rev-parse', 'HEAD')).toBe(tip)
+    const main = await git(f.projectRoot, 'rev-parse', 'main')
+    await f.call(f.opened.root.id, 'subagent', {
+      action: 'start',
+      agent: 'worker',
+      task: 'finish',
+      isolate: 'worktree',
+    })
+    const direct = Object.values(
+      (await f.opened.harness.snapshot(Subagents, f.opened.root.id, context))!.agents,
+    )[0].conversationId
+    await commit((await f.service.get(direct, context))!.path, 'direct.txt')
+    const refused = await f.call(f.opened.root.id, 'subagent', { action: 'land', id: direct })
+    expect(JSON.stringify(refused)).toContain('workspace submit')
+    expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(main)
+  },
+)
 it.concurrent('nested isolates release child before its source parent and can recreate both', async () => {
   const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture()
   expect(childWorkspace.source).toBe(parentWorkspace.path)

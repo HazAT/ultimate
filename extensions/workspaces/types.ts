@@ -10,6 +10,8 @@ export type Workspace = {
   state: 'preparing' | 'ready' | 'failed' | 'removed'
   error?: string
   landed?: string
+  landedTip?: string
+  latestSubmission?: string
   landedOpen?: { submission: string; escalated?: true }
 }
 type SubmitTimeEntryId = EntryId
@@ -34,7 +36,21 @@ export type QueueEntry = {
   subject?: SubmitTimeSubject
   step?: string
   steps: LanderStep[]
-  landed?: Landed
+  landed?: Landed & { pushed?: PushedRemoteBranch; reason?: string }
+  pushTarget?: PushDestination
+  checked?: CheckedLanding | CheckedIntegration
+}
+type PushDestination = { destination: string; fingerprint: string }
+export type CheckedLanding = {
+  landing: Landed
+  push?: PushDestination & { confirmed?: true }
+}
+export type CheckedIntegration = {
+  base: string
+  from?: string
+  integrated: string
+  flaky: string[]
+  refs?: StaleReferenceWarning[]
 }
 export type Landed = {
   sha: string
@@ -58,7 +74,7 @@ export type LanderStep = {
   check?: LanderCheck
 }
 export type LanderOutcome = {
-  outcome: 'landed' | 'failed'
+  outcome: 'landed' | 'failed' | 'withdrawn'
   divergence?: string
   sha?: string
   base?: TargetTipBeforeLanding
@@ -68,6 +84,7 @@ export type LanderOutcome = {
   refs?: StaleReferenceWarning[]
   weight?: Weight
   pushed?: PushedRemoteBranch
+  local?: false
   needsRestart?: boolean
   restartsItself?: boolean
   reason?: string
