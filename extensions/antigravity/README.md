@@ -4,7 +4,7 @@ Install the Antigravity CLI and run `agy` once interactively to log in. Enable `
 
 ## The `antigravity` tool
 
-`antigravity { task, conversation?, wait? }` opens an ACP conversation in the caller's working directory and sends the task. Pass the Ultimate ACP conversation id as `conversation` to send another task to the same conversation. Only the agent that started it can continue it with this tool.
+`antigravity { task, conversation?, wait? }` opens an ACP conversation owned by the caller in the caller's working directory and sends the task, so it nests under the caller in the sidebar like a subagent while it runs. Pass the Ultimate ACP conversation id as `conversation` to send another task to the same conversation. Only the agent that started it can continue it with this tool.
 
 [Google's Antigravity terms](https://antigravity.google/terms), §6 (rewritten around November 30, 2026), say that “running the unmodified Antigravity harness through its supported interfaces—such as wrapping it with a third-party user interface (e.g., via agent client protocol), calling it as a tool or subagent from another harness, …, or configuring it through supported customization and extension mechanisms (such as custom agents, MCP servers, …)—is permitted”. Antigravity owns its login, model and history. Ultimate sends no system prompt or transcript history and offers the caller's eligible tools over [MCP](../acp/README.md). Delegated sessions run with `--dangerously-skip-permissions`, so use a worktree if Antigravity should change files.
 

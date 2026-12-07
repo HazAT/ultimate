@@ -361,3 +361,55 @@ it('lets an agent switch, rename, and persist a folded section', async ({ onTest
     source: 'agent',
   })
 })
+
+it('shows active ACP sessions working in flight and nests delegated runs under their caller', async ({
+  onTestFinished,
+}) => {
+  await registry.setLoaders({})
+  const { container, stream } = await mount(onTestFinished)
+  const composer = parseConversationId(20)
+  const delegated = parseConversationId(21)
+  const send = (composerBusy: boolean, delegatedBusy: boolean) => {
+    stream.send('conversations', [
+      ...conversations,
+      {
+        id: composer,
+        title: 'Antigravity',
+        label: 'acp',
+        external: 'antigravity',
+        busy: composerBusy,
+        inputAt: 4,
+      },
+      {
+        id: delegated,
+        title: 'Fix the README',
+        label: 'antigravity',
+        external: 'antigravity',
+        parentConversationId: branch,
+        ownerTaskId: 7 as TaskId,
+        busy: delegatedBusy,
+        inputAt: 5,
+      },
+    ])
+    flush()
+  }
+  send(true, true)
+  const composerRow = container.querySelector(`[data-in-flight="${composer}"]`)!
+  expect(composerRow).not.toBeNull()
+  expect(composerRow.querySelector('[data-status="working"]')).not.toBeNull()
+  expect(composerRow.querySelector('[title="working"]')).not.toBeNull()
+
+  expect(container.querySelector(`[data-in-flight="${delegated}"]`)).toBeNull()
+  const branchRow = container.querySelector(`[data-in-flight="${branch}"]`)!
+  expect(branchRow.querySelector('[data-status="working"]')).not.toBeNull()
+  expect(branchRow.querySelector('[title="Subagents working"]')).not.toBeNull()
+  const nestedRow = container.querySelector(`[data-child-conversation="${delegated}"]`)!
+  expect(nestedRow).not.toBeNull()
+  expect(nestedRow.textContent).toContain('antigravity')
+  expect(nestedRow.textContent).toContain('working')
+
+  send(false, false)
+  expect(composerRow.querySelector('[data-status="idle"]')).not.toBeNull()
+  expect(branchRow.querySelector('[data-status="idle"]')).not.toBeNull()
+  expect(nestedRow.textContent).toContain('idle')
+})

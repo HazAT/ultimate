@@ -67,6 +67,21 @@ it('groups by meaning, whoever owns the task, and keeps an unknown kind under it
     ),
   ).toMatchObject({ group: 'running', text: 'Subagent' })
   expect(
+    meaning(
+      task(
+        'acp.anchor',
+        { status: 'running', phase: 'done' },
+        {
+          conversations: [12 as ConversationId],
+        },
+      ),
+      undefined,
+    ),
+  ).toMatchObject({ group: 'running', text: 'Antigravity' })
+  expect(meaning(task('acp.turn', { status: 'sleeping', phase: 'wait' }), undefined)).toMatchObject(
+    { group: 'running', text: 'Antigravity turn' },
+  )
+  expect(
     meaning(task('conversations.summary', { status: 'running', phase: 'generate' }), {
       conversation: 5 as ConversationId,
     }),

@@ -2,7 +2,12 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
 
-export type AcpStart = { cwd: string; caller: ConversationId; skipPermissions: boolean }
+export type AcpStart = {
+  cwd: string
+  caller: ConversationId
+  skipPermissions: boolean
+  title?: string
+}
 /** The ACP stop reason, streamed answer, optional error and total tokens reported for the turn. */
 export type AcpTurnResult = {
   stopReason: string
