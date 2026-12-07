@@ -149,7 +149,7 @@ async function instructionHashes(host: ExtensionHost, own: readonly string[]) {
   return hashesByAbsolutePath
 }
 
-function instructionReads(host: ExtensionHost) {
+function instructionRead(host: ExtensionHost, name: string) {
   let own: readonly string[] = []
   const files = fileMemo({
     paths: () => instructionPaths(host, own),
@@ -158,13 +158,24 @@ function instructionReads(host: ExtensionHost) {
   })
   return async () => {
     const definition = (await agentDefinitions(host)).definitions.find(
-      (candidate) => candidate.name === 'ultimate',
+      (candidate) => candidate.name === name && candidate.resident === true,
     )
     own = definition ? [definition.path, ...(definition.overlays ?? [])] : []
     return { definition, files: await files() }
   }
 }
-type InstructionReads = Awaited<ReturnType<ReturnType<typeof instructionReads>>>
+type InstructionReads = Awaited<ReturnType<ReturnType<typeof instructionRead>>>
+
+function instructionReads(host: ExtensionHost) {
+  const byName = new Map<string, ReturnType<typeof instructionRead>>()
+  return (name: string) => {
+    if (!byName.has(name)) byName.set(name, instructionRead(host, name))
+    return byName.get(name)!()
+  }
+}
+
+const standingName = (index: Record<string, ConversationId> | undefined, id: ConversationId) =>
+  Object.keys(index ?? {}).find((name) => index![name] === id)
 
 function shown(host: ExtensionHost, path: string) {
   const inProject = relative(host.projectRoot, path)
@@ -179,9 +190,9 @@ async function instructionChanges(
   tx: Tx,
   conversationId: ConversationId,
   seen: { files?: Record<string, string> },
+  name: string,
   { definition, files: hashesByAbsolutePath }: InstructionReads,
 ) {
-  const name = 'ultimate'
   const definitionDiffersFromConversation =
     definition !== undefined &&
     (await tx.doc(AgentDoc, conversationId)).instructions !== definition.instructions
@@ -273,11 +284,11 @@ export default function prompt(host: ExtensionHost) {
       hook(GenerationTask, {
         prepareInput: async ({ conversationId }, ctx) => {
           const harness = host.harness()
-          if (
-            (await harness.snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate ===
-            conversationId
+          const name = standingName(
+            await harness.snapshot(Standing, ROOT_CONVERSATION_ID, ctx),
+            conversationId,
           )
-            await instructions()
+          if (name) await instructions(name)
           const head = await cloneHead()
           const from = (
             await harness.snapshot(LastRunBuildAndInstructionHashes, conversationId, ctx)
@@ -287,11 +298,19 @@ export default function prompt(host: ExtensionHost) {
         beforeInput: async function cachePreservingInputNote(_input, { tx, conversationId }) {
           const build = host.build()
           const seen = await tx.doc(LastRunBuildAndInstructionHashes, conversationId)
-          const ultimate =
-            (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === conversationId
-          const changes = ultimate
-            ? await instructionChanges(host, tx, conversationId, seen, await instructions())
+          const name = standingName(await tx.doc(Standing, ROOT_CONVERSATION_ID), conversationId)
+          const changes = name
+            ? await instructionChanges(
+                host,
+                tx,
+                conversationId,
+                seen,
+                name,
+                await instructions(name),
+              )
             : { instructions: [], docs: [] }
+          const worksOnUltimateItself = name === 'ultimate'
+          if (!worksOnUltimateItself) changes.docs = []
           const previous = seen.id
           seen.id = build.id
           const built = previous !== undefined && previous !== build.id
