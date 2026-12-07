@@ -33,6 +33,7 @@ import { AddAction, DoneAction, ReopenAction, TodosDoc } from './refs.ts'
 import type { Todo } from './refs.ts'
 
 const waits = 'text-amber-700 dark:text-amber-300'
+const USER_TODO_STALE_AFTER_MS = 3 * 24 * 60 * 60 * 1000
 const webOrObsidianLinkWithoutClosingPunctuation =
   /((?:https?|obsidian):\/\/[^\s<>()]*[^\s<>().,;:!?'"])/
 
@@ -236,7 +237,13 @@ function TodoRow(props: {
           </For>
         </span>
         <time
-          class="shrink-0 pt-px font-mono text-[11px] text-muted-foreground/70"
+          class={cn(
+            'shrink-0 pt-px font-mono text-[11px] text-muted-foreground/70',
+            !props.todo.done &&
+              props.todo.owner === 'user' &&
+              props.now - props.todo.at > USER_TODO_STALE_AFTER_MS &&
+              waits,
+          )}
           datetime={new Date(at()).toISOString()}
           title={`${props.todo.done ? 'Done' : 'Added'} ${new Date(at()).toLocaleString()}`}
         >

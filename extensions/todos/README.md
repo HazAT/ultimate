@@ -28,7 +28,7 @@ project's @ultimate to add one with `tools.tell`.
 ## Panel
 
 The first tab of the right panel: one amber `Inbox · N` row while questions wait on the user (read live from
-Messages, never copied; a click opens the Inbox, which lists and answers them), the user's own to-dos, then
+Messages, never copied; a click opens the Inbox, which lists and answers them), the user's own to-dos (an open one's age turns amber after 3 days), then
 @ultimate's, an add field, and the done ones folded away. The header counts questions apart from to-dos. An open to-do's ▶ button (on hover or focus) sends @ultimate, as the
 user, `Work on to-do #<id>: <text>` (`Help me with to-do #<id>: …` for the user's own), after its current run if
 it is busy, and opens its conversation. ⌘K “Show open questions” opens this tab.

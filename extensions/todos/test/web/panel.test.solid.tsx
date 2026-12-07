@@ -110,6 +110,7 @@ it('lets an agent tick the right one of two same-text to-dos, add one for @ultim
         todo(1, 'user', 'Renew the cert'),
         todo(2, 'ultimate', 'Tidy'),
         todo(3, 'user', 'Renew the cert'),
+        { ...todo(4, 'user', 'Answer Ada'), at: Date.now() - 4 * 24 * 60 * 60 * 1000 },
       ],
     },
   })
@@ -118,7 +119,9 @@ it('lets an agent tick the right one of two same-text to-dos, add one for @ultim
   expect(container.querySelector('[data-todos-section="user"]')?.textContent).toContain(
     'Renew the cert',
   )
-  expect(container.textContent).toContain('3 open')
+  expect(container.textContent).toContain('4 open')
+  expect(container.querySelector('[data-todo="4"] time')?.className).toContain('amber')
+  expect(container.querySelector('[data-todo="1"] time')?.className).not.toContain('amber')
 
   harness.server!.of(1)!.send('doc', {
     kind: 'board',
