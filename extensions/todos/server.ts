@@ -84,9 +84,12 @@ export async function add(tx: Tx, text: unknown, owner: unknown, key?: unknown):
   return append(tx, { text: trimmed, owner: owner as Todo['owner'] })
 }
 
-async function append(tx: Tx, item: Pick<Todo, 'text' | 'owner'>): Promise<Todo> {
+async function append(
+  tx: Tx,
+  { text, owner, at }: Pick<Todo, 'text' | 'owner'> & { at?: number },
+): Promise<Todo> {
   const todos = await tx.doc(Todos, ROOT_CONVERSATION_ID)
-  const todo: Todo = { ...item, id: todos.next++, at: Date.now() }
+  const todo: Todo = { id: todos.next++, text, owner, at: at ?? Date.now() }
   todos.items.push(todo)
   return copyTodoBeyondTransaction(todo)
 }
@@ -189,7 +192,7 @@ export default function todosExtension(host: ExtensionHost) {
     listOpen: async (tx) =>
       (await tx.doc(Todos, ROOT_CONVERSATION_ID)).items
         .filter((item) => item.done === undefined)
-        .map(({ text, owner }) => ({ text, owner })),
+        .map(({ text, owner, at }) => ({ text, owner, at })),
     addCarried: append,
   })
   return defineExtension({
