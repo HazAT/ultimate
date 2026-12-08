@@ -9,6 +9,8 @@ import { safeToRerun } from '../../lib/replay.ts'
 
 export default function self(host: ExtensionHost) {
   const workspaces = host.need(WorkspacesApi)
+  const runningClone = async (source: string) =>
+    (await realpath(source)) === (await realpath(host.ultimateRoot))
   return defineExtension({
     name: 'self',
     sections: [
@@ -28,7 +30,7 @@ export default function self(host: ExtensionHost) {
                 'UI and extension changes in the running host reload live; a landing card says whether its core change restarts the host by itself.',
               ]
             : []),
-          ...(own && restarts
+          ...(own && restarts && (await runningClone(own.source))
             ? [
                 `Land your workspace into ${own.source} first; restart requires the running clone to be clean at that landed commit.`,
               ]
@@ -50,8 +52,8 @@ export default function self(host: ExtensionHost) {
           const own = await workspaces.get(api.conversationId, context)
           if (
             own &&
-            ((await realpath(own.source)) !== (await realpath(host.ultimateRoot)) ||
-              !own.landed ||
+            (await runningClone(own.source)) &&
+            (!own.landed ||
               (await workspaces.git(host.ultimateRoot, 'status', '--porcelain')) ||
               (await workspaces.git(host.ultimateRoot, 'rev-parse', 'HEAD')) !== own.landed)
           ) {

@@ -2,7 +2,7 @@ Ultimate's awareness of its own code: the replay-safe `restart` tool requests a 
 
 A landing that changed `server/`, `shared/`, `patches/` or `pnpm-lock.yaml` restarts the host by itself while the `update` extension is on; call the tool for a core change landed any other way, or when `update` is off. `web/`, `extensions/` and `agents/` reload without a core swap.
 
-An isolated conversation must first land into the running Ultimate clone. Restart requires that clone to be clean and its HEAD to equal the workspace's saved landed commit; otherwise it asks you to land first. A shared conversation, including one in a project subdirectory, uses ordinary restart behavior.
+An isolated conversation whose workspace comes from the running Ultimate clone must first land into it. Restart requires that clone to be clean and its HEAD to equal the workspace's saved landed commit; otherwise it asks you to land first. A workspace of another project restarts without landing, since nothing it holds reaches the running clone. A shared conversation, including one in a project subdirectory, uses ordinary restart behavior.
 
 Restart affects all conversations. A restart first waits for the `onBeforeLoad` callbacks (the `update` extension's install of owed packages) and is refused when one fails. `POST /api/restart` requests the same swap; reconnect to `/api/events` to observe readiness.
 

@@ -91,14 +91,14 @@ async function repository() {
 }
 async function fixture(
   commands: string[] = [],
-  existing?: Awaited<ReturnType<typeof repository>>,
+  existing?: Awaited<ReturnType<typeof repository>> & { ultimateRoot?: string },
   messagesEnabled = false,
 ) {
-  const paths = existing ?? (await repository())
+  const paths: NonNullable<typeof existing> = existing ?? (await repository())
   const prepared = await prepareHarness({
     ...paths,
     userHome: paths.directory,
-    ultimateRoot: paths.projectRoot,
+    ultimateRoot: paths.ultimateRoot ?? paths.projectRoot,
     faux: fauxProvider(),
   })
   let opened: Awaited<ReturnType<typeof prepared.open>>
@@ -735,6 +735,16 @@ it('isolated restart refuses before landing and accepts a clean running clone at
   await writeFile(join(f.projectRoot, 'dirty.txt'), 'dirty')
   expect(JSON.stringify(await f.call(id, 'restart'))).toContain('land your workspace into')
   expect(f.restart).toHaveBeenCalledOnce()
+})
+it.concurrent('isolated restart in another project needs no landing: its work never reaches the running clone', async () => {
+  const paths = await repository()
+  const ultimateRoot = join(paths.directory, 'running-clone')
+  await mkdir(ultimateRoot)
+  const f = await fixture([], { ...paths, ultimateRoot })
+  const id = await f.create()
+  await f.service.ready(id, context)
+  await commit((await f.service.get(id, context))!.path)
+  expect(JSON.stringify(await f.call(id, 'restart'))).toContain('RESTART_CALLED')
 })
 it.concurrent('starts a worker isolate, commits in the child and lands it through the parent tool', async () => {
   const f = await fixture()
