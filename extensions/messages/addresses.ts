@@ -1,3 +1,4 @@
+import { Refusal } from '../../lib/errors.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { inputToUnknown } from '../../lib/chapters.ts'
 import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
@@ -59,8 +60,8 @@ export async function resolveRecipient(
     const service = host.need(SubagentsApi)
     const valid = await service.residents(ctx)
     if (!valid.some((item) => `@${item.name}` === to))
-      throw new Error(
-        `Unknown address ${to}. Valid standing agents: ${valid.map((item) => `@${item.name}`).join(', ') || '(none)'}`,
+      throw new Refusal(
+        `Unknown address ${to}. Message a standing agent (${valid.map((item) => `@${item.name}`).join(', ') || 'none'}) or a conversation by #id. The user has no address: write to them in your final answer, or call ask for a decision.`,
       )
     id = await service.standing(to.slice(1), ctx)
   } else if (/^#?\d+$/.test(to)) id = parseConversationId(Number(to.replace('#', '')))

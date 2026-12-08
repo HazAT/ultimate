@@ -1,3 +1,9 @@
+export class Refusal extends Error {
+  override name = 'Refusal'
+}
+
+export const REFUSED_TRACE_PREFIX = 'Refused: '
+
 export function errnoCode(error: unknown): string | undefined {
   if (error instanceof Error && 'code' in error && typeof error.code === 'string') return error.code
   if (error instanceof DOMException) return error.name

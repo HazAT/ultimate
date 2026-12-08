@@ -170,3 +170,34 @@ it('refuses an interruptible call that changes things', async () => {
   ])
     expect(changes(command)).toBeDefined()
 })
+
+// Agents hit "a sleep of N s blocks steering" 15 times in a day, then shortened their sleeps instead of passing
+// interruptible: a command that is only `sleep` now runs as interruptible by itself.
+it('runs a bare long sleep as interruptible instead of refusing it', async () => {
+  const route: FauxResponseFactory = (transcript) => {
+    server.host.faux!.appendResponses([route])
+    const last = transcript.messages.at(-1)
+    return last?.role === 'user' && last.content === 'Sleep'
+      ? fauxAssistantMessage([fauxToolCall('bash', { command: 'sleep 120' })], {
+          stopReason: 'toolUse',
+        })
+      : fauxAssistantMessage('Complete')
+  }
+  server.host.faux!.setResponses([route])
+  const first = await server.root.submit({ type: 'input', content: 'Sleep' }, context)
+  await until(
+    async () =>
+      !!(await server.harness.snapshot(LiveDoc, server.root.id, context))?.tools?.some(
+        (slot) => slot.name === 'bash',
+      ),
+  )
+  const steer = await server.root.submit(
+    { type: 'input', content: 'a steer', whenBusy: 'steer' },
+    context,
+  )
+  await first.wait(context)
+  await steer.wait(context)
+  const view = await server.root.context(context)
+  const result = view.entries.filter((entry) => entry.kind === 'pi.tool-result').at(-1)?.model?.[0]
+  expect(JSON.stringify(result)).toContain('Interrupted by a steering message')
+})

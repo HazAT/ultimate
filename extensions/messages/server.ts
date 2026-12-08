@@ -1,3 +1,4 @@
+import { Refusal } from '../../lib/errors.shared.ts'
 import { parseEntryId, parseConversationId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
@@ -439,8 +440,8 @@ export default function messages(host: ExtensionHost) {
         ),
         async execute(input, api, ctx) {
           if (input.to === 'user')
-            throw new Error(
-              'Write to the user in your final answer. To ask them a decision, call ask.',
+            throw new Refusal(
+              "message cannot reach the user. Reply in your final answer instead: end your turn with the text, and the user reads it in this conversation (a subagent's final answer goes to the conversation that started it). To ask them a decision, call ask.",
             )
           const id =
             (await api.memo<number>('message-id', ctx)) ??

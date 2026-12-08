@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { bashRefusal, readRefusal } from '../refusals.ts'
+import { bashRefusal, onlySleeps, readRefusal } from '../refusals.ts'
 
 const home = '/home/someone'
 const refused = (command: string, flags: { interruptible?: boolean; background?: boolean } = {}) =>
@@ -69,7 +69,9 @@ it('refuses restarting through /api/restart, and passes other API calls', () => 
 })
 
 it('refuses a long sleep without interruptible, and passes a short poll or an interruptible wait', () => {
-  expect(refused('sleep 60 && gh pr checks 12')).toContain('interruptible: true')
+  expect(refused('sleep 60 && gh pr checks 12')).toContain(
+    'Call bash again with the same command and `interruptible: true`',
+  )
   expect(refused('while sleep 2m; do date; done')).toContain('end your turn: its exit wakes you')
   expect(refused('sleep 20; curl -s localhost:3000')).toBeUndefined()
   expect(refused('sleep 120', { interruptible: true })).toBeUndefined()
@@ -81,4 +83,13 @@ it('refuses a command ending in &, and passes & inside a command or with backgro
   expect(refused('pnpm dev > log 2>&1')).toBeUndefined()
   expect(refused('pnpm dev', { background: true })).toBeUndefined()
   expect(refused('pnpm dev &', { background: true })).toContain('leave out the trailing `&`')
+})
+
+it('runs a command that only sleeps as interruptible, and nothing else', () => {
+  expect(onlySleeps('sleep 120')).toBe(true)
+  expect(onlySleeps('timeout 200 sleep 2m')).toBe(true)
+  expect(onlySleeps('sleep 60; gh pr checks 12')).toBe(false)
+  expect(onlySleeps('sleep 60 && gh pr checks 12')).toBe(false)
+  expect(onlySleeps('sleep 60 &')).toBe(false)
+  expect(onlySleeps('echo sleep')).toBe(false)
 })

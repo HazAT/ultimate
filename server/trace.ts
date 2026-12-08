@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import type { EventContext } from '../shared/events.ts'
 import { batch, every } from '../lib/timers.shared.ts'
-import { meansNone } from '../lib/errors.shared.ts'
+import { meansNone, REFUSED_TRACE_PREFIX, Refusal } from '../lib/errors.shared.ts'
 import type { Cancel } from '../lib/timers.shared.ts'
 
 export type TraceContext = EventContext & { traceId: string; parentCall: string }
@@ -76,6 +76,7 @@ const comparableUnsealedRootCallKey = (
 const SECRET = /secret|token|password|key|auth/i
 
 function failure(error: unknown, credentials: boolean) {
+  if (error instanceof Refusal) return `${REFUSED_TRACE_PREFIX}${credentials ? '' : error.message}`
   if (credentials) return error instanceof Error ? error.name : typeof error
   return error instanceof Error ? error.message : String(error)
 }

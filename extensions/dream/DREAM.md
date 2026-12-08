@@ -135,12 +135,13 @@ tally, `ultimate.entries(<root>)`) are the cheap way in; open a conversation onl
   each holds a shelved feature's entry (the `archive` skill); when the entry names a `refs/archive/<slug>`, only check that
   it still exists.
 - **failures** — what failed often. Start from the trace: read the chapter with `ultimate.trace` in `since`/`until`
-  windows, keep the rows with `ok: false` (tool, action, reactor and model calls), and group them by the entry that
+  windows, keep the rows with `ok: false` (tool, action, reactor and model calls; an `error` starting `Refused: ` is the
+  harness refusing a call and naming how to make it, so count those apart), and group them by the entry that
   made the call (`conversation` and `entry`, cited as `#conversation/entry`), then by error: a script that retried one
   call ten times is one failure, not ten. Rows without an `entry` (agent model calls) stay separate, cited by trace
   row id. Then add lander rejections, runs the user had to stop, and `watchdog.failure` cards: those report only
   failures watchdog will not retry further, so a chapter often has none. Group by cause; for the top ones propose a fix.
-- **tools** — `stats` gives calls, failures, mean duration and enabled tools never called. Explain the numbers: why a
+- **tools** — `stats` gives calls, failures, refusals, mean duration and enabled tools never called. Explain the numbers: why a
   tool fails, which are slow, which unused ones should be taught or removed, what agents did by hand that a tool
   should do.
 - **corrections** — what the user had to say more than once, corrections of the agents' work, and the wishes: what

@@ -1,3 +1,4 @@
+import { Refusal } from '../../lib/errors.shared.ts'
 import type { ConversationId, EntryId, TaskId, Tx } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -93,7 +94,7 @@ export async function send(
   const parent = from === 'user' ? undefined : await parentOf(host, from, ctx)
   const starter = parent ?? (await starterOf(host, from, ctx))
   if (input.to === 'user' && parent !== undefined)
-    throw new Error(
+    throw new Refusal(
       `A subagent answers the conversation that started it: give your final answer, or message #${parent}.`,
     )
   if (!input.text.trim()) throw new Error('Message text must not be empty')
@@ -101,14 +102,14 @@ export async function send(
     throw new Error('questions go only with a reply-expected message to the user')
   const questions = input.questions === undefined ? undefined : checkQuestions(input.questions)
   if (parent !== undefined && input.to.replace(/^#/, '') !== String(parent))
-    throw new Error(
+    throw new Refusal(
       `Subagents report to the conversation that started them: message only #${parent}. Your final answer reaches it anyway.`,
     )
   const to = await resolveRecipient(host, input.to, from, ctx)
   const toOwnSubagent =
     from !== 'user' && typeof to === 'number' && (await parentOf(host, to, ctx)) === from
   if (input.reply === true && from !== 'user' && to !== 'user')
-    throw new Error(
+    throw new Refusal(
       'message is one-way, so leave out reply: true: send your message and end your turn. A conversation you started answers with its report; any other agent answers, if it does, with a message of its own. A child that needs a decision puts the question in its final answer.',
     )
   const steer =

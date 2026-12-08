@@ -117,7 +117,8 @@ export const SwitchAction = actionRef<{ chapter: string }, never>('dream', 'swit
 export type ToolStats = {
   since?: number
   calls: number
-  tools: { name: string; calls: number; failed: number; avgMs: number }[]
+  /** `refused` counts the calls the harness refused with how to make them instead; `failed` the rest that failed. */
+  tools: { name: string; calls: number; failed: number; refused: number; avgMs: number }[]
   unused: string[]
   /** The most frequent errors, each with its two newest calls as `#<conversation>/<entry>`. */
   errors: {

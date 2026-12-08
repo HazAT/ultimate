@@ -6,6 +6,7 @@ import { afterAll, expect, it, vi } from 'vitest'
 import { context, prepareHarness } from '../server/harness.ts'
 import { eventLog, eventStatusReader } from '../server/events.ts'
 import { defineEvent } from '../shared/events.ts'
+import { Refusal } from '../lib/errors.shared.ts'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { classify, guardToolArguments } from '../server/tool-arguments.ts'
@@ -659,6 +660,23 @@ it('records a tool that returns an error result as failed, with its text', async
   })
   expect(rows.find((row) => row.name === 'fine')).toMatchObject({ ok: true })
   expect(rows.find((row) => row.name === 'fine')).not.toHaveProperty('error')
+  trace.close()
+})
+
+it('records a refused tool call with its Refused: prefix, apart from failures', async () => {
+  const { trace, execute } = await tracedTools({
+    message: async () => {
+      throw new Refusal('message cannot reach the user.')
+    },
+  })
+  const api = { conversationId: 1, taskId: 1, callId: 'call' }
+  await expect(execute('message', api, model('call'))).rejects.toThrow(
+    'message cannot reach the user.',
+  )
+  expect(trace.reader.query().find((row) => row.name === 'message')).toMatchObject({
+    ok: false,
+    error: 'Refused: message cannot reach the user.',
+  })
   trace.close()
 })
 

@@ -56,9 +56,9 @@ import {
 } from './background.ts'
 import { logTail } from '../../lib/log-tail.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import { inProcess, settled } from '../../lib/errors.shared.ts'
+import { inProcess, Refusal, settled } from '../../lib/errors.shared.ts'
 import { getOrThrow } from '@earendil-works/pi-durable/env'
-import { bashRefusal, readRefusal } from './refusals.ts'
+import { bashRefusal, onlySleeps, readRefusal } from './refusals.ts'
 import { createsExtension, skillHints, SkillHints } from './skill-hints.ts'
 
 const homesOf = (userHome: string) => [...new Set([userHome, homedir()])]
@@ -90,7 +90,7 @@ async function refuseSecretStore(
   if (!api.env) throw new Error('No execution environment is configured')
   const opened = getOrThrow(await api.env.absolutePath(path.replace(/^@/, ''), context))
   const refused = readRefusal(opened, homesOf(userHome))
-  if (refused) throw new Error(refused)
+  if (refused) throw new Refusal(refused)
   return opened
 }
 
@@ -471,7 +471,7 @@ export default function codingTools(
     interruptible: opt(
       bool({
         description:
-          'Only for commands that just wait or poll (CI checks, deploys, a file appearing): a steering message ends the command early. Never combine with commands that change things.',
+          'Only for commands that just wait or poll (CI checks, deploys, a file appearing): a steering message ends the command early. Never combine with commands that change things. A command that is only `sleep` runs interruptible by itself.',
       }),
     ),
     background: opt(
@@ -484,13 +484,14 @@ export default function codingTools(
   const tracedBashTool = defineTool({
     ...shell,
     parameters,
-    async execute({ interruptible, background, ...args }, api, context) {
+    async execute({ interruptible: asked, background, ...args }, api, context) {
+      const interruptible = asked || (!background && onlySleeps(args.command))
       const refused = bashRefusal(
         args.command,
         { interruptible, background },
         homesOf(host.userHome),
       )
-      if (refused) throw new Error(refused)
+      if (refused) throw new Refusal(refused)
       if (background) {
         if (!api.env) throw new Error('No execution environment is configured')
         const { pgid, log, started, stop, exited } = await startBackground(
@@ -537,7 +538,7 @@ export default function codingTools(
       }
       const change = interruptible ? changes(args.command) : undefined
       if (change)
-        throw new Error(
+        throw new Refusal(
           `An interruptible command must only wait, but this one changes things (${change}). Run the change in its own bash call, then wait in a separate interruptible one.`,
         )
       const invocationLog = join(tmpdir(), `ultimate-commits-${randomUUID()}.log`)

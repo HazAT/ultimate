@@ -10,6 +10,7 @@ import { defineEvent } from '../../shared/events.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { CallRow, CallTree } from '../../server/trace.ts'
 import { readOnly } from '../../lib/replay.ts'
+import { REFUSED_TRACE_PREFIX } from '../../lib/errors.shared.ts'
 
 const MAX_RETURNED_TEXT_CHARS = 16_000
 const age = (at: string) => formatDuration(Date.now() - Date.parse(at))
@@ -28,7 +29,11 @@ function call(row: CallRow) {
     row.kind,
     `${row.caller} → ${row.name}`,
     `${Math.round(row.ms)}ms`,
-    row.ok ? 'ok' : `failed: ${cut(row.error ?? '', 160)}`,
+    row.ok
+      ? 'ok'
+      : row.error?.startsWith(REFUSED_TRACE_PREFIX)
+        ? `refused: ${cut(row.error.slice(REFUSED_TRACE_PREFIX.length), 160)}`
+        : `failed: ${cut(row.error ?? '', 160)}`,
     row.args && `args=${cut(row.args, 100)}`,
   ]
     .filter(Boolean)

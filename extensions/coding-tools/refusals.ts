@@ -185,7 +185,7 @@ function commandRefusal(
   if (name === 'sleep' && !flags.interruptible && !flags.background) {
     const total = args.reduce((sum, arg) => sum + (seconds(arg) ?? 0), 0)
     if (total > longestPoll)
-      return `A sleep of ${total} s blocks steering for that long. To wait or poll, pass \`interruptible: true\` and sleep at most ${longestPoll} s per check; for a long-running process, start it with \`background: true\` and end your turn: its exit wakes you.`
+      return `\`sleep\` for ${total} s without \`interruptible: true\` blocks steering that long. Call bash again with the same command and \`interruptible: true\` when the rest of it only reads (a status check, a poll); to wait for a process you started, start it with \`background: true\` and end your turn: its exit wakes you.`
   }
   const words = command.args.slice(command.args.length - args.length)
   const operands = !secretReaders.has(name)
@@ -269,6 +269,18 @@ export function bashRefusal(
     if (found) return found
   }
   return undefined
+}
+
+export function onlySleeps(command: string) {
+  const script = parse(command)
+  const [only] = script.commands
+  return (
+    !script.errors?.length &&
+    script.commands.length === 1 &&
+    !only.background &&
+    only.command.type === 'Command' &&
+    program(only.command)[0] === 'sleep'
+  )
 }
 
 export const readRefusal = (absolutePath: string, homes: readonly string[]) =>
