@@ -34,7 +34,7 @@ export async function blobOf(src: string) {
   if (made) return made
   const response = await fetch(src)
   if (!response.ok) throw new Error(`Could not load the image (${response.status})`)
-  const type = response.headers.get('content-type') ?? ''
+  const type = response.headers.get('content-type')?.toLowerCase() ?? ''
   if (!type.startsWith('image/')) {
     await response.body?.cancel()
     throw new Error(`the server sent ${type || 'no content type'}, not an image`)

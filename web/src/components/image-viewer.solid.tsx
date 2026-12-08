@@ -258,8 +258,8 @@ function ImageViewer(props: { shown: Shown; onStep: (shown: Shown) => void; onCl
     const src = current()?.src
     if (!src) return
     try {
-      const drawn = shownPng()
-      const png = blobOf(src).then((blob) => pngFrom(blob, () => drawn))
+      const drawn = () => (current()?.src === src ? shownPng() : undefined)
+      const png = blobOf(src).then((blob) => pngFrom(blob, drawn))
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
       setCopied(true)
       uncopy?.()
