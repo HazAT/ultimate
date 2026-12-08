@@ -22,11 +22,12 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
 ## Steps, one at a time
 
 1. **Review off by default.** The review-team definitions and families go; review is optional in the coordinator.
-2. **Chapters out.** One database per project. The chapter code goes from `lib/`, codemode, subagents, the harness,
-   cloud and dream. A cleanup automation every 14 days reminds @ultimate to archive old concluded conversations.
+2. **Chapters out.** One database per project, `<home>/state.sqlite`. The chapter code goes from `lib/`, codemode,
+   subagents, the harness and cloud; dream, built on chapters, goes with it. @ultimate keeps a `Cleanup` automation
+   every 14 days that reminds it to archive old concluded conversations.
 3. **Compaction nudge.** A `compaction.nudge` setting (percent, default 40) and a one-line reminder when the context
    crosses it. Pi's automatic compaction stays as the backstop.
-4. **The cut.** dream, screen-recorder, showme, reel and video go with their tests, docs and settings. More by
+4. **The cut.** screen-recorder, showme, reel and video go with their tests, docs and settings. More by
    Daniel's pick.
 5. **@ultimate is the tally.** Tally, abstracts, root notes and the memory brief leave lineage; `branch` forks
    @ultimate's summary plus the task.
@@ -49,3 +50,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | Step                     | Removed | Added |
 | ------------------------ | ------- | ----- |
 | 1. Review off by default | 230     | 41    |
+| 2. Chapters out          | 7766    | 188   |
