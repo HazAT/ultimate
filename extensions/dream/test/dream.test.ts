@@ -27,6 +27,8 @@ import { buildSeed } from '../seed.ts'
 import {
   AUTOMATION_NAME,
   BuiltInDoc,
+  COMPACTION_NAME,
+  CompactionDoc,
   ensureAutomation,
   fired,
   PAUSE_NAME,
@@ -131,6 +133,8 @@ async function fixture() {
   const harness = opened.harness
   const own = async () => (await harness.snapshot(BuiltInDoc, ROOT_CONVERSATION_ID, context))?.id
   const ownPause = async () => (await harness.snapshot(PauseDoc, ROOT_CONVERSATION_ID, context))?.id
+  const ownCompaction = async () =>
+    (await harness.snapshot(CompactionDoc, ROOT_CONVERSATION_ID, context))?.id
   const ids = async () => Object.keys((await harness.snapshot(Automations, context))!.automations)
   const record = async (id: string) =>
     (await harness.snapshot(Automations, context))!.automations[id]
@@ -163,6 +167,7 @@ async function fixture() {
     summaries,
     own,
     ownPause,
+    ownCompaction,
     ids,
     record,
     usage,
@@ -188,10 +193,20 @@ async function fixture() {
   }
 }
 
-it('ships both built-in triggers, each waking @ultimate, and keeps a deletion', async () => {
+it('ships the three built-in triggers, each waking @ultimate, and keeps a deletion', async () => {
   const f = await fixture()
   const id = (await f.own())!
   const pause = (await f.ownPause())!
+  const compaction = (await f.ownCompaction())!
+  expect(await f.record(compaction)).toMatchObject({
+    name: COMPACTION_NAME,
+    enabled: true,
+    event: {
+      name: 'conversations.compacted',
+      where: { conversation: '@ultimate', reason: 'manual' },
+    },
+    subscribers: ['@ultimate'],
+  })
   expect(await f.record(id)).toMatchObject({
     name: AUTOMATION_NAME,
     enabled: true,
@@ -206,11 +221,11 @@ it('ships both built-in triggers, each waking @ultimate, and keeps a deletion', 
   })
   // Opening again (a facet reload, a restart) makes no second one.
   await ensureAutomation(f.host)
-  expect(await f.ids()).toEqual([id, pause])
+  expect(await f.ids()).toEqual([id, pause, compaction])
   // The user deletes it: it stays deleted.
   await f.action('delete', { id })
   await ensureAutomation(f.host)
-  expect(await f.ids()).toEqual([pause])
+  expect(await f.ids()).toEqual([pause, compaction])
 })
 
 it('adopts its own automation after a lost receipt, and keeps a chapter seed paused or deleted', async () => {
@@ -224,7 +239,7 @@ it('adopts its own automation after a lost receipt, and keeps a chapter seed pau
   }, context)
   await ensureAutomation(f.host)
   expect(await f.own()).toBe(id)
-  expect(await f.ids()).toEqual([id, await f.ownPause()])
+  expect(await f.ids()).toEqual([id, await f.ownPause(), await f.ownCompaction()])
   expect(await f.record(id)).toMatchObject({ enabled: false, condition: { above: 80 } })
   // A new chapter whose seed carried it paused makes it paused; one whose seed had it deleted makes none.
   const forget = () =>
@@ -243,7 +258,7 @@ it('adopts its own automation after a lost receipt, and keeps a chapter seed pau
   await forget()
   await writeJson(`${f.host.chapter.dir}/seed.json`, { builtIn: null })
   await ensureAutomation(f.host)
-  expect(await f.ids()).toEqual([await f.ownPause()])
+  expect(await f.ids()).toEqual([await f.ownPause(), await f.ownCompaction()])
 })
 
 it('makes the built-ins again in a new chapter with the conditions the user edited', async () => {
@@ -318,6 +333,20 @@ it("asks the user on a built-in's fire instead of dreaming, and Start launches @
   expect(await f.lastAsk()).toContain('"agent":true')
   expect(await ask()).toBeUndefined()
   await expect(actions.skip(null, f.call)).rejects.toThrow('No dream ask is open')
+})
+
+it('asks after a manual compaction, with a handoff written from the summary and storage', async () => {
+  const f = await fixture()
+  const compaction = (await f.ownCompaction())!
+  f.host.harness().resume()
+  await f.harness.commit((tx) => fired(f.host, tx, compaction, 1), context)
+  expect((await f.harness.snapshot(Next, ROOT_CONVERSATION_ID, context))?.ask).toMatchObject({
+    automation: { id: compaction, name: COMPACTION_NAME },
+  })
+  await until(async () => (await f.requests()).length === 1)
+  expect(await f.requests()).toEqual([{ requestId: `dream.asked:${compaction}:1`, type: 'write' }])
+  expect(await f.lastAsk()).toContain('compacted by hand')
+  expect(await f.lastAsk()).toContain('ultimate.entries')
 })
 
 it('keeps the open ask when a second fire passed the hold before the first one opened it', async () => {

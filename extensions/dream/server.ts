@@ -48,10 +48,18 @@ import {
   writeSeed,
 } from './seed.ts'
 import type { Automation } from '../automations/types.shared.ts'
-import { BuiltInDoc, builtInOf, DREAM_ASK, ensureAutomation, fired, PauseDoc } from './built-ins.ts'
+import {
+  BuiltInDoc,
+  builtInOf,
+  CompactionDoc,
+  DREAM_ASK,
+  ensureAutomation,
+  fired,
+  PauseDoc,
+} from './built-ins.ts'
 
 export { Next }
-export const docs = [Next, SeedState, BuiltInDoc, PauseDoc]
+export const docs = [Next, SeedState, BuiltInDoc, PauseDoc, CompactionDoc]
 export const userActions = ['ready', 'dismiss', 'asleep', 'switch', 'later', 'skip']
 
 const REQUEST_LOOKBACK_ENTRIES = 200

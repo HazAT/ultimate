@@ -25,11 +25,13 @@ A dream is ordinary work; code keeps only which branch is the dream, so its end 
 
 ### Built-in triggers
 
-Dream ships two ordinary context automations that subscribe @ultimate (`built-ins.ts`): **Dream before compaction**
+Dream ships three ordinary automations that subscribe @ultimate, two on context (`built-ins.ts`): **Dream before compaction**
 (`condition {metric: 'context', of: '@ultimate', above: 70}`) and **Dream after a pause** (`above: 50, idleFor:
-8 h`; at 8 hours keep-warm has just renewed the prompt cache, so the handoff reads it instead of rewriting it). Each
+8 h`; at 8 hours keep-warm has just renewed the prompt cache, so the handoff reads it instead of rewriting it), and an event automation, **Dream after a manual compaction** (`event {name: 'conversations.compacted', where:
+{conversation: '@ultimate', reason: 'manual'}}`): a user who compacts by hand before the threshold would otherwise
+never be asked, and its ask has @ultimate write the handoff from its summary and the history in storage. Each
 is made once per chapter when the harness opens or @ultimate first starts; their ids are kept in
-`dream.after-compaction` and `dream.after-pause` on conversation 1. They show in the Automations panel like any other:
+`dream.after-compaction`, `dream.after-pause` and `dream.after-manual-compaction` on conversation 1. They show in the Automations panel like any other:
 thresholds are edited there, pausing one stops its dreams, deleting one is remembered (dream does not make it again),
 and a new chapter makes them again as the seed carried them (`builtIn`, `builtInPause`: paused stays paused, and an
 edited threshold, pause or cooldown stays edited; a seed without a condition gets the defaults above). A lost

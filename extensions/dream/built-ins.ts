@@ -23,6 +23,11 @@ export const PAUSE_CONDITION = {
   above: 50,
   idleFor: IDLE_WITH_RENEWED_KEEP_WARM_CACHE_MS,
 }
+export const COMPACTION_NAME = 'Dream after a manual compaction'
+export const COMPACTION_EVENT = {
+  name: 'conversations.compacted',
+  where: { conversation: '@ultimate', reason: 'manual' },
+}
 function discardLegacySeedDeletion(value: unknown) {
   const { id } = value as { id?: string }
   return id === undefined ? {} : { id }
@@ -49,12 +54,24 @@ export const PauseDoc = defineDoc<{ id?: string; deleted?: true }>({
   initial: () => ({}),
 })
 
+export const CompactionDoc = defineDoc<{ id?: string; deleted?: true }>({
+  kind: 'dream.after-manual-compaction',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({}),
+})
+
 type BuiltIn = {
   doc: typeof BuiltInDoc
   name: string
-  condition: typeof CONDITION | typeof PAUSE_CONDITION
   seed: (seed: Seed | undefined) => Seed['builtIn']
-}
+} & (
+  | { condition: typeof CONDITION | typeof PAUSE_CONDITION; event?: never }
+  | { event: typeof COMPACTION_EVENT; condition?: never }
+)
 const BUILT_INS: BuiltIn[] = [
   { doc: BuiltInDoc, name: AUTOMATION_NAME, condition: CONDITION, seed: (seed) => seed?.builtIn },
   {
@@ -62,6 +79,12 @@ const BUILT_INS: BuiltIn[] = [
     name: PAUSE_NAME,
     condition: PAUSE_CONDITION,
     seed: (seed) => seed?.builtInPause,
+  },
+  {
+    doc: CompactionDoc,
+    name: COMPACTION_NAME,
+    event: COMPACTION_EVENT,
+    seed: (seed) => seed?.builtInCompaction,
   },
 ]
 
@@ -73,6 +96,9 @@ export const DREAM_ASK =
 const PARK_ASK =
   'The user decides when to dream: an Inbox item asks them now. Follow "Asked" in the clone\'s extensions/dream/DREAM.md: write your handoff now, while your context still holds everything, park it with dream\'s `park {handoff}` action, and end your turn with one line. Start no dream branch.'
 
+const PARK_ASK_AFTER_COMPACTION =
+  'The user decides when to dream: an Inbox item asks them now. Follow "Asked" in the clone\'s extensions/dream/DREAM.md: write your handoff now from your summary and, where it is thin, the full history in storage (`ultimate.entries`), park it with dream\'s `park {handoff}` action, and end your turn with one line. Start no dream branch.'
+
 export async function ensureAutomation(host: ExtensionHost) {
   if (!host.extensions().some((item) => item.name === 'automations' && item.enabled)) return
   const seed = await readJson<Seed | undefined>(join(host.chapter.dir, 'seed.json'), undefined)
@@ -80,7 +106,7 @@ export async function ensureAutomation(host: ExtensionHost) {
 }
 
 async function ensureOne(host: ExtensionHost, builtIn: BuiltIn, seed: Seed | undefined) {
-  const { doc, name, condition } = builtIn
+  const { doc, name, condition, event } = builtIn
   const carried = builtIn.seed(seed)
   const harness = host.harness()
   const state = await harness.snapshot(doc, ROOT_CONVERSATION_ID, context)
@@ -105,7 +131,7 @@ async function ensureOne(host: ExtensionHost, builtIn: BuiltIn, seed: Seed | und
     'create',
     {
       name,
-      condition: carried?.condition ?? condition,
+      ...(event ? { event } : { condition: carried?.condition ?? condition }),
       subscribers: ['@ultimate'],
       key: `dream:${doc.definition.kind}`,
     },
@@ -150,7 +176,10 @@ export async function fired(host: ExtensionHost, tx: Tx, id: string, fire: numbe
       model: [
         {
           role: 'user',
-          content: `Your context passed the threshold of automation ${id} "${asked.name}"${pause !== undefined ? ` while the user has been away ${hoursOf(pause)}` : ''}. ${PARK_ASK}`,
+          content:
+            builtIn.doc === CompactionDoc
+              ? `Your context was compacted by hand, which fired automation ${id} "${asked.name}". ${PARK_ASK_AFTER_COMPACTION}`
+              : `Your context passed the threshold of automation ${id} "${asked.name}"${pause !== undefined ? ` while the user has been away ${hoursOf(pause)}` : ''}. ${PARK_ASK}`,
           timestamp: Date.now(),
         },
       ],

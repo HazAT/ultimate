@@ -48,6 +48,7 @@ export type Seed = {
   }
   builtIn?: BuiltInSeed | null
   builtInPause?: BuiltInSeed | null
+  builtInCompaction?: BuiltInSeed | null
   continues: { conversation: ConversationId; handoff: string }
 }
 

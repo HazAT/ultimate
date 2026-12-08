@@ -13,7 +13,7 @@ import { TodosApi } from '../todos/api.ts'
 import { Memory, Roots } from '../lineage/api.ts'
 import { Messages } from '../messages/api.ts'
 import type { Automation } from '../automations/types.shared.ts'
-import { BuiltInDoc, PauseDoc } from './built-ins.ts'
+import { BuiltInDoc, CompactionDoc, PauseDoc } from './built-ins.ts'
 import type { Prepared } from './refs.ts'
 import type { Seed } from './types.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -107,6 +107,7 @@ export async function uncarried(tx: Tx, automations: Automation[]) {
   const builtIns = [
     (await tx.doc(BuiltInDoc, ROOT_CONVERSATION_ID)).id,
     (await tx.doc(PauseDoc, ROOT_CONVERSATION_ID)).id,
+    (await tx.doc(CompactionDoc, ROOT_CONVERSATION_ID)).id,
   ]
   const { triggers, scripts } = carriedAutomations(automations, builtIns)
   return [
@@ -210,9 +211,15 @@ export async function buildSeed(host: ExtensionHost, prepared: Prepared): Promis
     const builtIn = automations.find((item) => item.id === own)
     const ownPause = (await tx.doc(PauseDoc, ROOT_CONVERSATION_ID)).id
     const builtInPause = automations.find((item) => item.id === ownPause)
+    const ownCompaction = (await tx.doc(CompactionDoc, ROOT_CONVERSATION_ID)).id
+    const builtInCompaction = automations.find((item) => item.id === ownCompaction)
     const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
     if (ultimate === undefined) throw new Error('@ultimate has no conversation yet')
-    const { triggers: carried, scripts } = carriedAutomations(automations, [own, ownPause])
+    const { triggers: carried, scripts } = carriedAutomations(automations, [
+      own,
+      ownPause,
+      ownCompaction,
+    ])
     const triggers = carried.map(seedTrigger)
     const names = new Set<string>()
     for (const { name } of triggers) {
@@ -247,6 +254,7 @@ export async function buildSeed(host: ExtensionHost, prepared: Prepared): Promis
       },
       builtIn: builtInOf(builtIn),
       builtInPause: builtInOf(builtInPause),
+      builtInCompaction: builtInOf(builtInCompaction),
       continues: { conversation: ultimate, handoff: prepared.handoff },
     })
   }, context)
