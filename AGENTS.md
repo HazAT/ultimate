@@ -35,7 +35,7 @@ New UI is a new extension folder, not a change to `web/`: follow the `write-exte
 - [Discovery and settings](docs/settings.md): before changing configuration, trust, resources or `summaryModel` (titles, summaries, reply summaries and tree abstracts).
 - [Durability](docs/durability.md): before changing persistence, replay or durable UI state.
 - [Extension topics](extensions/README.md#topics): before wiring facets, contracts, documents, events or runtime inspection.
-- [Subagents](docs/subagents.md): before delegating, changing definitions or configuring the review team.
+- [Subagents](docs/subagents.md): before delegating, changing definitions or configuring review.
 - [Borrowed from Pi](docs/pi-upstream.md): on Pi upgrades or changes to upstream couplings; includes upstream references.
 - [pi-harness skill](skills/pi-harness/SKILL.md): before working on the harness, tasks, replay or reload, or reading Pi internals.
 
@@ -95,7 +95,7 @@ table once its mistake can no longer happen.
 | Contract files hold only documented contracts, named for their owner         | `ultimate/api-file-shape`, `ultimate/api-naming`                      |
 | Extension UI reaches the server only through the SDK                         | `ultimate/no-raw-stream`                                              |
 | No swallowed errors                                                          | `ultimate/no-silent-catch`                                            |
-| A rare case that fails loudly needs no code; every error names its fix       | the review team                                                       |
+| A rare case that fails loudly needs no code; every error names its fix       | the reviewer                                                          |
 | Product code explains itself; comments only document contracts               | `ultimate/no-comments`                                                |
 | A call is replay-safe only when a rerun cannot do harm                       | `ultimate/replay-safe-by-name`, `lib/replay.ts`                       |
 | Server work is a durable task, or says why a crash loses nothing             | `ultimate/no-unowned-work`, `lib/effect.ts`, `lib/errors.shared.ts`   |
@@ -104,7 +104,7 @@ table once its mistake can no longer happen.
 | A switch over a union names every case                                       | `typescript/switch-exhaustiveness-check`                              |
 | Pi couplings are listed and marked                                           | `scripts/pi-upstream.ts`                                              |
 | Every agent is a definition the Agents panel shows; no prompts built in code | `ultimate/instructions-from-definitions`, `extensions/<name>/agents/` |
-| No dead code, shims, slop or tests that restate the implementation           | the review team (`reviewer-simplicity`)                               |
+| No dead code, shims, slop or tests that restate the implementation           | the reviewer                                                          |
 
 Reject slop and jargon: keep code and explanations direct, minimal, and grounded in evidence. No backward-compatibility
 shims or speculative fallbacks; move forward and update callers. Commit tests for a feature's core path and one

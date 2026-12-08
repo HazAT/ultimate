@@ -9,8 +9,9 @@ Every built-in is already on; this setup adds how the repository is landed and r
   `pnpm test:affected` (the tests the landing reaches, whole suites when a shared layer changed), and pushes to `origin`.
 - `agents/{worker,designer,coordinator}.md`: project overlays list only the skills these roles need in their system
   prompts. Any skill is still available through `/skill:<name>`.
-- `agents/reviewer-*.md`: the review team (correctness, simplicity, architecture), each on its own model; the shipped
-  `reviewer` starts them in parallel and returns one merged verdict.
+- `agents/reviewer.md`: one pragmatic reviewer. The overlay runs on the `tiny` family and hands each review to
+  Antigravity (`agy acp`, its default model Gemini 4 Neon), which blocks only on real bugs, data loss, security and
+  silently wrong results; it relays that verdict and continues the same Antigravity conversation on a re-review.
 
 To adopt parts of this setup in another project, ask its @ultimate for a tour (the `adopt-ultimate-setup` skill);
 onboarding offers it too.

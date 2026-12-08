@@ -13,6 +13,7 @@ Definitions live in `agents/`, `~/.ultimate/agents/`, and the project root's `.u
 
 Review goes through one `reviewer`. When any `reviewer-*` definition exists, the shipped reviewer leads them: it starts
 every one in parallel and returns one merged verdict; otherwise it reviews alone. Add a reviewer by adding a
-`reviewer-<name>.md`; here `.ultimate/agents/` has three. When one of them blocks and an `adversarial-reviewer`
-definition exists (here it runs on Claude Opus), the lead starts it with the blocking findings; it checks each against
-the code and argues for downgrading nitpicks, and the lead keeps blocking only what really must block.
+`reviewer-<name>.md`; when one of them blocks and an `adversarial-reviewer` definition exists, the lead starts it with
+the blocking findings, and it argues for downgrading nitpicks. This repository has no team: its
+`.ultimate/agents/reviewer.md` overlay hands each review to Antigravity (`agy acp`, on agy's default model) with
+pragmatic rules and relays the verdict; a re-review continues the same Antigravity conversation.
