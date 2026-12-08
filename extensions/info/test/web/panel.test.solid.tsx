@@ -122,6 +122,7 @@ const system: SystemInfo = {
   web: { id: 'test', changed: [] },
   extensions: [],
   extensionDiagnostics: [],
+  watchesDown: [],
   skills: [
     {
       name: 'verify-ui',

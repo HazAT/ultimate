@@ -23,7 +23,7 @@ import { exec as run } from '../lib/exec.ts'
 import { deadline } from '../lib/timers.shared.ts'
 import { corePath } from '../lib/layers.ts'
 import { meansNone, rebuiltOnOpen } from '../lib/errors.shared.ts'
-import { closeOnWatchError } from '../lib/watch.ts'
+import { onWatchesDown, trackedWatch, watchesDown } from './watches.ts'
 import type { Cancel } from '../lib/timers.shared.ts'
 
 export function skillInfo({
@@ -158,6 +158,7 @@ export async function createSystem(
       web: web(),
       extensions: registry(),
       extensionDiagnostics: await registry.diagnostics(),
+      watchesDown: watchesDown(),
       ...skillInfo(projectSkills(host)),
       contextFiles: loadProjectContextFiles({
         cwd: host.projectRoot,
@@ -209,10 +210,14 @@ export async function createSystem(
     ]
     const secretsClearMissingSecretNotices = secrets
     watcher.add([...sourceRootsExcludingStorageHome, secretsClearMissingSecretNotices])
-    const stopRoots = watchRoots([join(host.projectRoot, '.ultimate')], (root) => {
-      watcher.add(root)
-      schedule()
-    })
+    const stopRoots = watchRoots(
+      [join(host.projectRoot, '.ultimate')],
+      (root) => {
+        watcher.add(root)
+        schedule()
+      },
+      trackedWatch,
+    )
     watcher.on('all', schedule)
     return () => {
       stopRoots()
@@ -223,13 +228,13 @@ export async function createSystem(
     cwd: host.ultimateRoot,
   }).then(({ stdout }) => stdout.trim(), meansNone)
   const headMoves = gitDir
-    ? closeOnWatchError(
+    ? trackedWatch(gitDir, () =>
         watch(gitDir, (_event, name) => {
           if (name?.startsWith('HEAD')) schedule()
         }),
-        gitDir,
       )
     : undefined
+  const stopWatchNotices = onWatchesDown(changed)
   await refresh(true)
   return {
     current: () => value,
@@ -239,6 +244,7 @@ export async function createSystem(
       cancelRefresh?.()
       unwatch()
       headMoves?.close()
+      stopWatchNotices()
       await chain
     },
   }

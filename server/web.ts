@@ -15,6 +15,7 @@ import { projectSettings, useProjectSetup } from '../lib/project-setup.ts'
 import { extensionSettingsFiles } from '../lib/extension-settings.ts'
 import type { Watch } from './extensions.ts'
 import { watchRoots } from './watch-roots.ts'
+import { trackedWatch } from './watches.ts'
 import type { WebBuildRequest, WebBuildResult } from './web-build.ts'
 
 interface Manifest {
@@ -350,10 +351,14 @@ export async function createWeb(options: {
   const structure = ['add', 'unlink', 'addDir', 'unlinkDir'] as const
   const unwatch = options.watch((watcher) => {
     watcher.add([...roots, ...settings, webRoot])
-    const stopRoots = watchRoots([...roots, ...settings], (root) => {
-      watcher.add(root)
-      return settings.includes(root) ? settingsSaved(root) : touched(root)
-    })
+    const stopRoots = watchRoots(
+      [...roots, ...settings],
+      (root) => {
+        watcher.add(root)
+        return settings.includes(root) ? settingsSaved(root) : touched(root)
+      },
+      trackedWatch,
+    )
     watcher.on('change', onChange)
     for (const event of structure) watcher.on(event, onStructure)
     return () => {

@@ -8,7 +8,8 @@ import { projectHome } from '../lib/project-paths.ts'
 import { acquireLock, readOwner, retireStorageOwner } from '../lib/lock.ts'
 import { deadline, pace } from '../lib/timers.shared.ts'
 import { watch, existsSync, readdirSync, readFileSync } from 'node:fs'
-import { closeOnWatchError } from '../lib/watch.ts'
+import { retryWatch } from '../lib/watch.ts'
+import type { Watching } from '../lib/watch.ts'
 import { homedir } from 'node:os'
 import { watchRoots } from '../server/watch-roots.ts'
 import { join, resolve as resolvePath } from 'node:path'
@@ -564,23 +565,27 @@ const retry = () => {
   }
 }
 function watchForRetry(directory: string) {
-  const watcher = watch(directory, { recursive: true }, retry)
-  return closeOnWatchError(watcher, directory, (message, error) => {
-    display.log('error', 'supervisor', `${message} ${String(error)}`)
-  })
+  return retryWatch(
+    directory,
+    () => watch(directory, { recursive: true }, retry),
+    undefined,
+    (message, error) => {
+      display.log('error', 'supervisor', `${message} ${String(error)}`)
+    },
+  )
 }
 const watchers = ['server', 'shared', 'extensions'].map((directory) =>
   watchForRetry(join(ultimateRoot, directory)),
 )
 const projectConfig = join(projectRoot, '.ultimate')
-let configWatcher: ReturnType<typeof watch> | undefined
+let configWatcher: Watching | undefined
 const watchConfig = () => {
   configWatcher?.close()
   configWatcher = watchForRetry(projectConfig)
   retry()
 }
 if (existsSync(projectConfig)) watchConfig()
-const stopRoots = watchRoots([projectConfig], watchConfig)
+const stopRoots = watchRoots([projectConfig], watchConfig, retryWatch)
 async function shutdown() {
   if (stopping) return
   stopping = true

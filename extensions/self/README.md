@@ -9,5 +9,8 @@ Restart affects all conversations. A restart first waits for the `onBeforeLoad` 
 `web.solid.tsx` renders restart results, build information, and transcript reload markers. While `server/` or `shared/`
 changed since this core booted, the status line shows `core changed · restart` just left of `live · gen N`; clicking
 it restarts the host, and a failed restart turns it into `restart failed` with the reason in a popover.
+While a file watch is down (system info's `watchesDown`, from `server/watches.ts`), the status line shows
+`reload paused` in amber next to `live · gen N`, with the folders and errors in a popover, until every watch works
+again. The supervisor's own watches retry and log, without the status item.
 After the page switched to a new web bundle (`server/web.ts`), a quiet toast above the bottom right of the status line
 names the sources that changed for 4 s, or the landing that brought them when one was recorded within a minute.

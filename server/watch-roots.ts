@@ -1,13 +1,17 @@
 import { existsSync, watch } from 'node:fs'
 import { dirname } from 'node:path'
 import { isMissing } from '../lib/errors.shared.ts'
-import { closeOnWatchError } from '../lib/watch.ts'
+import type { WatchDirectory, Watching } from '../lib/watch.ts'
 
-export function watchRoots(roots: string[], appeared: (root: string) => void) {
+export function watchRoots(
+  roots: string[],
+  appeared: (root: string) => void,
+  watchDirectory: WatchDirectory,
+) {
   const cleanups = roots.map((root) => {
     let closed = false
     let present = existsSync(root)
-    let watcher: ReturnType<typeof watch>
+    let watcher: Watching
     let watchedAncestor: string | undefined
     const attach = () => {
       let ancestor = dirname(root)
@@ -18,10 +22,16 @@ export function watchRoots(roots: string[], appeared: (root: string) => void) {
         for (;;) {
           try {
             const directory = ancestor
-            const current = watch(directory, () => {
-              if (!closed) attach()
-            })
-            watcher = closeOnWatchError(current, directory)
+            watcher = watchDirectory(
+              directory,
+              () =>
+                watch(directory, () => {
+                  if (!closed) attach()
+                }),
+              (error) => {
+                if (!error && !closed) attach()
+              },
+            )
             watchedAncestor = directory
             break
           } catch (error) {

@@ -161,6 +161,7 @@ export interface SystemInfo {
     error?: string
   }
   extensionDiagnostics: string[]
+  watchesDown: string[]
   extensions: ExtensionInfo[]
   skills: {
     name: string
