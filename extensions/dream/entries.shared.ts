@@ -3,4 +3,4 @@ import type { ChapterEntry } from './refs.ts'
 
 export const ChapterStarted = defineEntry<ChapterEntry>('dream.chapter')
 
-export const ChapterPrepared = defineEntry<{ at: number }>('dream.prepared')
+export const ChapterPrepared = defineEntry<{ at?: number }>('dream.prepared')

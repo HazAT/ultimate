@@ -1,5 +1,5 @@
 import { MoonIcon } from '@lucide/solid'
-import { Show, createMemo } from 'solid-js'
+import { Show, createEffect, createMemo } from 'solid-js'
 import { StatusButton } from '@/components/ui/status-trigger.solid.tsx'
 import {
   Dialog,
@@ -82,6 +82,12 @@ export function AwakeDialog() {
 export function NextDialog() {
   const [open, setOpen] = useDialog(nextDialog)
   const dream = useDreamStage()
+  createEffect(
+    () => open() && !!dream() && !dream()?.doc.prepared,
+    (discarded) => {
+      if (discarded) setOpen(false)
+    },
+  )
   const doc = createMemo(() => {
     const current = dream()
     const stage = current?.stage

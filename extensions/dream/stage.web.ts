@@ -15,7 +15,8 @@ export function dreamStage(
   concludedSince: (id: ConversationId) => number | undefined,
 ): DreamStage {
   const { dream, prepared, sleep } = doc
-  const preparedAfterLatestDream = prepared && (!dream || prepared.at > dream.at)
+  const preparedAfterLatestDream =
+    prepared && (!dream || prepared.at == null || prepared.at > dream.at)
   if (preparedAfterLatestDream) {
     const sleepForPreparation = sleep
     if (!sleepForPreparation) return 'prepared'

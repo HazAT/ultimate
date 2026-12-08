@@ -98,7 +98,7 @@ const text = (value: unknown, name: string, max: number) => {
   return value.trim()
 }
 
-export function prepare(args: unknown, now: number): Prepared {
+export function prepare(args: unknown, now: number): Prepared & { at: number } {
   const input = fields(args)
   if (!Array.isArray(input.learned) || input.learned.length !== LEARNED_LINES)
     throw new Error(`learned must be an array of ${LEARNED_LINES} strings`)
@@ -391,7 +391,7 @@ export const actions = {
     const asked = await host.harness().commit(async (tx) => {
       const doc = await tx.doc(Next, ROOT_CONVERSATION_ID)
       if (!doc.dream) throw new Error('No dream to wake from: start one with Dream')
-      if (doc.prepared && doc.prepared.at > doc.dream.at)
+      if (doc.prepared && (doc.prepared.at == null || doc.prepared.at > doc.dream.at))
         throw new Error(`Chapter ${doc.prepared.chapter} is already prepared`)
       const at = Date.now()
       doc.dream.asked = at
@@ -411,6 +411,10 @@ export const actions = {
   dismiss: implementAction(DismissAction, async (_args, { host }) => {
     await host.harness().commit(async (tx) => {
       const doc = await tx.doc(Next, ROOT_CONVERSATION_ID)
+      if (doc.sleep && !['asleep', 'failed'].includes(doc.sleep.phase))
+        throw new Error(`Falling asleep is under way (${doc.sleep.phase})`)
+      delete doc.prepared
+      if (doc.sleep?.phase === 'failed') delete doc.sleep
       if (doc.dream) doc.dream.dismissed = true
     }, context)
     return { dismissed: true as const }
@@ -427,10 +431,11 @@ export const actions = {
       const doc = await tx.doc(Next, ROOT_CONVERSATION_ID)
       if (doc.sleep && !['asleep', 'failed'].includes(doc.sleep.phase))
         throw new Error(`Falling asleep is under way (${doc.sleep.phase})`)
-      doc.prepared = prepare(args, Date.now())
+      const chapter = prepare(args, Date.now())
+      doc.prepared = chapter
       resetPreparationSleep(doc)
       const missing = unmentioned(
-        doc.prepared.handoff,
+        chapter.handoff,
         await openConversations(host, tx),
         await openQuestions(tx),
         ultimate.id,
@@ -438,20 +443,20 @@ export const actions = {
       const stranded = await uncarried(tx, automations)
       await ultimate.admit(tx, {
         type: 'write',
-        requestId: `dream.prepared:${doc.prepared.at}`,
+        requestId: `dream.prepared:${chapter.at}`,
         entry: {
           kind: 'dream.prepared',
-          data: { at: doc.prepared.at },
+          data: { at: chapter.at },
           model: [
             {
               role: 'user',
-              content: `You prepared Chapter ${doc.prepared.chapter}; the Fall asleep card above shows it to the user, who taps Fall asleep. Never call asleep yourself.${missing.length ? ` The handoff does not name this open work: ${missing.join('; ')}. Say in it what each needs, or conclude it, then prepare again.` : ''}${stranded.length ? ` These automations do not carry over by themselves, so the new chapter only gets a to-do to recreate each: ${stranded.join('; ')}. Give one a prompt or an @name subscriber now if it should carry, or say in the handoff what it is for.` : ''}`,
+              content: `You prepared Chapter ${chapter.chapter}; the card above lets the user fall asleep or stay in this chapter. Never call asleep or dismiss yourself.${missing.length ? ` The handoff does not name this open work: ${missing.join('; ')}. Say in it what each needs, or conclude it, then prepare again.` : ''}${stranded.length ? ` These automations do not carry over by themselves, so the new chapter only gets a to-do to recreate each: ${stranded.join('; ')}. Give one a prompt or an @name subscriber now if it should carry, or say in the handoff what it is for.` : ''}`,
               timestamp: Date.now(),
             },
           ],
         },
       })
-      return { ...detachOverlay(doc.prepared), unmentioned: missing, uncarried: stranded }
+      return { ...chapter, unmentioned: missing, uncarried: stranded }
     }, context)
     host.harness().resume()
     return prepared

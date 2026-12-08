@@ -165,6 +165,7 @@ it('commits each sleep phase, carries the handover, backs up before journaling, 
   f.cloud.backup.mockImplementation(async () => {
     expect(existsSync(join(f.home, 'pending-chapter.json'))).toBe(false)
     expect(f.phases.at(-1)?.phase).toBe('backing up')
+    await expect(actions.dismiss(null, f.call)).rejects.toThrow('Falling asleep is under way')
     return { id: 'final', at: 1, machine: 'here', bytes: 1, uploaded: 1 }
   })
   const result = await actions.asleep({}, f.call)

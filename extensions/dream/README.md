@@ -16,12 +16,13 @@ A dream is ordinary work; code keeps only which branch is the dream, so its end 
 3. **Decided.** @ultimate weighs in and the dream branch asks the user with a questions card; approved ones become ordinary branches or
    `remember` batches.
 4. **Woke.** Once the dream branch is concluded, the sidebar (`awake.solid.tsx`) and the status line show "The dream is
-   done" with **Fall asleep…**, until a chapter is prepared after it or the user dismisses it (user-only `dismiss`).
-   Fall asleep calls user-only `ready`, which wakes @ultimate with a `dream.ready` input asking it to prepare.
+   done" with **Fall asleep…** and **Stay in this chapter**. Fall asleep calls user-only `ready`, which wakes @ultimate
+   with a `dream.ready` input asking it to prepare. Stay dismisses the dream (user-only `dismiss`).
 5. **Prepared.** @ultimate calls `prepare {chapter, learned, handoff}`: the chapter's name, three learned lines and a fresh handover (at most 12,000 characters). It is kept in
-   `dream.next` on conversation 1 and shows as the `dream.prepared` card in @ultimate's conversation, pinned in the
-   status line until it is slept into. A second `prepare` replaces it.
-6. **Asleep.** The user presses Fall asleep on the card (`asleep`, below).
+   `dream.next` on conversation 1 and shows as the dated `dream.prepared` card in @ultimate's conversation, pinned in the
+   status line. A second `prepare` replaces it.
+6. **Asleep or staying.** **Fall asleep** on the card switches chapters (`asleep`, below). **Stay in this chapter**
+   discards the preparation and dismisses the dream, removing the card and pin. @ultimate can prepare again later.
 
 ### Built-in triggers
 
@@ -48,9 +49,9 @@ the ask too.
 
 While an ask is open, and after a dream branch was marked or a chapter prepared (`dream.next.dream` or `prepared`),
 dream holds both through the `automations.hold` extension point, so a crossing neither wakes @ultimate nor opens an
-ask. The hold lasts until the user falls asleep or chooses to stay in this chapter (`dismissed`); after that the next
-fire asks again. A skipped ask opens again at the next fire. The Dream button still starts
-one; the next chapter starts with an empty `dream.next`.
+ask. The user can **Stay in this chapter** both before and after preparation. This marks the dream dismissed and
+clears any preparation, releasing the hold so the next fire can ask again. A skipped ask opens again at the next
+fire. The Dream button still starts one. Falling asleep starts the next chapter with an empty `dream.next`.
 
 A fire's own input wakes @ultimate; reactor `dream/requested` opens the ask (unless one is already open) and adds a
 passive `dream.asked` entry beside it (request id `dream.asked:<automation>:<fire>`), which asks @ultimate to park its

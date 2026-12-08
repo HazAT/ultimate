@@ -35,7 +35,11 @@ export function useAwake() {
     const { doc, stage } = dream() ?? {}
     if (stage === 'woke' || stage === 'preparing') return { phase: stage }
     if (stage === 'prepared' || stage === 'sleeping' || stage === 'failed')
-      return { phase: 'prepared' as const, chapter: doc!.prepared!.chapter }
+      return {
+        phase: 'prepared' as const,
+        chapter: doc!.prepared!.chapter,
+        sleeping: stage === 'sleeping',
+      }
     return undefined
   })
 }
@@ -43,13 +47,13 @@ export function useAwake() {
 export function AwakeSection(props: { onAct?: () => void }) {
   const current = useAwake()
   const [, openNext] = useDialog(nextDialog)
-  const [busy, setBusy] = createSignal(false)
+  const [busy, setBusy] = createSignal<'ready' | 'stay'>()
   const [failure, setFailure] = createSignal<string>()
   const place = () => (props.onAct ? 'dream dialog' : 'dream sidebar')
   const openUltimate = () => talkToUltimate({ showSurface, switchConversation })
-  const run = async (step: () => Promise<unknown>) => {
+  const run = async (action: 'ready' | 'stay', step: () => Promise<unknown>) => {
     const source = writerNow()
-    setBusy(true)
+    setBusy(action)
     setFailure(undefined)
     try {
       await step()
@@ -58,11 +62,11 @@ export function AwakeSection(props: { onAct?: () => void }) {
     } catch (error) {
       setFailure(errorMessage(error))
     } finally {
-      setBusy(false)
+      setBusy(undefined)
     }
   }
   const ready = () =>
-    run(async () => {
+    run('ready', async () => {
       const source = writerNow()
       await api.action(ReadyAction, null)
       await writingAs(source, openUltimate)
@@ -87,7 +91,7 @@ export function AwakeSection(props: { onAct?: () => void }) {
           </p>
           <p class="mt-1 ml-5 text-[11.5px] leading-snug text-muted-foreground">
             {awake().phase === 'prepared'
-              ? 'Fall asleep when you are ready: my handover carries the open work.'
+              ? 'Fall asleep when you are ready, or stay and drop this handover.'
               : awake().phase === 'preparing'
                 ? '@ultimate is writing its handover; Fall asleep follows.'
                 : 'Time to fall asleep: @ultimate writes its handover, then you confirm.'}
@@ -118,9 +122,9 @@ export function AwakeSection(props: { onAct?: () => void }) {
                 size={null}
                 variant={null}
                 aria-label={`Continue to fall asleep in the ${place()}`}
-                class="flex items-center gap-1.5 rounded-md border border-brand/50 px-2 py-0.5 text-[12px] font-normal text-foreground transition-colors outline-none hover:border-brand hover:bg-brand/10 focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60"
+                class="flex items-center gap-1.5 rounded-md border border-brand/50 px-2 py-0.5 text-[12px] font-normal text-foreground transition-colors outline-none hover:border-brand hover:bg-brand/10 focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60 max-md:h-11"
                 data-dream-awake-asleep
-                disabled={busy()}
+                disabled={!!busy()}
                 onClick={() => {
                   if (awake().phase !== 'prepared') return ready()
                   props.onAct?.()
@@ -128,7 +132,7 @@ export function AwakeSection(props: { onAct?: () => void }) {
                 }}
                 type="button"
               >
-                {busy() ? (
+                {busy() === 'ready' ? (
                   <LoaderCircleIcon class="size-3 text-brand motion-safe:animate-spin" />
                 ) : (
                   <MoonIcon class="size-3 text-brand" />
@@ -136,17 +140,20 @@ export function AwakeSection(props: { onAct?: () => void }) {
                 Fall asleep…
               </Button>
             )}
-            {awake().phase !== 'prepared' && (
+            {!awake().sleeping && (
               <Button
                 size={null}
-                variant={null}
+                variant="ghost"
                 aria-label={`Stay in this chapter from the ${place()}`}
-                class="font-mono text-[11px] font-normal text-muted-foreground hover:text-foreground"
+                class="px-2 py-0.5 font-mono text-[11px] font-normal text-muted-foreground hover:text-foreground max-md:h-11"
                 data-dream-awake-dismiss
-                disabled={busy()}
-                onClick={() => run(() => api.action(DismissAction, null))}
+                disabled={!!busy()}
+                onClick={() => run('stay', () => api.action(DismissAction, null))}
                 type="button"
               >
+                {busy() === 'stay' && (
+                  <LoaderCircleIcon class="size-3 text-brand motion-safe:animate-spin" />
+                )}
                 Stay in this chapter
               </Button>
             )}

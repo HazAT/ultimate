@@ -11,6 +11,9 @@ import { Input } from '@/components/ui/input.solid.tsx'
 import {
   ROOT,
   Card,
+  api,
+  errorMessage,
+  formatAgo,
   formatTime,
   useDialog,
   useDocOf,
@@ -28,7 +31,7 @@ import {
   useChapters,
 } from './chapters.solid.tsx'
 import { Moon } from './moon.solid.tsx'
-import { DreamDoc } from './refs.ts'
+import { DismissAction, DreamDoc } from './refs.ts'
 import { ChapterPrepared } from './entries.shared.ts'
 import type { Prepared, Sleep } from './refs.ts'
 
@@ -46,26 +49,46 @@ const elapsed = (now: number, at: number) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+const relativeDays = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+
+function calendarDay(date: Date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000
+}
+
+function preparationTime(at: Date, now: number) {
+  const days = calendarDay(at) - calendarDay(new Date(now))
+  const timestamp = at.getTime()
+  return days === 0
+    ? `${formatTime(timestamp)} · ${formatAgo(timestamp, now, { ago: true })}`
+    : `${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} · ${relativeDays.format(days, 'day')}`
+}
+
 export function PreparedCard(props: { entry: EntryRecord }) {
   const doc = useDocOf(() => ROOT, DreamDoc)
-  const at = () => (ChapterPrepared.is(props.entry) ? props.entry.data.at : undefined)
+  const entry = () => (ChapterPrepared.is(props.entry) ? props.entry : undefined)
+  const at = () => entry()?.data?.at
+  const prepared = () => doc()?.prepared
   return (
-    <Show when={doc() !== undefined && at() !== undefined}>
+    <Show when={entry()}>
       <Show
-        when={doc()?.prepared?.at === at() && doc()?.prepared}
+        when={at() != null && prepared()?.at === at() && prepared()}
         fallback={
-          <Card data-dream-prepared="replaced">
+          <Card data-dream-prepared={prepared() ? 'replaced' : 'unused'}>
             <p class="flex items-center gap-2 px-3 py-2 font-mono text-[11px] text-muted-foreground">
-              <MoonIcon class="size-3.5" />
-              Next chapter prepared {formatTime(at()!)} · replaced by a later one
+              <MoonIcon class="size-3.5 shrink-0" />
+              <span>
+                Next chapter prepared
+                <Show when={at() != null}> {formatTime(at()!)}</Show>
+                {prepared() ? ' · replaced by a later one' : ' · not used'}
+              </span>
             </p>
           </Card>
         }
       >
-        {(prepared) => (
+        {(current) => (
           <NextChapter
             name={`prepared card #${props.entry.id}`}
-            prepared={prepared()}
+            prepared={current()}
             sleep={doc()?.sleep}
           />
         )}
@@ -81,6 +104,11 @@ export function NextChapter(props: {
   class?: string
 }) {
   const progress = () => props.sleep?.phase !== 'failed' && props.sleep
+  const date = createMemo(() => {
+    const at = props.prepared.at
+    return at == null ? undefined : new Date(at)
+  })
+  const now = useNow(60_000, () => !!date())
   return (
     <Card
       attention={!props.sleep || props.sleep.phase === 'failed'}
@@ -89,8 +117,14 @@ export function NextChapter(props: {
     >
       <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
         <MoonStarIcon class="size-3.5 text-brand" />
-        <span class="text-foreground">Next chapter prepared</span>
-        <span>{formatTime(props.prepared.at)}</span>
+        <span class="text-foreground">Next chapter</span>
+        <Show when={date()}>
+          {(preparedAt) => (
+            <time datetime={preparedAt().toISOString()}>
+              Prepared {preparationTime(preparedAt(), now())}
+            </time>
+          )}
+        </Show>
       </header>
       <ul class="space-y-1.5 px-4 pt-4 pb-3" data-dream-learned>
         <For each={props.prepared.learned}>
@@ -131,6 +165,9 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
   const name = () => draft() ?? props.failed?.chapter ?? props.prepared.chapter
   const [starting, setStarting] = createSignal(false)
   const [refusal, setRefusal] = createSignal<string>()
+  const [dismissing, setDismissing] = createSignal(false)
+  const [dismissError, setDismissError] = createSignal<string>()
+  const pending = () => starting() || dismissing()
   const number = () => (chapters()?.chapters.length ?? 0) + 1
   const taken = () => chapters()?.chapters.some((item) => item.name === name())
   const invalid = () => !CHAPTER_NAME.test(name())
@@ -138,8 +175,21 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
   const start = async () => {
     setStarting(true)
     setRefusal(undefined)
+    setDismissError(undefined)
     setRefusal(await fallAsleep(chapterLabel(number(), name()), name(), system()?.process.pid))
     setStarting(false)
+  }
+  const stay = async () => {
+    setDismissing(true)
+    setDismissError(undefined)
+    setRefusal(undefined)
+    try {
+      await api.action(DismissAction, null)
+    } catch (error) {
+      setDismissError(errorMessage(error))
+    } finally {
+      setDismissing(false)
+    }
   }
   return (
     <section class="border-t border-border/60 px-4 pt-3 pb-3.5" data-dream-sleep="ready">
@@ -153,7 +203,8 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
             </p>
             <p class="text-[12px] leading-relaxed text-muted-foreground">
               I carry my memory, open work and this handover into a fresh chapter and wake up there.
-              This one stays on disk; you can come back any time.
+              This one stays on disk, so you can come back any time. Stay in this chapter to drop
+              this handover.
             </p>
           </div>
           <label class="flex max-w-full items-center rounded-md border border-border bg-background font-mono text-[12.5px] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/30 sm:w-fit">
@@ -165,7 +216,7 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
               aria-label={`Name of the new chapter in the ${props.name}`}
               class="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent px-2 py-1 text-[12.5px] text-foreground outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0 sm:w-56 sm:flex-none"
               data-dream-chapter-name
-              disabled={starting()}
+              disabled={pending()}
               maxlength={40}
               onValueChange={(value, details) => {
                 const normalized = value.toLowerCase().replaceAll(' ', '-')
@@ -175,7 +226,7 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
                 setName(normalized)
               }}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && !invalid() && !taken() && !blocked() && !starting())
+                if (event.key === 'Enter' && !invalid() && !taken() && !blocked() && !pending())
                   void start()
               }}
               placeholder="two-or-three-words"
@@ -204,26 +255,45 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
               <span class="text-muted-foreground">{refusal()}</span>
             </p>
           )}
+          {dismissError() && (
+            <p class="text-[12px] leading-relaxed text-error" role="alert">
+              {dismissError()}
+            </p>
+          )}
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1.5">
+              <Button
+                aria-label={`Fall asleep from the ${props.name}`}
+                class="border-brand/50 hover:border-brand max-md:h-11"
+                data-dream-asleep
+                disabled={blocked() || invalid() || !!taken() || pending() || !chapters()}
+                onClick={start}
+                size="sm"
+                variant="outline"
+              >
+                {starting() ? (
+                  <LoaderCircleIcon class="text-brand motion-safe:animate-spin" />
+                ) : (
+                  <MoonIcon class="text-brand" />
+                )}
+                Fall asleep
+              </Button>
+              <span class="font-mono text-[11px] text-muted-foreground">
+                under a minute · no model · restarts the server
+              </span>
+            </div>
             <Button
-              aria-label={`Fall asleep from the ${props.name}`}
-              class="border-brand/50 hover:border-brand"
-              data-dream-asleep
-              disabled={blocked() || invalid() || !!taken() || starting() || !chapters()}
-              onClick={start}
+              aria-label={`Stay in this chapter from the ${props.name}`}
+              class="text-muted-foreground max-md:h-11"
+              data-dream-stay
+              disabled={pending()}
+              onClick={stay}
               size="sm"
-              variant="outline"
+              variant="ghost"
             >
-              {starting() ? (
-                <LoaderCircleIcon class="text-brand motion-safe:animate-spin" />
-              ) : (
-                <MoonIcon class="text-brand" />
-              )}
-              Fall asleep
+              {dismissing() && <LoaderCircleIcon class="text-brand motion-safe:animate-spin" />}
+              Stay in this chapter
             </Button>
-            <span class="font-mono text-[11px] text-muted-foreground">
-              under a minute · no model · restarts the server
-            </span>
           </div>
         </div>
       </div>

@@ -7,7 +7,7 @@ import { actionRef, docRef } from '../../shared/extension-api.ts'
  * What @ultimate prepared for the next chapter once its dream's work was done: the chapter's name, three lines it
  * learned, and its handover, which the new chapter wakes up from.
  */
-export type Prepared = { chapter: string; learned: string[]; handoff: string; at: number }
+export type Prepared = { chapter: string; learned: string[]; handoff: string; at?: number }
 
 export type Sleep = {
   chapter: string
@@ -87,7 +87,7 @@ export const LaterAction = actionRef<{ until: number } | { idle: true }, Ask['sn
 export const SkipAction = actionRef<null, { skipped: true }>('dream', 'skip')
 /** No arguments: the user pressed Fall asleep after the dream; @ultimate is asked to prepare the chapter. User-only. */
 export const ReadyAction = actionRef<null, { asked: number }>('dream', 'ready')
-/** No arguments: the user stays in this chapter; the dream's Fall asleep cue goes. User-only. */
+/** No arguments: the user stays in this chapter, discarding any prepared next chapter. User-only. */
 export const DismissAction = actionRef<null, { dismissed: true }>('dream', 'dismiss')
 /**
  * `{ chapter, learned, handoff }`: @ultimate prepares the next chapter and puts the Fall asleep card up; a second call
@@ -96,7 +96,7 @@ export const DismissAction = actionRef<null, { dismissed: true }>('dream', 'dism
  */
 export const PrepareAction = actionRef<
   { chapter: string; learned: string[]; handoff: string },
-  Prepared & { unmentioned: string[]; uncarried: string[] }
+  Prepared & { at: number; unmentioned: string[]; uncarried: string[] }
 >('dream', 'prepare')
 /** `{ name? }` → progress: seed, back up and restart into the prepared chapter. User-only. */
 export const AsleepAction = actionRef<{ name?: string }, { sleep: Sleep }>('dream', 'asleep')

@@ -371,6 +371,45 @@ it('asks again after the user chose to stay in the chapter a dream ran in', asyn
   expect(await f.requests()).toEqual([{ requestId: `dream.asked:${id}:1`, type: 'write' }])
 })
 
+it('discards a prepared chapter, releases both holds, and can prepare again after the next ask', async () => {
+  const f = await fixture()
+  const id = (await f.own())!
+  const pause = (await f.ownPause())!
+  const next = () => f.harness.snapshot(Next, ROOT_CONVERSATION_ID, context)
+  const held = (automation: string) =>
+    f.harness.commit((tx) => f.host.need(Hold).held(tx, automation), context)
+  await f.harness.commit(async (tx) => {
+    const doc = await tx.doc(Next, ROOT_CONVERSATION_ID)
+    doc.dream = { branch: 9 as ConversationId, requested: 1 as EntryId, at: Date.now() - 1 }
+  }, context)
+  const ready = {
+    chapter: 'fresh-roots',
+    learned: ['I learned one.', 'I keep two.', "I'd like three."],
+    handoff: 'Open: the preview round.',
+  }
+  const first = await actions.prepare(ready, f.agentCall)
+  expect((await next())?.prepared).toMatchObject({ ...ready, at: first.at })
+  expect(await held(id)).toBe(true)
+  expect(await held(pause)).toBe(true)
+
+  expect(await actions.dismiss(null, f.call)).toEqual({ dismissed: true })
+  expect((await next())?.prepared).toBeUndefined()
+  expect((await next())?.dream?.dismissed).toBe(true)
+  expect(await held(id)).toBe(false)
+  expect(await held(pause)).toBe(false)
+
+  await f.usage(71)
+  await until(async () => (await next())?.ask?.automation.id === id)
+  await until(async () => (await f.requests()).length === 2)
+  expect(await f.record(id)).toMatchObject({ fires: 1 })
+  expect((await f.requests())[1]).toEqual({ requestId: `dream.asked:${id}:1`, type: 'write' })
+
+  await actions.skip(null, f.call)
+  const later = await actions.prepare({ ...ready, chapter: 'second-try' }, f.agentCall)
+  expect((await next())?.prepared).toMatchObject({ chapter: 'second-try', at: later.at })
+  expect(await held(id)).toBe(true)
+})
+
 it("asks @ultimate to dream on the user's Dream, prepares the next chapter, and replaces it", async () => {
   const f = await fixture()
   expect(userActions).toEqual(['ready', 'dismiss', 'asleep', 'switch', 'later', 'skip'])
