@@ -16,6 +16,7 @@ import {
   defineExtension,
   defineTask,
   GenerationTask,
+  hook,
   LiveDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
@@ -29,7 +30,8 @@ import { Roots, Tally } from '../lineage/api.ts'
 import { WatchdogApi } from './api.ts'
 import type { ReportedFailure } from './api.ts'
 import type { Failure } from './refs.ts'
-import { FailureEntry, StandingFailureEntry } from './entries.shared.ts'
+import { FailureEntry, LeftOutEntry, StandingFailureEntry } from './entries.shared.ts'
+import { isRefusal, leaveOutSinceLastAnswer, REFUSAL_HINT } from './refusal.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { createWake } from './wake.ts'
 import type { Wake } from './wake.ts'
@@ -123,6 +125,7 @@ async function lastErrorBeforeNextGeneration(tx: Tx, task: Generation, next?: Ge
 }
 
 export function diagnose(error: string, assistant?: AssistantMessage) {
+  if (assistant && isRefusal(assistant)) return { hint: REFUSAL_HINT, temporary: false }
   if (rateLimited(error))
     return {
       hint: 'Still rate limited after Pi’s retries; once the limit resets (or the agent has another model), resume this conversation with a message',
@@ -619,5 +622,26 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
   return defineExtension({
     name: 'watchdog',
     tasks: [Watchdog],
+    hooks: [
+      hook(GenerationTask, {
+        async afterResponse(message, api, ctx) {
+          if (!isRefusal(message)) return
+          const once = `watchdog.left-out:${message.timestamp}`
+          if (await api.memo<boolean>(once, ctx)) return
+          const id = api.conversationId
+          const { entries } = await (await host.harness().conversation(id, ctx))!.context(ctx)
+          const edits = leaveOutSinceLastAnswer(entries)
+          if (edits.length)
+            await host.harness().commit(async (tx) => {
+              await tx.appendEntry(id, {
+                kind: LeftOutEntry.kind,
+                data: { entries: edits.map((edit) => edit.target) },
+                edits,
+              })
+            }, ctx)
+          await api.memo(once, true, ctx)
+        },
+      }),
+    ],
   })
 }
