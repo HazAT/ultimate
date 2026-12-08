@@ -6,7 +6,7 @@ import type {
   JsonObject,
 } from '@earendil-works/pi-durable'
 import { readFile, realpath } from 'node:fs/promises'
-import { existsSync, lstatSync, watch as watchDirectory } from 'node:fs'
+import { existsSync, lstatSync, statSync, watch as watchDirectory } from 'node:fs'
 import { compareExtensions, discoverExtensions, webFacet } from '../lib/discovery.ts'
 import {
   decisionRoot,
@@ -77,6 +77,7 @@ export type ExtensionHost = Pick<
   onLoadError(callback: (name: string, error: string) => void): void
   onBeforeLoad(callback: () => Promise<void>): void
   coreChanged(): boolean
+  extensionsChangedOnDisk(): string[]
   harness(): Harness
   system(): SystemInfo
   conversations(): ConversationSummary[]
@@ -482,6 +483,7 @@ export async function loadExtensions(
     onLoadError: (callback) => loadErrorListeners.add(callback),
     onBeforeLoad: (callback) => beforeLoad.add(callback),
     coreChanged: () => host.builds.coreChanged(),
+    extensionsChangedOnDisk: () => changedOnDisk(),
     ultimateRoot: host.ultimateRoot,
     projectRoot: host.projectRoot,
     userHome: host.userHome,
@@ -593,7 +595,29 @@ export async function loadExtensions(
         return changed()
       })
   }
+  const serverSources = new Map<string, Map<string, string>>()
+  const stamp = (file: string) => {
+    const stats = statSync(file, { throwIfNoEntry: false })
+    return stats ? `${stats.mtimeMs}:${stats.size}` : 'missing'
+  }
+  function recordServerSources(name: string, target: string) {
+    const files = new Map<string, string>()
+    const visit = (module: import('vite-plus').ModuleNode) => {
+      if (!module.file?.startsWith(target + '/') || files.has(module.file)) return
+      files.set(module.file, stamp(module.file))
+      for (const imported of module.importedModules) visit(imported)
+    }
+    for (const module of vite.moduleGraph.getModulesByFile(join(target, 'server.ts')) ?? [])
+      visit(module)
+    serverSources.set(name, files)
+  }
+  function changedOnDisk() {
+    return [...serverSources]
+      .filter(([, files]) => [...files].some(([file, stamped]) => stamp(file) !== stamped))
+      .map(([name]) => name)
+  }
   async function unload(name: string) {
+    serverSources.delete(name)
     await dispose(facetHosts.get(name))
     facetHosts.delete(name)
     if (installed.delete(name)) host.registry.uninstall({ name })
@@ -635,6 +659,13 @@ export async function loadExtensions(
     winners?: Awaited<ReturnType<typeof discover>>,
   ) {
     winners ??= await discover()
+    for (const name of changedOnDisk()) {
+      for (const file of serverSources.get(name)!.keys())
+        for (const module of vite.moduleGraph.getModulesByFile(file) ?? [])
+          vite.moduleGraph.invalidateModule(module)
+      selected?.add(name)
+      servers?.add(name)
+    }
     for (const winner of winners) {
       const previous = records.get(winner.name)
       if (
@@ -793,6 +824,7 @@ export async function loadExtensions(
             docs: docs.map((doc) => doc.definition.kind),
             secrets,
           }
+          recordServerSources(name, target)
           await dispose(previousHost)
           publish()
           replaced = true
@@ -802,6 +834,7 @@ export async function loadExtensions(
             ...(previous?.server ?? { tools: [], sections: [], hooks: 0, docs: [] }),
             error: String(error),
           }
+          if (serverSources.has(name)) recordServerSources(name, target)
           for (const listener of loadErrorListeners) listener(name, String(error))
         }
       } else if (!enabled || !record.facets.server) {

@@ -77,7 +77,12 @@ export function Chip() {
     conversation: ROOT,
     onError: keepLast,
     on: () => [
-      system()?.extensions.map(({ name, enabled, server }) => [name, enabled, server?.error]),
+      system()?.extensions.map(({ name, enabled, server }) => [
+        name,
+        enabled,
+        server?.error,
+        server?.loadedAt,
+      ]),
       latest()?.[0]?.id,
     ],
     every: 60_000,

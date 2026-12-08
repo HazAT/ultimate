@@ -46,6 +46,8 @@ export const SetExtensionAction = actionRef<
   { name: string; enabled: boolean; scope: 'user' | 'project' },
   { ok: boolean }
 >('manager', 'setExtension')
+/** No arguments → `{ ok }`: reload extensions, including any whose files changed on disk without a reload. */
+export const ReloadAction = actionRef<null, { ok: boolean }>('manager', 'reload')
 /** No arguments → `{ ok }`: copy the project's extension choices into the user's settings, then reload extensions. */
 export const AdoptProjectSetupAction = actionRef<null, { ok: boolean }>(
   'manager',

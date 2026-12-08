@@ -54,6 +54,8 @@ type CheckHost = Pick<
   | 'projectSettings'
   | 'projectSetup'
   | 'extensions'
+  | 'extensionsChangedOnDisk'
+  | 'coreChanged'
   | 'need'
   | 'want'
   | 'harness'
@@ -245,18 +247,39 @@ async function secretsArea(host: AreaHost): Promise<SetupIssue[]> {
   return issues
 }
 
-function extensionsArea(host: AreaHost): SetupIssue | undefined {
+function extensionsArea(host: AreaHost): SetupIssue[] {
   const broken = host
     .extensions()
     .filter((extension) => extension.enabled && extension.server?.error)
-  if (!broken.length) return undefined
-  return {
-    area: 'Extensions',
-    status: 'warn',
-    summary: `${broken.map((extension) => extension.name).join(', ')} failed to load`,
-    impact: broken[0].server!.error!.split('\n')[0],
-    fix: { label: 'Open', command: 'manager.open' },
-  }
+  const stale = host.coreChanged()
+    ? []
+    : host
+        .extensionsChangedOnDisk()
+        .filter((name) => !broken.some((extension) => extension.name === name))
+  return [
+    ...(broken.length
+      ? [
+          {
+            area: 'Extensions',
+            status: 'warn' as const,
+            summary: `${broken.map((extension) => extension.name).join(', ')} failed to load`,
+            impact: broken[0].server!.error!.split('\n')[0],
+            fix: { label: 'Open', command: 'manager.open' },
+          },
+        ]
+      : []),
+    ...(stale.length
+      ? [
+          {
+            area: 'Extensions',
+            status: 'warn' as const,
+            summary: `${stale.join(', ')} changed on disk without reloading`,
+            impact: 'It still runs the code it loaded before its files changed.',
+            fix: { label: 'Reload', command: 'manager.reload' },
+          },
+        ]
+      : []),
+  ]
 }
 
 async function cloudArea(host: AreaHost): Promise<SetupIssue | undefined> {

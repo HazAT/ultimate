@@ -213,6 +213,7 @@ async function fixture(
       onLoadError: () => {},
       onBeforeLoad: () => {},
       coreChanged: () => false,
+      extensionsChangedOnDisk: () => [],
       harness: () => opened!.harness,
       system: () => {
         throw new Error('Not used')

@@ -109,6 +109,8 @@ async function checkHost(options: { logins: string[]; oauth?: string[]; openaiBa
         },
       },
     ],
+    extensionsChangedOnDisk: () => [],
+    coreChanged: () => false,
     need: () => ({
       summaryModelStatus: async () => ({
         model: { provider: 'openrouter', id: 'haiku', thinking: 'medium' },
@@ -150,6 +152,16 @@ it('keeps the other areas when one throws synchronously', async () => {
   })
   expect(issues.find((issue) => issue.area === 'Summary model')?.status).toBe('warn')
   expect(issues.some((issue) => issue.summary === 'one check failed: boom')).toBe(true)
+})
+
+it('warns about an extension that changed on disk without reloading, and offers a reload', async () => {
+  const host = await checkHost({ logins: ['openrouter'] })
+  const issues = await check({ ...host, extensionsChangedOnDisk: () => ['watch-pr'] })
+  expect(issues.find((issue) => issue.area === 'Extensions')).toMatchObject({
+    status: 'warn',
+    summary: 'watch-pr changed on disk without reloading',
+    fix: { label: 'Reload', command: 'manager.reload' },
+  })
 })
 
 it("lets a provider's configured auth stand in for the secret that names it", async () => {

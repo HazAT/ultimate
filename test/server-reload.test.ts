@@ -134,6 +134,44 @@ describe('server reload', () => {
     expect(entry().server!.loadedAt).toBe(successful)
     expect(server.host.registry.snapshot().extension('counter')).toBe(installed)
   })
+  it('marks an extension whose files changed without a reload, and reloads it on request', async () => {
+    const reloader = `import { defineExtension } from '@earendil-works/pi-durable'
+export const actions = {
+  reload: async (_args, { host }) => { await host.reloadExtensions(); return {} },
+  changed: async (_args, { host }) => host.extensionsChangedOnDisk(),
+}
+export default defineExtension({ name: 'reloader' })`
+    const { server, options } = await fixture(true, { reloader })
+    const value = join(options.ultimateRoot, 'extensions/counter/value.ts')
+    const entry = () => server.extensions.info().find((extension) => extension.name === 'counter')!
+    const changed = () =>
+      server.extensions.invoke('reloader', 'changed', null, new AbortController().signal)
+    const readme = join(options.ultimateRoot, 'extensions/counter/README.md')
+    const initial = entry().server!.loadedAt
+    await writeFile(readme, 'Counts.')
+    await until(() => entry().server!.loadedAt !== initial)
+    const loaded = entry().server!.loadedAt
+    const build = server.host.build().id
+    await writeFile(readme, 'Counts calls.')
+    await until(() => server.host.build().id !== build)
+    expect(entry().server!.loadedAt).toBe(loaded)
+    expect(await changed()).toEqual([])
+    // A watcher that misses the write, as on a host whose reload never took.
+    server.vite.watcher.unwatch(value)
+    await writeFile(value, "export const value = 'two'")
+    expect(await changed()).toEqual(['counter'])
+    await server.extensions.invoke('reloader', 'reload', null, new AbortController().signal)
+    expect(entry().server!.loadedAt).not.toBe(loaded)
+    const section = server.host.registry.snapshot().extension('counter')!.sections![0]
+    expect(await section.render({} as Parameters<typeof section.render>[0], context)).toBe('two')
+    expect(await changed()).toEqual([])
+    await writeFile(value, "export const value = 'three'")
+    const reloaded = entry().server!.loadedAt
+    await writeFile(readme, 'Counts the calls.')
+    await until(() => entry().server!.loadedAt !== reloaded)
+    const next = server.host.registry.snapshot().extension('counter')!.sections![0]
+    expect(await next.render({} as Parameters<typeof next.render>[0], context)).toBe('three')
+  })
   it('closes the rejected resource and runs the corrected shared opener once', async () => {
     const source = (version: string, invalid = false) => `
 import { appendFile } from 'node:fs/promises'

@@ -29,6 +29,8 @@ Settings and trust writes are user-only: agents cannot apply them through codemo
 - `setExtension { name, enabled, scope }`: updates user or project settings, preserving other keys. Project writes
   require a local decision. User-only.
 - `adoptProjectSetup`: merges project enable/disable lists into user settings. User-only.
+- `reload`: reloads extensions as a settings change does, plus any whose files changed on disk without a reload (the
+  `manager.reload` command, "Reload extensions"). User-only.
 
 Undecided projects use global configuration. Only a local decision enables project extension folders, settings,
 agents and skills. Settings writes go through `lib/settings.ts` (`extensionLists`, `toggleExtension`), which

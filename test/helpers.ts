@@ -69,6 +69,7 @@ const hostMembers = {
   onLoadError: true,
   onBeforeLoad: true,
   coreChanged: true,
+  extensionsChangedOnDisk: true,
   harness: true,
   system: true,
   conversations: true,

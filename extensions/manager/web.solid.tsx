@@ -1,6 +1,7 @@
 import { BlocksIcon } from '@lucide/solid'
-import { defineWebExtension } from '@/sdk/solid'
+import { api, defineWebExtension } from '@/sdk/solid'
 import { ExtensionsPanel } from './panel.solid.tsx'
+import { ReloadAction } from './refs.ts'
 
 export default defineWebExtension({
   panels: [
@@ -17,6 +18,11 @@ export default defineWebExtension({
       id: 'manager.open',
       title: 'Extensions…',
       run: (context) => context.openPanel('extensions'),
+    },
+    {
+      id: 'manager.reload',
+      title: 'Reload extensions',
+      run: () => api.action(ReloadAction, null),
     },
   ],
 })

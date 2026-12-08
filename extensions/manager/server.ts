@@ -15,12 +15,13 @@ import {
   DecideAction,
   DetailsAction,
   ExtensionsAction,
+  ReloadAction,
   SetExtensionAction,
 } from './refs.ts'
 
 export default defineExtension({ name: 'manager' })
 
-export const userActions = ['decide', 'setExtension', 'adoptProjectSetup']
+export const userActions = ['decide', 'setExtension', 'adoptProjectSetup', 'reload']
 
 export const actions: Record<string, ExtensionAction> = {
   decide: implementAction(DecideAction, async (args, { host }) => {
@@ -49,6 +50,10 @@ export const actions: Record<string, ExtensionAction> = {
     await updateSettings(path, (value) =>
       toggleExtension(extensionLists(value), args.name as string, args.enabled as boolean),
     )
+    await host.reloadExtensions()
+    return { ok: true }
+  }),
+  reload: implementAction(ReloadAction, async (_args, { host }) => {
     await host.reloadExtensions()
     return { ok: true }
   }),
