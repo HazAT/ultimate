@@ -16,6 +16,7 @@ import { Messages } from '../../messages/api.ts'
 import todosExtension, { Todos } from '../../todos/server.ts'
 import { Standing, SubagentsApi } from '../../subagents/api.ts'
 import automations, { actions as automationActions, Automations } from '../../automations/server.ts'
+import { AutomationsApi } from '../../automations/api.ts'
 import type { Automation } from '../../automations/types.shared.ts'
 import type { Seed } from '../types.shared.ts'
 import type { ConversationSummary } from '../../../shared/protocol.ts'
@@ -70,6 +71,20 @@ async function fixture({ todos = true } = {}) {
         ]
       : result
   })
+  const standingAndConversations = {
+    concludedIn: async () => concluded,
+    residents: async () => [{ name: 'ultimate', description: '' }],
+    standing: async () =>
+      opened.harness.commit(async (tx) => {
+        const standing = await tx.doc(Standing, ROOT_CONVERSATION_ID)
+        if (!standing.ultimate) {
+          const created = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+          await configure(tx, created.id, {})
+          standing.ultimate = created.id
+        }
+        return standing.ultimate
+      }, context),
+  }
   const host = createTestExtensionHost({
     ...prepared,
     get chapter() {
@@ -94,20 +109,8 @@ async function fixture({ todos = true } = {}) {
     notice: () => {},
     want: services.want,
     conversations: () => summaries,
-    need: () => ({
-      concludedIn: async () => concluded,
-      residents: async () => [{ name: 'ultimate', description: '' }],
-      standing: async () =>
-        opened.harness.commit(async (tx) => {
-          const standing = await tx.doc(Standing, ROOT_CONVERSATION_ID)
-          if (!standing.ultimate) {
-            const created = await tx.createConversation({ ownership: { kind: 'ownerless' } })
-            await configure(tx, created.id, {})
-            standing.ultimate = created.id
-          }
-          return standing.ultimate
-        }, context),
-    }),
+    need: (token: { name: string }) =>
+      token.name === AutomationsApi.name ? services.want(AutomationsApi) : standingAndConversations,
     invoke,
   })
   prepared.registry.install(automations(host))
@@ -418,7 +421,36 @@ it('carries running user scripts into the next chapter with their key and profil
       enabled: true,
     },
     { id: 'A6', name: 'Half written', ask: 'Watch', state: 'writing', prompt: 'Go', enabled: true },
+    {
+      id: 'A7',
+      name: 'Needs a secret',
+      ask: 'Watch with a token',
+      state: 'running',
+      secrets: ['MISSING_TOKEN'],
+      subscribers: ['@ultimate'],
+      enabled: true,
+    },
   ])
+  const folder = (id: string) => join(f.home, '.ultimate/automations', basename(f.home), id)
+  const invoke = f.invoke.getMockImplementation()!
+  // A7's create commits and its first launch then fails, as a missing secret does.
+  f.invoke.mockImplementation(async (extension, action, args, signal, conversation) => {
+    const carry = (args as { carry?: { id: string } } | null)?.carry
+    if (carry?.id !== 'A7') return invoke(extension, action, args, signal, conversation)
+    await invoke(
+      extension,
+      action,
+      {
+        name: 'Needs a secret',
+        schedule: 'every 1d',
+        prompt: 'Stand in',
+        key: 'seed:fresh-roots:script:A7',
+      },
+      signal,
+      conversation,
+    )
+    throw new Error('Missing secret MISSING_TOKEN')
+  })
   const seed = await buildSeed(f.host, PREPARED)
   await writeSeed(join(f.home, 'chapters', 'fresh-roots'), seed)
   await f.close()
@@ -446,8 +478,21 @@ it('carries running user scripts into the next chapter with their key and profil
       model: { provider: 'faux', modelId: 'faux-1' },
       carry: { chapter: 'the-beginning', id: 'A5' },
     },
+    {
+      name: 'Needs a secret',
+      ask: 'Watch with a token',
+      key: 'seed:fresh-roots:script:A7',
+      secrets: ['MISSING_TOKEN'],
+      subscribers: ['@ultimate'],
+      carry: { chapter: 'the-beginning', id: 'A7' },
+    },
   ])
-  const folder = (id: string) => join(f.home, '.ultimate/automations', basename(f.home), id)
+  // A7 was created and its launch failed: its watcher repairs it, so no to-do makes a second one.
+  expect(
+    Object.values((await f.harness.snapshot(Automations, context))!.automations).map(
+      (item) => item.key,
+    ),
+  ).toContain('seed:fresh-roots:script:A7')
   const todos = (await f.harness.snapshot(Todos, ROOT_CONVERSATION_ID, context))!.items
     .map(({ text }) => text)
     .filter((text) => text.startsWith('Recreate script'))
@@ -459,7 +504,7 @@ it('carries running user scripts into the next chapter with their key and profil
     expect.stringMatching(/^Recreate script A5 \(Review monitor\).* · carrying it failed: /),
   ])
   expect((await f.harness.snapshot(SeedState, ROOT_CONVERSATION_ID, context))!.automations).toEqual(
-    ['script:A4', 'script:A5'],
+    ['script:A4', 'script:A5', 'script:A7'],
   )
 })
 

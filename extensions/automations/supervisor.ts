@@ -7,7 +7,17 @@ import type {
 } from '@earendil-works/pi-durable'
 import { constants } from 'node:fs'
 import type { Dirent } from 'node:fs'
-import { access, appendFile, cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import {
+  access,
+  appendFile,
+  cp,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { defineTask, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -630,7 +640,9 @@ export function supervisor(
           if (!isMissing(error)) throw error
         },
       )
-      await cp(join(from, 'run'), join(dir, 'run'))
+      const partialCopy = join(dir, `run.${process.pid}.copy`)
+      await cp(join(from, 'run'), partialCopy)
+      await rename(partialCopy, join(dir, 'run'))
     }
     await mkdir(join(dir, 'state'), { recursive: true })
     const env: NodeJS.ProcessEnv = {
@@ -863,10 +875,9 @@ export function supervisor(
     for (const sub of Object.values(restartStateAfterDiscovery?.automations ?? {})) {
       if (sub.script?.state !== 'running' || !sub.enabled) continue
       try {
-        await launch(sub.id)
+        await apply({ id: sub.id, action: 'resume' })
       } catch (error) {
         host.notice(`Automation ${sub.id}: ${String(error)}`)
-        await finish(sub.id, undefined, null, undefined, String(error))
       }
     }
   }

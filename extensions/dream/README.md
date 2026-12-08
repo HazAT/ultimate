@@ -87,7 +87,7 @@ questions (each with the conversation that asked it), the open conversations (`o
 owned, and not a root, a standing agent, a watcher or automation run, or an ACP session), and enabled automations and scripts, with
 counts. `prepare` reads the same open conversations and questions and answers with `unmentioned`, those whose `#id`
 its handoff does not name, and with `uncarried`, the enabled automations the seed will not recreate by itself (a
-trigger that wakes only conversation ids or watches one, a script that is not a project manifest), each with its id,
+trigger that wakes only conversation ids or watches one, a user script that is not running or wakes only conversation ids), each with its id,
 name and when it fires; the `dream.prepared` card's model text names both. A goal's own reminder (key
 `goal.reminder:<goal>`) is not carried: the goal stays in its chapter. The built-in dream automations are not among them: the
 seed says only whether each was enabled, and the new chapter makes its own. Conversation docs are read through the

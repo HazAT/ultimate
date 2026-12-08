@@ -13,6 +13,7 @@ import { TodosApi } from '../todos/api.ts'
 import { Memory, Roots } from '../lineage/api.ts'
 import { Messages } from '../messages/api.ts'
 import type { Automation } from '../automations/types.shared.ts'
+import { AutomationsApi } from '../automations/api.ts'
 import { BuiltInDoc, PauseDoc } from './built-ins.ts'
 import type { Prepared } from './refs.ts'
 import type { Seed } from './types.shared.ts'
@@ -413,13 +414,14 @@ export async function applySeed(host: ExtensionHost) {
     const receipt = await harness.snapshot(SeedState, ROOT_CONVERSATION_ID, context)
     if (receipt?.automations.includes(done)) continue
     const { id, scope: _, state: __, ...profile } = script
+    const key = script.key ?? `seed:${host.chapter.name}:script:${id}`
     const failure = await host
       .invoke(
         'automations',
         'create',
         {
           ...profile,
-          key: script.key ?? `seed:${host.chapter.name}:script:${id}`,
+          key,
           carry: { chapter: seed.from.name, id },
         },
         signal,
@@ -432,7 +434,8 @@ export async function applySeed(host: ExtensionHost) {
       const saved = await tx.doc(SeedState, ROOT_CONVERSATION_ID)
       if (saved.automations.includes(done)) return
       saved.automations.push(done)
-      if (failure)
+      const createdAndBriefedOnItsFailedLaunch = await host.need(AutomationsApi).readByKey(tx, key)
+      if (failure && !createdAndBriefedOnItsFailedLaunch)
         await host.want(TodosApi)?.addCarried(tx, {
           owner: 'ultimate',
           text: `${recreateScriptText(host, seed, script)} · carrying it failed: ${failure}`,
