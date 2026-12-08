@@ -109,8 +109,9 @@ receipt is missing. Project scripts are rediscovered, stopped, from trusted `.ul
 automations' own open hook. A running user script that has a prompt or an `@name` subscriber carries over: create
 gets its name, ask, key (or `seed:<chapter>:script:<id>`), once, secrets, prompt, agent, model, thinking and standing
 subscribers plus `carry`, which copies its `run` and `state/` into the new chapter's folder and starts it, with a
-receipt `script:<id>`. Every other enabled user script, and one whose carry fails, becomes an @ultimate-owned
-"Recreate script" to-do.
+receipt `script:<id>`. Every other enabled user script, and one whose carry fails before its create commits, becomes
+an @ultimate-owned "Recreate script" to-do; one created whose first launch fails is left to its watcher's failure
+brief.
 
 ### Fall asleep and switch
 
