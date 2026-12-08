@@ -545,7 +545,8 @@ export function supervisor(
     else if (run && runs.get(id) === run) runs.delete(id)
     if (reloadStableProcessState.closing && !run) return
     await host.harness().commit(async (tx) => {
-      const sub = (await tx.doc(Automations)).automations[id]
+      const state = await tx.doc(Automations)
+      const sub = state.automations[id]
       if (!sub || (run && sub.script!.pid !== run.child.pid)) return
       const done = sub.script!.once && sub.script!.state === 'done'
       const stopped = !!run?.stopped || reloadStableProcessState.closing
@@ -585,6 +586,8 @@ export function supervisor(
           await deliver(tx, sub, event.id, 'failed', reason)
         }
       }
+      if (sub.script!.deleteOnDone && !stopped && (cleanRecurringExit || done))
+        delete state.automations[id]
     }, BACKGROUND_CONTEXT)
   }
   async function stopProcess(id: string, pid?: number, reason: Run['stopped'] = 'pause') {

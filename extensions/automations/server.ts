@@ -382,6 +382,7 @@ function backend(host: ExtensionHost) {
         script: {
           ask: required(args.ask, 'ask'),
           once: args.once ?? true,
+          ...(args.deleteOnDone ? { deleteOnDone: true } : {}),
           conversationId,
           state: 'writing',
           ...(args.secrets ? { secrets: args.secrets } : {}),
@@ -471,6 +472,12 @@ function backend(host: ExtensionHost) {
         throw new Error('slug is only for project automations')
       if (args.schedule !== undefined) parseSchedule(args.schedule)
       if (args.ask !== undefined) required(args.ask, 'ask')
+      if (args.deleteOnDone && args.ask === undefined)
+        throw new Error('deleteOnDone requires a script trigger')
+      if (args.deleteOnDone && args.scope === 'project')
+        throw new Error(
+          'deleteOnDone is only for user scripts; discovery recreates a project script',
+        )
       if (!args.prompt && !args.subscribers?.length && !caller && args.scope !== 'project')
         throw new Error('At least one of prompt or subscribers is required')
       if (args.key !== undefined && (typeof args.key !== 'string' || !args.key.trim()))
@@ -505,6 +512,8 @@ function backend(host: ExtensionHost) {
     if (args.prompt !== undefined && !removesPromptRun()) required(args.prompt, 'prompt')
     if (args.once !== undefined && typeof args.once !== 'boolean')
       throw new Error('once must be boolean')
+    if (args.deleteOnDone !== undefined && typeof args.deleteOnDone !== 'boolean')
+      throw new Error('deleteOnDone must be boolean')
     if (
       args.secrets !== undefined &&
       (!Array.isArray(args.secrets) || args.secrets.some((s) => typeof s !== 'string'))
@@ -523,6 +532,11 @@ function backend(host: ExtensionHost) {
       )
         throw new Error('Cannot change trigger kind')
       if (args.ask !== undefined) required(args.ask, 'ask')
+      if (args.deleteOnDone && !a.script) throw new Error('deleteOnDone requires a script trigger')
+      if (args.deleteOnDone && a.scope === 'project')
+        throw new Error(
+          'deleteOnDone is only for user scripts; discovery recreates a project script',
+        )
     }
   }
   async function prepare(args: Args, caller?: ConversationId): Promise<Prepared> {
@@ -679,6 +693,8 @@ function backend(host: ExtensionHost) {
       if (a.script) {
         if (args.ask !== undefined) a.script.ask = required(args.ask, 'ask')
         if (args.once !== undefined) a.script.once = args.once
+        if (args.deleteOnDone) a.script.deleteOnDone = true
+        else if (args.deleteOnDone === false) delete a.script.deleteOnDone
         if (args.secrets !== undefined) a.script.secrets = args.secrets
       }
       if (args.agent !== undefined) {
@@ -927,7 +943,7 @@ export default function automations(host: ExtensionHost) {
         ),
         executionMode: SUBSCRIBERS_IN_CALL_ORDER,
         description:
-          'Automate background work: one trigger (schedule, ask, event or condition) and one or both actions (prompt, subscribers: #id|@name). create {name, trigger, prompt?, subscribers?, key?, …}; with neither action the caller subscribes. To be reminded or woken, subscribe (cheap); add a prompt only when fresh work must run (a whole agent turn every fire). More than 6 fires within an hour pause it (a fire counts when it starts a run or the automation has subscribers), so fire on a finish, stall or failure, not on every step. schedule: cron "0 9 * * 1-5" Europe/Vienna, at <ISO time>, in 30m, every 15m. ask: a watcher writes a supervised script that fires on stdout FIRE (tokens only for setup and repair); once defaults to true, so the first FIRE finishes it: pass once:false to keep watching. event {name,where?}: action events lists them. condition {metric:"context",of:"@name"|"#id",above}. list; these take {id}: update, pause, resume, run, runs, log, abort {runId}, escalate {reason}, subscribe/unsubscribe {to?}, delete. Details: extensions/automations/README.md in the Ultimate clone.',
+          'Automate background work: one trigger (schedule, ask, event or condition) and one or both actions (prompt, subscribers: #id|@name). create {name, trigger, prompt?, subscribers?, key?, …}; with neither action the caller subscribes. To be reminded or woken, subscribe (cheap); add a prompt only when fresh work must run (a whole agent turn every fire). More than 6 fires within an hour pause it (a fire counts when it starts a run or the automation has subscribers), so fire on a finish, stall or failure, not on every step. schedule: cron "0 9 * * 1-5" Europe/Vienna, at <ISO time>, in 30m, every 15m. ask: a watcher writes a supervised script that fires on stdout FIRE (tokens only for setup and repair); once defaults to true, so the first FIRE finishes it: pass once:false to keep watching; deleteOnDone deletes the record when the script finishes. event {name,where?}: action events lists them. condition {metric:"context",of:"@name"|"#id",above}. list; these take {id}: update, pause, resume, run, runs, log, abort {runId}, escalate {reason}, subscribe/unsubscribe {to?}, delete. Details: extensions/automations/README.md in the Ultimate clone.',
         parameters: obj({
           action: strEnum(operations),
           id: opt(str()),
@@ -950,6 +966,7 @@ export default function automations(host: ExtensionHost) {
             }),
           ),
           once: opt(bool()),
+          deleteOnDone: opt(bool()),
           secrets: opt(arr(str())),
           prompt: opt(str()),
           agent: opt(str()),

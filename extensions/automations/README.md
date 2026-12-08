@@ -23,7 +23,9 @@ Exactly one per automation:
 - **Script.** `ask` instead of a schedule: a `watcher` agent writes an executable `run`, tests it by hand until one
   check succeeds and calls `automation resume {id}`. Stdout `FIRE [text]` fires with that one line; stderr and other
   stdout, including later lines of a multi-line text, are progress. `once` (default true) makes the first FIRE finish
-  the automation. A recurring script may print `DONE [text]` and exit 0 to stop cleanly.
+  the automation. A recurring script may print `DONE [text]` and exit 0 to stop cleanly. `deleteOnDone` deletes the
+  record when the script finishes, so it leaves no stopped or done row, and its last FIRE still reaches subscribers. A
+  pause, a failure and an escalation keep it. It is for user scripts only, not project ones.
   Any other unplanned exit wakes only the watcher, to repair or escalate. The third failure in a row (a FIRE or an hour
   of running resets the count), or a watcher whose turn ends mid-repair, escalates instead: the script stops as
   `failed`, subscribers get `automations.escalated`, and @ultimate a message. Pausing stops the watcher's turn and
@@ -70,12 +72,13 @@ without the direct `automation` tool, except the prompt runs themselves, which e
 `abort`, `escalate`, `subscribe`, `unsubscribe`, `delete`. Its receipt and `list` give each scheduled automation's next
 fire in UTC and from now (`next: 2026-11-20T13:00:00Z, in 18h`), so a wrong day shows at once.
 
-- `create {name, schedule?|ask?|event?|condition?, once?, secrets?, prompt?, agent?, model?, thinking?, subscribers?,
-  scope?, slug?, to?, key?}`. `key` makes it idempotent: a key an automation already has returns that automation.
-  New ids are `A<n>`; project scripts use slugs.
+- `create {name, schedule?|ask?|event?|condition?, once?, deleteOnDone?, secrets?, prompt?, agent?, model?, thinking?,
+  subscribers?, scope?, slug?, to?, key?}`. `key` makes it idempotent: a key an automation already has returns that
+  automation. New ids are `A<n>`; project scripts use slugs.
 - `update {id, …}` may switch between schedule, event and condition; a script stays a script. Changing a script's `ask`
   or `once` resets it: it stops the process and the watcher's turn, clears its failures and `$AUTOMATION_STATE`,
-  re-enables it and briefs the watcher to write it again. `subscribers` replaces the whole list; `subscribe` / `unsubscribe` change one.
+  re-enables it and briefs the watcher to write it again. `deleteOnDone` deletes the record when the script finishes and
+  never resets it. `subscribers` replaces the whole list; `subscribe` / `unsubscribe` change one.
 - `pause` / `resume`; `run` fires now, or relaunches a script; `runs {id}`; `abort {id, runId}`; `log {id, lines?}`
   (default 50, at most 2000); `subscribe` / `unsubscribe {id, to?}` (default the caller); `escalate {id, reason}`;
   `delete` keeps files and conversations.

@@ -49,6 +49,7 @@ export type Automation = {
   script?: {
     ask: string
     once: boolean
+    deleteOnDone?: true
     secrets?: string[]
     to?: string
     profileFromManifest?: true
@@ -87,6 +88,7 @@ export type CreateArgs = {
     idleFor?: number
   }
   once?: boolean
+  deleteOnDone?: boolean
   secrets?: string[]
   prompt?: string
   agent?: string
