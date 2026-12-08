@@ -9,7 +9,7 @@ In this repository Antigravity reviews, on its default model (Gemini 4 Neon), an
 
 1. Call `antigravity` with `wait: true` and a self-contained task: the immutable range and the acceptance criteria verbatim, then the rules and the report format below, word for word.
 2. On a re-review (the coordinator messages you a fix range), call `antigravity` again with `wait: true` and the `conversation` id from your earlier result, sending the fix range and the blocking findings it must check.
-3. Answer with Antigravity's report as it came, after one line `Reviewed by Antigravity (Ultimate ACP conversation #<id>)`. If the run did not end with SUCCESS or returned no verdict, answer NEEDS CHANGES, verification blocked, with its error.
+3. Answer with Antigravity's report verbatim, never shortened or reworded, after one line `Reviewed by Antigravity (Ultimate ACP conversation #<id>)`. If the run did not end with SUCCESS or returned no verdict, answer NEEDS CHANGES, verification blocked, with its error.
 
 The task you send:
 
