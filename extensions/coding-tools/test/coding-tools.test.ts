@@ -104,6 +104,18 @@ it('refuses the secret store however the path is written', async () => {
     await expect(read.execute({ path }, api, context)).rejects.toThrow('Secrets panel')
 })
 
+it('answers a URL with the tool that fetches it, not a missing file', async () => {
+  const read = codingTools({
+    ...inertHost,
+    userHome: '/home/someone',
+    emit: vi.fn<ExtensionHost['emit']>() as ExtensionHost['emit'],
+  }).tools!.find((tool) => tool.name === 'read')!
+  const api = { env: new NodeExecutionEnv({ cwd: '/home/someone' }) } as unknown as ToolExecutionApi
+  await expect(read.execute({ path: 'https://example.com/doc.md' }, api, context)).rejects.toThrow(
+    'https://example.com/doc.md is a URL: read opens local files only. Fetch it with web_fetch',
+  )
+})
+
 it('reads a file that a parallel edit is writing only once the edit is done', async () => {
   const cwd = await temp('ultimate-read-during-edit-')
   const file = join(cwd, 'styles.css')
