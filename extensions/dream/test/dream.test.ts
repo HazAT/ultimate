@@ -530,7 +530,8 @@ it('reads tool numbers from the trace, with unused tools and frequent errors', a
     43,
   )
   db.close()
-  expect(toolStats(file, ['edit', 'read', 'notify'])).toEqual({
+  // models.classify is a script global, not a tool an agent calls, so it is never unused.
+  expect(toolStats(file, ['edit', 'read', 'notify', 'pi.codemode.models.classify'])).toEqual({
     since: 100,
     calls: 4,
     tools: [
@@ -554,5 +555,7 @@ it('reads tool numbers from the trace, with unused tools and frequent errors', a
       },
     ],
   })
-  expect(toolStats(join(await temp(), 'none.sqlite'), ['read']).unused).toEqual(['read'])
+  expect(
+    toolStats(join(await temp(), 'none.sqlite'), ['read', 'pi.codemode.models.classify']).unused,
+  ).toEqual(['read'])
 })

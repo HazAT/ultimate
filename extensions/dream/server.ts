@@ -110,9 +110,11 @@ export function prepare(args: unknown, now: number): Prepared {
   }
 }
 
+const reachableOnlyThroughScriptGlobals = (name: string) => name.startsWith('pi.codemode.')
+
 export function toolStats(database: string, enabled: readonly string[]): ToolStats {
-  if (!existsSync(database))
-    return { calls: 0, tools: [], unused: [...enabled].toSorted(), errors: [] }
+  const callable = enabled.filter((name) => !reachableOnlyThroughScriptGlobals(name))
+  if (!existsSync(database)) return { calls: 0, tools: [], unused: callable.toSorted(), errors: [] }
   const db = new DatabaseSync(database, { readOnly: true })
   try {
     const window = db
@@ -150,7 +152,7 @@ export function toolStats(database: string, enabled: readonly string[]): ToolSta
       ...(window.since === null ? {} : { since: window.since }),
       calls: window.calls,
       tools,
-      unused: enabled.filter((name) => !used.has(name)).toSorted(),
+      unused: callable.filter((name) => !used.has(name)).toSorted(),
       errors,
     }
   } finally {
