@@ -112,6 +112,6 @@ above and the tour card in step 4. Greet in two lines before beat 1.
    configuration yourself; start each picked extension as a branch. Also check its worktree setup (dependencies,
    .env, database, dev port) and offer to set it up when missing or incomplete. Then offer, as one message with a
    choice question card (Show me · Skip), a tour of how Ultimate's own repository sets itself up (coordinator model,
-   review team, lander, worktree setup) to adopt parts of it; on Show me, follow the adopt-ultimate-setup skill.
+   lander, worktree setup) to adopt parts of it; on Show me, follow the adopt-ultimate-setup skill.
 5. Start the first task the user named as a coordinator with branch; ask only when they named none. Close onboarding
    with one line: "Want to hear about new Ultimate features? Ask me to follow the changelog."

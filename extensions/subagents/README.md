@@ -119,10 +119,6 @@ a built-in whole.
 in `agents/coordinator.md`; `subagent start` refuses it outside @ultimate and points at asking @ultimate for a branch), `scout` (read-only reconnaissance, tiny family), `worker` (fast family, worktree),
 `designer` (design family, worktree), `reviewer`, `lander` and `watcher` (owns one script automation).
 
-**Review team.** The shipped `reviewer` reviews alone on the `review` family. Add `reviewer-<name>.md` definitions and
-it leads them instead: it starts every one in parallel and returns one merged verdict, like this repository's
-`.ultimate/agents/reviewer-*.md`. Leaves need tools within the lead's (`read`, `bash`, `subagent`).
-
 ### Editing definitions
 
 The right panel's **Agents** tab (`overview.solid.tsx`) lists every definition under the model family it runs on (each family

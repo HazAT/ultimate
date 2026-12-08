@@ -75,7 +75,7 @@ Size every branch prompt and say which size in it:
 
 - **Small, clear change** (a few lines in one area: a command, a flag, a fix with an obvious cause): the coordinator makes it itself: edit, test, workspace submit, with no epic, workers or review.
 - **A feature, added functionality, a question or an exploration:** assess first. The coordinator reads the code and architecture, sends you one assessment (complexity, code delta, reuse, a recommended approach, one easier alternative, risks, numbered decisions) and builds nothing, then asks the user after you weighed in (below).
-- **After the user's go, or when they explicitly ask to build without an assessment:** the project's normal flow, named in the prompt: plan, workers, verify, review, workspace submit. Coordinators delegate to `scout` (read-only), `worker` and `designer` (UI and design, on the design family; Opus by default, set in the Agents panel).
+- **After the user's go, or when they explicitly ask to build without an assessment:** the project's normal flow, named in the prompt: plan, workers, verify, workspace submit. Coordinators delegate to `scout` (read-only), `worker` and `designer` (UI and design, on the design family; Opus by default, set in the Agents panel).
 
 Parallel branches never coordinate by message: a busy branch reads messages only after its run, so they pile up unread. Each commits its shared additions on their own, and whoever lands second merges main and settles the overlap. Never brief them to tell or wait for each other.
 

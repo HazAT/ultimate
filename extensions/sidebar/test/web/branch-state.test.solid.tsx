@@ -161,11 +161,9 @@ it('shows working, a phase word or reviewing for a busy direct reviewer by defin
       conversations: { [branch]: { runState: 'working' }, [child]: { runState: 'working' } },
     },
   })
-  for (const reviewer of ['reviewer', 'reviewer-simplicity']) {
-    root().send('doc', { kind: RunsDoc.kind, value: { [child]: { agent: reviewer } } })
-    flush()
-    expect(row.querySelector('[title="reviewing"]')).not.toBeNull()
-  }
+  root().send('doc', { kind: RunsDoc.kind, value: { [child]: { agent: 'reviewer' } } })
+  flush()
+  expect(row.querySelector('[title="reviewing"]')).not.toBeNull()
   root().send('doc', { kind: RunsDoc.kind, value: {} })
   flush()
   expect(row.querySelector('[title="implementing"]')).not.toBeNull()

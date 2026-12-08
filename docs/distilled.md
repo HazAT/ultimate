@@ -1,0 +1,51 @@
+# Ultimate distilled: the plan
+
+Branch `v2`, from main at `c6c568f` (Pi 1.8.0), public on HazAT/ultimate. The theme is **deleting code**: get the most
+out of Ultimate by removing what it doesn't need, so everything becomes smaller and simpler. Every step is judged by the
+lines it removes. Anything added needs a reason, and the deletion it enables.
+
+v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the live host, so each step is checked with
+`pnpm check`, the tests it touches and a preview instance.
+
+## The model we are moving to
+
+- **@ultimate is the project's context.** It is one ongoing conversation that compacts itself and keeps its memories
+  (`remember`, `memory`). There are no chapters, no tally of branch abstracts and no root documents beside it.
+- **Compaction is normal.** At a set fill (default 40%) @ultimate gets a nudge: compact when it's a good moment, then
+  keep going. Pi's own automatic compaction stays as the safety net at the end of the window.
+- **@ultimate delegates.** A coordinator starts from @ultimate's compacted summary plus the task, builds, and reports
+  back. Review is optional: the coordinator asks for a reviewer when the change warrants one. There is no review team
+  by default.
+- **Configuration lives in a Settings page** with collapsible sections. The right sidebar keeps only the few tabs that
+  concern the current conversation.
+
+## Steps, one at a time
+
+1. **Review off by default.** The review-team definitions and families go; review is optional in the coordinator.
+2. **Chapters out.** One database per project. The chapter code goes from `lib/`, codemode, subagents, the harness,
+   cloud and dream. A cleanup automation every 14 days reminds @ultimate to archive old concluded conversations.
+3. **Compaction nudge.** A `compaction.nudge` setting (percent, default 40) and a one-line reminder when the context
+   crosses it. Pi's automatic compaction stays as the backstop.
+4. **The cut.** dream, screen-recorder, showme, reel and video go with their tests, docs and settings. More by
+   Daniel's pick.
+5. **@ultimate is the tally.** Tally, abstracts, root notes and the memory brief leave lineage; `branch` forks
+   @ultimate's summary plus the task.
+6. **Settings page.** A Settings surface with collapsible sections; the ⌘K configuration commands open it at their
+   section. The sidebar keeps To-dos, Running, Documents and Side chat.
+
+## Later
+
+- **One board:** messages, questions, inbox, notices and to-dos become one; plan and goal become one; review moves into
+  workspaces.
+- **The fleet with Alchemy:** main Ultimate on Linux knows every instance, starts new ones in projects, collects their
+  digests and deploys through an Alchemy stack. Pi in a Durable Object only for small agents without coding tools.
+- **Install:** the npm package `ultimate` ships the source plus a small installer CLI; `ultimate` starts the main
+  instance.
+
+## Measuring
+
+Each landing reports lines removed and added (`git diff --shortstat`).
+
+| Step                     | Removed | Added |
+| ------------------------ | ------- | ----- |
+| 1. Review off by default | 230     | 41    |

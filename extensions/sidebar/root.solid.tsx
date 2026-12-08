@@ -523,7 +523,7 @@ export function InFlight(props: {
       )
         return false
       const agent = runs()?.[child.id]?.agent
-      return agent === 'reviewer' || agent?.startsWith('reviewer-')
+      return agent === 'reviewer'
     })
   return (
     <Show when={props.ids.length > 0}>

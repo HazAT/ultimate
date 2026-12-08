@@ -1,6 +1,6 @@
 ---
 name: integrate-ultimate
-description: Integrate Ultimate into an existing project. First investigate the project and how its people work on it, then suggest a small set of project-specific extensions, surfaces, agents and settings, and build the chosen ones into <project>/.ultimate/. Use when someone wants to "use Ultimate in this project", "set up Ultimate here", asks what Ultimate could do for a repository, or wants a review team or a lander (checks and push on landing) set up for a project.
+description: Integrate Ultimate into an existing project. First investigate the project and how its people work on it, then suggest a small set of project-specific extensions, surfaces, agents and settings, and build the chosen ones into <project>/.ultimate/. Use when someone wants to "use Ultimate in this project", "set up Ultimate here", asks what Ultimate could do for a repository, or wants a lander (checks and push on landing) set up for a project.
 ---
 
 # Integrate Ultimate into a project
@@ -35,19 +35,18 @@ Gather evidence, citing file:line, before forming opinions.
 
 Map the findings to Ultimate's building blocks:
 
-| Need                                        | Building block                                                                |
-| ------------------------------------------- | ----------------------------------------------------------------------------- |
-| The agent should know project rules         | `AGENTS.md`/`CLAUDE.md` (already read), or a skill in `.ultimate/skills/`     |
-| A recurring multi-step workflow             | a skill (`.pi/skills/` or `.ultimate/skills/`), driven from the conversation  |
-| A specialist role                           | an agent definition in `.ultimate/agents/<name>.md`                           |
-| Seeing and acting on the domain's things    | an extension with a **surface** (a full-screen app) or a panel                |
-| A deterministic operation                   | an extension **action** or **tool** that reuses the project's scripts         |
-| A long-running process (dev server, render) | a server facet that manages a child process and cleans up `onClose`           |
-| An API key                                  | declare it with `secrets` and read it server-side only                        |
-| Recurring work                              | `automations`                                                                 |
-| Review by several models, one verdict       | a review team in `agents/` (see "Review team and lander")                     |
-| Checks and a push on every landing          | `lander` settings, optionally a `lander` agent (see "Review team and lander") |
-| Which built-ins are on                      | `.ultimate/settings.json` `extensions.enable`                                 |
+| Need                                        | Building block                                                               |
+| ------------------------------------------- | ---------------------------------------------------------------------------- |
+| The agent should know project rules         | `AGENTS.md`/`CLAUDE.md` (already read), or a skill in `.ultimate/skills/`    |
+| A recurring multi-step workflow             | a skill (`.pi/skills/` or `.ultimate/skills/`), driven from the conversation |
+| A specialist role                           | an agent definition in `.ultimate/agents/<name>.md`                          |
+| Seeing and acting on the domain's things    | an extension with a **surface** (a full-screen app) or a panel               |
+| A deterministic operation                   | an extension **action** or **tool** that reuses the project's scripts        |
+| A long-running process (dev server, render) | a server facet that manages a child process and cleans up `onClose`          |
+| An API key                                  | declare it with `secrets` and read it server-side only                       |
+| Recurring work                              | `automations`                                                                |
+| Checks and a push on every landing          | `lander` settings, optionally a `lander` agent (see "Lander")                |
+| Which built-ins are on                      | `.ultimate/settings.json` `extensions.enable`                                |
 
 Propose **2–4 ranked suggestions**, not a catalogue. For each, say what the user sees, what it reuses, and what it needs (secrets, processes, costs). Principles:
 
@@ -59,21 +58,14 @@ Propose **2–4 ranked suggestions**, not a catalogue. For each, say what the us
 
 Ask the user to choose, offering defaults. Ask only questions whose answers change what gets built.
 
-## Review team and lander
+## Lander
 
-Both work without setup: the shipped `reviewer` reviews alone on the review model family, or leads any `reviewer-*`
-definitions, and `workspace submit` merges and
+It works without setup: `workspace submit` merges and
 fast-forwards with no checks and no push. Ultimate's own clone is the working example: the `adopt-ultimate-setup` skill
-tours its `.ultimate/` and adapts the chosen pieces (models, checks, review focus) to the project.
+tours its `.ultimate/` and adapts the chosen pieces (models, checks) to the project.
 Worker reports and submissions state divergence from the task as given (agreements, approach, scope), or "None";
 `workspace submit` requires that `divergence` string, and lander reports distinguish any additional changes.
 
-- **Review team:** agent definitions, so it can live in `<project>/.ultimate/agents/` or, for every project, in
-  `~/.ultimate/agents/` (a project's file wins by name). Add one `reviewer-<name>.md` per reviewer; the shipped
-  `reviewer` then starts them all in parallel and merges their reports, so never override `reviewer` itself. Each runs on a different model the
-  user is logged in to (a model family, ⌘K Model families…, or a `model` pin) and named after what it checks (`reviewer-correctness.md`, `reviewer-simplicity.md`,
-  `reviewer-architecture.md`). Details: "Review team" in
-  `extensions/subagents/README.md`.
 - **Project tools or settings for a built-in agent** (@ultimate, the coordinator): never copy its definition. Add
   an overlay, a file of the same name marked by `addTools: [tool]` (`[]` when it only changes settings). It may
   override any setting (`model`, `thinking`, `description`, …) but never `tools`, and its optional body

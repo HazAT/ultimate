@@ -72,7 +72,7 @@ amend). Fixes of your own go in separate commits after the merge; one that works
 (the PR number, the upstream issue) in its commit message and a regression test, never a code comment (AGENTS.md
 "Review quality").
 
-Once the merge's checks pass, run the review team: one `reviewer` on the immutable range `<base>..<head>`, base the
+Once the merge's checks pass, run one `reviewer` on the immutable range `<base>..<head>`, base the
 merge commit's first parent and head your current `HEAD`, so it covers the author's commits, the merge and anything on
 top. Verify its findings and fix them as separate commits after the merge, never by amending or rewriting the author's
 commits; for a re-review, `message` that same reviewer with the fix range. A review that approves with no findings adds

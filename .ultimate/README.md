@@ -3,14 +3,12 @@ work, and changes its own code while you talk to it.
 
 ## What it adds
 
-Every built-in is already on; this setup adds how the repository is landed and reviewed:
+Every built-in is already on; this setup adds how the repository is landed:
 
 - `settings.json`: each worktree isolate installs its dependencies, and the lander runs `pnpm check`, then
   `pnpm test:affected` (the tests the landing reaches, whole suites when a shared layer changed), and pushes to `origin`.
 - `agents/{worker,designer,coordinator}.md`: project overlays list only the skills these roles need in their system
   prompts. Any skill is still available through `/skill:<name>`.
-- `agents/reviewer-*.md`: the review team (correctness, simplicity, architecture), each on its own model; the shipped
-  `reviewer` starts them in parallel and returns one merged verdict.
 
 To adopt parts of this setup in another project, ask its @ultimate for a tour (the `adopt-ultimate-setup` skill);
 onboarding offers it too.
