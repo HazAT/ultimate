@@ -14,6 +14,7 @@ import type { JSX } from '@solidjs/web'
 import { cn } from 'cn'
 import { createEffect, createMemo, createSignal, Show } from 'solid-js'
 import { fileChipClass, fileKind } from './file-kind.ts'
+import { ZoomImage } from './image-viewer.solid.tsx'
 
 const icons = {
   image: FileImage,
@@ -36,6 +37,7 @@ export function FileChip(props: {
   progress?: number
   image?: string
   thumbnail?: Promise<Blob | undefined>
+  zoom?: { src: string; label: string }
   children?: JSX.Element
 }) {
   const Icon = dynamic(() => icons[fileKind(props.name, props.mimeType)])
@@ -79,15 +81,30 @@ export function FileChip(props: {
             </Show>
           }
         >
-          {(src) => (
-            <img
-              alt=""
-              class="h-14 w-full rounded-sm object-cover"
-              data-ui="file-chip-image"
-              decoding="async"
-              src={src()}
-            />
-          )}
+          {(src) => {
+            const picture = () => (
+              <img
+                alt=""
+                class="h-14 w-full rounded-sm object-cover"
+                data-ui="file-chip-image"
+                decoding="async"
+                src={src()}
+              />
+            )
+            return (
+              <Show when={props.zoom} fallback={picture()}>
+                {(zoom) => (
+                  <ZoomImage
+                    class="block w-full"
+                    image={{ src: zoom().src, name: props.name }}
+                    label={zoom().label}
+                  >
+                    {picture()}
+                  </ZoomImage>
+                )}
+              </Show>
+            )
+          }}
         </Show>
       </div>
       <p class="w-full truncate px-1 text-center text-[12px] leading-4 text-foreground/90">

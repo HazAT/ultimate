@@ -247,6 +247,10 @@ export function Attached(props: {
               }
               thumbnail={imageThumbnail(image)}
               title={image.note}
+              zoom={{
+                src: `data:${image.mimeType};base64,${image.data}`,
+                label: `Zoom image ${index() + 1}${props.name ? ` in ${props.name}` : ''}`,
+              }}
             >
               <Button
                 aria-label={`Remove image ${index() + 1}${props.name ? ` from ${props.name}` : ''}`}

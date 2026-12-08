@@ -41,6 +41,7 @@ import {
 } from './parse.ts'
 import type { Element, ElementContent } from './parse.ts'
 import { isMentionHref, splitMentions } from '../ai/mentions.ts'
+import { ZoomImage } from '../image-viewer.solid.tsx'
 
 type Rendered = { extension: string; version: number; component: Component<never> }
 
@@ -355,6 +356,12 @@ const hrefOf = (node: Element) => {
   return typeof href === 'string' ? href : ''
 }
 
+const imageOf = (node: Element) => {
+  const { src, alt } = node.properties
+  if (typeof src !== 'string' || !src) return undefined
+  return { src, name: (typeof alt === 'string' && alt) || 'image' }
+}
+
 const onlyImage = (node: Element) =>
   node.tagName === 'p' &&
   node.children.length === 1 &&
@@ -415,7 +422,16 @@ function ElementNode(props: { node: Element; context: Context }): JSX.Element {
       </Match>
       <Match when={props.node.tagName === 'img'}>
         <span class="image">
-          <img alt="" {...attributes()} />
+          <Show
+            when={!props.context.inLink && imageOf(props.node)}
+            fallback={<img alt="" {...attributes()} />}
+          >
+            {(image) => (
+              <ZoomImage image={image()} label={`Zoom ${image().name} (${props.context.place})`}>
+                <img alt="" {...attributes()} />
+              </ZoomImage>
+            )}
+          </Show>
         </span>
       </Match>
       <Match when={onlyImage(props.node)}>{children()}</Match>
