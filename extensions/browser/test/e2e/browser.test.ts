@@ -129,6 +129,61 @@ it('marks the page as driven without a page error from a sandboxed frame', async
   }
 })
 
+// Screenshots of sites behind single sign-on hung on the sign-in redirect for 30 s, then 30 s more sending UI state the
+// page never had: every such call failed after about 60 s without saying why.
+it('fails at once with the reason when a page needs a sign-in, and skips UI state for a page that never loaded', async () => {
+  const directory = await temp('ultimate-browser-sign-in-')
+  const closers: (() => Promise<void>)[] = []
+  const page = createServer((request, response) => {
+    const { port } = page.address() as { port: number }
+    if (request.url === '/private')
+      response.writeHead(302, { location: `http://localhost:${port}/auth/sso` }).end()
+    else if (request.url === '/login-here') response.writeHead(302, { location: '/login' }).end()
+    else if (request.url === '/hang') return
+    else response.end('<p>sign in here</p>')
+  })
+  await new Promise<void>((done) => page.listen(0, '127.0.0.1', done))
+  const host = createTestExtensionHost({
+    home: join(directory, 'home'),
+    projectRoot: directory,
+    resource: <T>(_name: string, create: () => T) => create(),
+    onClose: (close: () => Promise<void>) => closers.push(close),
+    system: () => ({ process: { url: 'http://127.0.0.1:1/' } }),
+  })
+  const screenshot = browserExtension(host).tools!.find((tool) => tool.name === 'screenshot')!
+  const api = { output() {} } as unknown as ToolExecutionApi
+  const { port } = page.address() as { port: number }
+  const shoot = async (path: string, timeoutMs?: number) => {
+    const started = Date.now()
+    const result = await screenshot.execute(
+      { url: `http://127.0.0.1:${port}${path}`, timeoutMs },
+      api,
+      context,
+    )
+    return { result, text: JSON.stringify(result.output), ms: Date.now() - started }
+  }
+  try {
+    const redirected = await shoot('/private')
+    expect(redirected.result.isError).toBe(true)
+    expect(redirected.text).toContain(
+      `/private needs a sign-in: it redirected to http://localhost:${port}/auth/sso`,
+    )
+    expect(redirected.text).toContain(`load http://localhost:${port}/auth/sso directly`)
+    expect(redirected.ms).toBeLessThan(10_000)
+    const ownLogin = await shoot('/login-here')
+    expect(ownLogin.result.isError).toBeFalsy()
+    const hung = await shoot('/hang', 1000)
+    expect(hung.result.isError).toBe(true)
+    expect(hung.text).not.toContain('UI-state writes')
+    expect(hung.ms).toBeLessThan(10_000)
+  } finally {
+    for (const close of closers) await close()
+    page.closeAllConnections()
+    await new Promise((done) => page.close(done))
+    await removeTemp(directory)
+  }
+})
+
 // Phone checks built a 375 px iframe by hand because browser had no viewport size, and those iframes failed often.
 it('drives the page at the given viewport width and height', async () => {
   const directory = await temp('ultimate-browser-viewport-')

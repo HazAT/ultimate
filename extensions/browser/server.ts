@@ -77,6 +77,21 @@ const untilTimeoutMs = 10_000
 const maxUntilTimeoutMs = 120_000
 const closeTimeoutMs = 5_000
 
+const signInHost =
+  /^(accounts\.google\.com|login\.microsoftonline\.com|(login|signin|sso|auth|accounts)\..+)$/i
+const signInPath = /\/(auth|login|log-in|signin|sign-in|sso|saml|oauth2?|openid)(\/|$)/i
+
+function signInPage(url: string) {
+  const { host, pathname } = new URL(url)
+  return signInHost.test(host) || signInPath.test(pathname)
+}
+
+function needsSignIn(url: string, target: string) {
+  return new Error(
+    `${url} needs a sign-in: it redirected to ${target}, and this browser has no session and cannot sign in. Read the page another way, such as its API or CLI, or a request with credentials; to look at the sign-in page itself, load ${target} directly.`,
+  )
+}
+
 function timeout(ms: number) {
   return Object.assign(new Error(`timed out after ${ms / 1000}s`), { name: 'TimeoutError' })
 }
@@ -522,6 +537,7 @@ export default function browserExtension(host: ExtensionHost) {
         ? within(left, work, timeout(totalMs))
         : within(stepMs + extraMs, work)
     }
+    let loaded = false
     const sendUnsavedUiState = (shown: Page) =>
       guard(
         shown.evaluate(() =>
@@ -606,7 +622,21 @@ export default function browserExtension(host: ExtensionHost) {
         )
       }
       api.output(`Loading ${url}\n`)
-      await guard(page.goto(url, { waitUntil: 'domcontentloaded' }))
+      const signIn = Promise.withResolvers<never>()
+      const shown = page
+      shown.on('request', (request) => {
+        const from = request.redirectedFrom()
+        if (
+          from &&
+          request.isNavigationRequest() &&
+          request.frame() === shown.mainFrame() &&
+          new URL(request.url()).host !== new URL(from.url()).host &&
+          signInPage(request.url())
+        )
+          signIn.reject(needsSignIn(url, request.url()))
+      })
+      await guard(Promise.race([page.goto(url, { waitUntil: 'domcontentloaded' }), signIn.promise]))
+      loaded = true
       const result = await action(page, outcomes, png, guard)
       outcomes.push(...(await sendUnsavedUiState(page)))
       const title = await guard(page.title())
@@ -647,7 +677,8 @@ export default function browserExtension(host: ExtensionHost) {
         ],
       }
     } catch (error) {
-      const notSent = page && !context.abortSignal?.aborted ? await sendUnsavedUiState(page) : []
+      const notSent =
+        page && loaded && !context.abortSignal?.aborted ? await sendUnsavedUiState(page) : []
       return {
         isError: true,
         output: [
