@@ -115,7 +115,7 @@ waits, is done or failed comes from committed records (messages' `conversationSt
 
 Each request also labels the conversation with a 1–3 word feature, kept unless the work clearly moves on, because tags
 group landings in the sidebar; a feature set by `rename` is kept regardless. Titles name the goal, not the latest step. The model may name an untitled conversation
-or replace its own last generated title; API titles, renames and creator labels are kept.
+or replace its own last generated title; API titles, renames, titles given to a branch and creator labels are kept.
 
 The task saves the provider response before parsing it and accounts its usage even for stale or invalid results; a
 replayed response is not counted again. A failed request keeps the last summary and retries on the next reply.
