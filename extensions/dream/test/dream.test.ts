@@ -530,7 +530,9 @@ it('reads tool numbers from the trace, with unused tools and frequent errors', a
     43,
   )
   db.close()
-  expect(toolStats(file, ['edit', 'read', 'notify'])).toEqual({
+  expect(toolStats(file, ['edit', 'read', 'notify'], 'fresh-roots')).toEqual({
+    window:
+      'chapter fresh-roots: 1970-01-01T00:00:00.100Z to 1970-01-01T00:00:00.400Z (0.0 hours); earlier chapters keep their own trace',
     since: 100,
     calls: 4,
     tools: [
@@ -554,5 +556,8 @@ it('reads tool numbers from the trace, with unused tools and frequent errors', a
       },
     ],
   })
-  expect(toolStats(join(await temp(), 'none.sqlite'), ['read']).unused).toEqual(['read'])
+  expect(toolStats(join(await temp(), 'none.sqlite'), ['read'], 'fresh-roots')).toMatchObject({
+    window: 'chapter fresh-roots: no tool calls yet; earlier chapters keep their own trace',
+    unused: ['read'],
+  })
 })

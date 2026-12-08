@@ -110,14 +110,35 @@ export function prepare(args: unknown, now: number): Prepared {
   }
 }
 
-export function toolStats(database: string, enabled: readonly string[]): ToolStats {
+const EARLIER_CHAPTERS = 'earlier chapters keep their own trace'
+
+function windowOf(chapter: string, since: number | null, until: number | null) {
+  if (since === null || until === null)
+    return `chapter ${chapter}: no tool calls yet; ${EARLIER_CHAPTERS}`
+  const hours = ((until - since) / 3_600_000).toFixed(1)
+  return `chapter ${chapter}: ${new Date(since).toISOString()} to ${new Date(until).toISOString()} (${hours} hours); ${EARLIER_CHAPTERS}`
+}
+
+export function toolStats(
+  database: string,
+  enabled: readonly string[],
+  chapter: string,
+): ToolStats {
   if (!existsSync(database))
-    return { calls: 0, tools: [], unused: [...enabled].toSorted(), errors: [] }
+    return {
+      window: windowOf(chapter, null, null),
+      calls: 0,
+      tools: [],
+      unused: [...enabled].toSorted(),
+      errors: [],
+    }
   const db = new DatabaseSync(database, { readOnly: true })
   try {
     const window = db
-      .prepare("SELECT min(at) AS since, count(*) AS calls FROM calls WHERE kind = 'tool'")
-      .get() as { since: number | null; calls: number }
+      .prepare(
+        "SELECT min(at) AS since, max(at) AS until, count(*) AS calls FROM calls WHERE kind = 'tool'",
+      )
+      .get() as { since: number | null; until: number | null; calls: number }
     const tools = (
       db
         .prepare(
@@ -147,6 +168,7 @@ export function toolStats(database: string, enabled: readonly string[]): ToolSta
     }))
     const used = new Set(tools.map((tool) => tool.name))
     return {
+      window: windowOf(chapter, window.since, window.until),
       ...(window.since === null ? {} : { since: window.since }),
       calls: window.calls,
       tools,
@@ -463,6 +485,7 @@ export const actions = {
         .extensions()
         .filter((item) => item.enabled)
         .flatMap((item) => item.server?.tools.map((tool) => tool.name) ?? []),
+      host.chapter.name,
     ),
   ),
 }

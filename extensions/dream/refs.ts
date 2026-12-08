@@ -115,6 +115,8 @@ export const SwitchAction = actionRef<{ chapter: string }, never>('dream', 'swit
 
 /** Calls per tool over the trace's window: how often, how often failing, how slow; and enabled tools never called. */
 export type ToolStats = {
+  /** What the numbers cover, in words: the active chapter's trace only, from its first tool call to its last. */
+  window: string
   since?: number
   calls: number
   tools: { name: string; calls: number; failed: number; avgMs: number }[]
