@@ -107,9 +107,11 @@ Four triggers ask the summary model through `requestSummary(tx, host, id, reques
   `conversations.trees`' `abstract`, in the same transaction.
 
 The request reads the original request (kept even after compaction), recent user and assistant text and the previous
-summary and feature; not tools, images or thinking. It times out after 60 seconds. Newer input, a reset or a
-superseding request makes a held result stale; compaction does not. The model judges nothing: whether a conversation
-waits, is done or failed comes from committed records (messages' `conversationState`).
+summary and feature; not tools, images or thinking. It times out after 60 seconds. An answer that fails (no JSON, a
+timeout, or a stop at its 2048-token budget, thinking included) is asked once more, with twice the budget after a stop
+at it; both answers count in the usage. Newer input, a reset or a superseding request makes a held result stale;
+compaction does not. The model judges nothing: whether a conversation waits, is done or failed comes from committed
+records (messages' `conversationState`).
 
 Each request also labels the conversation with a 1–3 word feature, kept unless the work clearly moves on, because tags
 group landings in the sidebar. Titles name the goal, not the latest step. The model may name an untitled conversation

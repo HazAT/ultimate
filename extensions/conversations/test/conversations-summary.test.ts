@@ -745,6 +745,26 @@ it('protects preexisting and in-flight manual titles, and blank rename restores 
   expect(await fixture.titleChanges()).toHaveLength(2)
 })
 
+// Summaries that stopped at the 2048-token budget, thinking included, were discarded with "did not finish".
+it('retries a failed summary once, with twice the budget after it stopped at its length', async () => {
+  const fixture = await launch(false, false, false, true)
+  fixture.generated.mockImplementationOnce(async (_models, _input, _signal, _summary, receipt) => {
+    await receipt.save?.({
+      provider: 'openai-codex',
+      model: 'gpt-6-luna',
+      text: '',
+      stopReason: 'length',
+    })
+    throw new Error('Summary request did not finish')
+  })
+  await fixture.exchange()
+  expect((await fixture.read())?.status).toBe('ready')
+  expect(fixture.generated).toHaveBeenCalledTimes(2)
+  expect(fixture.generated.mock.calls[0][4]).not.toHaveProperty('maxTokens')
+  expect(fixture.generated.mock.calls[1][4]).toMatchObject({ maxTokens: 4096 })
+  expect((await fixture.entries()).filter((entry) => SummaryDiscarded.is(entry))).toEqual([])
+})
+
 it('isolates provider errors', async () => {
   const fixture = await launch(false, false, false, true)
   fixture.generated.mockRejectedValueOnce(new Error('Provider offline'))
@@ -763,7 +783,7 @@ it('isolates provider errors', async () => {
   expect(await fixture.titleChanges()).toEqual([])
   for (let count = 2; count <= 4; count++) await fixture.exchange()
   await until(async () => (await fixture.read())?.status === 'ready')
-  expect(fixture.generated).toHaveBeenCalledTimes(4)
+  expect(fixture.generated).toHaveBeenCalledTimes(5)
 })
 
 it('assesses owned children without renaming them, summarizes ownerless forks, and does not backfill', async () => {

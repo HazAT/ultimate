@@ -650,11 +650,13 @@ export function summaryBehavior(host: SummaryHost, generate = generateSummary) {
       },
       generate: async (task, runtime, context) => {
         let response = await runtime.memo<ResponseReceipt>('response', context)
+        let retried = await runtime.memo<ResponseReceipt>('retry', context)
         let model = await runtime.memo<SummaryModel>('model', context)
         const current = await runtime.snapshot(Summaries, runtime.conversationId, context)
         if (current?.pending !== task.id || current.revision !== task.input.revision) {
           await runtime.commit(async (tx) => {
             await accountResponse(tx, runtime.conversationId, response)
+            await accountResponse(tx, runtime.conversationId, retried)
             return response
               ? discard(tx, runtime.conversationId, {
                   reason: 'stale',
@@ -688,30 +690,40 @@ export function summaryBehavior(host: SummaryHost, generate = generateSummary) {
         }
         try {
           if (!result && model) {
-            result = await generate(
-              runtime.models,
-              checkpoint.input,
-              AbortSignal.any([runtime.signal, AbortSignal.timeout(60_000)]),
-              checkpoint.summary,
-              {
-                model,
+            const chosen = model
+            const session = await sideSession(runtime, runtime.conversationId, context)
+            const ask = (receipt: Omit<SummaryReceipt, 'model' | 'session'>) =>
+              generate(
+                runtime.models,
+                checkpoint.input,
+                AbortSignal.any([runtime.signal, AbortSignal.timeout(60_000)]),
+                checkpoint.summary,
+                { model: chosen, session, ...receipt },
+                task.input.intent
+                  ? 'intent'
+                  : task.input.spawn
+                    ? 'spawn'
+                    : task.input.steer
+                      ? 'steer'
+                      : 'reply',
+                checkpoint.root,
+                checkpoint.abstract,
+              )
+            try {
+              result = await ask({
                 response,
-                session: await sideSession(runtime, runtime.conversationId, context),
-                save: async (received) => {
-                  response = await runtime.memo('response', received, context)
-                  return response
-                },
-              },
-              task.input.intent
-                ? 'intent'
-                : task.input.spawn
-                  ? 'spawn'
-                  : task.input.steer
-                    ? 'steer'
-                    : 'reply',
-              checkpoint.root,
-              checkpoint.abstract,
-            )
+                save: async (received) =>
+                  (response = await runtime.memo('response', received, context)),
+              })
+            } catch (error) {
+              if (runtime.signal.aborted) throw error
+              result = await ask({
+                response: retried,
+                ...(response?.stopReason === 'length' && { maxTokens: 2 * summaryOutputBudget }),
+                save: async (received) =>
+                  (retried = await runtime.memo('retry', received, context)),
+              })
+            }
             result = await runtime.memo('reply', result, context)
           }
         } catch (error) {
@@ -728,6 +740,7 @@ export function summaryBehavior(host: SummaryHost, generate = generateSummary) {
         )
         await runtime.commit(async (tx) => {
           await accountResponse(tx, runtime.conversationId, response)
+          await accountResponse(tx, runtime.conversationId, retried)
           const state = await tx.doc(Summaries, runtime.conversationId)
           const now = runtime.now()
           if (state.pending !== task.id || state.revision !== task.input.revision)
@@ -825,9 +838,11 @@ export function summaryBehavior(host: SummaryHost, generate = generateSummary) {
     },
     abort: async (task, runtime, context) => {
       const response = await runtime.memo<ResponseReceipt>('response', context)
+      const retried = await runtime.memo<ResponseReceipt>('retry', context)
       const model = await runtime.memo<SummaryModel>('model', context)
       await runtime.commit(async (tx) => {
         await accountResponse(tx, runtime.conversationId, response)
+        await accountResponse(tx, runtime.conversationId, retried)
         const state = await tx.doc(Summaries, runtime.conversationId)
         if (state.pending === task.id) {
           delete state.pending
