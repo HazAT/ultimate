@@ -134,6 +134,10 @@ working (purple), watching or scheduled (green), paused and done (grey).
   trigger in words, state line, what a fire does, an enable switch, Run now or Restart, Edit and Delete. A script's
   "script" opens its watcher beside the script detail (pid, uptime, exit, fires, live output or source). Expanding a
   row lists its runs. The panel follows the shown conversation: a watcher shows its script.
+- **Agenda** (List / Agenda in the tab's header; the choice is kept): the runs of the next seven local days grouped
+  by day, each with its time, name and a countdown, the next one marked. Context, event and script triggers, and
+  schedules with more than 168 runs in those days, are listed above it as "No fixed time". Paused automations are left
+  out. A run opens its details, and "Show in list" expands its row in the list.
 - **Sidebar** (`sidebar.top`): up to five active automations, hidden when none; **status-line chip**: the active count
   in the worst colour. Both open the panel.
 - **Transcript:** the `automation` call and the inputs `automations.fired`, `.failed`, `.escalated`, `.writing` render

@@ -30,7 +30,7 @@ import { ConversationsApi } from '../conversations/api.ts'
 import { MessagesApi } from '../messages/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Done, Escalated, Exited, Started } from './refs.ts'
-import { describeSchedule } from './schedule.ts'
+import { describeSchedule } from './schedule.shared.ts'
 import type { Automations as Ledger } from './server.ts'
 import {
   doneText,

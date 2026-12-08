@@ -49,7 +49,7 @@ import {
   EscalateAction,
   EventsAction,
 } from './refs.ts'
-import { describeNext, describeSchedule, nextAt, parseSchedule } from './schedule.ts'
+import { describeNext, describeSchedule, nextAt, parseSchedule } from './schedule.shared.ts'
 import { scheduler } from './scheduler.ts'
 import { triggers, describeTrigger } from './triggers.ts'
 import { concludeWatcher, supervisor } from './supervisor.ts'

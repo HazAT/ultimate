@@ -328,6 +328,36 @@ it('shows watcher output and safely switches to its durable source pane', async 
   expect(view.querySelector('[data-automation="A2"]')).not.toBeNull()
 })
 
+it('shows the agenda and takes a run back to its row in the list', async () => {
+  const digest = {
+    ...reports,
+    id: 'A3',
+    name: 'Daily digest',
+    schedule: { kind: 'cron', expr: '0 9 * * *', tz: 'UTC' },
+    nextAt: Date.now() + 3_600_000,
+  } satisfies AutomationListItem
+  harness.list = [reports, digest]
+  const view = panel()
+  await settle()
+  expect((await act('Automations view', 'setValue', 'agenda')).ok).toBe(true)
+  await settle()
+  expect(view.querySelector('[data-automations-agenda]')).not.toBeNull()
+  expect(view.textContent).toContain('No fixed time')
+  const run = agent
+    .snapshot()
+    .find((item) => !item.offPage && item.label?.startsWith('Daily digest (A3) at '))
+  expect(run).toBeDefined()
+  expect(
+    (await agent.act({ steps: [{ ref: run!.ref, action: 'setOpen', args: [true] }] })).ok,
+  ).toBe(true)
+  expect((await act('Show Daily digest (A3) in the list', 'press')).ok).toBe(true)
+  await settle()
+  await uiState.flush()
+  expect(view.querySelector('[data-automations-agenda]')).toBeNull()
+  expect(uiState.get('ext.automations.view')).toBe('list')
+  expect(uiState.get('ext.automations.expanded')).toContain('A3')
+})
+
 it('rejects a cleared context number instead of using zero', () => {
   const draft = { of: '@ultimate', above: '80', cooldownMinutes: '15', idleHours: '0' }
   expect(contextCondition(draft)).toMatchObject({ above: 80, cooldownMs: 900000, idleFor: 0 })

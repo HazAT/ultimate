@@ -2,6 +2,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { CircleAlert, Plus, Timer } from '@lucide/solid'
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import {
   errorMessage,
   openPanel,
@@ -19,6 +20,7 @@ import { Heading } from './parts.solid.tsx'
 import { AutomationRow } from './row.solid.tsx'
 import { ScriptDetail } from './script.solid.tsx'
 import type { Automation } from './refs.ts'
+import { Agenda } from './agenda.solid.tsx'
 
 export function AutomationsPanel() {
   const shown = useShown()
@@ -34,6 +36,14 @@ export function AutomationsPanel() {
   const refreshList = () => polled().refetch()
   const commands = useCommands()
   const [expanded, setExpanded] = useExtensionUiState<string[]>('expanded', [])
+  const [view, setView] = useExtensionUiState<'list' | 'agenda'>('view', 'list')
+  const showInList = (id: string) => {
+    setView('list')
+    setExpanded((previous) => [...new Set([...previous, id])])
+    requestAnimationFrame(() =>
+      document.querySelector(`[data-automation="${id}"]`)?.scrollIntoView({ block: 'nearest' }),
+    )
+  }
   const [editor, setEditor] = createSignal<{
     automation?: Automation
     opener: HTMLElement | null
@@ -91,6 +101,10 @@ export function AutomationsPanel() {
               Automations
             </Heading>
             <Show when={automations().length > 0}>
+              <SegmentedControl aria-label="Automations view" bind={[view, setView]}>
+                <SegmentedControlItem value="list">List</SegmentedControlItem>
+                <SegmentedControlItem value="agenda">Agenda</SegmentedControlItem>
+              </SegmentedControl>
               <Button
                 aria-label={newLabel}
                 class="-mr-1.5 h-6 gap-1 px-1.5 text-[11.5px] text-muted-foreground hover:text-foreground"
@@ -148,6 +162,9 @@ export function AutomationsPanel() {
                   <Plus class="size-3.5" /> New automation
                 </Button>
               </div>
+            </Match>
+            <Match when={view() === 'agenda'}>
+              <Agenda automations={automations()} now={now()} onShow={showInList} />
             </Match>
             <Match when={true}>
               <ul aria-label="Automations" class="border-t border-border/50">
