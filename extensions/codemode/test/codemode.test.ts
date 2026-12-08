@@ -324,6 +324,23 @@ it('traces a tool a codemode script calls, and its service call, inside the code
   )
   expect((await run(server, `return await tools.probe({});`)).value).toBe('probed')
   const echo = server.extensions.trace.query().find((row) => row.name === 'trace-echo.echo')!
+  // fields keeps only the named columns, so a dream pass can store() a thousand rows.
+  expect(
+    (
+      await run(
+        server,
+        `return (await ultimate.trace({ fields: ['name', 'kind'] })).find((row) => row.name === 'trace-echo.echo');`,
+      )
+    ).value,
+  ).toEqual({ name: 'trace-echo.echo', kind: 'service' })
+  expect(
+    (
+      await run(
+        server,
+        `try { await ultimate.trace({ fields: ['nope'] }) } catch (e) { return String(e) }`,
+      )
+    ).value,
+  ).toContain('fields must name some of id, parent')
   expect(shape(server.extensions.trace.tree(echo.trace))).toEqual([
     [
       'tool',

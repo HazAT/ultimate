@@ -54,13 +54,31 @@ declare const ultimate: {
   apis(): Promise<{ name: string; summary: string }[]>
   /** The contract of one extension: its api.ts (services, documents) and refs.ts (documents, actions with their arguments and results, events), each under a header line. Read it before calling the extension's actions. */
   api(name: string): Promise<string>
-  /** Recorded calls (service, action, reactor, tool, model), oldest first (default `limit` 100, at most 1000): filter by trace id, conversation, or ISO `since`/`until`. With `since`, reads the oldest `limit` calls after `since` (up to `until`); otherwise the newest `limit` calls (before `until`). */
+  /** Recorded calls (service, action, reactor, tool, model), oldest first (default `limit` 100, at most 1000): filter by trace id, conversation, or ISO `since`/`until`. With `since`, reads the oldest `limit` calls after `since` (up to `until`); otherwise the newest `limit` calls (before `until`). `fields` keeps only those columns of each row, small enough to `store()` a thousand. Tool rows carry no `args` (read the call in its `entry`); action and service rows carry the first 300 characters. The active chapter's trace only. */
   trace(query?: {
     trace?: string
     conversation?: number
     since?: string
     until?: string
     limit?: number
+    fields?: (
+      | 'id'
+      | 'parent'
+      | 'trace'
+      | 'at'
+      | 'ms'
+      | 'caller'
+      | 'callee'
+      | 'kind'
+      | 'name'
+      | 'ok'
+      | 'error'
+      | 'args'
+      | 'result'
+      | 'conversation'
+      | 'task'
+      | 'entry'
+    )[]
     project?: string
     machine?: string
   }): Promise<

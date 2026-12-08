@@ -38,6 +38,7 @@ import {
   ToolTask,
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import type { CallRow, TraceQuery } from '../../server/trace.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
 import { shortTitle } from '../../lib/title.ts'
 import { safeToRerun } from '../../lib/replay.ts'
@@ -100,6 +101,25 @@ const KEPT_SUMMARY_LIMIT = 1000
 export { SummaryDoc }
 export const docs = [CodemodeStoreDoc, SummaryDoc, PendingDoc]
 const terminal = { status: 'terminal', outcome: { status: 'completed', result: null } } as const
+
+const TRACE_FIELDS: readonly (keyof CallRow)[] = [
+  'id',
+  'parent',
+  'trace',
+  'at',
+  'ms',
+  'caller',
+  'callee',
+  'kind',
+  'name',
+  'ok',
+  'error',
+  'args',
+  'result',
+  'conversation',
+  'task',
+  'entry',
+]
 
 function localReads(host: ExtensionHost, context: Context) {
   const conversations = () =>
@@ -218,7 +238,24 @@ function localReads(host: ExtensionHost, context: Context) {
       entries(conversation, options as EntriesOptions),
     ),
     search: history('search', 1, ([text, options]) => search(text, options as SearchOptions)),
-    trace: ([query]) => host.trace.query(query ?? {}),
+    trace: ([query]) => {
+      const { fields, ...filters } = (query ?? {}) as TraceQuery & { fields?: unknown }
+      const rows = host.trace.query(filters)
+      if (fields === undefined) return rows
+      if (
+        !Array.isArray(fields) ||
+        !fields.length ||
+        fields.some((field) => !TRACE_FIELDS.includes(field as keyof CallRow))
+      )
+        throw new Error(`fields must name some of ${TRACE_FIELDS.join(', ')}`)
+      return rows.map((row) =>
+        Object.fromEntries(
+          (fields as (keyof CallRow)[]).flatMap((field) =>
+            row[field] === undefined ? [] : [[field, row[field]]],
+          ),
+        ),
+      )
+    },
     traceTree: ([traceId]) => {
       if (typeof traceId !== 'string' || !traceId) throw new Error('traceId must be nonempty')
       return host.trace.tree(traceId)
