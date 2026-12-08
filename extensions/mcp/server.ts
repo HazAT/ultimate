@@ -159,8 +159,21 @@ export async function secrets(host: ExtensionHost) {
 const HARNESS_RESULT_BYTES = 50 * 1024
 const HARNESS_RESULT_LINES = 2000
 
+const leadingInlineFlags = /^\(\?[imsx]+\)/
+
+function caseInsensitiveToolPattern(match: string) {
+  try {
+    return new RegExp(match.replace(leadingInlineFlags, ''), 'i')
+  } catch (error) {
+    throw new Error(
+      `match ${JSON.stringify(match)} is not a JavaScript regex (${error instanceof Error ? error.message : String(error)}): pass a plain pattern on tool names, such as "^gws_" or "slack|drive".`,
+      { cause: error },
+    )
+  }
+}
+
 function listing(server: Server, match: string | undefined) {
-  const pattern = match === undefined ? undefined : new RegExp(match, 'i')
+  const pattern = match === undefined ? undefined : caseInsensitiveToolPattern(match)
   const tools = server.tools.filter((tool) => pattern?.test(tool.name) ?? true)
   const head = `${server.name}: ${tools.length} tools${pattern ? ` match ${pattern}` : ''}. Call one with mcp {server, tool, args}.`
   const full = [

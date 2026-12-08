@@ -483,6 +483,7 @@ export default function codingTools(
   })
   const tracedBashTool = defineTool({
     ...shell,
+    description: `${shell.description} Exit code 1 from diff, cmp or grep means differences found or no match: a result, not a failure.`,
     parameters,
     async execute({ interruptible, background, ...args }, api, context) {
       const refused = bashRefusal(

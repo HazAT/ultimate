@@ -163,7 +163,16 @@ it('connects configured servers, lists and calls their tools, and isolates a fai
   })
   const refused = await run({ server: 'echo', tool: 'echo', args: {} })
   expect(refused).toMatchObject({ isError: true })
-  expect(JSON.stringify(refused)).toContain('echo input: {\\"type\\":\\"object\\"')
+  expect(refused).toEqual({
+    output: [
+      { type: 'text', text: 'echo: ' },
+      {
+        type: 'text',
+        text: 'echo input: {"type":"object","properties":{"text":{"type":"string"}}}',
+      },
+    ],
+    isError: true,
+  })
   const shout = await run({ server: 'echo', tool: 'shout', args: { loud: true } })
   expect(shout).toMatchObject({ isError: true })
   expect(JSON.stringify(shout)).toContain('text is required')
@@ -231,6 +240,10 @@ it('lists a server too large for one tool result by name, and gives the schemas 
   expect(matched).toContain('tool_199: Does thing 199\n  input: {"type":"object"')
   expect(matched).toContain('tool_190: ')
   expect(matched).not.toContain('tool_1: ')
+  expect(await text({ server: 'many', match: '(?i)^TOOL_19\\d$' })).toBe(matched)
+  await expect(text({ server: 'many', match: 'tool_(' })).rejects.toThrow(
+    /^match "tool_\(" is not a JavaScript regex \(.*\): pass a plain pattern/,
+  )
 
   const short = await text({ server: 'short' })
   expect(short).toContain('\nshort_699')
