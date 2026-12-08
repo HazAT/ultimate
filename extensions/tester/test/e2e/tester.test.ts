@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
@@ -221,7 +221,7 @@ it('runs `cd <checkout> && <test>` in a nested checkout of the project, keyed by
   const [first] = await delivered(server, id, 1)
   expect(first.data).toMatchObject({
     status: 'passed',
-    cwd: leaf,
+    cwd: await realpath(leaf),
     command: 'env -u WATCH_REPORT_DEPENDENCIES node --test leaf.test.mjs',
   })
   await callTest(server, id, command)

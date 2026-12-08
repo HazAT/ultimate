@@ -46,7 +46,12 @@ it('matches test runners wherever they run in a command, alone only as one plain
     alone: true,
     dir: '/my-app/v2/web app',
   })
-  for (const command of ['cd app; npm test', 'cd $HOME && npm test', 'cd a b && npm test'])
+  for (const command of [
+    'cd app; npm test',
+    'cd $HOME && npm test',
+    'cd a b && npm test',
+    'CDPATH=group cd app && npm test',
+  ])
     expect(testCommand(command)).toMatchObject({ matched: 'npm test', alone: false })
   expect(testCommand('cd app && timeout 60 npm run test:e2e -- a | tail')).toEqual({
     matched: 'timeout 60 npm run test:e2e -- a',

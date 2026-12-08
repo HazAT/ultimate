@@ -15,7 +15,7 @@ const wrappers = new Set([
 ])
 const packageManagers = new Set(['pnpm', 'npm', 'yarn', 'bun'])
 const flagsWithValue = new Set(['-C', '--dir', '--prefix', '--cwd', '-F', '--filter', '-w'])
-const wrapperFlagsWithValue = new Set(['-u', '--unset'])
+const envFlagsWithValue = new Set(['-u', '--unset'])
 
 const literal = (word: Command['args'][number] | Command['name']) =>
   word?.type === 'Word' ? word.value : (word?.text ?? '')
@@ -24,9 +24,9 @@ function program(command: Command) {
   const all = [command.name, ...command.args].map(literal)
   let index = 0
   while (wrappers.has(all[index] ?? '')) {
-    index++
+    const wrapper = all[index++]
     while (/^(-|\d|\w+=)/.test(all[index] ?? ''))
-      index += wrapperFlagsWithValue.has(all[index]) ? 2 : 1
+      index += wrapper === 'env' && envFlagsWithValue.has(all[index]) ? 2 : 1
   }
   return all.slice(index)
 }
@@ -114,7 +114,13 @@ function cdInto(node: Statement['command'], found: Command, source: string) {
   if (node.type !== 'AndOr' || node.operators.join() !== '&&' || node.commands[1] !== found)
     return undefined
   const [cd] = node.commands
-  if (cd.type !== 'Command' || literal(cd.name) !== 'cd' || cd.args.length !== 1) return undefined
+  if (
+    cd.type !== 'Command' ||
+    literal(cd.name) !== 'cd' ||
+    cd.args.length !== 1 ||
+    cd.prefix.length
+  )
+    return undefined
   return plain(cd, source) ? literal(cd.args[0]) : undefined
 }
 

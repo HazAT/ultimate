@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream, existsSync } from 'node:fs'
 import { mkdir, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
 import { bool, obj, opt, str } from '@earendil-works/pi-schema'
@@ -116,13 +116,14 @@ async function checkoutIn(dir: string, roots: string[]) {
   const real = await realpath(dir).catch(() => '')
   const top =
     real &&
-    (await exec('git', ['rev-parse', '--show-toplevel'], { cwd: real }).then(
+    (await exec('git', ['rev-parse', '--show-toplevel'], { cwd: real, timeout: 30000 }).then(
       ({ stdout }) => stdout.trim(),
       () => '',
     ))
   for (const root of roots) {
     const path = relative(await realpath(root), real)
-    if (top && top === real && !path.startsWith('..') && !isAbsolute(path)) return
+    if (top && top === real && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path))
+      return real
   }
   throw new Error(
     `\`cd ${dir}\` must name the top of a Git checkout inside ${roots.join(' or ')}; for a package in your checkout use the package manager's own flag (\`pnpm --dir app test\`), or run it in bash with \`testReason\`.`,
@@ -480,10 +481,13 @@ export default function tester(
         )
       if (!asked.alone) throw new Error(notAlone)
       if (!api.env) throw new Error('No execution environment is configured')
-      const command = asked.matched
-      const cwd = asked.dir === undefined ? api.env.cwd : resolve(api.env.cwd, asked.dir)
-      if (asked.dir !== undefined)
-        await checkoutIn(cwd, [...new Set([host.projectRoot, api.env.cwd])])
+      const command = asked.dir === undefined ? raw.trim() : asked.matched
+      const cwd =
+        asked.dir === undefined
+          ? api.env.cwd
+          : await checkoutIn(resolve(api.env.cwd, asked.dir), [
+              ...new Set([host.projectRoot, api.env.cwd]),
+            ])
       const { tree, commit, prefix } = await snapshot(cwd).catch((error: unknown) => {
         throw new Error(
           `\`test\` keys its runs by a Git snapshot of ${cwd}, which failed (${String(error).slice(0, 300)}); outside a Git checkout with a commit, run it in bash with testReason.`,
