@@ -181,12 +181,13 @@ it.each(['symlinked home mid-setup', 'branch creation before registration'])(
     await writeFile(
       join(bin, 'git'),
       `#!/bin/sh
+PATH='${process.env.PATH}'
 if [ "$1 $2" = "worktree add" ]; then
-  /usr/bin/git branch "$4" "$6" || exit 1
+  git branch "$4" "$6" || exit 1
   echo branch > '${started}'
   while [ ! -f '${gate}' ]; do sleep 0.05; done
 fi
-exec /usr/bin/git "$@"
+exec git "$@"
 `,
       { mode: 0o755 },
     )
