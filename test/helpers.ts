@@ -54,7 +54,6 @@ const hostMembers = {
   models: true,
   skills: true,
   restart: true,
-  chapter: true,
   access: true,
   viewers: true,
   notice: true,

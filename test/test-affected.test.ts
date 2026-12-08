@@ -25,7 +25,7 @@ it('selects every extension that depends on a changed one, however indirectly', 
   const folders = extensionFolders(['extensions/workspaces/server.ts'], process.cwd())
   expect(folders).toContain('extensions/workspaces/test/')
   expect(folders).toContain('extensions/lineage/test/')
-  expect(folders).toContain('extensions/dream/test/')
+  expect(folders).toContain('extensions/status/test/')
   expect(extensionFolders(['extensions/sounds/voiced.ts'], process.cwd())).not.toContain(
     'extensions/workspaces/test/',
   )

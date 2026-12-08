@@ -123,15 +123,6 @@ it('leaves out what an extension that is off owns', async () => {
   })
 })
 
-it("counts Dream's open ask as waiting, as the Inbox tab does", async () => {
-  const withAsk = host()
-  withAsk.want = ((api: { name: string }) =>
-    api.name === 'dream' ? { waiting: async () => 1 } : services[api.name]) as ExtensionHost['want']
-  const result = await status(withAsk, 0, 1000, signal)
-  expect(result.questions.count).toBe(2)
-  expect(result.waiting).toBe(3)
-})
-
 it('includes optional progress from a project extension and leaves it out otherwise', async () => {
   const project = host()
   const progress = { label: 'run', index: 2, total: 4 }

@@ -186,11 +186,6 @@ export default function todosExtension(host: ExtensionHost) {
   host.implement(TodosApi, {
     add: ({ text, owner, key }) =>
       host.harness().commit((tx) => add(tx, text, owner, key), context),
-    listOpen: async (tx) =>
-      (await tx.doc(Todos, ROOT_CONVERSATION_ID)).items
-        .filter((item) => item.done === undefined)
-        .map(({ text, owner }) => ({ text, owner })),
-    addCarried: append,
   })
   return defineExtension({
     name: 'todos',

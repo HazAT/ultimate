@@ -13,9 +13,6 @@ export interface BackupFile {
 }
 export const backupPath = (dir: string) => join(dir, 'cloud-backup.json')
 
-export const chapterKey = (key: string, chapter: string, first: boolean) =>
-  first ? key : `${key}@${chapter}`
-
 export async function readBackup(dir: string, key: string) {
   const file = await readJson<Partial<BackupFile> | undefined>(backupPath(dir), undefined).catch(
     meansNone,
@@ -40,7 +37,6 @@ export interface BackupOptions {
   secret: string
   machine: string
   key: string
-  chapter: { name: string; number: number }
   dir: string
   projectRoot: string
   force?: boolean
@@ -79,7 +75,6 @@ export async function backUp(o: BackupOptions): Promise<LastBackup> {
       body: JSON.stringify({
         key: o.key,
         name: basename(o.projectRoot),
-        chapter: { name: o.chapter.name, number: o.chapter.number },
         machine: o.machine,
         parent,
         ...(o.force ? { force: true } : {}),

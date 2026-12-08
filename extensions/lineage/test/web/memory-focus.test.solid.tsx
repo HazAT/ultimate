@@ -27,7 +27,6 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 vi.mock('@/sdk/solid', async (original) => ({
   ...(await original<typeof import('@/sdk/solid')>()),
   renderEntry: (_token: unknown, component: unknown) => component,
-  Provided: () => null,
   Header: () => null,
   Sidebar: () => null,
   StatusLine: () => null,

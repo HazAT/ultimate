@@ -24,7 +24,6 @@ import { writeProject } from './project.ts'
 import { projectName, projectSettings } from '../lib/project-setup.ts'
 import { requestSwap } from './supervisor-protocol.ts'
 import type { HoldWebForSwap } from './supervisor-protocol.ts'
-import { activeChapter, prepareChapterSwitch } from '../lib/chapters.ts'
 import { defaultAgent } from '../lib/agents.ts'
 import { secretsAuthContext } from '../lib/secrets.ts'
 import type {
@@ -45,7 +44,7 @@ import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createBuild } from './build.ts'
-import { backUpChaptersBeforeSwap } from './swap-backup.ts'
+import { backUpBeforeSwap } from './swap-backup.ts'
 import { spawn } from '../lib/spawn.ts'
 import { delegatedCore, isolateWork, workMemoryMax, workSpawn } from '../lib/cgroup.ts'
 import { applyHttpProxySettings, configureHttpDispatcher } from './http.ts'
@@ -137,7 +136,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
   const builds = createBuild(ultimateRoot)
   const home = options.home ?? process.env.ULTIMATE_HOME ?? projectHome(projectRoot, userHome)
   await mkdir(home, { recursive: true })
-  let chapter = await activeChapter(home)
+  const database = join(home, 'state.sqlite')
   const runtime = await ModelRuntime.create({
     authContext: secretsAuthContext(userHome),
     ...(startedOnOwnUserHome ? { modelsStorePath: privateModelsStore(userHome) } : {}),
@@ -164,7 +163,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     }
     return found
   }
-  const trace = callTrace(() => chapter.trace)
+  const trace = callTrace(join(home, 'trace.sqlite'))
   const modelCalls = modelTrace(trace)
   registry.install(modelCalls.extension)
   const guardedRuntime = guardToolArguments(runtime, modelCalls)
@@ -219,12 +218,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     builds,
     build: builds.current,
     home,
-    get database() {
-      return chapter.database
-    },
-    get chapter() {
-      return chapter
-    },
+    database,
     callTrace: trace,
     closeTelemetry: async () => {
       await otel?.close()
@@ -259,13 +253,8 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
           projectRoot,
           projectName(projectRoot, await projectSettings(projectRoot, userHome)),
         )
-        if (swappedIn) await backUpChaptersBeforeSwap(home)
-        const chapterSwitch = await prepareChapterSwitch(home, async (file) => {
-          const created = await openNodeSqliteStorage(file)
-          await created.close(context)
-        })
-        chapter = chapterSwitch?.chapter ?? (await activeChapter(home))
-        storage = await openNodeSqliteStorage(chapter.database)
+        if (swappedIn) await backUpBeforeSwap(home, database)
+        storage = await openNodeSqliteStorage(database)
         harness = await Harness.open(
           storage,
           {
@@ -319,7 +308,6 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
           } else await tx.doc(UiState, root.id)
           Object.assign(await tx.doc(AgentDoc, root.id), currentDefaultRootAgent)
         }, context)
-        await chapterSwitch?.finish()
         active = { harness, root, storage }
         const openedHarness = harness
         if (resume) openedHarness.resume()

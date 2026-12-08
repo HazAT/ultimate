@@ -32,8 +32,6 @@ export type { MemoryItem } from './refs.ts'
  * the fork point, `fresh` a fork that starts from the memory brief; the source button carries `label` and `title`.
  */
 export { ForkLine } from './fork-line.solid.tsx'
-/** What the Memory surface shows above the memories (`dream` provides its Dream button). */
-export { MemoryHeader } from './points.web.ts'
 
 /** The project's roots, live in every client; undefined until the stream delivers them. */
 export function useRoots() {

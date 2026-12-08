@@ -85,12 +85,8 @@ declare const ultimate: {
   >
   /** The calls of one trace nested under their parents (`children`), in start order. */
   traceTree(traceId: string, options?: { project?: string; machine?: string }): Promise<unknown[]>
-  /** All stored conversations: id, owner, and for listed ones title, label, cwd, busy, inputAt and concluded. Live rows also give `underway`: own work, owned subagents or queued background results at any depth. chapter reads another chapter read-only (not with project); cross-chapter links are written <chapter>#123. */
-  conversations(options?: {
-    project?: string
-    machine?: string
-    chapter?: string
-  }): Promise<unknown[]>
+  /** All stored conversations: id, owner, and for listed ones title, label, cwd, busy, inputAt and concluded. Live rows also give `underway`: own work, owned subagents or queued background results at any depth. */
+  conversations(options?: { project?: string; machine?: string }): Promise<unknown[]>
   /** Newest-first fork-aware stored history, including before resets and compactions. before is an exclusive entry ID. Entries are compact: message text whole, tool results kept at start and end, args and data cut, no thinking; full returns stored entries. */
   entries(
     conversationId: number,
@@ -101,7 +97,6 @@ declare const ultimate: {
       full?: boolean
       project?: string
       machine?: string
-      chapter?: string
     },
   ): Promise<
     {
@@ -127,7 +122,6 @@ declare const ultimate: {
       full?: boolean
       project?: string
       machine?: string
-      chapter?: string
     },
   ): Promise<{ conversation: number; id: number; kind: string; at?: string; excerpt: string }[]>
   /** Live durable tasks and ownership graph. */
@@ -176,12 +170,6 @@ declare const ultimate: {
   clamped to 1–1000; page `entries` with the oldest returned id as the exclusive `before`.
 - `ultimate.trace(query)` and `traceTree(id)`: recorded service, action, reactor, tool and model calls.
 - `ultimate.doc(kind, conversationId?, options?)`: an exported document or `pi.agent`/`pi.inbox`/`pi.live`/`pi.usage`.
-
-### Other chapters
-
-`conversations`, `entries` and `search` take `{ chapter: '<name>' }`: another listed chapter's database is read
-read-only, without starting tasks, in the same compact form. Closed conversations carry their stored metadata, not live
-activity. Unknown names list the chapters; `chapter` and `project` cannot be combined.
 
 ### Other projects
 

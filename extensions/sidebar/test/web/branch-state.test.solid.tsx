@@ -432,7 +432,7 @@ it('lists a run delegated from a root in flight, since the root row has no sub-a
     },
     {
       id: parseConversationId(23),
-      title: 'Dream pass',
+      title: 'Scout pass',
       label: 'agent',
       parentConversationId: ROOT,
       ownerTaskId: 9 as TaskId,

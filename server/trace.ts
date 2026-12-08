@@ -111,7 +111,7 @@ export function summary(value: unknown) {
   }
 }
 
-export function callTrace(file: string | (() => string), retention = { rows: 200_000, days: 7 }) {
+export function callTrace(file: string, retention = { rows: 200_000, days: 7 }) {
   let database: DatabaseSync | undefined
   let insert: ReturnType<DatabaseSync['prepare']> | undefined
   let buffer: unknown[][] = []
@@ -306,7 +306,7 @@ export function callTrace(file: string | (() => string), retention = { rows: 200
       written.clear()
       polls.clear()
       try {
-        database = new DatabaseSync(typeof file === 'string' ? file : file())
+        database = new DatabaseSync(file)
         const crashSafeBatchedSchema = `PRAGMA busy_timeout = 5000;
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;

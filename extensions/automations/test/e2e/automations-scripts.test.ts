@@ -12,7 +12,6 @@ import { Messages } from '../../../messages/api.ts'
 import { launchHandshake, Automations } from '../../server.ts'
 import { Done, Exited } from '../../refs.ts'
 import type { Automation, AutomationListItem } from '../../types.shared.ts'
-import { prepareChapterRequest } from '../../../../lib/chapters.ts'
 import { context } from '../../../../server/harness.ts'
 import { eventHost, fauxServer, temp, until } from '../../../../test/helpers.ts'
 
@@ -456,30 +455,6 @@ it('stops a recurring script that prints DONE and exits 0 without waking anyone 
   expect(await done()).toHaveLength(2)
 })
 
-it("keeps a later chapter's scripts in their own folder, apart from the first chapter's same id", async () => {
-  const first = await fixture()
-  const legacy = first.folder('A1')
-  await mkdir(join(legacy, 'state'), { recursive: true })
-  await writeFile(join(legacy, 'state/mark'), 'first chapter\n')
-  const { home, userHome } = first
-  await server?.close()
-  server = undefined
-  await prepareChapterRequest(home, 'next')()
-  server = await fauxServer({ ...first.options, home, userHome })
-  const sub = await create(server)
-  expect(sub.id).toBe('A1')
-  const folder = join(userHome, '.ultimate/automations', `${basename(home)}@next`, 'A1')
-  await writeRun(folder, 'echo FIRE later; sleep 60')
-  await call(server, 'resume', sub.id)
-  await until(async () =>
-    (await readFile(join(folder, 'output.log'), 'utf8').catch(() => '')).includes('FIRE later'),
-  )
-  // The first chapter's folder is untouched: no run, no log, its state kept.
-  expect(await readFile(join(legacy, 'state/mark'), 'utf8')).toBe('first chapter\n')
-  await expect(readFile(join(legacy, 'output.log'), 'utf8')).rejects.toThrow('ENOENT')
-  await call(server, 'pause', sub.id)
-})
-
 it('keeps listing and supervising scripts after a reload bumps the ledger version', async () => {
   const { app, folder } = await fixture()
   const sub = await create(app)
@@ -529,7 +504,7 @@ async function committed(root: string, slug: string, script: string) {
   await writeFile(join(dir, 'run'), `#!/bin/sh\n${script}\n`)
   await chmod(join(dir, 'run'), 0o700)
 }
-/** Project records only: dream can independently register its built-in event automation. */
+/** Project records only. */
 async function list(app: NonNullable<typeof server>) {
   const automations = (await app.extensions.invoke(
     'automations',
@@ -607,7 +582,7 @@ it('discovers a committed project automation by slug only in a chosen project, a
   expect(await list(app)).toEqual([])
 })
 
-it("runs a committed manifest's prompt on FIRE, again after a chapter switch", async () => {
+it("runs a committed manifest's prompt on FIRE", async () => {
   const first = await fixture()
   const dir = join(first.root, '.ultimate/automations/notes')
   await mkdir(dir, { recursive: true })
@@ -628,31 +603,24 @@ it("runs a committed manifest's prompt on FIRE, again after a chapter switch", a
     join(first.root, '.ultimate/automations/bad/automation.json'),
     JSON.stringify({ ask: 'x', thinking: 'loud' }),
   )
-  // Discovered once per chapter with the committed profile; with a prompt and no `to`, it wakes nobody.
-  async function firesThePrompt(app: NonNullable<typeof server>) {
-    app.host.faux!.setResponses(Array.from({ length: 4 }, () => fauxAssistantMessage('Filed')))
-    const [found, ...others] = await list(app)
-    expect(others).toEqual([])
-    expect(found).toMatchObject({ id: 'notes', enabled: false, subscribers: [], ...profile })
-    expect(found.script).toMatchObject({ state: 'stopped' })
-    expect(found.script!.to).toBeUndefined()
-    await call(app, 'resume', 'notes')
-    const record = async () => (await app.harness.snapshot(Automations, context))!.automations.notes
-    await until(async () => (await record()).runs[0]?.status === 'done')
-    const run = (await app.harness.conversation((await record()).runs[0].conversationId!, context))!
-    const asked = (await run.context(context)).entries.find((e) => e.kind === 'pi.user')!
-    expect(asked.model![0].content).toContain('File the notes')
-    expect(asked.model![0].content).toContain('Fired: notes')
-    await call(app, 'pause', 'notes')
-  }
-  await firesThePrompt(first.app)
-  await first.app.close()
-  server = undefined
-  await prepareChapterRequest(first.home, 'next')()
-  server = await fauxServer({ ...first.options, home: first.home, userHome: first.userHome })
-  await firesThePrompt(server)
+  // Discovered with the committed profile; with a prompt and no `to`, it wakes nobody.
+  const app = first.app
+  app.host.faux!.setResponses(Array.from({ length: 4 }, () => fauxAssistantMessage('Filed')))
+  const [found, ...others] = await list(app)
+  expect(others).toEqual([])
+  expect(found).toMatchObject({ id: 'notes', enabled: false, subscribers: [], ...profile })
+  expect(found.script).toMatchObject({ state: 'stopped' })
+  expect(found.script!.to).toBeUndefined()
+  await call(app, 'resume', 'notes')
+  const record = async () => (await app.harness.snapshot(Automations, context))!.automations.notes
+  await until(async () => (await record()).runs[0]?.status === 'done')
+  const run = (await app.harness.conversation((await record()).runs[0].conversationId!, context))!
+  const asked = (await run.context(context)).entries.find((e) => e.kind === 'pi.user')!
+  expect(asked.model![0].content).toContain('File the notes')
+  expect(asked.model![0].content).toContain('Fired: notes')
+  await call(app, 'pause', 'notes')
   // Removing the prompt writes it out of the manifest, and `to` falls back to @ultimate.
-  await server.extensions.invoke(
+  await app.extensions.invoke(
     'automations',
     'update',
     { id: 'notes', prompt: '' },
@@ -665,11 +633,11 @@ it("runs a committed manifest's prompt on FIRE, again after a chapter switch", a
     model: profile.model,
     thinking: 'low',
   })
-  expect((await list(server))[0]).toMatchObject({
+  expect((await list(app))[0]).toMatchObject({
     subscribers: ['@ultimate'],
     script: { to: '@ultimate' },
   })
-  expect((await list(server))[0].prompt).toBeUndefined()
+  expect((await list(app))[0].prompt).toBeUndefined()
 })
 
 it('creates a project automation in the checkout with a committed manifest', async () => {

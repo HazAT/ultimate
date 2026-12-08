@@ -30,8 +30,7 @@ documents, tools and model-facing text.
   (`extensions/workspaces/README.md`).
 - **Notes.** `note { to: id | 'root', text }` writes a `lineage.note` without waking the target; its model reads
   `Note from #N: …` with its next input, and future branches inherit notes in the tally. Note cards use the `--note`
-  theme token. A note, notify or message to an id a closed chapter holds is refused with an error naming that chapter,
-  the `subagents` `continue` action that continues it in this one, and how to read it.
+  theme token.
 - **Notify.** `notify { id, wake? }` waits until the target and its subagents are idle with a final answer written
   after the call (a run that ended in a tool call, an error or a stop does not count), then delivers `#id finished ·
   <title>` with its latest such answer (at most 1500 characters): as a follow-up (`lineage.finished`), or with
@@ -79,13 +78,11 @@ of at most 120 characters, `body` at most 2000 (10000 for `archive`), `source` a
   `lineage.branch` records `brief: true`.
 - **What earns a memory.** Only what a branch cannot learn from the code, docs, its instructions or the history and
   would get wrong without it: how the user likes to work, standing decisions with their reason, lessons from real
-  incidents. Landings write no memory; @ultimate remembers by judgment, and each dream's memory pass prunes what no
-  longer passes that test. An `archive` memory is the exception: a shelved feature's whole archive entry in its body (the
+  incidents. Landings write no memory; @ultimate remembers by judgment, and prunes what no longer passes that test. An `archive` memory is the exception: a shelved feature's whole archive entry in its body (the
   `archive` skill), kept until the user drops the feature for good.
 
 The **Memory** surface (`MEMORY_SURFACE` in `ui.solid.tsx`, opened from the sidebar's Memory row) shows every root's memory
-grouped into Decisions, Facts, Lessons and Archived, newest first, with a filter, the count and brief size, and the `MemoryHeader`
-point (dream's Dream button). A row expands to its body and source; its trash icon calls `forget`. `useOpenMemory(slug?)`
+grouped into Decisions, Facts, Lessons and Archived, newest first, with a filter, the count and brief size. A row expands to its body and source; its trash icon calls `forget`. `useOpenMemory(slug?)`
 and `MemoryChip` open it on one memory.
 
 ### Memory review

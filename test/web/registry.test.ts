@@ -466,7 +466,7 @@ describe('web extension registry', () => {
         }),
       [path('b')]: async () =>
         module({
-          entries: { 'dream.prepared': attention(component('card')), other: component('other') },
+          entries: { 'my.card': attention(component('card')), other: component('other') },
           tools: { setup: attention(component('setup')) },
         }),
     })
@@ -477,7 +477,7 @@ describe('web extension registry', () => {
       vi.fn(),
     )!
     const setup = { type: 'toolCall' as const, id: 's', name: 'setup', arguments: {} }
-    expect(thread!(row('dream.prepared'), {})).toBe(true)
+    expect(thread!(row('my.card'), {})).toBe(true)
     expect(thread!(row('other'), {})).toBe(false)
     expect(summary).toMatchObject({ extension: 'a', component: Summary })
     expect(keeps(setup, {})).toBe(true)

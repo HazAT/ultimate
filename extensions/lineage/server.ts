@@ -78,7 +78,6 @@ import { hasLogin, hostDefault } from '../../lib/agents.ts'
 import { admitCompaction } from '../../lib/compaction.ts'
 import { githubRepo } from '../../lib/project-identity.ts'
 import { safeToRerun } from '../../lib/replay.ts'
-import { inputToUnknown } from '../../lib/chapters.ts'
 import { affinity, sideSession } from '../../lib/side-session.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { UiState } from '../../shared/ui-state.ts'
@@ -1357,7 +1356,7 @@ export default function lineageExtension(host: ExtensionHost) {
           const target = await leaveNote(host, id, text, { from: api.conversationId }).catch(
             async (error: unknown) => {
               if (id === 'root' || (await host.harness().conversation(id, ctx))) throw error
-              throw await inputToUnknown(host, id, `No conversation #${id}`)
+              throw new Error(`No conversation #${id}`)
             },
           )
           return { output: [{ type: 'text', text: `Left a note in #${target}.` }] }
@@ -1394,9 +1393,7 @@ export default function lineageExtension(host: ExtensionHost) {
             const receipt = await tx.doc(NotifyReceipts, api.taskId)
             if (receipt.calls[api.callId]) return [...receipt.calls[api.callId]]
             if (!(await tx.conversation(target)))
-              throw await inputToUnknown(
-                host,
-                target,
+              throw new Error(
                 `No conversation #${target}; check the id with codemode \`ultimate.conversations()\`.`,
               )
             if (await concludedTree(host, tx, target))

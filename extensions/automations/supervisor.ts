@@ -8,12 +8,11 @@ import type {
 import { constants } from 'node:fs'
 import type { Dirent } from 'node:fs'
 import { access, appendFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { defineTask, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
-import { chapterScriptsRoot } from '../../lib/chapters.ts'
 import { isMissing, settled } from '../../lib/errors.shared.ts'
 import type { AgentDefinition } from '../../lib/agents.ts'
 import {
@@ -185,9 +184,8 @@ export function supervisor(
     closing: false,
   }))
   const { runs, launches, effects } = reloadStableProcessState
-  const chapterIsolatedRuntimeRoot = () =>
-    chapterScriptsRoot(host.userHome, host.home, host.chapter.name)
-  const folder = (id: string) => join(chapterIsolatedRuntimeRoot(), id)
+  const scriptsRoot = join(host.userHome, '.ultimate/automations', basename(host.home))
+  const folder = (id: string) => join(scriptsRoot, id)
   const projectDir = (id: string) => join(host.projectRoot, '.ultimate/automations', id)
   const runPath = (sub: Pick<Automation, 'id' | 'scope'>) =>
     join(sub.scope === 'project' ? projectDir(sub.id) : folder(sub.id), 'run')
@@ -832,7 +830,7 @@ export function supervisor(
     reloadStableProcessState.closing = false
     let runtimeFoldersBeyondLedger: Dirent[]
     try {
-      runtimeFoldersBeyondLedger = await readdir(chapterIsolatedRuntimeRoot(), {
+      runtimeFoldersBeyondLedger = await readdir(scriptsRoot, {
         withFileTypes: true,
       })
     } catch (error) {

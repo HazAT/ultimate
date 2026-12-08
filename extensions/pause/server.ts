@@ -24,9 +24,6 @@ import type {
   RunningTask,
 } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import { hold, release } from '../../lib/harness-hold.ts'
-
-const HOLDER = 'pause'
 
 const State = defineDoc<PauseDocState>({
   kind: PauseDoc.kind,
@@ -46,7 +43,7 @@ const sharedPauseFlag = (host: Pick<ExtensionHost, 'resource'>) =>
 
 function holdRetryDuringPublication(host: Host) {
   sharedPauseFlag(host).paused = true
-  hold(host, HOLDER)
+  host.harness().hold()
 }
 
 const read = async (host: Host) =>
@@ -128,7 +125,7 @@ async function state(host: Host): Promise<PauseState> {
 
 async function holdAndRecordPause(host: Host, limit?: RateLimit) {
   const harness = host.harness()
-  hold(host, HOLDER)
+  harness.hold()
   sharedPauseFlag(host).paused = true
   await harness.commit(async (tx) => {
     const doc = await tx.doc(State, ROOT_CONVERSATION_ID)
@@ -250,7 +247,7 @@ async function holdRetryOrRelease(host: Host, limit: RateLimit) {
   } catch (error) {
     const { paused } = await read(host)
     sharedPauseFlag(host).paused = paused
-    if (!paused) release(host, HOLDER)
+    if (!paused) host.harness().release()
     throw error
   }
   await writePauseLimitOnce(host, await read(host))
@@ -362,7 +359,7 @@ async function noteRunsThenRelease(host: Host, auto = false) {
   }, context)
   rearmAutoPlay(host, await read(host))
   sharedPauseFlag(host).paused = false
-  release(host, HOLDER)
+  host.harness().release()
   return state(host)
 }
 
@@ -374,7 +371,7 @@ export default function pauseExtension(host: Host) {
       const doc = await read(host)
       sharedPauseFlag(host).paused = doc.paused
       if (!doc.paused) return
-      hold(host, HOLDER)
+      host.harness().hold()
       rearmAutoPlay(host, doc)
       await writePauseLimitOnce(host, doc)
     })

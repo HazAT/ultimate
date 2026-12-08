@@ -1,5 +1,3 @@
-import { Worker } from 'node:worker_threads'
-import { settled } from '../../lib/errors.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
@@ -7,9 +5,6 @@ import type {
   EntryRecord,
   EntryId,
 } from '@earendil-works/pi-durable'
-import { openChapter } from '../../lib/chapter-read.ts'
-import { chapterFiles, readChapters } from '../../lib/chapters.ts'
-import { shortTitle } from '../../lib/title.ts'
 
 export const limit = (value: unknown, fallback = 100) => {
   const n = value ?? fallback
@@ -34,8 +29,6 @@ export function concludedWithOwners(records: readonly ConversationRecord[], conc
     records.filter((record) => done.has(topOwner(record.id))).map((record) => record.id),
   )
 }
-
-export type HistoryRead = 'conversations' | 'entries' | 'search'
 
 export type SearchOptions = {
   conversationId?: ConversationId
@@ -114,105 +107,4 @@ export function compactEntry(entry: EntryRecord) {
     ...(entry.data !== undefined &&
       !entry.kind.startsWith('pi.') && { data: cut(JSON.stringify(entry.data), 500) }),
   }
-}
-
-export async function closedChapter(home: string, active: string, options: unknown) {
-  if (
-    !options ||
-    typeof options !== 'object' ||
-    !('chapter' in options) ||
-    options.chapter === undefined
-  )
-    return undefined
-  if ('project' in options && options.project !== undefined)
-    throw new Error('chapter and project cannot be used together')
-  const chapter = options.chapter
-  if (typeof chapter !== 'string') throw new Error('chapter must be a name')
-  const { chapters } = await readChapters(home)
-  if (!chapters.some(({ name }) => name === chapter))
-    throw new Error(
-      `Unknown chapter ${chapter}. Chapters: ${chapters.map(({ name }) => name).join(', ')}`,
-    )
-  return chapter === active ? undefined : chapterFiles(home, chapter).database
-}
-
-let previousChapterRead: Promise<void> = Promise.resolve()
-
-export function readChapterOffThread(
-  database: string,
-  op: HistoryRead,
-  args: unknown[],
-  signal?: AbortSignal,
-) {
-  const read = previousChapterRead.then(
-    () =>
-      new Promise<unknown>((resolve, reject) => {
-        signal?.throwIfAborted()
-        const worker = new Worker(new URL('./chapter-worker.ts', import.meta.url), {
-          workerData: { database, op, args },
-        })
-        worker.once('message', resolve)
-        worker.once('error', reject)
-        worker.once('exit', (code) =>
-          reject(new Error(`Chapter read worker exited with code ${code} without an answer`)),
-        )
-      }),
-  )
-  previousChapterRead = settled(read)
-  return read
-}
-
-export function readChapter(database: string, op: HistoryRead, args: unknown[]) {
-  using chapter = openChapter(database)
-  if (op === 'conversations') {
-    const concluded = chapter.document('ultimate.ui', 1)?.['ext.conversations.concluded']
-    const records = chapter.conversations()
-    const done = concludedWithOwners(records, concluded)
-    const busy = chapter.busyConversations()
-    return records.map((record) => {
-      const metadata = chapter.document('ultimate.metadata', record.id) ?? {}
-      const cwd = chapter.document('pi.agent', record.id)?.cwd
-      const title = metadata.title ?? metadata.inputTitle
-      return {
-        ...record,
-        ...(typeof title === 'string' && { title: shortTitle(title) }),
-        ...(metadata.label !== undefined && { label: metadata.label }),
-        ...(cwd !== undefined && { cwd }),
-        busy: busy.has(record.id),
-        ...(metadata.inputAt !== undefined && { inputAt: metadata.inputAt }),
-        ...(done.has(record.id) && { concluded: true }),
-      }
-    })
-  }
-  const matches: unknown[] = []
-  if (op === 'entries') {
-    const options = (args[1] ?? {}) as EntriesOptions
-    const count = limit(options.limit)
-    for (const entry of chapter.entries(id(args[0]), options.before)) {
-      if (!options.kinds || options.kinds.includes(entry.kind))
-        matches.push(options.full ? entry : compactEntry(entry))
-      if (matches.length === count) break
-    }
-  } else {
-    const text = args[0]
-    if (typeof text !== 'string' || !text) throw new Error('search text must be nonempty')
-    const options = (args[1] ?? {}) as SearchOptions
-    const count = limit(options.limit)
-    const records =
-      options.conversationId === undefined
-        ? chapter.conversations()
-        : [{ id: id(options.conversationId) }]
-    for (const record of records) {
-      for (const entry of chapter.entries(
-        record.id,
-        undefined,
-        text.isWellFormed() ? text : undefined,
-      )) {
-        const hit = searchHit(entry, text, options)
-        if (hit) matches.push(hit)
-        if (matches.length === count) return matches
-      }
-    }
-  }
-  return matches
 }

@@ -2,7 +2,6 @@ import { NetworkIcon } from '@lucide/solid'
 import { defineWebExtension, ErrorReport, provide } from '@/sdk/solid'
 import { agentsPanel } from '../models/ui.solid.tsx'
 import { SubagentCall } from './call.solid.tsx'
-import { ChapterNotice, Continued } from './continue.solid.tsx'
 import { DefinitionDialog } from './definitions.solid.tsx'
 import { errorReport } from './error-report.solid.tsx'
 import { AgentInbox } from './inbox.solid.tsx'
@@ -25,14 +24,12 @@ export default defineWebExtension({
   entries: {
     'subagents.instruction': AgentInput,
     'subagents.report': AgentInput,
-    'subagents.continued': Continued,
     'subagents.note': () => null,
   },
   inbox: AgentInbox,
   provides: [provide(ErrorReport, () => () => errorReport)],
   slots: {
     overlay: [DefinitionDialog, LandOnUltimate],
-    'transcript.top': [ChapterNotice],
     'header.right': [AgentMessages],
   },
   commands: [

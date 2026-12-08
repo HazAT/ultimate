@@ -14,7 +14,7 @@ export function roleOf(label: string | undefined, standing: boolean): Role {
   if (!label) return 'other'
   if (label === 'coordinator') return 'coordinator'
   if (label === 'worker' || label === 'designer') return 'worker'
-  if (label === 'scout' || label === 'dream-pass') return 'scout'
+  if (label === 'scout') return 'scout'
   if (label === 'lander') return 'lander'
   if (label.startsWith('reviewer')) return 'reviewer'
   return 'other'

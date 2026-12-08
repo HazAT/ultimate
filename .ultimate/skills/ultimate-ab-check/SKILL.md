@@ -94,4 +94,4 @@ seconds, and the run ids. Then the limits, always:
 - Compare time medians only between runs of one eval commit (eval changed how it measures at 877baca); passes,
   routing and cost compare across eval commits.
 - Name the paths the change touches that the scenario never reaches (an error branch, compaction, an automation
-  fire, a chapter change). Those stay covered only by the regression test for the change.
+  fire). Those stay covered only by the regression test for the change.

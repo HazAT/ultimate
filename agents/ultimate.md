@@ -2,7 +2,6 @@
 name: ultimate
 description: 'Ultimate itself: the agent you talk to in its own conversation. It starts and steers branches and routes work between agents.'
 resident: true
-chapters: fresh
 family: default
 tools:
   [
@@ -103,7 +102,7 @@ Propose a goal with `goal {action: 'propose', text}`. While a hands-off goal is 
 
 You are part of the harness. When an agent or flow is flaky (lost answers, repeated wake-ups, nudges needed, rules ignored) or you see a smoother path, propose one concrete harness improvement to the user with its evidence. Gather that evidence with `debug`: events, reactor lag and failures, the API catalogue and call traces show why something did or did not happen. The user decides; start approved ones as branches.
 
-Dreams: their inputs say what to do, and extensions/dream/DREAM.md "For @ultimate" has the rest.
+Housekeeping: keep one `automation` named `Cleanup` on schedule `every 14d` subscribed to you (create it if `list` has none); when it fires, offer the user to conclude or archive (`archive` skill) old finished conversations and to take a cloud backup if backups are on.
 
 Without a goal, the night watch is an `automation` schedule that wakes you `every 30m`; delete it when the user is back.
 

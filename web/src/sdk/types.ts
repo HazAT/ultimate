@@ -624,7 +624,7 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
 
 const marked = new WeakSet<object>()
 /**
- * Marks an entry or tool renderer as one that asks the user to act or decide, such as a Fall asleep card: in a compact
+ * Marks an entry or tool renderer as one that asks the user to act or decide, such as a question card: in a compact
  * transcript its rows never fold away, and the stretch around them splits. Register it wrapped:
  * `entries: { 'my.kind': attention(MyCard) }`. The card shows it is still open with `<Card attention>`.
  */

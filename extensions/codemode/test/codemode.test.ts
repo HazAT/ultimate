@@ -22,7 +22,6 @@ import {
   createTestExtensionHost,
 } from '../../../test/helpers.ts'
 import { context } from '../../../server/harness.ts'
-import { FIRST_CHAPTER, prepareChapterRequest } from '../../../lib/chapters.ts'
 import { SummaryDoc, withDefaultTimeout } from '../server.ts'
 import { CodemodeStoreDoc } from '@earendil-works/pi-durable/codemode'
 import { Summarized } from '../refs.ts'
@@ -67,15 +66,7 @@ async function fixture() {
       .replace("'../../lib/agents.ts'", JSON.stringify(resolve('lib/agents.ts')))
       .replace("'../../lib/api-files.ts'", JSON.stringify(resolve('lib/api-files.ts'))),
   )
-  for (const file of [
-    'api.ts',
-    'chapter-worker.ts',
-    'chapters.ts',
-    'models.ts',
-    'projects.ts',
-    'refs.ts',
-    'summary.ts',
-  ])
+  for (const file of ['api.ts', 'history.ts', 'models.ts', 'projects.ts', 'refs.ts', 'summary.ts'])
     await cp(resolve('extensions/codemode', file), join(ultimateRoot, 'extensions/codemode', file))
   const options = {
     ultimateRoot,
@@ -94,36 +85,32 @@ async function fixture() {
   await writeFile(join(server.host.home, 'scratch.txt'), 'before\n')
   return { server, options }
 }
-it('reads an inactive chapter through the sandbox and rejects project with chapter', async () => {
+it('reads history kept across a restart through the sandbox', async () => {
   const { server, options } = await fixture()
   await server.harness.commit(async (tx) => {
-    await tx.appendEntry(server.root.id, {
-      kind: 'chapter.note',
-      data: { text: 'closed-chapter-needle' },
-    })
+    await tx.appendEntry(server.root.id, { kind: 'restart.note', data: { text: 'kept-needle' } })
   }, context)
   const long = (
     (
       await post(server, '/api/conversations', {
-        title: `Closed chapter work ${'with a long prompt '.repeat(400)}`,
+        title: `Kept work ${'with a long prompt '.repeat(400)}`,
       })
     ).data as { id: number }
   ).id
   const live = (await server.root.entries({}, 100, undefined, context)).items.filter(
-    (entry) => entry.kind === 'chapter.note',
+    (entry) => entry.kind === 'restart.note',
   )
   await server.vite.watcher.close()
   await server.close()
   servers.splice(servers.indexOf(server), 1)
-  await prepareChapterRequest(options.home, 'next')()
   const next = await createServer(options)
   servers.push(next)
   const result = await run(
     next,
     `return {
-    entries: await ultimate.entries(${server.root.id}, { chapter: '${FIRST_CHAPTER}', kinds: ['chapter.note'], full: true }),
-    search: await ultimate.search('closed-chapter-needle', { chapter: '${FIRST_CHAPTER}', limit: 1, full: true }),
-    conversations: await ultimate.conversations({ chapter: '${FIRST_CHAPTER}' })
+    entries: await ultimate.entries(${server.root.id}, { kinds: ['restart.note'], full: true }),
+    search: await ultimate.search('kept-needle', { limit: 1, full: true }),
+    conversations: await ultimate.conversations()
   };`,
   )
   expect(result.data.isError).not.toBe(true)
@@ -134,19 +121,10 @@ it('reads an inactive chapter through the sandbox and rejects project with chapt
       expect.objectContaining({ id: server.root.id }),
       expect.objectContaining({
         id: long,
-        title: expect.stringMatching(/^Closed chapter work with a long prompt .*…$/),
+        title: expect.stringMatching(/^Kept work with a long prompt .*…$/),
       }),
     ]),
   })
-  const { conversations } = result.value as {
-    conversations: { id: number; title: string }[]
-  }
-  expect(conversations.find((item) => item.id === long)!.title.length).toBeLessThanOrEqual(60)
-  const conflict = await run(
-    next,
-    `return await ultimate.entries(1, { project: 'anything', chapter: '${FIRST_CHAPTER}' });`,
-  )
-  expect(conflict.output).toContain('chapter and project cannot be used together')
 })
 
 it('names the fix when a script describes an unknown tool', async () => {

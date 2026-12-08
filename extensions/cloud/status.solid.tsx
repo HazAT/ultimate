@@ -25,16 +25,13 @@ const mb = (bytes: number) => {
 const smallButton = 'h-6 font-sans text-[12px]'
 
 function statusLabel(state: CloudState) {
-  const status = state.backup
+  return state.backup
     ? 'backing up…'
     : state.conflict
       ? 'backup refused'
       : state.lastBackup
         ? `backed up ${since(state.lastBackup.at)}`
         : 'no backup yet'
-  return state.chapter && state.chapter.number > 1
-    ? `Chapter ${state.chapter.number} · ${state.chapter.name} · ${status}`
-    : status
 }
 
 function backupDetails({ backup, lastBackup }: CloudState) {

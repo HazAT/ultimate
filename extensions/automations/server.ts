@@ -32,7 +32,7 @@ import { SubagentsApi } from '../subagents/api.ts'
 import { MessagesApi } from '../messages/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
-import { AutomationsApi, Hold } from './api.ts'
+import { AutomationsApi } from './api.ts'
 import {
   CreateAction,
   DeleteAction,
@@ -854,7 +854,6 @@ export default function automations(host: ExtensionHost) {
   host.need(MessagesApi)
   host.need(WorkspacesApi)
   host.want(Branches)
-  host.want(Hold)
   host.need(ConversationsApi)
   const api = backend(host)
   backends.set(host, api)

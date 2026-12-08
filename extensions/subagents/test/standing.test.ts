@@ -296,7 +296,7 @@ it('keeps one ownerless standing conversation, refreshes its definition and recr
   ])
 })
 
-// #568566: a new chapter opened with an empty Standing document, so resident agents vanished until addressed.
+// #568566: a fresh database opened with an empty Standing document, so resident agents vanished until addressed.
 it('gives every resident definition its conversation when the project opens, once', async () => {
   const { host, reopen } = await fixture()
   expect(await host.harness.snapshot(Standing, ROOT_CONVERSATION_ID, ctx)).toBeUndefined()

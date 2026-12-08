@@ -46,9 +46,9 @@ it('groups by meaning, whoever owns the task, and keeps an unknown kind under it
   expect(
     meaning(
       task('ultimate.automation-scheduler', { status: 'sleeping', phase: 'sleep', until: at }),
-      { automation: 'Dream before compaction' },
+      { automation: 'Nightly summary' },
     ),
-  ).toMatchObject({ group: 'scheduled', text: 'Dream before compaction', until: at })
+  ).toMatchObject({ group: 'scheduled', text: 'Nightly summary', until: at })
   expect(
     meaning(task('workspaces.lander', { status: 'running', phase: 'land' }), {
       conversation: 7 as ConversationId,

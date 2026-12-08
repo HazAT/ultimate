@@ -13,13 +13,12 @@ Exactly one per automation:
 - **Event.** `event: {name, where?}` fires for matching domain events after creation or resume. `automation events`
   lists the supported names and filter fields. `where` compares top-level data with strict equality; a value `@name`
   stands for that standing agent's conversation when the event comes, so `conversations.compacted where
-  conversation=@ultimate` follows @ultimate across chapters. Events from the automation's own prompt runs are ignored.
+  conversation=@ultimate` follows @ultimate's current conversation. Events from the automation's own prompt runs are ignored.
 - **Context.** `condition: {metric: 'context', of: '@name' | '#id', above: 80, cooldownMs?: 3600000, idleFor?}` fires
   when the conversation's context crosses `above`, then re-arms only after it drops below `above - 10`. The cooldown
   counts from the condition's own last crossing, not manual runs. With `idleFor` (ms) it also waits until the user gave
   `of` no input for that long (`idleFor: 0` on update removes it): above the threshold it sleeps in an
-  `ultimate.automation-idle` task until then, and user input in the meantime makes it sleep again from that input. Dream ships two of these on `@ultimate`
-  (`extensions/dream/README.md`).
+  `ultimate.automation-idle` task until then, and user input in the meantime makes it sleep again from that input.
 - **Script.** `ask` instead of a schedule: a `watcher` agent writes an executable `run`, tests it by hand until one
   check succeeds and calls `automation resume {id}`. Stdout `FIRE [text]` fires with that one line; stderr and other
   stdout, including later lines of a multi-line text, are progress. `once` (default true) makes the first FIRE finish
@@ -43,15 +42,11 @@ Each automation has one or both:
   conversation answers only after a later run succeeded stays failed, so a continuation that waited out the host's
   sleep sends no second answer.
 - `subscribers` wakes existing conversations with an `automations.fired` input `{id, name, text}`. A subscriber is
-  `#12` or a standing agent's `@name`, resolved at delivery, so `@ultimate` follows it across chapters. With a
+  `#12` or a standing agent's `@name`, resolved at delivery, so `@ultimate` follows its current conversation. With a
   `prompt`, subscribers are woken when each run ends instead, with an `automations.finished` input whose text is the
   run's answer (or `Run failed: …`, then the answer again if it recovers); an aborted run wakes no one. A subscriber that is a branch is told where its final
   answer goes (its starter, through `workspaces.branches`) and that an empty answer sends nothing, so a monitor with
   nothing to report ends its turn quietly.
-
-The owner of an automation can hold its fires through the `automations.hold` extension point: a held fire is dropped
-before it starts a run, wakes a subscriber or emits `automations.fired` (a condition still counts the crossing). Dream
-provides it to hold its built-ins once the chapter has dreamed.
 
 Without either, create subscribes the caller; nothing may leave an automation with neither. To be reminded, subscribe:
 a prompt run costs a whole agent turn per fire. The seventh fire within an hour pauses the automation instead,
@@ -86,9 +81,7 @@ Lifecycle events: `automations.started`, `.fired` `{id, text, fire}`, `.done`, `
 
 User scripts live in `~/.ultimate/automations/<project>/<id>/`: executable `run`, persistent `state/`, `output.log`
 (about 2000 lines / 256 KiB) and `pid`. A user script starts in this folder, not in a repository, so it passes the
-repository or path explicitly (`gh --repo`, `git -C`, absolute paths). Ids restart in every chapter, so a chapter after
-the first keeps its scripts in `<project>@<chapter>/<id>/` instead; the first chapter's folders stay where they were,
-and switching chapters never shares a folder. Scripts get `AUTOMATION_ID` and `AUTOMATION_STATE` (the `state/` folder: keep files inside it), plus only the named
+repository or path explicitly (`gh --repo`, `git -C`, absolute paths). Scripts get `AUTOMATION_ID` and `AUTOMATION_STATE` (the `state/` folder: keep files inside it), plus only the named
 `secrets` from Secrets; records never hold their values. Script state must survive a restart: open stops leftover
 processes and relaunches enabled running scripts.
 
@@ -104,7 +97,7 @@ Commit shared scripts as:
 
 `ask` is required; `name` defaults to its first 80 characters, `once` to true, `to` (the standing agent woken on every
 machine) to `@ultimate`. The manifest may also hold the run profile, `prompt` with optional `agent`, `model`
-(`{"provider":"…","modelId":"…"}`) and `thinking`, so each FIRE starts a prompt run in every chapter and on every
+(`{"provider":"…","modelId":"…"}`) and `thinking`, so each FIRE starts a prompt run on every
 machine; a profile set by `create` or `update` is written there. A field of the wrong shape makes the manifest invalid;
 an unknown `agent` or model fails each run at FIRE. With a `prompt`, `to` defaults to no one: name it to wake that
 agent with each run's answer. Slugs match `^[a-z][a-z0-9-]*$`, at most 63 characters. Runtime state stays

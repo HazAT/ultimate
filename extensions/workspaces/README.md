@@ -63,7 +63,7 @@ never races its own removal; recovery finishes interrupted removals and returns 
 `ready`.
 
 On open, a background pass releases concluded conversations' checkouts, then `sweep` removes clean checkouts in
-`<home>/worktrees` that no record knows (an earlier chapter made them), naming the others in a notice.
+`<home>/worktrees` that no record knows, naming the others in a notice.
 
 ## Tool, actions and service
 

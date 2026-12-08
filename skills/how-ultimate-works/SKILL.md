@@ -59,17 +59,13 @@ let it run · Skip the rest
 
 Remember the answer: it goes into the memory about the user at setup.
 
-## Beat 4: memory, dreams and context
+## Beat 4: memory and context
 
 - What I learn about the project lives in its **memory**: decisions, facts and lessons that every new branch starts
   from.
-- I'm meant to run long and fill my context. Around 70% (or from 50% after a long pause) I offer a **dream** in your Inbox;
-  it starts when you say so, or whenever you tell me to dream. A dream is a review of what went well and badly that proposes memory changes and improvements to me, and what to build for this project
-  where I keep doing the same thing by hand ("this happened in 6 branches: shall we build a tool here?"). You decide
-  each proposal.
-- Once its work is done, I prepare a fresh chapter and **Fall asleep** starts it from my handover and the memories. Nothing is deleted; the
-  old chapter stays readable. A fresh chapter matters because I may have just been improved, and you want the new
-  version working without stale knowledge. It happens only when it's worth it, and only with your tap.
+- I'm one ongoing conversation: I'm meant to run long and fill my context, and I compact it when it gets full. Nothing
+  is deleted: every conversation stays in the project's history, and every two weeks I offer to clean up old finished
+  ones.
 - That's why I work best on a model with a **1M-token context window** or more.
 - The recommendation for me and for coordinators is **Claude Code Opus 5.5**. The model chosen on Get ready is the
   default for both; the other agents are your choice.
@@ -78,7 +74,7 @@ Check the facts in your input: when your model's context window is under 1M toke
 and recommend a 1M+ model (the model button under the composer changes this conversation; ⌘K → Model families…
 changes the default that branches start on).
 
-Question (choice): "Ready for the last one?" — Yes · Tell me more about dreams · Switch model first (only when under
+Question (choice): "Ready for the last one?" — Yes · Tell me more about memory · Switch model first (only when under
 1M) · Skip the rest
 
 ## Beat 5: your project

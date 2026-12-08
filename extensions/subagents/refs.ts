@@ -32,7 +32,6 @@ export type Definition = {
   skills?: string[]
   isolate?: 'none' | 'worktree'
   resident?: boolean
-  chapters?: 'continue' | 'fresh'
   fast?: boolean
   summaries?: boolean
   /** Overlay files merged into it, in order; saving it writes an overlay, not a whole copy. */
@@ -74,7 +73,6 @@ export type DefinitionFields = {
   skills?: string[]
   isolate?: 'none' | 'worktree'
   resident?: boolean
-  chapters?: 'continue' | 'fresh'
   fast?: boolean
   summaries?: boolean
 }
@@ -113,16 +111,6 @@ export const StandingDoc = docRef<Record<string, ConversationId>>('ultimate.stan
 
 /** `{ name }` → the conversation id of standing agent `name`, created or refreshed from its definition. */
 export const StandingAction = actionRef<{ name: string }, ConversationId>('subagents', 'standing')
-/** `{ id }` → the active conversation continuing a closed-chapter conversation, created if needed. */
-export const ContinueAction = actionRef<{ id: ConversationId }, ConversationId>(
-  'subagents',
-  'continue',
-)
-/** `{ id }` → the closed chapter and title that hold `id`, or null. */
-export const ChapterOfAction = actionRef<
-  { id: ConversationId },
-  { chapter: string; title?: string } | null
->('subagents', 'chapterOf')
 
 /** No arguments → every definition, the files that failed to parse, and the main agent's model and tools. */
 export const DefinitionsAction = actionRef<null, Discovery>('subagents', 'definitions')
@@ -155,10 +143,3 @@ export const InstructionEntry = defineEntry<AgentOrigin>('subagents.instruction'
 
 /** Child report delivered to its parent. */
 export const ReportEntry = defineEntry<AgentOrigin>('subagents.report')
-
-/** A closed-chapter conversation's model-visible recap, the first entry of its continuation. */
-export const ContinuedEntry = defineEntry<{
-  chapter: string
-  from: ConversationId
-  title?: string
-}>('subagents.continued')

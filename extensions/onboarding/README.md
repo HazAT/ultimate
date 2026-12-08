@@ -39,8 +39,8 @@ meanwhile may have failed too), a repeated call continues it instead, checked an
 start one run. Once @ultimate answered anything after the start, onboarding is under way and a call sends nothing.
 
 Start here is a card above @ultimate's composer (`survey.solid.tsx`, through the SDK's `composer` renderer) until
-onboarding has run for the project's root: `onboarding.starts` names the root, or the root carries memories (a new
-chapter's root, set up long ago; `onboarded.ts`). Its one button, **Set up with @ultimate**, calls `start { root }`,
+onboarding has run for the project's root: `onboarding.starts` names the root, or the root carries memories (a root
+set up long ago; `onboarded.ts`). Its one button, **Set up with @ultimate**, calls `start { root }`,
 like Get ready's Continue; once that records the root, the card is gone for good. While @ultimate's model has no
 login or is unavailable, the button opens Get ready instead, whose Continue then starts setup. Its × calls the user-only
 `dismiss`, which sets `dismissed` on `onboarding.starts` and hides the card for the project on every device; ⌘K

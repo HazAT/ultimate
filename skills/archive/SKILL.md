@@ -12,8 +12,7 @@ the target.
 Each archived feature has two parts:
 
 - An `archive` memory `<slug>` in the root's durable memory: its line is the index entry, its body the whole entry
-  (at most 10000 characters). It shows under Archived in the Memory tab, memory queries find it, and a new chapter
-  carries it like every memory. Nothing goes into the repository.
+  (at most 10000 characters). It shows under Archived in the Memory tab, memory queries find it. Nothing goes into the repository.
 - `refs/archive/<slug>`, a local ref that keeps the branch's last commit reachable. It is never pushed: an unlanded
   branch never passed the lander's checks.
 
@@ -27,9 +26,7 @@ Each archived feature has two parts:
      branch may remain in `source`. When `info` returns `null` (an assessment, a conversation that never had a
      checkout), there is no isolated branch: skip the status, ref and delta steps, write `Ref: none, no isolated branch`
      in the entry (describe any changes its report names in the shared checkout);
-   - its subagents and earlier branches on the same feature: `ultimate.conversations()` and `ultimate.search(<name>)`;
-   - the active chapter's name: `active` in `chapters.json` next to the `chapters/` folder of the database path in
-     `ultimate.system()` (a home without `chapters.json` is `the-beginning`).
+   - its subagents and earlier branches on the same feature: `ultimate.conversations()` and `ultimate.search(<name>)`.
 2. **Check for uncommitted work** when `<path>` still exists: `git -C <path> status --porcelain`. When it shows changes, ask the user whether to
    commit them on the branch first; otherwise the entry says plainly that uncommitted work is not in the archive.
 3. **Pick a slug**: kebab-case, at most 48 characters, the feature's name (`whiteboard`). Before writing anything, check
@@ -67,7 +64,7 @@ Each archived feature has two parts:
 
    ## Conversations
 
-   - `<chapter>#<id>` title: what happened there.
+   - `#<id>` title: what happened there.
    ```
 
    Link to conversations; never copy transcripts. Keep it to what someone needs months later, within 10000 characters.
@@ -94,7 +91,7 @@ git show refs/archive/<slug>:<path>                        # the archived code, 
 ```
 
 For a library it used, compare the version in the entry with today's and read the library's changelog for that range.
-Open the linked conversations with `ultimate.entries(<id>, {chapter})` (`chapter` for an older chapter). A rebuild
+Open the linked conversations with `ultimate.entries(<id>)`. A rebuild
 starts fresh from the target as a new branch, with the entry and the delta in its prompt.
 
 ## Dropping it for good

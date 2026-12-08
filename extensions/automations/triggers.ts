@@ -293,7 +293,7 @@ export function triggers(
     const state = await tx.doc(Automations)
     const matching: Automation[] = []
     const standing = await tx.doc(Standing, ROOT_CONVERSATION_ID)
-    const expectedInCurrentChapter = (value: string | number | boolean) =>
+    const expectedNow = (value: string | number | boolean) =>
       typeof value === 'string' && STANDING.test(value)
         ? Object.hasOwn(standing, value.slice(1))
           ? standing[value.slice(1)]
@@ -303,8 +303,7 @@ export function triggers(
       if (!a.enabled || a.event?.name !== event.name || event.id <= a.event.sinceEvent) continue
       if (
         !Object.entries(a.event.where ?? {}).every(
-          ([key, value]) =>
-            (event.data as Record<string, unknown>)[key] === expectedInCurrentChapter(value),
+          ([key, value]) => (event.data as Record<string, unknown>)[key] === expectedNow(value),
         )
       )
         continue

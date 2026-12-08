@@ -47,17 +47,8 @@ import type { ActionContext } from '../../server/actions.ts'
 import { READS, readProject } from './projects.ts'
 import { REMOTE_BYTES } from '../../lib/remote.ts'
 import type { Read } from './projects.ts'
-import {
-  closedChapter,
-  compactEntry,
-  concludedWithOwners,
-  id,
-  limit,
-  readChapterOffThread,
-  searchHit,
-} from './chapters.ts'
-import { chapterHolding } from '../../lib/chapters.ts'
-import type { EntriesOptions, HistoryRead, SearchOptions } from './chapters.ts'
+import { compactEntry, concludedWithOwners, id, limit, searchHit } from './history.ts'
+import type { EntriesOptions, SearchOptions } from './history.ts'
 import { BackgroundGroups, PendingWork } from '../coding-tools/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { MessagesApi } from '../messages/api.ts'
@@ -113,17 +104,9 @@ function localReads(host: ExtensionHost, context: Context) {
       } while (cursor)
       return items
     }, context)
-  const unknownConversation = async (conversation: ConversationId) => {
-    const chapter = await chapterHolding(host.home, host.chapter.name, conversation)
-    return new Error(
-      chapter
-        ? `Unknown conversation #${conversation}: chapter ${chapter} holds it. Read it with the chapter option, as in entries(${conversation}, { chapter: '${chapter}' }) or search(text, { conversationId: ${conversation}, chapter: '${chapter}' }).`
-        : `Unknown conversation #${conversation}`,
-    )
-  }
   const entries = async (conversation: unknown, options: EntriesOptions = {}) => {
     const found = await host.harness().conversation(id(conversation), context)
-    if (!found) throw await unknownConversation(id(conversation))
+    if (!found) throw new Error(`Unknown conversation #${id(conversation)}`)
     const items: unknown[] = []
     let cursor: Cursor | undefined
     const count = limit(options.limit)
@@ -159,7 +142,7 @@ function localReads(host: ExtensionHost, context: Context) {
       let cursor: Cursor | undefined
       do {
         const found = await host.harness().conversation(conversation.id, context)
-        if (!found) throw await unknownConversation(conversation.id)
+        if (!found) throw new Error(`Unknown conversation #${conversation.id}`)
         const page = await found.entries({}, 100, cursor, context)
         for (const entry of page.items) {
           const hit = searchHit(entry, text, options)
@@ -205,19 +188,11 @@ function localReads(host: ExtensionHost, context: Context) {
       }
     })
   }
-  const history =
-    (op: HistoryRead, at: number, live: (args: unknown[]) => unknown) =>
-    async (args: unknown[]) => {
-      const database = await closedChapter(host.home, host.chapter.name, args[at])
-      return database ? readChapterOffThread(database, op, args, context.abortSignal) : live(args)
-    }
   return {
     system: () => host.system(),
-    conversations: history('conversations', 0, () => listed()),
-    entries: history('entries', 1, ([conversation, options]) =>
-      entries(conversation, options as EntriesOptions),
-    ),
-    search: history('search', 1, ([text, options]) => search(text, options as SearchOptions)),
+    conversations: () => listed(),
+    entries: ([conversation, options]) => entries(conversation, options as EntriesOptions),
+    search: ([text, options]) => search(text, options as SearchOptions),
     trace: ([query]) => host.trace.query(query ?? {}),
     traceTree: ([traceId]) => {
       if (typeof traceId !== 'string' || !traceId) throw new Error('traceId must be nonempty')
@@ -254,13 +229,6 @@ function helpers(host: ExtensionHost): Helper[] {
       const project =
         options && typeof options === 'object' && 'project' in options ? options.project : undefined
       if (project !== undefined) {
-        if (
-          options &&
-          typeof options === 'object' &&
-          'chapter' in options &&
-          options.chapter !== undefined
-        )
-          throw new Error('chapter and project cannot be used together')
         if (typeof project !== 'string' || !project) throw new Error('project must be nonempty')
         const { project: _project, machine, ...rest } = options as Record<string, unknown>
         args[at] = rest

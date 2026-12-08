@@ -61,7 +61,6 @@ export type ExtensionHost = Pick<
   | 'models'
   | 'skills'
   | 'restart'
-  | 'chapter'
 > & {
   access: Pick<Access, 'allow'>
   viewers: Pick<Viewers, 'identify'>
@@ -187,9 +186,6 @@ export async function loadExtensions(
     }
     const facetHost = {
       ...extensionHost,
-      get chapter() {
-        return extensionHost.chapter
-      },
       implement: (api, value) => {
         stagedServicesByFacet.get(facetHost)!.set(api.name, value)
         if (facetHosts.get(name) === facetHost) providers.set(api.name, { owner: facetHost, value })
@@ -496,9 +492,6 @@ export async function loadExtensions(
     models: () => host.models(),
     skills: (cwd) => host.skills(cwd),
     restart: async (approved) => (await preparationError()) ?? host.restart(approved),
-    get chapter() {
-      return host.chapter
-    },
     harness: runtime.harness,
     system: runtime.system,
     conversations: runtime.conversations,

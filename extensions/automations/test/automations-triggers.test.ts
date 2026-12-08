@@ -225,10 +225,10 @@ it('matches only new events, strict filters and excludes its own run conversatio
   expect((await f.record(a.id)).fires).toBe(2)
 })
 
-it("matches @ultimate's compaction by its conversation when the event comes, across a chapter change", async () => {
+it("matches @ultimate's compaction by its conversation when the event comes, after its conversation changes", async () => {
   const f = await fixture()
   const a = (await f.action('create', {
-    name: 'Dream after compaction',
+    name: 'Note after compaction',
     event: { name: 'conversations.compacted', where: { conversation: '@ultimate' } },
   })) as Automation
   // No @ultimate yet: nothing matches, not even an event without a conversation.
@@ -245,7 +245,7 @@ it("matches @ultimate's compaction by its conversation when the event comes, acr
   await f.emit('conversations.compacted', { conversation: f.target, entry: 3 })
   await f.settle()
   expect((await f.record(a.id)).fires).toBe(1)
-  // A new chapter gives @ultimate a new conversation: the old one no longer fires, the new one does.
+  // @ultimate in a new conversation: the old one no longer fires, the new one does.
   await standing(f.target + 100)
   await f.emit('conversations.compacted', { conversation: f.target, entry: 4 })
   await f.emit('conversations.compacted', { conversation: f.target + 100, entry: 5 })
@@ -253,7 +253,7 @@ it("matches @ultimate's compaction by its conversation when the event comes, acr
   expect((await f.record(a.id)).fires).toBe(2)
 })
 
-it('wakes an @name subscriber in the conversation the agent has when it fires, across a chapter change', async () => {
+it('wakes an @name subscriber in the conversation the agent has when it fires, after its conversation changes', async () => {
   const f = await fixture()
   const wake = async (id: ConversationId) =>
     (await (await f.harness.conversation(id, context))!.context(context)).entries.filter(
@@ -273,7 +273,7 @@ it('wakes an @name subscriber in the conversation the agent has when it fires, a
   expect(a.subscribers).toEqual(['@ultimate'])
   await f.action('run', { id: a.id })
   await until(async () => (await wake(f.target)) === 1)
-  // A new chapter gives @ultimate a new conversation: the next fire goes there.
+  // @ultimate in a new conversation: the next fire goes there.
   await f.harness.commit(async (tx) => {
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = next
   }, context)

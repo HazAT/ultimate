@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
 import {
   Header,
-  Provided,
   Sidebar,
   StatusLine,
   api,
@@ -38,7 +37,7 @@ import { ForgetAction, MemoryDoc, TallyDoc } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
 import { GoBackAction, Rewound, RewoundDependent } from './rewind.solid.tsx'
 import { Abstract, Branched, Finished, Note, NoteCall, Reset, Woken } from './rows.solid.tsx'
-import { MEMORY_FOCUS, MEMORY_SURFACE, MemoryHeader, useRoots } from './ui.solid.tsx'
+import { MEMORY_FOCUS, MEMORY_SURFACE, useRoots } from './ui.solid.tsx'
 
 function MemorySource(props: { root: ConversationId; source: string; slug: string }) {
   const parsed = createMemo(() => {
@@ -190,9 +189,6 @@ function MemorySurface() {
           </Header>
           <div class="min-h-0 flex-1 overflow-y-auto" data-lineage-memory-surface>
             <div class={cn(column(), 'pt-4 pb-10')}>
-              <div class="[&>*]:px-0">
-                <Provided input={{}} last point={MemoryHeader} />
-              </div>
               <For each={roots()}>
                 {(root, index) => (
                   <RootMemory
