@@ -88,7 +88,11 @@ export function Read(props: SolidToolProps) {
           <Match when={image()}>
             {(result) => (
               <ToolSection>
-                <ToolImage alt={`${shown()} (call ${props.call.id})`} image={result()} />
+                <ToolImage
+                  alt={`${shown()} (call ${props.call.id})`}
+                  image={result()}
+                  name={shown()}
+                />
               </ToolSection>
             )}
           </Match>

@@ -18,7 +18,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog.solid.tsx'
+import { ZoomImage } from '../image-viewer.solid.tsx'
 import { AnsiOutput } from './ansi-output.solid.tsx'
 import { toolIcon } from './tool-icons.solid.tsx'
 
@@ -257,28 +257,20 @@ export function ToolDiagnostics(
 
 type Image = { data: string; mimeType: string }
 
-export function ToolImage(props: { image: Image; class?: string; alt?: string }) {
+export function ToolImage(props: { image: Image; class?: string; alt?: string; name?: string }) {
   const alt = () => props.alt ?? 'Tool result image'
   const src = () => `data:${props.image.mimeType};base64,${props.image.data}`
   return (
-    <Dialog>
-      <DialogTrigger
-        aria-label={`Zoom ${alt()}`}
-        class={cn(
-          'block cursor-zoom-in overflow-hidden rounded-sm border border-border/80 bg-terminal transition-colors hover:border-brand/60',
-          props.class,
-        )}
-      >
-        <img alt={alt()} class="max-h-48 max-w-full object-contain" src={src()} />
-      </DialogTrigger>
-      <DialogContent
-        class="w-auto max-w-[94vw] border-border/80 bg-terminal p-2 sm:max-w-[94vw]"
-        showCloseButton={false}
-      >
-        <DialogTitle class="sr-only">{alt()}</DialogTitle>
-        <img alt={alt()} class="max-h-[88vh] max-w-[90vw] object-contain" src={src()} />
-      </DialogContent>
-    </Dialog>
+    <ZoomImage
+      class={cn(
+        'block overflow-hidden rounded-sm border border-border/80 bg-terminal transition-colors hover:border-brand/60',
+        props.class,
+      )}
+      image={{ src: src(), name: props.name ?? alt() }}
+      label={`Zoom ${alt()}`}
+    >
+      <img alt={alt()} class="max-h-48 max-w-full object-contain" src={src()} />
+    </ZoomImage>
   )
 }
 
