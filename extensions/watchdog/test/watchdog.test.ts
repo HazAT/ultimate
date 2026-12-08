@@ -1085,6 +1085,17 @@ it.each([
     false,
     'The faux credential expired, so every retry fails the same way: log in to faux again (⌘K → Log in to a provider), then resume this conversation with a message',
   ],
+  // One upstream login outage behind a proxy: 96 failures over six runs, every one continued as temporary.
+  [
+    '503 {"type":"error","error":{"type":"api_error","message":"auth_unavailable: no auth available (providers=claude, model=claude-opus-5-5; last upstream error: unauthorized: token: [REDACTED] \\"error_description\\": \\"Refresh token: [REDACTED]); check Claude auth/key session and cooldown state via /v0/management/auth-files"}}',
+    false,
+    'The proxy’s claude login was rejected as unauthorized, so every retry fails the same way: log in to claude again in the proxy (CLIProxyAPI: `cliproxyapi -claude-login`), then resume this conversation with a message',
+  ],
+  [
+    'cliproxy API error (503): {"message":"auth_unavailable: no auth available (providers=codex, model=gpt-6.2-astra; last upstream error: server_is_overloaded: Our servers are currently overloaded. Please try again later.)","type":"server_error","code":"internal_server_error"}',
+    true,
+    undefined,
+  ],
 ] as const)('diagnoses %s', (text, temporary, hint) => {
   const message = error(text)
   expect(diagnose(text, message)).toEqual(hint ? { hint, temporary } : { temporary })
