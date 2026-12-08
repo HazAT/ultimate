@@ -14,6 +14,7 @@ import {
   useViewport,
   writingAs,
 } from '@/sdk/solid'
+import type { ConversationSummary } from '@/sdk/solid'
 import { changeCounts, DiffBody, Header, signed } from './parts.solid.tsx'
 import { CurrentPromptAction } from './refs.ts'
 import type { Breakdown } from './types.ts'
@@ -56,11 +57,14 @@ function useStartInView() {
   return inView
 }
 
+const rootOfKnown = (summary: ConversationSummary | undefined) =>
+  summary && summary.parentConversationId === undefined ? summary.id : undefined
+
 function Unowned(props: { prompt: (conversation: ConversationId) => JSX.Element }) {
   const id = useConversationId()
   const summary = useConversationSummary(id)
   return (
-    <Show keyed when={summary()?.parentConversationId === undefined ? id() : undefined}>
+    <Show keyed when={rootOfKnown(summary())}>
       {props.prompt}
     </Show>
   )

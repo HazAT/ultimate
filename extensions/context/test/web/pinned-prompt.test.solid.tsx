@@ -2,7 +2,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { StreamedView } from '../../../../shared/protocol.ts'
+import type { ConversationSummary, StreamedView } from '../../../../shared/protocol.ts'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
@@ -45,7 +45,11 @@ vi.stubGlobal('matchMedia', () => ({
 }))
 
 import { store, uiState } from '../../../../web/src/sdk/client.ts'
-import { createTranscriptFrame, Transcript } from '../../../../web/src/sdk/solid.ts'
+import {
+  ConversationScope,
+  createTranscriptFrame,
+  Transcript,
+} from '../../../../web/src/sdk/solid.ts'
 import { PinnedPrompt } from '../../pinned.solid.tsx'
 
 const server = fakeSubscriptions(harness.sources)
@@ -64,6 +68,7 @@ beforeEach(() => {
   store.show(undefined)
   store.start()
   harness.sources[0].open()
+  harness.sources[0].send('conversations', [7, 8].map(summary))
 })
 afterEach(() => {
   store.stop()
@@ -82,6 +87,8 @@ const prompts = () => [
     ),
   ),
 ]
+const summary = (id: number) =>
+  ({ id, title: `#${id}`, busy: false }) as unknown as ConversationSummary
 const view = (id: number) =>
   ({
     conversation: { id },
@@ -171,5 +178,16 @@ it('lets an agent inspect prompt changes and dismiss them against the new baseli
   expect(await result).toMatchObject({ ok: true })
   expect(uiState.get('context.seen.8')).toBe(70)
   expect(prompts()).toContain(JSON.stringify({ args: { since: 70 }, conversationId: 8 }))
+  expect(pin.querySelector('[data-ui="pinned-prompt"]')).toBeNull()
+})
+
+it('asks nothing for a conversation the server does not list, as one from an earlier chapter', async () => {
+  const pin = renderSolid(() => (
+    <ConversationScope value={47 as ConversationId}>
+      <PinnedPrompt />
+    </ConversationScope>
+  ))
+  await settle()
+  expect(prompts()).toEqual([])
   expect(pin.querySelector('[data-ui="pinned-prompt"]')).toBeNull()
 })
