@@ -4,7 +4,7 @@ export type Shown = { images: ViewerImage[]; index: number }
 
 const zoomable = new WeakMap<Element, () => ViewerImage>()
 const ZOOMABLE = '[data-zoom-image]'
-const GROUP = '[data-entry-id], [data-ui="composer"]'
+const GROUP = '[data-entry-id], [data-image-group], [data-ui="composer"]'
 const RASTER = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'])
 
 export function markZoomable(trigger: Element, image: () => ViewerImage) {
@@ -34,6 +34,11 @@ export async function blobOf(src: string) {
   if (made) return made
   const response = await fetch(src)
   if (!response.ok) throw new Error(`Could not load the image (${response.status})`)
+  const type = response.headers.get('content-type') ?? ''
+  if (!type.startsWith('image/')) {
+    await response.body?.cancel()
+    throw new Error(`the server sent ${type || 'no content type'}, not an image`)
+  }
   return response.blob()
 }
 
