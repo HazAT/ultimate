@@ -462,13 +462,23 @@ export default function browserExtension(host: ExtensionHost) {
                     if ('error' in outcome) throw new Error(outcome.error.replace(/^Error: /, ''))
                     value = outcome.result
                   }
-                } else
-                  value = await guard(page.evaluate(step.eval)).catch((error: unknown) => {
-                    if (!String(error).includes('Execution context was destroyed')) throw error
-                    throw new Error(
-                      'The page reloaded or navigated while this eval ran, so its result is lost. Wait for the state you need with an until step ({ui: label, is}, {entry: kind}, {event: name}) and eval after it; an eval never waits.',
-                    )
-                  })
+                } else {
+                  const navigationRace = (error: unknown) =>
+                    String(error).includes('Execution context was destroyed')
+                  value = await guard(page.evaluate(step.eval))
+                    .catch(async (error: unknown) => {
+                      if (!navigationRace(error)) throw error
+                      api.output('The page reloaded during the eval; running it once more\n')
+                      await guard(page.waitForFunction(() => document.readyState === 'complete'))
+                      return guard(page.evaluate(step.eval))
+                    })
+                    .catch((error: unknown) => {
+                      if (!navigationRace(error)) throw error
+                      throw new Error(
+                        'The page reloaded or navigated while this eval ran, twice, so its result is lost. Wait for the state you need with an until step ({ui: label, is}, {entry: kind}, {event: name}) and eval after it; an eval never waits.',
+                      )
+                    })
+                }
                 outcomes.push(
                   `Step ${index + 1}: OK${value === undefined ? '' : ` ${JSON.stringify(value)}`}`,
                 )

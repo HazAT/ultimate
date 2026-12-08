@@ -249,7 +249,7 @@ it('names each match of an ambiguous selector by role and name, and suggests sco
 })
 
 // An eval cut off by a reload failed with Playwright's bare "Execution context was destroyed", and agents retried it.
-it('says an eval lost to a reload and points to until', async () => {
+it('runs an eval once more after a reload, and points to until when the second run is lost too', async () => {
   const directory = await temp('ultimate-browser-reload-')
   const closers: (() => Promise<void>)[] = []
   const page = createServer((_request, response) => response.end('<p>page</p>'))
@@ -276,8 +276,23 @@ it('says an eval lost to a reload and points to until', async () => {
     )
     expect(result.isError).toBe(true)
     const text = (result.output as { text: string }[])[0].text
-    expect(text).toContain('The page reloaded or navigated while this eval ran')
+    expect(text).toContain('The page reloaded or navigated while this eval ran, twice')
     expect(text).toContain('until step')
+    const once = await browser.execute(
+      {
+        url: `http://127.0.0.1:${port}/`,
+        steps: [
+          {
+            eval: "sessionStorage.reloaded ? 'after reload' : new Promise(() => { sessionStorage.reloaded = 1; location.reload() })",
+          },
+        ],
+        screenshot: false,
+      },
+      api,
+      context,
+    )
+    expect(once.isError).toBeFalsy()
+    expect((once.output as { text: string }[])[0].text).toContain('Step 1: OK "after reload"')
   } finally {
     for (const close of closers) await close()
     await new Promise((done) => page.close(done))
