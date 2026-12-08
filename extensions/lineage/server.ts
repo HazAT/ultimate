@@ -1220,8 +1220,8 @@ export default function lineageExtension(host: ExtensionHost) {
   host.react('named', [Branched, Rooted], async (tx, { data }) => {
     const id = data.id
     if (!(await tx.conversation(id))) return
-    const { title } = data as { title?: string }
-    await conversations.generatedTitle(tx, id, intentLine(data.intent, title))
+    if ((data as { title?: string }).title?.trim()) return
+    await conversations.generatedTitle(tx, id, intentLine(data.intent))
   })
   const { Notify, WakeAfterPlacedManualCompaction } = lineage(host)
   host.react('landing-notes', [SubmissionLanded], async (tx, { data: landing }) => {
