@@ -31,7 +31,13 @@ import { append } from './log.ts'
 import { Messages, MessagesApi, MessageSent } from './api.ts'
 import type { Message } from './api.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
-import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
+import {
+  gist,
+  openQuestion,
+  OpenQuestionsNoted,
+  openQuestionsNote,
+  questionsParameter,
+} from './questions.ts'
 import { callerOf } from './caller.shared.ts'
 import { AskAnswers, answerText } from './answer.ts'
 import { ASK } from './ask.shared.ts'
@@ -69,7 +75,7 @@ const EndRun = defineTask<null, { phase: 'end' }, { terminate: true }>({
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
 })
 export { gist, openQuestionsNote } from './questions.ts'
-export const docs = [Messages, Started]
+export const docs = [Messages, Started, OpenQuestionsNoted]
 
 async function openMessage(
   host: ExtensionHost,

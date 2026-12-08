@@ -100,8 +100,11 @@ arrives, read as `Answer to message N, which your message M replaced:`. Standing
 @ultimate's cards cover different branches. When conversations are concluded, the `Concluded` reactor closes their open
 and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits in the Inbox. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
 started it (@ultimate when a coordinator or side chat started it), and the answer a `board.answered` note there;
-neither starts a run. While a sender has questions open, its next input is preceded by a `board.open` line listing
-them. `questions` render as the [questions](../questions/README.md) extension's answer card.
+neither starts a run. While questions to the user are open (@ultimate sees every conversation's, anyone else its own),
+an input is preceded by a `board.open` note listing them and pointing to the Inbox when the open set changed since that
+conversation's last note, a compaction or reset moved its context head, or 24 hours passed (`board.open-noted`, per
+conversation, reset on fork). `questions` render
+as the [questions](../questions/README.md) extension's answer card.
 
 `/?conversation=<c>&message=<m>` (a notification's link) opens at that question while it is open, as
 `messages:open {conversation, message}` does.
