@@ -493,6 +493,36 @@ it("marks the branch a dream request's turn started as the dream, and asks @ulti
   expect(await f.requests()).toEqual([{ requestId: `dream.ready:${asked}`, type: 'input' }])
 })
 
+it('marks the branch as the dream when its call is a retry after an errored reply', async () => {
+  const f = await fixture()
+  const append = (kind: string, stopReason?: string) =>
+    f.harness.commit(
+      async (tx) =>
+        (
+          await tx.appendEntry(f.ultimate, {
+            kind,
+            ...(stopReason
+              ? { model: [{ role: 'assistant', content: [], stopReason } as never] }
+              : {}),
+          })
+        ).id as number,
+      context,
+    )
+  const requested = await append('dream.requested')
+  await append('pi.assistant', 'error')
+  const call = await append('pi.assistant', 'toolUse')
+  await f.harness.commit(
+    (tx) =>
+      branched(tx, { id: 904 as ConversationId, by: f.ultimate, call: call as EntryId, at: 1904 }),
+    context,
+  )
+  expect((await f.harness.snapshot(Next, ROOT_CONVERSATION_ID, context))?.dream).toEqual({
+    branch: 904,
+    requested,
+    at: 1904,
+  })
+})
+
 it('reads tool numbers from the trace, with unused tools and frequent errors', async () => {
   const file = join(await temp(), 'trace.sqlite')
   const db = new DatabaseSync(file)
