@@ -159,6 +159,15 @@ it('names the fix when a script describes an unknown tool', async () => {
   )
 })
 
+// A script that guesses a helper name learns the real ones from the error.
+it('lists the ultimate helpers when a script calls one that does not exist', async () => {
+  const { server } = await fixture()
+  const unknown = await run(server, `return await ultimate.history(1);`)
+  expect(unknown.data.isError).toBe(true)
+  expect(unknown.output).toContain('ultimate.history does not exist. Available: system, projects,')
+  expect(unknown.output).toContain('conversations, entries, search,')
+})
+
 it('keeps codemode guidance without repeating top-level tool schemas', async () => {
   const { server } = await fixture()
   const agent = await server.root.agent(context)
@@ -172,7 +181,9 @@ it('keeps codemode guidance without repeating top-level tool schemas', async () 
   expect(text).toContain('act on them through tools.action({extension, action, args})')
   expect(text).toContain('at most 1000 models.classify/generateImages calls')
   expect(text).not.toContain('jev-1.14.0')
-  expect(text).toContain('ultimate.entries(conversationId, options?) — conversation history')
+  expect(text).toContain(
+    'ultimate.entries(conversationId, options?) — conversation history: an array of entries, newest first',
+  )
   expect(text).toContain('extensions/codemode/README.md')
   expect(text).not.toContain('declare const ultimate')
   expect(text).toContain('### `action`')

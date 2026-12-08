@@ -332,7 +332,8 @@ function helpers(host: ExtensionHost): Helper[] {
     },
     {
       name: 'entries',
-      summary: '(conversationId, options?) — conversation history',
+      summary:
+        '(conversationId, options?) — conversation history: an array of entries, newest first',
       execute: read('entries', 1),
     },
     {
