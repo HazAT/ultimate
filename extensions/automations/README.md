@@ -43,7 +43,8 @@ Each automation has one or both:
   conversation answers only after a later run succeeded stays failed, so a continuation that waited out the host's
   sleep sends no second answer. A `done` run concludes its conversation, in the commit that records it, once nothing
   is under way there (`workspaces.branches` `working`); with work under way, the first later answer that leaves none
-  concludes it. On open, finished runs left open are concluded. A conversation concluded once and resumed stays open.
+  concludes it. On open, finished runs still in the ledger and left open are concluded. A conversation concluded once
+  and resumed stays open.
 - `subscribers` wakes existing conversations with an `automations.fired` input `{id, name, text}`. A subscriber is
   `#12` or a standing agent's `@name`, resolved at delivery, so `@ultimate` follows it across chapters. With a
   `prompt`, subscribers are woken when each run ends instead, with an `automations.finished` input whose text is the
