@@ -19,6 +19,7 @@ import {
   accountResponse,
   askSummaryModel,
   requestSummary,
+  normalizeFeature,
   setAutomaticSummaries,
   Summaries,
   summaryBehavior,
@@ -169,15 +170,26 @@ export const actions = {
   }),
   rename: implementAction(RenameAction, async (args, { host }) => {
     const id = await topLevelId(host, args)
-    const title = (args as { title?: JsonValue }).title
-    if (typeof title !== 'string') throw new Error('Expected a title')
-    const normalized = title.replace(/\s+/g, ' ').trim().slice(0, 160)
+    const { title, feature } = args as { title?: JsonValue; feature?: JsonValue }
+    if (title !== undefined && typeof title !== 'string') throw new Error('Expected a title')
+    if (feature !== undefined && typeof feature !== 'string') throw new Error('Expected a feature')
+    if (title === undefined && feature === undefined) throw new Error('Expected a title')
     await host.harness().commit(async (tx) => {
       const state = await tx.doc(Summaries, id)
-      delete state.generatedTitle
-      const metadata = await tx.doc(host.metadata, id)
-      if (normalized) metadata.title = normalized
-      else delete metadata.title
+      if (title !== undefined) {
+        const normalized = title.replace(/\s+/g, ' ').trim().slice(0, 160)
+        delete state.generatedTitle
+        const metadata = await tx.doc(host.metadata, id)
+        if (normalized) metadata.title = normalized
+        else delete metadata.title
+      }
+      if (feature !== undefined) {
+        const normalized = normalizeFeature(feature)
+        if (normalized) {
+          state.feature = normalized
+          state.featureLocked = true
+        } else delete state.featureLocked
+      }
     }, context)
     return { ok: true }
   }),

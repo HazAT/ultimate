@@ -489,6 +489,7 @@ it('renames top-level conversations', async () => {
     ['rename', null, 'Expected a conversation id'],
     ['rename', { id: 'one', title: 'x' }, 'Expected a conversation id'],
     ['rename', { id }, 'Expected a title'],
+    ['rename', { id, feature: 1 }, 'Expected a feature'],
     ['rename', { id: 999999, title: 'x' }, 'Unknown conversation 999999'],
     ['rename', { id: child.id, title: 'x' }, owned],
     ['conclude', { ids: [child.id] }, owned],

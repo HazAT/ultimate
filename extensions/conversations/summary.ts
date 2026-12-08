@@ -74,6 +74,7 @@ export type SummaryState = {
   generatedTitle?: string
   summary?: string
   feature?: string
+  featureLocked?: true
   abstract?: string
   activity?: string
   assessmentStatus?: SummaryStatus
@@ -318,17 +319,13 @@ export async function generateSummary(
   const summary = parsed.summary.replace(/\s+/g, ' ').trim().slice(0, 420)
   const feature =
     'feature' in parsed && typeof parsed.feature === 'string'
-      ? parsed.feature
-          .replace(/\s+/g, ' ')
-          .trim()
-          .split(' ')
-          .slice(0, 3)
-          .join(' ')
-          .slice(0, 32)
-          .trim()
+      ? normalizeFeature(parsed.feature)
       : undefined
   return { ...result, title, summary, ...(feature ? { feature } : {}) }
 }
+
+export const normalizeFeature = (text: string) =>
+  text.replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ').slice(0, 32).trim()
 
 export async function summaryHistory(tx: Tx, id: ConversationId, limit = 50) {
   const current = (await tx.doc(Summaries, id)).summary
@@ -767,7 +764,7 @@ export function summaryBehavior(host: SummaryHost, generate = generateSummary) {
               text: result.abstract,
               at: checkpoint.answer,
               title: result.title ?? state.generatedTitle,
-              feature: result.feature ?? state.feature,
+              feature: state.featureLocked ? state.feature : (result.feature ?? state.feature),
             })
             state.abstract = result.abstract
           }
@@ -788,7 +785,7 @@ export function summaryBehavior(host: SummaryHost, generate = generateSummary) {
           }
           if (checkpoint.summary && result.title !== undefined && result.summary !== undefined) {
             state.summary = result.summary
-            if (result.feature !== undefined) {
+            if (result.feature !== undefined && !state.featureLocked) {
               if (state.feature !== undefined && state.feature !== result.feature)
                 await tx.appendEntry(FeatureChanged, runtime.conversationId, {
                   data: {

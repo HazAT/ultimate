@@ -1142,6 +1142,39 @@ it('stores and exposes a feature and keeps it when omitted', async () => {
   ).toBe('Improve the conversation sidebar')
 })
 
+it('keeps a title and feature set by rename until a blank feature unlocks the feature', async () => {
+  const fixture = await launch()
+  const id = fixture.server.root.id
+  const rename = (args: { title?: string; feature?: string }) =>
+    post(fixture.server, '/api/extensions/conversations/actions/rename', { args: { id, ...args } })
+  const title = async () => (await fixture.server.harness.snapshot(Metadata, id, context))?.title
+  const featureChanges = async () =>
+    (await fixture.entries()).filter((entry) => FeatureChanged.is(entry)).map((entry) => entry.data)
+  fixture.generated.mockResolvedValue({
+    activity: 'Linked the dialogs PR.',
+    title: 'Link the dialogs PR to tickets',
+    summary: 'Linked the dialogs PR.',
+    feature: 'Upgrade Dialog',
+  })
+  await rename({ title: 'Migration tickets lane', feature: '  Migration\n tickets ' })
+  expect((await fixture.read())?.feature).toBe('Migration tickets')
+  for (let count = 1; count <= 2; count++) await fixture.exchange()
+  expect(await fixture.read()).toMatchObject({
+    feature: 'Migration tickets',
+    summary: 'Linked the dialogs PR.',
+  })
+  expect(await title()).toBe('Migration tickets lane')
+  expect(await featureChanges()).toEqual([])
+  // A blank feature alone unlocks the tag and leaves the manual title.
+  await rename({ feature: '' })
+  await fixture.exchange()
+  expect((await fixture.read())?.feature).toBe('Upgrade Dialog')
+  expect(await title()).toBe('Migration tickets lane')
+  expect(await featureChanges()).toMatchObject([
+    { feature: 'Upgrade Dialog', from: 'Migration tickets' },
+  ])
+})
+
 it('validates reply-only JSON and rejects a malformed activity', async () => {
   let output: unknown = {
     activity: 'Asked the coordinator to choose a deployment target.',
