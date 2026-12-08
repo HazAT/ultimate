@@ -456,6 +456,10 @@ it('counts a repeated poll that reads a trace-sealed extension; a failing read i
     for (let i = 0; i < 5; i++) poll()
     expect(rows().map((row) => row.name)).toEqual(['x/list', 'y.status'])
     expect(rows()[1].result).toBeUndefined()
+    expect(trace.reader.polls().map((counted) => [counted.name, counted.count])).toEqual([
+      ['y.status', 4],
+      ['x/list', 4],
+    ])
     expect(() =>
       poll(() => {
         throw new Error('down')
