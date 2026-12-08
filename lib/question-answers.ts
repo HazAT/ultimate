@@ -1,3 +1,5 @@
+import { openQuestions, position, settledMeanwhile } from './question-cards.shared.ts'
+
 type Question = {
   text: string
   kind?: string
@@ -64,6 +66,24 @@ export function checkReply(input: { answers?: unknown; note?: unknown; text?: un
       ? !validAnswers(answers) || (!answers.length && !note)
       : !text || input.answers !== undefined || !!note
   if (invalid) throw new Error('Invalid answers')
+}
+
+export function cardReply(
+  input: Reply,
+  card: { questions?: Question[]; settled?: readonly string[] },
+) {
+  const questions = card.questions ?? []
+  const covers = [
+    ...new Set(
+      (input.answers ?? []).flatMap(({ question }) => {
+        const index = questions.findIndex((q) => q.text === question)
+        return index < 0 ? [] : [position(questions[index], index)]
+      }),
+    ),
+  ]
+  const late = covers.filter((number) => card.settled?.includes(number))
+  if (late.length) throw new Error(settledMeanwhile(late))
+  return { text: replyText(input, openQuestions(card)), covers }
 }
 
 export function replyText(input: Reply, questions: readonly Question[]) {

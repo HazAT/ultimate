@@ -28,7 +28,9 @@ or keys, an option that is "Something else"/"Other" (the card adds it), a scale 
 
 A question stays open until the user answers it (its card, or a Reply to that message) or dismisses it, or @ultimate
 settles it for them from what they said in its chat (messages' `settle`; the card then reads "@ultimate answered for
-you"). Typed input,
+you"). When @ultimate settles only some of its questions, the card shows the rest, under their own numbers, with what
+they had drafted, until the user answers them; an answer still in its Undo window is held back, and one that names a
+settled question is refused, so the user reviews the rest first. Typed input,
 answers to other messages and agent messages leave it open. While it is open, messages starts each of the asker's runs
 with a line listing it by its questions (see [Messages](../messages/README.md)). A conversation that is not a standing
 agent keeps one open card: its next `ask` replaces the open one, which leaves the Inbox but stays answerable in the

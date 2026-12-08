@@ -149,9 +149,13 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
 
 - `addresses` → `{ agents, conversations }`: residents with an id once created, and up to 50 recent top-level
   conversations.
-- `settle { messageId, text, dismiss? }`: from @ultimate's conversation, answers the user's open question for them from
-  what they said there (the card reads "@ultimate answered for you"), or with `dismiss` closes it, with `text` as the
-  reason.
+- `settle { messageId, text, questions?, dismiss? }`: from @ultimate's conversation, answers the user's open question
+  for them from what they said there (the card reads "@ultimate answered for you"), or with `dismiss` closes it, with
+  `text` as the reason. `questions` names the card numbers the answer settles (`['1']`; a question's `ref`, else its
+  position from 1): the message stays open, its `settled` records those numbers, the card and every open-questions
+  list leave them out, and the asker's input names the ones still open. Naming every open one closes the card. An
+  unknown or already settled number, `questions` on a message without them, on a replaced card or with `dismiss` is
+  refused, and so is a user's answer to a question settled after the card was filled in.
 - `caller { conversation, call }` → `{ entry? }`: the entry of a nested call's codemode script.
 
 Browser points (`points.web.ts`): `messages.answers` and `messages.extras` (additions under a message card),

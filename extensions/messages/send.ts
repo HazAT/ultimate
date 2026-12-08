@@ -6,7 +6,8 @@ import { Standing } from '../subagents/api.ts'
 import { AskedCalls, Messages, MessageSent } from './api.ts'
 import type { Message, Question } from './api.ts'
 import type { Via } from './refs.ts'
-import { checkQuestions, gist, openQuestion } from './questions.ts'
+import { checkQuestions, gist, numberList, openQuestion, stillOpen } from './questions.ts'
+import { settledMeanwhile } from '../../lib/question-cards.shared.ts'
 import { answerable, isOwed, replacedBy } from '../../lib/message-state.shared.ts'
 import { UserInputEvent, writerOf } from '../../shared/events.ts'
 import type { Device } from '../../shared/events.ts'
@@ -73,6 +74,8 @@ export async function send(
     note?: boolean
     device?: Device
     via?: Via
+    settles?: string[]
+    covers?: readonly string[]
     report?: boolean
     routed?: EntryId
     stillReports?: (tx: Tx) => Promise<boolean>
@@ -137,11 +140,14 @@ export async function send(
     if (callId !== undefined && receipt?.ids[callId] !== undefined) return receipt.ids[callId]
     const stillTakes = (m: Message) => (input.dismiss ? openQuestion(m) : answerable(m))
     let answersReplaced: number | undefined
+    let leftOpen: string | undefined
     if (answerId !== undefined) {
       const original = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
         (m) => m.id === answerId,
       )
       if (!original || !stillTakes(original)) throw new Error('These questions are no longer open')
+      const late = options.covers?.filter((number) => original.settled?.includes(number)) ?? []
+      if (late.length) throw new Error(settledMeanwhile(late))
       answersReplaced = replacedBy(original)
     }
     let images: Message['images']
@@ -153,7 +159,14 @@ export async function send(
 
     if (from === 'user' && input.re !== undefined)
       for (const m of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages)
-        if (m.id === input.re && stillTakes(m)) m.state = input.dismiss ? 'dismissed' : 'answered'
+        if (m.id === input.re && stillTakes(m)) {
+          const { settles } = options
+          const open = settles && stillOpen(m, settles)
+          if (settles && open?.length) {
+            m.settled = [...(m.settled ?? []), ...settles]
+            leftOpen = numberList(open)
+          } else m.state = input.dismiss ? 'dismissed' : 'answered'
+        }
     let re = input.re
     if (from !== 'user' && to === 'user') {
       const owedToUser = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
@@ -200,7 +213,11 @@ export async function send(
     if (watcherId !== undefined) {
       const asked = to === 'user' && message.reply && from !== watcherId && typeof from === 'number'
       const answered =
-        from === 'user' && answerId !== undefined && typeof to === 'number' && to !== watcherId
+        from === 'user' &&
+        answerId !== undefined &&
+        leftOpen === undefined &&
+        typeof to === 'number' &&
+        to !== watcherId
       const notification = asked
         ? {
             kind: 'board.asked' as const,
@@ -271,6 +288,7 @@ export async function send(
           fromLabel,
           toLabel,
           ...(answersReplaced === undefined ? {} : { answersReplaced }),
+          ...(leftOpen === undefined ? {} : { stillOpen: leftOpen }),
         },
         {
           conversationId: ROOT_CONVERSATION_ID,

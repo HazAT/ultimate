@@ -58,8 +58,13 @@ export type Message = {
   echo?: true
   /** The other project's Ultimate a `remote` side names. */
   remote?: Remote
-  /** The questions a reply-expected message to the user asks, answered on its card. */
+  /** The questions a reply-expected message to the user asks, answered on its card; never changed once asked. */
   questions?: Question[]
+  /**
+   * The card numbers (a question's `ref`, else its position from 1) of its questions @ultimate settled for the user
+   * while the rest stayed open; the card and every list of open questions leave them out.
+   */
+  settled?: string[]
   /** A user answer or dismissal that @ultimate settled for the user, not their own click. */
   via?: Via
   /**
@@ -98,13 +103,16 @@ export const CallerAction = actionRef<
 >('messages', 'caller')
 
 /**
- * `{ messageId, text, dismiss? }` → `{ id }`: @ultimate (or its side chat) settles the user's open question
+ * `{ messageId, text, questions?, dismiss? }` → `{ id }`: @ultimate (or its side chat) settles the user's open question
  * `messageId` for them, from what they said in its chat: `text` is their answer, in their words or the picks read
  * from them, sent to the asker as the user's reply; with `dismiss`, `text` says why it no longer matters and the
- * asker gets a note. The answer records `via`, so the card shows @ultimate settled it. Refused from anyone else.
+ * asker gets a note. `questions` names the card numbers (a question's `ref`, else its position from 1) the answer
+ * settles: the others stay open on the card, and the asker reads which. Without it, or when it names every open one,
+ * the answer closes the card. The answer records `via`, so the card shows @ultimate settled it. Refused from anyone
+ * else.
  */
 export const SettleAction = actionRef<
-  { messageId: number; text: string; dismiss?: boolean },
+  { messageId: number; text: string; questions?: string[]; dismiss?: boolean },
   { id: number }
 >('messages', 'settle')
 

@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { closedWord, openQuestion } from '../../lib/message-state.shared.ts'
+import { openQuestions } from '../../lib/question-cards.shared.ts'
 import type { Message } from '../messages/refs.ts'
 import type { InboxItem } from './points.web.ts'
 
@@ -147,8 +148,8 @@ export function toRow(entry: Entry): Row {
     ...senderOf(entry),
     tag: tagOf(entry),
     title: readerText(message ? lead(message.text).title : item.title),
-    gist: message ? message.questions?.[0]?.text : item.gist,
-    more: Math.max(0, (message?.questions?.length ?? 0) - 1),
+    gist: message ? openQuestions(message)[0]?.text : item.gist,
+    more: Math.max(0, (message ? openQuestions(message).length : 0) - 1),
     message: message?.id,
   }
 }
@@ -158,7 +159,7 @@ export function answeredToday(messages: readonly Message[], now: number): Answer
   return messages
     .filter((m) => m.to === 'user' && (m.state === 'answered' || m.state === 'dismissed'))
     .flatMap((m) => {
-      const reply = messages.find((r) => r.from === 'user' && r.re === m.id)
+      const reply = messages.findLast((r) => r.from === 'user' && r.re === m.id)
       return reply && reply.at >= midnight
         ? [
             {
