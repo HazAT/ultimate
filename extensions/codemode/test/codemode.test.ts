@@ -794,9 +794,12 @@ it("reads another running project's history through its API, and names a project
   await other.close()
   servers.splice(servers.indexOf(other), 1)
   await rm(join(projects, 'poe2-rust-1/ultimate.lock'))
-  const stopped = await run(server, `return await ultimate.entries(1, { project: 'poe2-rust' })`)
-  expect(stopped.data.isError).toBe(true)
-  expect(stopped.text).toContain('poe2-rust is not running on this machine; start it to query it')
+  // A stopped project still answers history reads from its own database.
+  const stopped = await run(
+    server,
+    `return (await ultimate.entries(1, { project: 'poe2-rust', kinds: ['pi.user'], limit: 1 }))[0].kind`,
+  )
+  expect(stopped.value).toBe('pi.user')
   const stoppedSystem = await run(server, `return await ultimate.system({ project: 'poe2-rust' })`)
   expect(stoppedSystem.data.isError).toBe(true)
   expect(stoppedSystem.text).toContain('poe2-rust is not running on this machine')

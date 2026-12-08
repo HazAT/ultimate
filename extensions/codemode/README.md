@@ -187,19 +187,22 @@ activity. Unknown names list the chapters; `chapter` and `project` cannot be com
 
 `system`, `conversations`, `entries`, `search`, `trace`, `traceTree` and `doc` take `{ project, machine? }` and then read that
 project, read-only; `doc` there reads conversation 1 unless one is named. `project` is a name (`my-app`) or a key
-(`github.com/acme/my-app`), case-insensitive. Only a running instance answers, found in this order:
+(`github.com/acme/my-app`), case-insensitive. A running instance answers, found in this order:
 
 - this project reads its own storage;
 - another running project on this machine answers over loopback (`ultimate.projects()`'s URL);
 - a project in the user's `remotes` (`{ <machine>: { <project>: url } }`; see [settings](../../docs/settings.md))
   answers at that URL, and a project listed on several machines needs a `machine`;
 - otherwise, with cloud backups on, the cloud's register names the machine that last backed it up, and the tailnet
-  address it registered answers.
+  address it registered answers;
+- otherwise a project on this machine that is not running answers `conversations`, `entries` and `search` from its
+  active chapter's own database, opened read-only as for [other chapters](#other-chapters), without its instance lock;
+  its other reads fail, saying to start it.
 
 The call is the target's `codemode.read {op, args}` action, sent with the target's own `Origin`; on the tailnet,
-Tailscale Serve's identity header and `tailscale.allow` admit it, as for the UI. Nothing falls back to a copy: an
-unreachable machine or unknown name fails with a sentence naming it. Answers are capped at 1 MiB of JSON. Locating
-the instance lives in `lib/remote.ts`, shared with `tools.tell` (see
+Tailscale Serve's identity header and `tailscale.allow` admit it, as for the UI. Nothing falls back to a copy (a
+backup or another machine's history): an unreachable machine or unknown name fails with a sentence naming it.
+Answers are capped at 1 MiB of JSON. Locating the instance lives in `lib/remote.ts`, shared with `tools.tell` (see
 [Messages](../messages/README.md#other-projects-ultimates)).
 
 ## Actions from scripts
