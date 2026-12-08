@@ -30,7 +30,8 @@ documents, tools and model-facing text.
   (`extensions/workspaces/README.md`).
 - **Notes.** `note { to: id | 'root', text }` writes a `lineage.note` without waking the target; its model reads
   `Note from #N: …` with its next input, and future branches inherit notes in the tally. Note cards use the `--note`
-  theme token. A note, notify or message to an id a closed chapter holds is refused with an error naming that chapter,
+  theme token. A deletion the user makes in the UI (an automation, an agent definition) leaves `@ultimate` a note
+  (`source: 'ui'`, read as `Note from the UI: …`) so it knows. A note, notify or message to an id a closed chapter holds is refused with an error naming that chapter,
   the `subagents` `continue` action that continues it in this one, and how to read it.
 - **Notify.** `notify { id, wake? }` waits until the target and its subagents are idle with a final answer written
   after the call (a run that ended in a tool call, an error or a stop does not count), then delivers `#id finished ·

@@ -184,6 +184,7 @@ async function fixture() {
       automationActions[name](args, {
         host,
         conversationId: ultimate,
+        by: { source: 'agent' },
       } as unknown as ActionContext),
   }
 }

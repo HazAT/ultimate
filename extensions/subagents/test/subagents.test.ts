@@ -49,7 +49,7 @@ import { emit } from '../../../server/events.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import subagents, { actions, Recovered } from '../server.ts'
 import watchdog from '../../watchdog/server.ts'
-import { ChildFailures, Runs, Standing, Started, Subagents } from '../api.ts'
+import { ChildFailures, DefinitionDeleted, Runs, Standing, Started, Subagents } from '../api.ts'
 import { ConversationsApi } from '../../conversations/api.ts'
 import { concludedIn } from '../../conversations/projection.ts'
 import type { ActionContext } from '../../../server/actions.ts'
@@ -2402,12 +2402,15 @@ describe('subagents', () => {
   })
   it('saves a definition as a project override that start uses, writes nothing when invalid, and deletes it', async () => {
     const { prepared, resource, opened, ultimateRoot, userHome } = await fixture()
+    const events = eventHost(() => opened.harness, 'subagents')
     const ctx = {
       host: {
         ...prepared,
+        ...events,
         harness: () => opened.harness,
         resource,
       },
+      by: { source: 'agent' },
     } as unknown as ActionContext
     const project = join(prepared.projectRoot, '.ultimate/agents')
     const override = {
@@ -2507,7 +2510,17 @@ describe('subagents', () => {
       files: ['user', 'project'],
       invalid: { source: 'project', error: expect.stringContaining('frontmatter') },
     })
-    await actions.deleteDefinition({ name: 'scout', scope: 'project' }, ctx)
+    await actions.deleteDefinition({ name: 'builder', scope: 'user' }, ctx)
+    await actions.deleteDefinition(
+      { name: 'scout', scope: 'project' },
+      {
+        ...ctx,
+        by: { source: 'person' },
+      },
+    )
+    expect(
+      (await events.eventLog.recent({ events: [DefinitionDeleted] })).map((event) => event.data),
+    ).toEqual([{ name: 'scout', scope: 'project' }])
     expect(await actions.definition({ name: 'scout' }, ctx)).toMatchObject({
       source: 'builtin',
       files: ['builtin'],

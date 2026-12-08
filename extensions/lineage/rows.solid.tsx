@@ -295,7 +295,7 @@ export const Note = renderEntry(NoteEntry, function NoteRow(props) {
         <NoteCard
           card={`at entry ${props.entry.id}`}
           id={data().from}
-          label="Note from"
+          label={data().source === 'ui' ? 'Note from the UI' : 'Note from'}
           note="received"
           text={data().text}
         />

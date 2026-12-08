@@ -193,7 +193,8 @@ Actions for the Agents tab:
 - `definition {name}` returns the one that applies, its source, path and raw file, the scopes with a file of that name,
   and a later file of that name that fails to parse.
 - `saveDefinition {name, scope: "project" | "user", frontmatter, instructions, create?}` validates and writes
-  atomically (`create` refuses an existing name); `deleteDefinition {name, scope}` removes a user or project file.
+  atomically (`create` refuses an existing name); `deleteDefinition {name, scope}` removes a user or project file; when the user deletes one in the UI, it emits
+  `subagents.definition-deleted` and lineage leaves `@ultimate` a note naming it and when.
 - `standing {name}` opens a standing conversation.
 
 ## Transcript

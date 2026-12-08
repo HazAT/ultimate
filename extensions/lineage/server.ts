@@ -47,7 +47,7 @@ import { Branches, SubmissionLanded, WorkspacesApi } from '../workspaces/api.ts'
 import type { LandedData } from '../workspaces/api.ts'
 import { Branch, Branched, LineageApi, Memory, MemorySearch, Rooted, Roots, Tally } from './api.ts'
 import { ConversationsApi, Trees } from '../conversations/api.ts'
-import { Standing, Started, Subagents } from '../subagents/api.ts'
+import { DefinitionDeleted, Standing, Started, Subagents } from '../subagents/api.ts'
 import { spawn } from 'node:child_process'
 import {
   CompactAction,
@@ -796,7 +796,7 @@ async function forkBranch(
 
 type NoteSource = {
   from?: ConversationId
-  source?: 'lander' | 'finished'
+  source?: 'lander' | 'finished' | 'ui'
   data?: JsonObject
   requestId?: string
 }
@@ -814,7 +814,9 @@ function note(text: string, source?: NoteSource) {
       ? `Note from the lander: ${text}`
       : source?.source === 'finished'
         ? finishedText(from!, source.data?.title as string | undefined, text)
-        : `Note from #${from ?? '?'}: ${text}`
+        : source?.source === 'ui'
+          ? `Note from the UI: ${text}`
+          : `Note from #${from ?? '?'}: ${text}`
   return { data, content }
 }
 
@@ -1238,6 +1240,12 @@ export default function lineageExtension(host: ExtensionHost) {
     }
     if (await freezeAndLandAtomically(tx, root, text, source)) return
     await conversations.submitAfter(tx, root, noteWrite(text, source))
+  })
+  host.react('ui-deleted-definitions', [DefinitionDeleted], async (tx, { at, data }) => {
+    const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
+    if (ultimate === undefined) return
+    const text = `The user deleted the ${data.scope} agent definition ${data.name} in the UI at ${at}.`
+    await conversations.submitAfter(tx, ultimate, noteWrite(text, { source: 'ui' }))
   })
   watchSeen(host, context)
   watchTally(host, context)

@@ -93,6 +93,11 @@ export const Started = defineEvent<{
   kind: 'child' | 'standing' | 'branch'
 }>('subagents.started')
 
+/** The user deleted agent definition `name` from its `scope` in the UI (the Agents panel). */
+export const DefinitionDeleted = defineEvent<{ name: string; scope: 'user' | 'project' }>(
+  'subagents.definition-deleted',
+)
+
 /**
  * What a `subagent start` child was started on: its model id (`gpt-6-astra`) and `provider` (`openai-codex`; absent on
  * runs recorded before it was stored), its thinking level, and either the named definition (`agent`) or whether it was

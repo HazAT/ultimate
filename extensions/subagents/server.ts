@@ -73,7 +73,15 @@ import type { ConversationsService } from '../conversations/api.ts'
 import type { AgentMarkStyle } from '../conversations/refs.ts'
 import type { SubagentCallDetails } from './types.ts'
 import { Pin } from '../models/api.ts'
-import { ChildFailures, Profile, Runs, Standing, Subagents, SubagentsApi } from './api.ts'
+import {
+  ChildFailures,
+  DefinitionDeleted,
+  Profile,
+  Runs,
+  Standing,
+  Subagents,
+  SubagentsApi,
+} from './api.ts'
 import type { ChildFailuresService, SubagentsService } from './api.ts'
 import { definitionRuns, refName, refOf } from '../../lib/families.shared.ts'
 import { readFamilies } from '../../lib/families-settings.ts'
@@ -786,11 +794,16 @@ export const actions = {
     }
     return saveDefinition(host, host.modelRuntime, scope, name, fields, instructions)
   }),
-  deleteDefinition: implementAction(DeleteDefinitionAction, async (args, { host }) => {
+  deleteDefinition: implementAction(DeleteDefinitionAction, async (args, { host, by }) => {
     const { name, scope } = (args ?? {}) as Record<string, JsonValue>
     if (typeof name !== 'string') throw new Error('name is required')
     if (scope !== 'user' && scope !== 'project') throw new Error('scope must be user or project')
-    return deleteDefinition(host, scope, name)
+    const deleted = await deleteDefinition(host, scope, name)
+    if (by.source === 'person')
+      await host
+        .harness()
+        .commit((tx) => host.emit(tx, DefinitionDeleted, { name, scope }), BACKGROUND_CONTEXT)
+    return deleted
   }),
 }
 

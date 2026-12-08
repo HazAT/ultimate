@@ -78,7 +78,8 @@ fire in UTC and from now (`next: 2026-11-20T13:00:00Z, in 18h`), so a wrong day 
   re-enables it and briefs the watcher to write it again. `subscribers` replaces the whole list; `subscribe` / `unsubscribe` change one.
 - `pause` / `resume`; `run` fires now, or relaunches a script; `runs {id}`; `abort {id, runId}`; `log {id, lines?}`
   (default 50, at most 2000); `subscribe` / `unsubscribe {id, to?}` (default the caller); `escalate {id, reason}`;
-  `delete` keeps files and conversations.
+  `delete` keeps files and conversations; when the user deletes one in the UI, `@ultimate` gets a note naming it and
+  when.
 
 Lifecycle events: `automations.started`, `.fired` `{id, text, fire}`, `.done`, `.exited`, `.escalated`.
 

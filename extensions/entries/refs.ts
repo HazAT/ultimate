@@ -16,13 +16,13 @@ export type AbstractData = {
   anchor?: EntryId
 }
 
-/** A note's data: from another conversation or a commit catch-up, or with `source: 'lander'` a landing card's. */
+/** A note's data: from another conversation, a commit catch-up or the user's change in the UI (`source: 'ui'`), or with `source: 'lander'` a landing card's. */
 export type NoteData =
   | {
       text: string
       from?: ConversationId
       title?: string
-      source?: 'finished' | 'main'
+      source?: 'finished' | 'main' | 'ui'
     }
   | {
       source: 'lander'

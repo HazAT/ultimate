@@ -13,7 +13,7 @@ import type { ConversationId, EntryId, JsonObject, TaskId, Tx } from '@earendil-
 import { context, prepareHarness } from '../../../server/harness.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
-import { Profile } from '../../subagents/api.ts'
+import { Profile, Standing } from '../../subagents/api.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../server.ts'
@@ -152,7 +152,9 @@ async function fixture() {
     name: keyof typeof actions,
     args: JsonValue = {},
     conversationId?: number,
-  ): Promise<unknown> => actions[name](args, { host, conversationId } as unknown as ActionContext)
+    by: ActionContext['by'] = { source: 'agent' },
+  ): Promise<unknown> =>
+    actions[name](args, { host, conversationId, by } as unknown as ActionContext)
   const records = async () =>
     Object.values((await opened.harness.snapshot(Automations, context))?.automations ?? {})
   return {
@@ -227,6 +229,39 @@ it('fires every 2s into distinct answered conversations and supports pause, resu
   await f.action('delete', { id: a.id })
   expect(await f.records()).toEqual([])
   expect(await f.opened.harness.conversation(runs[0].conversationId!, context)).toBeDefined()
+})
+
+it('leaves @ultimate a note when the user deletes an automation in the UI, not when an agent does', async () => {
+  const f = await fixture()
+  const notes: { to: unknown; text: string; source: unknown }[] = []
+  f.provided.set('lineage', {
+    leaveNote: async (to: unknown, text: string, source: unknown) =>
+      notes.push({ to, text, source }),
+  })
+  const ultimate = await f.opened.harness.commit(async (tx) => {
+    const { id } = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = id
+    return id
+  }, context)
+  const create = (name: string) =>
+    f.action('create', { name, prompt: 'Report', schedule: 'every 1h' }) as Promise<Automation>
+  const byAgent = await create('Agent report')
+  await f.action('delete', { id: byAgent.id })
+  expect(notes).toEqual([])
+  const byUser = await create('Nightly report')
+  await f.action('delete', { id: byUser.id }, undefined, { source: 'person' })
+  expect(await f.records()).toEqual([])
+  expect(notes).toEqual([
+    {
+      to: ultimate,
+      text: expect.stringMatching(
+        new RegExp(
+          `^The user deleted automation ${byUser.id} "Nightly report" \\(Every 1 hour\\) in the UI at \\d{4}-`,
+        ),
+      ),
+      source: { source: 'ui' },
+    },
+  ])
 })
 
 it('fires a subscriber-only schedule without creating a run conversation', async () => {

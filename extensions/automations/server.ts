@@ -28,9 +28,10 @@ import { agentDefinitions } from '../../lib/agents.ts'
 import { validateName } from '../../lib/secrets.ts'
 import { groupAlive } from '../../lib/process-group.ts'
 import { writeJson } from '../../lib/json-file.ts'
-import { SubagentsApi } from '../subagents/api.ts'
+import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { MessagesApi } from '../messages/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
+import { LineageApi } from '../lineage/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { AutomationsApi, Hold } from './api.ts'
 import {
@@ -760,6 +761,13 @@ function backend(host: ExtensionHost) {
   }
   return { ...schedule, ...scripts, prepare, change, apply, operate, trigger }
 }
+async function noteUltimate(host: ExtensionHost, text: string) {
+  const ultimate = (
+    await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT)
+  )?.ultimate
+  if (ultimate !== undefined)
+    await host.need(LineageApi).leaveNote(ultimate, text, { source: 'ui' })
+}
 function input(args: unknown, action: string): Args {
   return { ...(args as Omit<Args, 'action'>), action }
 }
@@ -795,11 +803,19 @@ export const actions = {
     async (args, { host }) =>
       (await backends.get(host)!.operate(input(args, 'run'))) as Run | Automation | { id: string },
   ),
-  delete: implementAction(
-    DeleteAction,
-    async (args, { host }) =>
-      (await backends.get(host)!.operate(input(args, 'delete'))) as { id: string },
-  ),
+  delete: implementAction(DeleteAction, async (args, { host, by }) => {
+    const api = backends.get(host)!
+    const request = input(args, 'delete')
+    const deleted =
+      by.source === 'person' ? await api.status(required(request.id, 'id')) : undefined
+    const result = (await api.operate(request)) as { id: string }
+    if (deleted)
+      await noteUltimate(
+        host,
+        `The user deleted automation ${deleted.id} "${deleted.name}" (${describeTrigger(deleted)}) in the UI at ${new Date().toISOString()}.`,
+      )
+    return result
+  }),
   subscribe: implementAction(
     SubscribeAction,
     async (args, { host, conversationId }) =>
