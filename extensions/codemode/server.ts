@@ -332,7 +332,8 @@ function helpers(host: ExtensionHost): Helper[] {
     },
     {
       name: 'entries',
-      summary: '(conversationId, options?) — conversation history',
+      summary:
+        '(conversationId, options?) — conversation history: an array of entries, newest first ({ id, kind, role?, text?, data? }); data, when present, is a JSON string cut at 500 characters unless full: true',
       execute: read('entries', 1),
     },
     {
