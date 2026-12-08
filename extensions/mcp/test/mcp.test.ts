@@ -231,6 +231,7 @@ it('lists a server too large for one tool result by name, and gives the schemas 
   expect(matched).toContain('tool_199: Does thing 199\n  input: {"type":"object"')
   expect(matched).toContain('tool_190: ')
   expect(matched).not.toContain('tool_1: ')
+  expect(await text({ server: 'many', match: '(?i)^TOOL_19\\d$' })).toContain('tool_199: ')
 
   const short = await text({ server: 'short' })
   expect(short).toContain('\nshort_699')
