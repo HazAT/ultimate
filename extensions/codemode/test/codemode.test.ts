@@ -109,7 +109,7 @@ it('reads history kept across a restart through the sandbox', async () => {
     next,
     `return {
     entries: await ultimate.entries(${server.root.id}, { kinds: ['restart.note'], full: true }),
-    search: await ultimate.search('kept-needle', { limit: 1, full: true }),
+    search: await ultimate.search('kept-needle', { kinds: ['restart.note'], limit: 1, full: true }),
     conversations: await ultimate.conversations()
   };`,
   )

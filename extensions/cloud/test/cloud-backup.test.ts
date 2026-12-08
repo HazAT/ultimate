@@ -382,26 +382,32 @@ async function cli(user: string, home: string, ...args: string[]) {
 }
 
 it('restores by name, by snapshot and by default from the register', async () => {
-  const other = own()
-  const source = await checkout(other)
-  const first = await back(source, 'desk', { key: other })
-  const target = await machine(['replaced'])
-  const user = await temp()
-  expect(await cli(user, target.home, 'app', '--dir', source.projectRoot, '--yes')).toContain(
-    `Installed backup ${first.id}`,
-  )
-  expect(notes(target.home)).toEqual([])
-  expect(await readBackup(target.home, other)).toEqual({
-    key: other,
-    parent: first.id,
-    last: first,
-  })
-  expect(
-    await cli(user, target.home, '--snapshot', first.id, '--dir', source.projectRoot, '--yes'),
-  ).toContain(`Installed backup ${first.id}`)
-  expect(await cli(user, target.home, '--dir', source.projectRoot, '--yes')).toContain(
-    `Installed backup ${first.id}`,
-  )
+  const worker = cloudStub()
+  vi.stubGlobal('fetch', worker.fetch)
+  try {
+    const other = own()
+    const source = await checkout(other)
+    const first = await back(source, 'desk', { key: other })
+    const target = await machine(['replaced'])
+    const user = await temp()
+    expect(await cli(user, target.home, 'app', '--dir', source.projectRoot, '--yes')).toContain(
+      `Installed backup ${first.id}`,
+    )
+    expect(notes(target.home)).toEqual([])
+    expect(await readBackup(target.home, other)).toEqual({
+      key: other,
+      parent: first.id,
+      last: first,
+    })
+    expect(
+      await cli(user, target.home, '--snapshot', first.id, '--dir', source.projectRoot, '--yes'),
+    ).toContain(`Installed backup ${first.id}`)
+    expect(await cli(user, target.home, '--dir', source.projectRoot, '--yes')).toContain(
+      `Installed backup ${first.id}`,
+    )
+  } finally {
+    vi.stubGlobal('fetch', stub.fetch)
+  }
 })
 
 it('restores a named snapshot the register never listed, and warns that it lacks its path', async () => {
