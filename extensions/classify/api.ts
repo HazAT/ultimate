@@ -36,6 +36,8 @@ export type ClassifyService = {
     request: { state: JsonValue; questions: Record<string, ClassifyQuestion> },
     signal: AbortSignal,
   ): Promise<ClassifyResult>
+  /** Whether a 401, 402 or 403 paused requests with the current key: optional callers skip `ask` instead of failing it. */
+  paused(signal: AbortSignal): Promise<boolean>
 }
 
 /** Typed judgments over JSON state; `want` it, since classify is optional and needs a TypeSafe key. */

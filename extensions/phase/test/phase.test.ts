@@ -79,7 +79,11 @@ it('builds the bounded request, relative paths, stripped commands and failed res
   expect(state.agentSaid).toBe('Checking now')
 })
 
-async function fixture(service?: ClassifyService, plan?: PlanService) {
+async function fixture(
+  classify?: Pick<ClassifyService, 'ask'> & Partial<ClassifyService>,
+  plan?: PlanService,
+) {
+  const service = classify && { paused: async () => false, ...classify }
   const registry = createRegistry()
   let harness: Harness
   const extension = phase({
@@ -359,6 +363,14 @@ it('settles provider errors quietly and clears pending', async () => {
     outcome: { status: 'completed', result: null },
   })
   expect((await f.harness.inspect(context)).tasks).toHaveLength(0)
+})
+it('skips classification while a billing or auth error paused it', async () => {
+  const ask = vi.fn<ClassifyService['ask']>().mockResolvedValue(answer(0.9))
+  const f = await fixture({ ask, paused: async () => true })
+  await f.round()
+  await until(async () => (await f.harness.inspect(context)).tasks.length === 0)
+  expect(ask).not.toHaveBeenCalled()
+  expect((await f.snapshot())?.conversations[f.root.id]?.pending).toBeUndefined()
 })
 it('does not resurrect a yielded row when an answer arrives late', async () => {
   let release!: () => void
