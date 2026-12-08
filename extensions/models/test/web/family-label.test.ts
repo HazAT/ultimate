@@ -20,3 +20,15 @@ it('labels a conversation with the family it started on, not the first family sh
   expect(familyOf(view, opus, 'high', null)?.name).toBe('default')
   expect(familyOf(view, { provider: 'x', modelId: 'y' }, 'high', null)).toBeUndefined()
 })
+
+it('names no family for a conversation that left its recorded family’s model', () => {
+  // `@ultimate` ran a model picked by id while its chip read "Ultimate · high" from a default record.
+  const view = {
+    families: [{ name: 'default', model: 'proxy/shopify/dev', thinking: 'high' }],
+  } as FamiliesView
+  const astra = { provider: 'openai', modelId: 'gpt-6.2-astra' }
+  expect(familyOf(view, astra, 'high', 'default')).toBeUndefined()
+  expect(
+    familyOf(view, { provider: 'proxy', modelId: 'shopify/dev' }, 'max', 'default')?.name,
+  ).toBe('default')
+})

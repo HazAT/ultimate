@@ -49,9 +49,14 @@ export async function reconfigure(
     ...(own.model ? { model: own.model } : {}),
     ...(own.thinkingLevel ? { thinkingLevel: own.thinkingLevel } : {}),
   }
-  const change = definitionAgent(definition, currentModelSettings, modelRuntime)
+  const definitionPinsModel = definition.runs ? definition.runs.via === 'pin' : !!definition.model
+  const pickKeptOverFamily =
+    own.model && !definitionPinsModel
+      ? { model: own.model, thinking: own.thinkingLevel }
+      : undefined
+  const change = definitionAgent(definition, currentModelSettings, modelRuntime, pickKeptOverFamily)
   await configure(tx, id, change)
-  ;(await tx.doc(Family, id)).name = definitionFamily(definition, change)
+  if (!pickKeptOverFamily) (await tx.doc(Family, id)).name = definitionFamily(definition, change)
   ;(await tx.doc(Profile, id)).definition = definition.name
 }
 

@@ -24,6 +24,7 @@ import { Profile, Standing, Started } from '../api.ts'
 import type { SubagentsService } from '../api.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { Marks } from '../../conversations/api.ts'
+import { Family } from '../../models/api.ts'
 import { discoverAgents, parseDefinition, saveDefinition } from '../../../lib/agents.ts'
 
 it('keeps an edit a turn applied while a standing call was waiting to commit', async () => {
@@ -366,6 +367,45 @@ it('keeps a model chosen in the standing conversation across refreshes unless th
     model: { provider: 'faux', modelId: 'faux-pinned' },
     thinkingLevel: 'minimal',
   })
+})
+
+// A model picked by id in `@ultimate` ran while its chip read "Ultimate · high": every message to it refreshed the
+// definition, which recorded the default family again and reset thinking to the family's.
+it('keeps the model, thinking and family picked in a standing conversation across refreshes', async () => {
+  const { service, host, path } = await fixture()
+  await mkdir(join(path, '.ultimate'), { recursive: true })
+  await writeFile(
+    join(path, '.ultimate/settings.json'),
+    JSON.stringify({
+      modelFamilies: {
+        families: {
+          default: { model: 'faux/faux-1', thinking: 'high' },
+          review: { model: 'faux/faux-pinned', thinking: 'low' },
+          fast: { model: 'faux/faux-pinned', thinking: 'medium' },
+        },
+      },
+    }),
+  )
+  const id = await service.standing('x', ctx)
+  const conversation = (await host.harness.conversation(id, ctx))!
+  const family = async () => (await host.harness.snapshot(Family, id, ctx))?.name
+  expect(await family()).toBe('default')
+  const pick = (model: string, thinkingLevel: 'low' | 'minimal', name: string | null) =>
+    host.harness.commit(async (tx) => {
+      await configure(tx, id, { model: { provider: 'faux', modelId: model }, thinkingLevel })
+      ;(await tx.doc(Family, id)).name = name
+    }, ctx)
+  await pick('faux-pinned', 'minimal', null)
+  await service.standing('x', ctx)
+  expect(await conversation.agent(ctx)).toMatchObject({
+    model: { provider: 'faux', modelId: 'faux-pinned' },
+    thinkingLevel: 'minimal',
+  })
+  expect(await family()).toBeNull()
+  // review and fast share a model: the family picked is the one kept.
+  await pick('faux-pinned', 'low', 'review')
+  await service.standing('x', ctx)
+  expect(await family()).toBe('review')
 })
 
 it('offers deferred tools only when named by the definition, and removes them on refresh', async () => {

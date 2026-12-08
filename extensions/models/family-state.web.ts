@@ -47,11 +47,11 @@ export function familyOf(
 ) {
   if (!ref) return undefined
   const family = families?.families.find((item) => item.name === (recorded ?? DEFAULT_FAMILY))
-  if (!family || recorded) return family
-  const stillUsesDefault =
-    runsOn(family) === `${ref.provider}/${ref.modelId}` &&
-    (thinkingOf(family) ?? thinking) === thinking
-  return stillUsesDefault ? family : undefined
+  if (!family) return undefined
+  const runsFamilyModel = runsOn(family) === `${ref.provider}/${ref.modelId}`
+  const familyModelUnknown = !runsOn(family)
+  if (recorded) return runsFamilyModel || familyModelUnknown ? family : undefined
+  return runsFamilyModel && (thinkingOf(family) ?? thinking) === thinking ? family : undefined
 }
 
 export const modelIdOf = (ref: string) => ref.slice(ref.indexOf('/') + 1)

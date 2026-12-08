@@ -103,8 +103,8 @@ export type SubagentsService = {
   ) => ReturnType<typeof createChild>
   /**
    * Refresh, inside `tx`, conversation `id` from `definition` (read fresh, e.g. with `agentDefinitions`) over
-   * `parentAgent`: its current tools, extensions and instructions; the model and thinking chosen in it stay unless the
-   * definition pins them.
+   * `parentAgent`: its current tools, extensions and instructions; the model, thinking and family chosen in it stay
+   * unless the definition pins a model (its family does not).
    */
   reconfigure: (
     tx: Tx,
