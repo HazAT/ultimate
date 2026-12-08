@@ -145,7 +145,7 @@ export function diagnose(error: string, assistant?: AssistantMessage) {
       temporary: false,
     }
   const proxied =
-    /auth_unavailable: no auth available \(providers=([\w-]+)[^;]*; last upstream error: unauthorized/.exec(
+    /auth_unavailable: no auth available \(providers=([\w-]+), [^;]*; last upstream error: unauthorized:/.exec(
       error,
     )?.[1]
   if (proxied)
