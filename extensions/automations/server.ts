@@ -884,7 +884,7 @@ export default function automations(host: ExtensionHost) {
     await api.open()
     opened.defer(api.trigger.close)
     await api.trigger.open()
-    opened.defer(api.doneWhenFailedRunsAnswer())
+    opened.defer(api.settleRunsWhenTheyAnswer())
   })
   return defineExtension({
     name: 'automations',

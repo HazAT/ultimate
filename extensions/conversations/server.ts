@@ -211,6 +211,10 @@ async function concludeAndStopOtherTrees(
 ) {
   const harness = host.harness()
   const { tree, callerWouldWaitForItself } = await harness.commit(async (tx) => {
+    for (const id of ids) {
+      const owner = (await tx.conversation(id))?.owner
+      if (owner) throw ownedError(id, owner.conversationId)
+    }
     const owned = await concludeIn(host, tx, ids, from ?? 'user')
     return { tree: owned, callerWouldWaitForItself: from !== undefined && owned.has(from) }
   }, context)
@@ -264,7 +268,6 @@ export async function concludeIn(
   for (const id of ids) {
     const found = await tx.conversation(id)
     if (!found) throw await unknownConversation(host, id, 'concluded')
-    if (found.owner) throw ownedError(id, found.owner.conversationId)
     await refuseFixed(host, tx, id, 'concluded')
   }
   const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)

@@ -20,6 +20,8 @@ import type { Automation } from '../server.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import type { SubagentsService } from '../../subagents/api.ts'
 import { createChild } from '../../subagents/children.ts'
+import { concludeIn } from '../../conversations/server.ts'
+import { concludedIn, concludedOnceIn } from '../../conversations/projection.ts'
 import { apis, eventHost, openers, temp, until as waitFor } from '../../../test/helpers.ts'
 
 // Advance scheduler time while the shared helper measures IO against a real deadline.
@@ -126,6 +128,12 @@ async function fixture() {
     },
   })
   provided.set('workspaces', { doc: Workspaces })
+  provided.set('conversations', {
+    concludedIn,
+    concludedOnceIn,
+    concludeIn: (tx: Tx, ids: ConversationId[], by: ConversationId) =>
+      concludeIn(host, tx, ids, by),
+  })
   const extension = automations(host as unknown as Parameters<typeof automations>[0])
   prepared.registry.install(extension)
   const route: FauxResponseFactory = (transcript) => {

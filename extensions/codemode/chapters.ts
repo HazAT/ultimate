@@ -25,14 +25,12 @@ export const id = (value: unknown): ConversationId => {
 export function concludedWithOwners(records: readonly ConversationRecord[], concluded: unknown) {
   const done = new Set(Array.isArray(concluded) ? (concluded as ConversationId[]) : [])
   const owners = new Map(records.map((record) => [record.id, record.owner?.conversationId]))
-  const topOwner = (conversation: ConversationId) => {
-    let at = conversation
-    for (let owner = owners.get(at); owner !== undefined; owner = owners.get(at)) at = owner
-    return at
+  const inConcludedTree = (conversation: ConversationId) => {
+    for (let at: ConversationId | undefined = conversation; at !== undefined; at = owners.get(at))
+      if (done.has(at)) return true
+    return false
   }
-  return new Set(
-    records.filter((record) => done.has(topOwner(record.id))).map((record) => record.id),
-  )
+  return new Set(records.filter((record) => inConcludedTree(record.id)).map((record) => record.id))
 }
 
 export type HistoryRead = 'conversations' | 'entries' | 'search'

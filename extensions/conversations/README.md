@@ -66,7 +66,8 @@ Called from the browser with `api.action`, or from codemode with `tools.action({
   `{ concluded, stopped, previews, kept }`. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
   action stops work: the automatic conclude of a landed branch or an ended side chat calls `concludeIn` once the
   conversation is idle, and a finished script automation concludes its watcher in the commit that records the
-  finish, even mid-turn.
+  finish, even mid-turn. `concludeIn` also takes a subagent, for an extension that knows its work is over (a prompt
+  automation's finished run); the conversation and what it owns then read as concluded.
 - `resume {ids}`: removes the ids and their concluded ancestors from the list; returns `{ resumed }`. The next input
   recreates a released checkout.
 - `rename {id, title}`: collapses whitespace, trims and cuts to 160 characters. A nonblank title takes manual ownership;
