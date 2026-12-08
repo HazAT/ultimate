@@ -62,5 +62,9 @@ describe('automation schedules', () => {
     ])
       expect(() => parseSchedule(input)).toThrow(/.+/)
     expect(() => nextAt(parseSchedule('cron "0 9 31 2 *" UTC'), time)).toThrow('8 years')
+    // A bare cron expression was read as an at time; the error names the cron form.
+    expect(() => parseSchedule('0 3 1 1 *')).toThrow(
+      '"0 3 1 1 *" is not a schedule: use cron "0 9 * * 1-5" Europe/Vienna, at 2026-01-05T09:00:00Z, in 30m or every 15m',
+    )
   })
 })
