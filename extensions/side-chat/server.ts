@@ -112,6 +112,7 @@ const CATCH_UP_LINES = 12
 const NOTHING = 'NOTHING'
 const DEFINITION = 'side-chat'
 const QUESTION_TOOLS = ['draft_answers', 'read', 'bash', 'memory', 'web_search', 'web_fetch']
+const SIDE_CHAT_TOOLS = ['ui', 'side_chat_handoff']
 
 export const userActions = ['open', 'record', 'turn', 'stop', 'end', 'question', 'answer']
 
@@ -184,6 +185,15 @@ async function sideChatDefinition(host: ExtensionHost) {
     thinking: thinkingFor(host, model, runs?.thinking),
   }
 }
+
+const allowedTools = (
+  { tools, denyTools }: Awaited<ReturnType<typeof sideChatDefinition>>['definition'],
+  question: boolean,
+) =>
+  question
+    ? QUESTION_TOOLS
+    : tools &&
+      [...new Set([...tools, ...SIDE_CHAT_TOOLS])].filter((name) => !denyTools?.includes(name))
 
 const recordings = (host: ExtensionHost, session: ConversationId) =>
   join(host.home, 'side-chat', String(session))
@@ -393,16 +403,21 @@ async function forkSession(
     instructions: sideChatPrompt(definition.instructions, fork.id, source, sourceName, question),
   })
   ;(await tx.doc(Family, fork.id)).name = family
-  const named = question
-    ? ['draft_answers']
-    : [...(definition.tools ?? []), ...(definition.addTools ?? []), 'ui', 'side_chat_handoff']
-  const own = named.filter((name) => !definition.denyTools?.includes(name))
-  const tools = agent.tools
-  if (Array.isArray(tools)) agent.tools = [...new Set([...tools, ...own])]
-  const loaded = agent.modelTools
-  agent.modelTools = Array.isArray(loaded)
-    ? [...new Set([...loaded, ...own])]
-    : { ...loaded, add: [...new Set([...(loaded?.add ?? []), ...own])] }
+  const allowed = allowedTools(definition, question !== undefined)
+  if (allowed) {
+    agent.tools = allowed
+    agent.modelTools = allowed
+  } else {
+    const own = [...(definition.addTools ?? []), ...SIDE_CHAT_TOOLS].filter(
+      (name) => !definition.denyTools?.includes(name),
+    )
+    const tools = agent.tools
+    if (Array.isArray(tools)) agent.tools = [...new Set([...tools, ...own])]
+    const loaded = agent.modelTools
+    agent.modelTools = Array.isArray(loaded)
+      ? [...new Set([...loaded, ...own])]
+      : { ...loaded, add: [...new Set([...(loaded?.add ?? []), ...own])] }
+  }
   Object.assign(await tx.doc(host.metadata, fork.id), { title: 'Side chat', label: 'side-chat' })
   await host.need(ConversationsApi).setAutomaticSummaries(tx, fork.id, false)
   session.sessions ??= {}
@@ -1388,15 +1403,14 @@ export default function sideChatExtension(host: ExtensionHost) {
           const fork = await api.snapshot(Fork, api.conversationId, ctx)
           if (fork?.of === undefined) return undefined
           if (fork.ended || fork.ending) return { block: 'This side chat has ended or is ending' }
+          const { definition } = await sideChatDefinition(host)
+          const allowed = allowedTools(definition, fork.question !== undefined)
+          if (allowed ? allowed.includes(call.name) : !definition.denyTools?.includes(call.name))
+            return undefined
           if (fork.question !== undefined)
-            return QUESTION_TOOLS.includes(call.name)
-              ? undefined
-              : {
-                  block: `This side chat is read-only: ${call.name} is blocked. The user sends the answer on the card.`,
-                }
-          const { tools, denyTools } = (await sideChatDefinition(host)).definition
-          const allowed = (!tools || tools.includes(call.name)) && !denyTools?.includes(call.name)
-          if (allowed) return undefined
+            return {
+              block: `This side chat is read-only: ${call.name} is blocked. The user sends the answer on the card.`,
+            }
           const sourceName = await host
             .harness()
             .commit((tx) => sourceNameOf(host, tx, fork.of!), ctx)

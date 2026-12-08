@@ -141,6 +141,10 @@ async function fixture(seedMain = true) {
     return { id, route: result.data.result.route as string }
   }
   const forkOf = (id: ConversationId) => server.harness.snapshot(Fork, id, context)
+  const offered = async (id: ConversationId) =>
+    (await (await server.harness.conversation(id, context))!.agent(context)).tools.map(
+      (tool) => tool.name,
+    )
   const session = async (source = main) =>
     (await server.harness.snapshot(Session, ROOT_CONVERSATION_ID, context))?.sessions?.[source]
   const quiet = async () => {
@@ -158,6 +162,7 @@ async function fixture(seedMain = true) {
     turn,
     transcribed,
     forkOf,
+    offered,
     session,
     quiet,
     summaries,
@@ -291,14 +296,7 @@ it('Talk it through forks the asker at the card, drafts without sending, then su
     'Pick for me',
   )
 
-  await f.turn({
-    source: asker.source,
-    key: 'blocked',
-    text: `CALL ${JSON.stringify({ name: 'codemode', args: { code: 'return 1' } })}`,
-  })
-  expect(JSON.stringify(f.requests.at(-1)!.messages.at(-1))).toContain(
-    'This side chat is read-only: codemode is blocked',
-  )
+  expect(await f.offered(id)).toEqual(['draft_answers', 'read', 'bash', 'memory'])
   const answers = [
     { question: 'Colour?', answer: 'Teal' },
     { question: 'Why?', answer: 'calmer' },
@@ -593,10 +591,7 @@ it('gives a fork the tools the side-chat definition names, also when its source 
     ;(await tx.doc(AgentDoc, source)).tools = ['read', 'bash', 'write', 'edit']
   }, context)
   const fork = await f.turn({ source, key: 'video', text: 'Discuss the video' })
-  const offered = (
-    await (await f.server.harness.conversation(fork.id, context))!.agent(context)
-  ).tools.map((tool) => tool.name)
-  expect(offered).toEqual(
+  expect(await f.offered(fork.id)).toEqual(
     expect.arrayContaining(['read', 'bash', 'video_ask', 'codemode', 'ui', 'side_chat_handoff']),
   )
 })
@@ -604,12 +599,8 @@ it('gives a fork the tools the side-chat definition names, also when its source 
 it('only the side chat fork has ui, and its requests name the page that sent the turn', async () => {
   const f = await fixture()
   const first = await f.turn({ key: 'one', text: 'start', page: 'voice-page' })
-  const offered = async (id: ConversationId) =>
-    (await (await f.server.harness.conversation(id, context))!.agent(context)).tools.map(
-      (tool) => tool.name,
-    )
-  expect(await offered(first.id)).toContain('ui')
-  expect(await offered(f.main)).not.toContain('ui')
+  expect(await f.offered(first.id)).toContain('ui')
+  expect(await f.offered(f.main)).not.toContain('ui')
   const calls = () => f.server.harness.snapshot(Calls, ROOT_CONVERSATION_ID, context)
   await f.action('turn', {
     key: 'look',
@@ -797,12 +788,7 @@ it('the side-chat definition sets the family, prompt and tools; moving it change
   expect(f.requests.at(-1)!.model).toBe('main-faux')
   expect(f.requests.at(-1)!.instructions).toContain('Always answer in haiku.')
   expect(await f.server.harness.snapshot(Family, next.id, context)).toEqual({ name: 'plain' })
-  await f.turn({
-    key: 'bash',
-    text: `CALL ${JSON.stringify({ name: 'bash', args: { command: 'echo denied' } })}`,
-    session: next.id,
-  })
-  expect(JSON.stringify(f.requests.at(-1)!.messages.at(-1))).toContain('bash is blocked')
+  expect(await f.offered(next.id)).not.toContain('bash')
 })
 
 it('a side chat family whose model no longer exists reads "model removed", not "no login"', async () => {
@@ -830,22 +816,29 @@ it('a side chat family whose model no longer exists reads "model removed", not "
   })
 })
 
-it('other tools are blocked, side_chat_handoff starts @ultimate with a card and the session stays open', async () => {
+it('a fork is offered only the tools its definition allows, not the rest of its source', async () => {
   const f = await fixture()
-  const blocked = await f.turn({
-    key: 'blocked',
-    text: `CALL ${JSON.stringify({ name: 'write', args: { path: 'x.txt', content: 'x' } })}`,
-  })
-  const blockedResult = f.requests.at(-1)!.messages.at(-1)!
-  expect(blockedResult.role).toBe('toolResult')
-  expect(JSON.stringify(blockedResult)).toContain(
-    'The side chat reads, runs commands, drives the UI',
-  )
+  expect(await f.offered(f.main)).toEqual(expect.arrayContaining(['write', 'edit', 'branch']))
+  const fork = await f.turn({ key: 'tools', text: 'start' })
+  expect(await f.offered(fork.id)).toEqual([
+    'read',
+    'memory',
+    'video_ask',
+    'bash',
+    'codemode',
+    'ui',
+    'side_chat_handoff',
+  ])
+})
+
+it('side_chat_handoff starts @ultimate with a card and the session stays open', async () => {
+  const f = await fixture()
+  const opened = await f.turn({ key: 'open', text: 'start' })
 
   await f.turn({
     key: 'bash',
     text: `CALL ${JSON.stringify({ name: 'bash', args: { command: 'echo voice-ran-bash' } })}`,
-    session: blocked.id,
+    session: opened.id,
   })
   const bashResult = f.requests.at(-1)!.messages.at(-1)!
   expect(bashResult.role).toBe('toolResult')
@@ -854,7 +847,7 @@ it('other tools are blocked, side_chat_handoff starts @ultimate with a card and 
   await f.turn({
     key: 'video',
     text: `CALL ${JSON.stringify({ name: 'video_ask', args: { id: 'v_missing', question: 'What happens?' } })}`,
-    session: blocked.id,
+    session: opened.id,
   })
   const videoResult = f.requests.at(-1)!.messages.at(-1)!
   expect(videoResult.role).toBe('toolResult')
@@ -881,7 +874,7 @@ it('other tools are blocked, side_chat_handoff starts @ultimate with a card and 
   )
   const main = await (await f.server.harness.conversation(f.main, context))!.context(context)
   const card = main.entries.find((entry) => entry.kind === 'side-chat.handoff')!
-  expect(card.data).toMatchObject({ ...handoff, images: 1, from: blocked.id })
+  expect(card.data).toMatchObject({ ...handoff, images: 1, from: opened.id })
   expect(userParts(card.model?.[0])).toContainEqual(shot)
   expect(JSON.stringify(card.model)).toContain('Instruction: Start a branch for a Needs me toggle')
   await until(() =>
@@ -892,8 +885,8 @@ it('other tools are blocked, side_chat_handoff starts @ultimate with a card and 
     ),
   )
 
-  const after = await f.turn({ key: 'after', text: 'next idea', session: blocked.id })
-  expect(after.id).toBe(blocked.id)
+  const after = await f.turn({ key: 'after', text: 'next idea', session: opened.id })
+  expect(after.id).toBe(opened.id)
   const other = { ...shot, data: Buffer.from('other png').toString('base64') }
   await f.turn({ key: 'shot2', text: 'and this one', images: [other] })
   await f.turn({
