@@ -1,11 +1,12 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { git } from '../../../lib/git.ts'
 import { machineHostname } from '../../../lib/machine.ts'
 import { list } from '../server.ts'
-import { temp, createTestExtensionHost } from '../../../test/helpers.ts'
+import { temp, createTestExtensionHost, until } from '../../../test/helpers.ts'
 
 it('lists running projects with each one’s stats from its status, this one’s too, and one that fails without them', async () => {
   const asked: unknown[] = []
@@ -81,6 +82,40 @@ it('lists running projects with each one’s stats from its status, this one’s
     expect(invoked).toEqual([['status', 'status', { since: expect.any(Number) }]])
   } finally {
     other.close()
+  }
+})
+
+// A project whose origin moved from GitHub to another host kept its GitHub repo in the rail until a restart.
+it('drops the GitHub repo once the origin moves off GitHub', async () => {
+  const root = await temp('ultimate-projects-origin-')
+  const bin = await temp('ultimate-projects-gh-')
+  await writeFile(
+    join(bin, 'gh'),
+    `#!/bin/sh\necho '{"nameWithOwner":"Acme/App","visibility":"PUBLIC"}'\n`,
+  )
+  await chmod(join(bin, 'gh'), 0o755)
+  const path = process.env.PATH
+  process.env.PATH = `${bin}:${path}`
+  await git(root, 'init', '-q')
+  await git(root, 'remote', 'add', 'origin', 'git@github.com:acme/app.git')
+  const host = createTestExtensionHost({
+    userHome: root,
+    projects: async () => [{ name: 'app', root, current: true }],
+    system: () => ({ process: { url: 'http://127.0.0.1:4747' } }),
+    invoke: async () => ({ busy: 0 }),
+  })
+  const repo = async () => (await list(host, new AbortController().signal, true))[0].repo
+  try {
+    await until(async () => (await repo()) !== undefined)
+    expect(await repo()).toEqual({
+      name: 'Acme/App',
+      url: 'https://github.com/acme/app',
+      visibility: 'public',
+    })
+    await git(root, 'remote', 'set-url', 'origin', 'https://git.example.com/acme/app.git')
+    await until(async () => (await repo()) === undefined)
+  } finally {
+    process.env.PATH = path
   }
 })
 
