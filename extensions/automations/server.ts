@@ -27,6 +27,7 @@ import { errnoCode, isMissing } from '../../lib/errors.shared.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
 import { validateName } from '../../lib/secrets.ts'
 import { groupAlive } from '../../lib/process-group.ts'
+import { chapterName } from '../../lib/chapters.ts'
 import { writeJson } from '../../lib/json-file.ts'
 import { SubagentsApi } from '../subagents/api.ts'
 import { MessagesApi } from '../messages/api.ts'
@@ -58,6 +59,7 @@ import type {
   Args,
   Automation,
   AutomationListItem,
+  EarlierChapterScript,
   Effect,
   Run,
   Manifest,
@@ -143,6 +145,7 @@ function backend(host: ExtensionHost) {
     discover,
     snapshot,
     runPath,
+    carriedFolder,
     validId,
     agentConversation,
     deliver,
@@ -174,13 +177,28 @@ function backend(host: ExtensionHost) {
   const resolveAll = async (values: unknown[]) => [
     ...new Set(await Promise.all(values.map(subscriber))),
   ]
+  async function carriable(carry: EarlierChapterScript) {
+    const chapter = chapterName(carry.chapter)
+    if (chapter === host.chapter.name)
+      throw new Error('carry names an earlier chapter, not this one')
+    if (!/^A[1-9]\d*$/.test(carry.id)) throw new Error('carry.id must be A<n>')
+    const run = join(carriedFolder({ chapter, id: carry.id }), 'run')
+    try {
+      await access(run, constants.X_OK)
+    } catch {
+      throw new Error(`Missing or non-executable ${run}; there is no script to carry`)
+    }
+  }
   async function prepareScript(args: Args, caller?: ConversationId): Promise<Prepared> {
     if (args.action === 'create') {
-      if (!caller) throw new Error('create requires a caller conversation')
+      if (!caller && !args.carry) throw new Error('create requires a caller conversation')
       if (args.scope !== 'project') {
         if (args.slug !== undefined) throw new Error('slug is only for project automations')
+        if (args.carry) await carriable(args.carry)
         return await agentFor(caller)
       }
+      if (args.carry) throw new Error('carry is only for user scripts')
+      if (!caller) throw new Error('create requires a caller conversation')
       if (!(await trusted()))
         throw new Error("Choose this project's local setup before creating project automations")
       if (args.to !== undefined && !STANDING.test(args.to))
@@ -383,8 +401,9 @@ function backend(host: ExtensionHost) {
           ask: required(args.ask, 'ask'),
           once: args.once ?? true,
           conversationId,
-          state: 'writing',
+          state: args.carry ? 'running' : 'writing',
           ...(args.secrets ? { secrets: args.secrets } : {}),
+          ...(args.carry ? { carried: { chapter: args.carry.chapter, id: args.carry.id } } : {}),
         },
         subscribers,
         ...runProfile,
@@ -394,6 +413,7 @@ function backend(host: ExtensionHost) {
         fires: 0,
       }
       state.automations[id] = sub
+      if (args.carry) return { result: sub, effect: { id, action: 'resume' } }
       await deliver(tx, sub, 'create', 'writing', sub.script!.ask)
       return { result: sub }
     }
@@ -473,9 +493,11 @@ function backend(host: ExtensionHost) {
       if (args.ask !== undefined) required(args.ask, 'ask')
       if (!args.prompt && !args.subscribers?.length && !caller && args.scope !== 'project')
         throw new Error('At least one of prompt or subscribers is required')
-      if (args.key !== undefined && (typeof args.key !== 'string' || !args.key.trim()))
-        throw new Error('key must be a non-empty string')
     }
+    if (args.key !== undefined && (typeof args.key !== 'string' || !args.key.trim()))
+      throw new Error('key must be a non-empty string')
+    if (args.carry !== undefined && (args.action !== 'create' || args.ask === undefined))
+      throw new Error('carry continues a script: pass it to create with its ask')
     if (args.event !== undefined) {
       const event = trigger.list().find(({ name }) => name === args.event!.name)
       if (!event) throw new Error(`Unknown event: ${args.event.name}`)
@@ -634,6 +656,13 @@ function backend(host: ExtensionHost) {
     let effect: Effect | undefined
     if (args.action === 'create' || args.action === 'update') {
       if (args.name !== undefined) a.name = required(args.name, 'name')
+      if (args.action === 'update' && args.key !== undefined) {
+        const holder = Object.values(state.automations).find(
+          (other) => other.key === args.key && other.id !== id,
+        )
+        if (holder) throw new Error(`Automation ${holder.id} already has key ${args.key}`)
+        a.key = args.key
+      }
       if (args.prompt !== undefined) {
         if (args.prompt) a.prompt = required(args.prompt, 'prompt')
         else delete a.prompt
@@ -746,8 +775,7 @@ function backend(host: ExtensionHost) {
       .harness()
       .commit(async (tx) => json(await change(tx, args, prepared, caller)), BACKGROUND_CONTEXT)
     await apply(receipt)
-    if (receipt.effect?.action === 'resume')
-      return json(await scripts.status(required(args.id, 'id')))
+    if (receipt.effect?.action === 'resume') return json(await scripts.status(receipt.effect.id))
     return receipt.result
   }
   async function eventActivationCursor(tx: Tx) {
@@ -927,7 +955,7 @@ export default function automations(host: ExtensionHost) {
         ),
         executionMode: SUBSCRIBERS_IN_CALL_ORDER,
         description:
-          'Automate background work: one trigger (schedule, ask, event or condition) and one or both actions (prompt, subscribers: #id|@name). create {name, trigger, prompt?, subscribers?, key?, …}; with neither action the caller subscribes. To be reminded or woken, subscribe (cheap); add a prompt only when fresh work must run (a whole agent turn every fire). More than 6 fires within an hour pause it (a fire counts when it starts a run or the automation has subscribers), so fire on a finish, stall or failure, not on every step. schedule: cron "0 9 * * 1-5" Europe/Vienna, at <ISO time>, in 30m, every 15m. ask: a watcher writes a supervised script that fires on stdout FIRE (tokens only for setup and repair); once defaults to true, so the first FIRE finishes it: pass once:false to keep watching. event {name,where?}: action events lists them. condition {metric:"context",of:"@name"|"#id",above}. list; these take {id}: update, pause, resume, run, runs, log, abort {runId}, escalate {reason}, subscribe/unsubscribe {to?}, delete. Details: extensions/automations/README.md in the Ultimate clone.',
+          'Automate background work: one trigger (schedule, ask, event or condition) and one or both actions (prompt, subscribers: #id|@name). create {name, trigger, prompt?, subscribers?, key?, …}; with neither action the caller subscribes. To be reminded or woken, subscribe (cheap); add a prompt only when fresh work must run (a whole agent turn every fire). More than 6 fires within an hour pause it (a fire counts when it starts a run or the automation has subscribers), so fire on a finish, stall or failure, not on every step. schedule: cron "0 9 * * 1-5" Europe/Vienna, at <ISO time>, in 30m, every 15m. ask: a watcher writes a supervised script that fires on stdout FIRE (tokens only for setup and repair); once defaults to true, so the first FIRE finishes it: pass once:false to keep watching. event {name,where?}: action events lists them. condition {metric:"context",of:"@name"|"#id",above}. list; these take {id}: update (any field, also key), pause, resume, run, runs, log, abort {runId}, escalate {reason}, subscribe/unsubscribe {to?}, delete. Details: extensions/automations/README.md in the Ultimate clone.',
         parameters: obj({
           action: strEnum(operations),
           id: opt(str()),

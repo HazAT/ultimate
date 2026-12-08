@@ -106,7 +106,11 @@ Automations are recreated through their create action after the commit, with per
 A seed carries at most one enabled automation per name: building rejects duplicates. The destination starts empty;
 before each create, dream checks existing names, so a create committed just before a crash is not repeated when its
 receipt is missing. Project scripts are rediscovered, stopped, from trusted `.ultimate/automations` manifests by
-automations' own open hook; each enabled user script becomes an @ultimate-owned "Recreate script" to-do.
+automations' own open hook. A running user script that has a prompt or an `@name` subscriber carries over: create
+gets its name, ask, key (or `seed:<chapter>:script:<id>`), once, secrets, prompt, agent, model, thinking and standing
+subscribers plus `carry`, which copies its `run` and `state/` into the new chapter's folder and starts it, with a
+receipt `script:<id>`. Every other enabled user script, and one whose carry fails, becomes an @ultimate-owned
+"Recreate script" to-do.
 
 ### Fall asleep and switch
 

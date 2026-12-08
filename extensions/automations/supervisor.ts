@@ -7,7 +7,7 @@ import type {
 } from '@earendil-works/pi-durable'
 import { constants } from 'node:fs'
 import type { Dirent } from 'node:fs'
-import { access, appendFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { access, appendFile, cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { defineTask, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -48,6 +48,7 @@ import type {
   Manifest,
   Automation,
   AutomationListItem,
+  EarlierChapterScript,
   Effect,
   RunProfile,
   Subscriber,
@@ -188,6 +189,8 @@ export function supervisor(
   const chapterIsolatedRuntimeRoot = () =>
     chapterScriptsRoot(host.userHome, host.home, host.chapter.name)
   const folder = (id: string) => join(chapterIsolatedRuntimeRoot(), id)
+  const carriedFolder = ({ chapter, id }: EarlierChapterScript) =>
+    join(chapterScriptsRoot(host.userHome, host.home, chapter), id)
   const projectDir = (id: string) => join(host.projectRoot, '.ultimate/automations', id)
   const runPath = (sub: Pick<Automation, 'id' | 'scope'>) =>
     join(sub.scope === 'project' ? projectDir(sub.id) : folder(sub.id), 'run')
@@ -408,7 +411,7 @@ export function supervisor(
           kind === 'writing'
             ? `${brief(sub)}\nWrite and briefly test run, then use automation resume {id:"${sub.id}"}. Ending your turn before resume or escalate escalates it.`
             : kind === 'failed'
-              ? `Automation ${sub.id} "${sub.name}" failed (${sub.script!.failures ?? 1} of ${FAILURE_LIMIT} in a row; the ${FAILURE_LIMIT}rd escalates by itself): ${text}\nInvestigate, fix run, and use automation resume, or automation escalate with a clear reason when it cannot work. Ending your turn without resuming escalates it.\n${sub.scope === 'project' ? `${brief(sub)}\n` : ''}Last 50 log lines:\n${await tail(sub.id)}`
+              ? `Automation ${sub.id} "${sub.name}" failed (${sub.script!.failures ?? 1} of ${FAILURE_LIMIT} in a row; the ${FAILURE_LIMIT}rd escalates by itself): ${text}\nInvestigate, fix run, and use automation resume, or automation escalate with a clear reason when it cannot work. Ending your turn without resuming escalates it.\n${sub.scope === 'project' || sub.script!.carried ? `${brief(sub)}\n` : ''}Last 50 log lines:\n${await tail(sub.id)}`
               : `Automation ${sub.id} "${sub.name}" ${kind}${
                   text.trim()
                     ? `: ${text}`
@@ -620,6 +623,15 @@ export function supervisor(
     const recorded = await readPid(id)
     if (recorded) await cleanup(id, recorded)
     const dir = folder(id)
+    if (sub.script!.carried && !(await exists(join(dir, 'run')))) {
+      const from = carriedFolder(sub.script!.carried)
+      await cp(join(from, 'state'), join(dir, 'state'), { recursive: true, force: true }).catch(
+        (error: unknown) => {
+          if (!isMissing(error)) throw error
+        },
+      )
+      await cp(join(from, 'run'), join(dir, 'run'))
+    }
     await mkdir(join(dir, 'state'), { recursive: true })
     const env: NodeJS.ProcessEnv = {
       ...process.env,
@@ -867,6 +879,7 @@ export function supervisor(
     open,
     close,
     runPath,
+    carriedFolder,
     discover,
     deliver,
     trusted,

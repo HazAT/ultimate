@@ -480,6 +480,54 @@ it("keeps a later chapter's scripts in their own folder, apart from the first ch
   await call(server, 'pause', sub.id)
 })
 
+it('carries a running script of an earlier chapter: its run and state copied, started with no brief, the old folder kept', async () => {
+  const first = await fixture()
+  const legacy = first.folder('A3')
+  await writeRun(
+    legacy,
+    'n=$(($(cat "$AUTOMATION_STATE/n") + 1)); echo $n > "$AUTOMATION_STATE/n"; echo FIRE $n; sleep 60',
+  )
+  await writeFile(join(legacy, 'state/n'), '5\n')
+  const { home, userHome } = first
+  await server?.close()
+  server = undefined
+  await prepareChapterRequest(home, 'next')()
+  server = await fauxServer({ ...first.options, home, userHome })
+  const carry = (id: string) =>
+    server!.extensions.invoke(
+      'automations',
+      'create',
+      {
+        name: 'Watch',
+        ask: 'Count fires',
+        once: false,
+        key: 'counter',
+        subscribers: ['@ultimate'],
+        carry: { chapter: 'the-beginning', id },
+      },
+      new AbortController().signal,
+    ) as Promise<AutomationListItem>
+  await expect(carry('A9')).rejects.toThrow('there is no script to carry')
+  const sub = await carry('A3')
+  expect(sub).toMatchObject({ key: 'counter', subscribers: ['@ultimate'], alive: true })
+  expect(sub.script).toMatchObject({
+    state: 'running',
+    carried: { chapter: 'the-beginning', id: 'A3' },
+  })
+  const folder = join(userHome, '.ultimate/automations', `${basename(home)}@next`, sub.id)
+  await until(async () =>
+    (await readFile(join(folder, 'output.log'), 'utf8').catch(() => '')).includes('FIRE 6'),
+  )
+  expect(await readFile(join(folder, 'state/n'), 'utf8')).toBe('6\n')
+  expect(await readFile(join(legacy, 'state/n'), 'utf8')).toBe('5\n')
+  const watcher = await server.harness.conversation(sub.script!.conversationId, context)
+  expect(
+    (await watcher!.context(context)).entries.filter((e) => e.kind.startsWith('automations.')),
+  ).toEqual([])
+  expect((await carry('A3')).id).toBe(sub.id)
+  await call(server, 'pause', sub.id)
+})
+
 it('keeps listing and supervising scripts after a reload bumps the ledger version', async () => {
   const { app, folder } = await fixture()
   const sub = await create(app)

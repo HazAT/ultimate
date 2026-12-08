@@ -52,6 +52,7 @@ export type Automation = {
     secrets?: string[]
     to?: string
     profileFromManifest?: true
+    carried?: EarlierChapterScript
     conversationId: ConversationId
     state: 'writing' | 'running' | 'investigating' | 'failed' | 'stopped' | 'done'
     failures?: ConsecutiveUnplannedExits
@@ -97,7 +98,9 @@ export type CreateArgs = {
   slug?: string
   to?: string
   key?: string
+  carry?: EarlierChapterScript
 }
+export type EarlierChapterScript = { chapter: string; id: string }
 export type Args = Partial<CreateArgs> & {
   action: string
   id?: string

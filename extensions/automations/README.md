@@ -72,10 +72,14 @@ fire in UTC and from now (`next: 2026-11-20T13:00:00Z, in 18h`), so a wrong day 
 
 - `create {name, schedule?|ask?|event?|condition?, once?, secrets?, prompt?, agent?, model?, thinking?, subscribers?,
   scope?, slug?, to?, key?}`. `key` makes it idempotent: a key an automation already has returns that automation.
-  New ids are `A<n>`; project scripts use slugs.
+  New ids are `A<n>`; project scripts use slugs. The service and action (not the tool) also take `carry {chapter, id}`
+  with `ask`: it continues a user script of an earlier chapter, copying its `run` and `state/` before the first launch
+  and starting it as running, with no writing brief (a later failure brief tells its watcher the paths). Dream's seed
+  uses it on a chapter switch.
 - `update {id, …}` may switch between schedule, event and condition; a script stays a script. Changing a script's `ask`
   or `once` resets it: it stops the process and the watcher's turn, clears its failures and `$AUTOMATION_STATE`,
-  re-enables it and briefs the watcher to write it again. `subscribers` replaces the whole list; `subscribe` / `unsubscribe` change one.
+  re-enables it and briefs the watcher to write it again. `key` sets or replaces the key, refused when another
+  automation has it. `subscribers` replaces the whole list; `subscribe` / `unsubscribe` change one.
 - `pause` / `resume`; `run` fires now, or relaunches a script; `runs {id}`; `abort {id, runId}`; `log {id, lines?}`
   (default 50, at most 2000); `subscribe` / `unsubscribe {id, to?}` (default the caller); `escalate {id, reason}`;
   `delete` keeps files and conversations.
@@ -88,7 +92,8 @@ User scripts live in `~/.ultimate/automations/<project>/<id>/`: executable `run`
 (about 2000 lines / 256 KiB) and `pid`. A user script starts in this folder, not in a repository, so it passes the
 repository or path explicitly (`gh --repo`, `git -C`, absolute paths). Ids restart in every chapter, so a chapter after
 the first keeps its scripts in `<project>@<chapter>/<id>/` instead; the first chapter's folders stay where they were,
-and switching chapters never shares a folder. Scripts get `AUTOMATION_ID` and `AUTOMATION_STATE` (the `state/` folder: keep files inside it), plus only the named
+and switching chapters never shares a folder: a carried script gets a copy, and the old folder stays as it was.
+Because the id and folder change, a script finds its own files through `AUTOMATION_STATE`, not a fixed path. Scripts get `AUTOMATION_ID` and `AUTOMATION_STATE` (the `state/` folder: keep files inside it), plus only the named
 `secrets` from Secrets; records never hold their values. Script state must survive a restart: open stops leftover
 processes and relaunches enabled running scripts.
 

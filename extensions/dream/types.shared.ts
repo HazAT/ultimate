@@ -3,7 +3,7 @@ import type { ConversationSummary } from '../../shared/protocol.ts'
 import type { MemoryItem } from '../lineage/refs.ts'
 import type { Todo } from '../todos/refs.ts'
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
-import type { CreateArgs, Schedule } from '../automations/refs.ts'
+import type { Automation, CreateArgs, Schedule } from '../automations/refs.ts'
 import type { Ask } from './refs.ts'
 
 export type Seed = {
@@ -34,6 +34,11 @@ export type Seed = {
     scope?: 'project'
     name: string
     ask: string
+    key?: string
+    state?: NonNullable<Automation['script']>['state']
+    once?: boolean
+    secrets?: string[]
+    subscribers?: string[]
     prompt?: string
     agent?: string
     model?: { provider: string; modelId: string }

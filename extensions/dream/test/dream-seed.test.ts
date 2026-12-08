@@ -62,7 +62,11 @@ async function fixture({ todos = true } = {}) {
     return action === 'list'
       ? [
           ...(result as Automation[]),
-          ...scripts.map(({ ask, ...item }) => ({ ...item, script: { ask } })),
+          ...scripts.map(({ ask, state, once, secrets, ...item }) => ({
+            ...item,
+            subscribers: item.subscribers ?? [],
+            script: { ask, state, once, secrets },
+          })),
         ]
       : result
   })
@@ -386,6 +390,77 @@ it('carries the seed into a fresh chapter once, including user memory, the hando
   expect(again.seed).toEqual(after.seed)
   expect(again.automations).toEqual(settled.automations)
   expect(await chapterEntries()).toEqual([entry])
+})
+
+it('carries running user scripts into the next chapter with their key and profile, and a to-do when that fails', async () => {
+  const f = await fixture()
+  await f.source()
+  f.scripts([
+    {
+      id: 'A4',
+      name: 'Clean up',
+      ask: 'Remove done worktrees',
+      key: 'cleanup',
+      state: 'running',
+      once: false,
+      subscribers: ['@ultimate'],
+      enabled: true,
+    },
+    {
+      id: 'A5',
+      name: 'Review monitor',
+      ask: 'Review new PRs',
+      state: 'running',
+      once: false,
+      prompt: 'Review it',
+      agent: 'reviewer',
+      model: { provider: 'faux', modelId: 'faux-1' },
+      enabled: true,
+    },
+    { id: 'A6', name: 'Half written', ask: 'Watch', state: 'writing', prompt: 'Go', enabled: true },
+  ])
+  const seed = await buildSeed(f.host, PREPARED)
+  await writeSeed(join(f.home, 'chapters', 'fresh-roots'), seed)
+  await f.close()
+  await prepareChapterRequest(f.home, 'fresh-roots')()
+  await f.open()
+  const carried = f.invoke.mock.calls
+    .filter(([, action, args]) => action === 'create' && !!(args as { carry?: unknown }).carry)
+    .map(([, , args]) => args)
+  expect(carried).toEqual([
+    {
+      name: 'Clean up',
+      ask: 'Remove done worktrees',
+      key: 'cleanup',
+      once: false,
+      subscribers: ['@ultimate'],
+      carry: { chapter: 'the-beginning', id: 'A4' },
+    },
+    {
+      name: 'Review monitor',
+      ask: 'Review new PRs',
+      key: 'seed:fresh-roots:script:A5',
+      once: false,
+      prompt: 'Review it',
+      agent: 'reviewer',
+      model: { provider: 'faux', modelId: 'faux-1' },
+      carry: { chapter: 'the-beginning', id: 'A5' },
+    },
+  ])
+  const folder = (id: string) => join(f.home, '.ultimate/automations', basename(f.home), id)
+  const todos = (await f.harness.snapshot(Todos, ROOT_CONVERSATION_ID, context))!.items
+    .map(({ text }) => text)
+    .filter((text) => text.startsWith('Recreate script'))
+  expect(todos).toEqual([
+    `Recreate script A6 (Half written): Watch · prompt: Go · tested run file and state: ${folder('A6')}/run and state/`,
+    expect.stringMatching(
+      /^Recreate script A4 \(Clean up\).* · carrying it failed: .*there is no script to carry$/,
+    ),
+    expect.stringMatching(/^Recreate script A5 \(Review monitor\).* · carrying it failed: /),
+  ])
+  expect((await f.harness.snapshot(SeedState, ROOT_CONVERSATION_ID, context))!.automations).toEqual(
+    ['script:A4', 'script:A5'],
+  )
 })
 
 it.each(['on', 'off'] as const)(

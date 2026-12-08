@@ -53,6 +53,34 @@ const builtInOf = (item: Automation | undefined) =>
       }
     : null
 
+const standingOnly = (subscribers: Automation['subscribers']) =>
+  subscribers.filter((s): s is string => typeof s === 'string')
+
+const carriesItself = (item: Seed['scripts'][number]) =>
+  item.scope !== 'project' &&
+  item.state === 'running' &&
+  (!!item.prompt || !!item.subscribers?.length)
+
+function seedScript(item: Automation): Seed['scripts'][number] {
+  const { id, scope, key, name, script, prompt, agent, model, thinking } = item
+  const subscribers = standingOnly(item.subscribers)
+  return {
+    id,
+    ...(scope ? { scope } : {}),
+    name,
+    ask: script!.ask,
+    ...(key ? { key } : {}),
+    state: script!.state,
+    once: script!.once,
+    ...(script!.secrets?.length ? { secrets: script!.secrets } : {}),
+    ...(subscribers.length ? { subscribers } : {}),
+    ...(prompt ? { prompt } : {}),
+    ...(agent ? { agent } : {}),
+    ...(model ? { model } : {}),
+    ...(thinking ? { thinking } : {}),
+  }
+}
+
 const remindsAGoalThatStaysInItsChapter = (item: Automation) =>
   item.key?.startsWith('goal.reminder:') === true
 
@@ -71,7 +99,7 @@ function carriedAutomations(automations: Automation[], builtIns: (string | undef
 
 function seedTrigger(item: Automation): Seed['automations'][number] {
   const { name, prompt, agent, model, thinking } = item
-  const standingSubscribers = item.subscribers.filter((s): s is string => typeof s === 'string')
+  const standingSubscribers = standingOnly(item.subscribers)
   return {
     name,
     prompt,
@@ -117,8 +145,11 @@ export async function uncarried(tx: Tx, automations: Automation[]) {
           `${item.id} ${item.name} (${whenOf(item)}; ${item.condition?.of.startsWith('#') ? `watches ${item.condition.of}` : 'wakes conversation ids only'})`,
       ),
     ...scripts
-      .filter((item) => item.scope !== 'project')
-      .map((item) => `${item.id} ${item.name} (a script of this chapter)`),
+      .filter((item) => item.scope !== 'project' && !carriesItself(seedScript(item)))
+      .map(
+        (item) =>
+          `${item.id} ${item.name} (a script ${item.script!.state === 'running' ? 'that wakes conversation ids only' : `still ${item.script!.state}`})`,
+      ),
   ]
 }
 
@@ -219,16 +250,7 @@ export async function buildSeed(host: ExtensionHost, prepared: Prepared): Promis
       if (names.has(name)) throw new Error(`Chapter seed needs unique automation names: ${name}`)
       names.add(name)
     }
-    const watchers = scripts.map(({ id, scope, name, script, prompt, agent, model, thinking }) => ({
-      id,
-      ...(scope ? { scope } : {}),
-      name,
-      ask: script!.ask,
-      ...(prompt ? { prompt } : {}),
-      ...(agent ? { agent } : {}),
-      ...(model ? { model } : {}),
-      ...(thinking ? { thinking } : {}),
-    }))
+    const watchers = scripts.map(seedScript)
     return detachTransactionOverlays({
       from: { name: host.chapter.name, number: host.chapter.number },
       learned: prepared.learned,
@@ -259,6 +281,13 @@ const optionsText = (options: NonNullable<Seed['questions'][number]['options']>)
         `${key ? `${key}) ` : ''}${label}${recommended ? ' (recommended)' : ''}`,
     )
     .join('; ')
+
+const recreateScriptText = (
+  host: ExtensionHost,
+  seed: Seed,
+  { id, name, ask, prompt, agent }: Seed['scripts'][number],
+) =>
+  `Recreate script ${id} (${name}): ${ask}${prompt ? ` · prompt: ${prompt}${agent ? ` (agent ${agent})` : ''}` : ''} · tested run file and state: ${join(chapterScriptsRoot(host.userHome, host.home, seed.from.name), id)}/run and state/`
 
 export const writeSeed = (dir: string, seed: Seed) => writeJson(join(dir, 'seed.json'), seed)
 
@@ -327,10 +356,10 @@ export async function applySeed(host: ExtensionHost) {
             text: `Open question (${seed.from.name}${ref}): ${text}${options ? ` · options: ${optionsText(options)}` : ''}`,
           })),
           ...seed.scripts
-            .filter((item) => item.scope !== 'project')
-            .map(({ id, name, ask, prompt, agent }) => ({
+            .filter((item) => item.scope !== 'project' && !carriesItself(item))
+            .map((script) => ({
               owner: 'ultimate' as const,
-              text: `Recreate script ${id} (${name}): ${ask}${prompt ? ` · prompt: ${prompt}${agent ? ` (agent ${agent})` : ''}` : ''} · tested run file and state: ${join(chapterScriptsRoot(host.userHome, host.home, seed.from.name), id)}/run and state/`,
+              text: recreateScriptText(host, seed, script),
             })),
           ...seed.automations
             .filter((item) => !portableTrigger(item))
@@ -376,6 +405,38 @@ export async function applySeed(host: ExtensionHost) {
     await harness.commit(async (tx) => {
       const saved = await tx.doc(SeedState, ROOT_CONVERSATION_ID)
       if (!saved.automations.includes(automation.name)) saved.automations.push(automation.name)
+    }, context)
+  }
+  for (const script of seed.scripts) {
+    if (!carriesItself(script)) continue
+    const done = `script:${script.id}`
+    const receipt = await harness.snapshot(SeedState, ROOT_CONVERSATION_ID, context)
+    if (receipt?.automations.includes(done)) continue
+    const { id, scope: _, state: __, ...profile } = script
+    const failure = await host
+      .invoke(
+        'automations',
+        'create',
+        {
+          ...profile,
+          key: script.key ?? `seed:${host.chapter.name}:script:${id}`,
+          carry: { chapter: seed.from.name, id },
+        },
+        signal,
+      )
+      .then(
+        () => undefined,
+        (error: unknown) => String(error),
+      )
+    await harness.commit(async (tx) => {
+      const saved = await tx.doc(SeedState, ROOT_CONVERSATION_ID)
+      if (saved.automations.includes(done)) return
+      saved.automations.push(done)
+      if (failure)
+        await host.want(TodosApi)?.addCarried(tx, {
+          owner: 'ultimate',
+          text: `${recreateScriptText(host, seed, script)} · carrying it failed: ${failure}`,
+        })
     }, context)
   }
   harness.resume()

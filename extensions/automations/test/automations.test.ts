@@ -787,6 +787,35 @@ it('replaces subscribers on update instead of dropping them', async () => {
   expect([kept.prompt, kept.subscribers]).toEqual([undefined, [first]])
 })
 
+it('sets a key on update, unique across automations, so a later keyed create finds it', async () => {
+  const f = await fixture()
+  const made = (await f.action('create', {
+    name: 'Briefing',
+    prompt: 'Hello',
+    schedule: 'every 1d',
+  })) as Automation
+  const other = (await f.action('create', {
+    name: 'Other',
+    prompt: 'Hello',
+    schedule: 'every 1d',
+    key: 'taken',
+  })) as Automation
+  expect(((await f.action('update', { id: made.id, key: 'briefing' })) as Automation).key).toBe(
+    'briefing',
+  )
+  await expect(f.action('update', { id: made.id, key: 'taken' })).rejects.toThrow(
+    `Automation ${other.id} already has key taken`,
+  )
+  await expect(f.action('update', { id: made.id, key: ' ' })).rejects.toThrow('key must be')
+  const again = (await f.action('create', {
+    name: 'Briefing again',
+    prompt: 'Hello',
+    schedule: 'every 1d',
+    key: 'briefing',
+  })) as Automation
+  expect(again.id).toBe(made.id)
+})
+
 it('migrates schedule records saved before scripts and subscribers', async () => {
   const f = await fixture()
   const now = Date.now()

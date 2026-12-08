@@ -89,7 +89,7 @@ branch and side chat not concluded, and every open question card. The new chapte
 and `prepare` answers with `unmentioned`: the ones your handoff does not name as `#id`. Name each in the handoff with
 what it needs, or conclude it, and call `prepare` again until that list is empty. It also answers with `uncarried`:
 the enabled automations of this chapter the new one will not recreate by itself, only as a to-do (a reminder that wakes
-a conversation id, a script of this chapter). Give one that should carry a prompt or an `@name` subscriber, or say in
+a conversation id, a script that is not running or wakes only conversation ids). Give one that should carry a prompt or an `@name` subscriber, or say in
 the handoff what it is for. Then tell the user in your final answer what
 the chapter carries, and that the card's Fall asleep button switches when they are ready. Only they press it. Fall
 asleep refuses while any conversation, branches included, is busy and names them; a branch still
