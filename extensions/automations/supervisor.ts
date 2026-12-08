@@ -184,8 +184,8 @@ export function supervisor(
     closing: false,
   }))
   const { runs, launches, effects } = reloadStableProcessState
-  const scriptsRoot = join(host.userHome, '.ultimate/automations', basename(host.home))
-  const folder = (id: string) => join(scriptsRoot, id)
+  const scriptsRoot = () => join(host.userHome, '.ultimate/automations', basename(host.home))
+  const folder = (id: string) => join(scriptsRoot(), id)
   const projectDir = (id: string) => join(host.projectRoot, '.ultimate/automations', id)
   const runPath = (sub: Pick<Automation, 'id' | 'scope'>) =>
     join(sub.scope === 'project' ? projectDir(sub.id) : folder(sub.id), 'run')
@@ -830,7 +830,7 @@ export function supervisor(
     reloadStableProcessState.closing = false
     let runtimeFoldersBeyondLedger: Dirent[]
     try {
-      runtimeFoldersBeyondLedger = await readdir(scriptsRoot, {
+      runtimeFoldersBeyondLedger = await readdir(scriptsRoot(), {
         withFileTypes: true,
       })
     } catch (error) {
