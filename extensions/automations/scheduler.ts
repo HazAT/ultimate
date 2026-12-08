@@ -198,15 +198,16 @@ export function scheduler(
     if (await host.want(Branches)?.working(tx, conversationId)) return
     await conversations.concludeIn(tx, [conversationId], conversationId)
   }
-  async function runConversations(status: 'failed' | 'done') {
+  async function runConversations() {
     const ledger = await host.harness().snapshot(Automations, BACKGROUND_CONTEXT)
-    return new Set(
-      Object.values(ledger?.automations ?? {}).flatMap((a) =>
-        a.runs.flatMap((r) =>
+    const runs = Object.values(ledger?.automations ?? {}).flatMap((a) => a.runs)
+    const of = (status: Run['status']) =>
+      new Set(
+        runs.flatMap((r) =>
           r.status === status && r.conversationId !== undefined ? [r.conversationId] : [],
         ),
-      ),
-    )
+      )
+    return { done: of('done'), failed: of('failed') }
   }
   async function firstAnswer(conversationId: ConversationId) {
     let cursor: Cursor | undefined
@@ -222,17 +223,15 @@ export function scheduler(
     } while (cursor)
     return undefined
   }
-  async function concludeFinished(answered?: ConversationId) {
-    const done = await runConversations('done')
-    const ids = answered === undefined ? [...done] : done.has(answered) ? [answered] : []
-    if (ids.length)
-      await host.harness().commit(async (tx) => {
-        for (const id of ids) await concludeFinishedRun(tx, id)
-      }, BACKGROUND_CONTEXT)
-  }
   async function recoverAnswered(answered?: { conversationId: ConversationId; answer: EntryId }) {
-    await concludeFinished(answered?.conversationId)
-    const failed = await runConversations('failed')
+    const { done, failed } = await runConversations()
+    const finished = answered
+      ? done.has(answered.conversationId)
+        ? [answered.conversationId]
+        : []
+      : [...done]
+    for (const id of finished)
+      await host.harness().commit((tx) => concludeFinishedRun(tx, id), BACKGROUND_CONTEXT)
     const targets = answered
       ? failed.has(answered.conversationId)
         ? [answered]

@@ -307,6 +307,7 @@ it('tells a woken branch that an empty answer sends nothing to its starter', asy
   }, context)
   f.provided.set('workspaces.branches', {
     starter: async (id: ConversationId) => (id === target.id ? 34 : undefined),
+    working: async () => false,
   })
   const a = (await f.action('create', {
     name: 'Watch',
@@ -339,7 +340,7 @@ it('tells a woken branch that an empty answer sends nothing to its starter', asy
   }
   await until(async () => (await finished()).length === 1)
   expect((await finished())[0].model?.[0]?.content).toMatch(
-    /\nYour final answer reaches #34\. When nothing needs its attention, end your turn with no text: an empty answer sends nothing\.$/,
+    /^Automation A2 "Briefing" finished[^]*Answer: Brief me[^]*\nYour final answer reaches #34\. When nothing needs its attention, end your turn with no text: an empty answer sends nothing\.$/,
   )
 })
 
