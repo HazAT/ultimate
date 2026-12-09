@@ -60,6 +60,8 @@ export type Message = {
   remote?: Remote
   /** The questions a reply-expected message to the user asks, answered on its card. */
   questions?: Question[]
+  /** Asked with `final: false`: the asker's run went on, and no later ask from it replaces this card. */
+  final?: false
   /** A user answer or dismissal that @ultimate settled for the user, not their own click. */
   via?: Via
   /**

@@ -344,6 +344,17 @@ async function fixture(sendGate?: {
         ],
         { stopReason: 'toolUse' },
       )
+    if (last.role === 'user' && text.startsWith('Message from') && text.includes('ASKEACH'))
+      return fauxAssistantMessage(
+        [1, 2].map((n) =>
+          fauxToolCall('ask', {
+            text: `Item ${n}`,
+            questions: [{ text: `Item ${n}?`, kind: 'confirm' }],
+            final: false,
+          }),
+        ),
+        { stopReason: 'toolUse' },
+      )
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('ASKHOLD'))
       return fauxAssistantMessage(
         [
@@ -1189,6 +1200,42 @@ it('keeps sequential and parallel message calls distinct within one codemode scr
     await server.close()
   }
 })
+it('posts an ask with final: false from a codemode script, and the run goes on', async () => {
+  const server = await codemodeFixture()
+  try {
+    const questions = [{ text: 'Go?', kind: 'confirm' }]
+    server.host.faux!.setResponses([
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            'codemode',
+            {
+              code: `
+          for (const item of ['A', 'B']) await tools.ask({text: item, questions: ${JSON.stringify(questions)}, final: false});
+        `,
+            },
+            { id: 'script' },
+          ),
+        ],
+        { stopReason: 'toolUse' },
+      ),
+      fauxAssistantMessage('Complete'),
+    ])
+    await (
+      await server.root.submit({ type: 'input', content: 'Post two cards' }, context)
+    ).wait(context)
+    const log = await server.harness.snapshot(Messages, ROOT_CONVERSATION_ID, context)
+    expect(log?.messages.map((m) => [m.text, m.to, m.call, m.final])).toEqual([
+      ['A', 'user', 'script/c1', false],
+      ['B', 'user', 'script/c2', false],
+    ])
+    const view = await server.root.context(context)
+    expect(view.entries.at(-1)?.kind).toBe('pi.assistant')
+  } finally {
+    await server.vite.watcher.close()
+    await server.close()
+  }
+})
 it('replays interrupted sends once, both before and after memoizing the message id', async () => {
   for (const afterMemo of [false, true]) {
     const sendGate = { gate: gate(), afterMemo, entered: false }
@@ -1685,6 +1732,44 @@ it('keeps one open card per branch: a new ask replaces the old one, still answer
   expect((await f.log())!.messages.filter((m) => m.to === b.id && m.from === 'user')).toHaveLength(
     1,
   )
+})
+// Dream #41593: a morning sync could not post one card per item, since ask ended the run and replaced the open card.
+it('posts one card per item with final: false: the run goes on, no ask replaces them, each answer comes back alone', async () => {
+  const f = await fixture()
+  const b = await branchOn(f, 'ASKEACH')
+  // The run went on to its own final answer; with cards open it reaches the starter as a note.
+  await until(async () => (await b.sent()).some((m) => m.to === 1))
+  const answer = (await b.sent()).find((m) => m.to === 1)!
+  expect([answer.text, answer.report]).toEqual(['Done', undefined])
+  const cards = (await b.sent()).filter((m) => m.to === 'user')
+  expect(cards.map((m) => [m.text, m.final, m.state])).toEqual([
+    ['Item 1', false, 'delivered'],
+    ['Item 2', false, 'delivered'],
+  ])
+  expect(f.observed).toContainEqual(expect.stringContaining('Your run goes on'))
+
+  const ask =
+    'SEND ' +
+    JSON.stringify({
+      to: 'user',
+      text: 'Final',
+      questions: [{ text: 'Final?', kind: 'confirm' }],
+    })
+  await (await b.branch.submit({ type: 'input', content: ask }, context)).wait(context)
+  const final = (await b.sent()).findLast((m) => m.to === 'user')!
+  expect(final.text).toBe('Final')
+  const open = async () => (await f.service().openQuestions(context)).map((q) => q.message)
+  expect(await open()).toEqual([cards[0].id, cards[1].id, final.id])
+
+  await f.service().answer(cards[1].id, 'Q: Item 2?\nA: Yes', context)
+  await until(() => f.observed.some((t) => t.includes('Q: Item 2?\nA: Yes')))
+  expect(
+    (await f.log())!.messages.find((m) => m.from === 'user' && m.re === cards[1].id),
+  ).toMatchObject({
+    to: b.id,
+    state: expect.not.stringMatching(/failed/),
+  })
+  expect(await open()).toEqual([cards[0].id, final.id])
 })
 it('forwards images into a new branch with its prompt', async () => {
   const f = await fixture()
