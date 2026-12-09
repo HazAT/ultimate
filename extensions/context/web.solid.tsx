@@ -10,7 +10,9 @@ import {
   useAgent,
   useDoc,
 } from '@/sdk/solid'
+import { familyColor, familyTitle } from '../../lib/families.shared.ts'
 import { ContextDoc } from '../conversations/refs.ts'
+import { FamilyDot, useConversationFamily } from '../models/ui.solid.tsx'
 import { PromptAction } from './refs.ts'
 import type { Part } from './refs.ts'
 
@@ -45,11 +47,23 @@ function Rows(props: { title: string; parts: Part[] }) {
 
 function Breakdown() {
   const agent = useAgent()
+  const family = useConversationFamily()
   const usage = useDoc(ContextDoc)
   const prompt = useAction(PromptAction, null, { onError: keepLast, on: () => usage()?.entry })
   return (
     <>
       <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-3 py-2.5 text-muted-foreground">
+        <Show when={family()}>
+          {(shown) => (
+            <>
+              <span>family</span>
+              <span class="flex items-center gap-1.5" style={{ color: familyColor(shown().color) }}>
+                <FamilyDot color={shown().color} />
+                {familyTitle(shown().name)}
+              </span>
+            </>
+          )}
+        </Show>
         <span>model</span>
         <span class="truncate text-foreground/85">
           {agent().model ? `${agent().model!.provider}/${agent().model!.modelId}` : 'none'}
@@ -94,6 +108,7 @@ function Breakdown() {
 
 function AgentContext() {
   const agent = useAgent()
+  const family = useConversationFamily()
   const usage = useDoc(ContextDoc)
   const percent = () => usage()?.percent
   return (
@@ -104,7 +119,23 @@ function AgentContext() {
             aria-label="Agent context"
             class="mx-0 h-7 px-2 font-mono text-[11.5px] text-muted-foreground"
           >
-            <span class="max-w-56 truncate max-md:hidden">{model().modelId}</span>
+            <Show when={family()}>
+              {(shown) => (
+                <span
+                  class="flex items-center gap-1.5"
+                  style={{ color: familyColor(shown().color) }}
+                >
+                  <FamilyDot color={shown().color} />
+                  <span class="max-md:hidden">{familyTitle(shown().name)}</span>
+                </span>
+              )}
+            </Show>
+            <span
+              class="max-w-56 truncate max-md:hidden"
+              style={{ color: family() ? familyColor(family()!.color) : undefined }}
+            >
+              {model().modelId}
+            </span>
             <Show when={agent().thinkingLevel}>
               <span class="text-muted-foreground/70 max-md:hidden">{agent().thinkingLevel}</span>
             </Show>
