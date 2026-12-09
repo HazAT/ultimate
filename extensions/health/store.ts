@@ -208,8 +208,14 @@ const readStreak = (value: unknown) => {
 }
 
 export async function readFileHealth(userHome: string): Promise<HealthFile> {
-  const text = await readFile(healthPath(userHome), 'utf8').catch(ignoring(isMissing))
-  const parsed: unknown = text === undefined ? undefined : JSON.parse(text)
+  const path = healthPath(userHome)
+  const text = await readFile(path, 'utf8').catch(ignoring(isMissing))
+  let parsed: unknown
+  try {
+    parsed = text === undefined ? undefined : JSON.parse(text)
+  } catch (cause) {
+    throw new Error(`${path} is not valid JSON; delete it, Ultimate rebuilds it`, { cause })
+  }
   const providers: Record<string, HealthEntry> = {}
   const raw =
     parsed && typeof parsed === 'object' && 'providers' in parsed ? parsed.providers : undefined

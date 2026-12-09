@@ -1076,8 +1076,7 @@ export function workspaces(host: Host) {
     async info(id: ConversationId, context: Context): Promise<WorkspaceInfo | null> {
       const workspace = await get(id, context)
       if (!workspace) return null
-      const hasCheckout =
-        workspace.state === 'ready' || (await onDisk(join(workspace.path, '.git')))
+      const hasCheckout = await onDisk(join(workspace.path, '.git'))
       return {
         ...workspace,
         ahead: await git(workspace.source, 'rev-list', '--count', `HEAD..${workspace.branch}`).then(
@@ -1142,6 +1141,7 @@ export function workspaces(host: Host) {
       await Promise.all(
         Array.from({ length: gitProcessesAtOnce }, async () => {
           for (const workspace of queue) {
+            if (!(await onDisk(join(workspace.path, '.git')))) continue
             const tip = await git(workspace.path, 'rev-parse', 'HEAD')
             if (await git(workspace.path, 'status', '--porcelain')) stats.dirty++
             if (tip === workspace.base) stats.fresh++

@@ -133,8 +133,9 @@ async function unlanded(home: string, project: string) {
   const dirty: string[] = []
   const worktrees = join(home, 'worktrees')
   if (existsSync(worktrees))
-    for (const name of await readdir(worktrees)) {
-      const path = join(worktrees, name)
+    for (const entry of await readdir(worktrees, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const path = join(worktrees, entry.name)
       const status = await git(path, 'status', '--porcelain')
       if (status) dirty.push(path)
     }
