@@ -16,7 +16,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { EVENT_FEED } from '../../shared/events.ts'
 import type { EventRecord } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
-import { SubagentsApi } from '../subagents/api.ts'
+import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Answered, ConversationsApi } from '../conversations/api.ts'
 import { AutomationsApi } from './api.ts'
@@ -435,10 +435,18 @@ export default function automations(host: ExtensionHost) {
     sections: [
       section(
         'automations',
-        async ({ read }, context) => {
+        async ({ read, conversationId }, context) => {
           const state = await read.snapshot(Automations, context)
+          const standing = await read.snapshot(Standing, ROOT_CONVERSATION_ID, context)
+          const concerns = (a: Automation) =>
+            a.createdBy === conversationId ||
+            a.subscribers.some(
+              (s) =>
+                s === conversationId ||
+                (typeof s === 'string' && standing?.[s.slice(1)] === conversationId),
+            )
           const lines = Object.values(state?.automations ?? {})
-            .filter((a) => a.enabled)
+            .filter((a) => a.enabled && concerns(a))
             .map((a) => `${a.id} ${a.name}: ${describeTrigger(a)}`)
           const orderedEmptySection = ''
           return lines.length
