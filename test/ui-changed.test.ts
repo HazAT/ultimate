@@ -123,27 +123,6 @@ it('keeps drafts out of the event history: only booleans, numbers and null are r
   expect(state).toMatchObject({ 'ext.count': 3 })
 })
 
-it('records keep-warm’s switch as a UI change in its own commit, by the agent only when the page says so', async () => {
-  const { post, changes } = await serve()
-  const set = (on: boolean, headers?: Record<string, string>) =>
-    post('/api/extensions/keep-warm/actions/set', { args: { on } }, headers)
-  await set(false, { [SOURCE_HEADER]: 'agent' })
-  await set(false)
-  await set(true)
-  await set(false, { [SOURCE_HEADER]: 'app' })
-  await set(true)
-  expect(await changes()).toEqual([
-    expect.objectContaining({ key: 'keep-warm.on', value: false, previous: true, source: 'agent' }),
-    expect.objectContaining({
-      key: 'keep-warm.on',
-      value: true,
-      previous: false,
-      source: 'person',
-    }),
-    expect.objectContaining({ key: 'keep-warm.on', value: true, previous: false }),
-  ])
-})
-
 it('applies ops in order and records each with its own writer, the header only the default', async () => {
   const { server, post, changes } = await serve()
   await post('/api/ui', { ops: sets({ 'ext.a': 1 }) }, { [SOURCE_HEADER]: 'app' })

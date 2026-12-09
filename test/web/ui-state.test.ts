@@ -403,19 +403,19 @@ describe('durable UI state', () => {
       },
       { delayMs: 5, ...tabOnly },
     )
-    state.receive({ 'shell.conversation': 42, 'ext.keep-warm.open': false, [UI_REVISION]: 7 })
+    state.receive({ 'shell.conversation': 42, 'ext.example.open': false, [UI_REVISION]: 7 })
     state.set('shell.conversation', 1)
     state.set('shell.panelOpen', true)
-    state.set('ext.keep-warm.open', true)
+    state.set('ext.example.open', true)
     await wait()
-    expect(writes.map(values)).toEqual([{ 'ext.keep-warm.open': true }])
+    expect(writes.map(values)).toEqual([{ 'ext.example.open': true }])
     expect(state.get('shell.conversation')).toBe(1)
     expect(state.get('shell.panelOpen')).toBe(true)
-    state.receive({ 'shell.conversation': 43, 'ext.keep-warm.open': true, [UI_REVISION]: 9 })
+    state.receive({ 'shell.conversation': 43, 'ext.example.open': true, [UI_REVISION]: 9 })
     expect(state.get('shell.conversation')).toBe(1)
-    expect(state.get('ext.keep-warm.open')).toBe(true)
-    state.receive({ 'shell.conversation': 43, 'ext.keep-warm.open': false, [UI_REVISION]: 10 })
-    expect(state.get('ext.keep-warm.open')).toBe(false)
+    expect(state.get('ext.example.open')).toBe(true)
+    state.receive({ 'shell.conversation': 43, 'ext.example.open': false, [UI_REVISION]: 10 })
+    expect(state.get('ext.example.open')).toBe(false)
   })
 
   it('keeps a detached tab, or an automated one without the driven flag, from writing anything', () => {
