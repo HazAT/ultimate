@@ -43,8 +43,11 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
    branch's context fresh with the prompt @ultimate writes (the user's words, decisions, constraints, task); the
    history stays readable through the fork. The project memory stays on conversation 1 beside the other project-wide documents, written only by
    @ultimate; the sidebar's Landed section reads `workspaces.landed` events.
-7. **Settings page.** A Settings surface with collapsible sections; the ⌘K configuration commands open it at their
-   section. The sidebar keeps To-dos, Running, Documents and Side chat.
+7. **Settings page.** A Settings surface with collapsible sections (models and logins, Claude Code, agents and
+   families, extensions, secrets, Tailscale, automations, compaction as a slider), each showing a one-line summary
+   when collapsed; owners provide their section through settings' web point. The ⌘K configuration commands and
+   `secrets:open` open it at their section. The Automations, Agents, Extensions, Secrets and Claude Code panels go;
+   the right panel keeps Documents and Side chat.
 8. **Keep only System.** activity, info, tasks, debug, phase and health go; agents read `ultimate.trace`,
    `taskGraph` and `catalogue` in codemode instead of `debug`. Context keeps only the token header above a
    conversation. Status keeps only what the projects rail reads. Watchdog stays as code: its retry checks the
@@ -97,3 +100,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | F. One goal (plan and goal become one goal ledger per conversation)                                                                    | 3393    | 699   |
 | D. One message tool                                                                                                                    | 1292    | 432   |
 | E. One board (with tests; 788 / 634 without)                                                                                           | 1241    | 752   |
+| H. Settings page (with tests; 356 / 809 without)                                                                                       | 361     | 953   |
