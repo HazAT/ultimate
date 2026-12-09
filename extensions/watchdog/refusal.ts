@@ -4,6 +4,7 @@ import type { ContextEdit, EntryRecord } from '@earendil-works/pi-durable'
 const SAFETY_REFUSAL_STOP_REASONS = new Set([
   'refusal',
   'content_filter',
+  'incomplete.content_filter',
   'SAFETY',
   'PROHIBITED_CONTENT',
 ])
