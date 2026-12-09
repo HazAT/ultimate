@@ -1,5 +1,5 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { GitFork, StickyNote, Sunrise } from '@lucide/solid'
+import { GitFork, StickyNote } from '@lucide/solid'
 import { Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
@@ -28,20 +28,6 @@ export const Branched = renderEntry(BranchedEntry, function BranchedLine(props) 
     </Button>
   )
 })
-
-export function Woken(_props: SolidEntryProps) {
-  return (
-    <div
-      class="flex items-center gap-3 font-mono text-[11px] text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70"
-      data-lineage-woken="true"
-    >
-      <span class="flex items-center gap-1.5">
-        <Sunrise class="size-3 shrink-0" />
-        woke after compaction
-      </span>
-    </div>
-  )
-}
 
 function NoteCard(props: {
   label: string

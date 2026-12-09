@@ -1,7 +1,7 @@
 import type { Message } from '@earendil-works/pi-ai'
 import { expect, it } from 'vitest'
 import type { ActionContext } from '../../../server/actions.ts'
-import { actions } from '../server.ts'
+import { actions, promptChange } from '../server.ts'
 
 const tool = (name: string) => ({ name, description: `${name} things\nmore`, parameters: {} })
 const system = (change: Omit<Extract<Message, { role: 'system' }>, 'role' | 'timestamp'>) =>
@@ -44,4 +44,35 @@ it('reads the sections and tools of the current context, with later changes appl
   ])
   expect(prompt.tools.map((part) => [part.name, part.hint])).toEqual([['read', 'read things']])
   expect(prompt.tools[0].text).toContain('read things\nmore')
+})
+
+it('names the sections, tools and skills a prompt change touched, with a patch per section', () => {
+  const skills = (...names: string[]) =>
+    `<available_skills>\n${names.map((name) => `  <skill>\n    <name>${name}</name>\n    <description>${name}</description>\n    <location>/s/${name}</location>\n  </skill>`).join('\n')}\n</available_skills>`
+  const before = [
+    system({
+      content: '',
+      sections: { identity: 'one\ntwo', env: 'cwd', skills: skills('a', 'b') },
+      toolsAdded: [tool('read'), tool('bash')],
+    }),
+  ]
+  const after = [
+    ...before,
+    system({
+      content: '',
+      sections: { identity: 'one\nthree', env: null, goal: 'ship', skills: skills('a', 'c') },
+      toolsRemoved: [{ name: 'bash' }],
+      toolsAdded: [tool('edit')],
+    }),
+  ]
+  const change = promptChange(before, after, false)
+  expect(change.sections.map((section) => [section.name, section.change])).toEqual([
+    ['goal', 'added'],
+    ['identity', 'changed'],
+    ['skills', 'changed'],
+    ['env', 'removed'],
+  ])
+  expect(change.sections[1].patch).toContain('-two\n+three')
+  expect(change.tools).toEqual({ added: ['edit'], removed: ['bash'], changed: [] })
+  expect(change.skills).toEqual({ added: ['c'], removed: ['b'], changed: [] })
 })
