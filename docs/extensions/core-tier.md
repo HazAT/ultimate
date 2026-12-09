@@ -15,8 +15,8 @@ clean catalogue.
 An optional extension that runs another optional extension's browser code (its `ui.solid.tsx` or `refs.ts`)
 declares it in its `api.ts`, documented like any contract:
 
-- `export const requires = ['dictation', 'read-aloud', 'page-agent']` when it cannot work without them. Discovery then keeps it off
-  while one is off, with the diagnostic `side-chat stays off: it requires dictation, which is off`, and the
+- `export const requires = ['acp']` when it cannot work without them. Discovery then keeps it off
+  while one is off, with the diagnostic `antigravity stays off: it requires acp, which is off`, and the
   Extensions section shows what it requires.
 - `export const wants = ['questions']` when it works without it: it hides what needs it while `useEnabled(name)` (from
   `@/sdk/solid`) says it is off.

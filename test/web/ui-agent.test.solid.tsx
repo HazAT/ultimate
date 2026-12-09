@@ -12,7 +12,7 @@ import { createStore } from '../../web/src/sdk/store.ts'
 import { createTestHook } from '../../web/src/sdk/test-hook.ts'
 import { allowAgentNameCollisions, renderSolid } from './solid-dom-setup.ts'
 
-// Side chat's `ui` act on 'System' had no exact-label resolution: ui-sdk refuses the label as naming two
+// An agent's `ui` act on 'System' had no exact-label resolution: ui-sdk refuses the label as naming two
 // components while a transcript row 'Read live-system.png' sits open beside the System button.
 it('acts on the control a label names exactly, beside an open one holding it as a word', async () => {
   let pressed = 'none'

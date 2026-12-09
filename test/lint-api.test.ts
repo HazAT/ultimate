@@ -571,8 +571,10 @@ import { Changed } from '../goal/refs.ts'`
       (message) => /echo runs ([a-z-]+)'s browser code/.exec(message)?.[1],
     ),
   ).toEqual(['dictation', 'read-aloud', 'goal'])
-  expect(diagnose('declared-requires', 'extensions/side-chat/dock.solid.tsx', dock)).toEqual([
-    expect.stringContaining("side-chat runs goal's browser code"),
+  const declared = `import { AcpMark } from '../acp/ui.solid.tsx'
+import { Changed } from '../goal/refs.ts'`
+  expect(diagnose('declared-requires', 'extensions/antigravity/dock.solid.tsx', declared)).toEqual([
+    expect.stringContaining("antigravity runs goal's browser code"),
   ])
   expect(diagnose('declared-requires', 'extensions/conversations/rows.solid.tsx', dock)).toEqual([])
 })

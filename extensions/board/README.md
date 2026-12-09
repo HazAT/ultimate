@@ -56,8 +56,7 @@ Another project's @ultimate reads this board with codemode `ultimate.doc('todos'
   branch #id**, and the answer card itself (messages' `Answers`, which the questions extension provides). A board item
   gets **Done** (to-do) or **Dismiss** (notice, failure); a to-do also gets ▶ **Ask @ultimate to help** or
   **Have @ultimate work on it**, which sends @ultimate `Help me with to-do #<id>: …` or `Work on to-do #<id>: …` and
-  opens its conversation. An extension providing `QuestionPane` may take a question's pane over: side chat shows the
-  question's side chat there while it is in front.
+  opens its conversation. An extension providing `QuestionPane` may take a question's pane over.
 - **Keys** (desktop): `j`/`k` move the selection, `⇧O` opens the branch, and the answer card's own keys answer the
   shown question.
 - **Phone**: the list full width; a tap shows the item full screen with a back arrow.

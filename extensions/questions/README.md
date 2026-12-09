@@ -48,8 +48,7 @@ changes a pick. Send sends what is answered (“Send 2 of 5”). Sending locks t
 **Undo**, which fills over a 3 s window before the answer goes out; Undo keeps the picks and the note. Holding Send for
 1 s fills it and sends at once, with no window; released earlier it is a plain click. With Reduce Motion the fills
 advance in steps. Dismiss closes the message without an answer. Beside it, the `questions.card-actions` point
-(`CardActions`) takes another extension's control: side-chat's **Talk it through**. A card in a layer marked
-`data-receded` (a transcript behind a side chat's sheet) takes no keys. A message without questions gets a one-line answer
+(`CardActions`) takes another extension's control. A card in a layer marked `data-receded` takes no keys. A message without questions gets a one-line answer
 field (sent as a Reply to that message) and Dismiss. On desktop, 1–9 or an option's letter (`y`/`n` for Yes/No, `o`
 for Something else) chooses, ↑/↓ moves between questions, Enter goes to the next question while one is unanswered,
 and sends from the last one or once all are answered; ⇧Enter sends at once, like a held Send; `/` focuses the note field, where Enter sends and
