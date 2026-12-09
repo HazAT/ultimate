@@ -20,7 +20,8 @@ Exactly one per automation:
   `of` no input for that long (`idleFor: 0` on update removes it): above the threshold it sleeps in an
   `ultimate.automation-idle` task until then, and user input in the meantime makes it sleep again from that input.
   The built-in `compaction-nudge` (setting `compaction.nudge`, `docs/settings.md`) uses `of: '*'`: every conversation
-  that can call `compact` gets the nudge line written into its context once per crossing, re-armed when it drops below.
+  that can call `compact` gets the nudge line written into its context once per crossing, re-armed once it drops
+  below the line, as a compaction normally makes it.
 - **Script.** `ask` instead of a schedule: a `watcher` agent writes an executable `run`, tests it by hand until one
   check succeeds and calls `automation resume {id}`. Stdout `FIRE [text]` fires with that one line; stderr and other
   stdout, including later lines of a multi-line text, are progress. `once` (default true) makes the first FIRE finish

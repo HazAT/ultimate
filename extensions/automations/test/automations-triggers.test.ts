@@ -696,7 +696,7 @@ it('lists the core and registered event definitions and validates trigger inputs
   expect(changed.condition).toMatchObject({ of: '@ultimate', above: 80, armed: true })
 })
 
-it('nudges each agent that can compact once per crossing, and again after its context dropped', async () => {
+it('nudges each agent that can compact once per crossing, again after its context dropped', async () => {
   const f = await fixture({ compaction: { nudge: 40 } })
   const nudges = async () =>
     (await (await f.harness.conversation(f.target, context))!.context(context)).entries.filter(
