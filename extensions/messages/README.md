@@ -101,7 +101,7 @@ note.
 
 **One open card per asker.** A conversation that is not a standing agent has at most one open question: its next `ask`
 closes the open one in the same commit (`state: 'dismissed'`, `closed: { replacedBy }`), and the ask's result names it.
-The replaced card leaves the board and every count but stays answerable, so an answer the user was sending still
+The replaced card leaves the Inbox and every count but stays answerable, so an answer the user was sending still
 arrives, read as `Answer to message N, which your message M replaced:`. Standing agents keep several, since
 @ultimate's cards cover different branches. When conversations are concluded, the `Concluded` reactor closes their open
 and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits on the board. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
@@ -116,7 +116,7 @@ question texts or refs. The card renders exactly what was declared; nothing is e
 
 ### Answer card
 
-Under the outgoing `ask` card in the asker's transcript, and under the selected item on the board. One question is open
+Under the outgoing `ask` card in the asker's transcript, and under the selected item in the Inbox. One question is open
 at a time; the others fold to a line with their answer (`1b drop them`) or "not answered". Kinds: `choice`, `multi`,
 `confirm` (Yes/No), `scale` and `text`; options offer "Something else…", and an option's Markdown `preview` shows beside
 it. Recommended options carry a "my pick" chip and start chosen. A note field goes after the answer lines, or alone

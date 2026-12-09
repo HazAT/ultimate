@@ -25,7 +25,7 @@ export function ItemActions(props: { item: Item }) {
     })
   }
   return (
-    <div class="flex flex-wrap items-center gap-2" data-board-actions={props.item.id}>
+    <div class="flex flex-wrap items-center gap-2" data-inbox-actions={props.item.id}>
       <Button
         aria-label={`${doneWord[props.item.kind]} #${props.item.id}: ${props.item.text}`}
         onClick={() => run(api.action(DoneAction, { id: props.item.id }))}

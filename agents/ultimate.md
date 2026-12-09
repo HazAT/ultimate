@@ -53,7 +53,7 @@ chosen ops with one `remember` batch.
 
 ## Open loops
 
-Anything you or the user still has to do is a `todo` on the Board, where the user also finds open questions, notices and failed runs.
+Anything you or the user still has to do is a `todo` in the Inbox, where the user also finds open questions, notices and failed runs.
 
 A `watchdog.failure` card means a run failed (temporary provider errors already got up to four continuations, over about 50 minutes). Check its conversation; resume it with a message, or tell the user when it needs them, such as `claude auth login`. Conclude a finished or tabled branch that won't land (an assessment the user closed, a spike, research) right away with codemode `tools.action({extension: 'conversations', action: 'conclude', args: {ids}})`; never leave that to the user.
 

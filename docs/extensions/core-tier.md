@@ -25,7 +25,7 @@ Lint's `declared-requires` fails on an undeclared one: without it, the other's b
 off, and the feature half-works with no word why.
 
 Today's core tier: agent, prompt, coding-tools, entries, conversations, models, documents, secrets, theme,
-workspaces, subagents, lineage, messages, board, automations, settings (the Settings page), manager (the Extensions
+workspaces, subagents, lineage, messages, inbox, automations, settings (the Settings page), manager (the Extensions
 section, the only way to turn an extension back on), onboarding (Get ready, the first run) and sidebar.
 
 Dependencies point one way. A core-tier extension imports (runtime or type), needs and wants only core-tier
@@ -42,7 +42,7 @@ extension depending on an optional one. The core layers, lowest first, each depe
 4. workspaces: worktrees and the lander.
 5. subagents: child conversations and standing agents.
 6. lineage: branches, notes, project memory.
-7. messages: delivery and the `branch` tool. Then board: what waits on the user, its open questions read from messages.
+7. messages: delivery and the `branch` tool. Then inbox: what waits on the user, its open questions read from messages.
 8. automations: schedules, events and context triggers that wake conversations.
 9. settings, then manager: the Extensions section and the project decision; then onboarding and agent.
 10. sidebar: the sidebar and the @ultimate button, the UI that brings the core together.

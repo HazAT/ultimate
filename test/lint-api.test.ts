@@ -350,10 +350,10 @@ export { TaskChip } from '../plan/chip.solid.tsx'`
     browserMessage('workspaces/api.ts'),
     browserMessage('plan/chip.solid.tsx'),
   ])
-  const project = `import { BoardDoc } from '../board/refs.ts'
-import { columns } from '../board/columns.ts'`
+  const project = `import { InboxDoc } from '../inbox/refs.ts'
+import { columns } from '../inbox/columns.ts'`
   expect(lint('api-only-imports', '.ultimate/extensions/echo/status.solid.tsx', project)).toEqual([
-    browserMessage('board/columns.ts'),
+    browserMessage('inbox/columns.ts'),
   ])
 })
 
@@ -381,7 +381,7 @@ it('sends a Solid form to the kit Form, whose submit Button keeps who submitted 
     <Form />
   </form>
 )`
-  expect(lint('ui-kit-roles', 'extensions/board/filters.solid.tsx', source)).toEqual([
+  expect(lint('ui-kit-roles', 'extensions/inbox/filters.solid.tsx', source)).toEqual([
     `Use the kit's Form from @/components/ui/form.solid.tsx and start the change in its type="submit" Button's onClick, which Enter in a field presses too.`,
   ])
   expect(lint('ui-kit-roles', 'web/src/components/ui/form.solid.tsx', source)).toEqual([])
