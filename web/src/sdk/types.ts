@@ -315,13 +315,6 @@ export const ParkedRuns = definePoint<null, ReadonlySet<ConversationId>>('ultima
  */
 export const RunStart = definePoint<TaskId | undefined, number | undefined>('ultimate.runStart')
 /**
- * What the title bar names a conversation's kind before its title (`messages` provides it: `branch · coordinator` for
- * the branches it starts); undefined shows the conversation's label as it is.
- */
-export const ConversationKind = definePoint<ConversationSummary | undefined, string | undefined>(
-  'ultimate.conversationKind',
-)
-/**
  * Who speaks a stored final answer, shown above it in place of the core's "Final answer" heading (`messages` provides
  * it: a standing agent's mark and title, otherwise the conversation's model family). Each provider gets the rendering
  * so far as `core` and returns it, wraps it or replaces it.

@@ -73,5 +73,5 @@ The forking commit emits `lineage.branched` `{ id, from, at, intent, title? }` (
 ## UI
 
 The user talks to @ultimate in its own conversation (the first sidebar row; on phones, the top-bar button); it starts
-coordinator branches. A branch's header and System lanes label it `branch · coordinator`. A fork's transcript starts
+coordinator branches. System lanes label a branch `branch · coordinator`. A fork's transcript starts
 with a "forked from" line, and its source shows "forked here" at the fork point.

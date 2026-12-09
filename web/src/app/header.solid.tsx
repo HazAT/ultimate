@@ -15,7 +15,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
 import { cell } from '../../../lib/cell.web.ts'
 import {
-  ConversationKind,
   ROOT,
   showSurface,
   switchConversation,
@@ -29,7 +28,7 @@ import {
 } from '../sdk/hooks.ts'
 import type { ConversationSummary } from '../../../shared/protocol.ts'
 import { actions, layout } from '../sdk/actions.ts'
-import { ContributedIcon, Slot, useProvided } from '../sdk/contribution.solid.tsx'
+import { ContributedIcon, Slot } from '../sdk/contribution.solid.tsx'
 import { useExternal } from '../sdk/page.ts'
 import { HOME, panelItems, slotItems, surfaceItems } from '../sdk/registry.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
@@ -94,14 +93,12 @@ function Trail() {
   const conversations = useConversations()
   const summary = createMemo(() => conversations().find((conversation) => conversation.id === id()))
   const trail = createMemo(() => ancestors(id(), conversations()))
-  const kind = useProvided(ConversationKind, summary)
   const title = () =>
     id() === undefined
       ? 'connecting…'
       : summary()
         ? (summary()!.title ?? 'Untitled conversation')
         : ''
-  const label = () => kind() ?? summary()?.label
   return (
     <>
       <For each={trail()} keyed={(conversation) => conversation.id}>
@@ -128,11 +125,6 @@ function Trail() {
         when={id() !== ROOT}
         fallback={<span class="font-mono text-[12px] text-foreground/85">main</span>}
       >
-        <Show when={label()}>
-          <span class="max-w-1/2 shrink-0 truncate font-mono text-[12px] text-brand">
-            {label()}
-          </span>
-        </Show>
         <span class="truncate text-[13px] font-medium" title={title()}>
           {title()}
         </span>
