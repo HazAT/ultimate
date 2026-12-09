@@ -267,15 +267,8 @@ export default (host: ExtensionHost) => {
             const unusedForkPlan =
               !!branch && !(await answeredSinceFork(tx, conversationId, branch.at))
             started.started = true
-            if (unusedForkPlan) {
-              const plan = await tx.doc(Plan, conversationId)
-              const inherited = planNote(plan)
-              Object.assign(plan, Plan.definition.initial())
-              if (inherited !== undefined)
-                return noteEntry(
-                  'This branch starts with an empty plan; any earlier <plan> note and its epic or task keys belong to the parent branch.',
-                )
-            }
+            if (unusedForkPlan)
+              Object.assign(await tx.doc(Plan, conversationId), Plan.definition.initial())
           }
           if (!planned.has(conversationId)) return undefined
           const content = planNote(await tx.doc(Plan, conversationId)) ?? ''

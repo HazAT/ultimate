@@ -23,7 +23,7 @@ export const branchTool = (host: ExtensionHost) =>
     name: 'branch',
     deferred: true,
     description:
-      "Start a coordinator branch: a fork of your context up to this call (your latest compaction summary and everything since), with prompt as its first message. Its answer reaches you as its report when it stops. Give it a title: one short line naming the work (at most 60 characters), shown in the sidebar until its summary renames it; without one, the prompt's first 80 characters name it. family names a model family the coordinator runs on instead of its own.",
+      "Start a coordinator branch from a handoff: prompt is all it starts with (the user's words, decisions, constraints and the task), so make it self-contained. It forks your conversation at this call, so it can read your history with codemode, but your context does not carry over. Its answer reaches you as its report when it stops. Give it a title: one short line naming the work (at most 60 characters), shown in the sidebar until its summary renames it; without one, the prompt's first 80 characters name it. family names a model family the coordinator runs on instead of its own.",
     parameters: obj({
       prompt: str({ minLength: 1 }),
       title: opt(str({ minLength: 1, maxLength: 60 })),

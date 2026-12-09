@@ -28,6 +28,7 @@ import {
   defineTask,
   defineTool,
   hook,
+  ResetEntry,
   ROOT_CONVERSATION_ID,
   section,
   UsageDoc,
@@ -424,6 +425,7 @@ async function forkBranch(host: ExtensionHost, tx: Tx, input: BranchInput) {
   )
     throw new Error(`Entry ${at} is not in conversation #${from}`)
   const fork = await tx.forkConversation(from, at, { ownership: { kind: 'ownerless' } })
+  await tx.appendEntry(ResetEntry, fork.id, { head: 'self' })
   const inheritedModelAtForkPoint = (await tx.doc(AgentDoc, fork.id)).model
   const model =
     input.model ??
@@ -559,7 +561,7 @@ export async function lineageSection(
 ) {
   const state = (await host.harness().snapshot(Branch, id, ctx))?.branch
   if (!state) return undefined
-  return `Branched from #${state.from} at entry ${state.at} for: ${state.intent}\nYour context up to here is #${state.from}'s: its latest compaction summary and everything since. Read it in full with codemode \`ultimate.entries(${state.from})\`.\n${ZOOM}`
+  return `Branched from #${state.from} at entry ${state.at} for: ${state.intent}\nYour context starts at the handoff #${state.from} wrote you; read #${state.from}'s history up to here with codemode \`ultimate.entries(${state.from})\` when you need more.\n${ZOOM}`
 }
 
 const COMPACT_SYSTEM =
@@ -567,7 +569,7 @@ const COMPACT_SYSTEM =
 
 function compactFocus(ultimate: boolean, intent?: string) {
   return ultimate
-    ? "This is @ultimate, the project's ongoing conversation; every branch starts from this summary. Keep the idea, principles, standing decisions, open questions and work in flight, and for every branch its #id, intent in one line, outcome and landed commits, with their #<conversation>/<entry> breadcrumbs. Merge superseded detail into the current state."
+    ? "This is @ultimate, the project's ongoing conversation. Keep the idea, principles, standing decisions, open questions and work in flight, and for every branch its #id, intent in one line, outcome and landed commits, with their #<conversation>/<entry> breadcrumbs. Merge superseded detail into the current state."
     : `This is a branch${intent ? ` started for: ${intent}` : ''}. Keep its intent and progress toward it: decisions, changed files, verification, what remains. Drop what the intent no longer needs.`
 }
 

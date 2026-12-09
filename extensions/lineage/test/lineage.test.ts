@@ -27,7 +27,7 @@ import {
 } from './lineage-fixture.ts'
 import type { Server } from './lineage-fixture.ts'
 
-it('branches a conversation: its context up to the fork point, then its prompt, and a marker in the source', async () => {
+it('branches a conversation: a fresh context with its prompt, the fork point readable, and a marker in the source', async () => {
   const { server, requests } = await fixture()
   await server.harness.commit(async (tx) => {
     ;(await tx.doc(Plan, server.root.id)).epics.E1 = {
@@ -72,7 +72,7 @@ it('branches a conversation: its context up to the fork point, then its prompt, 
   )
   expect((await server.harness.snapshot(Plan, first, context))?.epics).toEqual({})
 
-  // The branch reads its source's context as it was at the fork, then its prompt with the image once.
+  // The branch's context starts fresh at the fork: only its prompt with the image, once.
   const at = (await server.harness.snapshot(Branch, first, context))!.branch!.at
   expect((await server.harness.snapshot(Branch, first, context))?.branch).toEqual({
     from: source.id,
@@ -90,9 +90,6 @@ it('branches a conversation: its context up to the fork point, then its prompt, 
       textOf(messages.findLast((message) => message.role === 'user')?.content) === 'Look at this',
   )!
   expect(said(request).map(([, text]) => text)).toEqual([
-    `You are conversation #${source.id}.`,
-    'We decided on blue buttons',
-    'echo We decided on blue buttons',
     `You are conversation #${later}.`,
     'Look at this',
   ])
@@ -125,7 +122,7 @@ it('branches a conversation: its context up to the fork point, then its prompt, 
 
   // A branch learns where its context comes from; other conversations get no section.
   expect(await section(server, first)).toContain(
-    `Branched from #${source.id} at entry ${at} for: Add notes between conversations\nYour context up to here is #${source.id}'s`,
+    `Branched from #${source.id} at entry ${at} for: Add notes between conversations\nYour context starts at the handoff #${source.id} wrote you`,
   )
   expect(await section(server, source.id)).toBeUndefined()
 })
@@ -151,14 +148,14 @@ it('empties a branch plan in the commit that places its first input, with no rea
   await settled(server, id)
   expect(requests).toHaveLength(1)
   expect(JSON.stringify(requests[0])).not.toContain('Root work')
-  expect((await kinds(server, id)).filter((kind) => kind === 'plan.note')).toHaveLength(1)
+  expect((await kinds(server, id)).filter((kind) => kind === 'plan.note')).toHaveLength(0)
   expect((await server.harness.snapshot(Plan, id, context))?.epics).toEqual({})
   expect(
     Object.keys((await server.harness.snapshot(Plan, server.root.id, context))!.epics),
   ).toEqual(['E1'])
 })
 
-it('tells a branch of a branch that its inherited plan note is not its own', async () => {
+it("starts a branch of a branch with an empty plan and none of its parent's plan notes", async () => {
   const { server, requests } = await fixture()
   const parent = await branchFrom(server, { from: 1, prompt: 'Parent work' })
   await settled(server, parent)
@@ -177,11 +174,7 @@ it('tells a branch of a branch that its inherited plan note is not its own', asy
   await settled(server, child)
   expect((await server.harness.snapshot(Plan, child, context))?.epics).toEqual({})
   const texts = requests.at(-1)!.map((message) => textOf(message.content))
-  const inherited = texts.findIndex((text) => text.includes('<plan>\nE1 in_progress Root work'))
-  const clearing = texts.findIndex((text) => text.includes('This branch starts with an empty plan'))
-  expect(inherited).toBeGreaterThan(-1)
-  expect(clearing).toBeGreaterThan(inherited)
-  expect((await kinds(server, child)).filter((kind) => kind === 'plan.note')).toHaveLength(2)
+  expect(texts.some((text) => text.includes('<plan>'))).toBe(false)
 })
 
 it('keeps the plan of a branch that answered before its plan was marked started', async () => {
@@ -271,7 +264,7 @@ it('delivers a branch’s prompt once when the process stops before it is submit
   ])
   expect(
     (await (await server.harness.conversation(id, context))!.context(context)).entries.filter(
-      (entry) => entry.conversationId === id,
+      (entry) => entry.conversationId === id && entry.kind !== 'pi.reset',
     ),
   ).toEqual([])
   await server.close()

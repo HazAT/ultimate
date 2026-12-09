@@ -39,8 +39,9 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
    instance's preview-frame contract; with viewers, presence and share go per-login navigation state, the page
    presence stream, the `sidebar.row-end` point and the manifest's share target.
 6. **@ultimate is the tally.** Roots, the tally, abstracts, landing notes, the memory brief, the commit catch-up note
-   and rewind leave lineage; `branch` forks @ultimate's context (its latest compaction summary and everything since)
-   plus the task. The project memory stays on conversation 1 beside the other project-wide documents, written only by
+   and rewind leave lineage. A branch starts from a handoff: `branch` forks @ultimate at the call and starts the
+   branch's context fresh with the prompt @ultimate writes (the user's words, decisions, constraints, task); the
+   history stays readable through the fork. The project memory stays on conversation 1 beside the other project-wide documents, written only by
    @ultimate; the sidebar's Landed section reads `workspaces.landed` events.
 7. **Settings page.** A Settings surface with collapsible sections; the ⌘K configuration commands open it at their
    section. The sidebar keeps To-dos, Running, Documents and Side chat.
@@ -75,3 +76,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | I. Sender and review comments go (sender deleted; review is a plain diff viewer opened from the workspaces' progress and landing rows) | 2576    | 88    |
 | B. Side chat off by default                                                                                                            | 11      | 33    |
 | 6. @ultimate is the tally                                                                                                              | 6811    | 806   |
+| 6b. Branches start from a handoff                                                                                                      | 48      | 34    |

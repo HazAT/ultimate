@@ -188,7 +188,7 @@ it('has no lineage action that starts a branch without routing its answer', asyn
   ).toBe(false)
 })
 
-it("starts a branch from @ultimate's context with a message input and returns its answer", async () => {
+it("starts a branch from its handoff alone, forked at @ultimate's call, and returns its answer", async () => {
   const f = await fixture()
   const ultimate = await f.subagents.standing('ultimate', context)
   await ask(f.server, ultimate, 'We decided on blue buttons')
@@ -215,22 +215,17 @@ it("starts a branch from @ultimate's context with a message input and returns it
   expect(await f.server.harness.snapshot(Branch, branch, context)).toMatchObject({
     branch: { from: ultimate, intent: 'Explore the task' },
   })
+  // The branch starts from its handoff alone: @ultimate's history stays behind the fork, out of its context.
   const forked = (await (await f.server.harness.conversation(branch, context))!.context(context))
     .messages
   const said = forked.map((entry) => textOf(entry.content))
-  const task = said.findIndex((text) => text.includes('Explore the task'))
-  expect(said.indexOf('We decided on blue buttons')).toBeGreaterThan(-1)
-  expect(task).toBeGreaterThan(said.indexOf('We decided on blue buttons'))
-  // The fork ends before @ultimate's own branch call, so the branch never sees an unanswered call.
+  expect(said.some((text) => text.includes('Explore the task'))).toBe(true)
+  expect(said.some((text) => text.includes('We decided on blue buttons'))).toBe(false)
   expect(
-    forked
-      .slice(0, task)
-      .some(
-        (entry) =>
-          entry.role === 'assistant' &&
-          entry.content.some((part) => part.type === 'toolCall' && part.name === 'branch'),
-      ),
-  ).toBe(false)
+    (await entries(f.server, branch)).some(
+      (entry) => entry.conversationId === ultimate && entry.kind === 'pi.user',
+    ),
+  ).toBe(true)
   expect(
     (await entries(f.server, branch)).filter((entry) => entry.kind === 'board.message'),
   ).toMatchObject([{ data: { from: ultimate, text: 'Explore the task', reply: false } }])

@@ -5,8 +5,9 @@ Branches fork it for one feature or fix, notes carry news between conversations 
 
 - **Branches.** A branch forks a conversation at an entry as an ownerless conversation, optionally in its own
   worktree, and gets its prompt and images as its first input. The `branch` tool (messages) forks its caller at the
-  entry before the assistant message that called it, so a branch of @ultimate starts from @ultimate's latest
-  compaction summary and everything since, then its task. The source gets a display-only `lineage.branched` marker.
+  entry before the assistant message that called it and starts the branch's context there with a `pi.reset`, so the
+  branch begins from its handoff (the prompt) alone; the caller's history stays readable through the fork. The source
+  gets a display-only `lineage.branched` marker.
   The branch's title is its starter's `title` (one line, at most 60 characters) or the prompt's first 80 characters
   until its summary names it.
 - **Notes.** `note { to: id, text }` writes a `lineage.note` without waking the target; its model reads
@@ -22,8 +23,8 @@ Branches fork it for one feature or fix, notes carry news between conversations 
   `ultimate.entries(id)` and `ultimate.search()`. Other conversations get no lineage section.
 - **Compaction.** The `compact` tool compacts its caller's own context (not a subagent's) and wakes it once the
   summary is placed. Top-level conversations are summarized with their own model: @ultimate's summary keeps the idea,
-  standing decisions, open work and each branch's id, intent, outcome and landed commits, since every branch starts
-  from it; a branch's focuses on its intent and progress. Subagents keep Pi's default.
+  standing decisions, open work and each branch's id, intent, outcome and landed commits; a branch's focuses on its
+  intent and progress. Subagents keep Pi's default.
 
 ## Project memory
 
