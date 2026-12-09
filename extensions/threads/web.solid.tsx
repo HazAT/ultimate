@@ -4,6 +4,7 @@ import { createMemo, Show, useContext } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   api,
+  cn,
   closePanel,
   Composer,
   ComposerRedirect,
@@ -11,6 +12,7 @@ import {
   ConversationTranscript,
   defineWebExtension,
   events,
+  getState,
   provide,
   ScopedConversation,
   showSurface,
@@ -21,12 +23,14 @@ import {
   useConversationSummary,
   useExtensionUiState,
   useDoc,
+  useEvent,
   useTranscript,
   writerNow,
   writingAs,
 } from '@/sdk/solid'
 import type { ComposerTarget, SolidComposerProps, SolidEntryProps } from '@/sdk/solid'
-import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
+import { Kbd } from '@/components/ui/kbd.solid.tsx'
+import { Toggle } from '@/components/ui/toggle.solid.tsx'
 import { ConcludeAction } from '../conversations/ui.solid.tsx'
 import { ThreadDoc } from '../conversations/refs.ts'
 import { handoffOf } from '../lineage/ui.solid.tsx'
@@ -83,34 +87,42 @@ function ThreadComposer(props: SolidComposerProps) {
       when={!scoped && !props.dock && shown() !== undefined && summary()?.label !== 'thread'}
       fallback={props.core}
     >
-      <ComposerRedirect value={target}>{props.core}</ComposerRedirect>
+      <div
+        class={cn(
+          'contents',
+          thread() &&
+            '[&_[data-ui=prompt-box]]:border-brand/60! [&_[data-ui=prompt-box]]:bg-brand/4',
+        )}
+        data-thread-mode={thread() ? '' : undefined}
+      >
+        <ComposerRedirect value={target}>{props.core}</ComposerRedirect>
+      </div>
     </Show>
   )
 }
 
-function ModeSwitch() {
+const TOGGLE_MODE = 'threads:toggle-mode'
+
+function ModeToggle() {
   const { shown, thread, set } = useComposerMode()
-  const scoped = useContext(ConversationScope) !== null
+  useEvent(TOGGLE_MODE, () => set(!thread()))
   const summary = useConversationSummary(shown)
   return (
-    <Show when={!scoped && shown() !== undefined && summary()?.label !== 'thread'}>
-      <SegmentedControl
-        aria-label="Send as"
-        bind={[() => (thread() ? 'thread' : 'reply'), (value) => set(value === 'thread')]}
-        class="h-7 border-transparent p-px"
+    <Show when={shown() !== undefined && summary()?.label !== 'thread'}>
+      <Toggle
+        aria-label="New thread"
+        bind={[thread, set]}
+        class="ml-auto h-5 shrink-0 gap-1.5 rounded-full px-2 font-mono text-[10.5px] font-normal text-muted-foreground hover:text-foreground data-pressed:bg-brand/15 data-pressed:text-brand"
+        size={null}
+        title="Send the next message as a new thread: it answers beside this conversation, which carries on. Tab in the prompt box switches it (plain Tab only, not inside a menu)."
+        variant="ghost"
       >
-        <SegmentedControlItem title="Reply here: this conversation answers" value="reply">
-          reply
-        </SegmentedControlItem>
-        <SegmentedControlItem
-          class="data-checked:bg-brand/15 data-checked:text-brand"
-          title="Start a new thread: it answers beside this conversation, which carries on"
-          value="thread"
-        >
-          <MessagesSquare aria-hidden="true" class="size-3" />
-          new thread
-        </SegmentedControlItem>
-      </SegmentedControl>
+        <MessagesSquare aria-hidden="true" class="size-3" />
+        new thread
+        <Kbd class="h-4 bg-transparent px-0 font-mono text-[10px] text-muted-foreground/70 pointer-coarse:hidden!">
+          ⇥ Tab
+        </Kbd>
+      </Toggle>
     </Show>
   )
 }
@@ -269,13 +281,6 @@ function DraftThread(props: {
     <ScopedConversation id={props.source}>
       <PanelHeader onClose={props.onCancel} source={props.source} title="New thread" />
       <div class="flex min-h-0 flex-1 flex-col justify-end gap-2 px-4 pb-3 font-mono text-[11px] text-muted-foreground">
-        <p class="flex items-center gap-3" data-ui="transcript-meta">
-          <span class="h-px min-w-4 flex-1 border-t border-dashed border-border" />
-          <span class="shrink-0">
-            forks #{props.source} after message #{props.at}
-          </span>
-          <span class="h-px min-w-4 flex-1 border-t border-dashed border-border" />
-        </p>
         <p class="text-center text-muted-foreground/70">
           Your first message starts the thread; #{props.source} carries on undisturbed.
         </p>
@@ -283,6 +288,12 @@ function DraftThread(props: {
       <ComposerRedirect value={target}>
         <Composer dock />
       </ComposerRedirect>
+      <p
+        class="-mt-2 truncate px-4 pt-1.5 pb-2 font-mono text-[11px] leading-4 text-muted-foreground"
+        data-thread-draft-status
+      >
+        forks #{props.source} after message #{props.at}
+      </p>
     </ScopedConversation>
   )
 }
@@ -325,7 +336,21 @@ function FirstMessage(props: SolidEntryProps) {
 }
 
 export default defineWebExtension({
-  slots: { 'composer.toolbar': { component: ModeSwitch, order: -1 } },
+  slots: { 'composer.top': [ModeToggle] },
+  commands: [
+    {
+      id: 'threads.mode',
+      title: 'Switch between reply and new thread',
+      keys: 'tab',
+      whileTyping: true,
+      when: (context) => {
+        const id = context.conversationId
+        if (id === undefined || id !== getState().view?.conversation.id) return false
+        return getState().conversations.find((item) => item.id === id)?.label !== 'thread'
+      },
+      run: () => events.emit(TOGGLE_MODE, null),
+    },
+  ],
   composer: ThreadComposer,
   compact: {
     when: (conversation, docs) =>
