@@ -1975,6 +1975,18 @@ it("places a branch's one-way message to its starter as a note", async () => {
   expect(note?.data).toMatchObject({ delivery: 'note' })
   expect(note?.input).toBeUndefined()
 })
+it("wakes the starter with a branch's message sent with wake: true", async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  await b.later('SEND ' + JSON.stringify({ to: '#1', text: 'Relay to #9: stop', wake: true }))
+  const sent = (await b.from()).find((m) => m.text === 'Relay to #9: stop')!
+  const view = await f.opened.root.context(context)
+  const woke = view.entries.find(
+    (e) => e.kind === 'board.message' && (e.data as { id?: number })?.id === sent.id,
+  )
+  expect(woke?.data).not.toMatchObject({ delivery: 'note' })
+  expect(woke?.input).toBeDefined()
+})
 it('still wakes the starter when a sibling’s one-way message queues behind the last work run', async () => {
   const f = await fixture()
   const b = await branched(f)
