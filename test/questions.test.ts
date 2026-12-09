@@ -3,8 +3,8 @@ import { apis, eventHost, temp, until, createTestExtensionHost } from './helpers
 import { afterEach, describe, expect, it } from 'vitest'
 import { fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
-import { configure, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import type { ConversationId } from '@earendil-works/pi-durable'
+import { configure, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { context, prepareHarness } from '../server/harness.ts'
 import type { OpenHost } from '../server/harness.ts'
 import type { ActionContext } from '../server/actions.ts'
@@ -15,7 +15,8 @@ import messagesExtension, {
 import { Started } from '../extensions/messages/addresses.ts'
 import { Messages } from '../extensions/messages/api.ts'
 import type { Message, Question } from '../extensions/messages/api.ts'
-import { checkQuestions } from '../extensions/messages/questions.ts'
+import { checkQuestions, openQuestionsNote } from '../extensions/messages/questions.ts'
+import { Rewound } from '../extensions/lineage/api.ts'
 import questionsExtension, {
   actions,
   answerText,
@@ -217,6 +218,7 @@ async function fixture() {
     entries,
     observed,
     settled,
+    emit: events.emit,
   }
 }
 
@@ -394,13 +396,76 @@ describe('questions on a message', () => {
         's',
       ),
     )
-    expect(typed[typed.indexOf(note) + 1]).toMatchObject({ kind: 'pi.user' })
+    expect(typed[typed.indexOf(note) + 1]).toMatchObject({ kind: 'board.message' })
     await f.answer({ messageId: message!.id, answers: [{ question: 'Land it?', answer: 'No' }] })
     expect((await f.log()).messages.find((m) => m.id === message!.id)?.state).toBe('answered')
     await f.settled()
     const count = (await f.entries(id)).filter((entry) => entry.kind === 'board.open').length
     await f.type(id, 'Thanks')
     expect((await f.entries(id)).filter((entry) => entry.kind === 'board.open')).toHaveLength(count)
+  })
+
+  it('adds the open questions note once until the open set changes', async () => {
+    const f = await fixture()
+    const id = await f.ultimate()
+    const first = (await f.ask(id, { text: 'First?', questions: [decisions[2]] })).message!
+    await f.type(id, 'One')
+    await f.type(id, 'Two')
+    const afterTwo = (await f.entries(id)).filter((entry) => entry.kind === 'board.open')
+    expect(afterTwo).toHaveLength(1)
+    expect(afterTwo[0].data).toEqual({ ids: [first.id] })
+    expect(afterTwo[0].model?.[0]?.content).toContain(
+      "\nThey wait in the user's Inbox; this list repeats when it changes, or once a day.",
+    )
+    const second = (await f.ask(id, { text: 'Second?', questions: [decisions[2]] })).message!
+    expect((await f.entries(id)).filter((entry) => entry.kind === 'board.open')).toHaveLength(1)
+    await f.type(id, 'Three')
+    const afterSecondAsk = (await f.entries(id)).filter((entry) => entry.kind === 'board.open')
+    expect(afterSecondAsk.map((entry) => entry.data)).toEqual([
+      { ids: [first.id] },
+      { ids: [first.id, second.id] },
+    ])
+  })
+
+  it('repeats the unchanged open questions note after a rewind, a queued compaction or a day', async () => {
+    const f = await fixture()
+    const id = await f.ultimate()
+    await f.ask(id, { text: 'First?', questions: [decisions[2]] })
+    await f.type(id, 'One')
+    const notes = async () =>
+      (await f.entries(id)).filter((entry) => entry.kind === 'board.open').length
+    const noted = await notes()
+    await f.opened.harness.commit(
+      (tx) =>
+        f.emit(tx, Rewound, {
+          conversation: id,
+          at: 1 as EntryId,
+          entry: 1 as EntryId,
+          dependents: [],
+        }),
+      context,
+    )
+    await f.settled()
+    await f.type(id, 'Two')
+    expect(await notes()).toBe(noted + 1)
+    const now = Date.now()
+    const note = (at: number, queuedCompaction = false) =>
+      f.opened.harness.commit(async (tx) => {
+        const inbox = await tx.doc(InboxDoc, id)
+        if (queuedCompaction)
+          inbox.items.push({
+            id: 7,
+            mode: 'write',
+            entry: { kind: 'pi.compaction', head: 1 },
+          } as never)
+        const result = await openQuestionsNote(tx, id, at)
+        if (queuedCompaction) inbox.items.pop()
+        return result
+      }, context)
+    expect(await note(now)).toBeUndefined()
+    expect(await note(now, true)).toBeDefined()
+    expect(await note(now)).toBeUndefined()
+    expect(await note(now + 24 * 60 * 60_000)).toBeDefined()
   })
 
   it('dismisses one open question with a one-way note that starts no run, leaving the others open', async () => {
@@ -447,8 +512,9 @@ describe('settling for the user', () => {
     const id = await f.ultimate()
     const asker = await f.branch(id)
     const { message } = await f.ask(asker, { text: 'Ship it?', questions: [decisions[2]] })
+    // The refusal names the way, so a branch that tried asks @ultimate instead of trying again.
     await expect(f.settle(asker, { messageId: message!.id, text: 'Yes' })).rejects.toThrow(
-      "Only @ultimate settles the user's questions",
+      `Only @ultimate settles the user's questions; ask @ultimate to settle message ${message!.id} (message, reply: false)`,
     )
     // Its turn starts with the branch's question by id, and the action that settles it.
     f.hear(async (text) =>

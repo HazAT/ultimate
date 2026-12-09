@@ -1,9 +1,10 @@
 import { arr, bool, int, obj, opt, str } from '@earendil-works/pi-schema'
 import { strEnum } from '../../lib/schema.ts'
-import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { defineDoc, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { formatAgo } from '../../lib/format.shared.ts'
 import { openQuestion } from '../../lib/message-state.shared.ts'
+import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { Messages } from './api.ts'
 import { Standing } from '../subagents/api.ts'
 import type { Message } from './api.ts'
@@ -111,6 +112,18 @@ export const gist = (message: Pick<Message, 'text' | 'questions'>) => {
   return line.length > 100 ? `${line.slice(0, 99)}…` : line
 }
 
+const DAY = 24 * 60 * 60_000
+
+export const OpenQuestionsNoted = defineDoc<{ ids: number[]; at: number; head?: number }>({
+  kind: 'board.open-noted',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({ ids: [], at: 0 }),
+})
+
 export async function openQuestionsNote(tx: Tx, conversationId: ConversationId, now: number) {
   const standing = await tx.doc(Standing, ROOT_CONVERSATION_ID)
   const canSettleEveryOpenQuestion = standing.ultimate === conversationId
@@ -119,6 +132,16 @@ export async function openQuestionsNote(tx: Tx, conversationId: ConversationId, 
     (m) => openQuestion(m) && (canSettleEveryOpenQuestion || m.from === conversationId),
   )
   if (!open.length) return undefined
+  const ids = open.map((m) => m.id)
+  const noted = await tx.doc(OpenQuestionsNoted, conversationId)
+  const head = (await tx.latestHeadMarker(conversationId))?.id
+  const sameIds = ids.length === noted.ids.length && ids.every((id, i) => id === noted.ids[i])
+  const headMovesBeforeInput = (await tx.doc(InboxDoc, conversationId)).items.some(
+    (item) => item.mode === 'write' && item.entry.head !== undefined,
+  )
+  if (sameIds && head === noted.head && !headMovesBeforeInput && now - noted.at < DAY)
+    return undefined
+  Object.assign(noted, { ids, at: now }, head === undefined ? {} : { head })
   const asker = (m: Message) => (m.from === conversationId ? '' : ` from #${m.from}`)
   const text = `Open questions to the user, unanswered until they answer or dismiss them:\n${open
     .map(
@@ -127,10 +150,10 @@ export async function openQuestionsNote(tx: Tx, conversationId: ConversationId, 
     )
     .join(
       '\n',
-    )}${canSettleEveryOpenQuestion ? `\nWhen the user decides one in your chat, settle it with tools.action({extension: 'messages', action: 'settle', args: { messageId, text }}).` : ''}${keepsOneCard ? '\nA new ask replaces it: put in what still needs their decision.' : ''}`
+    )}${canSettleEveryOpenQuestion ? `\nWhen the user decides one in your chat, settle it with tools.action({extension: 'messages', action: 'settle', args: { messageId, text }}).` : ''}${keepsOneCard ? '\nA new ask replaces it: put in what still needs their decision.' : ''}\nThey wait in the user's Inbox; this list repeats when it changes, or once a day.`
   const perInputCacheReminder = {
     kind: 'board.open',
-    data: { ids: open.map((m) => m.id) },
+    data: { ids },
     model: [{ role: 'user' as const, content: text, timestamp: now }],
   }
   return { entries: [perInputCacheReminder] }
