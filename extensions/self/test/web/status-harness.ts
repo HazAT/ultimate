@@ -45,7 +45,10 @@ export const tick = async (ms = 10) => {
   await vi.advanceTimersByTimeAsync(ms)
   flush()
 }
-export function system({ coreStale = false }: { coreStale?: boolean } = {}) {
+export function system({
+  coreStale = false,
+  watchesDown = [],
+}: { coreStale?: boolean; watchesDown?: string[] } = {}) {
   const root = '/projects/ultimate'
   const at = '2026-01-01T00:00:00Z'
   harness.sources[0].send('system', {
@@ -79,6 +82,7 @@ export function system({ coreStale = false }: { coreStale?: boolean } = {}) {
     execution: { kind: 'node-local', defaultCwd: root },
     project: { root, name: 'ultimate', config: false, decision: null, settings: {} },
     extensionDiagnostics: [],
+    watchesDown,
     extensions: [],
     skills: [],
     skillDiagnostics: [],

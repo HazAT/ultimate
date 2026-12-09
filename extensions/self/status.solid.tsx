@@ -95,6 +95,32 @@ export function CoreStale() {
   )
 }
 
+export function WatchesDown() {
+  const system = useSystem()
+  return (
+    <Show when={system()?.watchesDown.join('\n')}>
+      {(message) => (
+        <Popover>
+          <StatusPopoverTrigger class="text-warning hover:text-warning data-open:text-warning">
+            <TriangleAlert class="size-3" />
+            reload paused
+          </StatusPopoverTrigger>
+          <PopoverContent
+            align="end"
+            class="w-[32rem] max-w-[calc(100vw-2rem)] p-0 font-mono"
+            side="top"
+          >
+            <div class={warningHeader}>
+              File watching failed. This clears once every watch works again.
+            </div>
+            <pre class={cn(warningDetail, 'text-warning')}>{message()}</pre>
+          </PopoverContent>
+        </Popover>
+      )}
+    </Show>
+  )
+}
+
 export function Rebuild() {
   const system = useSystem()
   const web = () => system()?.web

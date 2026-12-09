@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { allowAgentNameCollisions, renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { act, agent, approval, restart, system, tick } from './status-harness.ts'
-import { CoreStale } from '../../status.solid.tsx'
+import { CoreStale, WatchesDown } from '../../status.solid.tsx'
 
 it('lets an agent restart, check the failure, and retry', async () => {
   restart.mockImplementationOnce(() =>
@@ -31,4 +31,16 @@ it('lets an agent restart, check the failure, and retry', async () => {
     'ui-sdk registers both TooltipTrigger and its Button',
     'swapping to gen 4…',
   )
+})
+
+it('shows reload paused with the watch failure while a watch is down, gone once it recovers', async () => {
+  const message = 'Cannot watch /home/user/.ultimate (EMFILE: too many open files, watch): retried.'
+  system({ watchesDown: [message] })
+  const container = renderSolid(() => <WatchesDown />)
+  await tick()
+  await act('reload paused', 'setOpen', [true])
+  expect(document.body.textContent).toContain(message)
+  system()
+  await tick()
+  expect(container.textContent).not.toContain('reload paused')
 })

@@ -44,7 +44,7 @@ import { secretMetadata } from '../lib/secrets.ts'
 import { ChangedEvent, writerOf } from '../shared/events.ts'
 import type { Device, UiSource } from '../shared/events.ts'
 import { inProcess, isMissing, meansNone } from '../lib/errors.shared.ts'
-import { closeOnWatchError } from '../lib/watch.ts'
+import { trackedWatch } from './watches.ts'
 
 export type ExtensionHost = Pick<
   PreparedHost,
@@ -932,12 +932,13 @@ export async function loadExtensions(
   const structure = ['add', 'unlink', 'addDir', 'unlinkDir'] as const
   const watchRemovals = (directory: string) => {
     try {
-      const watcher = watchDirectory(directory, (_event, name) => {
-        if (closed || !name || records.get(name)?.path !== join(directory, name)) return
-        if (lstatSync(join(directory, name), { throwIfNoEntry: false })) return
-        enqueue(() => reload(new Set([name])))
-      })
-      return closeOnWatchError(watcher, directory)
+      return trackedWatch(directory, () =>
+        watchDirectory(directory, (_event, name) => {
+          if (closed || !name || records.get(name)?.path !== join(directory, name)) return
+          if (lstatSync(join(directory, name), { throwIfNoEntry: false })) return
+          enqueue(() => reload(new Set([name])))
+        }),
+      )
     } catch (error) {
       if (!isMissing(error)) throw error
       return undefined
@@ -954,14 +955,18 @@ export async function loadExtensions(
     ]
     watcher.add(watchedRoots)
     const entries = new Map(directories.map((directory) => [directory, watchRemovals(directory)]))
-    const stopRoots = watchRoots(watchedRoots, (root) => {
-      watcher.add(root)
-      if (entries.has(root)) {
-        entries.get(root)?.close()
-        entries.set(root, watchRemovals(root))
-      }
-      enqueue(() => (settingsFiles.includes(root) ? reloadSettings() : reload()))
-    })
+    const stopRoots = watchRoots(
+      watchedRoots,
+      (root) => {
+        watcher.add(root)
+        if (entries.has(root)) {
+          entries.get(root)?.close()
+          entries.set(root, watchRemovals(root))
+        }
+        enqueue(() => (settingsFiles.includes(root) ? reloadSettings() : reload()))
+      },
+      trackedWatch,
+    )
     watcher.on('change', onChange)
     for (const event of structure) watcher.on(event, onStructure)
     return () => {
