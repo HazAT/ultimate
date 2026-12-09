@@ -113,6 +113,17 @@ export async function discoverExtensions(
   const on = (name: string) => entries.some((entry) => entry.name === name && entry.enabled)
   for (let changed = true; changed;) {
     changed = false
+    const required = new Set(
+      entries.flatMap((entry) => (entry.enabled ? (entry.requires ?? []) : [])),
+    )
+    for (const entry of entries) {
+      if (entry.enabled || !required.has(entry.name) || overrides.has(entry.name)) continue
+      entry.enabled = true
+      changed = true
+    }
+  }
+  for (let changed = true; changed;) {
+    changed = false
     for (const entry of entries) {
       const missing = (entry.requires ?? []).filter((name) => !on(name))
       if (!entry.enabled || entry.core || !missing.length) continue

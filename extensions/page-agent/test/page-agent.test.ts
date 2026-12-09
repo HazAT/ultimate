@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
@@ -19,6 +21,11 @@ afterEach(async () => {
 
 async function fixture() {
   const home = await temp('ultimate-page-agent-')
+  await mkdir(join(home, '.ultimate'))
+  await writeFile(
+    join(home, '.ultimate/settings.json'),
+    JSON.stringify({ extensions: { enable: ['page-agent'] } }),
+  )
   const server = await fauxServer({ ultimateRoot, home, userHome: home })
   servers.push(server)
   const requests: Message[][] = []

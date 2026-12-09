@@ -439,6 +439,14 @@ it('keeps side-chat off with a diagnostic while dictation, which it requires, is
   ])
 })
 
+it('turns side-chat on with page-agent, which is off by default until something requires it', async () => {
+  const { server } = await fixture(JSON.stringify({ extensions: { enable: ['side-chat'] } }))
+  const info = (name: string) => server.extensions.info().find((entry) => entry.name === name)
+  expect(info('side-chat')).toMatchObject({ enabled: true })
+  expect(info('page-agent')).toMatchObject({ enabled: true })
+  expect(server.system.current().extensionDiagnostics).toEqual([])
+})
+
 it('keeps a chain of user extensions off behind a disabled requirement, and refuses a declaration it cannot read', async () => {
   const home = await temp()
   homes.push(home)

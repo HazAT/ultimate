@@ -42,7 +42,7 @@ async function fixture(seedMain = true) {
   await mkdir(join(home, '.ultimate'), { recursive: true })
   await writeFile(
     join(home, '.ultimate/settings.json'),
-    JSON.stringify({ summaryModel: 'faux/main-faux:off' }),
+    JSON.stringify({ summaryModel: 'faux/main-faux:off', extensions: { enable: ['side-chat'] } }),
   )
   await writeFile(
     join(home, '.ultimate/model-families.json'),
@@ -76,7 +76,7 @@ async function fixture(seedMain = true) {
   servers.push(server)
   expect(server.extensions.info().find((item) => item.name === 'side-chat')).toMatchObject({
     enabled: true,
-    layer: 'default',
+    layer: 'user',
     server: { loadedAt: expect.any(String) },
   })
   const requests: { model: string; instructions?: string; messages: Message[] }[] = []
