@@ -349,12 +349,20 @@ function AnswerCard(props: CardProps & { id: number }) {
     undo,
     named(() => undoing() && inComposerOrPage(), 'Undo the answer', true),
   )
+  const buttonOutsideQuestionsTakesEnter = () => {
+    const focused = document.activeElement
+    return !!focused?.closest('button') && !focused.closest('[data-question]')
+  }
   useShortcut(
     'enter',
     () => (phase() === 'undo' ? flushAnswer() : enter()),
-    named(() => undoing() || answering(), 'Next or send'),
+    named(() => !buttonOutsideQuestionsTakesEnter() && (undoing() || answering()), 'Next or send'),
   )
-  useShortcut('shift+enter', () => send(true), named(answering, 'Send now'))
+  useShortcut(
+    'shift+enter',
+    () => send(true),
+    named(() => !buttonOutsideQuestionsTakesEnter() && answering(), 'Send now'),
+  )
   useShortcut('arrowdown', () => go(current() + 1), named(answering, 'Next question'))
   useShortcut('arrowup', () => go(current() - 1), named(answering, 'Previous question'))
   useShortcut('/', () => noteField?.focus(), named(answering, 'Write a note'))

@@ -255,6 +255,34 @@ it('in the undo window, Enter and Escape on another control are that control’s
   expect(page.querySelector('[aria-label="Undo: answer to message 12"]')).not.toBeNull()
 })
 
+it('Enter on a focused Undo or Dismiss presses that button instead of sending', async () => {
+  const page = renderSolid(() => (
+    <MessageQuestions message={{ ...message, id: 13 }} keys={true} withActions={false} />
+  ))
+  await press('Option 2 · Status line · question 1 · message 13')
+  const key = (target: HTMLElement, shiftKey = false) => {
+    target.focus()
+    const event = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      shiftKey,
+      bubbles: true,
+      cancelable: true,
+    })
+    target.dispatchEvent(event)
+    flush()
+    return event.defaultPrevented
+  }
+  const dismiss = page.querySelector<HTMLButtonElement>('[aria-label="Dismiss message 13"]')!
+  expect([key(dismiss), key(dismiss, true)]).toEqual([false, false])
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(harness.actions).toEqual([])
+  await press('Send 1 of 2: answer to message 13')
+  const undo = page.querySelector<HTMLButtonElement>('[aria-label="Undo: answer to message 13"]')!
+  expect(key(undo)).toBe(false)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(harness.actions).toEqual([])
+})
+
 it('opens the next question on Enter when recommended picks answer every question', async () => {
   const recommended: Message = {
     ...message,
