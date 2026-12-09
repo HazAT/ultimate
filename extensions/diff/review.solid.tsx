@@ -193,6 +193,11 @@ export function PreparedReview(props: {
       ...all,
       comments: all.comments.map((each) => (each.id === id ? { ...each, text } : each)),
     }))
+  const removeComment = (id: string) =>
+    props.update((all) => ({
+      ...all,
+      comments: all.comments.filter((each) => each.id !== id),
+    }))
   const send = async (source: Parameters<typeof writingAs>[0]) => {
     setFailure(undefined)
     const close = props.onClose
@@ -233,7 +238,19 @@ export function PreparedReview(props: {
         <For each={props.drafts.comments} keyed={(draft) => draft.id}>
           {(draft) => (
             <li class="space-y-1 px-3 py-2">
-              <CommentPath comment={draft()} />
+              <div class="flex min-w-0 items-center gap-1">
+                <CommentPath comment={draft()} />
+                <Button
+                  aria-label={`Delete the comment on ${location(draft())}`}
+                  class="ml-auto rounded p-1 text-muted-foreground hover:bg-accent hover:text-error"
+                  data-agent-confirm="Deletes this review comment."
+                  onClick={() => removeComment(draft().id)}
+                  size={null}
+                  variant={null}
+                >
+                  <Trash2 class="size-3" />
+                </Button>
+              </div>
               <Quote comment={draft()} />
               <Textarea
                 aria-label={`Comment on ${location(draft())}`}
