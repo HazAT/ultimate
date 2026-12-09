@@ -401,7 +401,7 @@ export default function messages(host: ExtensionHost) {
         const upward =
           starter === undefined
             ? ''
-            : ` #${starter} started you: when you stop with nothing under way (no subagent or landing pending), your final answer goes to it and wakes it; while work is under way it arrives as a note, and so do your messages to it.`
+            : ` #${starter} started you: when you stop with nothing under way (no subagent or landing pending), your final answer goes to it and wakes it; while work is under way it arrives as a note. Your messages to it reach it as notes too; when it must act now (you relay the user's words to another branch, or you are blocked on it), send with wake: true.`
         const asking = input.agent.tools.some((tool) => tool.name === ASK)
           ? ' Your final answer is what the user reads in your conversation; to ask them a decision, call ask, which is your final answer.'
           : ''
@@ -421,7 +421,7 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: 'message',
         description:
-          "Send a one-way message to another agent, #id or @name: it steers or queues its work, and no answer comes back from it. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate and for your own subagents). wake: false leaves it as a note the recipient reads with its next input, without starting a run. to: 'project:<name>' (@ultimate only) reaches another project's @ultimate, on machine when it runs on several; it answers, if it does, with a message of its own. images forwards screenshots or other images from your conversation. The user reads your final answer; ask them a decision with ask.",
+          "Send a one-way message to another agent, #id or @name: it steers or queues its work, and no answer comes back from it. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate and for your own subagents). wake: false leaves it as a note the recipient reads with its next input, without starting a run; a branch's messages to its starter are notes unless sent with wake: true. to: 'project:<name>' (@ultimate only) reaches another project's @ultimate, on machine when it runs on several; it answers, if it does, with a message of its own. images forwards screenshots or other images from your conversation. The user reads your final answer; ask them a decision with ask.",
         parameters: obj({
           to: str(),
           text: str({ minLength: 1 }),
@@ -485,7 +485,7 @@ export default function messages(host: ExtensionHost) {
                     typeof input.images === 'number' ? parseEntryId(input.images) : input.images,
                 },
                 ctx,
-                { ...call, ...(wake === false ? { note: true } : {}) },
+                { ...call, ...(wake === undefined ? {} : { note: !wake }) },
               ),
               ctx,
             ))
