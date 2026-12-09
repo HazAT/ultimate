@@ -26,6 +26,7 @@ import { createViewers } from './viewers.ts'
 import { reportCore, settleReacquiredSwap } from './supervisor-protocol.ts'
 import { viteLogger } from './vite-logger.ts'
 import type { Notice } from '../shared/protocol.ts'
+import { watchFailure } from '../lib/watch.ts'
 
 const send = (message: ChildMessage) => process.send?.(message)
 const teardown = (step: string) => reportCore({ type: 'teardown', step })
@@ -171,9 +172,22 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
       detach()
     }
   }
+  let viteWatchFailed = false
+  const reportViteWatchFailure = (error: Error) => {
+    if (viteWatchFailed) return
+    viteWatchFailed = true
+    notice({
+      level: 'error',
+      message: watchFailure((error as NodeJS.ErrnoException).path ?? projectRoot, error),
+    })
+  }
   watch((watcher) => {
     watcher.on('change', restartViteOnConfigChangeWithoutHmr)
-    return () => watcher.off('change', restartViteOnConfigChangeWithoutHmr)
+    watcher.on('error', reportViteWatchFailure)
+    return () => {
+      watcher.off('change', restartViteOnConfigChangeWithoutHmr)
+      watcher.off('error', reportViteWatchFailure)
+    }
   })
   const processInfo: { activationError?: string } = {}
   let settledGoOrRelease = Promise.resolve()

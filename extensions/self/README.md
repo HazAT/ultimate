@@ -11,3 +11,5 @@ changed since this core booted, the status line shows `core changed · restart` 
 it restarts the host, and a failed restart turns it into `restart failed` with the reason in a popover.
 After the page switched to a new web bundle (`server/web.ts`), a quiet toast above the bottom right of the status line
 names the sources that changed for 4 s, or the landing that brought them when one was recorded within a minute.
+
+A file watch that fails (EMFILE, ENOSPC) closes and is not retried: live reload of that folder stays off until the next restart. The core records it as an error notice naming the folder, the OS error and the fix (`watchFailure` in `lib/watch.ts`); the `watch-failed` reactor sends the first one of each core process (boot included) to @ultimate as a `self.watch-failed` input card, and later ones show only in the Activity panel.
