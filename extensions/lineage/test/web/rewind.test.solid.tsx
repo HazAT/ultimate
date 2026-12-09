@@ -120,8 +120,4 @@ it('lets an agent preview and go back to a message only in the shown non-root co
   await press('Confirm go back')
   expect(rewind).toHaveBeenCalledExactlyOnceWith({ conversation, at, summarize: false }, 'agent')
   expect(dialog()).toBeNull()
-
-  sources[0].send('conversations', [{ id: conversation, busy: false, external: 'antigravity' }])
-  flush()
-  expect(buttons()).toEqual([])
 })

@@ -52,7 +52,6 @@ const SUMMARY_SYSTEM =
 
 async function refusal(host: ExtensionHost, tx: Tx, id: ConversationId, at: EntryId) {
   if (!(await tx.conversation(id))) return `No conversation #${id}`
-  if ((await tx.doc(host.metadata, id)).external) return 'ACP conversations cannot go back.'
   if ((await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.includes(id))
     return "Roots can't go back: a root's context is its tally."
   const found = await tx.scanEntries({ conversationId: id, minEntryId: at, maxEntryId: at }, 1)

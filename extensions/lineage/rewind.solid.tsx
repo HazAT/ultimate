@@ -213,7 +213,6 @@ export function GoBackAction(props: { entry: EntryRecord }) {
       when={
         shown() === props.entry.conversationId &&
         conversation() &&
-        !conversation()?.external &&
         roots()?.roots.includes(props.entry.conversationId) === false
       }
     >

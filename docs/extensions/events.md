@@ -63,8 +63,8 @@ permission. Who wrote an input stays with it, as a
 composer is placed as a `pi.user` entry with it (plus `typed`, the text as typed, when a `/skill:` command was expanded), an answer from a card as a `board.message` input and a dismissal as a
 `board.message` note, a review as `review.comments`, a side-chat turn as `side-chat.turn` and a handoff as
 `side-chat.handoff` (its side chat's latest turn's writer). Loopback input carries `device` and `zone` without a login.
-Input from agents (also an agent driving the page, `x-ultimate-source: agent`), the app, automations, other projects
-and ACP carries none, and no entry stores the address. Action handlers get it as `ctx.writer`, set only for a person's
+Input from agents (also an agent driving the page, `x-ultimate-source: agent`), the app, automations or other projects
+carries no writer. No entry stores the address. Action handlers get it as `ctx.writer`, set only for a person's
 call. The `sender` extension names it to the model. The login is attribution, not proof: it is what Serve vouched for, and a process with local
 access to the machine is inside that trust boundary. The fields are optional and open: any server extension that submits a user
 message on someone's behalf, such as a bridge from a chat app or a phone, may set `entry: {kind: 'pi.user', data:

@@ -40,7 +40,6 @@ import { SubmitAfter, submitAfter } from './submit.ts'
 import {
   ContextUsageDoc,
   ConversationsApi,
-  ExternalSessions,
   Marks,
   Overview,
   Previews,
@@ -231,8 +230,6 @@ async function concludeAndStopOtherTrees(
     },
     context,
   )
-  using external = await host.want(ExternalSessions)?.stop([...tree])
-  void external
   const stopped: ConversationId[] = []
   if (!callerWouldWaitForItself) {
     const busy = new Set(
@@ -362,7 +359,6 @@ export default (host: ExtensionHost) => {
   host.want(Trees)
   host.want(Release)
   host.want(Previews)
-  host.want(ExternalSessions)
   host.implement(ConversationsApi, {
     subject: (id, caller) => subject(host, id, caller),
     concludeIn: (tx, ids, by) => concludeIn(host, tx, ids, by),
