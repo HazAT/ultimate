@@ -19,7 +19,7 @@ import { AutomationsApi } from '../automations/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { Rewound } from '../lineage/api.ts'
 import { Standing } from '../subagents/api.ts'
-import { syncReminder } from './reminder.ts'
+import { reminderKey, syncReminder } from './reminder.ts'
 import { EndAction, GoalDoc, ImagesAction, StartAction } from './refs.ts'
 import type { Criterion, Decision, Ending, Goal } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -304,7 +304,7 @@ export default function goalExtension(host: ExtensionHost) {
   host.onOpen(() =>
     host.harness().commit(async (tx) => {
       const goal = await openGoal(tx)
-      if (goal) await syncReminder(host, tx, goal)
+      if (goal && goal.reminder !== reminderKey(goal.id)) await syncReminder(host, tx, goal)
     }, context),
   )
   host.react(

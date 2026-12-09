@@ -10,6 +10,7 @@ import type { ConversationId, JsonObject } from '@earendil-works/pi-durable'
 import { context, prepareHarness } from '../../../server/harness.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
+import { Standing } from '../../subagents/api.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../server.ts'
@@ -460,10 +461,12 @@ it('keeps built-ins in place by key at open: the nudge from its setting, the use
       recentFires: [1],
     })
     ledger.automations.A6 = old('A6', { event: { name: 'automations.escalated', sinceEvent: 0 } })
+    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = 5 as ConversationId
     ledger.automations.A7 = {
       ...old('A7', { schedule: { kind: 'every', ms: 14 * 86_400_000 } }),
       name: 'Cleanup',
       enabled: false,
+      subscribers: [5 as ConversationId],
     }
   }, context)
   await f.open()
@@ -494,4 +497,14 @@ it('keeps built-ins in place by key at open: the nudge from its setting, the use
     ['night-watch', false],
   ])
   expect(f.notices).toHaveLength(1)
+  // Recreating a deleted built-in next to one with a live scheduler stays one consistent open.
+  await f.action('resume', { id: 'night-watch' })
+  await f.action('delete', { id: 'cleanup' })
+  await f.close()
+  await f.open()
+  expect(await ids()).toEqual([
+    ['A5', true],
+    ['night-watch', true],
+    ['cleanup', true],
+  ])
 })

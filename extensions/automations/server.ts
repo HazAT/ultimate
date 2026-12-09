@@ -17,7 +17,7 @@ import { EVENT_FEED } from '../../shared/events.ts'
 import type { EventRecord } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
-import { SubagentsApi } from '../subagents/api.ts'
+import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { AutomationsApi } from './api.ts'
@@ -89,11 +89,12 @@ const removedKind = (a: Record<string, unknown>) =>
   FEATURE_KEYS.test(String(a.key)) ||
   (a.event as JsonObject | undefined)?.name === 'automations.escalated' ||
   (a.condition as JsonObject | undefined)?.idleFor !== undefined
-const legacyCleanup = (a: Automation) =>
+const legacyCleanup = (a: Automation, ultimate: ConversationId | undefined) =>
   a.name === 'Cleanup' &&
   a.schedule?.kind === 'every' &&
   a.schedule.ms === 14 * 86_400_000 &&
-  isDeepStrictEqual(a.subscribers, ['@ultimate'])
+  a.subscribers.length === 1 &&
+  (a.subscribers[0] === '@ultimate' || a.subscribers[0] === ultimate)
 const RETIRED_FIELDS = [
   'runs',
   'recentFires',
@@ -374,17 +375,19 @@ function backend(host: ExtensionHost) {
         const condition = a.condition as unknown as Record<string, unknown> | undefined
         if (condition) for (const field of RETIRED_CONDITION_FIELDS) delete condition[field]
       }
-      const cleanup = Object.values(ledger).find(legacyCleanup)
+      const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
+      const cleanup = Object.values(ledger).find((a) => legacyCleanup(a, ultimate))
       if (cleanup && !ledger.cleanup) {
         ledger.cleanup = { ...json(cleanup), id: 'cleanup' }
         delete ledger.cleanup.scheduler
         delete ledger[cleanup.id]
       }
-      for (const def of HOUSEKEEPING) await ensure(tx, def)
-      if (nudge) await ensure(tx, nudge)
-      else if (nudge === undefined) await remove(tx, NUDGE)
       return removed.map((a) => `${a.id} ${a.name}`)
     }, BACKGROUND_CONTEXT)
+    for (const def of [...HOUSEKEEPING, ...(nudge ? [nudge] : [])])
+      await host.harness().commit((tx) => ensure(tx, def), BACKGROUND_CONTEXT)
+    if (nudge === undefined)
+      await host.harness().commit((tx) => remove(tx, NUDGE), BACKGROUND_CONTEXT)
     if (dropped.length)
       host.notice(
         `Automations now only wake conversations on a schedule, event or context condition; removed scripts, prompt runs, idle waits and old feature-made records: ${dropped.join(', ')}. Recreate one with automation create if it is still wanted.`,

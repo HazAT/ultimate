@@ -316,6 +316,10 @@ it('gives a goal left open by an earlier version its reminder when the host open
   await open()
   expect((await openGoal(tx))!.reminder).toBe('goal-reminder-1')
   expect(ledger.get('goal-reminder-1')).toMatchObject({ enabled: false })
+  // Once linked, a later open leaves the user's own switch alone.
+  ledger.get('goal-reminder-1')!.enabled = true
+  await open()
+  expect(ledger.get('goal-reminder-1')).toMatchObject({ enabled: true })
 })
 
 it('grants nothing through a start card still queued after the user ended its goal', async () => {

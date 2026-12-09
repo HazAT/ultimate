@@ -25,10 +25,12 @@ export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
     version: 2,
     initial: () => ({ phase: 'deliver' }),
     migrate: (input, _checkpoint, _from) => {
-      const old = input as Delivery & { kind: string }
+      const old = input as Delivery & { kind?: string }
       return {
         input: { sub: old.sub, event: old.event, text: old.text, targets: old.targets },
-        checkpoint: { phase: old.kind === 'fired' ? 'deliver' : 'retired' },
+        checkpoint: {
+          phase: old.kind === undefined || old.kind === 'fired' ? 'deliver' : 'retired',
+        },
       }
     },
     phases: {
