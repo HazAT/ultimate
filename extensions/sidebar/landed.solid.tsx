@@ -4,7 +4,7 @@ import { events, formatAgo, keepLast, ROOT, useAction, useEvents } from '@/sdk/s
 import { CommitCount, useGithubRepo } from '../workspaces/ui.solid.tsx'
 import { LandingsAction, SubmissionLanded } from '../workspaces/refs.ts'
 import { FeatureTag } from '../conversations/ui.solid.tsx'
-import { groupLandings, groupRange, landingsOf } from './landings.web.ts'
+import { groupLandings, landingsOf } from './landings.web.ts'
 import type { Landing, LandingGroup } from './landings.web.ts'
 import { More, Section } from './section.solid.tsx'
 import { shell, useSidebarState } from './state.solid.tsx'
@@ -97,7 +97,6 @@ function LandedRow(props: { group: LandingGroup; now: number }) {
         class="text-muted-foreground/80"
         count={commits()}
         href={single() ? latest().compare : undefined}
-        range={groupRange(props.group.landings)}
       />
       <span
         class="w-6 shrink-0 text-right text-muted-foreground/60"

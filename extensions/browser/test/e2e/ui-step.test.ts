@@ -243,7 +243,7 @@ it('acts on the one control with the exact label, also one an earlier step broug
   expect(value(4)).toBe('popover archive')
   // The composer's controls come with the page; wait for them so `appeared` holds only what the steps brought.
   const closed = await drive([
-    { until: { ui: 'Context use' } },
+    { until: { ui: 'Agent context' } },
     {
       ui: 'act',
       steps: [

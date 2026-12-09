@@ -12,12 +12,11 @@ export type Turn = { role: string; text: string }
 export type Answer = { text?: string; tool?: { name: string; args: unknown } }
 
 const textOf = (content: unknown) =>
-  (typeof content === 'string'
+  typeof content === 'string'
     ? content
     : Array.isArray(content)
       ? content.map((part: { text?: string }) => part.text ?? '').join('')
       : ''
-  ).replace(/^\[Sender: [^\n]*?\](\n\n)?/, '')
 
 /** One streamed chat-completion chunk. */
 const chunk = (delta: object, finish: string | null = null) =>

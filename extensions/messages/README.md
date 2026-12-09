@@ -122,7 +122,7 @@ at a time; the others fold to a line with their answer (`1b drop them`) or "not 
 it. Recommended options carry a "my pick" chip and start chosen. A note field goes after the answer lines, or alone
 ("Send note"). Sending locks the card and turns Send into **Undo** for 3 s; holding Send for 1 s sends at once.
 Dismiss closes the message without an answer; beside it the `messages.card-actions` point (`CardActions`) takes another
-extension's control (side chat's **Talk it through**). A message without questions gets a one-line answer field.
+extension's control. A message without questions gets a one-line answer field.
 On desktop, 1–9 or an option's letter (`y`/`n` for Yes/No, `o` for Something else) chooses, ↑/↓ moves, Enter goes to
 the next question or sends, ⇧Enter sends at once, `/` focuses the note, Esc clears an answer or, while Undo fills,
 undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked

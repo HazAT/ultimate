@@ -44,11 +44,3 @@ export function groupLandings(landings: readonly Landing[]): LandingGroup[] {
   }
   return [...groups.values()]
 }
-
-export function groupRange(landings: readonly Landing[]) {
-  const oldest = landings.at(-1)
-  const rangeContainsOnlyThisFeature = landings.every(
-    (landing, index) => index === 0 || landings[index - 1].base === landing.sha,
-  )
-  return rangeContainsOnlyThisFeature && oldest ? `${oldest.base}...${landings[0].sha}` : undefined
-}

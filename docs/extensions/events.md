@@ -62,8 +62,7 @@ opened). A `/api/ui` op's own `who` overrides the header, so one page-exit reque
 permission. Who wrote an input stays with it, as a
 `Writer` (`device`, `zone`, and `login` through Tailscale Serve) in its data: a prompt, steer or follow-up typed in the
 composer is placed as a `pi.user` entry with it (plus `typed`, the text as typed, when a `/skill:` command was expanded), an answer from a card as a `board.message` input and a dismissal as a
-`board.message` note, a side-chat turn as `side-chat.turn` and a handoff as
-`side-chat.handoff` (its side chat's latest turn's writer). Loopback input carries `device` and `zone` without a login.
+`board.message` note. Loopback input carries `device` and `zone` without a login.
 Input from agents (also an agent driving the page, `x-ultimate-source: agent`), the app, automations, other projects
 and ACP carries none, and no entry stores the address. Action handlers get it as `ctx.writer`, set only for a person's
 call. The login is attribution, not proof: it is what Serve vouched for, and a process with local

@@ -24,7 +24,7 @@ import { conversationState, conversationWait, waitLabel } from '../messages/ui.s
 import { RunsDoc } from '../subagents/refs.ts'
 import { ProgressAction } from '../workspaces/refs.ts'
 import type { WorkspaceIndex } from '../workspaces/types.ts'
-import { CommitCount, Review } from '../workspaces/ui.solid.tsx'
+import { CommitCount } from '../workspaces/ui.solid.tsx'
 import type { Landing } from './landings.web.ts'
 import { earlierKey, foldLines } from './fold.web.ts'
 import type { FoldLine } from './fold.web.ts'
@@ -105,27 +105,6 @@ function useBranchState(id: () => ConversationId, reviewing: () => boolean) {
       ? { label: 'preview up', tone: 'awaiting' }
       : { label: 'idle', tone: 'quiet' }
   })
-}
-
-function Edits(props: { id: ConversationId; count: number; spec: string }) {
-  const open = useProvided(Review, () => props.spec)
-  const label = () => `+ ${props.count} edit${props.count === 1 ? '' : 's'}`
-  return (
-    <Show when={open()} fallback={<span class="shrink-0">{label()}</span>}>
-      {(review) => (
-        <Button
-          aria-label={`Edits of #${props.id}`}
-          class="shrink-0 font-[inherit] text-[length:inherit] font-normal hover:text-foreground hover:underline"
-          onClick={() => review()()}
-          size={null}
-          title="Review uncommitted changes"
-          variant={null}
-        >
-          {label()}
-        </Button>
-      )}
-    </Show>
-  )
 }
 
 const silentTooLong = 10 * 60_000
@@ -260,11 +239,9 @@ function PhasedFlightRow(props: {
           class="flex min-w-0 items-center gap-2 pr-2 pb-0.5 pl-[30px] font-mono text-[10px] leading-4 text-muted-foreground/80"
           data-flight-work={props.id}
         >
-          <Show when={props.work?.commits}>
-            {(commits) => <CommitCount count={commits().count} range={commits().spec} />}
-          </Show>
+          <Show when={props.work?.commits}>{(commits) => <CommitCount count={commits()} />}</Show>
           <Show when={props.work?.edits}>
-            {(edits) => <Edits id={props.id} count={edits().count} spec={edits().spec} />}
+            {(edits) => <span class="shrink-0">+ {plural(edits(), 'edit')}</span>}
           </Show>
         </span>
       </Show>
@@ -393,7 +370,7 @@ function useFlightWork(branches: () => readonly ConversationId[]) {
           ?.map((item) => [item.id, item]),
       ),
   )
-  return (id: ConversationId) => workOf(id, data.index().items[id]?.branch, byId().get(id))
+  return (id: ConversationId) => workOf(data.index().items[id]?.branch, byId().get(id))
 }
 
 type ActivityStats = { turns: number; calls: number; cost: number; lastAt?: number }

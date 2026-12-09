@@ -5,7 +5,6 @@ import {
   ChevronRight,
   CircleX,
   Ellipsis,
-  FileDiff,
   FoldVertical,
   GitBranch,
   Pause,
@@ -29,7 +28,6 @@ import { ConversationPhase, FeatureTag } from '../conversations/ui.solid.tsx'
 import { conversationState } from '../messages/ui.solid.tsx'
 import type { ConversationState } from '../messages/ui.solid.tsx'
 import { RunName } from '../subagents/ui.solid.tsx'
-import { Review } from '../workspaces/ui.solid.tsx'
 import { compactConversation, shell, useData } from './state.solid.tsx'
 import type { SidebarConversation } from './state.solid.tsx'
 import { SummaryHistory } from './summaries.solid.tsx'
@@ -350,34 +348,11 @@ type MenuProps = {
   onConclude?: (conclude: boolean) => void
 }
 export function RowMenu(props: MenuProps) {
-  return (
-    <Show
-      when={
-        props.onRename &&
-        props.conversation.workspace?.state !== 'removed' &&
-        props.conversation.workspace
-      }
-      fallback={<ActionsMenu {...props} />}
-    >
-      {(workspace) => <ReviewMenu {...props} spec={`branch:${workspace().branch}`} />}
-    </Show>
-  )
-}
-
-function ReviewMenu(props: MenuProps & { spec: string }) {
-  const review = useProvided(Review, () => props.spec)
-  return <ActionsMenu {...props} review={review()} />
-}
-
-function ActionsMenu(props: MenuProps & { review?: () => void }) {
   let trigger: HTMLButtonElement | undefined
   let movedFocus = false
   const act = (value: string) => {
-    movedFocus = value === 'rename' || value === 'review'
+    movedFocus = value === 'rename'
     switch (value) {
-      case 'review':
-        props.review?.()
-        break
       case 'rename':
         props.onRename?.()
         break
@@ -411,12 +386,6 @@ function ActionsMenu(props: MenuProps & { review?: () => void }) {
         class="w-44"
         finalFocus={() => (movedFocus ? null : (trigger ?? null))}
       >
-        <Show when={props.review}>
-          <DropdownMenuItem class="text-[12.5px]" value="review">
-            <FileDiff />
-            Review changes
-          </DropdownMenuItem>
-        </Show>
         <Show when={props.onRename}>
           <DropdownMenuItem class="text-[12.5px]" value="rename">
             <Pencil />

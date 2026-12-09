@@ -112,12 +112,7 @@ function Landing(props: RowProps<typeof SubmissionLanded>) {
       target={{ conversation: data().conversationId, entry: data().at }}
       title={`Landed ${sha()} on ${data().target}${data().title ? ` · ${data().title}` : ''}`}
       trailing={
-        <CommitCount
-          class="text-muted-foreground/80"
-          count={data().commitCount}
-          href={href()}
-          range={`${data().base}...${data().sha}`}
-        />
+        <CommitCount class="text-muted-foreground/80" count={data().commitCount} href={href()} />
       }
     >
       <Show when={data().feature}>

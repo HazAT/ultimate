@@ -15,8 +15,8 @@ clean catalogue.
 An optional extension that runs another optional extension's browser code (its `ui.solid.tsx` or `refs.ts`)
 declares it in its `api.ts`, documented like any contract:
 
-- `export const requires = ['dictation', 'read-aloud', 'page-agent']` when it cannot work without them. Discovery then keeps it off
-  while one is off, with the diagnostic `side-chat stays off: it requires dictation, which is off`, and the
+- `export const requires = ['acp']` when it cannot work without them. Discovery then keeps it off
+  while one is off, with the diagnostic `antigravity stays off: it requires acp, which is off`, and the
   Extensions section shows what it requires.
 - `export const wants = ['read-aloud']` when it works without it: it hides what needs it while `useEnabled(name)` (from
   `@/sdk/solid`) says it is off.
@@ -50,7 +50,7 @@ extension depending on an optional one. The core layers, lowest first, each depe
 Where a lower extension needs something a higher one knows, it declares the contract and the higher one fills it:
 server extension points (`conversations.trees` and `conversations.release` from conversations, `workspaces.branches`
 from workspaces), web points (`conversations.phase`, `conversations.unsummarized`,
-`messages.card-actions`, `lineage.memory-header`, `workspaces.review`), or durable events (`workspaces.landed`,
+`messages.card-actions`, `lineage.memory-header`), or durable events (`workspaces.landed`,
 `models.login-changed`). Optional extensions plug into the core the same way: they provide
 points and react to events; the core never imports them. A web point is `definePoint` in the owner's `ui.solid.tsx`,
 rendered with `<Provided>` and filled by `provides` in another facet (see

@@ -86,8 +86,6 @@ rebases or pushes. When the project's lander runs checks or pushes, it also refu
 takes code only through `workspace submit`; a coordinator's worktree still takes its children's tips. Workspaces provides `conversations.release` and wants `workspaces.branches` (messages provides it):
 `starter` and `working`, for the starter's landing wake.
 
-Browser points (`landing-points.web.ts`): `workspaces.review` (opens a range in Review).
-
 Info's Workspace section (`Workspaces`, `panel.solid.tsx`) shows the lander queue, the shown conversation's checkout
 and statistics, read-only: landing goes through agents.
 

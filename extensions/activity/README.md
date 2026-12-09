@@ -2,9 +2,8 @@ The right panel's Activity tab: what happened in the project, newest first, from
 
 Each event is one quiet line with an icon for its kind, what happened and its age:
 
-- **Landing** (`workspaces.landed`): the feature tag and title it shipped, and its commit count, which opens the
-  range in Review (with DiffsHub as a small ↗ beside it; without review the count links DiffsHub), as the sidebar's
-  Landed lines do. Click opens the submitting conversation at the entry it submitted
+- **Landing** (`workspaces.landed`): the feature tag and title it shipped, and its commit count, which links the
+  range on DiffsHub when `origin` is on GitHub, as the sidebar's Landed lines do. Click opens the submitting conversation at the entry it submitted
   from.
 - **Branch** (`lineage.branched`): the new branch as a conversation chip and the conversation it forked from.
 - **Notice** (`ultimate.notice`): the extension and its message, amber for warnings, wrapping to two lines. It opens the
