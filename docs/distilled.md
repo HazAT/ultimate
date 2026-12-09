@@ -49,6 +49,10 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
    `taskGraph` and `catalogue` in codemode instead of `debug`. Context keeps only the token header above a
    conversation. Status keeps only what the projects rail reads. Watchdog stays as code: its retry checks the
    conversation at fire time and sends its own request id, which an automation's fire cannot do.
+9. **Get ready only.** Onboarding keeps the provider login and model pick; the survey, Start here, setup cards,
+   walkthrough, splash and the `how-ultimate-works`, `integrate-ultimate` and `adopt-ultimate-setup` skills go, with
+   workspaces' `setupGit`. On its first input @ultimate reads the README, AGENTS.md and the repository and writes a
+   `project-overview` memory and `.ultimate/settings.json` (one paragraph in `agents/ultimate.md`).
 
 ## Later
 
@@ -77,3 +81,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | B. Side chat off by default                                                                                                            | 11      | 33    |
 | 6. @ultimate is the tally                                                                                                              | 6811    | 806   |
 | 6b. Branches start from a handoff                                                                                                      | 48      | 34    |
+| G. Get ready only (with tests; 2545 / 335 without)                                                                                     | 3326    | 458   |
