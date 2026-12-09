@@ -55,7 +55,6 @@ const hostMembers = {
   skills: true,
   restart: true,
   access: true,
-  viewers: true,
   notice: true,
   implement: true,
   need: true,

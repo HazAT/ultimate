@@ -193,7 +193,6 @@ async function fixture(
     codemode({
       ...prepared,
       access: { allow: () => () => {} },
-      viewers: { identify: () => () => {} },
       notice: () => {},
       implement: () => {},
       need: () => {
