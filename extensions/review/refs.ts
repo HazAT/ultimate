@@ -1,7 +1,6 @@
-/** Review in the browser: the local diff of a spec, and the specs worth choosing from. Browser-safe. */
+/** Review in the browser: the local diff of a spec. Browser-safe. */
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { actionRef } from '../../shared/extension-api.ts'
-import type { ReviewComment } from './types.ts'
 
 /**
  * What to review, as text: `uncommitted` (the work tree against `HEAD`, untracked files included; `uncommitted:<id>`
@@ -47,18 +46,6 @@ export type ReviewDiff = {
   noRepository?: true
 }
 
-/** One choice of the range selector. */
-export type ReviewRange = {
-  spec: string
-  group: 'Working tree' | 'Branches' | 'Landings' | 'Commits'
-  /** What it is, in a few words: a branch's conversation title, a landing's feature, a commit's subject. */
-  label: string
-  /** Quiet meta: a short sha, an age. */
-  detail?: string
-  /** The conversation behind it: a branch's owner, a landing's submitter. */
-  conversation?: ConversationId
-}
-
 /**
  * `{ spec, conversation? }` → the diff of `spec` in conversation `conversation`'s checkout (its ready worktree, its
  * repository, its cwd), or in the project's checkout with no conversation. A `branch:<name>` whose ref is gone shows its
@@ -70,27 +57,3 @@ export const DiffAction = actionRef<{ spec: string; conversation?: ConversationI
   'review',
   'diff',
 )
-/**
- * `{ conversation? }` → recent specs to choose from, read in conversation `conversation`'s checkout (the project's with
- * none): uncommitted, open `ultimate/*` branches, landings and commits.
- */
-export const RangesAction = actionRef<{ conversation?: ConversationId } | null, ReviewRange[]>(
-  'review',
-  'ranges',
-)
-/**
- * `{ spec, conversation? }` → the conversation a review of `spec` goes to by default: a branch's owner, a landing's
- * submitter, the conversation a commit's `Ultimate-Conversation` trailer names, else the primary agent's.
- */
-export const RecipientAction = actionRef<
-  { spec: string; conversation?: ConversationId },
-  { conversation: ConversationId }
->('review', 'recipient')
-/**
- * User only: `{ conversation, spec, comments, note? }` → one `review.comments` input into `conversation`, which wakes
- * or steers it like a typed message. Throws on an unknown conversation or a review over the limits in comments.ts.
- */
-export const SendAction = actionRef<
-  { conversation: ConversationId; spec: string; comments: ReviewComment[]; note?: string },
-  { conversation: ConversationId }
->('review', 'send')

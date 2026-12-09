@@ -1,25 +1,16 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { Virtualizer, parsePatchFiles } from '@pierre/diffs'
+import {
+  DIFFS_TAG_NAME,
+  Virtualizer,
+  VirtualizedFileDiff,
+  areOptionsEqual,
+  parsePatchFiles,
+} from '@pierre/diffs'
 import type { FileDiffMetadata, FileDiffOptions } from '@pierre/diffs'
-import {
-  ArrowUpRightIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  Columns2Icon,
-  Rows3Icon,
-  XIcon,
-} from '@lucide/solid'
+import { ArrowUpRightIcon, ChevronDownIcon, Columns2Icon, Rows3Icon } from '@lucide/solid'
+import { Dynamic } from '@solidjs/web'
 import type { JSX } from '@solidjs/web'
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-  onSettled,
-} from 'solid-js'
+import { For, Match, Show, Switch, createEffect, createMemo, onCleanup, onSettled } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Toggle, ToggleGroup } from '@/components/ui/toggle.solid.tsx'
 import {
@@ -29,12 +20,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.solid.tsx'
 import {
-  api,
   cn,
   errorMessage,
   keepLast,
-  showSurface,
-  switchConversation,
   ROOT,
   useAction,
   useConversationId,
@@ -44,24 +32,13 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import { compareUrl } from '../../lib/compare.shared.ts'
-import { deadline } from '../../lib/timers.shared.ts'
-import { Address } from '../messages/ui.solid.tsx'
 import { useGithubRepo } from '../workspaces/ui.solid.tsx'
-import { draftsKey } from './comments.shared.ts'
-import { useDrafts } from './drafts.solid.tsx'
-import type { Drafts } from './drafts.web.ts'
-import { CommentedDiff } from './file-diff.solid.tsx'
-import type { Writing } from './file-diff.solid.tsx'
-import { Footer } from './footer.solid.tsx'
-import { excerptFor } from './lines.web.ts'
-import { useSpec, useTarget } from './link.solid.tsx'
-import { setTarget } from './link-state.web.ts'
-import type { ReviewTarget } from './link-state.web.ts'
+import { useSpec } from './link.solid.tsx'
 import { Frame, Loading, Notice } from './parts.solid.tsx'
-import { Recipient } from './recipient.solid.tsx'
-import { DiffAction, RecipientAction, SendAction } from './refs.ts'
+import { DiffAction } from './refs.ts'
 import type { ReviewDiff, ReviewFile } from './refs.ts'
-import { Selector } from './selector.solid.tsx'
+
+const shortSpec = (spec: string) => spec.replace(/\b([0-9a-f]{7})[0-9a-f]{33}\b/g, '$1')
 
 const themeCss = `
 :host {
@@ -77,13 +54,8 @@ const themeCss = `
   --diffs-fg-number-override: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
   --diffs-bg-separator-override: var(--muted);
   --diffs-bg-context-override: var(--card);
-  --diffs-bg-selection-override: color-mix(in oklab, var(--brand) 22%, transparent);
-  --diffs-bg-selection-number-override: color-mix(in oklab, var(--brand) 40%, transparent);
 }
-[data-gutter] [data-selected-line] { box-shadow: inset 3px 0 0 var(--brand); color: var(--foreground); }
 [data-diffs-header] { border-bottom: 1px solid var(--border); font-size: 12.5px; }
-[data-annotation-content] { background: var(--background); }
-[data-utility-button] { background: var(--brand); color: var(--background); border-radius: 4px; }
 `
 
 const status: Record<ReviewFile['status'], [string, string]> = {
@@ -238,19 +210,45 @@ function Scroller(props: { children: (virtualizer: Virtualizer) => JSX.Element }
   )
 }
 
+function FileView(props: {
+  meta: FileDiffMetadata
+  options: FileDiffOptions<undefined, undefined>
+  virtualizer: Virtualizer
+}) {
+  let container!: HTMLElement
+  let instance: VirtualizedFileDiff | undefined
+  onCleanup(() => instance?.cleanUp())
+  createEffect(
+    () => ({ options: props.options, virtualizer: props.virtualizer, fileDiff: props.meta }),
+    ({ options, virtualizer, fileDiff }) => {
+      if (!instance) {
+        instance = new VirtualizedFileDiff(options, virtualizer, undefined, undefined, true)
+        instance.hydrate({ fileDiff, fileContainer: container })
+        return
+      }
+      const forceRender = !areOptionsEqual(instance.options, options)
+      instance.setOptions(options)
+      instance.render({ fileDiff, forceRender })
+    },
+  )
+  return (
+    <Dynamic
+      component={DIFFS_TAG_NAME}
+      class="block overflow-hidden rounded-md border border-border/70"
+      ref={(element: HTMLElement) => {
+        container = element
+      }}
+    />
+  )
+}
+
 function Diffs(props: {
   diff: ReviewDiff
   parsed: Map<string, FileDiffMetadata>
   layout: DiffLayout
   phone: boolean
-  drafts: Drafts
-  update: (change: (drafts: Drafts) => Drafts) => boolean
-  footer: JSX.Element
 }) {
   const theme = useStore((state) => state.ui.theme)
-  const [writing, setWriting] = createSignal<Writing>()
-  const target = useTarget()
-  const [marked, setMarked] = createSignal<ReviewTarget>()
   const options = createMemo<FileDiffOptions<undefined, undefined>>(() => ({
     theme: { dark: 'vitesse-dark', light: 'vitesse-light' },
     themeType: theme(),
@@ -261,46 +259,6 @@ function Diffs(props: {
     hunkSeparators: 'line-info',
     unsafeCSS: themeCss,
   }))
-  createEffect(
-    () => ({ target: target(), diff: props.diff }),
-    ({ target: at, diff }) => {
-      if (!at) return undefined
-      const clear = () => setTarget(undefined)
-      if (!diff.files.some((file) => file.path === at.file)) {
-        clear()
-        return undefined
-      }
-      setMarked(at)
-      pick(at.file)
-      const side = at.side === 'old' ? 'deletions' : 'additions'
-      const reach = () => {
-        const root = document
-          .getElementById(anchor(at.file))
-          ?.querySelector('diffs-container')?.shadowRoot
-        if (root) rendering.observe(root, { childList: true, subtree: true })
-        const line =
-          root?.querySelector(`[data-${side}] [data-line="${at.line}"]`) ??
-          root?.querySelector(`[data-line="${at.line}"]`)
-        if (!line) return
-        consume()
-        line.scrollIntoView({ block: 'center' })
-      }
-      const consume = () => {
-        rendering.disconnect()
-        giveUp()
-        clear()
-      }
-      const rendering = new MutationObserver(reach)
-      const giveUp = deadline(2000, consume)
-      rendering.observe(document.body, { childList: true, subtree: true })
-      reach()
-      return () => {
-        rendering.disconnect()
-        giveUp()
-      }
-    },
-  )
-  const byFile = createMemo(() => Map.groupBy(props.drafts.comments, (draft) => draft.file))
   return (
     <>
       {!props.phone && <FileList files={props.diff.files} />}
@@ -322,16 +280,7 @@ function Diffs(props: {
                       fallback={<Placeholder file={file()} />}
                     >
                       {(meta) => (
-                        <CommentedDiff
-                          drafts={byFile().get(file().path) ?? []}
-                          marked={marked()?.file === file().path ? marked() : undefined}
-                          meta={meta()}
-                          onWrite={setWriting}
-                          options={options()}
-                          update={props.update}
-                          virtualizer={virtualizer}
-                          writing={writing()}
-                        />
+                        <FileView meta={meta()} options={options()} virtualizer={virtualizer} />
                       )}
                     </Show>
                   </section>
@@ -340,56 +289,8 @@ function Diffs(props: {
             )}
           </Scroller>
         </Show>
-        {props.footer}
       </div>
     </>
-  )
-}
-
-type SendOutcome = { conversation: ConversationId } | { error: string }
-
-function Sent(props: { sent: SendOutcome; onClose: () => void }) {
-  const error = () => ('error' in props.sent ? props.sent.error : undefined)
-  const recipient = () => ('conversation' in props.sent ? props.sent.conversation : undefined)
-  return (
-    <output
-      class="flex shrink-0 items-center gap-2 border-t border-border/70 bg-sidebar px-3 py-2 font-mono text-[11.5px] md:px-4"
-      data-review-sent=""
-    >
-      <Show
-        when={recipient()}
-        fallback={<span class="min-w-0 flex-1 text-error">Not sent: {error()}</span>}
-      >
-        {(id) => (
-          <>
-            <CheckIcon class="size-3.5 shrink-0 text-success" />
-            <span class="shrink-0 text-muted-foreground">Sent to</span>
-            <Button
-              aria-label={`Open review recipient #${id()}`}
-              class="flex min-w-0 font-normal text-foreground/90 hover:underline"
-              onClick={() => {
-                switchConversation(id())
-                showSurface('agent')
-              }}
-              size={null}
-              variant={null}
-            >
-              <Address id={id()} />
-            </Button>
-            <span class="flex-1" />
-          </>
-        )}
-      </Show>
-      <Button
-        aria-label="Dismiss review send result"
-        class="shrink-0 text-muted-foreground/60 hover:text-foreground"
-        onClick={() => props.onClose()}
-        size={null}
-        variant={null}
-      >
-        <XIcon class="size-3.5" />
-      </Button>
-    </output>
   )
 }
 
@@ -398,58 +299,40 @@ const layouts = [
   { name: 'unified', icon: Rows3Icon, label: 'Unified diff' },
 ] as const
 
-type Scope = { spec: string; conversation?: ConversationId }
-
 export default function ReviewSurface() {
   const [spec, setSpec] = useSpec()
   const id = useConversationId()
   const scope = createMemo(() => ({ spec: spec(), conversation: id() }))
-  const [sent, setSent] = createSignal<SendOutcome>()
-  const [sending, setSending] = createSignal(false)
   return (
     <Show when={scope()} keyed>
       {(current) => (
-        <ReviewScope
-          scope={current}
-          sending={sending()}
-          sent={sent()}
-          setSending={setSending}
-          setSent={setSent}
-          setSpec={setSpec}
-        />
+        <ReviewScope conversation={current.conversation} setSpec={setSpec} spec={current.spec} />
       )}
     </Show>
   )
 }
 
 function ReviewScope(props: {
-  scope: Scope
-  sending: boolean
-  sent?: SendOutcome
-  setSending: (sending: boolean) => void
-  setSent: (outcome: SendOutcome | undefined) => void
+  spec: string
+  conversation?: ConversationId
   setSpec: (spec: string) => void
 }) {
   const [stored, setLayout] = useExtensionUiState('layout', 'split')
   const layout = () => (stored() === 'unified' ? 'unified' : 'split')
   const viewport = useViewport()
   const phone = () => viewport() === 'phone'
-  const args = () => ({ spec: props.scope.spec, conversation: props.scope.conversation })
+  const args = () => ({ spec: props.spec, conversation: props.conversation })
   const diff = useAction(DiffAction, args, { conversation: ROOT, onError: keepLast })
   const github = useGithubRepo()
-  const [drafts, update] = useDrafts(() => draftsKey(props.scope.spec, props.scope.conversation))
-  const suggested = useAction(RecipientAction, args, { conversation: ROOT, onError: keepLast })
-  const to = () => drafts().to ?? suggested.data()?.conversation
-  const data = createMemo(() => (diff.data()?.spec === props.scope.spec ? diff.data() : undefined))
+  const data = createMemo(() => (diff.data()?.spec === props.spec ? diff.data() : undefined))
   const noRepository = createMemo(() => {
     const current = data()
     return current?.noRepository ? current : undefined
   })
-  const setSpec = (spec: string) => props.setSpec(spec)
   createEffect(
-    () => ({ next: diff.data()?.spec, requested: props.scope.spec }),
+    () => ({ next: diff.data()?.spec, requested: props.spec }),
     ({ next, requested }) => {
-      if (next && next !== requested) writingAs('app', () => setSpec(next))
+      if (next && next !== requested) writingAs('app', () => props.setSpec(next))
     },
   )
   const parsed = createMemo(() => {
@@ -477,55 +360,19 @@ function ReviewScope(props: {
       ? compareUrl(repo, diffData.base, diffData.head)
       : undefined
   }
-  const send = async (source: Parameters<typeof writingAs>[0]) => {
-    const conversation = to()
-    if (conversation === undefined) return
-    const { comments, note } = drafts()
-    const spec = props.scope.spec
-    const files = parsed()
-    const setSent = props.setSent
-    const setSending = props.setSending
-    setSending(true)
-    setSent(undefined)
-    const submitted = new Set(comments.map((draft) => draft.id))
-    try {
-      const result = await api.action(SendAction, {
-        conversation,
-        spec,
-        comments: comments.map(({ id: _id, ...comment }) => ({
-          ...comment,
-          excerpt: excerptFor(files.get(comment.file), comment),
-        })),
-        ...(note.trim() && { note }),
-      })
-      writingAs(source, () => {
-        update((all) => ({
-          ...all,
-          comments: all.comments.filter((draft) => !submitted.has(draft.id)),
-          note: all.note === note ? '' : all.note,
-        }))
-      })
-      setSent(result)
-    } catch (failure) {
-      setSent({ error: errorMessage(failure) })
-    } finally {
-      setSending(false)
-    }
-  }
-  const sentError = () => (props.sent && 'error' in props.sent ? props.sent.error : undefined)
+  const title = () => (noRepository() ? undefined : data()?.title)
   return (
     <Frame
       controls={
         <>
-          <Selector
-            conversation={props.scope.conversation}
-            spec={props.scope.spec}
-            title={noRepository() ? undefined : data()?.title}
-            onChange={(next) => {
-              props.setSent(undefined)
-              props.setSpec(next)
-            }}
-          />
+          <span class="flex min-w-0 items-center gap-1.5 font-mono text-[12px]">
+            <span class="shrink-0 text-foreground/90">{shortSpec(props.spec)}</span>
+            {title() && title() !== props.spec && (
+              <span class="min-w-0 truncate font-sans text-[12.5px] text-muted-foreground max-md:hidden">
+                {title()}
+              </span>
+            )}
+          </span>
           <Show when={totals()}>
             {(total) => (
               <span class="shrink-0 font-mono text-[11.5px] text-muted-foreground">
@@ -563,9 +410,6 @@ function ReviewScope(props: {
             </ToggleGroup>
           )}
           <span class="ml-auto" />
-          {(drafts().comments.length > 0 || drafts().to !== undefined) && (
-            <Recipient onChange={(id) => update((all) => ({ ...all, to: id }))} value={to()} />
-          )}
           <Show when={compare()}>
             {(url) => (
               <a
@@ -591,32 +435,7 @@ function ReviewScope(props: {
               when={selected().files.length}
               fallback={<Notice>no changes · {selected().title}</Notice>}
             >
-              <Diffs
-                diff={selected()}
-                parsed={parsed()}
-                drafts={drafts()}
-                footer={
-                  <Show
-                    when={drafts().comments.length}
-                    fallback={
-                      <Show when={props.sent}>
-                        {(sent) => <Sent sent={sent()} onClose={() => props.setSent(undefined)} />}
-                      </Show>
-                    }
-                  >
-                    <Footer
-                      drafts={drafts()}
-                      error={sentError()}
-                      onSend={send}
-                      sending={props.sending}
-                      update={update}
-                    />
-                  </Show>
-                }
-                layout={layout()}
-                phone={phone()}
-                update={update}
-              />
+              <Diffs diff={selected()} layout={layout()} parsed={parsed()} phone={phone()} />
             </Show>
           )}
         </Match>
