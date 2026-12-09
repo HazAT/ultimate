@@ -14,8 +14,6 @@ const labels: Record<Filter, string> = {
   all: 'For you',
   question: 'Questions',
   todo: 'To-dos',
-  notice: 'Notices',
-  failure: 'Failures',
 }
 
 export function Filters(props: { all: readonly Entry[] }) {

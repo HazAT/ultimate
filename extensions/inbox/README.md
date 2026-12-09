@@ -45,8 +45,8 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
 
 ## Surface
 
-- **Filter** (a segmented control, `ext.board.filter`, named before the rename and kept so the stored filter holds): For you (what waits on the user), Questions, To-dos,
-  Notices, Failures, each with its count. Under it, **Add a to-do…** with an owner switch (you or @ultimate).
+- **Filter** (a segmented control, `ext.board.filter`, named before the rename and kept so the stored filter holds): For you (what waits on the user,
+  notices and failed runs included), Questions, To-dos, each with its count; a filter stored under an older name shows For you. Under it, **Add a to-do…** with an owner switch (you or @ultimate).
 - **List**: one row per item, with the asking branch's `#id` as the sidebar draws it and a kind tag (`question`,
   `preview` when a question links a local preview, `to-do`, `notice`, `failure`, or a provider's tag). The title is
   the message's bold lead or first line, or the item's text, as plain text. Each row also shows the first question

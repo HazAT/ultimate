@@ -23,7 +23,7 @@ export type Entry = Anchor &
     | { item: InboxItem; message?: undefined; own?: undefined }
     | { own: Item; message?: undefined; item?: undefined }
   )
-export const filters = ['all', 'question', 'todo', 'notice', 'failure'] as const
+export const filters = ['all', 'question', 'todo'] as const
 export type Filter = (typeof filters)[number]
 export const asFilter = (stored: string): Filter =>
   filters.find((filter) => filter === stored) ?? 'all'
@@ -68,8 +68,7 @@ export const inboxItems = (
 
 export const waitsOnUser = (entry: Entry) => entry.own?.owner !== 'ultimate'
 
-export const kindOf = (entry: Entry): Filter | undefined =>
-  entry.message ? 'question' : entry.own?.kind
+export const kindOf = (entry: Entry) => (entry.message ? 'question' : entry.own?.kind)
 
 export const filterFor = (key: string): Filter => (key.startsWith('message:') ? 'question' : 'all')
 
