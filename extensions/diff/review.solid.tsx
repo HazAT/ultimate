@@ -199,6 +199,8 @@ export function PreparedReview(props: {
   drafts: Drafts
   update: (change: (drafts: Drafts) => Drafts) => boolean
   onClose: () => void
+  sending: boolean
+  setSending: (sending: boolean) => void
 }) {
   const [failure, setFailure] = createSignal<string>()
   const count = () => props.drafts.comments.length
@@ -213,14 +215,18 @@ export function PreparedReview(props: {
       comments: all.comments.filter((each) => each.id !== id),
     }))
   const send = async (source: Parameters<typeof writingAs>[0]) => {
+    if (props.sending) return
     setFailure(undefined)
     const close = props.onClose
     const update = props.update
+    const setSending = props.setSending
+    const sent = props.drafts
+    setSending(true)
     try {
       await api.action(SendReviewAction, {
         conversation: props.id,
-        note: props.drafts.note,
-        comments: props.drafts.comments.map(({ path, side, line, quote, text }) => ({
+        note: sent.note,
+        comments: sent.comments.map(({ path, side, line, quote, text }) => ({
           path,
           side,
           line,
@@ -231,9 +237,16 @@ export function PreparedReview(props: {
     } catch (error) {
       setFailure(errorMessage(error))
       return
+    } finally {
+      setSending(false)
     }
     writingAs(source, () => {
-      update(() => empty)
+      update((all) => ({
+        note: all.note === sent.note ? '' : all.note,
+        comments: all.comments.filter(
+          (each) => !sent.comments.some((was) => was.id === each.id && was.text === each.text),
+        ),
+      }))
       close()
     })
   }
@@ -254,6 +267,7 @@ export function PreparedReview(props: {
                   aria-label={`Delete the comment on ${location(draft())}`}
                   class="ml-auto size-6 rounded-sm text-muted-foreground/70 hover:bg-accent hover:text-error"
                   data-agent-confirm="Deletes this review comment."
+                  disabled={props.sending}
                   onClick={() => removeComment(draft().id)}
                   size={null}
                   variant={null}
@@ -265,6 +279,7 @@ export function PreparedReview(props: {
               <Textarea
                 aria-label={`Comment on ${location(draft())}`}
                 autoResize
+                disabled={props.sending}
                 class="-mx-2 block max-h-40 w-[calc(100%+1rem)] resize-none border-transparent bg-transparent py-1 text-[13px] hover:border-input focus-visible:bg-background"
                 onValueChange={(text: string) => setComment(draft().id, text)}
                 rows={1}
@@ -279,6 +294,7 @@ export function PreparedReview(props: {
           aria-label="Overall note"
           autoResize
           class="block max-h-32 resize-none text-[13px]"
+          disabled={props.sending}
           onValueChange={(note: string) => props.update((all) => ({ ...all, note }))}
           placeholder="Add an overall note (optional)"
           rows={1}
@@ -290,12 +306,19 @@ export function PreparedReview(props: {
           </p>
         </Show>
         <div class="flex items-center justify-end gap-1.5">
-          <Button onClick={() => props.onClose()} size="xs" variant="ghost">
+          <Button
+            disabled={props.sending}
+            onClick={() => props.onClose()}
+            size="xs"
+            variant="ghost"
+          >
             Keep editing
           </Button>
           <Button
             disabled={
-              count() > limits.comments || props.drafts.comments.some((each) => !each.text.trim())
+              props.sending ||
+              count() > limits.comments ||
+              props.drafts.comments.some((each) => !each.text.trim())
             }
             onClick={(_, details) => send(details.source)}
             pendingAnnouncement="Sending the review"

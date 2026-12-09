@@ -324,6 +324,7 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
   const [drafts, update] = useReviewDrafts(() => props.id)
   const [editing, setEditing] = createSignal<Line & { id?: string }>()
   const [preparing, setPreparing] = createSignal(false)
+  const [sending, setSending] = createSignal(false)
   const count = () => drafts().comments.length
   const working = () => props.diff.state === 'working'
   const commenting: Commenting = {
@@ -359,6 +360,7 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
           <span class="text-muted-foreground/50">·</span>
           <Button
             aria-expanded={preparing() ? 'true' : 'false'}
+            disabled={sending()}
             class="font-mono text-[11px] font-normal text-brand hover:underline"
             onClick={() => void setPreparing(!preparing())}
             size={null}
@@ -373,6 +375,8 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
           drafts={drafts()}
           id={props.id}
           onClose={() => setPreparing(false)}
+          sending={sending()}
+          setSending={setSending}
           update={update}
         />
       </Show>
