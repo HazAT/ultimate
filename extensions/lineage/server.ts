@@ -573,7 +573,11 @@ function compactFocus(ultimate: boolean, intent?: string) {
 
 export const actions = {
   forget: implementAction(ForgetAction, async (args, { host }) => {
-    const { slug } = (args ?? {}) as { slug?: unknown }
+    const { slug, root } = (args ?? {}) as { slug?: unknown; root?: unknown }
+    if (root !== undefined && root !== ROOT_CONVERSATION_ID)
+      throw new Error(
+        `Memory lives on #1 only, not #${JSON.stringify(root)}; reload the page and try again`,
+      )
     const summary = await host
       .harness()
       .commit((tx) => applyMemoryOps(tx, ROOT_CONVERSATION_ID, [{ op: 'delete', slug }]), context)
