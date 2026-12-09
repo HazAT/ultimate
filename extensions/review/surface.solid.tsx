@@ -39,7 +39,7 @@ import {
   useAction,
   useConversationId,
   useExtensionUiState,
-  useStore,
+  useTheme,
   useViewport,
   writingAs,
 } from '@/sdk/solid'
@@ -247,7 +247,7 @@ function Diffs(props: {
   update: (change: (drafts: Drafts) => Drafts) => boolean
   footer: JSX.Element
 }) {
-  const theme = useStore((state) => state.ui.theme)
+  const theme = useTheme()
   const [writing, setWriting] = createSignal<Writing>()
   const target = useTarget()
   const [marked, setMarked] = createSignal<ReviewTarget>()

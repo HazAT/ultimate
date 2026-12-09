@@ -39,6 +39,7 @@ it('keeps syncing UI state, selection and theme while a held reload waits, writi
     documentElement: { classList: { toggle } },
   })
   vi.stubGlobal('addEventListener', () => {})
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {} }))
   vi.stubGlobal('EventSource', function () {
     return source
   })

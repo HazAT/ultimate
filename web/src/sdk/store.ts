@@ -4,6 +4,7 @@ import { applyImmutable } from '@earendil-works/chord/delta'
 import { deadline, nextTurn, retryAfter } from '../../../lib/timers.shared.ts'
 import { keepLast } from '../../../lib/errors.shared.ts'
 import type { Cancel } from '../../../lib/timers.shared.ts'
+import type { ThemePreference } from './theme.ts'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { HEARTBEAT_MS, MAX_SUBSCRIPTION_BATCH_BYTES } from '../../../shared/protocol.ts'
 import type {
@@ -30,7 +31,7 @@ export interface Connection {
 export interface UiState {
   paletteOpen: boolean
   dialogs: Readonly<Record<string, boolean | undefined>>
-  theme: 'dark' | 'light'
+  theme: ThemePreference
   surface?: { id: string; title: string }
   open?: Partial<Record<'phone' | 'tablet', { sidebar?: boolean; panels?: boolean }>>
 }
@@ -161,7 +162,7 @@ export function createStore(options: StoreOptions = {}) {
     ui: {
       paletteOpen: false,
       dialogs: {},
-      theme: 'dark',
+      theme: 'system',
       ...options.ui,
     },
   }
