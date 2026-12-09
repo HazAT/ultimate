@@ -140,8 +140,8 @@ export const TreeAction = actionRef<
 >('system', 'tree')
 
 /**
- * `{ id }` → `marked` or `terminal`: abort task `id` (Pi's `abortTask`). A task whose kind no extension defines any more
- * settles as `orphaned` (`terminal`) when nothing of it runs and it owns no live work; otherwise it is marked.
+ * `{ id }` → `marked`, or `terminal` when the task had already ended: abort task `id` (Pi's `abortTask`). A task whose
+ * kind no extension defines any more settles as `orphaned` at once when nothing of it runs and it owns no live work.
  */
 export const AbortTaskAction = actionRef<{ id: number }, 'marked' | 'terminal'>(
   'system',

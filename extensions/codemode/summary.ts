@@ -13,14 +13,22 @@ const parsedArgs = (args: string) => {
 export const summaryCalls = (
   calls: readonly { name: string; args: string; status: string }[],
 ): Call[] =>
-  calls.map((call) => {
-    const args = parsedArgs(call.args) as { extension?: unknown; action?: unknown }
-    const kept =
-      call.name === 'action' && args && typeof args === 'object'
-        ? { extension: args.extension, action: args.action }
-        : args
-    return { name: call.name, args: kept, status: call.status }
-  })
+  calls.map((call) => ({
+    name: call.name,
+    args: call.name === 'action' ? actionNames(parsedArgs(call.args)) : parsedArgs(call.args),
+    status: call.status,
+  }))
+
+const actionNames = (args: unknown) => {
+  const { extension, action } = (args && typeof args === 'object' ? args : {}) as Record<
+    string,
+    unknown
+  >
+  return {
+    ...(typeof extension === 'string' ? { extension } : {}),
+    ...(typeof action === 'string' ? { action } : {}),
+  }
+}
 
 const str = (value: unknown) =>
   typeof value === 'string' || typeof value === 'number' ? String(value) : JSON.stringify(value)

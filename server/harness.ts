@@ -385,7 +385,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
         try {
           if (harness) await harness.close(context)
           else if (storage) await storage.close(context)
-          else raw?.close()
+          else if (raw?.isOpen) raw.close()
         } finally {
           await owner.close()
         }
