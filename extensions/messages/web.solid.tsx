@@ -25,7 +25,6 @@ export default defineWebExtension({
   },
   entries: {
     'board.message': input,
-    'board.reply': input,
     'board.asked': attention(QuestionPointer),
     'board.answered': hidden,
     'board.wake': hidden,

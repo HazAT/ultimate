@@ -8,7 +8,7 @@ import {
   hook,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
 import { NoticeEvent } from '../../shared/events.ts'
@@ -30,10 +30,6 @@ export const Inbox = defineDoc<{ next: number; items: Item[] }>({
   history: 'latest',
   fork: 'initial',
   initial: () => ({ next: 1, items: [] }),
-  migrate: (value) => ({
-    next: value.next as number,
-    items: (value.items as JsonObject[]).map((item) => ({ kind: 'todo', ...item }) as Item),
-  }),
 })
 const LastOpenListCommittedWithInput = defineDoc<{ key?: string }>({
   kind: 'todos.seen',

@@ -1,5 +1,5 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import type { ConversationId, JsonObject, TaskId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
 import { isDeepStrictEqual } from 'node:util'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
@@ -16,7 +16,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { EVENT_FEED } from '../../shared/events.ts'
 import type { EventRecord } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
-import { Standing, SubagentsApi } from '../subagents/api.ts'
+import { SubagentsApi } from '../subagents/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Answered, ConversationsApi } from '../conversations/api.ts'
 import { AutomationsApi } from './api.ts'
@@ -88,30 +88,6 @@ const DEFAULT_NUDGE: Definition = {
   condition: { metric: 'context', of: EVERY_AGENT, above: DEFAULT_NUDGE_PERCENT },
   subscribers: [],
 }
-const FEATURE_KEYS = /^(goal\.reminder|dream):/
-const removedKind = (a: Record<string, unknown>) =>
-  'script' in a ||
-  'prompt' in a ||
-  FEATURE_KEYS.test(String(a.key)) ||
-  (a.event as JsonObject | undefined)?.name === 'automations.escalated' ||
-  (a.condition as JsonObject | undefined)?.idleFor !== undefined
-const legacyCleanup = (a: Automation, ultimate: ConversationId | undefined) =>
-  a.name === 'Cleanup' &&
-  a.schedule?.kind === 'every' &&
-  a.schedule.ms === 14 * 86_400_000 &&
-  a.subscribers.length === 1 &&
-  (a.subscribers[0] === '@ultimate' || a.subscribers[0] === ultimate)
-const RETIRED_FIELDS = [
-  'runs',
-  'recentFires',
-  'scope',
-  'agent',
-  'model',
-  'thinking',
-  'key',
-] as const
-const RETIRED_CONDITION_FIELDS = ['cooldownMs', 'firedAt', 'waker', 'inputAt'] as const
-
 const backends = new WeakMap<ExtensionHost, ReturnType<typeof backend>>()
 function backend(host: ExtensionHost) {
   const schedule = scheduler(host, Automations)
@@ -373,36 +349,11 @@ function backend(host: ExtensionHost) {
     delete (await tx.doc(Automations)).automations[key]
   }
   async function open() {
-    const dropped = await host.harness().commit(async (tx) => {
-      const ledger = (await tx.doc(Automations)).automations
-      const removed = Object.values(ledger).filter((a) =>
-        removedKind(a as unknown as Record<string, unknown>),
-      )
-      for (const a of removed) delete ledger[a.id]
-      for (const a of Object.values(ledger)) {
-        const stored = a as unknown as Record<string, unknown>
-        for (const field of RETIRED_FIELDS) delete stored[field]
-        const condition = a.condition as unknown as Record<string, unknown> | undefined
-        if (condition) for (const field of RETIRED_CONDITION_FIELDS) delete condition[field]
-      }
-      const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
-      const cleanup = Object.values(ledger).find((a) => legacyCleanup(a, ultimate))
-      if (cleanup && !ledger.cleanup) {
-        ledger.cleanup = { ...json(cleanup), id: 'cleanup' }
-        delete ledger.cleanup.scheduler
-        delete ledger[cleanup.id]
-      }
-      return removed.map((a) => `${a.id} ${a.name}`)
-    }, BACKGROUND_CONTEXT)
     for (const def of HOUSEKEEPING)
       await host.harness().commit((tx) => ensure(tx, def), BACKGROUND_CONTEXT)
     await host.harness().commit(async (tx) => {
       if (!(await tx.doc(Automations)).automations[NUDGE]) await ensure(tx, DEFAULT_NUDGE)
     }, BACKGROUND_CONTEXT)
-    if (dropped.length)
-      host.notice(
-        `Automations now only wake conversations on a schedule, event or context condition; removed scripts, prompt runs, idle waits and old feature-made records: ${dropped.join(', ')}. Recreate one with automation create if it is still wanted.`,
-      )
   }
   return { ...schedule, prepare, change, apply, operate, trigger, ensure, remove, open }
 }

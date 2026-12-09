@@ -36,9 +36,6 @@ export type DeliveredMessage = {
 /** Message delivered as a conversation input. */
 export const MessageEntry = defineEntry<DeliveredMessage>('board.message')
 
-/** Reply delivered as a conversation input. */
-export const ReplyEntry = defineEntry<DeliveredMessage>('board.reply')
-
 /** An automation input delivered to a subscriber or its watcher. */
 export type AutomationInput = {
   id: string

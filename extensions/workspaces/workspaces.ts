@@ -57,27 +57,6 @@ export const Workspaces = defineDoc<WorkspaceIndex>({
   history: 'latest',
   fork: 'initial',
   initial: () => ({ items: {}, queue: [], landers: {}, landerConversations: {}, results: {} }),
-  migrate: (value, from) => {
-    if (from < 3)
-      return {
-        ...(from < 2
-          ? { items: (value as Pick<WorkspaceIndex, 'items'>).items, queue: [], landers: {} }
-          : (value as Pick<WorkspaceIndex, 'items' | 'queue' | 'landers'>)),
-        landerConversations: {},
-        results: {},
-      }
-    const indexBeforeSubmissionSteps = value as WorkspaceIndex
-    return {
-      ...indexBeforeSubmissionSteps,
-      queue: indexBeforeSubmissionSteps.queue.map((item) => ({ ...item, steps: [] })),
-      results: Object.fromEntries(
-        Object.entries(indexBeforeSubmissionSteps.results).map(([id, result]) => [
-          id,
-          { ...result, tip: id.split('-')[1], steps: [] },
-        ]),
-      ),
-    }
-  },
 })
 export async function landingPending(tx: Tx, id: ConversationId) {
   const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)

@@ -22,21 +22,11 @@ const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 type Delivery = { sub: Automation; event: number | string; text: string; targets: Subscriber[] }
 
 export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
-  const Deliver = defineTask<Delivery, { phase: 'deliver' } | { phase: 'retired' }, null>({
+  const Deliver = defineTask<Delivery, { phase: 'deliver' }, null>({
     name: 'ultimate.automation-delivery',
     version: 2,
     initial: () => ({ phase: 'deliver' }),
-    migrate: (input, _checkpoint, _from) => {
-      const old = input as Delivery & { kind?: string }
-      return {
-        input: { sub: old.sub, event: old.event, text: old.text, targets: old.targets },
-        checkpoint: {
-          phase: old.kind === undefined || old.kind === 'fired' ? 'deliver' : 'retired',
-        },
-      }
-    },
     phases: {
-      retired: (_task, runtime, ctx) => runtime.commit(() => terminal, ctx),
       deliver: async (task, runtime, ctx) => {
         const { sub, event, text, targets } = task.input
         const content = firedText(sub, text.trim())

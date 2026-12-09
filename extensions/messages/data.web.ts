@@ -5,7 +5,7 @@ import type { Wait, WaitFacts } from '../../lib/waits.web.ts'
 import type { EntryRecord, ConversationId } from '@earendil-works/pi-durable'
 import { closedWord, isOpen, isOwed, openQuestion } from '../../lib/message-state.shared.ts'
 import type { MessagesData, Message, Remote } from './refs.ts'
-import { MessageEntry, ReplyEntry } from '../entries/refs.ts'
+import { MessageEntry } from '../entries/refs.ts'
 import { LanderReportEntry } from '../workspaces/refs.ts'
 import { ASK } from './ask.shared.ts'
 
@@ -130,7 +130,6 @@ const hiddenUncountedCompactKinds = new Set([
 
 const agentTrafficKinds = new Set([
   'lineage.note',
-  'lineage.finished',
   'lineage.woken',
   'subagents.report',
   'subagents.instruction',
@@ -147,7 +146,7 @@ export function backgroundRow({
   if (hiddenUncountedCompactKinds.has(entry.kind)) return 'hidden'
   if (landed(entry)) return false
   if (agentTrafficKinds.has(entry.kind)) return true
-  if (MessageEntry.is(entry) || ReplyEntry.is(entry)) {
+  if (MessageEntry.is(entry)) {
     const data: { from?: unknown } | undefined = entry.data
     return data?.from !== 'user'
   }
@@ -183,7 +182,7 @@ export function threadRow(
   const { entry, calls } = row
   if (hiddenUncountedCompactKinds.has(entry.kind) || entry.kind === 'pi.system') return 'hidden'
   if (entry.kind === 'pi.user') return true
-  if (MessageEntry.is(entry) || ReplyEntry.is(entry)) {
+  if (MessageEntry.is(entry)) {
     const data: { from?: unknown } | undefined = entry.data
     return data?.from === 'user'
   }
@@ -231,11 +230,6 @@ export function counterparts(
 ): (ConversationId | 'remote' | 'lander')[] {
   switch (entry.kind) {
     case 'board.message':
-    case 'board.reply':
-    case 'lineage.finished': {
-      const data = entry.data as { from?: unknown } | undefined
-      return idOf(data?.from)
-    }
     case 'lineage.note': {
       const data = entry.data as { from?: unknown } | undefined
       return idOf(data?.from)

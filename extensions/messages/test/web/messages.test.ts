@@ -242,7 +242,6 @@ describe("background in @ultimate's compact transcript", () => {
 
   it('is what agents say to each other, never what you and @ultimate say', () => {
     expect(backgroundRow(row('board.message', { from: 4 }))).toBe(true)
-    expect(backgroundRow(row('board.reply', { from: 'remote' }))).toBe(true)
     expect(backgroundRow(row('board.message', { from: 'user' }))).toBe(false)
     expect(backgroundRow(row('lineage.note', { from: 4 }))).toBe(true)
     expect(backgroundRow(row('pi.user'))).toBe(false)
@@ -315,7 +314,7 @@ describe("background in @ultimate's compact transcript", () => {
 
   it('names who each row was with', () => {
     const toAgent = { id: 'tell', name: 'message', arguments: { to: '#5' } }
-    expect(counterparts(row('board.reply', { from: 4 }), messagesLog)).toEqual([4])
+    expect(counterparts(row('board.message', { from: 4 }), messagesLog)).toEqual([4])
     expect(counterparts(row('workspaces.lander-report'), messagesLog)).toEqual(['lander'])
     expect(
       counterparts(row('pi.assistant', undefined, said('toolUse'), [toAgent]), messagesLog),
