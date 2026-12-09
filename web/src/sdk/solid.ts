@@ -55,7 +55,6 @@ export {
   useExtensions,
   useModels,
   useNotices,
-  usePages,
   usePanels,
   useRegionOpen,
   useRestart,
@@ -64,7 +63,6 @@ export {
   useSystem,
   useTasks,
   useUiState,
-  perViewerUiState,
   useViewport,
 } from './hooks.ts'
 export {

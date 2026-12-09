@@ -63,12 +63,6 @@ export const uiState = createUiState(followsSharedUiState ? api.updateUi : undef
   ...tabOnly,
 })
 
-if (followsSharedUiState && !driven) {
-  const present = () => store.present(document.visibilityState === 'visible')
-  present()
-  addEventListener('visibilitychange', present)
-}
-
 export const uiAgent = createUiAgent()
 export const controlWaiter = createControlWaiter(uiAgent.bridge, firstRender, (signal) =>
   reads.settledInUse(signal),
@@ -107,8 +101,7 @@ function resetRevisionsBeforeUiSnapshot(process: string | undefined, shared: unk
 let appliedTheme: string | undefined
 
 store.subscribe(() => {
-  const { shared, ui, system, viewer } = store.getState()
-  uiState.view(viewer)
+  const { shared, ui, system } = store.getState()
   if (system && !registry.getReady().ready) registry.receiveSystem()
 
   if (!switching && system?.web.id && bundle && system.web.id !== bundle) {

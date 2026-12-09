@@ -26,67 +26,6 @@ import { writeSecret } from '../extensions/secrets/store.ts'
 import { UserInputEvent } from '../shared/events.ts'
 
 describe('server', () => {
-  it('tells each page whose view it shows, and tells open pages again when the extension naming viewers goes', async () => {
-    const { server } = await fixture(false, {
-      viewers: `import { defineExtension } from '@earendil-works/pi-durable'
-
-let remove
-export default host => {
-  remove = host.viewers.identify((device) => device.device.replace(' ', '-'))
-  return defineExtension({ name: 'viewers' })
-}
-export const actions = { stop: async () => { remove(); return true } }`,
-    })
-    const stream = await attach(server, { view: false })
-    try {
-      const viewers = () =>
-        stream.events.filter((event) => event.name === 'viewer').map((event) => event.data)
-      await until(() => viewers().length === 1)
-      expect(stream.events.map((event) => event.name).slice(0, 4)).toEqual([
-        'stream',
-        'viewer',
-        'pages',
-        'system',
-      ])
-      expect(viewers()).toEqual([{ viewer: 'desktop-other' }])
-      await post(server, '/api/extensions/viewers/actions/stop', { args: null })
-      await until(() => viewers().length === 2)
-      expect(viewers()[1]).toEqual({})
-    } finally {
-      await stream.close()
-    }
-  })
-  it('lists the pages people announced, with whose view each shows, until their stream closes', async () => {
-    const { server } = await fixture(false, {
-      viewers: `import { defineExtension } from '@earendil-works/pi-durable'
-export default host => {
-  host.viewers.identify(() => 'guest')
-  return defineExtension({ name: 'viewers' })
-}`,
-    })
-    const watcher = await attach(server, { view: false })
-    const guest = await attach(server, { view: false })
-    try {
-      const pages = () =>
-        watcher.events.findLast((event) => event.name === 'pages')?.data as ServerEvents['pages']
-      const announce = async (page: typeof guest, visible: boolean) => {
-        const { id } = page.events.find((event) => event.name === 'stream')!.data as { id: string }
-        const response = await post(server, `/api/events/${id}/presence`, { visible })
-        expect(response).toEqual({ status: 200, data: { ok: true } })
-      }
-      await until(() => pages() !== undefined)
-      expect(pages()).toEqual([])
-      await announce(guest, true)
-      await until(() => pages().length === 1)
-      expect(pages()).toEqual([{ viewer: 'guest', device: 'desktop other', visible: true }])
-      await announce(guest, false)
-      await until(() => !pages()[0]?.visible)
-      await guest.close()
-      await until(() => pages().length === 0)
-    } finally {
-      await Promise.all([watcher.close(), guest.close()])
-    }
-  })
   it('admits registered identities for API, SSE, actions and assets, then revokes on disposal and unload', async () => {
     const origin = 'https://rog.example.ts.net:5799'
     const { server, options } = await fixture(false, {
@@ -817,10 +756,8 @@ export default host => {
   it('streams a SQLite tool turn as ops that exactly replicate the committed view', async () => {
     const { server } = await fixture()
     const stream = await attach(server)
-    expect(stream.events.slice(0, 8).map((event) => event.name)).toEqual([
+    expect(stream.events.slice(0, 6).map((event) => event.name)).toEqual([
       'stream',
-      'viewer',
-      'pages',
       'system',
       'conversations',
       'ui',
