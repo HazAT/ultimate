@@ -18,12 +18,19 @@ export { MessagesDoc, MessageSent } from './refs.ts'
 export { accentOf } from './accent.web.ts'
 export type { ConversationState } from './data.web.ts'
 export { useUnderway } from './started.solid.tsx'
-/** The answer card of a message to the user, as the questions extension provides it; `keys` lets it take the page's keys. */
+/** The answer card of a message to the user; `keys` lets it take the page's keys. */
 export { Answers, Body } from './card-parts.solid.tsx'
+/**
+ * The answer card with its own send (side chat's pinned card), the point where an optional extension adds a control
+ * beside its Dismiss, and the drafts it keeps by message in UI state.
+ */
+export { MessageQuestions } from './answer-card.solid.tsx'
+export { answered, cardKey, cardOf, CARDS_KEY } from './card-state.web.ts'
+export type { CardState } from './card-state.web.ts'
 /** The sender and timestamp header used by message-shaped cards. */
 export { BubbleHeader } from './bubble.solid.tsx'
 export { MessageImages } from './message-images.solid.tsx'
-export { MessageAnswers, WaitTimers } from './points.web.ts'
+export { CardActions, WaitTimers } from './points.web.ts'
 /** A stored assistant response whose speaker is external to Ultimate. */
 export { ExternalSpeaker } from './points.web.ts'
 /** An answer heading's mark, title and role, as stored answers show them; for a live answer that has no entry yet. */

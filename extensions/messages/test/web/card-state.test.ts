@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { answered, cardOf, choiceForKey, choices, position } from '../../state.web.ts'
-import type { Question } from '../../../messages/refs.ts'
+import { answered, cardOf, choiceForKey, choices, position } from '../../card-state.web.ts'
+import type { Question } from '../../refs.ts'
 
 const lettered: Question = {
   text: 'Branch starts',

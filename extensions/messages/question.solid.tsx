@@ -5,9 +5,9 @@ import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
 import { cn, PromptBox } from '@/sdk/solid'
-import type { Question } from '../messages/refs.ts'
-import { answerOf, choices, keyOf, position } from './state.web.ts'
-import type { Draft } from './state.web.ts'
+import type { Question } from './refs.ts'
+import { answerOf, choices, keyOf, position } from './card-state.web.ts'
+import type { Draft } from './card-state.web.ts'
 
 const mark =
   'size-3 transition-[scale,opacity] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] starting:scale-40 starting:opacity-0'

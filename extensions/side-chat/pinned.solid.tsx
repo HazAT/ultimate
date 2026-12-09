@@ -8,9 +8,9 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { api, errorMessage, ROOT, useDocOf, useUiState, useViewport } from '@/sdk/solid'
 import { MessagesDoc } from '../messages/refs.ts'
-import type { Reply } from '../questions/refs.ts'
-import { answered, cardKey, cardOf, CARDS_KEY, MessageQuestions } from '../questions/ui.solid.tsx'
-import type { CardState } from '../questions/ui.solid.tsx'
+import type { Reply } from '../messages/refs.ts'
+import { answered, cardKey, cardOf, CARDS_KEY, MessageQuestions } from '../messages/ui.solid.tsx'
+import type { CardState } from '../messages/ui.solid.tsx'
 import { AnswerAction } from './refs.ts'
 import { answerable, closedWord } from '../../lib/message-state.shared.ts'
 

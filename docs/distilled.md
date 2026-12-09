@@ -75,6 +75,10 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
     nothing v2 removed: no antigravity overlay tool, no roots, panels or To-dos tab; the landing smoke says `v2`, and
     the A/B runs on landed `v2` commits, which ultimate-eval fetches from `origin`.
 
+14. **Questions into messages.** The questions extension goes: the answer card, its keys and drafts, and the user's
+    `answer` and `dismiss` actions move into messages, and ⌘K Show open questions into the board. The
+    `messages.answers` point and side chat's `wants` go with it.
+
 ## Later
 
 - **The fleet with Alchemy:** main Ultimate on Linux knows every instance, starts new ones in projects, collects their
@@ -106,3 +110,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | E. One board (with tests; 788 / 634 without)                                                                                           | 1241    | 752   |
 | H. Settings page (with tests; 356 / 809 without)                                                                                       | 361     | 953   |
 | 13. Prompts follow the code (no tests)                                                                                                 | 59      | 77    |
+| 14. Questions into messages (with tests; 311 / 161 without)                                                                            | 369     | 194   |

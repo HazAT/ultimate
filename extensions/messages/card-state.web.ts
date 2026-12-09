@@ -1,6 +1,8 @@
-import type { Question } from '../messages/refs.ts'
-import { choices } from '../../lib/question-cards.shared.ts'
-import type { Draft } from '../../lib/question-cards.shared.ts'
+import type { ConversationId } from '@earendil-works/pi-durable'
+import type { Message as Stored, Question } from './refs.ts'
+import { answerable, openQuestion } from '../../lib/message-state.shared.ts'
+import { cardKey, choices } from '../../lib/question-cards.shared.ts'
+import type { CardState, Draft } from '../../lib/question-cards.shared.ts'
 
 export {
   cardKey,
@@ -12,6 +14,33 @@ export {
   position,
 } from '../../lib/question-cards.shared.ts'
 export type { CardState, Choice, Draft } from '../../lib/question-cards.shared.ts'
+
+type Message = Pick<Stored, 'id' | 'reply' | 'state' | 'questions' | 'closed'> & {
+  from: number | 'user' | 'remote'
+  to: number | 'user' | 'remote'
+}
+
+export function openQuestions(message: Message) {
+  return answerable(message) ? (message.questions ?? []) : []
+}
+
+export function newestAsked(messages: readonly Message[]) {
+  return messages.findLast((message) => openQuestion(message) && !!message.questions?.length)?.id
+}
+
+export const keyCard = (conversation: ConversationId | undefined, messages: readonly Message[]) => {
+  const id = newestAsked(messages.filter((message) => message.from === conversation))
+  return id === undefined ? undefined : cardKey(id)
+}
+
+export function forgetSettled(cards: Record<string, CardState>, messages: readonly Message[]) {
+  const open = new Set(
+    messages.flatMap((message) => (answerable(message) ? [cardKey(message.id)] : [])),
+  )
+  const kept = Object.entries(cards).filter(([card]) => open.has(card))
+  const keepStoreIdentityWhenNothingSettled = kept.length === Object.keys(cards).length
+  return keepStoreIdentityWhenNothingSettled ? cards : Object.fromEntries(kept)
+}
 
 export function choiceForKey(question: Question, key: string) {
   const list = choices(question)

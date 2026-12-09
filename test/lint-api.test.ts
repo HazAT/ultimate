@@ -321,12 +321,12 @@ import { helper } from './helper.ts'
 import { Messages } from '../messages/server.ts'
 import { type Standing } from '../subagents/server.ts'
 export { roots } from '../lineage/roots.ts'
-const later = () => import('../questions/server.ts')`
+const later = () => import('../push/server.ts')`
   expect(lint('api-only-imports', 'extensions/echo/server.ts', source)).toEqual([
     'echo imports messages/server.ts at runtime; reach messages through its api.ts (a service, document or event token), import types with `import type`, or move a pure helper to lib/.',
     'echo imports subagents/server.ts at runtime; reach subagents through its api.ts (a service, document or event token), import types with `import type`, or move a pure helper to lib/.',
     'echo imports lineage/roots.ts at runtime; reach lineage through its api.ts (a service, document or event token), import types with `import type`, or move a pure helper to lib/.',
-    'echo imports questions/server.ts at runtime; reach questions through its api.ts (a service, document or event token), import types with `import type`, or move a pure helper to lib/.',
+    'echo imports push/server.ts at runtime; reach push through its api.ts (a service, document or event token), import types with `import type`, or move a pure helper to lib/.',
   ])
   // Outside extensions/ nothing is checked.
   expect(lint('api-only-imports', 'test/example.test.ts', source)).toEqual([])
@@ -554,12 +554,12 @@ import { useGoal } from '../goal/ui.tsx'
 import type { TaskLink } from '../plan/refs.ts'
 export { TaskChip } from '../plan/ui.tsx'
 import { git } from '../../lib/git.ts'
-const later = () => import('../questions/web.solid.tsx')`
+const later = () => import('../push/web.solid.tsx')`
   expect(lint('core-tier-deps', 'extensions/conversations/rows.tsx', source)).toEqual([
     coreMessage('goal'),
     coreMessage('plan'),
     coreMessage('plan'),
-    coreMessage('questions'),
+    coreMessage('push'),
   ])
   expect(lint('core-tier-deps', 'extensions/goal/web.solid.tsx', source)).toEqual([])
   expect(lint('core-tier-deps', 'test/example.test.ts', source)).toEqual([])
