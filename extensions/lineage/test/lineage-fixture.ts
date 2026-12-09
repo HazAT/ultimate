@@ -1,10 +1,10 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Message } from '@earendil-works/pi-ai'
-import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
+import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
-import { defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { defineTask } from '@earendil-works/pi-durable'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, beforeAll, expect } from 'vitest'
 import { context } from '../../../server/harness.ts'
@@ -68,11 +68,6 @@ export async function fixture(reopen?: string) {
     const final = transcript.messages.at(-1)!
     if (final.role === 'toolResult') return fauxAssistantMessage(`Tool: ${textOf(final.content)}`)
     const last = transcript.messages.findLast((message) => message.role === 'user')
-    if (textOf(last?.content).startsWith('NOTIFY '))
-      return fauxAssistantMessage(
-        [fauxToolCall('notify', JSON.parse(textOf(last?.content).slice(7)))],
-        { stopReason: 'toolUse' },
-      )
     return fauxAssistantMessage(`echo ${textOf(last?.content)}`)
   }
   server.host.faux!.setResponses([route])
@@ -108,49 +103,6 @@ export const tallyTokens = async (server: Server, id: ConversationId) =>
 
 export const image = { type: 'image', data: 'aW1n', mimeType: 'image/png' } as const
 
-/**
- * A faux server where `NOTIFY {json}` calls the notify tool, `SEND {json}` the message tool, `CALLS [[tool, {json}], …]`
- * those tools in one round, and `HOLD` answers only once released.
- */
-export async function notifyFixture(reopen?: string) {
-  const home = reopen ?? (await temp('ultimate-lineage-'))
-  const server = await fauxServer({ ultimateRoot, home, userHome: home })
-  servers.push(server)
-  const hold = Promise.withResolvers<void>()
-  const route: FauxResponseFactory = async (transcript, options) => {
-    server.host.faux!.appendResponses([route])
-    // A system prompt that changed since the last run follows the history.
-    const last = transcript.messages.findLast((message) => message.role !== 'system')!
-    const text = textOf(last.content)
-    if (last.role === 'toolResult') return fauxAssistantMessage(`Tool: ${text}`)
-    if (text.startsWith('NOTIFY '))
-      return fauxAssistantMessage([fauxToolCall('notify', JSON.parse(text.slice(7)))], {
-        stopReason: 'toolUse',
-      })
-    if (text.startsWith('CALLS '))
-      return fauxAssistantMessage(
-        (JSON.parse(text.slice(6)) as [string, Parameters<typeof fauxToolCall>[1]][]).map(
-          ([name, args]) => fauxToolCall(name, args),
-        ),
-        { stopReason: 'toolUse' },
-      )
-    if (text.startsWith('SEND '))
-      return fauxAssistantMessage([fauxToolCall('message', JSON.parse(text.slice(5)))], {
-        stopReason: 'toolUse',
-      })
-    if (text === 'HOLD')
-      await Promise.race([
-        hold.promise,
-        new Promise((_, fail) =>
-          options?.signal?.addEventListener('abort', () => fail(new Error('aborted'))),
-        ),
-      ])
-    return fauxAssistantMessage(`echo ${text}`)
-  }
-  server.host.faux!.setResponses([route])
-  return { server, home, release: () => hold.resolve() }
-}
-
 /** A second top-level conversation with the root's model. */
 export async function second(server: Server) {
   const { model } = await server.root.agent(context)
@@ -167,15 +119,6 @@ export const ask = async (server: Server, id: ConversationId, content: string) =
       context,
     )
   ).wait(context)
-
-export const pendingNotifies = (server: Server) =>
-  server.harness.commit(
-    async (tx) =>
-      (
-        await tx.scanTasks({ conversationId: ROOT_CONVERSATION_ID, kind: 'lineage.notify' }, 50)
-      ).items.filter((task) => task.state.status !== 'terminal'),
-    context,
-  )
 
 export const kinds = async (server: Server, id: ConversationId) =>
   (await (await server.harness.conversation(id, context))!.context(context)).entries.map(

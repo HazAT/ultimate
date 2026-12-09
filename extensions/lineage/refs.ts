@@ -1,7 +1,6 @@
 /**
  * Lineage in the browser: the project memory, the forget action and the branch event. Browser-safe.
  */
-import { defineEntry } from '@earendil-works/pi-durable'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
@@ -35,10 +34,3 @@ export const Branched = defineEvent<{
   intent: string
   title?: string
 }>('lineage.branched')
-
-/** A notify result delivered as an input. */
-export const FinishedEntry = defineEntry<{
-  from: ConversationId
-  title?: string
-  text: string
-}>('lineage.finished')

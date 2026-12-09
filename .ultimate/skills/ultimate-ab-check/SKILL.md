@@ -29,7 +29,7 @@ of several slices gets one A/B on its final head, not one per slice.
   - `recipe-v2`: turn flow, routing and landing, on small changes only.
   - `recipe-ambiguous`: assessments, @ultimate's picks and question cards.
   - `recipe-reminder`: automations.
-  - `recipe-tell`: cross-project tells between two instances.
+  - `recipe-tell`: cross-project messages between two instances.
   - Preview rounds, scouts and workers: no scenario reaches them. Prove the change with a focused test or live check
     instead, and say "not exercised" for the A/B.
 
@@ -42,7 +42,7 @@ of several slices gets one A/B on its final head, not one per slice.
 
 A coordinator sends @ultimate the two shas, a few lines on what changed, and what to watch; @ultimate relays it.
 @ultimate, in one codemode call, resolves both shas in the host clone (an unambiguous abbreviation expands to the full
-sha; a ref that does not resolve stops the relay before anything is sent) and sends the tell:
+sha; a ref that does not resolve stops the relay before anything is sent) and sends the message:
 
 ```js
 const sha = async (ref) => {
@@ -59,21 +59,21 @@ const text = `Request from Ultimate's @ultimate (A/B before a core change lands)
 - Under test: ${head} (<one line on the change>).
 - Baseline: ${base} (main).
 - --scenario <the scenario from step 1>, default setup, --repeat 2 each.
-When they are done, tell the run ids and their results back to Ultimate's @ultimate.`
-return { head, base, receipt: await tools.tell({ project: 'ultimate-eval', text }) }
+When they are done, message the run ids and their results back to Ultimate's @ultimate.`
+return { head, base, receipt: await tools.message({ to: 'project:ultimate-eval', text }) }
 ```
 
-Only once the script has returned the `{ message, delivered }` receipt, tell the branch that the A/B is relayed,
-citing both full shas and the receipt ids. Never say "relayed" before that: a failed or unsent tell then reads as
-sent.
+Only once the script has returned the `Delivered to ultimate-eval as its message <id>.` receipt, tell the branch that
+the A/B is relayed, citing both full shas and the receipt id. Never say "relayed" before that: a failed or unsent
+message then reads as sent.
 
-Then end the turn. The tell is one-way: the result arrives later as ultimate-eval's own `tell` (four runs take about 25
-minutes). Nothing wakes you when its run dies before telling: when the next relevant input finds
+Then end the turn. The message is one-way: the result arrives later as ultimate-eval's own message (four runs take about 25
+minutes). Nothing wakes you when its run dies before messaging back: when the next relevant input finds
 no result after about an hour, read the run files (step 3) and `pnpm eval ab --status <label>` there yourself.
 
 ## 3. Read the results
 
-Check its tell against the run files: list the newest runs and read each `result.json`:
+Check its message against the run files: list the newest runs and read each `result.json`:
 
 ```sh
 cd ~/Projects/ultimate-eval/runs && ls -d 2026* | tail -6

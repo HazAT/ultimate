@@ -9,15 +9,15 @@ rejects the call), streams into `pi.live.nestedTools` and stays out of the trans
 `structuredOutputSchema` resolves to its `structuredOutput`, also on an error result that carries one (`tools.bash`
 resolves to `{ output, truncated, exitCode, fullOutputPath? }` and does not reject on a nonzero exit); others resolve
 to their text. The `codemode` prompt section declares only the tools a script has that the agent lacks at top level
-(the script-only `action` and `tell`) and says in one line that every other top-level tool is `tools.<name>(same args)`,
+(the script-only `action`) and says in one line that every other top-level tool is `tools.<name>(same args)`,
 naming the model-only ones (`callers: ['model']`, such as `restart`, `write` and `edit`) that scripts cannot call.
 
 - **Journaled replay.** The tool is `replay: 'safe'`: Pi journals every nested call's and global's result, and a script
   a restart interrupts reruns from its start, gets the recorded results in order and continues live, so a finished bash
   command or paid classify call never runs twice. A rerun that takes another path fails instead, and so does a nested
   `replay: 'unsafe'` call the restart interrupted, rather than running again.
-- **Script-only tools.** `action` and `tell` have `callers: ['tools']` and `replay: 'unsafe'`. `lib/agents.ts`
-  `definitionAgent` keeps them in a definition's tools when it has codemode, so subagents get them too.
+- **Script-only tools.** `action` has `callers: ['tools']` and `replay: 'unsafe'`. `lib/agents.ts`
+  `definitionAgent` keeps it in a definition's tools when it has codemode, so subagents get them too.
 - **Subagents in scripts.** A nested `subagent` start or message always runs in the background, so its answer arrives
   as a report; a nested `wait` or explicit `background: false` is refused with "wait at top level".
 - **Models.** Scripts get Pi's `models.*` (catalog, `classify`, `generateImages`), at most 4 at once. `models.ts` caps
@@ -187,7 +187,7 @@ project, read-only; `doc` there reads conversation 1 unless one is named. `proje
 The call is the target's `codemode.read {op, args}` action, sent with the target's own `Origin`; on the tailnet,
 Tailscale Serve's identity header and `tailscale.allow` admit it, as for the UI. Nothing falls back to a copy: an
 unreachable machine or unknown name fails with a sentence naming it. Answers are capped at 1 MiB of JSON. Locating
-the instance lives in `lib/remote.ts`, shared with `tools.tell` (see
+the instance lives in `lib/remote.ts`, shared with `message {to: 'project:<name>'}` (see
 [Messages](../messages/README.md#other-projects-ultimates)).
 
 ## Actions from scripts

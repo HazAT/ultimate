@@ -1,5 +1,5 @@
 @ultimate is the project's context: one ongoing conversation that compacts itself and writes the project memory.
-Branches fork it for one feature or fix, notes carry news between conversations without waking them.
+Branches fork it for one feature or fix.
 
 ## Concepts
 
@@ -10,15 +10,8 @@ Branches fork it for one feature or fix, notes carry news between conversations 
   gets a display-only `lineage.branched` marker.
   The branch's title is its starter's `title` (one line, at most 60 characters) or the prompt's first 80 characters
   until its summary names it.
-- **Notes.** `note { to: id, text }` writes a `lineage.note` without waking the target; its model reads
-  `Note from #N: …` with its next input. Note cards use the `--note` theme token.
-- **Notify.** `notify { id, wake? }` waits until the target and its subagents are idle with a final answer written
-  after the call (a run that ended in a tool call, an error or a stop does not count), then delivers `#id finished ·
-  <title>` with its latest such answer (at most 1500 characters): as a follow-up (`lineage.finished`), or with
-  `wake: false` as a note. An answer the target gave before the call is never sent. On the caller's own subagent or
-  branch it sets up nothing; that child's reports reach the caller as usual. Calling again for the same id replaces the
-  pending request. A concluded target is refused with an error pointing at `ultimate.entries(id)`; a target
-  concluded while a notify waits settles it once with a note saying it was concluded without a new answer.
+- **Old notes.** `lineage.note` and `lineage.finished` entries from before `message {wake: false}` and answer
+  automations replaced the `note` and `notify` tools still render as note cards (the `--note` theme token).
 - **Prompt.** A branch is told its source, fork point and intent, and how to read any conversation with
   `ultimate.entries(id)` and `ultimate.search()`. Other conversations get no lineage section.
 - **Compaction.** The `compact` tool compacts its caller's own context (not a subagent's) and wakes it once the
@@ -73,7 +66,6 @@ weighs in, the review branch asks the user, and @ultimate applies the chosen ops
   `{ id }`. `receipt: { taskId, callId }` makes it replay-safe. `deliver: false` leaves the first input to the caller
   (messages sends it as a one-way message; the branch's answer reaches the caller as its report).
 - `historyBeforeCall(api, ctx)`: the entry before the assistant message whose tool call `api` runs.
-- `leaveNote(to, text, source?)` writes without waking.
 - `remember(ops, ctx)` and `memories(ctx)`: one memory batch, and the memory.
 
 The forking commit emits `lineage.branched` `{ id, from, at, intent, title? }` (`Branched` in `api.ts`); plan reads

@@ -35,7 +35,7 @@ import { activityStats } from './activity-stats.ts'
 import { compactionEvents } from './compactions.ts'
 import { contextBehavior } from './context.ts'
 import { concludedIn, concludedOnceIn } from './projection.ts'
-import { SubmitAfter, submitAfter } from './submit.ts'
+import { answers, SubmitAfter, submitAfter } from './submit.ts'
 import {
   ContextUsageDoc,
   ConversationsApi,
@@ -357,12 +357,14 @@ export default (host: ExtensionHost) => {
   contextBehavior(host)
   const immutableOwnershipIsTopLevel = new Map<ConversationId, boolean>()
   const summaries = summaryBehavior(host)
+  const { Announce, announce } = answers(host)
   return defineExtension({
     name: 'conversations',
     ...summaries,
-    tasks: [...summaries.tasks, SubmitAfter],
+    tasks: [...summaries.tasks, SubmitAfter, Announce],
     hooks: [
       ...summaries.hooks,
+      announce,
       // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook. Drop when Pi ships input-placement hooks.
       hook(GenerationTask, {
         beforeInput: async (_input, api) => {

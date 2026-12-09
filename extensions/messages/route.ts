@@ -30,14 +30,7 @@ import { scanNonterminalTasks } from './tasks.ts'
 async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, notifies: boolean) {
   if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return true
   if ((await scanNonterminalTasks(tx, 'ultimate.subagent-reporter', id)).length) return true
-  if (!notifies) return false
-  if (
-    (await scanNonterminalTasks(tx, 'lineage.notify', id)).some(
-      (task) => (task.input as { wake?: unknown }).wake !== false,
-    )
-  )
-    return true
-  return hasBackgroundWork(tx, id)
+  return notifies && hasBackgroundWork(tx, id)
 }
 
 async function hasBackgroundWork(tx: Tx, id: ConversationId) {

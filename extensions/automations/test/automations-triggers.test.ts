@@ -14,7 +14,7 @@ import { Standing } from '../../subagents/api.ts'
 import type { SubagentsService } from '../../subagents/api.ts'
 import { createChild } from '../../subagents/children.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
-import { submitAfter, SubmitAfter } from '../../conversations/submit.ts'
+import { answers, submitAfter, SubmitAfter } from '../../conversations/submit.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../types.shared.ts'
 import type { AutomationsService } from '../api.ts'
@@ -103,7 +103,10 @@ async function fixture(projectSettings: JsonObject = { compaction: { nudge: fals
       createChild(host, tx, options),
   })
   prepared.registry.install(automations(host))
-  prepared.registry.install(defineExtension({ name: 'conversations', tasks: [SubmitAfter] }))
+  const { Announce, announce } = answers(host)
+  prepared.registry.install(
+    defineExtension({ name: 'conversations', tasks: [SubmitAfter, Announce], hooks: [announce] }),
+  )
   const owner = eventHost(() => opened.harness, 'update')
   const ownerLifecycle = openers()
   const service = services.provided.get('automations') as AutomationsService
@@ -225,6 +228,46 @@ it('matches only new events and strict filters', async () => {
   expect((await f.record(a.id)).fires).toBe(1)
   await f.action('run', { id: a.id })
   expect((await f.record(a.id)).fires).toBe(2)
+})
+
+it('wakes its subscriber once when a conversation next answers, not for an earlier answer', async () => {
+  const f = await fixture()
+  const target = (await f.harness.conversation(f.target, context))!
+  const { model } = await (await f.harness.conversation(ROOT_CONVERSATION_ID, context))!.agent(
+    context,
+  )
+  await f.harness.commit((tx) => configure(tx, f.target, { model }), context)
+  const ask = async (text: string) =>
+    (await target.submit({ type: 'input', content: text }, context)).wait(context)
+  await ask('Earlier')
+  await f.settle()
+  await expect(
+    f.action('create', {
+      name: 'Loops',
+      event: { name: 'conversations.answered', where: { conversation: `#${f.target}` } },
+    }),
+  ).rejects.toThrow('once: true')
+  const a = (await f.action('create', {
+    name: `#${f.target} finished`,
+    event: {
+      name: 'conversations.answered',
+      where: { conversation: `#${f.target}` },
+      once: true,
+    },
+    subscribers: [ROOT_CONVERSATION_ID],
+  })) as Automation
+  await f.settle()
+  expect((await f.record(a.id)).fires).toBe(0)
+  await ask('Next')
+  await f.settle()
+  await until(async () =>
+    (await f.harness.conversation(ROOT_CONVERSATION_ID, context))!
+      .context(context)
+      .then((view) => view.entries.some((e) => e.kind === 'automations.fired')),
+  )
+  await ask('Later')
+  await f.settle()
+  expect(await f.record(a.id)).toMatchObject({ fires: 1, enabled: false })
 })
 
 it("matches @ultimate's compaction by its conversation when the event comes, after its conversation changes", async () => {
@@ -443,8 +486,8 @@ it('lists the core and registered event definitions and validates trigger inputs
     description: string
     fields: object
   }[]
-  expect(events).toHaveLength(7)
-  expect(new Set(events.map((e) => e.name)).size).toBe(7)
+  expect(events).toHaveLength(8)
+  expect(new Set(events.map((e) => e.name)).size).toBe(8)
   for (const event of events) {
     expect(event.description).toBeTruthy()
     expect(event.fields).toBeTypeOf('object')

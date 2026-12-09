@@ -15,7 +15,7 @@ import type {
 import { withAbortSignal } from '@earendil-works/chord/context'
 import type { Context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
-import { obj, opt, str, unknown, bool } from '@earendil-works/pi-schema'
+import { obj, opt, str, unknown } from '@earendil-works/pi-schema'
 import {
   CODEMODE_OPTIONS_PREFIX,
   CodemodeSandbox,
@@ -51,7 +51,6 @@ import { compactEntry, concludedWithOwners, id, limit, searchHit } from './histo
 import type { EntriesOptions, SearchOptions } from './history.ts'
 import { BackgroundGroups, PendingWork } from '../coding-tools/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
-import { MessagesApi } from '../messages/api.ts'
 import type { ResponseReceipt } from '../conversations/summary.ts'
 import type { SummaryModel } from '../conversations/summary-model.ts'
 import { Summarized } from './refs.ts'
@@ -446,33 +445,6 @@ export default function codemode(host: ExtensionHost) {
       }
     },
   })
-  const tellTool = defineTool({
-    name: 'tell',
-    description:
-      "Send another project's @ultimate a one-way message (only @ultimate reaches it, as a message from you, never the user), as @ultimate only: send it and end your turn. Its answer, if any, arrives later as that project's own tell; reply: true is refused. machine picks one instance when the project runs on several.",
-    parameters: obj({
-      project: str({ minLength: 1 }),
-      text: str({ minLength: 1 }),
-      reply: opt(bool()),
-      machine: opt(str({ minLength: 1 })),
-    }),
-    structuredOutputSchema: unknown(),
-    callers: ['tools'],
-    replay: 'unsafe',
-    async execute({ project, text, reply, machine }, api, context) {
-      const sent = await host.need(MessagesApi).tell(
-        api.conversationId,
-        {
-          project,
-          text,
-          ...(reply === undefined ? {} : { reply }),
-          ...(machine ? { machine } : {}),
-        },
-        context,
-      )
-      return { output: [{ type: 'text', text: JSON.stringify(sent) }], structuredOutput: sent }
-    },
-  })
   const copyRetiredStoreOnce = (api: HookApi, context: Context) =>
     host.harness().commit(async (tx) => {
       const marker = await tx.doc(StoreCopied, api.conversationId)
@@ -598,7 +570,6 @@ export default function codemode(host: ExtensionHost) {
           : tool,
       ),
       actionTool,
-      tellTool,
     ],
     hooks: [
       modelCallLimits(() => host.harness()),

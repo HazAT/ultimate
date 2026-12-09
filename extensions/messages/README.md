@@ -17,8 +17,8 @@ reaches anyone twice.
    conversation. A run's final answer goes to the user who typed, and up to the starter as the child's report.
 4. **Automations only wake.** A schedule, event or context condition fires an input to the automation's subscribers,
    and nothing else. What a subscriber does with it is its own run.
-5. **Other projects.** One project's @ultimate reaches another's with `tell`, and only @ultimate crosses. A `tell` is
-   one-way: an answer comes back as the other side's own one-way `tell`. Guarantees hold inside one Ultimate; across
+5. **Other projects.** One project's @ultimate reaches another's with `message {to: 'project:<name>'}`, and only
+   @ultimate crosses. It is one-way: an answer comes back as the other side's own one-way message. Guarantees hold inside one Ultimate; across
    machines they are left out to keep it simple.
 
 ### Observed live
@@ -27,30 +27,36 @@ Beyond the tests, these paths were seen working in real use:
 
 - **Conclusion wake:** a branch concluded by the user woke its starter once, naming who concluded it (#1230068,
   entries 1311550–1311553).
-- **One-way tells between projects:** another project's agent fact-checked with a one-way tell and got its answer back
-  as the other side's own tell.
+- **One-way messages between projects:** another project's agent fact-checked with a one-way message and got its
+  answer back as the other side's own message.
 - **Report dedupe:** a report submitted a second time under its `subagent-answer:<answer>` request id leaves one
   `subagents.report` in the caller (a throwaway test on `subagents.test.ts`'s `gatedFixture`, 2026-12-01).
-- **Old→new tell refusal:** a `remote` action with `reply: true`, as an Ultimate from before one-way tells sends it,
-  posted to a running instance fails with HTTP 500 and `… takes only one-way tells: update Ultimate on <machine>, or
-  tell with reply: false.`, which the sender's `postAction` turns into a failed tell (2026-12-01).
+- **Old→new refusal:** a `remote` action with `reply: true`, as an Ultimate from before one-way messages sends it,
+  posted to a running instance fails with HTTP 500 and `… takes only one-way messages: update Ultimate on <machine>,
+  or send with reply: false.`, which the sender's `postAction` turns into a failed message (2026-12-01).
 
 ## Messaging
 
-`message { to, text, steer?, images? }` returns the message id at once. Address a conversation as
-`#123` or `123`, or a standing agent as `@name`.
+`message { to, text, steer?, wake?, images?, machine? }` returns the message id at once. Address a conversation as
+`#123` or `123`, a standing agent as `@name`, or another project's @ultimate as `project:<name>` (below).
 
 - **Who may message whom.** Agents reach the user only through their own conversation (the final answer, and `ask`),
   so `to: 'user'` is refused. A subagent may message only its parent. Self-messages, unknown conversations and the lander
   are refused; and an unknown standing name lists the valid ones.
 - **Delivery.** An idle recipient wakes. A busy one gets a follow-up after its current run, or steering with
   `steer: true` (the default for @ultimate's messages and a parent's to its own subagent, as with `subagent message`). A message to a concluded conversation resumes it.
+  `wake: false` places it as a note instead (below): the recipient reads it with its next input and no run starts.
+- **Waiting for a finish.** To hear when another conversation next answers, an agent creates an automation on the
+  `conversations.answered` event: `automation create {name, event: {name: 'conversations.answered', where:
+  {conversation: 12}, once: true}}`. conversations emits the event once per run that ends with a final answer; the
+  automation's cursor starts at creation, so an earlier answer never fires it, and `once` disables it after one wake.
+  Its own subagent or branch needs none: their reports wake the caller anyway.
 - **Answers.** A message between agents is one-way: no answer comes back from it. `reply: false` is accepted and
   changes nothing; `reply: true` is refused with an error that names the one-way way (send, end the turn, and the
   answer arrives as a message from the recipient, or as its report when the sender started it). A parent's message to its
   own subagent, or a starter's to its branch (the branch's first message included), is answered by the child's next
   final answer as its report (`subagents.report`, or the branch's report below). Messages to and from the user (`ask`,
-  answer cards) still carry replies; a `tell` to another project is one-way too.
+  answer cards) still carry replies; a message to another project is one-way too.
 - **Images.** `images` forwards images from the sender's conversation: `'latest'` takes the newest entry with images in
   the current turn and fails when there is none; an entry id names an older one. At most `maxImages`, each at most
   `maxImageBytes` (`shared/protocol.ts`). `branch` takes `images` for its first message too, and the `subagent` tool
@@ -58,8 +64,9 @@ Beyond the tests, these paths were seen working in real use:
 
 ### Notes, reports and routing
 
-- **Notes.** A one-way message from a subagent to its parent, or from a branch to its starter (`board.started`), is a
-  note (`delivery: 'note'`): it starts no run, and the recipient reads it with its next request.
+- **Notes.** A message sent with `wake: false`, and a one-way message from a subagent to its parent or from a branch to
+  its starter (`board.started`), is a note (`delivery: 'note'`): it starts no run, and the recipient reads it with its
+  next request.
 - **Reports.** After each run of a branch, its final answer goes to its starter. When nothing of the branch is under
   way (run, queued input, busy subagent, pending submission, open question to the user) it wakes
   the starter as a report; otherwise it goes as a note, since the branch will run again. A branch that was concluded
@@ -77,7 +84,7 @@ Routing cannot loop: answers go only up, to the starter.
 
 A conversation's wait is derived from existing records, in order: work, an open user question, a subscribed timer (the
 `WaitTimers` point, which automations provides). Rows name it (`waits on <timer> · <time>`). A branch that only
-reported, or @ultimate after a tell, waits on nothing.
+reported, or @ultimate after messaging another project, waits on nothing.
 
 ## Asking the user
 
@@ -119,16 +126,16 @@ starter is recorded in `board.started`. Model-facing text names standing senders
 One @ultimate can message another project's @ultimate, on this machine or over the tailnet; nothing else crosses, and
 the message is never the user's.
 
-- **Sender:** codemode `tools.tell({ project, text, machine? })` (@ultimate only) returns `{ message, delivered }`,
-  this log's id and the target's. It logs the message and creates the `messages.tell` task in one commit; the task
-  posts the target's `messages.remote` action, located as codemode's `{ project }` reads are (`lib/remote.ts`), and
-  settles the message `delivered` or `failed`. A crash before it settles posts again with the same key. `reply: true`
-  is refused: a tell is one-way.
+- **Sender:** `message {to: 'project:<name>', text, machine?}` (@ultimate only) answers with the target's message id
+  once delivered. It logs the message and creates the `messages.tell` task in one commit, with a receipt by tool call,
+  so a rerun of the call posts nothing new; the task posts the target's `messages.remote` action, located as codemode's
+  `{ project }` reads are (`lib/remote.ts`), and settles the message `delivered` or `failed`. A crash before it settles
+  posts again with the same key. `reply: true` is refused: it is one-way.
 - **Target:** `remote { key, text, reply: false, from }` delivers to its own primary agent only, as `Message from
-  @ultimate@<project> on <machine> (another project's Ultimate, not the user)`, naming the `tools.tell` call that
-  answers it; a repeated key delivers once. `reply: true`, sent by an Ultimate from before tells were one-way, is
-  refused with an error asking to update it, so its `tell` fails at once instead of waiting.
-- **Back:** nothing goes back by itself. The other side answers, if it does, with a `tell` of its own, so two
+  @ultimate@<project> on <machine> (another project's Ultimate, not the user)`, naming the `message` call that
+  answers it; a repeated key delivers once. `reply: true`, sent by an Ultimate from before messages were one-way, is
+  refused with an error asking to update it, so its send fails at once instead of waiting.
+- **Back:** nothing goes back by itself. The other side answers, if it does, with a message of its own, so two
   Ultimates never loop.
 
 `remote` is a user-only action, reached only by another instance's HTTP call. A remote sender shows as
@@ -158,7 +165,7 @@ Browser points (`points.web.ts`): `messages.answers` (the answer card under a me
 `messages.external-speaker` (names the speaker of an entry from an external harness) and `messages.wait-timers`.
 
 There is no user posting action: users type in a conversation or answer a card. `MessagesApi` (`api.ts`) exposes
-`send`, `answer`, `tell` and the rest other extensions use; this extension provides the `workspaces.branches` point.
+`send`, `answer` and the rest other extensions use; this extension provides the `workspaces.branches` point.
 
 ## Files
 

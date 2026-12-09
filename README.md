@@ -63,8 +63,8 @@ What Ultimate is and why it exists, in plain words: [danielgriesser.com/ultimate
   reconnaissance, and the lander is the final gate on main.
 - **Zoom out when you need to.** Read @ultimate or any sibling with codemode `ultimate.entries(id)` and
   `ultimate.search()`; commits name the conversation that made them (`Ultimate-Conversation` trailer).
-- **Talk across the tree without waking anyone.** `note` leaves context in another conversation for its next turn;
-  `notify` tells you when another conversation finishes.
+- **One `message` tool.** It wakes or steers another conversation; with `wake: false` it leaves a note for its next
+  turn instead. An `automation` on `conversations.answered` tells you when another conversation finishes.
 - **State divergence.** Reports and `workspace submit` say how the result differs from the task as given: new
   agreements, a different approach or changed scope. Say "None" when it matches.
 - **Conclude** a conversation when its work is done; it stays readable and can be resumed. A branch whose submission
@@ -209,8 +209,8 @@ The building blocks that make it possible:
   `{ "<machine>": { "<project>": "<url>" } }` ([Discovery and settings](docs/settings.md)).
 - **Reading:** codemode's `ultimate.conversations`, `entries`, `search`, `trace` and `doc` take `{ project }` and
   read another running instance read-only ([Codemode](extensions/codemode/README.md#other-projects)).
-- **Messaging:** `tools.tell({ project, text })` sends another project's @ultimate a one-way message; it answers,
-  if it does, with a `tell` of its own ([Messages](extensions/messages/README.md#other-projects-ultimates)).
+- **Messaging:** `message {to: 'project:<name>', text}` sends another project's @ultimate a one-way message; it
+  answers, if it does, with a message of its own ([Messages](extensions/messages/README.md#other-projects-ultimates)).
 - **Watching:** the `status` action reports an instance's busy and idle agents, failures and broken extensions in one cheap call
   ([Status](extensions/status/README.md)).
 - **Reaching other machines:** the [Tailscale](extensions/tailscale/README.md) extension serves each instance on

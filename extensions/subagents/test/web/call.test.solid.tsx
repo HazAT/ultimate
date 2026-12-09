@@ -45,7 +45,7 @@ it('shows who a start went to, what it runs on and where it stands, keeping its 
   const call = subagentCall({
     args: { agent: 'scout', task: 'Count the files', background: true },
     output:
-      'Started subagent 34. Its report wakes you when it answers; no need to call notify.\nIsolate: /work/34\nBranch: scout-34\nWarning: parent has uncommitted changes; they are not in the worktree.',
+      'Started subagent 34. Its report wakes you when it answers.\nIsolate: /work/34\nBranch: scout-34\nWarning: parent has uncommitted changes; they are not in the worktree.',
     details: { conversationId: 34 as ConversationId, background: true },
   })
   const container = renderSolid(() => <SubagentCall call={call} core={null} />)

@@ -65,7 +65,6 @@ const HELD_WAIT_PHASES: Record<string, string[]> = {
   'ultimate.subagent-reporter': ['deliver'],
   'ultimate.automation-run': ['deliver'],
   'board.delivery': ['deliver'],
-  'lineage.notify': ['wait'],
 }
 export const passive = (record: { kind: string; state: unknown }) => {
   const phase = (record.state as { checkpoint?: { phase?: string } }).checkpoint?.phase

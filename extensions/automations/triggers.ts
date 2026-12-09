@@ -5,7 +5,7 @@ import { onCommit } from '../../lib/commits.ts'
 import { AgentDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { EventRecord } from '../../shared/events.ts'
-import { Compacted, ContextUsageDoc, ConversationsApi } from '../conversations/api.ts'
+import { Answered, Compacted, ContextUsageDoc, ConversationsApi } from '../conversations/api.ts'
 import { Branched } from '../lineage/api.ts'
 import { LoginChanged } from '../models/api.ts'
 import { CheckRan, SubmissionLanded } from '../workspaces/api.ts'
@@ -40,6 +40,15 @@ const CORE_TRIGGERS: Trigger[] = [
   },
   { event: Branched, description: 'A branch was created', fields: {} },
   {
+    event: Answered,
+    description:
+      'A conversation ended a run with a final answer; read it with codemode ultimate.entries(id)',
+    fields: {
+      conversation: 'Conversation id (#12 or 12), or @name for a standing agent',
+      entry: 'Answer entry id',
+    },
+  },
+  {
     event: Compacted,
     description: 'A conversation compacted',
     fields: {
@@ -60,7 +69,7 @@ export function describeTrigger(a: Automation): string {
             .map(([key, value]) => `${key}=${value}`)
             .join(', ')}`
         : ''
-    }`
+    }${a.event.once ? ', once' : ''}`
   return `when ${a.condition!.of === EVERY_AGENT ? 'any agent' : a.condition!.of} context ≥ ${a.condition!.above}%`
 }
 
@@ -207,15 +216,19 @@ export function triggers(
         ? Object.hasOwn(standing, value.slice(1))
           ? standing[value.slice(1)]
           : null
-        : value
+        : typeof value === 'string' && /^#[1-9]\d*$/.test(value)
+          ? Number(value.slice(1))
+          : value
     for (const a of Object.values(state.automations)) {
       if (!a.enabled || a.event?.name !== event.name || event.id <= a.event.sinceEvent) continue
       if (
         Object.entries(a.event.where ?? {}).every(
           ([key, value]) => (event.data as Record<string, unknown>)[key] === expectedNow(value),
         )
-      )
+      ) {
         await fire(tx, a, Date.now(), summary(event))
+        if (a.event.once) a.enabled = false
+      }
     }
   }
   function register(trigger: Trigger) {

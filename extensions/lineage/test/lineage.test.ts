@@ -1,5 +1,5 @@
 import type { ConversationId, EntryRecord } from '@earendil-works/pi-durable'
-import { LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import { onCommit } from '../../../lib/commits.ts'
 import { Branch, Branched } from '../api.ts'
@@ -301,7 +301,7 @@ it('defaults a branch to its source’s configuration', async () => {
   await settled(server, followed)
 })
 
-it('leaves notes by id and compacts @ultimate and a branch each with its own focus', async () => {
+it('compacts @ultimate and a branch each with its own focus', async () => {
   const { server } = await fixture()
   const ultimate = await second(server)
   await server.harness.commit(async (tx) => {
@@ -309,19 +309,6 @@ it('leaves notes by id and compacts @ultimate and a branch each with its own foc
   }, context)
   const branch = await branchFrom(server, { from: ultimate.id, prompt: 'Work', isolated: false })
   await settled(server, branch)
-  const note = server.host.registry.snapshot().extension('lineage')!.tools![0]
-  await note.execute(
-    { to: ultimate.id, text: 'Landed something.' },
-    { conversationId: branch } as Parameters<typeof note.execute>[1],
-    context,
-  )
-  const notes = (
-    await (await server.harness.conversation(ultimate.id, context))!.context(context)
-  ).entries.filter((entry) => entry.kind === 'lineage.note')
-  expect(notes.map((entry) => [entry.data, textOf(entry.model?.[0]?.content)])).toEqual([
-    [{ text: 'Landed something.', from: branch }, `Note from #${branch}: Landed something.`],
-  ])
-  expect((await server.harness.snapshot(LiveDoc, ultimate.id, context))?.run).toBeUndefined()
 
   for (const id of [ultimate.id, branch])
     await server.harness.commit(async (tx) => {

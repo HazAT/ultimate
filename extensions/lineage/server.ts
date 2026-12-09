@@ -1,21 +1,15 @@
-import { parseConversationId } from '../../lib/ids.shared.ts'
 import type {
   CompactionResult,
-  ContextView,
   ConversationId,
-  Cursor,
   EntryId,
-  JsonObject,
   ModelRef,
-  SubmissionDraft,
   TaskId,
   ToolTaskInput,
   Tx,
 } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
-import { onCommit } from '../../lib/commits.ts'
-import { awaitWithContext, BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
-import { arr, bool, int, obj, opt, str, union } from '@earendil-works/pi-schema'
+import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import { arr, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { strEnum } from '../../lib/schema.ts'
 import type { Message, Models, ModelThinkingLevel } from '@earendil-works/pi-ai'
 import {
@@ -35,14 +29,13 @@ import {
 } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { Branches, WorkspacesApi } from '../workspaces/api.ts'
+import { WorkspacesApi } from '../workspaces/api.ts'
 import { Branch, Branched, LineageApi, Memory, MemorySearch } from './api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
-import { Standing, Started, Subagents } from '../subagents/api.ts'
-import { ForgetAction, FinishedEntry } from './refs.ts'
+import { Standing, Started } from '../subagents/api.ts'
+import { ForgetAction } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
 import { BranchedEntry } from './entries.shared.ts'
-import { NoteEntry } from '../entries/api.ts'
 import {
   applyMemoryOps,
   ARCHIVE_BODY_CHARS,
@@ -54,10 +47,8 @@ import {
 } from './memory.ts'
 import { hasLogin, hostDefault } from '../../lib/agents.ts'
 import { admitCompaction, compacting } from '../../lib/compaction.ts'
-import { safeToRerun } from '../../lib/replay.ts'
 import { affinity, sideSession } from '../../lib/side-session.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import { UiState } from '../../shared/ui-state.ts'
 
 export type BranchImage = { data: string; mimeType: string }
 
@@ -155,118 +146,6 @@ async function ask(
 
 function lineage(host: ExtensionHost) {
   const done = { status: 'terminal', outcome: { status: 'completed', result: null } } as const
-  const Notify = defineTask<
-    { target: ConversationId; wake: boolean; after?: EntryId },
-    { phase: 'wait' } | { phase: 'deliver'; title?: string; text: string; answer?: EntryId },
-    null
-  >({
-    name: 'lineage.notify',
-    version: 1,
-    initial: () => ({ phase: 'wait' }),
-    phases: {
-      wait: async (task, runtime, ctx) => {
-        const { target, after } = task.input
-        let answer: { id: EntryId; text: string } | undefined
-        for (;;) {
-          const targetChanged = Promise.withResolvers<void>()
-          const unsubscribe = onCommit(host.harness(), (publication) => {
-            if (
-              publication.changes.some(
-                (change) =>
-                  (change.type === 'entry' && change.value.conversationId === target) ||
-                  (change.type === 'document' &&
-                    change.kind === 'change' &&
-                    change.record.kind === UiState.definition.kind &&
-                    change.ops.some((op) => JSON.stringify(op).includes(CONCLUDED_KEY))),
-              )
-            )
-              targetChanged.resolve()
-          })
-          try {
-            await (await runtime.conversation(target, ctx))?.waitForIdle(ctx)
-            answer = newAnswer(await runtime.context(target, ctx), target, after)
-            if (answer) break
-            if (await host.harness().commit((tx) => concludedTree(host, tx, target), ctx)) break
-            await awaitWithContext(targetChanged.promise, ctx)
-          } finally {
-            unsubscribe()
-          }
-        }
-        const title = host.conversations().find((summary) => summary.id === target)?.title
-        await runtime.commit(
-          () => ({
-            status: 'running',
-            checkpoint: {
-              phase: 'deliver',
-              ...(title ? { title } : {}),
-              ...(answer
-                ? {
-                    text:
-                      answer.text.length > FINISHED_CHARS
-                        ? `${answer.text.slice(0, FINISHED_CHARS)}…`
-                        : answer.text,
-                    answer: answer.id,
-                  }
-                : { text: concludedText(target, 'was concluded without a new answer') }),
-            },
-          }),
-          ctx,
-        )
-      },
-      deliver: async (task, runtime, ctx) => {
-        const { target, wake } = task.input
-        const { title, text, answer } = task.state.checkpoint as {
-          title?: string
-          text: string
-          answer?: EntryId
-        }
-        const caller = runtime.conversationId
-        if (answer === undefined) {
-          const concluded = { from: target, requestId: `lineage:notify:concluded:${task.id}` }
-          if (wake) {
-            const { data, content } = note(text, concluded)
-            await (await runtime.conversation(caller, ctx))!.submit(
-              {
-                type: 'input',
-                content,
-                whenBusy: 'followUp',
-                requestId: concluded.requestId,
-                entry: { kind: NoteEntry.kind, data },
-              },
-              ctx,
-            )
-          } else await leaveNote(host, caller, text, concluded)
-          await runtime.commit(() => done, ctx)
-          return
-        }
-        const requestId = `lineage:notify:${target}:answer:${answer}`
-        if (wake)
-          await (await runtime.conversation(caller, ctx))!.submit(
-            {
-              type: 'input',
-              content: finishedText(target, title, text),
-              whenBusy: 'followUp',
-              requestId,
-              entry: {
-                kind: FinishedEntry.kind,
-                data: { from: target, text, ...(title ? { title } : {}) },
-              },
-            },
-            ctx,
-          )
-        else
-          await leaveNote(host, caller, text, {
-            from: target,
-            source: 'finished',
-            ...(title ? { data: { title } } : {}),
-            requestId,
-          })
-        await runtime.commit(() => done, ctx)
-      },
-    },
-    abort: (_task, runtime, ctx) =>
-      runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
-  })
   const WakeAfterPlacedManualCompaction = defineTask<
     { id: ConversationId; compaction: TaskId },
     { phase: 'deliver' } | { phase: 'compacted' },
@@ -315,51 +194,13 @@ function lineage(host: ExtensionHost) {
     abort: (_task, runtime, ctx) =>
       runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
   })
-  return { Notify, WakeAfterPlacedManualCompaction }
+  return { WakeAfterPlacedManualCompaction }
 }
 
 const WOKEN_TEXT =
   'Your context was just compacted. Read the summary above and your project memory, then check what is open: unanswered questions, running branches and to-dos. Tell the user in one or two lines that you are back and what is open.'
 const WOKEN_OTHER_TEXT =
   'Your context was just compacted. Read the summary above, then continue where you left off.'
-
-const NotifyReceipts = defineDoc<{ calls: Record<string, TaskId[]> }>({
-  kind: 'lineage.notify-receipts',
-  checkpointWhen: checkpointEvery(100),
-  version: 1,
-  scope: 'task',
-  initial: () => ({ calls: {} }),
-})
-
-const FINISHED_CHARS = 1500
-function newAnswer(view: ContextView, target: ConversationId, after: EntryId | undefined) {
-  for (let index = view.entries.length - 1; index >= 0; index--) {
-    const entry = view.entries[index]
-    if (after !== undefined && entry.id <= after) return undefined
-    if (entry.conversationId !== target) continue
-    for (const message of view.contributions[index].toReversed()) {
-      const text =
-        message.role === 'assistant' &&
-        (message.stopReason === 'stop' || message.stopReason === 'length')
-          ? contentText(message.content).trim()
-          : ''
-      if (text) return { id: entry.id, text }
-    }
-  }
-  return undefined
-}
-const CONCLUDED_KEY = 'ext.conversations.concluded'
-const concludedText = (id: ConversationId, what: string) =>
-  `#${id} ${what}, so it will never answer again; read its last answer with codemode \`ultimate.entries(${id})\` instead.`
-async function concludedTree(host: Pick<ExtensionHost, 'need'>, tx: Tx, id: ConversationId) {
-  const concluded = await host.need(ConversationsApi).concludedIn(tx)
-  for (let at: ConversationId | undefined = id; at !== undefined;)
-    if (concluded.has(at)) return true
-    else at = (await tx.conversation(at))?.owner?.conversationId
-  return false
-}
-const finishedText = (id: ConversationId, title: string | undefined, text: string) =>
-  `#${id} finished${title ? ` · ${title}` : ''}\n\nIts last answer:\n${text}`
 
 type PromptInput = {
   prompt: string
@@ -503,56 +344,8 @@ export async function historyBeforeCall(
 }
 type ToolGetTask = (id: TaskId, ctx: Context) => Promise<{ input: unknown } | undefined>
 
-type NoteSource = {
-  from?: ConversationId
-  source?: 'finished'
-  data?: JsonObject
-  requestId?: string
-}
-
-function note(text: string, source?: NoteSource) {
-  const from = source?.from
-  const data = {
-    ...source?.data,
-    text,
-    ...(from === undefined ? {} : { from }),
-    ...(source?.source ? { source: source.source } : {}),
-  }
-  const content =
-    source?.source === 'finished'
-      ? finishedText(from!, source.data?.title as string | undefined, text)
-      : `Note from #${from ?? '?'}: ${text}`
-  return { data, content }
-}
-
-export async function leaveNote(
-  host: Pick<ExtensionHost, 'harness'>,
-  to: ConversationId,
-  text: string,
-  source?: NoteSource,
-) {
-  const conversation = await host.harness().conversation(to, context)
-  if (!conversation) throw new Error(`No conversation #${to}`)
-  await conversation.submit(noteWrite(text, source), context)
-  return to
-}
-
-function noteWrite(text: string, source?: NoteSource): SubmissionDraft {
-  const { data, content } = note(text, source)
-  const requestId = source?.requestId
-  return {
-    type: 'write',
-    ...(requestId ? { requestId } : {}),
-    entry: {
-      kind: NoteEntry.kind,
-      data,
-      model: [{ role: 'user', content, timestamp: Date.now() }],
-    },
-  }
-}
-
 const ZOOM =
-  'Zoom out when you need to: read any conversation with codemode `ultimate.entries(id)` and `ultimate.search(text)`. Leave a `note` for a conversation your work affects.'
+  'Zoom out when you need to: read any conversation with codemode `ultimate.entries(id)` and `ultimate.search(text)`. Leave a `message` with `wake: false` for a conversation your work affects.'
 
 export async function lineageSection(
   host: Pick<ExtensionHost, 'harness'>,
@@ -619,7 +412,6 @@ export default function lineageExtension(host: ExtensionHost) {
   host.implement(LineageApi, {
     branch: (input, ctx) => startBranch(host, input, ctx),
     historyBeforeCall: (api, ctx) => historyBeforeCall(host, api, ctx),
-    leaveNote: (to, text, source) => leaveNote(host, to, text, source),
     remember: (ops, ctx, now) =>
       host.harness().commit((tx) => applyMemoryOps(tx, ROOT_CONVERSATION_ID, ops, now), ctx),
     memories: async (ctx) =>
@@ -632,10 +424,10 @@ export default function lineageExtension(host: ExtensionHost) {
     const { title } = data as { title?: string }
     await conversations.generatedTitle(tx, id, intentLine(data.intent, title))
   })
-  const { Notify, WakeAfterPlacedManualCompaction } = lineage(host)
+  const { WakeAfterPlacedManualCompaction } = lineage(host)
   return defineExtension({
     name: 'lineage',
-    tasks: [Notify, WakeAfterPlacedManualCompaction],
+    tasks: [WakeAfterPlacedManualCompaction],
     sections: [section('lineage', (input, ctx) => lineageSection(host, input.conversationId, ctx))],
     hooks: [
       hook(CompactionTask, {
@@ -715,98 +507,6 @@ export default function lineageExtension(host: ExtensionHost) {
       }),
     ],
     tools: [
-      defineTool({
-        name: 'note',
-        description:
-          'Leave a note in another conversation without waking it; its agent reads it with its next input. Use it when your work affects that conversation.',
-        parameters: obj({
-          to: int({ minimum: 1 }),
-          text: str({ minLength: 1 }),
-        }),
-        async execute({ to, text }, api) {
-          const target = await leaveNote(host, parseConversationId(to), text, {
-            from: api.conversationId,
-          })
-          return { output: [{ type: 'text', text: `Left a note in #${target}.` }] }
-        },
-      }),
-      defineTool({
-        name: 'notify',
-        description:
-          'Get told when conversation `id` next finishes: once it and its subagents are idle after an answer it writes from now on, you receive "#id finished" with its title and last answer. Your own subagent or branch needs none: its report reaches you anyway. `wake` (default true) starts your next run with it; `wake: false` leaves it as a note you read with your next input. Calling it again for the same id replaces the earlier request.',
-        parameters: obj({
-          id: int({ minimum: 1 }),
-          wake: opt(bool()),
-        }),
-        ...safeToRerun(
-          'The transactional receipt reuses the task; cancelling the replaced tasks tolerates replay.',
-        ),
-        async execute({ id, wake = true }, api, ctx) {
-          const target = parseConversationId(id)
-          const from = api.conversationId
-          if (target === from) throw new Error('A conversation cannot notify on itself')
-          const reportsToCaller =
-            (await host.harness().snapshot(Subagents, from, ctx))?.agents[String(target)] !==
-              undefined || (await host.want(Branches)?.starter(target, ctx)) === from
-          if (reportsToCaller)
-            return {
-              output: [
-                {
-                  type: 'text',
-                  text: `#${target} is your own subagent or branch, so notify set up nothing: its reports reach you as usual.`,
-                },
-              ],
-            }
-          const replaced = await api.commit(async (tx) => {
-            const receipt = await tx.doc(NotifyReceipts, api.taskId)
-            if (receipt.calls[api.callId]) return [...receipt.calls[api.callId]]
-            if (!(await tx.conversation(target)))
-              throw new Error(
-                `No conversation #${target}; check the id with codemode \`ultimate.conversations()\`.`,
-              )
-            if (await concludedTree(host, tx, target))
-              throw new Error(concludedText(target, 'is concluded'))
-            const after = await tx.latestEntryId(target)
-            const pending: TaskId[] = []
-            let cursor: Cursor | undefined
-            do {
-              const page = await tx.scanTasks(
-                { conversationId: from, kind: Notify.definition.name },
-                100,
-                cursor,
-              )
-              for (const task of page.items)
-                if (
-                  task.state.status !== 'terminal' &&
-                  (task.input as { target: ConversationId }).target === target
-                )
-                  pending.push(task.id)
-              cursor = page.next
-            } while (cursor)
-            await tx.createTask(
-              Notify,
-              { target, wake, ...(after === undefined ? {} : { after }) },
-              {
-                conversationId: from,
-                ownership: { kind: 'conversation' },
-                background: true,
-              },
-            )
-            receipt.calls[api.callId] = pending
-            return pending
-          }, ctx)
-          for (const task of replaced) await host.harness().abortTask(task, ctx)
-          host.harness().resume()
-          return {
-            output: [
-              {
-                type: 'text',
-                text: `You will ${wake ? 'be woken' : 'get a note'} when #${target} next finishes; an answer it already gave is not sent.`,
-              },
-            ],
-          }
-        },
-      }),
       defineTool({
         name: 'compact',
         description:

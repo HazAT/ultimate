@@ -19,7 +19,7 @@ import { implementAction } from '../../lib/actions.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
-import { ConversationsApi } from '../conversations/api.ts'
+import { Answered, ConversationsApi } from '../conversations/api.ts'
 import { AutomationsApi } from './api.ts'
 import {
   CreateAction,
@@ -151,6 +151,13 @@ function backend(host: ExtensionHost) {
     if (args.event !== undefined) {
       const event = trigger.list().find(({ name }) => name === args.event!.name)
       if (!event) throw new Error(`Unknown event: ${args.event.name}`)
+      if (
+        args.event.name === Answered.name &&
+        (args.event.where?.conversation === undefined || args.event.once !== true)
+      )
+        throw new Error(
+          'conversations.answered takes where.conversation and once: true, so an answer never wakes in a loop; for "tell me when #12 finishes" pass {name: "conversations.answered", where: {conversation: 12}, once: true}',
+        )
       for (const [key, value] of Object.entries(args.event.where ?? {})) {
         if (!Object.hasOwn(event.fields, key)) throw new Error(`Unknown where field: ${key}`)
         if (!['string', 'number', 'boolean'].includes(typeof value))
@@ -486,13 +493,15 @@ export default function automations(host: ExtensionHost) {
         ...safeToRerun('Receipts deduplicate ledger changes.'),
         executionMode: SUBSCRIBERS_IN_CALL_ORDER,
         description:
-          'Wake conversations later: one trigger (schedule, event or condition) and subscribers (#id|@name, default the caller). create {name, trigger, subscribers?}. schedule: cron "0 9 * * 1-5" Europe/Vienna, at <ISO time>, in 30m, every 15m. event {name,where?}: action events lists them. condition {metric:"context",of:"@name"|"#id",above}. list; these take {id}: update, pause, resume, run, delete. Details: extensions/automations/README.md in the Ultimate clone.',
+          'Wake conversations later: one trigger (schedule, event or condition) and subscribers (#id|@name, default the caller). create {name, trigger, subscribers?}. schedule: cron "0 9 * * 1-5" Europe/Vienna, at <ISO time>, in 30m, every 15m. event {name,where?,once?}: action events lists them; once: true disables it after its first fire, e.g. {name:"conversations.answered",where:{conversation:12},once:true} wakes you when #12 next answers. condition {metric:"context",of:"@name"|"#id",above}. list; these take {id}: update, pause, resume, run, delete. Details: extensions/automations/README.md in the Ultimate clone.',
         parameters: obj({
           action: strEnum(operations),
           id: opt(str()),
           name: opt(str()),
           schedule: opt(str()),
-          event: opt(obj({ name: str(), where: opt(map(union([str(), num(), bool()]))) })),
+          event: opt(
+            obj({ name: str(), where: opt(map(union([str(), num(), bool()]))), once: opt(bool()) }),
+          ),
           condition: opt(
             obj({ metric: lit('context'), of: str(), above: int({ minimum: 1, maximum: 99 }) }),
           ),

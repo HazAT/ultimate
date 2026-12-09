@@ -37,7 +37,7 @@ cgroup (`Delegate=yes`, `DelegateSubgroup=core`, as `pnpm setup:machine` writes 
 cgroup under `work/`, which the kernel kills as a whole when `work/` runs out, so the core keeps running. Read at start.
 `remotes` (user settings only, `{ "<machine>": { "<project>": "<url>" } }`) names other machines' Ultimate instances,
 for example `{ "laptop": { "my-app": "https://laptop.tail1234.ts.net:4747" } }`: codemode's `{ project }` reads and
-`tools.tell` reach a project on another machine at that URL (its Tailscale Serve address; the caller's tailnet login
+`message {to: 'project:<name>'}` reach a project on another machine at that URL (its Tailscale Serve address; the caller's tailnet login
 must be in its `tailscale.allow`). The projects rail lists every machine named there with all its running projects,
 so one entry per machine is enough for the rail (`extensions/projects/README.md`). A project running on this machine answers here first unless another machine is
 named; a project listed on several machines needs a `machine`. Cloud backups' register is asked only for projects
@@ -59,7 +59,7 @@ This repository's `.ultimate/settings.json` holds its isolate setup,
 lander checks and preview model.
 
 A project's `name` (for example `"My App"`) replaces its folder name in the title bar, the sidebar's project heading,
-the projects rail and for other projects: the `<projects>` prompt section lists it and `tools.tell({project})` finds
+the projects rail and for other projects: the `<projects>` prompt section lists it and `message {to: 'project:<name>'}` finds
 the project by it. Unset or blank, the folder name stays. The project list reads it from the project's
 `project.json`, written at each start, so other projects see a new name after the project's next start.
 

@@ -18,6 +18,11 @@ export const Compacted = defineEvent<{
   reason?: string
 }>('conversations.compacted')
 
+/** Conversation `conversation` ended a run with final answer `entry`; emitted once per run, after its inputs settled. */
+export const Answered = defineEvent<{ conversation: ConversationId; entry: EntryId }>(
+  'conversations.answered',
+)
+
 /**
  * Top-level conversations were concluded: `conversations` includes their owned descendants, ascending.
  * `by` is the caller's conversation, `landing`, or `user` for a UI conclusion.

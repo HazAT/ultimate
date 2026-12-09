@@ -6,17 +6,6 @@ import { defineEntry } from '@earendil-works/pi-durable'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import type { Writer } from '../../shared/events.ts'
 
-/** A note's data: from another conversation, or with `source: 'finished'` a notify result. */
-export type NoteData = {
-  text: string
-  from?: ConversationId
-  title?: string
-  source?: 'finished'
-}
-
-/** A note received from another conversation. Lineage writes it. */
-export const NoteEntry = defineEntry<NoteData>('lineage.note')
-
 /**
  * Another project's Ultimate: its project and machine, and `id`, that instance's id of the same message (the sender's
  * for an incoming one, the target's once an outgoing one is delivered).

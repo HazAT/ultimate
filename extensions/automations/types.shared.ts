@@ -9,6 +9,7 @@ export type Schedule =
   | { kind: 'every'; ms: number }
 export type Subscriber = ConversationId | StandingAgentName
 export type Where = Record<string, string | number | boolean>
+export type EventTrigger = { name: string; where?: Where; once?: boolean }
 export type Condition = { metric: 'context'; of: string; above: number }
 export type Automation = {
   id: string
@@ -17,7 +18,7 @@ export type Automation = {
   createdAt: number
   updatedAt: number
   schedule?: Schedule
-  event?: { name: string; where?: Where; sinceEvent: number }
+  event?: { name: string; where?: Where; once?: boolean; sinceEvent: number }
   condition?: Condition & { armed: boolean; value?: number; nudged?: ConversationId[] }
   subscribers: Subscriber[]
   nextAt?: number
@@ -28,12 +29,12 @@ export type Automation = {
 export type AutomationListItem = Automation & { trigger: string }
 export type Trigger =
   | { schedule: string; event?: undefined; condition?: undefined }
-  | { event: { name: string; where?: Where }; schedule?: undefined; condition?: undefined }
+  | { event: EventTrigger; schedule?: undefined; condition?: undefined }
   | { condition: Condition; schedule?: undefined; event?: undefined }
 export type CreateArgs = {
   name: string
   schedule?: string
-  event?: { name: string; where?: Where }
+  event?: EventTrigger
   condition?: Condition
   subscribers?: Subscriber[]
 }

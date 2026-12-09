@@ -26,7 +26,7 @@ const textOf = (content: unknown) =>
         .flatMap((part) => (part.type === 'text' ? [part.text!] : []))
         .join('')
 
-/** One faux Ultimate whose @ultimate runs the codemode in `TELL <code>` inputs and echoes anything else. */
+/** One faux Ultimate whose @ultimate calls message with the JSON in `SEND <args>` inputs and echoes anything else. */
 async function ultimate(userHome: string, ultimateRoot: string, name: string) {
   const projectRoot = join(userHome, name)
   await mkdir(join(projectRoot, '.ultimate'), { recursive: true })
@@ -49,8 +49,8 @@ async function ultimate(userHome: string, ultimateRoot: string, name: string) {
     const last = transcript.messages.findLast((message) => message.role !== 'system')!
     const text = textOf(last.content)
     seen.push(text)
-    if (last.role === 'user' && text.startsWith('TELL '))
-      return fauxAssistantMessage([fauxToolCall('codemode', { code: text.slice(5) })], {
+    if (last.role === 'user' && text.startsWith('SEND '))
+      return fauxAssistantMessage([fauxToolCall('message', JSON.parse(text.slice(5)))], {
         stopReason: 'toolUse',
       })
     return fauxAssistantMessage(last.role === 'toolResult' ? 'Told.' : `Answer from ${name}`)
@@ -66,27 +66,27 @@ async function ultimate(userHome: string, ultimateRoot: string, name: string) {
   return { server, agent, seen, log }
 }
 
-it('tells another running Ultimate one-way, and its @ultimate answers with a tell of its own', async () => {
+it('messages another running Ultimate one-way, and its @ultimate answers with a message of its own', async () => {
   const userHome = await temp('ultimate-remote-')
   homes.push(userHome)
   const ultimateRoot = await sourceCopy(userHome)
   const a = await ultimate(userHome, ultimateRoot, 'alpha')
   const b = await ultimate(userHome, ultimateRoot, 'beta')
-  const tell = async (side: typeof a, code: string) =>
+  const tell = async (side: typeof a, args: object) =>
     (
       await (await side.server.harness.conversation(side.agent, context))!.submit(
-        { type: 'input', content: `TELL ${code}` },
+        { type: 'input', content: `SEND ${JSON.stringify(args)}` },
         context,
       )
     ).wait(context)
-  await tell(a, `return await tools.tell({ project: 'beta', text: 'Did it land?' })`)
+  await tell(a, { to: 'project:beta', text: 'Did it land?' })
   // B's @ultimate got it, from A's Ultimate, one-way, and read how to answer.
   await until(async () => (await b.log()).some((m) => m.from === 'remote'))
   const received = (await b.log()).find((m) => m.from === 'remote')!
   expect(received).toMatchObject({ to: b.agent, reply: false, remote: { project: 'alpha' } })
   await until(() => b.seen.some((text) => text.startsWith('Message from @ultimate@alpha on ')))
   expect(b.seen.find((text) => text.startsWith('Message from @ultimate@alpha on '))).toContain(
-    'tools.tell({ project: "alpha"',
+    'message {to: "project:alpha"',
   )
   const [told] = (await a.log()).filter((m) => m.to === 'remote')
   expect(told).toMatchObject({
@@ -95,10 +95,10 @@ it('tells another running Ultimate one-way, and its @ultimate answers with a tel
     state: 'delivered',
     remote: { project: 'beta', id: received.id },
   })
-  // B's answer to its own input stays there; the answer A gets is B's own tell.
+  // B's answer to its own input stays there; the answer A gets is B's own message.
   await b.server.harness.waitForIdle(context)
   expect((await a.log()).filter((m) => m.from === 'remote')).toEqual([])
-  await tell(b, `return await tools.tell({ project: 'alpha', text: 'Landed abc.' })`)
+  await tell(b, { to: 'project:alpha', text: 'Landed abc.' })
   await until(async () => (await a.log()).some((m) => m.from === 'remote'))
   expect((await a.log()).find((m) => m.from === 'remote')).toMatchObject({
     to: a.agent,
@@ -107,10 +107,8 @@ it('tells another running Ultimate one-way, and its @ultimate answers with a tel
     remote: { project: 'beta' },
   })
   // reply: true is refused before anything is sent.
-  await tell(a, `return await tools.tell({ project: 'beta', text: 'Wait for me', reply: true })`)
+  await tell(a, { to: 'project:beta', text: 'Wait for me', reply: true })
   await a.server.harness.waitForIdle(context)
-  expect(a.seen.some((text) => text.includes('tell is one-way: send it without reply: true'))).toBe(
-    true,
-  )
+  expect(a.seen.some((text) => text.includes('A message to another project is one-way'))).toBe(true)
   expect((await b.log()).filter((m) => m.from === 'remote')).toHaveLength(1)
 })

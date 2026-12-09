@@ -1,19 +1,11 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { CircleCheck, GitFork, StickyNote, Sunrise } from '@lucide/solid'
-import { Match, Show, Switch } from 'solid-js'
+import { GitFork, StickyNote, Sunrise } from '@lucide/solid'
+import { Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
-import {
-  renderEntry,
-  switchConversation,
-  type SolidEntryProps,
-  type SolidToolProps,
-} from '@/sdk/solid'
-import { parseConversationId } from '../../lib/ids.shared.ts'
+import { renderEntry, switchConversation, type SolidEntryProps } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { NoteEntry } from '../entries/refs.ts'
 import { BranchedEntry } from './entries.shared.ts'
-import { FinishedEntry } from './refs.ts'
 
 export const Branched = renderEntry(BranchedEntry, function BranchedLine(props) {
   const branch = () => props.entry.data.branch
@@ -48,42 +40,6 @@ export function Woken(_props: SolidEntryProps) {
         woke after compaction
       </span>
     </div>
-  )
-}
-
-export function Finished(props: SolidEntryProps) {
-  const data = () => {
-    const entry = props.entry
-    return FinishedEntry.is(entry) || NoteEntry.is(entry) ? entry.data : undefined
-  }
-  return (
-    <Show when={data()?.from}>
-      {(from) => (
-        <section
-          class="min-w-0 rounded-md border border-l-2 border-border border-l-success/70 bg-muted/20"
-          data-lineage-finished={from()}
-        >
-          <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
-            <CircleCheck class="size-3.5 shrink-0 text-success" />
-            <Button
-              aria-label={`Open #${from()} (finished at entry ${props.entry.id})`}
-              class="flex min-w-0 shrink items-center gap-1.5 text-left font-mono text-[11px] font-normal text-foreground hover:underline"
-              onClick={() => switchConversation(from())}
-              size={null}
-              title={`Open #${from()}`}
-              type="button"
-              variant={null}
-            >
-              <ConversationRef id={from()} title={data()?.title} />
-              <span class="shrink-0">finished</span>
-            </Button>
-          </header>
-          <div class="min-w-0 px-3 py-2.5 text-[13px] leading-relaxed">
-            <Markdown text={data()?.text ?? ''} />
-          </div>
-        </section>
-      )}
-    </Show>
   )
 }
 
@@ -126,49 +82,15 @@ function NoteCard(props: {
   )
 }
 
-export const Note = renderEntry(NoteEntry, function NoteRow(props) {
-  const data = () => props.entry.data
+export function Note(props: SolidEntryProps) {
+  const data = () => props.entry.data as { from?: ConversationId; text?: string } | undefined
   return (
-    <Switch
-      fallback={
-        <NoteCard
-          card={`at entry ${props.entry.id}`}
-          id={data().from}
-          label="Note from"
-          note="received"
-          text={data().text}
-        />
-      }
-    >
-      <Match when={data().source === 'finished'}>
-        <Finished entry={props.entry} core={props.core} />
-      </Match>
-    </Switch>
-  )
-})
-
-export function NoteCall(props: SolidToolProps) {
-  const destination = () => {
-    const left = /^Left a note in #(\d+)\.$/.exec(props.call.output)
-    const to = left ? Number(left[1]) : props.call.args.to
-    return typeof to === 'number'
-      ? parseConversationId(to)
-      : typeof to === 'string'
-        ? to
-        : undefined
-  }
-  return (
-    <Show
-      when={props.call.status !== 'error' && props.call.status !== 'interrupted'}
-      fallback={props.core}
-    >
-      <NoteCard
-        card={`in call ${props.call.id}`}
-        id={destination()}
-        label="Note →"
-        note="left"
-        text={typeof props.call.args.text === 'string' ? props.call.args.text : ''}
-      />
-    </Show>
+    <NoteCard
+      card={`at entry ${props.entry.id}`}
+      id={data()?.from}
+      label={props.entry.kind === 'lineage.finished' ? 'Finished' : 'Note from'}
+      note="received"
+      text={data()?.text ?? ''}
+    />
   )
 }

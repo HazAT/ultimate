@@ -154,14 +154,12 @@ it('keeps codemode guidance without repeating top-level tool schemas', async () 
   expect(text).toContain('extensions/codemode/README.md')
   expect(text).not.toContain('declare const ultimate')
   expect(text).toContain('### `action`')
-  expect(text).toContain('### `tell`')
   expect(agent.tools.map((tool) => tool.name)).toContain('read')
   expect(text).not.toContain('### `read`')
   expect(text).toMatch(
     /Every other top-level tool except `write`, `edit` is also `await tools.<name>\(same args\)`/,
   )
   expect(agent.tools.map((tool) => tool.name)).not.toContain('action')
-  expect(agent.tools.map((tool) => tool.name)).not.toContain('tell')
   const tool = agent.tools.find((item) => item.name === 'codemode')!
   expect(tool.replay).toBe('safe')
   expect(tool.description).toContain('models.classify(')
@@ -400,20 +398,18 @@ it('calls extension actions with caller context and rejects missing or disabled 
   )
   expect(disabled.data.isError).toBe(true)
   expect(disabled.text).toContain('Extension action-test is disabled: cannot call action-test/echo')
-  for (const name of ['action', 'tell']) {
-    server.host.faux!.setResponses([
-      fauxAssistantMessage([fauxToolCall(name, { extension: 'action-test', action: 'echo' })], {
-        stopReason: 'toolUse',
-      }),
-      fauxAssistantMessage('Complete'),
-    ])
-    await server.root.submit({ type: 'input', content: `call ${name} directly` }, context)
-    await server.harness.waitForIdle(context)
-    const direct = (await server.root.context(context)).entries.findLast(
-      (entry) => entry.kind === 'pi.tool-result',
-    )!
-    expect(JSON.stringify(direct.model)).toContain(`Tool ${name} is not available`)
-  }
+  server.host.faux!.setResponses([
+    fauxAssistantMessage([fauxToolCall('action', { extension: 'action-test', action: 'echo' })], {
+      stopReason: 'toolUse',
+    }),
+    fauxAssistantMessage('Complete'),
+  ])
+  await server.root.submit({ type: 'input', content: 'call action directly' }, context)
+  await server.harness.waitForIdle(context)
+  const direct = (await server.root.context(context)).entries.findLast(
+    (entry) => entry.kind === 'pi.tool-result',
+  )!
+  expect(JSON.stringify(direct.model)).toContain('Tool action is not available')
 })
 
 it('discovers extension contracts: summaries first, then one api.ts and refs.ts by name', async () => {

@@ -30,10 +30,10 @@ import {
 import { parseConversationId, parseEntryId } from '../../lib/ids.shared.ts'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { ForkedHere, ForkMarker, forkPoints } from './fork.solid.tsx'
-import { MemoryCall, NotifyCall, RememberCall } from './calls.solid.tsx'
+import { MemoryCall, RememberCall } from './calls.solid.tsx'
 import { ForgetAction, MemoryDoc } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
-import { Branched, Finished, Note, NoteCall, Woken } from './rows.solid.tsx'
+import { Branched, Note, Woken } from './rows.solid.tsx'
 import { MEMORY_FOCUS, MEMORY_SURFACE } from './ui.solid.tsx'
 
 function MemorySource(props: { source: string; slug: string }) {
@@ -270,11 +270,11 @@ function MemorySurface() {
 const MEMORY_AFTER_REVIEW_ORDER = 70
 
 export default defineWebExtension({
-  tools: { note: NoteCall, notify: NotifyCall, memory: MemoryCall, remember: RememberCall },
+  tools: { memory: MemoryCall, remember: RememberCall },
   entries: {
     'lineage.branched': Branched,
     'lineage.note': Note,
-    'lineage.finished': Finished,
+    'lineage.finished': Note,
     'lineage.woken': Woken,
   },
   surfaces: [

@@ -92,7 +92,7 @@ const verbs: Record<string, LucideIcon> = {
 }
 
 const acknowledgement =
-  /^(Started subagent|Sent message to subagent) \d+\. Its report wakes you when it answers; no need to call notify\.(\n|$)/
+  /^(Started subagent|Sent message to subagent) \d+\. Its report wakes you when it answers\.(\n|$)/
 
 const resultLabels: Partial<Record<Phase, (agent: string) => string>> = {
   answered: (agent) => `${agent} answered`,

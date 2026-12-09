@@ -12,7 +12,7 @@ import { MEMORY_FOCUS, MEMORY_SURFACE, memoryChipClass } from './memory-chip.web
  * `MEMORY_FOCUS` the UI state key of the memory it shows unfolded and scrolled into view.
  */
 export { MEMORY_FOCUS, MEMORY_SURFACE } from './memory-chip.web.ts'
-export { Branched, FinishedEntry, MemoryDoc } from './refs.ts'
+export { Branched, MemoryDoc } from './refs.ts'
 export type { MemoryItem } from './refs.ts'
 /**
  * The "forked from" row a fork's transcript starts with: `source` names the conversation it forked, `at` the time of

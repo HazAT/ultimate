@@ -1175,34 +1175,6 @@ async function landedWhileBusy() {
 }
 const rootInputs = async (f: Awaited<ReturnType<typeof fixture>>, kind: string) =>
   (await f.opened.root.context(context)).entries.filter((entry) => entry.kind === kind)
-it.concurrent("keeps a landed branch open while it waits on a notify for a sibling's verification", async () => {
-  // Review of 0db0157: a notify must not hold back a branch's report, but a landing must not conclude the branch
-  // before the notify it waits on fires.
-  const { f, id } = await concluding()
-  await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = ROOT_CONVERSATION_ID
-  }, context)
-  const sibling = await f.opened.harness.createConversation(
-    { ownership: { kind: 'ownerless' } },
-    context,
-  )
-  const branch = (await f.opened.harness.conversation(id, context))!
-  await (
-    await branch.submit(
-      {
-        type: 'input',
-        content: `CALL ${JSON.stringify({ tool: 'notify', args: { id: sibling.id } })}`,
-      },
-      context,
-    )
-  ).wait(context)
-  await routed(f, id)
-  await f.service.submit(id, 'None', context)
-  await submitted(f, id)
-  await f.opened.root.waitForIdle(context)
-  expect(await concludedIds(f)).not.toContain(id)
-  expect((await f.service.get(id, context))?.landedOpen).toBeDefined()
-})
 it.concurrent('concludes a branch that landed while busy once its next run ends with nothing under way', async () => {
   const { f, id, open, branchRuns } = await landedWhileBusy()
   await f.opened.harness.commit(async (tx) => {

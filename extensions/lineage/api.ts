@@ -1,6 +1,5 @@
 /**
- * Lineage: branches fork @ultimate's context for one feature or fix, notes carry news between conversations without
- * waking them, and @ultimate keeps the project memory.
+ * Lineage: branches fork @ultimate's context for one feature or fix, and @ultimate keeps the project memory.
  */
 import type { ConversationId, EntryId, TaskId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
@@ -8,7 +7,7 @@ import { defineDoc } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
 import { MemoryDoc } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
-import type { BranchInput, leaveNote, startBranch } from './server.ts'
+import type { BranchInput, startBranch } from './server.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
 /** The project memory by slug (see `MemoryDoc`), on conversation 1 beside the other project-wide documents. */
@@ -52,12 +51,6 @@ export type LineageService = {
     },
     ctx: Context,
   ) => Promise<EntryId>
-  /** Leave `text` in conversation `to` for its next turn, without waking it. */
-  leaveNote: (
-    to: ConversationId,
-    text: string,
-    source?: Parameters<typeof leaveNote>[3],
-  ) => ReturnType<typeof leaveNote>
   /** Apply memory `ops` to the project memory in one atomic batch, written at `now`; returns what changed. */
   remember: (ops: readonly unknown[], ctx: Context, now?: number) => Promise<string>
   /** The project memory. */
@@ -76,6 +69,6 @@ export type MemorySearchService = {
 /** The extension point the `memory` tool's `query` searches through; recall provides it with classify. */
 export const MemorySearch = defineApi<MemorySearchService>()('lineage.memory-search')
 
-/** Branches, notes and project memory; core, so `need` it. */
+/** Branches and project memory; core, so `need` it. */
 export const LineageApi = defineApi<LineageService>()('lineage')
 export const tier = 'core'

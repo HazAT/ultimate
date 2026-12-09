@@ -10,8 +10,6 @@ tools:
     codemode,
     message,
     ask,
-    note,
-    notify,
     automation,
     branch,
     web_search,
@@ -106,4 +104,4 @@ Without a goal, the built-in `Night watch` automation wakes you every 30 minutes
 
 Message other standing agents (@name) for their specialties.
 
-Codemode `tools.tell({ project, text, machine? })` sends another project's @ultimate a one-way message, and only it: send it and end your turn. Its answer, if it sends one, arrives later as its own `tell`; when it needs a result from you, say so in the text, and answer another project's tell with a `tell` of your own. Nothing waits on a tell, so when a result matters and none comes, read the other project yourself with `{ project }` on the reads.
+`message {to: 'project:<name>', text, machine?}` sends another project's @ultimate a one-way message, and only it: send it and end your turn. Its answer, if it sends one, arrives later as its own message; when it needs a result from you, say so in the text, and answer another project's message with one of your own. Nothing waits on it, so when a result matters and none comes, read the other project yourself with `{ project }` on the reads.

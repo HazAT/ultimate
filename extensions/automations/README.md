@@ -12,10 +12,13 @@ Exactly one per automation:
   is an elapsed interval of at least one second (units s, m, h, d). A scheduler task sleeps until the persisted
   `nextAt`, so an overdue fire runs once after a restart. Editing other fields keeps the next fire time; resuming a
   spent one-shot is refused until its time is updated.
-- **Event.** `event: {name, where?}` fires for matching domain events after creation or resume. `automation events`
-  lists the supported names and filter fields. `where` compares top-level data with strict equality; a value `@name`
-  stands for that standing agent's conversation when the event comes, so `conversations.compacted where
-  conversation=@ultimate` follows @ultimate's current conversation.
+- **Event.** `event: {name, where?, once?}` fires for matching domain events after creation or resume. `automation
+  events` lists the supported names and filter fields. `where` compares top-level data with strict equality; a value
+  `@name` stands for that standing agent's conversation when the event comes, so `conversations.compacted where
+  conversation=@ultimate` follows @ultimate's current conversation, and `#12` stands for 12. `once: true` disables it
+  after its first fire. `conversations.answered {conversation, entry}` (one per run that ends with a final answer) is
+  how an agent hears when another conversation finishes: `{name: 'conversations.answered', where: {conversation: 12},
+  once: true}`; it requires `where.conversation` and `once`, so an answer never wakes in a loop.
 - **Context.** `condition: {metric: 'context', of: '@name' | '#id', above: 80}` fires when the conversation's context
   crosses `above`, then re-arms only after it drops below `above - 10`. The built-in `compaction-nudge` (setting
   `compaction.nudge`, `docs/settings.md`) uses `of: '*'`: every conversation that can call `compact` gets the nudge

@@ -130,7 +130,7 @@ For each submission it:
    - A failure wakes the submitter (`workspaces.lander-report`), which fixes the cause and submits again.
    - A landing ends the branch's work. The report is a note in the submitter. A later commit concludes the branch
      unless work remains: a running background command, or messages' `working` (a run, queued input, a busy subagent,
-     an open request from another project, a pending notify); a branch still under way is marked `landedOpen` instead. Next the starter gets the card cut to
+     an open request from another project); a branch still under way is marked `landedOpen` instead. Next the starter gets the card cut to
      one line plus the divergence: a waking input when that commit concluded the branch, else a note. A `landedOpen`
      branch is concluded when a later run ends with nothing under way, or else its starter wakes once with
      `workspaces.still-open`. A concluded branch's checkout is released. Roots and standing agents stay open; any later

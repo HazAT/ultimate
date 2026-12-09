@@ -40,8 +40,6 @@ import { emit } from '../../../server/events.ts'
 import messagesExtension, { actions } from '../server.ts'
 import { MessageEntry } from '../../entries/refs.ts'
 import { working } from '../route.ts'
-import { delivery } from '../delivery.ts'
-import { append } from '../log.ts'
 import { Started } from '../addresses.ts'
 import pauseExtension, { actions as pauseActions } from '../../pause/server.ts'
 import { Messages, MessageSent } from '../api.ts'
@@ -93,9 +91,9 @@ const reporter = defineTask<{ delivered: boolean }, { phase: 'deliver' | 'report
   abort: (_task, runtime, caller) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), caller),
 })
-/** Stands in for a notify on a conversation that never answers again (a concluded branch): asleep for good. */
-const pendingNotify = defineTask<{ target: number; wake: boolean }, { phase: 'wait' }, null>({
-  name: 'lineage.notify',
+/** Stands in for owed work that never settles: asleep for good. */
+const asleep = defineTask<null, { phase: 'wait' }, null>({
+  name: 'test.asleep',
   version: 1,
   initial: () => ({ phase: 'wait' }),
   phases: {
@@ -257,7 +255,7 @@ async function fixture(sendGate?: {
   prepared.registry.install(
     defineExtension({
       name: 'test-hold',
-      tasks: [anchor, reporter, pendingNotify],
+      tasks: [anchor, reporter, asleep],
       tools: [
         defineTool({
           name: 'hold',
@@ -490,6 +488,20 @@ it('records a one-way input answer without returning it to the sender', async ()
   const view = await f.recipient.context(context)
   expect(view.entries.find((e) => e.id === log.messages[0].answer)?.kind).toBe('pi.assistant')
   expect(await replies(f)).toHaveLength(0)
+})
+it('leaves a note with wake: false, starting no run in the recipient', async () => {
+  const f = await fixture()
+  await f.send(`#${f.recipient.id}`, 'Heads-up', { wake: false })
+  await until(async () => (await f.log())!.messages[0]?.state === 'delivered')
+  const view = await f.recipient.context(context)
+  const note = view.entries.find((e) => e.kind === 'board.message')!
+  expect(note.data).toMatchObject({ from: 1, text: 'Heads-up', delivery: 'note' })
+  expect(note.input).not.toBe(true)
+  expect(view.entries.filter((e) => e.kind === 'pi.assistant')).toHaveLength(0)
+  const results = (await f.opened.root.context(context)).entries.filter(
+    (e) => e.kind === 'pi.tool-result',
+  )
+  expect(JSON.stringify(results.at(-1)?.model)).toContain('Message 1 left as a note.')
 })
 async function worker(f: Awaited<ReturnType<typeof fixture>>) {
   const agent = await f.opened.root.agent(context)
@@ -1889,27 +1901,6 @@ it("leaves a branch's answer as a note while a subagent's report is still on its
   expect((await b.from())[1].report).toBeUndefined()
   await f.opened.harness.abortTask(pending, context)
 })
-it("wakes the starter with a branch's final answer while the branch waits on a notify", async () => {
-  // ultimate-eval ym6a: a branch notified on a sibling that had landed and concluded, so the notify never fired;
-  // its final report went as a note and the starter slept until the run was stopped.
-  const f = await fixture()
-  const b = await branched(f)
-  const notify = await f.opened.harness.commit(
-    (tx) =>
-      tx.createTask(
-        pendingNotify,
-        { target: 999, wake: true },
-        { conversationId: b.id, ownership: { kind: 'conversation' }, background: true },
-      ),
-    context,
-  )
-  await b.later('Waiting on #999 to land')
-  await until(async () => (await b.from()).length === 2)
-  expect((await b.from())[1].report).toBe(true)
-  // A landing still keeps the branch open for the notify's result (review of 0db0157).
-  expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBe(true)
-  await f.opened.harness.abortTask(notify, context)
-})
 it("keeps a landed branch open while an idle worker's test result is still owed", async () => {
   // Review of bedd54a3: the landing checked only the branch's own pending work and concluded it, so the worker's
   // result was dropped; a task that ended without delivering must not hold the branch open.
@@ -1927,15 +1918,11 @@ it("keeps a landed branch open while an idle worker's test result is still owed"
       agent: 'worker',
       background: true,
     }
-    const task = await tx.createTask(
-      pendingNotify,
-      { target: 999, wake: false },
-      {
-        conversationId: ROOT_CONVERSATION_ID,
-        ownership: { kind: 'conversation' },
-        background: true,
-      },
-    )
+    const task = await tx.createTask(asleep, null, {
+      conversationId: ROOT_CONVERSATION_ID,
+      ownership: { kind: 'conversation' },
+      background: true,
+    })
     ;(await tx.doc(PendingWork, ROOT_CONVERSATION_ID)).pending[id] = { [String(task)]: 'test' }
     return task
   }, context)
@@ -2176,68 +2163,28 @@ it("delivers another Ultimate's one-way message to @ultimate only, labelled as i
     `Message from @ultimate@poe2-rust on ${machineHostname()} (another project's Ultimate, not the user):`,
   )
   expect(delivered[0]).toContain(
-    `tools.tell({ project: "poe2-rust", machine: "${machineHostname()}", text })`,
+    `message {to: "project:poe2-rust", machine: "${machineHostname()}", text}`,
   )
   // Its answer stays here: nothing posts back.
   expect(other.posted).toEqual([])
 })
-// Review of e8cf5ec3: an inbound reply-expected tell from before the upgrade was settled "answered" with nothing sent.
-it('tells @ultimate its answer to a tell from before tells were one-way was not sent back', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const old = await f.opened.harness.commit(async (tx) => {
-    const message = await append(tx, {
-      from: 'remote',
-      to: ROOT_CONVERSATION_ID,
-      text: 'Status?',
-      reply: true,
-      state: 'sent',
-      remote: { ...from, key: 'before-upgrade' },
-    })
-    await tx.createTask(
-      delivery(f.host),
-      { message, steer: true, note: false, fromLabel: '@ultimate@poe2-rust', toLabel: '#1' },
-      {
-        conversationId: ROOT_CONVERSATION_ID,
-        ownership: { kind: 'conversation' },
-        background: true,
-      },
-    )
-    return message.id
-  }, context)
-  f.opened.harness.resume()
-  await until(async () => (await f.log())!.messages.find((m) => m.id === old)?.state === 'failed')
-  expect((await f.log())!.messages.find((m) => m.id === old)).toMatchObject({
-    error: 'Ultimate became one-way before this answer went back',
-    answer: expect.any(Number),
-  })
-  expect((await f.log())!.messages.filter((m) => m.re === old)).toEqual([])
-  const notes = (await f.opened.root.context(context)).entries.filter(
-    (e) => e.kind === 'board.one-way',
+/** The text of conversation `id`'s newest tool result. */
+async function lastResult(f: Awaited<ReturnType<typeof fixture>>, id = ROOT_CONVERSATION_ID) {
+  const conversation = (await f.opened.harness.conversation(id, context))!
+  const results = (await conversation.context(context)).entries.filter(
+    (e) => e.kind === 'pi.tool-result',
   )
-  expect(JSON.stringify(notes.map((e) => e.model))).toContain(
-    `tools.tell({ project: \\"poe2-rust\\", machine: \\"${machineHostname()}\\", text })`,
-  )
-  expect(other.posted).toEqual([])
-})
-it('tells one-way, and refuses reply: true at both ends, naming the one-way way', async () => {
+  return JSON.stringify(results.at(-1)?.model ?? null)
+}
+it("messages another project's @ultimate one-way, and refuses reply: true at both ends", async () => {
   const other = await otherUltimate(() => [200, { result: 41 }])
   const f = await remoteFixture(other.url)
-  await expect(
-    f
-      .service()
-      .tell(
-        ROOT_CONVERSATION_ID,
-        { project: 'poe2-rust', text: 'Did it land?', reply: true },
-        context,
-      ),
-  ).rejects.toThrow('tell is one-way: send it without reply: true and end your turn.')
+  await f.send('project:poe2-rust', 'Did it land?', { reply: true })
+  expect(await lastResult(f)).toContain('A message to another project is one-way')
   expect(other.posted).toEqual([])
   for (const reply of [undefined, false]) {
-    const told = await f
-      .service()
-      .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Landed abc.', reply }, context)
-    expect(told.delivered).toBe(41)
+    await f.send('project:poe2-rust', 'Landed abc.', reply === undefined ? {} : { reply })
+    expect(await lastResult(f)).toContain('Delivered to poe2-rust as its message 41.')
   }
   expect(other.posted.map((p) => p.body)).toEqual(
     Array(2).fill(
@@ -2258,14 +2205,21 @@ it('tells one-way, and refuses reply: true at both ends, naming the one-way way'
   await expect(
     actions.remote({ key: 'old', text: 'Status?', reply: true, from }, f.action()),
   ).rejects.toThrow(
-    `takes only one-way tells: update Ultimate on ${machineHostname()}, or tell with reply: false.`,
+    `takes only one-way messages: update Ultimate on ${machineHostname()}, or send with reply: false.`,
   )
   expect((await f.log())!.messages.filter((m) => m.from === 'remote')).toEqual([])
-  await expect(
-    f.service().tell(f.recipient.id, { project: 'poe2-rust', text: 'Hi' }, context),
-  ).rejects.toThrow("Only @ultimate tells another project's Ultimate")
+  await (
+    await f.recipient.submit(
+      { type: 'input', content: 'SEND {"to":"project:poe2-rust","text":"Hi"}' },
+      context,
+    )
+  ).wait(context)
+  expect(await lastResult(f, f.recipient.id)).toContain(
+    "Only @ultimate messages another project's Ultimate",
+  )
+  expect(other.posted).toHaveLength(2)
 })
-it('posts a tell a crash cut off once, after the restart, and settles it delivered', async () => {
+it('posts a cross-project message a crash cut off once, after the restart, and settles it delivered', async () => {
   // Before the post was a task, a crash between logging and posting left the message `sent` with nothing to post it.
   const keys: string[] = []
   const firstPostHangs = gate()
@@ -2279,29 +2233,26 @@ it('posts a tell a crash cut off once, after the restart, and settles it deliver
   await new Promise<void>((done) => other.listen(0, '127.0.0.1', done))
   servers.push(other)
   const f = await remoteFixture(`http://127.0.0.1:${(other.address() as AddressInfo).port}`)
-  const telling = f
-    .service()
-    .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Crash me' }, context)
-  const outcome = telling.then(
-    () => 'told',
-    () => 'cut off',
+  await f.opened.root.submit(
+    { type: 'input', content: 'SEND {"to":"project:poe2-rust","text":"Crash me"}' },
+    context,
   )
   await until(() => keys.length === 1)
   await f.opened.close()
-  expect(await outcome).toBe('cut off')
   await f.open()
   f.opened.harness.resume()
+  // The rerun message call finds its receipt: one logged message, posted again under the same key.
   await until(async () =>
-    (await f.log())!.messages.some((m) => m.to === 'remote' && m.state === 'delivered'),
+    (await lastResult(f)).includes('Delivered to poe2-rust as its message 12.'),
   )
   firstPostHangs.release()
   expect(keys).toHaveLength(2)
   expect(keys[1]).toBe(keys[0])
-  expect((await f.log())!.messages.find((m) => m.to === 'remote')).toMatchObject({
-    remote: { project: 'poe2-rust', id: 12 },
-  })
+  expect((await f.log())!.messages.filter((m) => m.to === 'remote')).toMatchObject([
+    { state: 'delivered', remote: { project: 'poe2-rust', id: 12 } },
+  ])
 })
-it('stops an outstanding tell with its conversation and marks it failed', async () => {
+it('stops an outstanding cross-project message with its conversation and marks it failed', async () => {
   const neverAnswers = gate()
   const other = createServer(async (request, response) => {
     for await (const chunk of request) void chunk
@@ -2311,16 +2262,12 @@ it('stops an outstanding tell with its conversation and marks it failed', async 
   await new Promise<void>((done) => other.listen(0, '127.0.0.1', done))
   servers.push(other)
   const f = await remoteFixture(`http://127.0.0.1:${(other.address() as AddressInfo).port}`)
-  const telling = f
-    .service()
-    .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Stop me' }, context)
-  const outcome = telling.then(
-    () => 'told',
-    (error: Error) => error.message,
+  await f.opened.root.submit(
+    { type: 'input', content: 'SEND {"to":"project:poe2-rust","text":"Stop me"}' },
+    context,
   )
   await until(async () => !!(await f.log())?.messages.some((m) => m.to === 'remote'))
   await f.opened.root.abort(context)
-  expect(await outcome).not.toBe('told')
   neverAnswers.release()
   expect((await f.log())!.messages.find((m) => m.to === 'remote')).toMatchObject({
     state: 'failed',
@@ -2331,12 +2278,10 @@ it('names the project when another Ultimate cannot be reached, and marks the mes
   const closed = await otherUltimate(() => [200, {}])
   servers.pop()!.close()
   const f = await remoteFixture(closed.url)
-  await expect(
-    f.service().tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Hi' }, context),
-  ).rejects.toThrow(`poe2-rust on this machine did not answer at ${closed.url}`)
+  await f.send('project:poe2-rust', 'Hi')
+  expect(await lastResult(f)).toContain(`poe2-rust on this machine did not answer at ${closed.url}`)
   expect((await f.log())!.messages.at(-1)).toMatchObject({ to: 'remote', state: 'failed' })
   const stopped = await remoteFixture()
-  await expect(
-    stopped.service().tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Hi' }, context),
-  ).rejects.toThrow('poe2-rust is not running on this machine')
+  await stopped.send('project:poe2-rust', 'Hi')
+  expect(await lastResult(stopped)).toContain('poe2-rust is not running on this machine')
 })
