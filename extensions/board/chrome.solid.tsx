@@ -15,7 +15,16 @@ import {
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { StandingAction } from '../subagents/refs.ts'
-import { FILTER, SELECTED, SURFACE, UNLOADED, amber, filterFor, keyOf } from './items.web.ts'
+import {
+  FILTER,
+  SELECTED,
+  SURFACE,
+  UNLOADED,
+  amber,
+  asFilter,
+  filterFor,
+  keyOf,
+} from './items.web.ts'
 import type { Anchor, Answered, Filter, Selection } from './items.web.ts'
 
 const emptyWords: Record<Filter, string> = {
@@ -145,7 +154,8 @@ export function LinkOverlay(props: { entries: readonly Anchor[] }) {
   }
 
   useEvent('inbox:open', (value) => {
-    const { key, message } = value as { key?: string; message?: number }
+    const { key, message, filter } = value as { key?: string; message?: number; filter?: string }
+    if (filter) setFilter(asFilter(filter))
     open(keyOf(key ?? message))
   })
   onSettled(() => {

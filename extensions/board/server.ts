@@ -178,7 +178,6 @@ export default function boardExtension(host: ExtensionHost) {
         owner: data.owner,
         conversation: data.conversation,
       })),
-    { from: 'now' },
   )
   return defineExtension({
     name: 'board',
