@@ -24,6 +24,34 @@ export function Counts(props: { additions: number; deletions: number; class?: st
   )
 }
 
+const totalsOf = (files: readonly DiffFile[]) =>
+  files.reduce(
+    (sum, file) => ({
+      additions: sum.additions + file.additions,
+      deletions: sum.deletions + file.deletions,
+    }),
+    { additions: 0, deletions: 0 },
+  )
+
+export function DiffBadge() {
+  const shown = useConversationId()
+  return (
+    <Show when={shown()} keyed>
+      {(id) => <ShownBadge id={id} />}
+    </Show>
+  )
+}
+
+function ShownBadge(props: { id: ConversationId }) {
+  const diff = useBranchDiffReadAgainOnWorktreeChanges(() => props.id)
+  const files = () => diff.data()?.files ?? []
+  return (
+    <Show when={files().length}>
+      <Counts {...totalsOf(files())} class="text-[10.5px]" />
+    </Show>
+  )
+}
+
 const notShown = (file: DiffFile) =>
   file.binary
     ? 'binary'
@@ -119,15 +147,7 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
       queueMicrotask(() => rows.get(path)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
     },
   )
-  const totals = createMemo(() =>
-    props.diff.files.reduce(
-      (sum, file) => ({
-        additions: sum.additions + file.additions,
-        deletions: sum.deletions + file.deletions,
-      }),
-      { additions: 0, deletions: 0 },
-    ),
-  )
+  const totals = createMemo(() => totalsOf(props.diff.files))
   return (
     <>
       <div class="flex items-center gap-2 px-3 pb-1 section-label">

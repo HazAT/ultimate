@@ -1,5 +1,6 @@
 The right panel's Diff tab: a branch conversation's changes against its target, file by file, in plain coloured lines.
 
+The tab comes first in the row, and its pill shows the shown branch's `+N −M` in green and red while it has changes.
 The tab is there only while the shown conversation has a worktree, or had one (`ultimate.workspaces` says `ready` or
 `removed`), through the panel's `when`. What it shows:
 

@@ -7,7 +7,7 @@ import type { RootDocs } from '@/sdk/solid'
 import { UnderRow } from '../sidebar/ui.solid.tsx'
 import type { WorkspaceIndex } from '../workspaces/types.ts'
 import { useBranchDiffReadAgainOnWorktreeChanges, useFileToReveal } from './changes.solid.tsx'
-import { Counts, DiffPanel } from './panel.solid.tsx'
+import { Counts, DiffBadge, DiffPanel } from './panel.solid.tsx'
 
 const PANEL = 'diff'
 const SIDEBAR_FILES = 3
@@ -83,7 +83,8 @@ export default defineWebExtension({
       title: 'Diff',
       icon: FileDiff,
       component: DiffPanel,
-      order: 5,
+      badge: DiffBadge,
+      order: 0,
       when: hasBranch,
       docs: [WORKSPACES],
     },

@@ -51,6 +51,8 @@ export interface PanelContribution {
   when?: (conversation: ConversationSummary, docs: RootDocs) => boolean
   /** Kinds of the root conversation's documents `when` reads. */
   docs?: readonly string[]
+  /** A small mark after the tab's icon and title, such as a count; it stays when the tab shrinks to its icon. */
+  badge?: Component
 }
 
 /**
