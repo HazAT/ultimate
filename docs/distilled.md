@@ -74,4 +74,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | 8. Keep only System                                                                                                                    | 8067    | 288   |
 | I. Sender and review comments go (sender deleted; review is a plain diff viewer opened from the workspaces' progress and landing rows) | 2576    | 88    |
 | B. Side chat off by default                                                                                                            | 11      | 33    |
-| 6. @ultimate is the tally                                                                                                              | 6809    | 802   |
+| 6. @ultimate is the tally                                                                                                              | 6811    | 806   |
