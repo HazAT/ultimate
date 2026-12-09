@@ -9,7 +9,7 @@ const holders = (host: Host) => {
   return byHarness.get(harness)!
 }
 
-// Pi upstream: @earendil-works/pi-durable@1.8.0 — patched Harness.hold()/release() keep the scheduler from starting tasks.
+// Pi upstream: @earendil-works/pi-durable@1.9.0 — patched Harness.hold()/release() keep the scheduler from starting tasks.
 export function hold(host: Host, holder: string) {
   holders(host).add(holder)
   host.harness().hold()

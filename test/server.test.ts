@@ -689,7 +689,7 @@ export default host => {
       ],
     ])
   })
-  it('orders live-added sections and tools deterministically across reopen', async () => {
+  it('sends only a live-added section and tool, and nothing after reopen', async () => {
     const { server, options } = await fixture(false, {
       a: orderedSource('a'),
       prompt: orderedSource('prompt', -100),
@@ -711,8 +711,8 @@ export default host => {
     const message = systems.at(-1)!.model![0]
     expect(message.role).toBe('system')
     if (message.role !== 'system') throw new Error('Expected system message')
-    expect(Object.keys(message.sections!)).toEqual(['prompt', 'new', 'a'])
-    expect(message.toolsAdded!.map((tool) => tool.name)).toEqual(['prompt', 'new', 'a'])
+    expect(Object.keys(message.sections!)).toEqual(['new'])
+    expect(message.toolsAdded!.map((tool) => tool.name)).toEqual(['new'])
     const lastId = systems.at(-1)!.id
     await server.vite.watcher.close()
     await server.close()

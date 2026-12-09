@@ -8,7 +8,7 @@ import type {
   JsonObject,
 } from '@earendil-works/pi-durable'
 
-// Pi upstream: @earendil-works/pi-durable@1.8.0 src/storage/sqlite/migrations.ts — conversation/entry JSON records and document revisions; fork cutoffs follow src/storage/sqlite/storage.ts. Drop when Pi's SQLite storage opens over a read-only connection: 1.7.0's readOnly Harness still sets WAL mode, runs migrations and checkpoints the file on close.
+// Pi upstream: @earendil-works/pi-durable@1.9.0 src/storage/sqlite/migrations.ts — conversation/entry JSON records and document revisions; fork cutoffs follow src/storage/sqlite/storage.ts. Drop when Pi's SQLite storage opens over a read-only connection: 1.7.0's readOnly Harness still sets WAL mode, runs migrations and checkpoints the file on close.
 export function openChapter(database: string) {
   const db = new DatabaseSync(database, { readOnly: true })
   const schema = Number(

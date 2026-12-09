@@ -1269,7 +1269,7 @@ export default function subagents(
             }
           }, context)
         },
-        // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook.
+        // Pi upstream: @earendil-works/pi-durable@1.9.0 — patched transactional beforeInput hook.
         prepareInput: async () => {
           await agentDefinitions(host)
         },
@@ -1461,7 +1461,7 @@ export default function subagents(
               (await workspaces.git(parent.cwd ?? host.projectRoot, 'status', '--porcelain'))
                 ? '\nWarning: parent has uncommitted changes; they are not in the worktree.'
                 : ''
-            // Pi upstream: @earendil-works/pi-durable@1.8.0 src/harness/tool.ts — internal ToolTaskInput.assistant locates the calling assistant; a nested call (codemode) has it on its model-issued ancestor. Drop when ToolExecutionApi exposes the calling assistant entry ID.
+            // Pi upstream: @earendil-works/pi-durable@1.9.0 src/harness/tool.ts — internal ToolTaskInput.assistant locates the calling assistant; a nested call (codemode) has it on its model-issued ancestor. Drop when ToolExecutionApi exposes the calling assistant entry ID.
             let input = (await api.getTask(api.taskId, context))?.input as ToolTaskInput | undefined
             while (input?.kind === 'nested')
               input = (await api.getTask(input.parent, context))?.input as ToolTaskInput | undefined

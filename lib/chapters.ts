@@ -107,7 +107,7 @@ export async function inputToUnknown(
 
 export function inFlight(database: string): number[] {
   if (!existsSync(database)) return []
-  // Pi upstream: @earendil-works/pi-durable@1.8.0 src/storage/sqlite/migrations.ts — tasks.status is terminal once a task ended; background tasks (schedules, watchers) always live. Drop when Pi Durable reads a closed store's task graph.
+  // Pi upstream: @earendil-works/pi-durable@1.9.0 src/storage/sqlite/migrations.ts — tasks.status is terminal once a task ended; background tasks (schedules, watchers) always live. Drop when Pi Durable reads a closed store's task graph.
   const db = new DatabaseSync(database, { readOnly: true })
   try {
     const hasTaskSchema = db
@@ -173,7 +173,7 @@ export async function continueChapterIds(home: string, name: string) {
 }
 
 function raiseNextIdPastOtherChapters(from: string[], to: string) {
-  // Pi upstream: @earendil-works/pi-durable@1.8.0 src/storage/sqlite/migrations.ts — durable_metadata.next_id (TEXT) is the next record id; storage reads it on open. Drop when Pi Durable takes a first record id when it creates storage.
+  // Pi upstream: @earendil-works/pi-durable@1.9.0 src/storage/sqlite/migrations.ts — durable_metadata.next_id (TEXT) is the next record id; storage reads it on open. Drop when Pi Durable takes a first record id when it creates storage.
   let next = 0
   for (const file of from) {
     if (!existsSync(file)) continue

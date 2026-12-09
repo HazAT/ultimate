@@ -255,7 +255,7 @@ export default (host: ExtensionHost) => {
   return defineExtension({
     name: 'plan',
     hooks: [
-      // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook.
+      // Pi upstream: @earendil-works/pi-durable@1.9.0 — patched transactional beforeInput hook.
       hook(GenerationTask, {
         prepareInput: async ({ conversationId }, ctx) => {
           if (await host.harness().snapshot(Plan, conversationId, ctx)) planned.add(conversationId)
