@@ -1,4 +1,10 @@
+import { ChevronRight } from '@lucide/solid'
 import { For, Show } from 'solid-js'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible.solid.tsx'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import {
@@ -20,9 +26,32 @@ const sum = (parts: Part[]) => parts.reduce((total, part) => total + part.tokens
 const tone = (percent: number) =>
   percent > 90 ? 'text-error' : percent > 70 ? 'text-warning' : undefined
 
+function Row(props: { group: string; part: Part }) {
+  return (
+    <Collapsible class="group/part">
+      <CollapsibleTrigger
+        aria-label={`${props.group} ${props.part.name}`}
+        class="flex h-6 w-full items-center gap-2 px-3 text-left hover:bg-accent/40"
+      >
+        <ChevronRight class="size-3 shrink-0 text-muted-foreground/70 transition-transform group-data-open/part:rotate-90" />
+        <span class="w-40 shrink-0 truncate text-foreground/85">{props.part.name}</span>
+        <span class="min-w-0 flex-1 truncate text-muted-foreground/70">{props.part.hint}</span>
+        <span class="w-12 shrink-0 text-right text-muted-foreground tabular-nums">
+          {formatTokens(props.part.tokens)}
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <pre class="mx-3 my-1 max-h-80 overflow-auto rounded-sm bg-muted/40 p-2 text-[11px] leading-4 whitespace-pre-wrap text-foreground/80">
+          {props.part.text}
+        </pre>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
 function Rows(props: { title: string; parts: Part[] }) {
   return (
-    <>
+    <Show when={props.parts.length > 0}>
       <div class="flex items-baseline gap-2 px-3 pt-3 pb-1">
         <span class="section-label">{props.title}</span>
         <span class="text-muted-foreground/70">{props.parts.length}</span>
@@ -31,17 +60,9 @@ function Rows(props: { title: string; parts: Part[] }) {
         </span>
       </div>
       <For each={props.parts} keyed={(part) => part.name}>
-        {(part) => (
-          <div class="flex h-6 items-center gap-2 px-3">
-            <span class="w-40 shrink-0 truncate text-foreground/85">{part().name}</span>
-            <span class="min-w-0 flex-1 truncate text-muted-foreground/70">{part().hint}</span>
-            <span class="w-12 shrink-0 text-right text-muted-foreground tabular-nums">
-              {formatTokens(part().tokens)}
-            </span>
-          </div>
-        )}
+        {(part) => <Row group={props.title} part={part()} />}
       </For>
-    </>
+    </Show>
   )
 }
 
@@ -82,7 +103,7 @@ function Breakdown() {
           )}
         </Show>
       </div>
-      <div class="max-h-[60vh] overflow-y-auto border-t border-border/70 pb-2">
+      <div class="max-h-[70vh] overflow-y-auto border-t border-border/70 pb-2">
         <Show
           when={prompt.data()}
           fallback={
@@ -94,6 +115,7 @@ function Breakdown() {
           {(shown) => (
             <>
               <Rows parts={shown().sections} title="System prompt" />
+              <Rows parts={shown().skills} title="Skills" />
               <Rows parts={shown().tools} title="Tools" />
             </>
           )}

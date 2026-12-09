@@ -11,6 +11,26 @@ const firstLine = (text: string) =>
     .map((line) => line.replace(/^[#>*\-\s]+/, '').trim())
     .find((line) => line && !line.startsWith('<')) ?? ''
 
+const unescape = (text: string) =>
+  text
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&amp;', '&')
+
+function skillsOf(listing: string | undefined) {
+  const blocks = listing?.matchAll(
+    /<skill>\s*<name>([^<]*)<\/name>\s*<description>([^<]*)<\/description>\s*<location>([^<]*)<\/location>\s*<\/skill>/g,
+  )
+  return [...(blocks ?? [])].map(([block, name, description, location]) => ({
+    name: unescape(name),
+    hint: unescape(description),
+    text: `${unescape(description)}\n\n${unescape(location)}`,
+    tokens: estimateTextTokens(block),
+  }))
+}
+
 export const actions = {
   prompt: implementAction(PromptAction, async (_args, { host, conversationId, signal }) => {
     const id = conversationId ?? ROOT_CONVERSATION_ID
@@ -31,11 +51,14 @@ export const actions = {
       sections: [...sections].map(([name, text]) => ({
         name,
         hint: firstLine(text),
+        text,
         tokens: estimateTextTokens(text),
       })),
+      skills: skillsOf(sections.get('skills')),
       tools: [...tools.values()].map((tool) => ({
         name: tool.name,
         hint: tool.description.split('\n')[0],
+        text: `${tool.description}\n\n${JSON.stringify(tool.parameters, null, 2)}`,
         tokens: estimateTextTokens(JSON.stringify(tool)),
       })),
     }

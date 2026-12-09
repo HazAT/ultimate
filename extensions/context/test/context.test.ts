@@ -11,7 +11,12 @@ it('reads the sections and tools of the current context, with later changes appl
   const messages = [
     system({
       content: 'base',
-      sections: { identity: '# You are Ultimate\nmore', tools: '<tools>\nRead files' },
+      sections: {
+        identity: '# You are Ultimate\nmore',
+        tools: '<tools>\nRead files',
+        skills:
+          '<available_skills>\n  <skill>\n    <name>verify-ui</name>\n    <description>Check a UI &amp; look</description>\n    <location>/s/verify-ui/SKILL.md</location>\n  </skill>\n</available_skills>',
+      },
       toolsAdded: [tool('read'), tool('bash')],
     }),
     { role: 'user', content: 'hi', timestamp: 0 } as Message,
@@ -25,8 +30,18 @@ it('reads the sections and tools of the current context, with later changes appl
     conversationId: 2,
     signal: new AbortController().signal,
   } as unknown as ActionContext)
-  expect(prompt.sections).toEqual([
-    { name: 'identity', hint: 'You are Ultimate', tokens: expect.any(Number) },
+  expect(prompt.sections.map((part) => [part.name, part.hint, part.text])).toEqual([
+    ['identity', 'You are Ultimate', '# You are Ultimate\nmore'],
+    ['skills', '', expect.stringContaining('<available_skills>')],
   ])
-  expect(prompt.tools).toEqual([{ name: 'read', hint: 'read things', tokens: expect.any(Number) }])
+  expect(prompt.skills).toEqual([
+    {
+      name: 'verify-ui',
+      hint: 'Check a UI & look',
+      text: 'Check a UI & look\n\n/s/verify-ui/SKILL.md',
+      tokens: expect.any(Number),
+    },
+  ])
+  expect(prompt.tools.map((part) => [part.name, part.hint])).toEqual([['read', 'read things']])
+  expect(prompt.tools[0].text).toContain('read things\nmore')
 })
