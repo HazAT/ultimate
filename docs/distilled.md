@@ -82,3 +82,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | B. Side chat off by default                                                                                                            | 11      | 33    |
 | 6. @ultimate is the tally                                                                                                              | 6811    | 806   |
 | 6b. Branches start from a handoff                                                                                                      | 48      | 34    |
+| F. One goal (plan and goal become one goal ledger per conversation)                                                                    | 3393    | 699   |
