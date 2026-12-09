@@ -34,6 +34,8 @@ import { Overview, Previews, Release } from '../api.ts'
 import { Concluded } from '../refs.ts'
 import { EventLog } from '../../../server/events.ts'
 import { Branch } from '../../lineage/api.ts'
+import { Messages } from '../../messages/api.ts'
+import { append } from '../../messages/log.ts'
 
 type Server = Awaited<ReturnType<typeof fauxServer>>
 const servers: Server[] = []
@@ -848,4 +850,56 @@ it('conclude and rename of a conversation a closed chapter holds name that chapt
     `Unknown conversation ${id}: chapter next holds it, and a closed chapter's conversations cannot be reached here`,
   )
   await opened.close()
+})
+
+it("an agent's conclude leaves a branch that still asks the user open, its question too", async () => {
+  // #38679 (08.12): @ultimate concluded a branch whose question to the user was open; the question was dismissed unseen.
+  const { server, create, action } = await launch()
+  const asker = await create()
+  const done = await create()
+  const caller = await create()
+  const question = await server.harness.commit(
+    (tx) =>
+      append(tx, {
+        from: asker,
+        to: 'user',
+        text: 'Which option?',
+        reply: true,
+        state: 'delivered',
+      }),
+    context,
+  )
+  const state = async () =>
+    (await server.harness.snapshot(Messages, ROOT_CONVERSATION_ID, context))!.messages.find(
+      (m) => m.id === question.id,
+    )?.state
+  expect(
+    await server.extensions.invoke(
+      'conversations',
+      'conclude',
+      { ids: [asker, done] },
+      new AbortController().signal,
+      caller,
+    ),
+  ).toMatchObject({
+    concluded: [done],
+    refused: [
+      {
+        id: asker,
+        message: question.id,
+        text: 'Which option?',
+        reason: expect.stringContaining('dismiss: true'),
+      },
+    ],
+  })
+  expect((await server.host.uiState(context))['ext.conversations.concluded']).toEqual([done])
+  await server.harness.waitForIdle(context)
+  expect(await state()).toBe('delivered')
+
+  // The user may still conclude it: their Conclude closes the question with it, as before.
+  expect(await action('conclude', { ids: [asker] })).toMatchObject({
+    status: 200,
+    data: { result: { concluded: [asker] } },
+  })
+  await until(async () => (await state()) === 'dismissed')
 })

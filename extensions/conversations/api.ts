@@ -111,6 +111,15 @@ export type PreviewsService = {
 }
 /** The extension point the Conclude action stops previews through; instance provides it. */
 export const Previews = defineApi<PreviewsService>()('conversations.previews')
+export type OpenAsksService = {
+  /** Read inside `tx` the questions to the user still open from conversations `ids`, oldest first. */
+  open(
+    tx: Tx,
+    ids: ConversationId[],
+  ): Promise<{ from: ConversationId; message: number; text: string }[]>
+}
+/** The extension point an agent's Conclude reads open questions to the user through; messages provides it. */
+export const OpenAsks = defineApi<OpenAsksService>()('conversations.open-asks')
 /** Stop external sessions and prevent them from restarting until the caller disposes the hold. */
 export const ExternalSessions = defineApi<{
   stop(ids: readonly ConversationId[]): Promise<Disposable>

@@ -63,7 +63,12 @@ Called from the browser with `api.action`, or from codemode with `tools.action({
   withdraws queued inputs, unless an agent concludes its own tree, since it would wait for itself. It then stops the
   tree's previews (`conversations.previews` point, instance provides it) and frees checkouts
   (`conversations.release`, workspaces provides it; unlanded or uncommitted work is kept). Returns
-  `{ concluded, stopped, previews, kept }`. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
+  `{ concluded, stopped, previews, kept }`. An agent's call (one with a `conversationId`) leaves open every id whose
+  tree still has a question to the user open, read through the `conversations.open-asks` point (messages provides it),
+  and concludes the rest: `refused: [{ id, message, text, reason }]` names each with its oldest open question, so the
+  question stays in the Inbox and the branch stays open, also across a chapter change. To conclude it anyway, close
+  the question first (`messages settle {messageId, text, dismiss: true}`). The user's own Conclude is not refused.
+  Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
   action stops work: the automatic conclude of a landed branch or an ended side chat calls `concludeIn` once the
   conversation is idle, and a finished script automation concludes its watcher in the commit that records the
   finish, even mid-turn.

@@ -98,7 +98,8 @@ closes the open one in the same commit (`state: 'dismissed'`, `closed: { replace
 The replaced card leaves the Inbox and every count but stays answerable, so an answer the user was sending still
 arrives, read as `Answer to message N, which your message M replaced:`. Standing agents keep several, since
 @ultimate's cards cover different branches. When conversations are concluded, the `Concluded` reactor closes their open
-and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits in the Inbox. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
+and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits in the Inbox. Only the user concludes a
+branch with a question still open: an agent's Conclude leaves it open (`conversations.open-asks`, which messages provides). A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
 started it (@ultimate when a coordinator or side chat started it), and the answer a `board.answered` note there;
 neither starts a run. While questions to the user are open (@ultimate sees every conversation's, anyone else its own),
 an input is preceded by a `board.open` note listing them and pointing to the Inbox when the open set changed since that

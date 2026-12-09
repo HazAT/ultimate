@@ -26,7 +26,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { LineageApi, Replies, Rewound } from '../lineage/api.ts'
-import { Concluded, ConversationsApi } from '../conversations/api.ts'
+import { Concluded, ConversationsApi, OpenAsks } from '../conversations/api.ts'
 import { append } from './log.ts'
 import { Messages, MessagesApi, MessageSent } from './api.ts'
 import type { Message } from './api.ts'
@@ -296,6 +296,14 @@ export default function messages(host: ExtensionHost) {
     },
     { from: 'now' },
   )
+  host.implement(OpenAsks, {
+    open: async (tx, ids) =>
+      (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.flatMap((m) =>
+        typeof m.from === 'number' && ids.includes(m.from) && openQuestion(m)
+          ? [{ from: m.from, message: m.id, text: m.text }]
+          : [],
+      ),
+  })
   host.implement(Branches, {
     starter: (id, ctx) => starterOf(host, id, ctx),
     working: (tx, id) => working(tx, id),
