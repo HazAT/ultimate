@@ -15,11 +15,20 @@ afterEach(async () => {
   for (const close of cleanup.splice(0).toReversed()) await close()
 })
 
+async function withSideChat(home: string) {
+  await mkdir(join(home, '.ultimate'), { recursive: true })
+  await writeFile(
+    join(home, '.ultimate/settings.json'),
+    JSON.stringify({ extensions: { enable: ['side-chat'] } }),
+  )
+}
+
 const long = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(40)
 
 it('opens a side chat at the top with its first row clear of the pinned prompt', async () => {
   const home = await temp('ultimate-fork-start-')
   cleanup.push(() => removeTemp(home))
+  await withSideChat(home)
   const server = await prebuiltServer({ userHome: home, home: join(home, 'state'), port: 0 })
   cleanup.push(() => server.close())
   server.host.faux!.setResponses(Array.from({ length: 5 }, () => fauxAssistantMessage(long)))
@@ -83,6 +92,7 @@ it('opens a side chat at the top with its first row clear of the pinned prompt',
 it('keeps a short fork of a long conversation whole, and stops paging', async () => {
   const home = await temp('ultimate-fork-short-')
   cleanup.push(() => removeTemp(home))
+  await withSideChat(home)
   const server = await prebuiltServer({ userHome: home, home: join(home, 'state'), port: 0 })
   cleanup.push(() => server.close())
   server.host.faux!.setResponses(Array.from({ length: 130 }, () => fauxAssistantMessage('short')))
