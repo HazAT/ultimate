@@ -12,7 +12,6 @@ import { expect, it } from 'vitest'
 import { Memory } from '../../lineage/api.ts'
 import { Messages } from '../../messages/api.ts'
 import { Family } from '../../models/api.ts'
-import { Tally } from '../../lineage/api.ts'
 import { Starts } from '../server.ts'
 import { context } from '../../../server/harness.ts'
 import { fauxServer, post, removeTemp, temp, until } from '../../../test/helpers.ts'
@@ -52,7 +51,6 @@ function onboarding(project: string): FauxResponseFactory {
         : call('read', { path: join(project, 'README.md') })
     if (last.role === 'toolResult' && last.toolName === 'read')
       return call('remember', {
-        root: 1,
         ops: [
           {
             op: 'add',
@@ -77,12 +75,12 @@ function onboarding(project: string): FauxResponseFactory {
       since.some((message) => message.role === 'toolResult' && message.toolName === 'remember') &&
       !said.startsWith('Reply from')
     )
-      return call('branch', { root: 1, prompt: said, isolated: false })
+      return call('branch', { prompt: said, isolated: false })
     return fauxAssistantMessage('Waiting.')
   }
 }
 
-it('onboards once per root with facts, choices, reading, first memories and a coordinator', async () => {
+it('onboards once with facts, choices, reading, first memories and a coordinator', async () => {
   const home = await temp('ultimate-onboarding-flow-')
   const project = join(home, 'project')
   await mkdir(join(project, '.ultimate'), { recursive: true })
@@ -106,7 +104,7 @@ it('onboards once per root with facts, choices, reading, first memories and a co
     const instructions = 'Focus on the API.\nKeep this verbatim.'
     const start = () =>
       post(server, '/api/extensions/onboarding/actions/start', {
-        args: { root: 1, instructions },
+        args: { instructions },
       })
     const [a, b] = await Promise.all([start(), start()])
     expect(a.status).toBe(200)
@@ -118,14 +116,11 @@ it('onboards once per root with facts, choices, reading, first memories and a co
     const starts = (await entries()).filter((entry) => entry.kind === 'onboarding.start')
     expect(starts).toHaveLength(1)
     expect(starts[0].data).toMatchObject({
-      root: 1,
       instructions,
       facts: {
         project: { name: 'project', path: project },
         firstRun: true,
         projectUndecided: true,
-        root: 1,
-        rootEmpty: true,
         gitReason: expect.any(String),
       },
     })
@@ -153,12 +148,10 @@ it('onboards once per root with facts, choices, reading, first memories and a co
     const completed = JSON.stringify(await entries())
     expect(completed).toContain('README.md')
     expect(completed).toContain('What should we do first?')
-    // The first memories land in the still-empty root, the user's instructions verbatim among them.
-    const memories = (await server.harness.snapshot(Memory, ROOT_CONVERSATION_ID, context))!
-      .memories
+    // The first memories land on @ultimate, the user's instructions verbatim among them.
+    const memories = (await server.harness.snapshot(Memory, id, context))!.memories
     expect(Object.keys(memories).toSorted()).toEqual(['project-overview', 'user-instructions'])
     expect(memories['user-instructions'].body).toBe(instructions)
-    expect((await server.root.context(context)).entries).toEqual([])
     expect((await start()).data.result).toEqual({ id })
     await (await server.harness.conversation(id, context))!.submit(
       { type: 'input', content: 'Explore a first feature' },
@@ -176,7 +169,7 @@ it('onboards once per root with facts, choices, reading, first memories and a co
         ) ?? false
       )
     })
-    // The first branch makes the root a tally and starts from the memory brief.
+    // The first branch starts from @ultimate's context, which holds the memories it wrote.
     const branch = (await server.harness.snapshot(
       Messages,
       ROOT_CONVERSATION_ID,
@@ -184,14 +177,11 @@ it('onboards once per root with facts, choices, reading, first memories and a co
     ))!.messages.find(
       (message) => message.from === id && message.text === 'Explore a first feature',
     )!.to as ConversationId
-    expect(
-      (await server.harness.snapshot(Tally, ROOT_CONVERSATION_ID, context))?.since,
-    ).toBeDefined()
-    const brief = (
-      await (await server.harness.conversation(branch, context))!.context(context)
-    ).messages.find((message) => message.role === 'user')
-    expect(JSON.stringify(brief)).toContain('<project_memory root=\\"#1\\">')
-    expect(JSON.stringify(brief)).toContain('user-instructions')
+    const inherited = JSON.stringify(
+      (await (await server.harness.conversation(branch, context))!.context(context)).messages,
+    )
+    expect(inherited).toContain('Onboarding started.')
+    expect(inherited).toContain('user-instructions')
   } finally {
     await server.close()
     await removeTemp(home)
@@ -218,7 +208,7 @@ it("starts the first branch on Get ready's model and thinking level, not on the 
     faux.appendResponses([answer])
     const last = transcript.messages.findLast((message) => message.role !== 'system')!
     return last.role === 'user' && text(last.content) === 'Build it'
-      ? call('branch', { root: 1, prompt: 'Build it', isolated: false })
+      ? call('branch', { prompt: 'Build it', isolated: false })
       : fauxAssistantMessage('Done.')
   }
   faux.setResponses([answer])

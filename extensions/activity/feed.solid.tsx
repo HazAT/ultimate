@@ -1,5 +1,5 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { CircleX, Cloud, GitFork, GitMerge, ScrollText, TriangleAlert } from '@lucide/solid'
+import { CircleX, Cloud, GitFork, GitMerge, TriangleAlert } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { For, Show, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
@@ -8,7 +8,7 @@ import { compareUrl } from '../../lib/compare.shared.ts'
 import { NoticeEvent } from '../../shared/events.ts'
 import type { EventData, EventRecord } from '../../shared/events.ts'
 import { ConversationRef, FeatureTag } from '../conversations/ui.solid.tsx'
-import { Branched, Rooted } from '../lineage/refs.ts'
+import { Branched } from '../lineage/refs.ts'
 import { CheckRan, SubmissionLanded } from '../workspaces/refs.ts'
 import { CommitCount, useGithubRepo } from '../workspaces/ui.solid.tsx'
 import { BackupEvent } from '../cloud/refs.ts'
@@ -17,7 +17,6 @@ import { activityRules } from './events.web.ts'
 export const { filters, shows, tone } = activityRules({
   landed: SubmissionLanded,
   branched: Branched,
-  rooted: Rooted,
   check: CheckRan,
 })
 
@@ -159,21 +158,6 @@ function Activity(props: { event: EventRecord; now: number }) {
         >
           <ConversationRef class={refClass} id={id} />
           <span class="shrink-0">from #{from}</span>
-        </Row>
-      )
-    }
-    if (Rooted.is(event)) {
-      const { id, intent } = event.data
-      return (
-        <Row
-          event={event}
-          icon={<ScrollText class={`${icon} text-brand`} />}
-          now={props.now}
-          target={{ conversation: id }}
-          title={`New root: ${intent}`}
-        >
-          <span class="shrink-0">new root</span>
-          <ConversationRef class={refClass} id={id} title={intent} />
         </Row>
       )
     }

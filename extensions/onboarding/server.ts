@@ -35,7 +35,6 @@ import {
 } from '../../lib/settings.ts'
 import type { ExtensionAction } from '../../server/actions.ts'
 import { SubagentsApi } from '../subagents/api.ts'
-import { LineageApi } from '../lineage/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { implementAction } from '../../lib/actions.ts'
 import {
@@ -197,21 +196,16 @@ export const actions: Record<string, ExtensionAction> = {
     )
     return { id }
   }),
-  start: implementAction(StartAction, async (args, { host, conversationId }) => {
-    const input = args as { root?: ConversationId; instructions?: string } | null
+  start: implementAction(StartAction, async (args, { host }) => {
+    const input = args as { instructions?: string } | null
     if (
       input !== null &&
       (typeof input !== 'object' ||
         Array.isArray(input) ||
-        (input.root !== undefined && (!Number.isSafeInteger(input.root) || input.root < 1)) ||
         (input.instructions !== undefined && typeof input.instructions !== 'string'))
     )
-      throw new Error('Expected root id and optional instructions')
-    const lineage = host.need(LineageApi)
-    const root =
-      input?.root ??
-      (conversationId === undefined ? undefined : await lineage.rootOf(conversationId, context)) ??
-      ROOT_CONVERSATION_ID
+      throw new Error('Expected optional instructions')
+    const root = ROOT_CONVERSATION_ID
     const harness = host.harness()
     const requestId = `onboarding:${root}`
     const existing = (await harness.snapshot(Starts, ROOT_CONVERSATION_ID, context))?.roots[
@@ -234,7 +228,6 @@ export const actions: Record<string, ExtensionAction> = {
       }, context)
       return { id: existing }
     }
-    if ((await lineage.rootOf(root, context)) !== root) throw new Error('Expected a project root')
     const id = await host.need(SubagentsApi).standing('ultimate', context)
     const project = await host.projectSetup()
     const checkout = await isolatable(host.projectRoot)
@@ -243,11 +236,6 @@ export const actions: Record<string, ExtensionAction> = {
       firstRun: !existsSync(marker(host.userHome)),
       projectUndecided: project.config && project.decision === null,
       ...('reason' in checkout ? { gitReason: checkout.reason } : {}),
-      root,
-      rootEmpty: await harness.commit(
-        async (tx) => !(await tx.scanEntries({ conversationId: root }, 1)).items.length,
-        context,
-      ),
     }
     const instructions = input?.instructions
     const conversation = (await harness.conversation(id, context))!
@@ -262,12 +250,11 @@ export const actions: Record<string, ExtensionAction> = {
           `First run: ${facts.firstRun}`,
           `Project setup undecided: ${facts.projectUndecided}`,
           `Git isolation: ${facts.gitReason ?? 'ready'}`,
-          `Root: ${root}; empty: ${facts.rootEmpty}`,
           ...(instructions === undefined ? [] : [`User instructions:\n${instructions}`]),
         ].join('\n'),
         entry: {
           kind: StartEntry.kind,
-          data: { root, ...(instructions === undefined ? {} : { instructions }), facts },
+          data: { ...(instructions === undefined ? {} : { instructions }), facts },
         },
         requestId,
         whenBusy: 'followUp',
@@ -434,7 +421,6 @@ export const actions: Record<string, ExtensionAction> = {
 }
 
 export default function onboarding(host: ExtensionHost) {
-  host.need(LineageApi)
   host.need(SubagentsApi)
   host.need(WorkspacesApi)
   return defineExtension({

@@ -26,8 +26,8 @@ export type OnboardingStatus = {
 }
 
 /**
- * `{ roots: { [root]: conversationId }, dismissed? }` on conversation 1: the onboarding conversation started for each
- * root, and whether the user dismissed the Start here card.
+ * `{ roots: { '1': conversationId }, dismissed? }` on conversation 1: the onboarding conversation once started (keyed
+ * `'1'`), and whether the user dismissed the Start here card.
  */
 export const StartsDoc = docRef<{ roots: Record<string, number>; dismissed?: boolean }>(
   'onboarding.starts',
@@ -41,13 +41,13 @@ export const FirstRunDoneAction = actionRef<null, { firstRun: boolean }>(
   'firstRunDone',
 )
 /**
- * `{ root?, instructions? }` → `{ id }`: start getting familiar with the project in @ultimate for root `root` (by
- * default the caller's), with the user's optional focus as `instructions`; `id` is @ultimate's conversation.
+ * `{ instructions? }` → `{ id }`: start getting familiar with the project in @ultimate, with the user's optional focus
+ * as `instructions`; `id` is @ultimate's conversation.
  */
-export const StartAction = actionRef<
-  { root?: ConversationId; instructions?: string },
-  { id: ConversationId }
->('onboarding', 'start')
+export const StartAction = actionRef<{ instructions?: string } | null, { id: ConversationId }>(
+  'onboarding',
+  'start',
+)
 /** No arguments → `{ dismissed: true }`: hide the Start here card for this project; ⌘K Get ready… still starts setup. */
 export const DismissAction = actionRef<null, { dismissed: boolean }>('onboarding', 'dismiss')
 /** No arguments → `{ id }`: have @ultimate walk the user through how Ultimate works again, without project setup. */

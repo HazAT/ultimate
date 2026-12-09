@@ -41,7 +41,7 @@ extension depending on an optional one. The core layers, lowest first, each depe
 3. conversations: titles, summaries, overview, concluding; `ConversationRef`, `FeatureTag`, `AgentMark`.
 4. workspaces: worktrees and the lander.
 5. subagents: child conversations and standing agents.
-6. lineage: roots, branches, tallies, notes.
+6. lineage: branches, notes, project memory.
 7. messages: delivery and the `branch` tool.
 8. automations: schedules, events and context triggers that wake conversations.
 9. manager: the Extensions panel and the project decision; then onboarding, which uses it, and agent.

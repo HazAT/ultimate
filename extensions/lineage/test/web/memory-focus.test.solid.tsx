@@ -6,7 +6,7 @@ import facet from '../../web.solid.tsx'
 
 const { clearFocus, forget } = vi.hoisted(() => ({
   clearFocus: vi.fn<(value: string | null, writer: string) => void>(),
-  forget: vi.fn<(slug: string, root: number, writer: string) => void>(),
+  forget: vi.fn<(slug: string, writer: string) => void>(),
 }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
@@ -17,8 +17,8 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     uiState: createUiState(undefined),
     registry: createRegistry(),
     api: {
-      action: (_ref: unknown, { slug, root }: { slug: string; root: number }) => {
-        forget(slug, root, writerNow())
+      action: (_ref: unknown, { slug }: { slug: string }) => {
+        forget(slug, writerNow())
         return Promise.resolve({ summary: 'Forgotten' })
       },
     },
@@ -41,10 +41,6 @@ vi.mock('@/sdk/solid', async (original) => ({
       ? [() => 'keep-it-small', (value: string | null) => clearFocus(value, writerNow())]
       : [() => undefined, () => {}],
 }))
-vi.mock('../../ui.solid.tsx', async (original) => ({
-  ...(await original<typeof import('../../ui.solid.tsx')>()),
-  useRoots: () => () => [1],
-}))
 
 it('opens the requested memory as the app, and attributes Forget to the agent who presses it', async () => {
   const Surface = facet.surfaces!.find((item) => item.id === 'memory')!.component
@@ -60,11 +56,11 @@ it('opens the requested memory as the app, and attributes Forget to the agent wh
   const agent = createAgent()
   allowAgentNameCollisions(
     'ui-sdk registers both TooltipTrigger and its Button',
-    'Forget keep-it-small from #1',
+    'Forget keep-it-small',
   )
-  const control = agent.snapshot().find((item) => item.label === 'Forget keep-it-small from #1')!
+  const control = agent.snapshot().find((item) => item.label === 'Forget keep-it-small')!
   expect(await agent.act({ steps: [{ ref: control.ref, action: 'press' }] })).toMatchObject({
     ok: true,
   })
-  expect(forget).toHaveBeenCalledExactlyOnceWith('keep-it-small', 1, 'agent')
+  expect(forget).toHaveBeenCalledExactlyOnceWith('keep-it-small', 'agent')
 })

@@ -1,50 +1,24 @@
 /**
- * Lineage for other extensions' browser code: the project's roots, a root's tally, landing links and compaction, the
- * branch and root events, and the Memory surface with its header point.
+ * Lineage for other extensions' browser code: the branch event, the project memory and the Memory surface.
  */
 import { Brain } from '@lucide/solid'
 import { omit } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { cn, getState, ROOT, showSurface, useDocOf, useUiState } from '@/sdk/solid'
-import type { ConversationId } from '@earendil-works/pi-durable'
-import { RootsDoc } from './refs.ts'
+import { cn, showSurface, useUiState } from '@/sdk/solid'
 import { MEMORY_FOCUS, MEMORY_SURFACE, memoryChipClass } from './memory-chip.web.ts'
 
 /**
- * `MEMORY_SURFACE` is the id of lineage's Memory surface (every root's project memory, grouped by kind);
+ * `MEMORY_SURFACE` is the id of lineage's Memory surface (the project memory, grouped by kind);
  * `MEMORY_FOCUS` the UI state key of the memory it shows unfolded and scrolled into view.
  */
 export { MEMORY_FOCUS, MEMORY_SURFACE } from './memory-chip.web.ts'
-export {
-  AbstractEntry,
-  Branched,
-  CompactAction,
-  FinishedEntry,
-  MemoryDoc,
-  RecentAction,
-  Rooted,
-  RootsDoc,
-  TallyDoc,
-} from './refs.ts'
+export { Branched, FinishedEntry, MemoryDoc } from './refs.ts'
 export type { MemoryItem } from './refs.ts'
 /**
  * The "forked from" row a fork's transcript starts with: `source` names the conversation it forked, `at` the time of
- * the fork point, `fresh` a fork that starts from the memory brief; the source button carries `label` and `title`.
+ * the fork point; the source button carries `label` and `title`.
  */
 export { ForkLine } from './fork-line.solid.tsx'
-
-/** The project's roots, live in every client; undefined until the stream delivers them. */
-export function useRoots() {
-  const roots = useDocOf(() => ROOT, RootsDoc)
-  return () => roots()?.roots
-}
-
-/** The project's roots as last streamed, for synchronous readers such as a command's `when`. */
-export function getRoots() {
-  return (
-    getState().docsOf[ROOT]?.[RootsDoc.kind] as { roots: ConversationId[] } | null | undefined
-  )?.roots
-}
 
 /** Opens the Memory surface, on memory `slug` unfolded when given. */
 export function useOpenMemory() {

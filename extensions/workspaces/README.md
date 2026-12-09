@@ -163,12 +163,10 @@ Anything that must follow every landing (a deploy, a notification) is an automat
 
 - `workspaces.landed` (`SubmissionLanded`): emitted in the commit that records a landing, also when only its push
   failed: submission, submitter and `at`, `sha`, `base`, `target`, lander, divergence, the submit-time subject, the
-  first ten commits with `commitCount`, the first eight paths and `pushed`. Lineage reacts with one landing note in the
-  submitter's tree root (unless the submitter is that root or has none); the lander calls no lineage service. The
-  note's model text cites `#<from>/<at>` and always says `Diverged: …`, but leaves out the submit-time summary, which
-  is often stale; it freezes the submitter's abstract instead (see the lineage README).
+  first ten commits with `commitCount`, the first eight paths and `pushed`. `landings { limit? }` returns the newest,
+  for the sidebar's Landed section.
 - `workspaces.landing-failed` (`SubmissionFailed`): submission, submitter, target and `reason`. It `fails`
-  `workspaces.landed`, so a wait on a landing ends with it. Failed submissions leave no root note.
+  `workspaces.landed`, so a wait on a landing ends with it.
 - `workspaces.check` (`CheckRan`): submission, command, `passed`, `failed`, `flaky` or `timeout`, and `ms`, once per
   run, reruns included.
 

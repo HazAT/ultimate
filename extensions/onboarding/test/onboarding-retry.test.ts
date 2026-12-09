@@ -15,8 +15,7 @@ it('starts onboarding once a model appears after a start that failed without one
       return fauxAssistantMessage('Welcome. First beat of the walkthrough.')
     }),
   )
-  const start = () =>
-    post(server, '/api/extensions/onboarding/actions/start', { args: { root: 1 } })
+  const start = () => post(server, '/api/extensions/onboarding/actions/start', { args: null })
   try {
     const id = (
       await post(server, '/api/extensions/subagents/actions/standing', {

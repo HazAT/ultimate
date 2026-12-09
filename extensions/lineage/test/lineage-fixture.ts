@@ -8,14 +8,7 @@ import { defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, beforeAll, expect } from 'vitest'
 import { context } from '../../../server/harness.ts'
-import {
-  branchProbe,
-  fauxServer,
-  post,
-  seedTally,
-  sourceCopy,
-  temp,
-} from '../../../test/helpers.ts'
+import { branchProbe, fauxServer, post, sourceCopy, temp } from '../../../test/helpers.ts'
 
 // Shared by the lineage test files: importing this registers their source fixture and server cleanup.
 let ultimateRoot: string
@@ -87,8 +80,6 @@ export async function fixture(reopen?: string) {
 }
 
 export const branchFrom = async (server: Server, args: Record<string, unknown>) => {
-  // An empty first conversation is a root that read nothing yet; one with history stays an ordinary root.
-  if (args.from === 1) await seedTally(server.harness)
   const { status, data } = await post(server, '/api/extensions/branch-probe/actions/branch', {
     args,
   })

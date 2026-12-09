@@ -25,10 +25,10 @@ import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
-import { LineageApi, Replies } from '../lineage/api.ts'
+import { LineageApi } from '../lineage/api.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { append } from './log.ts'
-import { Messages, MessagesApi, MessageSent } from './api.ts'
+import { Messages, MessagesApi } from './api.ts'
 import type { Message } from './api.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
 import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
@@ -48,8 +48,6 @@ import { route, working } from './route.ts'
 import { projectsSection, remoteAction, tellTask, tell } from './remote.ts'
 import { branchTool } from './branch.ts'
 import { safeToRerun } from '../../lib/replay.ts'
-
-const EVENTS_PER_PAGE = 5000
 
 const EndRun = defineTask<null, { phase: 'end' }, { terminate: true }>({
   name: 'board.asked-ends-run',
@@ -283,24 +281,6 @@ export default function messages(host: ExtensionHost) {
   host.implement(Branches, {
     starter: (id, ctx) => starterOf(host, id, ctx),
     working: (tx, id) => working(tx, id),
-  })
-  host.implement(Replies, {
-    messaged: async (from, after) => {
-      const found = new Set<ConversationId>()
-      for (let since = after; ;) {
-        const page = await host.eventLog.recent({
-          events: [MessageSent],
-          since,
-          order: 'ascending',
-          limit: EVENTS_PER_PAGE,
-        })
-        for (const { data } of page)
-          if (data.from === from && typeof data.to === 'number' && data.to !== from)
-            found.add(data.to)
-        if (page.length < EVENTS_PER_PAGE) return [...found]
-        since = page.at(-1)!.id
-      }
-    },
   })
   host.implement(MessagesApi, {
     answer: (messageId, text, ctx, device, call) =>

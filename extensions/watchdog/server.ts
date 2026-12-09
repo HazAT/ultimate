@@ -25,7 +25,6 @@ import { expiredCredential } from '../../lib/expired-credential.ts'
 import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
 import { ChildFailures, Standing } from '../subagents/api.ts'
-import { Roots, Tally } from '../lineage/api.ts'
 import { WatchdogApi } from './api.ts'
 import type { ReportedFailure } from './api.ts'
 import type { Failure } from './refs.ts'
@@ -33,11 +32,6 @@ import { FailureEntry, StandingFailureEntry } from './entries.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { createWake } from './wake.ts'
 import type { Wake } from './wake.ts'
-
-async function isTally(tx: Tx, id: ConversationId) {
-  if (!(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.includes(id)) return false
-  return (await tx.doc(Tally, id)).since !== undefined
-}
 
 export const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000]
 export const FAILURE_LIMIT = 20
@@ -412,10 +406,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
       if (task.state.status !== 'terminal' || task.state.outcome.status !== 'faulted') return
       const { message } = task.input as { message: Message }
       const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
-      const recipient =
-        typeof message.from === 'number' && !(await isTally(tx, message.from))
-          ? message.from
-          : ultimate
+      const recipient = typeof message.from === 'number' ? message.from : ultimate
       if (recipient === undefined)
         throw new Error('Watchdog needs @ultimate to report a faulted message delivery')
       const conversation = typeof message.to === 'number' ? message.to : recipient
@@ -488,7 +479,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
       const child = (await tx.conversation(task.conversationId))!
       const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
       const owner = child.owner?.conversationId
-      const recipient = owner !== undefined && !(await isTally(tx, owner)) ? owner : ultimate
+      const recipient = owner ?? ultimate
       if (recipient === undefined)
         throw new Error('Watchdog needs @ultimate to report a failed run')
       if (task.state.status !== 'terminal' || task.state.outcome.status !== 'failed') return

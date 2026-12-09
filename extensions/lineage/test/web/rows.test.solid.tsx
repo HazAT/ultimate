@@ -6,8 +6,7 @@ import { createTranscriptFrame, ROOT, Transcript } from '@/sdk/solid'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { BranchedEntry } from '../../entries.shared.ts'
-import { AbstractEntry } from '../../refs.ts'
-import { Abstract, Branched, Note } from '../../rows.solid.tsx'
+import { Branched, Note } from '../../rows.solid.tsx'
 
 const { switchConversation } = vi.hoisted(() => ({
   switchConversation: vi.fn<typeof import('@/sdk/solid').switchConversation>(),
@@ -19,7 +18,7 @@ vi.mock('@/sdk/solid', async (original) => ({
 
 const agent = createAgent()
 
-it('renders repeated branch and abstract rows by entry, and lets an agent open a branch', async () => {
+it('renders repeated branch rows by entry, and lets an agent open a branch', async () => {
   const branch = parseConversationId(42)
   const at = parseEntryId(9)
   const entry = (id: number, kind: string, data: EntryRecord['data']): EntryRecord => ({
@@ -30,27 +29,17 @@ it('renders repeated branch and abstract rows by entry, and lets an agent open a
   })
   const branched = (id: number) =>
     entry(id, BranchedEntry.kind, { branch, at, intent: 'Write notes' })
-  const abstract = (id: number) =>
-    entry(id, AbstractEntry.kind, {
-      conversation: branch,
-      at,
-      text: 'Notes drafted',
-      title: 'Write notes',
-    })
   const note = entry(25, 'lineage.note', { from: branch, text: 'The notes are ready.' })
   const { frame } = createTranscriptFrame()
   const view = renderSolid(() => (
     <Transcript value={frame}>
       <Branched core={null} entry={branched(21)} />
       <Branched core={null} entry={branched(22)} />
-      <Abstract core={null} entry={abstract(23)} />
-      <Abstract core={null} entry={abstract(24)} />
       <Note core={null} entry={note} />
     </Transcript>
   ))
   await settle()
   expect(view.querySelectorAll(`[data-lineage-branched="${branch}"]`)).toHaveLength(2)
-  expect(view.querySelectorAll(`[data-lineage-abstract="${branch}"]`)).toHaveLength(2)
   expect(view.querySelector('[data-lineage-note="received"]')?.textContent).toContain(
     'The notes are ready.',
   )

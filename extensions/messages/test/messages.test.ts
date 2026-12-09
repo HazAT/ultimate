@@ -1,4 +1,4 @@
-import type { ConversationId, TaskId, EntryId } from '@earendil-works/pi-durable'
+import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import {
   eventHost,
@@ -48,9 +48,9 @@ import { Messages, MessageSent } from '../api.ts'
 import { send as sendMessage } from '../send.ts'
 import { UserInputEvent } from '../../../shared/events.ts'
 import type { MessagesService } from '../api.ts'
-import { BranchReceipts, rootOf, startBranch } from '../../lineage/server.ts'
+import { BranchReceipts, historyBeforeCall, startBranch } from '../../lineage/server.ts'
 import type { BranchInput } from '../../lineage/server.ts'
-import { Branch, Roots, Tally } from '../../lineage/api.ts'
+import { Branch } from '../../lineage/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
 import { BackgroundGroups, PendingWork } from '../../coding-tools/api.ts'
 import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
@@ -190,7 +190,8 @@ async function fixture(sendGate?: {
             ? { concludedIn, concludedOnceIn }
             : name === 'lineage'
               ? {
-                  rootOf: (id: number, ctx: Context) => rootOf(host, id as ConversationId, ctx),
+                  historyBeforeCall: (api: Parameters<typeof historyBeforeCall>[1], ctx: Context) =>
+                    historyBeforeCall(host, api, ctx),
                   branch: (input: BranchInput, ctx: Context) => startBranch(host, input, ctx),
                 }
               : undefined
@@ -949,18 +950,12 @@ it('lets a subagent message only the conversation that started it', async () => 
   await send(run, 'user')
   expect((await f.log())!.messages.at(-1)).toMatchObject({ from: run, to: 'user' })
 })
-it('refuses self, unknown ids, tally roots and unknown names with valid names', async () => {
+it('refuses self, unknown ids and unknown names with valid names', async () => {
   const f = await fixture()
   await f.send('999')
   await f.send('@missing')
   expect(f.observed.join('\n')).toContain('Unknown conversation')
   expect(f.observed.join('\n')).toContain('@scout')
-  await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.push(f.recipient.id)
-    ;(await tx.doc(Tally, f.recipient.id)).since = 2 as EntryId
-  }, context)
-  await f.send(String(f.recipient.id))
-  expect(f.observed.join('\n')).toContain('use note')
   await f.send('#1')
   const view = await f.opened.root.context(context)
   expect(JSON.stringify(view.entries)).toContain('cannot message yourself')
@@ -1220,7 +1215,6 @@ it.each([false, true])(
       (candidate) => candidate.name === 'branch',
     )!
     await f.opened.harness.commit(async (tx) => {
-      ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots = [1 as ConversationId]
       await configure(tx, f.opened.root.id, { modelTools: { add: [tool] } })
     }, context)
     await f.opened.root.submit(
@@ -1417,7 +1411,6 @@ async function enableBranch(f: Awaited<ReturnType<typeof fixture>>) {
     (candidate) => candidate.name === 'branch',
   )
   await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots = [1 as ConversationId]
     if (tool) await configure(tx, f.opened.root.id, { modelTools: { add: [tool] } })
   }, context)
 }
@@ -1686,7 +1679,6 @@ it('forwards images into a new branch with its prompt', async () => {
   const f = await fixture()
   const tool = (await f.opened.root.agent(context)).deferred.find((t) => t.name === 'branch')!
   await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots = [1 as ConversationId]
     await configure(tx, f.opened.root.id, { modelTools: { add: [tool] } })
   }, context)
   await submitWithImages(

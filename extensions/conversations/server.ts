@@ -44,7 +44,6 @@ import {
   Overview,
   Previews,
   Release,
-  Trees,
 } from './api.ts'
 import {
   ActivityAction,
@@ -115,14 +114,9 @@ const ownedError = (id: ConversationId, owner: ConversationId) =>
     `#${id} is a subagent of #${owner}, not a top-level conversation; it concludes with its owner`,
   )
 
-async function refuseFixed(
-  host: Pick<ExtensionHost, 'want'>,
-  tx: Tx,
-  id: ConversationId,
-  verb: string,
-) {
-  if (await host.want(Trees)?.isRoot(tx, id))
-    throw new Error(`#${id} is a root; roots cannot be ${verb}`)
+async function refuseFixed(tx: Tx, id: ConversationId, verb: string) {
+  if (id === ROOT_CONVERSATION_ID)
+    throw new Error(`#${id} holds the project's shared state and cannot be ${verb}`)
   if ((await tx.doc(Fixed, id)).fixed)
     throw new Error(`#${id} is a standing agent; standing agents cannot be ${verb}`)
 }
@@ -252,7 +246,7 @@ export async function concludeIn(
     const found = await tx.conversation(id)
     if (!found) throw new Error(`Unknown conversation ${id}`)
     if (found.owner) throw ownedError(id, found.owner.conversationId)
-    await refuseFixed(host, tx, id, 'concluded')
+    await refuseFixed(tx, id, 'concluded')
   }
   const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
   const previous = ui['ext.conversations.concluded']
@@ -330,7 +324,6 @@ export async function subject(
 }
 
 export default (host: ExtensionHost) => {
-  host.want(Trees)
   host.want(Release)
   host.want(Previews)
   host.want(ExternalSessions)

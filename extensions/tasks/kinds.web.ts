@@ -30,7 +30,6 @@ const chores: Record<string, string> = {
   'pi.compaction': 'Compacting',
   'conversations.submit': 'Submitting to',
   'lineage.woken': 'Waking after compaction',
-  'lineage.rewind': 'Rewinding',
   'workspaces.prepare': 'Preparing a worktree for',
   'watchdog.failure': 'Reporting a failed run of',
   'goal.reminder': 'Updating the goal reminder',

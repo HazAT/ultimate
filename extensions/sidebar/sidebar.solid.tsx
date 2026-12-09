@@ -56,7 +56,7 @@ import { Landed, useLandings } from './landed.solid.tsx'
 import { LanderState } from './lander.solid.tsx'
 import { RowEnd, UnderRow, UnderUltimate } from './points.web.ts'
 import { Project } from './project.solid.tsx'
-import { InFlight, inFlight, MemoryRow, StandingFlights } from './root.solid.tsx'
+import { InFlight, inFlight, StandingFlights } from './root.solid.tsx'
 import { ChildRow, Row, RowMenu } from './rows.solid.tsx'
 import {
   shell,
@@ -87,16 +87,11 @@ function Tree() {
   const hidden = createMemo(() =>
     data.topLevel().filter((c) => !standingAgent(c) && data.hidden().has(c.id)),
   )
-  const rootIds = createMemo(() =>
-    listed()
-      .filter((c) => data.roots().has(c.id))
-      .map((c) => c.id),
-  )
-  const landings = useLandings(rootIds)
+  const landings = useLandings()
   const branches = createMemo(() => {
     const result = new Map<ConversationId, ConversationId[]>()
     for (const c of data.topLevel()) {
-      if (data.roots().has(c.id) || !c.branchOf) continue
+      if (!c.branchOf) continue
       const source = c.branchOf.conversationId
       const group = result.get(source) ?? []
       group.push(c.id)
@@ -121,14 +116,15 @@ function Tree() {
         visit(id)
       }
     }
-    for (const id of rootIds()) visit(id)
-    const delegatedByRoot = data
+    const ultimateId = data.ultimateId()
+    if (ultimateId !== undefined) visit(ultimateId)
+    const delegatedByUltimate = data
       .conversations()
       .filter(
         (c) =>
           c.external !== undefined &&
           c.parentConversationId !== undefined &&
-          data.roots().has(c.parentConversationId) &&
+          c.parentConversationId === ultimateId &&
           !data.hidden().has(c.id),
       )
     return [
@@ -139,7 +135,7 @@ function Tree() {
             open.has(c.id) ||
             ((c.label === 'acp' || c.external !== undefined) && !data.hidden().has(c.id)),
         ),
-      ...delegatedByRoot,
+      ...delegatedByUltimate,
     ].map((c) => c.id)
   })
   const starters = mapArray(flights, (id) => {
@@ -151,14 +147,14 @@ function Tree() {
     `#${id}`
   const flightIds = createMemo(() => new Set(flights()))
   const earlier = createMemo(() => {
-    const rest = listed().filter((c) => !data.roots().has(c.id) && !flightIds().has(c.id))
+    const rest = listed().filter((c) => !flightIds().has(c.id))
     const ids = new Set(rest.map((c) => c.id))
     return rest.filter((c) => !c.branchOf || !ids.has(c.branchOf.conversationId)).map((c) => c.id)
   })
   const concluded = createMemo(() => {
     const ids = new Set(hidden().map((c) => c.id))
     return hidden()
-      .filter((c) => data.roots().has(c.id) || !c.branchOf || !ids.has(c.branchOf.conversationId))
+      .filter((c) => !c.branchOf || !ids.has(c.branchOf.conversationId))
       .map((c) => c.id)
   })
   const ultimate = createMemo(() => data.topLevel().find((c) => c.id === data.ultimateId())?.id)
@@ -188,12 +184,7 @@ function Tree() {
   const nested = createMemo(() => new Set([...standingFlights().values()].flat()))
   const summary = createMemo(() => {
     const id = data.shownTop()
-    if (
-      id === undefined ||
-      data.roots().has(id) ||
-      data.hidden().has(id) ||
-      standingAgent(data.byConversation(id))
-    )
+    if (id === undefined || data.hidden().has(id) || standingAgent(data.byConversation(id)))
       return undefined
     const row = data.row(id)
     if (
@@ -256,7 +247,7 @@ function Tree() {
     )
   }
   const ownBranches = (id: ConversationId, closed: boolean) =>
-    data.roots().has(id) && !closed
+    id === data.ultimateId() && !closed
       ? []
       : (branches().get(id) ?? []).filter(
           (branch) => data.hidden().has(branch) === closed && !flightIds().has(branch),
@@ -273,12 +264,7 @@ function Tree() {
         cancel={() => setWarning(undefined)}
         confirm={confirmConclude}
       />
-      <Project
-        root={rootIds()[0]}
-        shown={rootIds()[0] !== undefined && rootIds()[0] === data.shownTop()}
-      >
-        <For each={rootIds()}>{(id) => tree(id)}</For>
-      </Project>
+      <Project />
       <nav aria-label="Conversations" class="flex flex-col gap-0.5">
         <div class="mb-2 flex flex-col gap-0.5 border-b border-border/60 pb-2">
           <Show when={ultimate()} keyed fallback={<StandingRow />}>
@@ -453,8 +439,7 @@ type TreeProps = {
 function ConversationTree(props: TreeProps) {
   const data = useData()
   const conversation = createMemo(() => data.byConversation(props.id))
-  const root = () => data.roots().has(props.id)
-  const children = () => (root() ? undefined : data.subagents().get(props.id))
+  const children = () => data.subagents().get(props.id)
   const branches = createMemo(() => (props.nested ? [] : props.branches(props.id, props.closed)))
   const expanded = () => data.expanded().includes(props.id)
   return (
@@ -472,9 +457,6 @@ function ConversationTree(props: TreeProps) {
         </Match>
         <Match when={standingAgent(conversation())}>
           <StandingRow id={props.id} />
-        </Match>
-        <Match when={root()}>
-          <MemoryRow id={props.id} working={data.busy(props.id)} />
         </Match>
       </Switch>
       <Show when={!props.nested}>

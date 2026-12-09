@@ -7,7 +7,6 @@ import {
   useProvided,
   cn,
   formatAgo,
-  formatTokens,
   keepLast,
   plural,
   Provided,
@@ -19,11 +18,10 @@ import {
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { Committed } from '../coding-tools/refs.ts'
 import { ActivityAction } from '../conversations/refs.ts'
-import { AgentMark, ConversationPhase, FeatureTag } from '../conversations/ui.solid.tsx'
-import { MemoryDoc, TallyDoc } from '../lineage/refs.ts'
-import { MEMORY_SURFACE, useOpenMemory } from '../lineage/ui.solid.tsx'
+import { ConversationPhase, FeatureTag } from '../conversations/ui.solid.tsx'
+import { MemoryDoc } from '../lineage/refs.ts'
 import { conversationState, conversationWait, waitLabel } from '../messages/ui.solid.tsx'
-import { RunsDoc } from '../subagents/refs.ts'
+import { RunsDoc, StandingDoc } from '../subagents/refs.ts'
 import { ProgressAction } from '../workspaces/refs.ts'
 import type { WorkspaceIndex } from '../workspaces/types.ts'
 import { CommitCount, Review } from '../workspaces/ui.solid.tsx'
@@ -40,7 +38,7 @@ import {
   workingLabels,
 } from './rows.solid.tsx'
 import { Section } from './section.solid.tsx'
-import { shell, useData, useSidebarState, useSurface } from './state.solid.tsx'
+import { shell, useData, useSidebarState } from './state.solid.tsx'
 import type { SidebarConversation } from './state.solid.tsx'
 import { SummaryHistory } from './summaries.solid.tsx'
 import { workOf } from './work.web.ts'
@@ -55,7 +53,7 @@ export function inFlight(
   if (working) return true
   if (
     landings.some(
-      (event) => event.from === conversation.id && (event.at ?? 0) >= (conversation.inputAt ?? 0),
+      (event) => event.from === conversation.id && event.at >= (conversation.inputAt ?? 0),
     )
   )
     return false
@@ -555,9 +553,9 @@ export function InFlight(props: {
 
 const kinds = ['decision', 'fact', 'lesson', 'archive'] as const
 
-export function useMemorySummary(id: () => ConversationId) {
-  const tally = useDocOf(id, TallyDoc)
-  const memory = useDocOf(id, MemoryDoc)
+export function useMemorySummary() {
+  const standing = useDocOf(() => ROOT, StandingDoc)
+  const memory = useDocOf(() => standing()?.ultimate, MemoryDoc)
   return createMemo(() => {
     const memories = Object.values(memory()?.memories ?? {})
     const counts = kinds
@@ -566,52 +564,6 @@ export function useMemorySummary(id: () => ConversationId) {
         return count ? plural(count, kind) : ''
       })
       .filter(Boolean)
-    const context = tally()
-    return {
-      total: memories.length,
-      tokens: context?.since === undefined ? undefined : (context.briefTokens ?? context.tokens),
-      counts: counts.join(' · ') || 'none yet',
-    }
+    return { total: memories.length, counts: counts.join(' · ') || 'none yet' }
   })
-}
-
-export function MemoryRow(props: { id: ConversationId; working: boolean }) {
-  const surface = useSurface()
-  const openMemory = useOpenMemory()
-  const shown = () => surface() === MEMORY_SURFACE
-  const memory = useMemorySummary(() => props.id)
-  return (
-    <div data-conversation={props.id} data-root-row={props.id}>
-      <Button
-        aria-current={shown() ? 'page' : undefined}
-        aria-label={`Project memory of #${props.id}`}
-        class={cn(
-          'mx-2 flex h-12 w-[calc(100%-1rem)] min-w-0 items-center justify-start gap-2.5 rounded-md pr-2 pl-2 text-left font-normal outline-none hover:bg-sidebar-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset',
-          shown() && 'bg-sidebar-accent hover:bg-sidebar-accent',
-        )}
-        onClick={() => openMemory()}
-        size={null}
-        title="What every new branch starts from · open Memory"
-        variant={null}
-      >
-        <AgentMark name="memory" presence={props.working ? 'working' : undefined} size="md" />
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class="flex min-w-0 items-baseline gap-1.5">
-            <span class="truncate text-[13px] leading-5 font-semibold text-foreground">Memory</span>
-            <Show when={memory().tokens !== undefined}>
-              <span
-                class="shrink-0 font-mono text-[10px] text-muted-foreground/70"
-                title="Tokens every new branch starts from"
-              >
-                {formatTokens(memory().tokens!)}
-              </span>
-            </Show>
-          </span>
-          <span class="truncate font-mono text-[10px] leading-4 text-muted-foreground">
-            {memory().counts}
-          </span>
-        </span>
-      </Button>
-    </div>
-  )
 }

@@ -20,7 +20,7 @@ Each archived feature has two parts:
 
 1. **Gather.** Read the branch's own words rather than retelling them:
    - its root: codemode `(await tools.action({extension: 'lineage', action: 'info', args: {id}})).root`;
-   - its abstract and report: `ultimate.entries(<root>)` (the tally) and `ultimate.entries(<id>, {limit: 40})`;
+   - its report: `ultimate.entries(<id>, {limit: 40})`;
    - its checkout: `tools.action({extension: 'workspaces', action: 'info', args: {id}})` → `source` (the repository),
      `branch`, `base`, `target` and `path`. A removed checkout still returns its record: its `path` is gone, but its
      branch may remain in `source`. When `info` returns `null` (an assessment, a conversation that never had a

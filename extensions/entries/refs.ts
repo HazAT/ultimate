@@ -3,48 +3,18 @@
  * routes them, and neither may import the other. Browser-safe.
  */
 import { defineEntry } from '@earendil-works/pi-durable'
-import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
+import type { ConversationId } from '@earendil-works/pi-durable'
 import type { Writer } from '../../shared/events.ts'
 
-/** A branch abstract: what conversation `conversation` did, as of entry `at`; `anchor` marks a carrier. */
-export type AbstractData = {
-  conversation: ConversationId
-  at: EntryId
+/** A note's data: from another conversation, or with `source: 'finished'` a notify result. */
+export type NoteData = {
   text: string
+  from?: ConversationId
   title?: string
-  feature?: string
-  anchor?: EntryId
+  source?: 'finished'
 }
 
-/** A note's data: from another conversation or a commit catch-up, or with `source: 'lander'` a landing card's. */
-export type NoteData =
-  | {
-      text: string
-      from?: ConversationId
-      title?: string
-      source?: 'finished' | 'main'
-    }
-  | {
-      source: 'lander'
-      text: string
-      from: ConversationId
-      at?: number
-      divergence?: string
-      sha: string
-      submission?: string
-      base?: string
-      target: string
-      title?: string
-      summary?: string
-      feature?: string
-      commits: { sha: string; subject: string }[]
-      paths: string[]
-      more: number
-      pushed?: string
-      abstract?: Omit<AbstractData, 'conversation'>
-    }
-
-/** A note received from another conversation, the lander, or a commit catch-up. Lineage writes it. */
+/** A note received from another conversation. Lineage writes it. */
 export const NoteEntry = defineEntry<NoteData>('lineage.note')
 
 /**

@@ -402,31 +402,6 @@ it('warns while the project setup is undecided, without judging the settings it 
   expect((await areas(false)).map((issue) => issue.area)).toEqual(['Lander checks'])
 })
 
-it('warns about a listed root without memories until it has one', async () => {
-  const host = await checkHost({ logins: ['openrouter', 'openai-codex'] })
-  const docs: Record<string, Record<number, JsonObject>> = {
-    'lineage.roots': { 1: { roots: [1] } },
-    'lineage.memory': { 1: { memories: {} } },
-    'lineage.tally': { 1: { tokens: 0 } },
-  }
-  const row = async () =>
-    (await check(host, async (doc, id) => docs[doc.definition.kind][id] as never)).find(
-      (issue) => issue.area === 'Project memory',
-    )
-  // A root that never branched (a fresh project) has nothing to warn about yet.
-  expect(await row()).toBeUndefined()
-  docs['lineage.tally'][1] = { tokens: 0, since: 3 }
-  expect(await row()).toMatchObject({
-    status: 'warn',
-    summary: 'none in root #1',
-    impact: expect.stringContaining('full project context'),
-  })
-  docs['lineage.memory'][1] = {
-    memories: { stack: { kind: 'fact', line: 'TypeScript', body: 'TypeScript.', updated: 0 } },
-  }
-  expect(await row()).toBeUndefined()
-})
-
 it('notes the primary agent only when its warnings change, and once when they clear', async () => {
   const seen = {}
   const tx = { doc: async () => seen } as unknown as Tx

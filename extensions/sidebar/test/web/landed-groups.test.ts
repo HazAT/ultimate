@@ -4,9 +4,9 @@ import { groupLandings, groupRange } from '../../landings.web.ts'
 import type { Landing } from '../../landings.web.ts'
 
 const landing = (sha: string, base: string, feature?: string, title?: string): Landing => ({
-  type: 'landed',
   entry: Number.parseInt(sha, 16) as EntryId,
-  root: 1 as ConversationId,
+  from: 12 as ConversationId,
+  at: 0,
   sha,
   base,
   commits: 1,
@@ -32,5 +32,4 @@ it('reviews a group as one range only while its landings follow each other', () 
   expect(groupRange([landing('c', 'b'), landing('b', 'a')])).toBe('a...c')
   // Another feature landed in between: a range would bring in its commits too.
   expect(groupRange([landing('d', 'c'), landing('b', 'a')])).toBeUndefined()
-  expect(groupRange([{ ...landing('b', 'a'), base: undefined }])).toBeUndefined()
 })

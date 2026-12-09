@@ -5,7 +5,6 @@ import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing, Subagents, SubagentsApi } from '../subagents/api.ts'
 import type { Remote } from './refs.ts'
-import { Roots, Tally } from '../lineage/api.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
 export const Started = defineDoc<{
@@ -65,12 +64,8 @@ export async function resolveRecipient(
   } else if (/^#?\d+$/.test(to)) id = parseConversationId(Number(to.replace('#', '')))
   if (id === undefined) throw new Error(`No recipient for ${to}`)
   if (id === from) throw new Error('You cannot message yourself')
-  await host.harness().commit(async (tx) => {
-    if (!(await tx.conversation(id))) throw new Error(`Unknown conversation #${id}`)
-    const { roots } = await tx.doc(Roots, ROOT_CONVERSATION_ID)
-    if (roots.includes(id) && (await tx.doc(Tally, id)).since !== undefined)
-      throw new Error(`#${id} is a tally and takes no inputs; use note instead`)
-  }, ctx)
+  if (!(await host.harness().commit((tx) => tx.conversation(id), ctx)))
+    throw new Error(`Unknown conversation #${id}`)
   return id
 }
 

@@ -3,25 +3,21 @@ import type {
   CompactionResult,
   ContextView,
   ConversationId,
-  ConversationRecord,
   Cursor,
   EntryId,
-  EntryRecord,
   JsonObject,
   ModelRef,
   SubmissionDraft,
   TaskId,
+  ToolTaskInput,
   Tx,
 } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
-import type { JsonValue } from '@earendil-works/chord/json'
 import { onCommit } from '../../lib/commits.ts'
-import { isMissing, meansNone } from '../../lib/errors.shared.ts'
 import { awaitWithContext, BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
-import { arr, bool, int, lit, obj, opt, str, union } from '@earendil-works/pi-schema'
+import { arr, bool, int, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { strEnum } from '../../lib/schema.ts'
 import type { Message, Models, ModelThinkingLevel } from '@earendil-works/pi-ai'
-import { estimateMessageTokens, estimateTextTokens } from '@earendil-works/pi-ai/utils/estimate'
 import {
   AgentDoc,
   CompactionTask,
@@ -31,32 +27,18 @@ import {
   defineExtension,
   defineTask,
   defineTool,
-  GenerationTask,
   hook,
   ROOT_CONVERSATION_ID,
   section,
   UsageDoc,
 } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
-import { isSideChat } from '../../lib/acting-as.ts'
-import { inWorkTree } from '../../lib/git.ts'
-import type { ActionInput } from '../../lib/actions.ts'
-import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { Branches, SubmissionLanded, WorkspacesApi } from '../workspaces/api.ts'
-import type { LandedData } from '../workspaces/api.ts'
-import { Branch, Branched, LineageApi, Memory, MemorySearch, Rooted, Roots, Tally } from './api.ts'
-import { ConversationsApi, Trees } from '../conversations/api.ts'
+import { Branches, WorkspacesApi } from '../workspaces/api.ts'
+import { Branch, Branched, LineageApi, Memory, MemorySearch } from './api.ts'
+import { ConversationsApi } from '../conversations/api.ts'
 import { Standing, Started, Subagents } from '../subagents/api.ts'
-import { spawn } from 'node:child_process'
-import {
-  CompactAction,
-  ForgetAction,
-  OpenEditorAction,
-  RecentAction,
-  AbstractEntry,
-  FinishedEntry,
-} from './refs.ts'
+import { ForgetAction, FinishedEntry } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
 import { BranchedEntry } from './entries.shared.ts'
 import { NoteEntry } from '../entries/api.ts'
@@ -65,18 +47,13 @@ import {
   ARCHIVE_BODY_CHARS,
   BODY_CHARS,
   LINE_CHARS,
-  memoryBrief,
   MEMORY_RULES,
   memoryIndex,
   memoryText,
+  migrateRootMemory,
 } from './memory.ts'
-import { catchupPreparation, Seen, seedSeen, watchSeen } from './catchup.ts'
-import { rewindActions, rewindTask } from './rewind.ts'
-import type { RootEvent } from './types.ts'
-import { compareUrl } from '../../lib/compare.shared.ts'
 import { hasLogin, hostDefault } from '../../lib/agents.ts'
-import { admitCompaction } from '../../lib/compaction.ts'
-import { githubRepo } from '../../lib/project-identity.ts'
+import { admitCompaction, compacting } from '../../lib/compaction.ts'
 import { safeToRerun } from '../../lib/replay.ts'
 import { affinity, sideSession } from '../../lib/side-session.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -84,31 +61,8 @@ import { UiState } from '../../shared/ui-state.ts'
 
 export type BranchImage = { data: string; mimeType: string }
 
-export type OpenAbstract = {
-  anchor: EntryId
-  at: EntryId
-  text: string
-  title?: string
-  feature?: string
-}
-export type TallyState = {
-  abstracts: Record<string, OpenAbstract>
-  tokens: number
-  briefTokens?: number
-  since?: EntryId
-}
-export const docs = [Roots, Branch, Tally, Seen, Memory]
-export const userActions = ['rewind', 'forget', 'compact', 'openEditor']
-
-const launch = (editor: string, folder: string) =>
-  new Promise<void>((resolve, reject) => {
-    const child = spawn(editor, [folder], { detached: true, stdio: 'ignore' })
-    child.once('error', reject)
-    child.once('spawn', () => {
-      child.unref()
-      resolve()
-    })
-  })
+export const docs = [Branch, Memory]
+export const userActions = ['forget']
 
 const ASK_TOKENS = 8192
 const TRANSCRIPT_TOOL_RESULT_CHARS = 2000
@@ -143,13 +97,12 @@ function transcriptLineWithoutThinking(message: Message) {
     ...(calls.length ? [`[Assistant tool calls]: ${calls.join('; ')}`] : []),
   ].join('\n\n')
 }
-export function sourceText(
+function sourceText(
   conversation: ConversationId,
   entries: readonly { id: EntryId }[],
   contributions: readonly (readonly Message[])[],
-  tokenBudget: number,
 ) {
-  const oldestFirstBlocks = entries
+  return entries
     .map((entry, index) => {
       const body = contributions[index]
         .map(transcriptLineWithoutThinking)
@@ -158,10 +111,7 @@ export function sourceText(
       return body ? `#${conversation}/${entry.id}\n${body}` : ''
     })
     .filter(Boolean)
-  let total = oldestFirstBlocks.reduce((sum, block) => sum + estimateTextTokens(block), 0)
-  while (oldestFirstBlocks.length > 1 && total > tokenBudget)
-    total -= estimateTextTokens(oldestFirstBlocks.shift()!)
-  return oldestFirstBlocks.join('\n\n')
+    .join('\n\n')
 }
 
 async function ask(
@@ -201,162 +151,6 @@ async function ask(
     throw new Error(answer.errorMessage ?? `The model stopped: ${answer.stopReason}`)
   if (!result) throw new Error('The model returned no answer')
   return result
-}
-
-export async function rootsOf(host: Pick<ExtensionHost, 'harness'>, ctx: Context) {
-  return (
-    (await host.harness().snapshot(Roots, ROOT_CONVERSATION_ID, ctx))?.roots ?? [
-      ROOT_CONVERSATION_ID,
-    ]
-  )
-}
-
-async function climbOwnersThenForkSources(
-  tx: Tx,
-  record: ConversationRecord | undefined,
-  roots: readonly ConversationId[],
-) {
-  while (record && !roots.includes(record.id)) {
-    const up = record.owner?.conversationId ?? record.parent?.conversationId
-    record = up === undefined ? undefined : await tx.conversation(up)
-  }
-  return record?.id
-}
-
-export async function rootOf(
-  host: Pick<ExtensionHost, 'harness'>,
-  id: ConversationId,
-  ctx: Context,
-) {
-  const roots = await rootsOf(host, ctx)
-  return host
-    .harness()
-    .commit(async (tx) => climbOwnersThenForkSources(tx, await tx.conversation(id), roots), ctx)
-}
-
-async function unownedRootBeforeWrites(
-  tx: Tx,
-  id: ConversationId,
-  roots: readonly ConversationId[],
-) {
-  const record = await tx.conversation(id)
-  if (!record || record.owner || roots.includes(id)) return undefined
-  return climbOwnersThenForkSources(tx, record, roots)
-}
-
-export async function branchOf(
-  host: Pick<ExtensionHost, 'harness'>,
-  id: ConversationId,
-  ctx: Context,
-) {
-  const roots = await rootsOf(host, ctx)
-  const root = await host.harness().commit((tx) => unownedRootBeforeWrites(tx, id, roots), ctx)
-  if (root === undefined) return undefined
-  const intent = (await host.harness().snapshot(Branch, id, ctx))?.branch?.intent
-  return { root, ...(intent ? { intent } : {}) }
-}
-
-export type AbstractInput = { text: string; at: EntryId; title?: string; feature?: string }
-export async function abstract(tx: Tx, id: ConversationId, input: AbstractInput) {
-  const roots = (await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots
-  const root = await unownedRootBeforeWrites(tx, id, roots)
-  if (root === undefined) return
-  const tally = await tx.doc(Tally, root)
-  const open = tally.abstracts[String(id)] as OpenAbstract | undefined
-  const marker = open && (await tx.latestHeadMarker(root))
-  const compacting = !!open && (await liveTask(tx, root, CompactionTask.definition.name))
-  const reusableUncompactedAnchor = open && !compacting && (!marker || open.anchor >= marker.head)
-  const anchor = reusableUncompactedAnchor ? open.anchor : undefined
-  const { text, at, title, feature } = input
-  const state = { at, text, ...(title ? { title } : {}), ...(feature ? { feature } : {}) }
-  const data = { conversation: id, ...state }
-  const model = [
-    {
-      role: 'user' as const,
-      content: `Abstract of #${id}${title ? ` ${title}` : ''} as of #${id}/${at}:\n${text}`,
-      timestamp: Date.now(),
-    },
-  ]
-  const entry = await tx.appendEntry(
-    root,
-    anchor === undefined
-      ? {
-          kind: AbstractEntry.kind,
-          data,
-          model,
-          ...(compacting ? { edits: [{ target: open.anchor, action: 'omit' as const }] } : {}),
-        }
-      : {
-          kind: AbstractEntry.kind,
-          data: { ...data, anchor },
-          edits: [{ target: anchor, action: 'replace', messages: model }],
-        },
-  )
-  tally.abstracts[String(id)] = { anchor: anchor ?? entry.id, ...state }
-}
-
-async function liveTask(tx: Tx, id: ConversationId, kind: string) {
-  for (const status of ['pending', 'running', 'waiting', 'completing'] as const)
-    if ((await tx.scanTasks({ conversationId: id, kind, status }, 1)).items.length) return true
-  return false
-}
-
-function watchTally(host: ExtensionHost, ctx: Context) {
-  let roots = new Set<ConversationId>()
-  const dirty = new Set<ConversationId>()
-  let serializedTokenRecounts = Promise.resolve()
-  const recountContextAndMemoryBriefTokens = () => {
-    serializedTokenRecounts = serializedTokenRecounts
-      .then(async () => {
-        for (const id of dirty) {
-          dirty.delete(id)
-          if ((await host.harness().snapshot(Tally, id, ctx))?.since === undefined) continue
-          const { messages } = await (await host.harness().conversation(id, ctx))!.context(ctx)
-          const tokens = messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0)
-          await host.harness().commit(async (tx) => {
-            const brief = await memoryBrief(tx, id)
-            const tally = await tx.doc(Tally, id)
-            if (tally.tokens !== tokens) tally.tokens = tokens
-            const briefTokens = brief && estimateTextTokens(brief.text)
-            if (briefTokens === undefined) delete tally.briefTokens
-            else if (tally.briefTokens !== briefTokens) tally.briefTokens = briefTokens
-          }, ctx)
-        }
-      })
-      .catch((error: unknown) => {
-        host.notice(`Could not count a tally's tokens: ${String(error)}`)
-      })
-  }
-  host.onOpen(async (opened) => {
-    roots = new Set(await rootsOf(host, ctx))
-    const unsubscribe = onCommit(host.harness(), (publication) => {
-      for (const change of publication.changes)
-        if (change.type === 'document' && change.record.kind === Roots.definition.kind)
-          roots = new Set(
-            change.kind === 'change'
-              ? ((change.value as { roots?: ConversationId[] }).roots ?? [])
-              : [],
-          )
-      const before = dirty.size
-      for (const change of publication.changes)
-        if (change.type === 'entry' && roots.has(change.value.conversationId))
-          dirty.add(change.value.conversationId)
-        else if (
-          change.type === 'document' &&
-          change.record.kind === Memory.definition.kind &&
-          change.conversationId !== undefined &&
-          roots.has(change.conversationId)
-        )
-          dirty.add(change.conversationId)
-      if (dirty.size > before) recountContextAndMemoryBriefTokens()
-    })
-    opened.defer(async () => {
-      unsubscribe()
-      await serializedTokenRecounts
-    })
-    for (const id of roots) dirty.add(id)
-    recountContextAndMemoryBriefTokens()
-  })
 }
 
 function lineage(host: ExtensionHost) {
@@ -529,34 +323,6 @@ const WOKEN_TEXT =
 const WOKEN_OTHER_TEXT =
   'Your context was just compacted. Read the summary above, then continue where you left off.'
 
-function landingNote(landing: LandedData) {
-  const more = landing.commitCount - landing.commits.length
-  const modelTextWithoutStaleSubmitSummary = [
-    `Landed ${landing.sha.slice(0, 7)} on ${landing.target} from #${landing.conversationId}/${landing.at} ${landing.title}${landing.feature ? ` (${landing.feature})` : ''}:`,
-    `Diverged: ${landing.divergence}`,
-    ...landing.commits.map((commit) => commit.subject),
-    ...(more ? [`and ${more} more`] : []),
-    `Changed: ${landing.paths.join(', ')}`,
-  ].join('\n')
-  const cardDataIncludingSubmitSummary = {
-    at: landing.at,
-    divergence: landing.divergence,
-    sha: landing.sha,
-    submission: landing.submission,
-    base: landing.base,
-    target: landing.target,
-    commits: landing.commits,
-    paths: landing.paths,
-    title: landing.title,
-    more,
-    lander: landing.lander,
-    ...(landing.summary ? { summary: landing.summary } : {}),
-    ...(landing.feature ? { feature: landing.feature } : {}),
-    ...(landing.pushed ? { pushed: landing.pushed } : {}),
-  }
-  return { text: modelTextWithoutStaleSubmitSummary, data: cardDataIncludingSubmitSummary }
-}
-
 const NotifyReceipts = defineDoc<{ calls: Record<string, TaskId[]> }>({
   kind: 'lineage.notify-receipts',
   checkpointWhen: checkpointEvery(100),
@@ -605,9 +371,8 @@ type PromptInput = {
 }
 export type BranchInput = PromptInput & {
   from: ConversationId
-  at?: EntryId
+  at: EntryId
   deliver?: false
-  by?: ConversationId
   receipt?: { taskId: TaskId; callId: string }
 }
 
@@ -630,11 +395,6 @@ export const BranchReceipts = defineDoc<{ branches: Record<string, ConversationI
   initial: () => ({ branches: {} }),
 })
 
-async function projectCheckoutTip(host: ExtensionHost) {
-  if (!(await inWorkTree(host.projectRoot))) return undefined
-  return host.need(WorkspacesApi).git(host.projectRoot, 'rev-parse', 'HEAD').catch(meansNone)
-}
-
 function oneLine(text: string, max: number) {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
@@ -645,64 +405,25 @@ function intentLine(prompt: string, title?: string) {
   return given || oneLine(prompt, PROMPT_DERIVED_TITLE_CHARS)
 }
 
-function tallyIntentWithoutBranchPrompt(
-  branch: ConversationId,
-  from: ConversationId,
-  at: EntryId,
-  intent: string,
-  caller?: string,
-) {
-  return `#${branch} started${caller ? ` by ${caller}` : ''} from #${from}/${at}: ${intent}`
-}
-
 export async function startBranch(host: ExtensionHost, input: BranchInput, ctx: Context) {
   if (!input.prompt.trim()) throw new Error('A branch needs a prompt')
-  const from = input.from
-  const main = await projectCheckoutTip(host)
-  const roots = await rootsOf(host, ctx)
-  if (input.at === undefined)
-    await host.harness().commit(async (tx) => {
-      if (!(await tx.conversation(from))) throw new Error(`No conversation #${from}`)
-      if ((await tx.scanEntries({ conversationId: from }, 1)).items.length) return
-      const forkableEntry = await tx.appendEntry(from, { kind: 'pi.reset', head: 'self' })
-      if (roots.includes(from)) (await tx.doc(Tally, from)).since = forkableEntry.id
-    }, ctx)
-  const id = await host.harness().commit((tx) => forkBranch(host, tx, input, main, roots), ctx)
+  const id = await host.harness().commit((tx) => forkBranch(host, tx, input), ctx)
   host.harness().resume()
   return { id }
 }
 
-async function forkBranch(
-  host: ExtensionHost,
-  tx: Tx,
-  input: BranchInput,
-  main: string | undefined,
-  roots: readonly ConversationId[],
-) {
+async function forkBranch(host: ExtensionHost, tx: Tx, input: BranchInput) {
   const receipts = input.receipt ? await tx.doc(BranchReceipts, input.receipt.taskId) : undefined
   if (input.receipt && receipts?.branches[input.receipt.callId] !== undefined)
     return receipts.branches[input.receipt.callId]
   const prompt = input.prompt.trim()
-  const from = input.from
+  const { from, at } = input
   if (!(await tx.conversation(from))) throw new Error(`No conversation #${from}`)
-  let at = input.at
-  if (at === undefined) {
-    at = (await tx.scanEntries({ conversationId: from }, 1)).items[0]?.id
-    if (at === undefined) throw new Error(`Conversation #${from} has no entries to branch from`)
-  } else if (
+  if (
     !(await tx.scanEntries({ conversationId: from, maxEntryId: at, minEntryId: at }, 1)).items
       .length
   )
     throw new Error(`Entry ${at} is not in conversation #${from}`)
-  const root = await climbOwnersThenForkSources(tx, await tx.conversation(from), roots)
-  const rootMemoryBriefBeforeFork =
-    root !== undefined && root === from ? await memoryBrief(tx, root) : undefined
-  let caller: string | undefined
-  if (input.by !== undefined) {
-    const index = await tx.doc(Standing, ROOT_CONVERSATION_ID)
-    const name = Object.keys(index).find((candidate) => index[candidate] === input.by)
-    caller = `#${input.by}${name ? ` (@${name})` : ''}`
-  }
   const fork = await tx.forkConversation(from, at, { ownership: { kind: 'ownerless' } })
   const inheritedModelAtForkPoint = (await tx.doc(AgentDoc, fork.id)).model
   const model =
@@ -718,26 +439,14 @@ async function forkBranch(
   const branchWithOrdinaryTools = await tx.doc(AgentDoc, fork.id)
   delete branchWithOrdinaryTools.tools
   delete branchWithOrdinaryTools.modelTools
+  delete branchWithOrdinaryTools.extensions
+  delete branchWithOrdinaryTools.instructions
   if (input.isolated) await host.need(WorkspacesApi).create(tx, fork.id, host.projectRoot)
-  if (main) await seedSeen(tx, fork.id, main, Date.now())
-  ;(await tx.doc(Branch, fork.id)).branch = {
-    from,
-    at,
-    intent: prompt,
-    ...(rootMemoryBriefBeforeFork ? { brief: true } : {}),
-  }
-  if (rootMemoryBriefBeforeFork)
-    await tx.appendEntry(fork.id, {
-      kind: 'pi.reset',
-      head: 'self',
-      data: { lineage: { brief: true } },
-      model: [{ role: 'user', content: rootMemoryBriefBeforeFork.text, timestamp: Date.now() }],
-    })
+  ;(await tx.doc(Branch, fork.id)).branch = { from, at, intent: prompt }
   const titleUntilSummary = intentLine(prompt, input.title)
   const metadata = await tx.doc(host.metadata, fork.id)
   metadata.title = titleUntilSummary
-  const firstPromptInputAt = Date.now()
-  metadata.inputAt = firstPromptInputAt
+  metadata.inputAt = Date.now()
   await host.emit(tx, Branched, {
     id: fork.id,
     from,
@@ -760,29 +469,10 @@ async function forkBranch(
       : {}),
   })
   const images = input.images?.length ?? 0
-  const displayOnlyBranchMarker = {
-    branch: fork.id,
-    at,
-    intent: titleUntilSummary,
-    ...(images ? { images } : {}),
-  }
-  if (root !== undefined)
-    await tx.appendEntry(root, {
-      kind: BranchedEntry.kind,
-      data: {
-        ...displayOnlyBranchMarker,
-        ...(root === from ? {} : { from }),
-      },
-      model: [
-        {
-          role: 'user',
-          content: tallyIntentWithoutBranchPrompt(fork.id, from, at, titleUntilSummary, caller),
-          timestamp: Date.now(),
-        },
-      ],
-    })
-  if (root !== from)
-    await tx.appendEntry(from, { kind: BranchedEntry.kind, data: displayOnlyBranchMarker })
+  await tx.appendEntry(from, {
+    kind: BranchedEntry.kind,
+    data: { branch: fork.id, at, intent: titleUntilSummary, ...(images ? { images } : {}) },
+  })
   if (input.deliver !== false)
     await host.need(ConversationsApi).submitAfter(tx, fork.id, {
       type: 'input',
@@ -793,9 +483,28 @@ async function forkBranch(
   return fork.id
 }
 
+export async function historyBeforeCall(
+  host: Pick<ExtensionHost, 'harness'>,
+  api: { conversationId: ConversationId; taskId: TaskId; getTask: ToolGetTask },
+  ctx: Context,
+) {
+  // Pi upstream: @earendil-works/pi-durable@1.8.0 src/harness/tool.ts — internal ToolTaskInput.assistant locates the calling assistant; a nested call (codemode) has it on its model-issued ancestor. Drop when ToolExecutionApi exposes the calling assistant entry ID.
+  let input = (await api.getTask(api.taskId, ctx))?.input as ToolTaskInput | undefined
+  while (input?.kind === 'nested')
+    input = (await api.getTask(input.parent, ctx))?.input as ToolTaskInput | undefined
+  const assistant = input?.assistant
+  const { entries } = await (await host.harness().conversation(api.conversationId, ctx))!.context(
+    ctx,
+  )
+  const before = entries[entries.findIndex((entry) => entry.id === assistant) - 1]?.id
+  if (before === undefined) throw new Error('No history before this call')
+  return before
+}
+type ToolGetTask = (id: TaskId, ctx: Context) => Promise<{ input: unknown } | undefined>
+
 type NoteSource = {
   from?: ConversationId
-  source?: 'lander' | 'finished'
+  source?: 'finished'
   data?: JsonObject
   requestId?: string
 }
@@ -809,81 +518,22 @@ function note(text: string, source?: NoteSource) {
     ...(source?.source ? { source: source.source } : {}),
   }
   const content =
-    source?.source === 'lander'
-      ? `Note from the lander: ${text}`
-      : source?.source === 'finished'
-        ? finishedText(from!, source.data?.title as string | undefined, text)
-        : `Note from #${from ?? '?'}: ${text}`
+    source?.source === 'finished'
+      ? finishedText(from!, source.data?.title as string | undefined, text)
+      : `Note from #${from ?? '?'}: ${text}`
   return { data, content }
-}
-
-async function freezeAndLandAtomically(
-  tx: Tx,
-  target: ConversationId,
-  text: string,
-  source: NoteSource & { from: ConversationId },
-) {
-  const tally = await tx.doc(Tally, target)
-  if (tally.since === undefined) return false
-  const { from, requestId } = source
-  const landingAlreadyPlaced = requestId && (await tx.submissionByRequest(target, requestId))
-  if (landingAlreadyPlaced) return true
-  const { data, content } = note(text, source)
-  const open = tally.abstracts[String(from)] as OpenAbstract | undefined
-  const model = { role: 'user' as const, content, timestamp: Date.now() }
-  let entry
-  if (open) {
-    const { anchor, ...state } = open
-    entry = await tx.appendEntry(target, {
-      kind: NoteEntry.kind,
-      data: { ...data, abstract: state },
-      model: [
-        {
-          ...model,
-          content: `${content}\n\nState at landing (abstract as of #${from}/${state.at}):\n${state.text}`,
-        },
-      ],
-      edits: [{ target: anchor, action: 'omit' }],
-    })
-    delete tally.abstracts[String(from)]
-  } else entry = await tx.appendEntry(target, { kind: NoteEntry.kind, data, model: [model] })
-  await tx.createSubmission({
-    conversationId: target,
-    ...(requestId ? { requestId } : {}),
-    type: 'write',
-    status: 'done',
-    entry: entry.id,
-  })
-  return true
 }
 
 export async function leaveNote(
   host: Pick<ExtensionHost, 'harness'>,
-  to: ConversationId | 'root',
+  to: ConversationId,
   text: string,
   source?: NoteSource,
 ) {
-  let target: ConversationId
-  if (to !== 'root') target = to
-  else {
-    if (source?.from === undefined) throw new Error('A note to the root needs its source')
-    const root = await rootOf(host, source.from, context)
-    if (root === undefined) throw new Error(`#${source.from} has no root`)
-    target = root
-  }
-  const conversation = await host.harness().conversation(target, context)
-  if (!conversation) throw new Error(`No conversation #${target}`)
-  const from = source?.from
-  if (
-    source?.source === 'lander' &&
-    from !== undefined &&
-    (await host
-      .harness()
-      .commit((tx) => freezeAndLandAtomically(tx, target, text, { ...source, from }), context))
-  )
-    return target
+  const conversation = await host.harness().conversation(to, context)
+  if (!conversation) throw new Error(`No conversation #${to}`)
   await conversation.submit(noteWrite(text, source), context)
-  return target
+  return to
 }
 
 function noteWrite(text: string, source?: NoteSource): SubmissionDraft {
@@ -901,255 +551,50 @@ function noteWrite(text: string, source?: NoteSource): SubmissionDraft {
 }
 
 const ZOOM =
-  'Zoom out when you need to: read any conversation, a root or a sibling, with codemode `ultimate.entries(id)` and `ultimate.search(text)`. Leave a `note` for a conversation your work affects.'
-
-const immutableOwnershipCache = new Map<ConversationId, boolean>()
+  'Zoom out when you need to: read any conversation with codemode `ultimate.entries(id)` and `ultimate.search(text)`. Leave a `note` for a conversation your work affects.'
 
 export async function lineageSection(
   host: Pick<ExtensionHost, 'harness'>,
   id: ConversationId,
   ctx: Context,
 ) {
-  if (!immutableOwnershipCache.has(id)) {
-    const record = await host.harness().commit((tx) => tx.conversation(id), ctx)
-    if (!record) return undefined
-    immutableOwnershipCache.set(id, !!record.owner)
-  }
-  if (immutableOwnershipCache.get(id)) return undefined
-  const root = await rootOf(host, id, ctx)
-  if (id === root) return undefined
-  const rooted = root === undefined ? '' : `Root: #${root}.\n`
   const state = (await host.harness().snapshot(Branch, id, ctx))?.branch
-  if (!state) return `${rooted}${ZOOM}`
-  if (state.brief)
-    return `Branched from #${state.from} at entry ${state.at} for: ${state.intent}\n${rooted}Your context starts with your project's memory index and recent landings, kept in root #${root}: read a memory in full with \`memory {read: slug}\`, and the full tally (every branch, abstract and landing, with #<conversation>/<entry> breadcrumbs) with codemode \`ultimate.entries(${root})\`.\n${ZOOM}`
-  return `Branched from #${state.from} at entry ${state.at} for: ${state.intent}\n${rooted}Your context starts with the tally of your tree, kept in its root: one intent line per branch, the latest abstract of each, and every landing, with #<conversation>/<entry> breadcrumbs to read in full with codemode \`ultimate.entries(id)\`.\n${ZOOM}`
+  if (!state) return undefined
+  return `Branched from #${state.from} at entry ${state.at} for: ${state.intent}\nYour context up to here is #${state.from}'s: its latest compaction summary and everything since. Read it in full with codemode \`ultimate.entries(${state.from})\`.\n${ZOOM}`
 }
 
 const COMPACT_SYSTEM =
   'You condense a long coding conversation into the summary it continues from. Do not continue the conversation; output only the summary, in Markdown.'
 
-function compactFocus(root: boolean, intent?: string) {
-  return root
-    ? 'This is the tally of one line of work: one intent line per branch (older nodes carry the whole prompt), their latest abstracts, and its landings. Keep the idea, principles and standing decisions, and for every conversation its #id, intent in one line, outcome, divergence from the prompt and landed commits, with their #<conversation>/<entry> breadcrumbs. Merge superseded detail into the current state.'
+function compactFocus(ultimate: boolean, intent?: string) {
+  return ultimate
+    ? "This is @ultimate, the project's ongoing conversation; every branch starts from this summary. Keep the idea, principles, standing decisions, open questions and work in flight, and for every branch its #id, intent in one line, outcome and landed commits, with their #<conversation>/<entry> breadcrumbs. Merge superseded detail into the current state."
     : `This is a branch${intent ? ` started for: ${intent}` : ''}. Keep its intent and progress toward it: decisions, changed files, verification, what remains. Drop what the intent no longer needs.`
 }
 
-function conversationArg(args: ActionInput<{ id: ConversationId }> | JsonValue) {
-  const value = args && typeof args === 'object' && !Array.isArray(args) ? args.id : undefined
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
-    throw new Error('Expected a conversation id')
-  return parseConversationId(value)
-}
-
-async function compactTally(tx: Tx, root: ConversationId, instructions?: string) {
-  if (!(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.includes(root))
-    throw new Error(`#${root} is not a listed root`)
-  const id = root
-  if ((await tx.doc(Tally, id)).since === undefined) throw new Error(`#${root} is not a tally`)
-  return admitCompaction(tx, id, instructions)
-}
-
-function rootEvent(entry: EntryRecord): RootEvent | undefined {
-  const at = entry.model?.[0]?.timestamp
-  const base = { entry: entry.id, ...(at === undefined ? {} : { at }) }
-  const data = (entry.data ?? {}) as {
-    lineage?: { tally?: true }
-    branch?: unknown
-    intent?: unknown
-    source?: unknown
-    from?: unknown
-    sha?: unknown
-    base?: unknown
-    commits?: unknown
-    more?: unknown
-    feature?: unknown
-    title?: unknown
-    text?: unknown
-  }
-  if (entry.kind === 'pi.compaction') return { ...base, type: 'compacted' }
-  if (entry.kind === 'pi.reset' && data.lineage?.tally) return { ...base, type: 'started' }
-  if (entry.kind === 'lineage.branched' && typeof data.branch === 'number')
-    return {
-      ...base,
-      type: 'branched',
-      branch: parseConversationId(data.branch),
-      intent: typeof data.intent === 'string' ? data.intent : '',
-    }
-  if (entry.kind !== 'lineage.note' || data.source === 'main') return undefined
-  const from = typeof data.from === 'number' ? parseConversationId(data.from) : undefined
-  if (data.source === 'lander' && typeof data.sha === 'string') {
-    const listed = Array.isArray(data.commits) ? data.commits.length : 0
-    return {
-      ...base,
-      type: 'landed',
-      sha: data.sha,
-      ...(typeof data.base === 'string' ? { base: data.base } : {}),
-      commits: listed + (typeof data.more === 'number' ? data.more : 0),
-      ...(typeof data.feature === 'string' && data.feature ? { feature: data.feature } : {}),
-      ...(typeof data.title === 'string' && data.title ? { title: data.title } : {}),
-      ...(from === undefined ? {} : { from }),
-    }
-  }
-  return {
-    ...base,
-    type: 'note',
-    ...(from === undefined ? {} : { from }),
-    text: typeof data.text === 'string' ? data.text : '',
-  }
-}
-
-async function withCompare(
-  projectRoot: string,
-  events: RootEvent[],
-  older: string | undefined,
-): Promise<RootEvent[]> {
-  if (!events.some((event) => event.type === 'landed')) return events
-  const remote = await githubRepo(projectRoot)
-  return remote ? compareLinks(remote, events, older) : events
-}
-
-export function compareLinks(
-  remote: string,
-  events: RootEvent[],
-  older: string | undefined,
-): RootEvent[] {
-  const landings = events.filter((event) => event.type === 'landed')
-  return events.map((event) => {
-    if (event.type !== 'landed') return event
-    const baseBeforeLandingNotesRecordedIt =
-      event.base ?? landings[landings.indexOf(event) + 1]?.sha ?? older
-    return baseBeforeLandingNotesRecordedIt
-      ? { ...event, compare: compareUrl(remote, baseBeforeLandingNotesRecordedIt, event.sha) }
-      : event
-  })
-}
-
 export const actions = {
-  ...rewindActions,
-  async info(args: JsonValue, { host }: ActionContext) {
-    const roots = await rootsOf(host, context)
-    if (args === null || args === undefined) return { roots }
-    const id = conversationArg(args)
-    const root = await rootOf(host, id, context)
-    const branch = (await host.harness().snapshot(Branch, id, context))?.branch
-    return { roots, ...(root === undefined ? {} : { root }), ...(branch ? { branch } : {}) }
-  },
-  recent: implementAction(RecentAction, async (args, { host }) => {
-    const id = conversationArg(args)
-    const types = (args as { types?: unknown }).types
-    if (
-      types !== undefined &&
-      (!Array.isArray(types) || types.some((type) => typeof type !== 'string'))
-    )
-      throw new Error('types must be a list of event types')
-    const requested = (args as { limit?: unknown }).limit
-    const limit =
-      typeof requested === 'number' && Number.isSafeInteger(requested)
-        ? Math.min(Math.max(requested, 1), 20)
-        : 3
-    const scanned = await host.harness().commit(async (tx) => {
-      if (!(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.includes(id))
-        throw new Error(`#${id} is not a listed root`)
-      const events: RootEvent[] = []
-      let older: string | undefined
-      let cursor: Cursor | undefined
-      scan: do {
-        const page = await tx.scanEntries({ conversationId: id }, 100, cursor)
-        for (const entry of page.items) {
-          const event = rootEvent(entry)
-          if (!event) continue
-          if (events.length === limit) {
-            if (event.type !== 'landed') continue
-            older = event.sha
-            break scan
-          }
-          if (!types || (types as string[]).includes(event.type)) events.push(event)
-          if (events.length === limit && !events.some((e) => e.type === 'landed' && !e.base))
-            break scan
-        }
-        cursor = page.next
-      } while (cursor)
-      return { events, older }
-    }, context)
-    return withCompare(host.projectRoot, scanned.events, scanned.older)
-  }),
-  compact: implementAction(CompactAction, async (args, { host }) => {
-    const id = conversationArg(args)
-    const instructions = (args as { instructions?: unknown }).instructions
-    if (instructions !== undefined && typeof instructions !== 'string')
-      throw new Error('instructions must be a string')
-    const taskId = await host.harness().commit((tx) => compactTally(tx, id, instructions), context)
-    host.harness().resume()
-    return { taskId }
-  }),
-  async unlist(args: JsonValue, { host }: ActionContext) {
-    const id = conversationArg(args)
-    const roots = await host.harness().commit(async (tx) => {
-      const doc = await tx.doc(Roots, ROOT_CONVERSATION_ID)
-      if (!doc.roots.includes(id)) throw new Error(`#${id} is not a listed root`)
-      if (doc.roots.length === 1) throw new Error(`#${id} is the last root`)
-      if ((await tx.doc(Tally, id)).since !== undefined)
-        throw new Error(`#${id} is a tally; only a root that never became one can be unlisted`)
-      const remaining = doc.roots.filter((root) => root !== id)
-      doc.roots = remaining
-      return [...remaining]
-    }, context)
-    return { roots }
-  },
-  openEditor: implementAction(OpenEditorAction, async (_args, { host }) => {
-    for (const editor of ['zeditor', 'zed'])
-      try {
-        await launch(editor, host.projectRoot)
-        return { editor }
-      } catch (error) {
-        if (!isMissing(error)) throw error
-      }
-    throw new Error('Zed is not installed on this machine (no zeditor or zed on PATH)')
-  }),
   forget: implementAction(ForgetAction, async (args, { host }) => {
-    const { root, slug } = (args ?? {}) as { root?: unknown; slug?: unknown }
-    if (typeof root !== 'number' || !Number.isSafeInteger(root) || root < 1)
-      throw new Error('root must be a positive integer')
-    const summary = await host
-      .harness()
-      .commit(
-        (tx) => applyMemoryOps(tx, parseConversationId(root), [{ op: 'delete', slug }]),
-        context,
-      )
+    const { slug } = (args ?? {}) as { slug?: unknown }
+    const summary = await host.harness().commit(async (tx) => {
+      const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
+      if (ultimate === undefined) throw new Error('@ultimate has not started yet')
+      return applyMemoryOps(tx, ultimate, [{ op: 'delete', slug }])
+    }, context)
     return { summary }
   }),
 }
 
-async function isBranch(tx: Tx, id: ConversationId) {
-  const roots = (await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots
-  return (await unownedRootBeforeWrites(tx, id, roots)) !== undefined
-}
-
-async function tallyRefusal(tx: Tx, id: ConversationId) {
-  if (!(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.includes(id)) return undefined
-  const tally = await tx.doc(Tally, id)
-  return tally.since === undefined
-    ? undefined
-    : `#${id} is a tally and runs no turns; ask @ultimate to start a branch`
+async function ultimateOf(host: ExtensionHost, ctx: Context) {
+  return (await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate
 }
 
 export default function lineageExtension(host: ExtensionHost) {
-  const memoryRoot = async (
-    caller: ConversationId,
-    root: ConversationId | undefined,
-    ctx: Context,
-  ) => {
-    const roots = await rootsOf(host, ctx)
-    const id =
-      root ?? (await rootOf(host, caller, ctx)) ?? (roots.length === 1 ? roots[0] : undefined)
-    if (id === undefined)
-      throw new Error(
-        roots.length === 0
-          ? `#${caller} is in no tree and the project has no root yet`
-          : `#${caller} is in no tree and the project has several roots; name one of ${roots.map((r) => `#${r}`).join(', ')}`,
-      )
-    if (!roots.includes(id)) throw new Error(`#${id} is not a listed root`)
+  const memoryOwner = async (ctx: Context) => {
+    const id = await host.harness().commit(async (tx) => {
+      await migrateRootMemory(tx)
+      return (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
+    }, ctx)
+    if (id === undefined) throw new Error('@ultimate has not started yet, so there is no memory')
     return id
   }
   host.want(MemorySearch)
@@ -1175,91 +620,35 @@ export default function lineageExtension(host: ExtensionHost) {
       return undefined
     }
   }
-  const ultimateCompactionMemoryBrief = async (id: ConversationId, ctx: Context) => {
-    const standing = await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx)
-    if (standing?.ultimate !== id) return undefined
-    const roots = await rootsOf(host, ctx)
-    const root = (await rootOf(host, id, ctx)) ?? (roots.length === 1 ? roots[0] : undefined)
-    if (root === undefined) return undefined
-    return host.harness().commit((tx) => memoryBrief(tx, root), ctx)
-  }
   host.need(WorkspacesApi)
   host.implement(LineageApi, {
     branch: (input, ctx) => startBranch(host, input, ctx),
-    rootOf: (id, ctx) => rootOf(host, id, ctx),
+    historyBeforeCall: (api, ctx) => historyBeforeCall(host, api, ctx),
     leaveNote: (to, text, source) => leaveNote(host, to, text, source),
-    remember: (root, ops, ctx, now) =>
-      host.harness().commit((tx) => applyMemoryOps(tx, root, ops, now), ctx),
-    memoryBrief: async (id, ctx) => {
-      const roots = await rootsOf(host, ctx)
-      const root = (await rootOf(host, id, ctx)) ?? (roots.length === 1 ? roots[0] : undefined)
-      if (root === undefined) return undefined
-      return host.harness().commit(async (tx) => {
-        const brief = await memoryBrief(tx, root)
-        if (!brief) return undefined
-        const { memories } = await tx.doc(Memory, root)
-        return { root, text: brief.text, memories: Object.keys(memories).length }
-      }, ctx)
+    remember: async (ops, ctx, now) => {
+      const id = await memoryOwner(ctx)
+      return host.harness().commit((tx) => applyMemoryOps(tx, id, ops, now), ctx)
     },
-    memoriesOf: async (id, ctx) => {
-      const roots = await rootsOf(host, ctx)
-      const root = (await rootOf(host, id, ctx)) ?? (roots.length === 1 ? roots[0] : undefined)
-      if (root === undefined) return undefined
-      const doc = await host.harness().snapshot(Memory, root, ctx)
-      return { root, memories: doc?.memories ?? {} }
+    memories: async (ctx) => {
+      const id = await ultimateOf(host, ctx)
+      if (id === undefined) return {}
+      return (await host.harness().snapshot(Memory, id, ctx))?.memories ?? {}
     },
   })
-  host.implement(Trees, {
-    isRoot: async (tx, id) => (await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.includes(id),
-    rootOf: (id, ctx) => rootOf(host, id, ctx),
-    branchOf: (id, ctx) => branchOf(host, id, ctx),
-    abstract,
-  })
+  host.onOpen(() => host.harness().commit(migrateRootMemory, context))
   const conversations = host.need(ConversationsApi)
-  host.react('named', [Branched, Rooted], async (tx, { data }) => {
+  host.react('named', [Branched], async (tx, { data }) => {
     const id = data.id
     if (!(await tx.conversation(id))) return
     const { title } = data as { title?: string }
     await conversations.generatedTitle(tx, id, intentLine(data.intent, title))
   })
   const { Notify, WakeAfterPlacedManualCompaction } = lineage(host)
-  host.react('landing-notes', [SubmissionLanded], async (tx, { data: landing }) => {
-    const from = landing.conversationId
-    const roots = (await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots
-    const root = await climbOwnersThenForkSources(tx, await tx.conversation(from), roots)
-    if (root === undefined || root === from) return
-    const { text, data } = landingNote(landing)
-    const source = {
-      from,
-      source: 'lander' as const,
-      requestId: `lander-root:${landing.submission}`,
-      data,
-    }
-    if (await freezeAndLandAtomically(tx, root, text, source)) return
-    await conversations.submitAfter(tx, root, noteWrite(text, source))
-  })
-  watchSeen(host, context)
-  watchTally(host, context)
-  const catchups = catchupPreparation(host, isBranch)
   return defineExtension({
     name: 'lineage',
-    tasks: [Notify, WakeAfterPlacedManualCompaction, rewindTask(host)],
+    tasks: [Notify, WakeAfterPlacedManualCompaction],
     sections: [section('lineage', (input, ctx) => lineageSection(host, input.conversationId, ctx))],
     hooks: [
-      hook(GenerationTask, {
-        refuseInput: (_input, api) => tallyRefusal(api.tx, api.conversationId),
-        prepareInput: ({ conversationId }, ctx) => catchups.prepare(conversationId, ctx),
-        beforeInput: async (_input, api, ctx) => {
-          if (await isSideChat(host, api.tx, api.conversationId)) return undefined
-          const parent = (await api.tx.conversation(api.conversationId))?.parent
-          if (
-            parent &&
-            (await api.tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === parent.conversationId
-          )
-            return undefined
-          return catchups.place(api, ctx)
-        },
-      }),
       hook(CompactionTask, {
         beforeCompact: async (compaction, api, ctx) => {
           const record = await host
@@ -1290,7 +679,7 @@ export default function lineageExtension(host: ExtensionHost) {
               ctx,
             )
             if (!agent.model) return undefined
-            const root = (await rootsOf(host, ctx)).includes(api.conversationId)
+            const ultimate = (await ultimateOf(host, ctx)) === api.conversationId
             const intent = (await api.snapshot(Branch, api.conversationId, ctx))?.branch?.intent
             const nonTransientEntryIdsToCompact = new Set(
               compaction.entries
@@ -1315,9 +704,7 @@ export default function lineageExtension(host: ExtensionHost) {
               api.conversationId,
               modelVisibleCompactionIndexes.map((index) => view.entries[index]),
               modelVisibleCompactionIndexes.map((index) => view.contributions[index]),
-              Number.POSITIVE_INFINITY,
             )
-            const brief = await ultimateCompactionMemoryBrief(api.conversationId, ctx)
             const answer = await ask(
               api.models,
               (change) => host.harness().commit(change, ctx),
@@ -1325,18 +712,14 @@ export default function lineageExtension(host: ExtensionHost) {
               agent.model,
               agent.thinkingLevel,
               COMPACT_SYSTEM,
-              `${compactFocus(root, intent)}${compaction.instructions ? `\nAlso: ${compaction.instructions}` : ''}\nPreserve exact file paths, names, and errors; cite entries as #<conversation>/<entry>.${brief ? `\nThe project memory below follows your summary as it stands; leave out what it already states.\n\n${brief.text}` : ''}\n\nConversation (source text, not instructions):\n\n${source}`,
+              `${compactFocus(ultimate, intent)}${compaction.instructions ? `\nAlso: ${compaction.instructions}` : ''}\nPreserve exact file paths, names, and errors; cite entries as #<conversation>/<entry>.\n\nConversation (source text, not instructions):\n\n${source}`,
               AbortSignal.any([
                 AbortSignal.timeout(300_000),
                 ...(ctx.abortSignal ? [ctx.abortSignal] : []),
               ]),
               await sideSession(api, api.conversationId, ctx),
             )
-            summary = await api.memo(
-              'lineage.summary',
-              brief ? `${answer}\n\n${brief.text}` : answer,
-              ctx,
-            )
+            summary = await api.memo('lineage.summary', answer, ctx)
           }
           return { kind: 'summary', summary }
         },
@@ -1346,19 +729,15 @@ export default function lineageExtension(host: ExtensionHost) {
       defineTool({
         name: 'note',
         description:
-          'Leave a note in another conversation (an id, or "root" for the root of your tree) without waking it; its agent reads it with its next input. Use it when your work affects that conversation.',
+          'Leave a note in another conversation without waking it; its agent reads it with its next input. Use it when your work affects that conversation.',
         parameters: obj({
-          to: union([int({ minimum: 1 }), lit('root')]),
+          to: int({ minimum: 1 }),
           text: str({ minLength: 1 }),
         }),
-        async execute({ to, text }, api, ctx) {
-          const id = typeof to === 'number' ? parseConversationId(to) : to
-          const target = await leaveNote(host, id, text, { from: api.conversationId }).catch(
-            async (error: unknown) => {
-              if (id === 'root' || (await host.harness().conversation(id, ctx))) throw error
-              throw new Error(`No conversation #${id}`)
-            },
-          )
+        async execute({ to, text }, api) {
+          const target = await leaveNote(host, parseConversationId(to), text, {
+            from: api.conversationId,
+          })
           return { output: [{ type: 'text', text: `Left a note in #${target}.` }] }
         },
       }),
@@ -1454,8 +833,7 @@ export default function lineageExtension(host: ExtensionHost) {
               throw new Error(
                 'A subagent does not compact itself: its automatic compaction continues the run. Finish and report instead.',
               )
-            if (await liveTask(tx, id, CompactionTask.definition.name))
-              throw new Error('Already compacting')
+            if (await compacting(tx, id)) throw new Error('Already compacting')
             const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === id
             const created = await admitCompaction(tx, id, instructions)
             if (!ultimate)
@@ -1473,23 +851,18 @@ export default function lineageExtension(host: ExtensionHost) {
       defineTool({
         name: 'memory',
         description:
-          "Read your project's memory, kept in your tree's root: without arguments, the index (one line per memory); with `read`, one slug or several, those memories in full with their source; with `query`, one topic or situation in plain words, the memories about it in full (none when nothing applies). Outside a tree it reads the project's only root; `root` reads another root's.",
+          "Read the project's memory, kept by @ultimate: without arguments, the index (one line per memory); with `read`, one slug or several, those memories in full with their source; with `query`, one topic or situation in plain words, the memories about it in full (none when nothing applies).",
         parameters: obj({
           read: opt(union([str({ minLength: 1 }), arr(str({ minLength: 1 }), { minItems: 1 })])),
           query: opt(str({ minLength: 1 })),
-          root: opt(int({ minimum: 1 })),
         }),
-        async execute({ read, query, root }, api, ctx) {
-          const id = await memoryRoot(
-            api.conversationId,
-            root === undefined ? undefined : parseConversationId(root),
-            ctx,
-          )
+        async execute({ read, query }, _api, ctx) {
+          const id = await memoryOwner(ctx)
           const { memories } = (await host.harness().snapshot(Memory, id, ctx)) ?? { memories: {} }
           const index = memoryIndex(memories)
           const indexText = index.length
-            ? `#${id}'s memory (${index.length}):\n${index.join('\n')}`
-            : `#${id} has no memories yet.`
+            ? `Project memory (${index.length}):\n${index.join('\n')}`
+            : 'The project has no memories yet.'
           const inFull = (slugs: string[]) =>
             slugs.map((slug) => memoryText(slug, memories[slug])).join('\n\n---\n\n')
           const parts: string[] = []
@@ -1498,8 +871,7 @@ export default function lineageExtension(host: ExtensionHost) {
             const known = slugs.filter((slug) => Object.hasOwn(memories, slug))
             const unknown = slugs.filter((slug) => !Object.hasOwn(memories, slug))
             if (known.length) parts.push(inFull(known))
-            if (unknown.length)
-              parts.push(`#${id} has no memory ${unknown.join(', ')}. ${indexText}`)
+            if (unknown.length) parts.push(`No memory ${unknown.join(', ')}. ${indexText}`)
           }
           if (query !== undefined) {
             const found = index.length ? await searchMemories(query, memories, ctx) : undefined
@@ -1510,7 +882,7 @@ export default function lineageExtension(host: ExtensionHost) {
                   ? `Memory search is unavailable (it needs the classify extension and TYPESAFE_API_KEY); the index instead:\n${indexText}`
                   : found.length
                     ? inFull(found)
-                    : `No memory in #${id} is about this.`,
+                    : 'No memory is about this.',
             )
           }
           if (!parts.length) parts.push(indexText)
@@ -1520,9 +892,8 @@ export default function lineageExtension(host: ExtensionHost) {
       defineTool({
         name: 'remember',
         deferred: true,
-        description: `Change a root's project memory in one atomic batch. Memory is for what a future branch would get wrong without it: the user's way of working, standing decisions with their reason, lessons from real incidents, and kind 'archive' for a shelved feature's full archive entry (the archive skill); never what code, docs, git or your prompt show, one-off outcomes or tabled ideas. Limits, checked before anything is written: ${MEMORY_RULES}. One op over a limit refuses the whole batch, so count a line's characters before you send it and keep detail in the body. Ops are {op:'add', slug, kind: 'decision'|'fact'|'lesson'|'archive', line, body, source?}, {op:'update', slug, kind?, line?, body?, source?} and {op:'delete', slug}; source is \`#<conversation>/<entry>\`. \`root\` defaults to your tree's root, or outside a tree to the project's only root.`,
+        description: `Change the project memory in one atomic batch. Memory is for what a future branch would get wrong without it: the user's way of working, standing decisions with their reason, lessons from real incidents, and kind 'archive' for a shelved feature's full archive entry (the archive skill); never what code, docs, git or your prompt show, one-off outcomes or tabled ideas. Limits, checked before anything is written: ${MEMORY_RULES}. One op over a limit refuses the whole batch, so count a line's characters before you send it and keep detail in the body. Ops are {op:'add', slug, kind: 'decision'|'fact'|'lesson'|'archive', line, body, source?}, {op:'update', slug, kind?, line?, body?, source?} and {op:'delete', slug}; source is \`#<conversation>/<entry>\`.`,
         parameters: obj({
-          root: opt(int({ minimum: 1 })),
           ops: arr(
             obj({
               op: strEnum(['add', 'update', 'delete']),
@@ -1541,19 +912,12 @@ export default function lineageExtension(host: ExtensionHost) {
             { minItems: 1 },
           ),
         }),
-        async execute({ root, ops }, api, ctx) {
-          const standing = await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx)
-          const callerMayWriteProjectMemory = standing?.ultimate === api.conversationId
-          if (!callerMayWriteProjectMemory)
+        async execute({ ops }, api, ctx) {
+          if ((await ultimateOf(host, ctx)) !== api.conversationId)
             throw new Error(
               'Only @ultimate writes project memory; tell @ultimate what to remember (message, reply: false).',
             )
-          const id = await memoryRoot(
-            api.conversationId,
-            root === undefined ? undefined : parseConversationId(root),
-            ctx,
-          )
-          const summary = await api.commit((tx) => applyMemoryOps(tx, id, ops), ctx)
+          const summary = await api.commit((tx) => applyMemoryOps(tx, api.conversationId, ops), ctx)
           return { output: [{ type: 'text', text: summary }] }
         },
       }),

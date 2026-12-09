@@ -6,6 +6,7 @@ import { defineEntry } from '@earendil-works/pi-durable'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
+import type { EventRecord } from '../../shared/events.ts'
 import type {
   GithubRepo,
   WorkspaceDisk,
@@ -53,6 +54,11 @@ export const GithubAction = actionRef<null, string | null>('workspaces', 'github
 export type { GithubRepo }
 /** No arguments → the project's `origin` on GitHub with its visibility, or null off GitHub. */
 export const RepoAction = actionRef<null, GithubRepo | null>('workspaces', 'repo')
+/** `{ limit? }` → the newest `workspaces.landed` events, newest first; `limit` defaults to 20, at most 100. */
+export const LandingsAction = actionRef<{ limit?: number }, EventRecord<LandedData>[]>(
+  'workspaces',
+  'landings',
+)
 
 export type LandedData = {
   /** The submission's id in the lander's queue. */

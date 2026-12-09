@@ -287,7 +287,6 @@ describe("background in @ultimate's compact transcript", () => {
   })
 
   it('keeps landings in the compact transcript, and a report of a failed landing in the background', () => {
-    expect(backgroundRow(row('lineage.note', { from: 4, source: 'lander' }))).toBe(false)
     expect(backgroundRow(row('workspaces.lander-report', { outcome: { outcome: 'landed' } }))).toBe(
       false,
     )
@@ -327,7 +326,6 @@ describe("background in @ultimate's compact transcript", () => {
     expect(threadRow(row('pi.assistant', undefined, said('toolUse'), [toAgent]), messagesLog)).toBe(
       false,
     )
-    expect(threadRow(row('lineage.note', { source: 'lander' }), messagesLog)).toBe(false)
     expect(threadRow(row('prompt.build'), messagesLog)).toBe(false)
     expect(backgroundRow(row('plan.note'))).toBe('hidden')
     expect(threadRow(row('plan.note'), messagesLog)).toBe('hidden')
@@ -354,7 +352,6 @@ describe("background in @ultimate's compact transcript", () => {
   it('names who each row was with', () => {
     const toAgent = { id: 'tell', name: 'message', arguments: { to: '#5' } }
     expect(counterparts(row('board.reply', { from: 4 }), messagesLog)).toEqual([4])
-    expect(counterparts(row('lineage.note', { source: 'lander' }), messagesLog)).toEqual(['lander'])
     expect(counterparts(row('workspaces.lander-report'), messagesLog)).toEqual(['lander'])
     expect(
       counterparts(row('pi.assistant', undefined, said('toolUse'), [toAgent]), messagesLog),

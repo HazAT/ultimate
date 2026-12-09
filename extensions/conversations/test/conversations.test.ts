@@ -262,7 +262,7 @@ it('renders identical system prompt sections and tools for a conversation and it
     ),
   ).toEqual(['lineage'])
   expect(branchParent.sections.lineage).toContain('Branched from #1')
-  expect(forked.sections.lineage).not.toContain('Branched from')
+  expect(forked.sections.lineage).toBeUndefined()
   // When the fork has the same branch facts, its entire prefix is identical too.
   await server.harness.commit(async (tx) => {
     ;(await tx.doc(Branch, branchFork.id)).branch = {
@@ -746,8 +746,11 @@ it('refuses to conclude a root or a standing agent', async () => {
     ;(await tx.doc(Metadata, labelled)).label = 'lander'
   }, context)
   const branch = await create()
+  expect(await action('conclude', { ids: [branch, 1] })).toMatchObject({
+    status: 500,
+    data: { error: "#1 holds the project's shared state and cannot be concluded" },
+  })
   for (const [id, kind] of [
-    [1, 'a root; roots'],
     [ultimate, 'a standing agent; standing agents'],
     [lander, 'a standing agent; standing agents'],
   ] as const) {

@@ -74,31 +74,6 @@ export type ConversationsService = {
    */
   submitAfter(tx: Tx, to: ConversationId, draft: SubmissionDraft): Promise<void>
 }
-export type TreesService = {
-  /** Whether conversation `id` is one of the project's roots, read inside `tx`. */
-  isRoot(tx: Tx, id: ConversationId): Promise<boolean>
-  /** The root of the tree conversation `id` belongs to, or undefined outside any tree. */
-  rootOf(id: ConversationId, ctx: Context): Promise<number | undefined>
-  /** The root whose tally lists top-level conversation `id`, with its branch intent; undefined for roots and others. */
-  branchOf(
-    id: ConversationId,
-    ctx: Context,
-  ): Promise<{ root: ConversationId; intent?: string } | undefined>
-  /**
-   * Write the abstract of conversation `id` into its tree root's tally inside `tx`, before the transaction's first
-   * entry; a no-op outside a tree.
-   */
-  abstract(
-    tx: Tx,
-    id: ConversationId,
-    input: { text: string; at: number; title?: string; feature?: string },
-  ): Promise<void>
-}
-/**
- * The extension point through which summaries know a conversation's tree: a root's feature names its whole tree, and
- * a branch's summary writes its abstract into the tally. Lineage provides it.
- */
-export const Trees = defineApi<TreesService>()('conversations.trees')
 export type ReleaseService = {
   /** Free what concluded conversations `ids` and their owned descendants hold; returns the work kept, and why. */
   release(ids: ConversationId[], caller: Context): Promise<KeptWork[]>

@@ -1,16 +1,15 @@
 import { NoticeEvent } from '../../shared/events.ts'
 import type { EventRecord } from '../../shared/events.ts'
 import { BackupEvent } from '../cloud/refs.ts'
-import type { Branched, Rooted } from '../lineage/refs.ts'
+import type { Branched } from '../lineage/refs.ts'
 import type { CheckRan, SubmissionLanded } from '../workspaces/refs.ts'
 
 export function activityRules(tokens: {
   landed: typeof SubmissionLanded
   branched: typeof Branched
-  rooted: typeof Rooted
   check: typeof CheckRan
 }) {
-  const branches = [tokens.branched, tokens.rooted] as const
+  const branches = [tokens.branched] as const
   const problems = [NoticeEvent, tokens.check, BackupEvent] as const
   const filters = {
     all: [tokens.landed, ...branches, ...problems],

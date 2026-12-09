@@ -27,10 +27,12 @@ import {
   GithubAction,
   InfoAction,
   IsolationAction,
+  LandingsAction,
   PendingAction,
   ProgressAction,
   RepoAction,
   StatsAction,
+  SubmissionLanded,
 } from './refs.ts'
 import type { GithubRepo } from './refs.ts'
 import { githubRepo, readGithubRepo } from '../../lib/project-identity.ts'
@@ -75,6 +77,12 @@ export const actions = {
   repo: implementAction(RepoAction, async (_args, { host }) => {
     const key = await githubRepo(host.projectRoot)
     return key ? readRepo(key) : null
+  }),
+  landings: implementAction(LandingsAction, (args, { host }) => {
+    const limit = (args as { limit?: unknown } | null)?.limit ?? 20
+    if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+      throw new Error('limit must be an integer from 1 to 100')
+    return host.eventLog.recent({ events: [SubmissionLanded], limit })
   }),
   progress: implementAction(ProgressAction, (args, { host }) => {
     const ids = args && typeof args === 'object' && !Array.isArray(args) ? args.ids : undefined

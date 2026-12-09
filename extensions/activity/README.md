@@ -7,7 +7,6 @@ Each event is one quiet line with an icon for its kind, what happened and its ag
   Landed lines do. Click opens the submitting conversation at the entry it submitted
   from.
 - **Branch** (`lineage.branched`): the new branch as a conversation chip and the conversation it forked from.
-- **Root** (`lineage.rooted`): the new root by its title.
 - **Notice** (`ultimate.notice`): the extension and its message, amber for warnings, wrapping to two lines. It opens the
   conversation it happened in when the event's trace context names one.
 - **Check** (`workspaces.check`): a lander check that failed, timed out or was flaky, with its command. Passed checks

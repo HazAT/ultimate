@@ -87,14 +87,13 @@ it('replays patches in order: a value replaces in place, null removes, a re-adde
   expect(promptAt(entries, 2).sections.map((section) => section.key)).toEqual(['b', 'c', 'a'])
 })
 
-it('starts the replay again at a reset and reads the brief it injects as the context start', () => {
+it('starts the replay again at a reset and reads what it injects as the context start', () => {
   const brief = entry('pi.reset', {
-    data: { lineage: { brief: { tally: 3 } } },
     model: [{ role: 'user', content: 'm'.repeat(350), timestamp: 0 }],
   })
   const entries = [system({ old: 'gone' }, [read]), brief, user('go'), system({ fresh: 'new' })]
   const breakdown = breakdownAt(entries, 1)
-  expect(breakdown.injected).toMatchObject({ label: 'memory brief', tokens: 100 })
+  expect(breakdown.injected).toMatchObject({ label: 'handoff', tokens: 100 })
   expect(breakdown.prompt?.sections.map((section) => section.key)).toEqual(['fresh'])
   expect(breakdown.prompt?.tools).toEqual([])
   expect(breakdown.tokens.total).toBe(100 + breakdown.tokens.prompt)

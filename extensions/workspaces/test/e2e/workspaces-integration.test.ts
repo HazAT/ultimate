@@ -26,8 +26,7 @@ import { setup } from '../../setup.ts'
 import type { LanderEntry, WorkspaceIndex } from '../../types.ts'
 import { createLander, landerCheckout, landerPath } from '../../lander.ts'
 import { CheckRan, SubmissionFailed, SubmissionLanded } from '../../api.ts'
-import lineage, { leaveNote, startBranch } from '../../../lineage/server.ts'
-import { Roots } from '../../../lineage/api.ts'
+import lineage, { startBranch } from '../../../lineage/server.ts'
 import {
   actions as conversationActions,
   concludeIn,
@@ -48,13 +47,7 @@ import { Started } from '../../../messages/addresses.ts'
 import promptExtension, { order as promptOrder } from '../../../prompt/server.ts'
 import subagents from '../../../subagents/server.ts'
 import { Standing, Subagents } from '../../../subagents/api.ts'
-import {
-  openers,
-  seedTally,
-  temp,
-  until,
-  createTestExtensionHost,
-} from '../../../../test/helpers.ts'
+import { openers, temp, until, createTestExtensionHost } from '../../../../test/helpers.ts'
 
 /** The part of the conversations service a test stands in for; standing a lander turns its summaries off and marks it standing. */
 const conversations = (service: Partial<ConversationsService>) =>
@@ -834,15 +827,8 @@ async function landerLog(f: Awaited<ReturnType<typeof fixture>>) {
 /** Wait until every reactor has handled every event so far. */
 const reacted = (f: Awaited<ReturnType<typeof fixture>>) =>
   until(async () => (await f.host.eventLog.reactors()).every((reactor) => reactor.lag === 0))
-async function rootNotes(f: Awaited<ReturnType<typeof fixture>>) {
-  const root = (await f.opened.harness.conversation(ROOT_CONVERSATION_ID, context))!
-  const view = await root.context(context)
-  return view.entries.filter((entry) => entry.kind === 'lineage.note')
-}
-
-it.concurrent('emits one landed event and notes the root once, across a replayed report and a reopen', async () => {
+it.concurrent('emits one landed event across a replayed report and a reopen', async () => {
   const f = await lander({})
-  f.prepared.registry.install(lineage(f.host))
   const task = createLander(f.host, Workspaces, (_source, operation) => operation(), {
     starter: async () => undefined,
     working: async () => false,
@@ -876,7 +862,6 @@ it.concurrent('emits one landed event and notes the root once, across a replayed
       ],
     }),
   )
-  // The submitter is a branch of the root, so its landing is the root's tally.
   const at = await f.opened.harness.commit(
     async (tx) =>
       (await tx.appendEntry(f.opened.root.id, { kind: 'test.branch-point', data: {} })).id,
@@ -955,90 +940,9 @@ it.concurrent('emits one landed event and notes the root once, across a replayed
       paths: ['landed.txt'],
     },
   ])
-  // Lineage's reactor notes the root; it is no tally, so a delivery task writes the note.
-  await reacted(f)
-  await until(async () => (await rootNotes(f)).length > 0)
-  // A rerun of that delivery reuses the same write request.
-  await leaveNote(f.host, 'root', 'duplicate delivery', {
-    source: 'lander',
-    from: id,
-    requestId: `lander-root:${submission}`,
-  })
-  const notes = await rootNotes(f)
-  expect(notes).toHaveLength(1)
-  expect(notes[0].data).toMatchObject({
-    source: 'lander',
-    from: id,
-    at: submittedAt,
-    divergence: 'Added a landing file instead of changing the UI.',
-    sha,
-    target: 'main',
-    title: 'Write the feature',
-    summary: 'Adds the landed file.',
-    feature: 'Landing',
-    commits: [{ sha: sha.slice(0, 7), subject: 'landed.txt' }],
-    paths: ['landed.txt'],
-  })
-  expect((notes[0].data as { text: string }).text).toContain(
-    `Landed ${sha.slice(0, 7)} on main from #${id}/${submittedAt} Write the feature (Landing):\nDiverged: Added a landing file instead of changing the UI.`,
-  )
   await f.reopen()
   await reacted(f)
-  await (await f.opened.harness.conversation(ROOT_CONVERSATION_ID, context))!.waitForIdle(context)
-  expect(await rootNotes(f)).toHaveLength(1)
   expect(await f.host.eventLog.recent({ events: [SubmissionLanded] })).toHaveLength(1)
-})
-
-it.concurrent('does not note the root about its own submission', async () => {
-  const f = await lander({})
-  f.prepared.registry.install(lineage(f.host))
-  const id = await f.create()
-  await f.service.ready(id, context)
-  await commit((await f.service.get(id, context))!.path)
-  await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.push(id)
-  }, context)
-  await f.service.submit(id, 'None', context)
-  expect((await submitted(f, id))[0]).toContain('landed as')
-  await reacted(f)
-  const view = await (await f.opened.harness.conversation(id, context))!.context(context)
-  expect(view.entries.filter((entry) => entry.kind === 'lineage.note')).toHaveLength(0)
-  expect(await rootNotes(f)).toHaveLength(0)
-})
-
-it.concurrent('notes the root of the submitter’s tree and skips a conversation outside any tree', async () => {
-  const f = await lander({})
-  f.prepared.registry.install(lineage(f.host))
-  // A second root, and a branch of it that lands; an unrooted conversation lands too.
-  const other = await f.opened.harness.createConversation(
-    { ownership: { kind: 'ownerless' } },
-    context,
-  )
-  const at = await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.push(other.id)
-    return (await tx.appendEntry(other.id, { kind: 'test.branch-point', data: {} })).id
-  }, context)
-  const branch = await other.fork(at, { ownership: { kind: 'ownerless' } }, context)
-  await f.opened.harness.commit((tx) => f.service.create(tx, branch.id, f.projectRoot), context)
-  await f.service.ready(branch.id, context)
-  await commit((await f.service.get(branch.id, context))!.path, 'branch.txt')
-  await f.service.submit(branch.id, 'None', context)
-  expect((await submitted(f, branch.id))[0]).toContain('landed as')
-  const unrooted = await f.create()
-  await f.service.ready(unrooted, context)
-  await commit((await f.service.get(unrooted, context))!.path, 'unrooted.txt')
-  await f.service.submit(unrooted, 'None', context)
-  expect((await submitted(f, unrooted))[0]).toContain('landed as')
-  await reacted(f)
-  const notes = async (id: ConversationId) => {
-    const view = await (await f.opened.harness.conversation(id, context))!.context(context)
-    return view.entries.filter((entry) => entry.kind === 'lineage.note')
-  }
-  await until(async () => (await notes(other.id)).length > 0)
-  expect((await notes(other.id)).map((note) => (note.data as { from: number }).from)).toEqual([
-    branch.id,
-  ])
-  expect(await rootNotes(f)).toHaveLength(0)
 })
 
 const messageLog = async (f: Awaited<ReturnType<typeof fixture>>) =>
@@ -1545,8 +1449,6 @@ it.concurrent('lands two submissions in order onto a moved target and reports bo
   })
   const index = (await f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!
   expect(index.results[submissionTwo]).toMatchObject({ outcome: 'landed' })
-  // Lineage is disabled in this fixture: landings leave no root note.
-  expect(await rootNotes(f)).toHaveLength(0)
 })
 it.concurrent('runs a check group concurrently and records each summary', async () => {
   const f = await fixture()
@@ -1618,8 +1520,6 @@ it.concurrent('reruns only the failing command of a group, reports its output tw
     output: expect.stringContaining('CHECK_OUTPUT_TAIL'),
   })
   expect(failed.at(-1)!.sha).toBeUndefined()
-  // A failed landing leaves no note in the root.
-  expect(await rootNotes(f)).toHaveLength(0)
   const marker = join(f.directory, 'flaky')
   f.host.projectSettings = async () => ({
     lander: {
@@ -1938,17 +1838,21 @@ it.concurrent('starts a lander for queued submissions left by a lander task that
   expect((await index())!.landers).toEqual({})
 })
 
-it.concurrent('starts an isolated branch of a tally whose first request sees its ready checkout', async () => {
+it.concurrent('starts an isolated branch whose first request sees its ready checkout', async () => {
   const f = await fixture()
   // Its prompt task delivers the first input.
   f.prepared.registry.install(lineage(f.host))
-  await seedTally(f.opened.harness)
-  const { id } = await startBranch(
-    f.host,
-    { from: ROOT_CONVERSATION_ID, prompt: 'ASK where am I?', isolated: true },
+  const at = await f.opened.harness.commit(
+    async (tx) =>
+      (await tx.appendEntry(ROOT_CONVERSATION_ID, { kind: 'pi.reset', head: 'self' })).id,
     context,
   )
-  // The root is a tally that never runs, so it gets no checkout; its branch does.
+  const { id } = await startBranch(
+    f.host,
+    { from: ROOT_CONVERSATION_ID, at, prompt: 'ASK where am I?', isolated: true },
+    context,
+  )
+  // The source gets no checkout; its branch does.
   const conversation = (await f.opened.harness.conversation(id, context))!
   await until(async () => f.asked.length > 0)
   await conversation.waitForIdle(context)

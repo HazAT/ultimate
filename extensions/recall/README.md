@@ -6,7 +6,7 @@ Before the first request after a new input to @ultimate, from the user (`pi.user
 
 ## What it writes
 
-A `recall.memories` entry right after the input: one user-role message with the recalled memories in full, and `{ input, root, memories: [{ slug, line, confidence }] }` as data. The entry lands after the running request's cutoff, so the hook also appends the same message to that request; later requests read it from storage at the same position, which keeps the cached prompt prefix. The system prompt never changes. `recall.state` on @ultimate's conversation keeps the input being checked (`pending`), the last input checked (`last`) and the context tokens at which each memory was last recalled (`injected`).
+A `recall.memories` entry right after the input: one user-role message with the recalled memories in full, and `{ input, memories: [{ slug, line, confidence }] }` as data. The entry lands after the running request's cutoff, so the hook also appends the same message to that request; later requests read it from storage at the same position, which keeps the cached prompt prefix. The system prompt never changes. `recall.state` on @ultimate's conversation keeps the input being checked (`pending`), the last input checked (`last`) and the context tokens at which each memory was last recalled (`injected`).
 
 ## What the user sees
 

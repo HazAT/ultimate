@@ -12,11 +12,10 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { context } from '../server/harness.ts'
 import { Metadata } from '../server/metadata.ts'
 import { Messages } from '../extensions/messages/api.ts'
-import { Branch, Roots } from '../extensions/lineage/api.ts'
-import { rootOf } from '../extensions/lineage/server.ts'
+import { Branch } from '../extensions/lineage/api.ts'
 import { Standing } from '../extensions/subagents/api.ts'
 import { parseDefinition } from '../lib/agents.ts'
-import { fauxServer, seedTally, sourceCopy, temp, removeTemp, until, post } from './helpers.ts'
+import { fauxServer, sourceCopy, temp, removeTemp, until, post } from './helpers.ts'
 
 type Server = Awaited<ReturnType<typeof fauxServer>>
 const servers: Server[] = []
@@ -172,7 +171,6 @@ it('ships a resident Ultimate definition with valid tools; standing addresses cr
 // reached @ultimate. The action is gone; agents start branches with the `branch` tool.
 it('has no lineage action that starts a branch without routing its answer', async () => {
   const f = await fixture()
-  await seedTally(f.server.harness)
   const ultimate = await f.subagents.standing('ultimate', context)
   await ask(
     f.server,
@@ -190,10 +188,10 @@ it('has no lineage action that starts a branch without routing its answer', asyn
   ).toBe(false)
 })
 
-it('starts a lineage branch with a message input and caller attribution, returns its answer, and selects roots', async () => {
+it("starts a branch from @ultimate's context with a message input and returns its answer", async () => {
   const f = await fixture()
-  await seedTally(f.server.harness)
   const ultimate = await f.subagents.standing('ultimate', context)
+  await ask(f.server, ultimate, 'We decided on blue buttons')
   // A project overlay pins the coordinator's model; `max` exceeds what the model supports and clamps to `high`. Its
   // `addTools` loads the deferred `debug`, though the coordinator has no tool list.
   const overlay = join(f.root, '.ultimate/agents/coordinator.md')
@@ -215,8 +213,24 @@ it('starts a lineage branch with a message input and caller attribution, returns
     (await log(f.server)).some((m) => m.from === branch && m.to === ultimate && m.report === true),
   )
   expect(await f.server.harness.snapshot(Branch, branch, context)).toMatchObject({
-    branch: { from: 1, intent: 'Explore the task' },
+    branch: { from: ultimate, intent: 'Explore the task' },
   })
+  const forked = (await (await f.server.harness.conversation(branch, context))!.context(context))
+    .messages
+  const said = forked.map((entry) => textOf(entry.content))
+  const task = said.findIndex((text) => text.includes('Explore the task'))
+  expect(said.indexOf('We decided on blue buttons')).toBeGreaterThan(-1)
+  expect(task).toBeGreaterThan(said.indexOf('We decided on blue buttons'))
+  // The fork ends before @ultimate's own branch call, so the branch never sees an unanswered call.
+  expect(
+    forked
+      .slice(0, task)
+      .some(
+        (entry) =>
+          entry.role === 'assistant' &&
+          entry.content.some((part) => part.type === 'toolCall' && part.name === 'branch'),
+      ),
+  ).toBe(false)
   expect(
     (await entries(f.server, branch)).filter((entry) => entry.kind === 'board.message'),
   ).toMatchObject([{ data: { from: ultimate, text: 'Explore the task', reply: false } }])
@@ -225,40 +239,10 @@ it('starts a lineage branch with a message input and caller attribution, returns
     label: 'coordinator',
   })
   expect(
-    (await entries(f.server, ROOT_CONVERSATION_ID)).some((entry) =>
-      JSON.stringify(entry).includes(`started by #${ultimate} (@ultimate)`),
+    (await entries(f.server, ultimate)).some(
+      (entry) => entry.kind === 'lineage.branched' && JSON.stringify(entry).includes(`${branch}`),
     ),
   ).toBe(true)
-  const other = await f.server.harness.createConversation(
-    { ownership: { kind: 'ownerless' } },
-    context,
-  )
-  await seedTally(f.server.harness, other.id)
-  await f.server.harness.commit(async (tx) => {
-    ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.push(other.id)
-  }, context)
-  await ask(
-    f.server,
-    ultimate,
-    'BRANCH ' + JSON.stringify({ prompt: 'Ambiguous', isolated: false }),
-  )
-  expect(f.requests.some((text) => text.includes(`Choose a root. Roots: #1, #${other.id}`))).toBe(
-    true,
-  )
-  await ask(
-    f.server,
-    ultimate,
-    'BRANCH ' + JSON.stringify({ prompt: 'Invalid', root: 999, isolated: false }),
-  )
-  expect((await log(f.server)).some((m) => m.text === 'Invalid')).toBe(false)
-  await ask(
-    f.server,
-    ultimate,
-    'BRANCH ' + JSON.stringify({ prompt: 'Explicit root', root: other.id, isolated: false }),
-  )
-  await until(async () => (await log(f.server)).some((m) => m.text === 'Explicit root'))
-  expect(await rootOf({ harness: () => f.server.harness }, branch, context)).toBe(1)
-  // A branch caller's tree wins over an ambiguous project root list.
   const branchConversation = (await f.server.harness.conversation(branch, context))!
   const configured = await branchConversation.agent(context)
   const coordinator = parseDefinition(
@@ -297,7 +281,7 @@ it('starts a lineage branch with a message input and caller attribution, returns
   const sameTree = (await log(f.server)).find((m) => m.text === 'Same tree')!
   expect(
     await f.server.harness.snapshot(Branch, sameTree.to as ConversationId, context),
-  ).toMatchObject({ branch: { from: 1 } })
+  ).toMatchObject({ branch: { from: branch } })
   const overridden = await (await f.server.harness.conversation(
     sameTree.to as ConversationId,
     context,
@@ -322,16 +306,6 @@ it('starts a lineage branch with a message input and caller attribution, returns
   await until(async () =>
     (await entries(f.server, ultimate)).some((entry) =>
       JSON.stringify(entry).includes(`Branch #${sameTree.to} · Same tree started`),
-    ),
-  )
-  await f.server.harness.commit(async (tx) => {
-    ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots = []
-  }, context)
-  await ask(f.server, ultimate, 'BRANCH ' + JSON.stringify({ prompt: 'No roots', isolated: false }))
-  // The refusal is a tool result in @ultimate's transcript; a note may join the same request after it.
-  await until(async () =>
-    (await entries(f.server, ultimate)).some((entry) =>
-      JSON.stringify(entry).includes('Choose a root. Roots: (none)'),
     ),
   )
 })

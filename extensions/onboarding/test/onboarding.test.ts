@@ -258,7 +258,7 @@ it('offers setup only to named definitions, refuses inapplicable cards, and dedu
     expect(
       JSON.stringify(
         await run('codemode', {
-          code: "return await tools.action({extension: 'onboarding', action: 'start', args: {root: 1}});",
+          code: "return await tools.action({extension: 'onboarding', action: 'start', args: null});",
         }),
       ),
     ).toContain('onboarding/start is a user-only action')

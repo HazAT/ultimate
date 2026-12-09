@@ -83,9 +83,8 @@ submit), `concluded(caller)`, `concludeIn(tx, ids, by)`, `setStanding`, `setAuto
 `askSummaryModel`, `generatedTitle(tx, id, title)` (marks an intent title as generated so a summary may replace it) and
 `submitAfter(tx, to, draft)`, which submits `draft` right after the commit, for commits that cannot `admit` it
 themselves: one that creates `to`, or a reactor's commit that holds no handle of `to`; the input keeps `to` busy until
-it is admitted. The extension points
-`conversations.trees` (`rootOf`, `branchOf`, `abstract`; lineage) and `conversations.release` (workspaces) keep this
-extension free of both.
+it is admitted. The extension point
+`conversations.release` (workspaces) keeps this extension free of it.
 
 ## Automatic summaries
 
@@ -101,9 +100,7 @@ Four triggers ask the summary model through `requestSummary(tx, host, id, reques
   recent text plus the agent and task. Failed starts, messages and waits do not.
 - **Reply:** `GenerationTask.onYield` schedules a background task that waits for generation to settle and counts an
   exchange only when an input submission completed with that answer. It describes the reply in one `activity` line
-  (subagents too) and, for top-level conversations, refreshes title and summary. For a top-level branch in a lineage
-  tree it also writes the abstract (Ask, Diverged, State, Areas, Open; at most 1200 characters) through
-  `conversations.trees`' `abstract`, in the same transaction.
+  (subagents too) and, for top-level conversations, refreshes title and summary.
 
 The request reads the original request (kept even after compaction), recent user and assistant text and the previous
 summary and feature; not tools, images or thinking. It times out after 60 seconds. Newer input, a reset or a

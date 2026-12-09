@@ -17,7 +17,6 @@ import { imagesOf, latestImagesEntry } from '../../lib/entries.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { AutomationsApi } from '../automations/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
-import { Rewound } from '../lineage/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { reminderKey, syncReminder } from './reminder.ts'
 import { EndAction, GoalDoc, ImagesAction, StartAction } from './refs.ts'
@@ -306,15 +305,6 @@ export default function goalExtension(host: ExtensionHost) {
       const goal = await openGoal(tx)
       if (goal && goal.reminder !== reminderKey(goal.id)) await syncReminder(host, tx, goal)
     }, context),
-  )
-  host.react(
-    'rewound',
-    [Rewound],
-    async (tx, { data }) => {
-      if ((await ultimateOf(tx)) === data.conversation)
-        delete (await tx.doc(Noted, data.conversation)).note
-    },
-    { from: 'now' },
   )
   return defineExtension({
     name: 'goal',

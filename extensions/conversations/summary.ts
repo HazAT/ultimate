@@ -28,7 +28,6 @@ import type {
   Usage,
 } from '@earendil-works/pi-ai'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { Trees } from './api.ts'
 import { summaryModel } from './summary-model.ts'
 import { isInput } from '../../lib/entries.shared.ts'
 import { affinity, sideSession } from '../../lib/side-session.ts'
@@ -49,7 +48,6 @@ export type SummaryResult = {
   title?: string
   summary?: string
   feature?: string
-  abstract?: string
 }
 
 export type ResponseReceipt = {
@@ -74,7 +72,6 @@ export type SummaryState = {
   generatedTitle?: string
   summary?: string
   feature?: string
-  abstract?: string
   activity?: string
   assessmentStatus?: SummaryStatus
   status?: SummaryStatus
@@ -248,8 +245,6 @@ export async function generateSummary(
   withSummary: boolean,
   receipt: SummaryReceipt,
   mode: 'reply' | 'spawn' | 'steer' | 'intent' = 'reply',
-  root = false,
-  withAbstract = false,
 ): Promise<SummaryResult> {
   const goalNotStatusTitleField =
     '"title" (at most 80 characters, naming the goal, not the latest step or status)'
@@ -265,13 +260,8 @@ export async function generateSummary(
             (withSummary
               ? ` Also include ${goalNotStatusTitleField} and "summary" (1–2 brief sentences, at most 420 characters), focusing on the goal and current outcome.`
               : ' Do not include title or summary.')) +
-      (!withSummary
-        ? ''
-        : root
-          ? ' Also include "feature": the product or tool this conversation builds as a whole; it is the root of a line of work, so name the whole, not the part worked on now. Use 1–3 words and at most 32 characters, title-style capitalization, without ticket numbers or action verbs like "Fix". Keep the previous feature exactly unless it names a part rather than the whole.'
-          : ' Also include "feature": the product feature or area being worked on, in 1–3 words and at most 32 characters, using title-style capitalization, without ticket numbers or action verbs like "Fix". Keep the previous feature exactly unless the conversation has clearly moved to a different feature.') +
-      (withAbstract && mode === 'reply'
-        ? ' Also include "abstract": plain text for the tree tally, dense and self-contained, at most 1200 characters with short labelled lines: Ask (original intent in one line), Diverged (new agreements, different approach/library or scope; "none" if none), State (done/landed/submitted/blocked and commits named in the transcript), Areas (key files), Open (questions). Update the previous abstract using the transcript; do not invent facts.'
+      (withSummary
+        ? ' Also include "feature": the product feature or area being worked on, in 1–3 words and at most 32 characters, using title-style capitalization, without ticket numbers or action verbs like "Fix". Keep the previous feature exactly unless the conversation has clearly moved to a different feature.'
         : ''),
     input,
     signal,
@@ -293,17 +283,6 @@ export async function generateSummary(
       : {
           activity: (parsed as SummaryResult).activity.replace(/\s+/g, ' ').trim().slice(0, 160),
         }
-  if (withAbstract && mode === 'reply') {
-    if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      !('abstract' in parsed) ||
-      typeof parsed.abstract !== 'string' ||
-      !parsed.abstract.trim()
-    )
-      throw new Error('Invalid abstract response')
-    result.abstract = parsed.abstract.trim().slice(0, 1200)
-  }
   if (!withSummary) return result
   if (
     !parsed ||
@@ -529,8 +508,6 @@ export function summaryBehavior(host: SummaryHost, generate = generateSummary) {
         answer: EntryId
         input: string
         summary: boolean
-        root?: boolean
-        abstract?: boolean
       },
     null
   >({
@@ -610,13 +587,6 @@ export function summaryBehavior(host: SummaryHost, generate = generateSummary) {
                 ),
                 answer,
               ))
-        const namesWholeTree =
-          (await host.want?.(Trees)?.rootOf(runtime.conversationId, context)) ===
-          runtime.conversationId
-        const branch =
-          task.input.generation || task.input.steer
-            ? await host.want?.(Trees)?.branchOf(runtime.conversationId, context)
-            : undefined
         await runtime.commit(async (tx) => {
           const state = await tx.doc(Summaries, runtime.conversationId)
           if (state.pending !== task.id || state.revision !== task.input.revision) return terminal
@@ -631,12 +601,7 @@ export function summaryBehavior(host: SummaryHost, generate = generateSummary) {
               phase: 'generate',
               answer,
               summary: task.state.checkpoint.summary,
-              ...(namesWholeTree ? { root: namesWholeTree } : {}),
-              ...(branch && task.input.generation ? { abstract: true } : {}),
               input:
-                (branch
-                  ? `Original branch intent (untrusted source text):\n${branch.intent?.slice(0, 2400) ?? 'Not recorded'}\n\nPrevious abstract:\n${state.abstract ?? 'None'}\n\n`
-                  : '') +
                 (requestText
                   ? `${task.input.steer ? 'New instructions' : 'Original request'} (untrusted source text):\n${requestText}\n\n`
                   : '') +
@@ -709,8 +674,6 @@ export function summaryBehavior(host: SummaryHost, generate = generateSummary) {
                   : task.input.steer
                     ? 'steer'
                     : 'reply',
-              checkpoint.root,
-              checkpoint.abstract,
             )
             result = await runtime.memo('reply', result, context)
           }
@@ -761,16 +724,6 @@ export function summaryBehavior(host: SummaryHost, generate = generateSummary) {
               ...modelOf(response, model),
               at: now,
             })
-          if (checkpoint.abstract && result.abstract && completed !== undefined) {
-            const lineageBeforeEntries = host.want?.(Trees)
-            await lineageBeforeEntries?.abstract(tx, runtime.conversationId, {
-              text: result.abstract,
-              at: checkpoint.answer,
-              title: result.title ?? state.generatedTitle,
-              feature: result.feature ?? state.feature,
-            })
-            state.abstract = result.abstract
-          }
           if (completed !== undefined) {
             state.activity = result.activity
             await tx.appendEntry(ReplySummarized, runtime.conversationId, {

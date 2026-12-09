@@ -141,7 +141,6 @@ it('renders the live rows and opens the landing at its entry, with Review using 
   onTestFinished,
 }) => {
   const container = await mount([
-    event(1, 'lineage.rooted', 60 * 30, { id: 1, intent: 'Project context' }),
     event(2, 'lineage.branched', 90, { id: 12, from: 1, at: 7, intent: 'Build it' }),
     event(3, 'workspaces.landed', 5, {
       conversationId: 12,
@@ -175,12 +174,6 @@ it('renders the live rows and opens the landing at its entry, with Review using 
       text: expect.stringMatching(/#12.*from #1/),
       age: '1h',
     },
-    {
-      kind: 'lineage.rooted',
-      tone: null,
-      text: expect.stringMatching(/new root.*Project context.*#1/),
-      age: '1d',
-    },
   ])
   const compare = 'https://diffshub.com/example/ultimate/compare/9057c43...45a315f0'
   expect(
@@ -207,8 +200,8 @@ it('renders the live rows and opens the landing at its entry, with Review using 
   expect(open).toHaveBeenCalledExactlyOnceWith({ conversation: 12, entry: 40 })
   expect(uiState.get('shell.surface')).toBe('agent')
   expect(uiState.get('shell.conversation')).toBe(12)
-  await act('Open activity event 1:', 'press')
-  expect(uiState.get('shell.conversation')).toBe(1)
+  await act('Open activity event 2:', 'press')
+  expect(uiState.get('shell.conversation')).toBe(12)
   expect(open).toHaveBeenCalledTimes(1)
 })
 

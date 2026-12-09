@@ -1,16 +1,12 @@
 import { defineEntry } from '@earendil-works/pi-durable'
-import type { ConversationId } from '@earendil-works/pi-durable'
 
 export const StartEntry = defineEntry<{
-  root: ConversationId
   instructions?: string
   facts: {
     project: { name: string; path: string }
     firstRun: boolean
     projectUndecided: boolean
     gitReason?: string
-    root: ConversationId
-    rootEmpty: boolean
   }
 }>('onboarding.start')
 

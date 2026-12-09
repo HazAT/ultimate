@@ -6,7 +6,7 @@ tells you which change reloads how, so the conversation you are in keeps running
 
 ## How work is organised
 
-Roots, branches, coordinators, notes and landings: README.md "How work is organised" explains how the user works with
+@ultimate, branches, coordinators, notes and landings: README.md "How work is organised" explains how the user works with
 Ultimate; [extensions/lineage/README.md](extensions/lineage/README.md) has the mechanics.
 
 ## Layers and how they reload
@@ -32,7 +32,7 @@ New UI is a new extension folder, not a change to `web/`: follow the `write-exte
 
 - [Running the server](docs/running.md): before starting, debugging or testing a server or core swap.
 - [Worktrees and integration](docs/worktrees.md): before previewing an isolate, landing or recovering a rejected push.
-- [Discovery and settings](docs/settings.md): before changing configuration, trust, resources or `summaryModel` (titles, summaries, reply summaries and tree abstracts).
+- [Discovery and settings](docs/settings.md): before changing configuration, trust, resources or `summaryModel` (titles, summaries and reply summaries).
 - [Durability](docs/durability.md): before changing persistence, replay or durable UI state.
 - [Extension topics](extensions/README.md#topics): before wiring facets, contracts, documents, events or runtime inspection.
 - [Subagents](docs/subagents.md): before delegating or changing definitions.

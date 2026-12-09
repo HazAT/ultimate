@@ -15,7 +15,6 @@ import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import { BackgroundGroupsDoc } from '../../../coding-tools/refs.ts'
 import { OverviewDoc } from '../../../conversations/refs.ts'
 import { ConversationPhase } from '../../../conversations/ui.solid.tsx'
-import { RootsDoc } from '../../../lineage/refs.ts'
 import { MessagesDoc } from '../../../messages/refs.ts'
 import { RunsDoc, StandingDoc } from '../../../subagents/refs.ts'
 import { Conversations, Seen } from '../../sidebar.solid.tsx'
@@ -85,7 +84,7 @@ const conversations = [
   {
     id: branch,
     title: 'A branch',
-    branchOf: { conversationId: ROOT, at: parseEntryId(1) },
+    branchOf: { conversationId: ultimate, at: parseEntryId(1) },
     busy: false,
     inputAt: 2,
   },
@@ -109,7 +108,6 @@ async function mount(onTestFinished: (cleanup: () => void) => void) {
   const container = renderSolid(() => <Conversations />)
   await settle()
   const root = () => harness.server!.of(ROOT)!
-  root().send('doc', { kind: RootsDoc.kind, value: { roots: [ROOT] } })
   root().send('doc', { kind: StandingDoc.kind, value: { ultimate } })
   root().send('doc', { kind: OverviewDoc.kind, value: { conversations: {} } })
   root().send('doc', { kind: MessagesDoc.kind, value: { messages: [], next: 1 } })
@@ -412,7 +410,7 @@ it('shows active ACP sessions working in flight and nests delegated runs under t
   expect(nestedRow.textContent).toContain('idle')
 })
 
-it('lists a run delegated from a root in flight, since the root row has no sub-agents', async ({
+it('lists a run delegated from @ultimate in flight, since its row has no sub-agents', async ({
   onTestFinished,
 }) => {
   await registry.setLoaders({})
@@ -425,7 +423,7 @@ it('lists a run delegated from a root in flight, since the root row has no sub-a
       title: 'Summarise the repo',
       label: 'antigravity',
       external: 'antigravity',
-      parentConversationId: ROOT,
+      parentConversationId: ultimate,
       ownerTaskId: 8 as TaskId,
       busy: true,
       inputAt: 6,
@@ -434,7 +432,7 @@ it('lists a run delegated from a root in flight, since the root row has no sub-a
       id: parseConversationId(23),
       title: 'Scout pass',
       label: 'agent',
-      parentConversationId: ROOT,
+      parentConversationId: ultimate,
       ownerTaskId: 9 as TaskId,
       busy: true,
       inputAt: 7,

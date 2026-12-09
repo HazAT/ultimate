@@ -34,8 +34,8 @@ Each distinct `host.notice` message of a facet, and each distinct notice of the 
 `ultimate.notice` event once storage is open; the Activity panel shows them under problems.
 Keep events few and small: they are history.
 
-The events today: `lineage.branched` and `lineage.rooted` (lineage has conversations mark the intent title as
-generated), `workspaces.landed` (lineage notes the submitter's tree root), `conversations.concluded` (coding-tools stops the
+The events today: `lineage.branched` (lineage has conversations mark the intent title as generated),
+`workspaces.landed` (the sidebar's Landed section reads them), `conversations.concluded` (coding-tools stops the
 concluded tree's background processes) and `models.login-changed` (health resets
 the provider's record). Recorded for the history and
 the system stream: `ultimate.started` (storage opened: generation, build), `subagents.started` (a subagent,

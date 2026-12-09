@@ -27,12 +27,11 @@ through Ultimate still work on demand.
 ## Onboarding with @ultimate
 
 Continue on Get ready, or **Set up with @ultimate** on the Start here card, calls the user-only action
-`start { root?, instructions? }` and opens @ultimate's standing conversation. An omitted root resolves to the shown
-conversation's tree, or conversation 1. The optional focus is passed verbatim as instructions. The action submits a
-quiet `onboarding.start` input with `{ root, instructions?, facts }`: project name/path, first-run state, undecided
-project setup, Git isolation reason (if any), root id and emptiness. Model text names the event, lists those facts
-and preserves the instructions. Request id `onboarding:<root>` ensures one input per root; repeated calls return
-`{ id }` without sending again: the root conversation's `onboarding.starts` document maps roots to that standing id.
+`start { instructions? }` and opens @ultimate's standing conversation. The optional focus is passed verbatim as
+instructions. The action submits a quiet `onboarding.start` input with `{ instructions?, facts }`: project name/path,
+first-run state, undecided project setup and Git isolation reason (if any). Model text names the event, lists those
+facts and preserves the instructions. Request id `onboarding:1` ensures one input; repeated calls return `{ id }`
+without sending again: conversation 1's `onboarding.starts` document keeps that standing id under `'1'`.
 A start whose run failed before answering (`no_model`, or a `model_error` such as an expired login) has not begun:
 while @ultimate is idle, its newest run failed that way and nothing since the start was answered (a message typed
 meanwhile may have failed too), a repeated call continues it instead, checked and admitted in one commit, so two calls

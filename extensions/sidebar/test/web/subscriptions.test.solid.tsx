@@ -9,7 +9,6 @@ import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { registry, store } from '../../../../web/src/sdk/client.ts'
 import { ActivityAction, OverviewDoc } from '../../../conversations/refs.ts'
-import { RootsDoc } from '../../../lineage/refs.ts'
 import { MessagesDoc, StartedDoc } from '../../../messages/refs.ts'
 import { StandingDoc } from '../../../subagents/refs.ts'
 import { ProgressAction, WorkspacesDoc } from '../../../workspaces/refs.ts'
@@ -86,10 +85,12 @@ it('keeps the same work and activity subscriptions when in-flight branches reord
   const first = parseConversationId(3)
   const second = parseConversationId(12)
   const child = parseConversationId(10)
-  const branchOf = { conversationId: ROOT, at: parseEntryId(1) }
+  const ultimate = parseConversationId(2)
+  const branchOf = { conversationId: ultimate, at: parseEntryId(1) }
   const publish = (inputAt: number) =>
     stream.send('conversations', [
       { id: ROOT, busy: false },
+      { id: ultimate, title: '@ultimate', label: 'agent', busy: false },
       { id: first, branchOf, busy: false, inputAt },
       { id: second, branchOf, busy: false, inputAt: 2 },
       { id: child, parentConversationId: first, ownerTaskId: 4 as TaskId, busy: false },
@@ -97,7 +98,7 @@ it('keeps the same work and activity subscriptions when in-flight branches reord
   publish(1)
   await settle()
   const root = server.of(ROOT)!
-  root.send('doc', { kind: RootsDoc.kind, value: { roots: [ROOT] } })
+  root.send('doc', { kind: StandingDoc.kind, value: { ultimate } })
   root.send('doc', {
     kind: WorkspacesDoc.kind,
     value: {
@@ -141,7 +142,7 @@ it('nests branches a standing agent started under its row, folded, with an atten
   const own = parseConversationId(10)
   const asking = parseConversationId(11)
   const quiet = parseConversationId(12)
-  const branchOf = { conversationId: ROOT, at: parseEntryId(1) }
+  const branchOf = { conversationId: ultimate, at: parseEntryId(1) }
   stream.send('conversations', [
     { id: ROOT, busy: false },
     { id: ultimate, title: '@ultimate', label: 'agent', busy: false },
@@ -152,7 +153,6 @@ it('nests branches a standing agent started under its row, folded, with an atten
   ])
   await settle()
   const root = server.of(ROOT)!
-  root.send('doc', { kind: RootsDoc.kind, value: { roots: [ROOT] } })
   root.send('doc', { kind: StandingDoc.kind, value: { ultimate, triage } })
   root.send('doc', { kind: WorkspacesDoc.kind, value: { items: {}, queue: [], results: {} } })
   root.send('doc', {
@@ -213,11 +213,10 @@ it('keeps the branches of a standing agent an extension unlisted in flight', asy
     { id: ROOT, busy: false },
     { id: ultimate, title: '@ultimate', label: 'agent', busy: false },
     { id: triage, title: '@triage', label: 'agent', busy: false },
-    { id: branch, branchOf: { conversationId: ROOT, at: parseEntryId(1) }, busy: false },
+    { id: branch, branchOf: { conversationId: ultimate, at: parseEntryId(1) }, busy: false },
   ])
   await settle()
   const root = server.of(ROOT)!
-  root.send('doc', { kind: RootsDoc.kind, value: { roots: [ROOT] } })
   root.send('doc', { kind: StandingDoc.kind, value: { ultimate, triage } })
   root.send('doc', { kind: WorkspacesDoc.kind, value: { items: {}, queue: [], results: {} } })
   flush()

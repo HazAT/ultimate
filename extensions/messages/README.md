@@ -41,8 +41,8 @@ Beyond the tests, these paths were seen working in real use:
 `#123` or `123`, or a standing agent as `@name`.
 
 - **Who may message whom.** Agents reach the user only through their own conversation (the final answer, and `ask`),
-  so `to: 'user'` is refused. A subagent may message only its parent. Self-messages, unknown conversations, tallies
-  (use `note`) and the lander are refused; and an unknown standing name lists the valid ones.
+  so `to: 'user'` is refused. A subagent may message only its parent. Self-messages, unknown conversations and the lander
+  are refused; and an unknown standing name lists the valid ones.
 - **Delivery.** An idle recipient wakes. A busy one gets a follow-up after its current run, or steering with
   `steer: true` (the default for @ultimate's messages and a parent's to its own subagent, as with `subagent message`). A message to a concluded conversation resumes it.
 - **Answers.** A message between agents is one-way: no answer comes back from it. `reply: false` is accepted and
@@ -107,10 +107,11 @@ them. `questions` render as the [questions](../questions/README.md) extension's 
 
 ## Branches
 
-`branch { prompt, title?, root?, family?, isolated?, images? }` (deferred; offered to definitions that name it) starts
-a lineage branch from the explicit root, else the caller's tree root, else the only root, isolated unless
-`isolated: false`, and sends the prompt as its first message (one-way; the branch answers with its report); it returns the branch and message ids. The
-branch runs the `coordinator` definition on the root's agent and the host defaults (or `family`'s model), and its
+`branch { prompt, title?, family?, isolated?, images? }` (deferred; offered to definitions that name it) forks the
+caller's context up to the assistant message that called it (for @ultimate: its latest compaction summary and
+everything since), isolated unless `isolated: false`, and sends the prompt as its first message (one-way; the branch
+answers with its report); it returns the branch and message ids. The branch runs the `coordinator` definition on the
+host agent and defaults (or `family`'s model), and its
 starter is recorded in `board.started`. Model-facing text names standing senders `#12 (@ultimate)` and user replies `user`.
 
 ## Other projects' Ultimates

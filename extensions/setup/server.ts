@@ -1,9 +1,4 @@
-import type {
-  ConversationDocToken,
-  ConversationId,
-  JsonObject,
-  Tx,
-} from '@earendil-works/pi-durable'
+import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
 import {
   defineDoc,
   defineExtension,
@@ -11,7 +6,6 @@ import {
   hook,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { agentDefinitions } from '../../lib/agents.ts'
@@ -25,7 +19,6 @@ import { readSecret, readStore, validName } from '../../lib/secrets.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { HealthApi } from '../health/api.ts'
-import { Memory, Roots, Tally } from '../lineage/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
 import { CheckAction } from './refs.ts'
@@ -357,38 +350,9 @@ async function worktreeArea(host: AreaHost, inputs: AreaInputs): Promise<SetupIs
   }
 }
 
-type ReadCurrentDoc = <T extends JsonObject>(
-  doc: ConversationDocToken<T>,
-  id: ConversationId,
-) => Promise<Readonly<T> | undefined>
-
-const snapshots =
-  (host: Pick<CheckHost, 'harness'>): ReadCurrentDoc =>
-  (doc, id) =>
-    host.harness().snapshot(doc, id, BACKGROUND_CONTEXT)
-
 type AreaHost = Omit<CheckHost, 'projectSettings' | 'projectSetup'>
 
-type AreaInputs = { read: ReadCurrentDoc; settings: Promise<JsonObject | undefined> }
-
-async function memoryArea(host: AreaHost, { read }: AreaInputs): Promise<SetupIssue | undefined> {
-  const listed = await read(Roots, ROOT_CONVERSATION_ID)
-  const empty: number[] = []
-  for (const root of listed?.roots ?? []) {
-    const rootHasNeverBranched = (await read(Tally, root))?.since === undefined
-    if (rootHasNeverBranched) continue
-    const doc = await read(Memory, root)
-    if (!Object.keys(doc?.memories ?? {}).length) empty.push(root)
-  }
-  if (!empty.length) return undefined
-  return {
-    area: 'Project memory',
-    status: 'warn',
-    summary: `none in root ${empty.map((root) => `#${root}`).join(', ')}`,
-    impact:
-      "New branches start from the full project context (large, slow, costly). Ask @ultimate to review the project's memory.",
-  }
-}
+type AreaInputs = { settings: Promise<JsonObject | undefined> }
 
 type SetupAreaResult = SetupIssue | SetupIssue[] | undefined
 type SetupAreaCheck = (
@@ -410,10 +374,7 @@ function checkAreaWithDeferredThrowHandling(
     }))
 }
 
-export async function check(
-  host: CheckHost,
-  read: ReadCurrentDoc = snapshots(host),
-): Promise<SetupIssue[]> {
+export async function check(host: CheckHost): Promise<SetupIssue[]> {
   const settings = host
     .projectSetup()
     .then(({ config, decision }) =>
@@ -434,9 +395,8 @@ export async function check(
         tailscaleArea,
         landerArea,
         worktreeArea,
-        memoryArea,
       ] as SetupAreaCheck[]
-    ).map((area) => checkAreaWithDeferredThrowHandling(area, host, { read, settings })),
+    ).map((area) => checkAreaWithDeferredThrowHandling(area, host, { settings })),
   )
   const warningsBeforeInformationBeforeOk = { warn: 0, info: 1, ok: 2 }
   return areas

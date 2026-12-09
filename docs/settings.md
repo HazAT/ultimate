@@ -26,7 +26,7 @@ status-line reminder. Model families (⌘K Model families…, `extensions/models
 `~/.ultimate/settings.json` (same shape) sits under both, the user's default for every project on the machine; a
 project's `.ultimate/settings.json` `modelFamilies` is the team's default: it applies over that start, and a person's own families for the project apply over it. `summaryModel` (`"provider/id[:thinking]"`; project over user; without it the
 summaries family's model, by default the tiny family's `openai-codex/gpt-6-luna:low`)
-pins the model for automatic titles, summaries, reply summaries and tree abstracts. Set it in either file or with
+pins the model for automatic titles, summaries and reply summaries. Set it in either file or with
 the "Summary model…" command, and it applies to the next request. `fastModels` (`["openai-codex/<id>", …]`, or `openai/`; project over
 user) runs those models on the priority tier through the `fast` extension, at a higher usage rate. `instance.model`
 (`"provider/id"`, project over user, default the previews family's model, the fast family's `openai-codex/gpt-6.1-sol`; `null` turns it off) is the one model every

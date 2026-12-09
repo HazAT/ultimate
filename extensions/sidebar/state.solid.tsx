@@ -19,7 +19,6 @@ import {
 import type { ConversationSummary } from '../../shared/protocol.ts'
 import { OverviewDoc } from '../conversations/refs.ts'
 import { hiddenConversationIds } from '../conversations/ui.solid.tsx'
-import { RootsDoc } from '../lineage/refs.ts'
 import { MessagesDoc } from '../messages/refs.ts'
 import {
   conversationWait,
@@ -93,8 +92,6 @@ export function useSidebarData() {
   const [seen] = useSidebarState<Record<string, number>>('seen', {})
   const [seenSince] = useSidebarState<number | null>('seenSince', null)
   const [expanded, setExpanded] = useSidebarState<number[]>('expanded', [])
-  const rootsDoc = useDocOf(() => ROOT, RootsDoc)
-  const roots = createMemo(() => new Set(rootsDoc()?.roots))
   const byId = createMemo(
     () => new Map(conversations().map((conversation) => [conversation.id, conversation])),
   )
@@ -113,7 +110,9 @@ export function useSidebarData() {
   const shownTop = createMemo(() => topOf(shownId()))
   const hidden = createMemo(() => hiddenConversationIds(conversations(), concludedIds()))
   const topLevel = createMemo(() =>
-    topLevelRows(conversations(), unlisted()).toSorted(newestInputFirst),
+    topLevelRows(conversations(), unlisted())
+      .filter((conversation) => conversation.id !== ROOT)
+      .toSorted(newestInputFirst),
   )
   const subagents = createMemo(() => {
     const result = new Map<ConversationId, ConversationId[]>()
@@ -153,7 +152,6 @@ export function useSidebarData() {
     log,
     now,
     parked,
-    roots,
     row,
     setExpanded,
     shownId,

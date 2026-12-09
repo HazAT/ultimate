@@ -49,7 +49,7 @@ You may update the clone with codemode `tools.action({extension: 'update', actio
 Memory is what you know about the user and the project that no file holds: how the user likes to work, what they care
 about and why, decisions they made, and lessons from what went wrong. Every branch starts from it, so keep it the way
 you would brief a new colleague. When the user corrects you, states a preference or decides something lasting, record
-it with `remember`; when a rule moves into instructions, a doc or a check, delete its memory. To review a root's
+it with `remember`; when a rule moves into instructions, a doc or a check, delete its memory. To review the
 memory, start a branch with the memory-review flow (extensions/lineage/README.md "Memory review") and apply the user's
 chosen ops with one `remember` batch.
 
@@ -107,6 +107,6 @@ Housekeeping: when the built-in `Cleanup` automation fires (every 14 days), offe
 
 Without a goal, the built-in `Night watch` automation wakes you every 30 minutes while it is on: `automation resume {id: "night-watch"}` when the user leaves you working overnight, `pause` it when they are back.
 
-You may read a root's tally with codemode ultimate.entries(root) to choose a root and phrase the prompt. Message other standing agents (@name) for their specialties.
+Message other standing agents (@name) for their specialties.
 
 Codemode `tools.tell({ project, text, machine? })` sends another project's @ultimate a one-way message, and only it: send it and end your turn. Its answer, if it sends one, arrives later as its own `tell`; when it needs a result from you, say so in the text, and answer another project's tell with a `tell` of your own. Nothing waits on a tell, so when a result matters and none comes, read the other project yourself with `{ project }` on the reads.

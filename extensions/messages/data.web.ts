@@ -5,7 +5,7 @@ import type { Wait, WaitFacts } from '../../lib/waits.web.ts'
 import type { EntryRecord, ConversationId } from '@earendil-works/pi-durable'
 import { closedWord, isOpen, isOwed, openQuestion } from '../../lib/message-state.shared.ts'
 import type { MessagesData, Message, Remote } from './refs.ts'
-import { MessageEntry, NoteEntry, ReplyEntry } from '../entries/refs.ts'
+import { MessageEntry, ReplyEntry } from '../entries/refs.ts'
 import { LanderReportEntry } from '../workspaces/refs.ts'
 import { ASK } from './ask.shared.ts'
 
@@ -133,7 +133,6 @@ const hiddenUncountedCompactKinds = new Set([
 const agentTrafficKinds = new Set([
   'lineage.note',
   'lineage.finished',
-  'lineage.abstract',
   'lineage.woken',
   'subagents.report',
   'subagents.instruction',
@@ -213,9 +212,10 @@ export function threadRow(
 }
 
 export function landedSha(entry: EntryRecord): string | undefined {
-  const data: { source?: unknown; sha?: unknown; outcome?: { sha?: unknown } } | undefined =
-    NoteEntry.is(entry) || LanderReportEntry.is(entry) ? entry.data : undefined
-  const sha = NoteEntry.is(entry) ? data?.sha : data?.outcome?.sha
+  const data: { outcome?: { sha?: unknown } } | undefined = LanderReportEntry.is(entry)
+    ? entry.data
+    : undefined
+  const sha = data?.outcome?.sha
   return typeof sha === 'string' ? sha.slice(0, 7) : undefined
 }
 
@@ -223,10 +223,10 @@ const idOf = (value: unknown): (ConversationId | 'remote')[] =>
   typeof value === 'number' ? [parseConversationId(value)] : value === 'remote' ? [value] : []
 
 export function landed(entry: EntryRecord) {
-  const data: { source?: unknown; outcome?: { outcome?: unknown } } | undefined =
-    NoteEntry.is(entry) || LanderReportEntry.is(entry) ? entry.data : undefined
-  if (NoteEntry.is(entry)) return data?.source === 'lander'
-  return LanderReportEntry.is(entry) && data?.outcome?.outcome === 'landed'
+  const data: { outcome?: { outcome?: unknown } } | undefined = LanderReportEntry.is(entry)
+    ? entry.data
+    : undefined
+  return data?.outcome?.outcome === 'landed'
 }
 
 export function counterparts(
@@ -244,13 +244,8 @@ export function counterparts(
       return idOf(data?.from)
     }
     case 'lineage.note': {
-      if (!NoteEntry.is(entry)) return []
-      const data: { source?: unknown; from?: unknown } | undefined = entry.data
-      return data?.source === 'lander' ? ['lander'] : idOf(data?.from)
-    }
-    case 'lineage.abstract': {
-      const data = entry.data as { conversation?: unknown } | undefined
-      return idOf(data?.conversation)
+      const data = entry.data as { from?: unknown } | undefined
+      return idOf(data?.from)
     }
     case 'subagents.report':
     case 'subagents.instruction': {

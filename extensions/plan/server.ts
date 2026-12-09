@@ -271,7 +271,7 @@ export default (host: ExtensionHost) => {
               const plan = await tx.doc(Plan, conversationId)
               const inherited = planNote(plan)
               Object.assign(plan, Plan.definition.initial())
-              if (!branch.brief && inherited !== undefined)
+              if (inherited !== undefined)
                 return noteEntry(
                   'This branch starts with an empty plan; any earlier <plan> note and its epic or task keys belong to the parent branch.',
                 )
