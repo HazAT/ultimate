@@ -72,7 +72,6 @@ export {
   ComposerPlaceholder,
   ComposerRedirect,
   composerRenderers,
-  ConversationKind,
   ConversationScope,
   createTranscriptFrame,
   Dictation,

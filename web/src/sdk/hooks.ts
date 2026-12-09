@@ -147,7 +147,6 @@ export {
   AnswerSpeaker,
   AnswerText,
   ComposerPlaceholder,
-  ConversationKind,
   Dictation,
   DictationShortcut,
   EmptyTranscript,
