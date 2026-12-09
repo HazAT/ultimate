@@ -76,11 +76,18 @@ export const RenameAction = actionRef<{ id: ConversationId; title: string }, { o
  * `{ ids }` → `{ concluded, stopped, previews, kept }`: conclude these conversations, stop the work they and their
  * subagents still run (`stopped` lists the conversations that were busy) and the previews they started (`previews`, by
  * instance id), then free their worktrees; `kept` lists the worktrees kept because they are busy or hold unlanded work.
- * A caller inside a concluded tree is not stopped: it would wait on itself.
+ * A caller inside a concluded tree is not stopped: it would wait on itself. An agent's call leaves a conversation whose
+ * tree has a question to the user still open: `refused` names each with that question (message id and text).
  */
 export const ConcludeAction = actionRef<
   { ids: ConversationId[] },
-  { concluded: ConversationId[]; stopped: ConversationId[]; previews: string[]; kept: KeptWork[] }
+  {
+    concluded: ConversationId[]
+    stopped: ConversationId[]
+    previews: string[]
+    kept: KeptWork[]
+    refused?: { id: ConversationId; message: number; text: string; reason: string }[]
+  }
 >('conversations', 'conclude')
 /** `{ ids }` → `{ resumed }`: resume these conversations and their ancestors; `resumed` lists the ones concluded before. */
 export const ResumeAction = actionRef<{ ids: ConversationId[] }, { resumed: ConversationId[] }>(

@@ -41,6 +41,7 @@ import {
   ContextUsageDoc,
   ConversationsApi,
   ExternalSessions,
+  OpenAsks,
   Marks,
   Overview,
   Previews,
@@ -210,10 +211,22 @@ async function concludeAndStopOtherTrees(
   from?: ConversationId,
 ) {
   const harness = host.harness()
-  const { tree, callerWouldWaitForItself } = await harness.commit(async (tx) => {
-    const owned = await concludeIn(host, tx, ids, from ?? 'user')
-    return { tree: owned, callerWouldWaitForItself: from !== undefined && owned.has(from) }
+  const { tree, refused, callerWouldWaitForItself } = await harness.commit(async (tx) => {
+    await checkConcludable(host, tx, ids)
+    const asking = from === undefined ? [] : await stillAskingTheUser(host, tx, ids)
+    const concluding = ids.filter((id) => !asking.some((r) => r.id === id))
+    const owned = concluding.length
+      ? await concludeIn(host, tx, concluding, from ?? 'user')
+      : new Set<ConversationId>()
+    return {
+      tree: owned,
+      refused: asking,
+      callerWouldWaitForItself: from !== undefined && owned.has(from),
+    }
   }, context)
+  ids = ids.filter((id) => tree.has(id))
+  const refusal = refused.length ? { refused } : {}
+  if (!ids.length) return { concluded: [], stopped: [], previews: [], kept: [], ...refusal }
   using external = await host.want(ExternalSessions)?.stop([...tree])
   void external
   const stopped: ConversationId[] = []
@@ -232,7 +245,27 @@ async function concludeAndStopOtherTrees(
   }
   const previews = (await host.want(Previews)?.stop([...tree], context)) ?? []
   const kept = (await host.want(Release)?.release(ids, context)) ?? []
-  return { concluded: ids, stopped, previews, kept }
+  return { concluded: ids, stopped, previews, kept, ...refusal }
+}
+async function stillAskingTheUser(
+  host: Pick<ExtensionHost, 'want'>,
+  tx: Tx,
+  ids: ConversationId[],
+) {
+  const asks = host.want(OpenAsks)
+  if (!asks) return []
+  const refused = []
+  for (const id of ids) {
+    const [ask] = await asks.open(tx, [...(await ownedTree(tx, [id]))])
+    if (ask)
+      refused.push({
+        id,
+        message: ask.message,
+        text: ask.text,
+        reason: `#${id} still asks the user (message ${ask.message}${ask.from === id ? '' : ` from #${ask.from}`}); leave it open until the user answers, or have @ultimate close the question with messages settle {messageId, text, dismiss: true} and a reason first`,
+      })
+  }
+  return refused
 }
 async function ownedTree(tx: Tx, ids: ConversationId[]) {
   const tree = new Set(ids)
@@ -255,11 +288,10 @@ async function ownedTree(tx: Tx, ids: ConversationId[]) {
   }
   return tree
 }
-export async function concludeIn(
-  host: Pick<ExtensionHost, 'want' | 'emit' | 'home' | 'chapter'>,
+async function checkConcludable(
+  host: Pick<ExtensionHost, 'want' | 'home' | 'chapter'>,
   tx: Tx,
   ids: ConversationId[],
-  by: ConversationId | 'landing' | 'user',
 ) {
   for (const id of ids) {
     const found = await tx.conversation(id)
@@ -267,6 +299,14 @@ export async function concludeIn(
     if (found.owner) throw ownedError(id, found.owner.conversationId)
     await refuseFixed(host, tx, id, 'concluded')
   }
+}
+export async function concludeIn(
+  host: Pick<ExtensionHost, 'want' | 'emit' | 'home' | 'chapter'>,
+  tx: Tx,
+  ids: ConversationId[],
+  by: ConversationId | 'landing' | 'user',
+) {
+  await checkConcludable(host, tx, ids)
   const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
   const previous = ui['ext.conversations.concluded']
   ui['ext.conversations.concluded'] = [
@@ -347,6 +387,7 @@ export default (host: ExtensionHost) => {
   host.want(Release)
   host.want(Previews)
   host.want(ExternalSessions)
+  host.want(OpenAsks)
   host.implement(ConversationsApi, {
     subject: (id, caller) => subject(host, id, caller),
     concludeIn: (tx, ids, by) => concludeIn(host, tx, ids, by),
