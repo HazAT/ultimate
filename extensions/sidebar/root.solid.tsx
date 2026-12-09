@@ -1,4 +1,4 @@
-import type { ConversationId } from '@earendil-works/pi-durable'
+import type { ConversationId, LiveState } from '@earendil-works/pi-durable'
 import type { JSX } from '@solidjs/web'
 import { ChevronRight } from '@lucide/solid'
 import { createMemo, For, mapArray, Show } from 'solid-js'
@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import {
   useProvided,
   cn,
+  docRef,
   formatAgo,
   keepLast,
   plural,
@@ -107,11 +108,16 @@ function useBranchState(id: () => ConversationId, reviewing: () => boolean) {
 }
 
 const silentTooLong = 10 * 60_000
+const LiveDoc = docRef<LiveState>('pi.live')
 
 function ActivityLine(props: { id: ConversationId; activity: Activity }) {
   const data = useData()
   const working = () => data.busy(props.id)
-  const idle = () => (props.activity.lastAt === undefined ? 0 : data.now() - props.activity.lastAt)
+  const live = useDocOf(() => props.id, LiveDoc)
+  const idle = () =>
+    props.activity.lastAt === undefined || live()?.generation
+      ? 0
+      : data.now() - props.activity.lastAt
   const silent = () => working() && idle() >= silentTooLong
   const workers = () => props.activity.workers
   return (

@@ -185,6 +185,14 @@ it("shows the coordinator's own turns and calls, the tree's cost, its workers an
   })
   expect(line()?.textContent).toContain('with 1 worker·quiet 20m')
   expect(line()?.querySelector('[data-silent]')).not.toBeNull()
+  const live = harness.server!.of(branch)!
+  live.send('doc', { kind: 'pi.live', value: { run: {}, generation: { attempt: 1 } } })
+  flush()
+  expect(line()?.textContent).not.toContain('quiet')
+  live.send('doc', { kind: 'pi.live', value: { run: {} } })
+  flush()
+  expect(line()?.textContent).toContain('with 1 worker·quiet 20m')
+  expect(line()?.querySelector('[data-silent]')).not.toBeNull()
   root().send('doc', {
     kind: OverviewDoc.kind,
     value: { conversations: { [child]: { runState: 'working' } } },
