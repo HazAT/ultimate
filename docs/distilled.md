@@ -75,6 +75,10 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
     nothing v2 removed: no antigravity overlay tool, no roots, panels or To-dos tab; the landing smoke says `v2`, and
     the A/B runs on landed `v2` commits, which ultimate-eval fetches from `origin`.
 
+14. **Context in the header.** The conversation header shows the model, its thinking level and the context fill,
+    always in view; a click opens the breakdown of prompt sections and tools. The header above the first entry and the
+    composer's context meter go, and so does Review, the plain diff viewer, with its sidebar links and `@pierre/diffs`.
+
 ## Later
 
 - **The fleet with Alchemy:** main Ultimate on Linux knows every instance, starts new ones in projects, collects their
@@ -106,3 +110,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | E. One board (with tests; 788 / 634 without)                                                                                           | 1241    | 752   |
 | H. Settings page (with tests; 356 / 809 without)                                                                                       | 361     | 953   |
 | 13. Prompts follow the code (no tests)                                                                                                 | 59      | 77    |
+| 14. Context in the header, Review out (with tests and lockfile; 1344 / 195 without)                                                    | 1914    | 235   |
