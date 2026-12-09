@@ -67,11 +67,15 @@ export type AgentMarkStyle = { title?: string; icon?: string; tint?: string }
 /** Each conversation's summary, feature, activity and assessment, on conversation 1. */
 export const OverviewDoc = docRef<OverviewState>('ultimate.conversation-overview')
 
-/** `{ id, title }` → `{ ok }`: rename top-level conversation `id`; a blank title lets its first message name it again. */
-export const RenameAction = actionRef<{ id: ConversationId; title: string }, { ok: boolean }>(
-  'conversations',
-  'rename',
-)
+/**
+ * `{ id, title?, feature? }` → `{ ok }`, at least one of the two: rename top-level conversation `id`; a blank title
+ * lets summaries name it again. A feature replaces its sidebar tag and summaries keep it; a blank one lets them change
+ * it again.
+ */
+export const RenameAction = actionRef<
+  { id: ConversationId; title?: string; feature?: string },
+  { ok: boolean }
+>('conversations', 'rename')
 /**
  * `{ ids }` → `{ concluded, stopped, previews, kept }`: conclude these conversations, stop the work they and their
  * subagents still run (`stopped` lists the conversations that were busy) and the previews they started (`previews`, by

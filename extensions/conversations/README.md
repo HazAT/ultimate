@@ -69,8 +69,10 @@ Called from the browser with `api.action`, or from codemode with `tools.action({
   finish, even mid-turn.
 - `resume {ids}`: removes the ids and their concluded ancestors from the list; returns `{ resumed }`. The next input
   recreates a released checkout.
-- `rename {id, title}`: collapses whitespace, trims and cuts to 160 characters. A nonblank title takes manual ownership;
-  a blank one removes it, so automatic titles resume.
+- `rename {id, title?, feature?}`, at least one of the two: a title collapses whitespace, trims and cuts to 160
+  characters. A nonblank title takes manual ownership; a blank one removes it, so automatic titles resume. A nonblank
+  feature (cut like a summary's, to 3 words and 32 characters) replaces the sidebar tag and locks it: summaries keep it
+  and log no `feature-changed`. A blank feature unlocks it, so summaries may change it again.
 - `activity {ids}` → `{ [id]: { turns, calls, cost, lastAt? } }` for the sidebar's in-flight rows: the conversation's
   own inputs and tool calls (not inherited history) and its spend from `pi.usage`.
 - `summaries {id}`: the summaries recorded by intent, spawn and reply entries, newest first, at most 50, led by the
@@ -112,8 +114,8 @@ superseding request makes a held result stale; compaction does not. The model ju
 waits, is done or failed comes from committed records (messages' `conversationState`).
 
 Each request also labels the conversation with a 1–3 word feature, kept unless the work clearly moves on, because tags
-group landings in the sidebar. Titles name the goal, not the latest step. The model may name an untitled conversation
-or replace its own last generated title; API titles, renames and creator labels are kept.
+group landings in the sidebar; a feature set by `rename` is kept regardless. Titles name the goal, not the latest step. The model may name an untitled conversation
+or replace its own last generated title; API titles, renames, titles given to a branch and creator labels are kept.
 
 The task saves the provider response before parsing it and accounts its usage even for stale or invalid results; a
 replayed response is not counted again. A failed request keeps the last summary and retries on the next reply.
