@@ -16,7 +16,6 @@ import {
   useEvents,
 } from '@/sdk/solid'
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import { ArmedGlyph, useArmed } from '../automations/ui.solid.tsx'
 import { Committed } from '../coding-tools/refs.ts'
 import { ActivityAction } from '../conversations/refs.ts'
 import { ConversationPhase, FeatureTag } from '../conversations/ui.solid.tsx'
@@ -115,7 +114,6 @@ function ActivityLine(props: { id: ConversationId; activity: Activity }) {
   const idle = () => (props.activity.lastAt === undefined ? 0 : data.now() - props.activity.lastAt)
   const silent = () => working() && idle() >= silentTooLong
   const workers = () => props.activity.workers
-  const company = () => (workers() > 0 ? `with ${plural(workers(), 'worker')}` : 'alone')
   return (
     <span
       class="flex min-w-0 items-center gap-1.5 pr-2 pb-0.5 pl-[30px] font-mono text-[10px] leading-4 text-muted-foreground/70"
@@ -127,8 +125,10 @@ function ActivityLine(props: { id: ConversationId; activity: Activity }) {
           plural(props.activity.turns, 'turn'),
           plural(props.activity.calls, 'call'),
           formatCost(props.activity.cost),
-          company(),
-        ].join(' · ')}
+          workers() > 0 && `with ${plural(workers(), 'worker')}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </span>
       <Show when={props.activity.lastAt !== undefined && idle() >= 60_000}>
         <span aria-hidden="true" class="shrink-0">
@@ -158,7 +158,6 @@ function PhasedFlightRow(props: {
 }) {
   const data = useData()
   const rename = useRename(() => props.id)
-  const armed = useArmed(() => props.id)
   const conversation = createMemo(() => data.byConversation(props.id))
   const shown = () => props.id === data.shownTop()
   const feature = () => data.row(props.id)?.feature
@@ -195,12 +194,7 @@ function PhasedFlightRow(props: {
           shown={shown()}
           title={title()}
         >
-          <span
-            class={cn(
-              'flex w-full min-w-0 items-center gap-1.5',
-              armed().length ? 'pr-14' : 'pr-5',
-            )}
-          >
+          <span class="flex w-full min-w-0 items-center gap-1.5 pr-5">
             <span
               class={cn('size-1.5 shrink-0 rounded-full', looks()[1])}
               data-status={looks()[2]}
@@ -230,7 +224,6 @@ function PhasedFlightRow(props: {
             </Show>
           </span>
         </SummaryHistory>
-        <ArmedGlyph class="absolute top-1 right-8" conversation={props.id} />
         <Show when={!rename.editing()}>
           <div class="absolute top-1 right-2 size-5">
             <RowMenu

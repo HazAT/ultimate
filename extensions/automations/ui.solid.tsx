@@ -286,7 +286,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
   )
 }
 
-export function useArmed(conversation: () => number | undefined) {
+function useArmed(conversation: () => number | undefined) {
   const list = useAutomations()
   const standing = useStanding()
   return createMemo(() => armedFor(list.data(), standing(), conversation()))

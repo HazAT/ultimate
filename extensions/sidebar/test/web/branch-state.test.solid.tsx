@@ -196,7 +196,7 @@ it("shows the coordinator's own turns and calls, the tree's cost, its workers an
   root().send('doc', { kind: OverviewDoc.kind, value: { conversations: {} } })
   await vi.waitFor(() => {
     flush()
-    expect(line()?.textContent).toContain('· alone')
+    expect(line()?.textContent).toBe('3 turns · 41 calls · $1.50·quiet 20m')
   })
   expect(line()?.querySelector('[data-silent]')).toBeNull()
   harness.activity = {}

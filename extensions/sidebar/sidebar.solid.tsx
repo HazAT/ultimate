@@ -57,7 +57,6 @@ import { LanderState } from './lander.solid.tsx'
 import { UnderRow, UnderUltimate } from './points.web.ts'
 import { Project } from './project.solid.tsx'
 import { InFlight, inFlight, StandingFlights } from './root.solid.tsx'
-import { ArmedGlyph } from '../automations/ui.solid.tsx'
 import { ChildRow, Row, RowMenu } from './rows.solid.tsx'
 import {
   shell,
@@ -689,7 +688,6 @@ function StandingRow(props: { id?: ConversationId }) {
           </span>
         </span>
       </Button>
-      <ArmedGlyph class="absolute top-1 right-1.5" conversation={props.id} />
       <Show when={conversation()}>{(row) => <RowMenu conversation={row()} />}</Show>
     </div>
   )

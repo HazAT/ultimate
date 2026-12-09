@@ -1,5 +1,5 @@
 import { ChevronRight } from '@lucide/solid'
-import { For, Show } from 'solid-js'
+import { createSignal, For, Show } from 'solid-js'
 import {
   Collapsible,
   CollapsibleContent,
@@ -15,10 +15,12 @@ import {
   useAction,
   useAgent,
   useDoc,
+  useEvent,
 } from '@/sdk/solid'
 import { familyColor, familyTitle } from '../../lib/families.shared.ts'
 import { ContextDoc } from '../conversations/refs.ts'
 import { FamilyDot, useConversationFamily } from '../models/ui.solid.tsx'
+import { CompactionCard, OPEN_BREAKDOWN, SystemChange } from './change.solid.tsx'
 import { PromptAction } from './refs.ts'
 import type { Part } from './refs.ts'
 
@@ -129,6 +131,8 @@ function Breakdown() {
 }
 
 function AgentContext() {
+  const [open, setOpen] = createSignal(false)
+  useEvent(OPEN_BREAKDOWN, () => setOpen(true))
   const agent = useAgent()
   const family = useConversationFamily()
   const usage = useDoc(ContextDoc)
@@ -136,7 +140,7 @@ function AgentContext() {
   return (
     <Show when={agent().model}>
       {(model) => (
-        <Popover>
+        <Popover onOpenChange={setOpen} open={open()}>
           <StatusPopoverTrigger
             aria-label="Agent context"
             class="mx-0 h-7 px-2 font-mono text-[11.5px] text-muted-foreground"
@@ -193,4 +197,5 @@ function AgentContext() {
 
 export default defineWebExtension({
   slots: { 'header.right': [{ component: AgentContext, order: -1 }] },
+  entries: { 'pi.compaction': CompactionCard, 'pi.system': SystemChange },
 })
