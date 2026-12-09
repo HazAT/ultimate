@@ -15,6 +15,9 @@ their paths resolve: Pi runs a round's calls in parallel, and its edit and write
 `read` sent beside an `edit` of the same file used to see an empty file ("Offset 785 is beyond end of file (1 lines
 total)"). Pi's own queue orders only `edit` and `write`; `bash` and other processes take no turn.
 
+A `read` of an `http://` or `https://` path fails at once with a hint to fetch it with `web_fetch` or `curl`: Pi would
+resolve it under the working directory and fail with `ENOENT: <cwd>/https:/…`.
+
 Bash calls without `timeout` have a 600-second tripwire ceiling. `ULTIMATE_BASH_TIMEOUT` overrides that default
 in seconds and is read at each call; it must be positive and finite. A tripwire timeout stops the process and reports
 how to request a longer explicit timeout. Explicit timeouts retain Pi's ordinary timeout error.

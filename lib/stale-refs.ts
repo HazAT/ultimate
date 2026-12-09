@@ -18,19 +18,28 @@ const strip = (ref: string) => ref.replace(/#.*$/, '').replace(/:\d+(-\d+)?$/, '
 export const formatStaleRef = ({ file, line, ref }: StaleRef) =>
   `${file}:${line}: \`${ref}\` does not exist; fix the path, or add it to ${ignoreFile}`
 
-export const projectFiles = async (root: string) =>
-  (
-    await git(
-      { cwd: root, maxBuffer: 64 * 1024 * 1024 },
+const scopeRoots = ['AGENTS.md', '.ultimate', 'agents', 'skills', 'extensions']
+
+export const projectFiles = async (root: string) => {
+  const list = async (...args: string[]) =>
+    (await git({ cwd: root, maxBuffer: 64 * 1024 * 1024 }, ...args)).split('\0')
+  const files = [
+    ...(await list(
       'ls-files',
       '-z',
       '--cached',
       '--others',
       '--exclude-standard',
-    )
-  )
-    .split('\0')
-    .filter((file) => file && existsSync(join(root, file)))
+      '--',
+      ...scopeRoots,
+    )),
+    ...(await list('ls-tree', '-z', '--name-only', 'HEAD')),
+    ...(await list('ls-files', '-z', '--others', '--exclude-standard', '--directory')).map(
+      (path) => path.split('/')[0],
+    ),
+  ]
+  return [...new Set(files)].filter((file) => file && existsSync(join(root, file)))
+}
 
 export function staleRefs(root: string, files: string[]): StaleRef[] {
   const tracked = new Set(

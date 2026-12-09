@@ -46,7 +46,8 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
   read again only when an agent commits, a worktree changes or a run starts or ends, never on a timer). Its
   subagents follow at any depth (`ChildRow`: mark, role, `#id`, state).
 - **Earlier · N**, then **Concluded · N**, both collapsed: landed branches and older conversations, nested under their
-  source (`branchOf`) with one indent per depth. Isolated rows carry a `#<id>` badge.
+  source (`branchOf`) with one indent per depth. Concluded starts with 50 families, adds older families 50 at a time
+  and keeps the full count in the heading. Isolated rows carry a `#<id>` badge.
 
 Standing agents' rows lead with conversations' `AgentMark`: a tinted tile with a glyph (`U` for @ultimate, a merge for
 the lander, a definition's `icon` and `tint`, else a bot) and a presence dot that pulses while it works and is amber

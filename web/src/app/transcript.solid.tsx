@@ -408,13 +408,15 @@ function TranscriptView(props: {
             </For>
             <Show when={partial()}>
               {(message) => (
-                <AssistantView
-                  busy
-                  message={message()}
-                  results={results()}
-                  slots={slots()}
-                  streaming
-                />
+                <div class="contents" data-image-group="">
+                  <AssistantView
+                    busy
+                    message={message()}
+                    results={results()}
+                    slots={slots()}
+                    streaming
+                  />
+                </div>
               )}
             </Show>
             <Slot fallback={reportedFailure} name="transcript.end" />

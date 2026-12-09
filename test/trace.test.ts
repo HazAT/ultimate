@@ -442,6 +442,43 @@ it('writes a repeated poll with its ancestors when a model or failing call is ma
   }
 })
 
+it('counts a repeated poll that reads a trace-sealed extension; a failing read is written whole', async () => {
+  const trace = callTrace(join(await temp(), 'trace.sqlite'))
+  trace.open()
+  trace.seal('y', true)
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  try {
+    const poll = (read: () => unknown = () => ({ host: 'private' })) =>
+      trace.run({ kind: 'action', caller: 'ui', callee: 'x', name: 'x/list' }, () =>
+        trace.run(service('y.status'), read),
+      )
+    const rows = () => trace.reader.query({ limit: 1000 })
+    for (let i = 0; i < 5; i++) poll()
+    expect(rows().map((row) => row.name)).toEqual(['x/list', 'y.status'])
+    expect(rows()[1].result).toBeUndefined()
+    expect(trace.reader.polls().map((counted) => [counted.name, counted.count])).toEqual([
+      ['y.status', 4],
+      ['x/list', 4],
+    ])
+    expect(() =>
+      poll(() => {
+        throw new Error('down')
+      }),
+    ).toThrow('down')
+    expect(
+      rows()
+        .slice(2)
+        .map((row) => [row.name, row.ok, row.error]),
+    ).toEqual([
+      ['x/list', false, 'down'],
+      ['y.status', false, 'Error'],
+    ])
+  } finally {
+    clock.mockRestore()
+    trace.close()
+  }
+})
+
 it('drops a poll call mark when the call ends, while closed, after a failed open and while open', async () => {
   const poll = (trace: ReturnType<typeof callTrace>) =>
     trace.run({ kind: 'action', caller: 'ui', callee: 'x', name: 'x/poll', poll: true }, () =>
