@@ -1006,6 +1006,7 @@ it('leaves a refused message out of later requests, so the next unrelated turn i
     const texts = transcript.messages.flatMap((message) =>
       message.role === 'user' && typeof message.content === 'string' ? [message.content] : [],
     )
+    if (texts.some((text) => text.includes('[run failed]'))) return fauxAssistantMessage('ok')
     sent.push(texts)
     return texts.some((text) => text.includes('flagged'))
       ? {
