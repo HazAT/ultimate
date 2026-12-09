@@ -130,11 +130,18 @@ export function toolStats(database: string, enabled: readonly string[]): ToolSta
     const failures = `SELECT name, conversation, entry, at, substr(error, max(instr(error, :script), 1), 160) AS error FROM calls WHERE kind = 'tool' AND ok = 0`
     const groups = db
       .prepare(
-        `SELECT name, error, count(*) AS count FROM (${failures}) GROUP BY name, error ORDER BY count DESC, name LIMIT 20`,
+        `SELECT name, error, count(*) AS count, count(DISTINCT coalesce(conversation, '?') || '/' || coalesce(entry, '')) AS callers, min(at) AS first, max(at) AS last FROM (${failures}) GROUP BY name, error ORDER BY count DESC, name LIMIT 20`,
       )
-      .all({ script: SCRIPT_ERROR }) as { name: string; error: string; count: number }[]
+      .all({ script: SCRIPT_ERROR }) as {
+      name: string
+      error: string
+      count: number
+      callers: number
+      first: number
+      last: number
+    }[]
     const sample = db.prepare(
-      `SELECT conversation, entry FROM (${failures}) WHERE name = :name AND error = :error ORDER BY at DESC LIMIT 2`,
+      `SELECT conversation, entry FROM (${failures}) WHERE name = :name AND error = :error GROUP BY conversation, entry ORDER BY max(at) DESC LIMIT 2`,
     )
     const errors = groups.map((group) => ({
       ...group,

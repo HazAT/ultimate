@@ -543,6 +543,18 @@ it('reads tool numbers from the trace, with unused tools and frequent errors', a
     7,
     42,
   )
+  insert.run(
+    '6',
+    260,
+    20,
+    'tool',
+    'edit',
+    0,
+    'Could not find the exact text',
+    '{"path":"a.ts"}',
+    7,
+    42,
+  )
   insert.run('3', 300, 5, 'tool', 'read', 1, null, null, null, null)
   insert.run('4', 50, 5, 'action', 'dream/stats', 1, null, null, null, null)
   const cause =
@@ -562,25 +574,31 @@ it('reads tool numbers from the trace, with unused tools and frequent errors', a
   db.close()
   expect(toolStats(file, ['edit', 'read', 'notify'])).toEqual({
     since: 100,
-    calls: 4,
+    calls: 5,
     tools: [
-      { name: 'edit', calls: 2, failed: 1, avgMs: 20 },
+      { name: 'edit', calls: 3, failed: 2, avgMs: 20 },
       { name: 'codemode', calls: 1, failed: 1, avgMs: 40 },
       { name: 'read', calls: 1, failed: 0, avgMs: 5 },
     ],
     unused: ['notify'],
     errors: [
       {
+        name: 'edit',
+        error: 'Could not find the exact text',
+        count: 2,
+        callers: 1,
+        first: 200,
+        last: 260,
+        examples: [{ at: '#7/42' }],
+      },
+      {
         name: 'codemode',
         error: `Script error:\n${cause}`,
         count: 1,
+        callers: 1,
+        first: 400,
+        last: 400,
         examples: [{ at: '#8/43' }],
-      },
-      {
-        name: 'edit',
-        error: 'Could not find the exact text',
-        count: 1,
-        examples: [{ at: '#7/42' }],
       },
     ],
   })

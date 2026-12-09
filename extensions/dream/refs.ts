@@ -119,11 +119,17 @@ export type ToolStats = {
   calls: number
   tools: { name: string; calls: number; failed: number; avgMs: number }[]
   unused: string[]
-  /** The most frequent errors, each with its two newest calls as `#<conversation>/<entry>`. */
+  /**
+   * The most frequent errors: how often, from how many calling entries (a script that retried one call ten times is one
+   * caller), between which times, and the two newest callers as `#<conversation>/<entry>`.
+   */
   errors: {
     name: string
     error: string
     count: number
+    callers: number
+    first: number
+    last: number
     examples: { at: string }[]
   }[]
 }
