@@ -3,8 +3,8 @@ import { isAbsolute, relative, resolve } from 'node:path'
 import { onCommit } from '../../lib/commits.ts'
 import type { Context } from '@earendil-works/chord/context'
 import { AgentDoc, defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import { git } from '../../lib/git.ts'
-import { inProcess, meansNone, settled } from '../../lib/errors.shared.ts'
+import { git, inWorkTree } from '../../lib/git.ts'
+import { ignoring, inProcess, isExitCode, meansNone, settled } from '../../lib/errors.shared.ts'
 import { shortTitle } from '../../lib/title.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
@@ -25,9 +25,10 @@ type Main = { cwd: string; target: string; sha: string; workspace?: string }
 async function mainOf(host: ExtensionHost, id: ConversationId, ctx: Context) {
   const workspace = await host.need(WorkspacesApi).get(id, ctx)
   const cwd = workspace?.source ?? host.projectRoot
+  if (!workspace && !(await inWorkTree(cwd))) return undefined
   const target =
     workspace?.target ??
-    (await git(cwd, 'symbolic-ref', '--quiet', '--short', 'HEAD').catch(() => ''))
+    (await git(cwd, 'symbolic-ref', '--quiet', '--short', 'HEAD').catch(ignoring(isExitCode(1))))
   if (!target) return undefined
   const sha = await git(cwd, 'rev-parse', '--verify', `refs/heads/${target}`).catch(meansNone)
   const main: Main | undefined = sha
@@ -154,7 +155,7 @@ async function catchupText(
         range,
         '--',
         ...ownFilePathspecForBoundedMergeNames,
-      ).catch(() => '')
+      )
     : ''
   const parse = (records: string) =>
     records

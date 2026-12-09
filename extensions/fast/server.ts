@@ -31,7 +31,7 @@ const fastProvider = (model: string) =>
 const userFile = (host: Pick<ExtensionHost, 'userHome'>) => userSettingsPath(host.userHome)
 
 async function fastSetting(host: Pick<FastHost, 'userHome' | 'projectSettings'>) {
-  const user: JsonObject = await readSettings(userFile(host)).catch(() => ({}))
+  const user: JsonObject = await readSettings(userFile(host))
   const project = await host.projectSettings()
   return Object.hasOwn(project, 'fastModels')
     ? { value: project.fastModels, project: true }

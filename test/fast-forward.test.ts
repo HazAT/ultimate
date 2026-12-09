@@ -13,12 +13,16 @@ it('swaps a GitHub remote to the other transport and leaves others alone', () =>
 })
 
 /** A git that fails the commands `fail` matches and records every call. */
-function stub(answers: Record<string, string>, fail: (args: string[]) => boolean) {
+function stub(answers: Record<string, string>, fail: (args: string[]) => boolean | number) {
   const calls: string[] = []
   const git = async (...args: string[]) => {
     const call = args.join(' ')
     calls.push(call)
-    if (fail(args)) throw new Error(`git ${args[0]} failed: denied ${call}`)
+    const failure = fail(args)
+    if (failure)
+      throw Object.assign(new Error(`git ${args[0]} failed: denied ${call}`), {
+        code: failure === true ? 128 : failure,
+      })
     return answers[call] ?? ''
   }
   return { git, calls }
@@ -38,8 +42,9 @@ it('retries over HTTPS into origin refs and sets a missing origin/HEAD from it',
       [`ls-remote --symref ${alt} HEAD`]: 'ref: refs/heads/main\tHEAD\nabc\tHEAD',
     },
     (args) =>
-      args.join(' ') === 'fetch --quiet origin' ||
-      args.join(' ') === 'symbolic-ref --quiet refs/remotes/origin/HEAD',
+      args.join(' ') === 'symbolic-ref --quiet refs/remotes/origin/HEAD'
+        ? 1
+        : args.join(' ') === 'fetch --quiet origin',
   )
   await fetchOrigin(git)
   expect(calls).toEqual([

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeJson } from '../../lib/json-file.ts'
-import { settled } from '../../lib/errors.shared.ts'
+import { ignoring, isMissing, settled } from '../../lib/errors.shared.ts'
 import { expiredCredential, httpsOrigin } from '../../lib/expired-credential.ts'
 import type { ProviderHealth } from './refs.ts'
 
@@ -201,14 +201,6 @@ export function merge(a: HealthEntry, b: HealthEntry): HealthEntry {
 const stamp = (value: unknown) =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined
 
-function parseOrEmptyHealthFile(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return {}
-  }
-}
-
 const readStreak = (value: unknown) => {
   if (!Array.isArray(value)) return undefined
   const times = value.filter((at): at is number => stamp(at) !== undefined)
@@ -216,13 +208,8 @@ const readStreak = (value: unknown) => {
 }
 
 export async function readFileHealth(userHome: string): Promise<HealthFile> {
-  const text = await readFile(healthPath(userHome), 'utf8').catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error
-      return '{}'
-    },
-  )
-  const parsed = parseOrEmptyHealthFile(text)
+  const text = await readFile(healthPath(userHome), 'utf8').catch(ignoring(isMissing))
+  const parsed: unknown = text === undefined ? undefined : JSON.parse(text)
   const providers: Record<string, HealthEntry> = {}
   const raw =
     parsed && typeof parsed === 'object' && 'providers' in parsed ? parsed.providers : undefined

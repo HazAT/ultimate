@@ -3,7 +3,7 @@ import { readFile, readdir, writeFile, rename } from 'node:fs/promises'
 import type { ConversationSummary } from '../shared/protocol.ts'
 import { alive, readOwner } from '../lib/lock.ts'
 import { debounce } from '../lib/timers.shared.ts'
-import { rebuiltOnOpen, meansNone, settled } from '../lib/errors.shared.ts'
+import { ignoring, isMissing, rebuiltOnOpen, meansNone, settled } from '../lib/errors.shared.ts'
 
 export type ProjectConversation = Pick<
   ConversationSummary,
@@ -36,7 +36,8 @@ async function readJson<T>(path: string): Promise<T | undefined> {
 }
 export async function projects(userHome: string, currentHome: string): Promise<ProjectInfo[]> {
   const directory = join(userHome, '.ultimate/projects')
-  const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
+  const entries =
+    (await readdir(directory, { withFileTypes: true }).catch(ignoring(isMissing))) ?? []
   const homes = entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => join(directory, entry.name))

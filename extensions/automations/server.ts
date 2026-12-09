@@ -23,7 +23,7 @@ import type { ActionContext } from '../../server/actions.ts'
 import { EVENT_FEED } from '../../shared/events.ts'
 import type { EventRecord } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
-import { errnoCode, isMissing } from '../../lib/errors.shared.ts'
+import { errnoCode, ignoring, isMissing } from '../../lib/errors.shared.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
 import { validateName } from '../../lib/secrets.ts'
 import { groupAlive } from '../../lib/process-group.ts'
@@ -208,25 +208,18 @@ function backend(host: ExtensionHost) {
         ...profileOf(args),
       })!
       const path = join(projectDir(slug), MANIFEST)
-      const existingOrInvalidManifest = await readFile(path, 'utf8').then(
-        (text) => {
-          try {
-            return manifest(JSON.parse(text)) ?? null
-          } catch {
-            return null
-          }
-        },
-        (error: NodeJS.ErrnoException) => {
-          if (error.code !== 'ENOENT') throw error
-          return undefined
-        },
-      )
-      const taken = () => new Error(`Automation ${slug} already exists; pass another slug`)
-      const manifestConflict =
-        existingOrInvalidManifest !== undefined &&
-        JSON.stringify(existingOrInvalidManifest) !== JSON.stringify(committed)
-      if (manifestConflict) throw taken()
-      if (existingOrInvalidManifest === undefined) {
+      const existing = await readFile(path, 'utf8').catch(ignoring(isMissing))
+      const taken = (cause?: unknown) =>
+        new Error(`Automation ${slug} already exists; pass another slug`, { cause })
+      if (existing !== undefined) {
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(existing)
+        } catch (error) {
+          throw taken(error)
+        }
+        if (JSON.stringify(manifest(parsed)) !== JSON.stringify(committed)) throw taken()
+      } else {
         await mkdir(projectDir(slug), { recursive: true })
         const exclusiveManifestDraft = `${path}.${process.pid}.${randomUUID()}`
         await writeFile(

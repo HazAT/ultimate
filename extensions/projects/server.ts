@@ -105,12 +105,9 @@ function checkoutName(name: string, root: string | undefined) {
 
 async function tailnetPorts(host: ExtensionHost) {
   type Registry = { ports?: Record<string, { port?: unknown }> }
-  const registryOrNoPorts = await readJson<Registry>(
-    join(host.userHome, '.ultimate', 'tailscale.json'),
-    {},
-  ).catch((): Registry => ({}))
+  const registry = await readJson<Registry>(join(host.userHome, '.ultimate', 'tailscale.json'), {})
   const ports: Record<string, number> = {}
-  for (const [root, entry] of Object.entries(registryOrNoPorts.ports ?? {}))
+  for (const [root, entry] of Object.entries(registry.ports ?? {}))
     if (typeof entry?.port === 'number') ports[root] = entry.port
   return ports
 }

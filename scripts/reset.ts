@@ -4,8 +4,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
-import { git } from '../lib/git.ts'
-import { meansNone } from '../lib/errors.shared.ts'
+import { git, inWorkTree } from '../lib/git.ts'
+import { ignoring, isExitCode, meansNone } from '../lib/errors.shared.ts'
 import { readJson, writeJson } from '../lib/json-file.ts'
 import { acquireLock, readOwner } from '../lib/lock.ts'
 import { projectHome } from '../lib/project-paths.ts'
@@ -135,21 +135,17 @@ async function unlanded(home: string, project: string) {
   if (existsSync(worktrees))
     for (const name of await readdir(worktrees)) {
       const path = join(worktrees, name)
-      const status = await git(path, 'status', '--porcelain').catch(() => '')
+      const status = await git(path, 'status', '--porcelain')
       if (status) dirty.push(path)
     }
-  const branches = (
-    await git(
-      project,
-      'branch',
-      '--no-merged',
-      'HEAD',
-      '--format=%(refname:short)',
-      'ultimate/*',
-    ).catch(() => '')
-  )
-    .split('\n')
-    .filter(Boolean)
+  const head = (await inWorkTree(project))
+    ? await git(project, 'rev-parse', '--verify', '--quiet', 'HEAD').catch(ignoring(isExitCode(1)))
+    : undefined
+  const branches = head
+    ? (await git(project, 'branch', '--no-merged', head, '--format=%(refname:short)', 'ultimate/*'))
+        .split('\n')
+        .filter(Boolean)
+    : []
   return { dirty, branches }
 }
 

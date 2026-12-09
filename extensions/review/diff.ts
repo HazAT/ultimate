@@ -2,7 +2,7 @@ import { lstat, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { exec } from '../../lib/exec.ts'
 import { git, inWorkTree } from '../../lib/git.ts'
-import { errnoCode, meansNone } from '../../lib/errors.shared.ts'
+import { errnoCode, ignoring, isExitCode } from '../../lib/errors.shared.ts'
 import type { ReviewDiff, ReviewFile, ReviewKind } from './refs.ts'
 
 type FilePatchByteCap = number
@@ -33,15 +33,19 @@ function plain(part: string, spec: string) {
   return part
 }
 
-async function commit(cwd: string, ref: string, signal?: AbortSignal) {
-  const sha = await git(
+function commitIfPresent(cwd: string, ref: string, signal?: AbortSignal) {
+  return git(
     { cwd, signal },
     'rev-parse',
     '--verify',
     '--quiet',
     '--end-of-options',
     `${ref}^{commit}`,
-  ).catch(() => '')
+  ).catch(ignoring(isExitCode(1)))
+}
+
+async function commit(cwd: string, ref: string, signal?: AbortSignal) {
+  const sha = await commitIfPresent(cwd, ref, signal)
   if (!sha) throw new Error(`Not a commit: ${ref}`)
   return sha
 }
@@ -51,7 +55,7 @@ const emptyTree = (cwd: string) => git(cwd, 'hash-object', '-t', 'tree', '/dev/n
 async function sides(cwd: string, spec: string, options: Options): Promise<Sides> {
   const { signal } = options
   if (spec === 'uncommitted') {
-    const head = await commit(cwd, 'HEAD', signal).catch(meansNone)
+    const head = await commitIfPresent(cwd, 'HEAD', signal)
     return {
       kind: 'uncommitted',
       title: 'Uncommitted changes',
@@ -74,7 +78,7 @@ async function sides(cwd: string, spec: string, options: Options): Promise<Sides
     return { kind: 'range', title: spec, base, head }
   }
   const head = await commit(cwd, plain(spec, spec), signal)
-  const parent = await commit(cwd, `${head}^1`, signal).catch(meansNone)
+  const parent = await commitIfPresent(cwd, `${head}^1`, signal)
   const title = await git({ cwd, signal }, 'log', '-1', '--format=%s', head)
   return { kind: 'commit', title, base: parent ?? (await emptyTree(cwd)), head }
 }
