@@ -1,19 +1,23 @@
 This is Ultimate's own repository, and this setup is the one it is built with: Ultimate plans, delegates, checks its
-work, and changes its own code while you talk to it.
+work, and changes its own code while you talk to it. It self-hosts on the `v2` branch from this checkout, so each
+landing on `v2` reloads or restarts the instance you are talking to.
 
 ## What it adds
 
-Every built-in is already on; this setup adds how the repository is landed:
+This setup turns `update` and `cloud` off and adds how the repository is landed:
 
-- `settings.json`: each worktree isolate installs its dependencies, and the lander runs `pnpm check`, then
-  `pnpm test:affected` (the tests the landing reaches, whole suites when a shared layer changed), and pushes to `origin`.
-- `agents/{worker,designer,coordinator}.md`: project overlays list only the skills these roles need in their system
-  prompts. Any skill is still available through `/skill:<name>`.
+- `settings.json`: the `lead`, `review` and `fast` model families, each worktree isolate installs its dependencies,
+  and the lander runs `pnpm check`, then `pnpm test:affected` (the tests the landing reaches, whole suites when a
+  shared layer changed), and pushes to `origin`.
+- `agents/{ultimate,coordinator,worker,designer}.md`: overlays that add this repository's rules and list only the
+  skills each role needs in its system prompt. Any skill is still available through `/skill:<name>`.
+- `skills/`: landing smoke checks, A/B runs through ultimate-eval, previews, provider checks and tracing where a file
+  came from.
 
 ## How to work with it
 
-See [the work model](../AGENTS.md#how-work-is-organised-a-forest-of-conversation-trees) for coordination and
-[Surfaces](../README.md#surfaces) for apps beside the conversation.
+See [the work model](../README.md#how-work-is-organised-ultimate-and-its-branches) for coordination and
+[Surfaces](../README.md#surfaces) for apps beside the conversation. Configuration is on the Settings surface.
 
 ## How it runs
 

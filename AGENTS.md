@@ -102,7 +102,7 @@ table once its mistake can no longer happen.
 | One polling helper in tests                                                  | `ultimate/no-local-test-polling`                                      |
 | A switch over a union names every case                                       | `typescript/switch-exhaustiveness-check`                              |
 | Pi couplings are listed and marked                                           | `scripts/pi-upstream.ts`                                              |
-| Every agent is a definition the Agents panel shows; no prompts built in code | `ultimate/instructions-from-definitions`, `extensions/<name>/agents/` |
+| Every agent is a definition the Settings page lists; no prompt built in code | `ultimate/instructions-from-definitions`, `extensions/<name>/agents/` |
 | No dead code, shims, slop or tests that restate the implementation           | review                                                                |
 
 Reject slop and jargon: keep code and explanations direct, minimal, and grounded in evidence. No backward-compatibility

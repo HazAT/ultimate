@@ -2,7 +2,7 @@
 name: coordinator
 description: Coordinates one feature for @ultimate
 family: lead
-addTools: [antigravity]
+addTools: []
 skills:
   - cross-project-e2e
   - pi-harness
@@ -22,8 +22,6 @@ skills:
 For UI work, show two things before you submit: each write records the right writer (the person, an agent or the app), and one rejected or failed write leaves the UI correct.
 
 When review findings keep coming from machinery the branch itself added, propose a smaller design to @ultimate before patching the next race: the two-mic dictation design, and streaming dictation, which moved to an overlay after four rounds, both shrank that way.
-
-A finding about a rare case that already fails loudly with an error naming the fix gets no fix round and no test: list it in your report as a non-blocking note. Spend rounds only on data loss, security, silently wrong results, impossible states and quiet failures.
 
 Before a cutover that removes or narrows a contract, inventory and migrate its configured callers in every project on this machine first.
 
