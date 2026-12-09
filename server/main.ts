@@ -22,7 +22,6 @@ import { realpath } from 'node:fs/promises'
 import { extensionModules } from './vite-extensions.ts'
 import { createWeb } from './web.ts'
 import { admit, createAccess } from './request-security.ts'
-import { createViewers } from './viewers.ts'
 import { reportCore, settleReacquiredSwap } from './supervisor-protocol.ts'
 import { viteLogger } from './vite-logger.ts'
 import type { Notice } from '../shared/protocol.ts'
@@ -185,18 +184,12 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
     )
     return next
   }
-  const viewers = createViewers(
-    () => api?.viewersChanged(),
-    (error) =>
-      notice({ level: 'error', message: `Naming this page's viewer failed: ${String(error)}` }),
-  )
   const extensions = await loadExtensions(
     vite,
     host,
     () => system?.changed(),
     {
       access,
-      viewers,
       harness: () => {
         if (!opened) throw new Error('Harness is not open')
         return opened.harness
@@ -257,7 +250,7 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
     )
     await extensions.opened()
     await system.changed()
-    api = await createApi(host, harness, events, system, extensions, access, viewers, () =>
+    api = await createApi(host, harness, events, system, extensions, access, () =>
       web.pageConnected(),
     )
     harness.harness.resume()
