@@ -9,14 +9,20 @@ request byte for byte and the provider's prompt cache hits. Its `conversations.t
 conversations' `api.ts`) names its `source`, fork point `at`, the `root` it acts for, and a `summary` of the source
 before the fork that the summary model writes in the background (`threads.summary`) for the thread's start card.
 
+**What it is told.** A `threads.start` note right after the inherited history tells the agent it is now a thread of
+its source and what that means; it comes after the shared prefix, so the cache still hits. @ultimate's definition
+(`agents/ultimate.md`, "Threads") says how to work in one: brainstorm there, ask before starting a coordinator unless
+the user said to, steer it from the thread, never relay to main by message.
+
 **What it can do.** Everything its source can: a thread of @ultimate settles questions, writes memory, keeps to-dos,
 messages other projects and starts branches, because those checks compare the conversation's `root`. Branches it
 starts belong to it: their reports reach the thread while it is open. Closing (the panel's **X**, or Conclude)
 concludes the thread; its branches report to its source from then on (`starterOf` and `board.route` follow a
 concluded thread to its source at report time), and a branch's own input does not reopen it.
 
-**Notes in the source.** The source gets a one-line `threads.note` per outcome, placed without waking it: the thread
-started a branch, a branch of the thread landed, the thread closed.
+**Notes in the source.** The source gets a one-line `threads.note` per event, placed without waking it: a thread
+started, it started a branch, a branch of it landed, it closed. They are the breadcrumbs main reads to know what its
+threads are doing; the full story is in the thread.
 
 **UI.** The source's transcript shows "N replies · title" under the entry a thread forked from; it opens the thread
 in the right panel (`threads` panel), with its own transcript and composer. The sidebar lists threads under their

@@ -89,8 +89,18 @@ it('forks with the same agent and full history, answers in the thread, and leave
     JSON.stringify(sourceRequest),
   )
   expect(JSON.stringify(threadRequest)).toContain('plan the thing')
-  expect(JSON.stringify(threadRequest)).toContain('why?')
-  expect(JSON.stringify((await entries(ultimate)).flatMap((e) => e.model ?? []))).toBe(before)
+  const told = threadRequest.findIndex((m) => JSON.stringify(m).includes('You are now a thread'))
+  const asked = threadRequest.findIndex((m) => JSON.stringify(m).includes('why?'))
+  expect(told).toBeGreaterThanOrEqual(sourceRequest.length)
+  expect(asked).toBeGreaterThan(told)
+  await until(async () =>
+    (await entries(ultimate)).some(
+      (e) => e.kind === 'threads.note' && (e.data as { event?: string }).event === 'started',
+    ),
+  )
+  const sourceWithoutNotes = (await entries(ultimate)).filter((e) => e.kind !== 'threads.note')
+  expect(JSON.stringify(sourceWithoutNotes.flatMap((e) => e.model ?? []))).toBe(before)
+  expect((await entries(ultimate)).filter((e) => e.kind === 'pi.assistant')).toHaveLength(1)
 
   await post(server, '/api/extensions/conversations/actions/conclude', { args: { ids: [thread] } })
   await until(async () => (await entries(ultimate)).some((e) => e.kind === 'threads.note'))

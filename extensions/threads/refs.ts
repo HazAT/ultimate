@@ -19,6 +19,7 @@ export const StartAction = actionRef<
 
 /** What a `threads.note` entry in a thread's source records: one outcome of thread `thread`. */
 export type ThreadNote =
+  | { thread: ConversationId; event: 'started'; title?: string }
   | { thread: ConversationId; event: 'branched'; branch: ConversationId; title?: string }
   | { thread: ConversationId; event: 'landed'; branch: ConversationId; sha: string }
   | { thread: ConversationId; event: 'closed'; title?: string }

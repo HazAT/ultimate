@@ -78,6 +78,20 @@ export const actions = {
           ]
         : input.text
       await host.need(ConversationsApi).submitAfter(tx, fork.id, {
+        type: 'write',
+        requestId: 'threads:told',
+        entry: {
+          kind: 'threads.start',
+          data: { source: input.source, at },
+          model: [{ role: 'user', content: startText(input.source), timestamp: Date.now() }],
+        },
+      })
+      await note(host, tx, input.source, {
+        thread: fork.id,
+        event: 'started',
+        title: oneLine(input.text),
+      })
+      await host.need(ConversationsApi).submitAfter(tx, fork.id, {
         type: 'input',
         content,
         requestId: 'threads:start',
@@ -95,6 +109,9 @@ export const actions = {
     return { id }
   }),
 }
+
+const startText = (source: ConversationId) =>
+  `You are now a thread of #${source}: the user forked it at this point to take one question further. You know everything #${source} knew up to here; #${source} carries on without seeing this thread. You can do everything #${source} can. Branches you start belong to this thread and report here; #${source} gets a one-line note when you start one, when it lands and when the thread closes, and reads this thread with ultimate.entries when it needs more. When the user closes the thread, your branches report to #${source}.`
 
 const hasPromptCacheKey = (payload: unknown): payload is Record<string, unknown> =>
   typeof payload === 'object' &&
@@ -132,11 +149,13 @@ async function sourceTranscript(tx: Tx, source: ConversationId, at: EntryId) {
 async function note(host: ExtensionHost, tx: Tx, source: ConversationId, data: ThreadNote) {
   const thread = `#${data.thread}${'title' in data && data.title ? ` · ${data.title}` : ''}`
   const text =
-    data.event === 'branched'
-      ? `Thread ${thread} started branch #${data.branch}${data.title ? ` · ${data.title}` : ''}.`
-      : data.event === 'landed'
-        ? `Branch #${data.branch} of thread #${data.thread} landed as ${data.sha.slice(0, 8)}.`
-        : `Thread ${thread} closed; its branches report here from now on.`
+    data.event === 'started'
+      ? `Thread ${thread} started; the user talks to it there. Read it with ultimate.entries(${data.thread}).`
+      : data.event === 'branched'
+        ? `Thread ${thread} started branch #${data.branch}${data.title ? ` · ${data.title}` : ''}.`
+        : data.event === 'landed'
+          ? `Branch #${data.branch} of thread #${data.thread} landed as ${data.sha.slice(0, 8)}.`
+          : `Thread ${thread} closed; its branches report here from now on.`
   await host.need(ConversationsApi).submitAfter(tx, source, {
     type: 'write',
     requestId: `threads:${data.event}:${data.thread}:${'branch' in data ? data.branch : ''}`,
