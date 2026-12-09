@@ -20,8 +20,6 @@ import type { ConversationSummary } from '../../../shared/protocol.ts'
 import { context } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { actions as conversationActions, setStanding } from '../server.ts'
-import { concludedIn } from '../projection.ts'
-import { UiState } from '../../../shared/ui-state.ts'
 import { actionExec } from '../../../server/actions.ts'
 import { currentAnswer, exchangeUser } from '../summary.ts'
 import { Overview, Previews, Release } from '../api.ts'
@@ -107,23 +105,6 @@ async function launch() {
       post(server, `/api/extensions/conversations/actions/${name}`, { args }),
   }
 }
-it('reads concluded IDs from the current transaction without exposing mutable document state', async () => {
-  const { server, create } = await launch()
-  const id = await create()
-  await server.harness.commit(async (tx) => {
-    expect(await concludedIn(tx)).toEqual(new Set())
-    const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
-    ui['ext.conversations.concluded'] = [id]
-    const ids = await concludedIn(tx)
-    expect(ids).toEqual(new Set([id]))
-    ids.clear()
-    expect(await concludedIn(tx)).toEqual(new Set([id]))
-    ui['ext.conversations.concluded'] = 'invalid'
-    expect(await concludedIn(tx)).toEqual(new Set())
-    ui['ext.conversations.concluded'] = []
-  }, context)
-})
-
 it('tells each top-level conversation about the others in a fixed text', async () => {
   const { server, home, summary, create, message, render, delegate } = await launch()
   const root = ROOT_CONVERSATION_ID

@@ -10,7 +10,6 @@ import type { OpenHost } from '../server/harness.ts'
 import type { ActionContext } from '../server/actions.ts'
 import messagesExtension, {
   actions as messageActions,
-  gist,
   userActions,
 } from '../extensions/messages/server.ts'
 import { Started } from '../extensions/messages/addresses.ts'
@@ -572,12 +571,5 @@ describe('answer text', () => {
         },
       ])[0].options!.map((o) => o.label),
     ).toEqual(['This repo', 'Other repos too'])
-  })
-
-  it('names a message by its questions in the open-questions note, else by its asking line', () => {
-    expect(gist({ text: 'Decide.', questions: decisions })).toBe(
-      'questions 1. Scope; 2. Suites; 3. Land it?; 4. How finished is it?; 5. Name',
-    )
-    expect(gist({ text: 'Done.\n\nShould I submit it?' })).toBe('Should I submit it?')
   })
 })

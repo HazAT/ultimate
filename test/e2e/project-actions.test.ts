@@ -1,33 +1,38 @@
-import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
-import { mkdir, rm, writeFile, symlink } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile, symlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it, onTestFinished } from 'vitest'
 import {
   fauxServer as createServer,
   temp as tempDirectory,
   removeTemp,
   until,
   post as requestPost,
-  sourceCopy,
-  notices,
+  eventHost,
 } from '../helpers.ts'
 import { context } from '../../server/harness.ts'
 import { actionExec } from '../../server/actions.ts'
+import { NoticeEvent } from '../../shared/events.ts'
 
-const directories: string[] = []
-const servers: Awaited<ReturnType<typeof createServer>>[] = []
-afterEach(async () => {
-  // Both lists before the first await, so a hook past its timeout cannot delete the next test's folders.
-  const closing = servers.splice(0)
-  const taken = directories.splice(0)
-  for (const server of closing) await server.close()
-  for (const path of taken) await removeTemp(path)
+let shared: Awaited<ReturnType<typeof boot>>
+beforeAll(async () => {
+  const projectRoot = await tempDirectory('ultimate-project-')
+  const userHome = await tempDirectory('ultimate-project-user-')
+  await mkdir(join(projectRoot, '.ultimate'))
+  await writeFile(join(projectRoot, '.ultimate/settings.json'), '{bad')
+  shared = await boot(projectRoot, userHome)
 })
-async function temp() {
-  const path = await tempDirectory('ultimate-project-')
-  directories.push(path)
-  return path
+afterAll(async () => shared?.server.close())
+
+async function boot(projectRoot: string, userHome: string) {
+  const server = await createServer({
+    ultimateRoot: resolve('.'),
+    projectRoot,
+    userHome,
+    home: join(userHome, 'state'),
+  })
+  return { server, projectRoot, userHome }
 }
+
 async function post(url: string, path: string, args: unknown = null) {
   return requestPost(url, path, { args })
 }
@@ -53,32 +58,29 @@ async function extension(root: string, name: string, value: string) {
 }
 
 it('survives invalid settings at boot and mid-run and clears errors after repair', async () => {
-  const projectRoot = await temp()
-  const userHome = await temp()
-  const config = join(projectRoot, '.ultimate')
-  await mkdir(config)
-  const file = join(config, 'settings.json')
-  await writeFile(file, '{bad')
-  const server = await createServer({
-    ultimateRoot: resolve('.'),
-    projectRoot,
-    userHome,
-    home: join(userHome, 'state'),
-    faux: fauxProvider(),
-    port: 0,
+  const { server, projectRoot } = shared
+  const file = join(projectRoot, '.ultimate/settings.json')
+  onTestFinished(async () => {
+    await writeFile(file, '{bad')
+    await server.system.changed()
+    await until(() => !!server.system.current().project.settingsError)
   })
-  servers.push(server)
   expect(server.system.current().project.settings).toEqual({})
   expect(server.system.current().project.settingsError).toContain('SyntaxError')
   await writeFile(file, '{"custom":1}')
   await server.system.changed()
   await until(() => server.system.current().project.settings.custom === 1)
   expect(server.system.current().project.settingsError).toBeUndefined()
+  const { eventLog } = eventHost(() => server.harness, 'test')
   for (const invalid of ['[]', 'null', '42', '{bad']) {
-    const before = (await notices(server)).length
+    const [before] = await eventLog.recent({ events: [NoticeEvent], limit: 1 })
     await writeFile(file, invalid)
     server.vite.watcher.emit('change', file)
-    await until(async () => (await notices(server)).length > before)
+    await until(async () =>
+      (await eventLog.recent({ events: [NoticeEvent], since: before?.id })).some((event) =>
+        event.data.message.startsWith(`${file}:`),
+      ),
+    )
     await server.system.changed()
     expect(server.system.current().project.settings).toEqual({})
     expect(server.system.current().project.settingsError).toBeTruthy()
@@ -89,20 +91,17 @@ it('survives invalid settings at boot and mid-run and clears errors after repair
 })
 
 it('discovers late project and user roots and follows extension symlinks with broken-link diagnostics', async () => {
-  const projectRoot = await temp()
-  const userHome = await temp()
-  const external = await temp()
-  await mkdir(join(projectRoot, '.ultimate/extensions'), { recursive: true })
-  await symlink(join(external, 'missing'), join(projectRoot, '.ultimate/extensions/broken-link'))
-  const server = await createServer({
-    ultimateRoot: resolve('.'),
-    projectRoot,
-    userHome,
-    home: join(userHome, 'state'),
-    faux: fauxProvider(),
-    port: 0,
+  const { server, projectRoot, userHome } = shared
+  const external = await tempDirectory('ultimate-project-external-')
+  const projectExtensions = join(projectRoot, '.ultimate/extensions')
+  const userExtensions = join(userHome, '.ultimate/extensions')
+  onTestFinished(async () => {
+    await rm(projectExtensions, { recursive: true, force: true })
+    await rm(userExtensions, { recursive: true, force: true })
+    await removeTemp(external)
   })
-  servers.push(server)
+  await mkdir(projectExtensions, { recursive: true })
+  await symlink(join(external, 'missing'), join(projectExtensions, 'broken-link'))
   await server.web.facets()
   for (const [root, name] of [
     [join(projectRoot, '.ultimate'), 'late-project'],
@@ -129,23 +128,16 @@ it('discovers late project and user roots and follows extension symlinks with br
 })
 
 it('loads external project facets over user and built-in names, actions and transitive reloads', async () => {
-  const projectRoot = await temp()
-  const userHome = await temp()
+  const projectRoot = await tempDirectory('ultimate-project-')
+  const userHome = await tempDirectory('ultimate-project-user-')
   await extension(join(userHome, '.ultimate'), 'coding-tools', 'user')
   const path = await extension(join(projectRoot, '.ultimate'), 'coding-tools', 'project')
   await writeFile(
     join(projectRoot, '.ultimate/settings.json'),
     JSON.stringify({ defaultSurface: 'workbench', custom: 1 }),
   )
-  const server = await createServer({
-    ultimateRoot: resolve('.'),
-    projectRoot,
-    userHome,
-    home: join(userHome, 'state'),
-    faux: fauxProvider(),
-    port: 0,
-  })
-  servers.push(server)
+  const { server } = await boot(projectRoot, userHome)
+  onTestFinished(() => server.close())
   expect(server.system.current().project).toEqual({
     root: projectRoot,
     name: projectRoot.split('/').at(-1),
@@ -222,10 +214,19 @@ it('loads external project facets over user and built-in names, actions and tran
 })
 
 it('discovers user/project agents and skills with provenance and hot config changes', async () => {
-  const projectRoot = await temp()
-  const userHome = await temp()
+  const { server, projectRoot, userHome } = shared
   const user = join(userHome, '.ultimate')
   const project = join(projectRoot, '.ultimate')
+  const settings = join(project, 'settings.json')
+  const previous = await readFile(settings, 'utf8')
+  onTestFinished(async () => {
+    await writeFile(settings, previous)
+    for (const root of [user, project]) {
+      await rm(join(root, 'agents/scout.md'), { force: true })
+      await rm(join(root, 'skills/ult25-inspect'), { recursive: true, force: true })
+    }
+    await server.system.changed()
+  })
   for (const root of [user, project]) {
     await mkdir(join(root, 'agents'), { recursive: true })
     await mkdir(join(root, 'skills/ult25-inspect'), { recursive: true })
@@ -238,19 +239,8 @@ it('discovers user/project agents and skills with provenance and hot config chan
       `---\nname: ult25-inspect\ndescription: ${root === user ? 'User' : 'Project'} skill\n---\nInspect.`,
     )
   }
-  const server = await createServer({
-    ultimateRoot: resolve('.'),
-    projectRoot,
-    userHome,
-    home: join(userHome, 'state'),
-    faux: fauxProvider(),
-    port: 0,
-  })
-  servers.push(server)
-  await writeFile(
-    join(project, 'settings.json'),
-    JSON.stringify({ extensions: { enable: ['subagents'] } }),
-  )
+  await writeFile(settings, JSON.stringify({ extensions: { enable: ['subagents'] } }))
+  await server.system.changed()
   await until(
     () => !!server.extensions.info().find((entry) => entry.name === 'subagents')?.server?.loadedAt,
   )
@@ -283,21 +273,19 @@ it('discovers user/project agents and skills with provenance and hot config chan
 })
 
 it('discovers clone skills live and lets project skills override them by name', async () => {
-  const projectRoot = await temp()
-  const userHome = await temp()
-  const ultimateRoot = await sourceCopy(userHome)
-  const server = await createServer({
-    ultimateRoot,
-    projectRoot,
-    userHome,
-    home: join(userHome, 'state'),
-    faux: fauxProvider(),
-    port: 0,
-  })
-  servers.push(server)
+  const { server, projectRoot } = shared
+  const { ultimateRoot } = server.host
   const skill = () =>
     server.system.current().skills.find((entry) => entry.name === 'ult108-built-in')
   const builtIn = join(ultimateRoot, 'skills/ult108-built-in')
+  onTestFinished(async () => {
+    await rm(builtIn, { recursive: true, force: true })
+    await rm(join(projectRoot, '.ultimate/skills/ult108-built-in'), {
+      recursive: true,
+      force: true,
+    })
+    await server.system.changed()
+  })
   await mkdir(builtIn, { recursive: true })
   await writeFile(
     join(builtIn, 'SKILL.md'),
@@ -324,7 +312,7 @@ it('discovers clone skills live and lets project skills override them by name', 
 })
 
 it('exec times out, caps output and defaults to the project without a shell', async () => {
-  const root = await temp()
+  const root = await tempDirectory('ultimate-action-exec-')
   const exec = actionExec(root, new AbortController().signal)
   expect((await exec(process.execPath, ['-e', 'process.stdout.write(process.cwd())'])).stdout).toBe(
     root,

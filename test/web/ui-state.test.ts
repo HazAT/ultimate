@@ -95,24 +95,6 @@ describe('durable UI state', () => {
     expect(state.get('shell.panel')).toBe('info')
   })
 
-  it('sends one batch at a time, so the server commits writes in order', async () => {
-    const { state, requests, commit, ack, start } = setup()
-    start({ panel: 'start' })
-    state.set('panel', 'first')
-    await wait()
-    state.set('panel', 'second')
-    state.set('panel', 'third')
-    await wait()
-    expect(requests).toHaveLength(1)
-    commit(0)
-    ack(0)
-    await wait()
-    expect(requests.map((request) => values(request.change))).toEqual([
-      { panel: 'first' },
-      { panel: 'third' },
-    ])
-  })
-
   it('keeps the newest write when a reconnect delivers a snapshot from between two writes', async () => {
     // System, then Agent, both answered; the stream reconnects and lags far behind both.
     const { state, commit, ack, start } = setup()

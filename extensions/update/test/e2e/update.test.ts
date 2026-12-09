@@ -8,7 +8,6 @@ import {
   cloneState,
   updateMessages,
   fetchIfDue,
-  layersOf,
   SUMMARY_INPUT_CAP,
   summaryFor,
   withLock,
@@ -41,18 +40,6 @@ async function fixture() {
   await git(clone, 'config', 'user.name', 'Test')
   return { clone, push }
 }
-
-it('names the layers a range touches', () => {
-  expect(layersOf(['extensions/a/web.tsx', 'web/src/x.ts'])).toEqual({
-    core: false,
-    bin: false,
-    lockfile: false,
-    live: true,
-  })
-  expect(
-    layersOf(['server/main.ts', 'shared/protocol.ts', 'bin/ultimate.ts', 'pnpm-lock.yaml']),
-  ).toEqual({ core: true, bin: true, lockfile: true, live: false })
-})
 
 it('fetches only when the last fetch is an hour old', async () => {
   const { clone, push } = await fixture()

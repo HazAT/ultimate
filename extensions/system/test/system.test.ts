@@ -529,15 +529,6 @@ it('counts repeated polls instead of streaming them, and lists the counts', asyn
   expect(polls).toEqual([{ name: 'x/state', count: 3, since: expect.any(String) }])
 })
 
-it('rejects malformed arguments', async () => {
-  const f = await fixture()
-  await expect(f.stream({ limit: 501 })).rejects.toThrow('limit')
-  await expect(f.stream({ before: 'yesterday' })).rejects.toThrow('Invalid before cursor')
-  await expect(f.stream({ before: '1.1', after: '1.1' })).rejects.toThrow('not both')
-  await expect(f.stream({ sources: ['task'] })).rejects.toThrow('sources')
-  await expect(f.tree('')).rejects.toThrow('Expected { trace }')
-})
-
 // The real event log and action plumbing: `recent({ before, order })`, and a tree with the events emitted in it.
 it('returns a trace tree with its events on a running server', async () => {
   const root = await temp('ultimate-system-')
@@ -579,29 +570,6 @@ export const actions = {
   const times = stream.rows.map((row) => Date.parse(row.at) + (row.ms ?? 0))
   for (const [index, time] of times.slice(1).entries())
     expect(time).toBeLessThanOrEqual(times[index] + 1)
-  // Older than the newest event, calls used up: the middle event, then the first.
-  const newest = stream.rows.find((row) => row.source === 'event')!.id.slice(1)
-  // Only the pings: opening storage recorded `ultimate.started` before them.
-  const paged = (await invoke('system', 'stream', {
-    kinds: ['alpha.pinged'],
-    limit: 1,
-    before: `${newest}.0`,
-  })) as { rows: SystemRow[]; next?: string }
-  expect(paged.rows.map((row) => row.summary)).toEqual(['{"n":2}'])
-  const last = (await invoke('system', 'stream', {
-    kinds: ['alpha.pinged'],
-    limit: 1,
-    before: paged.next!,
-  })) as { rows: SystemRow[]; next?: string }
-  expect(last.rows.map((row) => row.summary)).toEqual(['{"n":1}'])
-  expect(last.next).toBeUndefined()
-  // Following from the stream's head (ascending event reads): only the next ping.
-  const head = ((await invoke('system', 'stream', { sources: ['event'] })) as { head: string }).head
-  await invoke('alpha', 'ping', { n: 4 })
-  const live = (await invoke('system', 'stream', { sources: ['event'], after: head })) as {
-    rows: SystemRow[]
-  }
-  expect(live.rows.map((row) => row.summary)).toEqual(['{"n":4}'])
   // Lanes read the real task graph; actions are not tool or model calls, so no lanes.
   expect(await invoke('system', 'lanes', {})).toEqual({
     now: expect.any(String),

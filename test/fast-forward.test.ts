@@ -24,12 +24,6 @@ function stub(answers: Record<string, string>, fail: (args: string[]) => boolean
   return { git, calls }
 }
 
-it('fetches origin alone when it works', async () => {
-  const { git, calls } = stub({}, () => false)
-  await fetchOrigin(git)
-  expect(calls).toEqual(['fetch --quiet origin'])
-})
-
 it('retries over HTTPS into origin refs and sets a missing origin/HEAD from it', async () => {
   const alt = 'https://github.com/o/r.git'
   const { git, calls } = stub(

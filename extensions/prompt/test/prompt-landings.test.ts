@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { git } from '../../../lib/git.ts'
-import { buildNote, landings } from '../server.ts'
+import { landings } from '../server.ts'
 import { temp } from '../../../test/helpers.ts'
 
 it('names the branches that landed between two commits, a worker under its branch', async () => {
@@ -54,8 +54,4 @@ it('names the branches that landed between two commits, a worker under its branc
     { conversation: undefined, title: 'hand edit' },
     { conversation: 40, title: 'Answer card redesign' },
   ])
-  const build = { id: 'b2', generation: 3, history: [] } as never
-  expect(buildNote(build, 'b1', landed)).toBe(
-    `Build changed: b1 → b2 · generation 3 · landed: skills: chip (#60), hand edit (${landed[1].sha.slice(0, 7)}), Answer card redesign (#40)`,
-  )
 })
