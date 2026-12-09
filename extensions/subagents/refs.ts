@@ -3,7 +3,7 @@
  * save and delete agent definitions. Browser-safe.
  */
 import { defineEntry } from '@earendil-works/pi-durable'
-import type { ConversationId } from '@earendil-works/pi-durable'
+import type { ConversationId, SubmissionId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
 import type { AgentOrigin } from './types.ts'
@@ -90,6 +90,18 @@ export const Started = defineEvent<{
   parent?: ConversationId
   kind: 'child' | 'standing' | 'branch'
 }>('subagents.started')
+
+/**
+ * A `subagent start` or `message` instruction to `child` ended without an answer the parent's call returns: its run
+ * failed or a person stopped it (`submission`, the instruction), or it could not be delivered (`error`). Messages reports
+ * it to `parent`. Failures the `subagents.failures` provider holds are not emitted.
+ */
+export const SubagentFailed = defineEvent<{
+  parent: ConversationId
+  child: ConversationId
+  submission?: SubmissionId
+  error?: string
+}>('subagents.failed')
 
 /**
  * What a `subagent start` child was started on: its model id (`gpt-6-astra`) and `provider` (`openai-codex`; absent on
