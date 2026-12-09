@@ -1,4 +1,4 @@
-import type { EntryId, Harness } from '@earendil-works/pi-durable'
+import type { Harness } from '@earendil-works/pi-durable'
 import {
   fauxServer,
   post,
@@ -14,7 +14,7 @@ import { defineExtension } from '@earendil-works/pi-durable'
 import { afterEach, beforeAll, expect, vi } from 'vitest'
 import { context } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
-import { generateSummary, Summaries, summaryBehavior, requestSummary } from '../summary.ts'
+import { generateSummary, Summaries, summaryBehavior } from '../summary.ts'
 import { TitleChanged } from '../entries.shared.ts'
 
 export const luna = { provider: 'openai-codex', id: 'gpt-6-luna', thinking: 'medium' } as const
@@ -134,25 +134,6 @@ export async function launch(subagents = false, initialIntent = false) {
       return server
     },
     generated,
-    spawn: (answer: EntryId) =>
-      server.harness.commit(
-        (tx) =>
-          requestSummary(
-            tx,
-            {
-              harness: () => server.harness,
-              metadata: Metadata,
-              userHome: server.host.userHome,
-              projectSettings: async () => ({}),
-              notice: () => {},
-              modelRuntime: server.host.modelRuntime,
-            },
-            server.root.id,
-            { reason: 'spawn', answer, agent: 'scout', task: 'Continue the plan.' },
-            luna,
-          ),
-        context,
-      ),
     entries: async (id = server.root.id) =>
       (await server.harness.commit((tx) => tx.scanEntries({ conversationId: id }, 200), context))
         .items,
