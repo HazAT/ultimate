@@ -11,6 +11,7 @@ import {
   Show,
   Switch,
 } from 'solid-js'
+import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   Collapsible,
@@ -317,8 +318,10 @@ function Tree() {
           >
             <p class="text-xs leading-relaxed break-words text-muted-foreground">{row().summary}</p>
             <Show when={row().summaryStatus === 'pending' || row().assessmentStatus === 'pending'}>
-              <output class="mt-1 block text-[10.5px] text-muted-foreground/70">
-                {row().summaryStatus === 'pending' ? 'Updating summary…' : 'Assessing reply…'}
+              <output class="mt-1 block text-[10.5px]">
+                <Shimmer>
+                  {row().summaryStatus === 'pending' ? 'Updating summary…' : 'Assessing reply…'}
+                </Shimmer>
               </output>
             </Show>
             <Show when={row().summaryStatus === 'error' || row().assessmentStatus === 'error'}>
