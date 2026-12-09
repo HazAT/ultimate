@@ -163,15 +163,25 @@ export default function recall(host: ExtensionHost) {
             ...(ctx.abortSignal ? [ctx.abortSignal] : []),
             AbortSignal.timeout(3000),
           ])
+          const classificationPaused = async () => {
+            try {
+              return await classify.paused(signal)
+            } catch (error) {
+              if (ctx.abortSignal?.aborted) throw error
+              return true
+            }
+          }
           if (
             !tokens ||
             percent === undefined ||
             memoryStillFreshInPrompt(percent) ||
             !Object.keys(memories).length ||
-            (await classify.paused(signal))
+            (await classificationPaused())
           ) {
             await host.harness().commit(async (tx) => {
-              ;(await tx.doc(Recall, id)).last = input.id
+              const doc = await tx.doc(Recall, id)
+              delete doc.pending
+              doc.last = input.id
             }, ctx)
             return undefined
           }
