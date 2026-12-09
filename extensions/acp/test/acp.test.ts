@@ -2,6 +2,8 @@ import type { ConversationId, EntryDraft, TaskId, Tx } from '@earendil-works/pi-
 import { expect, it, vi } from 'vitest'
 import type { ExtensionHost, Opener } from '../../../server/extensions.ts'
 import { ConversationsApi, ExternalSessions } from '../../conversations/api.ts'
+import { ExternalMessages } from '../../messages/api.ts'
+import type { ExternalDelivery } from '../../messages/api.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import { TailscaleApi } from '../../tailscale/api.ts'
 import { actions, makeClient } from '../server.ts'
@@ -19,6 +21,7 @@ function fakeTx() {
   const signals: TaskId[] = []
   const tx = {
     scanConversations: async () => ({ items: [] }),
+    scanEntries: async () => ({ items: [] }),
     doc: async ({ definition: def }: { definition: { kind: string; initial: () => object } }) => {
       if (!docs.has(def.kind)) docs.set(def.kind, def.initial())
       return docs.get(def.kind)
@@ -266,4 +269,61 @@ it("refuses another Tailscale login's input, so only the machine owner's Antigra
     'ACP is not loaded',
   )
   await expect(call({ source: 'person' })).rejects.toThrow('ACP is not loaded')
+})
+
+it('refuses unauthorized Tailscale login, non-person user input, remote tells, and peer calls to delegated sessions', async () => {
+  let external!: ExternalDelivery
+  let session: Record<string, unknown> = { status: 'idle' }
+  const host = createTestExtensionHost({
+    need: () => ({}),
+    want: (api: { name: string }) =>
+      api.name === TailscaleApi.name
+        ? { status: () => ({ owner: 'owner@example.com' }) }
+        : undefined,
+    implement: (api: { name: string }, service: ExternalDelivery) => {
+      if (api.name === ExternalMessages.name) external = service
+    },
+    onOpen: () => undefined,
+    react: () => undefined,
+    notice: vi.fn<(message: string) => void>(),
+    harness: () => ({
+      snapshot: async () => session,
+    }),
+  })
+  makeClient(host)
+  const ctx = { abortSignal: undefined } as never
+  await expect(
+    external.authorize(
+      ID,
+      { from: 'user', by: { source: 'person', login: 'guest@example.com' }, note: false },
+      ctx,
+    ),
+  ).rejects.toThrow('only owner@example.com can use it; guest@example.com cannot')
+  await expect(
+    external.authorize(ID, { from: 'user', by: { source: 'agent' }, note: false }, ctx),
+  ).rejects.toThrow('Antigravity composer controls are for people')
+  await expect(external.authorize(ID, { from: 'remote', note: false }, ctx)).rejects.toThrow(
+    'Remote tells cannot drive Antigravity directly',
+  )
+  await expect(
+    external.authorize(
+      ID,
+      { from: 'user', by: { source: 'person', login: 'owner@example.com' }, note: false },
+      ctx,
+    ),
+  ).resolves.toBeUndefined()
+  await expect(
+    external.authorize(ID, { from: 'user', by: { source: 'person' }, note: false }, ctx),
+  ).resolves.toBeUndefined()
+
+  session = { status: 'idle', caller: 1 }
+  await expect(
+    external.authorize(ID, { from: 99 as ConversationId, note: false }, ctx),
+  ).rejects.toThrow('This Antigravity conversation belongs to a different caller')
+  await expect(
+    external.authorize(ID, { from: 1 as ConversationId, note: false }, ctx),
+  ).resolves.toBeUndefined()
+  await expect(
+    external.authorize(ID, { from: 99 as ConversationId, note: true }, ctx),
+  ).resolves.toBeUndefined()
 })

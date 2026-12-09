@@ -6,12 +6,20 @@ import {
   defineTask,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { SubmissionDraft, SubmissionId } from '@earendil-works/pi-durable'
+import type {
+  ConversationId,
+  EntryId,
+  JsonObject,
+  SubmissionDraft,
+  SubmissionId,
+  Tx,
+} from '@earendil-works/pi-durable'
 import { answerText } from './answer.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ChildFailures, Standing, SubagentsApi } from '../subagents/api.ts'
-import { Messages } from './api.ts'
+import { ExternalMessages, Messages } from './api.ts'
 import type { Message } from './api.ts'
+import type { UiAttribution } from '../../shared/events.ts'
 import { imagesOf } from '../../lib/entries.shared.ts'
 import { append, terminal } from './log.ts'
 import { parentOf, starterOf } from './addresses.ts'
@@ -23,6 +31,55 @@ const questionLinkOutsideLog = (message: Pick<Message, 're'>): Pick<Message, 're
 
 function retainOneWayAnswer(message: Message | undefined, answer: Message['answer']) {
   if (message && answer !== undefined) message.answer = answer
+}
+
+async function writeReplySettlement(
+  tx: Tx,
+  m: Message,
+  conversationId: ConversationId,
+  original: Message | undefined,
+  settlement: {
+    answer?: EntryId
+    entry?: EntryId
+    stopped: boolean
+    reason: string
+    error?: string
+  },
+) {
+  const { answer } = settlement
+  const model =
+    answer === undefined ? undefined : (await tx.entry(AssistantEntry, answer))?.model?.[0]
+  const text = answer === undefined ? '' : await answerText(tx, conversationId, answer)
+  const failed =
+    !text.trim() ||
+    model?.role !== 'assistant' ||
+    model.stopReason === 'error' ||
+    model.stopReason === 'aborted'
+  const stopped =
+    failed &&
+    (settlement.stopped || (model?.role === 'assistant' && model.stopReason === 'aborted'))
+  const error = stopped
+    ? (settlement.error ?? 'was stopped by the user before it answered')
+    : failed
+      ? (settlement.error ?? `ended its turn without an answer (${settlement.reason})`)
+      : undefined
+  const state = stopped ? 'stopped' : failed ? 'failed' : undefined
+  if (original) {
+    original.state = state ?? 'answered'
+    if (answer !== undefined) original.answer = answer
+    if (error !== undefined) original.error = error
+    if (settlement.entry !== undefined) original.entry = settlement.entry
+  }
+  await append(tx, {
+    from: m.to,
+    to: m.from,
+    text: error ?? text,
+    reply: false,
+    re: m.id,
+    state: state ?? 'delivered',
+    ...(answer ? { answer } : {}),
+    ...(error ? { error } : {}),
+  })
 }
 
 export function delivery(host: ExtensionHost) {
@@ -44,6 +101,7 @@ export function delivery(host: ExtensionHost) {
       note: boolean
       fromLabel: string
       toLabel: string
+      by?: UiAttribution
       answersReplaced?: number
     },
     { phase: 'deliver'; submission?: SubmissionId } | { phase: 'settled' },
@@ -56,7 +114,8 @@ export function delivery(host: ExtensionHost) {
       deliver: async (task, runtime, ctx) => {
         const m = task.input.message
         if (typeof m.to !== 'number') throw new Error('Only conversations take a delivery')
-        await refreshActiveStandingDefinition(m.to, ctx)
+        const to = m.to
+        await refreshActiveStandingDefinition(to, ctx)
         const recipient = await host.harness().conversation(m.to, ctx)
         if (!recipient) throw new Error(`Unknown conversation #${m.to}`)
 
@@ -77,7 +136,7 @@ export function delivery(host: ExtensionHost) {
             ...(m.device ? { device: m.device } : {}),
             ...(m.login ? { login: m.login } : {}),
             ...(m.zone ? { zone: m.zone } : {}),
-          },
+          } as JsonObject,
         }
 
         const fromStarter =
@@ -95,6 +154,97 @@ export function delivery(host: ExtensionHost) {
         const body = task.input.note
           ? `Note from ${task.input.fromLabel} (one-way update, no answer goes back):\n${m.text}`
           : `Message from ${task.input.fromLabel}${m.from === 'remote' ? " (another project's Ultimate, not the user)" : ''}:\n${answeredQuestionLabel}${m.text}${fromStarter ? `\nYour final answer reaches ${task.input.fromLabel} as your report.` : m.reply ? `\nAnswer here; your answer is sent to ${task.input.fromLabel} automatically. Do not use message to reply.` : m.remote ? `\nOne-way tell: your answer here is not sent back. If ${m.remote.project} needs to hear from you, tell it with tools.tell({ project: ${JSON.stringify(m.remote.project)}, machine: ${JSON.stringify(m.remote.machine)}, text }).` : `\nOne-way message: ${task.input.fromLabel} expects no answer, and your answer here is not sent to it. If it needs to hear from you, message it.`}`
+        const markFailed = async (cause: unknown) => {
+          if (runtime.signal.aborted) throw cause
+          const error = `Not delivered to ${task.input.toLabel}: ${cause instanceof Error ? cause.message : String(cause)}`
+          await runtime.commit(async (tx) => {
+            const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
+              (item) => item.id === m.id,
+            )
+            if (stored) {
+              stored.state = 'failed'
+              stored.error = error
+            }
+            return terminal
+          }, ctx)
+        }
+        const external = host.want(ExternalMessages)
+        if (external && task.state.checkpoint.submission === undefined) {
+          let delivered: Awaited<ReturnType<typeof external.deliver>>
+          try {
+            delivered = await external.deliver(
+              to,
+              {
+                requestId: `board:${m.id}`,
+                from: m.from,
+                ...(task.input.by ? { by: task.input.by } : {}),
+                ...(m.via ? { via: true } : {}),
+                text: body,
+                images: replayStableImages.map(({ data, mimeType }) => ({ data, mimeType })),
+                entry,
+                note: task.input.note,
+              },
+              ctx,
+            )
+          } catch (cause) {
+            await markFailed(cause)
+            return
+          }
+          if (delivered !== undefined) {
+            const placed = delivered
+            if (task.input.note) {
+              await runtime.commit(async (tx) => {
+                const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
+                  (item) => item.id === m.id,
+                )
+                if (stored?.state === 'sent') {
+                  stored.state = 'delivered'
+                  stored.entry = placed.entry
+                }
+                return terminal
+              }, ctx)
+              return
+            }
+            if (!placed.outcome && !placed.done) {
+              await markFailed(new Error('External delivery returned neither a result nor a turn'))
+              return
+            }
+            if (placed.done && !placed.outcome)
+              await runtime.commit(async (tx) => {
+                const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
+                  (item) => item.id === m.id,
+                )
+                if (stored?.state === 'sent') {
+                  stored.state = 'delivered'
+                  stored.entry = placed.entry
+                }
+                return undefined
+              }, ctx)
+            const outcome = placed.outcome ?? (await awaitWithContext(placed.done!, ctx))
+            await runtime.commit(async (tx) => {
+              const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+              const original = messages.find((item) => item.id === m.id)
+              if (original?.state === 'sent') {
+                original.state = 'delivered'
+                original.entry = placed.entry
+              }
+              if (!m.reply) {
+                retainOneWayAnswer(original, outcome.answer)
+                return terminal
+              }
+              if (original?.state === 'answered') return terminal
+              await writeReplySettlement(tx, m, to, original, {
+                answer: outcome.answer,
+                entry: placed.entry,
+                stopped: outcome.stopReason === 'cancelled' || outcome.stopReason === 'interrupted',
+                reason: outcome.stopReason,
+                ...(outcome.error ? { error: outcome.error } : {}),
+              })
+              return terminal
+            }, ctx)
+            return
+          }
+        }
         const content = replayStableImages.length
           ? [{ type: 'text' as const, text: body }, ...replayStableImages]
           : body
@@ -127,18 +277,7 @@ export function delivery(host: ExtensionHost) {
           return host.harness().submission(submission!, ctx)
         }
         const receipt = await place().catch(async (cause: unknown) => {
-          if (runtime.signal.aborted) throw cause
-          const error = `Not delivered to ${task.input.toLabel}: ${cause instanceof Error ? cause.message : String(cause)}`
-          await runtime.commit(async (tx) => {
-            const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
-              (item) => item.id === m.id,
-            )
-            if (stored) {
-              stored.state = 'failed'
-              stored.error = error
-            }
-            return terminal
-          }, ctx)
+          await markFailed(cause)
           return undefined
         })
         if (!receipt) return
@@ -241,41 +380,11 @@ export function delivery(host: ExtensionHost) {
             }
             return terminal
           }
-          const model =
-            answer === undefined ? undefined : (await tx.entry(AssistantEntry, answer))?.model?.[0]
-          const text =
-            answer === undefined ? '' : await answerText(tx, settled.conversationId, answer)
-          const failed =
-            !text.trim() ||
-            model?.role !== 'assistant' ||
-            model.stopReason === 'error' ||
-            model.stopReason === 'aborted'
-
-          const stopped =
-            failed &&
-            ((settled.status === 'unanswered' && settled.reason === 'aborted') ||
-              (model?.role === 'assistant' && model.stopReason === 'aborted'))
-          const error = stopped
-            ? 'was stopped by the user before it answered'
-            : failed
-              ? `ended its turn without an answer (${settled.status === 'unanswered' ? settled.reason : settled.status})`
-              : undefined
-          const state = stopped ? 'stopped' : failed ? 'failed' : undefined
-          if (original) {
-            original.state = state ?? 'answered'
-            if (answer !== undefined) original.answer = answer
-            if (error !== undefined) original.error = error
-            if ('entry' in settled && settled.entry !== undefined) original.entry = settled.entry
-          }
-          await append(tx, {
-            from: m.to,
-            to: m.from,
-            text: error ?? text,
-            reply: false,
-            re: m.id,
-            state: state ?? 'delivered',
-            ...(answer ? { answer } : {}),
-            ...(error ? { error } : {}),
+          await writeReplySettlement(tx, m, settled.conversationId, original, {
+            answer,
+            ...('entry' in settled && settled.entry !== undefined ? { entry: settled.entry } : {}),
+            stopped: settled.status === 'unanswered' && settled.reason === 'aborted',
+            reason: settled.status === 'unanswered' ? settled.reason : settled.status,
           })
           return terminal
         }, ctx)

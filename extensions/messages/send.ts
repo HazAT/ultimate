@@ -3,13 +3,13 @@ import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing } from '../subagents/api.ts'
-import { AskedCalls, Messages, MessageSent } from './api.ts'
+import { AskedCalls, ExternalMessages, Messages, MessageSent } from './api.ts'
 import type { Message, Question } from './api.ts'
 import type { Via } from './refs.ts'
 import { checkQuestions, gist, openQuestion } from './questions.ts'
 import { answerable, isOwed, replacedBy } from '../../lib/message-state.shared.ts'
 import { UserInputEvent, writerOf } from '../../shared/events.ts'
-import type { Device } from '../../shared/events.ts'
+import type { Device, UiAttribution } from '../../shared/events.ts'
 import { resolveImages } from '../../lib/images.ts'
 import type { ImagesRef } from '../../lib/images.ts'
 import { append } from './log.ts'
@@ -72,6 +72,7 @@ export async function send(
     answerId?: number
     note?: boolean
     device?: Device
+    by?: UiAttribution
     via?: Via
     report?: boolean
     routed?: EntryId
@@ -125,6 +126,17 @@ export async function send(
       : primaryId
   const watcher =
     watcherId === undefined ? undefined : await host.harness().conversation(watcherId, ctx)
+  if (typeof to === 'number')
+    await host.want(ExternalMessages)?.authorize(
+      to,
+      {
+        from,
+        ...(options.by ? { by: options.by } : {}),
+        ...(via ? { via: true } : {}),
+        note: options.note ?? starter === to,
+      },
+      ctx,
+    )
   return host.harness().commit(async (tx) => {
     const receipt =
       taskId === undefined ? undefined : await tx.doc(AtomicallyCommittedCallReceipts, taskId)
@@ -270,6 +282,7 @@ export async function send(
           note: note ?? starter === to,
           fromLabel,
           toLabel,
+          ...(options.by ? { by: options.by } : {}),
           ...(answersReplaced === undefined ? {} : { answersReplaced }),
         },
         {

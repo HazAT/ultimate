@@ -1,5 +1,5 @@
 import { defineDoc } from '@earendil-works/pi-durable'
-import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId, JsonObject, Tx } from '@earendil-works/pi-durable'
 import type { AssistantMessage, ToolCall } from '@earendil-works/pi-ai'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { SessionDoc, TurnDoc } from './refs.ts'
@@ -96,18 +96,24 @@ export async function appendAssistant(
   })
 }
 
-export async function settleOpen(tx: Tx, id: ConversationId, turn?: LiveTurn) {
+export async function settleOpen(
+  tx: Tx,
+  id: ConversationId,
+  turn?: LiveTurn,
+): Promise<EntryId | undefined> {
   turn ??= await tx.doc(Turn, id)
   const block = turn.open
-  if (!block) return
+  if (!block) return undefined
   delete turn.open
-  await appendAssistant(
+  const entry = await appendAssistant(
     tx,
     id,
     block.type === 'thinking'
       ? [{ type: 'thinking', thinking: block.text }]
       : [{ type: 'text', text: fileLinksAsPaths(block.text) }],
   )
+  if (block.type === 'text') turn.lastAnswer = entry.id
+  return block.type === 'text' ? entry.id : undefined
 }
 
 const callOf = (tool: LiveTool) => tool.call as unknown as ToolCall
@@ -133,10 +139,13 @@ async function settleTool(tx: Tx, id: ConversationId, turn: LiveTurn, key: strin
   })
 }
 
-export async function settleTurn(tx: Tx, id: ConversationId) {
+export async function settleTurn(tx: Tx, id: ConversationId): Promise<EntryId | undefined> {
   const turn = await tx.doc(Turn, id)
   await settleOpen(tx, id, turn)
   for (const key of turn.order.slice()) await settleTool(tx, id, turn, key)
+  const answer = turn.lastAnswer
+  delete turn.lastAnswer
+  return answer
 }
 
 export async function apply(

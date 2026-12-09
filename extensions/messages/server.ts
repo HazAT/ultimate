@@ -48,7 +48,7 @@ import { imagesParameter, SCAN_PAGE } from '../../lib/images.ts'
 import { parentOf, Started, starterOf } from './addresses.ts'
 import { delivery } from './delivery.ts'
 import { receiptOf, send } from './send.ts'
-import type { Device } from '../../shared/events.ts'
+import type { Device, UiAttribution } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
 import { route, working } from './route.ts'
 import { projectsSection, remoteAction, tellTask, tell } from './remote.ts'
@@ -96,6 +96,7 @@ async function answer(
   ctx: Context,
   options: {
     device?: Device
+    by?: UiAttribution
     via?: { via: Via; primary: number }
     call?: { taskId: TaskId; callId: string }
   } = {},
@@ -123,6 +124,7 @@ async function answer(
       ...options.call,
       ...(settledOwnQuestionWithoutWake ? { note: true } : {}),
       device: options.device,
+      ...(options.by ? { by: options.by } : {}),
       ...(options.via ? { via: options.via.via } : {}),
     },
   )
@@ -134,6 +136,7 @@ async function dismiss(
   ctx: Context,
   options: {
     device?: Device
+    by?: UiAttribution
     via?: Via
     reason?: string
     call?: { taskId: TaskId; callId: string }
@@ -198,7 +201,7 @@ export const actions = {
       return {}
     }, BACKGROUND_CONTEXT)
   }),
-  settle: implementAction(SettleAction, async (args, { host, conversationId }) => {
+  settle: implementAction(SettleAction, async (args, { host, conversationId, by }) => {
     const { messageId, text, dismiss: closing } = (args ?? {}) as Record<string, unknown>
     if (!Number.isSafeInteger(messageId)) throw new Error('messageId must be a message id')
     if (typeof text !== 'string' || !text.trim())
@@ -215,8 +218,8 @@ export const actions = {
     const via = { conversation: conversationId, ...(entry === undefined ? {} : { entry }) }
     return {
       id: closing
-        ? await dismiss(host, messageId as number, ctx, { via, reason: text.trim() })
-        : await answer(host, messageId as number, text.trim(), ctx, { via: { via, primary } }),
+        ? await dismiss(host, messageId as number, ctx, { via, reason: text.trim(), by })
+        : await answer(host, messageId as number, text.trim(), ctx, { via: { via, primary }, by }),
     }
   }),
   remote: remoteAction,
@@ -319,8 +322,8 @@ export default function messages(host: ExtensionHost) {
     },
   })
   host.implement(MessagesApi, {
-    answer: (messageId, text, ctx, device, call) =>
-      answer(host, messageId, text, ctx, { device, call }),
+    answer: (messageId, text, ctx, device, call, by) =>
+      answer(host, messageId, text, ctx, { device, call, by }),
     openQuestions: async (ctx) =>
       (
         (await host.harness().snapshot(Messages, ROOT_CONVERSATION_ID, ctx))?.messages ?? []
@@ -329,7 +332,8 @@ export default function messages(host: ExtensionHost) {
           ? [{ message: m.id, conversation: m.from, at: m.at, text: gist(m) }]
           : [],
       ),
-    dismiss: (messageId, ctx, device, call) => dismiss(host, messageId, ctx, { device, call }),
+    dismiss: (messageId, ctx, device, call, by) =>
+      dismiss(host, messageId, ctx, { device, call, by }),
     send: (from, input, requestId, ctx) => send(host, from, input, ctx, { requestId }),
     tell: (from, input, ctx) => tell(host, from, input, ctx),
     answerText,

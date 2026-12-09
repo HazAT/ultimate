@@ -108,9 +108,31 @@ for await (const line of createInterface({ input: process.stdin })) {
       send({ id, result: { configOptions: configOptions() } })
       break
     case 'session/prompt': {
-      const text = params.prompt[0].text
-      assert.deepEqual(params, { sessionId, prompt: [{ type: 'text', text }] })
+      assert.equal(params.sessionId, sessionId)
+      assert.ok(Array.isArray(params.prompt) && params.prompt.length >= 1)
+      const texts = []
+      const images = []
+      for (const block of params.prompt) {
+        if (block.type === 'text') {
+          assert.deepEqual(Object.keys(block).toSorted(), ['text', 'type'])
+          texts.push(block.text)
+        } else if (block.type === 'image') {
+          assert.deepEqual(Object.keys(block).toSorted(), ['data', 'mimeType', 'type'])
+          images.push(block)
+        } else assert.fail(`Unexpected prompt block ${JSON.stringify(block)}`)
+      }
+      const text = texts.join('\n')
       if (text.startsWith('Continue')) assert.equal(loaded, true)
+      if (text.includes('with trailing plan')) {
+        update('agent_message_chunk', { content: { type: 'text', text: 'Answer before plan.' } })
+        update('plan', { entries: [{ status: 'completed', content: 'Finished step' }] })
+        send({ id, result: { stopReason: 'end_turn' } })
+        break
+      }
+      if (images.length) {
+        answer(id, `Fake ACP (${images.length} image): ${text}`)
+        break
+      }
       if (text.startsWith('Use Ultimate: ')) {
         assert.equal(skip, true)
         const call = JSON.parse(text.slice('Use Ultimate: '.length))

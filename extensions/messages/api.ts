@@ -2,11 +2,11 @@
  * Messages: messages between conversations and the user, delivered as inputs or notes. Other extensions send one-way
  * messages and answer the user's open questions here.
  */
-import type { EntryId, TaskId, Tx, ConversationId } from '@earendil-works/pi-durable'
+import type { EntryId, JsonObject, TaskId, Tx, ConversationId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
-import type { Device } from '../../shared/events.ts'
+import type { Device, UiAttribution } from '../../shared/events.ts'
 import { MessagesDoc } from './refs.ts'
 import type { Message } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -48,6 +48,7 @@ export type MessagesService = {
     ctx: Context,
     device?: Device,
     call?: { taskId: TaskId; callId: string },
+    by?: UiAttribution,
   ): Promise<number>
   /**
    * The messages that wait on the user's answer, oldest first: each one's id, the conversation that asked, when, and its
@@ -65,6 +66,7 @@ export type MessagesService = {
     ctx: Context,
     device?: Device,
     call?: { taskId: TaskId; callId: string },
+    by?: UiAttribution,
   ): Promise<number>
   /** Send a one-way message from conversation `from` to `to` (`#id` or `@name`), once per `requestId`. */
   send(
@@ -93,6 +95,57 @@ export type MessagesService = {
 }
 export { MessageSent } from './refs.ts'
 export type { Message, Question } from './refs.ts'
+export type ExternalDeliveryOutcome = {
+  stopReason: string
+  answer?: EntryId
+  error?: string
+}
+export type ExternalDelivery = {
+  /**
+   * Check whether `from` (and `by`, for person/UI actions) may deliver a message or note to `to` before the board
+   * mutates card state or enqueues delivery. A no-op when `to` is not driven by this extension.
+   */
+  authorize(
+    to: ConversationId,
+    input: {
+      from: ConversationId | 'user' | 'remote'
+      by?: UiAttribution
+      via?: boolean
+      note: boolean
+    },
+    ctx: Context,
+  ): Promise<void>
+  /**
+   * Deliver a board message or note to a conversation driven by an external harness instead of Pi Durable's generation
+   * loop, deduplicated by `requestId`. Return `undefined` when `to` is not driven by this extension.
+   */
+  deliver(
+    to: ConversationId,
+    input: {
+      requestId: string
+      from: ConversationId | 'user' | 'remote'
+      by?: UiAttribution
+      via?: boolean
+      text: string
+      images: { data: string; mimeType: string }[]
+      entry: { kind: string; data: JsonObject }
+      note: boolean
+    },
+    ctx: Context,
+  ): Promise<
+    | {
+        entry: EntryId
+        outcome?: ExternalDeliveryOutcome
+        done?: Promise<ExternalDeliveryOutcome>
+      }
+    | undefined
+  >
+}
+/**
+ * Deliver messages and notes to conversations driven by an external harness instead of Pi Durable's generation loop.
+ * ACP provides it.
+ */
+export const ExternalMessages = defineApi<ExternalDelivery>()('messages.external')
 /** Messages between conversations; core, so `need` it. */
 export const MessagesApi = defineApi<MessagesService>()('messages')
 

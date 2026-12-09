@@ -1,6 +1,8 @@
-import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import { awaitWithContext, BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import type { Context } from '@earendil-works/chord/context'
 import {
   configure,
+  defineDoc,
   defineExtension,
   defineSignal,
   defineTask,
@@ -8,19 +10,24 @@ import {
   hook,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, Cursor, EntryId, JsonObject, Tx } from '@earendil-works/pi-durable'
 import { lit } from '@earendil-works/pi-schema'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { implementAction } from '../../lib/actions.ts'
 import { defineEffect } from '../../lib/effect.ts'
 import { inProcess } from '../../lib/errors.shared.ts'
+import { offsetEntryId } from '../../lib/ids.shared.ts'
 import { batch, deadline } from '../../lib/timers.shared.ts'
 import { spawn, execFile } from '../../lib/spawn.ts'
 import type { ActionContext } from '../../server/actions.ts'
+import { checkpointEvery } from '../../shared/checkpoint.ts'
 import type { UiAttribution, Writer } from '../../shared/events.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Concluded, ConversationsApi, ExternalSessions } from '../conversations/api.ts'
+import { MessageEntry, NoteEntry } from '../entries/api.ts'
+import { ExternalMessages } from '../messages/api.ts'
+import type { ExternalDeliveryOutcome } from '../messages/api.ts'
 import { TailscaleApi } from '../tailscale/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { AcpApi } from './api.ts'
@@ -49,11 +56,29 @@ import {
   Turn,
 } from './updates.ts'
 
-export const docs = [Session, Turn]
+type DeliveryRecord = {
+  entry: EntryId
+  status: 'running' | 'done' | 'interrupted' | 'error' | 'cancelled'
+  answer?: EntryId
+  error?: string
+}
+const Deliveries = defineDoc<{ items: Record<string, DeliveryRecord> }>({
+  kind: 'acp.deliveries',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({ items: {} }),
+})
+
+export const docs = [Session, Turn, Deliveries]
 
 const command = () => process.env.ULTIMATE_AGY_COMMAND || 'agy'
 const acpInput = 'Send Antigravity prompts from its composer or the antigravity tool.'
 const offline = 'Antigravity is offline'
+const interruptedRestart =
+  'Ultimate restarted while Antigravity was working; check effects before retrying.'
 const composerOnly =
   'Antigravity composer controls are for people. Agents use the antigravity tool.'
 const setup = 'Install the Antigravity CLI and run `agy` once to log in.'
@@ -109,10 +134,118 @@ type Live = {
   permission?: { ask: PermissionAsk; answer: (outcome: Json) => void }
 }
 
-type Prompt = { stopped: boolean; cancelled?: boolean; response: string; lastResponse?: string }
+type Prompt = {
+  stopped: boolean
+  cancelled?: boolean
+  response: string
+  lastResponse?: string
+  requestId?: string
+}
 type PromptFrom =
   | { caller: ConversationId; signal?: AbortSignal }
   | { by: UiAttribution; writer?: Writer }
+  | {
+      entry: { kind: string; data: JsonObject }
+      requestId: string
+      images?: { data: string; mimeType: string }[]
+      signal?: AbortSignal
+    }
+type PromptResult = AcpTurnResult & { answer?: EntryId }
+type ImageBlock = { type: 'image'; data: string; mimeType: string }
+type PromptBlock = { type: 'text'; text: string } | ImageBlock
+type NoteBlocks = { id: EntryId; blocks: PromptBlock[] }
+
+function userModelContent(words: string, images?: { data: string; mimeType: string }[]) {
+  return images?.length
+    ? [
+        { type: 'text' as const, text: words },
+        ...images.map(({ data, mimeType }) => ({ type: 'image' as const, data, mimeType })),
+      ]
+    : words
+}
+
+function noteBlocks(entry: {
+  kind: string
+  data?: unknown
+  model?: readonly { role: string; content?: unknown }[]
+}): PromptBlock[] {
+  if (
+    entry.kind !== NoteEntry.kind &&
+    !(entry.kind === MessageEntry.kind && record(entry.data).delivery === 'note')
+  )
+    return []
+  const message = entry.model?.[0]
+  if (message?.role !== 'user') return []
+  if (typeof message.content === 'string')
+    return message.content.trim() ? [{ type: 'text', text: message.content }] : []
+  if (Array.isArray(message.content))
+    return message.content.flatMap((block): PromptBlock[] => {
+      const item = record(block)
+      if (item.type === 'text' && typeof item.text === 'string' && item.text.trim())
+        return [{ type: 'text', text: item.text }]
+      if (
+        item.type === 'image' &&
+        typeof item.data === 'string' &&
+        typeof item.mimeType === 'string'
+      )
+        return [{ type: 'image', data: item.data, mimeType: item.mimeType }]
+      return []
+    })
+  return []
+}
+
+async function unreadNotes(
+  tx: Tx,
+  id: ConversationId,
+  after: EntryId | undefined,
+): Promise<NoteBlocks[]> {
+  const notes: NoteBlocks[] = []
+  let cursor: Cursor | undefined
+  do {
+    const page = await tx.scanEntries(
+      {
+        conversationId: id,
+        order: 'ascending',
+        ...(after === undefined ? {} : { minEntryId: offsetEntryId(after, 1) }),
+      },
+      64,
+      cursor,
+    )
+    for (const entry of page.items) {
+      if (entry.conversationId !== id) continue
+      const blocks = noteBlocks(entry)
+      if (blocks.length) notes.push({ id: entry.id, blocks })
+    }
+    cursor = page.next
+  } while (cursor !== undefined)
+  return notes
+}
+
+function promptBlocks(
+  notes: NoteBlocks[],
+  words: string,
+  images?: { data: string; mimeType: string }[],
+): Json[] {
+  const noteList = notes.flatMap((note) => note.blocks)
+  const hasImages = Boolean(images?.length) || noteList.some((block) => block.type === 'image')
+  if (!hasImages) {
+    const texts = noteList.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    return [{ type: 'text', text: texts.length ? [...texts, words].join('\n\n') : words }]
+  }
+  return [
+    ...noteList,
+    { type: 'text', text: words },
+    ...(images ?? []).map(({ data, mimeType }) => ({ type: 'image', data, mimeType })),
+  ]
+}
+
+function outcomeOf(item: DeliveryRecord): ExternalDeliveryOutcome {
+  return {
+    stopReason: item.status === 'done' ? 'end_turn' : item.status,
+    ...(item.answer === undefined ? {} : { answer: item.answer }),
+    ...(item.error === undefined ? {} : { error: item.error }),
+  }
+}
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -127,11 +260,30 @@ export function makeClient(host: ExtensionHost) {
   const workspaces = host.need(WorkspacesApi)
   const live = new Map<ConversationId, Live>()
   const prompts = new Map<ConversationId, Prompt>()
+  const busy = new Map<ConversationId, Promise<void>>()
+  const inFlightDeliveries = new Map<string, Promise<ExternalDeliveryOutcome>>()
   const holds = new Map<ConversationId, number>()
   let closed = true
   let shutdown = new AbortController()
   const commit = <T>(change: (tx: Tx) => Promise<T>) => host.harness().commit(change, context)
+  const deliveryKey = (id: ConversationId, requestId: string) => `${id}:${requestId}`
+  const recordDelivery = async (
+    tx: Tx,
+    id: ConversationId,
+    requestId: string | undefined,
+    status: DeliveryRecord['status'],
+    answer?: EntryId,
+    error?: string,
+  ) => {
+    if (!requestId) return
+    const existing = (await tx.doc(Deliveries, id)).items[requestId]
+    if (!existing || existing.status !== 'running') return
+    existing.status = status
+    if (answer !== undefined) existing.answer = answer
+    if (error !== undefined) existing.error = error
+  }
   const beginTurn = async (tx: Tx, id: ConversationId) => {
+    delete (await tx.doc(Turn, id)).lastAnswer
     ;(await tx.doc(Session, id)).turnTask = await tx.createTask(ActiveTurn, null, {
       conversationId: id,
       ownership: { kind: 'conversation' },
@@ -162,8 +314,12 @@ export function makeClient(host: ExtensionHost) {
       for (const update of updates) await apply(tx, id, update, host.metadata)
     })
   }
-  const fail = (id: ConversationId, error: unknown) => {
-    if (closed || holds.has(id)) return Promise.resolve()
+  const fail = (
+    id: ConversationId,
+    error: unknown,
+    requestId?: string,
+  ): Promise<EntryId | undefined> => {
+    if (closed || holds.has(id)) return Promise.resolve(undefined)
     return commit(async (tx) => {
       await endTurn(tx, id)
       const session = await tx.doc(Session, id)
@@ -171,7 +327,9 @@ export function makeClient(host: ExtensionHost) {
       delete session.permission
       session.error = errorText(error)
       await settleTurn(tx, id)
-      await appendAssistant(tx, id, [], 'error', session.error)
+      const answer = (await appendAssistant(tx, id, [], 'error', session.error)).id
+      await recordDelivery(tx, id, requestId, 'error', answer, session.error)
+      return answer
     })
   }
 
@@ -180,7 +338,14 @@ export function makeClient(host: ExtensionHost) {
     const session = await tx.doc(Session, id)
     session.status = 'offline'
     delete session.permission
-    if (turnStarted) await settleTurn(tx, id)
+    const answer = turnStarted ? await settleTurn(tx, id) : undefined
+    const deliveries = await tx.doc(Deliveries, id)
+    for (const item of Object.values(deliveries.items))
+      if (item.status === 'running') {
+        item.status = 'interrupted'
+        if (answer !== undefined) item.answer = answer
+        item.error = interruptedRestart
+      }
   }
 
   function cancelAgent(agent: Live) {
@@ -217,7 +382,8 @@ export function makeClient(host: ExtensionHost) {
       delete session.permission
       if (wasRunning) {
         await settleTurn(tx, id)
-        await appendAssistant(tx, id, [], 'aborted', 'Stopped')
+        const answer = (await appendAssistant(tx, id, [], 'aborted', 'Stopped')).id
+        await recordDelivery(tx, id, prompt?.requestId, 'interrupted', answer, 'Stopped')
       }
     })
     if (prompts.get(id) === prompt) prompts.delete(id)
@@ -577,21 +743,37 @@ export function makeClient(host: ExtensionHost) {
     StopConcluded,
     async start(isolated: boolean) {
       const id = await create({ isolated, cwd: host.projectRoot })
-      run(connect(id).catch((error: unknown) => fail(id, error)))
+      const connecting = Promise.withResolvers<void>()
+      busy.set(id, connecting.promise)
+      run(
+        connect(id)
+          .catch((error: unknown) => fail(id, error))
+          .finally(() => {
+            if (busy.get(id) === connecting.promise) busy.delete(id)
+            connecting.resolve()
+          }),
+      )
       return { id: Number(id) }
     },
     async prompt(id: ConversationId, words: string, from: PromptFrom) {
       if (!words.trim()) throw new Error('Expected prompt text')
-      const signal = 'caller' in from ? from.signal : undefined
+      const signal = 'caller' in from || 'entry' in from ? from.signal : undefined
       signal?.throwIfAborted()
-      if (prompts.has(id)) throw new Error('Antigravity is still working')
-      const prompt: Prompt = { stopped: false, response: '' }
+      if (busy.has(id) || prompts.has(id)) throw new Error('Antigravity is still working')
+      const requestId = 'entry' in from ? from.requestId : undefined
+      const prompt: Prompt = { stopped: false, response: '', ...(requestId ? { requestId } : {}) }
+      const turnDone = Promise.withResolvers<void>()
       prompts.set(id, prompt)
+      busy.set(id, turnDone.promise)
       const forget = () => {
         if (prompts.get(id) === prompt) prompts.delete(id)
+        if (busy.get(id) === turnDone.promise) busy.delete(id)
+        turnDone.resolve()
       }
+      let entry: EntryId
+      let notes: NoteBlocks[]
       try {
-        await commit(async (tx) => {
+        const admitted = await commit(async (tx) => {
           await admit(tx, id)
           signal?.throwIfAborted()
           if (prompt.stopped) throw new Error(offline)
@@ -601,50 +783,120 @@ export function makeClient(host: ExtensionHost) {
             throw new Error('This Antigravity conversation belongs to a different caller')
           if (session.status === 'running' || session.status === 'connecting')
             throw new Error('Antigravity is still working')
+          if (requestId) {
+            const existing = (await tx.doc(Deliveries, id)).items[requestId]
+            if (existing) {
+              if (existing.status === 'running') {
+                existing.status = 'interrupted'
+                existing.error = interruptedRestart
+              }
+              return { existing }
+            }
+          }
           await endTurn(tx, id)
-          await tx.appendEntry(id, {
-            kind: 'pi.user',
-            model: [{ role: 'user', content: words, timestamp: Date.now() }],
-            data:
-              'caller' in from
-                ? { source: 'agent', conversation: from.caller }
-                : { source: from.by.source, ...from.writer },
-          })
+          const pendingNotes = await unreadNotes(tx, id, session.deliveredNote)
+          const written = await tx.appendEntry(
+            id,
+            'entry' in from
+              ? {
+                  kind: from.entry.kind,
+                  data: from.entry.data,
+                  input: true,
+                  model: [
+                    {
+                      role: 'user',
+                      content: userModelContent(words, from.images),
+                      timestamp: Date.now(),
+                    },
+                  ],
+                }
+              : {
+                  kind: 'pi.user',
+                  model: [{ role: 'user', content: words, timestamp: Date.now() }],
+                  data:
+                    'caller' in from
+                      ? { source: 'agent', conversation: from.caller }
+                      : { source: from.by.source, ...from.writer },
+                },
+          )
+          if (requestId)
+            (await tx.doc(Deliveries, id)).items[requestId] = {
+              entry: written.id,
+              status: 'running',
+            }
           await beginTurn(tx, id)
           session.status = 'running'
           delete session.error
+          return { entry: written.id, notes: pendingNotes }
         })
+        if ('existing' in admitted && admitted.existing) {
+          forget()
+          return {
+            entry: admitted.existing.entry,
+            existing: outcomeOf(admitted.existing),
+          }
+        }
+        entry = admitted.entry
+        notes = admitted.notes
       } catch (error) {
         forget()
         throw error
       }
+      const noteWatermark = notes.at(-1)?.id
       let active: Live | undefined
+      let dispatched = false
       const response = () =>
         prompt.response.trim() ? prompt.response : (prompt.lastResponse ?? '')
-      const interrupted = (): AcpTurnResult => ({
+      const interrupted = (): PromptResult => ({
         stopReason: 'interrupted',
         response: response(),
         error: 'Antigravity was stopped; the prompt was not repeated.',
       })
       const abort = () => run(stopSession(id))
-      const settle = (stopReason: string, agent?: Live) =>
+      const settle = (
+        stopReason: string,
+        agent?: Live,
+        acknowledgedNote?: EntryId,
+      ): Promise<EntryId | undefined> =>
         commit(async (tx) => {
-          if (prompt.stopped) return
+          if (prompt.stopped) return undefined
           await endTurn(tx, id)
           const session = await tx.doc(Session, id)
           session.status = agent && live.get(id) === agent ? 'idle' : 'offline'
           delete session.permission
-          await settleTurn(tx, id)
+          if (
+            acknowledgedNote !== undefined &&
+            (session.deliveredNote === undefined || acknowledgedNote > session.deliveredNote)
+          )
+            session.deliveredNote = acknowledgedNote
+          let answer = await settleTurn(tx, id)
+          const failure =
+            stopReason === 'end_turn'
+              ? undefined
+              : stopReason === 'cancelled'
+                ? 'Stopped'
+                : `Stopped: ${stopReason}`
           if (stopReason !== 'end_turn')
-            await appendAssistant(
-              tx,
-              id,
-              [],
-              stopReason === 'cancelled' ? 'aborted' : 'error',
-              stopReason === 'cancelled' ? 'Stopped' : `Stopped: ${stopReason}`,
-            )
+            answer = (
+              await appendAssistant(
+                tx,
+                id,
+                [],
+                stopReason === 'cancelled' ? 'aborted' : 'error',
+                failure,
+              )
+            ).id
+          await recordDelivery(
+            tx,
+            id,
+            requestId,
+            stopReason === 'end_turn' ? 'done' : stopReason === 'cancelled' ? 'cancelled' : 'error',
+            answer,
+            failure,
+          )
+          return answer
         })
-      const finish = async (): Promise<AcpTurnResult> => {
+      const finish = async (): Promise<PromptResult> => {
         signal?.addEventListener('abort', abort, { once: true })
         if (signal?.aborted) abort()
         try {
@@ -654,10 +906,12 @@ export function makeClient(host: ExtensionHost) {
           if (!prompt.cancelled) {
             agent.mirroredTools.clear()
             agent.mcp.startTurn()
+            const blocks = promptBlocks(notes, words, 'entry' in from ? from.images : undefined)
+            dispatched = true
             result = record(
               await agent.rpc.request('session/prompt', {
                 sessionId: agent.sessionId!,
-                prompt: [{ type: 'text', text: words }],
+                prompt: blocks,
               }),
             )
           }
@@ -666,32 +920,45 @@ export function makeClient(host: ExtensionHost) {
           await flush(id, agent)
           const stopReason = prompt.cancelled ? 'cancelled' : text(result, 'stopReason')
           const tokens = record(result.usage).totalTokens
-          await settle(stopReason, agent)
+          const answer = await settle(stopReason, agent, dispatched ? noteWatermark : undefined)
           return prompt.stopped
             ? interrupted()
             : {
                 stopReason,
                 response: response(),
+                ...(answer === undefined ? {} : { answer }),
                 ...(typeof tokens === 'number' ? { tokens } : {}),
               }
         } catch (error) {
           if (prompt.stopped || closed) return interrupted()
           if (prompt.cancelled) {
-            await settle('cancelled', active)
-            return { stopReason: 'cancelled', response: response() }
+            const answer = await settle('cancelled', active, dispatched ? noteWatermark : undefined)
+            return {
+              stopReason: 'cancelled',
+              response: response(),
+              ...(answer === undefined ? {} : { answer }),
+            }
           }
           if (active?.stopping) return interrupted()
-          await fail(id, error)
-          return { stopReason: 'error', response: response(), error: errorText(error) }
+          const answer = await fail(id, error, requestId)
+          return {
+            stopReason: 'error',
+            response: response(),
+            ...(answer === undefined ? {} : { answer }),
+            error: errorText(error),
+          }
         } finally {
-          signal?.removeEventListener('abort', abort)
-          await active?.mcp.endTurn()
-          forget()
+          try {
+            signal?.removeEventListener('abort', abort)
+            await active?.mcp.endTurn().catch(report)
+          } finally {
+            forget()
+          }
         }
       }
       const done = finish()
       run(done)
-      return { done }
+      return { entry, done }
     },
     async cancel(id: ConversationId) {
       const prompt = prompts.get(id)
@@ -743,20 +1010,147 @@ export function makeClient(host: ExtensionHost) {
       })
     },
   }
+  const checkExternalAccess = (
+    session: Partial<AcpSession>,
+    input: {
+      from: ConversationId | 'user' | 'remote'
+      by?: UiAttribution
+      via?: boolean
+      note: boolean
+    },
+  ) => {
+    const owner = host.want(TailscaleApi)?.status().owner
+    if (input.by?.login && input.by.login !== owner)
+      throw new Error(
+        `Antigravity runs on this machine owner's own account, so only ${owner ?? "this machine's own browser"} can use it; ${input.by.login} cannot.`,
+      )
+    if (input.from === 'user') {
+      if (!input.via && input.by?.source !== 'person') throw new Error(composerOnly)
+      return
+    }
+    if (input.note) return
+    if (input.from === 'remote')
+      throw new Error('Remote tells cannot drive Antigravity directly; ask @ultimate to relay.')
+    if (session.caller !== undefined && input.from !== session.caller)
+      throw new Error('This Antigravity conversation belongs to a different caller')
+  }
+  const suspendForShutdown = (ctx: Context) => awaitWithContext(new Promise<never>(() => {}), ctx)
+  host.implement(ExternalMessages, {
+    async authorize(id, input, ctx) {
+      const current = await host.harness().snapshot(Session, id, ctx)
+      if (!current?.status) return
+      checkExternalAccess(current, input)
+    },
+    async deliver(id, input, ctx) {
+      const current = await host.harness().snapshot(Session, id, ctx)
+      if (!current?.status) return undefined
+      checkExternalAccess(current, input)
+      if (closed || shutdown.signal.aborted) return suspendForShutdown(ctx)
+      const key = deliveryKey(id, input.requestId)
+      const existingDelivery = (await host.harness().snapshot(Deliveries, id, ctx))?.items[
+        input.requestId
+      ]
+      if (existingDelivery) {
+        if (input.note) return { entry: existingDelivery.entry }
+        const liveTurn = inFlightDeliveries.get(key)
+        if (liveTurn) return { entry: existingDelivery.entry, done: liveTurn }
+        if (existingDelivery.status === 'running') {
+          const updated = await commit(async (tx) => {
+            const item = (await tx.doc(Deliveries, id)).items[input.requestId]
+            if (item?.status === 'running') {
+              item.status = 'interrupted'
+              item.error = interruptedRestart
+            }
+            return item
+          })
+          return {
+            entry: existingDelivery.entry,
+            outcome: outcomeOf(updated ?? existingDelivery),
+          }
+        }
+        return { entry: existingDelivery.entry, outcome: outcomeOf(existingDelivery) }
+      }
+      if (input.note) {
+        const entry = await commit(async (tx) => {
+          const existing = (await tx.doc(Deliveries, id)).items[input.requestId]
+          if (existing) return existing.entry
+          await admit(tx, id)
+          const written = await tx.appendEntry(id, {
+            kind: input.entry.kind,
+            data: input.entry.data,
+            model: [
+              {
+                role: 'user',
+                content: userModelContent(input.text, input.images),
+                timestamp: Date.now(),
+              },
+            ],
+          })
+          ;(await tx.doc(Deliveries, id)).items[input.requestId] = {
+            entry: written.id,
+            status: 'done',
+          }
+          return written.id
+        })
+        return { entry }
+      }
+      for (;;) {
+        ctx.abortSignal?.throwIfAborted()
+        if (closed || shutdown.signal.aborted) return suspendForShutdown(ctx)
+        const active = busy.get(id)
+        if (!active) break
+        await awaitWithContext(active, ctx)
+      }
+      if (closed || shutdown.signal.aborted) return suspendForShutdown(ctx)
+      let started: Awaited<ReturnType<typeof client.prompt>>
+      try {
+        started = await client.prompt(id, input.text, {
+          entry: input.entry,
+          requestId: input.requestId,
+          images: input.images,
+          signal: ctx.abortSignal,
+        })
+      } catch (error) {
+        if (closed || shutdown.signal.aborted) return suspendForShutdown(ctx)
+        throw error
+      }
+      if ('existing' in started && started.existing)
+        return { entry: started.entry, outcome: started.existing }
+      let done!: Promise<ExternalDeliveryOutcome>
+      done = started.done
+        .then(({ stopReason, answer, error }) => ({
+          stopReason,
+          ...(answer === undefined ? {} : { answer }),
+          ...(error === undefined ? {} : { error }),
+        }))
+        .finally(() => {
+          if (inFlightDeliveries.get(key) === done) inFlightDeliveries.delete(key)
+        })
+      inFlightDeliveries.set(key, done)
+      return { entry: started.entry, done }
+    },
+  })
   host.implement(AcpApi, {
     async start(options, signal) {
       signal?.throwIfAborted()
       const id = await create(options)
+      const connecting = Promise.withResolvers<void>()
+      busy.set(id, connecting.promise)
       try {
         await connect(id, undefined, signal)
       } catch (error) {
         await fail(id, error)
         throw error
+      } finally {
+        if (busy.get(id) === connecting.promise) busy.delete(id)
+        connecting.resolve()
       }
       return id
     },
     async prompt(id, words, caller, signal) {
-      return (await client.prompt(id, words, { caller, signal })).done
+      const started = await client.prompt(id, words, { caller, signal })
+      const { answer: _answer, ...result } = await started.done!
+      return result
     },
   })
   return client
