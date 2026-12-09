@@ -1,5 +1,5 @@
 // The kit's Switch and Checkbox render their hidden form input as a sibling of the button, absolutely positioned. With
-// no positioned ancestor it was placed against the page, so the right panel's long Extensions list, scrolled out of
+// no positioned ancestor it was placed against the page, so the long Extensions list (once a right-panel tab, now a Settings section), scrolled out of
 // its own box, made the whole document taller than the window: the app sat at the top and the page scrolled.
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
@@ -12,7 +12,7 @@ afterEach(async () => {
   for (const close of cleanup.splice(0).toReversed()) await close()
 })
 
-it('keeps the page within the window while the Extensions panel scrolls its long list', async () => {
+it('keeps the page within the window while the Extensions section scrolls its long list', async () => {
   const home = await temp('ultimate-panel-scroll-')
   cleanup.push(() => removeTemp(home))
   const server = await fauxServer({
@@ -32,8 +32,8 @@ it('keeps the page within the window while the Extensions panel scrolls its long
   cleanup.push(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   await page.goto(server.url)
-  await page.getByRole('button', { name: 'Toggle panel' }).click()
-  await page.getByRole('tab', { name: 'Extensions' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: /^Extensions/ }).click()
   await page.getByRole('switch', { name: 'watchdog everywhere' }).waitFor({ state: 'attached' })
 
   const heights = await page.evaluate(() => {
