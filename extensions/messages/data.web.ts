@@ -128,6 +128,7 @@ const hiddenUncountedCompactKinds = new Set([
   'setup.note',
   'goal.note',
   'subagents.note',
+  'watchdog.left-out',
 ])
 
 const agentTrafficKinds = new Set([
