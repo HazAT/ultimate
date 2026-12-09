@@ -97,6 +97,8 @@ const StoreCopied = defineDoc({
   initial: (): { copied: boolean } => ({ copied: false }),
 })
 const KEPT_SUMMARY_LIMIT = 1000
+const DEFAULT_TIMEOUT_MS = 60_000
+const SEARCH_PAGE_SIZE = 100
 export { SummaryDoc }
 export const docs = [CodemodeStoreDoc, SummaryDoc, PendingDoc]
 const terminal = { status: 'terminal', outcome: { status: 'completed', result: null } } as const
@@ -147,20 +149,47 @@ function localReads(host: ExtensionHost, context: Context) {
     } while (cursor)
     return items
   }
-  const search = async (text: unknown, options: SearchOptions = {}) => {
+  async function* searchConversationIds(readContext: Context) {
+    const harness = host.harness()
+    const newest = await harness.commit(
+      (tx) => tx.scanConversations({ order: 'descending' }, 1),
+      readContext,
+    )
+    const last = newest.items[0]?.id
+    if (last === undefined) return
+    let cursor: Cursor | undefined
+    do {
+      readContext.abortSignal?.throwIfAborted()
+      const page = await harness.commit(
+        (tx) => tx.scanConversations({}, SEARCH_PAGE_SIZE, cursor),
+        readContext,
+      )
+      for (const { id: conversationId } of page.items) {
+        if (conversationId > last) return
+        yield conversationId
+        if (conversationId === last) return
+      }
+      cursor = page.next
+    } while (cursor)
+  }
+  const search = async (readContext: Context, text: unknown, options: SearchOptions = {}) => {
     if (typeof text !== 'string' || !text) throw new Error('search text must be nonempty')
     const count = limit(options.limit)
-    const records =
+    const conversationIds =
       options.conversationId === undefined
-        ? await conversations()
-        : [{ id: id(options.conversationId) }]
+        ? searchConversationIds(readContext)
+        : [id(options.conversationId)]
+    const signal = readContext.abortSignal
     const matches: unknown[] = []
-    for (const conversation of records) {
+    for await (const conversation of conversationIds) {
+      const found = await host.harness().conversation(conversation, readContext)
+      if (!found) throw await unknownConversation(conversation)
       let cursor: Cursor | undefined
       do {
-        const found = await host.harness().conversation(conversation.id, context)
-        if (!found) throw await unknownConversation(conversation.id)
-        const page = await found.entries({}, 100, cursor, context)
+        await new Promise<void>((resume) => setImmediate(resume))
+        signal?.throwIfAborted()
+        const page = await found.entries({}, SEARCH_PAGE_SIZE, cursor, readContext)
+        signal?.throwIfAborted()
         for (const entry of page.items) {
           const hit = searchHit(entry, text, options)
           if (hit) matches.push(hit)
@@ -206,10 +235,24 @@ function localReads(host: ExtensionHost, context: Context) {
     })
   }
   const history =
-    (op: HistoryRead, at: number, live: (args: unknown[]) => unknown) =>
+    (op: HistoryRead, at: number, live: (args: unknown[], readContext: Context) => unknown) =>
     async (args: unknown[]) => {
+      const caller = context.abortSignal
+      const readContext =
+        op === 'search'
+          ? withAbortSignal(
+              AbortSignal.any([
+                AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+                ...(caller ? [caller] : []),
+              ]),
+              context,
+            )
+          : context
       const database = await closedChapter(host.home, host.chapter.name, args[at])
-      return database ? readChapterOffThread(database, op, args, context.abortSignal) : live(args)
+      readContext.abortSignal?.throwIfAborted()
+      return database
+        ? readChapterOffThread(database, op, args, readContext.abortSignal)
+        : live(args, readContext)
     }
   return {
     system: () => host.system(),
@@ -217,7 +260,9 @@ function localReads(host: ExtensionHost, context: Context) {
     entries: history('entries', 1, ([conversation, options]) =>
       entries(conversation, options as EntriesOptions),
     ),
-    search: history('search', 1, ([text, options]) => search(text, options as SearchOptions)),
+    search: history('search', 1, ([text, options], readContext) =>
+      search(readContext, text, options as SearchOptions),
+    ),
     trace: ([query]) => host.trace.query(query ?? {}),
     traceTree: ([traceId]) => {
       if (typeof traceId !== 'string' || !traceId) throw new Error('traceId must be nonempty')
@@ -404,7 +449,6 @@ export const actions = {
   },
 }
 
-const DEFAULT_TIMEOUT_MS = 60_000
 export function withDefaultTimeout(code: string) {
   let parsed: ReturnType<typeof parseCodemodeSource>
   try {

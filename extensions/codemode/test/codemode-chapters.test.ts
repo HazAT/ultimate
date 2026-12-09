@@ -1,16 +1,88 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { readFile } from 'node:fs/promises'
-import { expect, it } from 'vitest'
-import type { ConversationRecord } from '@earendil-works/pi-durable'
+import { setImmediate as nextEventLoopTurn } from 'node:timers/promises'
+import { expect, it, vi } from 'vitest'
+import type { ConversationQuery, ConversationRecord, Cursor } from '@earendil-works/pi-durable'
 import { actions } from '../server.ts'
-import { concludedWithOwners } from '../chapters.ts'
+import { concludedWithOwners, readChapterOffThread } from '../chapters.ts'
 import { chapterFiles, FIRST_CHAPTER, prepareChapterRequest } from '../../../lib/chapters.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import { context, prepareHarness } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { UiState } from '../../../shared/ui-state.ts'
 import { temp, createTestExtensionHost } from '../../../test/helpers.ts'
+
+it('lets the search deadline fire between pages of an active conversation', async () => {
+  const deadline = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+  let expire: Promise<void> | undefined
+  const entries = vi
+    .fn<() => Promise<{ items: []; next?: Cursor }>>(async () => ({ items: [] }))
+    .mockImplementationOnce(async () => {
+      expire = nextEventLoopTurn().then(() =>
+        deadline.abort(new DOMException('Search expired', 'TimeoutError')),
+      )
+      return { items: [], next: { page: 2 } }
+    })
+  const host = createTestExtensionHost({
+    chapter: { name: FIRST_CHAPTER },
+    harness: () => ({ conversation: async () => ({ entries }) }),
+  })
+  try {
+    await expect(
+      actions.read({ op: 'search', args: ['needle', { conversationId: 1 }] }, {
+        host,
+        signal: new AbortController().signal,
+      } as ActionContext),
+    ).rejects.toMatchObject({ name: 'TimeoutError', message: 'Search expired' })
+    expect(timeout).toHaveBeenCalledWith(60_000)
+    expect(entries).toHaveBeenCalledTimes(1)
+  } finally {
+    await expire
+    timeout.mockRestore()
+  }
+})
+
+it('searches each conversation page before scanning the next and excludes newer conversations', async () => {
+  const searched: number[] = []
+  const scanConversations = (query: ConversationQuery, _limit: number, cursor?: Cursor) => {
+    if (query.order === 'descending') return { items: [{ id: 2 }] }
+    if (!cursor) return { items: [{ id: 1 }], next: { page: 2 } }
+    expect(searched).toEqual([1])
+    return { items: [{ id: 3 }] }
+  }
+  const host = createTestExtensionHost({
+    chapter: { name: FIRST_CHAPTER },
+    harness: () => ({
+      commit: async (scan: (tx: { scanConversations: typeof scanConversations }) => unknown) =>
+        scan({ scanConversations }),
+      conversation: async (id: number) => ({
+        entries: async () => {
+          searched.push(id)
+          return { items: [] }
+        },
+      }),
+    }),
+  })
+  await expect(
+    actions.read({ op: 'search', args: ['needle'] }, {
+      host,
+      signal: new AbortController().signal,
+    } as ActionContext),
+  ).resolves.toEqual([])
+  expect(searched).toEqual([1])
+})
+
+it('cancels a closed chapter search after its worker has been scheduled', async () => {
+  const home = await temp('ultimate-codemode-cancel-chapter-')
+  const database = chapterFiles(home, FIRST_CHAPTER).database
+  const caller = new AbortController()
+  const reason = new Error('Search cancelled')
+  const read = readChapterOffThread(database, 'search', ['needle'], caller.signal)
+  queueMicrotask(() => caller.abort(reason))
+  await expect(read).rejects.toBe(reason)
+})
 
 it('reads closed chapter records exactly like live fork-aware history, with titles and read validation', async () => {
   const home = await temp('ultimate-codemode-chapters-')
