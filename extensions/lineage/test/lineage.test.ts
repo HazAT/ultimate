@@ -617,7 +617,7 @@ it('defaults a branch to its source’s configuration', async () => {
 })
 
 it('resolves the root per tree for notes, the prompt and compaction', async () => {
-  const { server } = await fixture()
+  const { server, condensedMaxTokens } = await fixture()
   server.host.registry.install(defineExtension({ name: 'lineage-test', tasks: [anchor] }))
   const fork = async (from: ConversationId) => {
     const conversation = (await server.harness.conversation(from, context))!
@@ -692,6 +692,8 @@ it('resolves the root per tree for notes, the prompt and compaction', async () =
   }
   expect(await compacted(other.id)).toContain('LINEAGE SUMMARY of This is the tally')
   expect(await compacted(branch)).toContain('LINEAGE SUMMARY of This is a branch')
+  // Each summary gets the model's output limit (16,384 on the faux model), which adaptive thinking shares, not 8,192.
+  expect(new Set(condensedMaxTokens)).toEqual(new Set([server.host.faux!.getModel().maxTokens]))
 })
 
 it('branches in a project root that is no Git repository without asking Git for a commit', async () => {
