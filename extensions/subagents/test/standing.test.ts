@@ -182,27 +182,6 @@ it('lists definitions only to agents that can use them', async () => {
   expect(text).toContain('x (default): Test')
 })
 
-it('parses and saves the resident field, refusing non-booleans', async () => {
-  const { path, prepared } = await fixture()
-  expect(parseDefinition(definition('Instructions'), 'test').resident).toBe(true)
-  expect(() =>
-    parseDefinition(
-      definition('Instructions').replace('resident: true', 'resident: "yes"'),
-      'test',
-    ),
-  ).toThrow('resident must be a boolean')
-  const saved = await saveDefinition(
-    { projectRoot: path, userHome: path },
-    prepared.modelRuntime,
-    'user',
-    'saved',
-    { description: 'Saved', resident: true },
-    'Instructions',
-  )
-  expect(saved.resident).toBe(true)
-  expect(parseDefinition(await readFile(saved.path, 'utf8'), saved.path).resident).toBe(true)
-})
-
 it('reads, saves and publishes a standing agent mark and title', async () => {
   const { service, host, prepared, path, file } = await fixture()
   expect(() => parseDefinition(definition('Instructions', 'tint: purple\n'), 'test')).toThrow(

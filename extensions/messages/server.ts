@@ -66,7 +66,7 @@ const EndRun = defineTask<null, { phase: 'end' }, { terminate: true }>({
   abort: (_task, runtime, ctx) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
 })
-export { gist, openQuestionsNote } from './questions.ts'
+export { openQuestionsNote } from './questions.ts'
 export const docs = [Messages, Started]
 
 async function openMessage(

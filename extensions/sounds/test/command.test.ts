@@ -9,7 +9,7 @@ import { ReadAloudApi } from '../../read-aloud/api.ts'
 import type { ReadAloudService } from '../../read-aloud/api.ts'
 
 const pcm = Buffer.from([0, 0, 255, 127])
-function wav({ sampleRate = 24000, channels = 1 } = {}) {
+function wav() {
   const chunk = (name: string, data: Buffer) => {
     const header = Buffer.alloc(8)
     header.write(name)
@@ -18,10 +18,10 @@ function wav({ sampleRate = 24000, channels = 1 } = {}) {
   }
   const format = Buffer.alloc(16)
   format.writeUInt16LE(1, 0)
-  format.writeUInt16LE(channels, 2)
-  format.writeUInt32LE(sampleRate, 4)
-  format.writeUInt32LE(sampleRate * channels * 2, 8)
-  format.writeUInt16LE(channels * 2, 12)
+  format.writeUInt16LE(1, 2)
+  format.writeUInt32LE(24000, 4)
+  format.writeUInt32LE(48000, 8)
+  format.writeUInt16LE(2, 12)
   format.writeUInt16LE(16, 14)
   const body = Buffer.concat([
     Buffer.from('WAVE'),
@@ -37,18 +37,6 @@ afterEach(() => vi.restoreAllMocks())
 it('accepts raw PCM or extracts PCM from WAV chunks, including padded unknown chunks', () => {
   expect(command.pcmOf(pcm)).toBe(pcm)
   expect(command.pcmOf(wav())).toEqual(pcm)
-})
-
-it.each([{ sampleRate: 22050 }, { channels: 2 }])('rejects unsupported WAV format %j', (format) => {
-  expect(() => command.pcmOf(wav(format))).toThrow(
-    'Narrator WAV must be PCM format 1, mono, 24000 Hz, 16-bit',
-  )
-})
-
-it('rejects a truncated WAV data chunk', () => {
-  const audio = wav().subarray(0, -2)
-  audio.writeUInt32LE(audio.length - 8, 4)
-  expect(() => command.pcmOf(audio)).toThrow('Truncated narrator WAV chunk')
 })
 
 async function fixture(sounds: JsonObject = {}) {

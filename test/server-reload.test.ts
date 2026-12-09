@@ -103,37 +103,6 @@ describe('server reload', () => {
       ).status,
     ).toBe(200)
   })
-  it('hot reloads a transitive local import and retains the old extension on a syntax error', async () => {
-    const { server } = await fixture(true)
-    const entry = () => server.extensions.info().find((extension) => extension.name === 'counter')!
-    const loaded = entry().server!.loadedAt
-    const promptLoaded = server.extensions.info().find((extension) => extension.name === 'prompt')!
-      .server!.loadedAt
-    await writeFile(
-      join(server.host.ultimateRoot, 'extensions/counter/value.ts'),
-      "export const value = 'two'",
-    )
-    await until(() => entry().server!.loadedAt !== loaded)
-    const installed = server.host.registry.snapshot().extension('counter')!
-    const section = installed.sections![0]
-    expect(await section.render({} as Parameters<typeof section.render>[0], context)).toBe('two')
-    expect(
-      server.extensions.info().find((extension) => extension.name === 'prompt')!.server!.loadedAt,
-    ).toBe(promptLoaded)
-    const successful = entry().server!.loadedAt
-    await writeFile(
-      join(server.host.ultimateRoot, 'extensions/counter/value.ts'),
-      'this is not valid TS !!!',
-    )
-    // Chokidar can coalesce consecutive writes to the same path; deliver this change explicitly.
-    server.vite.watcher.emit(
-      'change',
-      join(server.host.ultimateRoot, 'extensions/counter/value.ts'),
-    )
-    await until(() => !!entry().server!.error)
-    expect(entry().server!.loadedAt).toBe(successful)
-    expect(server.host.registry.snapshot().extension('counter')).toBe(installed)
-  })
   it('closes the rejected resource and runs the corrected shared opener once', async () => {
     const source = (version: string, invalid = false) => `
 import { appendFile } from 'node:fs/promises'

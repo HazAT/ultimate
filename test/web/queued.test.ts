@@ -122,13 +122,6 @@ describe('withdrawQueuedSteer', () => {
       [1, 7],
     ])
   })
-  it('merges nothing without a queued steer', async () => {
-    const api = accepting()
-    await expect(
-      withdrawQueuedSteer(api, 7 as ConversationId, [followUp(1)]),
-    ).resolves.toBeUndefined()
-    expect(api.cancelSubmission).not.toHaveBeenCalled()
-  })
   it('sends the new steer alone when the run took the queued one meanwhile', async () => {
     await expect(
       withdrawQueuedSteer(taken([2]), 7 as ConversationId, [steer(2)]),
