@@ -1,4 +1,4 @@
-import type { ConversationId } from '@earendil-works/pi-durable'
+import type { ConversationId, JsonObject } from '@earendil-works/pi-durable'
 import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -37,7 +37,10 @@ import {
   CancelAction,
   CancelledDoc,
   Committed,
+  EditorUrlAction,
+  SetEditorUrlAction,
 } from './refs.ts'
+import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { defineEffect } from '../../lib/effect.ts'
 import { BackgroundGroups, PendingWork } from './api.ts'
@@ -250,7 +253,33 @@ async function untilStopped(
   }
 }
 
+const editorUrl = (settings: JsonObject) => {
+  const editor = settings.editor
+  const url = editor && typeof editor === 'object' && !Array.isArray(editor) && editor.openUrl
+  return typeof url === 'string' && url ? url : null
+}
+
 export const actions = {
+  'editor-url': implementAction(EditorUrlAction, async (_args, { host }) =>
+    editorUrl(await readSettings(userSettingsPath(host.userHome))),
+  ),
+  'set-editor-url': implementAction(SetEditorUrlAction, async (args, { host }) => {
+    const url = args && typeof args === 'object' && !Array.isArray(args) ? args.url : undefined
+    if (typeof url !== 'string') throw new Error('url must be a string, empty to turn links off')
+    if (url.trim() && !url.includes('{path}'))
+      throw new Error('The URL needs {path}, e.g. zed://file{path}:{line}:{column}')
+    let saved: string | null = null
+    await updateSettings(userSettingsPath(host.userHome), (settings) => {
+      const editor = settings.editor ?? {}
+      if (typeof editor !== 'object' || Array.isArray(editor))
+        throw new Error('"editor" in ~/.ultimate/settings.json must be an object')
+      if (url.trim()) editor.openUrl = url.trim()
+      else delete editor.openUrl
+      settings.editor = editor
+      saved = editorUrl(settings)
+    })
+    return saved
+  }),
   cancel: implementAction(CancelAction, async (args, { host, conversationId }) => {
     const callId =
       args && typeof args === 'object' && !Array.isArray(args) ? args.callId : undefined

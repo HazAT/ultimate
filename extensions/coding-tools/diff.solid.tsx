@@ -1,3 +1,4 @@
+import { SquareArrowOutUpRight } from '@lucide/solid'
 import { createMemo, For, Show } from 'solid-js'
 import { cn } from '@/sdk/solid'
 import type { DiffRow } from './diff.web.ts'
@@ -13,7 +14,14 @@ const tone = {
 const sign = { add: '+', del: '−', context: ' ', hunk: '', gap: '' } as const
 const ink = { add: 'text-diff-add', del: 'text-diff-del', context: '', hunk: '', gap: '' } as const
 
-export function Diff(props: { rows: readonly DiffRow[]; class?: string; caret?: boolean }) {
+const hunkLine = (text: string) => Number(/\+(\d+)/.exec(text)?.[1] ?? 1)
+
+export function Diff(props: {
+  rows: readonly DiffRow[]
+  class?: string
+  caret?: boolean
+  link?: (line: number) => string | undefined
+}) {
   const numbered = createMemo(() =>
     props.rows.some((row) => row.old !== undefined || row.new !== undefined),
   )
@@ -39,7 +47,19 @@ export function Diff(props: { rows: readonly DiffRow[]; class?: string; caret?: 
               <Show
                 when={row().type !== 'hunk' && row().type !== 'gap'}
                 fallback={
-                  <div class={cn('col-span-4 px-3', tone[row().type])}>
+                  <div class={cn('col-span-4 flex items-center gap-2 px-3', tone[row().type])}>
+                    <Show when={row().type === 'hunk' && props.link?.(hunkLine(row().text))}>
+                      {(href) => (
+                        <a
+                          aria-label={`Open line ${hunkLine(row().text)} in the editor`}
+                          class="hover:text-foreground"
+                          href={href()}
+                          title="Open in the editor"
+                        >
+                          <SquareArrowOutUpRight class="size-3" />
+                        </a>
+                      )}
+                    </Show>
                     {row().type === 'gap' ? '⋯' : row().text}
                   </div>
                 }
