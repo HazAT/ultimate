@@ -47,7 +47,8 @@ panels: [{ id: 'info', title: 'Info', icon: InfoIcon, component: InfoPanel }]
 ```
 
 Open one from code with `openPanel('info')` from `@/sdk/solid`. A panel with `tab: false` stays out of the tab row until
-something opens it (a command, a sidebar row); give it a ⌘K command. Panels show on surfaces that render `<Panels />` (from
+something opens it (a command, a sidebar row); give it a ⌘K command. A panel with `when(conversation, docs)` is there only
+for the shown conversations it accepts, reading the root documents it names in `docs` (Diff shows on branches only). Panels show on surfaces that render `<Panels />` (from
 `@/sdk/solid`), such as Agent.
 
 ## Surfaces (apps)

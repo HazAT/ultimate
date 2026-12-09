@@ -36,7 +36,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   })
   return {
     api: { history: vi.fn<typeof client.api.history>() },
-    reportCompact: () => undefined,
+    reportWhen: () => undefined,
     store,
     uiState: createUiState(undefined),
     registry: createRegistry(),

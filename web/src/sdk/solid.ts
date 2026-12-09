@@ -168,7 +168,7 @@ export { useConversationWidth, useExternal, usePageVisible } from './page.ts'
 export type {
   CompactCallTest,
   CompactContribution,
-  CompactDocs,
+  RootDocs,
   ComposerRenderer,
   DocumentContribution,
   EntryRenderer,
