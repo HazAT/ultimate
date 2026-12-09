@@ -20,7 +20,6 @@ import {
   cn,
   ConversationScope,
   errorMessage,
-  openPanel,
   useAllProvided,
   useConversationId,
   useDialog,
@@ -29,7 +28,7 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import { familyTitle } from '../../lib/families.shared.ts'
-import { agentsPanel, familyOf, modelIdOf, runsOn, thinkingOf } from './family-state.web.ts'
+import { familyOf, modelIdOf, runsOn, thinkingOf } from './family-state.web.ts'
 import { PickerRows } from './points.web.ts'
 import { FamilyDot, PickContext, useCurrentModel, useFamilies } from './readers.solid.tsx'
 import type { FamilyView } from './refs.ts'
@@ -44,6 +43,7 @@ import {
 } from './state.web.ts'
 import type { ModelInfo, ProviderInfo } from './state.web.ts'
 import { ModelRow } from './ui.solid.tsx'
+import { openSettings } from '../settings/ui.solid.tsx'
 
 const LIMIT = 150
 const row = 'gap-2 py-1 font-mono text-[12px]'
@@ -174,7 +174,7 @@ function Picker(props: { close: () => void }) {
     if (catalogModel && !catalogModel.available) {
       if (model.provider === 'claude-code') {
         close()
-        openPanel('claude-code')
+        openSettings('claude-code')
       } else login(model.provider)
       return
     }
@@ -218,7 +218,7 @@ function Picker(props: { close: () => void }) {
     }
     if (value === 'accounts/families') {
       props.close()
-      openPanel(agentsPanel)
+      openSettings('agents')
     } else if (value === 'accounts/login') login()
     else if (value.startsWith('family/')) return chooseFamily(value.slice(7), source)
     else {

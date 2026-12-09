@@ -70,7 +70,11 @@ id)`, and `trigger` / `matched` for owners of event triggers (update, cloud).
 
 ## UI
 
-- **Automations tab** (right panel; palette "Automations…"): one plain list, each row with its name, id, trigger,
-  next fire, an enable switch and Delete.
+- **Settings → Automations** (palette "Automations…"): one plain list, each row with its name, id, trigger, next
+  fire, an enable switch and Delete; collapsed, it reads `3 automations · 1 paused`.
+- **Settings → Compaction** (palette "Compaction nudge…"): the nudge as a slider with an off switch. It calls the
+  user-only `setNudge { percent }` action, which writes `compaction.nudge` to `~/.ultimate/settings.json` and ensures
+  or removes the `compaction-nudge` automation at once; a project's own `compaction.nudge` still wins, and the
+  section says so.
 - **Transcript:** the `automation` call and the `automations.fired` input render as folding cards.
 - **Waits:** the `WaitTimers` point gives the sidebar each branch's next timer.

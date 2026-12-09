@@ -1,8 +1,8 @@
-The Extensions panel: turn extensions on and off live, see what each one offers, and decide whether this project's own setup applies.
+The Extensions section of Settings: turn extensions on and off live, see what each one offers, and decide whether this project's own setup applies.
 
-## Extensions panel
+## Extensions section
 
-The right-panel tab (palette **Extensions…**) shows the project decision, a way to change it, Use this project's setup
+The Settings section (palette **Extensions…**; collapsed, it reads how many are on and failing) shows the project decision, a way to change it, Use this project's setup
 everywhere, and every extension with its source, deciding layer, README line and switch. Switches save everywhere
 (`~/.ultimate/settings.json`) unless you pick this project (when its setup is in use): a project's settings file is
 usually committed, so a personal toggle never lands there by default. A core-tier extension's switch stays on and disabled, its deciding layer

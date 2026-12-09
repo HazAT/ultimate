@@ -42,7 +42,26 @@ import {
 import { DefinitionsAction } from './refs.ts'
 import type { Definition } from './refs.ts'
 
-export function AgentsPanel() {
+export function AgentsSummary() {
+  const families = useFamilies()
+  const defaultModel = () => {
+    const family = families()?.families.find((item) => item.name === DEFAULT_FAMILY)
+    const model = family && runsOn(family)
+    return model ? modelIdOf(model) : undefined
+  }
+  return (
+    <Show when={families()}>
+      {(view) => (
+        <>
+          {view().families.length} families
+          <Show when={defaultModel()}>{(model) => <> · default {model()}</>}</Show>
+        </>
+      )}
+    </Show>
+  )
+}
+
+export function Agents() {
   const families = useFamilies()
   const [editing] = useDialog(definitionDialog)
   const system = useSystem()
@@ -92,14 +111,13 @@ export function AgentsPanel() {
       {(view) => (
         <div class="py-2" data-agents-overview>
           <div class="flex items-center gap-2 px-3 pb-2 section-label">
-            Agents
+            <span>
+              {definitions().length} {definitions().length === 1 ? 'agent' : 'agents'}
+              <Show when={errors().length > 0}>
+                <span class="text-error"> · {errors().length} invalid</span>
+              </Show>
+            </span>
             <span class="ml-auto flex items-center gap-2 text-muted-foreground/70">
-              <span>
-                {definitions().length}
-                <Show when={errors().length > 0}>
-                  <span class="text-error"> · {errors().length} invalid</span>
-                </Show>
-              </span>
               <AddFamily view={view()} />
               <Button
                 aria-label="New agent definition"

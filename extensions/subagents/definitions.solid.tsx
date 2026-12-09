@@ -17,7 +17,6 @@ import {
   errorMessage,
   events,
   keepLast,
-  openPanel,
   shortenPath,
   ROOT,
   useAction,
@@ -30,13 +29,8 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import { DEFAULT_FAMILY } from '../../lib/families.shared.ts'
-import {
-  agentsPanel,
-  FamilyLabel,
-  ModelSelect,
-  refreshFamilies,
-  useFamilies,
-} from '../models/ui.solid.tsx'
+import { FamilyLabel, ModelSelect, refreshFamilies, useFamilies } from '../models/ui.solid.tsx'
+import { openSettings } from '../settings/ui.solid.tsx'
 import {
   Field,
   inputClass,
@@ -462,8 +456,8 @@ function DefinitionForm(props: {
                 when={pinning()}
                 fallback={
                   <>
-                    Families and who runs on each are set in the{' '}
-                    <TextButton onClick={() => openPanel(agentsPanel)}>Agents panel</TextButton>.{' '}
+                    Families and who runs on each are set in{' '}
+                    <TextButton onClick={() => openSettings('agents')}>Settings</TextButton>.{' '}
                     <TextButton onClick={() => setPinning(true)}>Pin a model</TextButton> instead.
                   </>
                 }

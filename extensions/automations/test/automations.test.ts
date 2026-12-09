@@ -1,5 +1,6 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import type { JsonValue } from '@earendil-works/chord/json'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
@@ -105,6 +106,7 @@ async function fixture() {
     prepared,
     provided,
     notices,
+    userHome,
     setSettings: (next: JsonObject) => {
       settings = next
     },
@@ -507,4 +509,22 @@ it('keeps built-ins in place by key at open: the nudge from its setting, the use
     ['night-watch', true],
     ['cleanup', true],
   ])
+})
+
+it('setNudge writes compaction.nudge to the user settings and moves the nudge without a restart', async () => {
+  const f = await fixture()
+  f.setSettings({})
+  const path = join(f.userHome, '.ultimate/settings.json')
+  await f.open()
+  const nudge = async () => (await f.records()).find((a) => a.id === 'compaction-nudge')
+  expect((await nudge())!.condition).toMatchObject({ above: 40 })
+
+  await f.action('setNudge', { percent: 25 })
+  expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({ compaction: { nudge: 25 } })
+  expect((await nudge())!.condition).toMatchObject({ above: 25 })
+
+  await f.action('setNudge', { percent: false })
+  expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({ compaction: { nudge: false } })
+  expect(await nudge()).toBeUndefined()
+  await expect(f.action('setNudge', { percent: 100 })).rejects.toThrow('from 1 to 99')
 })

@@ -12,17 +12,7 @@ import { encode } from 'uqr'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
-import {
-  ROOT,
-  api,
-  cn,
-  errorMessage,
-  keepLast,
-  useAction,
-  useCopy,
-  useEvent,
-  useSystem,
-} from '@/sdk/solid'
+import { ROOT, api, cn, errorMessage, keepLast, useAction, useCopy, useSystem } from '@/sdk/solid'
 import { RetryAction, StatusAction } from './refs.ts'
 import type { Status } from './refs.ts'
 
@@ -285,33 +275,55 @@ function QrCode(props: { text: string }) {
   )
 }
 
-export function Chip() {
-  const status = useStatus()
-  const [open, setOpen] = createSignal(false)
-  const [anchor, setAnchor] = createSignal<HTMLSpanElement>()
-  useEvent('tailscale:open', () => setOpen(true))
-  const state = () => status.data()?.state
-  const problem = createMemo(() => {
-    const current = state()
+function problemOf(status: ReturnType<typeof useStatus>) {
+  return createMemo(() => {
+    const current = status.data()?.state
     return current && current in problems ? (current as Problem) : undefined
   })
+}
+
+export function TailnetSummary() {
+  const status = useStatus()
+  const problem = problemOf(status)
+  return (
+    <Show when={status.data()}>
+      {(data) => (
+        <Show when={problem()} fallback={<>tailnet {data().state}</>}>
+          <span class="text-warning">tailnet needs a fix</span>
+        </Show>
+      )}
+    </Show>
+  )
+}
+
+export function Tailnet() {
+  const status = useStatus()
+  const problem = problemOf(status)
+  return (
+    <div class="max-w-sm">
+      <Details problem={problem()} status={status} />
+    </div>
+  )
+}
+
+export function Chip() {
+  const status = useStatus()
+  const problem = problemOf(status)
+  const state = () => status.data()?.state
   const shown = () => (state() === 'ready' && !!status.data()?.url) || !!problem()
   return (
-    <Show when={shown() || open()}>
-      <Popover onOpenChange={setOpen} open={open()}>
-        <Show when={shown()} fallback={<span aria-hidden="true" class="h-4 w-0" ref={setAnchor} />}>
-          <StatusPopoverTrigger
-            class={cn(problem() && 'text-warning')}
-            data-tailnet={state()}
-            title={problem() ? 'Tailnet needs a fix' : 'Reachable on your tailnet'}
-          >
-            {problem() ? dot('bg-warning') : dot('bg-success')}
-            tailnet
-          </StatusPopoverTrigger>
-        </Show>
+    <Show when={shown()}>
+      <Popover>
+        <StatusPopoverTrigger
+          class={cn(problem() && 'text-warning')}
+          data-tailnet={state()}
+          title={problem() ? 'Tailnet needs a fix' : 'Reachable on your tailnet'}
+        >
+          {problem() ? dot('bg-warning') : dot('bg-success')}
+          tailnet
+        </StatusPopoverTrigger>
         <PopoverContent
           align="end"
-          anchor={shown() ? undefined : anchor()}
           aria-label="Tailnet"
           class="w-80 max-w-[calc(100vw-1rem)] p-0"
           side="top"

@@ -12,19 +12,29 @@ function title(status: ClaudeStatus | undefined, failed: boolean) {
   return status.subscription ? 'Subscription connected' : 'CLI connected · no subscription reported'
 }
 
-export function ClaudeCodePanel() {
-  const status = useAction(StatusAction, null, { conversation: ROOT, onError: keepLast })
+const useStatus = () => useAction(StatusAction, null, { conversation: ROOT, onError: keepLast })
+
+export function ClaudeCodeSummary() {
+  const status = useStatus()
+  return (
+    <Show when={status.data() || status.error()} fallback="checking…">
+      <span class={status.data()?.loggedIn ? undefined : 'text-warning'}>
+        {title(status.data(), !!status.error()).toLowerCase()}
+      </span>
+    </Show>
+  )
+}
+
+export function ClaudeCode() {
+  const status = useStatus()
   const answer = createMemo(status.data)
   createEffect(answer, (data) => void (data && refreshModels()))
   return (
-    <div class="space-y-6 p-4 text-sm">
-      <div class="space-y-2 border-b pb-4">
-        <p class="section-label">External provider / experimental</p>
-        <h2 class="text-lg font-medium">Claude Code</h2>
-        <p class="text-muted-foreground">
-          Claude owns the login. Ultimate owns the conversation and tool execution.
-        </p>
-      </div>
+    <div class="space-y-5 px-3 text-[13px]">
+      <p class="text-muted-foreground">
+        An experimental provider: Claude owns the login, Ultimate owns the conversation and tool
+        execution.
+      </p>
       <section class="space-y-3">
         <p aria-live="polite" class="font-medium">
           {status.loading() ? 'Checking CLI…' : title(status.data(), !!status.error())}
@@ -47,7 +57,7 @@ export function ClaudeCodePanel() {
       <section class="space-y-3">
         <h3 class="section-label">In your terminal</h3>
         <p>Install Claude Code if needed, then sign in outside Ultimate:</p>
-        <pre class="overflow-x-auto rounded-md border bg-background p-3 text-xs">
+        <pre class="overflow-x-auto rounded-md border border-border/70 bg-muted/30 p-3 text-xs">
           <code>
             npm install -g @anthropic-ai/claude-code{'\n'}claude auth login{'\n'}claude auth status
           </code>

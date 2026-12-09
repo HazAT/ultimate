@@ -75,5 +75,5 @@ A project's `.ultimate/` applies only once it is chosen: its `extensions/`, the 
 `agents/`, and `skills/` load only when the project decision is local. Decisions are kept per project path with Pi's
 `ProjectTrustStore` in `~/.ultimate/trust.json`, and a linked git worktree shares its main checkout's; undecided behaves like global and is reported in system info
 (`project.decision`). Every `.ultimate/settings.json` key (`defaultSurface`, `isolates`, …) goes through the gated
-`host.projectSettings()`. The `manager` extension's Extensions panel makes and changes the choice live, and the setup status item reports it while undecided. Resources you add to a
+`host.projectSettings()`. The `manager` extension's section in Settings makes and changes the choice live, and the setup status item reports it while undecided. Resources you add to a
 project's `.ultimate/` stay unloaded until that project is local; tests seed the decision in their temporary home.

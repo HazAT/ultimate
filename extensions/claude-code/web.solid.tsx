@@ -1,23 +1,22 @@
-import { TerminalIcon } from '@lucide/solid'
 import { defineWebExtension } from '@/sdk/solid'
-import { ClaudeCodePanel } from './panel.solid.tsx'
+import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
+import { ClaudeCode, ClaudeCodeSummary } from './settings.solid.tsx'
 
 export default defineWebExtension({
-  panels: [
-    {
+  provides: [
+    settingsSection({
       id: 'claude-code',
       title: 'Claude Code',
-      icon: TerminalIcon,
-      component: ClaudeCodePanel,
-      order: 10,
-      tab: false,
-    },
+      order: 15,
+      summary: ClaudeCodeSummary,
+      body: ClaudeCode,
+    }),
   ],
   commands: [
     {
       id: 'claude-code.panel',
       title: 'Claude Code setup…',
-      run: (context) => context.openPanel('claude-code'),
+      run: () => openSettings('claude-code'),
     },
   ],
 })

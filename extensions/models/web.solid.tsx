@@ -8,8 +8,9 @@ import {
   refreshModels,
 } from '@/sdk/solid'
 import { FellBack } from './fallback.solid.tsx'
-import { agentsPanel } from './family-state.web.ts'
 import { LoginDialog } from './login.solid.tsx'
+import { Logins, LoginsSummary } from './logins.solid.tsx'
+import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
 import { ModelPicker } from './picker.solid.tsx'
 import { RefreshCatalogAction } from './refs.ts'
 import { nextThinking, openLogin, openPicker, thinkingDialog } from './state.web.ts'
@@ -18,6 +19,15 @@ import { ModelControl } from './toolbar.solid.tsx'
 
 export default defineWebExtension({
   entries: { 'pi.assistant': Switched, 'models.fallback': FellBack },
+  provides: [
+    settingsSection({
+      id: 'models',
+      title: 'Models & logins',
+      order: 10,
+      summary: LoginsSummary,
+      body: Logins,
+    }),
+  ],
   slots: {
     'composer.toolbar': ModelControl,
     overlay: [ModelPicker, LoginDialog],
@@ -26,7 +36,7 @@ export default defineWebExtension({
     {
       id: 'model.families',
       title: 'Model families…',
-      run: (context) => context.openPanel(agentsPanel),
+      run: () => openSettings('agents'),
     },
     {
       id: 'model.pick',

@@ -86,8 +86,8 @@ every start, and editing one does not change the build id.
 Fields (others are errors):
 
 - `name`, `description`: required.
-- `family`: the model family it runs on; the default family runs on the parent's model. Change a family's model in the
-  Agents panel.
+- `family`: the model family it runs on; the default family runs on the parent's model. Change a family's model in
+  Settings.
 - `model`: a pin, `provider/id`, a fuzzy id or name, optionally with `:thinking` (Pi's `resolveCliModel`; custom models
   go in Pi's `models.json`). Unknown models are errors; a pin whose provider has no login here is skipped.
 - `thinking`: a Pi thinking level; overrides a model suffix.
@@ -121,7 +121,7 @@ in `agents/coordinator.md`; `subagent start` refuses it outside @ultimate and po
 
 ### Editing definitions
 
-The right panel's **Agents** tab (`overview.solid.tsx`) lists every definition under the model family it runs on (each family
+Settings' **Agents & model families** section (`overview.solid.tsx`) lists every definition under the model family it runs on (each family
 line edits its model, thinking and caps in place; see "Model families" in the models README), then those that pin a
 model, then invalid files with their errors. A definition's **move** menu puts it on another family. Clicking one, or
 New, opens its config view (`definitions.solid.tsx`): description, model, thinking, tools, isolate, standing agent, automatic

@@ -1,22 +1,16 @@
-import { BlocksIcon } from '@lucide/solid'
 import { defineWebExtension } from '@/sdk/solid'
-import { ExtensionsPanel } from './panel.solid.tsx'
+import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
+import { ExtensionsPanel, ExtensionsSummary } from './panel.solid.tsx'
 
 export default defineWebExtension({
-  panels: [
-    {
+  provides: [
+    settingsSection({
       id: 'extensions',
       title: 'Extensions',
-      icon: BlocksIcon,
-      component: ExtensionsPanel,
-      order: 8,
-    },
+      order: 30,
+      summary: ExtensionsSummary,
+      body: ExtensionsPanel,
+    }),
   ],
-  commands: [
-    {
-      id: 'manager.open',
-      title: 'Extensions…',
-      run: (context) => context.openPanel('extensions'),
-    },
-  ],
+  commands: [{ id: 'manager.open', title: 'Extensions…', run: () => openSettings('extensions') }],
 })

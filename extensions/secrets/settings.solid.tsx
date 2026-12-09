@@ -20,13 +20,13 @@ import {
   events,
   formatAgo,
   keepLast,
-  openPanel,
   refreshModels,
   useAction,
   useEvent,
   useNow,
   useSystem,
 } from '@/sdk/solid'
+import { openSettings } from '../settings/ui.solid.tsx'
 import { DeleteAction, ListAction, SetAction } from './refs.ts'
 import type { Secret } from './refs.ts'
 
@@ -36,7 +36,7 @@ export function Opener() {
   useEvent('secrets:open', (data) => {
     const name = (data as { name?: unknown } | undefined)?.name
     setRequested(typeof name === 'string' ? name : undefined)
-    openPanel('secrets')
+    openSettings('secrets')
   })
   return null
 }
@@ -311,20 +311,46 @@ function SecretRow(props: {
   )
 }
 
-export function SecretsPanel() {
+function useSecrets() {
   const system = useSystem()
-  const { data, error, loading, refetch } = useAction(ListAction, null, {
+  const list = useAction(ListAction, null, {
     conversation: ROOT,
     onError: keepLast,
     on: () =>
       system()?.extensions.map(({ name, enabled, server }) => [name, enabled, server?.secrets]),
   })
-  useEvent('secrets:changed', () => void refetch())
+  useEvent('secrets:changed', () => void list.refetch())
+  const missing = () =>
+    list.data()?.filter((secret) => !secret.set && !secret.via && secret.declaredBy.length)
+      .length ?? 0
+  return { ...list, missing }
+}
+
+export function SecretsSummary() {
+  const { data, missing } = useSecrets()
+  return (
+    <Switch>
+      <Match when={missing() > 0}>
+        <span class="text-warning">
+          {missing()} {missing() === 1 ? 'secret' : 'secrets'} missing
+        </span>
+      </Match>
+      <Match when={data()}>
+        {(rows) => (
+          <>
+            {rows().length} {rows().length === 1 ? 'secret' : 'secrets'} · all set
+          </>
+        )}
+      </Match>
+    </Switch>
+  )
+}
+
+export function Secrets() {
+  const { data, error, loading } = useSecrets()
   const now = useNow(30_000)
   const [open, setOpen] = createSignal<OpenEditor>()
   const adding = () => (open()?.kind === 'add' ? open() : undefined)
-  const missing = () =>
-    data()?.filter((secret) => !secret.set && !secret.via && secret.declaredBy.length).length ?? 0
 
   function editorFor(name: string) {
     const editor = open()
@@ -347,38 +373,28 @@ export function SecretsPanel() {
   )
 
   return (
-    <section class="pt-3 pb-3.5">
-      <div class="flex items-center gap-2 px-3 section-label">
-        Secrets
-        <span class="ml-auto flex items-center gap-1.5">
-          <Switch>
-            <Match when={loading() && !data()}>
-              <LoaderCircle class="size-3 animate-spin" />
-            </Match>
-            <Match when={missing() > 0}>
-              <span class="flex items-center gap-1.5 text-warning">
-                <span class={cn(dot, 'bg-warning')} />
-                {missing()} missing
-              </span>
-            </Match>
-            <Match when={data()?.length}>
-              <span class="text-muted-foreground/70">all set</span>
-            </Match>
-          </Switch>
-          <Show when={data()}>
-            <Toggle
-              aria-label="Add a secret"
-              pressed={!!adding()}
-              class="-my-1 -mr-1.5 size-6 text-muted-foreground data-pressed:bg-transparent data-pressed:text-muted-foreground data-pressed:hover:bg-accent data-pressed:hover:text-accent-foreground dark:data-pressed:hover:bg-accent/50"
-              onPressedChange={(pressed) => setOpen(pressed ? { kind: 'add' } : undefined)}
-              size="icon-sm"
-              title="Add a secret"
-              variant="ghost"
-            >
-              <Plus class="size-3.5" />
-            </Toggle>
-          </Show>
-        </span>
+    <section>
+      <div class="flex items-center gap-2 px-3 pb-2">
+        <p class="min-w-0 flex-1 text-[12.5px] leading-snug text-muted-foreground">
+          Plain text in <span class="font-mono">~/.ultimate/secrets.json</span>, readable only by
+          your user, shared by every project.
+        </p>
+        <Show when={loading() && !data()}>
+          <LoaderCircle class="size-3 animate-spin text-muted-foreground" />
+        </Show>
+        <Show when={data()}>
+          <Toggle
+            aria-label="Add a secret"
+            pressed={!!adding()}
+            class="h-7 gap-1.5 px-2 font-mono text-[11.5px] text-muted-foreground data-pressed:bg-accent data-pressed:text-foreground"
+            onPressedChange={(pressed) => setOpen(pressed ? { kind: 'add' } : undefined)}
+            size="sm"
+            title="Add a secret"
+            variant="outline"
+          >
+            <Plus class="size-3.5" /> Add
+          </Toggle>
+        </Show>
       </div>
       <Show when={adding()} keyed>
         {(editor) => (
@@ -402,7 +418,7 @@ export function SecretsPanel() {
               </p>
             }
           >
-            <ul class="mt-2 divide-y divide-border/70 border-y border-border/70">
+            <ul class="divide-y divide-border/60">
               <For each={rows()} keyed={(secret) => secret.name}>
                 {(secret) => (
                   <SecretRow
@@ -418,10 +434,6 @@ export function SecretsPanel() {
           </Show>
         )}
       </Show>
-      <p class="mx-3 mt-3 text-[11.5px] leading-snug text-muted-foreground/80">
-        Plain text in <span class="font-mono">~/.ultimate/secrets.json</span>, readable only by your
-        user, shared by every project.
-      </p>
     </section>
   )
 }

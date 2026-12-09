@@ -133,8 +133,8 @@ cd ~/Projects/app && ultimate  # or Ultimate on one of your projects
   `pi`, and so is logging out; already logged in to `pi`, you skip this step. Log in on each machine; never copy
   `~/.pi/agent/auth.json` between machines, since a token refresh on one revokes the other's copy.
 - **A folder with its own `.ultimate/`** asks once: its setup or your global one. Its extensions, agents, and skills
-  stay off until you choose it in the Extensions panel; the status line's setup item points there.
-- **The Extensions panel** (right panel, or `Ctrl+K` → "Extensions…") lists every extension and turns it on or off
+  stay off until you choose it in Settings → Extensions; the status line's setup item points there.
+- **Settings → Extensions** (the Settings tab, or `Ctrl+K` → "Extensions…") lists every extension and turns it on or off
   live, for this project or everywhere, and can change the project choice.
 - On another machine: `ssh -L 4747:127.0.0.1:4747 <host>`, then open `http://127.0.0.1:4747`. Ultimate only listens on
   loopback.
@@ -155,7 +155,7 @@ other agents are your choice. Both run on the default family, and the model you 
 family's model with thinking high, so it is what @ultimate, new conversations and branches start on. Get ready
 pre-selects Opus 5.5 when Claude Code is logged in, otherwise `openai-codex/gpt-6-astra` with a ChatGPT login,
 otherwise the first model you are logged in for. Later, the model picker changes only the conversation it is opened
-in; the default family is changed in the Agents panel (⌘K → **Model families…**). (This repository puts its
+in; the default family is changed in Settings → Agents & model families (⌘K → **Model families…**). (This repository puts its
 coordinator on the `lead` family, set to Opus 5.5 with high thinking in `.ultimate/settings.json`.) To set Claude Code
 up, install the CLI (`npm install -g @anthropic-ai/claude-code`) and run `claude auth login`; ⌘K → **Claude Code
 setup…** shows the login status. The
@@ -243,9 +243,11 @@ stays docked on every surface, and the choice is durable: reloads, other tabs, a
 - "Use codemode to check which of your extensions failed to load" — one sandboxed script over its own runtime.
 - Change something in `server/` and ask it to `restart`: a new process boots and type-checks next to the old one, and the
   conversation carries on in the new generation. A failed boot rolls back.
-- Press `Ctrl+Alt+B` for the right panel: To-dos, Tasks, Activity, Automations (schedules and watching scripts),
-  Agents, Documents (the codemode store, and every other extension document), Info (workspace, model,
-  build, machine, skills) and Extensions, each a tab; Secrets and Claude Code open from ⌘K.
+- Press `Ctrl+Alt+B` for the right panel: what concerns the shown conversation, such as Documents (the codemode
+  store, and every other extension document).
+- The **Settings** tab holds the configuration, one collapsible section each: models and logins, Claude Code, agents
+  and model families, extensions, secrets, Tailscale, automations and the compaction nudge. ⌘K commands such as
+  "Secrets…" open it at their section.
 - Use @ultimate's row at the top of the sidebar (on phones, the top-bar **@ultimate** button) to ask for work, explore an idea, or start an independent line of work. Its messages and questions appear in its transcript, with answer cards beneath questions; open questions also wait at the top of the right panel's To-dos tab until you answer or dismiss them, and @ultimate's mark turns amber meanwhile.
 
 ## How it is put together

@@ -1,11 +1,11 @@
-import { TimerIcon } from '@lucide/solid'
 import { createMemo } from 'solid-js'
 import { defineWebExtension, keepLast, provide, ROOT, useAction, useDocOf } from '@/sdk/solid'
 import { WaitTimers } from '../messages/ui.solid.tsx'
 import { StandingDoc } from '../subagents/refs.ts'
 import { AutomationCall } from './call.solid.tsx'
 import { Fired } from './entry.solid.tsx'
-import { AutomationsPanel } from './panel.solid.tsx'
+import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
+import { AutomationsList, AutomationsSummary, Compaction, NudgeSummary } from './settings.solid.tsx'
 import { ListAction } from './refs.ts'
 import { timerWaits } from './waits.web.ts'
 
@@ -16,26 +16,27 @@ function waitTimers() {
 }
 
 export default defineWebExtension({
-  provides: [provide(WaitTimers, waitTimers)],
-  tools: { automation: AutomationCall },
-  entries: { 'automations.fired': Fired },
-  panels: [
-    {
+  provides: [
+    provide(WaitTimers, waitTimers),
+    settingsSection({
       id: 'automations',
       title: 'Automations',
-      icon: TimerIcon,
-      component: AutomationsPanel,
-      order: 2.5,
-    },
+      order: 60,
+      summary: AutomationsSummary,
+      body: AutomationsList,
+    }),
+    settingsSection({
+      id: 'compaction',
+      title: 'Compaction',
+      order: 70,
+      summary: NudgeSummary,
+      body: Compaction,
+    }),
   ],
+  tools: { automation: AutomationCall },
+  entries: { 'automations.fired': Fired },
   commands: [
-    {
-      id: 'automations.open',
-      title: 'Automations…',
-      run: (shell) => {
-        shell.showSurface('agent')
-        shell.openPanel('automations')
-      },
-    },
+    { id: 'automations.open', title: 'Automations…', run: () => openSettings('automations') },
+    { id: 'automations.nudge', title: 'Compaction nudge…', run: () => openSettings('compaction') },
   ],
 })

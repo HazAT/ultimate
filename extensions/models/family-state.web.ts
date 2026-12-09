@@ -2,7 +2,6 @@ import { cell } from '../../lib/cell.web.ts'
 import { DEFAULT_FAMILY } from '../../lib/families.shared.ts'
 import type { FamiliesView, FamilyView } from './refs.ts'
 
-export const agentsPanel = 'agents'
 export const familiesCache = cell<FamiliesView | undefined>(undefined)
 
 type Fetch = () => Promise<FamiliesView>

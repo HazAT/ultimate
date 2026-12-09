@@ -7,7 +7,7 @@ import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { reads, store } from '../../../../web/src/sdk/client.ts'
-import { SecretsPanel } from '../../panel.solid.tsx'
+import { Secrets } from '../../settings.solid.tsx'
 import type { Secret } from '../../refs.ts'
 
 const harness = vi.hoisted(() => ({
@@ -64,7 +64,7 @@ it('lets an agent add a named secret without reading it back, but not replace on
   store.start()
   onTestFinished(() => store.stop())
   harness.stream!.open()
-  const panel = renderSolid(() => <SecretsPanel />)
+  const panel = renderSolid(() => <Secrets />)
   await reads.settledInUse()
   flush()
   const changes = vi.fn<Parameters<typeof agent.subscribe>[0]>()
