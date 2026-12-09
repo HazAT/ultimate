@@ -111,7 +111,7 @@ const launch = (editor: string, folder: string) =>
     })
   })
 
-const ASK_TOKENS = 8192
+const SUMMARY_TOKENS_WITHOUT_MODEL_LIMIT = 8192
 const TRANSCRIPT_TOOL_RESULT_CHARS = 2000
 const STARTER_TITLE_CHARS = 60
 const PROMPT_DERIVED_TITLE_CHARS = 80
@@ -183,7 +183,7 @@ async function ask(
     { systemPrompt, messages: [{ role: 'user', content: input, timestamp: Date.now() }] },
     {
       ...(thinking && thinking !== 'off' ? { reasoning: thinking } : {}),
-      maxTokens: Math.min(ASK_TOKENS, model.maxTokens || ASK_TOKENS),
+      maxTokens: model.maxTokens || SUMMARY_TOKENS_WITHOUT_MODEL_LIMIT,
       signal,
       ...affinity(model, session),
     },

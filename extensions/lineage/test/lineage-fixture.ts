@@ -53,7 +53,7 @@ export function section(server: Server, id: ConversationId) {
 
 /**
  * A faux server whose provider answers lineage summaries with LINEAGE SUMMARY and everything else with the last user
- * text echoed; `requests` keeps every conversation request's messages.
+ * text echoed; `requests` keeps every conversation request's messages, `condensedMaxTokens` each summary's output cap.
  */
 export async function fixture(reopen?: string) {
   const home = reopen ?? (await temp('ultimate-lineage-'))
@@ -61,13 +61,15 @@ export async function fixture(reopen?: string) {
   servers.push(server)
   const requests: Message[][] = []
   const condensed: string[] = []
+  const condensedMaxTokens: (number | undefined)[] = []
   /** While `condense` is set, compaction summaries wait for it. */
   const gate: { condense?: Promise<void> } = {}
-  const route: FauxResponseFactory = async (transcript) => {
+  const route: FauxResponseFactory = async (transcript, options) => {
     server.host.faux!.appendResponses([route])
     const [system, first] = transcript.messages
     if (textOf(system.content).startsWith('You condense')) {
       condensed.push(textOf(first.content))
+      condensedMaxTokens.push(options?.maxTokens)
       await gate.condense
       return fauxAssistantMessage(`LINEAGE SUMMARY of ${textOf(first.content).slice(0, 40)}`)
     }
@@ -83,7 +85,7 @@ export async function fixture(reopen?: string) {
     return fauxAssistantMessage(`echo ${textOf(last?.content)}`)
   }
   server.host.faux!.setResponses([route])
-  return { server, home, requests, condensed, gate }
+  return { server, home, requests, condensed, condensedMaxTokens, gate }
 }
 
 export const branchFrom = async (server: Server, args: Record<string, unknown>) => {
