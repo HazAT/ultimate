@@ -1,4 +1,4 @@
-import { mkdir, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -19,6 +19,8 @@ const commit = (root: string, ...args: string[]) =>
 /** A copy of Ultimate whose `main` has one commit of its own and lacks one new commit on origin. */
 async function diverged(home: string) {
   const root = await sourceCopy(home)
+  // This repository's own project settings turn update off; the copy tests it with none.
+  await rm(join(root, '.ultimate/settings.json'))
   await git(root, 'init', '-q', '-b', 'main')
   await git(root, 'add', '-A')
   await commit(root, '-m', 'base')
