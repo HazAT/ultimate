@@ -44,7 +44,7 @@ import type { OpenHost } from '../../../server/harness.ts'
 import subagents, { actions } from '../server.ts'
 import messages from '../../messages/server.ts'
 import watchdog from '../../watchdog/server.ts'
-import { ChildFailures, Runs, Standing, Started, SubagentSettled, Subagents } from '../api.ts'
+import { ChildFailures, Runs, Standing, Started, Subagents } from '../api.ts'
 import { ConversationsApi } from '../../conversations/api.ts'
 import { concludedIn, concludedOnceIn } from '../../conversations/projection.ts'
 import type { ActionContext } from '../../../server/actions.ts'
@@ -78,6 +78,7 @@ async function fixture(
     transcript: Parameters<FauxResponseFactory>[0],
   ) => ReturnType<FauxResponseFactory> | undefined,
   failures?: 'watchdog' | 'held',
+  options: { routes?: false } = {},
 ) {
   const ultimateRoot = await directory()
   const userHome = await directory()
@@ -184,8 +185,16 @@ async function fixture(
   prepared.registry.install(
     instructionGated ? gated(backend, 'ultimate.subagent-reporter', reportGate.phase!) : backend,
   )
+  const withoutRoutes = (installed: Extension): Extension => ({
+    ...installed,
+    hooks: installed.hooks!.map((registered) => {
+      const { onYield: _routes, ...handlers } = registered.handlers as Record<string, unknown>
+      return { ...registered, handlers }
+    }),
+  })
+  const routed = options.routes === false ? withoutRoutes(board) : board
   prepared.registry.install(
-    reportGate && !instructionGated ? gated(board, 'board.delivery', 'deliver') : board,
+    reportGate && !instructionGated ? gated(routed, 'board.delivery', 'deliver') : routed,
   )
   if (failures === 'held')
     services.implement(ChildFailures, {
@@ -1227,26 +1236,33 @@ describe('turns without an answer', () => {
     await again.harness.waitForIdle(context)
     expect(await reports(again)).toHaveLength(1)
   })
-  // An answer settled under a reporter from before reports went through messages has no route: its instruction
-  // reports it, once, beside any route of the same answer.
-  it('reports an answer its instruction settled without a route exactly once', async () => {
-    const f = await fixture()
+  // An answer settled under a reporter from before reports went through messages has no route: its settlement reports
+  // it, once, beside any route of the same answer. The fixture disables route creation for subagent children.
+  it('reports an answer its instruction or message settled without a route exactly once', async () => {
+    const f = await fixture(undefined, undefined, undefined, undefined, undefined, {
+      routes: false,
+    })
     await call(f.opened, { action: 'start', agent: 'scout', task: 'Ready', background: true })
     await until(async () => (await reports(f.opened)).length === 1)
     await f.opened.harness.waitForIdle(context)
     const [child] = await children(f.opened)
-    const routes = await f.opened.harness.commit(
-      (tx) => tx.scanTasks({ conversationId: child.conversationId, kind: 'board.route' }, 10),
-      context,
-    )
-    expect(routes.items).toHaveLength(1)
-    const log = eventHost(() => f.opened.harness, 'test').eventLog
-    expect(await log.recent({ events: [SubagentSettled] })).toHaveLength(1)
+    await messageChild(f.opened, child.conversationId, 'Again')
+    await until(async () => (await reports(f.opened)).length === 2)
+    await f.opened.harness.waitForIdle(context)
+    expect(
+      await f.opened.harness.commit(
+        (tx) => tx.scanTasks({ conversationId: child.conversationId, kind: 'board.route' }, 10),
+        context,
+      ),
+    ).toMatchObject({ items: [] })
     await f.opened.close()
     hosts.splice(hosts.indexOf(f.opened), 1)
     const resumed = await f.reopen()
     await resumed.harness.waitForIdle(context)
-    expect(await reports(resumed)).toHaveLength(1)
+    expect((await reports(resumed)).map((report) => report.data.body)).toEqual([
+      'Returned model: faux/faux-1\nChild: Ready',
+      expect.stringMatching(/^Returned model: faux\/faux-1\nChild: Message from #1:\nAgain/),
+    ])
   })
   // A coordinator stopped a child while its reports still waited in the coordinator's inbox; each arrived after stop.
   it('drops reports still queued for the parent when it stops the child', async () => {

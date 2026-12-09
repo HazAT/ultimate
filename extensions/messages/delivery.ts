@@ -229,11 +229,7 @@ export function delivery(host: ExtensionHost) {
         await runtime.commit(async (tx) => {
           const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
           const original = messages.find((item) => item.id === m.id)
-          if (
-            settled.status === 'unanswered' &&
-            typeof m.to === 'number' &&
-            m.from === (await childOf(tx, m.to))?.parent
-          )
+          if (typeof m.to === 'number' && m.from === (await childOf(tx, m.to))?.parent)
             await reportChild(host, tx, m.to, { input: settled })
           if (!m.reply || m.remote) {
             retainOneWayAnswer(original, answer)
