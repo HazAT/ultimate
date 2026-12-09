@@ -189,7 +189,8 @@ activity. Unknown names list the chapters; `chapter` and `project` cannot be com
 
 `system`, `conversations`, `entries`, `search`, `trace`, `traceTree` and `doc` take `{ project, machine? }` and then read that
 project, read-only; `doc` there reads conversation 1 unless one is named. `project` is a name (`my-app`) or a key
-(`github.com/acme/my-app`), case-insensitive. Only a running instance answers, found in this order:
+(`github.com/acme/my-app`), case-insensitive, or a local project's absolute path (`/home/me/my-app`), which tells
+apart two local projects of one name. Only a running instance answers, found in this order:
 
 - this project reads its own storage;
 - another running project on this machine answers over loopback (`ultimate.projects()`'s URL);

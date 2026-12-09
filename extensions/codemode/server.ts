@@ -482,7 +482,7 @@ export default function codemode(host: ExtensionHost) {
   const tellTool = defineTool({
     name: 'tell',
     description:
-      "Send another project's @ultimate a one-way message (only @ultimate reaches it, as a message from you, never the user), as @ultimate only: send it and end your turn. Its answer, if any, arrives later as that project's own tell; reply: true is refused. machine picks one instance when the project runs on several.",
+      "Send another project's @ultimate a one-way message (only @ultimate reaches it, as a message from you, never the user), as @ultimate only: send it and end your turn. Its answer, if any, arrives later as that project's own tell; reply: true is refused. project is a name, a key (github.com/owner/repo, from its origin remote) or, on this machine, the project's absolute path; when a name matches several projects, the error lists their paths. machine picks one instance when the project runs on several.",
     parameters: obj({
       project: str({ minLength: 1 }),
       text: str({ minLength: 1 }),
