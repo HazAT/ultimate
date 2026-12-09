@@ -565,14 +565,14 @@ it('makes an optional extension declare the optional extensions whose browser co
 import type { Recorded } from '../dictation/ui.solid.tsx'
 import { speech, splitReply } from '../read-aloud/ui.solid.tsx'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { Changed } from '../health/refs.ts'`
+import { Changed } from '../goal/refs.ts'`
   expect(
     diagnose('declared-requires', 'extensions/echo/dock.solid.tsx', dock).map(
       (message) => /echo runs ([a-z-]+)'s browser code/.exec(message)?.[1],
     ),
-  ).toEqual(['dictation', 'read-aloud', 'health'])
+  ).toEqual(['dictation', 'read-aloud', 'goal'])
   expect(diagnose('declared-requires', 'extensions/side-chat/dock.solid.tsx', dock)).toEqual([
-    expect.stringContaining("side-chat runs health's browser code"),
+    expect.stringContaining("side-chat runs goal's browser code"),
   ])
   expect(diagnose('declared-requires', 'extensions/conversations/rows.solid.tsx', dock)).toEqual([])
 })
@@ -581,21 +581,21 @@ const coreMessage = (optional: string) =>
   `conversations is core tier and imports optional ${optional}; declare a point in conversations that ${optional} provides, or react to an event.`
 
 it('keeps a core-tier extension to core-tier imports, runtime and type alike, and leaves optional ones free', () => {
-  // The tiers come from the repository's api.ts files: conversations, lineage and messages are core; phase and plan not.
+  // The tiers come from the repository's api.ts files: conversations, lineage and messages are core; goal and plan not.
   const source = `import { LineageApi } from '../lineage/api.ts'
 import type { MessagesData } from '../messages/refs.ts'
-import { usePhase } from '../phase/ui.tsx'
+import { useGoal } from '../goal/ui.tsx'
 import type { TaskLink } from '../plan/refs.ts'
 export { TaskChip } from '../plan/ui.tsx'
 import { git } from '../../lib/git.ts'
 const later = () => import('../questions/web.solid.tsx')`
   expect(lint('core-tier-deps', 'extensions/conversations/rows.tsx', source)).toEqual([
-    coreMessage('phase'),
+    coreMessage('goal'),
     coreMessage('plan'),
     coreMessage('plan'),
     coreMessage('questions'),
   ])
-  expect(lint('core-tier-deps', 'extensions/phase/web.solid.tsx', source)).toEqual([])
+  expect(lint('core-tier-deps', 'extensions/goal/web.solid.tsx', source)).toEqual([])
   expect(lint('core-tier-deps', 'test/example.test.ts', source)).toEqual([])
 })
 

@@ -42,6 +42,11 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
 7. **Settings page.** A Settings surface with collapsible sections; the ⌘K configuration commands open it at their
    section. The sidebar keeps To-dos, Running, Documents and Side chat.
 
+8. **Keep only System.** activity, info, tasks, debug, phase and health go; agents read `ultimate.trace`,
+   `taskGraph` and `catalogue` in codemode instead of `debug`. Context keeps only the token header above a
+   conversation. Status keeps only what the projects rail reads. Watchdog stays as code: its retry checks the
+   conversation at fire time and sends its own request id, which an automation's fire cannot do.
+
 ## Later
 
 - **One board:** messages, questions, inbox, notices and to-dos become one; plan and goal become one; review moves into
@@ -63,3 +68,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | 4. Automations rebuild   | 9165    | 882   |
 | 3b. Self-improvement     | 1       | 47    |
 | 5. The cut               | 8474    | 88    |
+| 8. Keep only System      | 8058    | 276   |

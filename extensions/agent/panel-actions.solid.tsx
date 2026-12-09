@@ -18,7 +18,7 @@ import {
   ContributedIcon,
 } from '@/sdk/solid'
 
-const quickPanels = ['todos', 'tasks', 'activity', 'info']
+const quickPanels = ['todos']
 
 const action =
   'flex size-7 items-center justify-center rounded-md p-0 font-normal transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring'

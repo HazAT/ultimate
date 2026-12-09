@@ -381,12 +381,8 @@ function ActionsMenu(props: MenuProps & { review?: () => void }) {
   let trigger: HTMLButtonElement | undefined
   let movedFocus = false
   const act = (value: string) => {
-    movedFocus = value === 'rename' || value === 'workspace' || value === 'review'
+    movedFocus = value === 'rename' || value === 'review'
     switch (value) {
-      case 'workspace':
-        shell.switchConversation(props.conversation.id)
-        shell.openPanel('info')
-        break
       case 'review':
         props.review?.()
         break
@@ -423,12 +419,6 @@ function ActionsMenu(props: MenuProps & { review?: () => void }) {
         class="w-44"
         finalFocus={() => (movedFocus ? null : (trigger ?? null))}
       >
-        <Show when={props.onRename && props.conversation.workspace}>
-          <DropdownMenuItem class="text-[12.5px]" value="workspace">
-            <GitBranch />
-            Workspace details
-          </DropdownMenuItem>
-        </Show>
         <Show when={props.review}>
           <DropdownMenuItem class="text-[12.5px]" value="review">
             <FileDiff />
