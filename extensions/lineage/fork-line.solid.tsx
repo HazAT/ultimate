@@ -9,6 +9,7 @@ export function ForkLine(props: {
   source: ConversationId
   at?: number
   fresh?: boolean
+  thread?: boolean
   label: string
   title: string
   onOpen: () => void
@@ -26,7 +27,7 @@ export function ForkLine(props: {
       <hr class="h-px min-w-4 flex-1 border-0 border-t border-dashed border-border" />
       <span class="flex min-w-0 items-center gap-1.5">
         <GitFork class="size-3 shrink-0 text-brand" />
-        <span class="shrink-0">forked from</span>
+        <span class="shrink-0">{props.thread ? 'thread of' : 'forked from'}</span>
         <Button
           aria-label={props.label}
           class="flex h-auto min-w-0 shrink items-center gap-1.5 rounded-none p-0 font-mono text-[11px] font-normal text-foreground/80 hover:text-foreground"
@@ -43,7 +44,12 @@ export function ForkLine(props: {
         </Button>
         <Show when={props.at}>{(at) => <span class="shrink-0">· {formatTime(at())}</span>}</Show>
         <span class="min-w-0 truncate max-sm:hidden">
-          · {props.fresh ? 'starts fresh from the handoff below' : 'forked with full history'}
+          ·{' '}
+          {props.thread
+            ? 'knows everything up to here'
+            : props.fresh
+              ? 'starts fresh from the handoff below'
+              : 'forked with full history'}
         </span>
       </span>
       <hr

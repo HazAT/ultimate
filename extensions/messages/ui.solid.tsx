@@ -36,6 +36,12 @@ export { CardActions, MessageExtras, WaitTimers } from './points.web.ts'
  * its first request; the provider renders its sections, skills and tools.
  */
 export { HandoffPrompt } from './points.web.ts'
+/**
+ * The card a thread's transcript starts with, the Handoff card's thread variant: `source` is the conversation it forked,
+ * `summary` the paragraph on the source before the fork (a placeholder while it is missing), `handoff` the thread start
+ * `handoffOf(entries, id, true)` read; its Source button calls `onOpenSource`.
+ */
+export { ThreadStartCard } from './handoff.solid.tsx'
 /** A stored assistant response whose speaker is external to Ultimate. */
 export { ExternalSpeaker } from './points.web.ts'
 /** An answer heading's mark, title and role, as stored answers show them; for a live answer that has no entry yet. */

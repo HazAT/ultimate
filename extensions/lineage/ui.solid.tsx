@@ -17,13 +17,16 @@ export { Branched, MemoryDoc } from './refs.ts'
 export type { MemoryItem } from './refs.ts'
 /**
  * The "forked from" row a fork's transcript starts with: `source` names the conversation it forked, `at` the time of
- * the fork point, `fresh` when it starts from a handoff instead of the history; the source button carries `label` and
- * `title`.
+ * the fork point, `fresh` when it starts from a handoff instead of the history, `thread` when it is a thread of `source`;
+ * the source button carries `label` and `title`.
  */
 export { ForkLine } from './fork-line.solid.tsx'
 /**
  * A coordinator branch's start, read from its loaded transcript: the reset it starts with, the brief it got as its
- * first input, its first system prompt and first answer; undefined for any other conversation or fork.
+ * first input, its first system prompt and first answer; undefined for any other conversation or fork. With `thread`,
+ * a thread's start instead: its `threads.start` entry as `reset`, its first `pi.user` entry as `brief`, the system
+ * prompt it runs with (its own first, else the source's latest), its first answer, and `inherited`, the source's last
+ * answer before the fork; undefined until both entries are loaded.
  */
 export { handoffOf } from './handoff.web.ts'
 export type { Handoff } from './handoff.web.ts'

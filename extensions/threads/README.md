@@ -24,6 +24,13 @@ concluded thread to its source at report time), and a branch's own input does no
 started, it started a branch, a branch of it landed, it closed. They are the breadcrumbs main reads to know what its
 threads are doing; the full story is in the thread.
 
-**UI.** The source's transcript shows "N replies · title" under the entry a thread forked from; it opens the thread
-in the right panel (`threads` panel), with its own transcript and composer. The sidebar lists threads under their
-conversation. Which thread is open is kept per source in UI state (`ext.threads.open`).
+**UI.** The source's transcript shows "N replies · title" under the entry a thread forked from ("replying…" while it
+works, "· closed" once closed); it opens the thread in the right panel (`threads` panel, a sheet on a phone), with its
+own transcript and composer and a header naming the thread, its source and the close X. An entry's **Thread** action
+opens the panel on an empty draft forked there (`ComposerRedirect` with its own draft key) and starts the thread when
+it is sent; on an entry that already has a thread it opens that one. The thread's transcript starts with the
+"thread of #N" fork line and the thread start card at its `threads.start` entry, the Handoff card's thread variant
+(`ThreadStartCard` in messages): the summary of the source before the fork, the system prompt, project memory, the
+first message in full and the context at start. The sidebar lists open threads under their source's row (`UnderRow`);
+a closed thread leaves it. `threads.note` entries render as one quiet line each in the source. Which thread or draft
+is open is kept per source in UI state (`ext.threads.open`, `ext.threads.draft`).
