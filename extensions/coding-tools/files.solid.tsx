@@ -10,11 +10,12 @@ import {
   ToolSection,
 } from '@/components/ai/tool.solid.tsx'
 import { languageFromPath } from '@/components/markdown/highlight.ts'
-import { useToolDuration, formatBytes, type SolidToolProps } from '@/sdk/solid'
+import { useAgent, useStore, useToolDuration, formatBytes, type SolidToolProps } from '@/sdk/solid'
 import { CodeBlock } from './code.solid.tsx'
 import { Diff } from './diff.solid.tsx'
 import { countChanges, editRows, rowsFromDetails } from './diff.web.ts'
 import { text, usePath } from './display.solid.tsx'
+import { EditorLink, useEditorHref } from './editor.solid.tsx'
 
 function lineCount(value: string) {
   if (!value) return 0
@@ -112,6 +113,12 @@ export function Read(props: SolidToolProps) {
   )
 }
 
+function useCallHref() {
+  const agent = useAgent()
+  const defaultCwd = useStore((state) => state.system?.execution.defaultCwd)
+  return useEditorHref(() => agent().cwd ?? defaultCwd())
+}
+
 function FileTitle(props: { path: string; verb: string }) {
   const shown = usePath(() => props.path)
   return (
@@ -130,9 +137,11 @@ export function Write(props: SolidToolProps) {
   const size = createMemo(() =>
     streaming() ? '' : ` · ${formatBytes(new TextEncoder().encode(content()).length)}`,
   )
+  const href = useCallHref()
   return (
     <Tool>
       <ToolHeader
+        action={streaming() ? undefined : <EditorLink href={href(path())} path={path()} />}
         aria-label={`Write call ${props.call.id}: ${path()}`}
         meta={
           <>
@@ -189,9 +198,17 @@ export function Edit(props: SolidToolProps) {
     const counts = countChanges(rows())
     return counts.added || counts.removed ? counts : undefined
   })
+  const href = useCallHref()
+  const firstChange = () => {
+    const row = rows().find((each) => each.type === 'add' || each.type === 'del')
+    return row?.new ?? row?.old
+  }
   return (
     <Tool>
       <ToolHeader
+        action={
+          streaming() ? undefined : <EditorLink href={href(path(), firstChange())} path={path()} />
+        }
         aria-label={`Edit call ${props.call.id}: ${path()}`}
         meta={
           <>
