@@ -3,7 +3,7 @@ import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { defineExtension } from '@earendil-works/pi-durable'
 import { describe, expect, it } from 'vitest'
-import { notices, prepareFauxServer as prepareServer, until, post, attach } from './helpers.ts'
+import { prepareFauxServer as prepareServer, until, post, attach } from './helpers.ts'
 import { context } from '../server/harness.ts'
 import type { ServerEvents } from '../shared/protocol.ts'
 import { fixture, orderedSource } from './server-fixture.ts'
@@ -259,7 +259,11 @@ export const actions = {
   // Landing e58fea8 changed shared/ui-state.ts with extensions that read it: they hot-reloaded into the old core with the
   // new document definition, every read of the stored document threw, and a lander and a subagent reporter faulted.
   it('holds extension reloads once the core changed on disk, until the new core loads them', async () => {
-    const { server, options } = await fixture(true)
+    const { server, options } = await fixture(true, {
+      probe: `import { defineExtension } from '@earendil-works/pi-durable'
+export default host => { globalThis.probeHost = host; return defineExtension({ name: 'probe' }) }`,
+    })
+    const probe = (globalThis as { probeHost?: { reloadExtensions(): Promise<void> } }).probeHost!
     const loaded = server.host.build().extensions.counter
     const landed = join(options.ultimateRoot, 'shared/landed.ts')
     await writeFile(landed, 'export const landed = 1\n')
@@ -267,8 +271,8 @@ export const actions = {
       join(options.ultimateRoot, 'extensions/counter/value.ts'),
       "export const value = 'new'",
     )
-    await until(async () =>
-      (await notices(server)).some((notice) => notice.message.includes('reloads wait')),
+    await expect(probe.reloadExtensions()).rejects.toThrow(
+      'Saved; it takes effect after the restart to the new core',
     )
     expect(server.host.build().extensions.counter).toBe(loaded)
     // Removing the file before the watcher tracks it raises no unlink event, leaving the held reload stuck.
