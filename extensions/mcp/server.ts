@@ -160,7 +160,7 @@ const HARNESS_RESULT_BYTES = 50 * 1024
 const HARNESS_RESULT_LINES = 2000
 
 function listing(server: Server, match: string | undefined) {
-  const pattern = match === undefined ? undefined : new RegExp(match, 'i')
+  const pattern = match === undefined ? undefined : new RegExp(match.replace(/^\(\?i\)/, ''), 'i')
   const tools = server.tools.filter((tool) => pattern?.test(tool.name) ?? true)
   const head = `${server.name}: ${tools.length} tools${pattern ? ` match ${pattern}` : ''}. Call one with mcp {server, tool, args}.`
   const full = [
