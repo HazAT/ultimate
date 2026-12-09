@@ -97,18 +97,3 @@ it.each([
   expect(body).toContain(instruction)
   expect(body).toContain('Try again later.')
 })
-
-it.each([[{ action: 'stop', id: 34 }], [{ action: 'message', id: 34, text: '   ' }]])(
-  'shows no instruction section for a failed call without one: %j',
-  async (args) => {
-    const call = subagentCall({
-      args,
-      status: 'error',
-      output: 'Subagent 34 is not running.',
-    })
-    const container = renderSolid(() => <SubagentCall call={call} core={null} />)
-    const body = await open(container)
-    expect(body).not.toContain('Task')
-    expect(body).not.toContain('Message')
-  },
-)

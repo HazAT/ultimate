@@ -547,22 +547,6 @@ describe('web extension registry', () => {
     expect(messageItems(registry.getSnapshot(), 'messageActions')).toHaveLength(3)
   })
 
-  it('lists message details apart from message actions, validating their shape', async () => {
-    const Detail = component('detail')
-    const registry = createRegistry()
-    await registry.setLoaders({
-      [path('builtin-z')]: async () => module({ messageDetails: [Detail] }),
-    })
-    expect(messageItems(registry.getSnapshot(), 'messageDetails')).toEqual([
-      { key: 'builtin-z:0', extension: 'builtin-z', version: 1, component: Detail },
-    ])
-    expect(messageItems(registry.getSnapshot(), 'messageActions')).toEqual([])
-    await reload(registry, 'builtin-z', { default: { messageDetails: {} } })
-    expect(registry.getSnapshot()[0]?.error).toBe(
-      'messageDetails must be an array of message detail components',
-    )
-  })
-
   it('lists surfaces with Agent first, then by order and title, a later facet winning an id', async () => {
     const icon = component('icon')
     const surface = (id: string, title: string, order?: number) => ({

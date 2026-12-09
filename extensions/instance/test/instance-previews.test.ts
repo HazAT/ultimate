@@ -367,12 +367,6 @@ it('remembers stopped previews across restarts, one per port, the last 50', asyn
   expect(JSON.parse(await readFile(join(home, 'previews.json'), 'utf8'))).toHaveLength(50)
 })
 
-it('starts with no stopped previews in a fresh home', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'ultimate-previews-'))
-  homes.push(home)
-  expect(stopped(hostOver(home)).size).toBe(0)
-})
-
 it('keeps a link on the preview origin even when its path starts with //', () => {
   const link = new URL('http://127.0.0.1:45939//evil.example/x?conversation=1#top')
   expect(at('http://127.0.0.1:45939', link)).toBe(

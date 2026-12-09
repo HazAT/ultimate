@@ -1,7 +1,7 @@
 import type { OverviewRow } from '../conversations/types.ts'
 import type { Message, Question } from '../messages/api.ts'
 import type { LandedData } from '../workspaces/api.ts'
-import type { Answer } from '../questions/refs.ts'
+import type { Answer } from '../messages/refs.ts'
 
 export type Push = {
   title: string

@@ -82,7 +82,7 @@ Routing cannot loop: answers go only up, to the starter.
 
 ### Waits
 
-A conversation's wait is derived from existing records, in order: work, an open user question, a subscribed timer (the
+A conversation's wait is derived from existing records, in order: work, an open user question, a subscribed one-shot timer (the
 `WaitTimers` point, which automations provides). Rows name it (`waits on <timer> · <time>`). A branch that only
 reported, or @ultimate after messaging another project, waits on nothing.
 
@@ -107,7 +107,27 @@ arrives, read as `Answer to message N, which your message M replaced:`. Standing
 and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits on the board. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
 started it (@ultimate when a coordinator or side chat started it), and the answer a `board.answered` note there;
 neither starts a run. While a sender has questions open, its next input is preceded by a `board.open` line listing
-them. `questions` render as the [questions](../questions/README.md) extension's answer card.
+them.
+
+`questions` are declared by the `ask` and validated at the tool boundary (`questions.ts`): the tool refuses, naming the
+question, no questions, a choice or multi with fewer than two options or repeated labels or keys, an option that is
+"Something else"/"Other" (the card adds it), a scale without an ascending range of at most 10 steps, and repeated
+question texts or refs. The card renders exactly what was declared; nothing is extracted from text.
+
+### Answer card
+
+Under the outgoing `ask` card in the asker's transcript, and under the selected item on the board. One question is open
+at a time; the others fold to a line with their answer (`1b drop them`) or "not answered". Kinds: `choice`, `multi`,
+`confirm` (Yes/No), `scale` and `text`; options offer "Something else…", and an option's Markdown `preview` shows beside
+it. Recommended options carry a "my pick" chip and start chosen. A note field goes after the answer lines, or alone
+("Send note"). Sending locks the card and turns Send into **Undo** for 3 s; holding Send for 1 s sends at once.
+Dismiss closes the message without an answer; beside it the `messages.card-actions` point (`CardActions`) takes another
+extension's control (side chat's **Talk it through**). A message without questions gets a one-line answer field.
+On desktop, 1–9 or an option's letter (`y`/`n` for Yes/No, `o` for Something else) chooses, ↑/↓ moves, Enter goes to
+the next question or sends, ⇧Enter sends at once, `/` focuses the note, Esc clears an answer or, while Undo fills,
+undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
+`data-receded`. What the user picked and typed lives in durable UI state by message (`ext.questions.cards`, a name kept from before) until the
+message settles.
 
 `/?conversation=<c>&message=<m>` (a notification's link) opens at that question while it is open, as
 `messages:open {conversation, message}` does.
@@ -160,8 +180,14 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
   what they said there (the card reads "@ultimate answered for you"), or with `dismiss` closes it, with `text` as the
   reason.
 - `caller { conversation, call }` → `{ entry? }`: the entry of a nested call's codemode script.
+- `answer { messageId, answers: [{ question, answer }], note? }` (user-only) validates against the message's questions,
+  refusing unknown or duplicate answers, and posts the user's reply to the sender in the message's own numbering
+  (`1a. Topic: option`, `2a,c. Topic: a, c`, `3: text`, then `Note: …`); `answer { messageId, text }` posts `text`.
+  Returns `{ id }`. Admission verifies the message is still open, so concurrent answers produce exactly one reply.
+- `dismiss { messageId }` (user-only) marks the message `dismissed` and posts a one-way note to the sender, starting no
+  run. A message that is no longer open is refused.
 
-Browser points (`points.web.ts`): `messages.answers` (the answer card under a message),
+Browser points (`points.web.ts`): `messages.card-actions` (a control beside the answer card's Dismiss),
 `messages.external-speaker` (names the speaker of an entry from an external harness) and `messages.wait-timers`.
 
 There is no user posting action: users type in a conversation or answer a card. `MessagesApi` (`api.ts`) exposes

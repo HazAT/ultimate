@@ -1,16 +1,12 @@
-import { Brain, Search, Trash2 } from '@lucide/solid'
+import { Search, Trash2 } from '@lucide/solid'
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
 import {
-  Header,
-  Sidebar,
-  StatusLine,
   api,
   cn,
-  column,
   defineWebExtension,
   errorMessage,
   events,
@@ -34,7 +30,8 @@ import { MemoryCall, RememberCall } from './calls.solid.tsx'
 import { ForgetAction, MemoryDoc } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
 import { Branched, Note, Woken } from './rows.solid.tsx'
-import { MEMORY_FOCUS, MEMORY_SURFACE } from './ui.solid.tsx'
+import { MEMORY_FOCUS, MEMORY_SECTION } from './ui.solid.tsx'
+import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
 
 function MemorySource(props: { source: string; slug: string }) {
   const parsed = createMemo(() => {
@@ -168,7 +165,13 @@ const kindDots: Record<MemoryItem['kind'], string> = {
   archive: 'bg-muted-foreground/30',
 }
 
-function MemorySurface() {
+export function MemorySummary() {
+  const memory = useDocOf(() => ROOT, MemoryDoc)
+  const count = () => Object.keys(memory()?.memories ?? {}).length
+  return <>{count() === 1 ? '1 memory' : `${count()} memories`}</>
+}
+
+export function MemorySection() {
   const [filter, setFilter] = createSignal('')
   const needle = createMemo(() => filter().trim().toLowerCase())
   const memory = useDocOf(() => ROOT, MemoryDoc)
@@ -190,84 +193,63 @@ function MemorySurface() {
     ),
   )
   return (
-    <>
-      <div class="flex min-h-0 flex-1">
-        <Sidebar />
-        <main class="flex min-w-0 flex-1 flex-col">
-          <Header>
-            <span class="flex shrink-0 items-center gap-2 text-[13px] font-medium">
-              <Brain class="size-4 text-muted-foreground" />
-              Memory
-            </span>
-          </Header>
-          <div class="min-h-0 flex-1 overflow-y-auto" data-lineage-memory-surface>
-            <div class={cn(column(), 'pt-4 pb-10')}>
-              <Show
-                when={slugs().length > 0}
-                fallback={
-                  <p class="py-8 text-[12.5px] text-muted-foreground">
-                    No memories yet. @ultimate keeps what future branches need here as work lands.
-                  </p>
-                }
-              >
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-3">
-                  <p class="min-w-0 font-mono text-[10.5px] text-muted-foreground">
-                    {needle() ? `${matches().length} of ${slugs().length}` : slugs().length}{' '}
-                    memories
-                  </p>
-                  <label class="ml-auto flex h-7 min-w-0 items-center gap-1.5 rounded-md border border-border/70 px-2 focus-within:border-ring max-sm:w-full sm:w-56">
-                    <Search class="size-3 shrink-0 text-muted-foreground" />
-                    <Input
-                      aria-label="Filter memories"
-                      class="h-auto w-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-mono text-[11px] outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0"
-                      onKeyDown={(event) => {
-                        if (event.key === 'Escape') setFilter('')
-                      }}
-                      onValueChange={setFilter}
-                      placeholder="filter"
-                      value={filter()}
-                    />
-                  </label>
+    <div class="px-3" data-lineage-memory>
+      <Show
+        when={slugs().length > 0}
+        fallback={
+          <p class="py-2 text-[12.5px] text-muted-foreground">
+            No memories yet. @ultimate keeps what future branches need here as work lands.
+          </p>
+        }
+      >
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p class="min-w-0 text-[12.5px] text-muted-foreground">
+            What every new branch starts from. Only @ultimate writes it.
+          </p>
+          <label class="ml-auto flex h-7 min-w-0 items-center gap-1.5 rounded-md border border-border/70 px-2 focus-within:border-ring max-sm:w-full sm:w-56">
+            <Search class="size-3 shrink-0 text-muted-foreground" />
+            <Input
+              aria-label="Filter memories"
+              class="h-auto w-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-mono text-[11px] outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setFilter('')
+              }}
+              onValueChange={setFilter}
+              placeholder="filter"
+              value={filter()}
+            />
+          </label>
+        </div>
+        <Show when={matches().length === 0}>
+          <p class="py-6 font-mono text-[11.5px] text-muted-foreground/70">
+            No memory mentions “{filter().trim()}”.
+          </p>
+        </Show>
+        <For each={kindSections}>
+          {([kind, title]) => {
+            const shown = createMemo(() => matches().filter((slug) => item(slug).kind === kind))
+            return (
+              <Show when={shown().length > 0}>
+                <div class="mt-5" data-memory-kind={kind}>
+                  <h3 class="flex items-center gap-1.5 border-b border-border/60 pb-1.5 section-label">
+                    <span class={cn('size-1.5 rounded-full', kindDots[kind])} />
+                    {title}
+                    <span class="text-muted-foreground/60">{shown().length}</span>
+                  </h3>
+                  <ul class="-mx-2 flex flex-col pt-1">
+                    <For each={shown()}>
+                      {(slug) => <MemoryRow item={item(slug)} now={now()} slug={slug} />}
+                    </For>
+                  </ul>
                 </div>
-                <Show when={matches().length === 0}>
-                  <p class="py-8 font-mono text-[11.5px] text-muted-foreground/70">
-                    No memory mentions “{filter().trim()}”.
-                  </p>
-                </Show>
-                <For each={kindSections}>
-                  {([kind, title]) => {
-                    const shown = createMemo(() =>
-                      matches().filter((slug) => item(slug).kind === kind),
-                    )
-                    return (
-                      <Show when={shown().length > 0}>
-                        <div class="mt-6" data-memory-kind={kind}>
-                          <h3 class="flex items-center gap-1.5 border-b border-border/60 pb-1.5 section-label">
-                            <span class={cn('size-1.5 rounded-full', kindDots[kind])} />
-                            {title}
-                            <span class="text-muted-foreground/60">{shown().length}</span>
-                          </h3>
-                          <ul class="-mx-2 flex flex-col pt-1">
-                            <For each={shown()}>
-                              {(slug) => <MemoryRow item={item(slug)} now={now()} slug={slug} />}
-                            </For>
-                          </ul>
-                        </div>
-                      </Show>
-                    )
-                  }}
-                </For>
               </Show>
-            </div>
-          </div>
-        </main>
-      </div>
-      <StatusLine />
-    </>
+            )
+          }}
+        </For>
+      </Show>
+    </div>
   )
 }
-
-const MEMORY_AFTER_REVIEW_ORDER = 70
 
 export default defineWebExtension({
   tools: { memory: MemoryCall, remember: RememberCall },
@@ -277,17 +259,17 @@ export default defineWebExtension({
     'lineage.finished': Note,
     'lineage.woken': Woken,
   },
-  surfaces: [
-    {
-      id: MEMORY_SURFACE,
-      title: 'Memory',
-      icon: Brain,
-      description:
-        'What every new branch starts from: decisions, facts, lessons and archived features',
-      order: MEMORY_AFTER_REVIEW_ORDER,
-      component: MemorySurface,
-    },
-  ],
   slots: { 'transcript.start': [ForkMarker] },
-  provides: [provide(TranscriptMarks, forkPoints), provide(TranscriptMark, ForkedHere)],
+  provides: [
+    provide(TranscriptMarks, forkPoints),
+    provide(TranscriptMark, ForkedHere),
+    settingsSection({
+      id: MEMORY_SECTION,
+      title: 'Memory',
+      order: 5,
+      summary: MemorySummary,
+      body: MemorySection,
+    }),
+  ],
+  commands: [{ id: 'lineage.memory', title: 'Memory…', run: () => openSettings(MEMORY_SECTION) }],
 })

@@ -17,6 +17,7 @@ import { MessageNavigation } from './navigation.solid.tsx'
 import { OpenMessages } from './open.solid.tsx'
 import { QuestionPointer } from './pointer.solid.tsx'
 import { OffscreenQuestions } from './waiting.solid.tsx'
+import { CrossSurfaceDraftSweep } from './sweep.solid.tsx'
 import { StandingDoc } from '../subagents/refs.ts'
 import type { MessagesData } from './refs.ts'
 
@@ -25,7 +26,7 @@ const hidden = HiddenEntry
 
 export default defineWebExtension({
   slots: {
-    overlay: [MessageNavigation],
+    overlay: [MessageNavigation, CrossSurfaceDraftSweep],
     'composer.status': [OpenMessages],
     'transcript.top': [OffscreenQuestions],
   },

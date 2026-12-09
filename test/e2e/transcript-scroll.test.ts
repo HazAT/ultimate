@@ -6,28 +6,23 @@ import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/provid
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { chromium } from 'playwright-core'
-import { afterEach, expect, it } from 'vitest'
-import { browserBinary } from '../../extensions/browser/server.ts'
+import { afterAll, beforeAll, expect, it } from 'vitest'
 import { context } from '../../server/harness.ts'
-import { prebuiltServer, post, removeTemp, temp, until } from '../helpers.ts'
+import { prebuiltServer, post, temp, until } from '../helpers.ts'
+import { browserPages } from './browser-pages-helpers.ts'
 
-const cleanup: (() => Promise<void>)[] = []
-afterEach(async () => {
-  for (const close of cleanup.splice(0).toReversed()) await close()
+let server: Awaited<ReturnType<typeof prebuiltServer>>
+beforeAll(async () => {
+  const home = await temp('ultimate-transcript-scroll-')
+  server = await prebuiltServer({ userHome: home, home: join(home, 'state') })
 })
+afterAll(async () => server?.close())
+const newPage = browserPages(chromium)
 
 const paragraph = (n: number) =>
   `## Part ${n}\n\n${'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(10)}`
 
 it('follows, escapes, returns and keeps the read row in place while history pages in', async () => {
-  const home = await temp('ultimate-transcript-scroll-')
-  cleanup.push(() => removeTemp(home))
-  const server = await prebuiltServer({
-    userHome: home,
-    home: join(home, 'state'),
-    port: 0,
-  })
-  cleanup.push(() => server.close())
   let release: (() => void) | undefined
   const route: FauxResponseFactory = async (transcript) => {
     server.host.faux!.appendResponses([route])
@@ -55,13 +50,7 @@ it('follows, escapes, returns and keeps the read row in place while history page
     context,
   )
 
-  const browser = await chromium.launch({
-    executablePath: await browserBinary(),
-    headless: true,
-    env: { ...process.env, TMPDIR: undefined },
-  })
-  cleanup.push(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const page = await newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${server.url}/?conversation=${id}`)
   await page.locator('[data-ui="transcript"] [data-ui="tool"]').last().waitFor()
   // A row a renderer leaves empty (conversations' renderer of its identity note returns null) is hidden, and no
@@ -165,20 +154,13 @@ it('follows, escapes, returns and keeps the read row in place while history page
   await page.locator('textarea').fill('last')
   await page.keyboard.press('Enter')
   await until(async () => (await place()).distance <= 1, 10_000)
+  await conversation.waitForIdle(context)
 })
 
 // A tab left open kept every entry that streamed past the window as history, so it only grew: on a long branch
 // conversation it reached 48,664 DOM nodes and 85,000 accessibility nodes, and Chrome's browser process, which mirrors
 // the accessibility tree whenever an assistive app is running, held about 80 MB more for that one tab.
 it('lets go of history far above the end while it follows, and pages it back in', async () => {
-  const home = await temp('ultimate-transcript-let-go-')
-  cleanup.push(() => removeTemp(home))
-  const server = await prebuiltServer({
-    userHome: home,
-    home: join(home, 'state'),
-    port: 0,
-  })
-  cleanup.push(() => server.close())
   const answer: FauxResponseFactory = async () => {
     server.host.faux!.appendResponses([answer])
     return fauxAssistantMessage(paragraph(1))
@@ -190,13 +172,7 @@ it('lets go of history far above the end while it follows, and pages it back in'
     (await conversation.submit({ type: 'input', content }, context)).wait(context)
   await say('turn 0')
 
-  const browser = await chromium.launch({
-    executablePath: await browserBinary(),
-    headless: true,
-    env: { ...process.env, TMPDIR: undefined },
-  })
-  cleanup.push(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const page = await newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${server.url}/?conversation=${id}`)
   const turn = (n: number) =>
     page.locator('[data-ui="transcript"]').getByText(`turn ${n}`, { exact: true })
@@ -225,14 +201,6 @@ it('lets go of history far above the end while it follows, and pages it back in'
 
 // Letting go of rows above a selection the reader is still dragging moved the text under the pointer.
 it('keeps history while the reader selects text, and lets go once the pointer is up', async () => {
-  const home = await temp('ultimate-transcript-let-go-selecting-')
-  cleanup.push(() => removeTemp(home))
-  const server = await prebuiltServer({
-    userHome: home,
-    home: join(home, 'state'),
-    port: 0,
-  })
-  cleanup.push(() => server.close())
   const answer: FauxResponseFactory = async () => {
     server.host.faux!.appendResponses([answer])
     return fauxAssistantMessage(paragraph(1))
@@ -244,13 +212,7 @@ it('keeps history while the reader selects text, and lets go once the pointer is
     (await conversation.submit({ type: 'input', content }, context)).wait(context)
   await say('turn 0')
 
-  const browser = await chromium.launch({
-    executablePath: await browserBinary(),
-    headless: true,
-    env: { ...process.env, TMPDIR: undefined },
-  })
-  cleanup.push(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const page = await newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${server.url}/?conversation=${id}`)
   const turn = (n: number) =>
     page.locator('[data-ui="transcript"]').getByText(`turn ${n}`, { exact: true })
@@ -275,14 +237,6 @@ it('keeps history while the reader selects text, and lets go once the pointer is
 // view up before the follow saw them, and the follow took that for the reader leaving: a warm revisit stayed 95 px
 // short of the end on real data.
 it('opens every conversation at its end, cold and warm, until the reader scrolls', async () => {
-  const home = await temp('ultimate-transcript-open-')
-  cleanup.push(() => removeTemp(home))
-  const server = await prebuiltServer({
-    userHome: home,
-    home: join(home, 'state'),
-    port: 0,
-  })
-  cleanup.push(() => server.close())
   const answer: FauxResponseFactory = async () => {
     server.host.faux!.appendResponses([answer])
     return fauxAssistantMessage(paragraph(1))
@@ -308,13 +262,7 @@ it('opens every conversation at its end, cold and warm, until the reader scrolls
     ids.push(id)
   }
 
-  const browser = await chromium.launch({
-    executablePath: await browserBinary(),
-    headless: true,
-    env: { ...process.env, TMPDIR: undefined },
-  })
-  cleanup.push(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const page = await newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${server.url}/?conversation=${ids[0]}`)
   const distance = () =>
     page.evaluate(() => {
@@ -334,4 +282,62 @@ it('opens every conversation at its end, cold and warm, until the reader scrolls
     expect({ id, distance: await distance() }).toEqual({ id, distance: 0 })
     expect(await page.locator('[aria-label="Scroll to bottom"]').count()).toBe(0)
   }
+})
+
+it('keeps the reading position, the caret and keys typed during the reload', async () => {
+  server.host.faux!.setResponses(
+    Array.from({ length: 8 }, (_, n) =>
+      fauxAssistantMessage(`Reply ${n}\n\n${'A long paragraph of reply text. '.repeat(60)}`),
+    ),
+  )
+  const id = (await post(server, '/api/conversations', {})).data.id as ConversationId
+  const conversation = (await server.harness.conversation(id, context))!
+  for (let n = 0; n < 8; n++)
+    await (
+      await conversation.submit({ type: 'input', content: `question ${n}` }, context)
+    ).wait(context)
+
+  const page = await newPage({ viewport: { width: 1200, height: 800 } })
+  await page.goto(`${server.url}/?conversation=${id}`)
+  const transcript = page.locator('#app [data-ui="transcript"]')
+  await transcript.getByText('Reply 7').waitFor()
+  const reading = () =>
+    page.evaluate(() => {
+      const scroll = document.querySelector('#app [data-ui="transcript"]')!.parentElement!
+      const viewTop = scroll.getBoundingClientRect().top
+      const row = [...scroll.querySelectorAll('[data-entry-id]')].find(
+        (element) => element.getBoundingClientRect().bottom > viewTop,
+      )!
+      return {
+        entry: row.getAttribute('data-entry-id'),
+        top: Math.round(row.getBoundingClientRect().top - viewTop),
+        fromBottom: Math.round(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop),
+      }
+    })
+  await until(async () => (await reading()).fromBottom <= 1)
+  await transcript.hover()
+  await page.mouse.wheel(0, -2500)
+  await until(async () => (await reading()).fromBottom > 2000)
+  const before = await reading()
+
+  const box = page.locator('#app textarea').first()
+  await box.click()
+  await page.keyboard.type('hello world')
+  await box.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(5, 5))
+
+  await page.reload({ waitUntil: 'commit' })
+  await page.locator('#resume').waitFor({ state: 'attached' })
+  await page.keyboard.type('XY')
+  await box.waitFor({ state: 'attached' })
+  await page.keyboard.type('Z')
+  await page.locator('#resume').waitFor({ state: 'detached' })
+
+  expect(await reading()).toEqual(before)
+  expect(
+    await box.evaluate((element: HTMLTextAreaElement) => ({
+      value: element.value,
+      caret: element.selectionStart,
+      focused: document.activeElement === element,
+    })),
+  ).toEqual({ value: 'helloXYZ world', caret: 8, focused: true })
 })

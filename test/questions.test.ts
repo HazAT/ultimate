@@ -10,17 +10,13 @@ import type { OpenHost } from '../server/harness.ts'
 import type { ActionContext } from '../server/actions.ts'
 import messagesExtension, {
   actions as messageActions,
-  gist,
+  userActions,
 } from '../extensions/messages/server.ts'
 import { Started } from '../extensions/messages/addresses.ts'
 import { Messages } from '../extensions/messages/api.ts'
 import type { Message, Question } from '../extensions/messages/api.ts'
 import { checkQuestions } from '../extensions/messages/questions.ts'
-import questionsExtension, {
-  actions,
-  answerText,
-  userActions,
-} from '../extensions/questions/server.ts'
+import { answerText } from '../lib/question-answers.ts'
 import { Standing } from '../extensions/subagents/api.ts'
 import type { SubagentsService } from '../extensions/subagents/api.ts'
 import { landingPending, Workspaces } from '../extensions/workspaces/workspaces.ts'
@@ -67,7 +63,7 @@ async function fixture() {
   const services = new Map<string, unknown>()
   const openers: (() => Promise<void>)[] = []
   const closers: (() => Promise<void>)[] = []
-  const events = eventHost(() => opened.harness, 'questions')
+  const events = eventHost(() => opened.harness, 'messages')
   openers.push(async () => void (await events.start()))
   closers.push(async () => void (await events.stop()))
   const host = createTestExtensionHost({
@@ -98,7 +94,6 @@ async function fixture() {
     concludedOnceIn: async () => new Set(),
   })
   prepared.registry.install(messagesExtension(host))
-  prepared.registry.install(questionsExtension(host))
   const observed: string[] = []
   /** Runs with each input the agent reads, as an agent's tool calls would during its turn. */
   let heard: ((text: string) => Promise<unknown>) | undefined
@@ -169,8 +164,9 @@ async function fixture() {
   }
   const action = (conversationId?: number) =>
     ({ host, conversationId, signal: new AbortController().signal }) as ActionContext
-  const answer = (args: Parameters<typeof actions.answer>[0]) => actions.answer(args, action())
-  const dismiss = (messageId: number) => actions.dismiss({ messageId }, action())
+  const answer = (args: Parameters<typeof messageActions.answer>[0]) =>
+    messageActions.answer(args, action())
+  const dismiss = (messageId: number) => messageActions.dismiss({ messageId }, action())
   const settle = (by: number, args: { messageId: number; text: string; dismiss?: boolean }) =>
     messageActions.settle(args, action(by))
   /** An open card-less question, as one asked before ask required questions. */
@@ -302,7 +298,7 @@ describe('questions on a message', () => {
     const f = await fixture()
     const id = await f.ultimate()
     const { message } = await f.ask(id, { text: 'Decide these.', questions: decisions })
-    expect(userActions).toEqual(['answer', 'dismiss'])
+    expect(userActions).toEqual(['answer', 'dismiss', 'remote'])
     await expect(
       f.answer({ messageId: message!.id, answers: [{ question: 'Unknown', answer: 'Yes' }] }),
     ).rejects.toThrow('Unknown question')
@@ -575,12 +571,5 @@ describe('answer text', () => {
         },
       ])[0].options!.map((o) => o.label),
     ).toEqual(['This repo', 'Other repos too'])
-  })
-
-  it('names a message by its questions in the open-questions note, else by its asking line', () => {
-    expect(gist({ text: 'Decide.', questions: decisions })).toBe(
-      'questions 1. Scope; 2. Suites; 3. Land it?; 4. How finished is it?; 5. Name',
-    )
-    expect(gist({ text: 'Done.\n\nShould I submit it?' })).toBe('Should I submit it?')
   })
 })

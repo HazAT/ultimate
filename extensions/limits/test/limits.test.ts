@@ -13,7 +13,7 @@ import type { Extension } from '@earendil-works/pi-durable'
 import { afterEach, expect, it, vi } from 'vitest'
 import { until } from '../../../test/helpers.ts'
 import { claudeReading, codexReading } from '../readings.ts'
-import limits, { apply, CODEX_EVERY, codexDue, docs, fetchCodex } from '../server.ts'
+import limits, { apply, docs, fetchCodex } from '../server.ts'
 import type { LimitsState } from '../refs.ts'
 
 const now = Date.parse('2026-11-29T12:00:00Z')
@@ -95,12 +95,6 @@ it('keeps the last Codex windows when a refresh fails, and never stores provider
   log.mockRestore()
   expect(JSON.stringify(doc)).not.toContain('secret')
   expect(logged.join('\n')).not.toContain('secret')
-})
-
-it('asks Codex at most once every 10 minutes, failed asks included', () => {
-  expect(codexDue(undefined, now)).toBe(true)
-  expect(codexDue({ readings: {}, codexAskedAt: now - CODEX_EVERY + 1 }, now)).toBe(false)
-  expect(codexDue({ readings: {}, codexAskedAt: now - CODEX_EVERY }, now)).toBe(true)
 })
 
 async function launch(storage = new MemoryStorage(), codex = false, seed?: LimitsState) {
