@@ -96,4 +96,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | G. Get ready only (with tests; 2545 / 335 without)                                                                                     | 3326    | 458   |
 | F. One goal (plan and goal become one goal ledger per conversation)                                                                    | 3393    | 699   |
 | D. One message tool                                                                                                                    | 1292    | 432   |
-| E. One board (with tests; 784 / 604 without)                                                                                           | 1236    | 666   |
+| E. One board (with tests; 788 / 634 without)                                                                                           | 1241    | 752   |
