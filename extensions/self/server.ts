@@ -19,23 +19,19 @@ import { WatchFailedEntry } from './entries.shared.ts'
 
 export default function self(host: ExtensionHost) {
   const workspaces = host.need(WorkspacesApi)
-  host.react(
-    'watch-failed',
-    [NoticeEvent],
-    async (tx, { data }) => {
-      if (data.extension !== 'core' || !isWatchFailure(data.message)) return
-      const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
-      if (ultimate === undefined) return
-      await host.need(ConversationsApi).submitAfter(tx, ultimate, {
-        type: 'input',
-        requestId: `self.watch-failed:${host.system().process.startedAt}`,
-        content: `[watch failed] ${data.message}\nFix it (it may need the user for sudo), or tell the user. Other folders that fail before the restart show only in the Activity panel.`,
-        entry: { kind: WatchFailedEntry.kind, data: { message: data.message } },
-        whenBusy: 'followUp',
-      })
-    },
-    { from: 'now' },
-  )
+  host.react('watch-failed', [NoticeEvent], async (tx, { at, data }) => {
+    const earlierProcess = Date.parse(at) < performance.timeOrigin
+    if (earlierProcess || data.extension !== 'core' || !isWatchFailure(data.message)) return
+    const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
+    if (ultimate === undefined) return
+    await host.need(ConversationsApi).submitAfter(tx, ultimate, {
+      type: 'input',
+      requestId: `self.watch-failed:${performance.timeOrigin}`,
+      content: `[watch failed] ${data.message}\nFix it (it may need the user for sudo), or tell the user. Other folders that fail before the restart show only in the Activity panel.`,
+      entry: { kind: WatchFailedEntry.kind, data: { message: data.message } },
+      whenBusy: 'followUp',
+    })
+  })
   return defineExtension({
     name: 'self',
     sections: [
