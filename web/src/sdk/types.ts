@@ -389,33 +389,15 @@ export const ErrorReport = definePoint<
   { title: string; send: (report: string) => void } | undefined
 >('ultimate.errorReport')
 
-/** How a file reached a prompt box. */
-export type UploadSource = 'paste' | 'drop' | 'file' | 'recording'
-
 /**
- * Where the composer puts a file that is not an inline image. A provider with `accepts` (a MIME prefix such as
- * `video/`) takes the files it names (`video` provides one); the last provider without it takes the rest
- * (`attachments`). `upload` stores the file, may report a short `status` and a `progress` from 0 to 1 while it
- * works, stops when `signal` aborts (the chip was removed), and resolves with what the prompt references: `path`, the
- * prompt `line` when the provider writes its own (otherwise the standard attached-file line), the chip's `note`, and
- * an `image` URL the chip shows instead of its file icon (a video's first frame). `preview`, called while a sent
- * message's chip renders, reads the image for a `line` the provider wrote, so sent chips show it too.
- * Files up to `maxBytes` attach, and the host keeps them `keptMs`. Without a provider only images attach.
+ * Where the composer puts a file that is not an inline image (`attachments` provides it). `upload` stores the file,
+ * stops when `signal` aborts (the chip was removed), and resolves with the `path` the prompt references. Files up to
+ * `maxBytes` attach, and the host keeps them `keptMs`. Without a provider only images attach.
  */
 export const FileUpload = definePoint<
   null,
   | {
-      accepts?: string
-      upload: (
-        file: File,
-        options: {
-          source: UploadSource
-          conversation: ConversationId | undefined
-          status: (note: string, progress?: number) => void
-          signal: AbortSignal
-        },
-      ) => Promise<{ path: string; line?: string; note?: string; image?: string }>
-      preview?: (line: string) => Accessor<string | undefined>
+      upload: (file: File, options: { signal: AbortSignal }) => Promise<{ path: string }>
       maxBytes: number
       keptMs: number
     }
@@ -469,23 +451,6 @@ export const DictationShortcut = definePoint<
   null,
   { gesture: 'hold' | 'tap'; keys: string } | undefined
 >('ultimate.dictationShortcut')
-/**
- * What a prompt box's record control gets, beside its attach button: `draft` is the box's draft key (boxes showing one
- * conversation share it; a box without one is keyed by its `name`, so give such boxes distinct names), `attach` adds recorded files to that box like a drop (as `source`, `recording` by default; a
- * recording waits for a send in flight, then attaches even to a busy box) and resolves once their uploads settle, false
- * when the box refused them or moved to another draft meanwhile, and
- * `recording` turns the box's hairline red while true. Nothing shows while nothing provides it.
- */
-export const PromptRecorder = definePoint<
-  {
-    name: string
-    draft: number | string | undefined
-    attach: (files: readonly File[], source?: UploadSource) => Promise<boolean>
-    recording: (on: boolean) => void
-  },
-  JSX.Element
->('ultimate.promptRecorder')
-
 export type PromptInput = {
   text: string
   images: { data: string; mimeType: string }[]

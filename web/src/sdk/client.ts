@@ -50,10 +50,7 @@ export const reads = createReads(api, store)
 
 const { shares: followsSharedUiState, ...tabOnly } = tabWrites({
   driven,
-  detached:
-    sessionStorage.getItem('ultimate.detached') === '1' ||
-    initialUrl.searchParams.has('showme') ||
-    initialUrl.searchParams.has('shell'),
+  detached: sessionStorage.getItem('ultimate.detached') === '1',
   webdriver: navigator.webdriver,
 })
 
@@ -85,26 +82,6 @@ export const bundle = document.querySelector<HTMLMetaElement>('meta[name=ultimat
 
 const reloadNoticeMs = 600
 let switching = false
-let reloadHolds = 0
-let reloadWaits = false
-
-function reloadUnlessHeld() {
-  if (reloadHolds) reloadWaits = true
-  else location.reload()
-}
-
-/** Keeps the page from switching to a new bundle until the returned release runs (a recording in progress). */
-export function holdReload() {
-  reloadHolds++
-  let released = false
-  return () => {
-    if (released) return
-    released = true
-    reloadHolds--
-    if (!reloadHolds && reloadWaits) location.reload()
-  }
-}
-
 const switchKey = 'ultimate.web-switch'
 export const switched = ((): { at: number; changed: string[] } | undefined => {
   const stored = sessionStorage.getItem(switchKey)
@@ -140,7 +117,7 @@ store.subscribe(() => {
       switchKey,
       JSON.stringify({ at: Date.now(), changed: system.web.changed }),
     )
-    deadline(reloadNoticeMs, reloadUnlessHeld)
+    deadline(reloadNoticeMs, () => location.reload())
   }
 
   const process = system && `${system.process.pid}:${system.process.generation}`

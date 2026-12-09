@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import { Fold, Provided, cn, switchConversation, useConversations } from '@/sdk/solid'
 import type { ConversationSubject } from '../conversations/types.ts'
 import { FeatureTag } from '../conversations/ui.solid.tsx'
-import { LandedNote, LandingExtras } from './landing-points.web.ts'
+import { LandedNote } from './landing-points.web.ts'
 
 export function Open(props: { id: ConversationId; card: number; entry?: number }) {
   const conversations = useConversations()
@@ -194,7 +194,6 @@ export function LandingCard(props: {
                 />
               )}
             </Show>
-            <Provided input={{ conversation: props.from }} point={LandingExtras} />
           </Show>
         </div>
       </section>

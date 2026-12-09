@@ -22,7 +22,7 @@ export { Body } from './card-parts.solid.tsx'
 /** The sender and timestamp header used by message-shaped cards. */
 export { BubbleHeader } from './bubble.solid.tsx'
 export { MessageImages } from './message-images.solid.tsx'
-export { MessageAnswers, MessageExtras, WaitTimers } from './points.web.ts'
+export { MessageAnswers, WaitTimers } from './points.web.ts'
 /** A stored assistant response whose speaker is external to Ultimate. */
 export { ExternalSpeaker } from './points.web.ts'
 /** An answer heading's mark, title and role, as stored answers show them; for a live answer that has no entry yet. */

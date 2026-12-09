@@ -2,17 +2,9 @@ import { ArrowLeft, ExternalLink, GitBranch } from '@lucide/solid'
 import { createMemo, Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
-import {
-  Provided,
-  cn,
-  column,
-  events,
-  formatAgo,
-  showSurface,
-  switchConversation,
-} from '@/sdk/solid'
+import { cn, column, events, formatAgo, showSurface, switchConversation } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { Body, MessageExtras, MessageImages } from '../messages/ui.solid.tsx'
+import { Body, MessageImages } from '../messages/ui.solid.tsx'
 import { MessageQuestions } from '../questions/ui.solid.tsx'
 import {
   WAIT_WARNING_AFTER_MS,
@@ -150,7 +142,6 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
             <Show when={message()} fallback={props.entry.item?.pane}>
               {(question) => (
                 <div class="overflow-hidden rounded-lg border border-border/70 bg-card/60">
-                  <Provided input={{ message: question() }} point={MessageExtras} />
                   <MessageQuestions keys={!props.phone} message={question()} />
                 </div>
               )}

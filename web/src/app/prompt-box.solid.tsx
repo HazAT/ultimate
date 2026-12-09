@@ -13,13 +13,12 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Textarea } from '@/components/ui/input.solid.tsx'
 import { Provided } from '../sdk/parts.solid.tsx'
 import { escapeHeld } from '../sdk/shortcuts.ts'
-import type { PromptBoxProps, UploadSource } from '../sdk/types.ts'
+import type { PromptBoxProps } from '../sdk/types.ts'
 import {
   Dictation,
   errorMessage,
   FileUpload,
   formatBytes,
-  PromptRecorder,
   touchKeyboard,
   writerNow,
   writingAs,
@@ -91,20 +90,6 @@ function createDraftState(props: PromptBoxProps) {
 const readValue = (props: PromptBoxProps) => () => props.value ?? ''
 const writeValue = (props: PromptBoxProps) => (next: string) => props.onValue?.(next)
 const reportUploading = (props: PromptBoxProps) => (busy: boolean) => props.onUploading?.(busy)
-function sent(target: DraftStore, gone: Promise<void>) {
-  return new Promise<boolean>((resolve) => {
-    if (!target.get().sending) return resolve(true)
-    const stop = target.subscribe(() => {
-      if (target.get().sending) return
-      stop()
-      resolve(true)
-    })
-    void gone.then(() => {
-      stop()
-      resolve(false)
-    })
-  })
-}
 
 export function PromptBox(props: PromptBoxProps) {
   const { draft, value, bound } = createDraftState(props)
@@ -119,26 +104,10 @@ export function PromptBox(props: PromptBoxProps) {
   const uploads = createMemo(() =>
     allowsFiles() ? provided().filter((upload) => upload !== undefined) : [],
   )
-  const general = () => uploads().findLast((upload) => !upload.accepts)
-  const pickable = () =>
-    general()
-      ? undefined
-      : [
-          ...(allowsImages() ? imageMimeTypes : []),
-          ...uploads().map((upload) => `${upload.accepts}*`),
-        ].join(',')
-  let mounted = true
-  let unmount!: () => void
-  const gone = new Promise<void>((resolve) => {
-    unmount = resolve
-  })
-  onCleanup(() => {
-    mounted = false
-    unmount()
-  })
+  const general = () => uploads().at(-1)
+  const pickable = () => (general() ? undefined : imageMimeTypes.join(','))
   const [level, setLevel] = createSignal<number>()
   const [heard, setHeard] = createSignal<{ text: string; pending: boolean }>()
-  const [recording, setRecording] = createSignal(false)
   const [dragging, setDragging] = createSignal(false)
 
   const setError = (message: string | undefined) => draft().set({ error: message })
@@ -156,7 +125,6 @@ export function PromptBox(props: PromptBoxProps) {
     disabled: () => !!props.loading || !!props.disabled || draft().get().sending,
     uploads,
     inlineImages: allowsImages,
-    conversation: () => props.conversation,
   })
   const uploading = () => files().some((file) => !attached(file))
   const empty = () =>
@@ -255,14 +223,7 @@ export function PromptBox(props: PromptBoxProps) {
     }
   })
 
-  const signal = () =>
-    recording()
-      ? 'recording'
-      : level() !== undefined
-        ? 'listening'
-        : props.running
-          ? 'running'
-          : 'idle'
+  const signal = () => (level() !== undefined ? 'listening' : props.running ? 'running' : 'idle')
 
   const attachButton = () => (
     <Show when={canAttach()}>
@@ -299,22 +260,6 @@ export function PromptBox(props: PromptBoxProps) {
   const controls = () => (
     <>
       {attachButton()}
-      <Show when={canAttach()}>
-        <Provided
-          input={{
-            name: props.name,
-            draft: props.draft ?? `box:${props.name}`,
-            attach: async (picked: readonly File[], source: UploadSource = 'recording') => {
-              const target = draft()
-              const settled = await sent(target, gone)
-              return settled && mounted && draft() === target && attach.attach(picked, source)
-            },
-            recording: setRecording,
-          }}
-          last
-          point={PromptRecorder}
-        />
-      </Show>
       <Show when={props.dictation !== false && !props.disabled}>
         <Provided
           input={{
@@ -584,17 +529,13 @@ export function PromptBox(props: PromptBoxProps) {
   )
 }
 
-function Hairline(props: {
-  signal: 'idle' | 'running' | 'listening' | 'recording'
-  level: number | undefined
-}) {
+function Hairline(props: { signal: 'idle' | 'running' | 'listening'; level: number | undefined }) {
   return (
     <span
       aria-hidden="true"
       class={cn(
         'pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden transition-colors',
         props.signal === 'idle' && 'bg-brand/0 group-focus-within/keel:bg-brand/70',
-        props.signal === 'recording' && 'bg-error',
       )}
       data-ui="prompt-hairline"
     >

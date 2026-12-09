@@ -7,7 +7,6 @@ import {
   Brain,
   Bug,
   Camera,
-  Clapperboard,
   Cloud,
   FilePen,
   FilePlus,
@@ -151,7 +150,6 @@ const file: ToolIcon = { icon: FileText }
 const search: ToolIcon = { icon: Search, running: RunningSearch }
 const fetch: ToolIcon = { icon: Globe, running: RunningGlobe }
 const browser: ToolIcon = { icon: AppWindow, running: RunningWindow }
-const video: ToolIcon = { icon: Clapperboard }
 
 const icons: Record<string, ToolIcon> = {
   bash: terminal,
@@ -184,8 +182,6 @@ const icons: Record<string, ToolIcon> = {
   instance: { icon: Server },
   restart: { icon: RotateCw },
   automation: { icon: Timer },
-  video,
-  video_ask: video,
   shell: { icon: Keyboard },
   antigravity: { icon: Orbit },
   debug: { icon: Bug },

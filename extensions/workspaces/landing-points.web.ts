@@ -8,7 +8,3 @@ export const LandedNote = definePoint<
   { conversation: ConversationId; submission: string },
   JSX.Element
 >('workspaces.landed-note')
-
-export const LandingExtras = definePoint<{ conversation: ConversationId }, JSX.Element>(
-  'workspaces.landing-extras',
-)

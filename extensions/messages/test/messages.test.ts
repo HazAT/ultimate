@@ -44,7 +44,7 @@ import { delivery } from '../delivery.ts'
 import { append } from '../log.ts'
 import { Started } from '../addresses.ts'
 import pauseExtension, { actions as pauseActions } from '../../pause/server.ts'
-import { AskedCalls, Messages, MessageSent } from '../api.ts'
+import { Messages, MessageSent } from '../api.ts'
 import { send as sendMessage } from '../send.ts'
 import { UserInputEvent } from '../../../shared/events.ts'
 import type { MessagesService } from '../api.ts'
@@ -1176,10 +1176,6 @@ it('keeps sequential and parallel message calls distinct within one codemode scr
         .toSorted(),
     ).toEqual(['script/c3', 'script/c4'])
     expect(log?.messages.at(-1)).toMatchObject({ text: 'Direct', call: 'm', to: 'user' })
-    // Questions are recorded by call too, so the reel finds them once the log is trimmed.
-    expect((await server.harness.snapshot(AskedCalls, server.root.id, context))?.calls).toEqual([
-      'm',
-    ])
     // A script cannot end the run, so ask is refused there; the direct ask ended it, before 'Complete'.
     const view = await server.root.context(context)
     expect(JSON.stringify(view.entries)).toContain('call it directly, not from a script')

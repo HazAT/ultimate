@@ -69,7 +69,7 @@ import type { TranscriptFrame } from './transcript-frame.ts'
 import { subscribeViewport, viewport } from './viewport.ts'
 import type { Viewport } from './viewport.ts'
 
-export { api, bundle, holdReload, switched } from './client.ts'
+export { api, bundle, switched } from './client.ts'
 /**
  * This page's ui-sdk agent bridge (`snapshot`, `query`, `act`) for running an agent's UI steps on the user's own page.
  * `until` waits for the mounted surface and its reads, then for a check to return a value as controls change.
@@ -152,7 +152,6 @@ export type {
   DictationTake,
   PromptBoxProps,
   PromptInput,
-  UploadSource,
   SolidComposerProps,
   SolidInboxProps,
   SolidEntryProps,
@@ -178,7 +177,6 @@ export {
   FileUpload,
   MessageReference,
   ParkedRuns,
-  PromptRecorder,
   RunStart,
   TranscriptMark,
   TranscriptMarks,

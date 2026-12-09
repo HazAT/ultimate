@@ -115,8 +115,7 @@ function useDocumentTitle() {
   )
 }
 
-const query = new URLSearchParams(location.search)
-const embedded = (window.top !== window && !query.has('shell')) || query.has('showme')
+const embedded = window.top !== window
 
 let lastReportedMissingSurface: string | undefined
 

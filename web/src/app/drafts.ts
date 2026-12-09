@@ -91,7 +91,7 @@ export function boundDraft(
       if (external || from === latest) ours.clear()
       if (external) dropUploads()
       const { text, files } = splitTrailingAttachments(from)
-      parsed = { from, text, files: files.map((file) => ({ ...file, id: file.line ?? file.path })) }
+      parsed = { from, text, files: files.map((file) => ({ ...file, id: file.path })) }
     }
     return parsed
   }

@@ -1,10 +1,9 @@
 import { expect, it } from 'vitest'
 import { saidIn } from '../../turns.solid.tsx'
 
-const line =
-  'Attached video: `Screen recording.webm` (12 s), id `v_ab12`; ask about it with video_ask'
+const line = 'Attached file: `spec.pdf` (1 KB, application/pdf) at `/uploads/spec.pdf`'
 
-it('a sent voice turn keeps the video line it carried once its clip is transcribed', () => {
+it('a sent voice turn keeps the file line it carried once its clip is transcribed', () => {
   const transcripts = { 'clip-1': 'look at this' }
   const sent = { key: 'k', audio: 'clip-1', seconds: 2 }
   expect(

@@ -153,7 +153,7 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
   reason.
 - `caller { conversation, call }` → `{ entry? }`: the entry of a nested call's codemode script.
 
-Browser points (`points.web.ts`): `messages.answers` and `messages.extras` (additions under a message card),
+Browser points (`points.web.ts`): `messages.answers` (the answer card under a message),
 `messages.external-speaker` (names the speaker of an entry from an external harness) and `messages.wait-timers`.
 
 There is no user posting action: users type in a conversation or answer a card. `MessagesApi` (`api.ts`) exposes

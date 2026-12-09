@@ -155,7 +155,6 @@ export function FirstRun(props: {
       <DialogContent
         inline
         class="gap-5 sm:max-w-xl"
-        data-showme-dismiss
         ref={body}
         showCloseButton={false}
         initialFocus={() => {

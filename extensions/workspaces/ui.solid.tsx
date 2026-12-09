@@ -8,7 +8,7 @@ import { Review } from './landing-points.web.ts'
 import { GithubAction, RepoAction, WorkspacesDoc } from './refs.ts'
 import type { Workspace, WorkspaceIndex } from './types.ts'
 
-export { LandedNote, LandingExtras, Review } from './landing-points.web.ts'
+export { LandedNote, Review } from './landing-points.web.ts'
 export {
   CheckRan,
   InfoAction,

@@ -33,8 +33,6 @@ export function FileChip(props: {
   title?: string
   busy?: boolean
   gone?: boolean
-  progress?: number
-  image?: string
   thumbnail?: Promise<Blob | undefined>
   children?: JSX.Element
 }) {
@@ -60,7 +58,6 @@ export function FileChip(props: {
     const current = thumbnail()
     return current && current.of === made().pending ? current.url : undefined
   }
-  const image = () => props.image ?? shown()
   return (
     <div
       class={cn(fileChipClass, props.gone && 'opacity-60')}
@@ -69,7 +66,7 @@ export function FileChip(props: {
     >
       <div class="flex h-14 w-full items-center justify-center text-muted-foreground">
         <Show
-          when={image()}
+          when={shown()}
           fallback={
             <Show
               when={props.busy}
@@ -96,17 +93,6 @@ export function FileChip(props: {
       <p class="mt-0.5 w-full truncate pb-0.5 text-center text-[11px] leading-4 text-muted-foreground">
         {props.note}
       </p>
-      <Show when={props.progress !== undefined}>
-        <span
-          aria-hidden="true"
-          class="absolute inset-x-1 bottom-0.5 h-0.5 overflow-hidden rounded-full bg-border"
-        >
-          <span
-            class="block h-full origin-left bg-brand transition-transform"
-            style={{ transform: `scaleX(${props.progress})` }}
-          />
-        </span>
-      </Show>
       {props.children}
     </div>
   )

@@ -9,8 +9,6 @@ export const WaitTimers = definePoint<null, WaitFacts['automations']>('messages.
 
 export const MessageAnswers = definePoint<{ message: Message }, JSX.Element>('messages.answers')
 
-export const MessageExtras = definePoint<{ message: Message }, JSX.Element>('messages.extras')
-
 export const ExternalSpeaker = definePoint<
   EntryRecord,
   { name: string; title: string; model?: string; icon?: Component<{ class?: string }> } | undefined

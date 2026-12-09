@@ -32,7 +32,7 @@ of these that wants it:
 1. The focused field, when it handles the key itself and calls `preventDefault` (Escape in a line comment, ↑ in the
    composer). A prompt box leaves Escape alone while something holds it (2).
 2. The topmost open layer: a popup closes on Escape, and something pending that Escape cancels claims it with
-   `holdEscape(cancel)` from `@/sdk/solid` while it lasts (a screen recording, a dictation take). One press cancels
+   `holdEscape(cancel)` from `@/sdk/solid` while it lasts (a dictation take). One press cancels
    once: held down, it reaches nothing beneath until the key comes up.
 3. The newest matching shortcut whose `when` holds, registered with `useShortcut(keys, run, options)` in a component
    or `registerShortcut` (both `@/sdk/solid`; ui-sdk parts that register their own, such as a toast region's F6, join the same list), over a command's (an answer's undo window over Escape's stop). A modal
