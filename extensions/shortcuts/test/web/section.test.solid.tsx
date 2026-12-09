@@ -71,7 +71,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 import * as client from '../../../../web/src/sdk/client.ts'
 import { useCommands } from '../../../../web/src/sdk/solid.ts'
-import { Applier, ShortcutsTab } from '../../tab.solid.tsx'
+import { Applier, ShortcutsSection } from '../../section.solid.tsx'
 
 const { reads, store } = client
 const agent = createAgent()
@@ -107,7 +107,7 @@ it('hands the map to core, and turns off, resets and records shortcuts without h
     <>
       <Applier />
       <Probe />
-      <ShortcutsTab />
+      <ShortcutsSection />
     </>
   ))
   await reads.settledInUse()
@@ -212,7 +212,7 @@ it('follows a hand edit of the settings file on an open page, and warns about sh
     <>
       <Applier />
       <Probe />
-      <ShortcutsTab />
+      <ShortcutsSection />
     </>
   ))
   await reads.settledInUse()

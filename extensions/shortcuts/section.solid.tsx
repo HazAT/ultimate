@@ -64,7 +64,25 @@ const keep: Record<Filter, (row: Row) => boolean> = {
   problems: (row) => row.problems.length > 0,
 }
 
-export function ShortcutsTab() {
+export function ShortcutsSummary() {
+  const commands = useCommands()
+  const { data } = useShortcuts()
+  const list = createMemo(() => rows(commands(), data() ?? {}))
+  const changed = () => list().filter(keep.changed).length
+  const problems = () => list().filter(keep.problems).length
+  return (
+    <>
+      {plural(list().filter(keep.bound).length, 'shortcut')}
+      <Show when={changed()}> · {changed()} changed</Show>
+      <Show when={problems()}>
+        {' · '}
+        <span class="text-warning">{plural(problems(), 'problem')}</span>
+      </Show>
+    </>
+  )
+}
+
+export function ShortcutsSection() {
   const commands = useCommands()
   const { data, error: readError, refetch } = useShortcuts()
   const [query, setQuery] = createSignal('')
@@ -107,84 +125,81 @@ export function ShortcutsTab() {
   }
 
   return (
-    <main class="min-h-0 flex-1 overflow-y-auto">
-      <section class="mx-auto max-w-3xl px-3 py-3 md:px-5">
-        <div class="rounded-lg border border-border/70 bg-card/40 pb-2">
-          <div class="sticky top-0 z-10 flex flex-col gap-2 rounded-t-lg border-b border-border/70 bg-background/95 px-3 py-2.5 backdrop-blur-sm">
-            <div class="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
-              <span class="section-label">Shortcuts</span>
-              <span class="truncate">press a command's keys to change them</span>
-              <Button
-                aria-label="Reset all shortcuts"
-                class="-my-1 ml-auto h-6 px-1.5 font-mono text-[11px] font-normal text-muted-foreground pointer-coarse:h-9"
-                disabled={Object.keys(data() ?? {}).length === 0}
-                onClick={() => write(api.action(ResetAction, {}))}
-                size={null}
-                variant="ghost"
-              >
-                reset all
-              </Button>
-            </div>
-            <Input
-              aria-label="Search shortcuts"
-              onValueChange={(value) => setQuery(value)}
-              placeholder="Search by name, extension or keys"
-              value={query()}
-            />
-            <SegmentedControl aria-label="Show shortcuts" bind={[filter, setFilter]}>
-              <SegmentedControlItem value="bound">bound</SegmentedControlItem>
-              <SegmentedControlItem value="all">all</SegmentedControlItem>
-              <SegmentedControlItem value="changed">
-                changed <span class="text-muted-foreground/60">{changed()}</span>
-              </SegmentedControlItem>
-              <SegmentedControlItem value="problems">
-                problems{' '}
-                <span class={problems() ? 'text-warning' : 'text-muted-foreground/60'}>
-                  {problems()}
-                </span>
-              </SegmentedControlItem>
-            </SegmentedControl>
-            <Show when={writeError() ?? (readError() && errorMessage(readError()))}>
-              {(failure) => (
-                <p class="font-mono text-[11px] leading-snug break-words text-error">{failure()}</p>
-              )}
-            </Show>
+    <div>
+      <div>
+        <div class="flex flex-col gap-2 px-3 pb-1">
+          <div class="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+            <span class="truncate">press a command's keys to change them</span>
+            <Button
+              aria-label="Reset all shortcuts"
+              class="-my-1 ml-auto h-6 px-1.5 font-mono text-[11px] font-normal text-muted-foreground pointer-coarse:h-9"
+              disabled={Object.keys(data() ?? {}).length === 0}
+              onClick={() => write(api.action(ResetAction, {}))}
+              size={null}
+              variant="ghost"
+            >
+              reset all
+            </Button>
           </div>
-          <Show
-            when={groups().length > 0}
-            fallback={
-              <p class="px-3 py-6 text-center font-mono text-[11.5px] text-muted-foreground/70">
-                No command matches.
-              </p>
-            }
-          >
-            <For each={groups()} keyed={([extension]) => extension}>
-              {(group) => (
-                <section aria-label={`Shortcuts of ${group()[0]}`} class="pt-3">
-                  <div class="flex items-center px-3 pb-1 section-label">
-                    {group()[0]}
-                    <span class="ml-auto text-muted-foreground/60">{group()[1].length}</span>
-                  </div>
-                  <ul>
-                    <For each={group()[1]} keyed={(row) => row.id}>
-                      {(row) => <ShortcutRow actions={actions} row={row()} />}
-                    </For>
-                  </ul>
-                </section>
-              )}
-            </For>
-          </Show>
-          <Show when={filter() === 'bound' || filter() === 'all'}>
-            <OtherKeys query={query()} />
+          <Input
+            aria-label="Search shortcuts"
+            onValueChange={(value) => setQuery(value)}
+            placeholder="Search by name, extension or keys"
+            value={query()}
+          />
+          <SegmentedControl aria-label="Show shortcuts" bind={[filter, setFilter]}>
+            <SegmentedControlItem value="bound">bound</SegmentedControlItem>
+            <SegmentedControlItem value="all">all</SegmentedControlItem>
+            <SegmentedControlItem value="changed">
+              changed <span class="text-muted-foreground/60">{changed()}</span>
+            </SegmentedControlItem>
+            <SegmentedControlItem value="problems">
+              problems{' '}
+              <span class={problems() ? 'text-warning' : 'text-muted-foreground/60'}>
+                {problems()}
+              </span>
+            </SegmentedControlItem>
+          </SegmentedControl>
+          <Show when={writeError() ?? (readError() && errorMessage(readError()))}>
+            {(failure) => (
+              <p class="font-mono text-[11px] leading-snug break-words text-error">{failure()}</p>
+            )}
           </Show>
         </div>
-        <p class="mx-1 mt-3 text-[11.5px] leading-snug text-muted-foreground/80">
-          {plural(list().length, 'command')}. Press a shortcut to record new keys; Esc cancels.
-          Saved in <span class="font-mono">~/.ultimate/settings.json</span> under{' '}
-          <span class="font-mono">"shortcuts"</span>, shared by every project.
-        </p>
-      </section>
-    </main>
+        <Show
+          when={groups().length > 0}
+          fallback={
+            <p class="px-3 py-6 text-center font-mono text-[11.5px] text-muted-foreground/70">
+              No command matches.
+            </p>
+          }
+        >
+          <For each={groups()} keyed={([extension]) => extension}>
+            {(group) => (
+              <section aria-label={`Shortcuts of ${group()[0]}`} class="pt-3">
+                <div class="flex items-center px-3 pb-1 section-label">
+                  {group()[0]}
+                  <span class="ml-auto text-muted-foreground/60">{group()[1].length}</span>
+                </div>
+                <ul>
+                  <For each={group()[1]} keyed={(row) => row.id}>
+                    {(row) => <ShortcutRow actions={actions} row={row()} />}
+                  </For>
+                </ul>
+              </section>
+            )}
+          </For>
+        </Show>
+        <Show when={filter() === 'bound' || filter() === 'all'}>
+          <OtherKeys query={query()} />
+        </Show>
+      </div>
+      <p class="mt-3 px-3 text-[11.5px] leading-snug text-muted-foreground/80">
+        {plural(list().length, 'command')}. Press a shortcut to record new keys; Esc cancels. Saved
+        in <span class="font-mono">~/.ultimate/settings.json</span> under{' '}
+        <span class="font-mono">"shortcuts"</span>, shared by every project.
+      </p>
+    </div>
   )
 }
 

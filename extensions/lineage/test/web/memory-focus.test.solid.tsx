@@ -2,7 +2,7 @@ import { createAgent } from '@ui-sdk/solid/agent'
 import { expect, it, vi } from 'vitest'
 import { allowAgentNameCollisions, renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { writerNow } from '../../../../web/src/sdk/writer.ts'
-import facet from '../../web.solid.tsx'
+import { MemorySection } from '../../web.solid.tsx'
 
 const { clearFocus, forget } = vi.hoisted(() => ({
   clearFocus: vi.fn<(value: string | null, writer: string) => void>(),
@@ -27,9 +27,6 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 vi.mock('@/sdk/solid', async (original) => ({
   ...(await original<typeof import('@/sdk/solid')>()),
   renderEntry: (_token: unknown, component: unknown) => component,
-  Header: () => null,
-  Sidebar: () => null,
-  StatusLine: () => null,
   useNow: () => () => 0,
   useDocOf: () => () => ({
     memories: {
@@ -43,8 +40,7 @@ vi.mock('@/sdk/solid', async (original) => ({
 }))
 
 it('opens the requested memory as the app, and attributes Forget to the agent who presses it', async () => {
-  const Surface = facet.surfaces!.find((item) => item.id === 'memory')!.component
-  const container = renderSolid(() => <Surface />)
+  const container = renderSolid(() => <MemorySection />)
   expect(
     container
       .querySelector('[data-memory="keep-it-small"] [aria-expanded]')
