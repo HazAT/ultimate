@@ -18,6 +18,7 @@ import { debounce, deadline } from '../../lib/timers.shared.ts'
 import { git, slowGitTimeoutMs } from '../../lib/git.ts'
 import { overshadowed, retriedLater } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
+import { installOwed, installOwedPackages } from '../../lib/packages.ts'
 import { formatDuration } from '../../lib/format.shared.ts'
 import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import { landingWeight } from '../../lib/token-weight.ts'
@@ -303,6 +304,8 @@ const failure = (error: unknown) => {
     .trim()
     .slice(-3000)
 }
+const installHint =
+  'pnpm install failed in the host clone: run `pnpm install --frozen-lockfile` there before restarting.'
 const remote = (cwd: string, signal: AbortSignal, ...args: string[]) =>
   git({ cwd, signal, timeout: slowGitTimeoutMs }, ...args)
 const rewriteTree = (cwd: string, ...args: string[]) =>
@@ -583,9 +586,16 @@ export function createLander(
         const landedReport = async (settings: Settings, landed: Landed, sha: string) => {
           const pushed = await push(settings, sha)
           if (pushed.retry) return pushed.retry
-          const needsRestart =
-            (await realpath(source)) === (await realpath(host.ultimateRoot)) &&
-            restartNeeded(landed.paths)
+          const intoHostClone = (await realpath(source)) === (await realpath(host.ultimateRoot))
+          const needsRestart = intoHostClone && restartNeeded(landed.paths)
+          let installFailed: string | undefined
+          if (intoHostClone && (await installOwed(host.ultimateRoot))) {
+            await step('installing packages into the host clone')
+            installFailed = await installOwedPackages(host.ultimateRoot).then(
+              () => undefined,
+              failure,
+            )
+          }
           const restartsItself =
             needsRestart &&
             !process.env.ULTIMATE_INSTANCE_OWNER &&
@@ -595,10 +605,12 @@ export function createLander(
               summary(landed, sha),
               pushed.text,
               ...(needsRestart ? [restartLine(restartsItself)] : []),
+              ...(installFailed ? [`${installHint}\n${installFailed}`] : []),
             ].join('\n'),
             {
               ...landedOutcome(landed),
               ...(pushed.remote ? { pushed: pushed.remote } : {}),
+              ...(installFailed ? { hint: installHint, output: installFailed } : {}),
               ...(needsRestart ? { needsRestart } : {}),
               ...(restartsItself ? { restartsItself } : {}),
             },

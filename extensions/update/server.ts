@@ -12,6 +12,7 @@ import { rebuiltOnOpen, ignoring, isMissing, meansNone, settled } from '../../li
 import { deadline, every, pace } from '../../lib/timers.shared.ts'
 import { compareUrl } from '../../lib/compare.shared.ts'
 import { exec } from '../../lib/exec.ts'
+import { cloneWideUpdateLock, installOwed, installPackages } from '../../lib/packages.ts'
 import { fastForward, Refusal } from '../../lib/fast-forward.ts'
 import type { Git } from '../../lib/fast-forward.ts'
 import { githubRepo } from '../../lib/project-identity.ts'
@@ -54,11 +55,6 @@ export const gitIn =
   }
 
 const read = (path: string) => readFile(path, 'utf8').catch(ignoring(isMissing))
-
-export async function installOwed(root: string) {
-  const wanted = await read(join(root, 'pnpm-lock.yaml'))
-  return wanted !== undefined && wanted !== (await read(join(root, 'node_modules/.pnpm/lock.yaml')))
-}
 
 const installedSince = (root: string, processStartedAtMs: number) =>
   stat(join(root, 'node_modules/.pnpm/lock.yaml')).then(
@@ -105,7 +101,7 @@ export function restartOnStaleLoad(options: {
   }
 }
 
-async function installPackages(
+async function installOnce(
   host: ExtensionHost,
 ): Promise<{ install: 'done' | 'failed' | 'skipped'; installError?: string }> {
   const shared = reloadSharedState(host)
@@ -113,7 +109,7 @@ async function installPackages(
   if (!shared.failed && !(await installOwed(root))) return { install: 'skipped' }
   const lockfile = await read(join(root, 'pnpm-lock.yaml'))
   try {
-    await exec('pnpm', ['install', '--frozen-lockfile'], { cwd: root, timeout: 10 * 60_000 })
+    await installPackages(root)
   } catch (error) {
     const installError = tail(error)
     shared.failed = { lockfile, error: installError }
@@ -146,7 +142,7 @@ export function loadable(host: ExtensionHost): Promise<void> {
     if (!failedInstall && !(await installOwed(root))) return
     const result = await withLock(
       await cloneWideUpdateLock(root),
-      () => installPackages(host),
+      () => installOnce(host),
       cloneInstallWaitMs,
     )
     await refresh(host, false).catch((error: unknown) =>
@@ -280,8 +276,6 @@ const reloadSharedState = (host: ExtensionHost) =>
     refreshSeq: 0,
     updated: undefined,
   }))
-
-const cloneWideUpdateLock = (root: string) => gitPath(gitIn(root), root, 'ultimate-update.lock')
 
 async function ask(host: ExtensionHost, input: string) {
   const conversations = host.need(ConversationsApi)
@@ -420,7 +414,7 @@ async function apply(
   const files =
     moved.before === moved.after ? '' : await git('diff', '--name-only', moved.before, moved.after)
   const layers = layersOf(files.split('\n').filter(Boolean))
-  const { install, installError } = await installPackages(host)
+  const { install, installError } = await installOnce(host)
   const result = {
     ok: true as const,
     from: moved.before.slice(0, 7),

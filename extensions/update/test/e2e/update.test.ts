@@ -12,7 +12,8 @@ import {
   summaryFor,
   withLock,
 } from '../../clone.ts'
-import { gitIn, installOwed } from '../../server.ts'
+import { gitIn } from '../../server.ts'
+import { installOwed } from '../../../../lib/packages.ts'
 import { temp } from '../../../../test/helpers.ts'
 
 async function fixture() {

@@ -121,7 +121,10 @@ For each submission it:
    Then it looks for stale references (below) and keeps those the landing touched as warnings.
 4. Fast-forwards the target in the source checkout. If the target moved meanwhile it starts again, at most three
    attempts.
-5. With `lander.push`, pushes (never forced); a rejection integrates again once, then is reported.
+5. With `lander.push`, pushes (never forced); a rejection integrates again once, then is reported. Landing into the
+   running clone with a lockfile that differs from the installed one, it runs `pnpm install --frozen-lockfile` there
+   (`lib/packages.ts`, under the clone-wide update lock), so a restart boots the landed packages whether or not the
+   `update` extension is on; a failed install lands anyway and its card names the fix.
 6. Records the outcome and reports to the submitter: commits, flaky checks, whether it pushed, and "Restarts the host"
    when the landing touches `server/`, `shared/`, `patches/` or `pnpm-lock.yaml` of the running clone
    (`needsRestart`, `lib/layers.ts`); the host restarts itself when the `update` extension is on and this is not a
