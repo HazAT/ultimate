@@ -6,7 +6,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
-import { cn, errorMessage, useConversationId, useExtensionUiState } from '@/sdk/solid'
+import { cn, errorMessage, plural, useConversationId, useExtensionUiState } from '@/sdk/solid'
 import { Diff, parsePatch } from '../coding-tools/ui.solid.tsx'
 import { useBranchDiffReadAgainOnWorktreeChanges, useFileToReveal } from './changes.solid.tsx'
 import type { BranchDiff, DiffFile } from './refs.ts'
@@ -131,13 +131,17 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
   return (
     <>
       <div class="flex items-center gap-2 px-3 pb-1 section-label">
-        <span class="min-w-0 truncate">
+        <span class="shrink-0">{props.diff.state === 'landed' ? 'Landed' : 'Changes'}</span>
+        <span
+          class="min-w-0 truncate text-muted-foreground/70"
+          title={`${props.diff.target} ${props.diff.base}${props.diff.head ? `…${props.diff.head}` : ''}`}
+        >
           {props.diff.state === 'landed'
-            ? `Landed on ${props.diff.target} · ${short(props.diff.base)}…${short(props.diff.head ?? '')}`
-            : `Against ${props.diff.target} · ${short(props.diff.base)}`}
+            ? `${short(props.diff.base)}…${short(props.diff.head ?? '')}`
+            : `vs ${props.diff.target}`}
         </span>
         <span class="ml-auto shrink-0 text-muted-foreground/70">
-          {props.diff.files.length} {props.diff.files.length === 1 ? 'file' : 'files'}
+          {plural(props.diff.files.length, 'file')}
         </span>
         <Counts {...totals()} />
       </div>
