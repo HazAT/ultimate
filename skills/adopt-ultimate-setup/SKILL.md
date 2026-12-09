@@ -22,7 +22,7 @@ files, not from this skill.
 | Piece             | Ultimate's files                                                            | Why it exists                                                                                                                                                   |
 | ----------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Model families    | `.ultimate/settings.json` `modelFamilies`                                   | Committed families name each model, so every clone runs its agents on the same models whatever its own families say; agents name a family, not a model.         |
-| Reviewer          | `.ultimate/agents/reviewer.md`                                              | One reviewer, no team: it reviews each range directly and blocks only on real bugs, data loss, security, silently wrong results, or missed acceptance criteria. |
+| Reviewer          | `.ultimate/agents/reviewer.md` (an overlay of the shipped `reviewer`)       | One reviewer, no team: it reviews each range directly and blocks only on real bugs, data loss, security, silently wrong results, or missed acceptance criteria. |
 | Coordinator model | `.ultimate/agents/coordinator.md` (an overlay of the shipped `coordinator`) | Branches plan, decide and verify; the strongest model pays off there.                                                                                           |
 | Lander            | `.ultimate/settings.json` `lander.checks` and `lander.push`                 | Every landing runs the project's checks on the merged result and pushes; a failure goes back to the submitting branch to fix.                                   |
 | Worktree setup    | `.ultimate/settings.json` `isolates.worktree.setup`                         | Each branch works in a fresh worktree without dependencies; setup installs them before the first tool call.                                                     |
@@ -42,7 +42,7 @@ commands or people may survive.
   the models go in the project's `modelFamilies`, reusing family names the user already has (codemode
   `ultimate.agents()` and the Agents panel show them). `fast: true` works only on `openai-codex/` and `openai/`
   models (`extensions/subagents/README.md`): keep it where a definition sets it on such a model, drop it otherwise.
-- **Reviewer.** Keep the definition's pragmatic rules, P0–P3 levels and report format, adapting the blocking list to
+- **Reviewer.** Keep it an overlay (`addTools: []`, so it follows the shipped reviewer) with the definition's pragmatic rules, P0–P3 levels and report format, adapting the blocking list to
   this project's real risks (from its code, tests and docs). Put the chosen model in the project's `review` family and
   use `family: review` in place of the model pin.
 - **Coordinator model.** Recommend the model and thinking of Ultimate's live `lead` family, as the README's
