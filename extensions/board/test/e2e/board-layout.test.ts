@@ -1,5 +1,5 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-// The Inbox reading pane scrolls inside the window; it once grew the whole page instead, so a reader could scroll one
+// The board's reading pane scrolls inside the window; it once grew the whole page instead, so a reader could scroll one
 // screen past the conversation into empty background. The answer card carries absolutely positioned `sr-only` legends
 // (one per question, extensions/questions/question.tsx): with no positioned ancestor their containing block was the page,
 // so they laid themselves out at their static position below the window and stretched the document.
@@ -118,7 +118,7 @@ async function setup() {
     env: { ...process.env, TMPDIR: undefined },
   })
   cleanup.push(() => browser.close())
-  // The asking conversation's card names the message; the same card is the Inbox's item.
+  // The asking conversation's card names the message; the same card is the board's item.
   const probe = await browser.newPage()
   await probe.goto(`${server.url}/?conversation=${branch}`)
   const card = probe.locator('[data-message-outgoing]').first()
@@ -180,7 +180,7 @@ it('opens deep links and keeps scrolling and answer keys in the reading pane', a
           span.getBoundingClientRect().height / parseFloat(getComputedStyle(span).lineHeight),
       )
     if (viewport.width === 390) {
-      await pane.getByRole('button', { name: 'Back to the Inbox' }).click()
+      await pane.getByRole('button', { name: 'Back to the board' }).click()
       await pane.waitFor({ state: 'hidden' })
       await row.click()
       await pane.waitFor()

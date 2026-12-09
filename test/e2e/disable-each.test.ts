@@ -52,7 +52,6 @@ it('knows optional extensions and the core tier', () => {
 
 /** What turning each required built-in off keeps off with it: the default-on built-ins that declare `requires`. */
 const keptOff: Record<string, string[]> = {
-  questions: ['inbox'],
   system: ['ui'],
 }
 

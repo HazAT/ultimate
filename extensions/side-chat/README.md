@@ -14,7 +14,7 @@ The window's **X** ends the fork now (no confirmation); it also ends after 20 qu
 
 ## Talk through a question
 
-**Talk it through** on an open question card forks the asker at the question's tool round. It opens the same Side chat window or shows it in the Inbox reading pane. The question stays pinned and can be folded. The two cards share their draft; the assistant may fill it with `draft_answers` but cannot send it. Review the draft and choose **Send answer**. That ends the fork, returns anything worth summarizing, and answers the card once. If the card was answered elsewhere in the meantime, nothing is sent twice.
+**Talk it through** on an open question card forks the asker at the question's tool round. It opens the same Side chat window or shows it in the board's reading pane. The question stays pinned and can be folded. The two cards share their draft; the assistant may fill it with `draft_answers` but cannot send it. Review the draft and choose **Send answer**. That ends the fork, returns anything worth summarizing, and answers the card once. If the card was answered elsewhere in the meantime, nothing is sent twice.
 
 ## Setup
 

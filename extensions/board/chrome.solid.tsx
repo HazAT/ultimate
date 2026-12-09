@@ -16,7 +16,15 @@ import {
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { StandingAction } from '../subagents/refs.ts'
 import { SELECTED, SURFACE, UNLOADED, amber, keyOf } from './items.web.ts'
-import type { Anchor, Answered, Selection } from './items.web.ts'
+import type { Anchor, Answered, Filter, Selection } from './items.web.ts'
+
+const emptyWords: Record<Filter, string> = {
+  all: 'Nothing waits on you',
+  question: 'No open questions',
+  todo: 'No open to-dos',
+  notice: 'No notices',
+  failure: 'No failed runs',
+}
 
 async function backToUltimate(source: string) {
   const id = await api.action(StandingAction, { name: 'ultimate' })
@@ -26,14 +34,16 @@ async function backToUltimate(source: string) {
   })
 }
 
-export function Zero(props: { today: readonly Answered[] }) {
+export function Zero(props: { filter: Filter; today: readonly Answered[] }) {
   return (
     <div class="flex min-h-0 flex-1 overflow-y-auto" data-inbox-zero>
       <div class="m-auto flex w-full max-w-md flex-col items-center px-6 py-12 text-center">
         <span class="flex size-10 items-center justify-center rounded-full bg-muted/60">
           <Check class="size-5 text-muted-foreground" />
         </span>
-        <h2 class="mt-4 text-[17px] font-semibold tracking-[-0.01em]">Nothing waits on you</h2>
+        <h2 class="mt-4 text-[17px] font-semibold tracking-[-0.01em]">
+          {emptyWords[props.filter]}
+        </h2>
         <p class="mt-1 text-[14px] text-muted-foreground">Every branch has what it needs.</p>
         <Button class="mt-6" onClick={(_, { source }) => backToUltimate(source)}>
           Back to @ultimate
@@ -93,12 +103,12 @@ export function SidebarRow(props: { count: number; oldest?: number; active: bool
   return (
     <Button
       aria-current={props.active ? 'true' : undefined}
-      aria-label="Show Inbox"
+      aria-label="Show the board"
       class={cn(
         'mx-2 flex w-[calc(100%-1rem)] items-center gap-1.5 py-1.5 pr-2 pl-9 text-left font-normal focus-visible:ring-1 hover:bg-sidebar-accent/50',
         props.active && 'bg-sidebar-accent',
       )}
-      data-inbox-sidebar
+      data-board-sidebar
       onClick={() => showSurface(SURFACE)}
       size={null}
       variant={null}
@@ -110,7 +120,7 @@ export function SidebarRow(props: { count: number; oldest?: number; active: bool
           props.count > 0 ? amber : 'text-foreground/70',
         )}
       >
-        Inbox{props.count > 0 ? ` · ${props.count}` : ''}
+        Board{props.count > 0 ? ` · ${props.count}` : ''}
       </span>
       <Show when={props.oldest !== undefined}>
         <span class="shrink-0 font-mono text-[10px] text-muted-foreground">

@@ -27,7 +27,7 @@ screenshots: send them with the request.
    (phone, real mic, real playback, on-screen keyboard), name each such check as **confirmed**, **simulated only** or
    **not checked**: a desktop preview cannot show them, so say which one the user still owes.
    Every round asks with `ask` and that choice card, never as plain text in a final answer: only a card reaches the
-   user's Inbox, and a final answer that says "say approve here" gets no answer.
+   user's board, and a final answer that says "say approve here" gets no answer.
    Previews are process-local: a host restart stops them, and a card still links the dead URL. Before you post a card,
    after any host restart, and whenever you are woken while a card waits, check that the link answers:
    `curl -sfo /dev/null --max-time 5 <url>`. If it fails, `instance start` again, seed it again, and post a new card with

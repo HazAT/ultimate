@@ -144,7 +144,7 @@ export function Pusher() {
       const key = url.searchParams.get('inbox')
       if (key) {
         events.emit('inbox:open', { key })
-        showSurface('inbox')
+        showSurface('board')
         return
       }
       const id = parseConversationId(Number(url.searchParams.get('conversation')))

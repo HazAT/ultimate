@@ -4,8 +4,7 @@ import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { cn, column, events, formatAgo, showSurface, switchConversation } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { Body, MessageImages } from '../messages/ui.solid.tsx'
-import { MessageQuestions } from '../questions/ui.solid.tsx'
+import { Answers, Body, MessageImages } from '../messages/ui.solid.tsx'
 import {
   WAIT_WARNING_AFTER_MS,
   amber,
@@ -14,14 +13,16 @@ import {
   previewUrl,
   senderOf,
   tagOf,
+  titleOf,
 } from './items.web.ts'
+import { ItemActions } from './item.solid.tsx'
 import type { Entry } from './items.web.ts'
 
 export function Reading(props: { entry: Entry; now: number; phone: boolean; onBack: () => void }) {
   const message = () => props.entry.message
   const text = createMemo(() => {
     const item = props.entry
-    return item.message ? lead(item.message.text) : { title: item.item.title, body: '' }
+    return item.message ? lead(item.message.text) : { title: titleOf(item), body: '' }
   })
   const preview = createMemo(() => message() && previewUrl(message()!.text))
   const images = createMemo(() => {
@@ -48,14 +49,14 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
       <Show when={props.phone}>
         <div class="flex h-10 shrink-0 items-center gap-2 border-b border-border/70 px-2">
           <Button
-            aria-label="Back to the Inbox"
+            aria-label="Back to the board"
             onClick={() => props.onBack()}
             size="icon"
             variant="ghost"
           >
             <ArrowLeft class="size-4" />
           </Button>
-          <span class="section-label">Inbox</span>
+          <span class="section-label">Board</span>
         </div>
       </Show>
       <div class="relative min-h-0 flex-1 overflow-y-auto">
@@ -139,10 +140,17 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
             </Show>
           </div>
           <div class={props.phone ? 'mt-5' : 'mt-6'}>
-            <Show when={message()} fallback={props.entry.item?.pane}>
+            <Show
+              when={message()}
+              fallback={
+                <Show when={props.entry.board} fallback={props.entry.item?.pane}>
+                  {(item) => <ItemActions item={item()} />}
+                </Show>
+              }
+            >
               {(question) => (
                 <div class="overflow-hidden rounded-lg border border-border/70 bg-card/60">
-                  <MessageQuestions keys={!props.phone} message={question()} />
+                  <Answers keys={!props.phone} message={question()} />
                 </div>
               )}
             </Show>

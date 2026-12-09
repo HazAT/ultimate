@@ -415,7 +415,7 @@ it('sends a Solid form to the kit Form, whose submit Button keeps who submitted 
     <Form />
   </form>
 )`
-  expect(lint('ui-kit-roles', 'extensions/todos/panel.solid.tsx', source)).toEqual([
+  expect(lint('ui-kit-roles', 'extensions/board/filters.solid.tsx', source)).toEqual([
     `Use the kit's Form from @/components/ui/form.solid.tsx and start the change in its type="submit" Button's onClick, which Enter in a field presses too.`,
   ])
   expect(lint('ui-kit-roles', 'web/src/components/ui/form.solid.tsx', source)).toEqual([])

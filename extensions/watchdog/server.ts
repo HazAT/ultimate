@@ -25,6 +25,7 @@ import { expiredCredential } from '../../lib/expired-credential.ts'
 import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
 import { ChildFailures, Standing } from '../subagents/api.ts'
+import { BoardApi } from '../board/api.ts'
 import { WatchdogApi } from './api.ts'
 import type { ReportedFailure } from './api.ts'
 import type { Failure } from './refs.ts'
@@ -293,6 +294,7 @@ export const WAKE_POLL_MS = 60_000
 export const SLEEP_CUTS_OFF_WITHIN_MS = 10 * 60_000
 
 export default function watchdog(host: ExtensionHost, wake: Wake = createWake()) {
+  host.need(BoardApi)
   const Watchdog = defineTask<
     WatchdogInput,
     { phase: 'wait' } | { phase: 'retry' } | { phase: 'report' },
@@ -383,6 +385,12 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           )
         }
         await runtime.commit(async (tx) => {
+          await host.need(BoardApi).add(tx, {
+            kind: 'failure',
+            text: `#${conversation} "${title}" failed: ${error}`,
+            owner: recipient === conversation && !task.input.delivery ? 'user' : 'ultimate',
+            conversation,
+          })
           const reported = await tx.doc(Reported, ROOT_CONVERSATION_ID)
           reported.failures.push({
             ...data,

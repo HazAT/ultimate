@@ -31,7 +31,7 @@ settles it for them from what they said in its chat (messages' `settle`; the car
 you"). Typed input,
 answers to other messages and agent messages leave it open. While it is open, messages starts each of the asker's runs
 with a line listing it by its questions (see [Messages](../messages/README.md)). A conversation that is not a standing
-agent keeps one open card: its next `ask` replaces the open one, which leaves the Inbox but stays answerable in the
+agent keeps one open card: its next `ask` replaces the open one, which leaves the board but stays answerable in the
 transcript ("replaced by a newer question · you can still answer it", no Dismiss), and concluding the conversation
 closes both ("closed when this conversation was concluded").
 
@@ -64,9 +64,9 @@ message settles (answered, dismissed, or settled for them by @ultimate).
 
 ## Where open questions wait
 
-The Inbox (`extensions/inbox`) lists every message that waits on the user, oldest first, and shows this card under the
-selected one, so it is answered or dismissed there; the To-dos tab keeps one `Inbox · N` row that opens it. ⌘K “Show
-open questions" opens the To-dos tab; meanwhile @ultimate's mark is amber, and an asking branch's row says `waits on you`.
+The board (`extensions/board`) lists every message that waits on the user beside the other open items, oldest first,
+and shows this card under the selected one, so it is answered or dismissed there. ⌘K “Show open questions" opens the
+board; meanwhile @ultimate's mark is amber, and an asking branch's row says `waits on you`.
 
 ## Actions
 

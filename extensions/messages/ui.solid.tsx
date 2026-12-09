@@ -18,7 +18,8 @@ export { MessagesDoc, MessageSent } from './refs.ts'
 export { accentOf } from './accent.web.ts'
 export type { ConversationState } from './data.web.ts'
 export { useUnderway } from './started.solid.tsx'
-export { Body } from './card-parts.solid.tsx'
+/** The answer card of a message to the user, as the questions extension provides it; `keys` lets it take the page's keys. */
+export { Answers, Body } from './card-parts.solid.tsx'
 /** The sender and timestamp header used by message-shaped cards. */
 export { BubbleHeader } from './bubble.solid.tsx'
 export { MessageImages } from './message-images.solid.tsx'

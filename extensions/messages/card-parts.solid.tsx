@@ -26,8 +26,10 @@ export function Body(props: { text: string; pending?: string; class?: string }) 
   )
 }
 
-export function Answers(props: { message: Message }) {
-  return <Provided input={{ message: props.message }} last point={MessageAnswers} />
+export function Answers(props: { message: Message; keys?: boolean }) {
+  return (
+    <Provided input={{ message: props.message, keys: props.keys }} last point={MessageAnswers} />
+  )
 }
 
 export function openMessage(

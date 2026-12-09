@@ -6,16 +6,26 @@ import { unified } from 'unified'
 import { closedWord, openQuestion } from '../../lib/message-state.shared.ts'
 import type { Message } from '../messages/refs.ts'
 import type { InboxItem } from './points.web.ts'
+import type { Item } from './refs.ts'
 
-export const SURFACE = 'inbox'
-export const SELECTED = 'ext.inbox.selected'
+export const SURFACE = 'board'
+export const SELECTED = 'ext.board.selected'
+export const FILTER = 'ext.board.filter'
 export const WAIT_WARNING_AFTER_MS = 60 * 60_000
 export const amber = 'text-amber-700 dark:text-amber-300'
 
 export type Anchor = { key: string; at: number }
 export type Selection = (Anchor & { open: boolean }) | null
 export type Entry = Anchor &
-  ({ message: Message; item?: undefined } | { item: InboxItem; message?: undefined })
+  (
+    | { message: Message; item?: undefined; board?: undefined }
+    | { item: InboxItem; message?: undefined; board?: undefined }
+    | { board: Item; message?: undefined; item?: undefined }
+  )
+export const filters = ['all', 'question', 'todo', 'notice', 'failure'] as const
+export type Filter = (typeof filters)[number]
+export const asFilter = (stored: string): Filter =>
+  filters.find((filter) => filter === stored) ?? 'all'
 type Sender = { conversation?: ConversationId; from?: string }
 export type Row = Anchor &
   Sender & {
@@ -38,6 +48,7 @@ export function keyOf(value: unknown): string | undefined {
 export const inboxItems = (
   messages: readonly Message[],
   provided: readonly (readonly InboxItem[])[] = [],
+  board: readonly Item[] = [],
 ): Entry[] =>
   [
     ...messages
@@ -49,7 +60,20 @@ export const inboxItems = (
         message,
       })),
     ...provided.flat().map((item) => ({ key: item.key, at: item.at, item })),
+    ...board
+      .filter((item) => item.done === undefined)
+      .map((item) => ({ key: `${item.kind}:${item.id}`, at: item.at, board: item })),
   ].toSorted(byAge)
+
+export const waitsOnUser = (entry: Entry) => entry.board?.owner !== 'ultimate'
+
+export const kindOf = (entry: Entry): Filter | undefined =>
+  entry.message ? 'question' : entry.board?.kind
+
+export const filtered = (entries: readonly Entry[], filter: Filter) =>
+  filter === 'all'
+    ? entries.filter(waitsOnUser)
+    : entries.filter((entry) => kindOf(entry) === filter)
 
 const byAge = (a: Anchor, b: Anchor) => a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
 
@@ -131,13 +155,30 @@ const textOf = (node: Nodes): string =>
 export const readerText = (title: string) => textOf(inline.parse(asOneParagraph(title))).trim()
 
 export const tagOf = (entry: Entry) =>
-  entry.message ? (previewUrl(entry.message.text) ? 'preview' : 'question') : entry.item.tag
+  entry.message
+    ? previewUrl(entry.message.text)
+      ? 'preview'
+      : 'question'
+    : entry.board
+      ? entry.board.kind === 'todo'
+        ? entry.board.owner === 'ultimate'
+          ? 'to-do · @ultimate'
+          : 'to-do'
+        : entry.board.kind
+      : entry.item.tag
 
 const sender = (from: Message['from'] | undefined): Sender =>
   typeof from === 'number' ? { conversation: from } : { from }
 
 export const senderOf = (entry: Entry): Sender =>
-  sender(entry.message ? entry.message.from : entry.item.conversation)
+  entry.board
+    ? entry.board.conversation === undefined
+      ? {}
+      : { conversation: entry.board.conversation }
+    : sender(entry.message ? entry.message.from : entry.item.conversation)
+
+export const titleOf = (entry: Entry) =>
+  entry.message ? lead(entry.message.text).title : (entry.board?.text ?? entry.item!.title)
 
 export function toRow(entry: Entry): Row {
   const { key, at, message, item } = entry
@@ -146,8 +187,8 @@ export function toRow(entry: Entry): Row {
     at,
     ...senderOf(entry),
     tag: tagOf(entry),
-    title: readerText(message ? lead(message.text).title : item.title),
-    gist: message ? message.questions?.[0]?.text : item.gist,
+    title: readerText(titleOf(entry)),
+    gist: message ? message.questions?.[0]?.text : item?.gist,
     more: Math.max(0, (message?.questions?.length ?? 0) - 1),
     message: message?.id,
   }

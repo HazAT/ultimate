@@ -59,7 +59,7 @@ it('records the agent selecting the right one of two same-title questions', asyn
   }))
   const container = renderSolid(() => (
     <ExtensionName value="sidebar">
-      <List phone={false} rows={rows} />
+      <List head={null} phone={false} rows={rows} />
     </ExtensionName>
   ))
   await settle()
@@ -79,7 +79,7 @@ it('records the agent selecting the right one of two same-title questions', asyn
   await uiState.flush()
   expect(harness.writes).toEqual([
     {
-      key: 'ext.inbox.selected',
+      key: 'ext.board.selected',
       value: { key: 'message:13', at: 1300, open: true },
       source: 'agent',
     },

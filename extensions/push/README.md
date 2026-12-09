@@ -15,7 +15,7 @@ with `extensions.enable: ["push"]` in user or project settings.
   `Push` (`{ title, body, tag, path, urgency }`, `rules.ts`) the same way; `close(tag)` closes that tag's
   notification on every device with the app open, as an answered question's closes. The closed tags live in the
   root's `push.closed` document (the newest 50), which open pages read; a new `notify` under a closed tag opens it
-  again. A `path` of `/?inbox=<key>` opens the Inbox at that item (`extensions/inbox`).
+  again. A `path` of `/?inbox=<key>` opens the board at that item (`extensions/board`).
 
 A browser that reported the app on screen in the last 15 s gets nothing. Tapping a notification opens its
 conversation, a question's at the question.

@@ -101,10 +101,10 @@ note.
 
 **One open card per asker.** A conversation that is not a standing agent has at most one open question: its next `ask`
 closes the open one in the same commit (`state: 'dismissed'`, `closed: { replacedBy }`), and the ask's result names it.
-The replaced card leaves the Inbox and every count but stays answerable, so an answer the user was sending still
+The replaced card leaves the board and every count but stays answerable, so an answer the user was sending still
 arrives, read as `Answer to message N, which your message M replaced:`. Standing agents keep several, since
 @ultimate's cards cover different branches. When conversations are concluded, the `Concluded` reactor closes their open
-and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits in the Inbox. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
+and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits on the board. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
 started it (@ultimate when a coordinator or side chat started it), and the answer a `board.answered` note there;
 neither starts a run. While a sender has questions open, its next input is preceded by a `board.open` line listing
 them. `questions` render as the [questions](../questions/README.md) extension's answer card.

@@ -17,7 +17,7 @@ Server facets may `export const order = -100`: lower values come first, with the
 
 Prompt sections stay stable between turns: the same conversation renders the same text every time, so the prompt
 stays cached. Anything that changes while a conversation runs (a count, a list, a time) goes in a per-input note
-from a `beforeInput` hook instead. For example, `todos/server.ts` does not list open to-dos in a section; its
+from a `beforeInput` hook instead. For example, `board/server.ts` does not list open to-dos in a section; its
 `beforeInput` returns a note only when the list changed since the conversation last saw it.
 
 ## Extension host
@@ -47,7 +47,7 @@ Server factories receive exactly these `ExtensionHost` fields (import its type o
 - `emit(tx, event, data)`, `react(name, events, handler)`, `eventLog`: durable events; see [events](events.md).
 - `trace`: the recorded calls (services, actions, reactor runs, tools); see [tracing](introspection.md#tracing).
 - `access.allow({ origin, verify })`: register an HTTP origin with an identity verifier; returns a disposer and is automatically removed when the facet unloads or reloads. HTTP, API, and websocket upgrades use the same admission rules.
-- `notice(message, { untilSecretSet? })`: record a warning (an `ultimate.notice` event, shown on the System surface, once per distinct message and facet load; never a toast) and retain it in this facet's system diagnostics, until unload/reload. With `untilSecretSet: 'NAME'` the diagnostic is gone as soon as that secret is stored.
+- `notice(message, { untilSecretSet? })`: record a warning (an `ultimate.notice` event, once per distinct message and facet load, which the board keeps as a notice item until the user dismisses it; never a toast) and retain it in this facet's system diagnostics, until unload/reload. With `untilSecretSet: 'NAME'` the diagnostic is gone as soon as that secret is stored.
 - `resource(key, create)`, `onOpen(callback)`, `onClose(cleanup)`: shared reload-stable resources, async work each
   time the harness opens (at once if it is open; the server serves once it settles), and async cleanup at unload or shutdown. `onOpen(async (opened) => …)` gets an `AsyncDisposableStack`: `opened.defer(cleanup)` each thing the open starts (commit subscriptions, timers, background work) right after starting it. The stack is disposed, newest first, when that open ends (a core swap's release, a reload or unload of the facet, or shutdown) and at once if the open throws, so a half-done open leaves nothing running. Facet-level callbacks are removed on unload/reload, with cleanup run before the replacement opens. Callbacks registered inside a shared resource's creation belong to that reload-stable resource and survive until server shutdown.
   Keep only process state in a resource (running children, in-flight promises, flags); never capture document or task

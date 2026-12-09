@@ -1,3 +1,4 @@
+import type { JSX } from '@solidjs/web'
 import { For, Show, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
@@ -77,7 +78,7 @@ function InboxRow(props: {
 
 const keyClass = 'h-4 min-w-4 rounded-[3px] px-1 font-mono text-[10px]'
 
-export function List(props: { rows: readonly Row[]; phone: boolean }) {
+export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.Element }) {
   const now = useNow(60_000)
   const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
   const current = createMemo(() => shown(props.rows, selected()))
@@ -97,22 +98,17 @@ export function List(props: { rows: readonly Row[]; phone: boolean }) {
     switchConversation(conversation)
   }
   const keys = () => ({ when: () => !props.phone && !!current(), repeat: true })
-  useShortcut('j', move(1), () => ({ ...keys(), description: 'Inbox: next item' }))
-  useShortcut('k', move(-1), () => ({ ...keys(), description: 'Inbox: previous item' }))
+  useShortcut('j', move(1), () => ({ ...keys(), description: 'Board: next item' }))
+  useShortcut('k', move(-1), () => ({ ...keys(), description: 'Board: previous item' }))
   useShortcut('shift+o', open, () => ({
     ...keys(),
     repeat: false,
-    description: 'Inbox: open its conversation',
+    description: 'Board: open its conversation',
   }))
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex items-center justify-between px-5 pt-4 pb-2">
-        <span class="section-label">
-          Waiting on you · <span class={amber}>{props.rows.length}</span>
-        </span>
-        <span class="section-label">oldest first</span>
-      </div>
+      {props.head}
       <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-4" data-inbox-list>
         <For each={props.rows} keyed={(row) => row.key}>
           {(row) => (

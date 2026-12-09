@@ -116,7 +116,7 @@ it('opens the delivered message in the recipient conversation from the agent con
   const entry = parseEntryId(54)
   onTestFinished(events.on('messages:open', (value) => received(value, writerNow())))
   uiState.set(shellKeys.conversation, sender)
-  uiState.set(shellKeys.surface, 'inbox')
+  uiState.set(shellKeys.surface, 'board')
   const view = renderSolid(() => <MessageCall call={call} core={null} />)
   await settle()
   server.of(1)!.send('doc', {

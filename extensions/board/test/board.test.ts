@@ -1,8 +1,16 @@
 import type { ConversationId, GenerationHooks, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { expect, it } from 'vitest'
-import todosExtension, { add, DONE_LIMIT, mark, noteFor, Todos, update } from '../server.ts'
-import type { TodosService } from '../api.ts'
+import boardExtension, {
+  add,
+  append,
+  Board,
+  DONE_LIMIT,
+  mark,
+  notice,
+  noteFor,
+  update,
+} from '../server.ts'
 import { createTestExtensionHost } from '../../../test/helpers.ts'
 
 const ULTIMATE = 5 as ConversationId
@@ -28,7 +36,7 @@ function fakeTx() {
     } as unknown as Tx,
   }
 }
-const list = async (tx: Tx) => (await tx.doc(Todos, 1 as ConversationId)).items
+const list = async (tx: Tx) => (await tx.doc(Board, 1 as ConversationId)).items
 
 it('adds to-dos by owner and refuses empty text or an unknown owner', async () => {
   const { tx } = fakeTx()
@@ -42,37 +50,36 @@ it('adds to-dos by owner and refuses empty text or an unknown owner', async () =
   expect((await list(tx)).map((todo) => todo.id)).toEqual([1, 2])
 })
 
-it('adds through TodosApi once per key, even after the to-do left the list', async () => {
-  const { tx } = fakeTx()
-  let service: TodosService | undefined
-  todosExtension(
-    createTestExtensionHost({
-      implement: (_api: unknown, value: TodosService) => (service = value),
-      harness: () => ({ commit: (fn: (tx: Tx) => unknown) => fn(tx) }),
-    }),
-  )
-  const first = await service!.add({ text: 'Call back', owner: 'user', key: 'mail-42' })
-  expect(first).toMatchObject({ id: 1, text: 'Call back', owner: 'user' })
-  expect(await service!.add({ text: 'Call back', owner: 'user', key: 'mail-42' })).toEqual(first)
-  expect((await list(tx)).map((todo) => todo.id)).toEqual([1])
-  // Ticked out of the list: the key still returns the to-do as it was added, and adds nothing.
-  ;(await tx.doc(Todos, 1 as ConversationId)).items = []
-  expect(await service!.add({ text: 'Call back', owner: 'user', key: 'mail-42' })).toEqual(first)
-  expect(await list(tx)).toEqual([])
-})
-
-it('ticks and reopens a to-do, keeping only the newest done ones', async () => {
+it('ticks an item, keeping only the newest done ones', async () => {
   const { tx } = fakeTx()
   for (let i = 0; i < DONE_LIMIT + 2; i++) await add(tx, `t${i}`, 'ultimate')
-  const first = await mark(tx, 1, true)
-  expect(first.done).toBeTypeOf('number')
-  expect((await mark(tx, 1, false)).done).toBeUndefined()
+  expect((await mark(tx, 1)).done).toBeTypeOf('number')
   // Everything but the last was ticked long ago, in id order; ticking the last drops the two oldest ticks.
-  for (const todo of (await list(tx)).slice(0, -1)) todo.done = todo.id
-  await mark(tx, DONE_LIMIT + 2, true)
-  const ids = (await list(tx)).map((todo) => todo.id)
+  for (const item of (await list(tx)).slice(0, -1)) item.done = item.id
+  await mark(tx, DONE_LIMIT + 2)
+  const ids = (await list(tx)).map((item) => item.id)
   expect(ids).toEqual(Array.from({ length: DONE_LIMIT }, (_, i) => i + 3))
-  await expect(mark(tx, 999, true)).rejects.toThrow('No to-do 999')
+  await expect(mark(tx, 999)).rejects.toThrow('No board item 999')
+})
+
+it('reads a stored to-do list as board items', () => {
+  const stored = { next: 3, items: [{ id: 2, text: 'Rotate the key', owner: 'user', at: 1 }] }
+  expect(Board.definition.migrate!(stored, 1)).toEqual({
+    next: 3,
+    items: [{ id: 2, kind: 'todo', text: 'Rotate the key', owner: 'user', at: 1 }],
+  })
+})
+
+it('keeps one open notice per text, and leaves notices and failures out of the to-do note', async () => {
+  const { tx } = fakeTx()
+  await notice(tx, 'Missing KEY')
+  await notice(tx, 'Missing KEY')
+  await append(tx, { kind: 'failure', text: '#4 failed', owner: 'user', conversation: 4 as never })
+  expect((await list(tx)).map((item) => item.kind)).toEqual(['notice', 'failure'])
+  expect(await noteFor(tx, ULTIMATE, 0)).toBeUndefined()
+  await mark(tx, 1)
+  await notice(tx, 'Missing KEY')
+  expect((await list(tx)).filter((item) => item.done === undefined)).toHaveLength(2)
 })
 
 it('updates an open to-do in place, refusing unknown ids, bad text and done ones', async () => {
@@ -89,7 +96,7 @@ it('updates an open to-do in place, refusing unknown ids, bad text and done ones
   await expect(update(tx, 999, 'Nope')).rejects.toThrow('No to-do 999')
   await expect(update(tx, added.id, ' ')).rejects.toThrow('nonempty')
   await expect(update(tx, added.id, 'x'.repeat(301))).rejects.toThrow('at most 300')
-  await mark(tx, added.id, true)
+  await mark(tx, added.id)
   await expect(update(tx, added.id, 'Too late')).rejects.toThrow('already done')
 })
 
@@ -108,8 +115,8 @@ it('tells @ultimate the open list only when it changed', async () => {
     "Open to-dos (todo tool: done when finished):\nYours:\n- 1: Mine, now cheaper\nThe user's:\n- 2: Theirs",
   )
   expect(await content()).toBeUndefined()
-  await mark(tx, 1, true)
-  await mark(tx, 2, true)
+  await mark(tx, 1)
+  await mark(tx, 2)
   expect(await content()).toBe('No to-dos are open.')
   expect(await content()).toBeUndefined()
 })
@@ -117,10 +124,11 @@ it('tells @ultimate the open list only when it changed', async () => {
 it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async () => {
   const { tx } = fakeTx()
   // No side-chat extension installed: every caller acts as itself.
-  const extension = todosExtension(
+  const extension = boardExtension(
     createTestExtensionHost({
       doc: () => undefined,
       implement: () => {},
+      react: () => {},
     }),
   )
   const tool = extension.tools!.find((candidate) => candidate.name === 'todo')!

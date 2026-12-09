@@ -5,6 +5,7 @@ import type {
   ToolExecutionApi,
 } from '@earendil-works/pi-durable'
 import { apis, openers, until, createTestExtensionHost } from '../../../test/helpers.ts'
+import { append, Board } from '../../board/server.ts'
 import { BACKGROUND_CONTEXT as context, awaitWithContext } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { obj } from '@earendil-works/pi-schema'
@@ -91,6 +92,7 @@ async function fixture(
   const services = apis()
   services.provided.set('conversations', { concludedIn })
   services.provided.set('workspaces', { doc: Workspaces, get: async () => undefined })
+  services.provided.set('board', { add: append })
   const host = createTestExtensionHost({
     ...services,
     harness: () => harness,
@@ -361,6 +363,15 @@ it('reports a branch failure once, with its title, error and last tool step; rep
     },
   ])
   expect(await f.failures(1_000_001)).toEqual([])
+  const board = await f.harness.snapshot(Board, ROOT_CONVERSATION_ID, context)
+  expect(board?.items).toMatchObject([
+    {
+      kind: 'failure',
+      owner: 'ultimate',
+      conversation: branch,
+      text: `#${branch} "Fix the build" failed: invalid model configuration`,
+    },
+  ])
 })
 
 it('routes an owned child failure only to its parent', async () => {

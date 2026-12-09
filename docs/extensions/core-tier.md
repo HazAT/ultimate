@@ -18,14 +18,14 @@ declares it in its `api.ts`, documented like any contract:
 - `export const requires = ['dictation', 'read-aloud', 'page-agent']` when it cannot work without them. Discovery then keeps it off
   while one is off, with the diagnostic `side-chat stays off: it requires dictation, which is off`, and the
   Extensions panel shows what it requires.
-- `export const wants = ['inbox']` when it works without it: it hides what needs it while `useEnabled(name)` (from
+- `export const wants = ['questions']` when it works without it: it hides what needs it while `useEnabled(name)` (from
   `@/sdk/solid`) says it is off.
 
 Lint's `declared-requires` fails on an undeclared one: without it, the other's browser code runs while its server is
 off, and the feature half-works with no word why.
 
-Today's core tier: agent, prompt, coding-tools, entries, conversations, models, documents, notices, secrets, theme,
-workspaces, subagents, lineage, messages, automations, manager (the Extensions panel, the only way to turn an
+Today's core tier: agent, prompt, coding-tools, entries, conversations, models, documents, secrets, theme,
+workspaces, subagents, lineage, messages, board, automations, manager (the Extensions panel, the only way to turn an
 extension back on), onboarding (Get ready, the first run) and sidebar.
 
 Dependencies point one way. A core-tier extension imports (runtime or type), needs and wants only core-tier
@@ -34,7 +34,7 @@ extensions; lint's `core-tier-deps` enforces the imports, and the catalogue has 
 type, re-export, dynamic) and every `need`/`want` of another extension's token, and fails on a cycle or a core-tier
 extension depending on an optional one. The core layers, lowest first, each depending only on layers below it:
 
-1. prompt, coding-tools, documents, notices, secrets, theme, entries: stand alone. entries holds the entry kinds that
+1. prompt, coding-tools, documents, secrets, theme, entries: stand alone. entries holds the entry kinds that
    extensions on both sides of a dependency read (`lineage.note`, `board.message`, `board.reply`,
    `automations.fired`), so the reader imports neither writer.
 2. models.
@@ -42,7 +42,7 @@ extension depending on an optional one. The core layers, lowest first, each depe
 4. workspaces: worktrees and the lander.
 5. subagents: child conversations and standing agents.
 6. lineage: branches, notes, project memory.
-7. messages: delivery and the `branch` tool.
+7. messages: delivery and the `branch` tool. Then board: what waits on the user, its open questions read from messages.
 8. automations: schedules, events and context triggers that wake conversations.
 9. manager: the Extensions panel and the project decision; then onboarding and agent.
 10. sidebar: the sidebar and the @ultimate button, the UI that brings the core together.

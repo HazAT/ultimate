@@ -10,12 +10,12 @@ existing extension and change it, then open only the [topic](#topics) you need:
   [the Commits example](../docs/extensions/example-app.md).
 - A surface made of the shell's own parts: `agent`. A status-line item: `status-line`. A conversation panel with its own fork and composer: [`side-chat`](side-chat/README.md).
 - Tool renderers (diffs, terminals, images): `coding-tools`, `browser`, `instance`.
-- A right-panel tab: `todos`, `subagents`.
+- A right-panel tab: `subagents`, `documents`.
 - Toolbar buttons, dialogs, commands, a popover: `models`.
 - A status-line action, an entry renderer over core: `self`.
 - An extension document in the UI (`useDoc`): `goal`, `codemode` (renderers), `models` (`useDoc`); a renderer for
   your document (Documents tab): `codemode`.
-- Toasts or other global overlays: `notices`.
+- Toasts or other global overlays: `board`.
 
 ## An extension's files
 

@@ -42,7 +42,7 @@ export function TalkItThrough(props: { message: QuestionMessage }) {
     setFailure(undefined)
     try {
       const { source } = await api.action(QuestionAction, { message }, { who })
-      const inInbox = surface() === 'inbox'
+      const inInbox = surface() === 'board'
       const showAsker = surface() === 'agent' && shown() !== source
       writingAs(who, () => {
         if (inInbox) {
