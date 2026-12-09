@@ -12,7 +12,9 @@ The tab is there only while the shown conversation has a worktree, or had one (`
 
 Each file is a folded row with its path, `new` for an added file and its `+N −M`; unfolding shows its unified diff
 with line numbers (coding-tools' `Diff` and `parsePatch`). Which files are open is kept per conversation
-(`ext.diff.open`). A binary file, one whose patch is over 400 KB, or anything past 8 MB in all is listed without lines.
+(`ext.diff.open`). An unfolded image (png, jpg, gif, webp, avif, bmp, ico up to 5 MB) shows its before and after
+pictures, or one for an added or deleted image; a click opens the image viewer, which steps between the two. Any other
+binary file, one whose patch is over 400 KB, or anything past 8 MB in all is listed without lines.
 
 The sidebar's row of the shown branch lists its first three changed files with `+N −M` and `+k more` (through
 `sidebar.under-row`) while it works; a file opens the tab unfolded and scrolled to it (`ext.diff.focus`). Only the
@@ -25,3 +27,4 @@ Nothing polls. The diff is read again when the conversation commits (`coding-too
 
 Action (`refs.ts`): `branch { conversation }` → `{ state: 'working' | 'landed', target, base, head?, files, truncated? }`,
 or null when the conversation has no worktree or its worktree went without landing. Each file carries its own `patch`.
+`image { conversation, path, rev? }` → the image's data URL at `rev`, or in the worktree without one.
