@@ -1,5 +1,6 @@
 allowBuilds:
   '@google/genai': false
+  '@ast-grep/cli': true
   esbuild: true
   protobufjs: false
 minimumReleaseAgeExclude:

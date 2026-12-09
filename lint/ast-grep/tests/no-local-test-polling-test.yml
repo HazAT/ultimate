@@ -1,0 +1,8 @@
+id: no-local-test-polling
+valid:
+  - 'function fixture() {}'
+  - "import { until } from '../helpers.ts'"
+invalid:
+  # A local copy of the shared helper, removed in b12ae2027.
+  - 'async function until(test: () => boolean | Promise<boolean>, timeout = 7000) {}'
+  - 'function waitFor() {}'

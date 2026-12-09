@@ -71,11 +71,6 @@ export default defineConfig({
         },
       },
       {
-        files: ['test/**', 'extensions/*/test/**'],
-        excludeFiles: ['test/helpers.ts'],
-        rules: { 'ultimate/no-local-test-polling': 'error' },
-      },
-      {
         files: ['test/web/**', 'extensions/*/test/web/**', '**/*.test.solid.tsx'],
         rules: { 'ultimate/no-server-helpers-in-web-tests': 'error' },
       },
@@ -83,11 +78,6 @@ export default defineConfig({
         files: ['**/*'],
         excludeFiles: ['test/**', 'extensions/*/test/**', 'lib/errors.shared.ts'],
         rules: { 'ultimate/no-silent-catch': 'error' },
-      },
-      {
-        files: ['**/*'],
-        excludeFiles: ['test/**', 'extensions/*/test/**', 'lib/replay.ts'],
-        rules: { 'ultimate/replay-safe-by-name': 'error' },
       },
       {
         files: ['server/**', 'lib/**', 'shared/**', 'extensions/**/*.ts'],
@@ -99,24 +89,6 @@ export default defineConfig({
           'lib/**/*.web.ts',
         ],
         rules: { 'ultimate/no-unowned-work': 'error' },
-      },
-      {
-        files: [
-          'bin/**',
-          'extensions/**',
-          '.ultimate/extensions/**',
-          'lib/**',
-          'scripts/**',
-          'server/**',
-          'shared/**',
-          'web/**',
-        ],
-        excludeFiles: [
-          'extensions/*/test/**',
-          '.ultimate/extensions/*/test/**',
-          'lib/timers.shared.ts',
-        ],
-        rules: { 'ultimate/no-raw-timer': 'error' },
       },
       {
         files: [
