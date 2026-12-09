@@ -15,7 +15,7 @@ import {
   writerNow,
   writingAs,
 } from '@/sdk/solid'
-import type { QuestionMessage } from '../questions/ui.solid.tsx'
+import type { Message as QuestionMessage } from '../messages/refs.ts'
 import { QuestionAction, SideChatSessionDoc } from './refs.ts'
 import { hideSideChat, setSideChatOpen } from './dock.solid.tsx'
 import { focusSideChat, openSideChat, SideChatBody } from './panel.solid.tsx'
@@ -30,8 +30,7 @@ export function TalkItThrough(props: { message: QuestionMessage }) {
   const [failure, setFailure] = createSignal<string>()
   const surface = useSurface()
   const shown = useConversationId()
-  const asker = () =>
-    typeof props.message.from === 'number' ? (props.message.from as ConversationId) : undefined
+  const asker = () => (typeof props.message.from === 'number' ? props.message.from : undefined)
   const open = () =>
     Object.values(sessions()?.sessions ?? {}).some(
       (each) => each?.id !== undefined && each.question === props.message.id,
@@ -104,9 +103,7 @@ export function inboxSideChat(
     const message = input().message
     if (!message || message.id === parked() || typeof message.from !== 'number') return undefined
     const session = sessions()?.sessions?.[message.from]
-    return session?.id !== undefined && session.question === message.id
-      ? (message.from as ConversationId)
-      : undefined
+    return session?.id !== undefined && session.question === message.id ? message.from : undefined
   })
   const park = () => {
     const pane = input()

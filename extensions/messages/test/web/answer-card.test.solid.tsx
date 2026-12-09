@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import type { Message } from '../../open.web.ts'
-import { CARDS_KEY } from '../../state.web.ts'
+import type { Message } from '../../refs.ts'
+import { CARDS_KEY } from '../../card-state.web.ts'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
@@ -24,7 +24,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const subscriptions = fakeSubscriptions(harness.sources)
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = input as string
-    const name = /^\/api\/extensions\/questions\/actions\/(\w+)$/.exec(path)?.[1]
+    const name = /^\/api\/extensions\/messages\/actions\/(\w+)$/.exec(path)?.[1]
     if (!name) return subscriptions.handle(path, init) ?? Response.json({ ok: true })
     const { args } = JSON.parse(init!.body as string) as { args: unknown }
     harness.actions.push({
@@ -59,12 +59,14 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import { FileUpload, provide } from '../../../../web/src/sdk/solid.ts'
 import { installShortcuts } from '../../../../web/src/app/keyboard.ts'
-import { MessageQuestions } from '../../card.solid.tsx'
+import { MessageQuestions } from '../../answer-card.solid.tsx'
 
 const agent = createAgent()
 const message: Message = {
   id: 5,
-  from: 2,
+  from: 2 as Message['from'],
+  text: 'Pick one.',
+  at: 0,
   to: 'user',
   reply: true,
   state: 'delivered',

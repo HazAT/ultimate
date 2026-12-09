@@ -55,7 +55,7 @@ self.addEventListener('notificationclick', (event) => {
 async function answerAndCloseOrReplaceNotification(notification, data, args) {
   let error
   try {
-    const response = await fetch('/api/extensions/questions/actions/answer', {
+    const response = await fetch('/api/extensions/messages/actions/answer', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ args: { messageId: data.message, ...args } }),

@@ -24,7 +24,7 @@ import { ForkStart, inboxSideChat, TalkItThrough } from './question.solid.tsx'
 import { SideChatRow, sideChatForks } from './row.solid.tsx'
 import { inboxChat } from './side.solid.tsx'
 import { QuestionPane } from '../board/ui.solid.tsx'
-import { CardActions } from '../questions/ui.solid.tsx'
+import { CardActions } from '../messages/ui.solid.tsx'
 import { UnderRow, Unlisted } from '../sidebar/ui.solid.tsx'
 import { PendingTurns, StoredTurn } from './turns.solid.tsx'
 

@@ -7,9 +7,7 @@ import type { WaitFacts } from '../../lib/waits.web.ts'
 
 export const WaitTimers = definePoint<null, WaitFacts['automations']>('messages.wait-timers')
 
-export const MessageAnswers = definePoint<{ message: Message; keys?: boolean }, JSX.Element>(
-  'messages.answers',
-)
+export const CardActions = definePoint<{ message: Message }, JSX.Element>('messages.card-actions')
 
 export const ExternalSpeaker = definePoint<
   EntryRecord,
