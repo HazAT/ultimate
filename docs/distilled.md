@@ -68,4 +68,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | 4. Automations rebuild   | 9165    | 882   |
 | 3b. Self-improvement     | 1       | 47    |
 | 5. The cut               | 8474    | 88    |
-| 8. Keep only System      | 8058    | 276   |
+| 8. Keep only System      | 8067    | 284   |
