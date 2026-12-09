@@ -26,7 +26,7 @@ async function fixture() {
   const echo: FauxResponseFactory = (transcript) => {
     server.host.faux!.appendResponses([echo])
     requests.push({ messages: [...transcript.messages] })
-    const last = transcript.messages.at(-1)!
+    const last = transcript.messages.findLast((m) => m.role !== 'system')!
     const text = JSON.stringify(last.content)
     const branch = /BRANCH (\w+)/.exec(text)
     const send = /SEND #(\d+) (\w+)/.exec(text)
