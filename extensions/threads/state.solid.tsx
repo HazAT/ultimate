@@ -8,12 +8,14 @@ import {
   useConversationId,
   useConversations,
   useExtensionUiState,
+  useTranscript,
   keepLast,
 } from '@/sdk/solid'
 import type { ConversationSummary } from '@/sdk/solid'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { ActivityAction } from '../conversations/refs.ts'
 import { useConcluded } from '../conversations/ui.solid.tsx'
+import { NoteEntry } from './entries.shared.ts'
 
 export const PANEL = 'threads'
 const LABEL = 'thread'
@@ -77,12 +79,26 @@ export function useThreadsOf(source: Accessor<ConversationId | undefined>) {
   )
 }
 
+export function useComposerStarts() {
+  const transcript = useTranscript()
+  return createMemo(() => {
+    const starts = new Map<ConversationId, EntryId>()
+    for (const entry of transcript())
+      if (NoteEntry.is(entry) && entry.data.event === 'started' && entry.data.message)
+        starts.set(entry.data.thread, entry.id)
+    return starts
+  })
+}
+
 export function useThreadsByEntry(source: Accessor<ConversationId | undefined>) {
   const threads = useThreadsOf(source)
+  const starts = useComposerStarts()
   return createMemo(() => {
     const byEntry = new Map<EntryId, ConversationSummary[]>()
-    for (const thread of threads())
-      byEntry.set(thread.forkOf!.at, [...(byEntry.get(thread.forkOf!.at) ?? []), thread])
+    for (const thread of threads()) {
+      const at = starts().get(thread.id) ?? thread.forkOf!.at
+      byEntry.set(at, [...(byEntry.get(at) ?? []), thread])
+    }
     return byEntry
   })
 }

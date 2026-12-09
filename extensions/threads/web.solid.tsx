@@ -6,78 +6,113 @@ import {
   api,
   closePanel,
   Composer,
-  composerDraft,
   ComposerRedirect,
   ConversationScope,
   ConversationTranscript,
   defineWebExtension,
-  errorMessage,
   events,
-  notify,
   provide,
   ScopedConversation,
   showSurface,
   switchConversation,
   TranscriptMark,
   TranscriptMarks,
+  useConversationId,
   useConversationSummary,
+  useExtensionUiState,
   useDoc,
   useTranscript,
   writerNow,
   writingAs,
 } from '@/sdk/solid'
-import type { ComposerTarget, SolidEntryProps } from '@/sdk/solid'
+import type { ComposerTarget, SolidComposerProps, SolidEntryProps } from '@/sdk/solid'
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import { ConcludeAction } from '../conversations/ui.solid.tsx'
 import { ThreadDoc } from '../conversations/refs.ts'
 import { handoffOf } from '../lineage/ui.solid.tsx'
 import { ThreadStartCard } from '../messages/ui.solid.tsx'
 import { UnderRow, Unlisted } from '../sidebar/ui.solid.tsx'
+import { StandingDoc } from '../subagents/refs.ts'
+import { NoteEntry } from './entries.shared.ts'
 import { StartAction } from './refs.ts'
 import { NoteRow } from './note.solid.tsx'
 import { RepliesMark, SidebarThreads } from './rows.solid.tsx'
 import { PANEL, threadIds, useThreadsByEntry, useOpenThread } from './state.solid.tsx'
 
-function StartButton() {
-  const { shown, open } = useOpenThread()
-  const summary = useConversationSummary(shown)
-  const start = async () => {
-    const source = shown()!
-    const draft = composerDraft(source)
-    if (!draft.text.trim() && !draft.images.length)
-      throw new Error('Type the first message of the thread, then start it')
-    const done = draft.reserve()
-    if (!done) return
-    const who = writerNow()
-    try {
-      const { id } = await api.action(StartAction, {
-        source,
-        text: draft.text,
-        images: draft.images,
-      })
-      done('all')
-      writingAs(who, () => open(source, { thread: id }))
-    } catch (error) {
-      done()
-      throw error
-    }
+function useComposerMode() {
+  const [modes, setModes] = useExtensionUiState<Record<string, 'thread'>>('mode', {})
+  const shown = useConversationId()
+  const thread = () => {
+    const id = shown()
+    return id !== undefined && modes()[id] === 'thread'
   }
-  return (
-    <Show when={shown() !== undefined && summary()?.label !== 'thread'}>
-      <Button
-        aria-label="Start new thread"
-        class="ml-auto h-5 shrink-0 gap-1 rounded-full px-2 font-mono text-[10.5px] font-normal text-muted-foreground hover:text-foreground"
-        onClick={() =>
-          start().catch((error: unknown) =>
-            notify({ level: 'error', message: errorMessage(error) }),
-          )
+  const set = (on: boolean) => {
+    const id = shown()
+    if (id === undefined) return
+    const { [id]: _reply, ...rest } = modes()
+    setModes(on ? { ...rest, [id]: 'thread' } : rest)
+  }
+  return { shown, thread, set }
+}
+
+function ThreadComposer(props: SolidComposerProps) {
+  const { shown, thread, set } = useComposerMode()
+  const { open } = useOpenThread()
+  const scoped = useContext(ConversationScope) !== null
+  const summary = useConversationSummary(shown)
+  const target = createMemo((): ComposerTarget | undefined =>
+    thread()
+      ? {
+          placeholder: 'Start a new thread: the reply comes there, this conversation carries on…',
+          name: `a new thread of #${shown()}`,
+          images: true,
+          send: async (text, images) => {
+            const source = shown()!
+            const who = writerNow()
+            const { id } = await api.action(StartAction, { source, text, images: [...images] })
+            writingAs(who, () => {
+              set(false)
+              open(source, { thread: id })
+            })
+          },
         }
-        size={null}
-        title="Post what you typed into a new thread: a fork of this conversation that answers there, while this one carries on"
-        variant="ghost"
+      : undefined,
+  )
+  return (
+    <Show
+      when={!scoped && !props.dock && shown() !== undefined && summary()?.label !== 'thread'}
+      fallback={props.core}
+    >
+      <ComposerRedirect value={target}>{props.core}</ComposerRedirect>
+    </Show>
+  )
+}
+
+function ModeSwitch() {
+  const { shown, thread, set } = useComposerMode()
+  const scoped = useContext(ConversationScope) !== null
+  const summary = useConversationSummary(shown)
+  return (
+    <Show when={!scoped && shown() !== undefined && summary()?.label !== 'thread'}>
+      <SegmentedControl
+        aria-label="Send as"
+        bind={[() => (thread() ? 'thread' : 'reply'), (value) => set(value === 'thread')]}
+        class="h-7 border-transparent p-px"
       >
-        <MessagesSquare aria-hidden="true" class="size-3 text-brand" />
-        start new thread
-      </Button>
+        <SegmentedControlItem title="Reply here: this conversation answers" value="reply">
+          reply
+        </SegmentedControlItem>
+        <SegmentedControlItem
+          aria-label="new thread"
+          class="data-checked:bg-brand/15 data-checked:text-brand"
+          title="Start a new thread: it answers beside this conversation, which carries on"
+          value="thread"
+        >
+          <MessagesSquare aria-hidden="true" class="size-3" />
+          <span class="max-sm:hidden">new thread</span>
+          <span class="sm:hidden">thread</span>
+        </SegmentedControlItem>
+      </SegmentedControl>
     </Show>
   )
 }
@@ -292,7 +327,19 @@ function FirstMessage(props: SolidEntryProps) {
 }
 
 export default defineWebExtension({
-  slots: { 'composer.top': [StartButton] },
+  slots: { 'composer.toolbar': { component: ModeSwitch, order: -1 } },
+  composer: ThreadComposer,
+  compact: {
+    when: (conversation, docs) =>
+      (docs[StandingDoc.kind] as Record<string, number> | null | undefined)?.ultimate ===
+      conversation.id,
+    docs: [StandingDoc.kind],
+    thread: (row) =>
+      (NoteEntry.is(row.entry) &&
+        row.entry.data.event === 'started' &&
+        row.entry.data.message !== undefined) ||
+      'hidden',
+  },
   messageActions: [ThreadAction],
   entries: { 'threads.note': NoteRow, 'threads.start': ThreadStart, 'pi.user': FirstMessage },
   panels: [

@@ -90,6 +90,14 @@ export const actions = {
         thread: fork.id,
         event: 'started',
         title: oneLine(input.text),
+        ...(input.at === undefined
+          ? {
+              message: {
+                text: input.text,
+                ...(input.images.length ? { images: input.images } : {}),
+              },
+            }
+          : {}),
       })
       await host.need(ConversationsApi).submitAfter(tx, fork.id, {
         type: 'input',

@@ -1,6 +1,6 @@
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { MessagesSquare } from '@lucide/solid'
-import { createMemo, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
@@ -13,7 +13,13 @@ import {
 } from '@/sdk/solid'
 import type { ConversationSummary } from '@/sdk/solid'
 import { useConcluded } from '../conversations/ui.solid.tsx'
-import { useThreadsByEntry, useOpenThread, useOpenThreads, useReplies } from './state.solid.tsx'
+import {
+  useComposerStarts,
+  useThreadsByEntry,
+  useOpenThread,
+  useOpenThreads,
+  useReplies,
+} from './state.solid.tsx'
 
 export function RepliesMark(props: { conversation: ConversationId; entry: EntryId }) {
   const byEntry = useThreadsByEntry(() => props.conversation)
@@ -22,9 +28,14 @@ export function RepliesMark(props: { conversation: ConversationId; entry: EntryI
   const concluded = useConcluded()
   const { open, current } = useOpenThread()
   const now = useNow(60_000)
+  const starts = useComposerStarts()
+  const posted = () => [...starts().values()].includes(props.entry)
   return (
     <Show when={threads().length > 0}>
-      <div class="flex min-w-0 flex-col gap-0.5" data-thread-replies={props.entry}>
+      <div
+        class={cn('flex min-w-0 flex-col gap-0.5', posted() && '-mt-8 pl-2 max-md:-mt-2')}
+        data-thread-replies={props.entry}
+      >
         <For each={threads()} keyed={(thread) => thread.id}>
           {(thread) => {
             const count = () => replies(thread().id)
@@ -82,14 +93,46 @@ export function RepliesMark(props: { conversation: ConversationId; entry: EntryI
   )
 }
 
+const SIDEBAR_THREADS = 3
+const activityOf = (thread: ConversationSummary) =>
+  Math.max(thread.inputAt ?? 0, thread.answerAt ?? 0)
+
 export function SidebarThreads(props: { conversation: ConversationId }) {
-  const threads = useOpenThreads(() => props.conversation)
+  const open = useOpenThreads(() => props.conversation)
+  const shown = useConversationId()
+  const { openThread } = useOpenThread()
+  const [expanded, setExpanded] = createSignal(false)
+  const threads = createMemo(() =>
+    open().toSorted((a, b) => activityOf(b) - activityOf(a) || b.id - a.id),
+  )
+  const active = () => (shown() === props.conversation ? openThread(props.conversation) : undefined)
+  const listed = createMemo(() => {
+    const all = threads()
+    if (expanded()) return all
+    const top = all.slice(0, SIDEBAR_THREADS)
+    const current = all.find((thread) => thread.id === active())
+    return current && !top.includes(current) ? [...top, current] : top
+  })
+  const hidden = () => threads().length - listed().length
   return (
     <Show when={threads().length > 0}>
       <ul class="flex flex-col pr-2 pb-0.5 pl-[30px]" data-sidebar-threads={props.conversation}>
-        <For each={threads()} keyed={(thread) => thread.id}>
+        <For each={listed()} keyed={(thread) => thread.id}>
           {(thread) => <SidebarThread source={props.conversation} thread={thread()} />}
         </For>
+        <Show when={hidden() > 0}>
+          <li>
+            <Button
+              aria-label={`Show ${hidden()} more threads of #${props.conversation}`}
+              class="h-5 font-mono text-[10.5px] leading-4 font-normal text-muted-foreground/60 hover:text-foreground"
+              onClick={() => setExpanded(true)}
+              size={null}
+              variant={null}
+            >
+              +{hidden()} more
+            </Button>
+          </li>
+        </Show>
       </ul>
     </Show>
   )

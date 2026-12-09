@@ -98,6 +98,11 @@ it('forks with the same agent and full history, answers in the thread, and leave
       (e) => e.kind === 'threads.note' && (e.data as { event?: string }).event === 'started',
     ),
   )
+  const note = (await entries(ultimate)).find((e) => e.kind === 'threads.note')!
+  expect(note.data).toMatchObject({ event: 'started', message: { text: 'why?' } })
+  expect(note.model?.[0]?.content).toBe(
+    `Note: Thread #${thread} · why? started; the user talks to it there. Read it with ultimate.entries(${thread}).`,
+  )
   const sourceWithoutNotes = (await entries(ultimate)).filter((e) => e.kind !== 'threads.note')
   expect(JSON.stringify(sourceWithoutNotes.flatMap((e) => e.model ?? []))).toBe(before)
   expect((await entries(ultimate)).filter((e) => e.kind === 'pi.assistant')).toHaveLength(1)

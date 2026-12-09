@@ -17,9 +17,17 @@ export const StartAction = actionRef<
   { id: ConversationId }
 >('threads', 'start')
 
-/** What a `threads.note` entry in a thread's source records: one outcome of thread `thread`. */
+/**
+ * What a `threads.note` entry in a thread's source records: one outcome of thread `thread`. A thread started from the
+ * composer carries its first `message` (text and pasted images), which the source shows as the user's own message.
+ */
 export type ThreadNote =
-  | { thread: ConversationId; event: 'started'; title?: string }
+  | {
+      thread: ConversationId
+      event: 'started'
+      title?: string
+      message?: { text: string; images?: { data: string; mimeType: string }[] }
+    }
   | { thread: ConversationId; event: 'branched'; branch: ConversationId; title?: string }
   | { thread: ConversationId; event: 'landed'; branch: ConversationId; sha: string }
   | { thread: ConversationId; event: 'closed'; title?: string }

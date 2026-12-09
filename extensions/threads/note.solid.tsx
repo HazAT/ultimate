@@ -1,12 +1,48 @@
 import { GitBranch, GitMerge, MessagesSquare } from '@lucide/solid'
-import { Match, Switch } from 'solid-js'
+import type { UserMessage } from '@earendil-works/pi-ai'
+import type { EntryRecord } from '@earendil-works/pi-durable'
+import { createMemo, Match, Show, Switch } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { renderEntry, showSurface, switchConversation } from '@/sdk/solid'
+import { renderEntry, showSurface, switchConversation, UserView } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { NoteEntry } from './entries.shared.ts'
+import type { ThreadNote } from './refs.ts'
 import { useOpenThread } from './state.solid.tsx'
 
 export const NoteRow = renderEntry(NoteEntry, function ThreadNoteRow(props) {
+  const posted = () => {
+    const data = props.entry.data
+    return data.event === 'started' ? data.message : undefined
+  }
+  return (
+    <Show when={posted()} fallback={<NoteLine entry={props.entry} />}>
+      {(message) => <Posted entry={props.entry} message={message()} />}
+    </Show>
+  )
+})
+
+function Posted(props: {
+  entry: EntryRecord
+  message: { text: string; images?: { data: string; mimeType: string }[] }
+}) {
+  const message = createMemo((): UserMessage => ({
+    role: 'user',
+    content: props.message.images?.length
+      ? [
+          ...(props.message.text ? [{ type: 'text' as const, text: props.message.text }] : []),
+          ...props.message.images.map((image) => ({ type: 'image' as const, ...image })),
+        ]
+      : props.message.text,
+    timestamp: props.entry.model?.[0]?.timestamp ?? 0,
+  }))
+  return (
+    <div data-thread-posted={props.entry.id}>
+      <UserView entry={props.entry} message={message()} text={props.message.text} />
+    </div>
+  )
+}
+
+function NoteLine(props: { entry: EntryRecord & { data: ThreadNote } }) {
   const note = () => props.entry.data
   const { open } = useOpenThread()
   const title = () => {
@@ -63,4 +99,4 @@ export const NoteRow = renderEntry(NoteEntry, function ThreadNoteRow(props) {
       </span>
     </Button>
   )
-})
+}
