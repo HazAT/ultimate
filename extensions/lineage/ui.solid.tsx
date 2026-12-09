@@ -20,6 +20,12 @@ export type { MemoryItem } from './refs.ts'
  * the fork point; the source button carries `label` and `title`.
  */
 export { ForkLine } from './fork-line.solid.tsx'
+/**
+ * A coordinator branch's start, read from its loaded transcript: the reset it starts with, the brief it got as its
+ * first input, its first system prompt and first answer; undefined for any other conversation or fork.
+ */
+export { handoffOf } from './handoff.web.ts'
+export type { Handoff } from './handoff.web.ts'
 
 /** Opens Settings at its Memory section, on memory `slug` unfolded when given. */
 export function useOpenMemory() {

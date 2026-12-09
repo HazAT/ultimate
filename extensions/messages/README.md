@@ -205,3 +205,11 @@ cards with Source / Return navigation; a `message` or `ask` call is an outgoing 
 call a branch-start card, and final answers name where they went. In @ultimate's conversation tool calls and thinking
 fold into "worked · N steps" rows while messages, outcomes and answers stay; its messages to you are bubbles with the
 answer card beneath.
+
+## Handoff card
+
+A coordinator branch's first input, @ultimate's brief, renders as the Handoff card (`handoff.solid.tsx`): who started it,
+when, and that it starts fresh; then what its model saw at its first request: the system prompt with its estimated
+tokens (the `messages.handoff-prompt` point, which `context` fills with the sections, skills and tools as of that
+entry), the project memory it can read on demand, the brief in full, and the context at start (the first answer's
+prompt tokens, an estimate before it).

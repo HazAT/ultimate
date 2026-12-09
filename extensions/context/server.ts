@@ -170,9 +170,12 @@ const assistantOf = (entry: EntryRecord) => {
 const isMarker = (entry: EntryRecord) => CompactionEntry.is(entry) || ResetEntry.is(entry)
 
 export const actions = {
-  prompt: implementAction(PromptAction, async (_args, { host, conversationId, signal }) => {
+  prompt: implementAction(PromptAction, async (args, { host, conversationId, signal }) => {
     const conversation = await conversationOf(host, conversationId)
-    const view = await conversation.context(withAbortSignal(signal, context))
+    const view = await conversation.context(
+      withAbortSignal(signal, context),
+      args === null ? undefined : { at: entryArg({ entry: (args as { at?: unknown }).at }) },
+    )
     const { sections, tools } = replay(view.messages)
     return {
       sections: [...sections].map(([name, text]) => ({

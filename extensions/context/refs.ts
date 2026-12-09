@@ -10,8 +10,8 @@ export type Part = { name: string; hint: string; text: string; tokens: number }
  */
 export type Prompt = { sections: Part[]; skills: Part[]; tools: Part[] }
 
-/** No arguments → the prompt of the conversation the call is made on. */
-export const PromptAction = actionRef<null, Prompt>('context', 'prompt')
+/** No arguments → the prompt of the conversation the call is made on; `at`, an entry of it → its prompt as of that entry. */
+export const PromptAction = actionRef<{ at: number } | null, Prompt>('context', 'prompt')
 
 /** Names added, removed or changed between two prompts. */
 export type Changes = { added: string[]; removed: string[]; changed: string[] }

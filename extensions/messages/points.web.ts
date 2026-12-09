@@ -13,3 +13,5 @@ export const ExternalSpeaker = definePoint<
   EntryRecord,
   { name: string; title: string; model?: string; icon?: Component<{ class?: string }> } | undefined
 >('messages.external-speaker')
+
+export const HandoffPrompt = definePoint<{ entry: number }, JSX.Element>('messages.handoff-prompt')

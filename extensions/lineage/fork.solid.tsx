@@ -15,6 +15,7 @@ import {
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { ForkLine } from './fork-line.solid.tsx'
 import { forksOf, forkStart } from './fork.web.ts'
+import { handoffOf } from './handoff.web.ts'
 
 export function forkPoints(source: () => ConversationId | undefined) {
   const conversations = useConversations()
@@ -81,7 +82,9 @@ export function ForkMarker() {
   const start = createMemo(() => {
     const fork = forkOf()
     const own = id()
-    return fork && own !== undefined ? forkStart(entries(), own, fork.at) : undefined
+    return fork && own !== undefined && !handoffOf(entries(), own)
+      ? forkStart(entries(), own, fork.at)
+      : undefined
   })
   const open = () => {
     const fork = forkOf()!

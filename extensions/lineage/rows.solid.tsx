@@ -3,9 +3,10 @@ import { GitFork, StickyNote } from '@lucide/solid'
 import { Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { renderEntry, switchConversation, type SolidEntryProps } from '@/sdk/solid'
+import { renderEntry, switchConversation, useTranscript, type SolidEntryProps } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { BranchedEntry } from './entries.shared.ts'
+import { handoffOf } from './handoff.web.ts'
 
 export const Branched = renderEntry(BranchedEntry, function BranchedLine(props) {
   const branch = () => props.entry.data.branch
@@ -79,4 +80,11 @@ export function Note(props: SolidEntryProps) {
       text={data()?.text ?? ''}
     />
   )
+}
+
+export function HandoffReset(props: SolidEntryProps) {
+  const transcript = useTranscript()
+  const inHandoff = () =>
+    handoffOf(transcript(), props.entry.conversationId)?.reset.id === props.entry.id
+  return <Show when={!inHandoff()}>{props.core}</Show>
 }

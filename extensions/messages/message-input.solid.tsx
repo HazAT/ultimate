@@ -19,17 +19,28 @@ import { accentOf } from './accent.web.ts'
 import { callerOf } from './caller.shared.ts'
 import { Body, Navigate, useAccentOf } from './card-parts.solid.tsx'
 import { InputImages } from './message-images.solid.tsx'
+import { HandoffCard } from './handoff.solid.tsx'
+import { handoffOf } from '../lineage/ui.solid.tsx'
 import { MessagesDoc } from './refs.ts'
 import { Address } from './ui.solid.tsx'
 
 export function MessageInput(props: { entry: EntryRecord }) {
   const origin = () => (MessageEntry.is(props.entry) ? props.entry.data : undefined)
+  const transcript = useTranscript()
+  const handoff = createMemo(() => {
+    const found = handoffOf(transcript(), props.entry.conversationId)
+    return found?.brief.id === props.entry.id ? found : undefined
+  })
   return (
     <Show when={origin()}>
       {(message) => (
         <Show
           when={message().from === 'user'}
-          fallback={<Incoming entry={props.entry} message={message()} />}
+          fallback={
+            <Show when={handoff()} fallback={<Incoming entry={props.entry} message={message()} />}>
+              {(start) => <HandoffCard handoff={start()} message={message()} />}
+            </Show>
+          }
         >
           <UserTurn entry={props.entry} id={message().id} text={message().text} />
         </Show>

@@ -21,6 +21,7 @@ import {
 import type { EntryRecord, SolidEntryProps } from '@/sdk/solid'
 import { Diff, parsePatch } from '../coding-tools/ui.solid.tsx'
 import { promptTokens } from '../../lib/context-usage.shared.ts'
+import { handoffOf } from '../lineage/ui.solid.tsx'
 import { ChangeAction, CompactionAction } from './refs.ts'
 
 export const OPEN_BREAKDOWN = 'context:open-breakdown'
@@ -172,8 +173,10 @@ export function rebuiltAfterCompaction(entries: readonly EntryRecord[], entry: E
 export function SystemChange(props: SolidEntryProps) {
   const transcript = useTranscript()
   const summary = createMemo(() => entrySummary(props.entry))
+  const inHandoff = () =>
+    handoffOf(transcript(), props.entry.conversationId)?.system?.id === props.entry.id
   return (
-    <Show when={summary() && !rebuiltAfterCompaction(transcript(), props.entry)}>
+    <Show when={summary() && !inHandoff() && !rebuiltAfterCompaction(transcript(), props.entry)}>
       <Collapsible class="group/system min-w-0" data-system-change={props.entry.id}>
         <CollapsibleTrigger
           aria-label={`System prompt change #${props.entry.id}`}

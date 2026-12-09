@@ -41,7 +41,7 @@ export function ForkLine(props: {
           <ConversationRef class="gap-1" id={props.source} />
         </Button>
         <Show when={props.at}>{(at) => <span class="shrink-0">· {formatTime(at())}</span>}</Show>
-        <span class="min-w-0 truncate max-sm:hidden">· knows everything up to here</span>
+        <span class="min-w-0 truncate max-sm:hidden">· forked with full history</span>
       </span>
       <hr
         aria-hidden="true"

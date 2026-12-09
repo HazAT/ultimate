@@ -12,6 +12,7 @@ import {
   defineWebExtension,
   formatTokens,
   keepLast,
+  provide,
   useAction,
   useAgent,
   useDoc,
@@ -22,7 +23,8 @@ import { ContextDoc } from '../conversations/refs.ts'
 import { FamilyDot, useConversationFamily } from '../models/ui.solid.tsx'
 import { CompactionCard, OPEN_BREAKDOWN, SystemChange } from './change.solid.tsx'
 import { PromptAction } from './refs.ts'
-import type { Part } from './refs.ts'
+import type { Part, Prompt } from './refs.ts'
+import { HandoffPrompt } from '../messages/ui.solid.tsx'
 
 const sum = (parts: Part[]) => parts.reduce((total, part) => total + part.tokens, 0)
 const tone = (percent: number) =>
@@ -64,6 +66,32 @@ function Rows(props: { title: string; parts: Part[] }) {
       <For each={props.parts} keyed={(part) => part.name}>
         {(part) => <Row group={props.title} part={part()} />}
       </For>
+    </Show>
+  )
+}
+
+function Parts(props: { prompt: Prompt }) {
+  return (
+    <>
+      <Rows parts={props.prompt.sections} title="System prompt" />
+      <Rows parts={props.prompt.skills} title="Skills" />
+      <Rows parts={props.prompt.tools} title="Tools" />
+    </>
+  )
+}
+
+function FirstPrompt(props: { entry: number }) {
+  const prompt = useAction(PromptAction, () => ({ at: props.entry }), { onError: keepLast })
+  return (
+    <Show
+      when={prompt.data()}
+      fallback={
+        <p class="px-3 pt-2 text-muted-foreground/70">
+          {prompt.error() ? 'Could not read the prompt' : 'Reading the prompt…'}
+        </p>
+      }
+    >
+      {(shown) => <Parts prompt={shown()} />}
     </Show>
   )
 }
@@ -114,13 +142,7 @@ function Breakdown() {
             </p>
           }
         >
-          {(shown) => (
-            <>
-              <Rows parts={shown().sections} title="System prompt" />
-              <Rows parts={shown().skills} title="Skills" />
-              <Rows parts={shown().tools} title="Tools" />
-            </>
-          )}
+          {(shown) => <Parts prompt={shown()} />}
         </Show>
         <p class="px-3 pt-2 font-sans text-[11.5px] text-muted-foreground/70">
           The current context, estimated at 3.5 characters per token.
@@ -198,4 +220,5 @@ function AgentContext() {
 export default defineWebExtension({
   slots: { 'header.right': [{ component: AgentContext, order: -1 }] },
   entries: { 'pi.compaction': CompactionCard, 'pi.system': SystemChange },
+  provides: [provide(HandoffPrompt, FirstPrompt)],
 })

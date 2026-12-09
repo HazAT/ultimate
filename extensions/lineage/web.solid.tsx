@@ -29,7 +29,7 @@ import { ForkedHere, ForkMarker, forkPoints } from './fork.solid.tsx'
 import { MemoryCall, RememberCall } from './calls.solid.tsx'
 import { ForgetAction, MemoryDoc } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
-import { Branched, Note } from './rows.solid.tsx'
+import { Branched, HandoffReset, Note } from './rows.solid.tsx'
 import { MEMORY_FOCUS, MEMORY_SECTION } from './ui.solid.tsx'
 import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
 
@@ -256,6 +256,7 @@ export default defineWebExtension({
   entries: {
     'lineage.branched': Branched,
     'lineage.note': Note,
+    'pi.reset': HandoffReset,
     'lineage.woken': () => null,
   },
   slots: { 'transcript.start': [ForkMarker] },

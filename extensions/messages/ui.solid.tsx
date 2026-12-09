@@ -31,6 +31,11 @@ export type { CardState } from './card-state.web.ts'
 export { BubbleHeader } from './bubble.solid.tsx'
 export { MessageImages } from './message-images.solid.tsx'
 export { CardActions, WaitTimers } from './points.web.ts'
+/**
+ * The system prompt a branch's handoff card shows: `entry` is the branch's first `pi.system` entry, the full prompt of
+ * its first request; the provider renders its sections, skills and tools.
+ */
+export { HandoffPrompt } from './points.web.ts'
 /** A stored assistant response whose speaker is external to Ultimate. */
 export { ExternalSpeaker } from './points.web.ts'
 /** An answer heading's mark, title and role, as stored answers show them; for a live answer that has no entry yet. */
