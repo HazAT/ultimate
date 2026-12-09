@@ -79,4 +79,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | B. Side chat off by default                                                                                                            | 11      | 33    |
 | 6. @ultimate is the tally                                                                                                              | 6811    | 806   |
 | 6b. Branches start from a handoff                                                                                                      | 48      | 34    |
-| D. One message tool                                                                                                                    | 1293    | 398   |
+| D. One message tool                                                                                                                    | 1292    | 432   |
