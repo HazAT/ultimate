@@ -394,13 +394,35 @@ describe('questions on a message', () => {
         's',
       ),
     )
-    expect(typed[typed.indexOf(note) + 1]).toMatchObject({ kind: 'pi.user' })
+    expect(typed[typed.indexOf(note) + 1]).toMatchObject({ kind: 'board.message' })
     await f.answer({ messageId: message!.id, answers: [{ question: 'Land it?', answer: 'No' }] })
     expect((await f.log()).messages.find((m) => m.id === message!.id)?.state).toBe('answered')
     await f.settled()
     const count = (await f.entries(id)).filter((entry) => entry.kind === 'board.open').length
     await f.type(id, 'Thanks')
     expect((await f.entries(id)).filter((entry) => entry.kind === 'board.open')).toHaveLength(count)
+  })
+
+  it('adds the open questions note once until the open set changes', async () => {
+    const f = await fixture()
+    const id = await f.ultimate()
+    const first = (await f.ask(id, { text: 'First?', questions: [decisions[2]] })).message!
+    await f.type(id, 'One')
+    await f.type(id, 'Two')
+    const afterTwo = (await f.entries(id)).filter((entry) => entry.kind === 'board.open')
+    expect(afterTwo).toHaveLength(1)
+    expect(afterTwo[0].data).toEqual({ ids: [first.id] })
+    expect(afterTwo[0].model?.[0]?.content).toContain(
+      "\nThey wait in the user's Inbox; this list repeats when it changes, or once a day.",
+    )
+    const second = (await f.ask(id, { text: 'Second?', questions: [decisions[2]] })).message!
+    expect((await f.entries(id)).filter((entry) => entry.kind === 'board.open')).toHaveLength(1)
+    await f.type(id, 'Three')
+    const afterSecondAsk = (await f.entries(id)).filter((entry) => entry.kind === 'board.open')
+    expect(afterSecondAsk.map((entry) => entry.data)).toEqual([
+      { ids: [first.id] },
+      { ids: [first.id, second.id] },
+    ])
   })
 
   it('dismisses one open question with a one-way note that starts no run, leaving the others open', async () => {
