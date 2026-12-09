@@ -12,9 +12,6 @@ description's first line, contract summary, what it provides, needs and wants, a
 contributions, secrets, prompt sections and hooks, and its folder. Empty groups share one dim line. Another extension
 adds to an open row through the `ExtensionDetails` point (`ui.solid.tsx`); `mcp` lists its servers there.
 
-**About this setup** opens the `projectHelpDialog` dialog id; `onboarding` answers it by asking @ultimate about the
-project's setup in its conversation.
-
 The extension is core tier: it is the only way to turn an extension back on, and it holds the project decision.
 
 ## Actions
@@ -31,5 +28,4 @@ Settings and trust writes are user-only: agents cannot apply them through codemo
 - `adoptProjectSetup`: merges project enable/disable lists into user settings. User-only.
 
 Undecided projects use global configuration. Only a local decision enables project extension folders, settings,
-agents and skills. Settings writes go through `lib/settings.ts` (`extensionLists`, `toggleExtension`), which
-onboarding's first-run choices share.
+agents and skills. Settings writes go through `lib/settings.ts` (`extensionLists`, `toggleExtension`).

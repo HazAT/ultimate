@@ -40,8 +40,8 @@ of these that wants it:
    so `mod+k` is the key labelled K on any layout; `chordOf(event)` spells a press that way, `sameKeys` compares two.
 
 So Escape cancels a recording before it stops the run. Never listen for `keydown` on `window` or `document` to take a
-key: register it, and `shortcuts.list()` names it in the System surface's Shortcuts tab. Two keys stay outside the
-registry: the splash screen holds every key while it shows, and hold-to-talk listens for the release of its key. To let a command open UI an extension renders, such as a
+key: register it, and `shortcuts.list()` names it in the System surface's Shortcuts tab. One key stays outside the
+registry: hold-to-talk listens for the release of its key. To let a command open UI an extension renders, such as a
 popover, use a dialog id: the command calls `context.open(id)` and the component reads `useDialog(id)` as its open state
 (see `models`).
 

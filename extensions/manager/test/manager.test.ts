@@ -106,7 +106,7 @@ it('gates project resources until the local setup is chosen, and remembers the c
         .data.error,
     ).toContain('Unknown extension "nope"')
     const denied = await post(server, '/api/extensions/manager/actions/setExtension', {
-      args: { name: 'splash', enabled: false, scope: 'project' },
+      args: { name: 'diagrams', enabled: false, scope: 'project' },
     })
     expect(denied.status).toBe(500)
     expect(denied.data.error).toContain('local setup')
@@ -134,17 +134,17 @@ it('applies extension choices live at project and user scope, keeping other sett
   const server = await fauxServer(options)
   try {
     const { action, enabled, web } = drive(server)
-    await action('setExtension', { name: 'splash', enabled: false, scope: 'project' })
-    expect(enabled('splash')).toBe(false)
-    expect((await web()).some((path) => path.endsWith('/splash/web.solid.tsx'))).toBe(false)
-    await action('setExtension', { name: 'splash', enabled: true, scope: 'project' })
-    expect(enabled('splash')).toBe(true)
-    expect((await web()).some((path) => path.endsWith('/splash/web.solid.tsx'))).toBe(true)
+    await action('setExtension', { name: 'diagrams', enabled: false, scope: 'project' })
+    expect(enabled('diagrams')).toBe(false)
+    expect((await web()).some((path) => path.endsWith('/diagrams/web.solid.tsx'))).toBe(false)
+    await action('setExtension', { name: 'diagrams', enabled: true, scope: 'project' })
+    expect(enabled('diagrams')).toBe(true)
+    expect((await web()).some((path) => path.endsWith('/diagrams/web.solid.tsx'))).toBe(true)
     const projectSettings = JSON.parse(await readFile(projectFile, 'utf8'))
     expect(projectSettings).toMatchObject({
       custom: { keep: 1 },
       defaultSurface: 'workbench',
-      extensions: { extra: 'keep', enable: ['splash'], disable: ['plan'] },
+      extensions: { extra: 'keep', enable: ['diagrams'], disable: ['plan'] },
     })
     await Promise.all(
       ['info', 'documents'].map((name) =>
@@ -174,7 +174,8 @@ it('applies extension choices live at project and user scope, keeping other sett
       extensions: { extra: 2, enable: [], disable: ['sounds'] },
     })
     expect(
-      (await action('extensions')).find((entry: { name: string }) => entry.name === 'splash').layer,
+      (await action('extensions')).find((entry: { name: string }) => entry.name === 'diagrams')
+        .layer,
     ).toBe('project')
     expect(
       (await action('extensions')).find((entry: { name: string }) => entry.name === 'sounds').layer,
@@ -188,7 +189,7 @@ it('applies extension choices live at project and user scope, keeping other sett
 it('withdraws the local setup and adopts it into user settings', async () => {
   const { home, projectFile, userFile, options } = await setupFixture(true)
   await updateSettings(projectFile, (value) => {
-    value.extensions = { ...(value.extensions as object), enable: ['splash'] }
+    value.extensions = { ...(value.extensions as object), enable: ['diagrams'] }
   })
   await writeFile(
     userFile,
@@ -214,7 +215,7 @@ it('withdraws the local setup and adopts it into user settings', async () => {
     expect(enabled('plan')).toBe(false)
     expect(JSON.parse(await readFile(userFile, 'utf8'))).toMatchObject({
       custom: 'user',
-      extensions: { extra: 2, enable: ['splash'], disable: ['sounds', 'plan'] },
+      extensions: { extra: 2, enable: ['diagrams'], disable: ['sounds', 'plan'] },
     })
     const first = server
     server = undefined
@@ -297,8 +298,6 @@ it('boots with corrupt trust, discloses project replacements, and recovers after
       'Failed to read trust store',
     )
     expect(server.system.current().project.readme).toBe('x'.repeat(16383) + '😀')
-    const status = await post(server, '/api/extensions/onboarding/actions/status', { args: {} })
-    expect(status.data.result.adds.replaces).toEqual(['codemode'])
     const rows = await post(server, '/api/extensions/manager/actions/extensions', { args: {} })
     expect(rows.data.result.find((row: { name: string }) => row.name === 'codemode')).toMatchObject(
       { source: 'project', replaces: 'builtin', enabled: false },
