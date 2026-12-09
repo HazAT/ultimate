@@ -1,5 +1,5 @@
 diff --git a/dist/core/model-runtime.d.ts b/dist/core/model-runtime.d.ts
-index f0c364a..12536f2 100644
+index f0c364a..036b440 100644
 --- a/dist/core/model-runtime.d.ts
 +++ b/dist/core/model-runtime.d.ts
 @@ -1,4 +1,4 @@
@@ -8,22 +8,17 @@ index f0c364a..12536f2 100644
  import { type AuthStatus, type CompatibilityRequestConfig, type ProviderConfigInput } from "./provider-composer.ts";
  import { type ModelRoute, type ModelRouteReason, type VirtualModelDefinition } from "./virtual-models.ts";
  export interface CreateModelRuntimeOptions {
-@@ -17,6 +17,13 @@ export interface CreateModelRuntimeOptions {
+@@ -17,6 +17,8 @@ export interface CreateModelRuntimeOptions {
      signal?: AbortSignal;
      /** Skip initial catalog and availability refresh. Static models remain available. */
      refreshOnCreate?: boolean;
 +    /** Environment and file access for provider auth resolution. Defaults to process.env and node:fs. */
 +    authContext?: AuthContext;
-+    /** The app's own Google client for the Google AI Ultra plan; null leaves the provider out. Defaults to pi's. */
-+    googleAiUltraClient?: {
-+        clientId: string;
-+        clientSecret: string;
-+    } | null;
  }
  export interface ModelRuntimeAuthOverrides extends AuthOperationOptions {
      apiKey?: string;
 diff --git a/dist/core/model-runtime.js b/dist/core/model-runtime.js
-index e10d046..3b9f539 100644
+index e10d046..3cdcbf9 100644
 --- a/dist/core/model-runtime.js
 +++ b/dist/core/model-runtime.js
 @@ -1,6 +1,7 @@
@@ -52,15 +47,6 @@ index e10d046..3b9f539 100644
          this.rebuildProviders();
      }
      static async create(options = {}) {
-@@ -88,7 +89,7 @@ export class ModelRuntime {
-         const builtinModelDataGeneratedAt = builtinProviderCatalog.getBuiltinModelDataGeneratedAt();
-         const providers = [
-             ...builtinProviderCatalog.builtinProviders(),
--            builtinProviderCatalog.googleAiUltraProvider(PI_GOOGLE_AI_ULTRA_CLIENT),
-+            ...(options.googleAiUltraClient === null ? [] : [builtinProviderCatalog.googleAiUltraProvider(options.googleAiUltraClient ?? PI_GOOGLE_AI_ULTRA_CLIENT)]),
-         ].map((provider) => {
-             if (provider.id === "radius")
-                 return provider;
 @@ -98,7 +99,7 @@ export class ModelRuntime {
              }
              return withRemoteCatalog(provider, options.catalogBaseUrl, builtinModelDataGeneratedAt);
