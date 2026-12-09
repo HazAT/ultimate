@@ -33,7 +33,7 @@ export function RepliesMark(props: { conversation: ConversationId; entry: EntryI
   return (
     <Show when={threads().length > 0}>
       <div
-        class={cn('flex min-w-0 flex-col gap-0.5', posted() && '-mt-8 pl-2 max-md:-mt-2')}
+        class={cn('flex min-w-0 flex-col gap-0.5', posted() && '-mt-8 md:pr-44 max-md:-mt-2')}
         data-thread-replies={props.entry}
       >
         <For each={threads()} keyed={(thread) => thread.id}>
@@ -77,7 +77,7 @@ export function RepliesMark(props: { conversation: ConversationId; entry: EntryI
                 <Show when={closed()}>
                   <span class="shrink-0 text-muted-foreground/60">· closed</span>
                 </Show>
-                <Show when={!thread().busy && last()}>
+                <Show when={!posted() && !thread().busy && last()}>
                   {(at) => (
                     <span class="ml-auto shrink-0 text-muted-foreground/60 max-sm:hidden">
                       {formatAgo(at(), now(), { ago: true })}

@@ -103,14 +103,12 @@ function ModeSwitch() {
           reply
         </SegmentedControlItem>
         <SegmentedControlItem
-          aria-label="new thread"
           class="data-checked:bg-brand/15 data-checked:text-brand"
           title="Start a new thread: it answers beside this conversation, which carries on"
           value="thread"
         >
           <MessagesSquare aria-hidden="true" class="size-3" />
-          <span class="max-sm:hidden">new thread</span>
-          <span class="sm:hidden">thread</span>
+          new thread
         </SegmentedControlItem>
       </SegmentedControl>
     </Show>
@@ -158,8 +156,8 @@ function ThreadPanel() {
         keyed
         fallback={
           <p class="p-4 text-[13px] text-muted-foreground">
-            No thread open. Type a message and press start new thread above the composer, or use
-            Thread on any message.
+            No thread open. Switch the prompt box to new thread and send, or use Thread on any
+            message.
           </p>
         }
       >
