@@ -809,21 +809,21 @@ it('a side chat family whose model no longer exists reads "model removed", not "
   const f = await fixture()
   await writeFile(
     join(f.home, '.ultimate/model-families.json'),
-    JSON.stringify({ recent: { families: { chat: { model: 'antigravity/gone-model' } } } }),
+    JSON.stringify({ recent: { families: { chat: { model: 'removed-provider/gone-model' } } } }),
   )
   const runtime = f.server.host.modelRuntime
   const listed = runtime.getAvailableSnapshot()
   vi.spyOn(runtime, 'getAvailableSnapshot').mockReturnValue([
     ...listed,
-    { ...listed[0], provider: 'antigravity', id: 'gone-model' },
+    { ...listed[0], provider: 'removed-provider', id: 'gone-model' },
   ])
   expect((await f.action('status', null)).data.result).toMatchObject({
     family: 'chat',
-    reason: 'antigravity/gone-model (Chat family): model removed',
+    reason: 'removed-provider/gone-model (Chat family): model removed',
     setup: {
       model: {
         ready: false,
-        detail: 'antigravity/gone-model (Chat family): model removed',
+        detail: 'removed-provider/gone-model (Chat family): model removed',
         fix: 'Pick another family in the prompt box below.',
       },
     },

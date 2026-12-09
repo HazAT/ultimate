@@ -131,9 +131,8 @@ export async function openConversations(host: ExtensionHost, tx: Tx): Promise<Se
   return host
     .conversations()
     .filter(
-      ({ id, ownerTaskId, label, external }) =>
+      ({ id, ownerTaskId, label }) =>
         ownerTaskId === undefined &&
-        external === undefined &&
         !concluded.has(id) &&
         !roots.has(id) &&
         !standing.has(id) &&

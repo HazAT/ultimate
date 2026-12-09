@@ -84,7 +84,7 @@ made active again (`lib/chapters.ts`).
 `writeSeed(chapterDir, seed)` to `seed.json`. It carries the prepared learned lines and handover (`continues`), every
 root's memories (slug collisions keep the newest `updated`; a lost `about-*` memory fails the seed), open to-dos and
 questions (each with the conversation that asked it), the open conversations (`open`: listed, not concluded and not
-owned, and not a root, a standing agent, a watcher or automation run, or an ACP session), and enabled automations and scripts, with
+owned, and not a root, a standing agent, a watcher or automation run), and enabled automations and scripts, with
 counts. `prepare` reads the same open conversations and questions and answers with `unmentioned`, those whose `#id`
 its handoff does not name, and with `uncarried`, the enabled automations the seed will not recreate by itself (a
 trigger that wakes only conversation ids or watches one, a script that is not a project manifest), each with its id,

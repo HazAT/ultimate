@@ -140,7 +140,6 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
   let chapter = await activeChapter(home)
   const runtime = await ModelRuntime.create({
     authContext: secretsAuthContext(userHome),
-    googleAiUltraClient: null,
     ...(startedOnOwnUserHome ? { modelsStorePath: privateModelsStore(userHome) } : {}),
   })
   const settings = SettingsManager.create(projectRoot)

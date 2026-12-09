@@ -15,5 +15,5 @@ Review goes through one `reviewer`. When any `reviewer-*` definition exists, the
 every one in parallel and returns one merged verdict; otherwise it reviews alone. Add a reviewer by adding a
 `reviewer-<name>.md`; when one of them blocks and an `adversarial-reviewer` definition exists, the lead starts it with
 the blocking findings, and it argues for downgrading nitpicks. This repository has no team: its
-`.ultimate/agents/reviewer.md` overlay hands each review to Antigravity (`agy acp`, on agy's default model) with
-pragmatic rules and relays the verdict; a re-review continues the same Antigravity conversation.
+`.ultimate/agents/reviewer.md` overlay pins the shipped reviewer to Gemini 4 Neon through Pi's Google AI Ultra provider,
+blocking only on concrete bugs, data loss, security, silently wrong results, or missed acceptance criteria.

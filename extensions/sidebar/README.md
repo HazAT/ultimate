@@ -63,7 +63,7 @@ model's opinion of a reply:
 
 - **paused**: a parked run (pause).
 - **Working**: its own run, queued input or queued landing. **Subagents working**: a run or queued work in an owned
-  subagent at any depth. **Background running**: a background bash group, test or Antigravity run in this conversation
+  subagent at any depth. **Background running**: a background bash group or test in this conversation
   or any owned subagent, with no foreground work. A branch reads idle only when none of these are underway. The In
   flight list first shows `submitted` or `landing` while the lander has it.
 - **waits on you**: an open question to the user (`preview awaits you` while a preview is up).

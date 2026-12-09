@@ -122,25 +122,10 @@ function Tree() {
       }
     }
     for (const id of rootIds()) visit(id)
-    const delegatedByRoot = data
-      .conversations()
-      .filter(
-        (c) =>
-          c.external !== undefined &&
-          c.parentConversationId !== undefined &&
-          data.roots().has(c.parentConversationId) &&
-          !data.hidden().has(c.id),
-      )
-    return [
-      ...data
-        .topLevel()
-        .filter(
-          (c) =>
-            open.has(c.id) ||
-            ((c.label === 'acp' || c.external !== undefined) && !data.hidden().has(c.id)),
-        ),
-      ...delegatedByRoot,
-    ].map((c) => c.id)
+    return data
+      .topLevel()
+      .filter((c) => open.has(c.id))
+      .map((c) => c.id)
   })
   const starters = mapArray(flights, (id) => {
     const started = useDocOf(() => id, StartedDoc)

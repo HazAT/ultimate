@@ -243,7 +243,7 @@ it('carries the seed into a fresh chapter once, including user memory, the hando
   const ultimate = (await f.harness.snapshot(Standing, ROOT_CONVERSATION_ID, context))!.ultimate
   const summary = (id: number, title: string, more: Partial<ConversationSummary> = {}) =>
     ({ id: id as ConversationId, title, busy: false, ...more }) as ConversationSummary
-  // Open work is a branch or side chat not concluded: no root, standing agent, owned child, script run or ACP session.
+  // Open work is a branch or side chat not concluded: no root, standing agent, owned child, or script run.
   f.conversations(
     [
       summary(1, 'Root'),
@@ -253,7 +253,6 @@ it('carries the seed into a fresh chapter once, including user memory, the hando
       summary(42, 'Landed'),
       summary(43, 'Scout', { label: 'scout', ownerTaskId: 7 as never }),
       summary(44, 'Watch CI', { label: 'watcher' }),
-      summary(45, 'Antigravity', { label: 'acp', external: 'antigravity' }),
     ],
     [42 as ConversationId],
   )
