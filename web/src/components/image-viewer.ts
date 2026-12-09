@@ -50,6 +50,23 @@ export function dataBytes(src: string) {
   return Math.floor((body.length * 3) / 4) - (body.endsWith('==') ? 2 : body.endsWith('=') ? 1 : 0)
 }
 
+const EXTENSIONS = new Map([
+  ['image/png', 'png'],
+  ['image/jpeg', 'jpg'],
+  ['image/jpg', 'jpg'],
+  ['image/gif', 'gif'],
+  ['image/webp', 'webp'],
+  ['image/avif', 'avif'],
+  ['image/svg+xml', 'svg'],
+  ['image/svg', 'svg'],
+  ['image/bmp', 'bmp'],
+  ['image/ico', 'ico'],
+  ['image/x-icon', 'ico'],
+  ['image/vnd.microsoft.icon', 'ico'],
+  ['image/tif', 'tif'],
+  ['image/tiff', 'tiff'],
+])
+
 const extensionOf = (type: string) =>
   type.replace('svg+xml', 'svg').replace('jpeg', 'jpg').replace(/\W/g, '')
 
@@ -61,7 +78,7 @@ export function typeOf(src: string) {
 }
 
 export function fileName(image: ViewerImage, type: string) {
-  const extension = extensionOf(type.split(';', 1)[0].split('/')[1] ?? '') || 'png'
+  const extension = EXTENSIONS.get(type.split(';', 1)[0].trim().toLowerCase()) ?? 'png'
   const base = image.name.replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '')
   const stem = base.toLowerCase().endsWith(`.${extension}`)
     ? base.slice(0, -extension.length - 1)
