@@ -55,11 +55,12 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
 
 Each landing reports lines removed and added (`git diff --shortstat`).
 
-| Step                     | Removed | Added |
-| ------------------------ | ------- | ----- |
-| 1. Review off by default | 230     | 41    |
-| 2. Chapters out          | 7766    | 188   |
-| 3. Compaction nudge      | 12      | 138   |
-| 4. Automations rebuild   | 9165    | 882   |
-| 3b. Self-improvement     | 1       | 47    |
-| 5. The cut               | 8474    | 88    |
+| Step                                                                                                                                   | Removed | Added |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------- | ----- |
+| 1. Review off by default                                                                                                               | 230     | 41    |
+| 2. Chapters out                                                                                                                        | 7766    | 188   |
+| 3. Compaction nudge                                                                                                                    | 12      | 138   |
+| 4. Automations rebuild                                                                                                                 | 9165    | 882   |
+| 3b. Self-improvement                                                                                                                   | 1       | 47    |
+| 5. The cut                                                                                                                             | 8474    | 88    |
+| I. Sender and review comments go (sender deleted; review is a plain diff viewer opened from the workspaces' progress and landing rows) | 2580    | 91    |
