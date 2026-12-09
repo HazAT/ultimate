@@ -21,7 +21,7 @@ import { ActivityAction } from '../conversations/refs.ts'
 import { ConversationPhase, FeatureTag } from '../conversations/ui.solid.tsx'
 import { MemoryDoc } from '../lineage/refs.ts'
 import { conversationState, conversationWait, waitLabel } from '../messages/ui.solid.tsx'
-import { RunsDoc, StandingDoc } from '../subagents/refs.ts'
+import { RunsDoc } from '../subagents/refs.ts'
 import { ProgressAction } from '../workspaces/refs.ts'
 import type { WorkspaceIndex } from '../workspaces/types.ts'
 import { CommitCount, Review } from '../workspaces/ui.solid.tsx'
@@ -554,8 +554,7 @@ export function InFlight(props: {
 const kinds = ['decision', 'fact', 'lesson', 'archive'] as const
 
 export function useMemorySummary() {
-  const standing = useDocOf(() => ROOT, StandingDoc)
-  const memory = useDocOf(() => standing()?.ultimate, MemoryDoc)
+  const memory = useDocOf(() => ROOT, MemoryDoc)
   return createMemo(() => {
     const memories = Object.values(memory()?.memories ?? {})
     const counts = kinds

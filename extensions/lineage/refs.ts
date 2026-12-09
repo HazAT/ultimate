@@ -18,7 +18,7 @@ export type MemoryItem = {
   /** When it was last written, epoch ms. */
   updated: number
 }
-/** `{ memories }` on @ultimate: the project memory by slug (`^[a-z0-9][a-z0-9-]{0,47}$`), at most 150. */
+/** `{ memories }` on conversation 1: the project memory by slug (`^[a-z0-9][a-z0-9-]{0,47}$`), at most 150. */
 export const MemoryDoc = docRef<{ memories: Record<string, MemoryItem> }>('lineage.memory')
 /** `{ slug }` → `{ summary }`: delete project memory `slug`. User-only. */
 export const ForgetAction = actionRef<{ slug: string }, { summary: string }>('lineage', 'forget')

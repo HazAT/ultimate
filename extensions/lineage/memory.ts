@@ -1,6 +1,4 @@
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
-import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import { Standing } from '../subagents/api.ts'
 import { Memory } from './api.ts'
 import type { MemoryItem } from './refs.ts'
 
@@ -143,29 +141,4 @@ export function memoryText(slug: string, item: MemoryItem) {
     '',
     item.body,
   ].join('\n')
-}
-
-export async function migrateRootMemory(tx: Tx) {
-  const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
-  if (ultimate === undefined || ultimate === ROOT_CONVERSATION_ID) return
-  const root = await tx.doc(Memory, ROOT_CONVERSATION_ID)
-  const slugs = Object.keys(root.memories)
-  if (!slugs.length) return
-  const target = await tx.doc(Memory, ultimate)
-  const clash = slugs.filter(
-    (slug) =>
-      Object.hasOwn(target.memories, slug) &&
-      JSON.stringify(target.memories[slug]) !== JSON.stringify(root.memories[slug]),
-  )
-  if (clash.length)
-    throw new Error(
-      `Memory migration stopped: #${ROOT_CONVERSATION_ID} and @ultimate (#${ultimate}) both hold ${clash.join(', ')} with different content; delete one with remember, then restart`,
-    )
-  const merged = new Set([...Object.keys(target.memories), ...slugs]).size
-  if (merged > MEMORY_LIMIT)
-    throw new Error(
-      `Memory migration stopped: ${merged} memories exceed the limit of ${MEMORY_LIMIT}; delete some with remember, then restart`,
-    )
-  for (const slug of slugs) target.memories[slug] = root.memories[slug]
-  root.memories = {}
 }

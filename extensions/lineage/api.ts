@@ -11,7 +11,7 @@ import type { MemoryItem } from './refs.ts'
 import type { BranchInput, leaveNote, startBranch } from './server.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
-/** The project memory by slug (see `MemoryDoc`), on @ultimate's conversation. */
+/** The project memory by slug (see `MemoryDoc`), on conversation 1 beside the other project-wide documents. */
 export const Memory = defineDoc<{ memories: Record<string, MemoryItem> }>({
   kind: MemoryDoc.kind,
   checkpointWhen: checkpointEvery(100),
@@ -60,7 +60,7 @@ export type LineageService = {
   ) => ReturnType<typeof leaveNote>
   /** Apply memory `ops` to the project memory in one atomic batch, written at `now`; returns what changed. */
   remember: (ops: readonly unknown[], ctx: Context, now?: number) => Promise<string>
-  /** The project memory, empty before @ultimate started. */
+  /** The project memory. */
   memories: (ctx: Context) => Promise<Record<string, MemoryItem>>
 }
 export { Branched } from './refs.ts'

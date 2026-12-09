@@ -37,8 +37,10 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
    the seams only they used: the `PromptRecorder` point, `holdReload`, the upload's MIME routing, progress, custom
    prompt line and preview image, the `board.asked-calls` document, `messages.extras`, `workspaces.landing-extras` and
    instance's preview-frame contract.
-6. **@ultimate is the tally.** Tally, abstracts, root notes and the memory brief leave lineage; `branch` forks
-   @ultimate's summary plus the task.
+6. **@ultimate is the tally.** Roots, the tally, abstracts, landing notes, the memory brief, the commit catch-up note
+   and rewind leave lineage; `branch` forks @ultimate's context (its latest compaction summary and everything since)
+   plus the task. The project memory stays on conversation 1 beside the other project-wide documents, written only by
+   @ultimate; the sidebar's Landed section reads `workspaces.landed` events.
 7. **Settings page.** A Settings surface with collapsible sections; the ⌘K configuration commands open it at their
    section. The sidebar keeps To-dos, Running, Documents and Side chat.
 
@@ -55,11 +57,12 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
 
 Each landing reports lines removed and added (`git diff --shortstat`).
 
-| Step                     | Removed | Added |
-| ------------------------ | ------- | ----- |
-| 1. Review off by default | 230     | 41    |
-| 2. Chapters out          | 7766    | 188   |
-| 3. Compaction nudge      | 12      | 138   |
-| 4. Automations rebuild   | 9165    | 882   |
-| 3b. Self-improvement     | 1       | 47    |
-| 5. The cut               | 8474    | 88    |
+| Step                      | Removed | Added |
+| ------------------------- | ------- | ----- |
+| 1. Review off by default  | 230     | 41    |
+| 2. Chapters out           | 7766    | 188   |
+| 3. Compaction nudge       | 12      | 138   |
+| 4. Automations rebuild    | 9165    | 882   |
+| 3b. Self-improvement      | 1       | 47    |
+| 5. The cut                | 8474    | 88    |
+| 6. @ultimate is the tally | 6652    | 790   |

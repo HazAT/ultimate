@@ -50,7 +50,6 @@ import {
   MEMORY_RULES,
   memoryIndex,
   memoryText,
-  migrateRootMemory,
 } from './memory.ts'
 import { hasLogin, hostDefault } from '../../lib/agents.ts'
 import { admitCompaction, compacting } from '../../lib/compaction.ts'
@@ -575,11 +574,9 @@ function compactFocus(ultimate: boolean, intent?: string) {
 export const actions = {
   forget: implementAction(ForgetAction, async (args, { host }) => {
     const { slug } = (args ?? {}) as { slug?: unknown }
-    const summary = await host.harness().commit(async (tx) => {
-      const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
-      if (ultimate === undefined) throw new Error('@ultimate has not started yet')
-      return applyMemoryOps(tx, ultimate, [{ op: 'delete', slug }])
-    }, context)
+    const summary = await host
+      .harness()
+      .commit((tx) => applyMemoryOps(tx, ROOT_CONVERSATION_ID, [{ op: 'delete', slug }]), context)
     return { summary }
   }),
 }
@@ -589,14 +586,6 @@ async function ultimateOf(host: ExtensionHost, ctx: Context) {
 }
 
 export default function lineageExtension(host: ExtensionHost) {
-  const memoryOwner = async (ctx: Context) => {
-    const id = await host.harness().commit(async (tx) => {
-      await migrateRootMemory(tx)
-      return (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
-    }, ctx)
-    if (id === undefined) throw new Error('@ultimate has not started yet, so there is no memory')
-    return id
-  }
   host.want(MemorySearch)
   const searchMemories = async (
     query: string,
@@ -625,17 +614,11 @@ export default function lineageExtension(host: ExtensionHost) {
     branch: (input, ctx) => startBranch(host, input, ctx),
     historyBeforeCall: (api, ctx) => historyBeforeCall(host, api, ctx),
     leaveNote: (to, text, source) => leaveNote(host, to, text, source),
-    remember: async (ops, ctx, now) => {
-      const id = await memoryOwner(ctx)
-      return host.harness().commit((tx) => applyMemoryOps(tx, id, ops, now), ctx)
-    },
-    memories: async (ctx) => {
-      const id = await ultimateOf(host, ctx)
-      if (id === undefined) return {}
-      return (await host.harness().snapshot(Memory, id, ctx))?.memories ?? {}
-    },
+    remember: (ops, ctx, now) =>
+      host.harness().commit((tx) => applyMemoryOps(tx, ROOT_CONVERSATION_ID, ops, now), ctx),
+    memories: async (ctx) =>
+      (await host.harness().snapshot(Memory, ROOT_CONVERSATION_ID, ctx))?.memories ?? {},
   })
-  host.onOpen(() => host.harness().commit(migrateRootMemory, context))
   const conversations = host.need(ConversationsApi)
   host.react('named', [Branched], async (tx, { data }) => {
     const id = data.id
@@ -857,8 +840,8 @@ export default function lineageExtension(host: ExtensionHost) {
           query: opt(str({ minLength: 1 })),
         }),
         async execute({ read, query }, _api, ctx) {
-          const id = await memoryOwner(ctx)
-          const { memories } = (await host.harness().snapshot(Memory, id, ctx)) ?? { memories: {} }
+          const memories =
+            (await host.harness().snapshot(Memory, ROOT_CONVERSATION_ID, ctx))?.memories ?? {}
           const index = memoryIndex(memories)
           const indexText = index.length
             ? `Project memory (${index.length}):\n${index.join('\n')}`
@@ -917,7 +900,10 @@ export default function lineageExtension(host: ExtensionHost) {
             throw new Error(
               'Only @ultimate writes project memory; tell @ultimate what to remember (message, reply: false).',
             )
-          const summary = await api.commit((tx) => applyMemoryOps(tx, api.conversationId, ops), ctx)
+          const summary = await api.commit(
+            (tx) => applyMemoryOps(tx, ROOT_CONVERSATION_ID, ops),
+            ctx,
+          )
           return { output: [{ type: 'text', text: summary }] }
         },
       }),

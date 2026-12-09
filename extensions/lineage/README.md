@@ -1,4 +1,4 @@
-@ultimate is the project's context: one ongoing conversation that compacts itself and keeps the project memory.
+@ultimate is the project's context: one ongoing conversation that compacts itself and writes the project memory.
 Branches fork it for one feature or fix, notes carry news between conversations without waking them.
 
 ## Concepts
@@ -27,7 +27,7 @@ Branches fork it for one feature or fix, notes carry news between conversations 
 
 ## Project memory
 
-`lineage.memory` on @ultimate's conversation (`MemoryDoc` in `refs.ts`) holds up to 150 memories (`MEMORY_LIMIT`) by
+`lineage.memory` on conversation 1, beside the other project-wide documents (`MemoryDoc` in `refs.ts`), holds up to 150 memories (`MEMORY_LIMIT`) by
 slug (`^[a-z0-9][a-z0-9-]{0,47}$`): `{ kind: 'decision' | 'fact' | 'lesson' | 'archive', line, body, source?, updated }`,
 `line` one line of at most 120 characters, `body` at most 2000 (10000 for `archive`), `source` a
 `#<conversation>/<entry>` breadcrumb.
@@ -41,9 +41,6 @@ slug (`^[a-z0-9][a-z0-9-]{0,47}$`): `{ kind: 'decision' | 'fact' | 'lesson' | 'a
   sources, an unknown slug answering with the index; with `query`, a topic or situation in plain words, the memories
   about it in full. `query` searches through the `lineage.memory-search` point, which recall provides with classify;
   without it, or when the search fails, `query` returns the index.
-- **Migration.** Older projects kept the memory on conversation 1. At open, and before any memory tool call,
-  `migrateRootMemory` moves every memory there onto @ultimate in one transaction and empties #1's. A slug both hold
-  with different content stops it with both untouched and an error naming the slug.
 - **What earns a memory.** Only what a branch cannot learn from the code, docs, its instructions or the history and
   would get wrong without it: how the user likes to work, standing decisions with their reason, lessons from real
   incidents. Landings write no memory; @ultimate remembers by judgment, and prunes what no longer passes that test. An
@@ -76,7 +73,7 @@ weighs in, the review branch asks the user, and @ultimate applies the chosen ops
   (messages sends it as a one-way message; the branch's answer reaches the caller as its report).
 - `historyBeforeCall(api, ctx)`: the entry before the assistant message whose tool call `api` runs.
 - `leaveNote(to, text, source?)` writes without waking.
-- `remember(ops, ctx)` and `memories(ctx)`: one memory batch, and the memory, on @ultimate.
+- `remember(ops, ctx)` and `memories(ctx)`: one memory batch, and the memory.
 
 The forking commit emits `lineage.branched` `{ id, from, at, intent, title? }` (`Branched` in `api.ts`); plan reads
 `lineage.branch` (`Branch`, `{ from, at, intent }`) to empty an inherited plan.

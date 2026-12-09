@@ -10,9 +10,8 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { afterEach, beforeAll, expect, it } from 'vitest'
-import { applyMemoryOps, MEMORY_LIMIT, migrateRootMemory } from '../memory.ts'
+import { applyMemoryOps, MEMORY_LIMIT } from '../memory.ts'
 import { Memory } from '../api.ts'
-import type { MemoryItem } from '../refs.ts'
 import { validateToolArguments } from '@earendil-works/pi-ai/utils/validation'
 import { Standing } from '../../subagents/api.ts'
 import { context } from '../../../server/harness.ts'
@@ -171,10 +170,9 @@ it('applies memory ops atomically and holds the cap', async () => {
   expect(after['m-0']).toBeUndefined()
 })
 
-it('reads memories with memory; only @ultimate writes them, on its own conversation', async () => {
+it('reads memories with memory; only @ultimate writes them', async () => {
   const { server } = await fixture()
   const { id } = await branch(server, 'Reader')
-  await expect(run(server, 'memory', {}, id)).rejects.toThrow('@ultimate has not started yet')
   const standing = await post(server, '/api/extensions/subagents/actions/standing', {
     args: { name: 'ultimate' },
   })
@@ -201,12 +199,7 @@ it('reads memories with memory; only @ultimate writes them, on its own conversat
       ultimate,
     ),
   ).toBe('Added pnpm, lint, board in the project memory.')
-  expect(Object.keys(await memories(server, ultimate)).toSorted()).toEqual([
-    'board',
-    'lint',
-    'pnpm',
-  ])
-  expect(await memories(server)).toEqual({})
+  expect(Object.keys(await memories(server)).toSorted()).toEqual(['board', 'lint', 'pnpm'])
   expect(await run(server, 'memory', {}, ultimate)).toMatch(
     /^Project memory \(3\):\nboard \[archive\] — About board/,
   )
@@ -225,7 +218,7 @@ it('reads memories with memory; only @ultimate writes them, on its own conversat
   await expect(run(server, 'remember', long, ultimate)).rejects.toThrow(
     'Op 2: line is 121 characters; it must be at most 120: shorten it',
   )
-  expect(Object.keys(await memories(server, ultimate)).toSorted()).toEqual(['lint', 'pnpm'])
+  expect(Object.keys(await memories(server)).toSorted()).toEqual(['lint', 'pnpm'])
   expect(await run(server, 'memory', {}, id)).toMatch(
     /^Project memory \(2\):\nlint \[fact\] — About lint \(updated \d{4}-\d\d-\d\d\)\npnpm \[fact\]/,
   )
@@ -246,53 +239,7 @@ it('reads memories with memory; only @ultimate writes them, on its own conversat
     args: { slug: 'lint' },
   })
   expect(forgot.data.result).toEqual({ summary: 'deleted lint in the project memory.' })
-  expect(Object.keys(await memories(server, ultimate))).toEqual(['pnpm'])
-})
-
-// The project memory lived on root #1 until @ultimate held it; a project with memories must keep every one of them.
-it('moves the memories root #1 kept onto @ultimate, once and whole, and refuses a conflicting slug', async () => {
-  const { server } = await fixture()
-  const item = (line: string): MemoryItem => ({
-    kind: 'decision',
-    line,
-    body: `${line}.`,
-    updated: 1,
-  })
-  await server.harness.commit(async (tx) => {
-    Object.assign((await tx.doc(Memory, ROOT_CONVERSATION_ID)).memories, {
-      a: item('A'),
-      b: { ...item('B'), source: '#47/12', kind: 'archive' as const },
-    })
-  }, context)
-  // Without @ultimate there is nowhere to move them; they stay where they are.
-  await server.harness.commit(migrateRootMemory, context)
-  expect(Object.keys(await memories(server))).toEqual(['a', 'b'])
-  const standing = await post(server, '/api/extensions/subagents/actions/standing', {
-    args: { name: 'ultimate' },
-  })
-  const ultimate = standing.data.result as ConversationId
-  const before = await memories(server)
-  // The first memory call moves them; @ultimate's own memories stay, identical ones merge.
-  await server.harness.commit(async (tx) => {
-    Object.assign((await tx.doc(Memory, ultimate)).memories, { own: item('Own'), a: item('A') })
-  }, context)
-  await run(server, 'memory', {}, ultimate)
-  expect(await memories(server, ultimate)).toEqual({ ...before, own: item('Own') })
-  expect(await memories(server)).toEqual({})
-  // Running it again finds nothing to move.
-  await server.harness.commit(migrateRootMemory, context)
-  expect(Object.keys(await memories(server, ultimate)).toSorted()).toEqual(['a', 'b', 'own'])
-
-  // A slug both hold with different content stops the move with both untouched.
-  await server.harness.commit(async (tx) => {
-    ;(await tx.doc(Memory, ROOT_CONVERSATION_ID)).memories.own = item('Other')
-    ;(await tx.doc(Memory, ROOT_CONVERSATION_ID)).memories.c = item('C')
-  }, context)
-  await expect(server.harness.commit(migrateRootMemory, context)).rejects.toThrow(
-    'both hold own with different content',
-  )
-  expect(Object.keys(await memories(server)).toSorted()).toEqual(['c', 'own'])
-  expect((await memories(server, ultimate)).own).toEqual(item('Own'))
+  expect(Object.keys(await memories(server))).toEqual(['pnpm'])
 })
 
 it('wakes @ultimate once after its manual compaction, never after an automatic one', async () => {

@@ -29,7 +29,6 @@ import {
 } from '@/sdk/solid'
 import { parseConversationId, parseEntryId } from '../../lib/ids.shared.ts'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { StandingDoc } from '../subagents/refs.ts'
 import { ForkedHere, ForkMarker, forkPoints } from './fork.solid.tsx'
 import { MemoryCall, NotifyCall, RememberCall } from './calls.solid.tsx'
 import { ForgetAction, MemoryDoc } from './refs.ts'
@@ -172,8 +171,7 @@ const kindDots: Record<MemoryItem['kind'], string> = {
 function MemorySurface() {
   const [filter, setFilter] = createSignal('')
   const needle = createMemo(() => filter().trim().toLowerCase())
-  const standing = useDocOf(() => ROOT, StandingDoc)
-  const memory = useDocOf(() => standing()?.ultimate, MemoryDoc)
+  const memory = useDocOf(() => ROOT, MemoryDoc)
   const memories = () => memory()?.memories
   const item = (slug: string) => memories()![slug]
   const now = useNow(60_000)

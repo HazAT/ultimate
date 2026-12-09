@@ -36,9 +36,8 @@ export function StartComposer(props: SolidComposerProps) {
 }
 
 function StartHere(props: { dock?: boolean }) {
-  const standing = useDocOf(() => ROOT, StandingDoc)
   const starts = useDocOf(() => ROOT, StartsDoc)
-  const memories = useDocOf(() => standing()?.ultimate, MemoryDoc)
+  const memories = useDocOf(() => ROOT, MemoryDoc)
   const system = useSystem()
   const status = useAction(StatusAction, null, { conversation: ROOT })
   const models = useModels()

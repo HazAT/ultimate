@@ -148,8 +148,9 @@ it('onboards once with facts, choices, reading, first memories and a coordinator
     const completed = JSON.stringify(await entries())
     expect(completed).toContain('README.md')
     expect(completed).toContain('What should we do first?')
-    // The first memories land on @ultimate, the user's instructions verbatim among them.
-    const memories = (await server.harness.snapshot(Memory, id, context))!.memories
+    // The first memories land in the project memory, the user's instructions verbatim among them.
+    const memories = (await server.harness.snapshot(Memory, ROOT_CONVERSATION_ID, context))!
+      .memories
     expect(Object.keys(memories).toSorted()).toEqual(['project-overview', 'user-instructions'])
     expect(memories['user-instructions'].body).toBe(instructions)
     expect((await start()).data.result).toEqual({ id })
