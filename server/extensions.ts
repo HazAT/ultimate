@@ -937,7 +937,7 @@ export async function loadExtensions(
         if (lstatSync(join(directory, name), { throwIfNoEntry: false })) return
         enqueue(() => reload(new Set([name])))
       })
-      return closeOnWatchError(watcher, directory)
+      return closeOnWatchError(watcher, directory, notice)
     } catch (error) {
       if (!isMissing(error)) throw error
       return undefined
@@ -954,14 +954,18 @@ export async function loadExtensions(
     ]
     watcher.add(watchedRoots)
     const entries = new Map(directories.map((directory) => [directory, watchRemovals(directory)]))
-    const stopRoots = watchRoots(watchedRoots, (root) => {
-      watcher.add(root)
-      if (entries.has(root)) {
-        entries.get(root)?.close()
-        entries.set(root, watchRemovals(root))
-      }
-      enqueue(() => (settingsFiles.includes(root) ? reloadSettings() : reload()))
-    })
+    const stopRoots = watchRoots(
+      watchedRoots,
+      (root) => {
+        watcher.add(root)
+        if (entries.has(root)) {
+          entries.get(root)?.close()
+          entries.set(root, watchRemovals(root))
+        }
+        enqueue(() => (settingsFiles.includes(root) ? reloadSettings() : reload()))
+      },
+      notice,
+    )
     watcher.on('change', onChange)
     for (const event of structure) watcher.on(event, onStructure)
     return () => {
