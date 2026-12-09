@@ -25,7 +25,7 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
 - **Project** (`project.solid.tsx`): a bar of its colour (`ProjectSwatch`), its prettified folder name and its path
   from home (`#<worktree>` in a branch checkout, `preview · …` on a preview), and, when `origin` is on GitHub, its
   `owner/repo` with `private` or `public` (workspaces' `repo`). A brain and the memory count (`useMemorySummary`,
-  `root.solid.tsx`, @ultimate's memories by kind in its title) open lineage's Memory surface. Conversation 1, which
+  `root.solid.tsx`, @ultimate's memories by kind in its title) open Settings → Memory. Conversation 1, which
   holds the project's shared documents, is listed nowhere.
 - **@ultimate**: `working`, `idle` or amber `N waiting on you` (its open questions to you), and the age of its latest
   message. It opens @ultimate through `subagents.standing {name: 'ultimate'}`, also before its conversation exists.

@@ -12,7 +12,7 @@ the target.
 Each archived feature has two parts:
 
 - An `archive` memory `<slug>` in the project memory: its line is the index entry, its body the whole entry
-  (at most 10000 characters). It shows under Archived on the Memory surface, memory queries find it. Nothing goes into the repository.
+  (at most 10000 characters). It shows under Archived in Settings → Memory, memory queries find it. Nothing goes into the repository.
 - `refs/archive/<slug>`, a local ref that keeps the branch's last commit reachable. It is never pushed: an unlanded
   branch never passed the lander's checks.
 
@@ -96,4 +96,4 @@ starts fresh from the target as a new branch, with the entry and the delta in it
 ## Dropping it for good
 
 When the user no longer wants it: delete the memory (`remember` `{op: 'delete', slug}`, or its trash icon on the
-Memory surface) and `git update-ref -d refs/archive/<slug>`.
+Settings → Memory section) and `git update-ref -d refs/archive/<slug>`.

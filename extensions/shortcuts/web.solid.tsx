@@ -1,10 +1,19 @@
-import { defineWebExtension, provide } from '@/sdk/solid'
-import { SystemTab } from '../system/ui.solid.tsx'
-import { Applier, ShortcutsTab } from './tab.solid.tsx'
-
-const tab = { id: 'shortcuts', title: 'Shortcuts', component: ShortcutsTab }
+import { defineWebExtension } from '@/sdk/solid'
+import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
+import { Applier, ShortcutsSection, ShortcutsSummary } from './section.solid.tsx'
 
 export default defineWebExtension({
   slots: { overlay: [Applier] },
-  provides: [provide(SystemTab, () => () => tab)],
+  provides: [
+    settingsSection({
+      id: 'shortcuts',
+      title: 'Keyboard shortcuts',
+      order: 80,
+      summary: ShortcutsSummary,
+      body: ShortcutsSection,
+    }),
+  ],
+  commands: [
+    { id: 'shortcuts.open', title: 'Keyboard shortcuts', run: () => openSettings('shortcuts') },
+  ],
 })

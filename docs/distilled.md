@@ -75,6 +75,11 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
     nothing v2 removed: no antigravity overlay tool, no roots, panels or To-dos tab; the landing smoke says `v2`, and
     the A/B runs on landed `v2` commits, which ultimate-eval fetches from `origin`.
 
+14. **Live views back in the right panel.** Tasks, Activity and Automations are right-panel tabs again beside Documents:
+    they follow the current work. Configuration goes to Settings: Keyboard shortcuts and Memory become Settings sections
+    (⌘K "Keyboard shortcuts" and "Memory…" open them), and the System tab, the Memory surface and the Automations
+    section go. Restored only what still has a source: no root rows, plan chips or retired task kinds.
+
 ## Later
 
 - **The fleet with Alchemy:** main Ultimate on Linux knows every instance, starts new ones in projects, collects their
@@ -106,3 +111,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | E. One board (with tests; 788 / 634 without)                                                                                           | 1241    | 752   |
 | H. Settings page (with tests; 356 / 809 without)                                                                                       | 361     | 953   |
 | 13. Prompts follow the code (no tests)                                                                                                 | 59      | 77    |
+| 14. Live views back (with tests; 377 / 1899 without)                                                                                   | 386     | 2680  |
