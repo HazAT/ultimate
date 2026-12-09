@@ -144,6 +144,15 @@ export function diagnose(error: string, assistant?: AssistantMessage) {
       hint: 'This history does not map onto Claude Code’s request, so every retry fails the same way; switch this conversation to another model or hand its work to a fresh branch, and report the mismatch',
       temporary: false,
     }
+  const proxied =
+    /auth_unavailable: no auth available \(providers=([\w-]+), [^;]*; last upstream error: unauthorized:/.exec(
+      error,
+    )?.[1]
+  if (proxied)
+    return {
+      hint: `The proxy’s ${proxied} login was rejected as unauthorized, so every retry fails the same way: log in to ${proxied} again in the proxy (CLIProxyAPI: \`cliproxyapi -${proxied}-login\`), then resume this conversation with a message`,
+      temporary: false,
+    }
   const provider = /OAuth refresh failed for ([\w-]+)/i.exec(error)?.[1] ?? assistant?.provider
   const expired = expiredCredential(error)
   if (expired)
