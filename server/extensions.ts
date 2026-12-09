@@ -547,13 +547,9 @@ export async function loadExtensions(
       throw new Error('Saved; it takes effect after the restart to the new core')
     await rebuildWeb()
   }
-  let heldNoticeShown = false
   let fullReloadOwed = false
   function heldForNewCore() {
     if (!host.builds.coreChanged()) return false
-    if (!heldNoticeShown)
-      notice('The core changed on disk: extension reloads wait for the restart to the new core')
-    heldNoticeShown = true
     fullReloadOwed = true
     return true
   }
