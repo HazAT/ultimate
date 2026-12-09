@@ -60,3 +60,11 @@ export const Committed = defineEvent<{
   subject: string
   rewrittenFrom?: string
 }>('coding-tools.committed')
+
+/** No arguments → the user's "Open in editor" URL template (`editor.openUrl` in `~/.ultimate/settings.json`), or null when off. */
+export const EditorUrlAction = actionRef<null, string | null>('coding-tools', 'editor-url')
+/** `{ url }` → the saved template; it needs `{path}` and may use `{line}` and `{column}`. An empty `url` turns links off. */
+export const SetEditorUrlAction = actionRef<{ url: string }, string | null>(
+  'coding-tools',
+  'set-editor-url',
+)

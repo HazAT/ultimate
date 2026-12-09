@@ -17,7 +17,7 @@ import {
   useConversationId,
   useExtensionUiState,
 } from '@/sdk/solid'
-import { Diff, parsePatch } from '../coding-tools/ui.solid.tsx'
+import { Diff, EditorLink, parsePatch } from '../coding-tools/ui.solid.tsx'
 import { useBranchDiffReadAgainOnWorktreeChanges, useFileToReveal } from './changes.solid.tsx'
 import { IMAGE_TYPES } from './image-types.shared.ts'
 import { DiffImageAction } from './refs.ts'
@@ -27,6 +27,7 @@ import {
   DraftCard,
   PreparedReview,
   sameLine,
+  useBranchHref,
   useReviewDrafts,
 } from './review.solid.tsx'
 import type { Draft, Line } from './review.solid.tsx'
@@ -170,6 +171,9 @@ function FileRow(props: {
   const rows = createMemo(() =>
     props.open && props.file.patch ? parsePatch(props.file.patch) : [],
   )
+  const href = useBranchHref(() => props.id)
+  const link = (line?: number) =>
+    props.file.status === 'deleted' ? undefined : href(props.file.path, line)
   const comment = () => {
     const commenting = props.commenting
     if (!commenting) return undefined
@@ -226,27 +230,32 @@ function FileRow(props: {
   return (
     <li data-diff-file={props.file.path} ref={props.ref}>
       <Collapsible bind={[() => props.open, props.onOpen]}>
-        <CollapsibleTrigger
-          aria-label={`Diff of ${props.file.path}`}
-          class="group/file flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[11.5px] outline-none hover:bg-sidebar-accent/60 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-        >
-          <ChevronRight class="size-3 shrink-0 text-muted-foreground transition-transform group-data-open/file:rotate-90" />
-          <span class="flex min-w-0 flex-1" title={props.file.path}>
-            <span class="min-w-0 truncate text-muted-foreground/70">{folder(props.file.path)}</span>
-            <span
-              class={cn(
-                'shrink-0',
-                props.file.status === 'deleted' && 'text-muted-foreground line-through',
-              )}
-            >
-              {fileName(props.file.path)}
+        <div class="flex items-center pr-1.5">
+          <CollapsibleTrigger
+            aria-label={`Diff of ${props.file.path}`}
+            class="group/file flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[11.5px] outline-none hover:bg-sidebar-accent/60 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            <ChevronRight class="size-3 shrink-0 text-muted-foreground transition-transform group-data-open/file:rotate-90" />
+            <span class="flex min-w-0 flex-1" title={props.file.path}>
+              <span class="min-w-0 truncate text-muted-foreground/70">
+                {folder(props.file.path)}
+              </span>
+              <span
+                class={cn(
+                  'shrink-0',
+                  props.file.status === 'deleted' && 'text-muted-foreground line-through',
+                )}
+              >
+                {fileName(props.file.path)}
+              </span>
             </span>
-          </span>
-          <Show when={props.file.status === 'added'}>
-            <span class="shrink-0 text-[10px] text-diff-add">new</span>
-          </Show>
-          <Counts additions={props.file.additions} deletions={props.file.deletions} />
-        </CollapsibleTrigger>
+            <Show when={props.file.status === 'added'}>
+              <span class="shrink-0 text-[10px] text-diff-add">new</span>
+            </Show>
+            <Counts additions={props.file.additions} deletions={props.file.deletions} />
+          </CollapsibleTrigger>
+          <EditorLink class="size-5" href={link()} path={props.file.path} />
+        </div>
         <CollapsibleContent>
           <Show when={props.file.oldPath}>
             {(from) => (
@@ -273,6 +282,7 @@ function FileRow(props: {
             <Diff
               class="mb-1 border-y border-border/60 text-[11px]"
               comment={comment()}
+              link={link}
               rows={rows()}
               under={under}
             />

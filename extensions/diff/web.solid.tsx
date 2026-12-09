@@ -7,8 +7,9 @@ import type { RootDocs } from '@/sdk/solid'
 import { UnderRow } from '../sidebar/ui.solid.tsx'
 import type { WorkspaceIndex } from '../workspaces/types.ts'
 import { useBranchDiffReadAgainOnWorktreeChanges, useFileToReveal } from './changes.solid.tsx'
+import { EditorLink } from '../coding-tools/ui.solid.tsx'
 import { Counts, DiffBadge, DiffPanel } from './panel.solid.tsx'
-import { SentReview } from './review.solid.tsx'
+import { SentReview, useBranchHref } from './review.solid.tsx'
 
 const PANEL = 'diff'
 const SIDEBAR_FILES = 3
@@ -24,6 +25,7 @@ function SidebarFiles(props: { id: ConversationId }) {
   const diff = useBranchDiffReadAgainOnWorktreeChanges(() => props.id)
   const [, setFocus] = useFileToReveal()
   const files = () => diff.data()?.files ?? []
+  const href = useBranchHref(() => props.id)
   const show = (path?: string) => {
     if (path) setFocus({ conversation: props.id, path })
     openPanel(PANEL)
@@ -33,10 +35,10 @@ function SidebarFiles(props: { id: ConversationId }) {
       <ul class="flex flex-col pr-2 pb-0.5 pl-[30px]" data-diff-files={props.id}>
         <For each={files().slice(0, SIDEBAR_FILES)} keyed={(file) => file.path}>
           {(file) => (
-            <li>
+            <li class="flex items-center gap-1">
               <Button
                 aria-label={`Show the diff of ${file().path}`}
-                class="flex h-4 w-full min-w-0 items-center gap-1.5 font-mono text-[10px] leading-4 font-normal text-muted-foreground/80 hover:text-foreground"
+                class="flex h-4 min-w-0 flex-1 items-center gap-1.5 font-mono text-[10px] leading-4 font-normal text-muted-foreground/80 hover:text-foreground"
                 onClick={() => show(file().path)}
                 size={null}
                 title={file().path}
@@ -47,6 +49,11 @@ function SidebarFiles(props: { id: ConversationId }) {
                 </span>
                 <Counts additions={file().additions} deletions={file().deletions} />
               </Button>
+              <EditorLink
+                class="size-4"
+                href={file().status === 'deleted' ? undefined : href(file().path)}
+                path={file().path}
+              />
             </li>
           )}
         </For>

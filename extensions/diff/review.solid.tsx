@@ -6,6 +6,8 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Textarea } from '@/components/ui/input.solid.tsx'
 import { Fold, api, errorMessage, useUiState, writingAs } from '@/sdk/solid'
 import type { JsonValue, SolidEntryProps } from '@/sdk/solid'
+import { EditorLink, useEditorHref } from '../coding-tools/ui.solid.tsx'
+import { useWorkspaceIndex } from '../workspaces/ui.solid.tsx'
 import { SendReviewAction } from './refs.ts'
 import type { Review, ReviewComment } from './refs.ts'
 import { commentCount, limits, location } from './review.shared.ts'
@@ -19,6 +21,14 @@ const empty: Drafts = { comments: [], note: '' }
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
 export const sameLine = (a: Line, b: Line) =>
   a.path === b.path && a.side === b.side && a.line === b.line
+
+export function useBranchHref(id: () => ConversationId) {
+  const index = useWorkspaceIndex()
+  return useEditorHref(() => {
+    const workspace = index().items[id()]
+    return workspace?.state === 'ready' ? workspace.path : workspace?.source
+  })
+}
 
 export function useReviewDrafts(id: () => ConversationId) {
   const [stored, set] = useUiState<JsonValue>(() => `ext.diff.review:${id()}`, null)
@@ -147,13 +157,25 @@ function Quote(props: { comment: ReviewComment }) {
   )
 }
 
-function CommentPath(props: { comment: ReviewComment }) {
+function CommentPath(props: {
+  comment: ReviewComment
+  href?: (path: string, line?: number) => string | undefined
+}) {
   return (
-    <p class="flex min-w-0 items-baseline gap-1.5 font-mono text-[11px]">
+    <p class="flex min-w-0 items-center gap-1.5 font-mono text-[11px]">
       <span class="min-w-0 truncate text-foreground/85" title={location(props.comment)}>
         {location(props.comment)}
       </span>
       <span class="shrink-0 text-muted-foreground/60">{sideName(props.comment.side)}</span>
+      <EditorLink
+        class="size-4"
+        href={
+          props.comment.side === 'new'
+            ? props.href?.(props.comment.path, props.comment.line)
+            : undefined
+        }
+        path={location(props.comment)}
+      />
     </p>
   )
 }
@@ -262,43 +284,46 @@ export function PreparedReview(props: {
 
 const reviewOf = (data: unknown) => (data as { review?: Review } | undefined)?.review
 
-export const SentReview = (props: SolidEntryProps) => (
-  <Show when={reviewOf(props.entry.data)} fallback={props.core}>
-    {(review) => (
-      <div class="mt-3 flex justify-end first:mt-0" data-review-card={props.entry.id}>
-        <Fold
-          always
-          card={props.entry.id}
-          label={`Toggle review #${props.entry.id}`}
-          summary={
-            <>
-              <FileDiff class="size-3 shrink-0 text-brand" />
-              Review · {commentCount(review().comments.length)}
-            </>
-          }
-        >
-          <section class="w-full max-w-2xl min-w-0 overflow-hidden rounded-lg border border-border/70 border-l-2 border-l-brand/50 bg-secondary/40">
-            <Show when={review().note}>
-              <p class="border-b border-border/60 px-3 py-2 text-[13px] leading-relaxed whitespace-pre-wrap">
-                {review().note}
-              </p>
-            </Show>
-            <ol class="divide-y divide-border/60">
-              <For each={review().comments}>
-                {(comment) => (
-                  <li class="space-y-1 px-3 py-2">
-                    <CommentPath comment={comment} />
-                    <Quote comment={comment} />
-                    <p class="text-[13px] leading-relaxed break-words whitespace-pre-wrap">
-                      {comment.text}
-                    </p>
-                  </li>
-                )}
-              </For>
-            </ol>
-          </section>
-        </Fold>
-      </div>
-    )}
-  </Show>
-)
+export function SentReview(props: SolidEntryProps) {
+  const href = useBranchHref(() => props.entry.conversationId)
+  return (
+    <Show when={reviewOf(props.entry.data)} fallback={props.core}>
+      {(review) => (
+        <div class="mt-3 flex justify-end first:mt-0" data-review-card={props.entry.id}>
+          <Fold
+            always
+            card={props.entry.id}
+            label={`Toggle review #${props.entry.id}`}
+            summary={
+              <>
+                <FileDiff class="size-3 shrink-0 text-brand" />
+                Review · {commentCount(review().comments.length)}
+              </>
+            }
+          >
+            <section class="w-full max-w-2xl min-w-0 overflow-hidden rounded-lg border border-border/70 border-l-2 border-l-brand/50 bg-secondary/40">
+              <Show when={review().note}>
+                <p class="border-b border-border/60 px-3 py-2 text-[13px] leading-relaxed whitespace-pre-wrap">
+                  {review().note}
+                </p>
+              </Show>
+              <ol class="divide-y divide-border/60">
+                <For each={review().comments}>
+                  {(comment) => (
+                    <li class="space-y-1 px-3 py-2">
+                      <CommentPath comment={comment} href={href} />
+                      <Quote comment={comment} />
+                      <p class="text-[13px] leading-relaxed break-words whitespace-pre-wrap">
+                        {comment.text}
+                      </p>
+                    </li>
+                  )}
+                </For>
+              </ol>
+            </section>
+          </Fold>
+        </div>
+      )}
+    </Show>
+  )
+}

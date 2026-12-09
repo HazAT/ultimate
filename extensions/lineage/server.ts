@@ -353,7 +353,7 @@ export async function lineageSection(
 ) {
   const state = (await host.harness().snapshot(Branch, id, ctx))?.branch
   if (!state) return undefined
-  return `Branched from #${state.from} at entry ${state.at} for: ${state.intent}\nYour context starts at the handoff #${state.from} wrote you; read #${state.from}'s history up to here with codemode \`ultimate.entries(${state.from})\` when you need more.\n${ZOOM}`
+  return `Branched from #${state.from} at entry ${state.at}. Your task is the handoff #${state.from} wrote you, your first input; read #${state.from}'s history up to here with codemode \`ultimate.entries(${state.from})\` when you need more.\n${ZOOM}`
 }
 
 const COMPACT_SYSTEM =
