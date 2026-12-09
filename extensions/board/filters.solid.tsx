@@ -28,7 +28,10 @@ export function Filters(props: { all: readonly Entry[] }) {
     >
       <For each={filters}>
         {(value) => (
-          <SegmentedControlItem class="flex-1 justify-center gap-1 px-1.5" value={value}>
+          <SegmentedControlItem
+            class="flex-1 justify-center gap-1 px-1.5 whitespace-nowrap"
+            value={value}
+          >
             {labels[value]}
             <span class="font-mono text-[10.5px] text-muted-foreground">
               {filtered(props.all, value).length || ''}
