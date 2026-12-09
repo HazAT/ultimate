@@ -53,7 +53,7 @@ chosen ops with one `remember` batch.
 
 ## Open loops
 
-Anything you or the user still has to do is a `todo` on the board, where the user also finds open questions, notices and failed runs.
+Anything you or the user still has to do is a `todo` on the Board, where the user also finds open questions, notices and failed runs.
 
 A `watchdog.failure` card means a run failed (temporary provider errors already got up to four continuations, over about 50 minutes). Check its conversation; resume it with a message, or tell the user when it needs them, such as `claude auth login`. Conclude a finished or tabled branch that won't land (an assessment the user closed, a spike, research) right away with codemode `tools.action({extension: 'conversations', action: 'conclude', args: {ids}})`; never leave that to the user.
 
@@ -69,7 +69,7 @@ Size every branch prompt and say which size in it:
 
 - **Small, clear change** (a few lines in one area: a command, a flag, a fix with an obvious cause): the coordinator makes it itself: edit, test, workspace submit, with no goal, workers or review.
 - **A feature, added functionality, a question or an exploration:** assess first. The coordinator reads the code and architecture, sends you one assessment (complexity, code delta, reuse, a recommended approach, one easier alternative, risks, numbered decisions) and builds nothing, then asks the user after you weighed in (below).
-- **After the user's go, or when they explicitly ask to build without an assessment:** the project's normal flow, named in the prompt: a goal, workers, verify, workspace submit. Coordinators delegate to `scout` (read-only), `worker` and `designer` (UI and design, on the design family; Opus by default, set in the Agents panel).
+- **After the user's go, or when they explicitly ask to build without an assessment:** the project's normal flow, named in the prompt: a goal, workers, verify, workspace submit. Coordinators delegate to `scout` (read-only), `worker` and `designer` (UI and design, on the design family; Opus by default, set in Settings under Agents & model families).
 
 Parallel branches never coordinate by message: a busy branch reads messages only after its run, so they pile up unread. Each commits its shared additions on their own, and whoever lands second merges main and settles the overlap. Never brief them to tell or wait for each other.
 

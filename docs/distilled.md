@@ -71,6 +71,10 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
     notices and watchdog failures are items in the `todos` document (version 2). `ask` and `todo` keep their names.
     The inbox, todos and notices extensions and the To-dos tab go.
 
+13. **Prompts follow the code.** Agent definitions, skills, READMEs and the repository's `.ultimate/` setup name
+    nothing v2 removed: no antigravity overlay tool, no roots, panels or To-dos tab; the landing smoke says `v2`, and
+    the A/B runs on landed `v2` commits, which ultimate-eval fetches from `origin`.
+
 ## Later
 
 - **The fleet with Alchemy:** main Ultimate on Linux knows every instance, starts new ones in projects, collects their
@@ -101,3 +105,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | D. One message tool                                                                                                                    | 1292    | 432   |
 | E. One board (with tests; 788 / 634 without)                                                                                           | 1241    | 752   |
 | H. Settings page (with tests; 356 / 809 without)                                                                                       | 361     | 953   |
+| 13. Prompts follow the code (no tests)                                                                                                 | 59      | 77    |
