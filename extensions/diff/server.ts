@@ -131,9 +131,7 @@ export const actions = {
       bytes && `data:${IMAGE_TYPES[extname(path).toLowerCase()]};base64,${bytes.toString('base64')}`
     )
   }),
-  review: implementAction(SendReviewAction, async (args, { host, by, device, writer }) => {
-    if (by.source !== 'person')
-      throw new Error('Only the person sends a review: leave the comments for them to send')
+  review: implementAction(SendReviewAction, async (args, { host, device, writer }) => {
     const { conversation: id, workspace } = await workspaceOf(host, args)
     if (!workspace) throw new Error(`#${id} has no branch to review`)
     const review = checkReview(args)

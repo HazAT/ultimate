@@ -55,7 +55,7 @@ it('trims comments, drops a blank note and refuses bad reviews', () => {
   for (const [input, error] of refusals) expect(() => checkReview(input)).toThrow(error)
 })
 
-it("sends a person's review to the branch as their input and wakes it; an agent cannot send one", async () => {
+it("sends a person's review to the branch as their input and wakes it", async () => {
   const home = await temp('ultimate-diff-review-')
   const project = join(home, 'project')
   await mkdir(join(project, '.ultimate'), { recursive: true })
@@ -80,20 +80,15 @@ it("sends a person's review to the branch as their input and wakes it; an agent 
         state: 'ready',
       }
     }, context)
-    const send = (args: unknown, headers: Record<string, string> = {}) =>
+    const send = (args: unknown) =>
       fetch(`${server.url}/api/extensions/diff/actions/review`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: server.url, ...headers },
+        headers: { 'Content-Type': 'application/json', Origin: server.url },
         body: JSON.stringify({ args }),
       }).then(async (response) => ({ status: response.status, text: await response.text() }))
     const review = { note: 'Mostly naming.', comments: [comment()] }
 
     expect((await send({ conversation: plain, ...review })).text).toContain('has no branch')
-    const byAgent = await send(
-      { conversation: branch, ...review },
-      { 'x-ultimate-source': 'agent' },
-    )
-    expect(byAgent.text).toContain('Only the person sends a review')
 
     server.host.faux!.setResponses([fauxAssistantMessage('On it.')])
     expect((await send({ conversation: branch, ...review })).status).toBe(200)

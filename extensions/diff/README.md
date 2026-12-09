@@ -35,4 +35,4 @@ Nothing polls. The diff is read again when the conversation commits (`coding-too
 Action (`refs.ts`): `branch { conversation }` → `{ state: 'working' | 'landed', target, base, head?, files, truncated? }`,
 or null when the conversation has no worktree or its worktree went without landing. Each file carries its own `patch`.
 `image { conversation, path, rev? }` → the image's data URL at `rev`, or in the worktree without one.
-`review { conversation, comments, note? }` → sends a person's review to that branch; refused for agents.
+`review { conversation, comments, note? }` → sends a review to that branch as the user's input.

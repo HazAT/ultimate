@@ -64,8 +64,8 @@ export type ReviewComment = {
 export type Review = { comments: ReviewComment[]; note?: string }
 
 /**
- * `{ conversation, comments, note? }` → sends a person's line comments on that branch's diff to it as their own input
- * (a `pi.user` entry whose data carries `review`), steering it when busy. Refused for agents.
+ * `{ conversation, comments, note? }` → sends line comments on that branch's diff to it as the user's input
+ * (a `pi.user` entry whose data carries `review`), steering it when busy.
  */
 export const SendReviewAction = actionRef<
   { conversation: ConversationId } & Review,
