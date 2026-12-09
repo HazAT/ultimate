@@ -1,6 +1,6 @@
 import { arr, bool, int, obj, opt, str } from '@earendil-works/pi-schema'
 import { strEnum } from '../../lib/schema.ts'
-import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { defineDoc, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { formatAgo } from '../../lib/format.shared.ts'
 import { openQuestion } from '../../lib/message-state.shared.ts'
@@ -136,7 +136,11 @@ export async function openQuestionsNote(tx: Tx, conversationId: ConversationId, 
   const noted = await tx.doc(OpenQuestionsNoted, conversationId)
   const head = (await tx.latestHeadMarker(conversationId))?.id
   const sameIds = ids.length === noted.ids.length && ids.every((id, i) => id === noted.ids[i])
-  if (sameIds && head === noted.head && now - noted.at < DAY) return undefined
+  const headMovesBeforeInput = (await tx.doc(InboxDoc, conversationId)).items.some(
+    (item) => item.mode === 'write' && item.entry.head !== undefined,
+  )
+  if (sameIds && head === noted.head && !headMovesBeforeInput && now - noted.at < DAY)
+    return undefined
   Object.assign(noted, { ids, at: now }, head === undefined ? {} : { head })
   const asker = (m: Message) => (m.from === conversationId ? '' : ` from #${m.from}`)
   const text = `Open questions to the user, unanswered until they answer or dismiss them:\n${open

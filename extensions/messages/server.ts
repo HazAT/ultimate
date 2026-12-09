@@ -25,7 +25,7 @@ import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
-import { LineageApi, Replies } from '../lineage/api.ts'
+import { LineageApi, Replies, Rewound } from '../lineage/api.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { append } from './log.ts'
 import { Messages, MessagesApi, MessageSent } from './api.ts'
@@ -243,6 +243,14 @@ export default function messages(host: ExtensionHost) {
   host.need(LineageApi)
   host.need(SubagentsApi)
   host.need(WorkspacesApi)
+  host.react(
+    'rewound',
+    [Rewound],
+    async (tx, { data }) => {
+      ;(await tx.doc(OpenQuestionsNoted, data.conversation)).ids = []
+    },
+    { from: 'now' },
+  )
   host.react(
     'concluded-by-another',
     [Concluded],

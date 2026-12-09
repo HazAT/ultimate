@@ -3,8 +3,8 @@ import { apis, eventHost, temp, until, createTestExtensionHost } from './helpers
 import { afterEach, describe, expect, it } from 'vitest'
 import { fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
-import { configure, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import type { ConversationId } from '@earendil-works/pi-durable'
+import { configure, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { context, prepareHarness } from '../server/harness.ts'
 import type { OpenHost } from '../server/harness.ts'
 import type { ActionContext } from '../server/actions.ts'
@@ -15,7 +15,8 @@ import messagesExtension, {
 import { Started } from '../extensions/messages/addresses.ts'
 import { Messages } from '../extensions/messages/api.ts'
 import type { Message, Question } from '../extensions/messages/api.ts'
-import { checkQuestions } from '../extensions/messages/questions.ts'
+import { checkQuestions, openQuestionsNote } from '../extensions/messages/questions.ts'
+import { Rewound } from '../extensions/lineage/api.ts'
 import questionsExtension, {
   actions,
   answerText,
@@ -217,6 +218,7 @@ async function fixture() {
     entries,
     observed,
     settled,
+    emit: events.emit,
   }
 }
 
@@ -423,6 +425,47 @@ describe('questions on a message', () => {
       { ids: [first.id] },
       { ids: [first.id, second.id] },
     ])
+  })
+
+  it('repeats the unchanged open questions note after a rewind, a queued compaction or a day', async () => {
+    const f = await fixture()
+    const id = await f.ultimate()
+    await f.ask(id, { text: 'First?', questions: [decisions[2]] })
+    await f.type(id, 'One')
+    const notes = async () =>
+      (await f.entries(id)).filter((entry) => entry.kind === 'board.open').length
+    const noted = await notes()
+    await f.opened.harness.commit(
+      (tx) =>
+        f.emit(tx, Rewound, {
+          conversation: id,
+          at: 1 as EntryId,
+          entry: 1 as EntryId,
+          dependents: [],
+        }),
+      context,
+    )
+    await f.settled()
+    await f.type(id, 'Two')
+    expect(await notes()).toBe(noted + 1)
+    const now = Date.now()
+    const note = (at: number, queuedCompaction = false) =>
+      f.opened.harness.commit(async (tx) => {
+        const inbox = await tx.doc(InboxDoc, id)
+        if (queuedCompaction)
+          inbox.items.push({
+            id: 7,
+            mode: 'write',
+            entry: { kind: 'pi.compaction', head: 1 },
+          } as never)
+        const result = await openQuestionsNote(tx, id, at)
+        if (queuedCompaction) inbox.items.pop()
+        return result
+      }, context)
+    expect(await note(now)).toBeUndefined()
+    expect(await note(now, true)).toBeDefined()
+    expect(await note(now)).toBeUndefined()
+    expect(await note(now + 24 * 60 * 60_000)).toBeDefined()
   })
 
   it('dismisses one open question with a one-way note that starts no run, leaving the others open', async () => {
