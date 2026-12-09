@@ -15,8 +15,8 @@ reaches anyone twice.
    all. A child that needs a decision puts the question in its final answer.
 3. **`ask` is the one way to reach the user.** An agent asks the user a decision with an answer card in its own
    conversation. A run's final answer goes to the user who typed, and up to the starter as the child's report.
-4. **Automations are a run that writes a script.** A watcher writes a script that watches something; each `FIRE` is an
-   input to the automation's subscribers, and nothing else. What a subscriber does with it is its own run.
+4. **Automations only wake.** A schedule, event or context condition fires an input to the automation's subscribers,
+   and nothing else. What a subscriber does with it is its own run.
 5. **Other projects.** One project's @ultimate reaches another's with `tell`, and only @ultimate crosses. A `tell` is
    one-way: an answer comes back as the other side's own one-way `tell`. Guarantees hold inside one Ultimate; across
    machines they are left out to keep it simple.

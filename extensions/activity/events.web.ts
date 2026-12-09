@@ -1,6 +1,5 @@
 import { NoticeEvent } from '../../shared/events.ts'
 import type { EventRecord } from '../../shared/events.ts'
-import { Escalated } from '../automations/refs.ts'
 import { BackupEvent } from '../cloud/refs.ts'
 import type { Branched, Rooted } from '../lineage/refs.ts'
 import type { CheckRan, SubmissionLanded } from '../workspaces/refs.ts'
@@ -12,7 +11,7 @@ export function activityRules(tokens: {
   check: typeof CheckRan
 }) {
   const branches = [tokens.branched, tokens.rooted] as const
-  const problems = [NoticeEvent, tokens.check, BackupEvent, Escalated] as const
+  const problems = [NoticeEvent, tokens.check, BackupEvent] as const
   const filters = {
     all: [tokens.landed, ...branches, ...problems],
     landed: [tokens.landed],
@@ -37,7 +36,6 @@ export function activityRules(tokens: {
         : event.data.phase === 'started'
           ? 'quiet'
           : undefined
-    if (Escalated.is(event)) return 'error'
     return undefined
   }
 

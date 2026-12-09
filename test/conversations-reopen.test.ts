@@ -83,12 +83,12 @@ it('resumes ancestors in the commit that places any input, typed or extension', 
   }
 })
 
-it('a message, and one sent by an automation run, resume a concluded recipient', async () => {
+it('a message, and one sent on an automation fire, resume a concluded recipient', async () => {
   const f = await fixture()
   try {
     const target = f.unrelated.id
     await f.conclude([target])
-    // Every run, typed or an automation's, sends `target` a one-way message, then answers.
+    // Every run, typed or woken by an automation, sends `target` a one-way message, then answers.
     const route: FauxResponseFactory = (transcript) => {
       f.server.host.faux!.appendResponses([route])
       return transcript.messages.at(-1)?.role === 'toolResult'
@@ -108,8 +108,8 @@ it('a message, and one sent by an automation run, resume a concluded recipient',
       post(f.server, `/api/extensions/automations/actions/${name}`, { args })
     const created = await action('create', {
       name: 'relay',
-      prompt: `message #${target} one-way`,
       schedule: 'in 1h',
+      subscribers: [f.server.root.id],
     })
     expect(created).toMatchObject({ status: 200, data: { result: { id: 'A1' } } })
     expect((await action('run', { id: 'A1' })).status).toBe(200)

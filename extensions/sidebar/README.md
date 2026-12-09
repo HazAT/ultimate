@@ -40,7 +40,7 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
   available, the group's landings follow each other on the target and the oldest has a base (`groupRange`,
   `landings.web.ts`); otherwise a single landing with a compare URL links there as ↗, and else the count is plain. A row opens the
   branch that landed it, else the root at its landing note. Five show; `+N more` unfolds the rest (`landedAll`).
-- The `sidebar.top` slot: background work optional extensions contribute, such as automations' **Scheduled**.
+- The `sidebar.top` slot: background work optional extensions contribute.
 - **In flight · N** (`InFlight`): every open branch of every tree, newest input first. A branch is open until it is
   concluded or landed after its latest input. Each row shows its title, feature tag, state and age. A branch with a
   worktree also shows `N commits` not yet on its target and `+ N edits`, each opening Review (workspaces' `progress`,

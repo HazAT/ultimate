@@ -8,7 +8,6 @@ import type {
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { InboxDoc } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
-import { reminderTask } from '../reminder.ts'
 import goalExtension, { act, actions, end, Goals, openGoal, start, TRIES } from '../server.ts'
 import { createTestExtensionHost } from '../../../test/helpers.ts'
 
@@ -39,17 +38,12 @@ function fakeTx(
     },
     { id: 10, conversationId: 9, model: [{ role: 'user', content: [screenshot] }] },
   ]
-  const tasks: { name: string; input: object }[] = []
   const submitted: { to: number; draft: SubmissionDraft }[] = []
   let head: number | undefined
   return {
-    tasks,
     submitted,
     compact: (at: number) => void (head = at),
     latestHeadMarker: async () => (head === undefined ? undefined : { id: head, head }),
-    createTask: async ({ definition }: { definition: { name: string } }, input: never) => {
-      tasks.push({ name: definition.name, input })
-    },
     doc: async (
       { definition: def }: { definition: { kind: string; initial: () => object } },
       id: number,
@@ -67,41 +61,24 @@ function fakeTx(
       items: entries.filter((entry) => entry.conversationId === conversationId),
     }),
   } as unknown as Tx & {
-    tasks: typeof tasks
     submitted: typeof submitted
     compact: (at: number) => void
   }
 }
 
-type Reminder = {
-  id: string
-  name: string
-  enabled: boolean
-  subscribers?: (number | string)[]
-  key?: string
-}
+type Reminder = { key: string; name: string; enabled?: boolean; subscribers: string[] }
 
-/** A host over `tx` with an automations ledger, and `sync()`, which runs the queued reminder tasks. */
+/** A host over `tx` with an automations ledger kept as the real `ensure` and `remove` keep it, by key. */
 function fakeHost(tx: ReturnType<typeof fakeTx>) {
-  const ledger = new Map<string, Reminder>()
-  let next = 1
+  const ledger = new Map<string, Reminder & { enabled: boolean }>()
   const service = {
-    // As the real service: a repeated key returns the automation it made.
-    create: async (args: Omit<Reminder, 'id' | 'enabled'>) => {
-      const made = [...ledger.values()].find((item) => args.key && item.key === args.key)
-      if (made) return made
-      const id = `A${next++}`
-      ledger.set(id, { id, ...args, enabled: true })
-      return ledger.get(id)
+    ensure: async (_tx: Tx, def: Reminder) => {
+      const kept = ledger.get(def.key)
+      ledger.set(def.key, { ...def, enabled: def.enabled ?? kept?.enabled ?? true })
     },
-    delete: async (id: string) => void ledger.delete(id),
-    pause: async (id: string) => void (ledger.get(id)!.enabled = false),
-    resume: async (id: string) => void (ledger.get(id)!.enabled = true),
-    read: async (_tx: Tx, id: string) => structuredClone(ledger.get(id)),
+    remove: async (_tx: Tx, key: string) => void ledger.delete(key),
     submitAfter: async (_tx: Tx, to: number, draft: SubmissionDraft) =>
       void tx.submitted.push({ to, draft }),
-    readByKey: async (_tx: Tx, key: string) =>
-      structuredClone([...ledger.values()].find((item) => item.key === key)),
   }
   const reactors: ((tx: Tx, event: { data: never }) => Promise<void>)[] = []
   const host = createTestExtensionHost({
@@ -114,16 +91,7 @@ function fakeHost(tx: ReturnType<typeof fakeTx>) {
   const emit = async (data: object) => {
     for (const reactor of reactors) await reactor(tx, { data } as never)
   }
-  const sync = async () => {
-    const runtime = { commit: (fn: (tx: Tx) => unknown) => fn(tx) }
-    for (const task of tx.tasks.splice(0).filter((item) => item.name === 'goal.reminder'))
-      await reminderTask(host, Goals).definition.phases.sync(
-        { input: task.input } as never,
-        runtime as never,
-        BACKGROUND_CONTEXT,
-      )
-  }
-  return { host, ledger, service, sync, emit }
+  return { host, ledger, emit }
 }
 
 it('keeps one goal open at a time and ends it once', async () => {
@@ -228,6 +196,7 @@ it("notes the open goal on @ultimate's runs only, and lets only @ultimate keep i
       need: () => ({
         submitAfter: async (_tx: Tx, to: number, draft: SubmissionDraft) =>
           void tx.submitted.push({ to, draft }),
+        remove: async () => {},
       }),
       want: () => undefined,
       react: () => undefined,
@@ -274,13 +243,12 @@ it("notes the open goal on @ultimate's runs only, and lets only @ultimate keep i
       },
     },
   ])
-  expect(tx.tasks).toEqual([{ name: 'goal.reminder', input: { goal: 1 } }])
   expect(await before(ULTIMATE)).toBeUndefined()
 })
 
 it('keeps a reminder while the goal is open: paused while waiting on the user, gone once ended', async () => {
   const tx = fakeTx()
-  const { host, ledger, service, sync } = fakeHost(tx)
+  const { host, ledger } = fakeHost(tx)
   const extension = goalExtension(host)
   const tool = extension.tools!.find((candidate) => candidate.name === 'goal')!
   const run = (args: object) =>
@@ -290,30 +258,16 @@ it('keeps a reminder while the goal is open: paused while waiting on the user, g
       undefined as never,
     )
   await actions.start({ text: 'Make it fast' }, { host } as never)
-  // A crash after creating, before linking, left one; and the goal was paused meanwhile. The task run adopts it by
-  // its key instead of making a second one, and pauses it.
-  await service.create({
-    name: 'Goal reminder · goal 1',
-    subscribers: ['@ultimate'],
-    key: 'goal.reminder:1',
-  })
-  ;(await openGoal(tx))!.waiting = { reason: 'Which account?', at: 0 }
-  await sync()
   expect([...ledger.values()]).toEqual([
     {
-      id: 'A1',
+      key: 'goal-reminder-1',
       name: 'Goal reminder · goal 1',
+      schedule: 'every 30m',
       subscribers: ['@ultimate'],
-      key: 'goal.reminder:1',
-      enabled: false,
+      enabled: true,
     },
   ])
-  expect((await openGoal(tx))!.reminder).toBe('A1')
-  await run({ action: 'resume' })
-  await sync()
-  expect(ledger.get('A1')!.enabled).toBe(true)
-  // The user renamed it: it stays linked by its id.
-  ledger.get('A1')!.name = 'Night check'
+  expect((await openGoal(tx))!.reminder).toBe('goal-reminder-1')
 
   // Its fire tells @ultimate what to check; other inputs do not.
   const hooks = extension.hooks![0].handlers as GenerationHooks
@@ -325,7 +279,7 @@ it('keeps a reminder while the goal is open: paused while waiting on the user, g
   const note = async (input: object) =>
     (await hooks.beforeInput(input as never, placement, BACKGROUND_CONTEXT))?.entries![0].model![0]
       .content as string | undefined
-  expect(await note({ kind: 'automations.fired', data: { id: 'A1' } })).toContain(
+  expect(await note({ kind: 'automations.fired', data: { id: 'goal-reminder-1' } })).toContain(
     'This is the goal reminder',
   )
   expect(await note({ kind: 'pi.user' })).toBeUndefined()
@@ -333,22 +287,14 @@ it('keeps a reminder while the goal is open: paused while waiting on the user, g
   await expect(run({ action: 'pause' })).rejects.toThrow('reason')
   await expect(run({ action: 'resume' })).rejects.toThrow('not paused')
   await run({ action: 'pause', reason: 'Which account to deploy to?' })
-  await sync()
-  expect(ledger.get('A1')!.enabled).toBe(false)
+  expect(ledger.get('goal-reminder-1')!.enabled).toBe(false)
   expect((await openGoal(tx))!.waiting).toMatchObject({ reason: 'Which account to deploy to?' })
   expect(await note({ kind: 'pi.user' })).toContain('Waiting on the user')
   await run({ action: 'resume' })
-  await sync()
-  expect(ledger.get('A1')!.enabled).toBe(true)
+  expect(ledger.get('goal-reminder-1')!.enabled).toBe(true)
   expect((await openGoal(tx))!.waiting).toBeUndefined()
 
   await run({ action: 'finish', outcome: 'met', summary: 'Done' })
-  await sync()
-  expect(ledger.size).toBe(0)
-  // A start and end whose tasks run only after both committed make nothing.
-  await actions.start({ text: 'Again' }, { host } as never)
-  await actions.end(null, { host } as never)
-  await sync()
   expect(ledger.size).toBe(0)
 })
 
@@ -381,7 +327,7 @@ it('grants nothing through a start card still queued after the user ended its go
 
 it('notes the goal at its start, when it reads differently, after a compaction and on each reminder', async () => {
   const tx = fakeTx()
-  const { host, sync, emit } = fakeHost(tx)
+  const { host, emit } = fakeHost(tx)
   const extension = goalExtension(host)
   const hooks = extension.hooks![0].handlers as GenerationHooks
   const tool = extension.tools!.find((candidate) => candidate.name === 'goal')!
@@ -402,7 +348,6 @@ it('notes the goal at its start, when it reads differently, after a compaction a
   const decide = { action: 'decide', question: 'q', picked: 'p', reason: 'r' }
 
   await actions.start({ text: 'Make it fast' }, { host } as never)
-  await sync()
   expect(await note('goal.started')).toContain('Hands-off goal 1')
   expect(await note('pi.user')).toBeUndefined()
   await run({ action: 'criteria', criteria: ['Fast', 'Small'] })
@@ -414,7 +359,9 @@ it('notes the goal at its start, when it reads differently, after a compaction a
   await run({ action: 'met', n: 1 })
   expect(await note('pi.user')).toContain('1. [met] Fast')
   expect(await note('pi.user')).toBeUndefined()
-  expect(await note('automations.fired', { id: 'A1' })).toContain('This is the goal reminder')
+  expect(await note('automations.fired', { id: 'goal-reminder-1' })).toContain(
+    'This is the goal reminder',
+  )
   expect(await note('automations.fired', { id: 'A2' })).toBeUndefined()
   expect(await note('pi.user')).toBeUndefined()
   // The compaction summarised the last note away: the next input brings it back, once.

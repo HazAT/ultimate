@@ -12,7 +12,6 @@ import { Branched, Rooted } from '../lineage/refs.ts'
 import { CheckRan, SubmissionLanded } from '../workspaces/refs.ts'
 import { CommitCount, useGithubRepo } from '../workspaces/ui.solid.tsx'
 import { BackupEvent } from '../cloud/refs.ts'
-import { Escalated } from '../automations/refs.ts'
 import { activityRules } from './events.web.ts'
 
 export const { filters, shows, tone } = activityRules({
@@ -234,21 +233,6 @@ function Activity(props: { event: EventRecord; now: number }) {
           ) : (
             <span class={name}>Backed up</span>
           )}
-        </Row>
-      )
-    }
-    if (Escalated.is(event)) {
-      const { id, reason } = event.data
-      return (
-        <Row
-          event={event}
-          icon={<CircleX class={`${icon} text-error`} />}
-          now={props.now}
-          title={`Automation ${id} escalated: ${reason}`}
-        >
-          <Brief label={`${id} escalated`} tone="error">
-            {reason}
-          </Brief>
         </Row>
       )
     }

@@ -19,7 +19,7 @@ import { AutomationsApi } from '../automations/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { Rewound } from '../lineage/api.ts'
 import { Standing } from '../subagents/api.ts'
-import { enqueueReminderSync as enqueue, reminderTask } from './reminder.ts'
+import { syncReminder } from './reminder.ts'
 import { EndAction, GoalDoc, ImagesAction, StartAction } from './refs.ts'
 import type { Criterion, Decision, Ending, Goal } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -260,8 +260,10 @@ async function goalNotice(
 const field = (args: unknown, name: string) =>
   args && typeof args === 'object' ? (args as Record<string, unknown>)[name] : undefined
 
-const enqueueReminderSync = (host: ExtensionHost, tx: Tx, goal: number) =>
-  enqueue(tx, reminderTask(host, Goals), goal)
+async function syncGoalReminder(host: ExtensionHost, tx: Tx, id: number) {
+  const goal = (await tx.doc(Goals, ROOT_CONVERSATION_ID)).goals.find((item) => item.id === id)
+  if (goal) await syncReminder(host, tx, goal)
+}
 
 export const userActions = ['start', 'end']
 export const actions = {
@@ -269,7 +271,7 @@ export const actions = {
     host.harness().commit(async (tx) => {
       const goal = await start(tx, field(args, 'text'), Date.now(), field(args, 'proposal'))
       await goalNotice(host, tx, 'goal.started', goal)
-      await enqueueReminderSync(host, tx, goal.id)
+      await syncGoalReminder(host, tx, goal.id)
       return detachGoal(goal)
     }, context),
   ),
@@ -277,7 +279,7 @@ export const actions = {
     host.harness().commit(async (tx) => {
       const goal = await end(tx, { at: Date.now(), by: 'user', outcome: 'ended' })
       await goalNotice(host, tx, 'goal.report', goal)
-      await enqueueReminderSync(host, tx, goal.id)
+      await syncGoalReminder(host, tx, goal.id)
       return goal
     }, context),
   ),
@@ -310,7 +312,6 @@ export default function goalExtension(host: ExtensionHost) {
   )
   return defineExtension({
     name: 'goal',
-    tasks: [reminderTask(host, Goals)],
     hooks: [
       hook(GenerationTask, {
         // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook.
@@ -394,7 +395,7 @@ export default function goalExtension(host: ExtensionHost) {
             )
             if (acted.ended) await goalNotice(host, tx, 'goal.report', acted.ended)
             const changed = acted.sync ?? acted.ended?.id
-            if (changed !== undefined) await enqueueReminderSync(host, tx, changed)
+            if (changed !== undefined) await syncGoalReminder(host, tx, changed)
             return acted
           }, ctx)
           return { output: [{ type: 'text', text: result.answer }] }

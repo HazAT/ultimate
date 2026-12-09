@@ -88,11 +88,6 @@ export function meaning(
         detail: sleeping === undefined ? 'automation · firing' : 'automation',
         until: sleeping,
       }
-    case 'ultimate.automation-run':
-      return {
-        group: phase === 'settled' ? 'waiting' : 'running',
-        text: `Automation · ${facts?.automation ?? 'run'}`,
-      }
     case 'side-chat.quiet':
       return {
         group: 'background',

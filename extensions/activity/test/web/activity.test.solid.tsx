@@ -220,10 +220,8 @@ it('filters problems and time through durable state, and offers System only when
     backup(4, 'done'),
     backup(5, 'failed'),
     event(6, 'workspaces.check', 1, { command: 'pnpm check', result: 'flaky', ms: 1800 }),
-    event(7, 'automations.escalated', 1, { id: 'maintenance', reason: 'Needs attention' }),
   ])
   expect(rows(container).map(({ kind }) => kind)).toEqual([
-    'automations.escalated',
     'workspaces.check',
     'cloud.backup',
     'cloud.backup',
@@ -239,16 +237,16 @@ it('filters problems and time through durable state, and offers System only when
     expect.arrayContaining([
       'Activity filter',
       'Activity time range',
-      '4 problems: Show only problems',
+      '3 problems: Show only problems',
       'Load older activity',
     ]),
   )
 
-  await act('4 problems: Show only problems', 'press')
-  expect(rows(container).map(({ tone }) => tone)).toEqual(['error', 'warning', 'error', 'warning'])
-  expect(control('4 problems: Show only problems')).toBeUndefined()
+  await act('3 problems: Show only problems', 'press')
+  expect(rows(container).map(({ tone }) => tone)).toEqual(['warning', 'error', 'warning'])
+  expect(control('3 problems: Show only problems')).toBeUndefined()
   await act('Activity time range', 'setValue', '24h')
-  expect(rows(container).map(({ tone }) => tone)).toEqual(['error', 'warning', 'error'])
+  expect(rows(container).map(({ tone }) => tone)).toEqual(['warning', 'error'])
   await uiState.flush()
   const changes = write.mock.calls.flatMap(([request]) =>
     request.ops.map(({ key, value, who }) => ({ key, value, who })),
@@ -320,7 +318,7 @@ it('retains live rows pushed out during a pending page and starts fresh after ei
   expect(page).toHaveBeenNthCalledWith(
     3,
     {
-      kinds: ['ultimate.notice', 'workspaces.check', 'cloud.backup', 'automations.escalated'],
+      kinds: ['ultimate.notice', 'workspaces.check', 'cloud.backup'],
       before: 101,
       since: expect.any(String),
       limit: 50,

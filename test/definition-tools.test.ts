@@ -41,7 +41,7 @@ it('gives a definition that lists message the ask tool too, and one without mess
   expect(names(['read'])).toEqual(['read'])
 })
 
-it('loads video when named, keeps automation for coordinators and existing watchers, and denies it to workers', async () => {
+it('loads video when named, keeps automation for coordinators and denies it to workers', async () => {
   const host = createTestExtensionHost({
     ...apis(),
     resource: (_key, create) => create(),
@@ -62,7 +62,6 @@ it('loads video when named, keeps automation for coordinators and existing watch
       ['agents/worker.md', []],
       ['agents/coordinator.md', ['automation']],
       ['agents/ultimate.md', ['automation', 'video_ask']],
-      ['agents/watcher.md', ['automation']],
       ['extensions/side-chat/agents/side-chat.md', ['video_ask']],
     ] as const
     for (const [path, expected] of roles) {
@@ -70,10 +69,7 @@ it('loads video when named, keeps automation for coordinators and existing watch
       const id = await harness.commit(async (tx) => {
         const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
         const agent = definitionAgent(definition, parent, runtime)
-        await configure(tx, child.id, {
-          ...agent,
-          ...(definition.name === 'watcher' ? { modelTools: { add: [] } } : {}),
-        })
+        await configure(tx, child.id, agent)
         return child.id
       }, context)
       const agent = await (await harness.conversation(id, context))!.agent(context)

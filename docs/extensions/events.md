@@ -39,7 +39,7 @@ generated), `workspaces.landed` (lineage notes the submitter's tree root), `conv
 concluded tree's background processes) and `models.login-changed` (health resets
 the provider's record). Recorded for the history and
 the system stream: `ultimate.started` (storage opened: generation, build), `subagents.started` (a subagent,
-automation run, new standing agent or branch configured: agent, model, thinking, parent), `board.sent` (a message
+new standing agent or branch configured: agent, model, thinking, parent), `board.sent` (a message
 posted: ids, `reply`, `steer`, never the text), `workspaces.check` (each lander check run: command, result, ms),
 `conversations.compacted`, `health.changed` (a provider's state flipped), `cloud.backup` (started, done or failed),
 `coding-tools.committed` (a commit made through bash: full sha, repo, worktree, branch). The last four follow state

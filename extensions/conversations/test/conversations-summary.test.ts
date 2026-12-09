@@ -1,4 +1,10 @@
-import type { ConversationId, EntryId, TaskId, ToolRegistration } from '@earendil-works/pi-durable'
+import type {
+  ConversationId,
+  EntryId,
+  Harness,
+  TaskId,
+  ToolRegistration,
+} from '@earendil-works/pi-durable'
 // First: helpers mocks the faux provider's token pacing, which must apply before the server modules load.
 import {
   fauxServer,
@@ -112,9 +118,7 @@ it.each(['agent', 'lander'])(
       await setAutomaticSummaries(tx, f.server.root.id, false)
     }, context)
     release()
-    await until(
-      async () => Object.values((await f.server.harness.inspect(context)).tasks).length === 0,
-    )
+    await until(async () => (await work(f.server.harness)).length === 0)
     expect(f.generated).toHaveBeenCalledTimes(1)
     const state = await f.read()
     expect(state).not.toHaveProperty('pending')
@@ -150,6 +154,11 @@ const held = (gate: Promise<void>, signal: AbortSignal) =>
       signal.addEventListener('abort', () => fail(new Error('Closed')), { once: true }),
     ),
   ])
+const work = async (harness: Harness) =>
+  (await harness.inspect(context)).tasks.filter(
+    (task) => task.record.kind !== 'ultimate.automation-scheduler',
+  )
+
 async function launch(subagents = false, initialIntent = false, root = false, branch = false) {
   const abstract = vi.fn<
     (
@@ -463,9 +472,7 @@ it.each([false, true])(
       ).wait(context)
       await server.harness.waitForIdle(context)
       await until(async () =>
-        Object.values((await server.harness.inspect(context)).tasks).every(
-          (task) => task.record.kind !== 'conversations.summary',
-        ),
+        (await work(server.harness)).every((task) => task.record.kind !== 'conversations.summary'),
       )
       expect(fixture.generated.mock.calls.filter((call) => call[5] === 'spawn')).toHaveLength(1)
     }
@@ -496,9 +503,7 @@ it.each(['rename', 'newer'] as const)('protects a held spawn result after %s', a
   } finally {
     release()
   }
-  await until(
-    async () => Object.values((await fixture.server.harness.inspect(context)).tasks).length === 0,
-  )
+  await until(async () => (await work(fixture.server.harness)).length === 0)
   await until(async () => !(await fixture.read())?.pending)
   const state = await fixture.read()
   const title = (await fixture.server.harness.snapshot(Metadata, fixture.server.root.id, context))
@@ -546,7 +551,7 @@ it('settles a held spawn superseded by the next exchange, which publishes its ow
   } finally {
     release()
   }
-  await until(async () => (await fixture.server.harness.inspect(context)).tasks.length === 0)
+  await until(async () => (await work(fixture.server.harness)).length === 0)
   expect((await fixture.read())?.status).toBe('ready')
   const discarded = (await fixture.entries()).filter((entry) => SummaryDiscarded.is(entry))
   expect(discarded.map((entry) => entry.data)).toEqual([
@@ -901,9 +906,7 @@ it.each(['error', 'aborted'] as const)(
     const submission = await fixture.server.root.submit({ type: 'input', content: 'Work' }, context)
     await submission.wait(context)
     await fixture.server.root.waitForIdle(context)
-    await until(
-      async () => Object.values((await fixture.server.harness.inspect(context)).tasks).length === 0,
-    )
+    await until(async () => (await work(fixture.server.harness)).length === 0)
     expect(fixture.abstract).not.toHaveBeenCalled()
     expect((await fixture.read())?.abstract).toBeUndefined()
   },
@@ -934,7 +937,7 @@ it('rejects an older response after a newer scheduled summary has completed', as
   }
   await until(async () => (await fixture.read())?.status === 'ready')
   release()
-  await until(async () => (await fixture.server.harness.inspect(context)).tasks.length === 0)
+  await until(async () => (await work(fixture.server.harness)).length === 0)
   expect((await fixture.read())?.summary).toBe('Added concise summaries to the sidebar.')
   expect(
     (await fixture.server.harness.snapshot(Metadata, fixture.server.root.id, context))?.title,
@@ -1007,7 +1010,7 @@ it.each(['none', 'legacy'])(
     await server.harness.waitForIdle(context)
     expect(fixture.generated).not.toHaveBeenCalled()
     expect(await fixture.titleChanges()).toEqual([])
-    expect((await server.harness.inspect(context)).tasks).toHaveLength(0)
+    expect(await work(server.harness)).toHaveLength(0)
     expect((await fixture.read())?.status).toBeUndefined()
     expect((await fixture.read())?.assessmentStatus).toBeUndefined()
     expect((await fixture.read())?.exchanges ?? 0).toBe(0)
@@ -1373,7 +1376,7 @@ it.each(['newer', 'spawn'] as const)('rejects a held initial intent after %s', a
     release()
     await until(
       async () =>
-        Object.values((await fixture.server.harness.inspect(context)).tasks).filter(
+        (await work(fixture.server.harness)).filter(
           (task) => task.record.kind === 'conversations.summary',
         ).length === 0,
     )
@@ -1531,7 +1534,7 @@ it('derives the same overview rows live and from a fresh open, with no summary m
     const submission = await conversation.submit({ type: 'input', content: 'Work' }, context)
     if (during) {
       await until(async () => (await live(conversation.id)) !== undefined)
-      await until(async () => (await fixture.server.harness.inspect(context)).tasks.length > 1)
+      await until(async () => (await work(fixture.server.harness)).length > 1)
       await during()
       release()
     }
@@ -1724,7 +1727,7 @@ it.each(['answers', 'fails'] as const)(
       expect(await row()).toMatchObject(want)
     }
     await until(async () =>
-      Object.values((await fixture.server.harness.inspect(context)).tasks).every(
+      (await work(fixture.server.harness)).every(
         (task) => task.record.kind !== 'conversations.summary',
       ),
     )
@@ -1787,7 +1790,7 @@ it('refreshes title, summary and feature when a steer joins a running run, and r
   await until(() => fixture.generated.mock.calls.some((call) => call[5] === 'steer'))
   await first.wait(context)
   await server.harness.waitForIdle(context)
-  await until(async () => Object.values((await server.harness.inspect(context)).tasks).length === 0)
+  await until(async () => (await work(server.harness)).length === 0)
   const steer = fixture.generated.mock.calls.filter((call) => call[5] === 'steer')
   expect(steer).toHaveLength(1)
   expect(steer[0][1]).toContain('New instructions (untrusted source text):\nuser: Widen it')

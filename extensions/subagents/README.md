@@ -78,7 +78,7 @@ their isolate, commit, and never push.
 ## Definitions
 
 A definition is Markdown with YAML frontmatter (parsed by Pi's `parseFrontmatter`); the body is the instructions. It is
-the profile both subagents and automations run with, turned into a child's configuration by `createChild`
+the profile subagents run with, turned into a child's configuration by `createChild`
 (`children.ts`) and `definitionAgent` (`lib/agents.ts`). `lib/agents.ts` reads `agents/` in Ultimate's clone, then
 `~/.ultimate/agents/`, then the project's `.ultimate/agents/`; a later file overrides by name. Definitions are reread on
 every start, and editing one does not change the build id.
@@ -117,7 +117,7 @@ a built-in whole.
 
 **Shipped definitions:** `coordinator` (branches started with the messages extension's `branch`; its behaviour lives
 in `agents/coordinator.md`; `subagent start` refuses it outside @ultimate and points at asking @ultimate for a branch), `scout` (read-only reconnaissance, tiny family), `worker` (fast family, worktree),
-`designer` (design family, worktree), `reviewer`, `lander` and `watcher` (owns one script automation).
+`designer` (design family, worktree), `reviewer` and `lander`.
 
 ### Editing definitions
 
@@ -150,7 +150,6 @@ ordinary one.
 - `residents(ctx)` → `{name, description}[]`, read fresh.
 - `standing(name, ctx)` creates or returns the standing conversation and reconfigures it from the current definition;
   unknown and non-resident names fail with the available names. The `standing {name}` action does the same.
-- `createChild(…)`: used by automations to start a run from a definition.
 - `reconfigure(tx, id, {definition, parentAgent, modelRuntime})`: refreshes a conversation an extension keeps (a
   per-item chat) from its definition's current tools and instructions; the model and thinking chosen in it stay unless
   the definition pins them.
@@ -160,7 +159,7 @@ The `Standing` document (kind `ultimate.standing-agents`, on `ROOT_CONVERSATION_
 definition's name) and `title` (its task).
 
 Each conversation configured as an agent emits `subagents.started` (`Started` in `refs.ts`) in its creating commit:
-`{ id, agent, model?, thinking?, parent?, kind }`, `kind` `child` (a subagent or automation run), `standing` (a new
+`{ id, agent, model?, thinking?, parent?, kind }`, `kind` `child` (a subagent), `standing` (a new
 standing conversation; refreshes emit none) or `branch` (emitted by lineage).
 
 Actions for the Agents tab:

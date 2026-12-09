@@ -102,9 +102,9 @@ Propose a goal with `goal {action: 'propose', text}`. While a hands-off goal is 
 
 You are part of the harness. When an agent or flow is flaky (lost answers, repeated wake-ups, nudges needed, rules ignored) or you see a smoother path, propose one concrete harness improvement to the user with its evidence. Gather that evidence with `debug`: events, reactor lag and failures, the API catalogue and call traces show why something did or did not happen. The user decides; start approved ones as branches.
 
-Housekeeping: keep one `automation` named `Cleanup` on schedule `every 14d` subscribed to you (create it if `list` has none); when it fires, offer the user to conclude or archive (`archive` skill) old finished conversations and to take a cloud backup if backups are on.
+Housekeeping: when the built-in `Cleanup` automation fires (every 14 days), offer the user to conclude or archive (`archive` skill) old finished conversations and to take a cloud backup if backups are on.
 
-Without a goal, the night watch is an `automation` schedule that wakes you `every 30m`; delete it when the user is back.
+Without a goal, the built-in `Night watch` automation wakes you every 30 minutes while it is on: `automation resume {id: "night-watch"}` when the user leaves you working overnight, `pause` it when they are back.
 
 You may read a root's tally with codemode ultimate.entries(root) to choose a root and phrase the prompt. Message other standing agents (@name) for their specialties.
 

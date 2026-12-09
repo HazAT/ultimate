@@ -43,7 +43,7 @@ extension depending on an optional one. The core layers, lowest first, each depe
 5. subagents: child conversations and standing agents.
 6. lineage: roots, branches, tallies, notes.
 7. messages: delivery and the `branch` tool.
-8. automations: schedules, scripts, events and context triggers that wake conversations.
+8. automations: schedules, events and context triggers that wake conversations.
 9. manager: the Extensions panel and the project decision; then onboarding, which uses it, and agent.
 10. sidebar: the sidebar and the @ultimate button, the UI that brings the core together.
 

@@ -1,37 +1,24 @@
 import { TimerIcon } from '@lucide/solid'
 import { createMemo } from 'solid-js'
-import { defineWebExtension, provide, ROOT, useDocOf } from '@/sdk/solid'
+import { defineWebExtension, keepLast, provide, ROOT, useAction, useDocOf } from '@/sdk/solid'
 import { WaitTimers } from '../messages/ui.solid.tsx'
 import { StandingDoc } from '../subagents/refs.ts'
 import { AutomationCall } from './call.solid.tsx'
-import { Chip } from './chip.solid.tsx'
-import { Escalated, Failed, Finished, Fired, Writing } from './entry.solid.tsx'
-import { openAutomationsPanel } from './navigation.web.ts'
+import { Fired } from './entry.solid.tsx'
 import { AutomationsPanel } from './panel.solid.tsx'
-import { AutomationsSection } from './sidebar.solid.tsx'
-import { useAutomations } from './live.solid.tsx'
+import { ListAction } from './refs.ts'
 import { timerWaits } from './waits.web.ts'
 
 function waitTimers() {
-  const list = useAutomations(() => 5000)
+  const list = useAction(ListAction, null, { conversation: ROOT, onError: keepLast, every: 5000 })
   const standing = useDocOf(() => ROOT, StandingDoc)
-  return createMemo(() => timerWaits(list().data, standing()))
+  return createMemo(() => timerWaits(list.data(), standing()))
 }
 
 export default defineWebExtension({
   provides: [provide(WaitTimers, waitTimers)],
   tools: { automation: AutomationCall },
-  slots: {
-    'statusline.right': [{ component: Chip, order: -2 }],
-    'sidebar.top': [{ component: AutomationsSection, order: -20 }],
-  },
-  entries: {
-    'automations.fired': Fired,
-    'automations.finished': Finished,
-    'automations.failed': Failed,
-    'automations.escalated': Escalated,
-    'automations.writing': Writing,
-  },
+  entries: { 'automations.fired': Fired },
   panels: [
     {
       id: 'automations',
@@ -45,7 +32,10 @@ export default defineWebExtension({
     {
       id: 'automations.open',
       title: 'Automations…',
-      run: openAutomationsPanel,
+      run: (shell) => {
+        shell.showSurface('agent')
+        shell.openPanel('automations')
+      },
     },
   ],
 })

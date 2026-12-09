@@ -1,4 +1,6 @@
-Durable schedules, domain events, context thresholds and supervised scripts, with actions that start prompt runs or wake subscribed conversations. One `automation` tool and session ledger; requires core `subagents` and `messages`. Scripts use tokens for setup and repair, not waiting; prompt runs cost tokens on every fire.
+Durable schedules, domain events and context thresholds that wake subscribed conversations. One `automation` tool and
+one session ledger; requires core `subagents`, `workspaces` and `conversations`. A fire only wakes: what the subscriber
+does with it is its own run.
 
 ## Triggers
 
@@ -7,134 +9,65 @@ Exactly one per automation:
 - **Schedule.** `cron "0 9 * * 1-5" Europe/Vienna`: five fields (minute, hour, day of month, month, weekday) with
   numbers, lists, ranges and steps; Sunday is 0 or 7; the timezone defaults to the machine's. `at
   2026-12-01T09:00:00Z` or `in 30m` / `2h` / `1d` fires once, then disables (prefer explicit ISO offsets). `every 15m`
-  is an elapsed interval of at least one second (units s, m, h, d). Overdue fires run once after a restart; an
-  overlapping prompt run is recorded as skipped. Editing other fields keeps the next fire time; resuming a spent
-  one-shot is refused until its time is updated.
+  is an elapsed interval of at least one second (units s, m, h, d). A scheduler task sleeps until the persisted
+  `nextAt`, so an overdue fire runs once after a restart. Editing other fields keeps the next fire time; resuming a
+  spent one-shot is refused until its time is updated.
 - **Event.** `event: {name, where?}` fires for matching domain events after creation or resume. `automation events`
   lists the supported names and filter fields. `where` compares top-level data with strict equality; a value `@name`
   stands for that standing agent's conversation when the event comes, so `conversations.compacted where
-  conversation=@ultimate` follows @ultimate's current conversation. Events from the automation's own prompt runs are ignored.
-- **Context.** `condition: {metric: 'context', of: '@name' | '#id', above: 80, cooldownMs?: 3600000, idleFor?}` fires
-  when the conversation's context crosses `above`, then re-arms only after it drops below `above - 10`. The cooldown
-  counts from the condition's own last crossing, not manual runs. With `idleFor` (ms) it also waits until the user gave
-  `of` no input for that long (`idleFor: 0` on update removes it): above the threshold it sleeps in an
-  `ultimate.automation-idle` task until then, and user input in the meantime makes it sleep again from that input.
-  The built-in `compaction-nudge` (setting `compaction.nudge`, `docs/settings.md`) uses `of: '*'`: every conversation
-  that can call `compact` gets the nudge line written into its context once per crossing, re-armed once it drops
-  below the line, as a compaction normally makes it.
-- **Script.** `ask` instead of a schedule: a `watcher` agent writes an executable `run`, tests it by hand until one
-  check succeeds and calls `automation resume {id}`. Stdout `FIRE [text]` fires with that one line; stderr and other
-  stdout, including later lines of a multi-line text, are progress. `once` (default true) makes the first FIRE finish
-  the automation. A recurring script may print `DONE [text]` and exit 0 to stop cleanly.
-  Any other unplanned exit wakes only the watcher, to repair or escalate. The third failure in a row (a FIRE or an hour
-  of running resets the count), or a watcher whose turn ends mid-repair, escalates instead: the script stops as
-  `failed`, subscribers get `automations.escalated`, and @ultimate a message. Pausing stops the watcher's turn and
-  its queued inputs, deleting also concludes it, and so does the script finishing (a one-shot's FIRE or a clean
-  `DONE`); a later failure delivered to it resumes it. Briefs or failures still on their way to a stopped automation's
-  watcher are dropped. A watcher cannot resume an automation its owner stopped.
+  conversation=@ultimate` follows @ultimate's current conversation.
+- **Context.** `condition: {metric: 'context', of: '@name' | '#id', above: 80}` fires when the conversation's context
+  crosses `above`, then re-arms only after it drops below `above - 10`. The built-in `compaction-nudge` (setting
+  `compaction.nudge`, `docs/settings.md`) uses `of: '*'`: every conversation that can call `compact` gets the nudge
+  line written into its context once per crossing, re-armed once it drops below the line, as a compaction normally
+  makes it.
 
-## Actions
+## Action
 
-Each automation has one or both:
+A fire wakes each subscriber with an `automations.fired` input `{id, name, text}` (a follow-up when busy) and emits the
+`automations.fired` event `{id, text, fire}`. A subscriber is `#12` or a standing agent's `@name`, resolved at delivery,
+so `@ultimate` follows its current conversation; the lander is never woken. A subscriber that is a branch is told where
+its final answer goes and that an empty answer sends nothing, so a monitor with nothing to report ends its turn
+quietly.
 
-- `prompt` starts a fresh run conversation per fire, labelled `automation`, titled with the name and local fire time; a
-  nonempty FIRE text is appended as `\n\nFired: <text>`. Runs record status and the first answer line; the ledger keeps
-  the last 50 per automation, and a run that is still going until it ends. A failed run whose conversation answers
-  later (a watchdog continuation after a provider error, or a message) becomes `done` with that answer and keeps its
-  failure as `firstTurnFailure`; on open, answers missed while the host was down are caught up the same way. A run whose
-  conversation answers only after a later run succeeded stays failed, so a continuation that waited out the host's
-  sleep sends no second answer.
-- `subscribers` wakes existing conversations with an `automations.fired` input `{id, name, text}`. A subscriber is
-  `#12` or a standing agent's `@name`, resolved at delivery, so `@ultimate` follows its current conversation. With a
-  `prompt`, subscribers are woken when each run ends instead, with an `automations.finished` input whose text is the
-  run's answer (or `Run failed: …`, then the answer again if it recovers); an aborted run wakes no one. A subscriber that is a branch is told where its final
-  answer goes (its starter, through `workspaces.branches`) and that an empty answer sends nothing, so a monitor with
-  nothing to report ends its turn quietly.
+## Built-ins
 
-Without either, create subscribes the caller; nothing may leave an automation with neither. To be reminded, subscribe:
-a prompt run costs a whole agent turn per fire. The seventh fire within an hour pauses the automation instead,
-escalating with `Fired more than 6 times in an hour; paused`. Only fires that start a run or wake a subscriber count:
-one skipped beside a still-working run starts nothing, so a long deploy run does not pause its train.
+A feature keeps its own automation in place with `AutomationsApi.ensure(tx, def)`: `def.key` is the automation's id,
+and the record is made or brought in line with `def` in the caller's transaction. Without `enabled` it keeps the user's
+pause; a deleted one comes back the next time its feature ensures it. At open, automations itself ensures:
 
-An optional `agent` runs prompt runs with that definition's instructions, tools (minus `automation`, and `subagent`
-unless its `tools` lists it), model and thinking, discovered as in subagents; its isolate is ignored and unknown names
-are refused. Without one, runs copy the root agent minus the automation tool, on the default model.
-`model {provider, modelId}` and `thinking` override either. The prompt lists enabled triggers even in conversations
-without the direct `automation` tool, except the prompt runs themselves, which exclude the automations extension.
+- `cleanup`: every 14 days, wakes @ultimate to offer archiving old conversations (`agents/ultimate.md`).
+- `night-watch`: every 30 minutes, created paused; @ultimate resumes it when it works overnight without a goal.
+- `compaction-nudge`: from the `compaction.nudge` setting; `false` removes it.
+
+Goal keeps `goal-reminder-<n>` on while its goal runs (`extensions/goal/README.md`).
+
+At open, records of kinds main once had (scripts, prompt runs, idle waits, records a feature made by `key`) are
+removed with one notice naming them.
 
 ## Tool
 
-`automation` is replay-safe and takes `events`, `list`, `create`, `update`, `pause`, `resume`, `run`, `runs`, `log`,
-`abort`, `escalate`, `subscribe`, `unsubscribe`, `delete`. Its receipt and `list` give each scheduled automation's next
-fire in UTC and from now (`next: 2026-11-20T13:00:00Z, in 18h`), so a wrong day shows at once.
+`automation` is replay-safe and takes `events`, `list`, `create`, `update`, `pause`, `resume`, `run`, `delete`.
 
-- `create {name, schedule?|ask?|event?|condition?, once?, secrets?, prompt?, agent?, model?, thinking?, subscribers?,
-  scope?, slug?, to?, key?}`. `key` makes it idempotent: a key an automation already has returns that automation.
-  New ids are `A<n>`; project scripts use slugs.
-- `update {id, …}` may switch between schedule, event and condition; a script stays a script. Changing a script's `ask`
-  or `once` resets it: it stops the process and the watcher's turn, clears its failures and `$AUTOMATION_STATE`,
-  re-enables it and briefs the watcher to write it again. `subscribers` replaces the whole list; `subscribe` / `unsubscribe` change one.
-- `pause` / `resume`; `run` fires now, or relaunches a script; `runs {id}`; `abort {id, runId}`; `log {id, lines?}`
-  (default 50, at most 2000); `subscribe` / `unsubscribe {id, to?}` (default the caller); `escalate {id, reason}`;
-  `delete` keeps files and conversations.
+- `create {name, schedule|event|condition, subscribers?}`; without `subscribers` it wakes the caller. New ids are
+  `A<n>`.
+- `update {id, name?, schedule|event|condition?, subscribers?}`; `subscribers` replaces the whole list.
+- `pause` / `resume`; `run` fires now; `delete`.
 
-Lifecycle events: `automations.started`, `.fired` `{id, text, fire}`, `.done`, `.exited`, `.escalated`.
-
-## Script files
-
-User scripts live in `~/.ultimate/automations/<project>/<id>/`: executable `run`, persistent `state/`, `output.log`
-(about 2000 lines / 256 KiB) and `pid`. A user script starts in this folder, not in a repository, so it passes the
-repository or path explicitly (`gh --repo`, `git -C`, absolute paths). Scripts get `AUTOMATION_ID` and `AUTOMATION_STATE` (the `state/` folder: keep files inside it), plus only the named
-`secrets` from Secrets; records never hold their values. Script state must survive a restart: open stops leftover
-processes and relaunches enabled running scripts.
-
-### Project automations
-
-Commit shared scripts as:
-
-```text
-<project>/.ultimate/automations/<slug>/
-  run                 executable, committed
-  automation.json     {"name":"…","ask":"…","once":false,"secrets":["GH_TOKEN"]}
-```
-
-`ask` is required; `name` defaults to its first 80 characters, `once` to true, `to` (the standing agent woken on every
-machine) to `@ultimate`. The manifest may also hold the run profile, `prompt` with optional `agent`, `model`
-(`{"provider":"…","modelId":"…"}`) and `thinking`, so each FIRE starts a prompt run on every
-machine; a profile set by `create` or `update` is written there. A field of the wrong shape makes the manifest invalid;
-an unknown `agent` or model fails each run at FIRE. With a `prompt`, `to` defaults to no one: name it to wake that
-agent with each run's answer. Slugs match `^[a-z][a-z0-9-]*$`, at most 63 characters. Runtime state stays
-machine-local.
-Discovery runs only in a project chosen as local: a new manifest becomes a stopped record with an idle watcher, never
-starting itself; changed manifests update it; a removed folder or revoked trust forgets it. `delete` forgets the record,
-not the folder. `run` executes from the host checkout; a watcher's repairs edit the committed file, and a branch's
-edits apply after landing.
+Its receipt and `list` give each scheduled automation's next fire in UTC and from now
+(`next: 2026-11-20T13:00:00Z, in 18h`), so a wrong day shows at once. The prompt lists enabled automations.
 
 ## Service and browser API
 
-`AutomationsApi` (`api.ts`, token `automations`, core tier: consumers `need` it) offers `create(args)` (`subscribers` stand in for a
-caller; `key` makes it safe to retry), `delete`, `resume`, `pause`, `run` and `status`, each returning the record with
-`alive`; `read(tx, id)` and `readByKey(tx, key)` return the record as a transaction sees it. Mutating methods commit: call them outside transactions, and from a reactor do not await them.
+`AutomationsApi` (`api.ts`, token `automations`, core tier): `ensure` and `remove` by key in a transaction, `read(tx,
+id)`, and `trigger` / `matched` for owners of event triggers (health, update, cloud).
 
-`POST /api/extensions/automations/actions/<operation>` with `{args}` returns `{result}` for every tool operation, plus
-`describe {schedule}` → `{schedule, description, next}` (up to three fire times) and `script {id}` → `{path, text}`
-(first 64 KiB). `list`, `log` and `script` are poll actions. Session state is read through `list` and `runs`, not
-exported as a document.
+`POST /api/extensions/automations/actions/<operation>` with `{args}` returns `{result}` for each tool operation;
+`list` is a poll action and adds each automation's `trigger` in words.
 
 ## UI
 
-States share one word and colour (`looks.ts` `lookOf`), worst first: failed (red), investigating (yellow), writing or
-working (purple), watching or scheduled (green), paused and done (grey).
-
-- **Automations tab** (right panel, after Activity; palette "Automations…"): every automation, worst first, with its
-  trigger in words, state line, what a fire does, an enable switch, Run now or Restart, Edit and Delete. A script's
-  "script" opens its watcher beside the script detail (pid, uptime, exit, fires, live output or source). Expanding a
-  row lists its runs. The panel follows the shown conversation: a watcher shows its script.
-- **Sidebar** (`sidebar.top`): up to five active automations, hidden when none; **status-line chip**: the active count
-  in the worst colour. Both open the panel.
-- **Transcript:** the `automation` call and the inputs `automations.fired`, `.failed`, `.escalated`, `.writing` render
-  as folding cards.
-- **Form:** New asks the trigger first. "When something happens" takes the ask in plain words, keep-watching, "Wake
-  this conversation" (on by default) and an optional prompt; "On a schedule" takes name, prompt and a preset or raw
-  schedule with a live preview from `describe`. The agent picker's Configure opens the definition over the bus
-  (`subagents:open-definition`, then `subagents:definition-closed`).
+- **Automations tab** (right panel; palette "Automations…"): one plain list, each row with its name, id, trigger,
+  next fire, an enable switch and Delete.
+- **Transcript:** the `automation` call and the `automations.fired` input render as folding cards.
+- **Waits:** the `WaitTimers` point gives the sidebar each branch's next timer.

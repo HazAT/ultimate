@@ -492,8 +492,9 @@ it('applies each automation call in one script to its own arguments', async () =
     `const stored = async () => (await tools.action({extension: 'automations', action: 'list'})).filter((item) => item.name === 'Probe');
      await tools.automation({action:'create', name:'Probe', schedule:'every 1d'});
      const [{ id, subscribers: created }] = await stored();
-     await tools.automation({action:'subscribe', id, to:'@ultimate'});
-     await tools.automation({action:'unsubscribe', id, to:'#${server.root.id}'});
+     await tools.automation({action:'update', id, subscribers:['@ultimate']});
+     await tools.automation({action:'pause', id});
+     await tools.automation({action:'resume', id});
      const [{ schedule, enabled, subscribers }] = await stored();
      return { created, schedule, enabled, subscribers };`,
   )
