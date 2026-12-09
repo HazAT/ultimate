@@ -79,12 +79,18 @@ export function Diff(props: {
                     {numbered() ? (row().new ?? '') : ''}
                   </span>
                   <span class={cn('relative w-6 text-center select-none', ink[row().type])}>
-                    {sign[row().type]}
+                    <span
+                      class={cn(
+                        numbered() && props.comment && 'pointer-fine:group-hover/line:invisible',
+                      )}
+                    >
+                      {sign[row().type]}
+                    </span>
                     <Show when={numbered() && props.comment}>
                       {(comment) => (
                         <Button
                           aria-label={comment().label(row())}
-                          class="absolute inset-0 flex items-center justify-center rounded-none bg-brand text-brand-foreground opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 pointer-coarse:bg-transparent pointer-coarse:text-transparent"
+                          class="absolute inset-0 flex items-center justify-center rounded-sm text-brand opacity-0 group-hover/line:opacity-100 hover:bg-brand hover:text-brand-foreground focus-visible:opacity-100 focus-visible:ring-inset pointer-coarse:bg-transparent pointer-coarse:text-transparent"
                           onClick={() => comment().onComment(row())}
                           size={null}
                           title="Comment on this line"
