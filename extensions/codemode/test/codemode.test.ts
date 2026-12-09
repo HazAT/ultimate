@@ -25,7 +25,7 @@ import { context } from '../../../server/harness.ts'
 import { SummaryDoc, withDefaultTimeout } from '../server.ts'
 import { CodemodeStoreDoc } from '@earendil-works/pi-durable/codemode'
 import { Summarized } from '../refs.ts'
-import planExtension from '../../plan/server.ts'
+import goalExtension from '../../goal/server.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import type { CallTree } from '../../../server/trace.ts'
 
@@ -592,30 +592,24 @@ it('composes read and bash with private nested results and final JSON details', 
     }),
   )
   server.host.registry.install(
-    planExtension(
+    goalExtension(
       createTestExtensionHost({
-        react: () => {},
-        implement: () => {},
-        metadata: Metadata,
-        onOpen: () => {},
+        need: () => ({}),
+        harness: () => server.harness,
       }),
     ),
   )
   // #159728 extended task descriptions from a script; a text result made `shown.description` undefined and wiped them.
   const extended = await run(
     server,
-    `const epic = await tools.plan({action:'create', title:'E', body:'Acceptance criteria:\\n1. A'});
-     const task = await tools.plan({action:'add', epic: epic.key, title:'T', role:'worker', description:'draft'});
-     const shown = await tools.plan({action:'show', key: task.key});
-     await tools.plan({action:'update', key: task.key, description: shown.description + '\\nmore'});
-     await tools.plan({action:'update', key: task.key, status:'todo', child: 7});
-     return await tools.plan({action:'show', key: task.key});`,
+    `await tools.goal({action:'start', text:'G', criteria:['A']});
+     await tools.goal({action:'task', title:'T', description:'draft'});
+     const shown = await tools.goal({action:'show'});
+     await tools.goal({action:'task', n: 1, description: shown.tasks[0].description + '\\nmore'});
+     return await tools.goal({action:'task', n: 1, status:'todo', child: 7});`,
   )
   expect(extended.value).toMatchObject({
-    description: 'draft\nmore',
-    status: 'todo',
-    child: 7,
-    title: 'T',
+    tasks: [{ description: 'draft\nmore', status: 'todo', child: 7, title: 'T' }],
   })
   server.host.registry.install(
     defineExtension({

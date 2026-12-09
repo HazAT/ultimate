@@ -13,8 +13,7 @@ titles stay fixed), side chats are off, and so is every conversation a definitio
 
 The sidebar lives in the [sidebar](../sidebar/README.md) extension, which reads this extension's overview, titles and
 actions. `points.web.ts` declares the points it renders for optional extensions: `conversations.phase` (a working
-conversation's phase), `conversations.task` and `conversations.task-chip` (the plan task a child works on),
-`conversations.epic` (the epic its coordinator works itself) and `conversations.unsummarized`.
+conversation's phase) and `conversations.unsummarized`.
 
 It provides the core's `ComposerPlaceholder` (an idle standing agent's composer reads "Message <title>…") and
 `EmptyTranscript` (before its first message, a standing agent's transcript shows its mark, title and `@name`), both in

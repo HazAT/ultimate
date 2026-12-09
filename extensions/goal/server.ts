@@ -1,5 +1,5 @@
 import { parseConversationId, parseEntryId } from '../../lib/ids.shared.ts'
-import type { ConversationId, EntryId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId, JsonObject, Tx } from '@earendil-works/pi-durable'
 import { arr, int, lit, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { strEnum } from '../../lib/schema.ts'
 import {
@@ -18,13 +18,14 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { AutomationsApi } from '../automations/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { Standing } from '../subagents/api.ts'
-import { reminderKey, syncReminder } from './reminder.ts'
+import { syncReminder } from './reminder.ts'
 import { EndAction, GoalDoc, ImagesAction, StartAction } from './refs.ts'
-import type { Criterion, Decision, Ending, Goal } from './refs.ts'
+import type { Criterion, Decision, Ending, Goal, Task } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
 export const TRIES = 3
 const TEXT_CHARS = 2000
+const TASK_STATUSES = ['todo', 'in_progress', 'done', 'blocked', 'canceled'] as const
 
 export const Goals = defineDoc<{ next: number; goals: Goal[] }>({
   kind: GoalDoc.kind,
@@ -50,8 +51,14 @@ const detachGoal = (goal: Goal) => JSON.parse(JSON.stringify(goal)) as Goal
 
 const ultimateOf = async (tx: Tx) => (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
 
-export async function openGoal(tx: Tx) {
-  return (await tx.doc(Goals, ROOT_CONVERSATION_ID)).goals.find((goal) => !goal.ended)
+async function ultimateId(tx: Tx) {
+  const id = await ultimateOf(tx)
+  if (id === undefined) throw new Error('@ultimate has no conversation yet')
+  return id
+}
+
+export async function openGoal(tx: Tx, id: ConversationId) {
+  return (await tx.doc(Goals, id)).goals.find((goal) => !goal.ended)
 }
 
 const text = (value: unknown, name: string) => {
@@ -61,27 +68,36 @@ const text = (value: unknown, name: string) => {
   return value.trim()
 }
 
-export async function start(tx: Tx, words: unknown, now: number, proposal?: unknown) {
-  const goals = await tx.doc(Goals, ROOT_CONVERSATION_ID)
+export async function start(
+  tx: Tx,
+  id: ConversationId,
+  words: unknown,
+  now: number,
+  options: { handsOff?: boolean; proposal?: unknown } = {},
+) {
+  const goals = await tx.doc(Goals, id)
   const open = goals.goals.find((goal) => !goal.ended)
-  if (open) throw new Error(`Goal ${open.id} is still open; end it first`)
-  const earlier = goals.goals.find((goal) => proposal !== undefined && goal.proposal === proposal)
+  if (open) throw new Error(`Goal ${open.id} is still open; finish or end it first`)
+  const earlier = goals.goals.find(
+    (goal) => options.proposal !== undefined && goal.proposal === options.proposal,
+  )
   if (earlier) throw new Error(`This proposal already started goal ${earlier.id}`)
-  const goalText = text(words, 'The goal')
   const goal: Goal = {
     id: goals.next++,
-    text: goalText,
+    text: text(words, 'The goal'),
     startedAt: now,
+    ...(options.handsOff ? { handsOff: true as const } : {}),
     criteria: [],
+    tasks: [],
     decisions: [],
-    ...(typeof proposal === 'string' ? { proposal } : {}),
+    ...(typeof options.proposal === 'string' ? { proposal: options.proposal } : {}),
   }
   goals.goals.push(goal)
   return goal
 }
 
-export async function end(tx: Tx, ending: Ending) {
-  const goal = await openGoal(tx)
+export async function end(tx: Tx, id: ConversationId, ending: Ending) {
+  const goal = await openGoal(tx, id)
   if (!goal) throw new Error('No goal is open')
   goal.ended = ending
   return detachGoal(goal)
@@ -92,14 +108,22 @@ const status = (criterion: Criterion) =>
     ? `open, ${criterion.tries}/${TRIES} failed tries`
     : criterion.status
 
+const taskLine = (task: Task, index: number) =>
+  `${index + 1}. [${task.status}] ${task.title}${task.child === undefined ? '' : ` (#${task.child})`}`
+
 export function noteText(goal: Goal, reminded = false) {
   const criteria = goal.criteria.length
     ? goal.criteria.map((item, index) => `${index + 1}. [${status(item)}] ${item.text}`).join('\n')
     : "None yet: write them first with goal {action: 'criteria', criteria}, each one you can check."
   return [
-    `Hands-off goal ${goal.id}, granted by the user, who is away: ${goal.text}`,
+    goal.handsOff
+      ? `Hands-off goal ${goal.id}, granted by the user, who is away: ${goal.text}`
+      : `Goal ${goal.id}: ${goal.text}`,
     `Done means:\n${criteria}`,
-    `Work toward it without the user: decide what you would ask them yourself (a go, a decision, a UI preview approval against the criteria) as they would, from their words and memory; record each with goal {action: 'decide'} and its reason, answer the branch "decided", and keep going. What their own UI keeps (secrets, logins) and force pushes stay theirs: put those on their to-do list and work on what you can. The goal reminder replaces a night watch, and its report card the morning message. Mark criteria met or failed as you check them; a criterion is blocked after ${TRIES} failed tries, so learn from each failure before the next try. Finish with goal {action: 'finish'} when every criterion is met or every open one is blocked. Only when you are truly blocked on the user, goal {action: 'pause', reason} stops the reminder that wakes you.`,
+    ...(goal.tasks.length ? [`Tasks:\n${goal.tasks.map(taskLine).join('\n')}`] : []),
+    goal.handsOff
+      ? `Work toward it without the user: decide what you would ask them yourself (a go, a decision, a UI preview approval against the criteria) as they would, from their words and memory; record each with goal {action: 'decide'} and its reason, answer the branch "decided", and keep going. What their own UI keeps (secrets, logins) and force pushes stay theirs: put those on their to-do list and work on what you can. The goal reminder replaces a night watch, and its report card the morning message. Mark criteria met or failed as you check them; a criterion is blocked after ${TRIES} failed tries, so learn from each failure before the next try. Finish with goal {action: 'finish'} when every criterion is met or every open one is blocked. Only when you are truly blocked on the user, goal {action: 'pause', reason} stops the reminder that wakes you.`
+      : `Mark criteria met or failed as you verify them (blocked after ${TRIES} failed tries), keep tasks current, and finish the goal when every criterion is met.`,
     ...(goal.waiting
       ? [
           `Waiting on the user since ${new Date(goal.waiting.at).toISOString()}: ${goal.waiting.reason}. The reminder is paused. Once they answer and you can go on, goal {action: 'resume'} turns it back on.`,
@@ -124,10 +148,26 @@ async function imagesEntry(tx: Tx, id: ConversationId, ref: 'latest' | EntryId) 
 }
 
 type ToolArgs = {
-  action: 'propose' | 'criteria' | 'decide' | 'met' | 'failed' | 'finish' | 'pause' | 'resume'
+  action:
+    | 'start'
+    | 'show'
+    | 'propose'
+    | 'criteria'
+    | 'task'
+    | 'decide'
+    | 'met'
+    | 'failed'
+    | 'finish'
+    | 'pause'
+    | 'resume'
   text?: string
   criteria?: string[]
   n?: number
+  title?: string
+  description?: string
+  status?: Task['status']
+  child?: ConversationId
+  verdict?: string
   question?: string
   picked?: string
   reason?: string
@@ -137,26 +177,79 @@ type ToolArgs = {
   summary?: string
 }
 
-export async function act(tx: Tx, ultimate: ConversationId, args: ToolArgs, now: number) {
+async function shown(tx: Tx, id: ConversationId) {
+  for (let at: ConversationId | undefined = id; at !== undefined;) {
+    const goal = await openGoal(tx, at)
+    if (goal) return { conversation: at, goal: detachGoal(goal) }
+    at = (await tx.conversation(at))?.owner?.conversationId
+  }
+  return undefined
+}
+
+export async function act(
+  tx: Tx,
+  id: ConversationId,
+  args: ToolArgs,
+  now: number,
+): Promise<{ answer: string; goal?: Goal; ended?: Goal; sync?: number }> {
+  if (args.action === 'show') {
+    const found = await shown(tx, args.conversation ?? id)
+    if (!found) return { answer: 'No goal is open here or in the conversations that own this one.' }
+    return { answer: JSON.stringify(found), goal: found.goal }
+  }
   if (args.action === 'propose') {
+    if ((await ultimateOf(tx)) !== id) throw new Error('Only @ultimate proposes a hands-off goal.')
     text(args.text, 'text')
     return { answer: 'Proposed. The goal starts only when the user presses Start on its card.' }
   }
-  const goal = await openGoal(tx)
-  if (!goal) throw new Error('No hands-off goal is open; ask the user as usual.')
+  if (args.action === 'start') {
+    const goal = await start(tx, id, args.text, now)
+    if (args.criteria) await act(tx, id, { action: 'criteria', criteria: args.criteria }, now)
+    return { answer: `Goal ${goal.id} started.`, goal }
+  }
+  const goal = await openGoal(tx, id)
+  if (!goal)
+    throw new Error(
+      "No goal is open in this conversation; start one with goal {action: 'start', text, criteria}, or report to the conversation whose goal it is.",
+    )
   const criterion = () => {
     const found = goal.criteria[(args.n ?? 0) - 1]
     if (!found) throw new Error(`No criterion ${String(args.n)}; there are ${goal.criteria.length}`)
     return found
   }
+  const handsOff = () => {
+    if (!goal.handsOff) throw new Error(`${args.action} is only for a hands-off goal`)
+  }
   if (args.action === 'criteria') {
     const items = (args.criteria ?? []).map((item) => text(item, 'A criterion'))
     if (!items.length) throw new Error('criteria must list at least one')
-    goal.criteria = items.map((item) => {
-      const previousProgress = goal.criteria.find((old) => old.text === item)
-      return previousProgress ?? { text: item, status: 'open' as const }
-    })
-    return { answer: `Goal ${goal.id} has ${items.length} criteria.` }
+    goal.criteria = items.map(
+      (item) =>
+        goal.criteria.find((old) => old.text === item) ?? { text: item, status: 'open' as const },
+    )
+    return { answer: `Goal ${goal.id} has ${items.length} criteria.`, goal }
+  }
+  if (args.action === 'task') {
+    if (args.status !== undefined && !TASK_STATUSES.includes(args.status))
+      throw new Error(`status must be one of ${TASK_STATUSES.join(', ')}`)
+    const task: Task =
+      args.n === undefined
+        ? { title: text(args.title, 'title'), status: 'todo' }
+        : (goal.tasks[args.n - 1] ??
+          (() => {
+            throw new Error(`No task ${args.n}; there are ${goal.tasks.length}`)
+          })())
+    if (args.title !== undefined) task.title = text(args.title, 'title')
+    if (args.description !== undefined) task.description = args.description
+    if (args.status !== undefined) task.status = args.status
+    if (args.verdict !== undefined) task.verdict = args.verdict
+    if (args.child !== undefined) {
+      for (const other of goal.tasks) if (other.child === args.child) delete other.child
+      task.child = args.child
+    }
+    if (args.n === undefined) goal.tasks.push(task)
+    const n = args.n ?? goal.tasks.length
+    return { answer: `Task ${n}: ${task.title} (${task.status})`, goal }
   }
   if (args.action === 'decide') {
     const decision: Decision = {
@@ -165,31 +258,30 @@ export async function act(tx: Tx, ultimate: ConversationId, args: ToolArgs, now:
       picked: text(args.picked, 'picked'),
       reason: text(args.reason, 'reason'),
       ...(args.conversation === undefined ? {} : { conversation: args.conversation }),
-      ...(args.images === undefined
-        ? {}
-        : { images: await imagesEntry(tx, ultimate, args.images) }),
+      ...(args.images === undefined ? {} : { images: await imagesEntry(tx, id, args.images) }),
     }
     goal.decisions.push(decision)
-    return { answer: `Recorded decision ${goal.decisions.length}: ${decision.picked}` }
+    return { answer: `Recorded decision ${goal.decisions.length}: ${decision.picked}`, goal }
   }
   if (args.action === 'met') {
     criterion().status = 'met'
-    return { answer: `Criterion ${args.n} met.` }
+    return { answer: `Criterion ${args.n} met.`, goal }
   }
   if (args.action === 'failed') {
     const found = criterion()
     found.tries = (found.tries ?? 0) + 1
-    const retriesExhausted = found.tries >= TRIES
-    if (retriesExhausted) found.status = 'blocked'
+    if (found.tries >= TRIES) found.status = 'blocked'
     const open = goal.criteria.filter((item) => item.status === 'open').length
     return {
       answer:
         found.status === 'blocked'
           ? `Criterion ${args.n} is blocked after ${TRIES} failed tries.${open ? ` Go on with the ${open} still open.` : ' None is open: finish the goal as blocked.'}`
           : `Criterion ${args.n}: ${found.tries}/${TRIES} failed tries. Say what you change before the next try.`,
+      goal,
     }
   }
   if (args.action === 'pause') {
+    handsOff()
     goal.waiting = { reason: text(args.reason, 'reason'), at: now }
     return {
       answer: `Goal ${goal.id} waits on the user; the reminder is paused. Ask them now.`,
@@ -197,23 +289,21 @@ export async function act(tx: Tx, ultimate: ConversationId, args: ToolArgs, now:
     }
   }
   if (args.action === 'resume') {
+    handsOff()
     if (!goal.waiting) throw new Error(`Goal ${goal.id} is not paused`)
     delete goal.waiting
-    return {
-      answer: `Goal ${goal.id} goes on; the reminder wakes you again.`,
-      sync: goal.id,
-    }
+    return { answer: `Goal ${goal.id} goes on; the reminder wakes you again.`, sync: goal.id }
   }
   if (args.outcome !== 'met' && args.outcome !== 'blocked')
     throw new Error("finish needs outcome 'met' or 'blocked'")
-  const ended = await end(tx, {
+  const ended = await end(tx, id, {
     at: now,
-    by: 'ultimate',
+    by: 'agent',
     outcome: args.outcome,
     summary: text(args.summary, 'summary'),
   })
   return {
-    answer: `Goal ${goal.id} finished: ${args.outcome}. The report is in your conversation.`,
+    answer: `Goal ${goal.id} finished: ${args.outcome}.${ended.handsOff ? ' The report is in your conversation.' : ''}`,
     ended,
   }
 }
@@ -226,11 +316,10 @@ const reportText = (goal: Goal) =>
 async function goalNotice(
   host: ExtensionHost,
   tx: Tx,
+  to: ConversationId,
   kind: 'goal.started' | 'goal.report',
   goal: Goal,
 ) {
-  const to = await ultimateOf(tx)
-  if (to === undefined) throw new Error('@ultimate has no conversation yet')
   const requestId = `${kind}:${goal.id}`
   const data = { goal: goal.id }
   await host.need(ConversationsApi).submitAfter(
@@ -259,34 +348,43 @@ async function goalNotice(
 const field = (args: unknown, name: string) =>
   args && typeof args === 'object' ? (args as Record<string, unknown>)[name] : undefined
 
-async function syncGoalReminder(host: ExtensionHost, tx: Tx, id: number) {
-  const goal = (await tx.doc(Goals, ROOT_CONVERSATION_ID)).goals.find((item) => item.id === id)
-  if (goal) await syncReminder(host, tx, goal)
+async function syncGoalReminder(host: ExtensionHost, tx: Tx, id: ConversationId, goal: number) {
+  const found = (await tx.doc(Goals, id)).goals.find((item) => item.id === goal)
+  if (found?.handsOff) await syncReminder(host, tx, found)
 }
 
 export const userActions = ['start', 'end']
 export const actions = {
   start: implementAction(StartAction, (args, { host }) =>
     host.harness().commit(async (tx) => {
-      const goal = await start(tx, field(args, 'text'), Date.now(), field(args, 'proposal'))
-      await goalNotice(host, tx, 'goal.started', goal)
-      await syncGoalReminder(host, tx, goal.id)
+      const ultimate = await ultimateId(tx)
+      const goal = await start(tx, ultimate, field(args, 'text'), Date.now(), {
+        handsOff: true,
+        proposal: field(args, 'proposal'),
+      })
+      await goalNotice(host, tx, ultimate, 'goal.started', goal)
+      await syncGoalReminder(host, tx, ultimate, goal.id)
       return detachGoal(goal)
     }, context),
   ),
   end: implementAction(EndAction, (_args, { host }) =>
     host.harness().commit(async (tx) => {
-      const goal = await end(tx, { at: Date.now(), by: 'user', outcome: 'ended' })
-      await goalNotice(host, tx, 'goal.report', goal)
-      await syncGoalReminder(host, tx, goal.id)
+      const ultimate = await ultimateId(tx)
+      if (!(await openGoal(tx, ultimate))?.handsOff) throw new Error('No hands-off goal is open')
+      const goal = await end(tx, ultimate, { at: Date.now(), by: 'user', outcome: 'ended' })
+      await goalNotice(host, tx, ultimate, 'goal.report', goal)
+      await syncGoalReminder(host, tx, ultimate, goal.id)
       return goal
     }, context),
   ),
-  images: implementAction(ImagesAction, async (args, { host }) =>
+  images: implementAction(ImagesAction, async (args, { host, conversationId }) =>
     host.harness().commit(async (tx) => {
-      const goal = (await tx.doc(Goals, ROOT_CONVERSATION_ID)).goals.find(
-        (item) => item.id === field(args, 'goal'),
-      )
+      const goal =
+        conversationId === undefined
+          ? undefined
+          : (await tx.doc(Goals, conversationId)).goals.find(
+              (item) => item.id === field(args, 'goal'),
+            )
       const entry = field(args, 'entry')
       const decisionOwnsImages = goal?.decisions.some((decision) => decision.images === entry)
       if (!decisionOwnsImages) throw new Error('No decision of that goal has these images')
@@ -300,20 +398,19 @@ export const actions = {
 
 export default function goalExtension(host: ExtensionHost) {
   host.need(AutomationsApi)
-  host.onOpen(() =>
-    host.harness().commit(async (tx) => {
-      const goal = await openGoal(tx)
-      if (goal && goal.reminder !== reminderKey(goal.id)) await syncReminder(host, tx, goal)
-    }, context),
-  )
+  const withGoal = new Set<ConversationId>()
   return defineExtension({
     name: 'goal',
     hooks: [
       hook(GenerationTask, {
         // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook.
+        prepareInput: async ({ conversationId }, ctx) => {
+          if (await host.harness().snapshot(Goals, conversationId, ctx))
+            withGoal.add(conversationId)
+        },
         beforeInput: async (input, { tx, conversationId }) => {
-          if ((await ultimateOf(tx)) !== conversationId) return undefined
-          const goal = await openGoal(tx)
+          if (!withGoal.has(conversationId)) return undefined
+          const goal = await openGoal(tx, conversationId)
           if (!goal) return undefined
           const reminded =
             input.kind === 'automations.fired' &&
@@ -346,14 +443,16 @@ export default function goalExtension(host: ExtensionHost) {
     tools: [
       defineTool({
         name: 'goal',
-        deferred: true,
         replay: 'unsafe',
         description:
-          "propose {text} shows the user a card with a hands-off goal they start with one press, never starting it yourself; call it directly, not from codemode, or no card shows. The hands-off goal the user put you on (only while one is open; the goal note names it): criteria {criteria: [...]} writes what done means, each checkable; decide {question, picked, reason, conversation?, images?} records a decision you took instead of asking the user (images: \"latest\" or an entry id of your conversation with screenshots you judged); met {n} / failed {n} mark criterion n; finish {outcome: 'met' | 'blocked', summary} ends the goal and leaves the report card; pause {reason} when you are truly blocked on the user stops the 30-minute goal reminder and shows them what you wait on, resume turns it back on once you can go on.",
+          "This conversation's goal: what done means as binary criteria, the tasks toward it linked to the conversations working on them, and the decisions taken with their reasons. One goal is open at a time. start {text, criteria?} opens it; criteria {criteria: [...]} rewrites what done means, each checkable; task {title, description?} adds one and task {n, title?, description?, status?, child?, verdict?} updates task n (status: todo, in_progress, done, blocked, canceled; child links the conversation working on it; description replaces whole, so show first to extend); decide {question, picked, reason, conversation?, images?} records a decision (images: \"latest\" or an entry id of your conversation with screenshots you judged); met {n} / failed {n} mark criterion n (blocked after 3 failed tries); finish {outcome: 'met' | 'blocked', summary} ends it; show {conversation?} reads the open goal of a conversation or, from a child, of the nearest owner with one. @ultimate only: propose {text} shows the user a card with a hands-off goal they start with one press (call it directly, not from codemode, or no card shows); on a hands-off goal, pause {reason} when you are truly blocked on the user stops the 30-minute goal reminder and shows them what you wait on, resume turns it back on.",
         parameters: obj({
           action: strEnum([
+            'start',
+            'show',
             'propose',
             'criteria',
+            'task',
             'decide',
             'met',
             'failed',
@@ -364,6 +463,11 @@ export default function goalExtension(host: ExtensionHost) {
           text: opt(str()),
           criteria: opt(arr(str())),
           n: opt(int({ minimum: 1 })),
+          title: opt(str()),
+          description: opt(str()),
+          status: opt(strEnum(TASK_STATUSES)),
+          child: opt(int({ minimum: 1 })),
+          verdict: opt(str()),
           question: opt(str()),
           picked: opt(str()),
           reason: opt(str()),
@@ -372,29 +476,32 @@ export default function goalExtension(host: ExtensionHost) {
           outcome: opt(strEnum(['met', 'blocked'])),
           summary: opt(str()),
         }),
+        structuredOutputSchema: { type: 'object' },
         async execute(args, api, ctx) {
+          const id = (value: number | undefined) =>
+            value === undefined ? undefined : parseConversationId(value)
           const result = await api.commit(async (tx) => {
-            if ((await ultimateOf(tx)) !== api.conversationId)
-              throw new Error('Only @ultimate keeps the hands-off goal.')
             const acted = await act(
               tx,
               api.conversationId,
               {
                 ...args,
-                conversation:
-                  args.conversation === undefined
-                    ? undefined
-                    : parseConversationId(args.conversation),
+                child: id(args.child),
+                conversation: id(args.conversation),
                 images: typeof args.images === 'number' ? parseEntryId(args.images) : args.images,
               },
               Date.now(),
             )
-            if (acted.ended) await goalNotice(host, tx, 'goal.report', acted.ended)
+            if (acted.ended?.handsOff)
+              await goalNotice(host, tx, api.conversationId, 'goal.report', acted.ended)
             const changed = acted.sync ?? acted.ended?.id
-            if (changed !== undefined) await syncGoalReminder(host, tx, changed)
-            return acted
+            if (changed !== undefined) await syncGoalReminder(host, tx, api.conversationId, changed)
+            return { answer: acted.answer, goal: acted.goal && detachGoal(acted.goal) }
           }, ctx)
-          return { output: [{ type: 'text', text: result.answer }] }
+          return {
+            output: [{ type: 'text', text: result.answer }],
+            structuredOutput: (result.goal ?? { answer: result.answer }) as unknown as JsonObject,
+          }
         },
       }),
     ],

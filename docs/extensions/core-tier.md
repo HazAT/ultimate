@@ -26,7 +26,7 @@ off, and the feature half-works with no word why.
 
 Today's core tier: agent, prompt, coding-tools, entries, conversations, models, documents, notices, secrets, theme,
 workspaces, subagents, lineage, messages, automations, manager (the Extensions panel, the only way to turn an
-extension back on), onboarding (the first run and @ultimate's setup cards need it) and sidebar.
+extension back on), onboarding (Get ready, the first run) and sidebar.
 
 Dependencies point one way. A core-tier extension imports (runtime or type), needs and wants only core-tier
 extensions; lint's `core-tier-deps` enforces the imports, and the catalogue has no cycles. `pnpm deps`
@@ -44,14 +44,14 @@ extension depending on an optional one. The core layers, lowest first, each depe
 6. lineage: branches, notes, project memory.
 7. messages: delivery and the `branch` tool.
 8. automations: schedules, events and context triggers that wake conversations.
-9. manager: the Extensions panel and the project decision; then onboarding, which uses it, and agent.
+9. manager: the Extensions panel and the project decision; then onboarding and agent.
 10. sidebar: the sidebar and the @ultimate button, the UI that brings the core together.
 
 Where a lower extension needs something a higher one knows, it declares the contract and the higher one fills it:
 server extension points (`conversations.trees` and `conversations.release` from conversations, `workspaces.branches`
-from workspaces), web points (`conversations.phase`, `conversations.task`, `conversations.unsummarized`,
+from workspaces), web points (`conversations.phase`, `conversations.unsummarized`,
 `messages.answers`, `lineage.memory-header`, `workspaces.review`), or durable events (`workspaces.landed`,
-`models.login-changed`). Optional extensions plug into the core the same way: phase, plan and questions provide
+`models.login-changed`). Optional extensions plug into the core the same way: phase and questions provide
 points and react to events; the core never imports them. A web point is `definePoint` in the owner's `ui.solid.tsx`,
 rendered with `<Provided>` and filled by `provides` in another facet (see
 [Web points](contracts.md#web-points)).

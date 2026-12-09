@@ -48,7 +48,7 @@ one memory.
 
 ### Memory review
 
-The first memories are written by @ultimate during onboarding with `remember`. Later, a review branch @ultimate starts
+The first memories are written by @ultimate with `remember` when it reads the project on its first input. Later, a review branch @ultimate starts
 reads the memory, @ultimate's history, old conversations, the code and `git log`, and fact-checks each memory: still
 true, outdated (with evidence) or contradicted by a later decision. It proposes new ones with their source and date. It
 never writes: it returns add, update and delete ops, each with a one-line reason, as a `Decisions:` block. @ultimate
@@ -68,8 +68,7 @@ weighs in, the review branch asks the user, and @ultimate applies the chosen ops
 - `historyBeforeCall(api, ctx)`: the entry before the assistant message whose tool call `api` runs.
 - `remember(ops, ctx)` and `memories(ctx)`: one memory batch, and the memory.
 
-The forking commit emits `lineage.branched` `{ id, from, at, intent, title? }` (`Branched` in `api.ts`); plan reads
-`lineage.branch` (`Branch`, `{ from, at, intent }`) to empty an inherited plan.
+The forking commit emits `lineage.branched` `{ id, from, at, intent, title? }` (`Branched` in `api.ts`).
 
 ## UI
 

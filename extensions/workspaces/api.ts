@@ -35,8 +35,6 @@ export type WorkspaceService = {
   doc: typeof Workspaces
   /** Inside `tx`, check for a queue entry for `id` or a nonterminal lander in its `report` phase for `id`. */
   landingPending(tx: Tx, id: ConversationId): Promise<boolean>
-  /** Make the project folder a Git repository with a first commit, so worktrees and landing work. */
-  setupGit(): Promise<void>
 }
 /** Worktrees and landing; core, so `need` it. */
 export const WorkspacesApi = defineApi<WorkspaceService>()('workspaces')

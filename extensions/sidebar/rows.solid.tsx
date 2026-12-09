@@ -22,16 +22,10 @@ import {
 import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
-import { api, cn, errorMessage, formatAgo, notify, Provided, useProvided } from '@/sdk/solid'
+import { api, cn, errorMessage, formatAgo, notify, useProvided } from '@/sdk/solid'
 import type { Underway } from '../../lib/underway.shared.ts'
 import { RenameAction } from '../conversations/refs.ts'
-import {
-  ConversationEpic,
-  ConversationPhase,
-  ConversationTask,
-  ConversationTaskChip,
-  FeatureTag,
-} from '../conversations/ui.solid.tsx'
+import { ConversationPhase, FeatureTag } from '../conversations/ui.solid.tsx'
 import { conversationState } from '../messages/ui.solid.tsx'
 import type { ConversationState } from '../messages/ui.solid.tsx'
 import { RunName } from '../subagents/ui.solid.tsx'
@@ -444,64 +438,6 @@ function ActionsMenu(props: MenuProps & { review?: () => void }) {
   )
 }
 
-export function EpicLine(props: { id: ConversationId; working: boolean }) {
-  const epic = useProvided(ConversationEpic, () => props.id)
-  const done = () => epic()?.status === 'done'
-  return (
-    <Show when={epic()}>
-      {(current) => (
-        <Button
-          aria-label={`Open epic ${current().key} of #${props.id}`}
-          class="mx-2 flex h-7 w-[calc(100%-1rem)] min-w-0 items-center justify-start gap-1.5 rounded-md pr-2 pl-5 text-left font-mono text-[10.5px] font-normal outline-none hover:bg-sidebar-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-          data-epic-line={props.id}
-          data-ui="sidebar-row"
-          onClick={() => current().open()}
-          size={null}
-          title={`${current().key} · ${current().title}\nWorked directly by #${props.id}`}
-          variant={null}
-        >
-          <span class="w-2 shrink-0 text-muted-foreground/40">└</span>
-          <span class="flex size-3 shrink-0 items-center justify-center">
-            <Show
-              when={done()}
-              fallback={
-                <span
-                  class={cn(
-                    'size-1.5 rounded-full',
-                    props.working ? 'animate-pulse-dot bg-brand' : 'bg-muted-foreground/40',
-                  )}
-                  data-status={props.working ? 'working' : 'idle'}
-                />
-              }
-            >
-              <CircleCheck class="size-3.5 text-success" />
-            </Show>
-          </span>
-          <span class="min-w-0 flex-1 truncate text-foreground/75">
-            {current().key}
-            <span class="text-muted-foreground/60"> · {current().title}</span>
-          </span>
-          <span
-            class={cn(
-              'shrink-0 text-[10px]',
-              done() ? 'text-success' : props.working ? 'text-brand' : 'text-muted-foreground/70',
-            )}
-          >
-            {done() ? 'done' : props.working ? 'working' : 'idle'}
-          </span>
-          <Show when={!done() && current().progress}>
-            {(progress) => (
-              <span class="shrink-0 text-[10px] text-muted-foreground/70 tabular-nums">
-                {progress()}
-              </span>
-            )}
-          </Show>
-        </Button>
-      )}
-    </Show>
-  )
-}
-
 export function ChildRow(props: {
   id: ConversationId
   depth?: number
@@ -509,7 +445,6 @@ export function ChildRow(props: {
   onFold?: () => void
 }) {
   const data = useData()
-  const task = useProvided(ConversationTask, () => props.id)
   const conversation = createMemo(() => data.byConversation(props.id))
   const activity = () => data.row(props.id)?.activity
   const state = createMemo(() =>
@@ -530,10 +465,7 @@ export function ChildRow(props: {
   const shown = () => data.shownId() === props.id
   const title = () =>
     compact()
-      ? [
-          `${conversation().label ?? 'Agent'} · #${props.id}`,
-          task()?.title ?? activity() ?? conversation().title,
-        ]
+      ? [`${conversation().label ?? 'Agent'} · #${props.id}`, activity() ?? conversation().title]
           .filter(Boolean)
           .join('\n')
       : conversation().title
@@ -589,12 +521,6 @@ export function ChildRow(props: {
           state={state()}
           working={working() ? data.underway(props.id) : undefined}
         />
-        <span class="pointer-events-auto contents">
-          <Provided
-            point={ConversationTaskChip}
-            input={{ conversation: props.id, on: `sidebar #${props.id}` }}
-          />
-        </span>
         <span
           class={cn(
             'min-w-0 flex-1 truncate',
@@ -636,10 +562,9 @@ export function ChildRow(props: {
       </div>
       <Show when={!compact()}>
         <span class="pointer-events-none relative line-clamp-2 pl-[18px] text-[11px] leading-relaxed break-words text-muted-foreground">
-          {task()?.title ??
-            (activity()
-              ? `${working() ? 'Last reply: ' : ''}${activity()}`
-              : (conversation().title ?? 'No reply yet'))}
+          {activity()
+            ? `${working() ? 'Last reply: ' : ''}${activity()}`
+            : (conversation().title ?? 'No reply yet')}
         </span>
       </Show>
     </div>

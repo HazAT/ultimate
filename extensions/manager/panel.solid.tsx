@@ -22,7 +22,6 @@ import {
   shortenPath,
   ROOT,
   useAction,
-  useDialog,
   useEvent,
   useExtensionUiState,
   useExtensions,
@@ -32,7 +31,7 @@ import type { ExtensionInfo, SystemInfo } from '../../shared/protocol.ts'
 import { ListAction } from '../secrets/refs.ts'
 import type { Secret } from '../secrets/refs.ts'
 import { Heading, Line, Segmented, projectLists, sources, useDescribed } from './parts.solid.tsx'
-import { ExtensionDetails, projectHelpDialog } from './points.web.ts'
+import { ExtensionDetails } from './points.web.ts'
 import { switchScope } from './scope.web.ts'
 import { AdoptProjectSetupAction, DecideAction, DetailsAction, SetExtensionAction } from './refs.ts'
 
@@ -83,7 +82,6 @@ function Diagnostics(props: { messages: readonly string[] }) {
 
 function ProjectSetup(props: { system: SystemInfo }) {
   const project = () => props.system.project
-  const [, setProjectOpen] = useDialog(projectHelpDialog)
   const [busy, setBusy] = createSignal<'local' | 'global' | 'adopt'>()
   const [error, setError] = createSignal<string>()
   const [adopted, setAdopted] = createSignal(false)
@@ -123,20 +121,7 @@ function ProjectSetup(props: { system: SystemInfo }) {
   return (
     <section class="border-b border-border/60 px-3 pt-3 pb-3.5">
       <Heading meta={<span class="font-mono">{project().name}</span>}>Project</Heading>
-      <p class="mt-2 text-[12px] leading-snug text-muted-foreground">
-        {state()}
-        <Show when={project().config}>
-          {' '}
-          <Button
-            size={null}
-            variant={null}
-            class="inline text-[length:inherit] leading-[inherit] font-normal text-brand outline-none hover:underline focus-visible:underline"
-            onClick={() => setProjectOpen(true)}
-          >
-            About this setup
-          </Button>
-        </Show>
-      </p>
+      <p class="mt-2 text-[12px] leading-snug text-muted-foreground">{state()}</p>
       <Segmented
         class="mt-2.5 flex w-full"
         label="Setup for this folder"

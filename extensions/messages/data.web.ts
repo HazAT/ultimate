@@ -124,8 +124,8 @@ const hiddenUncountedCompactKinds = new Set([
   'board.open',
   'board.answered',
   'setup.note',
+  'goal.note',
   'subagents.note',
-  'plan.note',
   'questions.asked',
   'questions.answers',
 ])

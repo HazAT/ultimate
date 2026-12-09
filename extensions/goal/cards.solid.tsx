@@ -1,13 +1,12 @@
-import type { EntryId } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { Bell, BellOff, Check, CircleDashed, CircleSlash, Flag, LoaderCircle } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
-import { For, Show, createSignal } from 'solid-js'
+import { For, Show, createSignal, untrack } from 'solid-js'
 import { ToolImage } from '@/components/ai/tool.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import type { ButtonVariants } from '@/components/ui/button-variants.ts'
 import {
   Card,
-  ROOT,
   api,
   cn,
   errorMessage,
@@ -28,8 +27,8 @@ export function ModelOnlyNote(_props: { entry: EntryRecord }) {
   return null
 }
 
-function useGoal(id: () => number) {
-  const doc = useDocOf(() => ROOT, GoalDoc)
+function useGoal(conversation: () => ConversationId, id: () => number) {
+  const doc = useDocOf(conversation, GoalDoc)
   return () => doc()?.goals.find((goal) => goal.id === id())
 }
 
@@ -144,9 +143,14 @@ function Criteria(props: { items: Goal['criteria'] }) {
   )
 }
 
-function Screenshots(props: { goal: number; entry: EntryId; label: string }) {
+function Screenshots(props: {
+  conversation: ConversationId
+  goal: number
+  entry: EntryId
+  label: string
+}) {
   const { data } = useAction(ImagesAction, () => ({ goal: props.goal, entry: props.entry }), {
-    conversation: ROOT,
+    conversation: untrack(() => props.conversation),
   })
   return (
     <Show when={data()?.length}>
@@ -165,7 +169,12 @@ function Screenshots(props: { goal: number; entry: EntryId; label: string }) {
   )
 }
 
-function DecisionRow(props: { goal: number; decision: Decision; label: string }) {
+function DecisionRow(props: {
+  conversation: ConversationId
+  goal: number
+  decision: Decision
+  label: string
+}) {
   const decision = () => props.decision
   return (
     <li class="space-y-0.5 py-2" data-goal-decision>
@@ -190,13 +199,23 @@ function DecisionRow(props: { goal: number; decision: Decision; label: string })
         <span class="text-muted-foreground"> · {decision().reason}</span>
       </p>
       <Show when={decision().images !== undefined}>
-        <Screenshots entry={decision().images!} goal={props.goal} label={props.label} />
+        <Screenshots
+          conversation={props.conversation}
+          entry={decision().images!}
+          goal={props.goal}
+          label={props.label}
+        />
       </Show>
     </li>
   )
 }
 
-function Decisions(props: { goal: Goal; latest?: number; entry: number }) {
+function Decisions(props: {
+  conversation: ConversationId
+  goal: Goal
+  latest?: number
+  entry: number
+}) {
   const count = () => props.goal.decisions.length
   const offset = () => Math.max(0, count() - (props.latest ?? count()))
   return (
@@ -211,6 +230,7 @@ function Decisions(props: { goal: Goal; latest?: number; entry: number }) {
           <For each={props.goal.decisions.slice(offset())} keyed={false}>
             {(decision, index) => (
               <DecisionRow
+                conversation={props.conversation}
                 decision={decision()}
                 goal={props.goal.id}
                 label={`decision ${offset() + index + 1}, goal entry #${props.entry}`}
@@ -234,13 +254,22 @@ function Words(props: { text: string }) {
 export function StartedCard(props: { entry: EntryRecord; core?: JSX.Element }) {
   return (
     <Show when={GoalStartedEntry.is(props.entry) && props.entry.data} fallback={props.core}>
-      {(data) => <StartedGoal entry={props.entry.id} id={data().goal} />}
+      {(data) => (
+        <StartedGoal
+          conversation={props.entry.conversationId}
+          entry={props.entry.id}
+          id={data().goal}
+        />
+      )}
     </Show>
   )
 }
 
-function StartedGoal(props: { id: number; entry: number }) {
-  const goal = useGoal(() => props.id)
+function StartedGoal(props: { conversation: ConversationId; id: number; entry: number }) {
+  const goal = useGoal(
+    () => props.conversation,
+    () => props.id,
+  )
   return (
     <GoalCard
       id={props.id}
@@ -263,7 +292,12 @@ function StartedGoal(props: { id: number; entry: number }) {
             <Words text={current().text} />
             <Show when={!current().ended}>
               <Criteria items={current().criteria} />
-              <Decisions entry={props.entry} goal={current()} latest={3} />
+              <Decisions
+                conversation={props.conversation}
+                entry={props.entry}
+                goal={current()}
+                latest={3}
+              />
               <Reminder goal={current()} />
               <EndGoal />
             </Show>
@@ -330,13 +364,22 @@ const outcomes = {
 export function ReportCard(props: { entry: EntryRecord; core?: JSX.Element }) {
   return (
     <Show when={GoalReportEntry.is(props.entry) && props.entry.data} fallback={props.core}>
-      {(data) => <GoalReport entry={props.entry.id} id={data().goal} />}
+      {(data) => (
+        <GoalReport
+          conversation={props.entry.conversationId}
+          entry={props.entry.id}
+          id={data().goal}
+        />
+      )}
     </Show>
   )
 }
 
-function GoalReport(props: { id: number; entry: number }) {
-  const goal = useGoal(() => props.id)
+function GoalReport(props: { conversation: ConversationId; id: number; entry: number }) {
+  const goal = useGoal(
+    () => props.conversation,
+    () => props.id,
+  )
   const ended = () => goal()?.ended
   return (
     <GoalCard
@@ -376,7 +419,7 @@ function GoalReport(props: { id: number; entry: number }) {
             <Show when={goal()!.criteria.length}>
               <Criteria items={goal()!.criteria} />
             </Show>
-            <Decisions entry={props.entry} goal={goal()!} />
+            <Decisions conversation={props.conversation} entry={props.entry} goal={goal()!} />
           </>
         )}
       </Show>

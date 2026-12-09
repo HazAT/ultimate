@@ -318,12 +318,12 @@ it('retains valid enablement through invalid edits and delivers startup diagnost
     expect(connection.system().extensionDiagnostics).toEqual(['Unknown extension: unknown-startup'])
     expect(await tools(server)).not.toContain('browser')
     const build = server.host.build().id
-    const loadedAt = server.extensions.info().find((entry) => entry.name === 'plan')
+    const loadedAt = server.extensions.info().find((entry) => entry.name === 'goal')
       ?.server?.loadedAt
     for (const invalid of [
       '{"extensions":',
       '{"extensions":{"enable":"x"}}',
-      '{"extensions":{"enable":["plan"],"disable":"x"}}',
+      '{"extensions":{"enable":["goal"],"disable":"x"}}',
     ]) {
       await writeFile(settings, invalid)
       server.vite.watcher.emit('change', settings)
@@ -336,7 +336,7 @@ it('retains valid enablement through invalid edits and delivers startup diagnost
       expect((await web(server)).some((path) => path.includes('/browser/'))).toBe(false)
       expect(server.host.build().id).toBe(build)
       expect(
-        server.extensions.info().find((entry) => entry.name === 'plan')?.server?.loadedAt,
+        server.extensions.info().find((entry) => entry.name === 'goal')?.server?.loadedAt,
       ).toBe(loadedAt)
       await writeFile(settings, JSON.stringify(valid))
       server.vite.watcher.emit('change', settings)
@@ -351,11 +351,11 @@ it('retains valid enablement through invalid edits and delivers startup diagnost
     server.vite.watcher.emit('change', settings)
     await until(async () => (await unknown()) > before)
     expect(server.host.build().id).toBe(build)
-    await writeFile(settings, JSON.stringify({ extensions: { disable: ['plan'] } }))
+    await writeFile(settings, JSON.stringify({ extensions: { disable: ['goal'] } }))
     server.vite.watcher.emit('change', settings)
     await until(
       async () =>
-        (await tools(server)).includes('browser') && !(await tools(server)).includes('plan'),
+        (await tools(server)).includes('browser') && !(await tools(server)).includes('goal'),
     )
     // Registry changes happen before the refreshed system snapshot is published.
     await until(() => server.system.current().extensionDiagnostics.length === 0)

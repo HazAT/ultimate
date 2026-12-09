@@ -3,7 +3,7 @@ import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import { onCommit } from '../../../lib/commits.ts'
 import { Branch, Branched } from '../api.ts'
-import { Plan, Started } from '../../plan/server.ts'
+import { Goals, start } from '../../goal/server.ts'
 import { Summaries } from '../../conversations/summary.ts'
 import { Standing } from '../../subagents/api.ts'
 import { defineExtension } from '@earendil-works/pi-durable'
@@ -17,7 +17,6 @@ import {
   branchFrom,
   fixture,
   image,
-  kinds,
   said,
   second,
   section,
@@ -30,13 +29,7 @@ import type { Server } from './lineage-fixture.ts'
 it('branches a conversation: a fresh context with its prompt, the fork point readable, and a marker in the source', async () => {
   const { server, requests } = await fixture()
   await server.harness.commit(async (tx) => {
-    ;(await tx.doc(Plan, server.root.id)).epics.E1 = {
-      key: 'E1',
-      title: 'Root work',
-      body: 'Body',
-      status: 'in_progress',
-      tasks: {},
-    }
+    await start(tx, server.root.id, 'Root work', 0)
   }, context)
   const source = await second(server)
   await ask(server, source.id, 'We decided on blue buttons')
@@ -60,7 +53,7 @@ it('branches a conversation: a fresh context with its prompt, the fork point rea
         change.record.kind === Metadata.definition.kind,
     ),
   ).toMatchObject({ value: { title: 'Add notes between conversations' } })
-  // The creation commit carries the `lineage.branched` event; conversations and plan react to it.
+  // The creation commit carries the `lineage.branched` event; conversations react to it.
   expect(
     creation.changes.some(
       (change) => change.type === 'entry' && change.value.kind === Branched.kind,
@@ -70,7 +63,6 @@ it('branches a conversation: a fresh context with its prompt, the fork point rea
   expect((await server.harness.snapshot(Summaries, first, context))?.generatedTitle).toBe(
     'Add notes between conversations',
   )
-  expect((await server.harness.snapshot(Plan, first, context))?.epics).toEqual({})
 
   // The branch's context starts fresh at the fork: only its prompt with the image, once.
   const at = (await server.harness.snapshot(Branch, first, context))!.branch!.at
@@ -127,70 +119,17 @@ it('branches a conversation: a fresh context with its prompt, the fork point rea
   expect(await section(server, source.id)).toBeUndefined()
 })
 
-const rootWork = {
-  key: 'E1',
-  title: 'Root work',
-  body: 'Body',
-  status: 'in_progress' as const,
-  tasks: {},
-}
-
-it('empties a branch plan in the commit that places its first input, with no reaction to wait for', async () => {
-  const { server, requests } = await fixture()
-  await server.harness.commit(async (tx) => {
-    ;(await tx.doc(Plan, server.root.id)).epics.E1 = rootWork
-  }, context)
-  // Without its prompt delivered, nothing has emptied the plan the branch forked with.
-  const id = await branchFrom(server, { from: 1, prompt: 'Later work', deliver: false })
-  expect(Object.keys((await server.harness.snapshot(Plan, id, context))!.epics)).toEqual(['E1'])
-  const conversation = (await server.harness.conversation(id, context))!
-  await conversation.submit({ type: 'input', content: 'Start now' }, context)
-  await settled(server, id)
-  expect(requests).toHaveLength(1)
-  expect(JSON.stringify(requests[0])).not.toContain('Root work')
-  expect((await kinds(server, id)).filter((kind) => kind === 'plan.note')).toHaveLength(0)
-  expect((await server.harness.snapshot(Plan, id, context))?.epics).toEqual({})
-  expect(
-    Object.keys((await server.harness.snapshot(Plan, server.root.id, context))!.epics),
-  ).toEqual(['E1'])
-})
-
-it("starts a branch of a branch with an empty plan and none of its parent's plan notes", async () => {
+it('starts a branch without the goal of the conversation it forks', async () => {
   const { server, requests } = await fixture()
   const parent = await branchFrom(server, { from: 1, prompt: 'Parent work' })
   await settled(server, parent)
-  await server.harness.commit(async (tx) => {
-    ;(await tx.doc(Plan, parent)).epics.E1 = rootWork
-  }, context)
-  await (
-    await (await server.harness.conversation(parent, context))!.submit(
-      { type: 'input', content: 'Go on' },
-      context,
-    )
-  ).wait(context)
-  await settled(server, parent)
-  expect(await kinds(server, parent)).toContain('plan.note')
+  await server.harness.commit(async (tx) => void (await start(tx, parent, 'Root work', 0)), context)
   const child = await branchFrom(server, { from: parent, prompt: 'Child work' })
   await settled(server, child)
-  expect((await server.harness.snapshot(Plan, child, context))?.epics).toEqual({})
+  expect((await server.harness.snapshot(Goals, child, context))?.goals ?? []).toEqual([])
+  expect((await server.harness.snapshot(Goals, parent, context))?.goals).toHaveLength(1)
   const texts = requests.at(-1)!.map((message) => textOf(message.content))
-  expect(texts.some((text) => text.includes('<plan>'))).toBe(false)
-})
-
-it('keeps the plan of a branch that answered before its plan was marked started', async () => {
-  const { server } = await fixture()
-  const id = await branchFrom(server, { from: 1, prompt: 'Polish the sidebar' })
-  await settled(server, id)
-  // As a branch made before the plan hook: its own ledger, and no started marker.
-  await server.harness.commit(async (tx) => {
-    ;(await tx.doc(Plan, id)).epics.E1 = { ...rootWork, title: 'Own work' }
-    delete (await tx.doc(Started, id)).started
-  }, context)
-  const conversation = (await server.harness.conversation(id, context))!
-  await conversation.submit({ type: 'input', content: 'Go on' }, context)
-  await settled(server, id)
-  expect(Object.keys((await server.harness.snapshot(Plan, id, context))!.epics)).toEqual(['E1'])
-  expect((await server.harness.snapshot(Started, id, context))?.started).toBe(true)
+  expect(texts.some((text) => text.includes('Root work'))).toBe(false)
 })
 
 it('a late branched reaction leaves the title a branch chose since', async () => {

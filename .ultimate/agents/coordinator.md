@@ -4,10 +4,7 @@ description: Coordinates one feature for @ultimate
 family: lead
 addTools: [antigravity]
 skills:
-  - adopt-ultimate-setup
   - cross-project-e2e
-  - how-ultimate-works
-  - integrate-ultimate
   - pi-harness
   - preview-demo
   - solid-ui

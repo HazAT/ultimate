@@ -29,14 +29,7 @@ import type { Landing } from './landings.web.ts'
 import { earlierKey, foldLines } from './fold.web.ts'
 import type { FoldLine } from './fold.web.ts'
 import { PreviewUp, UnderRow } from './points.web.ts'
-import {
-  ChildRow,
-  EpicLine,
-  RenameField,
-  RowMenu,
-  useRename,
-  workingLabels,
-} from './rows.solid.tsx'
+import { ChildRow, RenameField, RowMenu, useRename, workingLabels } from './rows.solid.tsx'
 import { Section } from './section.solid.tsx'
 import { shell, useData, useSidebarState } from './state.solid.tsx'
 import type { SidebarConversation } from './state.solid.tsx'
@@ -278,7 +271,6 @@ function PhasedFlightRow(props: {
       <Show when={props.activity}>
         {(activity) => <ActivityLine activity={activity()} id={props.id} />}
       </Show>
-      <EpicLine id={props.id} working={data.busy(props.id)} />
       <Provided point={UnderRow} input={{ conversation: props.id }} />
       <FlightChildren id={props.id} />
     </li>

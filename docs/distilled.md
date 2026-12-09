@@ -49,13 +49,23 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
    `taskGraph` and `catalogue` in codemode instead of `debug`. Context keeps only the token header above a
    conversation. Status keeps only what the projects rail reads. Watchdog stays as code: its retry checks the
    conversation at fire time and sends its own request id, which an automation's fire cannot do.
-   D. **One message tool.** `note` becomes `message {wake: false}`, `tell` becomes `message {to: 'project:<name>',
-   machine?}`, and `notify` becomes an automation on `conversations.answered` with `once: true`.
+9. **Get ready only.** Onboarding keeps the provider login and model pick; the survey, Start here, setup cards,
+   walkthrough, splash and the `how-ultimate-works`, `integrate-ultimate` and `adopt-ultimate-setup` skills go, with
+   workspaces' `setupGit`. On its first input @ultimate reads the README, AGENTS.md and the repository and writes a
+   `project-overview` memory and `.ultimate/settings.json` (one paragraph in `agents/ultimate.md`).
+
+10. **One goal.** Plan and goal become one `goal` ledger per conversation: binary criteria, tasks linked to children,
+    decisions with their reasons and a `handsOff` flag. A coordinator's feature is its own goal; hands-off is @ultimate's
+    goal with `handsOff`, still started only by the user, with its reminder kept as the built-in automation. The `plan`
+    tool and extension go with epic/task keys, the root task index, criteria estimates and their task chips, sidebar epic
+    line and landing note; one composer pill shows the shown conversation's open goal.
+
+11. **One message tool.** `note` becomes `message {wake: false}`, `tell` becomes `message {to: 'project:<name>',
+    machine?}`, and `notify` becomes an automation on `conversations.answered` with `once: true`.
 
 ## Later
 
-- **One board:** messages, questions, inbox, notices and to-dos become one; plan and goal become one; review moves into
-  workspaces.
+- **One board:** messages, questions, inbox, notices and to-dos become one; review moves into workspaces.
 - **The fleet with Alchemy:** main Ultimate on Linux knows every instance, starts new ones in projects, collects their
   digests and deploys through an Alchemy stack. Pi in a Durable Object only for small agents without coding tools.
 - **Install:** the npm package `ultimate` ships the source plus a small installer CLI; `ultimate` starts the main
@@ -79,4 +89,6 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | B. Side chat off by default                                                                                                            | 11      | 33    |
 | 6. @ultimate is the tally                                                                                                              | 6811    | 806   |
 | 6b. Branches start from a handoff                                                                                                      | 48      | 34    |
+| G. Get ready only (with tests; 2545 / 335 without)                                                                                     | 3326    | 458   |
+| F. One goal (plan and goal become one goal ledger per conversation)                                                                    | 3393    | 699   |
 | D. One message tool                                                                                                                    | 1292    | 432   |

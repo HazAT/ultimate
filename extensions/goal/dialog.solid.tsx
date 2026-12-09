@@ -17,7 +17,7 @@ import {
   writerNow,
   writingAs,
 } from '@/sdk/solid'
-import { openUltimate, useOpenGoal } from './chip.solid.tsx'
+import { openUltimate, useUltimateGoal } from './chip.solid.tsx'
 import { StartAction } from './refs.ts'
 
 export const goalDialog = 'goal.start'
@@ -38,7 +38,7 @@ export function GoalDialog() {
 }
 
 function GoalForm(props: { close: () => void }) {
-  const active = useOpenGoal()
+  const active = useUltimateGoal()
   const [text, setText] = useUiState('ext.goal.draft', '')
   const [failure, setFailure] = createSignal<string>()
   const [starting, setStarting] = createSignal(false)
@@ -107,8 +107,8 @@ function GoalForm(props: { close: () => void }) {
         <Show when={active()}>
           {(goal) => (
             <p class="text-[12px] leading-relaxed text-muted-foreground" data-goal-blocked>
-              <span class="text-foreground">Goal {goal().id} is still open.</span> End it from its
-              card in @ultimate's conversation first.
+              <span class="text-foreground">Goal {goal().id} is still open.</span> @ultimate
+              finishes or ends it first.
             </p>
           )}
         </Show>
