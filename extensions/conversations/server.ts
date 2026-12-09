@@ -212,6 +212,7 @@ async function concludeAndStopOtherTrees(
 ) {
   const harness = host.harness()
   const { tree, refused, callerWouldWaitForItself } = await harness.commit(async (tx) => {
+    await checkConcludable(host, tx, ids)
     const asking = from === undefined ? [] : await stillAskingTheUser(host, tx, ids)
     const concluding = ids.filter((id) => !asking.some((r) => r.id === id))
     const owned = concluding.length
@@ -261,7 +262,7 @@ async function stillAskingTheUser(
         id,
         message: ask.message,
         text: ask.text,
-        reason: `#${id} still asks the user (message ${ask.message}${ask.from === id ? '' : ` from #${ask.from}`}); wait for the answer, or close the question with messages settle {messageId, text, dismiss: true} first`,
+        reason: `#${id} still asks the user (message ${ask.message}${ask.from === id ? '' : ` from #${ask.from}`}); leave it open until the user answers, or have @ultimate close the question with messages settle {messageId, text, dismiss: true} and a reason first`,
       })
   }
   return refused
@@ -287,11 +288,10 @@ async function ownedTree(tx: Tx, ids: ConversationId[]) {
   }
   return tree
 }
-export async function concludeIn(
-  host: Pick<ExtensionHost, 'want' | 'emit' | 'home' | 'chapter'>,
+async function checkConcludable(
+  host: Pick<ExtensionHost, 'want' | 'home' | 'chapter'>,
   tx: Tx,
   ids: ConversationId[],
-  by: ConversationId | 'landing' | 'user',
 ) {
   for (const id of ids) {
     const found = await tx.conversation(id)
@@ -299,6 +299,14 @@ export async function concludeIn(
     if (found.owner) throw ownedError(id, found.owner.conversationId)
     await refuseFixed(host, tx, id, 'concluded')
   }
+}
+export async function concludeIn(
+  host: Pick<ExtensionHost, 'want' | 'emit' | 'home' | 'chapter'>,
+  tx: Tx,
+  ids: ConversationId[],
+  by: ConversationId | 'landing' | 'user',
+) {
+  await checkConcludable(host, tx, ids)
   const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
   const previous = ui['ext.conversations.concluded']
   ui['ext.conversations.concluded'] = [

@@ -894,6 +894,24 @@ it("an agent's conclude leaves a branch that still asks the user open, its quest
   })
   expect((await server.host.uiState(context))['ext.conversations.concluded']).toEqual([done])
   await server.harness.waitForIdle(context)
+
+  // A standing agent that asks is still refused for the whole call, before any question is read.
+  const standing = await create()
+  const other = await create()
+  await server.harness.commit(async (tx) => {
+    await setStanding(tx, standing, true)
+    await append(tx, { from: standing, to: 'user', text: 'Mine?', reply: true, state: 'delivered' })
+  }, context)
+  await expect(
+    server.extensions.invoke(
+      'conversations',
+      'conclude',
+      { ids: [standing, other] },
+      new AbortController().signal,
+      caller,
+    ),
+  ).rejects.toThrow(`#${standing} is a standing agent`)
+  expect((await server.host.uiState(context))['ext.conversations.concluded']).toEqual([done])
   expect(await state()).toBe('delivered')
 
   // The user may still conclude it: their Conclude closes the question with it, as before.
