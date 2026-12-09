@@ -87,7 +87,7 @@ it('stops the total clock while the check waits in a queue', async () => {
   vi.useFakeTimers()
   vi.mocked(runGroup).mockImplementation(async (_program, _args, options) => {
     options.onOutput('Waiting for the whole test run of pid 1 to finish.\n')
-    setTimeout(() => options.onOutput('RUN v5\n'), 100)
+    setTimeout(() => options.onOutput('Took the whole test run lock.\n'), 100)
     await new Promise<void>((resolve) =>
       options.signal!.addEventListener('abort', () => resolve(), { once: true }),
     )
@@ -95,7 +95,7 @@ it('stops the total clock while the check waits in a queue', async () => {
   })
   const ran = runLanderCheck('.', 'pnpm test', context, { stall: 1, total: 0.03 })
   await vi.advanceTimersByTimeAsync(130)
-  expect((await ran).failure).toMatch(/^Timed out after 30ms\n.*\nRUN v5$/)
+  expect((await ran).failure).toMatch(/^Timed out after 30ms\n.*\nTook the whole test run lock\.$/)
 })
 
 it('names the tests that failed before the watchdog fired, even when they left the tail', async () => {
