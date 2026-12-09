@@ -4,7 +4,7 @@ Conversations, tool calls, subagents, and documents are committed to SQLite (`$U
 `~/.ultimate/projects/<name>-<hash>/`) before anything is shown. A restart or crash resumes the run from its last checkpoint. A tool declared
 `replay: "safe"` reruns after a crash; any other interrupted tool reports "interrupted" to the model. Make a tool
 replay-safe only if a rerun cannot do harm, and store decisions in `api.memo()`.
-A replay-safe tool says why in code: it spreads `...readOnly` or `...safeToRerun(why a rerun does no harm)` from `lib/replay.ts`, enforced by `ultimate/replay-safe-by-name`.
+A replay-safe tool says why in code: it spreads `...readOnly` or `...safeToRerun(why a rerun does no harm)` from `lib/replay.ts`, enforced by the `replay-safe-by-name` ast-grep rule.
 
 An effect outside the store (a post to another Ultimate, a push, a git or file change) is a durable task too:
 `defineEffect(name, run, settle?)` from `lib/effect.ts` defines it, and the commit that decides the effect creates it

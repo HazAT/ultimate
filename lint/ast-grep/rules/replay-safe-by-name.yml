@@ -1,0 +1,13 @@
+id: replay-safe-by-name
+language: Tsx
+severity: error
+message: 'After a crash, replay runs a call again, so a call with effects would repeat it. Spread ...readOnly for a tool that only reads, or ...safeToRerun(why a rerun does no harm), from lib/replay.ts.'
+rule:
+  kind: pair
+  all:
+    - has: { field: key, regex: "^(replay|['\"]replay['\"]|\\[['\"]replay['\"]\\])$" }
+    - has: { field: value, regex: '^[''"]safe[''"]$' }
+ignores:
+  - 'test/**'
+  - 'extensions/*/test/**'
+  - 'lib/replay.ts'

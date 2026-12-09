@@ -36,10 +36,6 @@ export { CardActions, MessageExtras, WaitTimers } from './points.web.ts'
  * its first request; the provider renders its sections, skills and tools.
  */
 export { HandoffPrompt } from './points.web.ts'
-/** A stored assistant response whose speaker is external to Ultimate. */
-export { ExternalSpeaker } from './points.web.ts'
-/** An answer heading's mark, title and role, as stored answers show them; for a live answer that has no entry yet. */
-export { SpeakerBadge } from './speaker.solid.tsx'
 
 /** The standing name of the conversation, if it has one. */
 export { useStandingName } from './standing-name.solid.tsx'

@@ -188,8 +188,7 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
   run. A message that is no longer open is refused.
 
 Browser points (`points.web.ts`): `messages.extras` (additions above a question's answer card, ShowMe's row),
-`messages.card-actions` (a control beside the answer card's Dismiss),
-`messages.external-speaker` (names the speaker of an entry from an external harness) and `messages.wait-timers`.
+`messages.card-actions` (a control beside the answer card's Dismiss) and `messages.wait-timers`.
 
 There is no user posting action: users type in a conversation or answer a card. `MessagesApi` (`api.ts`) exposes
 `send`, `answer` and the rest other extensions use; this extension provides the `workspaces.branches` point.

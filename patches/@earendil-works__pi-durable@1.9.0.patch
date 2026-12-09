@@ -1,25 +1,3 @@
-diff --git a/dist/codemode/codemode.js b/dist/codemode/codemode.js
-index 6fafd93..579dc57 100644
---- a/dist/codemode/codemode.js
-+++ b/dist/codemode/codemode.js
-@@ -764,7 +764,16 @@ class CodemodeCall {
-             const [name] = args;
-             if (typeof name !== "string")
-                 throw new Error("describeTool() expects a tool name");
--            return tools.find((tool) => tool.name === name || tool.jsName === name)?.description;
-+            const found = tools.find((tool) => tool.name === name || tool.jsName === name);
-+            if (found === undefined) {
-+                const comparable = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-+                const wanted = comparable(name);
-+                const close = tools
-+                    .filter((tool) => { const candidate = comparable(tool.name); return candidate.includes(wanted) || wanted.includes(candidate); })
-+                    .map((tool) => tool.name);
-+                throw new Error(`describeTool(${JSON.stringify(name)}): no such tool.${close.length > 0 ? ` Did you mean ${close.slice(0, 5).join(", ")}?` : ""} searchTools(query) finds tools by topic; ALL_TOOLS lists every tool.`);
-+            }
-+            return found.description;
-         }
-         if (call.name === "describeNamespace") {
-             const [name] = args;
 diff --git a/dist/env/node.d.ts b/dist/env/node.d.ts
 index b93f63e..982b5ae 100644
 --- a/dist/env/node.d.ts
@@ -108,7 +86,7 @@ index 555bc15..dfa5432 100644
 +}
 +//# sourceMappingURL=errors.js.map
 diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
-index c403297..7bd363e 100644
+index a3b43df..467e15f 100644
 --- a/dist/harness/compaction.js
 +++ b/dist/harness/compaction.js
 @@ -94,7 +94,8 @@ export const CompactionTask = defineTask({
@@ -122,18 +100,18 @@ index c403297..7bd363e 100644
                  firstKept,
              };
 diff --git a/dist/harness/generation.js b/dist/harness/generation.js
-index cb9461c..50b02ef 100644
+index e456da6..cacfc52 100644
 --- a/dist/harness/generation.js
 +++ b/dist/harness/generation.js
 @@ -6,7 +6,7 @@ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.j
  import { defineTask } from "../tasks.js";
  import { addTools, agentHooks, sectionExtension } from "./agent.js";
- import { compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.js";
+ import { CompactionTask, compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.js";
 -import { applyBoundary, hasQueuedReset, prepareBoundary, withdrawQueuedInputs } from "./inbox.js";
 +import { applyBoundary, hasQueuedReset, InboxDoc, prepareBoundary, refusedInputs, withdrawQueuedInputs } from "./inbox.js";
  import { cutOffCount, cutOffTooOften, endRun, LiveDoc, PROGRESS_COMMIT, salvageable, } from "./live.js";
  import { PartialChanges } from "./partial-changes.js";
- import { planSystemEntries, renderSections, replaySections } from "./prompt.js";
+ import { planSystemEntry, renderSections, replaySections } from "./prompt.js";
 @@ -293,9 +293,11 @@ export const GenerationTask = defineTask({
              const outcomes = await runtime.outcomes(tasks, context);
              const continuation = outcomes.map(yieldContinuation).find((input) => input !== undefined);
@@ -147,7 +125,7 @@ index cb9461c..50b02ef 100644
                  if (live.run?.taskId === runtime.taskId)
                      delete live.run.yield;
                  return concludeAnswer(tx, runtime, live, boundary, answer, continuation, afterRun);
-@@ -503,7 +505,7 @@ async function prepareFailure(tx, runtime) {
+@@ -505,7 +507,7 @@ async function prepareFailure(tx, runtime) {
      const policy = settings.afterFailedRun;
      if (policy !== "continue")
          return { policy };
@@ -156,7 +134,7 @@ index cb9461c..50b02ef 100644
  }
  /**
   * End a failed run, settling its inputs with `settlement`, and do with the inputs queued behind it what
-@@ -737,14 +739,33 @@ async function answer(runtime, message, context) {
+@@ -740,14 +742,33 @@ async function answer(runtime, message, context) {
          return;
      }
      const afterRun = await asksAfterRun(runtime, context);
@@ -191,7 +169,7 @@ index cb9461c..50b02ef 100644
  /**
   * Settle an answer that stands, or take its continuation: shared by `answer()` and the `yield` phase. A continuation is
   * taken only when the inbox holds no user item and no reset (`takesContinuation()`).
-@@ -881,8 +902,9 @@ async function createHookTasks(tx, runtime, prepared) {
+@@ -886,8 +907,9 @@ async function createHookTasks(tx, runtime, prepared) {
   */
  async function endAnsweredRun(runtime, answer, context) {
      const conversationId = runtime.conversationId;
@@ -202,7 +180,7 @@ index cb9461c..50b02ef 100644
          const live = await tx.doc(LiveDoc, conversationId);
          const { users, first } = await applyBoundary(tx, boundary, "final", runtime.now());
          endRun(tx, live, runtime.taskId, { status: "done", answer });
-@@ -911,9 +933,10 @@ async function endAnsweredCutOff(runtime, task, answer, context) {
+@@ -916,9 +938,10 @@ async function endAnsweredCutOff(runtime, task, answer, context) {
   * otherwise run first. A continuation starts the turn count over.
   */
  function takesContinuation(continuation, boundary) {
@@ -216,7 +194,7 @@ index cb9461c..50b02ef 100644
          !hasQueuedReset(items));
  }
  /**
-@@ -1010,11 +1033,17 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1015,11 +1038,17 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
      // Read from the phase's agent, as every agent field; a `configure()` during the round applies at its end.
      const maxTurns = (await runtime.agent(context)).maxTurns;
      const afterRun = terminate && (await asksAfterRun(runtime, context));
@@ -236,7 +214,7 @@ index cb9461c..50b02ef 100644
          const now = runtime.now();
          // The run's last entry so far: the newest result, or the assistant when no result has an entry.
          let last = results.reduce((newest, id) => (id > newest ? id : newest), assistant);
-@@ -1025,7 +1054,7 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1030,7 +1059,7 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
              boundary.head = entry.id;
              last = entry.id;
          }
@@ -245,7 +223,7 @@ index cb9461c..50b02ef 100644
          const held = afterRun ? holdRun(tx, live, runtime, { reason: "terminate", answer: assistant, last }) : undefined;
          if (held !== undefined)
              return held;
-@@ -1038,8 +1067,7 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1043,8 +1072,7 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
          else if (maxTurns !== undefined && turns >= maxTurns) {
              // The turn limit ends the run like a failure: `afterFailedRun` decides the queued items, and a continue resumes
              // it on the round's results. The table was read for the boundary already, before any write.
@@ -576,14 +554,11 @@ index 64e6e6e..643f549 100644
                      catch (error) {
                          if (invocation.controller.signal.aborted)
 diff --git a/dist/harness/submissions.js b/dist/harness/submissions.js
-index 908492f..880de51 100644
+index b9de656..8c3985d 100644
 --- a/dist/harness/submissions.js
 +++ b/dist/harness/submissions.js
-@@ -2,9 +2,10 @@ import { withTelemetry } from "@earendil-works/chord/context";
- import { copyJson } from "@earendil-works/chord/json";
- import { createTypedSpanStarter, NOOP_TELEMETRY_CONTEXT, } from "@earendil-works/pi-telemetry";
+@@ -4,7 +4,7 @@ import { createTypedSpanStarter, NOOP_TELEMETRY_CONTEXT, } from "@earendil-works
  import { ConversationBusy, ConversationIdle, ReadAfterWrite } from "../errors.js";
-+import { UserEntry } from "../entries.js";
  import { isSettled } from "../signals.js";
  import { startRun } from "./generation.js";
 -import { appendInput, applyBoundary, hasQueuedReset, InboxDoc, isDisplayOnly, isStale, pickInputEntry, prepareBoundary, removeInboxItem, } from "./inbox.js";
@@ -591,7 +566,7 @@ index 908492f..880de51 100644
  import { LiveDoc } from "./live.js";
  import { DURABLE_TELEMETRY_SCHEMA } from "./telemetry.js";
  import { closedError, Waiters } from "./util.js";
-@@ -33,6 +34,8 @@ export class Submissions {
+@@ -33,6 +33,8 @@ export class Submissions {
      }
      /** Admit a submission in one commit; see `admitSubmission()`. */
      async submit(conversationId, draft, context) {
@@ -600,22 +575,7 @@ index 908492f..880de51 100644
          const { id } = await this.#traced(conversationId, draft, context, (span) => this.#session.commitWith((tx) => admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span), withTelemetry(span, context)));
          return new SubmissionHandle(id, this);
      }
-@@ -146,11 +149,11 @@ class SubmissionHandle {
-         return result;
-     }
- }
--/** Reject an input entry an untyped caller got wrong: its kind must be a non-empty string outside the `pi.` prefix. */
-+/** Reject an input entry an untyped caller got wrong: its kind must be `pi.user` or a non-empty string outside the `pi.` prefix. */
- function checkInputEntry(entry) {
-     const { kind } = entry;
--    if (typeof kind !== "string" || kind.length === 0 || kind.startsWith("pi.")) {
--        throw new TypeError(`An input entry's kind must be a non-empty string not starting with "pi.", got ${String(kind)}`);
-+    if (typeof kind !== "string" || kind.length === 0 || (kind.startsWith("pi.") && kind !== UserEntry.kind)) {
-+        throw new TypeError(`An input entry's kind must be "pi.user" or a non-empty string not starting with "pi.", got ${String(kind)}`);
-     }
- }
- /**
-@@ -177,6 +180,11 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -180,6 +182,11 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
              return { id: existing.id, status: existing.status === "unanswered" ? "done" : existing.status };
          }
      }
@@ -627,7 +587,7 @@ index 908492f..880de51 100644
      const fields = {
          conversationId,
          requestId: draft.requestId,
-@@ -208,7 +216,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -211,7 +218,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          // Never queued: whether a run can continue depends on how the current one ends. Rejected before any write.
          if (busy)
              throw new ConversationBusy(conversationId);
@@ -636,7 +596,7 @@ index 908492f..880de51 100644
          const { id } = await tx.createSubmission({ ...fields, type: "continue", status: "placed" });
          // Items an earlier failed run left queued (`afterFailedRun: "keep"`) are placed first and join the run. Its history
          // starts with the failed run's, so `afterRun` hooks see what that run did.
-@@ -217,7 +225,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -220,7 +227,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          return { id, status: "placed" };
      }
      // A boundary reads the table, so it is prepared before the first table write; a busy one needs none.
@@ -645,7 +605,7 @@ index 908492f..880de51 100644
      if (boundary === undefined || boundary.inbox.items.length > 0) {
          const { id } = await tx.createSubmission({
              ...fields,
-@@ -242,7 +250,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -245,7 +252,7 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          const { users, first } = await applyBoundary(tx, boundary, "final", now);
          if (users.length > 0)
              await startRun(tx, conversationId, live, { inputs: users, first });
@@ -654,7 +614,7 @@ index 908492f..880de51 100644
      }
      if (draft.type === "write") {
          if (isStale(boundary, draft.entry)) {
-@@ -256,6 +264,8 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -259,6 +266,8 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          const write = { ...fields, type: "write", status: "done", entry: entry.id };
          return { id: (await tx.createSubmission(write)).id, status: "done" };
      }
@@ -688,18 +648,9 @@ index 83571ac..9c0bae0 100644
              });
              if (block !== undefined) {
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index b122613..d6f67b1 100644
+index 62b1853..346665a 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
-@@ -54,7 +54,7 @@ export type SubmissionDraft = {
-      * take back, such as another agent's message. `Submission.abort()` withdraws it either way.
-      */
-     readonly onAbort?: "withdraw" | "keep";
--    /** Place the input as this entry; default `pi.user` without data. The kind must not start with `pi.`. */
-+    /** Place the input as this entry; default `pi.user` without data. The kind is `pi.user` (to give it data) or must not start with `pi.`. */
-     readonly entry?: InputEntry;
- } | {
-     readonly type: "write";
 @@ -923,6 +923,9 @@ export interface Harness extends Session {
       * never do.
       */

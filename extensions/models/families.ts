@@ -62,7 +62,7 @@ async function read(host: ExtensionHost) {
 
 export async function familiesView(host: ExtensionHost): Promise<FamiliesView> {
   const { project, layers, config, definitions } = await read(host)
-  const user: JsonObject = await readSettings(userSettingsPath(host.userHome)).catch(() => ({}))
+  const user: JsonObject = await readSettings(userSettingsPath(host.userHome))
   const pi = piDefault(host)
   const own = layers.from === 'project' ? layers.base.families : {}
   const teamFieldNotOverridden = (name: string) =>

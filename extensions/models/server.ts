@@ -119,11 +119,6 @@ export const actions = {
     return null
   }),
   setDefault: implementAction(SetDefaultAction, async (args, { host, conversationId }) => {
-    if (
-      conversationId !== undefined &&
-      (await host.harness().snapshot(host.metadata, conversationId, context))?.external
-    )
-      throw new Error('Set the model through Antigravity’s ACP controls')
     const change = await setDefault(host, text(args, 'model'))
     if (conversationId !== undefined)
       await host.harness().commit(async (tx) => {
@@ -275,7 +270,7 @@ export default function models(host: ExtensionHost) {
     name: 'models',
     hooks: [
       hook(GenerationTask, {
-        // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook.
+        // Pi upstream: @earendil-works/pi-durable@1.9.0 — patched transactional beforeInput hook.
         prepareInput: async ({ conversationId }, ctx) => {
           const agent = await host.harness().snapshot(AgentDoc, conversationId, ctx)
           await checkLogin(host, conversationId, agent?.model, loginChecks)

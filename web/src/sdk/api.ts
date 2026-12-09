@@ -1,3 +1,4 @@
+import { meansNone } from '../../../lib/errors.shared.ts'
 import { parseConversationId } from '../../../lib/ids.shared.ts'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import type {
@@ -100,7 +101,7 @@ async function postJson<T>(
     signal,
   })
   if (!response.ok) {
-    const data: unknown = await response.json().catch(() => ({}))
+    const data: unknown = await response.json().catch(meansNone)
     const error =
       data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
         ? data.error

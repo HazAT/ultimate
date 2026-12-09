@@ -1,3 +1,5 @@
+import { ignoring, isExitCode, meansNone } from './errors.shared.ts'
+
 export type Git = (...args: string[]) => Promise<string>
 
 export function otherTransport(url: string): string | undefined {
@@ -19,7 +21,8 @@ export async function fetchOrigin(git: Git): Promise<void> {
     await git('fetch', '--quiet', 'origin')
     return
   } catch (error) {
-    const alternative = otherTransport(await git('remote', 'get-url', 'origin').catch(() => ''))
+    const url = await git('remote', 'get-url', 'origin').catch(meansNone)
+    const alternative = url && otherTransport(url)
     if (!alternative) throw error
     try {
       await git('fetch', '--quiet', alternative, '+refs/heads/*:refs/remotes/origin/*')
@@ -28,10 +31,12 @@ export async function fetchOrigin(git: Git): Promise<void> {
         cause: second,
       })
     }
-    const head = await git('symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD').catch(() => '')
+    const head = await git('symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD').catch(
+      ignoring(isExitCode(1)),
+    )
     if (head) return
     const symref = /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(
-      await git('ls-remote', '--symref', alternative, 'HEAD').catch(() => ''),
+      await git('ls-remote', '--symref', alternative, 'HEAD'),
     )
     if (symref)
       await git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${symref[1]}`)
@@ -58,7 +63,9 @@ export async function standing(git: Git): Promise<Standing> {
     .split(/\s+/)
     .map(Number)
   const result: Standing = { branch, remote, ahead, behind }
-  const current = await git('symbolic-ref', '--quiet', '--short', 'HEAD').catch(() => '')
+  const current = await git('symbolic-ref', '--quiet', '--short', 'HEAD').catch(
+    ignoring(isExitCode(1)),
+  )
   if (await git('status', '--porcelain', '--untracked-files=no'))
     result.refused = 'The checkout has uncommitted changes'
   else if (current !== branch)

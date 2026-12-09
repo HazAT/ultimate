@@ -563,11 +563,12 @@ const retry = () => {
     )
   }
 }
+function reportWatchFailure(message: string) {
+  display.log('error', 'supervisor', message)
+}
 function watchForRetry(directory: string) {
   const watcher = watch(directory, { recursive: true }, retry)
-  return closeOnWatchError(watcher, directory, (message, error) => {
-    display.log('error', 'supervisor', `${message} ${String(error)}`)
-  })
+  return closeOnWatchError(watcher, directory, reportWatchFailure)
 }
 const watchers = ['server', 'shared', 'extensions'].map((directory) =>
   watchForRetry(join(ultimateRoot, directory)),
@@ -580,7 +581,7 @@ const watchConfig = () => {
   retry()
 }
 if (existsSync(projectConfig)) watchConfig()
-const stopRoots = watchRoots([projectConfig], watchConfig)
+const stopRoots = watchRoots([projectConfig], watchConfig, reportWatchFailure)
 async function shutdown() {
   if (stopping) return
   stopping = true

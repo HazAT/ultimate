@@ -8,8 +8,8 @@ import { actionRef, docRef } from '../../shared/extension-api.ts'
 export const BackgroundGroupsDoc = docRef<{ started: Record<string, string[]> }>(
   'coding-tools.background',
 )
-/** On the root: test and Antigravity task keys that still owe each conversation an input. */
-export const PendingWorkDoc = docRef<{ pending: Record<string, Record<string, 'test' | 'agy'>> }>(
+/** On the root: test task keys that still owe each conversation an input. */
+export const PendingWorkDoc = docRef<{ pending: Record<string, Record<string, 'test'>> }>(
   'coding-tools.pending',
 )
 

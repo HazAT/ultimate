@@ -31,7 +31,7 @@ const fastProvider = (model: string) =>
 const userFile = (host: Pick<ExtensionHost, 'userHome'>) => userSettingsPath(host.userHome)
 
 async function fastSetting(host: Pick<FastHost, 'userHome' | 'projectSettings'>) {
-  const user: JsonObject = await readSettings(userFile(host)).catch(() => ({}))
+  const user: JsonObject = await readSettings(userFile(host))
   const project = await host.projectSettings()
   return Object.hasOwn(project, 'fastModels')
     ? { value: project.fastModels, project: true }
@@ -101,7 +101,7 @@ export function fastStream(
         options?.sessionId !== undefined && definitionFastSessions.has(options.sessionId)
       if (!definitionRequestsPriority && !(await listed()).has(`${model.provider}/${model.id}`))
         return api.streamSimple(model, context, options)
-      // Pi upstream: @earendil-works/pi-ai@1.8.0 src/api/simple-options.ts — simple stream options drop serviceTier, so it goes into the payload. Drop when buildBaseOptions forwards serviceTier and Pi Durable stream settings accept it.
+      // Pi upstream: @earendil-works/pi-ai@1.9.0 src/api/simple-options.ts — simple stream options drop serviceTier, so it goes into the payload. Drop when buildBaseOptions forwards serviceTier and Pi Durable stream settings accept it.
       return api.streamSimple(model, context, {
         ...options,
         onPayload: async (payload, payloadModel) => {

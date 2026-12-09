@@ -3,24 +3,25 @@ self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim(
 
 function pushData(event) {
   try {
-    return event.data?.json() ?? {}
-  } catch {
-    return {}
+    return event.data?.json()
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    return undefined
   }
 }
 
 self.addEventListener('push', (event) => {
   const data = pushData(event)
   const actions = []
-  if (typeof data.message === 'number') {
+  if (typeof data?.message === 'number') {
     if (Array.isArray(data.approve)) actions.push({ action: 'approve', title: 'Approve' })
     actions.push({ action: 'reply', type: 'text', title: 'Reply', placeholder: 'Reply…' })
   }
   event.waitUntil(
     self.registration
-      .showNotification(data.title || 'Ultimate', {
-        body: typeof data.body === 'string' ? data.body : undefined,
-        tag: typeof data.tag === 'string' ? data.tag : undefined,
+      .showNotification(data?.title || 'Ultimate', {
+        body: typeof data?.body === 'string' ? data.body : undefined,
+        tag: typeof data?.tag === 'string' ? data.tag : undefined,
         icon: '/icons/icon-192.png',
         actions,
         data,
@@ -60,8 +61,14 @@ async function answerAndCloseOrReplaceNotification(notification, data, args) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ args: { messageId: data.message, ...args } }),
     })
-    if (!response.ok)
-      error = (await response.json().catch(() => ({}))).error ?? `HTTP ${response.status}`
+    if (!response.ok) {
+      const status = `HTTP ${response.status}`
+      try {
+        error = (await response.json())?.error ?? status
+      } catch {
+        error = status
+      }
+    }
   } catch (caught) {
     error = String(caught)
   }

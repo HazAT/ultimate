@@ -21,8 +21,8 @@ export const BackgroundGroups = defineDoc<{ started: Record<string, string[]> }>
   initial: () => ({ started: {} }),
 })
 
-/** On the root: test and Antigravity tasks that still owe a conversation an input, by conversation → task key → kind. */
-export const PendingWork = defineDoc<{ pending: Record<string, Record<string, 'test' | 'agy'>> }>({
+/** On the root: test tasks that still owe a conversation an input, by conversation → task key → kind. */
+export const PendingWork = defineDoc<{ pending: Record<string, Record<string, 'test'>> }>({
   kind: PendingWorkDoc.kind,
   checkpointWhen: checkpointEvery(100),
   version: 1,

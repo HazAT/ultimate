@@ -14,10 +14,10 @@ import {
 } from '@earendil-works/pi-durable'
 import { exec } from '../../lib/exec.ts'
 import { git, isolatable } from '../../lib/git.ts'
-import { meansNone, overshadowed, settled } from '../../lib/errors.shared.ts'
+import { ignoring, isExitCode, meansNone, overshadowed, settled } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { ConversationsApi, ExternalSessions } from '../conversations/api.ts'
+import { ConversationsApi } from '../conversations/api.ts'
 import { Branches } from './api.ts'
 import { StillOpenEntry, WorkspacesDoc } from './refs.ts'
 import { setup } from './setup.ts'
@@ -160,9 +160,9 @@ async function onlyIgnored(workspace: WorkspaceIndex['items'][string]) {
   if (!entries.length) return true
   const paths = entries.map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name))
   const ignored = await git(workspace.source, 'check-ignore', '--no-index', '--', ...paths).catch(
-    () => '',
+    ignoring(isExitCode(1)),
   )
-  const matched = new Set(ignored.split('\n'))
+  const matched = new Set(ignored?.split('\n'))
   return paths.every((path) => matched.has(path))
 }
 async function registeredCheckout(
@@ -432,8 +432,13 @@ export function workspaces(host: Host) {
                 ).catch(overshadowed)
               if (
                 !task.input.preserve &&
-                (await git(workspace.source, 'rev-parse', workspace.branch).catch(() => '')) ===
-                  workspace.base
+                (await git(
+                  workspace.source,
+                  'rev-parse',
+                  '--verify',
+                  '--quiet',
+                  `refs/heads/${workspace.branch}`,
+                ).catch(ignoring(isExitCode(1)))) === workspace.base
               )
                 await git(workspace.source, 'branch', '-D', workspace.branch).catch(overshadowed)
             }
@@ -639,8 +644,6 @@ export function workspaces(host: Host) {
           kept.push(item)
           return
         }
-        using external = await host.want(ExternalSessions)?.stop([id])
-        void external
         if (
           !present &&
           !(await lstat(workspace.source).catch((error: NodeJS.ErrnoException) => {
@@ -733,7 +736,9 @@ export function workspaces(host: Host) {
       const dirty = await git(workspace.path, 'status', '--porcelain')
       if (dirty) throw new Error(`Worktree is dirty:\n${dirty}`)
       if (
-        (await git(source, 'symbolic-ref', '--short', 'HEAD').catch(() => '')) !== workspace.target
+        (await git(source, 'symbolic-ref', '--quiet', '--short', 'HEAD').catch(
+          ignoring(isExitCode(1)),
+        )) !== workspace.target
       )
         throw new Error(`Target branch changed; check out ${workspace.target} first`)
       if ((await git(workspace.path, 'symbolic-ref', '--short', 'HEAD')) !== workspace.branch)
@@ -1048,20 +1053,24 @@ export function workspaces(host: Host) {
     async info(id: ConversationId, context: Context): Promise<WorkspaceInfo | null> {
       const workspace = await get(id, context)
       if (!workspace) return null
+      const hasCheckout = await onDisk(join(workspace.path, '.git'))
       return {
         ...workspace,
         ahead: await git(workspace.source, 'rev-list', '--count', `HEAD..${workspace.branch}`).then(
           Number,
           () => null,
         ),
-        tip: await git(workspace.path, 'rev-parse', 'HEAD').catch(() => null),
-        sourceTip: await git(workspace.source, 'rev-parse', 'HEAD').catch(() => null),
-        currentBranch: await git(workspace.path, 'symbolic-ref', '--short', 'HEAD').catch(
-          () => null,
-        ),
-        sourceBranch: await git(workspace.source, 'symbolic-ref', '--short', 'HEAD').catch(
-          () => null,
-        ),
+        tip: hasCheckout ? await git(workspace.path, 'rev-parse', 'HEAD') : null,
+        sourceTip: await git(workspace.source, 'rev-parse', 'HEAD'),
+        currentBranch: hasCheckout
+          ? ((await git(workspace.path, 'symbolic-ref', '--quiet', '--short', 'HEAD').catch(
+              ignoring(isExitCode(1)),
+            )) ?? null)
+          : null,
+        sourceBranch:
+          (await git(workspace.source, 'symbolic-ref', '--quiet', '--short', 'HEAD').catch(
+            ignoring(isExitCode(1)),
+          )) ?? null,
       }
     },
     async discard(id: ConversationId, context: Context) {
@@ -1072,8 +1081,6 @@ export function workspaces(host: Host) {
         await idle(id, context)
         if (workspace.state === 'preparing') throw new Error('Workspace is preparing')
         if (workspace.state !== 'removed') {
-          using external = await host.want(ExternalSessions)?.stop([id])
-          void external
           if (await listedBySource(workspace))
             await removeCheckoutWithoutForce(
               await host.projectSettings(),
@@ -1109,9 +1116,10 @@ export function workspaces(host: Host) {
       await Promise.all(
         Array.from({ length: gitProcessesAtOnce }, async () => {
           for (const workspace of queue) {
-            const tip = await git(workspace.path, 'rev-parse', 'HEAD').catch(() => '')
-            if (await git(workspace.path, 'status', '--porcelain').catch(() => '')) stats.dirty++
-            if (!tip || tip === workspace.base) stats.fresh++
+            if (!(await onDisk(join(workspace.path, '.git')))) continue
+            const tip = await git(workspace.path, 'rev-parse', 'HEAD')
+            if (await git(workspace.path, 'status', '--porcelain')) stats.dirty++
+            if (tip === workspace.base) stats.fresh++
             else if (
               await git(
                 workspace.source,

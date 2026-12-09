@@ -45,8 +45,11 @@ export const gitIn =
         await exec('git', args, { cwd: root, env: nonInteractiveGitEnv, timeout: 120_000 })
       ).stdout.trim()
     } catch (error) {
-      const { stderr = '' } = error as { stderr?: string }
-      throw new Error(`git ${args[0]} failed: ${stderr.trim() || String(error)}`, { cause: error })
+      const { code, stderr = '' } = error as { code?: string | number; stderr?: string }
+      throw Object.assign(
+        new Error(`git ${args[0]} failed: ${stderr.trim() || String(error)}`, { cause: error }),
+        { code },
+      )
     }
   }
 

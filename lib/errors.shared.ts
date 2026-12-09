@@ -4,6 +4,9 @@ export function errnoCode(error: unknown): string | undefined {
   return undefined
 }
 
+export const isExitCode = (code: number) => (error: unknown) =>
+  error instanceof Error && 'code' in error && error.code === code
+
 export const isMissing = (error: unknown) => errnoCode(error) === 'ENOENT'
 
 export const isNoProcess = (error: unknown) => errnoCode(error) === 'ESRCH'
