@@ -264,7 +264,7 @@ export function delivery(host: ExtensionHost) {
             if ('entry' in settled && settled.entry !== undefined) original.entry = settled.entry
           }
           await append(tx, {
-            from: m.to,
+            from: settled.conversationId,
             to: m.from,
             text: error ?? text,
             reply: false,

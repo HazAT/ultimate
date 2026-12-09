@@ -107,12 +107,7 @@ interface Route {
   }
 }
 
-async function outputsPlaced(
-  host: ExtensionHost,
-  branch: ConversationId,
-  starter: ConversationId,
-  ctx: Context,
-) {
+async function outputsPlaced(host: ExtensionHost, branch: ConversationId, ctx: Context) {
   const placing = ({ input, state }: { input: unknown; state: { status: string } }) => {
     if (state.status === 'terminal') return false
     const { message } = input as { message: Message }
@@ -120,7 +115,6 @@ async function outputsPlaced(
       (state as { checkpoint?: { phase?: string; submission?: number } }).checkpoint ?? {}
     return (
       message.from === branch &&
-      message.to === starter &&
       message.report === true &&
       phase === 'deliver' &&
       submission === undefined
@@ -163,7 +157,7 @@ export function route(host: ExtensionHost) {
     | { phase: 'observe' }
     | { phase: 'answered' }
     | { phase: 'forward'; routes: Route[] }
-    | { phase: 'landed'; to?: ConversationId },
+    | { phase: 'landed' },
     null
   >({
     name: 'board.route',
@@ -220,7 +214,7 @@ export function route(host: ExtensionHost) {
           const routes = await handle()
           return routes.length
             ? { status: 'running', checkpoint: { phase: 'forward', routes } }
-            : { status: 'running', checkpoint: { phase: 'landed', to: by } }
+            : { status: 'running', checkpoint: { phase: 'landed' } }
         }, ctx)
       },
       forward: async (task, runtime, ctx) => {
@@ -233,11 +227,7 @@ export function route(host: ExtensionHost) {
             stillReports: async (tx: Tx) => !(await concludedOrWorkUnderway(host, tx, id)),
           })
         }
-        const [{ to }] = task.state.checkpoint.routes
-        await runtime.commit(
-          () => ({ status: 'running', checkpoint: { phase: 'landed', to } }),
-          ctx,
-        )
+        await runtime.commit(() => ({ status: 'running', checkpoint: { phase: 'landed' } }), ctx)
       },
       landed: async (task, runtime, ctx) => {
         const id = runtime.conversationId
@@ -247,7 +237,7 @@ export function route(host: ExtensionHost) {
             .get(id, ctx)
             .then((own) => own?.landedOpen)
         ) {
-          await outputsPlaced(host, id, task.state.checkpoint.to ?? task.input.by, ctx)
+          await outputsPlaced(host, id, ctx)
           await host
             .need(WorkspacesApi)
             .settleLanded(id, ctx, async (tx) => (await tx.doc(Started, id)).lastRoute === task.id)
