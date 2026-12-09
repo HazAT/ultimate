@@ -230,11 +230,18 @@ function Meter(props: { tokens: number; window: number; tone: string }) {
 export function CompactionCard(props: SolidEntryProps) {
   const reason = () => (props.entry.data as { reason?: string } | undefined)?.reason
   const at = () => props.entry.model?.[0]?.timestamp
+  const transcript = useTranscript()
+  const settled = () =>
+    transcript().find(
+      (entry) =>
+        entry.id > props.entry.id &&
+        entry.conversationId === props.entry.conversationId &&
+        entry.kind === 'pi.assistant',
+    )?.id
   const change = useAction(CompactionAction, () => ({ entry: props.entry.id }), {
     onError: keepLast,
-    on: () => transcript().length,
+    on: settled,
   })
-  const transcript = useTranscript()
   const rebuilt = () => change.data()?.system
   return (
     <section
@@ -314,16 +321,19 @@ export function CompactionCard(props: SolidEntryProps) {
           <CollapsibleTrigger
             aria-label={`Rebuilt prompt of compaction #${props.entry.id}`}
             class="flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-muted-foreground hover:text-foreground"
-            disabled={!rebuilt()}
+            disabled={!rebuilt() || changeSummary(rebuilt()!) === 'nothing changed'}
           >
             <ChevronRight class="size-3 shrink-0 transition-transform group-data-open/rebuilt:rotate-90" />
             <RefreshCw class="size-3 shrink-0 text-brand" />
-            <span class="shrink-0 text-foreground/85">System prompt, skills and tools rebuilt</span>
-            <span class="min-w-0 truncate">
+            <span class="min-w-0 shrink-0 truncate text-foreground/85 max-sm:shrink">
+              <span class="max-sm:hidden">System prompt, skills and tools rebuilt</span>
+              <span class="sm:hidden">Prompt rebuilt</span>
+            </span>
+            <span class="min-w-0 truncate max-sm:hidden">
               ·{' '}
               {rebuilt()
                 ? changeSummary(rebuilt()!) === 'nothing changed'
-                  ? 'same as before'
+                  ? 'same sections, skills and tools as before'
                   : changeSummary(rebuilt()!)
                 : 'on the next turn'}
             </span>

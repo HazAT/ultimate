@@ -211,7 +211,7 @@ export const actions = {
       (entry) => {
         if (!own(entry) || isMarker(entry)) return 'stop'
         if (SystemEntry.is(entry)) system ??= entry
-        if (assistantOf(entry)) next = entry
+        if (system && assistantOf(entry)) next = entry
         return next ? 'stop' : undefined
       },
     )
