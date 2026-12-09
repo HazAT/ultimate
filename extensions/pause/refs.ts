@@ -62,14 +62,14 @@ export const PauseDoc = docRef<PauseDocState>('pause.state')
 /** No arguments → the pause and the foreground tasks still running. */
 export const StateAction = actionRef<null, PauseState>('pause', 'state')
 /**
- * User-only: pause the whole host. Running tasks (a bash call, a model response) finish on their own; no task starts
+ * Pause the whole host. Running tasks (a bash call, a model response) finish on their own; no task starts
  * after them, and inputs queue. Survives a restart. Returns the state.
  */
 export const PauseAction = actionRef<null, PauseState>('pause', 'pause')
-/** User-only: continue. Each run that was mid-turn when paused gets one "Paused for …" note. Returns the state. */
+/** Continue. Each run that was mid-turn when paused gets one "Paused for …" note. Returns the state. */
 export const PlayAction = actionRef<null, PauseState>('pause', 'play')
 /**
- * User-only `{ minutes }`: play by itself that many minutes (1 to 1440) after a rate limit paused Ultimate, once per
+ * `{ minutes }`: play by itself that many minutes (1 to 1440) after a rate limit paused Ultimate, once per
  * pause; `null` turns it off. On until the user turns it off, 30 minutes by default. A pause the user pressed never
  * plays by itself. Returns the state.
  */

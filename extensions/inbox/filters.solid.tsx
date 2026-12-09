@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
-import { api, errorMessage, useExtensionUiState, useUiState } from '@/sdk/solid'
-import { FILTER, asFilter, filtered, filters } from './items.web.ts'
+import { api, errorMessage, useUiState } from '@/sdk/solid'
+import { FILTER, OWNER, asFilter, filtered, filters } from './items.web.ts'
 import type { Entry, Filter } from './items.web.ts'
 import { AddAction } from './refs.ts'
 import type { Item } from './refs.ts'
@@ -22,7 +22,7 @@ export function Filters(props: { all: readonly Entry[] }) {
   const [stored, setFilter] = useUiState<Filter>(FILTER, 'all')
   return (
     <SegmentedControl
-      aria-label="Show on the board"
+      aria-label="Show in the inbox"
       bind={[() => asFilter(stored()), (value) => value && setFilter(asFilter(value))]}
       class="w-full"
     >
@@ -47,7 +47,7 @@ export function AddTodo() {
   const [text, setText] = createSignal('')
   const [sending, setSending] = createSignal(false)
   const [error, setError] = createSignal<string>()
-  const [stored, setOwner] = useExtensionUiState<Item['owner']>('owner', 'user')
+  const [stored, setOwner] = useUiState<Item['owner']>(OWNER, 'user')
   const owner = (): Item['owner'] => (stored() === 'ultimate' ? 'ultimate' : 'user')
   const submit = async () => {
     const trimmed = text().trim()

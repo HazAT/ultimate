@@ -8,7 +8,7 @@ it had as part of conversations.
 
 Declared in `points.web.ts`, so optional extensions add to the sidebar without it importing them:
 
-- `sidebar.under-ultimate`: rows under @ultimate's (the board fills it).
+- `sidebar.under-ultimate`: rows under @ultimate's (the Inbox fills it).
 - `sidebar.under-row`: rows under a conversation's row .
 - `sidebar.unlisted`: conversations left out of every list (side-chat names every side chat; `listed.web.ts`).
 - `sidebar.preview-up`: whether a branch has a preview running (instance provides it), shown as `preview up`.

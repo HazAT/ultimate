@@ -22,4 +22,4 @@ The extension is core tier, so `extensions.disable` ignores it. A machine whose 
 ## Actions
 
 - `status`: `{ firstRun }`, true until Get ready was finished or skipped, false while onboarding is off.
-- `firstRunDone`: records completion in the user home's `.ultimate/onboarding.json`; user-only.
+- `firstRunDone`: records completion in the user home's `.ultimate/onboarding.json`.

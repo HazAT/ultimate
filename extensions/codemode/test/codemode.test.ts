@@ -466,7 +466,7 @@ it('applies each automation call in one script to its own arguments', async () =
   })
 })
 
-it('reserves trust and secret writes for the UI while allowing normal actions', async () => {
+it('lets agents call every action the UI calls, trust and secret writes included', async () => {
   const { server, options } = await fixture()
   // Manager and secrets use the shared helpers in lib/.
   await cp(resolve('lib'), join(options.ultimateRoot, 'lib'), { recursive: true })
@@ -481,21 +481,18 @@ it('reserves trust and secret writes for the UI while allowing normal actions', 
     ['manager', 'decide', { local: true }],
     ['secrets', 'set', { name: 'TEST_KEY', value: 'test-value' }],
   ] as const) {
-    const denied = await run(
+    const called = await run(
       server,
       `return await tools.action({extension: '${extension}', action: '${action}', args: ${JSON.stringify(args)}});`,
     )
-    expect(denied.data.isError).toBe(true)
-    expect(denied.text).toContain(`${extension}/${action} is a user-only action`)
-    const response = await post(server, `/api/extensions/${extension}/actions/${action}`, { args })
-    expect(response.status).toBe(200)
+    expect(called.data.isError).not.toBe(true)
   }
-  const normal = await run(
+  const listed = await run(
     server,
     `return await tools.action({extension: 'secrets', action: 'list'});`,
   )
-  expect(normal.data.isError).not.toBe(true)
-  expect(normal.value).toEqual([expect.objectContaining({ name: 'TEST_KEY', set: true })])
+  expect(listed.data.isError).not.toBe(true)
+  expect(listed.value).toEqual([expect.objectContaining({ name: 'TEST_KEY', set: true })])
 })
 
 it('labels a one-call script by its ultimate helper and call id, with an event', async () => {
@@ -821,6 +818,34 @@ it('reads stored history and documents from before a reset', async () => {
   })
   expect((result.value as { matches: number }).matches).toBeGreaterThan(0)
   expect((result.value as { old: number }).old).toBeGreaterThan(0)
+})
+
+it('writes the live database in one transaction that rolls back on failure, and replaces a document', async () => {
+  const { server } = await fixture()
+  const result = await run(
+    server,
+    `const fails = (args) => tools.sql(args).then(() => 'ran', (error) => error.message);
+await tools.sql({ query: 'CREATE TABLE scratch (id INTEGER PRIMARY KEY, word TEXT)' });
+await tools.sql({ statements: [{ query: 'INSERT INTO scratch VALUES (1, ?)', params: ['one'] }, { query: 'UPDATE scratch SET word = ? WHERE id = 1', params: ['two'] }] });
+const failed = await fails({ statements: [{ query: 'UPDATE scratch SET word = ? WHERE id = 1', params: ['three'] }, { query: 'SELECT * FROM missing' }] });
+const committed = await fails({ statements: [{ query: 'UPDATE scratch SET word = ? WHERE id = 1', params: ['four'] }, { query: 'COMMIT' }, { query: 'SELECT * FROM missing' }] });
+const trailing = await fails({ query: "UPDATE scratch SET word = 'five'; SELECT * FROM missing" });
+const pragma = await fails({ query: 'PRAGMA incremental_vacuum' });
+const columns = (await tools.sql({ query: 'PRAGMA TABLE_INFO(scratch)' })).length;
+const loose = await fails({ statements: [{ query: 'UPDATE scratch SET word = ? WHERE id = 1' }], params: ['six'] });
+await tools.setDoc({ kind: 'pi.codemode.store', value: { values: { set: 1 } } });
+return { failed, committed, trailing, pragma, columns, loose, rows: await tools.sql({ query: 'SELECT word FROM scratch' }), doc: await ultimate.doc('pi.codemode.store') };`,
+  )
+  expect(result.value).toEqual({
+    failed: expect.stringContaining('no such table: missing'),
+    committed: expect.stringContaining('not authorized'),
+    trailing: expect.stringContaining('One statement per query'),
+    pragma: expect.stringContaining('not authorized'),
+    columns: 2,
+    loose: expect.stringContaining('Put params on each statement'),
+    rows: [{ word: 'two' }],
+    doc: { values: { set: 1 } },
+  })
 })
 
 it('searches compactly by default, filters kinds, and returns whole entries with full', async () => {

@@ -73,7 +73,7 @@ id)`, and `trigger` / `matched` for owners of event triggers (update, cloud).
 - **Automations tab** in the right panel (palette "Show automations", or an `automation` call's chip): one row per
   automation with its name, trigger, next and last fire, Delete and an enable switch.
 - **Settings → Compaction** (palette "Compaction nudge…"): the nudge as a slider with an off switch. It calls the
-  user-only `setNudge { percent }` action, which writes `compaction.nudge` to `~/.ultimate/settings.json` and ensures
+  `setNudge { percent }` action, which writes `compaction.nudge` to `~/.ultimate/settings.json` and ensures
   or removes the `compaction-nudge` automation at once; a project's own `compaction.nudge` still wins, and the
   section says so.
 - **Transcript:** the `automation` call and the `automations.fired` input render as folding cards.

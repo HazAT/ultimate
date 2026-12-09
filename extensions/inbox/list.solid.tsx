@@ -98,12 +98,12 @@ export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.El
     switchConversation(conversation)
   }
   const keys = () => ({ when: () => !props.phone && !!current(), repeat: true })
-  useShortcut('j', move(1), () => ({ ...keys(), description: 'Board: next item' }))
-  useShortcut('k', move(-1), () => ({ ...keys(), description: 'Board: previous item' }))
+  useShortcut('j', move(1), () => ({ ...keys(), description: 'Inbox: next item' }))
+  useShortcut('k', move(-1), () => ({ ...keys(), description: 'Inbox: previous item' }))
   useShortcut('shift+o', open, () => ({
     ...keys(),
     repeat: false,
-    description: 'Board: open its conversation',
+    description: 'Inbox: open its conversation',
   }))
 
   return (

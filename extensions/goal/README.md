@@ -16,10 +16,10 @@ While a goal is open, the input that starts a run carries a hidden `goal.note` (
 
 ## Hands-off
 
-1. The user opens ⌘K **Go hands-off…** and writes the goal in their own words, or presses **Start this goal** on a goal @ultimate proposed with `goal {action: 'propose', text}`, after editing it if they like. User-only `start` opens a goal with `handsOff` on @ultimate's conversation and submits a `goal.started` input to it (request id `goal.started:N`, a follow-up when busy).
-2. Its note tells @ultimate to decide what it would ask the user, record each decision with `decide`, and keep going; secrets, logins and force pushes stay the user's.
+1. The user opens ⌘K **Go hands-off…** and writes the goal in their own words, or presses **Start this goal** on a goal @ultimate proposed with `goal {action: 'propose', text}`, after editing it if they like; @ultimate can also start one itself with the `start` action. `start` opens a goal with `handsOff` on @ultimate's conversation and submits a `goal.started` input to it (request id `goal.started:N`, a follow-up when busy).
+2. Its note tells @ultimate to decide what it would ask the user, record each decision with `decide`, and keep going; force pushes stay the user's.
 3. **Goal reminder.** A built-in "Goal reminder · goal N" automation (key `goal-reminder-N`) wakes @ultimate `every 30m`, kept in line in the same commit as every change through `AutomationsApi.ensure`: on while the goal runs, paused while `pause {reason}` waits on the user (until `resume`), removed once it ends. On a fire the note adds what to check: the goal's branches, the lander queue, reactor lag and watchdog cards.
-4. The goal ends when @ultimate finishes it or the user presses **End hands-off** (user-only `end`). Either way a `goal.report` card is written into @ultimate's conversation (`goal.report:N`), and from then on it asks the user as usual.
+4. The goal ends when @ultimate finishes it or the user presses **End hands-off** (`end`, which @ultimate can call too). Either way a `goal.report` card is written into @ultimate's conversation (`goal.report:N`), and from then on it asks the user as usual.
 
 ## UI
 
@@ -31,6 +31,6 @@ While a goal is open, the input that starts a run carries a hidden `goal.note` (
 
 ## Actions
 
-- `start { text, proposal? }` → @ultimate's new hands-off goal; `proposal` is the id of the proposal's tool call. User-only.
-- `end` → the ended hands-off goal. User-only.
+- `start { text, proposal? }` → @ultimate's new hands-off goal; `proposal` is the id of the proposal's tool call.
+- `end` → the ended hands-off goal.
 - `images { goal, entry }` → the images of a decision's screenshot entry, on the calling conversation's goal.

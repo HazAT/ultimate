@@ -15,17 +15,17 @@ export type Subscription = {
   origin: string
 }
 
-/** `null` → `{ key }`: the VAPID public key to subscribe with (base64url), made on first call. User-only. */
+/** `null` → `{ key }`: the VAPID public key to subscribe with (base64url), made on first call. */
 export const KeyAction = actionRef<null, { key: string }>('push', 'key')
-/** `{ subscription }` → `null`: push to this browser from now on; sent again on every load. User-only. */
+/** `{ subscription }` → `null`: push to this browser from now on; sent again on every load. */
 export const SubscribeAction = actionRef<{ subscription: Subscription }, null>('push', 'subscribe')
-/** `{ endpoint }` → `null`: stop pushing to that browser. User-only. */
+/** `{ endpoint }` → `null`: stop pushing to that browser. */
 export const UnsubscribeAction = actionRef<{ endpoint: string }, null>('push', 'unsubscribe')
-/** `{ endpoint }` → `{ status }`: push a test now; `status` is the push service's HTTP status. User-only. */
+/** `{ endpoint }` → `{ status }`: push a test now; `status` is the push service's HTTP status. */
 export const TestAction = actionRef<{ endpoint: string }, { status: number }>('push', 'test')
 /**
  * `{ endpoint, visible }` → `null`: that browser shows the app (sent every 10 s while shown) or hid it. A browser
- * seen on screen in the last 15 s gets no push. User-only.
+ * seen on screen in the last 15 s gets no push.
  */
 export const PresentAction = actionRef<{ endpoint: string; visible: boolean }, null>(
   'push',

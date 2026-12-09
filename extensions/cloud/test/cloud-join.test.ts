@@ -5,13 +5,11 @@ import type { AddressInfo } from 'node:net'
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { join as path, resolve } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import { writeSecret } from '../../secrets/store.ts'
 import { cloudUrl, join, joinState, saveCloud } from '../join.ts'
 import type { JoinDeps } from '../join.ts'
 import { readStore } from '../../../lib/secrets.ts'
 import { writeJson } from '../../../lib/json-file.ts'
-import { context } from '../../../server/harness.ts'
 import { fauxServer, post, temp } from '../../../test/helpers.ts'
 
 const TOKEN = 'fleet-token-7f3e'
@@ -206,7 +204,7 @@ it('names the step that failed when the secrets cannot be saved, and keeps setti
   expect(await settings()).toEqual({})
 })
 
-it.concurrent('runs cloud.join for the UI and refuses it to agents', async () => {
+it.concurrent('runs cloud.join for the UI without returning secrets', async () => {
   const userHome = await temp('ultimate-join-server-')
   await mkdir(path(userHome, 'project'))
   await writeJson(path(userHome, '.ultimate/settings.json'), { extensions: { enable: ['cloud'] } })
@@ -226,27 +224,6 @@ it.concurrent('runs cloud.join for the UI and refuses it to agents', async () =>
     expect(state.data.result.joined).toMatchObject({ machine: 'rog' })
     // The answer carries no secret values.
     expect(JSON.stringify([ui.data, state.data])).not.toMatch(new RegExp(`${TOKEN}|${KEY}`))
-
-    const args = JSON.stringify(input({ machine: 'agent-machine' }))
-    server.host.faux!.setResponses([
-      fauxAssistantMessage(
-        [
-          fauxToolCall('codemode', {
-            code: `return await tools.action({extension: 'cloud', action: 'join', args: ${args}});`,
-          }),
-        ],
-        { stopReason: 'toolUse' },
-      ),
-      fauxAssistantMessage('Done'),
-    ])
-    await server.root.submit({ type: 'input', content: 'join the fleet' }, context)
-    await server.harness.waitForIdle(context)
-    const view = await server.root.context(context)
-    const result = view.entries.findLast((entry) => entry.kind === 'pi.tool-result')!
-    expect(JSON.stringify(result.model)).toContain('cloud/join is a user-only action')
-    expect(
-      JSON.parse(await readFile(path(userHome, '.ultimate/settings.json'), 'utf8')).cloud.machine,
-    ).toBe('rog')
   } finally {
     await server.close()
   }

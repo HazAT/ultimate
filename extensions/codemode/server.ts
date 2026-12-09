@@ -15,7 +15,7 @@ import type {
 import { withAbortSignal } from '@earendil-works/chord/context'
 import type { Context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
-import { obj, opt, str, unknown } from '@earendil-works/pi-schema'
+import { arr, num, obj, opt, str, unknown } from '@earendil-works/pi-schema'
 import {
   CODEMODE_OPTIONS_PREFIX,
   CodemodeSandbox,
@@ -67,6 +67,7 @@ import {
 import type { Call } from './summary.ts'
 import { MAX_MODEL_CALLS, modelCallLimits } from './models.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
+import type { SQLInputValue } from 'node:sqlite'
 
 const RetiredStore = defineDoc({
   kind: 'codemode.store',
@@ -198,14 +199,20 @@ function localReads(host: ExtensionHost, context: Context) {
       return host.trace.tree(traceId)
     },
     doc: async ([kind, conversation]) => {
-      const token =
-        host.doc(kind as string) ??
-        [AgentDoc, InboxDoc, LiveDoc, UsageDoc].find((doc) => doc.definition.kind === kind)
-      if (!token) throw new Error(`Unknown conversation document: ${String(kind)}`)
-      const snapshot = await host.harness().snapshot(token, id(conversation), context)
-      return snapshot ?? token.definition.initial()
+      const snapshot = await host
+        .harness()
+        .snapshot(docToken(host, kind), id(conversation), context)
+      return snapshot ?? docToken(host, kind).definition.initial()
     },
   } satisfies Record<Read, (args: unknown[]) => unknown>
+}
+
+function docToken(host: ExtensionHost, kind: unknown) {
+  const token =
+    host.doc(kind as string) ??
+    [AgentDoc, InboxDoc, LiveDoc, UsageDoc].find((doc) => doc.definition.kind === kind)
+  if (!token) throw new Error(`Unknown conversation document: ${String(kind)}`)
+  return token
 }
 
 type Helper = {
@@ -445,6 +452,57 @@ export default function codemode(host: ExtensionHost) {
       }
     },
   })
+  const sqlTool = defineTool({
+    name: 'sql',
+    description:
+      "SQL on the live database (state.sqlite) through the harness's own connection: {query, params?} for one statement, or {statements: [{query, params?}, …]} run in one transaction that rolls back when any fails; returns the rows (a list per statement). Transaction control, ATTACH and pragmas other than schema reads (table_info, index_list, …) are refused. The running harness caches documents, conversations and tasks and does not see raw writes to them; change those with tools.setDoc or tools.action.",
+    parameters: obj({
+      query: opt(str()),
+      params: opt(arr(unknown())),
+      statements: opt(arr(obj({ query: str(), params: opt(arr(unknown())) }))),
+    }),
+    structuredOutputSchema: unknown(),
+    callers: ['tools'],
+    replay: 'unsafe',
+    async execute({ query, params, statements }) {
+      if ((query === undefined) === (statements === undefined))
+        throw new Error('Pass query or statements, not both')
+      if (statements && params !== undefined)
+        throw new Error('Put params on each statement: {statements: [{query, params}]}')
+      const batch = statements ?? [{ query: query!, params }]
+      const results = await host.sql(
+        batch.map((statement) => [statement.query, (statement.params ?? []) as SQLInputValue[]]),
+      )
+      const value = asJson(statements ? results : results[0]) ?? null
+      return {
+        output: [{ type: 'text', text: JSON.stringify(value) }],
+        structuredOutput: value,
+      }
+    },
+  })
+  const setDocTool = defineTool({
+    name: 'setDoc',
+    description:
+      'Replace a conversation document of kind (as ultimate.doc reads it) with value in one harness commit; conversationId defaults to this conversation. Returns the new value.',
+    parameters: obj({ kind: str(), value: unknown(), conversationId: opt(num()) }),
+    structuredOutputSchema: unknown(),
+    callers: ['tools'],
+    replay: 'unsafe',
+    async execute({ kind, value, conversationId }, api, context) {
+      if (!value || typeof value !== 'object' || Array.isArray(value))
+        throw new Error('value must be an object')
+      const written = await host.harness().commit(async (tx) => {
+        const doc = await tx.doc(docToken(host, kind), id(conversationId ?? api.conversationId))
+        for (const key of Object.keys(doc)) delete doc[key]
+        Object.assign(doc, value)
+        return asJson(doc)
+      }, context)
+      return {
+        output: [{ type: 'text', text: JSON.stringify(written) }],
+        structuredOutput: written ?? null,
+      }
+    },
+  })
   const copyRetiredStoreOnce = (api: HookApi, context: Context) =>
     host.harness().commit(async (tx) => {
       const marker = await tx.doc(StoreCopied, api.conversationId)
@@ -570,6 +628,8 @@ export default function codemode(host: ExtensionHost) {
           : tool,
       ),
       actionTool,
+      sqlTool,
+      setDocTool,
     ],
     hooks: [
       modelCallLimits(() => host.harness()),
@@ -627,7 +687,7 @@ export default function codemode(host: ExtensionHost) {
             ' Discover extension contracts with ultimate.apis() and read one with ultimate.api(name); act on them through tools.action({extension, action, args}).' +
             ' A subagent started from a script runs in the background; wait for it at top level.',
           `A script makes at most ${MAX_MODEL_CALLS} models.classify/generateImages calls; its result ends with a usage line. A script resumes after a restart; keep long-run progress with store() so a later call can continue.`,
-          `Read-only introspection globals (each result is journaled):\n${reference}\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
+          `Globals over the whole harness (each result is journaled):\n${reference}\nTo change any of it: \`tools.action\` calls every action the UI calls, \`tools.setDoc\` replaces a document and \`tools.sql\` runs SQL on the live database.\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
           sameTools,
           scriptOnly,
         ]

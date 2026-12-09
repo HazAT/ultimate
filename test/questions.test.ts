@@ -8,10 +8,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { context, prepareHarness } from '../server/harness.ts'
 import type { OpenHost } from '../server/harness.ts'
 import type { ActionContext } from '../server/actions.ts'
-import messagesExtension, {
-  actions as messageActions,
-  userActions,
-} from '../extensions/messages/server.ts'
+import messagesExtension, { actions as messageActions } from '../extensions/messages/server.ts'
 import { Started } from '../extensions/messages/addresses.ts'
 import { Messages } from '../extensions/messages/api.ts'
 import type { Message, Question } from '../extensions/messages/api.ts'
@@ -298,7 +295,6 @@ describe('questions on a message', () => {
     const f = await fixture()
     const id = await f.ultimate()
     const { message } = await f.ask(id, { text: 'Decide these.', questions: decisions })
-    expect(userActions).toEqual(['answer', 'dismiss', 'remote'])
     await expect(
       f.answer({ messageId: message!.id, answers: [{ question: 'Unknown', answer: 'Yes' }] }),
     ).rejects.toThrow('Unknown question')

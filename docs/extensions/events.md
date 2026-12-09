@@ -31,7 +31,7 @@ wait on any other name fails at once. `{ fails: '<event>' }` marks an event that
   the root's feed of the latest 100 events.
 
 Each distinct `host.notice` message of a facet, and each distinct notice of the core (extension `core`), is recorded as an
-`ultimate.notice` event once storage is open; the System surface shows them, and the board keeps each as a notice item
+`ultimate.notice` event once storage is open; the System surface shows them, and the Inbox keeps each as a notice item
 until the user dismisses it.
 Keep events few and small: they are history.
 
