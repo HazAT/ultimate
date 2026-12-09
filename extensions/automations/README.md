@@ -77,4 +77,4 @@ id)`, and `trigger` / `matched` for owners of event triggers (update, cloud).
   or removes the `compaction-nudge` automation at once; a project's own `compaction.nudge` still wins, and the
   section says so.
 - **Transcript:** the `automation` call and the `automations.fired` input render as folding cards.
-- **Waits:** the `WaitTimers` point gives the sidebar each branch's next timer.
+- **Waits:** the `WaitTimers` point gives the sidebar each branch's next one-shot timer (`at`/`in`); recurring schedules are not waits.

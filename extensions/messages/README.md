@@ -82,7 +82,7 @@ Routing cannot loop: answers go only up, to the starter.
 
 ### Waits
 
-A conversation's wait is derived from existing records, in order: work, an open user question, a subscribed timer (the
+A conversation's wait is derived from existing records, in order: work, an open user question, a subscribed one-shot timer (the
 `WaitTimers` point, which automations provides). Rows name it (`waits on <timer> · <time>`). A branch that only
 reported, or @ultimate after messaging another project, waits on nothing.
 

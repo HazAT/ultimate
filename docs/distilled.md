@@ -111,3 +111,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | H. Settings page (with tests; 356 / 809 without)                                                                                       | 361     | 953   |
 | 13. Prompts follow the code (no tests)                                                                                                 | 59      | 77    |
 | 14. Questions into messages (with tests; 311 / 161 without)                                                                            | 369     | 194   |
+| 15. Only one-shot timers are waits (with tests; 1 / 1 without)                                                                         | 3       | 45    |
