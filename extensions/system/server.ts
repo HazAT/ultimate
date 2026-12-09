@@ -13,6 +13,7 @@ import {
   NavigatedAction,
   PollsAction,
   StartedAction,
+  AbortTaskAction,
   StreamAction,
   TreeAction,
 } from './refs.ts'
@@ -585,6 +586,11 @@ export const actions = {
     return host
       .harness()
       .commit(async (tx) => (await tx.task(parseTaskId(Number(id))))?.startedAt, BACKGROUND_CONTEXT)
+  }),
+  abortTask: implementAction(AbortTaskAction, (args, { host }) => {
+    const id = record(args).id
+    if (!Number.isSafeInteger(id)) throw new Error('Expected { id }')
+    return host.harness().abortTask(parseTaskId(Number(id)), BACKGROUND_CONTEXT)
   }),
   tree: implementAction(TreeAction, async (args, { host }) => {
     const trace = record(args).trace

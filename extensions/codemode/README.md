@@ -16,7 +16,7 @@ naming the model-only ones (`callers: ['model']`, such as `restart`, `write` and
   a restart interrupts reruns from its start, gets the recorded results in order and continues live, so a finished bash
   command or paid classify call never runs twice. A rerun that takes another path fails instead, and so does a nested
   `replay: 'unsafe'` call the restart interrupted, rather than running again.
-- **Script-only tools.** `action` has `callers: ['tools']` and `replay: 'unsafe'`. `lib/agents.ts`
+- **Script-only tools.** `action`, `sql` and `setDoc` have `callers: ['tools']` and `replay: 'unsafe'`. `lib/agents.ts`
   `definitionAgent` keeps it in a definition's tools when it has codemode, so subagents get them too.
 - **Subagents in scripts.** A nested `subagent` start or message always runs in the background, so its answer arrives
   as a report; a nested `wait` or explicit `background: false` is refused with "wait at top level".
@@ -32,8 +32,8 @@ fullOutputPath? }`, tool calls in call order (globals are not listed).
 
 ## Introspection and writes
 
-Only inside codemode. The prompt lists the helpers; their full signatures are here. Agents may read and change any
-harness state: `sql` and `setDoc` write, `tools.action` calls every action the UI calls.
+Only inside codemode. The prompt lists the helpers; their full signatures are here. To change any of that state, see
+[Writes from scripts](#writes-from-scripts).
 
 ```ts
 declare const ultimate: {
@@ -150,15 +150,6 @@ declare const ultimate: {
     replaced: { name: string; path: string; source: string }[]
     projectSetup: 'trusted' | 'declined' | 'undecided'
   }>
-  /**
-   * SQL on the live database (`state.sqlite`), through the harness's own connection: one statement with its params, or
-   * a list of `[query, params?]` run in one transaction that rolls back when any fails. Returns the rows (per statement).
-   * The running harness caches documents, conversations and tasks, and does not see raw writes to those tables; change
-   * them with `setDoc` or `tools.action`.
-   */
-  sql(query: string | [string, unknown[]?][], params?: unknown[]): Promise<unknown>
-  /** Replace a conversation document of `kind` (as `doc` reads it) with `value` in one commit; defaults to this conversation. */
-  setDoc(kind: string, value: object, conversationId?: number): Promise<unknown>
   /** Read an exported extension document or pi.agent, pi.inbox, pi.live or pi.usage by kind; defaults to this conversation, or to conversation 1 in another project. */
   doc(
     kind: string,
@@ -200,11 +191,24 @@ unreachable machine or unknown name fails with a sentence naming it. Answers are
 the instance lives in `lib/remote.ts`, shared with `message {to: 'project:<name>'}` (see
 [Messages](../messages/README.md#other-projects-ultimates)).
 
-## Actions from scripts
+## Writes from scripts
 
-`tools.action({ extension, action, args? })` calls an extension action on behalf of this conversation, resolving to its
-JSON result or rejecting with its error; every action the UI calls is open to it. Side
-effects of actions and nested tools are not rolled back when the script fails.
+Agents may change any harness state. Three script-only tools (`callers: ['tools']`, `replay: 'unsafe'`, so a restart
+never runs one twice) do it:
+
+- `tools.action({ extension, action, args? })` calls an extension action on behalf of this conversation, resolving to
+  its JSON result or rejecting with its error; every action the UI calls is open to it. A call to an extension with
+  `traceSealed` (secrets, models, cloud) reaches the summary model as its extension and action only.
+- `tools.setDoc({ kind, value, conversationId? })` replaces a conversation document (any kind `ultimate.doc` reads) in
+  one harness commit.
+- `tools.sql({ query, params? })` or `tools.sql({ statements: [{ query, params? }, …] })` runs SQL on `state.sqlite`
+  through the harness's own connection and queue, in one transaction that rolls back when a statement fails, and
+  returns the rows (a list per statement, at most 10,000 each). SQLite's authorizer refuses transaction control,
+  savepoints, `ATTACH` and pragma writes, and text after a query's first statement is an error, so a failed batch
+  never leaves part of it committed. The running harness caches documents, conversations and tasks and does not see
+  raw writes to their tables: change those through `setDoc` or an action.
+
+Side effects of actions and nested tools are not rolled back when the script fails.
 
 ## Store
 

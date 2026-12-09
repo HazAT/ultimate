@@ -309,8 +309,8 @@ export async function act(
 }
 
 const reportText = (goal: Goal) =>
-  goal.ended?.by === 'user'
-    ? `The user ended hands-off goal ${goal.id}. From now on ask them as usual.`
+  goal.ended?.outcome === 'ended'
+    ? `${goal.ended.by === 'user' ? 'The user' : 'An agent'} ended hands-off goal ${goal.id}. From now on ask them as usual.`
     : `Hands-off goal ${goal.id} ended (${goal.ended?.outcome}); its report card is here for the user. From now on ask them as usual.`
 
 async function goalNotice(
@@ -355,7 +355,7 @@ async function syncGoalReminder(host: ExtensionHost, tx: Tx, id: ConversationId,
 }
 
 export const actions = {
-  start: implementAction(StartAction, (args, { host, by }) =>
+  start: implementAction(StartAction, (args, { host, by, conversationId }) =>
     host.harness().commit(async (tx) => {
       const ultimate = await ultimateId(tx)
       const goal = await start(tx, ultimate, field(args, 'text'), Date.now(), {
@@ -368,7 +368,11 @@ export const actions = {
         ultimate,
         'goal.started',
         goal,
-        by.source === 'agent' ? '@ultimate' : 'The user',
+        by.source !== 'agent'
+          ? 'The user'
+          : conversationId === ultimate
+            ? 'You'
+            : `#${conversationId}`,
       )
       await syncGoalReminder(host, tx, ultimate, goal.id)
       return detachGoal(goal)

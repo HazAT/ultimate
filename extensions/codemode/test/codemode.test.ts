@@ -860,14 +860,19 @@ it('writes the live database in one transaction that rolls back on failure, and 
   const { server } = await fixture()
   const result = await run(
     server,
-    `await ultimate.sql('CREATE TABLE scratch (id INTEGER PRIMARY KEY, word TEXT)');
-await ultimate.sql([['INSERT INTO scratch VALUES (1, ?)', ['one']], ['UPDATE scratch SET word = ? WHERE id = 1', ['two']]]);
-const failed = await ultimate.sql([['UPDATE scratch SET word = ? WHERE id = 1', ['three']], ['SELECT * FROM missing']]).then(() => 'ran', (error) => error.message);
-await ultimate.setDoc('pi.codemode.store', { values: { set: 1 } });
-return { failed, rows: await ultimate.sql('SELECT word FROM scratch'), doc: await ultimate.doc('pi.codemode.store') };`,
+    `const fails = (args) => tools.sql(args).then(() => 'ran', (error) => error.message);
+await tools.sql({ query: 'CREATE TABLE scratch (id INTEGER PRIMARY KEY, word TEXT)' });
+await tools.sql({ statements: [{ query: 'INSERT INTO scratch VALUES (1, ?)', params: ['one'] }, { query: 'UPDATE scratch SET word = ? WHERE id = 1', params: ['two'] }] });
+const failed = await fails({ statements: [{ query: 'UPDATE scratch SET word = ? WHERE id = 1', params: ['three'] }, { query: 'SELECT * FROM missing' }] });
+const committed = await fails({ statements: [{ query: 'UPDATE scratch SET word = ? WHERE id = 1', params: ['four'] }, { query: 'COMMIT' }, { query: 'SELECT * FROM missing' }] });
+const trailing = await fails({ query: "UPDATE scratch SET word = 'five'; SELECT * FROM missing" });
+await tools.setDoc({ kind: 'pi.codemode.store', value: { values: { set: 1 } } });
+return { failed, committed, trailing, rows: await tools.sql({ query: 'SELECT word FROM scratch' }), doc: await ultimate.doc('pi.codemode.store') };`,
   )
   expect(result.value).toEqual({
     failed: expect.stringContaining('no such table: missing'),
+    committed: expect.stringContaining('not authorized'),
+    trailing: expect.stringContaining('One statement per query'),
     rows: [{ word: 'two' }],
     doc: { values: { set: 1 } },
   })

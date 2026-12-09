@@ -202,6 +202,7 @@ async function fixture(
       want: () => undefined,
       catalogue: () => ({ apis: [], missing: [], cycles: [] }),
       trace: {
+        sealed: () => false,
         query: () => [],
         page: () => ({ rows: [], last: 0 }),
         tree: () => [],

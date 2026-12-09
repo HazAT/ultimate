@@ -15,7 +15,7 @@ import type {
 import { withAbortSignal } from '@earendil-works/chord/context'
 import type { Context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
-import { obj, opt, str, unknown } from '@earendil-works/pi-schema'
+import { arr, num, obj, opt, str, unknown } from '@earendil-works/pi-schema'
 import {
   CODEMODE_OPTIONS_PREFIX,
   CodemodeSandbox,
@@ -67,7 +67,7 @@ import {
 import type { Call } from './summary.ts'
 import { MAX_MODEL_CALLS, modelCallLimits } from './models.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite'
+import type { SQLInputValue } from 'node:sqlite'
 
 const RetiredStore = defineDoc({
   kind: 'codemode.store',
@@ -334,37 +334,6 @@ function helpers(host: ExtensionHost): Helper[] {
       execute: () => agentDefinitions(host),
     },
     {
-      name: 'sql',
-      summary:
-        '(query, params?) → rows, or ([[query, params?], …]) → rows per statement: SQL on the live database in one transaction, rolled back when a statement fails. The running harness caches documents, conversations and tasks and does not see raw writes to them; change those with setDoc or tools.action',
-      execute: async ([query, params]) => {
-        const batch = Array.isArray(query)
-        const statements = (batch ? query : [[query, params]]).map((statement: unknown) => {
-          const [text, values] = Array.isArray(statement) ? statement : []
-          if (typeof text !== 'string' || !text.trim()) throw new Error('query must be nonempty')
-          if (values !== undefined && !Array.isArray(values))
-            throw new Error('params must be an array')
-          return [text, (values ?? []) as SqliteValue[]] as [string, SqliteValue[]]
-        })
-        const results = await host.sql(statements)
-        return batch ? results : results[0]
-      },
-    },
-    {
-      name: 'setDoc',
-      summary: '(kind, value, conversationId?) — replace a conversation document',
-      execute: ([kind, value, conversation], conversationId, context) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value))
-          throw new Error('value must be an object')
-        return host.harness().commit(async (tx) => {
-          const doc = await tx.doc(docToken(host, kind), id(conversation ?? conversationId))
-          for (const key of Object.keys(doc)) delete doc[key]
-          Object.assign(doc, value)
-          return asJson(doc)
-        }, context)
-      },
-    },
-    {
       name: 'doc',
       summary: '(kind, conversationId?, options?) — conversation document',
       execute: async ([kind, conversation, options], conversationId, context) => {
@@ -483,6 +452,55 @@ export default function codemode(host: ExtensionHost) {
       }
     },
   })
+  const sqlTool = defineTool({
+    name: 'sql',
+    description:
+      "SQL on the live database (state.sqlite) through the harness's own connection: {query, params?} for one statement, or {statements: [{query, params?}, …]} run in one transaction that rolls back when any fails; returns the rows (a list per statement). Transaction control, ATTACH and pragma writes are refused. The running harness caches documents, conversations and tasks and does not see raw writes to them; change those with tools.setDoc or tools.action.",
+    parameters: obj({
+      query: opt(str()),
+      params: opt(arr(unknown())),
+      statements: opt(arr(obj({ query: str(), params: opt(arr(unknown())) }))),
+    }),
+    structuredOutputSchema: unknown(),
+    callers: ['tools'],
+    replay: 'unsafe',
+    async execute({ query, params, statements }) {
+      if ((query === undefined) === (statements === undefined))
+        throw new Error('Pass query or statements, not both')
+      const batch = statements ?? [{ query: query!, params }]
+      const results = await host.sql(
+        batch.map((statement) => [statement.query, (statement.params ?? []) as SQLInputValue[]]),
+      )
+      const value = asJson(statements ? results : results[0]) ?? null
+      return {
+        output: [{ type: 'text', text: JSON.stringify(value) }],
+        structuredOutput: value,
+      }
+    },
+  })
+  const setDocTool = defineTool({
+    name: 'setDoc',
+    description:
+      'Replace a conversation document of kind (as ultimate.doc reads it) with value in one harness commit; conversationId defaults to this conversation. Returns the new value.',
+    parameters: obj({ kind: str(), value: unknown(), conversationId: opt(num()) }),
+    structuredOutputSchema: unknown(),
+    callers: ['tools'],
+    replay: 'unsafe',
+    async execute({ kind, value, conversationId }, api, context) {
+      if (!value || typeof value !== 'object' || Array.isArray(value))
+        throw new Error('value must be an object')
+      const written = await host.harness().commit(async (tx) => {
+        const doc = await tx.doc(docToken(host, kind), id(conversationId ?? api.conversationId))
+        for (const key of Object.keys(doc)) delete doc[key]
+        Object.assign(doc, value)
+        return asJson(doc)
+      }, context)
+      return {
+        output: [{ type: 'text', text: JSON.stringify(written) }],
+        structuredOutput: written ?? null,
+      }
+    },
+  })
   const copyRetiredStoreOnce = (api: HookApi, context: Context) =>
     host.harness().commit(async (tx) => {
       const marker = await tx.doc(StoreCopied, api.conversationId)
@@ -498,7 +516,7 @@ export default function codemode(host: ExtensionHost) {
     const details = result.details as CodemodeToolDetails | undefined
     const helperCalls = helperCallsByTask.get(api.taskId)
     helperCallsByTask.delete(api.taskId)
-    const calls = [...(helperCalls ?? []), ...summaryCalls(details?.calls ?? [])]
+    const calls = [...(helperCalls ?? []), ...summaryCalls(details?.calls ?? [], host.trace.sealed)]
     const error = result.isError ? SCRIPT_FAILED : undefined
     return host.harness().commit(async (tx) => {
       const doc = await tx.doc(SummaryDoc, api.conversationId)
@@ -608,6 +626,8 @@ export default function codemode(host: ExtensionHost) {
           : tool,
       ),
       actionTool,
+      sqlTool,
+      setDocTool,
     ],
     hooks: [
       modelCallLimits(() => host.harness()),
@@ -665,7 +685,7 @@ export default function codemode(host: ExtensionHost) {
             ' Discover extension contracts with ultimate.apis() and read one with ultimate.api(name); act on them through tools.action({extension, action, args}).' +
             ' A subagent started from a script runs in the background; wait for it at top level.',
           `A script makes at most ${MAX_MODEL_CALLS} models.classify/generateImages calls; its result ends with a usage line. A script resumes after a restart; keep long-run progress with store() so a later call can continue.`,
-          `Globals over the whole harness (each result is journaled); \`sql\` and \`setDoc\` write, and \`tools.action\` calls every action the UI calls:\n${reference}\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
+          `Globals over the whole harness (each result is journaled):\n${reference}\nTo change any of it: \`tools.action\` calls every action the UI calls, \`tools.setDoc\` replaces a document and \`tools.sql\` runs SQL on the live database.\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
           sameTools,
           scriptOnly,
         ]
