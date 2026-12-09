@@ -49,6 +49,8 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
    `taskGraph` and `catalogue` in codemode instead of `debug`. Context keeps only the token header above a
    conversation. Status keeps only what the projects rail reads. Watchdog stays as code: its retry checks the
    conversation at fire time and sends its own request id, which an automation's fire cannot do.
+   D. **One message tool.** `note` becomes `message {wake: false}`, `tell` becomes `message {to: 'project:<name>',
+   machine?}`, and `notify` becomes an automation on `conversations.answered` with `once: true`.
 
 ## Later
 
@@ -77,3 +79,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | B. Side chat off by default                                                                                                            | 11      | 33    |
 | 6. @ultimate is the tally                                                                                                              | 6811    | 806   |
 | 6b. Branches start from a handoff                                                                                                      | 48      | 34    |
+| D. One message tool                                                                                                                    | 1293    | 398   |
