@@ -274,8 +274,17 @@ export function counterparts(
   ]
 }
 
-export const answerTo = (messages: readonly Message[], question: Message) =>
-  messages.find((m) => m.from === 'user' && m.re === question.id)
+export const answersTo = (messages: readonly Message[], question: Message) =>
+  messages.filter((m) => m.from === 'user' && m.re === question.id)
+
+export function isDismissal(messages: readonly Message[], reply: Message) {
+  const question = messages.find((m) => m.id === reply.re)
+  return (
+    question?.state === 'dismissed' &&
+    question.closed === undefined &&
+    answersTo(messages, question).at(-1)?.id === reply.id
+  )
+}
 
 export function openMessages(messages: readonly Message[], id: number) {
   return {

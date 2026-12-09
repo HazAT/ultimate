@@ -1,13 +1,13 @@
 import type { ConversationId, EntryRecord } from '@earendil-works/pi-durable'
 import { CornerDownRight } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
-import { Show, createMemo } from 'solid-js'
+import { For, Show, createMemo } from 'solid-js'
 import { MessageActions, UserText, ROOT, cn, formatAgo, useDocOf, useNow } from '@/sdk/solid'
 import { AgentMark, AgentTitle } from '../conversations/ui.solid.tsx'
 import { accentOf } from './accent.web.ts'
 import { Address } from './address.solid.tsx'
 import { Body, Navigate, openMessage, useAccentOf } from './card-parts.solid.tsx'
-import { answerTo, sentStatus } from './data.web.ts'
+import { answersTo, isDismissal, sentStatus } from './data.web.ts'
 import { MessageImages } from './message-images.solid.tsx'
 import { MessagesDoc } from './refs.ts'
 import type { Message } from './refs.ts'
@@ -26,9 +26,9 @@ export function Bubble(props: {
   const accent = useAccentOf(() => props.from)
   const status = () => sentStatus(props.message, props.running)
   const writing = () => props.running && !props.message && !props.text
-  const answer = createMemo(() => {
+  const answers = createMemo(() => {
     const message = props.message
-    return message && answerTo(log()?.messages ?? [], message)
+    return message ? answersTo(log()?.messages ?? [], message) : []
   })
   const attention = () => {
     const state = status()
@@ -78,9 +78,14 @@ export function Bubble(props: {
           {(images) => <MessageImages conversation={props.from} entry={images().entry} />}
         </Show>
         {props.children}
-        <Show when={answer()}>
-          {(reply) => <AttachedAnswer answer={reply()} question={props.message!} />}
-        </Show>
+        <For each={answers()} keyed={(reply) => reply.id}>
+          {(reply) => (
+            <AttachedAnswer
+              answer={reply()}
+              dismissed={isDismissal(log()?.messages ?? [], reply())}
+            />
+          )}
+        </For>
         <Show when={attention() || props.message?.error}>
           <footer class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
             <Show when={attention()}>
@@ -174,9 +179,9 @@ function Time(props: { at: number; class: string }) {
   )
 }
 
-function AttachedAnswer(props: { answer: Message; question: Message }) {
+function AttachedAnswer(props: { answer: Message; dismissed: boolean }) {
   const accent = accentOf('user')
-  const dismissed = () => props.question.state === 'dismissed'
+  const dismissed = () => props.dismissed
   const via = () => props.answer.via
   const settled = () => (dismissed() ? 'dismissed' : 'answered')
   const label = () =>

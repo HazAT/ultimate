@@ -352,6 +352,69 @@ it('Talk it through forks the asker at the card, drafts without sending, then su
   expect(await placed()).toBeGreaterThan(summary!.id)
 })
 
+it('ends with the answer not sent when @ultimate settles one of its questions during the summary, so the card takes a corrected one', async () => {
+  const f = await fixture()
+  const asker = await secondSource(f, 'The asker')
+  const confirm = (text: string) => ({ text, kind: 'confirm' })
+  await asker.submit(
+    `CALL ${JSON.stringify({
+      name: 'ask',
+      args: {
+        text: 'Three calls',
+        questions: [confirm('One?'), confirm('Two?'), confirm('Three?')],
+      },
+    })}`,
+  )
+  const messages = async () =>
+    (await f.server.harness.snapshot(Messages, ROOT_CONVERSATION_ID, context))!.messages
+  const question = (await messages()).find((item) => item.text === 'Three calls')!
+  const id = (await f.action('question', { message: question.id })).data.result
+    .conversation as ConversationId
+  await f.turn({ source: asker.source, key: 'talk', text: 'DECIDE yes to all' })
+  const summary = f.holdSummary()
+  const asked = f.summaries.length
+  const answering = f.action('answer', {
+    source: asker.source,
+    fork: id,
+    message: question.id,
+    answer: {
+      answers: ['One?', 'Two?', 'Three?'].map((text) => ({ question: text, answer: 'Yes' })),
+    },
+  })
+  await until(() => f.summaries.length > asked)
+  const settled = await post(f.server, '/api/extensions/messages/actions/settle', {
+    args: { messageId: question.id, text: '1: No', questions: ['1'] },
+    conversationId: f.main,
+  })
+  expect([settled.status, settled.data.error]).toEqual([200, undefined])
+  summary.resolve()
+  expect((await answering).status).toBe(200)
+  expect((await f.session(asker.source))?.last).toMatchObject({ id, answerNotSent: true })
+  expect(await f.forkOf(id)).toMatchObject({ ended: true })
+  const corrected = await post(f.server, '/api/extensions/questions/actions/answer', {
+    args: {
+      messageId: question.id,
+      answers: [
+        { question: 'Two?', answer: 'No' },
+        { question: 'Three?', answer: 'Yes' },
+      ],
+    },
+  })
+  expect([corrected.status, corrected.data.error]).toEqual([200, undefined])
+  const log = await messages()
+  expect(log.find((item) => item.id === question.id)?.state).toBe('answered')
+  expect(log.filter((item) => item.re === question.id).map((item) => item.text)).toEqual([
+    '1: No',
+    '2: No\n\n3: Yes',
+  ])
+  await until(async () =>
+    (await messages())
+      .filter((item) => item.re === question.id)
+      .every((item) => item.entry !== undefined),
+  )
+  await (await f.server.harness.conversation(asker.source, context))!.waitForIdle(context)
+})
+
 const userParts = (message: Message | undefined) =>
   message?.role === 'user' && typeof message.content !== 'string' ? message.content : []
 

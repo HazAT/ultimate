@@ -10,6 +10,7 @@ import { api, errorMessage, ROOT, useDocOf, useUiState, useViewport } from '@/sd
 import { MessagesDoc } from '../messages/refs.ts'
 import type { Reply } from '../questions/refs.ts'
 import { answered, cardKey, cardOf, CARDS_KEY, MessageQuestions } from '../questions/ui.solid.tsx'
+import { openQuestions, openSlots } from '../../lib/question-cards.shared.ts'
 import type { CardState } from '../questions/ui.solid.tsx'
 import { AnswerAction } from './refs.ts'
 import { answerable, closedWord } from '../../lib/message-state.shared.ts'
@@ -20,9 +21,12 @@ export function PinnedQuestion(props: { message: number; fork: ConversationId; f
   const [cards] = useUiState<Record<string, CardState>>(CARDS_KEY, {})
   const [open, setOpen] = createSignal(untrack(() => !props.folded))
   const viewport = useViewport()
-  const questions = () => message()?.questions ?? []
+  const questions = () => openQuestions(message() ?? {})
   const ready = () =>
-    answered(questions(), cardOf(cards(), cardKey(props.message), questions()).drafts).length
+    answered(
+      questions(),
+      cardOf(cards(), cardKey(props.message), questions(), openSlots(message() ?? {})).drafts,
+    ).length
   const waits = () => {
     const asked = message()
     return !!asked && answerable(asked)

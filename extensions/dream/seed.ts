@@ -6,6 +6,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { chapterScriptsRoot } from '../../lib/chapters.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
 import { openQuestion } from '../../lib/message-state.shared.ts'
+import { openQuestions as stillOpen } from '../../lib/question-cards.shared.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import type { MemoryItem } from '../lineage/refs.ts'
@@ -150,8 +151,9 @@ export async function openQuestions(tx: Tx): Promise<Seed['questions']> {
       ref: `#${message.id}`,
       ...(typeof message.from === 'number' ? { from: message.from } : {}),
     }
-    if (message.questions?.length)
-      for (const { text, options } of message.questions)
+    const open = stillOpen(message)
+    if (open.length)
+      for (const { text, options } of open)
         questions.push({
           text,
           ...asked,

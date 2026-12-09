@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { accentOf } from '../../accent.web.ts'
 import { callerOf } from '../../caller.shared.ts'
 import {
-  answerTo,
+  answersTo,
   answeredMessages,
   backgroundRow,
   conversationState,
@@ -363,8 +363,8 @@ describe("background in @ultimate's compact transcript", () => {
   })
 
   it('pairs a question with your answer', () => {
-    expect(answerTo(log, log[1])?.id).toBe(3)
-    expect(answerTo(log, log[3])).toBeUndefined()
+    expect(answersTo(log, log[1]).map((m) => m.id)).toEqual([3])
+    expect(answersTo(log, log[3])).toEqual([])
   })
 })
 

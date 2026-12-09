@@ -22,6 +22,7 @@ import {
   type Point,
 } from '@/sdk/solid'
 import { deadline } from '../../lib/timers.shared.ts'
+import { openSlots, settledMeanwhile, storedCard } from '../../lib/question-cards.shared.ts'
 import type { Cancel } from '../../lib/timers.shared.ts'
 import { MessagesDoc } from '../messages/refs.ts'
 import { answerable, keyCard, openQuestions, waitsOnUser } from './open.web.ts'
@@ -86,11 +87,17 @@ function AnswerCard(props: CardProps & { id: number }) {
   const questions = createMemo(() => openQuestions(props.message))
   const card = () => cardKey(props.id)
   const [cards, setCards] = useUiState<Record<string, CardState>>(CARDS_KEY, {})
-  const state = createMemo(() => cardOf(cards(), card(), questions()))
+  const slots = createMemo(() => openSlots(props.message))
+  const state = createMemo(() => cardOf(cards(), card(), questions(), slots()))
   const change = (edit: (old: CardState) => CardState, unrecorded = false) => {
     const key = card()
     const list = questions()
-    const write = () => setCards((old) => ({ ...old, [key]: edit(cardOf(old, key, list)) }))
+    const at = slots()
+    const write = () =>
+      setCards((old) => ({
+        ...old,
+        [key]: storedCard(old[key], edit(cardOf(old, key, list, at)), at),
+      }))
     if (unrecorded) writingAs('app', write)
     else write()
   }
@@ -366,6 +373,13 @@ function AnswerCard(props: CardProps & { id: number }) {
     },
     named(() => answering() && !!shownQuestion() && !!word(current()), 'Clear the answer'),
   )
+  const settledKey = createMemo(() => props.message.settled?.join(',') ?? '')
+  createEffect(settledKey, (now, before) => {
+    if (before === undefined || now === before || !waiting) return
+    const earlier = before.split(',')
+    undo()
+    setError(settledMeanwhile(now.split(',').filter((number) => !earlier.includes(number))))
+  })
   onSettled(() => {
     window.addEventListener('pagehide', flushAnswer)
     return () => {

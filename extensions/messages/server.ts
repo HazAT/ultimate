@@ -92,6 +92,8 @@ async function answer(
     device?: Device
     via?: { via: Via; primary: number }
     call?: { taskId: TaskId; callId: string }
+    settles?: string[]
+    covers?: readonly string[]
   } = {},
 ) {
   if (options.call) {
@@ -118,6 +120,8 @@ async function answer(
       ...(settledOwnQuestionWithoutWake ? { note: true } : {}),
       device: options.device,
       ...(options.via ? { via: options.via.via } : {}),
+      ...(options.settles ? { settles: options.settles } : {}),
+      ...(options.covers ? { covers: options.covers } : {}),
     },
   )
 }
@@ -193,12 +197,19 @@ export const actions = {
     }, BACKGROUND_CONTEXT)
   }),
   settle: implementAction(SettleAction, async (args, { host, conversationId }) => {
-    const { messageId, text, dismiss: closing } = (args ?? {}) as Record<string, unknown>
+    const { messageId, text, questions, dismiss: closing } = (args ?? {}) as Record<string, unknown>
     if (!Number.isSafeInteger(messageId)) throw new Error('messageId must be a message id')
     if (typeof text !== 'string' || !text.trim())
       throw new Error("text must hold the user's answer, or why the question no longer matters")
     if (closing !== undefined && typeof closing !== 'boolean')
       throw new Error('dismiss must be a boolean')
+    if (
+      questions !== undefined &&
+      (!Array.isArray(questions) || questions.some((ref) => typeof ref !== 'string'))
+    )
+      throw new Error('questions must list card numbers as strings, ["1", "3"]')
+    if (closing && questions !== undefined)
+      throw new Error('dismiss closes the whole card: leave out questions')
     const ctx = BACKGROUND_CONTEXT
     const primary = (await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate
     if (conversationId === undefined || conversationId !== primary)
@@ -208,7 +219,10 @@ export const actions = {
     return {
       id: closing
         ? await dismiss(host, messageId as number, ctx, { via, reason: text.trim() })
-        : await answer(host, messageId as number, text.trim(), ctx, { via: { via, primary } }),
+        : await answer(host, messageId as number, text.trim(), ctx, {
+            via: { via, primary },
+            ...(questions === undefined ? {} : { settles: questions as string[] }),
+          }),
     }
   }),
   remote: remoteAction,
@@ -303,8 +317,8 @@ export default function messages(host: ExtensionHost) {
     },
   })
   host.implement(MessagesApi, {
-    answer: (messageId, text, ctx, device, call) =>
-      answer(host, messageId, text, ctx, { device, call }),
+    answer: (messageId, text, ctx, device, call, covers) =>
+      answer(host, messageId, text, ctx, { device, call, covers }),
     openQuestions: async (ctx) =>
       (
         (await host.harness().snapshot(Messages, ROOT_CONVERSATION_ID, ctx))?.messages ?? []

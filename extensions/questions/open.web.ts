@@ -1,7 +1,7 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { answerable, openQuestion } from '../../lib/message-state.shared.ts'
 import type { Question } from '../messages/refs.ts'
-import { cardKey } from '../../lib/question-cards.shared.ts'
+import { cardKey, openQuestions as stillOpen } from '../../lib/question-cards.shared.ts'
 import type { CardState } from './state.web.ts'
 
 export type Message = {
@@ -11,6 +11,7 @@ export type Message = {
   reply: boolean
   state: string
   questions?: Question[]
+  settled?: string[]
   closed?: { replacedBy: number } | { concluded: true }
 }
 
@@ -19,7 +20,7 @@ export const waitsOnUser = (message: Message) => openQuestion(message)
 export { answerable }
 
 export function openQuestions(message: Message) {
-  return answerable(message) ? (message.questions ?? []) : []
+  return answerable(message) ? stillOpen(message) : []
 }
 
 export const waiting = <M extends Message>(messages: readonly M[]) =>

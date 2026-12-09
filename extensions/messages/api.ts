@@ -40,7 +40,8 @@ export type MessagesService = {
    * Reply `text` from the user to open message `messageId`, from the `device` of the person who clicked (stored with
    * the reply; leave it out when an agent or the app answers); returns the reply's message
    * id. Records a `user.input` event. With `call` (a tool call), a receipt commits with the reply, and a replay of
-   * that call returns the same id even though the question is closed by then.
+   * that call returns the same id even though the question is closed by then. `covers` names the card numbers the
+   * reply answers: when @ultimate settled one of them since the reply was written, it throws a sentence naming them.
    */
   answer(
     messageId: number,
@@ -48,10 +49,11 @@ export type MessagesService = {
     ctx: Context,
     device?: Device,
     call?: { taskId: TaskId; callId: string },
+    covers?: readonly string[],
   ): Promise<number>
   /**
    * The messages that wait on the user's answer, oldest first: each one's id, the conversation that asked, when, and its
-   * question in one line (the line its card's header shows).
+   * still open questions in one line (the line its card's header shows).
    */
   openQuestions(
     ctx: Context,

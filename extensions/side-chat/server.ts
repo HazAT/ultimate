@@ -37,7 +37,7 @@ import { transcribe as transcribeAudio, transcriber } from '../../lib/transcribe
 import { imagesOf, isInput } from '../../lib/entries.shared.ts'
 import { offsetEntryId, parseConversationId } from '../../lib/ids.shared.ts'
 import { answerable, openQuestion as isOpenQuestion } from '../../lib/message-state.shared.ts'
-import { checkReply, replyText } from '../../lib/question-answers.ts'
+import { cardReply, checkReply } from '../../lib/question-answers.ts'
 import {
   cardKey,
   cardOf,
@@ -45,6 +45,7 @@ import {
   draftFor,
   position,
   questionIndex,
+  settledMeanwhile,
 } from '../../lib/question-cards.shared.ts'
 import type { CardState } from '../../lib/question-cards.shared.ts'
 import { UiState } from '../../shared/ui-state.ts'
@@ -119,7 +120,10 @@ const EndRequested = defineSignal({ name: 'side-chat.end', version: 1, schema: l
 
 type Ending =
   | { reason: 'fresh' | 'handoff' }
-  | { reason: 'answered'; reply: { message: number; text: string; device?: Device } }
+  | {
+      reason: 'answered'
+      reply: { message: number; text: string; covers?: string[]; device?: Device }
+    }
 
 export const Session = defineDoc<SideChatSession>({
   kind: SideChatSessionDoc.kind,
@@ -485,12 +489,23 @@ async function answerCard(
   const stillAnswerable = () =>
     host.harness().commit(async (tx) => {
       const message = await questionMessage(tx, reply.message)
-      return message !== undefined && answerable(message)
+      return (
+        message !== undefined &&
+        answerable(message) &&
+        !reply.covers?.some((number) => message.settled?.includes(number))
+      )
     }, ctx)
   try {
     await host
       .need(MessagesApi)
-      .answer(reply.message, reply.text, ctx, reply.device, { taskId, callId: 'answer' })
+      .answer(
+        reply.message,
+        reply.text,
+        ctx,
+        reply.device,
+        { taskId, callId: 'answer' },
+        reply.covers,
+      )
     return true
   } catch (error) {
     if (await stillAnswerable()) throw error
@@ -554,6 +569,8 @@ const draftAnswersTool = defineTool({
       const lines: string[] = []
       for (const { question, answer } of answers) {
         const index = questionIndex(questions, question)
+        if (message.settled?.includes(position(questions[index], index)))
+          throw new Error(settledMeanwhile([position(questions[index], index)]))
         drafts[index] = draftFor(questions[index], answer)
         lines.push(`${position(questions[index], index)}: ${[answer].flat().join(', ')}`)
       }
@@ -830,7 +847,7 @@ export const actions = {
       reason: 'answered',
       reply: {
         message: question,
-        text: replyText(answer, card?.questions ?? []),
+        ...cardReply(answer, card ?? {}),
         ...(writer && device ? { device } : {}),
       },
     })

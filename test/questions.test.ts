@@ -14,7 +14,7 @@ import messagesExtension, {
 } from '../extensions/messages/server.ts'
 import { Started } from '../extensions/messages/addresses.ts'
 import { Messages } from '../extensions/messages/api.ts'
-import type { Message, Question } from '../extensions/messages/api.ts'
+import type { Message, MessagesService, Question } from '../extensions/messages/api.ts'
 import { checkQuestions } from '../extensions/messages/questions.ts'
 import questionsExtension, {
   actions,
@@ -171,8 +171,10 @@ async function fixture() {
     ({ host, conversationId, signal: new AbortController().signal }) as ActionContext
   const answer = (args: Parameters<typeof actions.answer>[0]) => actions.answer(args, action())
   const dismiss = (messageId: number) => actions.dismiss({ messageId }, action())
-  const settle = (by: number, args: { messageId: number; text: string; dismiss?: boolean }) =>
-    messageActions.settle(args, action(by))
+  const settle = (
+    by: number,
+    args: { messageId: number; text: string; questions?: string[]; dismiss?: boolean },
+  ) => messageActions.settle(args, action(by))
   /** An open card-less question, as one asked before ask required questions. */
   const plain = (from: ConversationId, text: string) =>
     opened.harness.commit(async (tx) => {
@@ -217,6 +219,7 @@ async function fixture() {
     entries,
     observed,
     settled,
+    messages: () => services.get('messages') as MessagesService,
   }
 }
 
@@ -485,6 +488,56 @@ describe('settling for the user', () => {
     await expect(f.settle(id, { messageId: message!.id, text: 'No' })).rejects.toThrow(
       'These questions are no longer open',
     )
+  })
+
+  it('settles some of a card, leaving the rest open there until the user answers them', async () => {
+    const f = await fixture()
+    const id = await f.ultimate()
+    const asker = await f.branch(id)
+    const { message } = await f.ask(asker, { text: 'Decide.', questions: decisions.slice(0, 3) })
+    await f.settle(id, { messageId: message!.id, text: '1a. Scope: all of it', questions: ['1'] })
+    await f.settled()
+    const open = (await f.log()).messages.find((m) => m.id === message!.id)!
+    expect(open).toMatchObject({
+      state: 'delivered',
+      settled: ['1'],
+      questions: decisions.slice(0, 3),
+    })
+    expect(
+      f.observed.some(
+        (text) =>
+          text.includes('1a. Scope: all of it') &&
+          text.includes('Still open on the card') &&
+          text.includes('2. Suites; 3. Land it?'),
+      ),
+    ).toBe(true)
+    await f.type(id, 'Anything else?')
+    expect(
+      (await f.entries(id)).findLast((e) => e.kind === 'board.open')?.model?.[0]?.content,
+    ).toContain(`- message ${message!.id} from #${asker}: questions 2. Suites; 3. Land it?`)
+    // An answer filled in before the settle names question 1: refused when it is admitted, by name.
+    await expect(
+      f
+        .messages()
+        .answer(message!.id, '1b. Scope: the format only', context, undefined, undefined, ['1']),
+    ).rejects.toThrow('@ultimate settled question 1 for you meanwhile; review the rest of the card')
+    await expect(
+      f.answer({ messageId: message!.id, answers: [{ question: 'Scope', answer: 'all of it' }] }),
+    ).rejects.toThrow('@ultimate settled question 1 for you meanwhile')
+    await f.answer({
+      messageId: message!.id,
+      answers: [
+        { question: 'Suites', answer: ['unit'] },
+        { question: 'Land it?', answer: 'Yes' },
+      ],
+    })
+    await f.settled()
+    const log = (await f.log()).messages
+    expect(log.find((m) => m.id === message!.id)?.state).toBe('answered')
+    expect(log.filter((m) => m.re === message!.id).map((m) => m.text)).toEqual([
+      '1a. Scope: all of it',
+      '2a. Suites: unit\n\n3: Yes',
+    ])
   })
 })
 

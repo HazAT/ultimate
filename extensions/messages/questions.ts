@@ -3,7 +3,8 @@ import { strEnum } from '../../lib/schema.ts'
 import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { formatAgo } from '../../lib/format.shared.ts'
-import { openQuestion } from '../../lib/message-state.shared.ts'
+import { openQuestions, openSlots, position } from '../../lib/question-cards.shared.ts'
+import { openQuestion, replacedBy } from '../../lib/message-state.shared.ts'
 import { Messages } from './api.ts'
 import { Standing } from '../subagents/api.ts'
 import type { Message } from './api.ts'
@@ -100,9 +101,45 @@ export function checkQuestions(questions: Question[]): Question[] {
 
 export { openQuestion }
 
-export const gist = (message: Pick<Message, 'text' | 'questions'>) => {
-  const lines = message.questions?.length
-    ? [`questions ${message.questions.map((q, i) => `${q.ref ?? i + 1}. ${q.text}`).join('; ')}`]
+export const numberList = (questions: readonly Question[]) =>
+  questions.map((q, i) => `${position(q, i)}. ${q.text}`).join('; ')
+
+export function stillOpen(message: Message, refs: readonly string[]) {
+  const questions = message.questions ?? []
+  if (!questions.length)
+    throw new Error(
+      `Message ${message.id} has no questions to name: settle it with text alone, without questions`,
+    )
+  if (!refs.length || new Set(refs).size !== refs.length)
+    throw new Error(
+      'questions names each settled question once by its card number, ["1"]; leave it out to settle the whole card',
+    )
+  const replacement = replacedBy(message)
+  if (replacement !== undefined)
+    throw new Error(
+      `Message ${message.id} was replaced by message ${replacement}, which asks what still needs the user: settle that one`,
+    )
+  const numbered = openSlots(message).map((i) => ({
+    ...questions[i],
+    ref: position(questions[i], i),
+  }))
+  for (const ref of refs) {
+    if (message.settled?.includes(ref))
+      throw new Error(
+        `Question ${ref} of message ${message.id} is already settled; still open: ${numberList(numbered)}`,
+      )
+    if (numbered.filter((q) => q.ref === ref).length !== 1)
+      throw new Error(
+        `Message ${message.id} has no single open question ${ref}; name one of: ${numberList(numbered)}`,
+      )
+  }
+  return numbered.filter((q) => !refs.includes(q.ref))
+}
+
+export const gist = (message: Pick<Message, 'text' | 'questions' | 'settled'>) => {
+  const open = openQuestions(message)
+  const lines = open.length
+    ? [`questions ${numberList(open)}`]
     : message.text
         .split('\n')
         .map((line) => line.replace(/\*\*/g, '').trim())
@@ -127,7 +164,7 @@ export async function openQuestionsNote(tx: Tx, conversationId: ConversationId, 
     )
     .join(
       '\n',
-    )}${canSettleEveryOpenQuestion ? `\nWhen the user decides one in your chat, settle it with tools.action({extension: 'messages', action: 'settle', args: { messageId, text }}).` : ''}${keepsOneCard ? '\nA new ask replaces it: put in what still needs their decision.' : ''}`
+    )}${canSettleEveryOpenQuestion ? `\nWhen the user decides one in your chat, settle it with tools.action({extension: 'messages', action: 'settle', args: { messageId, text }}); when they decided only some of its questions, add questions: ['2'] with those card numbers, and the rest stay open on the card.` : ''}${keepsOneCard ? '\nA new ask replaces it: put in what still needs their decision.' : ''}`
   const perInputCacheReminder = {
     kind: 'board.open',
     data: { ids: open.map((m) => m.id) },

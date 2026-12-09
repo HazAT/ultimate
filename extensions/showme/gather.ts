@@ -4,6 +4,7 @@ import type { ConversationId, Cursor, EntryId } from '@earendil-works/pi-durable
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
+import { replacedBy } from '../../lib/message-state.shared.ts'
 
 export type IntentBrief = { brief: string; quotedInBrief: string[]; question: string }
 export type BlindInput = IntentBrief & {
@@ -17,22 +18,19 @@ function answeredQuestions(
   conversation: ConversationId,
   before: number,
 ) {
-  const replies = new Map(
-    messages.flatMap(({ id, from, to, re, text }) =>
-      from === 'user' && to === conversation && re !== undefined && id < before
-        ? [[re, text] as const]
-        : [],
-    ),
-  )
+  const replies = new Map<number, string[]>()
+  for (const { id, from, to, re, text } of messages.toSorted((a, b) => a.id - b.id))
+    if (from === 'user' && to === conversation && re !== undefined && id < before)
+      replies.set(re, [...(replies.get(re) ?? []), text])
   return messages.flatMap((message) => {
     if (
       message.from !== conversation ||
       message.to !== 'user' ||
       !message.reply ||
-      message.state !== 'answered'
+      (message.state !== 'answered' && replacedBy(message) === undefined)
     )
       return []
-    const answer = replies.get(message.id)
+    const answer = replies.get(message.id)?.join('\n\n')
     if (answer === undefined) return []
     return [{ questions: message.questions?.map(({ text }) => text) ?? [message.text], answer }]
   })

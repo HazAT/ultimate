@@ -4,7 +4,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { Messages, MessagesApi } from '../messages/api.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
-import { checkReply, replyText } from '../../lib/question-answers.ts'
+import { cardReply, checkReply } from '../../lib/question-answers.ts'
 import { AnswerAction, DismissAction } from './refs.ts'
 import type { Reply } from '../../lib/question-answers.ts'
 
@@ -22,12 +22,19 @@ export const actions = {
       const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
       const message = log.messages.find((m) => m.id === data.messageId)
       if (!message || !answerable(message)) throw new Error(NOT_OPEN)
-      return replyText(data, message.questions ?? [])
+      return cardReply(data, message)
     }, context)
     return {
       id: await host
         .need(MessagesApi)
-        .answer(data.messageId, reply, withAbortSignal(signal, context), writer && device),
+        .answer(
+          data.messageId,
+          reply.text,
+          withAbortSignal(signal, context),
+          writer && device,
+          undefined,
+          reply.covers,
+        ),
     }
   }),
   dismiss: implementAction(DismissAction, async (args, { host, signal, device, writer }) => {

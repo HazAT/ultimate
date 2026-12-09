@@ -17,6 +17,7 @@ import { MessageEntry, ReplyEntry } from '../entries/refs.ts'
 import type { DeliveredMessage } from '../entries/refs.ts'
 import { accentOf } from './accent.web.ts'
 import { callerOf } from './caller.shared.ts'
+import { isDismissal } from './data.web.ts'
 import { Body, Navigate, useAccentOf } from './card-parts.solid.tsx'
 import { InputImages } from './message-images.solid.tsx'
 import { MessagesDoc } from './refs.ts'
@@ -134,7 +135,10 @@ function UserTurn(props: { entry: EntryRecord; id: number; text: string }) {
     const item = props.entry.model?.[0]
     return item?.role === 'user' ? item : undefined
   }
-  const settled = () => (question()?.state === 'dismissed' ? 'dismissed' : 'answered')
+  const settled = () => {
+    const reply = message()
+    return reply && isDismissal(log()?.messages ?? [], reply) ? 'dismissed' : 'answered'
+  }
   return (
     <Show
       when={caller()}

@@ -47,19 +47,51 @@ export function cardOf(
   cards: Record<string, CardState> | undefined,
   card: string,
   questions: readonly CardQuestion[],
+  slots: readonly number[] = questions.map((_, index) => index),
 ): CardState {
   const stored = cards?.[card]
   const drafts: Record<number, Draft> = {}
   for (const [index, question] of questions.entries()) {
-    const draft = stored?.drafts[index] ?? pickDraft(question)
+    const draft = stored?.drafts[slots[index]] ?? pickDraft(question)
     if (draft) drafts[index] = draft
   }
   const firstWithoutPick = Math.max(
     0,
     questions.findIndex((_, index) => !drafts[index]),
   )
-  return { ...EMPTY_CARD, current: firstWithoutPick, ...stored, drafts }
+  const current = stored ? slots.indexOf(stored.current) : -1
+  return { ...EMPTY_CARD, ...stored, current: current < 0 ? firstWithoutPick : current, drafts }
 }
+
+export function storedCard(
+  previous: CardState | undefined,
+  shown: CardState,
+  slots: readonly number[],
+): CardState {
+  const drafts = { ...previous?.drafts }
+  for (const slot of slots) delete drafts[slot]
+  for (const [index, draft] of Object.entries(shown.drafts)) drafts[slots[Number(index)]] = draft
+  return { ...shown, current: slots[shown.current] ?? previous?.current ?? 0, drafts }
+}
+
+type Card<Q extends Pick<CardQuestion, 'ref'>> = { questions?: Q[]; settled?: readonly string[] }
+
+export const openSlots = <Q extends Pick<CardQuestion, 'ref'>>(card: Card<Q>) =>
+  (card.questions ?? []).flatMap((question, index) =>
+    card.settled?.includes(position(question, index)) ? [] : [index],
+  )
+
+export function openQuestions<Q extends Pick<CardQuestion, 'ref'>>(card: Card<Q>): Q[] {
+  const questions = card.questions ?? []
+  if (!card.settled?.length) return questions
+  return openSlots(card).map((index) => ({
+    ...questions[index],
+    ref: position(questions[index], index),
+  }))
+}
+
+export const settledMeanwhile = (numbers: readonly string[]) =>
+  `@ultimate settled question${numbers.length === 1 ? '' : 's'} ${numbers.join(', ')} for you meanwhile; review the rest of the card and send again`
 
 const steps = (question: CardQuestion) => {
   const { min = 1, max = 5 } = question.scale ?? {}
@@ -80,7 +112,8 @@ export function choices(question: CardQuestion): Choice[] {
   ]
 }
 
-export const position = (question: CardQuestion, index: number) => question.ref ?? String(index + 1)
+export const position = (question: Pick<CardQuestion, 'ref'>, index: number) =>
+  question.ref ?? String(index + 1)
 
 export function keyOf(question: CardQuestion, index: number) {
   const list = choices(question)
