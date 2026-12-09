@@ -18,17 +18,8 @@ import {
 } from '../sdk/hooks.ts'
 import { RenderedPoint, Slot, useAllProvided } from '../sdk/contribution.solid.tsx'
 import { Provided } from '../sdk/parts.solid.tsx'
-import {
-  compactRows,
-  groupAside,
-  groupBetween,
-  isOpenIn,
-  openIn,
-  placeMarks,
-  runOf,
-  setAsideIds,
-} from './compact.ts'
-import type { AsideGroup, BetweenGroup, CompactPart, WorkRun } from './compact.ts'
+import { compactRows, groupBetween, isOpenIn, openIn, placeMarks, runOf } from './compact.ts'
+import type { BetweenGroup, CompactPart, WorkRun } from './compact.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { EmptyState } from './empty-state.solid.tsx'
 import { AssistantView, EntryView } from './entry.solid.tsx'
@@ -38,8 +29,6 @@ import { column } from './layout.ts'
 import { LiveStatus } from './live-status.solid.tsx'
 import { indexTools, partialOf, slotsOf, toolCallId } from './model.ts'
 import {
-  AsideFold,
-  asideFirstEntryKey,
   BetweenLine,
   itemKey,
   itemParts,
@@ -160,18 +149,14 @@ function TranscriptView(props: {
       ? compactRows(visible(), (call) => folding.keeps(call))
       : visible().map((entry) => ({ entry }))
   })
-  const aside = createMemo(() => setAsideIds(history.entries()))
-  const grouped = createMemo(() => groupAside(rows(), aside()))
   const threaded = createMemo((): Shown[] => {
     const thread = compact()?.thread
     return thread
       ? groupBetween(
-          grouped(),
-          (row) =>
-            !('work' in row || 'aside' in row) &&
-            thread({ entry: row.entry, calls: shownCalls(row) }),
+          rows(),
+          (row) => !('work' in row) && thread({ entry: row.entry, calls: shownCalls(row) }),
         )
-      : grouped()
+      : rows()
   })
   const markLists = useAllProvided(TranscriptMarks, () => id)
   const marks = createMemo(() =>
@@ -186,7 +171,6 @@ function TranscriptView(props: {
   )
 
   const [shownBetween, setShownBetween] = createSignal(0)
-  const [shownAside, setShownAside] = createSignal<ReadonlySet<number>>(new Set())
   const [openedParts, setOpenedParts] = createSignal<ReadonlySet<string>>(new Set())
   const isOpen = (run: WorkRun) => isOpenIn(openedParts(), run)
   const open = (run: WorkRun, value: boolean) => setOpenedParts((keys) => openIn(keys, run, value))
@@ -221,7 +205,6 @@ function TranscriptView(props: {
       filling: history.filling(),
       threaded: threaded(),
       opened: openedParts(),
-      aside: shownAside(),
       between: shownBetween(),
     }),
     ({ target, waiting, error, entries, filling }) => {
@@ -246,14 +229,6 @@ function TranscriptView(props: {
       )
       if (between && !readBetween(id, between)) {
         setBetween(between, true)
-        return
-      }
-      const group = grouped().find(
-        (row): row is AsideGroup => 'aside' in row && !!runOf(row.aside, revealed),
-      )
-      const first = group && asideFirstEntryKey(group)
-      if (first !== undefined && !shownAside().has(first)) {
-        setShownAside((keys) => new Set(keys).add(first))
         return
       }
       const run = compact() && runOf(rows(), revealed)
@@ -315,30 +290,7 @@ function TranscriptView(props: {
     </Show>
   )
   const ItemView = (item: { item: Item; last: boolean; faded?: string }) => (
-    <Show
-      when={'aside' in item.item ? item.item : undefined}
-      fallback={<RowView faded={item.faded} last={item.last} row={item.item as Row} />}
-    >
-      {(group) => {
-        const key = () => asideFirstEntryKey(group())
-        return (
-          <AsideFold
-            faded={item.faded}
-            group={group()}
-            onOpenChange={(value) =>
-              setShownAside((keys) => {
-                const next = new Set(keys)
-                if (value) next.add(key())
-                else next.delete(key())
-                return next
-              })
-            }
-            open={shownAside().has(key())}
-            Row={(inner) => <RowView last={false} row={inner.row} />}
-          />
-        )
-      }}
-    </Show>
+    <RowView faded={item.faded} last={item.last} row={item.item} />
   )
 
   return (

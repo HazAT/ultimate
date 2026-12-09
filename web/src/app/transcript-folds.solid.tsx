@@ -1,7 +1,6 @@
 import type { ConversationId, ToolSlot } from '@earendil-works/pi-durable'
 import type { ToolCall } from '@earendil-works/pi-ai'
 import { ChevronRight } from '@lucide/solid'
-import type { JSX } from '@solidjs/web'
 import { cn } from 'cn'
 import { createMemo, For, Show } from 'solid-js'
 
@@ -15,7 +14,7 @@ import {
 import { toolLine, useExtensions } from '../sdk/hooks.ts'
 import { Contribution } from '../sdk/contribution.solid.tsx'
 import { partKey, partsOf } from './compact.ts'
-import type { AsideGroup, BetweenGroup, CompactPart, WorkRun } from './compact.ts'
+import type { BetweenGroup, CompactPart, WorkRun } from './compact.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { EntryView } from './entry.solid.tsx'
 import { foldKey, readFold, writeFold } from './fold-state.ts'
@@ -23,17 +22,15 @@ import { callsStart, toolCallView } from './model.ts'
 import type { ToolResult } from './model.ts'
 
 export type Row = CompactPart | WorkRun
-export type Item = Row | AsideGroup
+export type Item = Row
 export type Shown = Item | BetweenGroup<Item>
 
 export const recedeRow =
   '-mt-1.5 opacity-45 transition-opacity duration-200 hover:opacity-100 focus-within:opacity-100'
 
-export const itemParts = (item: Item) =>
-  'aside' in item ? item.aside.flatMap(partsOf) : partsOf(item)
+export const itemParts = (item: Item) => partsOf(item)
 const partKeyOf = (row: Row) => partKey(partsOf(row)[0])
-export const itemKey = (item: Item) =>
-  'aside' in item ? `aside:${asideFirstEntryKey(item)}` : partKeyOf(item)
+export const itemKey = (item: Item) => partKeyOf(item)
 export const shownKey = (item: Shown) =>
   'between' in item ? `between:${partKey(itemParts(item.between[0])[0])}` : itemKey(item)
 
@@ -58,7 +55,7 @@ export function BetweenLine(props: {
   working: boolean
   summary: { extension: string; version: number; component: unknown } | undefined
 }) {
-  const flat = () => props.group.between.flatMap((row) => ('aside' in row ? row.aside : [row]))
+  const flat = () => props.group.between
   const rows = createMemo(() =>
     flat().flatMap((row) => ('work' in row ? [] : [{ entry: row.entry, calls: shownCalls(row) }])),
   )
@@ -112,45 +109,6 @@ export function BetweenLine(props: {
         />
       </span>
     </Button>
-  )
-}
-
-export const asideFirstEntryKey = (group: AsideGroup) => partsOf(group.aside[0])[0].entry.id
-
-export function AsideFold(props: {
-  group: AsideGroup
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  faded?: string
-  Row: (props: { row: Row }) => JSX.Element
-}) {
-  return (
-    <Collapsible
-      class={cn('group/aside', props.faded)}
-      data-set-aside={props.group.steps}
-      onOpenChange={(open) => props.onOpenChange(open)}
-      open={props.open}
-    >
-      <CollapsibleTrigger
-        class="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground"
-        data-ui="transcript-meta"
-      >
-        {props.group.steps} step{props.group.steps === 1 ? '' : 's'} set aside ·{' '}
-        {props.open ? 'hide' : 'show'}
-        <ChevronRight
-          aria-hidden="true"
-          class="size-3 transition-transform group-data-open/aside:rotate-90"
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent
-        class="mt-3 flex flex-col gap-3 border-l border-dashed border-border/70 pl-3 opacity-70"
-        data-ui="transcript-steps"
-      >
-        <For each={props.group.aside} keyed={partKeyOf}>
-          {(inner) => <props.Row row={inner()} />}
-        </For>
-      </CollapsibleContent>
-    </Collapsible>
   )
 }
 

@@ -78,35 +78,6 @@ export function compactRows(
   return rows
 }
 
-export function setAsideIds(entries: readonly EntryRecord[]): Set<number> {
-  const backs = entries.flatMap((entry) => {
-    const data = entry.data
-    const at = data && typeof data === 'object' && 'setAside' in data ? data.setAside : undefined
-    return typeof at === 'number' ? [{ id: entry.id, at }] : []
-  })
-  const aside = new Set<number>()
-  if (!backs.length) return aside
-  for (const entry of entries) {
-    let goBackCeiling = Number.POSITIVE_INFINITY
-    for (;;) {
-      const back = backs.findLast(
-        (candidate) => candidate.id > entry.id && candidate.id <= goBackCeiling,
-      )
-      if (!back) break
-      if (entry.id > back.at) {
-        aside.add(entry.id)
-        break
-      }
-      goBackCeiling = back.at
-    }
-  }
-  return aside
-}
-
-export interface AsideGroup {
-  aside: readonly (CompactPart | WorkRun)[]
-  steps: number
-}
 export const partKey = (part: CompactPart) =>
   part.blocks ? `${part.entry.id}:${part.blocks[0]}` : String(part.entry.id)
 
@@ -133,33 +104,6 @@ export function anchorSelector(anchor: { entryId: EntryId; last?: number; inner?
 
 export const partsOf = (row: CompactPart | WorkRun): readonly CompactPart[] =>
   'work' in row ? row.work : [row]
-
-export function groupAside(
-  rows: readonly (CompactPart | WorkRun)[],
-  aside: ReadonlySet<number>,
-): (CompactPart | WorkRun | AsideGroup)[] {
-  if (!aside.size) return [...rows]
-  const grouped: (CompactPart | WorkRun | AsideGroup)[] = []
-  let group: (CompactPart | WorkRun)[] = []
-  const flush = () => {
-    if (!group.length) return
-    const entries = new Set(group.flatMap(partsOf).map((part) => part.entry))
-    const steps = [...entries].filter((entry) =>
-      entry.model?.some((message) => message.role !== 'system'),
-    ).length
-    grouped.push({ aside: group, steps })
-    group = []
-  }
-  for (const row of rows) {
-    if (partsOf(row).every((part) => aside.has(part.entry.id))) group.push(row)
-    else {
-      flush()
-      grouped.push(row)
-    }
-  }
-  flush()
-  return grouped
-}
 
 export interface BetweenGroup<Row> {
   between: readonly Row[]
