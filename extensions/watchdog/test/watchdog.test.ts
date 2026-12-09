@@ -1029,6 +1029,23 @@ it('leaves a refused message out of later requests, so the next unrelated turn i
   expect(sent.at(-1)!.some((text) => text.includes('flagged'))).toBe(false)
 })
 
+it('reports a refusal that arrives after the host slept instead of retrying it as a sleep cutoff', async () => {
+  const f = await fixture(() => ({
+    ...fauxAssistantMessage('', {
+      stopReason: 'error',
+      errorMessage: 'Cyber safeguards flagged this message.',
+    }),
+    rawStopReason: 'refusal',
+  }))
+  const branch = await f.conversation('Refused after sleep')
+  f.suspend(3 * HOURS)
+  await (await f.submit(branch, 'a flagged question')).wait(context)
+  await until(async () => (await f.entries()).length === 1)
+  expect((await f.entries())[0].data).toMatchObject({ retried: false, hint: REFUSAL_HINT })
+  expect(await f.entries(branch, 'watchdog.left-out')).toHaveLength(1)
+  expect((await f.tasks())[0].input).not.toHaveProperty('cutOffBySleep')
+})
+
 // Real errors from failed runs, and what the card's next step is.
 it.each([
   [
