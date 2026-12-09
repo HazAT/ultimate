@@ -7,7 +7,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { icons } from '@lucide/solid'
 import { dynamic } from '@solidjs/web'
 import { Show, createMemo } from 'solid-js'
-import { ROOT, cn, useConversations, useDocOf, useUiState } from '@/sdk/solid'
+import { ROOT, cn, useConversationSummary, useDocOf, useUiState } from '@/sdk/solid'
 import {
   conversationRefParts,
   featureHue,
@@ -136,9 +136,9 @@ export function FeatureTag(props: { feature: string; class?: string }) {
  */
 export function ConversationRef(props: { id: ConversationId; title?: string; class?: string }) {
   const overview = useDocOf(() => ROOT, OverviewDoc)
-  const conversations = useConversations()
+  const conversation = useConversationSummary(() => props.id)
   const parts = createMemo(() => {
-    const summary = conversations().find((row) => row.id === props.id)
+    const summary = conversation()
     return conversationRefParts({
       standing: summary?.label === 'agent' ? summary.title : undefined,
       title: props.title,

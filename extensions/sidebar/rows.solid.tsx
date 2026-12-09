@@ -217,7 +217,7 @@ export function Row(props: {
   const shown = () => id() === data.shownTop()
   const draft = () => props.conversation.inputAt === undefined
   const facts = createMemo(() => data.facts(id()))
-  const state = createMemo(() => conversationState(facts(), data.log(), data.timers()))
+  const state = createMemo(() => conversationState(facts(), data.logOf(id()), data.timers()))
   const wait = () => (state() === 'awaiting' ? data.labelOf(facts()) : undefined)
   const working = () => (state() === 'working' ? data.underway(id()) : undefined)
   const phase = useProvided(ConversationPhase, () => (working() === 'self' ? id() : undefined))
@@ -533,7 +533,7 @@ export function ChildRow(props: {
         busy: data.underway(props.id) !== undefined,
         parked: data.parked(props.id),
       },
-      data.log(),
+      data.logOf(props.id),
     ),
   )
   const working = () => state() === 'working'

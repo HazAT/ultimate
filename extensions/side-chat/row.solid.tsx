@@ -2,7 +2,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { cn, ROOT, useConversations, useDocOf } from '@/sdk/solid'
+import { cn, ROOT, useConversationSummary, useDocOf } from '@/sdk/solid'
 import { capture } from '../dictation/ui.solid.tsx'
 import { dock, hideSideChat, playerState, sideChatOpen } from './dock.solid.tsx'
 import { openSideChat } from './panel.solid.tsx'
@@ -57,20 +57,20 @@ function Level(props: { live: Live }) {
 
 export function SideChatRow(props: { conversation: ConversationId | undefined }) {
   const session = useDocOf(() => ROOT, SideChatSessionDoc)
-  const id = () =>
-    props.conversation === undefined ? undefined : session()?.sessions?.[props.conversation]?.id
-  const conversations = useConversations()
+  const id = createMemo(() =>
+    props.conversation === undefined ? undefined : session()?.sessions?.[props.conversation]?.id,
+  )
+  const conversation = useConversationSummary(id)
   const source = useSideSource()
   const shown = () => inboxChat() === undefined && sideChatOpen() && source() === props.conversation
   const toggle = () => {
     if (shown()) hideSideChat()
     else if (props.conversation !== undefined) openSideChat(props.conversation)
   }
-  const busy = () => conversations().some((row) => row.id === id() && row.busy)
   const live = createMemo((): Live => {
     if (dock.phase() === 'recording') return 'listening'
     if (playerState().playing) return 'speaking'
-    if (dock.phase() === 'sending' || busy()) return 'thinking'
+    if (dock.phase() === 'sending' || conversation()?.busy) return 'thinking'
     return 'open'
   })
   return (

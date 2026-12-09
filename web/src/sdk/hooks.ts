@@ -475,7 +475,14 @@ export const useConnection = selected((state) => state.connection)
 /** Build identity, machine, process, persistence, code, extensions, skills, context files. */
 export const useSystem = selected((state) => state.system)
 /** Summaries of every conversation; an unchanged row keeps its identity. */
-export const useConversations = selected((state) => state.conversations)
+export const useConversations = once(selected((state) => state.conversations))
+/** Conversation summaries keyed by ID, shared by every reader on the page. */
+export const useConversationsById = once(() => {
+  const conversations = useConversations()
+  return createMemo<ReadonlyMap<ConversationId, ConversationSummary>>(
+    () => new Map(conversations().map((summary) => [summary.id, summary])),
+  )
+})
 /** The live task graph of every conversation. */
 export const useTasks = selected((state) => state.tasks)
 /**
@@ -576,12 +583,10 @@ export function useConversationId(): Accessor<ConversationId | undefined> {
 export function useConversationSummary(
   id: Accessor<ConversationId | undefined>,
 ): Accessor<ConversationSummary | undefined> {
-  const { state } = shared()
+  const byId = useConversationsById()
   return createMemo(() => {
     const wanted = id()
-    return wanted === undefined
-      ? undefined
-      : state().conversations.find((summary) => summary.id === wanted)
+    return wanted === undefined ? undefined : byId().get(wanted)
   })
 }
 

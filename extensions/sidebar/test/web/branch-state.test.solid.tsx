@@ -319,6 +319,114 @@ it('marks a never-opened branch unseen once it answers after seen tracking began
   expect(status()).toBe('unseen')
 })
 
+it('appends older concluded families below existing rows and keeps the full history count', async ({
+  onTestFinished,
+}) => {
+  await registry.setLoaders({})
+  const { container, stream } = await mount(onTestFinished)
+  const families = Array.from({ length: 143 }, (_, index) => ({
+    id: parseConversationId(100 + index),
+    title: `Finished ${index}`,
+    busy: false,
+  }))
+  const last = families[0].id
+  const descendant = parseConversationId(300)
+  const previous = uiState.snapshot()
+  uiState.receive({ ...previous, 'ext.conversations.concluded': families.map(({ id }) => id) })
+  onTestFinished(() => uiState.receive(previous))
+  stream.send('conversations', [
+    ...conversations,
+    ...families,
+    { id: descendant, busy: false, branchOf: { conversationId: last, at: parseEntryId(1) } },
+  ])
+  flush()
+
+  const history = () => container.querySelector('section[aria-label="Concluded conversations"]')
+  const rows = () => [...history()!.querySelectorAll<HTMLElement>('[data-conversation]')]
+  const older = () => history()?.lastElementChild?.querySelector('button')
+  const act = async (label: string, action: string, args?: unknown[]) => {
+    const ref = agent.snapshot().find((entry) => !entry.offPage && entry.label === label)!.ref
+    expect(await agent.act({ steps: [{ ref, action, args }] })).toMatchObject({ ok: true })
+    flush()
+  }
+  expect(history()).toBeNull()
+  expect(container.textContent).toContain('Concluded · 144')
+  await act('Concluded conversations', 'setOpen', [true])
+  const initial = rows()
+  expect(initial.map((row) => row.dataset.conversation)).toEqual(
+    families
+      .slice(-50)
+      .toReversed()
+      .map(({ id }) => String(id)),
+  )
+  expect(older()?.textContent).toBe('Show 50 older · 93 more')
+  older()?.focus()
+  await act('Show 50 older · 93 more', 'press')
+  expect(rows()).toHaveLength(100)
+  expect(rows()[0]).toBe(initial[0])
+  expect(older()?.textContent).toBe('Show 43 older')
+  expect(document.activeElement).toBe(older())
+
+  await act('Show 43 older', 'press')
+  expect(rows().map((row) => row.dataset.conversation)).toEqual(
+    [...families.toReversed().map(({ id }) => id), descendant].map(String),
+  )
+  expect(
+    history()?.querySelector(`[data-branches-of="${last}"] [data-conversation="${descendant}"]`),
+  ).not.toBeNull()
+  expect(container.textContent).toContain('Concluded · 144')
+  expect(history()?.textContent).not.toMatch(/Show \d+ older/)
+  await act('Earlier conversations', 'setOpen', [true])
+  expect(
+    container.querySelector(
+      `section[aria-label="Earlier conversations"] [data-conversation="${earlier}"]`,
+    ),
+  ).not.toBeNull()
+})
+
+it('shows a question on its branch and counts it for Ultimate until it is answered', async ({
+  onTestFinished,
+}) => {
+  await registry.setLoaders({})
+  const { container, root, stream } = await mount(onTestFinished)
+  const sibling = parseConversationId(25)
+  stream.send('conversations', [
+    ...conversations,
+    {
+      id: sibling,
+      branchOf: { conversationId: ROOT, at: parseEntryId(1) },
+      busy: false,
+      inputAt: 3,
+    },
+  ])
+  const question = {
+    id: 1,
+    from: branch,
+    to: 'user',
+    text: 'Ready to review?',
+    at: 1,
+    reply: true,
+  }
+  const send = (state: 'delivered' | 'answered') => {
+    root().send('doc', {
+      kind: MessagesDoc.kind,
+      value: { messages: [{ ...question, state }], next: 2 },
+    })
+    flush()
+  }
+  const waiting = (id: number) =>
+    container.querySelector(`[data-in-flight="${id}"] [data-status="waiting"]`)
+  const standing = container.querySelector('[data-standing="ultimate"]')
+  send('delivered')
+  expect(waiting(branch)).not.toBeNull()
+  expect(waiting(sibling)).toBeNull()
+  expect(standing?.textContent).toContain('waits')
+
+  send('answered')
+  expect(waiting(branch)).toBeNull()
+  expect(standing?.textContent).not.toContain('waits')
+})
+
 it('lets an agent switch, rename, and persist a folded section', async ({ onTestFinished }) => {
   await registry.setLoaders({})
   const { container } = await mount(onTestFinished)
