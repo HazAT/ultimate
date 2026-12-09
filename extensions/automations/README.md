@@ -77,8 +77,7 @@ id)`, and `trigger` / `matched` for owners of event triggers (update, cloud).
   automation with its name, trigger, next and last fire and an enable switch; a row opens its dialog.
 - **Dialog:** the trigger, the text a fire sends, its recipients, who set it up, its last fires with where each went,
   the context percent of a context trigger, an on switch, Run now and Delete.
-- **Armed glyph** (`ui.solid.tsx` `ArmedGlyph`): a timer with a count in the conversation header and on its sidebar
-  row, for every enabled automation that wakes it (the nudge wakes no one by name and is not counted); it opens a
+- **Armed glyph** (`ui.solid.tsx` `ArmedGlyph`): a timer with a count in the conversation header, for every enabled automation that wakes it (the nudge wakes no one by name and is not counted); it opens a
   short list, each row opening the dialog.
 - **Transcript:** the `automation` call and the `automations.fired` input render as folding cards.
 - **Waits:** from the same list (`armed.web.ts`), the `WaitTimers` point gives the sidebar each branch's next one-shot timer (`at`/`in`); recurring schedules are not waits.
