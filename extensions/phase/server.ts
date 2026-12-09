@@ -118,11 +118,10 @@ export default function phase(
         let asked: Asked | undefined
         try {
           asked = await runtime.memo<Asked>('asked', context)
-          if (!asked) {
+          const service = host.want(ClassifyApi)
+          if (!asked && service && !(await service.paused(runtime.signal))) {
             const open =
               (await host.want(PlanApi)?.openCriteria(runtime.conversationId, context)) ?? null
-            const service = host.want(ClassifyApi)
-            if (!service) throw new Error('Classify unavailable')
             const conversation = await host.harness().conversation(runtime.conversationId, context)
             if (!conversation) throw new Error('Conversation unavailable')
             const entries: EntryRecord[] = []

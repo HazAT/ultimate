@@ -142,9 +142,14 @@ export default function classify(host: ExtensionHost) {
       host.modelRuntime.unregisterProvider(providerId)
   })
 
+  const keyOf = async (signal: AbortSignal) =>
+    (await host.modelRuntime.getAuth(providerId, { signal }))?.auth.apiKey
   const service: ClassifyService = {
+    async paused(signal) {
+      return billingOrAuthPause !== undefined && pausedError(await keyOf(signal)) !== undefined
+    },
     async ask(request, signal) {
-      const key = (await host.modelRuntime.getAuth(providerId, { signal }))?.auth.apiKey
+      const key = await keyOf(signal)
       if (!key) {
         throw new Error(
           'Missing TYPESAFE_API_KEY. Enable secrets and add TYPESAFE_API_KEY in the Secrets panel (⌘K → Secrets).',

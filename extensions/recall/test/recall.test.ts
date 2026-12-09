@@ -41,7 +41,7 @@ const memories = {
   },
 }
 
-async function launch(probabilities: Record<string, number>, percent = 40) {
+async function launch(probabilities: Record<string, number>, percent = 40, paused = false) {
   const models = createModels()
   const faux = fauxProvider({ tokensPerSecond: 100000 })
   models.setProvider(faux.provider)
@@ -67,7 +67,8 @@ async function launch(probabilities: Record<string, number>, percent = 40) {
   registry.install(
     recall({
       harness: () => harness,
-      want: ((api: unknown) => (api === ClassifyApi ? { ask } : undefined)) as never,
+      want: ((api: unknown) =>
+        api === ClassifyApi ? { ask, paused: async () => paused } : undefined) as never,
       need: (() => lineage) as never,
       implement: () => {},
     } as never),
@@ -121,6 +122,16 @@ it('recalls a memory after the input, already in the first request and at the sa
     root: 1,
     memories: [{ slug: 'night-watch', line: memories['night-watch'].line, confidence: 0.84 }],
   })
+  expect(await f.state()).toEqual({ last: input.id })
+})
+
+it('recalls nothing and asks nothing while a billing or auth error paused classification', async () => {
+  const f = await launch({ 'night-watch': 0.84 }, 40, true)
+  await f.run("I'm going to sleep now")
+  expect(f.ask).not.toHaveBeenCalled()
+  const entries = await f.entries()
+  expect(entries.some((entry) => entry.kind === 'recall.memories')).toBe(false)
+  const input = entries.find((entry) => entry.kind === 'pi.user')!
   expect(await f.state()).toEqual({ last: input.id })
 })
 
