@@ -26,7 +26,9 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
    subagents, the harness and cloud; dream, built on chapters, goes with it. @ultimate keeps a `Cleanup` automation
    every 14 days that reminds it to archive old concluded conversations.
 3. **Compaction nudge.** A `compaction.nudge` setting (percent, default 40) and a one-line reminder when the context
-   crosses it. Pi's automatic compaction stays as the backstop.
+   crosses it. Pi's automatic compaction stays as the backstop. At the nudge, at most once a day, @ultimate asks the
+   user whether to run a self-improvement pass before it compacts (replacing dream): a branch following the
+   `self-improve` skill, prompt only.
 4. **Automations rebuild.** Three triggers (schedule, event, context) whose fire only wakes subscribed
    conversations. Supervised scripts, the watcher, prompt runs, idle waits, cooldowns, the fire cap, escalation,
    project automations, the form, the sidebar block, the chip and keep-warm go. Built-ins (cleanup, night watch,
@@ -57,3 +59,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | 2. Chapters out          | 7766    | 188   |
 | 3. Compaction nudge      | 12      | 138   |
 | 4. Automations rebuild   | 9165    | 882   |
+| 3b. Self-improvement     | 1       | 47    |
