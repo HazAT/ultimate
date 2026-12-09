@@ -10,9 +10,6 @@ Every built-in is already on; this setup adds how the repository is landed:
 - `agents/{worker,designer,coordinator}.md`: project overlays list only the skills these roles need in their system
   prompts. Any skill is still available through `/skill:<name>`.
 
-To adopt parts of this setup in another project, ask its @ultimate for a tour (the `adopt-ultimate-setup` skill);
-onboarding offers it too.
-
 ## How to work with it
 
 See [the work model](../AGENTS.md#how-work-is-organised-a-forest-of-conversation-trees) for coordination and

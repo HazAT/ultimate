@@ -43,10 +43,9 @@ What Ultimate is and why it exists, in plain words: [danielgriesser.com/ultimate
 
 - **@ultimate is the project's context.** It is one ongoing conversation that compacts itself and keeps the project
   memory (decisions, facts, lessons by slug), shown on the Memory surface (the brain button in the sidebar's project
-  block). Start a project with @ultimate: Continue on Get ready, or **Set up with @ultimate** on the Start here card
-  that @ultimate's conversation shows until onboarding has run. It walks the user through Ultimate, handles setup
-  cards, reads the project and writes its first memories with `remember`; the user's answer about the project becomes
-  instructions, kept verbatim as a memory. @ultimate maintains memory with `remember` and the memory review
+  block). Start a project by talking to @ultimate: on its first input there it
+  reads the README, AGENTS.md and the repository, and writes what it learns into memory with `remember` and into
+  `.ultimate/`. @ultimate maintains memory with `remember` and the memory review
   (`extensions/lineage/README.md`). Standing agents are never concluded or cleared, only compacted.
 - **A branch** is a feature, a fix, an experiment. @ultimate starts a coordinator branch: a fork of its own context
   (its latest compaction summary and everything since) with the task as its first message. A branch is never a
@@ -103,8 +102,8 @@ Then:
    it and the page stops answering. It opens a window and prints its URL (the first free port from 4747, so not
    always 4747), where Get ready asks for a login and a model the first time.
 5. In a few sentences, using README "How work is organised", explain what I'll see: @ultimate in the first
-   sidebar row, the command palette, and branches doing the work. Then suggest a first prompt, such as "Walk me through how you
-   work" or a small real task in my project.
+   sidebar row, the command palette, and branches doing the work. Then suggest a first prompt, such as "How do you
+   work?" or a small real task in my project.
 
 Stop and ask me whenever a step needs my password, a login or a decision.
 ```
@@ -127,14 +126,14 @@ pnpm start          # Ultimate on its own repository; opens http://127.0.0.1:474
 cd ~/Projects/app && ultimate  # or Ultimate on one of your projects
 ```
 
-- **First start** on a machine shows Get ready: log in to a provider and choose a model. Continue opens @ultimate,
-  which offers inline setup cards, reads the project and writes the root's first context.
+- **First start** on a machine shows Get ready: log in to a provider and choose a model. Continue opens @ultimate;
+  its first input has it read the project and write what it learns into memory.
 - **Logins** happen inside the UI: Get ready, or later the command palette (`Ctrl+K`, `⌘K` on macOS) → "Log in to a
   provider". Claude Code logs in with its own `claude auth login` (see "Recommended models"). Logins are shared with
   `pi`, and so is logging out; already logged in to `pi`, you skip this step. Log in on each machine; never copy
   `~/.pi/agent/auth.json` between machines, since a token refresh on one revokes the other's copy.
 - **A folder with its own `.ultimate/`** asks once: its setup or your global one. Its extensions, agents, and skills
-  stay off until you choose it; @ultimate asks with an inline setup card during onboarding.
+  stay off until you choose it in the Extensions panel; the status line's setup item points there.
 - **The Extensions panel** (right panel, or `Ctrl+K` → "Extensions…") lists every extension and turns it on or off
   live, for this project or everywhere, and can change the project choice.
 - On another machine: `ssh -L 4747:127.0.0.1:4747 <host>`, then open `http://127.0.0.1:4747`. Ultimate only listens on
@@ -232,8 +231,8 @@ stays docked on every surface, and the choice is durable: reloads, other tabs, a
 
 ## What to try
 
-- Start a new project with **Set up with @ultimate** on the Start here card in @ultimate's conversation (or Continue on the first-run Get ready page).
-  Choose setup on the inline cards, steer its reading, then start your first coordinator branch from the project's context.
+- Start a new project by telling @ultimate what it is about: it reads the project first, then starts your first
+  coordinator branch.
 - Ask it anything about this repository; watch tool calls, diffs, and thinking stream in.
 - "Build a surface for …" — a whole app with its UI, server actions, and the agent docked beside it; switch to it while
   it is being built.

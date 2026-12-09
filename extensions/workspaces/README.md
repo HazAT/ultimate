@@ -5,10 +5,9 @@ below, is the only way from a checkout to the project's target branch.
 ## Isolation
 
 Isolation needs a Git repository with a checked-out branch and a first commit. Until a project has them, `isolation`
-returns `{ reason, empty }`, an isolated start fails with that reason, and the project has no lander; once it can be
-isolated, `isolation` stands the lander, so a first commit brings it without a restart. `setupGit` (user-only) makes an
-empty folder isolatable (`git init` where needed, then an empty first commit) and refuses a folder with files, whose
-first commit is a judgement for an agent; onboarding's Git card offers both.
+returns `{ reason }`, an isolated start fails with that reason, and the project has no lander; once it can be
+isolated, `isolation` stands the lander, so a first commit brings it without a restart. @ultimate
+makes the first commit (its definition says so).
 
 Each conversation has one record in the root `ultimate.workspaces` document. Its checkout is
 `<home>/worktrees/<conversationId>` on a branch named with the home hash and conversation id; a conversation started in
@@ -40,7 +39,7 @@ made in the project's settings; all three keys are optional:
 
 `add` and `remove` get five minutes each. Preparation then runs each `isolates.worktree.setup` command (two minutes
 each) with `ULTIMATE_SOURCE` set to the source checkout; setup must be safe to repeat. What a project's setup should do (dependencies, `.env`, a copy-on-write
-database, a dev port per worktree) is the "Worktree setup" step of the `integrate-ultimate` skill.
+database, a dev port per worktree) is @ultimate's to write into the project's `.ultimate/settings.json`.
 
 The first model request waits for preparation, and every tool call needs a ready, registered checkout; otherwise the
 tool except `message` and `ask` is blocked with the reason, so the model can still explain and ask. Failed setup keeps its output tail; the next tool
@@ -70,7 +69,7 @@ On open, a background pass releases concluded conversations' checkouts, then `sw
 `workspace status` returns `{ conversationId, workspace }` (the record and tips); `workspace submit` is the lander's,
 below.
 
-- `isolation`, `setupGit`: above.
+- `isolation`: above.
 - `info {id}`: the record and current tips. `create {cwd?, title?}` → `{ id }` of a new isolated conversation.
 - `github` → `github.com/<owner>/<repo>` of `origin`, or null. `repo` → `{ key, name, url, visibility? }` for
   the sidebar's project header, from one `gh repo view` per process; without `gh` it is the key's `owner/repo`.

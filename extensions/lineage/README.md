@@ -55,7 +55,7 @@ one memory.
 
 ### Memory review
 
-The first memories are written by @ultimate during onboarding with `remember`. Later, a review branch @ultimate starts
+The first memories are written by @ultimate with `remember` when it reads the project on its first input. Later, a review branch @ultimate starts
 reads the memory, @ultimate's history, old conversations, the code and `git log`, and fact-checks each memory: still
 true, outdated (with evidence) or contradicted by a later decision. It proposes new ones with their source and date. It
 never writes: it returns add, update and delete ops, each with a one-line reason, as a `Decisions:` block. @ultimate

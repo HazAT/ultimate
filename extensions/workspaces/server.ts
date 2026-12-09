@@ -17,7 +17,7 @@ import {
 import { implementAction } from '../../lib/actions.ts'
 import { hostDefault } from '../../lib/agents.ts'
 import type { ActionInput } from '../../lib/actions.ts'
-import { empty, git, isolatable, noCommit, noRepository } from '../../lib/git.ts'
+import { git, isolatable } from '../../lib/git.ts'
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi, Release } from '../conversations/api.ts'
@@ -41,7 +41,6 @@ import { landingPending, Workspaces, workspaces } from './workspaces.ts'
 import { rebuiltOnOpen } from '../../lib/errors.shared.ts'
 export const order = -200
 export const docs = [Workspaces]
-export const userActions = ['setupGit']
 const githubReposOncePerProcess = new Map<string, Promise<GithubRepo>>()
 function readRepo(key: string) {
   let repo = githubReposOncePerProcess.get(key)
@@ -58,17 +57,6 @@ function workspaceId(args: ActionInput<{ id: number }>) {
     throw new Error('Expected a workspace conversation id')
   return parseConversationId(id)
 }
-async function setupGit(host: ExtensionHost) {
-  const checkout = await isolatable(host.projectRoot)
-  if (!('reason' in checkout)) return
-  if (!(await empty(host.projectRoot)))
-    throw new Error('This folder has files; ask the agent to choose what the first commit holds')
-  if (checkout.reason === noRepository) await git(host.projectRoot, 'init')
-  else if (checkout.reason !== noCommit) throw new Error(checkout.reason)
-  await git(host.projectRoot, 'commit', '--allow-empty', '--message', 'Initial commit')
-  await workspaces(host).standLander(context)
-}
-
 export const actions = {
   github: implementAction(
     GithubAction,
@@ -122,17 +110,12 @@ export const actions = {
   },
   isolation: implementAction(IsolationAction, async (_args, { host }) => {
     const checkout = await isolatable(host.projectRoot)
-    if ('reason' in checkout)
-      return { reason: checkout.reason, empty: await empty(host.projectRoot) }
+    if ('reason' in checkout) return { reason: checkout.reason }
     const index = await host.harness().snapshot(Workspaces, ROOT_CONVERSATION_ID, context)
     if (index?.landerConversations[checkout.source] === undefined)
       await workspaces(host).standLander(context)
     return {}
   }),
-  async setupGit(_args: JsonValue, { host }: ActionContext) {
-    await setupGit(host)
-    return {}
-  },
   info: implementAction(InfoAction, (args, { host }) =>
     workspaces(host).info(workspaceId(args), context),
   ),
@@ -151,7 +134,6 @@ export default function workspaceExtension(host: ExtensionHost) {
     git,
     doc: Workspaces,
     landingPending,
-    setupGit: () => setupGit(host),
   })
   host.implement(Release, { release: (ids, caller) => service.release(ids, caller) })
   const resume = () =>

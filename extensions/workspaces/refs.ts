@@ -16,8 +16,8 @@ import type {
 } from './types.ts'
 import type { KeptWork } from '../conversations/types.ts'
 
-/** Why the project cannot isolate conversations (`reason`, absent when it can), and whether its folder is empty. */
-export type Isolation = { reason?: string; empty?: boolean }
+/** Why the project cannot isolate conversations (`reason`, absent when it can). */
+export type Isolation = { reason?: string }
 
 /** The worktree index on the root conversation: each conversation's isolate, the lander queue and recent outcomes. */
 export const WorkspacesDoc = docRef<WorkspaceIndex>('ultimate.workspaces')
