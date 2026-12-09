@@ -67,7 +67,7 @@ function ThreadComposer(props: SolidComposerProps) {
   const target = createMemo((): ComposerTarget | undefined =>
     thread()
       ? {
-          placeholder: 'Start a new thread: the reply comes there, this conversation carries on…',
+          placeholder: 'Start a new thread…',
           name: `a new thread of #${shown()}`,
           images: true,
           send: async (text, images) => {
