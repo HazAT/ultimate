@@ -50,7 +50,10 @@ export const reads = createReads(api, store)
 
 const { shares: followsSharedUiState, ...tabOnly } = tabWrites({
   driven,
-  detached: sessionStorage.getItem('ultimate.detached') === '1',
+  detached:
+    sessionStorage.getItem('ultimate.detached') === '1' ||
+    initialUrl.searchParams.has('showme') ||
+    initialUrl.searchParams.has('shell'),
   webdriver: navigator.webdriver,
 })
 

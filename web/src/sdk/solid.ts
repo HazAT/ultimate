@@ -113,6 +113,7 @@ export {
   holdEscape,
   listShortcuts,
   onShortcutsChanged,
+  pageAgent,
   registerShortcut,
   sameKeys,
   useShortcut,

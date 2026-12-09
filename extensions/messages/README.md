@@ -187,7 +187,8 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
 - `dismiss { messageId }` marks the message `dismissed` and posts a one-way note to the sender, starting no
   run. A message that is no longer open is refused.
 
-Browser points (`points.web.ts`): `messages.card-actions` (a control beside the answer card's Dismiss),
+Browser points (`points.web.ts`): `messages.extras` (additions above a question's answer card, ShowMe's row),
+`messages.card-actions` (a control beside the answer card's Dismiss),
 `messages.external-speaker` (names the speaker of an entry from an external harness) and `messages.wait-timers`.
 
 There is no user posting action: users type in a conversation or answer a card. `MessagesApi` (`api.ts`) exposes
