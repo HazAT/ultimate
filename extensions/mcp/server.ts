@@ -396,8 +396,7 @@ export default async function mcp(host: ExtensionHost) {
             description:
               `Use the tools of the configured MCP servers: ${names.join(', ')}. ` +
               "mcp {server} lists a server's tools with their input schemas, or only their names when the schemas are too large; " +
-              'match, a regex on tool names, lists only the tools it matches; it is already case-insensitive, so it needs no (?i). ' +
-              'mcp {server, tool, args} calls one. ' +
+              'match, a regex on tool names, lists only the tools it matches. mcp {server, tool, args} calls one. ' +
               'In codemode, tools.mcp(...) runs many calls and filters their results.',
             parameters: obj({
               server: str({ description: `One of: ${names.join(', ')}` }),
