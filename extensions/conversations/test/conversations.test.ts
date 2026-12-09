@@ -491,7 +491,6 @@ it('renames top-level conversations', async () => {
     ['rename', { id }, 'Expected a title'],
     ['rename', { id: 999999, title: 'x' }, 'Unknown conversation 999999'],
     ['rename', { id: child.id, title: 'x' }, owned],
-    ['conclude', { ids: [child.id] }, owned],
   ] as const)
     expect(await action(name, args)).toMatchObject({ status: 500, data: { error } })
 })
@@ -668,7 +667,7 @@ it('conclude merges concurrent additions, deduplicates ids and returns kept chec
     conversationActions.conclude({ ids: [first, first] }, ctx),
     conversationActions.conclude({ ids: [second] }, ctx),
   ])
-  expect(results[0]).toEqual({ concluded: [first], stopped: [], previews: [], kept })
+  expect(results[0]).toEqual({ concluded: [first], skipped: [], stopped: [], previews: [], kept })
   expect(released).toEqual(expect.arrayContaining([[first], [second]]))
   expect((await server.host.uiState(context))['ext.conversations.concluded']).toEqual([
     first,
@@ -734,6 +733,48 @@ it('concluding a busy conversation stops it and the subagents it runs', async ()
     [id, child()].includes(record.conversationId as number),
   )
   expect(live).toEqual([])
+})
+
+it('conclude skips subagents among the ids and concludes the rest', async () => {
+  const { server, create, action } = await launch()
+  const owner = await create()
+  const other = await create()
+  server.host.faux!.setResponses([
+    fauxAssistantMessage(
+      [
+        fauxToolCall('subagent', {
+          action: 'start',
+          agent: 'worker',
+          isolate: 'none',
+          background: true,
+          task: 'Keep working.',
+        }),
+      ],
+      { stopReason: 'toolUse' },
+    ),
+    held,
+    held,
+  ])
+  await post(server, `/api/conversations/${owner}/submit`, { text: 'start a worker' })
+  const running = async (conversation: number) =>
+    (await server.harness.snapshot(LiveDoc, conversation as ConversationId, context))?.run
+  const child = () =>
+    server.api.conversations().find((item) => item.parentConversationId === owner)?.id ?? 0
+  await until(async () => Boolean(child() && (await running(child()))))
+
+  expect(await action('conclude', { ids: [other, child()] })).toMatchObject({
+    status: 200,
+    data: { result: { concluded: [other], skipped: [{ id: child(), owner }], stopped: [] } },
+  })
+  expect((await server.host.uiState(context))['ext.conversations.concluded']).toEqual([other])
+  expect(await running(child())).toBeDefined()
+
+  expect(await action('conclude', { ids: [child()] })).toMatchObject({
+    status: 200,
+    data: { result: { concluded: [], skipped: [{ id: child(), owner }] } },
+  })
+  expect(await action('conclude', { ids: [owner] })).toMatchObject({ status: 200 })
+  expect(await running(child())).toBeUndefined()
 })
 
 it('refuses to conclude a root or a standing agent', async () => {

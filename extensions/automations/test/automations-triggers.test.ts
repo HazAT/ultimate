@@ -15,6 +15,8 @@ import { ContextUsageDoc } from '../../conversations/api.ts'
 import { Standing } from '../../subagents/api.ts'
 import type { SubagentsService } from '../../subagents/api.ts'
 import { createChild } from '../../subagents/children.ts'
+import { concludeIn } from '../../conversations/server.ts'
+import { concludedIn, concludedOnceIn } from '../../conversations/projection.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../types.shared.ts'
@@ -100,6 +102,12 @@ async function fixture() {
         : undefined,
     createChild: (tx: Tx, options: Parameters<SubagentsService['createChild']>[1]) =>
       createChild(host, tx, options),
+  })
+  services.provided.set('conversations', {
+    concludedIn,
+    concludedOnceIn,
+    concludeIn: (tx: Tx, ids: ConversationId[], by: ConversationId) =>
+      concludeIn(host, tx, ids, by),
   })
   prepared.registry.install(automations(host))
   const owner = eventHost(() => opened.harness, 'update')

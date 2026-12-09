@@ -20,6 +20,8 @@ import type { Automation } from '../server.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import type { SubagentsService } from '../../subagents/api.ts'
 import { createChild } from '../../subagents/children.ts'
+import { concludeIn } from '../../conversations/server.ts'
+import { concludedIn, concludedOnceIn } from '../../conversations/projection.ts'
 import { apis, eventHost, openers, temp, until as waitFor } from '../../../test/helpers.ts'
 
 // Advance scheduler time while the shared helper measures IO against a real deadline.
@@ -126,6 +128,12 @@ async function fixture() {
     },
   })
   provided.set('workspaces', { doc: Workspaces })
+  provided.set('conversations', {
+    concludedIn,
+    concludedOnceIn,
+    concludeIn: (tx: Tx, ids: ConversationId[], by: ConversationId) =>
+      concludeIn(host, tx, ids, by),
+  })
   const extension = automations(host as unknown as Parameters<typeof automations>[0])
   prepared.registry.install(extension)
   const route: FauxResponseFactory = (transcript) => {
@@ -299,6 +307,7 @@ it('tells a woken branch that an empty answer sends nothing to its starter', asy
   }, context)
   f.provided.set('workspaces.branches', {
     starter: async (id: ConversationId) => (id === target.id ? 34 : undefined),
+    working: async () => false,
   })
   const a = (await f.action('create', {
     name: 'Watch',
@@ -331,7 +340,7 @@ it('tells a woken branch that an empty answer sends nothing to its starter', asy
   }
   await until(async () => (await finished()).length === 1)
   expect((await finished())[0].model?.[0]?.content).toMatch(
-    /\nYour final answer reaches #34\. When nothing needs its attention, end your turn with no text: an empty answer sends nothing\.$/,
+    /^Automation A2 "Briefing" finished[^]*Answer: Brief me[^]*\nYour final answer reaches #34\. When nothing needs its attention, end your turn with no text: an empty answer sends nothing\.$/,
   )
 })
 

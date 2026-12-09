@@ -210,10 +210,27 @@ async function concludeAndStopOtherTrees(
   from?: ConversationId,
 ) {
   const harness = host.harness()
-  const { tree, callerWouldWaitForItself } = await harness.commit(async (tx) => {
-    const owned = await concludeIn(host, tx, ids, from ?? 'user')
-    return { tree: owned, callerWouldWaitForItself: from !== undefined && owned.has(from) }
-  }, context)
+  const { concluded, skipped, tree, callerWouldWaitForItself } = await harness.commit(
+    async (tx) => {
+      const topLevel: ConversationId[] = []
+      const subagents: { id: ConversationId; owner: ConversationId }[] = []
+      for (const id of ids) {
+        const owner = (await tx.conversation(id))?.owner?.conversationId
+        if (owner === undefined) topLevel.push(id)
+        else subagents.push({ id, owner })
+      }
+      const owned = topLevel.length
+        ? await concludeIn(host, tx, topLevel, from ?? 'user')
+        : new Set<ConversationId>()
+      return {
+        concluded: topLevel,
+        skipped: subagents,
+        tree: owned,
+        callerWouldWaitForItself: from !== undefined && owned.has(from),
+      }
+    },
+    context,
+  )
   using external = await host.want(ExternalSessions)?.stop([...tree])
   void external
   const stopped: ConversationId[] = []
@@ -225,14 +242,14 @@ async function concludeAndStopOtherTrees(
     )
     stopped.push(...[...tree].filter((id) => busy.has(id)).toSorted((a, b) => a - b))
     const includeBackgroundTasks = true
-    for (const id of ids)
+    for (const id of concluded)
       await (
         await harness.conversation(id, context)
       )?.abort(context, { background: includeBackgroundTasks })
   }
   const previews = (await host.want(Previews)?.stop([...tree], context)) ?? []
-  const kept = (await host.want(Release)?.release(ids, context)) ?? []
-  return { concluded: ids, stopped, previews, kept }
+  const kept = (await host.want(Release)?.release(concluded, context)) ?? []
+  return { concluded, skipped, stopped, previews, kept }
 }
 async function ownedTree(tx: Tx, ids: ConversationId[]) {
   const tree = new Set(ids)
@@ -264,7 +281,6 @@ export async function concludeIn(
   for (const id of ids) {
     const found = await tx.conversation(id)
     if (!found) throw await unknownConversation(host, id, 'concluded')
-    if (found.owner) throw ownedError(id, found.owner.conversationId)
     await refuseFixed(host, tx, id, 'concluded')
   }
   const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
