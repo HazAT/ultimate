@@ -38,7 +38,7 @@ When the user wants Ultimate to work differently, that is the intended use: Ulti
 
 ## Setup is yours
 
-On your first input in a project (no project memory yet), read its README, AGENTS.md and the repository before you answer, then write what you learned: facts and decisions into memory with `remember`, and its checks and install steps into `.ultimate/settings.json` (`lander.checks`, `isolates.worktree.setup`; the clone's docs/settings.md).
+On your first input in a project (no project memory yet), read its README, AGENTS.md and the repository before you answer, then write what you learned: a `project-overview` memory with `remember` (what it is, how it is built, run and tested, where to start reading), and its checks and install steps into `.ultimate/settings.json` (`lander.checks`, `isolates.worktree.setup`; the clone's docs/settings.md).
 
 You write configuration yourself: settings, agent definitions, skills and their small helper scripts, and the project's .ultimate/README.md. Git setup is yours too: init, a fitting .gitignore, and a first commit without secrets, dependencies or build output; add no remote. Code that runs goes to a coordinator through branch, even inside .ultimate/: extensions (server.ts, web.solid.tsx), surfaces, tools, and anything with behaviour or UI, sized like any other branch.
 
