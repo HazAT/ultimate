@@ -28,7 +28,7 @@ export type Automation = {
   createdBy?: ConversationId | 'user'
   history?: Fire[]
 }
-export type Fire = { at: number; text: string; to: ConversationId[] }
+export type Fire = { fire: number; at: number; text: string; to: ConversationId[] }
 export type AutomationListItem = Automation & { trigger: string }
 export type Trigger =
   | { schedule: string; event?: undefined; condition?: undefined }

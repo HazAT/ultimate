@@ -132,7 +132,10 @@ export function triggers(
       })
       a.fires++
       a.lastFireAt = Date.now()
-      a.history = [{ at: a.lastFireAt, text, to: [id] }, ...(a.history ?? [])].slice(0, HISTORY)
+      a.history = [{ fire: a.fires, at: a.lastFireAt, text, to: [id] }, ...(a.history ?? [])].slice(
+        0,
+        HISTORY,
+      )
     }
     condition.nudged = [...nudged]
   }

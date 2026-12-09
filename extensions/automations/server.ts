@@ -180,7 +180,7 @@ function backend(host: ExtensionHost) {
       if (!Number.isInteger(c.above) || c.above < 1 || c.above > 99)
         throw new Error('above must be an integer from 1 to 99')
       if (c.of === EVERY_AGENT) {
-        if (args.id !== NUDGE)
+        if (args.action !== 'update' || args.id !== NUDGE)
           throw new Error(`of: '*' belongs to the built-in ${NUDGE}; pass "@name" or "#id"`)
       } else {
         const target = typeof c.of === 'string' ? await trigger.resolve(c.of) : undefined

@@ -200,13 +200,14 @@ it('names who set it up in the fire and keeps the last fires with their recipien
     1,
   )) as Automation
   for (let fire = 0; fire < 12; fire++) await f.action('run', { id: a.id })
-  const record = (await f.records()).find((each) => each.id === a.id)!
-  const text = `Automation ${a.id} "Watch" fired (Every 30 minutes) · set up by #1`
-  expect(record.createdBy).toBe(1)
-  expect(record.history).toHaveLength(10)
-  expect(record.history![0]).toMatchObject({ text, to: [target] })
   await until(async () => (await f.fired(target)).length === 12)
+  const text = `Automation ${a.id} "Watch" fired (Every 30 minutes) · set up by #1`
   expect((await f.fired(target))[0].model?.[0]?.content).toBe(text)
+  const record = async () => (await f.records()).find((each) => each.id === a.id)!
+  await until(async () => (await record()).history!.every((fire) => fire.to.length))
+  expect((await record()).createdBy).toBe(1)
+  expect((await record()).history).toHaveLength(10)
+  expect((await record()).history![0]).toMatchObject({ fire: 12, text, to: [target] })
 })
 
 it('tells a woken branch that an empty answer sends nothing to its starter', async () => {
@@ -265,6 +266,12 @@ it('skips the recorded lander conversation whatever its label says', async () =>
   await until(async () => (await fired(other)).length > 0)
   await f.action('pause', { id: a.id })
   expect(await fired(lander)).toEqual([])
+  // History named the skipped lander as a recipient when it resolved them at fire time instead of at delivery.
+  await until(async () =>
+    (await f.records()).find((each) => each.id === a.id)!.history!.every((fire) => fire.to.length),
+  )
+  for (const fire of (await f.records()).find((each) => each.id === a.id)!.history!)
+    expect(fire.to).toEqual([other])
 })
 
 it('fires nothing while the host is paused and catches up once after Play', async () => {
@@ -540,5 +547,13 @@ it('keeps compaction-nudge as an editable built-in: 40% by default, the edited p
   expect((await nudge())!.condition).toMatchObject({ of: '*', above: 25 })
   await expect(
     f.action('create', { name: 'All', condition: { metric: 'context', of: '*', above: 50 } }, 1),
+  ).rejects.toThrow("of: '*' belongs to the built-in compaction-nudge")
+  // Passing the nudge's id to create got past the check and made an A<n> that nudged every agent.
+  await expect(
+    f.action(
+      'create',
+      { id: 'compaction-nudge', name: 'All', condition: { metric: 'context', of: '*', above: 50 } },
+      1,
+    ),
   ).rejects.toThrow("of: '*' belongs to the built-in compaction-nudge")
 })

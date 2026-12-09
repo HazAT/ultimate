@@ -213,7 +213,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
           <ol class="space-y-1.5" data-automation-history>
             <For
               each={props.a.history ?? []}
-              keyed={(fire) => fire.at}
+              keyed={(fire) => fire.fire}
               fallback={<li class="text-[12.5px] text-muted-foreground">No fires recorded yet.</li>}
             >
               {(fire) => (
@@ -225,7 +225,11 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
                     {formatAgo(fire().at, now(), { ago: true })}
                   </span>
                   <span class="text-muted-foreground/60">→</span>
-                  <For each={fire().to} keyed={(id) => id}>
+                  <For
+                    each={fire().to}
+                    keyed={(id) => id}
+                    fallback={<span class="text-muted-foreground">nobody yet</span>}
+                  >
                     {(id) => <ConversationRef class="max-w-48" id={id()} />}
                   </For>
                 </li>
