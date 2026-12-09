@@ -114,7 +114,9 @@ For each submission it:
 3. Runs `lander.checks` in order. An entry is a check or an array of checks run concurrently; a check is a command or
    `{ "command": "pnpm test", "timeout": 180 }`. A watchdog kills the process group after 2 minutes without output or 10
    minutes in total (or the check's own `timeout`, which also caps the silence limit), naming the limit, the failed test
-   lines seen so far and the output tail. A failing check reruns once: passing then is flaky, with a note naming what
+   lines seen so far and the output tail. Time spent queued behind another whole test run does not count toward the
+   total: from a line starting with `Waiting for the whole test run` (`test/whole-suite-lock.ts` prints one every 30 s)
+   until the next other line. A failing check reruns once: passing then is flaky, with a note naming what
    failed first. A passed check records its last output line as `summary`; a failed run keeps its output tail in the
    log, so a flaky one can still be diagnosed.
    Then it looks for stale references (below) and keeps those the landing touched as warnings.
