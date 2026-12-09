@@ -115,7 +115,6 @@ function ActivityLine(props: { id: ConversationId; activity: Activity }) {
   const idle = () => (props.activity.lastAt === undefined ? 0 : data.now() - props.activity.lastAt)
   const silent = () => working() && idle() >= silentTooLong
   const workers = () => props.activity.workers
-  const company = () => (workers() > 0 ? `with ${plural(workers(), 'worker')}` : 'alone')
   return (
     <span
       class="flex min-w-0 items-center gap-1.5 pr-2 pb-0.5 pl-[30px] font-mono text-[10px] leading-4 text-muted-foreground/70"
@@ -127,8 +126,10 @@ function ActivityLine(props: { id: ConversationId; activity: Activity }) {
           plural(props.activity.turns, 'turn'),
           plural(props.activity.calls, 'call'),
           formatCost(props.activity.cost),
-          company(),
-        ].join(' · ')}
+          workers() > 0 && `with ${plural(workers(), 'worker')}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </span>
       <Show when={props.activity.lastAt !== undefined && idle() >= 60_000}>
         <span aria-hidden="true" class="shrink-0">

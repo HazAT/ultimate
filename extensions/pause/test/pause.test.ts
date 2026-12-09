@@ -20,7 +20,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { prepareHarness } from '../../../server/harness.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import type { ActionContext } from '../../../server/actions.ts'
-import pauseExtension, { actions, autoPlay, userActions } from '../server.ts'
+import pauseExtension, { actions, autoPlay } from '../server.ts'
 import { PauseApi } from '../api.ts'
 import {
   apis,
@@ -684,8 +684,7 @@ it('never plays a pause the user pressed, also when a rate limit joins it', asyn
   expect((await submission.wait(context)).status).toBe('done')
 })
 
-it('keeps Pause, Play and the play-by-itself setting from agents, and checks the minutes', async () => {
-  expect(userActions).toEqual(expect.arrayContaining(['pause', 'play', 'autoPlay']))
+it('checks the play-by-itself minutes', async () => {
   const f = await fixture()
   await f.open()
   await expect(f.setAutoPlay(0)).rejects.toThrow('minutes must be a whole number')

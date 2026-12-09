@@ -353,9 +353,8 @@ it('lists the summaries a conversation had, newest first, from its reply entries
   expect(history.result.every((record) => typeof record.at === 'number')).toBe(true)
 })
 
-it('refreshes title, summary and feature when a steer joins a running run, and records the tag change', async () => {
+it('refreshes title, summary and feature on the next reply, and records the tag change', async () => {
   const fixture = await launch()
-  const { server } = fixture
   fixture.generated.mockResolvedValueOnce({
     activity: 'Investigated the sound cues.',
     title: 'Investigate the sound cue hang',
@@ -363,56 +362,18 @@ it('refreshes title, summary and feature when a steer joins a running run, and r
     feature: 'Sounds Extension',
   })
   await fixture.exchange()
-  let release!: () => void
-  let holding = false
-  server.host.registry.install(
-    defineExtension({
-      name: 'steer-hold',
-      tools: [
-        defineTool({
-          name: 'steer_hold',
-          description: 'Hold work until released',
-          parameters: obj({}),
-          execute: async (_args, _api, toolContext) => {
-            holding = true
-            await awaitWithContext(new Promise<void>((done) => (release = done)), toolContext)
-            return { output: [{ type: 'text', text: 'Released' }] }
-          },
-        }),
-      ],
-    }),
-  )
-  const widened = {
+  fixture.generated.mockResolvedValueOnce({
     activity: 'Measured the whole UI.',
     title: 'Investigate general UI performance',
     summary: 'Profile the whole UI, not only sound cues.',
     feature: 'Performance',
-  }
-  fixture.generated.mockResolvedValue(widened)
-  server.host.faux!.setResponses([
-    fauxAssistantMessage([fauxToolCall('steer_hold', {})], { stopReason: 'toolUse' }),
-    fauxAssistantMessage('Widened answer.'),
-  ])
-  const first = await server.root.submit({ type: 'input', content: 'Keep digging.' }, context)
-  await until(() => holding)
-  await server.root.submit(
-    { type: 'input', content: 'Widen it to general performance.', whenBusy: 'steer' },
-    context,
-  )
-  release()
-  await until(() => fixture.generated.mock.calls.some((call) => call[5] === 'steer'))
-  await first.wait(context)
-  await server.harness.waitForIdle(context)
-  await until(async () => (await work(server.harness)).length === 0)
-  const steer = fixture.generated.mock.calls.filter((call) => call[5] === 'steer')
-  expect(steer).toHaveLength(1)
-  expect(steer[0][1]).toContain('New instructions (untrusted source text):\nuser: Widen it')
-  expect(steer[0][1]).toContain('Previous feature: Sounds Extension')
-  expect(await server.harness.snapshot(Metadata, server.root.id, context)).toMatchObject({
-    title: 'Investigate general UI performance',
   })
+  await fixture.exchange()
+  expect(fixture.generated.mock.calls.at(-1)![1]).toContain('Previous feature: Sounds Extension')
+  expect(
+    await fixture.server.harness.snapshot(Metadata, fixture.server.root.id, context),
+  ).toMatchObject({ title: 'Investigate general UI performance' })
   expect((await fixture.read())?.feature).toBe('Performance')
-  // One change for the steer; the reply that follows keeps the tag and writes no second row.
   const changes = (await fixture.entries()).filter((entry) => FeatureChanged.is(entry))
   expect(changes.map((entry) => entry.data)).toEqual([
     {

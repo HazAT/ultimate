@@ -248,7 +248,7 @@ stays docked on every surface, and the choice is durable: reloads, other tabs, a
 - The **Settings** tab holds the configuration, one collapsible section each: models and logins, Claude Code, agents
   and model families, extensions, secrets, Tailscale, automations and the compaction nudge. ⌘K commands such as
   "Secrets…" open it at their section.
-- Use @ultimate's row at the top of the sidebar (on phones, the top-bar **@ultimate** button) to ask for work, explore an idea, or start an independent line of work. Its messages and questions appear in its transcript, with answer cards beneath questions; open questions also wait on the Board until you answer or dismiss them, and @ultimate's mark turns amber meanwhile.
+- Use @ultimate's row at the top of the sidebar (on phones, the top-bar **@ultimate** button) to ask for work, explore an idea, or start an independent line of work. Its messages and questions appear in its transcript, with answer cards beneath questions; open questions also wait in the Inbox until you answer or dismiss them, and @ultimate's mark turns amber meanwhile.
 
 ## How it is put together
 

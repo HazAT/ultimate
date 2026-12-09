@@ -74,7 +74,7 @@ export function Note(props: SolidEntryProps) {
     <NoteCard
       card={`at entry ${props.entry.id}`}
       id={data()?.from}
-      label={props.entry.kind === 'lineage.finished' ? 'Finished' : 'Note from'}
+      label="Note from"
       note="received"
       text={data()?.text ?? ''}
     />

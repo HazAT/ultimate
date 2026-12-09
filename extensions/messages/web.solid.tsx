@@ -1,11 +1,4 @@
-import {
-  AnswerSpeaker,
-  AnswerText,
-  attention,
-  ConversationKind,
-  defineWebExtension,
-  provide,
-} from '@/sdk/solid'
+import { AnswerSpeaker, AnswerText, attention, defineWebExtension, provide } from '@/sdk/solid'
 import { CompactAnswer, MessageAnswerLabel, HiddenEntry } from './compact-answer.solid.tsx'
 import { scriptMessaged, threadRow, ultimateCompact } from './data.web.ts'
 import { MessageInput } from './message-input.solid.tsx'
@@ -32,7 +25,6 @@ export default defineWebExtension({
   },
   entries: {
     'board.message': input,
-    'board.reply': input,
     'board.asked': attention(QuestionPointer),
     'board.answered': hidden,
     'board.wake': hidden,
@@ -55,13 +47,5 @@ export default defineWebExtension({
     summary: StretchSummary,
   },
   answerLabels: [MessageAnswerLabel],
-  provides: [
-    provide(AnswerSpeaker, Speaker),
-    provide(AnswerText, ReportText),
-    provide(
-      ConversationKind,
-      (conversation) => () =>
-        conversation()?.label === 'coordinator' ? 'branch · coordinator' : undefined,
-    ),
-  ],
+  provides: [provide(AnswerSpeaker, Speaker), provide(AnswerText, ReportText)],
 })

@@ -16,16 +16,14 @@ The extension is core tier: it is the only way to turn an extension back on, and
 
 ## Actions
 
-Settings and trust writes are user-only: agents cannot apply them through codemode `tools.action`.
-
 - `extensions`: discovered names, sources, effective enablement, deciding layers and README first sentences.
 - `details { name }`: the extension's contract summary (first api.ts or refs.ts doc sentence), the catalogue APIs it
   provides, declares, needs and wants, and the events its contract files define.
 - `decide { local }`: saves the project choice through Pi's `ProjectTrustStore` and reloads extensions/web facets.
-  Linked worktrees share their main checkout's choice. User-only.
+  Linked worktrees share their main checkout's choice.
 - `setExtension { name, enabled, scope }`: updates user or project settings, preserving other keys. Project writes
-  require a local decision. User-only.
-- `adoptProjectSetup`: merges project enable/disable lists into user settings. User-only.
+  require a local decision.
+- `adoptProjectSetup`: merges project enable/disable lists into user settings.
 
 Undecided projects use global configuration. Only a local decision enables project extension folders, settings,
 agents and skills. Settings writes go through `lib/settings.ts` (`extensionLists`, `toggleExtension`).

@@ -25,7 +25,10 @@ export type Automation = {
   scheduler?: TaskId
   fires: number
   lastFireAt?: number
+  createdBy?: ConversationId | 'user'
+  history?: Fire[]
 }
+export type Fire = { fire: number; at: number; text: string; to: ConversationId[] }
 export type AutomationListItem = Automation & { trigger: string }
 export type Trigger =
   | { schedule: string; event?: undefined; condition?: undefined }

@@ -85,14 +85,13 @@ export function restartOnStaleLoad(options: {
   now?: () => number
 }) {
   const { stale, restart, notice, last, pending, now = Date.now } = options
-  return (name: string) => {
+  return () => {
     pending.current ??= (async () => {
       const at = await last.read()
       const restartCooldownActive = at !== undefined && now() - at < AUTO_RESTART_PAUSE
       if (restartCooldownActive) return
       if (!(await stale())) return
       await last.write(now())
-      notice(`Restarting: ${name} failed to load after a core change`)
       const error = await restart()
       if (!swapAlreadyRunning(error)) notice(`Automatic restart failed: ${error}`)
     })()
@@ -118,9 +117,9 @@ async function installPackages(
     return { install: 'failed', installError }
   }
   shared.failed = undefined
-  const broken = host.extensions().find((extension) => extension.server?.error)?.name
+  const broken = host.extensions().some((extension) => extension.server?.error)
   const scheduleRecoveryAfterInstall = shared.recover
-  if (broken) scheduleRecoveryAfterInstall?.(broken)
+  if (broken) scheduleRecoveryAfterInstall?.()
   return { install: 'done' }
 }
 
@@ -258,7 +257,7 @@ type Shared = {
   updating: Promise<UpdateResult> | undefined
   installing: Promise<void> | undefined
   failed: { lockfile: string | undefined; error: string } | undefined
-  recover: ((name: string) => void) | undefined
+  recover: (() => void) | undefined
   latest: UpdateState | undefined
   latestSeq: number
   refreshSeq: number
@@ -444,8 +443,6 @@ async function apply(
 
 const mergeRequestIdForRange = (head: string, remoteHead: string | undefined) =>
   `update-merge:${head}..${remoteHead}`
-
-export const userActions = ['merge']
 
 export const actions = {
   state: implementAction(StateAction, (_args, { host }) => locallyRefreshedState(host)),

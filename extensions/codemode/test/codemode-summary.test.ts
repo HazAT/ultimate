@@ -189,6 +189,21 @@ it('never sends a cut argument preview, which reads as prose once its JSON is br
   for (const word of ['correct', 'horse', 'battery', 'staple']) expect(input).not.toContain(word)
 })
 
+it('sends only the extension and action of an action call, never its arguments', () => {
+  const args = JSON.stringify({
+    extension: 'secrets',
+    action: 'set',
+    args: { name: 'A', value: 'hunter2' },
+  })
+  const input = summaryInput(summaryCalls([{ name: 'action', args, status: 'ok' }]))
+  expect(input).toContain('secrets')
+  expect(input).not.toContain('hunter2')
+  const malformed = summaryInput(
+    summaryCalls([{ name: 'action', args: '"hunter2"', status: 'error' }]),
+  )
+  expect(malformed).not.toContain('hunter2')
+})
+
 it('labels a script resumed after a restart neutrally, since its replayed reads went unrecorded', () => {
   expect(fixedLine([], undefined, true)).toEqual({ line: 'Ran a script' })
 })

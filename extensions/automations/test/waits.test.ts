@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { waitsOn } from '../../../lib/waits.web.ts'
 import type { AutomationListItem } from '../refs.ts'
-import { timerWaits } from '../waits.web.ts'
+import { timerWaits } from '../armed.web.ts'
 
 it('waits only on a one-shot timer, never on a recurring schedule', () => {
   const base = {

@@ -1,6 +1,5 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import type { JsonValue } from '@earendil-works/chord/json'
-import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
@@ -11,7 +10,6 @@ import type { ConversationId, JsonObject } from '@earendil-works/pi-durable'
 import { context, prepareHarness } from '../../../server/harness.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
-import { Standing } from '../../subagents/api.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../server.ts'
@@ -43,7 +41,6 @@ async function fixture() {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   let opened: OpenHost
   const notices: string[] = []
-  let settings: JsonObject = { compaction: { nudge: false } }
   const resources = new Map<string, unknown>()
   const lifecycle = openers()
   lifecycles.push(lifecycle)
@@ -58,7 +55,7 @@ async function fixture() {
     notice: (message: string) => void notices.push(message),
     onClose: () => {},
     projectSetup: async () => ({ decision: false }),
-    projectSettings: async () => settings,
+    projectSettings: async () => ({}),
     harness: () => opened.harness,
     metadata: Metadata,
     ...apis(provided),
@@ -89,7 +86,12 @@ async function fixture() {
     name: keyof typeof actions,
     args: JsonValue = {},
     conversationId?: number,
-  ): Promise<unknown> => actions[name](args, { host, conversationId } as unknown as ActionContext)
+  ): Promise<unknown> =>
+    actions[name](args, {
+      host,
+      conversationId,
+      by: { source: 'agent' },
+    } as unknown as ActionContext)
   const records = async () =>
     Object.values((await opened.harness.snapshot(Automations, context))?.automations ?? {})
   const subscriber = () =>
@@ -107,9 +109,6 @@ async function fixture() {
     provided,
     notices,
     userHome,
-    setSettings: (next: JsonObject) => {
-      settings = next
-    },
     get opened() {
       return opened
     },
@@ -191,6 +190,25 @@ it('wakes a promptless schedule fire without a dangling colon, naming the schedu
   )
 })
 
+it('names who set it up in the fire and keeps the last fires with their recipients', async () => {
+  const f = await fixture()
+  const target = await f.subscriber()
+  const a = (await f.action(
+    'create',
+    { name: 'Watch', schedule: 'every 30m', subscribers: [target] },
+    1,
+  )) as Automation
+  for (let fire = 0; fire < 12; fire++) await f.action('run', { id: a.id })
+  await until(async () => (await f.fired(target)).length === 12)
+  const text = `Automation ${a.id} "Watch" fired (Every 30 minutes) · set up by #1`
+  expect((await f.fired(target))[0].model?.[0]?.content).toBe(text)
+  const record = async () => (await f.records()).find((each) => each.id === a.id)!
+  await until(async () => (await record()).history!.every((fire) => fire.to.length))
+  expect((await record()).createdBy).toBe(1)
+  expect((await record()).history).toHaveLength(10)
+  expect((await record()).history![0]).toMatchObject({ fire: 12, text, to: [target] })
+})
+
 it('tells a woken branch that an empty answer sends nothing to its starter', async () => {
   // A monitor branch sent "No change." to its starter every 30 minutes for hours: nothing told it that ending with no text stays quiet.
   const f = await fixture()
@@ -247,6 +265,12 @@ it('skips the recorded lander conversation whatever its label says', async () =>
   await until(async () => (await fired(other)).length > 0)
   await f.action('pause', { id: a.id })
   expect(await fired(lander)).toEqual([])
+  // History named the skipped lander as a recipient when it resolved them at fire time instead of at delivery.
+  await until(async () =>
+    (await f.records()).find((each) => each.id === a.id)!.history!.every((fire) => fire.to.length),
+  )
+  for (const fire of (await f.records()).find((each) => each.id === a.id)!.history!)
+    expect(fire.to).toEqual([other])
 })
 
 it('fires nothing while the host is paused and catches up once after Play', async () => {
@@ -422,109 +446,54 @@ it('names the next fire in UTC and from now in the tool receipt and list', async
   expect(list[2]).toContain('next: 2026-11-22T19:00:00Z')
 })
 
-it('keeps built-ins in place by key at open: the nudge from its setting, the user’s pause, records of removed kinds gone', async () => {
+it('keeps built-ins in place by key at open, with the user’s pause', async () => {
   const f = await fixture()
-  f.setSettings({ compaction: { nudge: 55 } })
-  // As main's ledger leaves it: a script, a prompt run, an idle wait, a feature's keyed record, a wait on an
-  // escalation, a user's keyed schedule and the Cleanup the old prompt made, paused by the user.
-  await f.opened.harness.commit(async (tx) => {
-    const ledger = await tx.doc(Automations)
-    const old = (id: string, extra: JsonObject) =>
-      ({
-        id,
-        name: `Old ${id}`,
-        enabled: true,
-        createdAt: 0,
-        updatedAt: 0,
-        subscribers: ['@ultimate'],
-        fires: 0,
-        runs: [],
-        ...extra,
-      }) as unknown as Automation
-    ledger.automations.A1 = old('A1', { script: { ask: 'Watch', once: true, state: 'running' } })
-    ledger.automations.A2 = old('A2', { prompt: 'Report', schedule: { kind: 'every', ms: 60_000 } })
-    ledger.automations.A3 = old('A3', {
-      condition: {
-        metric: 'context',
-        of: '@ultimate',
-        above: 50,
-        idleFor: 1,
-        armed: true,
-        cooldownMs: 0,
-      },
-    })
-    ledger.automations.A4 = old('A4', {
-      key: 'goal.reminder:1',
-      schedule: { kind: 'every', ms: 60_000 },
-    })
-    ledger.automations.A5 = old('A5', {
-      key: 'caller:1',
-      schedule: { kind: 'every', ms: 60_000 },
-      recentFires: [1],
-    })
-    ledger.automations.A6 = old('A6', { event: { name: 'automations.escalated', sinceEvent: 0 } })
-    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = 5 as ConversationId
-    ledger.automations.A7 = {
-      ...old('A7', { schedule: { kind: 'every', ms: 14 * 86_400_000 } }),
-      name: 'Cleanup',
-      enabled: false,
-      subscribers: [5 as ConversationId],
-    }
-  }, context)
   await f.open()
   const ids = async () => (await f.records()).map((a) => [a.id, a.enabled])
-  expect(await ids()).toEqual([
-    ['A5', true],
-    ['cleanup', false],
-    ['night-watch', false],
-    ['compaction-nudge', true],
-  ])
-  expect((await f.records())[0]).not.toHaveProperty('recentFires')
-  expect((await f.records())[0]).not.toHaveProperty('key')
-  expect(f.notices).toEqual([
-    expect.stringContaining('A1 Old A1, A2 Old A2, A3 Old A3, A4 Old A4, A6 Old A6'),
-  ])
-  expect((await f.records()).find((a) => a.id === 'compaction-nudge')!.condition).toMatchObject({
-    of: '*',
-    above: 55,
-  })
   await f.action('resume', { id: 'cleanup' })
   await f.action('pause', { id: 'cleanup' })
-  f.setSettings({ compaction: { nudge: false } })
+  await f.action('pause', { id: 'compaction-nudge' })
   await f.close()
   await f.open()
   expect(await ids()).toEqual([
-    ['A5', true],
     ['cleanup', false],
     ['night-watch', false],
+    ['compaction-nudge', false],
   ])
-  expect(f.notices).toHaveLength(1)
+  expect(f.notices).toHaveLength(0)
   // Recreating a deleted built-in next to one with a live scheduler stays one consistent open.
   await f.action('resume', { id: 'night-watch' })
   await f.action('delete', { id: 'cleanup' })
   await f.close()
   await f.open()
   expect(await ids()).toEqual([
-    ['A5', true],
     ['night-watch', true],
+    ['compaction-nudge', false],
     ['cleanup', true],
   ])
 })
 
-it('setNudge writes compaction.nudge to the user settings and moves the nudge without a restart', async () => {
+it('keeps compaction-nudge as an editable built-in: 40% by default, the edited percent across a restart, `*` only for it', async () => {
   const f = await fixture()
-  f.setSettings({})
-  const path = join(f.userHome, '.ultimate/settings.json')
   await f.open()
   const nudge = async () => (await f.records()).find((a) => a.id === 'compaction-nudge')
-  expect((await nudge())!.condition).toMatchObject({ above: 40 })
-
-  await f.action('setNudge', { percent: 25 })
-  expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({ compaction: { nudge: 25 } })
-  expect((await nudge())!.condition).toMatchObject({ above: 25 })
-
-  await f.action('setNudge', { percent: false })
-  expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({ compaction: { nudge: false } })
-  expect(await nudge()).toBeUndefined()
-  await expect(f.action('setNudge', { percent: 100 })).rejects.toThrow('from 1 to 99')
+  expect((await nudge())!.condition).toMatchObject({ of: '*', above: 40 })
+  await f.action('update', {
+    id: 'compaction-nudge',
+    condition: { metric: 'context', of: '*', above: 25 },
+  })
+  await f.close()
+  await f.open()
+  expect((await nudge())!.condition).toMatchObject({ of: '*', above: 25 })
+  await expect(
+    f.action('create', { name: 'All', condition: { metric: 'context', of: '*', above: 50 } }, 1),
+  ).rejects.toThrow("of: '*' belongs to the built-in compaction-nudge")
+  // Passing the nudge's id to create got past the check and made an A<n> that nudged every agent.
+  await expect(
+    f.action(
+      'create',
+      { id: 'compaction-nudge', name: 'All', condition: { metric: 'context', of: '*', above: 50 } },
+      1,
+    ),
+  ).rejects.toThrow("of: '*' belongs to the built-in compaction-nudge")
 })

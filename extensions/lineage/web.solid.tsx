@@ -256,7 +256,6 @@ export default defineWebExtension({
   entries: {
     'lineage.branched': Branched,
     'lineage.note': Note,
-    'lineage.finished': Note,
     'lineage.woken': () => null,
   },
   slots: { 'transcript.start': [ForkMarker] },

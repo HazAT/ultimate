@@ -8,7 +8,7 @@ import { needsAttention } from './types.ts'
 import type {
   CodeBlockRenderer,
   CompactCallTest,
-  CompactDocs,
+  RootDocs,
   CompactRow,
   CompactSummaryProps,
   CommandContribution,
@@ -351,6 +351,27 @@ export function panelItems(records: readonly ExtensionRecord[]): PanelItem[] {
     .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
 }
 
+export const panelDocs = (panels: readonly PanelItem[]) =>
+  [...new Set(panels.flatMap((panel) => panel.docs ?? []))].toSorted()
+
+export function panelsFor(
+  panels: readonly PanelItem[],
+  conversation: ConversationSummary | undefined,
+  rootDocs: RootDocs,
+  report: (extension: string, error: unknown) => void,
+) {
+  return panels.filter((panel) => {
+    if (!panel.when) return true
+    if (!conversation) return false
+    try {
+      return panel.when(conversation, rootDocs)
+    } catch (error) {
+      report(panel.extension, error)
+      return false
+    }
+  })
+}
+
 export function shownPanels<P extends Pick<PanelItem, 'id' | 'tab'>>(
   panels: readonly P[],
   selected: string | null,
@@ -532,12 +553,12 @@ export const compactDocs = (records: readonly ExtensionRecord[]) =>
 export function compactTools(
   records: readonly ExtensionRecord[],
   conversation: ConversationSummary | undefined,
-  rootDocs: CompactDocs,
+  rootDocs: RootDocs,
   report: (extension: string, error: unknown) => void,
 ):
   | {
       keeps: CompactCallTest
-      thread?: (row: CompactRow, docs: CompactDocs) => boolean | 'hidden'
+      thread?: (row: CompactRow, docs: RootDocs) => boolean | 'hidden'
       summary?: {
         extension: string
         version: number

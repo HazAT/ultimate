@@ -150,12 +150,12 @@ store.subscribe(() => {
   }
 })
 
-const compactFailures = new Set<string>()
+const whenFailures = new Set<string>()
 
-export function reportCompact(extension: string, error: unknown) {
-  const failure = `extension ${extension}: compact is off, its when() threw: ${errorMessage(error)}`
-  if (compactFailures.has(failure)) return
-  compactFailures.add(failure)
+export function reportWhen(what: 'compact' | 'panel', extension: string, error: unknown) {
+  const failure = `extension ${extension}: ${what} is off, its when() threw: ${errorMessage(error)}`
+  if (whenFailures.has(failure)) return
+  whenFailures.add(failure)
   queueMicrotask(() => store.notify({ level: 'error', message: failure }))
 }
 

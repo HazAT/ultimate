@@ -114,16 +114,15 @@ point and lists `provide(Point, value)` under `provides` in `web.solid.tsx`. Bot
   accessor and returns an accessor of whether that conversation has a running preview. `useProvided(PreviewUp, id)`
   returns an accessor of the last value in discovery order, or `undefined` without a provider. Use `useAllProvided`
   for every value in order, with throwing providers left out.
-- **UI:** `value` is a Solid component taking the point's input object as props. The board fills the sidebar's
-  `UnderUltimate` point with `provide(UnderUltimate, BoardSidebar)`. The sidebar renders
+- **UI:** `value` is a Solid component taking the point's input object as props. The Inbox fills the sidebar's
+  `UnderUltimate` point with `provide(UnderUltimate, InboxSidebar)`. The sidebar renders
   `<Provided point={UnderUltimate} input={{ conversation: data.ultimateId() }} />` to show every provider in order
   (`last` keeps only the last). A throwing provider shows an inline error card without hiding the others.
 
 `useProvided`, `useAllProvided` and `Provided` come from `@/sdk/solid`.
 
 The web core declares its own points in the SDK: `ParkedRuns`
-(pause), `RunStart` (tasks), `ConversationKind` (the title bar's kind before a title; messages names coordinator
-branches `branch · coordinator`), `ComposerPlaceholder` (what an empty composer says, the last provider that answers
+(pause), `RunStart` (tasks), `ComposerPlaceholder` (what an empty composer says, the last provider that answers
 winning; conversations addresses a standing agent by its definition's `title`), `DictationShortcut` (how the talk
 shortcut is pressed, gesture and keys, which the core's placeholder names, only the gesture on a phone; dictation provides it), `EmptyTranscript` (what a transcript
 shows before its first message; each provider receives `core`, the rendering so far, to keep, wrap or replace;

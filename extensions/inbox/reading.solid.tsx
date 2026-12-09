@@ -49,14 +49,14 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
       <Show when={props.phone}>
         <div class="flex h-10 shrink-0 items-center gap-2 border-b border-border/70 px-2">
           <Button
-            aria-label="Back to the board"
+            aria-label="Back to the inbox"
             onClick={() => props.onBack()}
             size="icon"
             variant="ghost"
           >
             <ArrowLeft class="size-4" />
           </Button>
-          <span class="section-label">Board</span>
+          <span class="section-label">Inbox</span>
         </div>
       </Show>
       <div class="relative min-h-0 flex-1 overflow-y-auto">
@@ -143,7 +143,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
             <Show
               when={message()}
               fallback={
-                <Show when={props.entry.board} fallback={props.entry.item?.pane}>
+                <Show when={props.entry.own} fallback={props.entry.item?.pane}>
                   {(item) => <ItemActions item={item()} />}
                 </Show>
               }

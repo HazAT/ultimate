@@ -1,9 +1,11 @@
 import { defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { ConversationId } from '@earendil-works/pi-durable'
 import type { InputSubmissionDraft, Tx } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { SubagentsApi } from '../subagents/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
-import { describeSchedule, nextAt } from './schedule.ts'
+import { nextAt } from './schedule.shared.ts'
+import { branchLine, firedText, HISTORY } from './describe.shared.ts'
 import type { Automation, Subscriber } from './types.shared.ts'
 import type { Automations as Ledger } from './server.ts'
 import { Fired } from './refs.ts'
@@ -20,26 +22,15 @@ const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 type Delivery = { sub: Automation; event: number | string; text: string; targets: Subscriber[] }
 
 export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
-  const Deliver = defineTask<Delivery, { phase: 'deliver' } | { phase: 'retired' }, null>({
+  const Deliver = defineTask<Delivery, { phase: 'deliver' }, null>({
     name: 'ultimate.automation-delivery',
     version: 2,
     initial: () => ({ phase: 'deliver' }),
-    migrate: (input, _checkpoint, _from) => {
-      const old = input as Delivery & { kind?: string }
-      return {
-        input: { sub: old.sub, event: old.event, text: old.text, targets: old.targets },
-        checkpoint: {
-          phase: old.kind === undefined || old.kind === 'fired' ? 'deliver' : 'retired',
-        },
-      }
-    },
     phases: {
-      retired: (_task, runtime, ctx) => runtime.commit(() => terminal, ctx),
       deliver: async (task, runtime, ctx) => {
         const { sub, event, text, targets } = task.input
-        const content = `Automation ${sub.id} "${sub.name}" fired${
-          text.trim() ? `: ${text}` : sub.schedule ? ` (${describeSchedule(sub.schedule)})` : ''
-        }`
+        const content = firedText(sub, text.trim())
+        const delivered: ConversationId[] = []
         for (const target of targets) {
           const id =
             typeof target === 'string'
@@ -57,17 +48,21 @@ export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
           const starter = await host.want(Branches)?.starter(id, ctx)
           const input: InputSubmissionDraft = {
             type: 'input',
-            content:
-              starter === undefined
-                ? content
-                : `${content}\nYour final answer reaches #${starter}. When nothing needs its attention, end your turn with no text: an empty answer sends nothing.`,
+            content: starter === undefined ? content : `${content}\n${branchLine(starter)}`,
             whenBusy: 'followUp',
             requestId: `automations:${sub.id}:${event}:${target}`,
             entry: { kind: 'automations.fired', data: { id: sub.id, name: sub.name, text } },
           }
           await conversation.submit(input, ctx)
+          delivered.push(id)
         }
-        await runtime.commit(() => terminal, ctx)
+        await runtime.commit(async (tx) => {
+          const recorded = (await tx.doc(Automations)).automations[sub.id]?.history?.find(
+            (each) => each.fire === sub.fires,
+          )
+          if (recorded) recorded.to = delivered
+          return terminal
+        }, ctx)
       },
     },
     abort: (_task, runtime, ctx) =>
@@ -76,6 +71,10 @@ export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
   async function fire(tx: Tx, a: Automation, firedAt: number, text = '') {
     a.fires++
     a.lastFireAt = firedAt
+    a.history = [
+      { fire: a.fires, at: firedAt, text: firedText(a, text.trim()), to: [] },
+      ...(a.history ?? []),
+    ].slice(0, HISTORY)
     const event = await host.emit(tx, Fired, { id: a.id, text, fire: a.fires })
     if (a.subscribers.length)
       await tx.createTask(

@@ -101,7 +101,7 @@ note.
 
 **One open card per asker.** A conversation that is not a standing agent has at most one open question: its next `ask`
 closes the open one in the same commit (`state: 'dismissed'`, `closed: { replacedBy }`), and the ask's result names it.
-The replaced card leaves the board and every count but stays answerable, so an answer the user was sending still
+The replaced card leaves the Inbox and every count but stays answerable, so an answer the user was sending still
 arrives, read as `Answer to message N, which your message M replaced:`. Standing agents keep several, since
 @ultimate's cards cover different branches. When conversations are concluded, the `Concluded` reactor closes their open
 and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits on the board. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
@@ -116,7 +116,7 @@ question texts or refs. The card renders exactly what was declared; nothing is e
 
 ### Answer card
 
-Under the outgoing `ask` card in the asker's transcript, and under the selected item on the board. One question is open
+Under the outgoing `ask` card in the asker's transcript, and under the selected item in the Inbox. One question is open
 at a time; the others fold to a line with their answer (`1b drop them`) or "not answered". Kinds: `choice`, `multi`,
 `confirm` (Yes/No), `scale` and `text`; options offer "Something else…", and an option's Markdown `preview` shows beside
 it. Recommended options carry a "my pick" chip and start chosen. A note field goes after the answer lines, or alone
@@ -158,7 +158,7 @@ the message is never the user's.
 - **Back:** nothing goes back by itself. The other side answers, if it does, with a message of its own, so two
   Ultimates never loop.
 
-`remote` is a user-only action, reached only by another instance's HTTP call. A remote sender shows as
+`remote` is the action another instance's HTTP call reaches. A remote sender shows as
 `@ultimate@<project> on <machine>` with a globe mark.
 
 ## Document, entries and events
@@ -168,8 +168,6 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
 `sent`, `delivered`, `answered`, `dismissed`, `failed` or `stopped`; `closed` says why a question closed without the user.
 
 - `board.message`: `{ id, from, text, reply, delivery: 'steer' | 'followUp' | 'note', images?, remote? }`.
-- `board.reply`: `{ id, re, from, text, failed, stopped?, images?, remote? }`, a reply in older histories; nothing
-  writes it now, and transcripts still render it.
 - Each post emits `board.sent` `{ message, from, to, reply, steer }` (`MessageSent`), never the text.
 
 ## Actions and service
@@ -180,11 +178,11 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
   what they said there (the card reads "@ultimate answered for you"), or with `dismiss` closes it, with `text` as the
   reason.
 - `caller { conversation, call }` → `{ entry? }`: the entry of a nested call's codemode script.
-- `answer { messageId, answers: [{ question, answer }], note? }` (user-only) validates against the message's questions,
+- `answer { messageId, answers: [{ question, answer }], note? }` validates against the message's questions,
   refusing unknown or duplicate answers, and posts the user's reply to the sender in the message's own numbering
   (`1a. Topic: option`, `2a,c. Topic: a, c`, `3: text`, then `Note: …`); `answer { messageId, text }` posts `text`.
   Returns `{ id }`. Admission verifies the message is still open, so concurrent answers produce exactly one reply.
-- `dismiss { messageId }` (user-only) marks the message `dismissed` and posts a one-way note to the sender, starting no
+- `dismiss { messageId }` marks the message `dismissed` and posts a one-way note to the sender, starting no
   run. A message that is no longer open is refused.
 
 Browser points (`points.web.ts`): `messages.card-actions` (a control beside the answer card's Dismiss),

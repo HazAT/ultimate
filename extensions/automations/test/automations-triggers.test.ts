@@ -1,6 +1,6 @@
 import { fauxProvider, fauxAssistantMessage, fauxText } from '@earendil-works/pi-ai/providers/faux'
 import { configure, defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { afterEach, expect, it, vi } from 'vitest'
 import { context, prepareHarness } from '../../../server/harness.ts'
@@ -36,7 +36,7 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-async function fixture(projectSettings: JsonObject = { compaction: { nudge: false } }) {
+async function fixture({ nudge = false } = {}) {
   const root = await temp('ultimate-triggers-')
   const prepared = await prepareHarness({
     ultimateRoot: root,
@@ -86,7 +86,7 @@ async function fixture(projectSettings: JsonObject = { compaction: { nudge: fals
     ...services,
     extensions: () => [{ name: 'subagents', enabled: true }],
     projectSetup: async () => ({ decision: false }),
-    projectSettings: async () => projectSettings,
+    projectSettings: async () => ({}),
     notice: (message: string) => {
       throw new Error(message)
     },
@@ -135,6 +135,11 @@ async function fixture(projectSettings: JsonObject = { compaction: { nudge: fals
     return child.id
   }, context)
   await lifecycle.open()
+  if (!nudge)
+    await actions.pause({ id: 'compaction-nudge' }, {
+      host,
+      by: { source: 'agent' },
+    } as unknown as ActionContext)
   await events.start()
   await ownerLifecycle.open()
   await owner.start()
@@ -146,7 +151,11 @@ async function fixture(projectSettings: JsonObject = { compaction: { nudge: fals
     await opened.close()
   })
   const action = (name: keyof typeof actions, args: JsonValue = {}) =>
-    actions[name](args, { host, conversationId: target } as unknown as ActionContext)
+    actions[name](args, {
+      host,
+      conversationId: target,
+      by: { source: 'agent' },
+    } as unknown as ActionContext)
   const records = async () => (await opened.harness.snapshot(Automations, context))!.automations
   const record = async (id: string) => (await records())[id]
   const emit = (name: string, data: JsonValue = {}) =>
@@ -531,7 +540,7 @@ it('lists the core and registered event definitions and validates trigger inputs
 })
 
 it('nudges each agent that can compact once per crossing, again after its context dropped', async () => {
-  const f = await fixture({ compaction: { nudge: 40 } })
+  const f = await fixture({ nudge: true })
   const nudges = async () =>
     (await (await f.harness.conversation(f.target, context))!.context(context)).entries.filter(
       (e) => e.kind === 'automations.fired',

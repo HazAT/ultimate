@@ -33,6 +33,15 @@ export const Fired = renderEntry(
   FiredEntry,
   function AutomationEntry(props: { entry: TypedEntry<AutomationInput> }) {
     const data = () => props.entry.data
+    const message = () => props.entry.model?.[0]
+    const sent = () => {
+      const m = message()
+      return m?.role === 'user'
+        ? typeof m.content === 'string'
+          ? m.content
+          : m.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')
+        : data().text
+    }
     return (
       <Fold
         card={props.entry.id}
@@ -56,7 +65,7 @@ export const Fired = renderEntry(
               <EntryLabel data={data()} />
             </span>
           </header>
-          <Show when={data().text}>
+          <Show when={sent()}>
             {(text) => (
               <div class="min-w-0 px-3 py-2.5 text-[13px] leading-relaxed">
                 <Markdown text={body(text())} />

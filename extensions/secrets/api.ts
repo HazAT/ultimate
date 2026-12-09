@@ -6,6 +6,6 @@ export type SecretsService = {
   /** Store `value` under `name` in the user's secrets file; returns metadata only. For flows the user drives. */
   set(name: string, value: string): Promise<Written>
 }
-/** Secret writes for another extension's user-only flow, such as sync's Join card; `need` it. */
+/** Secret writes for another extension's flow, such as sync's Join card; `need` it. */
 export const SecretsApi = defineApi<SecretsService>()('secrets')
 export const tier = 'core'

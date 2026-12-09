@@ -54,8 +54,6 @@ export const docs = [Session, Turn]
 const command = () => process.env.ULTIMATE_AGY_COMMAND || 'agy'
 const acpInput = 'Send Antigravity prompts from its composer or the antigravity tool.'
 const offline = 'Antigravity is offline'
-const composerOnly =
-  'Antigravity composer controls are for people. Agents use the antigravity tool.'
 const setup = 'Install the Antigravity CLI and run `agy` once to log in.'
 
 const TurnEnded = defineSignal({ name: 'acp.turn-ended', version: 1, schema: lit(true) })
@@ -764,7 +762,6 @@ export function makeClient(host: ExtensionHost) {
 
 const clients = new WeakMap<ExtensionHost, ReturnType<typeof makeClient>>()
 const client = (ctx: ActionContext) => {
-  if (ctx.by.source !== 'person') throw new Error(composerOnly)
   const owner = ctx.host.want(TailscaleApi)?.status().owner
   if (ctx.by.login && ctx.by.login !== owner)
     throw new Error(
@@ -779,7 +776,6 @@ const shown = (ctx: ActionContext) => {
   return ctx.conversationId
 }
 
-export const userActions = ['start', 'prompt', 'cancel', 'permit', 'config']
 export const actions = {
   available: implementAction(AvailableAction, (_args, { signal }) =>
     execFile('sh', ['-c', 'command -v "$1"', 'sh', command()], { signal }).then(

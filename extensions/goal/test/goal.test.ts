@@ -252,7 +252,7 @@ it('never takes an earlier turn\'s screenshot for images: "latest"', async () =>
 it('puts @ultimate hands-off: a reminder while open, paused while waiting on the user, a report once ended', async () => {
   const tx = fakeTx()
   const { host, ledger, run, note } = goalOf(tx)
-  await actions.start({ text: 'Make it fast' }, { host } as never)
+  await actions.start({ text: 'Make it fast' }, { host, by: { source: 'person' } } as never)
   expect((await openGoal(tx, ULTIMATE))!).toMatchObject({
     handsOff: true,
     reminder: 'goal-reminder-1',
@@ -286,7 +286,7 @@ it('puts @ultimate hands-off: a reminder while open, paused while waiting on the
   await run(ULTIMATE, { action: 'resume' })
   expect(ledger.get('goal-reminder-1')!.enabled).toBe(true)
 
-  await actions.end(null, { host } as never)
+  await actions.end(null, { host, by: { source: 'person' } } as never)
   expect(ledger.size).toBe(0)
   expect(tx.submitted[1]).toMatchObject({
     to: ULTIMATE,
@@ -295,7 +295,9 @@ it('puts @ultimate hands-off: a reminder while open, paused while waiting on the
   expect(JSON.stringify(tx.submitted[1])).toContain('ask them as usual')
   // The queued start card runs now: no goal is open, so no note says to decide for the user.
   expect(await note(ULTIMATE, 'goal.started')).toBeUndefined()
-  await expect(actions.end(null, { host } as never)).rejects.toThrow('No hands-off goal')
+  await expect(actions.end(null, { host, by: { source: 'person' } } as never)).rejects.toThrow(
+    'No hands-off goal',
+  )
 })
 
 it('notes the goal again after a compaction, also one queued to land before the input', async () => {

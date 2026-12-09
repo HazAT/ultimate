@@ -45,6 +45,7 @@ const hostMembers = {
   images: true,
   uiState: true,
   scanSubmissions: true,
+  sql: true,
   models: true,
   skills: true,
   restart: true,

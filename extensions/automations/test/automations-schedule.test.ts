@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeSchedule, nextAt, parseSchedule } from '../schedule.ts'
+import { describeSchedule, nextAt, parseSchedule } from '../schedule.shared.ts'
 
 const time = Date.parse('2026-01-05T08:00:00Z')
 const next = (expr: string, tz = 'UTC') =>
