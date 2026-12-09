@@ -10,6 +10,7 @@ import {
   api,
   cn,
   errorMessage,
+  formatKeys,
   registerShortcut,
   ROOT,
   useShortcut,
@@ -479,6 +480,7 @@ function AnswerCard(props: CardProps & { id: number }) {
             minimal
             name={`the note to message ${props.id}`}
             onKeyDown={(event) => {
+              if (event.key === 'Enter') return !event.metaKey && !event.ctrlKey
               if (event.key !== 'Escape') return false
               event.preventDefault()
               event.currentTarget.blur()
@@ -524,9 +526,17 @@ function AnswerCard(props: CardProps & { id: number }) {
                 <Key>↵</Key>
                 {beforeLast() ? 'next' : 'send'}
               </span>
-              <Show when={!note()}>
+              <Show
+                when={note()}
+                fallback={
+                  <span class="flex items-center gap-1">
+                    <Key>/</Key> note
+                  </span>
+                }
+              >
                 <span class="flex items-center gap-1">
-                  <Key>/</Key> note
+                  <For each={formatKeys('mod+enter')}>{(key) => <Key>{key}</Key>}</For> send from
+                  note
                 </span>
               </Show>
               <Show when={questions()[current()] && word(current())}>
