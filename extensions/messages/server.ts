@@ -369,6 +369,7 @@ export default function messages(host: ExtensionHost) {
                       (part) => part.type === 'toolCall' && part.id === message.toolCallId,
                     )
                   : undefined
+              if (call?.type === 'toolCall' && call.arguments.final === false) continue
               const text = call?.type === 'toolCall' ? call.arguments.text : undefined
               ;(await tx.doc(AskAnswers, api.conversationId)).answers[assistant] =
                 typeof text === 'string' ? text : ''
@@ -383,8 +384,11 @@ export default function messages(host: ExtensionHost) {
       }),
       hook(ToolTask, {
         beforeTool: async (call) =>
-          call.name === ASK && call.parent
-            ? { block: 'ask ends your run, so call it directly, not from a script.' }
+          call.name === ASK && call.parent && call.arguments.final !== false
+            ? {
+                block:
+                  'ask ends your run, so call it directly, not from a script; or pass final: false to post the card and go on.',
+              }
             : undefined,
       }),
     ],
@@ -465,11 +469,12 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: ASK,
         description:
-          'Ask the user a decision or an approval with an answer card. text explains, questions decide. It is your final answer: the run ends after this tool round, and the text also goes where your final answer goes. images forwards screenshots from your conversation. Their answer arrives as your next input. Unless you are a standing agent, a new ask replaces your open one, so put in everything that still needs their decision. The user may answer from the Inbox without the chat: put drafts in a question\'s text or an option\'s preview, and name who acts ("I post it", "<name> posts it"), never "you".',
+          'Ask the user a decision or an approval with an answer card. text explains, questions decide. It is your final answer: the run ends after this tool round, and the text also goes where your final answer goes. images forwards screenshots from your conversation. Their answer arrives as your next input. Unless you are a standing agent, a new ask replaces your open one, so put in everything that still needs their decision. The user may answer from the Inbox without the chat: put drafts in a question\'s text or an option\'s preview, and name who acts ("I post it", "<name> posts it"), never "you". final: false posts the card and your run goes on, from a script too: one card per independent decision, each its own Inbox row and answer. Such a card stays open until the user answers or dismisses it or you are concluded; no later ask replaces it.',
         parameters: obj({
           text: str({ minLength: 1 }),
           questions: questionsParameter,
           images: opt(imagesParameter),
+          final: opt(bool()),
         }),
         ...safeToRerun(
           'The task-scoped receipt deduplicates admission; the memo returns the same id on replay.',
@@ -486,6 +491,7 @@ export default function messages(host: ExtensionHost) {
                   to: 'user',
                   text: input.text,
                   questions: input.questions,
+                  ...(input.final === false ? { final: false as const } : {}),
                   images:
                     typeof input.images === 'number' ? parseEntryId(input.images) : input.images,
                 },
@@ -512,7 +518,10 @@ export default function messages(host: ExtensionHost) {
             output: [
               {
                 type: 'text',
-                text: `Asked as message ${id}.${closing} Your run ends with this round.`,
+                text:
+                  input.final === false
+                    ? `Asked as message ${id}. Your run goes on; the answer arrives as an input.`
+                    : `Asked as message ${id}.${closing} Your run ends with this round.`,
               },
             ],
           }

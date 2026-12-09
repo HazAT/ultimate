@@ -89,13 +89,17 @@ reads the ask's `text` as the run's answer (`answer.ts`), so it goes where the r
 cannot call it, since a script cannot end the run. While a user message it has read is open, @ultimate's ask answers it
 and stays open, so it can ask one card after another.
 
+`ask { …, final: false }` posts the card and the run goes on, from a script too: one card per independent decision,
+each its own Inbox row, each answer its own input (`Answer to message N:`). The message records `final: false`; the
+`afterTools` hook skips it, so neither the run's end nor its routed answer comes from it.
+
 The message stays open until the user answers it: the answer card, or a typed Reply, whose input reads
 `Answer to message N:` so the asker never guesses which card it answers. Dismissing it sends the sender a one-way
 note.
 
 **One open card per asker.** A conversation that is not a standing agent has at most one open question: its next `ask`
-closes the open one in the same commit (`state: 'dismissed'`, `closed: { replacedBy }`), and the ask's result names it.
-The replaced card leaves the Inbox and every count but stays answerable, so an answer the user was sending still
+closes the open one in the same commit (`state: 'dismissed'`, `closed: { replacedBy }`), and the ask's result names it;
+a `final: false` card neither closes nor is closed this way. The replaced card leaves the Inbox and every count but stays answerable, so an answer the user was sending still
 arrives, read as `Answer to message N, which your message M replaced:`. Standing agents keep several, since
 @ultimate's cards cover different branches. When conversations are concluded, the `Concluded` reactor closes their open
 and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits in the Inbox. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that

@@ -63,6 +63,7 @@ export async function send(
     images?: ImagesRef
     dismiss?: boolean
     questions?: Question[]
+    final?: false
   },
   ctx: Context,
   options: {
@@ -179,6 +180,7 @@ export async function send(
       ...(callId === undefined ? {} : { call: callId }),
       ...(images ? { images } : {}),
       ...(questions ? { questions } : {}),
+      ...(input.final === false && to === 'user' ? { final: false as const } : {}),
       ...(report ? { report: true as const } : {}),
       ...(options.routed === undefined ? {} : { routed: options.routed }),
       ...(via ? { via } : {}),
@@ -190,10 +192,11 @@ export async function send(
       to === 'user' &&
       message.reply &&
       typeof from === 'number' &&
+      message.final !== false &&
       !Object.values(standing ?? {}).includes(from)
     if (askerKeepsOneCard)
       for (const m of (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages)
-        if (m.from === from && m.id !== message.id && openQuestion(m)) {
+        if (m.from === from && m.id !== message.id && m.final !== false && openQuestion(m)) {
           m.state = 'dismissed'
           m.closed = { replacedBy: message.id }
         }
