@@ -1,9 +1,11 @@
 import { defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { ConversationId } from '@earendil-works/pi-durable'
 import type { InputSubmissionDraft, Tx } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { SubagentsApi } from '../subagents/api.ts'
+import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
-import { describeSchedule, nextAt } from './schedule.ts'
+import { nextAt } from './schedule.shared.ts'
+import { branchLine, firedText, HISTORY } from './describe.shared.ts'
 import type { Automation, Subscriber } from './types.shared.ts'
 import type { Automations as Ledger } from './server.ts'
 import { Fired } from './refs.ts'
@@ -37,9 +39,7 @@ export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
       retired: (_task, runtime, ctx) => runtime.commit(() => terminal, ctx),
       deliver: async (task, runtime, ctx) => {
         const { sub, event, text, targets } = task.input
-        const content = `Automation ${sub.id} "${sub.name}" fired${
-          text.trim() ? `: ${text}` : sub.schedule ? ` (${describeSchedule(sub.schedule)})` : ''
-        }`
+        const content = firedText(sub, text.trim())
         for (const target of targets) {
           const id =
             typeof target === 'string'
@@ -55,12 +55,10 @@ export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
           const conversation = await runtime.conversation(id, ctx)
           if (!conversation) throw new Error(`Automation ${sub.id}: conversation #${id} is missing`)
           const starter = await host.want(Branches)?.starter(id, ctx)
+          const delivered = starter === undefined ? content : `${content}\n${branchLine(starter)}`
           const input: InputSubmissionDraft = {
             type: 'input',
-            content:
-              starter === undefined
-                ? content
-                : `${content}\nYour final answer reaches #${starter}. When nothing needs its attention, end your turn with no text: an empty answer sends nothing.`,
+            content: delivered,
             whenBusy: 'followUp',
             requestId: `automations:${sub.id}:${event}:${target}`,
             entry: { kind: 'automations.fired', data: { id: sub.id, name: sub.name, text } },
@@ -76,6 +74,15 @@ export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
   async function fire(tx: Tx, a: Automation, firedAt: number, text = '') {
     a.fires++
     a.lastFireAt = firedAt
+    const standing = await tx.doc(Standing, ROOT_CONVERSATION_ID)
+    const to = a.subscribers.flatMap((s): ConversationId[] => {
+      const id = typeof s === 'number' ? s : standing[s.slice(1)]
+      return id === undefined ? [] : [id]
+    })
+    a.history = [{ at: firedAt, text: firedText(a, text.trim()), to }, ...(a.history ?? [])].slice(
+      0,
+      HISTORY,
+    )
     const event = await host.emit(tx, Fired, { id: a.id, text, fire: a.fires })
     if (a.subscribers.length)
       await tx.createTask(

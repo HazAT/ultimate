@@ -47,10 +47,8 @@ background compaction 32k below the blocking threshold), which suit a ~200k wind
 recent context and start compacting in the background earlier. `compaction.modelOverrides` in those settings files, keyed by exact `"provider/modelId"` (fields
 `reserveTokens`, `keepRecentTokens`, `backgroundTokens`, `enabled`), replaces them field by field. Pi's settings files
 are read when the server starts.
-`compaction.nudge` (Ultimate's settings, project over user; a percent from 1 to 99, default 40, `false` turns it off)
-is when an agent that can compact itself gets one line in its context: it is at N% and should `compact` after the
-current piece of work. It is the built-in context automation `compaction-nudge` (`extensions/automations/README.md`),
-fires once per crossing and re-arms when the context drops below the line, as a compaction normally makes it. Read at start.
+The compaction nudge (an agent that can compact itself gets one line at N% context, 40 by default) is the built-in
+automation `compaction-nudge`; change its percent or pause it in its dialog (`extensions/automations/README.md`).
 User config is independent of `ULTIMATE_HOME`. A project's `isolates.worktree` sets its checkouts' `setup` commands and, optionally, where they live (`path`) and
 how they are made and removed (`add`, `remove`); see `extensions/workspaces/README.md`.
 This repository's `.ultimate/settings.json` holds its isolate setup,

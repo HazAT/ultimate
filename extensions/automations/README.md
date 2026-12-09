@@ -20,15 +20,17 @@ Exactly one per automation:
   how an agent hears when another conversation finishes: `{name: 'conversations.answered', where: {conversation: 12},
   once: true}`; it requires `where.conversation` and `once`, so an answer never wakes in a loop.
 - **Context.** `condition: {metric: 'context', of: '@name' | '#id', above: 80}` fires when the conversation's context
-  crosses `above`, then re-arms only after it drops below `above - 10`. The built-in `compaction-nudge` (setting
-  `compaction.nudge`, `docs/settings.md`) uses `of: '*'`: every conversation that can call `compact` gets the nudge
-  line written into its context once per crossing, re-armed once it drops below the line, as a compaction normally
-  makes it.
+  crosses `above`, then re-arms only after it drops below `above - 10`. Only the built-in `compaction-nudge` takes
+  `of: '*'`: every conversation that can call `compact` gets the nudge line written into its context once per
+  crossing, re-armed once it drops below the line, as a compaction normally makes it.
 
 ## Action
 
 A fire wakes each subscriber with an `automations.fired` input `{id, name, text}` (a follow-up when busy) and emits the
-`automations.fired` event `{id, text, fire}`. A subscriber is `#12` or a standing agent's `@name`, resolved at delivery,
+`automations.fired` event `{id, text, fire}`. The input reads `Automation A3 "Check CI" fired (Every 15 minutes) · set
+up by #812`, then `: <event summary>` for an event (`describe.shared.ts` `firedText`, which the dialog previews too).
+Each record keeps `createdBy` (the creating conversation, or `user`) and `history`: its last 10 fires with that text
+and the conversation ids it went to. A subscriber is `#12` or a standing agent's `@name`, resolved at delivery,
 so `@ultimate` follows its current conversation; the lander is never woken. A subscriber that is a branch is told where
 its final answer goes and that an empty answer sends nothing, so a monitor with nothing to report ends its turn
 quietly.
@@ -41,7 +43,8 @@ pause; a deleted one comes back the next time its feature ensures it. At open, a
 
 - `cleanup`: every 14 days, wakes @ultimate to offer archiving old conversations (`agents/ultimate.md`).
 - `night-watch`: every 30 minutes, created paused; @ultimate resumes it when it works overnight without a goal.
-- `compaction-nudge`: from the `compaction.nudge` setting; `false` removes it.
+- `compaction-nudge`: any agent at 40% context, made once; its percent is edited in its dialog (`update` with
+  `condition`), pausing turns it off.
 
 Goal keeps `goal-reminder-<n>` on while @ultimate's hands-off goal runs (`extensions/goal/README.md`).
 
@@ -71,10 +74,11 @@ id)`, and `trigger` / `matched` for owners of event triggers (update, cloud).
 ## UI
 
 - **Automations tab** in the right panel (palette "Show automations", or an `automation` call's chip): one row per
-  automation with its name, trigger, next and last fire, Delete and an enable switch.
-- **Settings → Compaction** (palette "Compaction nudge…"): the nudge as a slider with an off switch. It calls the
-  user-only `setNudge { percent }` action, which writes `compaction.nudge` to `~/.ultimate/settings.json` and ensures
-  or removes the `compaction-nudge` automation at once; a project's own `compaction.nudge` still wins, and the
-  section says so.
+  automation with its name, trigger, next and last fire and an enable switch; a row opens its dialog.
+- **Dialog:** the trigger, the text a fire sends, its recipients, who set it up, its last fires with where each went,
+  the context percent of a context trigger, an on switch, Run now and Delete.
+- **Armed glyph** (`ui.solid.tsx` `ArmedGlyph`): a timer with a count in the conversation header and on its sidebar
+  row, for every enabled automation that wakes it (the nudge wakes no one by name and is not counted); it opens a
+  short list, each row opening the dialog.
 - **Transcript:** the `automation` call and the `automations.fired` input render as folding cards.
-- **Waits:** the `WaitTimers` point gives the sidebar each branch's next one-shot timer (`at`/`in`); recurring schedules are not waits.
+- **Waits:** from the same list (`armed.web.ts`), the `WaitTimers` point gives the sidebar each branch's next one-shot timer (`at`/`in`); recurring schedules are not waits.

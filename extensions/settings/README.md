@@ -11,7 +11,6 @@ animation ends. Configuration commands in ⌘K call it ("Extensions…", "Secret
 and the title bar's Settings tab show the page as it was.
 
 Sections today, by order: Models & logins (`models`) and Claude Code (`claude-code`), Agents & model families
-(`subagents`), Extensions (`manager`), Secrets (`secrets`), Tailscale (`tailscale`, while it is on), Automations and
-Compaction (`automations`).
+(`subagents`), Extensions (`manager`), Secrets (`secrets`) and Tailscale (`tailscale`, while it is on).
 
 Core tier: the manager's section, the only way to turn an extension back on, lives here.

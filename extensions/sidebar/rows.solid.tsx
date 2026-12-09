@@ -22,6 +22,7 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
 import { api, cn, errorMessage, formatAgo, notify, useProvided } from '@/sdk/solid'
+import { ArmedGlyph, useArmed } from '../automations/ui.solid.tsx'
 import type { Underway } from '../../lib/underway.shared.ts'
 import { RenameAction } from '../conversations/refs.ts'
 import { ConversationPhase, FeatureTag } from '../conversations/ui.solid.tsx'
@@ -205,6 +206,7 @@ export function Row(props: {
   const data = useData()
   const id = () => props.conversation.id
   const rename = useRename(id)
+  const armed = useArmed(id)
   const shown = () => id() === data.shownTop()
   const draft = () => props.conversation.inputAt === undefined
   const facts = createMemo(() => data.facts(id()))
@@ -263,7 +265,7 @@ export function Row(props: {
           shown={shown()}
           title={title()}
         >
-          <span class="flex w-full min-w-0 items-center gap-1.5">
+          <span class={cn('flex w-full min-w-0 items-center gap-1.5', armed().length && 'pr-7')}>
             {mark()}
             <span
               class={cn(
@@ -325,6 +327,7 @@ export function Row(props: {
             </span>
           </Show>
         </SummaryHistory>
+        <ArmedGlyph class="absolute top-1.5 right-1.5" conversation={id()} />
         <Show when={!draft() || props.conversation.workspace}>
           <RowMenu
             concluded={data.hidden().has(id())}

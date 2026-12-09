@@ -16,7 +16,6 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { EVENT_FEED } from '../../shared/events.ts'
 import type { EventRecord } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
-import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Answered, ConversationsApi } from '../conversations/api.ts'
@@ -28,12 +27,12 @@ import {
   PauseAction,
   ResumeAction,
   RunAction,
-  SetNudgeAction,
   UpdateAction,
 } from './refs.ts'
-import { describeNext, nextAt, parseSchedule } from './schedule.ts'
+import { describeNext, nextAt, parseSchedule } from './schedule.shared.ts'
 import { scheduler } from './scheduler.ts'
-import { triggers, describeTrigger, EVERY_AGENT } from './triggers.ts'
+import { triggers } from './triggers.ts'
+import { describeTrigger, EVERY_AGENT } from './describe.shared.ts'
 import type { Args, Automation, Definition, Subscriber, Trigger } from './types.shared.ts'
 import { STANDING } from './types.shared.ts'
 import { safeToRerun } from '../../lib/replay.ts'
@@ -83,6 +82,12 @@ const HOUSEKEEPING: Definition[] = [
     startPaused: true,
   },
 ]
+const DEFAULT_NUDGE: Definition = {
+  key: NUDGE,
+  name: 'Compaction nudge',
+  condition: { metric: 'context', of: EVERY_AGENT, above: DEFAULT_NUDGE_PERCENT },
+  subscribers: [],
+}
 const FEATURE_KEYS = /^(goal\.reminder|dream):/
 const removedKind = (a: Record<string, unknown>) =>
   'script' in a ||
@@ -174,14 +179,23 @@ function backend(host: ExtensionHost) {
       if (c.metric !== 'context') throw new Error('condition metric must be context')
       if (!Number.isInteger(c.above) || c.above < 1 || c.above > 99)
         throw new Error('above must be an integer from 1 to 99')
-      const target = typeof c.of === 'string' ? await trigger.resolve(c.of) : undefined
-      if (!target || !(await host.harness().conversation(target, BACKGROUND_CONTEXT)))
-        throw new Error(`Unknown of: ${c.of}`)
+      if (c.of === EVERY_AGENT) {
+        if (args.id !== NUDGE)
+          throw new Error(`of: '*' belongs to the built-in ${NUDGE}; pass "@name" or "#id"`)
+      } else {
+        const target = typeof c.of === 'string' ? await trigger.resolve(c.of) : undefined
+        if (!target || !(await host.harness().conversation(target, BACKGROUND_CONTEXT)))
+          throw new Error(`Unknown of: ${c.of}`)
+      }
     }
     if (args.subscribers !== undefined && !Array.isArray(args.subscribers))
       throw new Error('subscribers must be #id or @name')
   }
-  async function prepare(args: Args, caller?: ConversationId) {
+  async function prepare(
+    args: Args,
+    caller?: ConversationId,
+    createdBy: Automation['createdBy'] = caller,
+  ) {
     await validate(args, caller)
     const condition =
       args.condition ??
@@ -198,6 +212,7 @@ function backend(host: ExtensionHost) {
     return {
       subscribers: listed && [...new Set(await Promise.all(listed.map(subscriber)))],
       target: condition ? await trigger.resolve(condition.of) : undefined,
+      createdBy,
     }
   }
   async function eventActivationCursor(tx: Tx) {
@@ -282,6 +297,7 @@ function backend(host: ExtensionHost) {
         updatedAt: now,
         subscribers: prepared.subscribers!,
         fires: 0,
+        ...(prepared.createdBy !== undefined ? { createdBy: prepared.createdBy } : {}),
       }
     const a = state.automations[id]
     if (!a) throw new Error(`Unknown automation: ${id}`)
@@ -311,8 +327,12 @@ function backend(host: ExtensionHost) {
   async function apply(receipt: Partial<Change>) {
     if (receipt.abort) await host.harness().abortTask(receipt.abort, BACKGROUND_CONTEXT)
   }
-  async function operate(args: Args, caller?: ConversationId): Promise<JsonValue> {
-    const prepared = await prepare(args, caller)
+  async function operate(
+    args: Args,
+    caller?: ConversationId,
+    createdBy?: Automation['createdBy'],
+  ): Promise<JsonValue> {
+    const prepared = await prepare(args, caller, createdBy ?? caller)
     const receipt = await host
       .harness()
       .commit(async (tx) => json(await change(tx, args, prepared)), BACKGROUND_CONTEXT)
@@ -352,54 +372,7 @@ function backend(host: ExtensionHost) {
   async function remove(tx: Tx, key: string) {
     delete (await tx.doc(Automations)).automations[key]
   }
-  async function nudgeDefinition(): Promise<Definition | undefined> {
-    const [project, user] = await Promise.all([
-      host.projectSettings(),
-      readSettings(userSettingsPath(host.userHome)),
-    ])
-    const percent =
-      [project, user]
-        .map((settings) => (settings.compaction as JsonObject | undefined)?.nudge)
-        .find((value) => value !== undefined) ?? DEFAULT_NUDGE_PERCENT
-    if (percent === false) return undefined
-    if (
-      !(typeof percent === 'number' && Number.isInteger(percent) && percent >= 1 && percent <= 99)
-    )
-      throw new Error(
-        `compaction.nudge must be false or a percent from 1 to 99, not ${JSON.stringify(percent)}; fix it in .ultimate/settings.json`,
-      )
-    return {
-      key: NUDGE,
-      name: 'Compaction nudge',
-      condition: { metric: 'context', of: EVERY_AGENT, above: percent },
-      subscribers: [],
-    }
-  }
-  async function keepNudge(nudge: Definition | undefined) {
-    await host
-      .harness()
-      .commit(
-        async (tx) => void (nudge ? await ensure(tx, nudge) : await remove(tx, NUDGE)),
-        BACKGROUND_CONTEXT,
-      )
-  }
-  async function setNudge(percent: number | false) {
-    await updateSettings(userSettingsPath(host.userHome), (settings) => {
-      const compaction = settings.compaction
-      settings.compaction = {
-        ...(compaction && typeof compaction === 'object' && !Array.isArray(compaction)
-          ? compaction
-          : {}),
-        nudge: percent,
-      }
-    })
-    await keepNudge(await nudgeDefinition())
-  }
   async function open() {
-    const nudge = await nudgeDefinition().catch((error: unknown) => {
-      host.notice(String(error))
-      return null
-    })
     const dropped = await host.harness().commit(async (tx) => {
       const ledger = (await tx.doc(Automations)).automations
       const removed = Object.values(ledger).filter((a) =>
@@ -423,13 +396,15 @@ function backend(host: ExtensionHost) {
     }, BACKGROUND_CONTEXT)
     for (const def of HOUSEKEEPING)
       await host.harness().commit((tx) => ensure(tx, def), BACKGROUND_CONTEXT)
-    if (nudge !== null) await keepNudge(nudge)
+    await host.harness().commit(async (tx) => {
+      if (!(await tx.doc(Automations)).automations[NUDGE]) await ensure(tx, DEFAULT_NUDGE)
+    }, BACKGROUND_CONTEXT)
     if (dropped.length)
       host.notice(
         `Automations now only wake conversations on a schedule, event or context condition; removed scripts, prompt runs, idle waits and old feature-made records: ${dropped.join(', ')}. Recreate one with automation create if it is still wanted.`,
       )
   }
-  return { ...schedule, prepare, change, apply, operate, trigger, ensure, remove, open, setNudge }
+  return { ...schedule, prepare, change, apply, operate, trigger, ensure, remove, open }
 }
 const input = (args: unknown, action: string): Args => ({
   ...(args as Omit<Args, 'action'>),
@@ -444,8 +419,14 @@ export const actions = {
   ),
   create: implementAction(
     CreateAction,
-    async (args, { host, conversationId }) =>
-      (await backends.get(host)!.operate(input(args, 'create'), conversationId)) as Automation,
+    async (args, { host, conversationId, by }) =>
+      (await backends
+        .get(host)!
+        .operate(
+          input(args, 'create'),
+          conversationId,
+          by.source === 'person' ? 'user' : conversationId,
+        )) as Automation,
   ),
   update: implementAction(
     UpdateAction,
@@ -472,20 +453,8 @@ export const actions = {
     async (args, { host }) =>
       (await backends.get(host)!.operate(input(args, 'delete'))) as { id: string },
   ),
-  setNudge: implementAction(SetNudgeAction, async (args, { host }) => {
-    const percent =
-      args && typeof args === 'object' && !Array.isArray(args) ? args.percent : undefined
-    if (
-      percent !== false &&
-      !(typeof percent === 'number' && Number.isInteger(percent) && percent >= 1 && percent <= 99)
-    )
-      throw new Error('percent must be false or a whole number from 1 to 99')
-    await backends.get(host)!.setNudge(percent === false ? false : percent)
-    return { ok: true }
-  }),
 }
 export const pollActions = ['list']
-export const userActions = ['setNudge']
 export default function automations(host: ExtensionHost) {
   host.need(SubagentsApi)
   host.need(WorkspacesApi)

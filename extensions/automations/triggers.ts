@@ -12,7 +12,7 @@ import { CheckRan, SubmissionLanded } from '../workspaces/api.ts'
 import type { Trigger } from './api.ts'
 import type { ContextUsage } from '../conversations/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
-import { describeSchedule } from './schedule.ts'
+import { EVERY_AGENT, HISTORY, nudgeText } from './describe.shared.ts'
 import type { Automations as Ledger } from './server.ts'
 import type { Automation, TriggerEvent } from './types.shared.ts'
 import { STANDING } from './types.shared.ts'
@@ -57,21 +57,6 @@ const CORE_TRIGGERS: Trigger[] = [
     },
   },
 ]
-
-export const EVERY_AGENT = '*'
-
-export function describeTrigger(a: Automation): string {
-  if (a.schedule) return describeSchedule(a.schedule)
-  if (a.event)
-    return `on ${a.event.name}${
-      a.event.where && Object.keys(a.event.where).length
-        ? ` where ${Object.entries(a.event.where)
-            .map(([key, value]) => `${key}=${value}`)
-            .join(', ')}`
-        : ''
-    }${a.event.once ? ', once' : ''}`
-  return `when ${a.condition!.of === EVERY_AGENT ? 'any agent' : a.condition!.of} context ≥ ${a.condition!.above}%`
-}
 
 const offers = (list: string[] | { remove?: string[] } | undefined, name: string) =>
   list === undefined || (Array.isArray(list) ? list.includes(name) : !list.remove?.includes(name))
@@ -135,7 +120,7 @@ export function triggers(
         offers(agent.modelTools, 'compact')
       if (!canCompactItself) return
       nudged.add(id)
-      const text = `You're at ${Math.round(usage.percent)}% of your context window. Compact yourself with the \`compact\` tool when it suits, after the current piece of work, then keep going.`
+      const text = nudgeText(Math.round(usage.percent))
       await host.need(ConversationsApi).submitAfter(tx, id, {
         type: 'write',
         requestId: `${a.id}:${usage.entry ?? usage.at}`,
@@ -147,6 +132,7 @@ export function triggers(
       })
       a.fires++
       a.lastFireAt = Date.now()
+      a.history = [{ at: a.lastFireAt, text, to: [id] }, ...(a.history ?? [])].slice(0, HISTORY)
     }
     condition.nudged = [...nudged]
   }

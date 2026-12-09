@@ -16,6 +16,7 @@ import {
   useEvents,
 } from '@/sdk/solid'
 import { parseConversationId } from '../../lib/ids.shared.ts'
+import { ArmedGlyph, useArmed } from '../automations/ui.solid.tsx'
 import { Committed } from '../coding-tools/refs.ts'
 import { ActivityAction } from '../conversations/refs.ts'
 import { ConversationPhase, FeatureTag } from '../conversations/ui.solid.tsx'
@@ -158,6 +159,7 @@ function PhasedFlightRow(props: {
 }) {
   const data = useData()
   const rename = useRename(() => props.id)
+  const armed = useArmed(() => props.id)
   const conversation = createMemo(() => data.byConversation(props.id))
   const shown = () => props.id === data.shownTop()
   const feature = () => data.row(props.id)?.feature
@@ -194,7 +196,12 @@ function PhasedFlightRow(props: {
           shown={shown()}
           title={title()}
         >
-          <span class="flex w-full min-w-0 items-center gap-1.5 pr-5">
+          <span
+            class={cn(
+              'flex w-full min-w-0 items-center gap-1.5',
+              armed().length ? 'pr-14' : 'pr-5',
+            )}
+          >
             <span
               class={cn('size-1.5 shrink-0 rounded-full', looks()[1])}
               data-status={looks()[2]}
@@ -224,6 +231,7 @@ function PhasedFlightRow(props: {
             </Show>
           </span>
         </SummaryHistory>
+        <ArmedGlyph class="absolute top-1 right-8" conversation={props.id} />
         <Show when={!rename.editing()}>
           <div class="absolute top-1 right-2 size-5">
             <RowMenu
