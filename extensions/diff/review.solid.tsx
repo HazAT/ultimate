@@ -9,7 +9,8 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Textarea } from '@/components/ui/input.solid.tsx'
 import { api, errorMessage, useFold, useUiState, writingAs } from '@/sdk/solid'
 import type { JsonValue, SolidEntryProps } from '@/sdk/solid'
-import { EditorLink, useEditorHref } from '../coding-tools/ui.solid.tsx'
+import type { DiffRow } from '../coding-tools/diff.web.ts'
+import { Diff, EditorLink, useEditorHref } from '../coding-tools/ui.solid.tsx'
 import { useWorkspaceIndex } from '../workspaces/ui.solid.tsx'
 import { SendReviewAction } from './refs.ts'
 import type { Review, ReviewComment } from './refs.ts'
@@ -148,31 +149,12 @@ export function DraftCard(props: { draft: Draft; onEdit: () => void; onDelete: (
 }
 
 function Quote(props: { comment: ReviewComment }) {
-  const removed = () => props.comment.side === 'old'
-  return (
-    <p
-      class={[
-        'flex min-w-0 rounded-sm font-mono text-[11.5px] leading-[1.7]',
-        removed() ? 'bg-diff-del/10' : 'bg-diff-add/10',
-      ]}
-      title={props.comment.quote || undefined}
-    >
-      <span
-        class={[
-          'w-5 shrink-0 text-center select-none',
-          removed() ? 'text-diff-del' : 'text-diff-add',
-        ]}
-      >
-        {removed() ? '−' : '+'}
-      </span>
-      <Show
-        when={props.comment.quote.trim()}
-        fallback={<span class="pr-2 font-sans text-muted-foreground/60 italic">blank line</span>}
-      >
-        <span class="min-w-0 truncate pr-2 text-foreground/75">{props.comment.quote}</span>
-      </Show>
-    </p>
-  )
+  const rows = (): DiffRow[] => [
+    props.comment.side === 'old'
+      ? { type: 'del', text: props.comment.quote, old: props.comment.line }
+      : { type: 'add', text: props.comment.quote, new: props.comment.line },
+  ]
+  return <Diff class="rounded-md border border-border/60 py-0" rows={rows()} />
 }
 
 function CommentPath(props: {
@@ -182,7 +164,7 @@ function CommentPath(props: {
 }) {
   const slash = () => props.comment.path.lastIndexOf('/') + 1
   return (
-    <div class="flex h-6 min-w-0 items-center gap-1 font-mono text-[11px]">
+    <div class="flex h-5 min-w-0 items-center gap-1 font-mono text-[11px]">
       <span
         class="flex min-w-0"
         title={`${location(props.comment)} (${sideName(props.comment.side)} line)`}
@@ -208,8 +190,9 @@ function CommentPath(props: {
 }
 
 const bubble = 'min-w-0 overflow-hidden rounded-lg border border-border/70 bg-secondary/60'
-const heading =
-  'flex min-w-0 items-center gap-1.5 px-3.5 pt-2.5 font-mono text-[11px] text-muted-foreground'
+const heading = 'flex h-5 min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground'
+const section = 'space-y-2 px-3.5 py-2.5'
+const divided = 'divide-y divide-border/60'
 
 export function PreparedReview(props: {
   id: ConversationId
@@ -255,17 +238,17 @@ export function PreparedReview(props: {
     })
   }
   return (
-    <Form class={['mx-3 mb-2', bubble]} data-review-prepared>
-      <header class={heading}>
+    <Form class={['mx-3 mb-2', bubble, divided]} data-review-prepared>
+      <header class={[heading, 'h-auto px-3.5 py-2.5']}>
         <FileDiff class="size-3.5 shrink-0 text-brand" />
         <span class="min-w-0 truncate">
           Review for #{props.id} · {commentCount(count())}
         </span>
       </header>
-      <ol class="max-h-[50vh] divide-y divide-border/50 overflow-y-auto px-3.5">
+      <ol class={['max-h-[50vh] overflow-y-auto', divided]}>
         <For each={props.drafts.comments} keyed={(draft) => draft.id}>
           {(draft) => (
-            <li class="group/item space-y-1 py-2.5">
+            <li class={section}>
               <CommentPath comment={draft()}>
                 <Button
                   aria-label={`Delete the comment on ${location(draft())}`}
@@ -282,7 +265,7 @@ export function PreparedReview(props: {
               <Textarea
                 aria-label={`Comment on ${location(draft())}`}
                 autoResize
-                class="-mx-2 mt-0.5 block max-h-40 w-[calc(100%+1rem)] resize-none border-transparent bg-transparent py-1 text-[13px] hover:border-input focus-visible:bg-background"
+                class="-mx-2 block max-h-40 w-[calc(100%+1rem)] resize-none border-transparent bg-transparent py-1 text-[13px] hover:border-input focus-visible:bg-background"
                 onValueChange={(text: string) => setComment(draft().id, text)}
                 rows={1}
                 value={draft().text}
@@ -291,7 +274,7 @@ export function PreparedReview(props: {
           )}
         </For>
       </ol>
-      <div class="space-y-2 border-t border-border/60 px-3.5 py-2.5">
+      <div class={section}>
         <Textarea
           aria-label="Overall note"
           autoResize
@@ -340,39 +323,39 @@ export function SentReview(props: SolidEntryProps) {
     <Show when={reviewOf(props.entry.data)} fallback={props.core}>
       {(review) => (
         <Message class="mt-3 first:mt-0" data-review-card={props.entry.id} from="user">
-          <Collapsible bind={[fold.open, fold.setOpen]} class={bubble}>
-            <CollapsibleTrigger
-              aria-label={`Toggle review #${props.entry.id}`}
-              class={[
-                'group/fold flex w-full items-center pb-1.5 text-left outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset',
-                heading,
-              ]}
-            >
-              <FileDiff class="size-3.5 shrink-0 text-brand" />
-              <span class="min-w-0 truncate">
-                Review · {commentCount(review().comments.length)}
-              </span>
-              <ChevronRight class="ml-auto size-3 shrink-0 transition-transform group-data-open/fold:rotate-90" />
-            </CollapsibleTrigger>
-            <Show when={review().note}>
-              <p class="px-3.5 pb-3 text-[15px] leading-relaxed break-words whitespace-pre-wrap">
-                {review().note}
-              </p>
-            </Show>
+          <Collapsible bind={[fold.open, fold.setOpen]} class={[bubble, divided]}>
+            <div class={section}>
+              <CollapsibleTrigger
+                aria-label={`Toggle review #${props.entry.id}`}
+                class={[
+                  'group/fold -mx-1 w-[calc(100%+0.5rem)] rounded-sm px-1 text-left outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50',
+                  heading,
+                ]}
+              >
+                <FileDiff class="size-3.5 shrink-0 text-brand" />
+                <span class="min-w-0 truncate">
+                  Review · {commentCount(review().comments.length)}
+                </span>
+                <ChevronRight class="ml-auto size-3 shrink-0 transition-transform group-data-open/fold:rotate-90" />
+              </CollapsibleTrigger>
+              <Show when={review().note}>
+                <p class="text-[15px] leading-relaxed break-words whitespace-pre-wrap">
+                  {review().note}
+                </p>
+              </Show>
+            </div>
             <Show when={fold.open()}>
-              <ol class="divide-y divide-border/50 border-t border-border/60 px-3.5">
-                <For each={review().comments}>
-                  {(comment) => (
-                    <li class="space-y-1 py-2.5">
-                      <CommentPath comment={comment} href={href} />
-                      <Quote comment={comment} />
-                      <p class="pt-0.5 text-[14px] leading-relaxed break-words whitespace-pre-wrap">
-                        {comment.text}
-                      </p>
-                    </li>
-                  )}
-                </For>
-              </ol>
+              <For each={review().comments}>
+                {(comment) => (
+                  <div class={section}>
+                    <CommentPath comment={comment} href={href} />
+                    <Quote comment={comment} />
+                    <p class="text-[14px] leading-relaxed break-words whitespace-pre-wrap">
+                      {comment.text}
+                    </p>
+                  </div>
+                )}
+              </For>
             </Show>
           </Collapsible>
         </Message>
