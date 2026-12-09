@@ -117,4 +117,3 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | 13. Prompts follow the code (no tests)                                                                                                 | 59      | 77    |
 | 14. Questions into messages (with tests; 311 / 161 without)                                                                            | 369     | 194   |
 | 15. Live views back (with tests; 377 / 1899 without)                                                                                   | 386     | 2680  |
-| 16. Only one-shot timers are waits (with tests; 1 / 1 without)                                                                         | 3       | 45    |
