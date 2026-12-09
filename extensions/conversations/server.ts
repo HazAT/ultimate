@@ -33,7 +33,7 @@ import { activityBehavior } from './activity.ts'
 import { activityStats } from './activity-stats.ts'
 import { compactionEvents } from './compactions.ts'
 import { contextBehavior } from './context.ts'
-import { concludedIn, concludedOnceIn } from './projection.ts'
+import { concludedIn, concludedOnceIn, ownerIn } from './projection.ts'
 import { answers, SubmitAfter, submitAfter } from './submit.ts'
 import {
   ContextUsageDoc,
@@ -350,15 +350,7 @@ export default (host: ExtensionHost) => {
     subject: (id, caller) => subject(host, id, caller),
     concludeIn: (tx, ids, by) => concludeIn(host, tx, ids, by),
     concludedIn,
-    ownerIn: async (tx, id) => {
-      const concluded = await concludedIn(tx)
-      let at = id
-      for (;;) {
-        const source = concluded.has(at) ? (await tx.doc(Thread, at)).source : undefined
-        if (source === undefined) return at
-        at = source
-      }
-    },
+    ownerIn,
     concludedOnceIn,
     summaryModel: () => summaryModel(host),
     summaryModelStatus: () => summaryModelStatus(host),

@@ -32,7 +32,7 @@ import {
   concludeIn,
   subject,
 } from '../../../conversations/server.ts'
-import { concludedIn, concludedOnceIn } from '../../../conversations/projection.ts'
+import { concludedIn, concludedOnceIn, ownerIn } from '../../../conversations/projection.ts'
 import { ConversationsApi } from '../../../conversations/api.ts'
 import type { ConversationsService } from '../../../conversations/api.ts'
 import { setAutomaticSummaries, Summaries } from '../../../conversations/summary.ts'
@@ -973,6 +973,7 @@ async function concluding() {
       concludeIn: (tx, ids, by) => concludeIn(f.host, tx, ids, by),
       concludedIn,
       concludedOnceIn,
+      ownerIn,
     }),
   )
   f.prepared.registry.install(lineage(f.host))
