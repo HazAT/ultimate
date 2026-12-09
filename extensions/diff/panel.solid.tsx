@@ -196,20 +196,28 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
 function BranchDiffView(props: { id: ConversationId }) {
   const diff = useBranchDiffReadAgainOnWorktreeChanges(() => props.id)
   return (
-    <Show
-      when={diff.data()}
-      fallback={
-        <p class="px-3 py-1 font-mono text-[11.5px] text-muted-foreground/70">
-          {diff.error()
-            ? errorMessage(diff.error())
-            : diff.loading()
-              ? 'reading the diff…'
-              : 'Concluded without landing'}
-        </p>
-      }
-    >
-      {(shown) => <Files diff={shown()} id={props.id} />}
-    </Show>
+    <>
+      <Show when={diff.error()}>
+        {(error) => (
+          <p class="px-3 pb-1 font-mono text-[11.5px] text-destructive" role="alert">
+            {diff.data() ? 'Could not refresh: ' : ''}
+            {errorMessage(error())}
+          </p>
+        )}
+      </Show>
+      <Show
+        when={diff.data()}
+        fallback={
+          <Show when={!diff.error()}>
+            <p class="px-3 py-1 font-mono text-[11.5px] text-muted-foreground/70">
+              {diff.loading() ? 'reading the diff…' : 'Concluded without landing'}
+            </p>
+          </Show>
+        }
+      >
+        {(shown) => <Files diff={shown()} id={props.id} />}
+      </Show>
+    </>
   )
 }
 

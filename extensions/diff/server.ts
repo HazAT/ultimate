@@ -1,15 +1,32 @@
 import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
 import { git } from '../../lib/git.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
+import type { ExtensionHost } from '../../server/extensions.ts'
 import { SubmissionLanded, WorkspacesApi } from '../workspaces/api.ts'
 import { changesSinceBaseToHeadOrWorkTree } from './diff.ts'
 import { BranchDiffAction } from './refs.ts'
 
 export default { name: 'diff' }
 
-const LANDINGS_SEARCHED = 200
+const LANDINGS_PER_PAGE = 200
+
+async function latestLanding(host: ExtensionHost, conversation: ConversationId) {
+  let before: EntryId | undefined
+  for (;;) {
+    const page = await host.eventLog.recent({
+      events: [SubmissionLanded],
+      limit: LANDINGS_PER_PAGE,
+      ...(before === undefined ? {} : { before }),
+    })
+    const found = page.find(({ data }) => data.conversationId === conversation)
+    if (found) return found.data
+    if (page.length < LANDINGS_PER_PAGE) return undefined
+    before = page.at(-1)!.id
+  }
+}
 
 export const pollActions = ['branch']
 export const actions = {
@@ -31,11 +48,7 @@ export const actions = {
         return { state: 'working' as const, target: workspace.target, base, ...changes }
     }
 
-    const landings = await host.eventLog.recent({
-      events: [SubmissionLanded],
-      limit: LANDINGS_SEARCHED,
-    })
-    const landing = landings.find(({ data }) => data.conversationId === conversation)?.data
+    const landing = await latestLanding(host, conversation)
     if (!landing) return null
     const changes = await changesSinceBaseToHeadOrWorkTree(
       workspace.source,

@@ -21,7 +21,7 @@ async function repository(path: string) {
   return git(path, 'rev-parse', 'HEAD')
 }
 
-it("shows a branch's commits and work tree against its target, then its landing once its worktree is gone", async () => {
+it("shows a branch's commits and work tree against its target, then its landing once its worktree is gone, behind any number of later landings", async () => {
   const home = await temp('ultimate-diff-branch-')
   const project = join(home, 'project')
   const worktree = join(home, 'worktree')
@@ -92,6 +92,24 @@ it("shows a branch's commits and work tree against its target, then its landing 
         commitCount: 2,
         paths: [],
       })
+    }, context)
+
+    await server.harness.commit(async (tx) => {
+      for (let other = 0; other < 201; other++)
+        await emit(tx, SubmissionLanded, {
+          submission: `later-${other}`,
+          conversationId: (100 + other) as ConversationId,
+          at: 1 as EntryId,
+          sha: landed,
+          base: landed,
+          target: 'main',
+          lander: 3 as ConversationId,
+          divergence: 'None',
+          title: 'Later',
+          commits: [],
+          commitCount: 0,
+          paths: [],
+        })
     }, context)
 
     const shipped = await branch(7)
