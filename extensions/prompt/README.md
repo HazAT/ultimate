@@ -3,8 +3,10 @@ Ultimate's system prompt: coding guidelines, project context, skills, and the so
 The system prompt stays the same across builds, so a reload of an extension keeps the prompt cache. Instead, the input that starts a
 conversation's run gets a `prompt.build` note when the build differs from the one its last run started on: "Build
 changed: <old> → <new> · generation N · changed: …". The note is decided in the commit that places the input (the
-patched `beforeInput` hook), and the `prompt.build` document records the last build each conversation saw. A new
-conversation records its first build silently, and a fork starts from its parent's.
+patched `beforeInput` hook), and the `prompt.build` document records the last build each conversation saw. A run that
+keeps working through a build change gets the same note after its current tool round (`afterTools`), before its next
+request, so a long-running branch learns its tools changed and what landed. A new conversation records its first build
+silently, and a fork starts from its parent's.
 
 Standing agents also follow their instructions there. When a standing agent's definition text differs from the
 conversation's, the hook re-applies it, so a typed input, an automation fire or an extension's wake picks up an updated
