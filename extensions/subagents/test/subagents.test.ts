@@ -186,6 +186,7 @@ async function fixture(
           need,
           notice: (message: string) => errors.push(message),
           onOpen: lifecycle.onOpen,
+          emit,
         }),
       ),
     )
