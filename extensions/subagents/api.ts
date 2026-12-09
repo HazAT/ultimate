@@ -20,7 +20,7 @@ import type { Run } from './refs.ts'
 import type { createChild } from './children.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
-export { Started, StandingDoc, SubagentFailed } from './refs.ts'
+export { Started, StandingDoc, SubagentSettled } from './refs.ts'
 
 /** Each conversation's subagents and pending subagent actions, on the conversation that started them. */
 export const Subagents = defineDoc<{

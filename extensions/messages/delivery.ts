@@ -3,8 +3,6 @@ import { awaitWithContext } from '@earendil-works/chord/context'
 import {
   AssistantEntry,
   InboxDoc,
-  LiveDoc,
-  defineDoc,
   defineTask,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
@@ -19,12 +17,18 @@ import type {
 import { answerText } from './answer.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ChildFailures, Standing, Subagents, SubagentsApi } from '../subagents/api.ts'
-import { childOf, lastWordsOfRun, subagentReport, taken, treeConcluded } from './children.ts'
-import { checkpointEvery } from '../../shared/checkpoint.ts'
+import {
+  childOf,
+  lastWordsOfRun,
+  subagentAnswer,
+  subagentReport,
+  taken,
+  treeConcluded,
+} from './children.ts'
 import { Messages } from './api.ts'
 import type { Message } from './api.ts'
 import { imagesOf } from '../../lib/entries.shared.ts'
-import { append, terminal } from './log.ts'
+import { append, ConversationRequestReceipts, terminal } from './log.ts'
 import { parentOf, starterOf } from './addresses.ts'
 import { MessageEntry } from '../entries/api.ts'
 import { asleepUntilSettled, notify, settledSubmission, signalSettled } from '../../lib/settled.ts'
@@ -225,8 +229,12 @@ export function delivery(host: ExtensionHost) {
         await runtime.commit(async (tx) => {
           const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
           const original = messages.find((item) => item.id === m.id)
-          if (typeof m.to === 'number' && m.from === (await childOf(tx, m.to))?.parent)
-            await reportFailure(host, tx, m.to, { input: settled })
+          if (
+            settled.status === 'unanswered' &&
+            typeof m.to === 'number' &&
+            m.from === (await childOf(tx, m.to))?.parent
+          )
+            await reportChild(host, tx, m.to, { input: settled })
           if (!m.reply || m.remote) {
             retainOneWayAnswer(original, answer)
             if (m.reply && original) {
@@ -292,45 +300,43 @@ export function delivery(host: ExtensionHost) {
   })
 }
 
-export const FailuresReported = defineDoc<{ inputs: EntryId[] }>({
-  kind: 'board.failures-reported',
-  checkpointWhen: checkpointEvery(100),
-  version: 1,
-  scope: 'conversation',
-  history: 'latest',
-  fork: 'initial',
-  initial: () => ({ inputs: [] }),
-})
+export const routeRequest = (answer: EntryId) => `route:${answer}`
+const failedRequest = (input: EntryId) => `failed:${input}`
 
-export async function reportFailure(
+export async function reportChild(
   host: ExtensionHost,
   tx: Tx,
   child: ConversationId,
-  failed: { input: SubmissionRecord } | { error: string },
+  settled: { input: SubmissionRecord } | { error: string; key: string },
 ) {
   const of = await childOf(tx, child)
   if (!of || (await treeConcluded(host, tx, child))) return
-  let text = `Failed: ${'error' in failed ? failed.error : ''}`
+  let text: string
   let routed: EntryId | undefined
-  if ('input' in failed) {
-    const { input } = failed
-    if (input.type !== 'input' || input.status !== 'unanswered' || input.entry === undefined) return
-    if (host.want(ChildFailures)?.holds(input.reason) || taken(of.seen, input.entry)) return
-    const failure = (await tx.doc(LiveDoc, child)).runFailure
-    const entries = [input.entry]
-    if (failure?.inputs.includes(input.id))
-      for (const id of failure.inputs) {
-        const entry = (await tx.submission(id))?.entry
-        if (entry !== undefined && entry !== input.entry) entries.push(entry)
-      }
-    const reported = await tx.doc(FailuresReported, child)
-    if (reported.inputs.includes(input.entry)) return
-    reported.inputs = [...reported.inputs, ...entries].slice(-200)
-    const stopped = input.reason === 'aborted'
-    const said = stopped ? await lastWordsOfRun(tx, { ...input, entry: input.entry }) : undefined
-    text = `Failed: ${stopped ? 'stopped by the user before it answered' : typeof input.detail === 'string' ? `${input.reason}: ${input.detail}` : input.reason}${said === undefined ? '' : `\n\nIts last message:\n${said}`}`
-    routed = input.entry
+  let request: string
+  if ('error' in settled) {
+    text = `Failed: ${settled.error}`
+    request = settled.key
+  } else {
+    const { input } = settled
+    if (input.type !== 'input' || input.entry === undefined) return
+    if (input.status === 'done') {
+      routed = input.answer
+      request = routeRequest(input.answer)
+      const message = (await tx.entry(input.answer))?.model?.[0]
+      text = subagentAnswer(message?.role === 'assistant' ? message : undefined)
+    } else if (input.status === 'unanswered') {
+      if (host.want(ChildFailures)?.holds(input.reason)) return
+      routed = input.entry
+      request = failedRequest(input.entry)
+      const stopped = input.reason === 'aborted'
+      const said = stopped ? await lastWordsOfRun(tx, { ...input, entry: input.entry }) : undefined
+      text = `Failed: ${stopped ? 'stopped by the user before it answered' : typeof input.detail === 'string' ? `${input.reason}: ${input.detail}` : input.reason}${said === undefined ? '' : `\n\nIts last message:\n${said}`}`
+    } else return
+    if (taken(of.seen, routed)) return
   }
+  const receipts = await tx.doc(ConversationRequestReceipts, child)
+  if (receipts.ids[request] !== undefined) return
   const message = await append(tx, {
     from: child,
     to: of.parent,
@@ -340,6 +346,7 @@ export async function reportFailure(
     report: true,
     ...(routed === undefined ? {} : { routed }),
   })
+  receipts.ids[request] = message.id
   await tx.createTask(
     delivery(host),
     {

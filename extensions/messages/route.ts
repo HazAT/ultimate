@@ -27,6 +27,7 @@ import { send } from './send.ts'
 import { Started } from './addresses.ts'
 import { scanNonterminalTasks } from './tasks.ts'
 import { childOf, subagentAnswer, taken } from './children.ts'
+import { routeRequest } from './delivery.ts'
 
 async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, notifies: boolean) {
   if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return true
@@ -212,7 +213,7 @@ export function route(host: ExtensionHost) {
                     {
                       to: by,
                       text: subagentAnswer(message?.role === 'assistant' ? message : undefined),
-                      requestId: `route:${answer}`,
+                      requestId: routeRequest(answer),
                       steer: true,
                       options: { note: false, report: true, routed: answer },
                     },

@@ -73,9 +73,9 @@ Beyond the tests, these paths were seen working in real use:
   another agent concludes (not its starter, not the lander) reports once that it was concluded and by whom, naming
   `ultimate.entries(id)`, unless its starter is concluded too.
 - **Subagent reports.** A subagent's every answer goes to its parent the same way, always as a report that steers, with
-  `Returned model: …` before its text; an empty or failed turn reports `Failed: …`. Runs the parent's instruction or
-  message started also report a failure or a person's Stop (`subagents.failed`, and a parent message that settled
-  unanswered), once per run. Nothing is reported at or before the parent's `seen` cutoff (subagents README).
+  `Returned model: …` before its text; an empty or failed turn reports `Failed: …`. Every instruction or message of the
+  parent that settles also reports through `subagents.settled` (or the message's own delivery): its answer under the
+  route's own request id, so it arrives once either way, or its failure or a person's Stop, once per input. Nothing is reported at or before the parent's `seen` cutoff (subagents README).
 - **Nothing goes back down.** The primary agent's final answer reaches no branch: it weighs in on a branch with
   `message`, which wakes or steers it.
 - **Everything else wakes:** messages from anyone who is not the recipient's child or branch.

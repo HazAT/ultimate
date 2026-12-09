@@ -44,7 +44,7 @@ import type { OpenHost } from '../../../server/harness.ts'
 import subagents, { actions } from '../server.ts'
 import messages from '../../messages/server.ts'
 import watchdog from '../../watchdog/server.ts'
-import { ChildFailures, Runs, Standing, Started, Subagents } from '../api.ts'
+import { ChildFailures, Runs, Standing, Started, SubagentSettled, Subagents } from '../api.ts'
 import { ConversationsApi } from '../../conversations/api.ts'
 import { concludedIn, concludedOnceIn } from '../../conversations/projection.ts'
 import type { ActionContext } from '../../../server/actions.ts'
@@ -1226,6 +1226,27 @@ describe('turns without an answer', () => {
     const again = await f.reopen()
     await again.harness.waitForIdle(context)
     expect(await reports(again)).toHaveLength(1)
+  })
+  // An answer settled under a reporter from before reports went through messages has no route: its instruction
+  // reports it, once, beside any route of the same answer.
+  it('reports an answer its instruction settled without a route exactly once', async () => {
+    const f = await fixture()
+    await call(f.opened, { action: 'start', agent: 'scout', task: 'Ready', background: true })
+    await until(async () => (await reports(f.opened)).length === 1)
+    await f.opened.harness.waitForIdle(context)
+    const [child] = await children(f.opened)
+    const routes = await f.opened.harness.commit(
+      (tx) => tx.scanTasks({ conversationId: child.conversationId, kind: 'board.route' }, 10),
+      context,
+    )
+    expect(routes.items).toHaveLength(1)
+    const log = eventHost(() => f.opened.harness, 'test').eventLog
+    expect(await log.recent({ events: [SubagentSettled] })).toHaveLength(1)
+    await f.opened.close()
+    hosts.splice(hosts.indexOf(f.opened), 1)
+    const resumed = await f.reopen()
+    await resumed.harness.waitForIdle(context)
+    expect(await reports(resumed)).toHaveLength(1)
   })
   // A coordinator stopped a child while its reports still waited in the coordinator's inbox; each arrived after stop.
   it('drops reports still queued for the parent when it stops the child', async () => {

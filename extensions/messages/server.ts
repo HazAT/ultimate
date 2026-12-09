@@ -24,7 +24,7 @@ import {
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
-import { Standing, SubagentFailed, SubagentsApi } from '../subagents/api.ts'
+import { Standing, SubagentSettled, SubagentsApi } from '../subagents/api.ts'
 
 import { LineageApi } from '../lineage/api.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
@@ -48,7 +48,7 @@ import { checkReply, replyText } from '../../lib/question-answers.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { imagesParameter, SCAN_PAGE } from '../../lib/images.ts'
 import { parentOf, Started, starterOf } from './addresses.ts'
-import { delivery, FailuresReported, reportFailure } from './delivery.ts'
+import { delivery, reportChild } from './delivery.ts'
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
@@ -75,7 +75,7 @@ const EndRun = defineTask<null, { phase: 'end' }, { terminate: true }>({
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
 })
 export { openQuestionsNote } from './questions.ts'
-export const docs = [Messages, Started, OpenQuestionsNoted, FailuresReported]
+export const docs = [Messages, Started, OpenQuestionsNoted]
 
 async function openMessage(
   host: ExtensionHost,
@@ -302,11 +302,11 @@ export default function messages(host: ExtensionHost) {
     },
     { from: 'now' },
   )
-  host.react('subagent-failed', [SubagentFailed], async (tx, { data }) => {
+  host.react('subagent-settled', [SubagentSettled], async (tx, { id, data }) => {
     const input = data.submission === undefined ? undefined : await tx.submission(data.submission)
-    if (input) await reportFailure(host, tx, data.child, { input })
+    if (input) await reportChild(host, tx, data.child, { input })
     else if (data.error !== undefined)
-      await reportFailure(host, tx, data.child, { error: data.error })
+      await reportChild(host, tx, data.child, { error: data.error, key: `error:${id}` })
   })
   host.implement(Branches, {
     starter: (id, ctx) => starterOf(host, id, ctx),

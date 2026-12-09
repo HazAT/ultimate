@@ -71,7 +71,7 @@ import {
   Profile,
   Runs,
   Standing,
-  SubagentFailed,
+  SubagentSettled,
   Subagents,
   SubagentsApi,
 } from './api.ts'
@@ -175,12 +175,12 @@ function createInstruction(
       const action = Object.values(state.actions).find(
         (candidate) => candidate.reporter === task.id,
       )!
-      const failed = decide(action)
-      if (failed !== undefined)
-        await host.emit(tx, SubagentFailed, {
+      const settled = decide(action)
+      if (settled !== undefined)
+        await host.emit(tx, SubagentSettled, {
           parent: runtime.conversationId,
           child: task.input.conversationId,
-          ...(failed === 'error' ? { error: error! } : { submission: failed }),
+          ...(settled === 'error' ? { error: error! } : { submission: settled }),
         })
       return { status: 'terminal', outcome: { status: 'completed', result: null } }
     }, context)
@@ -240,7 +240,10 @@ function createInstruction(
         const settled = await settledSubmission(runtime, context)
         await settle(runtime, task, context, (action) => {
           action.status = settled.status
-          if (settled.status === 'done' && settled.type === 'input') action.answer = settled.answer
+          if (settled.status === 'done' && settled.type === 'input') {
+            action.answer = settled.answer
+            return settled.id
+          }
           if (settled.status !== 'unanswered') return undefined
           if (failures()?.holds(settled.reason)) {
             action.status = 'failed'
