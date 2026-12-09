@@ -13,10 +13,6 @@ export const NoteRow = renderEntry(NoteEntry, function ThreadNoteRow(props) {
     const data = note()
     return data.event === 'landed' ? undefined : data.title
   }
-  const sha = () => {
-    const data = note()
-    return data.event === 'landed' ? data.sha.slice(0, 8) : undefined
-  }
   const target = () => {
     const data = note()
     return data.event === 'closed' || data.event === 'started' ? data.thread : data.branch
@@ -57,7 +53,6 @@ export const NoteRow = renderEntry(NoteEntry, function ThreadNoteRow(props) {
             <GitMerge class="size-3 shrink-0 text-success" />
             <span class="shrink-0">thread #{note().thread} landed</span>
             <ConversationRef id={target()} />
-            <span class="shrink-0">as {sha()}</span>
           </Match>
           <Match when={note().event === 'closed'}>
             <MessagesSquare class="size-3 shrink-0" />
