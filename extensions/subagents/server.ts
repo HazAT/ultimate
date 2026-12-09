@@ -1180,6 +1180,16 @@ export default function subagents(
               await host.harness().abortTask(run.taskId, context)
               await api.waitForTask(run.taskId, context)
             }
+            await api.commit(async (tx) => {
+              const stopped = [...inputs, ...capturedStopTarget.inputs]
+              let last: EntryId | undefined
+              for (const input of stopped) {
+                const settled = await tx.submission(input)
+                const end = settled?.status === 'done' ? settled.answer : settled?.entry
+                if (end !== undefined && (last === undefined || end > last)) last = end
+              }
+              if (last !== undefined) await takeOver(tx, api.conversationId, id, last)
+            }, context)
             const workspace = await workspaces.get(id, context)
             const untrimmedNulSeparatedPaths = (...command: string[]) =>
               exec('git', [...command, '-z'], {

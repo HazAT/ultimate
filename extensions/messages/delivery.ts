@@ -292,14 +292,14 @@ export function delivery(host: ExtensionHost) {
   })
 }
 
-export const FailuresReported = defineDoc<{ runs: number[] }>({
+export const FailuresReported = defineDoc<{ inputs: EntryId[] }>({
   kind: 'board.failures-reported',
   checkpointWhen: checkpointEvery(100),
   version: 1,
   scope: 'conversation',
   history: 'latest',
   fork: 'initial',
-  initial: () => ({ runs: [] }),
+  initial: () => ({ inputs: [] }),
 })
 
 export async function reportFailure(
@@ -317,10 +317,15 @@ export async function reportFailure(
     if (input.type !== 'input' || input.status !== 'unanswered' || input.entry === undefined) return
     if (host.want(ChildFailures)?.holds(input.reason) || taken(of.seen, input.entry)) return
     const failure = (await tx.doc(LiveDoc, child)).runFailure
-    const run = failure?.inputs.includes(input.id) ? failure.taskId : input.id
+    const entries = [input.entry]
+    if (failure?.inputs.includes(input.id))
+      for (const id of failure.inputs) {
+        const entry = (await tx.submission(id))?.entry
+        if (entry !== undefined && entry !== input.entry) entries.push(entry)
+      }
     const reported = await tx.doc(FailuresReported, child)
-    if (reported.runs.includes(run)) return
-    reported.runs = [...reported.runs.slice(-99), run]
+    if (reported.inputs.includes(input.entry)) return
+    reported.inputs = [...reported.inputs, ...entries].slice(-200)
     const stopped = input.reason === 'aborted'
     const said = stopped ? await lastWordsOfRun(tx, { ...input, entry: input.entry }) : undefined
     text = `Failed: ${stopped ? 'stopped by the user before it answered' : typeof input.detail === 'string' ? `${input.reason}: ${input.detail}` : input.reason}${said === undefined ? '' : `\n\nIts last message:\n${said}`}`
