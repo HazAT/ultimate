@@ -456,6 +456,78 @@ it('stops a recurring script that prints DONE and exits 0 without waking anyone 
   expect(await done()).toHaveLength(2)
 })
 
+it('deletes a finished script marked deleteOnDone, keeps a paused one, and still delivers its last FIRE', async () => {
+  const { app, folder } = sharedFixture()
+  const caller = await app.harness.createConversation({ ownership: { kind: 'ownerless' } }, context)
+  const invoke = (action: string, args: JsonValue) =>
+    app.extensions.invoke('automations', action, args, new AbortController().signal, caller.id)
+  const get = async (id: string) =>
+    (await app.harness.snapshot(Automations, context))!.automations[id]
+  const ids = async () => ((await invoke('list', null)) as AutomationListItem[]).map((a) => a.id)
+  const fired = async () =>
+    (await (await app.harness.conversation(caller.id, context))!.context(context)).entries.filter(
+      (e) => e.conversationId === caller.id && e.kind === 'automations.fired',
+    ).length
+  // A one-shot leaves no done record, and its subscriber still gets the FIRE after the record is gone.
+  const once = (await invoke('create', {
+    name: 'Deploy',
+    ask: 'Wait for the deploy',
+    deleteOnDone: true,
+  })) as Automation
+  expect(once.script).toMatchObject({ once: true, deleteOnDone: true })
+  await writeRun(folder(once.id), 'echo FIRE deployed')
+  await call(app, 'resume', once.id)
+  await until(async () => (await fired()) === 1)
+  await until(async () => (await get(once.id)) === undefined)
+  expect(await ids()).not.toContain(once.id)
+  expect(
+    (await (await app.harness.conversation(caller.id, context))!.context(context)).entries.find(
+      (e) => e.conversationId === caller.id && e.kind === 'automations.fired',
+    )!.data,
+  ).toMatchObject({ id: once.id, name: 'Deploy', text: 'deployed' })
+
+  // A recurring script that stops cleanly leaves no stopped record, unlike the same script without the mark.
+  const marked = (await invoke('create', {
+    name: 'Marked',
+    ask: 'Poll the merged PRs',
+    once: false,
+    deleteOnDone: true,
+  })) as Automation
+  await writeRun(folder(marked.id), 'echo FIRE tick; echo DONE all merged')
+  await call(app, 'resume', marked.id)
+  await until(async () => (await fired()) === 2)
+  await until(async () => (await get(marked.id)) === undefined)
+  expect(await ids()).not.toContain(marked.id)
+  expect(await concluded(app, marked.script!.conversationId)).toBe(true)
+  const unmarked = (await invoke('create', {
+    name: 'Unmarked',
+    ask: 'Poll the merged PRs',
+    once: false,
+  })) as Automation
+  await writeRun(folder(unmarked.id), 'echo FIRE tick; echo DONE all merged')
+  await call(app, 'resume', unmarked.id)
+  await until(async () => !!(await get(unmarked.id))?.script?.exitedAt)
+  expect(await get(unmarked.id)).toMatchObject({ enabled: false, script: { state: 'stopped' } })
+  expect(await ids()).toContain(unmarked.id)
+
+  // A pause is not a finish: a fired one-shot that lingers on stays done, marked or not.
+  const paused = (await invoke('create', {
+    name: 'Lingering',
+    ask: 'Wait for the deploy',
+    deleteOnDone: true,
+  })) as Automation
+  await writeRun(folder(paused.id), 'trap "" TERM; echo FIRE done; exec sleep 60')
+  await call(app, 'resume', paused.id)
+  await until(async () => (await get(paused.id))?.script?.state === 'done')
+  await call(app, 'pause', paused.id)
+  await until(async () => !!(await get(paused.id))?.script?.exitedAt)
+  expect(await get(paused.id)).toMatchObject({
+    enabled: false,
+    script: { state: 'done', deleteOnDone: true },
+  })
+  expect(await ids()).toContain(paused.id)
+})
+
 it("keeps a later chapter's scripts in their own folder, apart from the first chapter's same id", async () => {
   const first = await fixture()
   const legacy = first.folder('A1')
