@@ -50,3 +50,24 @@ export const DiffImageAction = actionRef<
   { conversation: ConversationId; path: string; rev?: string },
   string | null
 >('diff', 'image')
+
+/** A line comment on a branch's diff: the line's `side` and number, the line as it read (`quote`), and the comment. */
+export type ReviewComment = {
+  path: string
+  side: 'old' | 'new'
+  line: number
+  quote: string
+  text: string
+}
+
+/** A review sent to a branch: its line comments and an optional overall note. */
+export type Review = { comments: ReviewComment[]; note?: string }
+
+/**
+ * `{ conversation, comments, note? }` → sends line comments on that branch's diff to it as the user's input
+ * (a `pi.user` entry whose data carries `review`), steering it when busy.
+ */
+export const SendReviewAction = actionRef<
+  { conversation: ConversationId } & Review,
+  { conversation: ConversationId }
+>('diff', 'review')
