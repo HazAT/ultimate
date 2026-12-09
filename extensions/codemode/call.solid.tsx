@@ -138,12 +138,21 @@ function SummaryText(props: { summary: CallSummary }) {
 
 export function CodemodeLine(props: { call: ToolCallView }) {
   const summaries = useDoc(SummariesDoc)
+  const pending = useDoc(PendingSummariesDoc)
   return (
     <Show
       when={summaries()?.calls[props.call.id]}
       fallback={
         <>
-          <span class="text-foreground/80">codemode</span> {firstLine(codeOf(props.call))}
+          <span class="text-foreground/80">codemode</span>{' '}
+          <Show
+            when={pending()?.calls.includes(props.call.id)}
+            fallback={firstLine(codeOf(props.call))}
+          >
+            <Shimmer class="max-w-full truncate align-bottom">
+              {firstLine(codeOf(props.call))}
+            </Shimmer>
+          </Show>
         </>
       }
     >
