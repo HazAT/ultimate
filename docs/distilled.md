@@ -27,11 +27,15 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
    every 14 days that reminds it to archive old concluded conversations.
 3. **Compaction nudge.** A `compaction.nudge` setting (percent, default 40) and a one-line reminder when the context
    crosses it. Pi's automatic compaction stays as the backstop.
-4. **The cut.** screen-recorder, showme, reel and video go with their tests, docs and settings. More by
+4. **Automations rebuild.** Three triggers (schedule, event, context) whose fire only wakes subscribed
+   conversations. Supervised scripts, the watcher, prompt runs, idle waits, cooldowns, the fire cap, escalation,
+   project automations, the form, the sidebar block, the chip and keep-warm go. Built-ins (cleanup, night watch,
+   compaction nudge, goal reminder) are kept in place by their feature through `ensure` by key.
+5. **The cut.** screen-recorder, showme, reel and video go with their tests, docs and settings. More by
    Daniel's pick.
-5. **@ultimate is the tally.** Tally, abstracts, root notes and the memory brief leave lineage; `branch` forks
+6. **@ultimate is the tally.** Tally, abstracts, root notes and the memory brief leave lineage; `branch` forks
    @ultimate's summary plus the task.
-6. **Settings page.** A Settings surface with collapsible sections; the ⌘K configuration commands open it at their
+7. **Settings page.** A Settings surface with collapsible sections; the ⌘K configuration commands open it at their
    section. The sidebar keeps To-dos, Running, Documents and Side chat.
 
 ## Later
@@ -52,3 +56,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | 1. Review off by default | 230     | 41    |
 | 2. Chapters out          | 7766    | 188   |
 | 3. Compaction nudge      | 12      | 138   |
+| 4. Automations rebuild   | 9158    | 768   |
