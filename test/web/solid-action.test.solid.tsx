@@ -38,6 +38,7 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
 
 import { reads, store } from '../../web/src/sdk/client.ts'
 import { ROOT, useAction } from '../../web/src/sdk/solid.ts'
+import { SurfaceActive } from '../../web/src/sdk/surface-active.ts'
 
 const Echo = actionRef<{ name: string }, string>('test', 'echo')
 
@@ -99,4 +100,32 @@ it('subscribes a read with the args of its key, and never a read its args left b
   await vi.advanceTimersByTimeAsync(10)
   expect(reads.get('test', 'echo', { name: 'eve' }, ROOT).get().data).toBe('hello eve')
   expect(harness.calls).toEqual([{ name: 'eve' }])
+})
+
+it('releases its read while its surface is hidden, keeps cached data, and re-acquires on return', async () => {
+  const [active, setActive] = createSignal(true)
+  function Greeting() {
+    const action = useAction(Echo, { name: 'kai' })
+    return <output>{action.data() ?? 'none'}</output>
+  }
+  const container = renderSolid(() => (
+    <SurfaceActive value={active}>
+      <Greeting />
+    </SurfaceActive>
+  ))
+  await vi.advanceTimersByTimeAsync(10)
+  flush()
+  expect(container.textContent).toBe('hello kai')
+  expect(harness.calls).toEqual([{ name: 'kai' }])
+
+  setActive(false)
+  flush()
+  await vi.advanceTimersByTimeAsync(10)
+  expect(container.textContent).toBe('hello kai')
+
+  setActive(true)
+  flush()
+  expect(container.textContent).toBe('hello kai')
+  await vi.advanceTimersByTimeAsync(10)
+  expect(harness.calls).toEqual([{ name: 'kai' }, { name: 'kai' }])
 })

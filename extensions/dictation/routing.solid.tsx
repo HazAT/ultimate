@@ -75,9 +75,11 @@ function route() {
   const box = focused && boxes.get(focused)
   if (box) return { target: box }
   if (fallback) return { target: fallback }
-  const main = document.querySelector(
-    `[data-ui="composer"][data-composer-target="conversation"] ${boxSelector}`,
-  )
+  const main = [
+    ...document.querySelectorAll(
+      `[data-ui="composer"][data-composer-target="conversation"] ${boxSelector}`,
+    ),
+  ].find((element) => !element.closest('[inert]'))
   const target = main && boxes.get(main)
   if (target) return { target, editor: main.querySelector('textarea') }
   return undefined

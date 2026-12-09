@@ -68,6 +68,9 @@ import type { ToolCall } from '@earendil-works/pi-ai'
 import type { TranscriptFrame } from './transcript-frame.ts'
 import { subscribeViewport, viewport } from './viewport.ts'
 import type { Viewport } from './viewport.ts'
+import { SurfaceActive, useSurfaceActive } from './surface-active.ts'
+
+export { SurfaceActive, useSurfaceActive }
 
 export { api, bundle, holdReload, switched } from './client.ts'
 /**
@@ -406,6 +409,7 @@ export function useAction<Args, T>(
       conversation,
     )
   })
+  const surfaceActive = useSurfaceActive()
   const [current, setCurrent] = createSignal<ReadState>(() => read().get())
   const interval = createMemo(() =>
     typeof options.every === 'function'
@@ -414,26 +418,32 @@ export function useAction<Args, T>(
   )
   const reader: Reader = { onError: options.onError, focus: options.focus }
   createEffect(
-    () => ({ ms: interval(), read: read() }),
-    ({ ms, read: next }) => {
+    () => ({ ms: interval(), read: read(), active: surfaceActive() }),
+    ({ ms, read: next, active }) => {
       if (reader.every === ms) return
       reader.every = ms
-      next.repoll()
+      if (active) next.repoll()
     },
   )
-  createEffect(read, (next) => {
-    const unsubscribe = next.subscribe(() => setCurrent(next.get()))
-    const release = next.use(reader)
-    return () => {
-      unsubscribe()
-      release()
-    }
-  })
+  createEffect(
+    () => (surfaceActive() ? read() : undefined),
+    (next) => {
+      if (!next) return undefined
+      const unsubscribe = next.subscribe(() => setCurrent(next.get()))
+      const release = next.use(reader)
+      setCurrent(next.get())
+      return () => {
+        unsubscribe()
+        release()
+      }
+    },
+  )
   const on = createMemo(() => JSON.stringify(options.on?.() ?? null))
   createEffect(
-    () => ({ read: read(), on: on() }),
+    () => ({ read: read(), on: on(), active: surfaceActive() }),
     (next, previous) => {
-      if (previous?.read === next.read && previous.on !== next.on) void next.read.refetch()
+      if (next.active && previous?.active && previous.read === next.read && previous.on !== next.on)
+        void next.read.refetch()
     },
   )
   return {
@@ -449,8 +459,10 @@ export function useNow(
   intervalMs = 1000,
   active: Accessor<boolean> = () => true,
 ): Accessor<number> {
+  const surfaceActive = useSurfaceActive()
+  const running = createMemo(() => active() && surfaceActive())
   const [now, setNow] = createSignal(Date.now())
-  createEffect(active, (on) => {
+  createEffect(running, (on) => {
     if (!on) return undefined
     setNow(Date.now())
     return every(intervalMs, () => setNow(Date.now()))

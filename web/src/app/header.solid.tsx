@@ -1,7 +1,7 @@
 import { ChevronDown, Command as CommandIcon, Ellipsis, PanelLeft, PanelRight } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { cn } from 'cn'
-import { createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   DropdownMenu,
@@ -24,6 +24,7 @@ import {
   useExtensions,
   useRegionOpen,
   useStore,
+  useSurfaceActive,
   useSystem,
   useViewport,
 } from '../sdk/hooks.ts'
@@ -335,7 +336,9 @@ export function Header(props: { children?: JSX.Element }) {
   const panels = () => panelsMounted() && panelItems(extensions()).length > 0
   const panelOpen = useRegionOpen('panels')
   const viewport = useViewport()
-  onSettled(() => {
+  const surfaceActive = useSurfaceActive()
+  createEffect(surfaceActive, (active) => {
+    if (!active) return undefined
     headers.set(headers.get() + 1)
     return () => headers.set(headers.get() - 1)
   })

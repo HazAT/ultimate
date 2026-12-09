@@ -21,6 +21,7 @@ import {
   useAction,
   useCopy,
   useEvent,
+  useSurfaceActive,
   useSystem,
 } from '@/sdk/solid'
 import { RetryAction, StatusAction } from './refs.ts'
@@ -289,7 +290,10 @@ export function Chip() {
   const status = useStatus()
   const [open, setOpen] = createSignal(false)
   const [anchor, setAnchor] = createSignal<HTMLSpanElement>()
-  useEvent('tailscale:open', () => setOpen(true))
+  const surfaceActive = useSurfaceActive()
+  useEvent('tailscale:open', () => {
+    if (surfaceActive()) setOpen(true)
+  })
   const state = () => status.data()?.state
   const problem = createMemo(() => {
     const current = state()

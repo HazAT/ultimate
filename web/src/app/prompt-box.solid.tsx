@@ -21,6 +21,7 @@ import {
   formatBytes,
   PromptRecorder,
   touchKeyboard,
+  useSurfaceActive,
   writerNow,
   writingAs,
 } from '../sdk/hooks.ts'
@@ -223,37 +224,45 @@ export function PromptBox(props: PromptBoxProps) {
     frame.addEventListener('pointerdown', keep)
     frame.addEventListener('mousedown', keep)
   }
-  onSettled(() => {
-    if (props.autofocus && !touchKeyboard()) editor?.focus()
-  })
-  onSettled(() => {
-    if (!props.pageDrop) return undefined
-    let depth = 0
-    const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files')
-    const enter = (event: DragEvent) => {
-      if (carriesFiles(event)) setDragging(++depth > 0)
-    }
-    const leave = (event: DragEvent) => {
-      if (carriesFiles(event)) setDragging(--depth > 0)
-    }
-    const dropped = (event: DragEvent) => {
-      depth = 0
-      setDragging(false)
-      const on = event.target instanceof Element ? event.target : null
-      const ignoreNonFileOrBoxOwnedDrop =
-        !carriesFiles(event) || on?.closest('[data-ui="prompt-box"]')
-      if (ignoreNonFileOrBoxOwnedDrop) return
-      void attach.drop(event)
-    }
-    document.addEventListener('dragenter', enter)
-    document.addEventListener('dragleave', leave)
-    document.addEventListener('drop', dropped)
-    return () => {
-      document.removeEventListener('dragenter', enter)
-      document.removeEventListener('dragleave', leave)
-      document.removeEventListener('drop', dropped)
-    }
-  })
+  const surfaceActive = useSurfaceActive()
+  createEffect(
+    () => surfaceActive() && !!props.autofocus,
+    (shouldFocus) => {
+      if (shouldFocus && !touchKeyboard() && editor && !editor.closest('[inert]')) editor.focus()
+    },
+  )
+  createEffect(
+    () => surfaceActive() && !!props.pageDrop,
+    (on) => {
+      if (!on) return undefined
+      let depth = 0
+      const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files')
+      const enter = (event: DragEvent) => {
+        if (carriesFiles(event)) setDragging(++depth > 0)
+      }
+      const leave = (event: DragEvent) => {
+        if (carriesFiles(event)) setDragging(--depth > 0)
+      }
+      const dropped = (event: DragEvent) => {
+        depth = 0
+        setDragging(false)
+        const onTarget = event.target instanceof Element ? event.target : null
+        const ignoreNonFileOrBoxOwnedDrop =
+          !carriesFiles(event) || onTarget?.closest('[data-ui="prompt-box"]')
+        if (ignoreNonFileOrBoxOwnedDrop) return
+        void attach.drop(event)
+      }
+      document.addEventListener('dragenter', enter)
+      document.addEventListener('dragleave', leave)
+      document.addEventListener('drop', dropped)
+      return () => {
+        setDragging(false)
+        document.removeEventListener('dragenter', enter)
+        document.removeEventListener('dragleave', leave)
+        document.removeEventListener('drop', dropped)
+      }
+    },
+  )
 
   const signal = () =>
     recording()

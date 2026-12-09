@@ -93,6 +93,7 @@ export function follow(scroll: HTMLElement, content: HTMLElement, changed: () =>
   }
   const onTranscript = new Set(['pointerdown', 'touchstart'])
   const grow = new ResizeObserver(() => {
+    if (scroll.clientHeight === 0 && scroll.scrollHeight === 0) return
     if (following && !selecting()) place(bottom())
     report({})
   })

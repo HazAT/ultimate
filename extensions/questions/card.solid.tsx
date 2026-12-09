@@ -1,6 +1,14 @@
 import type { JSX } from '@solidjs/web'
 import { MessageCircleQuestion } from '@lucide/solid'
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  createSignal,
+  For,
+  onSettled,
+  Show,
+} from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Form } from '@/components/ui/form.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
@@ -14,6 +22,7 @@ import {
   registerShortcut,
   ROOT,
   useShortcut,
+  useSurfaceActive,
   useConversationId,
   useDocOf,
   useUiState,
@@ -294,11 +303,12 @@ function AnswerCard(props: CardProps & { id: number }) {
     } else return false
     return true
   }
+  const surfaceActive = useSurfaceActive()
   const keyed = () => hints() && questions().length > 0
   const reachable = () => {
     const focused = document.activeElement
     return (
-      !root.closest('[data-receded]') &&
+      !root.closest('[data-receded], [inert]') &&
       !focused?.closest('a, [data-href]') &&
       (!focused || root.contains(focused) || !focused.closest('[data-questions-card], button'))
     )
@@ -307,7 +317,7 @@ function AnswerCard(props: CardProps & { id: number }) {
   const undoing = () => keyed() && phase() === 'undo' && reachable()
   const shownQuestion = () => questions()[current()]
   const choiceKeys = createMemo(() => {
-    const shown = keyed() && !locked() ? shownQuestion() : undefined
+    const shown = surfaceActive() && keyed() && !locked() ? shownQuestion() : undefined
     if (!shown) return []
     const keys = choices(shown).flatMap((_, i) => [
       ...(i < 9 ? [String(i + 1)] : []),
@@ -320,14 +330,22 @@ function AnswerCard(props: CardProps & { id: number }) {
     const choice = shown && choiceForKey(shown, key)
     if (choice !== undefined) select(current(), choice)
   }
+  let releaseChoiceKeys: (() => void)[] = []
+  const dropChoiceKeys = () => {
+    for (const release of releaseChoiceKeys.splice(0)) release()
+  }
+  createRenderEffect(surfaceActive, (on) => {
+    if (!on) dropChoiceKeys()
+  })
   createEffect(choiceKeys, (keys) => {
-    const off = keys.map((key) =>
+    dropChoiceKeys()
+    releaseChoiceKeys = keys.map((key) =>
       registerShortcut(key, () => choose(key), {
         when: reachable,
         description: `Choose ${key} on message ${props.id}`,
       }),
     )
-    return () => off.forEach((release) => release())
+    return dropChoiceKeys
   })
   const named =
     (when: () => boolean, description: string, allowInInput = false) =>

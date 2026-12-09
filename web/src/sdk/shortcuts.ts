@@ -1,9 +1,10 @@
 import { ariaKeyshortcuts, bindLayer } from '@ui-sdk/core'
 import { shortcuts } from '@ui-sdk/solid/shortcuts'
 import type { ShortcutHandler, ShortcutKeys, ShortcutOptions } from '@ui-sdk/solid/shortcuts'
-import { createEffect } from 'solid-js'
+import { createEffect, createRenderEffect } from 'solid-js'
 import type { Accessor } from 'solid-js'
 import { cell } from '../../../lib/cell.web.ts'
+import { useSurfaceActive } from './surface-active.ts'
 
 type Listed = { keys: ShortcutKeys; options: ShortcutOptions }
 
@@ -38,9 +39,22 @@ export function useShortcut(
   run: ShortcutHandler,
   options: ShortcutOptions | Accessor<ShortcutOptions> = {},
 ): void {
+  const active = useSurfaceActive()
+  let release: (() => void) | undefined
+  const drop = () => {
+    release?.()
+    release = undefined
+  }
+  createRenderEffect(active, (on) => {
+    if (!on) drop()
+  })
   createEffect(
-    () => (typeof options === 'function' ? options() : options),
-    (current) => (keys ? registerShortcut(keys, run, current) : undefined),
+    () => (active() ? (typeof options === 'function' ? options() : options) : undefined),
+    (current) => {
+      drop()
+      if (keys && current) release = registerShortcut(keys, run, current)
+      return drop
+    },
   )
 }
 
