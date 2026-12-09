@@ -6,14 +6,29 @@ import {
   defineTask,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { SubmissionDraft, SubmissionId } from '@earendil-works/pi-durable'
+import type {
+  ConversationId,
+  EntryId,
+  SubmissionDraft,
+  SubmissionId,
+  SubmissionRecord,
+  Tx,
+} from '@earendil-works/pi-durable'
 import { answerText } from './answer.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { ChildFailures, Standing, SubagentsApi } from '../subagents/api.ts'
+import { ChildFailures, Standing, Subagents, SubagentsApi } from '../subagents/api.ts'
+import {
+  childOf,
+  lastWordsOfRun,
+  subagentAnswer,
+  subagentReport,
+  taken,
+  treeConcluded,
+} from './children.ts'
 import { Messages } from './api.ts'
 import type { Message } from './api.ts'
 import { imagesOf } from '../../lib/entries.shared.ts'
-import { append, terminal } from './log.ts'
+import { append, ConversationRequestReceipts, terminal } from './log.ts'
 import { parentOf, starterOf } from './addresses.ts'
 import { MessageEntry } from '../entries/api.ts'
 import { asleepUntilSettled, notify, settledSubmission, signalSettled } from '../../lib/settled.ts'
@@ -77,6 +92,7 @@ export function delivery(host: ExtensionHost) {
             ...(m.device ? { device: m.device } : {}),
             ...(m.login ? { login: m.login } : {}),
             ...(m.zone ? { zone: m.zone } : {}),
+            ...(m.report && m.routed !== undefined ? { routed: m.routed } : {}),
           },
         }
 
@@ -92,9 +108,15 @@ export function delivery(host: ExtensionHost) {
               ? `Answer to message ${m.re}:\n`
               : `Answer to message ${m.re}, which your message ${replaced} replaced:\n`
             : ''
-        const body = task.input.note
-          ? `Note from ${task.input.fromLabel} (one-way update, no answer goes back):\n${m.text}`
-          : `Message from ${task.input.fromLabel}${m.from === 'remote' ? " (another project's Ultimate, not the user)" : ''}:\n${answeredQuestionLabel}${m.text}${fromStarter ? `\nYour final answer reaches ${task.input.fromLabel} as your report.` : m.reply ? `\nAnswer here; your answer is sent to ${task.input.fromLabel} automatically. Do not use message to reply.` : m.remote ? `\nOne-way message: your answer here is not sent back. If ${m.remote.project} needs to hear from you, message it with message {to: ${JSON.stringify(`project:${m.remote.project}`)}, machine: ${JSON.stringify(m.remote.machine)}, text}.` : `\nOne-way message: ${task.input.fromLabel} expects no answer, and your answer here is not sent to it. If it needs to hear from you, message it.`}`
+        const reportingChild =
+          m.report && typeof m.from === 'number' && (await parentOf(host, m.from, ctx)) === m.to
+            ? (await host.harness().snapshot(Subagents, m.to, ctx))?.agents[String(m.from)]
+            : undefined
+        const body = reportingChild
+          ? subagentReport(reportingChild.conversationId, reportingChild.agent, m.text)
+          : task.input.note
+            ? `Note from ${task.input.fromLabel} (one-way update, no answer goes back):\n${m.text}`
+            : `Message from ${task.input.fromLabel}${m.from === 'remote' ? " (another project's Ultimate, not the user)" : ''}:\n${answeredQuestionLabel}${m.text}${fromStarter ? `\nYour final answer reaches ${task.input.fromLabel} as your report.` : m.reply ? `\nAnswer here; your answer is sent to ${task.input.fromLabel} automatically. Do not use message to reply.` : m.remote ? `\nOne-way message: your answer here is not sent back. If ${m.remote.project} needs to hear from you, message it with message {to: ${JSON.stringify(`project:${m.remote.project}`)}, machine: ${JSON.stringify(m.remote.machine)}, text}.` : `\nOne-way message: ${task.input.fromLabel} expects no answer, and your answer here is not sent to it. If it needs to hear from you, message it.`}`
         const content = replayStableImages.length
           ? [{ type: 'text' as const, text: body }, ...replayStableImages]
           : body
@@ -119,12 +141,21 @@ export function delivery(host: ExtensionHost) {
           if (submission === undefined) {
             if (draft.type !== 'input' || !m.report || branch === undefined)
               return recipient.submit(draft, ctx)
-            await runtime.commit(async (tx) => {
+            const admitted = await runtime.commit(async (tx) => {
+              const sender = await childOf(tx, branch)
+              if (m.routed !== undefined && taken(sender?.seen, m.routed)) {
+                const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
+                  (item) => item.id === m.id,
+                )
+                if (stored?.state === 'sent') stored.state = 'delivered'
+                return terminal
+              }
               submission = await recipient.admit(tx, draft)
               return { status: 'running', checkpoint: { phase: 'deliver', submission } }
             }, ctx)
+            if (submission === undefined) return admitted
           }
-          return host.harness().submission(submission!, ctx)
+          return host.harness().submission(submission, ctx)
         }
         const receipt = await place().catch(async (cause: unknown) => {
           if (runtime.signal.aborted) throw cause
@@ -172,7 +203,7 @@ export function delivery(host: ExtensionHost) {
           const notAlreadyAnswered = stored?.state === 'sent'
           if (notAlreadyAnswered) {
             stored.state =
-              placement.status !== 'unanswered'
+              placement.status !== 'unanswered' || placement.reason === 'subagent-taken-by-parent'
                 ? 'delivered'
                 : placement.reason === 'aborted'
                   ? 'stopped'
@@ -198,6 +229,8 @@ export function delivery(host: ExtensionHost) {
         await runtime.commit(async (tx) => {
           const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
           const original = messages.find((item) => item.id === m.id)
+          if (typeof m.to === 'number' && m.from === (await childOf(tx, m.to))?.parent)
+            await reportChild(host, tx, m.to, { input: settled })
           if (!m.reply || m.remote) {
             retainOneWayAnswer(original, answer)
             if (m.reply && original) {
@@ -261,4 +294,64 @@ export function delivery(host: ExtensionHost) {
     abort: (_task, runtime, ctx) =>
       runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
   })
+}
+
+export const routeRequest = (answer: EntryId) => `route:${answer}`
+const failedRequest = (input: EntryId) => `failed:${input}`
+
+export async function reportChild(
+  host: ExtensionHost,
+  tx: Tx,
+  child: ConversationId,
+  settled: { input: SubmissionRecord } | { error: string; key: string },
+) {
+  const of = await childOf(tx, child)
+  if (!of || (await treeConcluded(host, tx, child))) return
+  let text: string
+  let routed: EntryId | undefined
+  let request: string
+  if ('error' in settled) {
+    text = `Failed: ${settled.error}`
+    request = settled.key
+  } else {
+    const { input } = settled
+    if (input.type !== 'input' || input.entry === undefined) return
+    if (input.status === 'done') {
+      routed = input.answer
+      request = routeRequest(input.answer)
+      const message = (await tx.entry(input.answer))?.model?.[0]
+      text = subagentAnswer(message?.role === 'assistant' ? message : undefined)
+    } else if (input.status === 'unanswered') {
+      if (host.want(ChildFailures)?.holds(input.reason)) return
+      routed = input.entry
+      request = failedRequest(input.entry)
+      const stopped = input.reason === 'aborted'
+      const said = stopped ? await lastWordsOfRun(tx, { ...input, entry: input.entry }) : undefined
+      text = `Failed: ${stopped ? 'stopped by the user before it answered' : typeof input.detail === 'string' ? `${input.reason}: ${input.detail}` : input.reason}${said === undefined ? '' : `\n\nIts last message:\n${said}`}`
+    } else return
+    if (taken(of.seen, routed)) return
+  }
+  const receipts = await tx.doc(ConversationRequestReceipts, child)
+  if (receipts.ids[request] !== undefined) return
+  const message = await append(tx, {
+    from: child,
+    to: of.parent,
+    text,
+    reply: false,
+    state: 'sent',
+    report: true,
+    ...(routed === undefined ? {} : { routed }),
+  })
+  receipts.ids[request] = message.id
+  await tx.createTask(
+    delivery(host),
+    {
+      message,
+      steer: true,
+      note: false,
+      fromLabel: `#${child}`,
+      toLabel: `#${of.parent}`,
+    },
+    { conversationId: ROOT_CONVERSATION_ID, ownership: { kind: 'conversation' }, background: true },
+  )
 }

@@ -16,6 +16,13 @@ with line numbers (coding-tools' `Diff` and `parsePatch`). Which files are open 
 pictures, or one for an added or deleted image; a click opens the image viewer, which steps between the two. Any other
 binary file, one whose patch is over 400 KB, or anything past 8 MB in all is listed without lines.
 
+While the branch works, a line's sign column offers a comment (hover, or tap on a phone): the comment box opens under
+the line, and saved comments stay there as drafts the person can edit or delete, kept per branch in UI state
+(`ext.diff.review:<id>`). Once there are drafts the header shows `N comments · Send review`, which opens the prepared
+review: each comment's `path:line`, the quoted line and the editable comment, plus an optional overall note. Sending
+places it in the branch as the person's own input (`pi.user` with `review` in its data, steering a busy branch) and
+clears the drafts; the transcript shows it as a folded `Review · N comments` card.
+
 The sidebar's row of the shown branch lists its first three changed files with `+N −M` and `+k more` (through
 `sidebar.under-row`) while it works; a file opens the tab unfolded and scrolled to it (`ext.diff.focus`). Only the
 shown branch lists files, so other rows stay as quiet as before.
@@ -28,3 +35,4 @@ Nothing polls. The diff is read again when the conversation commits (`coding-too
 Action (`refs.ts`): `branch { conversation }` → `{ state: 'working' | 'landed', target, base, head?, files, truncated? }`,
 or null when the conversation has no worktree or its worktree went without landing. Each file carries its own `patch`.
 `image { conversation, path, rev? }` → the image's data URL at `rev`, or in the worktree without one.
+`review { conversation, comments, note? }` → sends a review to that branch as the user's input.

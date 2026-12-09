@@ -26,6 +26,8 @@ import type { Message } from './api.ts'
 import { send } from './send.ts'
 import { Started } from './addresses.ts'
 import { scanNonterminalTasks } from './tasks.ts'
+import { childOf, subagentAnswer, taken } from './children.ts'
+import { routeRequest } from './delivery.ts'
 
 async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, notifies: boolean) {
   if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return true
@@ -87,9 +89,12 @@ async function busy(tx: Tx, id: ConversationId, notifies: boolean): Promise<bool
   return hasBusyDescendant(tx, id, notifies)
 }
 async function hasBusyDescendant(tx: Tx, id: ConversationId, notifies: boolean): Promise<boolean> {
+  const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
   for (const child of Object.values((await tx.doc(Subagents, id)).agents))
     if (
       (await hasRunQueuedInputOrWakeTask(tx, child.conversationId, notifies)) ||
+      (await scanNonterminalTasks(tx, 'board.route', child.conversationId)).length ||
+      messages.some((m) => m.from === child.conversationId && m.report && m.state === 'sent') ||
       (await hasBusyDescendant(tx, child.conversationId, notifies))
     )
       return true
@@ -100,6 +105,7 @@ interface Route {
   to: ConversationId
   text: string
   requestId: string
+  steer?: boolean
   options: {
     note?: boolean
     report?: boolean
@@ -199,6 +205,19 @@ export function route(host: ExtensionHost) {
             )
             if (!inputsSettledByThisAnswer.length) return []
             const message = (await tx.entry(answer))?.model?.[0]
+            const child = await childOf(tx, id)
+            if (child)
+              return taken(child.seen, answer)
+                ? []
+                : [
+                    {
+                      to: by,
+                      text: subagentAnswer(message?.role === 'assistant' ? message : undefined),
+                      requestId: routeRequest(answer),
+                      steer: true,
+                      options: { note: false, report: true, routed: answer },
+                    },
+                  ]
             const text =
               message?.role === 'assistant' &&
               message.stopReason !== 'error' &&
@@ -225,13 +244,17 @@ export function route(host: ExtensionHost) {
         }, ctx)
       },
       forward: async (task, runtime, ctx) => {
-        for (const { to, text, requestId, options } of task.state.checkpoint.routes) {
+        for (const { to, text, requestId, steer, options } of task.state.checkpoint.routes) {
           if (!text.trim()) continue
           const id = runtime.conversationId
-          await send(host, id, { to: `#${to}`, text, reply: false }, ctx, {
+          await send(host, id, { to: `#${to}`, text, reply: false, steer }, ctx, {
             requestId,
             ...options,
-            stillReports: async (tx: Tx) => !(await concludedOrWorkUnderway(host, tx, id)),
+            ...(steer
+              ? {}
+              : {
+                  stillReports: async (tx: Tx) => !(await concludedOrWorkUnderway(host, tx, id)),
+                }),
           })
         }
         await runtime.commit(() => ({ status: 'running', checkpoint: { phase: 'landed' } }), ctx)

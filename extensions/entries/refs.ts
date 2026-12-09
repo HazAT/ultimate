@@ -3,7 +3,7 @@
  * routes them, and neither may import the other. Browser-safe.
  */
 import { defineEntry } from '@earendil-works/pi-durable'
-import type { ConversationId } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import type { Writer } from '../../shared/events.ts'
 
 /**
@@ -24,7 +24,8 @@ export type DeliveredMessage = {
   text: string
   reply?: boolean
   re?: number
-  routed?: true
+  /** The sender's entry a report carries: its answer, or the input whose run failed. */
+  routed?: EntryId
   echo?: true
   delivery?: 'note' | 'steer' | 'followUp'
   images?: number
