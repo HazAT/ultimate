@@ -26,6 +26,7 @@ import { rebuiltOnOpen } from '../../lib/errors.shared.ts'
 import type { ResponseReceipt } from '../conversations/summary.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { PauseApi } from '../pause/api.ts'
+import { SenderApi } from '../sender/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { due, LEAD, TTL } from './due.shared.ts'
 import { SetAction, StateAction, WarmDoc } from './refs.ts'
@@ -116,13 +117,17 @@ async function ultimate(host: ExtensionHost, caller: Context) {
 }
 
 async function pingRequest(
+  host: ExtensionHost,
   conversation: {
     context: (c: Context) => Promise<{ messages: readonly Message[] }>
   },
   id: ConversationId,
   caller: Context,
 ) {
-  let messages: Message[] = [...(await conversation.context(caller)).messages]
+  const view = await conversation.context(caller)
+  let messages: Message[] = [
+    ...((await host.want(SenderApi)?.attribute(id, view.messages, caller)) ?? view.messages),
+  ]
   const leadingConversationIdentity = conversationIdentity(id)
   if (
     !messages.some(
@@ -231,7 +236,7 @@ function pinger(host: ExtensionHost) {
           )
         const messages =
           ready?.due && ready.at <= runtime.now()
-            ? await pingRequest(found!.conversation, found!.id, ctx)
+            ? await pingRequest(host, found!.conversation, found!.id, ctx)
             : undefined
         let sending: { next: Planned; at: number } | undefined
         await runtime.commit(async (tx) => {

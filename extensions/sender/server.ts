@@ -1,6 +1,7 @@
+import type { Context } from '@earendil-works/chord/context'
 import type { Message } from '@earendil-works/pi-ai'
 import { defineDoc, defineExtension, GenerationTask, hook } from '@earendil-works/pi-durable'
-import type { ContextView, EntryRecord } from '@earendil-works/pi-durable'
+import type { ContextView, ConversationId, EntryRecord } from '@earendil-works/pi-durable'
 import type { Writer } from '../../shared/events.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -119,7 +120,29 @@ export default function sender(host: ExtensionHost) {
     }
     return undefined
   }
+  async function attributed(id: ConversationId, messages: readonly Message[], ctx: Context) {
+    const conversation = await host.harness().conversation(id, ctx)
+    const view = await conversation?.context(ctx)
+    if (!view) return messages
+    const named = (await host.harness().snapshot(Names, id, ctx))?.entries ?? {}
+    const unnamed = view.entries.flatMap((entry) => {
+      const login = writerOf(entry)?.login
+      return login && !Object.hasOwn(named, entry.id) ? [{ id: entry.id, login }] : []
+    })
+    let names = named
+    if (unnamed.length) {
+      const found: Record<string, string> = {}
+      for (const { id: entry, login } of unnamed) found[entry] = (await nameOf(login)) ?? ''
+      names = await host.harness().commit(async (tx) => {
+        const doc = await tx.doc(Names, id)
+        for (const [entry, name] of Object.entries(found)) doc.entries[entry] ??= name
+        return { ...doc.entries }
+      }, ctx)
+    }
+    return attribute(messages, view, names) ?? messages
+  }
   host.implement(SenderApi, {
+    attribute: attributed,
     names(source) {
       sources.push(source)
       return () => {
@@ -133,27 +156,8 @@ export default function sender(host: ExtensionHost) {
     hooks: [
       hook(GenerationTask, {
         beforeRequest: async (request, api, ctx) => {
-          const conversation = await host.harness().conversation(api.conversationId, ctx)
-          const view = await conversation?.context(ctx)
-          if (!view) return undefined
-          const id = api.conversationId
-          const named = (await api.snapshot(Names, id, ctx))?.entries ?? {}
-          const unnamed = view.entries.flatMap((entry) => {
-            const login = writerOf(entry)?.login
-            return login && !Object.hasOwn(named, entry.id) ? [{ id: entry.id, login }] : []
-          })
-          let names = named
-          if (unnamed.length) {
-            const found: Record<string, string> = {}
-            for (const { id: entry, login } of unnamed) found[entry] = (await nameOf(login)) ?? ''
-            names = await host.harness().commit(async (tx) => {
-              const doc = await tx.doc(Names, id)
-              for (const [entry, name] of Object.entries(found)) doc.entries[entry] ??= name
-              return { ...doc.entries }
-            }, ctx)
-          }
-          const messages = attribute(request.messages, view, names)
-          return messages ? { messages } : undefined
+          const messages = await attributed(api.conversationId, request.messages, ctx)
+          return messages === request.messages ? undefined : { messages }
         },
       }),
     ],

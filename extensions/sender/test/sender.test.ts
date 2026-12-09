@@ -74,6 +74,10 @@ it('names the writer before every message a person wrote, the same on every requ
   expect(users[2]).toMatch(
     /^\[Sender: this machine's browser · desktop firefox on linux · .* UTC\]\n\nYes$/,
   )
+  // A request sent outside the turn (keep-warm's ping) carries the same lines, so it shares the turn's cache prefix.
+  const view = await root.context(context)
+  const outside = await names.attribute(root.id, view.messages.slice(0, third.length - 1), context)
+  expect(outside).toEqual(third.slice(0, third.length - 1))
   // Earlier turns render the same on the next request, so the cached prompt prefix holds.
   expect(third.slice(0, second.length)).toEqual(second)
   // A source added later names only messages the model has not seen yet: earlier lines never change.
