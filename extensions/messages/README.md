@@ -126,8 +126,8 @@ it. Recommended options carry a "my pick" chip and start chosen. A note field go
 Dismiss closes the message without an answer; beside it the `messages.card-actions` point (`CardActions`) takes another
 extension's control. A message without questions gets a one-line answer field.
 On desktop, 1–9 or an option's letter (`y`/`n` for Yes/No, `o` for Something else) chooses, ↑/↓ moves, Enter goes to
-the next question or sends, ⇧Enter sends at once, `/` focuses the note, Esc clears an answer or, while Undo fills,
-undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
+the next question or sends, ⇧Enter sends at once, `/` focuses the note (where Enter breaks a line and ⌘Enter or
+Ctrl+Enter sends), Esc clears an answer or, while Undo fills, undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
 `data-receded`. What the user picked and typed lives in durable UI state by message (`ext.questions.cards`, a name kept from before) until the
 message settles.
 
