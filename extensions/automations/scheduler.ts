@@ -20,11 +20,19 @@ const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 type Delivery = { sub: Automation; event: number | string; text: string; targets: Subscriber[] }
 
 export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
-  const Deliver = defineTask<Delivery, { phase: 'deliver' }, null>({
+  const Deliver = defineTask<Delivery, { phase: 'deliver' } | { phase: 'retired' }, null>({
     name: 'ultimate.automation-delivery',
-    version: 1,
+    version: 2,
     initial: () => ({ phase: 'deliver' }),
+    migrate: (input, _checkpoint, _from) => {
+      const old = input as Delivery & { kind: string }
+      return {
+        input: { sub: old.sub, event: old.event, text: old.text, targets: old.targets },
+        checkpoint: { phase: old.kind === 'fired' ? 'deliver' : 'retired' },
+      }
+    },
     phases: {
+      retired: (_task, runtime, ctx) => runtime.commit(() => terminal, ctx),
       deliver: async (task, runtime, ctx) => {
         const { sub, event, text, targets } = task.input
         const content = `Automation ${sub.id} "${sub.name}" fired${
@@ -121,8 +129,12 @@ export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
           return { status: 'running', checkpoint: { phase: 'plan' } }
         }, context),
     },
-    abort: (_task, runtime, context) =>
-      runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
+    abort: (task, runtime, context) =>
+      runtime.commit(async (tx) => {
+        const a = (await tx.doc(Automations)).automations[task.input.id]
+        if (a?.scheduler === task.id) delete a.scheduler
+        return { status: 'terminal', outcome: { status: 'aborted' } }
+      }, context),
   })
 
   return { Scheduler, Deliver, fire }

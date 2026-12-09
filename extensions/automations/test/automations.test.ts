@@ -422,7 +422,8 @@ it('names the next fire in UTC and from now in the tool receipt and list', async
 it('keeps built-ins in place by key at open: the nudge from its setting, the user’s pause, records of removed kinds gone', async () => {
   const f = await fixture()
   f.setSettings({ compaction: { nudge: 55 } })
-  // As main's ledger leaves it: a script, a prompt run, an idle wait and a keyed record a feature made.
+  // As main's ledger leaves it: a script, a prompt run, an idle wait, a feature's keyed record, a wait on an
+  // escalation, a user's keyed schedule and the Cleanup the old prompt made, paused by the user.
   await f.opened.harness.commit(async (tx) => {
     const ledger = await tx.doc(Automations)
     const old = (id: string, extra: JsonObject) =>
@@ -453,22 +454,36 @@ it('keeps built-ins in place by key at open: the nudge from its setting, the use
       key: 'goal.reminder:1',
       schedule: { kind: 'every', ms: 60_000 },
     })
-    ledger.automations.A5 = old('A5', { schedule: { kind: 'every', ms: 60_000 }, recentFires: [1] })
+    ledger.automations.A5 = old('A5', {
+      key: 'caller:1',
+      schedule: { kind: 'every', ms: 60_000 },
+      recentFires: [1],
+    })
+    ledger.automations.A6 = old('A6', { event: { name: 'automations.escalated', sinceEvent: 0 } })
+    ledger.automations.A7 = {
+      ...old('A7', { schedule: { kind: 'every', ms: 14 * 86_400_000 } }),
+      name: 'Cleanup',
+      enabled: false,
+    }
   }, context)
   await f.open()
   const ids = async () => (await f.records()).map((a) => [a.id, a.enabled])
   expect(await ids()).toEqual([
     ['A5', true],
-    ['cleanup', true],
+    ['cleanup', false],
     ['night-watch', false],
     ['compaction-nudge', true],
   ])
   expect((await f.records())[0]).not.toHaveProperty('recentFires')
-  expect(f.notices).toEqual([expect.stringContaining('A1 Old A1, A2 Old A2, A3 Old A3, A4 Old A4')])
+  expect((await f.records())[0]).not.toHaveProperty('key')
+  expect(f.notices).toEqual([
+    expect.stringContaining('A1 Old A1, A2 Old A2, A3 Old A3, A4 Old A4, A6 Old A6'),
+  ])
   expect((await f.records()).find((a) => a.id === 'compaction-nudge')!.condition).toMatchObject({
     of: '*',
     above: 55,
   })
+  await f.action('resume', { id: 'cleanup' })
   await f.action('pause', { id: 'cleanup' })
   f.setSettings({ compaction: { nudge: false } })
   await f.close()

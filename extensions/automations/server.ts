@@ -82,12 +82,27 @@ const HOUSEKEEPING: Definition[] = [
     startPaused: true,
   },
 ]
+const FEATURE_KEYS = /^(goal\.reminder|dream):/
 const removedKind = (a: Record<string, unknown>) =>
   'script' in a ||
   'prompt' in a ||
-  'key' in a ||
+  FEATURE_KEYS.test(String(a.key)) ||
+  (a.event as JsonObject | undefined)?.name === 'automations.escalated' ||
   (a.condition as JsonObject | undefined)?.idleFor !== undefined
-const RETIRED_FIELDS = ['runs', 'recentFires', 'scope', 'agent', 'model', 'thinking'] as const
+const legacyCleanup = (a: Automation) =>
+  a.name === 'Cleanup' &&
+  a.schedule?.kind === 'every' &&
+  a.schedule.ms === 14 * 86_400_000 &&
+  isDeepStrictEqual(a.subscribers, ['@ultimate'])
+const RETIRED_FIELDS = [
+  'runs',
+  'recentFires',
+  'scope',
+  'agent',
+  'model',
+  'thinking',
+  'key',
+] as const
 const RETIRED_CONDITION_FIELDS = ['cooldownMs', 'firedAt', 'waker', 'inputAt'] as const
 
 const backends = new WeakMap<ExtensionHost, ReturnType<typeof backend>>()
@@ -203,13 +218,15 @@ function backend(host: ExtensionHost) {
     }
   }
   async function plan(tx: Tx, a: Automation, oldSchedule: Automation['schedule'], wasOn: boolean) {
-    const abort = a.scheduler
+    const live =
+      a.scheduler !== undefined && (await tx.task(a.scheduler))?.state.status !== 'terminal'
+    const abort = live ? a.scheduler : undefined
     const replan = !isDeepStrictEqual(a.schedule, oldSchedule) || a.enabled !== wasOn
-    if (!replan && (a.scheduler || !a.enabled || !a.schedule)) return undefined
+    if (!replan && (live || !a.enabled || !a.schedule)) return undefined
     delete a.scheduler
-    delete a.nextAt
+    if (replan) delete a.nextAt
     if (a.enabled && a.schedule) {
-      a.nextAt = nextAt(a.schedule, Date.now(), a.lastFireAt ?? Date.now())
+      a.nextAt ??= nextAt(a.schedule, Date.now(), a.lastFireAt ?? Date.now())
       a.scheduler = await tx.createTask(
         schedule.Scheduler,
         { id: a.id },
@@ -285,6 +302,10 @@ function backend(host: ExtensionHost) {
     return receipt.result
   }
   async function ensure(tx: Tx, def: Definition): Promise<Automation> {
+    if (def.schedule?.startsWith('in '))
+      throw new Error(
+        `Built-in ${def.key}: use an absolute or recurring schedule, not ${def.schedule}`,
+      )
     const ledger = (await tx.doc(Automations)).automations
     const now = Date.now()
     const existing = ledger[def.key]
@@ -352,6 +373,12 @@ function backend(host: ExtensionHost) {
         for (const field of RETIRED_FIELDS) delete stored[field]
         const condition = a.condition as unknown as Record<string, unknown> | undefined
         if (condition) for (const field of RETIRED_CONDITION_FIELDS) delete condition[field]
+      }
+      const cleanup = Object.values(ledger).find(legacyCleanup)
+      if (cleanup && !ledger.cleanup) {
+        ledger.cleanup = { ...json(cleanup), id: 'cleanup' }
+        delete ledger.cleanup.scheduler
+        delete ledger[cleanup.id]
       }
       for (const def of HOUSEKEEPING) await ensure(tx, def)
       if (nudge) await ensure(tx, nudge)

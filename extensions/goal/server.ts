@@ -301,6 +301,12 @@ export const actions = {
 
 export default function goalExtension(host: ExtensionHost) {
   host.need(AutomationsApi)
+  host.onOpen(() =>
+    host.harness().commit(async (tx) => {
+      const goal = await openGoal(tx)
+      if (goal) await syncReminder(host, tx, goal)
+    }, context),
+  )
   host.react(
     'rewound',
     [Rewound],

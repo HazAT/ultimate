@@ -81,17 +81,22 @@ function fakeHost(tx: ReturnType<typeof fakeTx>) {
       void tx.submitted.push({ to, draft }),
   }
   const reactors: ((tx: Tx, event: { data: never }) => Promise<void>)[] = []
+  const openers: (() => Promise<unknown>)[] = []
   const host = createTestExtensionHost({
     harness: () => ({ commit: (fn: (tx: Tx) => unknown) => fn(tx) }),
     need: () => service,
     want: () => service,
     doc: () => undefined,
     react: (_name, _events, handler) => void reactors.push(handler as never),
+    onOpen: (open) => void openers.push(open as never),
   })
+  const open = async () => {
+    for (const opener of openers) await opener()
+  }
   const emit = async (data: object) => {
     for (const reactor of reactors) await reactor(tx, { data } as never)
   }
-  return { host, ledger, emit }
+  return { host, ledger, emit, open }
 }
 
 it('keeps one goal open at a time and ends it once', async () => {
@@ -200,6 +205,7 @@ it("notes the open goal on @ultimate's runs only, and lets only @ultimate keep i
       }),
       want: () => undefined,
       react: () => undefined,
+      onOpen: () => undefined,
     }),
   )
   const hooks = extension.hooks![0].handlers as GenerationHooks
@@ -296,6 +302,20 @@ it('keeps a reminder while the goal is open: paused while waiting on the user, g
 
   await run({ action: 'finish', outcome: 'met', summary: 'Done' })
   expect(ledger.size).toBe(0)
+})
+
+it('gives a goal left open by an earlier version its reminder when the host opens', async () => {
+  // Opening v2 dropped main's keyed goal reminder; the goal still pointed at its old A… id and never woke again.
+  const tx = fakeTx()
+  const { host, ledger, open } = fakeHost(tx)
+  goalExtension(host)
+  await start(tx, 'Make it fast', 0)
+  const goal = (await openGoal(tx))!
+  goal.reminder = 'A3'
+  goal.waiting = { reason: 'Which account?', at: 0 }
+  await open()
+  expect((await openGoal(tx))!.reminder).toBe('goal-reminder-1')
+  expect(ledger.get('goal-reminder-1')).toMatchObject({ enabled: false })
 })
 
 it('grants nothing through a start card still queued after the user ended its goal', async () => {
