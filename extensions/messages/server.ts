@@ -24,7 +24,8 @@ import {
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
-import { Standing, SubagentsApi } from '../subagents/api.ts'
+import { Standing, SubagentSettled, SubagentsApi } from '../subagents/api.ts'
+
 import { LineageApi } from '../lineage/api.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { append } from './log.ts'
@@ -47,7 +48,7 @@ import { checkReply, replyText } from '../../lib/question-answers.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { imagesParameter, SCAN_PAGE } from '../../lib/images.ts'
 import { parentOf, Started, starterOf } from './addresses.ts'
-import { delivery } from './delivery.ts'
+import { delivery, reportChild } from './delivery.ts'
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
@@ -301,6 +302,12 @@ export default function messages(host: ExtensionHost) {
     },
     { from: 'now' },
   )
+  host.react('subagent-settled', [SubagentSettled], async (tx, { id, data }) => {
+    const input = data.submission === undefined ? undefined : await tx.submission(data.submission)
+    if (input) await reportChild(host, tx, data.child, { input })
+    else if (data.error !== undefined)
+      await reportChild(host, tx, data.child, { error: data.error, key: `error:${id}` })
+  })
   host.implement(Branches, {
     starter: (id, ctx) => starterOf(host, id, ctx),
     working: (tx, id) => working(tx, id),
@@ -322,7 +329,9 @@ export default function messages(host: ExtensionHost) {
   })
   const observeRun = async (conversationId: ConversationId, generation: TaskId, ctx: Context) => {
     const harness = host.harness()
-    const by = (await harness.snapshot(Started, conversationId, ctx))?.by
+    const by =
+      (await harness.snapshot(Started, conversationId, ctx))?.by ??
+      (await parentOf(host, conversationId, ctx))
     if (by === undefined) return
     await harness.commit(async (tx) => {
       const started = await tx.doc(Started, conversationId)

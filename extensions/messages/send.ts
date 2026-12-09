@@ -12,7 +12,7 @@ import { UserInputEvent, writerOf } from '../../shared/events.ts'
 import type { Device } from '../../shared/events.ts'
 import { resolveImages } from '../../lib/images.ts'
 import type { ImagesRef } from '../../lib/images.ts'
-import { append } from './log.ts'
+import { append, ConversationRequestReceipts } from './log.ts'
 import { parentOf, resolveRecipient, senderName, starterOf } from './addresses.ts'
 import { delivery } from './delivery.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -22,16 +22,6 @@ const AtomicallyCommittedCallReceipts = defineDoc<{ ids: Record<string, number> 
   checkpointWhen: checkpointEvery(100),
   version: 1,
   scope: 'task',
-  initial: () => ({ ids: {} }),
-})
-
-const ConversationRequestReceipts = defineDoc<{ ids: Record<string, number> }>({
-  kind: 'board.requests',
-  checkpointWhen: checkpointEvery(100),
-  version: 1,
-  scope: 'conversation',
-  history: 'latest',
-  fork: 'initial',
   initial: () => ({ ids: {} }),
 })
 

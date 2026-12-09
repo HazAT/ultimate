@@ -9,7 +9,7 @@ Delegate bounded work to child conversations with `subagent`, configure them fro
   `lib/images.ts`); the instruction carries them as image blocks. A child whose model reads no images is refused,
   and a refused start creates no child.
 - `wait {id}` returns the latest answer; `list` shows your children.
-- `stop {id}` stops the child's current work and pending reporters, even before its run starts. It lists the paths left
+- `stop {id}` stops the child's current work and pending instructions, even before its run starts. It lists the paths left
   uncommitted in the child's worktree; nothing is committed or deleted.
 - `land {id}` fast-forwards a worktree child's commits into your checkout; `discard {id}` removes its clean, idle
   checkout and keeps its branch. See [workspaces](../workspaces/README.md).
@@ -19,13 +19,15 @@ parent does not stop its children. A foreground start, message or wait returns t
 queued steering while the child keeps running; it then returns status text and the child's id, and you message, stop
 or wait again. Follow-ups do not wake waits; steering and other children's answers do.
 
-Each start or message creates a reporter that delivers the answer once, including after a restart. A report's request
-id names what it reports (`subagent-answer:<answer>`, `subagent-failed:<entry>` for each input of the run), so the
-parent admits each once; `subagent stop`, `wait` and a foreground answer write the same receipt, and no report follows. Undelivered answers
-steer the current run at its next tool-round boundary, or start a run when the parent is idle. While children run or
-have inputs waiting to start, each run starts with a model-only `subagents.note` listing them, after the cached system
-prompt, which stays unchanged. Answers say `Returned model: provider/model`, read from
-the stored assistant message.
+Each start or message submits its instruction once (request id `subagent:<task>`) and records how it settled. Every
+run of a child that answers reports to its parent through messages' report path (`board.route`, then a `report: true`
+message, see [messages](../messages/README.md#notes-reports-and-routing)): the parent reads it as
+`[subagent <id> (<agent>) answered] Returned model: provider/model …`, steered into its current run or starting one, once
+per answer (request id `route:<answer>`), also after a restart in the middle of the answer. The parent's own view of a
+child is one cutoff, `seen`: a foreground answer, `wait` and `stop` raise it to what they took, and a report at or
+before it is not delivered and is withdrawn from the parent's inbox while still queued. While children run or have
+inputs waiting to start, each run starts with a model-only `subagents.note` listing them, after the cached system
+prompt, which stays unchanged.
 
 - **No answer.** A turn with no text, or one that stopped as `aborted` or `error`, is not an answer: the parent gets
   `[subagent <id> failed: ended its turn without an answer]` (foreground: `… Message it to continue.`), and nothing
@@ -39,10 +41,7 @@ the stored assistant message.
   `[subagent <id> failed: stopped by the user before it answered]` with the child's last message, if it wrote one; a
   run the parent's own message started reports its failures and Stops the same way. The parent's own `subagent stop`
   reports nothing: its tool result is the answer. Concluding the tree reports nothing either.
-- **When Ultimate opens** it reports answers that arrived while it was closed, reading only the submissions after its
-  high-water mark.
-- **Answers without a reporter.** The answer to the parent's message is reported too, or an idle parent would never
-  wake.
+- **Answers no call started** (a background process waking the child, someone typing in it) report like any other.
 
 Children get `subagent` only when their definition lists it in `tools`; each parent owns only its direct children.
 
@@ -175,8 +174,9 @@ Actions for the Agents tab:
 ## Transcript
 
 - A `subagent` call renders the agent, task, the child's workspace branch and state, whether it works, its answer, and "open #id".
-- Instructions to a child and reports from it are stored as `subagents.instruction` and `subagents.report` inputs and
-  render as compact cards with the sender and a **Source** button; message bodies show in full.
+- Instructions to a child are stored as `subagents.instruction` inputs and render as compact cards with the sender and a
+  **Source** button; reports from it are messages (`board.message`) and render like a branch's report. Older
+  `subagents.report` entries keep their card.
 - Source and Open add a header **Return** button back to where you came from. The core `ultimate:reveal-entry
   {conversationId, entryId, toolCallId?}` web event reveals a row at the top of the view without auto-follow pulling
   it back.
