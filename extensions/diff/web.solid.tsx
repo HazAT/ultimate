@@ -37,7 +37,7 @@ function SidebarFiles(props: { id: ConversationId }) {
             <li class="flex items-center gap-1">
               <Button
                 aria-label={`Show the diff of ${file().path}`}
-                class="flex h-4 w-full min-w-0 items-center gap-1.5 font-mono text-[10px] leading-4 font-normal text-muted-foreground/80 hover:text-foreground"
+                class="flex h-4 min-w-0 flex-1 items-center gap-1.5 font-mono text-[10px] leading-4 font-normal text-muted-foreground/80 hover:text-foreground"
                 onClick={() => show(file().path)}
                 size={null}
                 title={file().path}

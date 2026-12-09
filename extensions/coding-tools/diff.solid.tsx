@@ -48,11 +48,10 @@ export function Diff(props: {
                 when={row().type !== 'hunk' && row().type !== 'gap'}
                 fallback={
                   <div class={cn('col-span-4 flex items-center gap-2 px-3', tone[row().type])}>
-                    {row().type === 'gap' ? '⋯' : row().text}
                     <Show when={row().type === 'hunk' && props.link?.(hunkLine(row().text))}>
                       {(href) => (
                         <a
-                          aria-label={`Open ${row().text} in the editor`}
+                          aria-label={`Open line ${hunkLine(row().text)} in the editor`}
                           class="hover:text-foreground"
                           href={href()}
                           title="Open in the editor"
@@ -61,6 +60,7 @@ export function Diff(props: {
                         </a>
                       )}
                     </Show>
+                    {row().type === 'gap' ? '⋯' : row().text}
                   </div>
                 }
               >
