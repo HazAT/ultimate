@@ -159,11 +159,16 @@ export default function recall(host: ExtensionHost) {
           const memories = found?.memories ?? {}
           const tokens = usage?.tokens
           const percent = usage?.percent
+          const signal = AbortSignal.any([
+            ...(ctx.abortSignal ? [ctx.abortSignal] : []),
+            AbortSignal.timeout(3000),
+          ])
           if (
             !tokens ||
             percent === undefined ||
             memoryStillFreshInPrompt(percent) ||
-            !Object.keys(memories).length
+            !Object.keys(memories).length ||
+            (await classify.paused(signal))
           ) {
             await host.harness().commit(async (tx) => {
               ;(await tx.doc(Recall, id)).last = input.id
@@ -180,10 +185,7 @@ export default function recall(host: ExtensionHost) {
                 state: { from: senderOf(message), message: textOf(message).slice(0, 4000) },
                 questions: { memory: recallQuestion(memories) },
               },
-              AbortSignal.any([
-                ...(ctx.abortSignal ? [ctx.abortSignal] : []),
-                AbortSignal.timeout(3000),
-              ]),
+              signal,
             )
             const answer = result.answers.memory
             if (answer.type === 'choice') probabilities = answer.probabilities
