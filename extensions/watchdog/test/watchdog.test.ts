@@ -30,6 +30,7 @@ import {
 import { afterEach, expect, it } from 'vitest'
 import watchdog, { diagnose, RETRY_DELAYS_MS, WAKE_POLL_MS } from '../server.ts'
 import { createWake, SETTLE_MS, TICK_MS } from '../wake.ts'
+import { LEFT_OUT, REFUSAL_HINT } from '../refusal.ts'
 import { WatchdogApi } from '../api.ts'
 import { Messages } from '../../messages/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
@@ -997,6 +998,35 @@ it('reports a broken login at once, with a hint to log in again and no retry', a
   const inputs = (await f.host.scanSubmissions({ conversationId: branch }, 100, undefined, context))
     .items
   expect(inputs.some((input) => input.requestId?.startsWith('watchdog-retry:'))).toBe(false)
+})
+
+it('leaves a refused message out of later requests, so the next unrelated turn is answered', async () => {
+  const sent: string[][] = []
+  const f = await fixture((transcript) => {
+    const texts = transcript.messages.flatMap((message) =>
+      message.role === 'user' && typeof message.content === 'string' ? [message.content] : [],
+    )
+    if (texts.some((text) => text.includes('[run failed]'))) return fauxAssistantMessage('ok')
+    sent.push(texts)
+    return texts.some((text) => text.includes('flagged'))
+      ? {
+          ...fauxAssistantMessage('', {
+            stopReason: 'error',
+            errorMessage: 'Cyber safeguards flagged this message.',
+          }),
+          rawStopReason: 'refusal',
+        }
+      : fauxAssistantMessage('ok')
+  })
+  const branch = await f.conversation('Refused')
+  await (await f.submit(branch, 'a flagged question')).wait(context)
+  await until(async () => (await f.entries()).length === 1)
+  expect((await f.entries())[0].data).toMatchObject({ retried: false, hint: REFUSAL_HINT })
+  expect(await f.entries(branch, 'watchdog.left-out')).toHaveLength(1)
+  await (await f.submit(branch, 'an unrelated question')).wait(context)
+  expect(sent.at(-1)).toContain('an unrelated question')
+  expect(sent.at(-1)).toContain(LEFT_OUT)
+  expect(sent.at(-1)!.some((text) => text.includes('flagged'))).toBe(false)
 })
 
 // Real errors from failed runs, and what the card's next step is.
