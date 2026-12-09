@@ -18,7 +18,6 @@ import { UiState } from '../../shared/ui-state.ts'
 import {
   accountResponse,
   askSummaryModel,
-  requestSummary,
   setAutomaticSummaries,
   Summaries,
   summaryBehavior,
@@ -334,7 +333,6 @@ export default (host: ExtensionHost) => {
     concludedOnceIn,
     summaryModel: () => summaryModel(host),
     summaryModelStatus: () => summaryModelStatus(host),
-    requestSummary: (tx, id, request, model) => requestSummary(tx, host, id, request, model),
     setAutomaticSummaries,
     setStanding,
     submitAfter,

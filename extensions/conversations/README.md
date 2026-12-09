@@ -71,7 +71,7 @@ Called from the browser with `api.action`, or from codemode with `tools.action({
   a blank one removes it, so automatic titles resume.
 - `activity {ids}` → `{ [id]: { turns, calls, cost, lastAt? } }` for the sidebar's in-flight rows: the conversation's
   own inputs and tool calls (not inherited history) and its spend from `pi.usage`.
-- `summaries {id}`: the summaries recorded by intent, spawn and reply entries, newest first, at most 50, led by the
+- `summaries {id}`: the summaries recorded by intent, reply and older refresh entries, newest first, at most 50, led by the
   current one when no entry recorded it.
 - `summaryModel` and `setSummaryModel`, below.
 
@@ -87,19 +87,16 @@ it is admitted. The extension point
 
 ## Automatic summaries
 
-Four triggers ask the summary model through `requestSummary(tx, host, id, request)` (`summary.ts`):
+Two triggers ask the summary model through `requestSummary(tx, host, id, request)` (`summary.ts`):
 
 - **Intent:** `GenerationTask.beforeRequest`, on a top-level conversation's first input before any reply (own entries
   only, not inherited fork history), asks for a title and intent summary before the main request. A durable flag stops
   retries and recovery from asking again; established conversations are never backfilled. It describes the requested
   goal and may publish while the agent works. Accepted, it appends `conversations.intent-summarized`.
-- **Steer:** the same hook asks again when input from the user or another agent (`pi.user`, `board.message`) joined a
-  running run, describing the goal as the new instructions change it. A subagent report asks nothing.
-- **Spawn:** a successful subagent start refreshes the parent's title and summary in the creation transaction, from
-  recent text plus the agent and task. Failed starts, messages and waits do not.
 - **Reply:** `GenerationTask.onYield` schedules a background task that waits for generation to settle and counts an
   exchange only when an input submission completed with that answer. It describes the reply in one `activity` line
-  (subagents too) and, for top-level conversations, refreshes title and summary.
+  (subagents too) and, for top-level conversations, refreshes title and summary. Steering and subagent starts ask
+  nothing; the title catches up at the next reply.
 
 The request reads the original request (kept even after compaction), recent user and assistant text and the previous
 summary and feature; not tools, images or thinking. It times out after 60 seconds. Newer input, a reset or a
@@ -133,7 +130,8 @@ input submission (done/unanswered) · pi.live · pi.inbox · pi.reset ───�
   model context: `conversations.assessed` `{ inputId, answerId, activity, summary?, model?, at }`,
   `conversations.summary-discarded` `{ reason: 'stale' | 'error', cause, model?, at }`,
   `conversations.title-changed`, `conversations.feature-changed` (not for the first tag),
-  `conversations.intent-summarized` and `conversations.summarized`, each `{ …, model?, at }`. The transcript shows
+  `conversations.intent-summarized` and `conversations.summarized` (written by the retired steer and spawn refreshes,
+  still shown in older transcripts), each `{ …, model?, at }`. The transcript shows
   the last four as one quiet line with the local time. `model` is the `provider/model` the response names.
 
 ### Open

@@ -23,11 +23,10 @@ import { context } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { actions } from '../server.ts'
 import { parseSummaryModel } from '../summary-model-ref.shared.ts'
-import { requestSummary, Summaries, summaryBehavior } from '../summary.ts'
+import { Summaries, summaryBehavior } from '../summary.ts'
 import {
   IntentSummarized,
   ReplySummarized,
-  SpawnSummarized,
   SummaryDiscarded,
   TitleChanged,
 } from '../entries.shared.ts'
@@ -198,26 +197,6 @@ async function launch({
         ReplySummarized.is(entry) ? [entry.data] : [],
       ),
     entries: async () => (await root.context(context)).entries,
-    /** Request a spawn refresh for the latest answer, as a subagent start does. */
-    spawn: async () => {
-      const answer = (await harness.snapshot(Summaries, root.id, context))!.lastAnswer!
-      await harness.commit(
-        (tx) =>
-          requestSummary(
-            tx,
-            host,
-            root.id,
-            { reason: 'spawn', answer, agent: 'scout', task: 'Continue.' },
-            { provider: 'acme', id: 'large', thinking: 'medium' },
-          ),
-        context,
-      )
-    },
-    rename: (title: string) =>
-      harness.commit(async (tx) => {
-        delete (await tx.doc(Summaries, root.id)).generatedTitle
-        ;(await tx.doc(Metadata, root.id)).title = title
-      }, context),
     providerSession: async () => (await harness.snapshot(ProviderDoc, root.id, context))?.sessionId,
     ledger: async () =>
       Object.keys((await harness.snapshot(UsageDoc, root.id, context))?.models ?? {}),
@@ -415,27 +394,6 @@ it('records the summary model on accepted intent and title entries', async () =>
     f.release()
   }
   expect((await submission.wait(context)).status).toBe('done')
-})
-
-it('records an accepted spawn refresh behind a manual title, with its model', async () => {
-  const f = await launch({ user: { summaryModel: 'acme/mini' } })
-  await f.submit()
-  await until(async () => (await f.read())?.assessmentStatus === 'ready')
-  await f.rename('Manual title')
-  f.settings.project = { summaryModel: 'acme/large' }
-  await f.spawn()
-  await until(async () => (await f.tasks()).length === 0)
-  const entries = await f.entries()
-  const refreshed = entries.filter((entry) => SpawnSummarized.is(entry))
-  expect(refreshed.map((entry) => entry.data)).toEqual([
-    { summary: 'Implemented the change.', model: 'acme/large', at: expect.any(Number) },
-  ])
-  expect(await f.task(refreshed[0].byTaskId!)).toMatchObject({
-    kind: 'conversations.summary',
-    input: { spawn: { agent: 'scout' } },
-  })
-  expect(entries.filter((entry) => TitleChanged.is(entry))).toHaveLength(1)
-  expect(await f.title()).toBe('Manual title')
 })
 
 it('settles quietly when the summary model becomes unavailable before a resumed task chose one', async () => {

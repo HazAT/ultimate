@@ -162,7 +162,6 @@ async function fixture(
       concluded: async () => new Set<ConversationId>(),
       subject: async () => ({}),
       summaryModel: async () => undefined,
-      requestSummary: async () => {},
     }),
   )
   const service = workspaces(host)

@@ -19,7 +19,7 @@ import {
 import { SummaryDiscarded } from '../entries.shared.ts'
 import { held, launch, luna, work } from './conversations-summary-helpers.ts'
 
-it('schedules no summary task for intent, reply or spawn once automatic summaries are off, while askSummaryModel still answers', async () => {
+it('schedules no summary task for intent or reply once automatic summaries are off, while askSummaryModel still answers', async () => {
   const f = await launch(false, true)
   await f.server.harness.commit(async (tx) => {
     Object.assign(await tx.doc(Metadata, f.server.root.id), { title: 'Side chat' })
@@ -28,7 +28,6 @@ it('schedules no summary task for intent, reply or spawn once automatic summarie
   f.server.host.faux!.setResponses([fauxAssistantMessage('A finished answer.')])
   const input = await f.server.root.submit({ type: 'input', content: 'Continue.' }, context)
   expect((await input.wait(context)).status).toBe('done')
-  await f.spawn((await f.entries()).findLast((entry) => entry.kind === 'pi.assistant')!.id)
   const tasks = await f.server.harness.commit(
     (tx) => tx.scanTasks({ conversationId: f.server.root.id, kind: 'conversations.summary' }, 100),
     context,
@@ -185,35 +184,28 @@ it('isolates provider errors', async () => {
   expect(fixture.generated).toHaveBeenCalledTimes(4)
 })
 
-it.each(['reply', 'spawn'] as const)(
-  'resumes pending %s generation after shutdown without a stuck checkpoint',
-  async (mode) => {
-    const fixture = await launch()
-    if (mode === 'spawn') await fixture.exchange()
-    fixture.generated.mockImplementationOnce(async (_models, _input, signal) => {
-      await new Promise((_done, reject) =>
-        signal.addEventListener('abort', () => reject(new Error('Closed')), { once: true }),
-      )
-      throw new Error('Unreachable')
-    })
-    if (mode === 'spawn') await fixture.spawn((await fixture.read())!.lastAnswer!)
-    else {
-      fixture.server.host.faux!.setResponses([fauxAssistantMessage('Done.')])
-      await (
-        await fixture.server.root.submit({ type: 'input', content: 'Summarize this' }, context)
-      ).wait(context)
-    }
-    await until(() => fixture.generated.mock.calls.length === (mode === 'spawn' ? 2 : 1))
-    await fixture.reopen()
-    await until(async () => (await fixture.read())?.status === 'ready')
-    expect((await fixture.read())?.exchanges).toBe(1)
-    expect(fixture.generated).toHaveBeenCalledTimes(mode === 'spawn' ? 3 : 2)
-    const changes = await fixture.titleChanges()
-    expect(changes).toHaveLength(1)
-    await fixture.reopen()
-    expect(await fixture.titleChanges()).toEqual(changes)
-  },
-)
+it('resumes pending reply generation after shutdown without a stuck checkpoint', async () => {
+  const fixture = await launch()
+  fixture.generated.mockImplementationOnce(async (_models, _input, signal) => {
+    await new Promise((_done, reject) =>
+      signal.addEventListener('abort', () => reject(new Error('Closed')), { once: true }),
+    )
+    throw new Error('Unreachable')
+  })
+  fixture.server.host.faux!.setResponses([fauxAssistantMessage('Done.')])
+  await (
+    await fixture.server.root.submit({ type: 'input', content: 'Summarize this' }, context)
+  ).wait(context)
+  await until(() => fixture.generated.mock.calls.length === 1)
+  await fixture.reopen()
+  await until(async () => (await fixture.read())?.status === 'ready')
+  expect((await fixture.read())?.exchanges).toBe(1)
+  expect(fixture.generated).toHaveBeenCalledTimes(2)
+  const changes = await fixture.titleChanges()
+  expect(changes).toHaveLength(1)
+  await fixture.reopen()
+  expect(await fixture.titleChanges()).toEqual(changes)
+})
 
 it.each(['none', 'legacy'])(
   'skips summaries and assessments when the chosen Codex Luna is unavailable (%s)',

@@ -1396,7 +1396,6 @@ export default function subagents(
               if (historyBeforeAssistant === undefined)
                 throw new Error('No parent history before this call')
             }
-            const model = definition ? await conversations.summaryModel() : undefined
             const action = await api.commit(async (tx) => {
               const state = await tx.doc(Subagents, api.conversationId)
               if (state.actions[api.callId]) return { ...state.actions[api.callId] }
@@ -1410,12 +1409,6 @@ export default function subagents(
                     )
               let conversationId: ConversationId
               if (definition) {
-                await conversations.requestSummary(
-                  tx,
-                  api.conversationId,
-                  { reason: 'spawn', answer: assistant!, agent: label!, task: text },
-                  model,
-                )
                 const owner = await tx.createTask(Anchor, null, {
                   ownership: { kind: 'conversation' },
                   background: true,

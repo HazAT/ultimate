@@ -132,7 +132,6 @@ async function fixture({ foreign = false } = {}) {
   services.set('conversations', {
     concluded: async () => new Set(),
     summaryModel: async () => undefined,
-    requestSummary: async () => {},
     setAutomaticSummaries,
     setStanding,
   } satisfies Partial<ConversationsService>)

@@ -126,23 +126,6 @@ it('validates reply-only JSON and rejects a malformed activity', async () => {
   ).toEqual(output)
   expect(stream.mock.calls.at(-1)![1].systemPrompt).toContain('Also include "feature"')
   expect(stream.mock.calls.at(-1)![1].systemPrompt).toContain('Keep the previous feature exactly')
-  output = { title: 'Delegate the sidebar', summary: 'Planning has moved to implementation.' }
-  expect(
-    await generateSummary(
-      models,
-      'Delegation',
-      new AbortController().signal,
-      true,
-      { model: luna },
-      'spawn',
-    ),
-  ).toEqual({
-    ...(output as object),
-    activity: '',
-  })
-  expect(stream.mock.calls.at(-1)![1].systemPrompt).toContain('work now starting')
-  expect(stream.mock.calls.at(-1)![1].systemPrompt).toContain('Also include "feature"')
-  expect(stream.mock.calls.at(-1)![1].systemPrompt).not.toContain('Describe the latest final reply')
   await generateSummary(
     models,
     'Initial input',

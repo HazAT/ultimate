@@ -9,12 +9,7 @@ import { defineApi } from '../../shared/extension-api.ts'
 import { ContextDoc, MarksDoc, OverviewDoc } from './refs.ts'
 import type { AgentMarkStyle, ContextUsage } from './refs.ts'
 import type { ConversationSubject, KeptWork, OverviewState } from './types.ts'
-import type {
-  accountResponse,
-  askSummaryModel,
-  setAutomaticSummaries,
-  SummaryRequest,
-} from './summary.ts'
+import type { accountResponse, askSummaryModel, setAutomaticSummaries } from './summary.ts'
 import type { SummaryModel, SummaryModelStatus } from './summary-model.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -41,15 +36,8 @@ export type ConversationsService = {
   summaryModel(): Promise<SummaryModel | undefined>
   /** The summary model with why: the configured one, a fallback for a default without a login, or why none runs. */
   summaryModelStatus(): Promise<SummaryModelStatus>
-  /** Request a summary of `id` inside the trigger's transaction, with the model resolved before it. */
-  requestSummary(
-    tx: Tx,
-    id: ConversationId,
-    request: SummaryRequest,
-    model: SummaryModel | undefined,
-  ): Promise<void>
   /**
-   * Inside `tx`, turn conversation `id`'s automatic summaries (intent, reply and spawn triggers) on or off; its title
+   * Inside `tx`, turn conversation `id`'s automatic summaries (intent and reply triggers) on or off; its title
    * then stays as set. Off for standing agents, landers, side chats and definitions with `summaries: false`.
    */
   setAutomaticSummaries: typeof setAutomaticSummaries
