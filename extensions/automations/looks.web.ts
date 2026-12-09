@@ -118,6 +118,7 @@ export function stateLine(automation: Automation, now: number, formatTime: Forma
   const last = automation.runs.at(-1)
   if (automation.condition && !attention(look) && look !== 'working') {
     const condition = automation.condition
+    if (condition.of === '*') return fired(automation, now) ?? 'never fired'
     return condition.armed
       ? condition.value === undefined
         ? 'context not seen yet'

@@ -1441,7 +1441,6 @@ export default function lineageExtension(host: ExtensionHost) {
       }),
       defineTool({
         name: 'compact',
-        deferred: true,
         description:
           'Compact your own context: older turns become a summary, recent ones stay verbatim, full history stays in storage. Use instructions to guide the summary. It runs after this turn; end the turn, and you are woken once it is done.',
         parameters: obj({ instructions: opt(str()) }),

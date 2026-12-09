@@ -1,14 +1,15 @@
 import { formatDuration } from '../../lib/format.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { onCommit } from '../../lib/commits.ts'
 import { settled } from '../../lib/errors.shared.ts'
-import { defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { AgentDoc, defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { UserInputEvent } from '../../shared/events.ts'
 import type { EventRecord } from '../../shared/events.ts'
-import { Compacted, ContextUsageDoc } from '../conversations/api.ts'
+import { Compacted, ContextUsageDoc, ConversationsApi } from '../conversations/api.ts'
 import { Branched } from '../lineage/api.ts'
 import { LoginChanged } from '../models/api.ts'
 import { CheckRan, SubmissionLanded } from '../workspaces/api.ts'
@@ -69,11 +70,16 @@ export function describeTrigger(a: Automation): string {
         : ''
     }`
   if (a.condition)
-    return `when ${a.condition.of} context ≥ ${a.condition.above}%${a.condition.idleFor ? ` after ${+(a.condition.idleFor / 3_600_000).toFixed(2)}h without the user's input` : ''}`
+    return `when ${a.condition.of === EVERY_AGENT ? 'any agent' : a.condition.of} context ≥ ${a.condition.above}%${a.condition.idleFor ? ` after ${+(a.condition.idleFor / 3_600_000).toFixed(2)}h without the user's input` : ''}`
   return a.script!.state
 }
 
 export const IDLE_WAKER = 'ultimate.automation-idle'
+export const NUDGE = 'compaction-nudge'
+const EVERY_AGENT = '*'
+const DEFAULT_NUDGE_PERCENT = 40
+const offers = (list: string[] | { remove?: string[] } | undefined, name: string) =>
+  list === undefined || (Array.isArray(list) ? list.includes(name) : !list.remove?.includes(name))
 const RETRY_MS = 60_000
 const onRoot = {
   ownership: { kind: 'conversation' as const },
@@ -149,6 +155,78 @@ export function triggers(
   }
   async function schedule(tx: Tx, a: Automation) {
     if (a.enabled && a.condition?.idleFor) await sleepUntil(tx, a, Date.now())
+  }
+  async function nudge(tx: Tx, a: Automation, id: ConversationId, usage: ContextUsage) {
+    const condition = a.condition!
+    if (usage.percent === undefined) return
+    const nudged = new Set(condition.nudged)
+    if (usage.percent < condition.above) nudged.delete(id)
+    else if (!nudged.has(id)) {
+      const agent = await tx.doc(AgentDoc, id)
+      const canCompactItself =
+        !(await tx.conversation(id))?.owner &&
+        !(await tx.doc(host.metadata, id)).external &&
+        offers(agent.tools, 'compact') &&
+        offers(agent.modelTools, 'compact')
+      if (!canCompactItself) return
+      nudged.add(id)
+      const text = `You're at ${Math.round(usage.percent)}% of your context window. Compact yourself with the \`compact\` tool when it suits, after the current piece of work, then keep going.`
+      await host.need(ConversationsApi).submitAfter(tx, id, {
+        type: 'write',
+        requestId: `${NUDGE}:${usage.entry ?? usage.at}`,
+        entry: {
+          kind: 'automations.fired',
+          data: { id: a.id, name: a.name, text },
+          model: [{ role: 'user', content: text, timestamp: Date.now() }],
+        },
+      })
+      a.fires++
+      a.lastFireAt = Date.now()
+    }
+    condition.nudged = [...nudged]
+  }
+  async function seedNudge() {
+    const [project, user] = await Promise.all([
+      host.projectSettings(),
+      readSettings(userSettingsPath(host.userHome)),
+    ])
+    const setting = [project, user]
+      .map((settings) => (settings.compaction as JsonObject | undefined)?.nudge)
+      .find((value) => value !== undefined)
+    const percent = setting ?? DEFAULT_NUDGE_PERCENT
+    const valid =
+      percent === false ||
+      (typeof percent === 'number' && Number.isInteger(percent) && percent >= 1 && percent <= 99)
+    if (!valid)
+      throw new Error(
+        `compaction.nudge must be false or a percent from 1 to 99, not ${JSON.stringify(percent)}; fix it in .ultimate/settings.json`,
+      )
+    await host.harness().commit(async (tx) => {
+      const { automations } = await tx.doc(Automations)
+      if (percent === false) {
+        delete automations[NUDGE]
+        return
+      }
+      const now = Date.now()
+      automations[NUDGE] ??= {
+        id: NUDGE,
+        name: 'Compaction nudge',
+        enabled: true,
+        createdAt: now,
+        updatedAt: now,
+        condition: {
+          metric: 'context',
+          of: EVERY_AGENT,
+          above: percent,
+          cooldownMs: 0,
+          armed: true,
+        },
+        subscribers: [],
+        runs: [],
+        fires: 0,
+      }
+      automations[NUDGE].condition!.above = percent
+    }, BACKGROUND_CONTEXT)
   }
   async function evaluate(tx: Tx, a: Automation, id?: ConversationId, measured?: ContextUsage) {
     if (!a.enabled || !a.condition || !id) return
@@ -235,6 +313,14 @@ export function triggers(
       : undefined
     for (const a of conditions) {
       if (closed) continue
+      if (a.condition!.of === EVERY_AGENT) {
+        for (const [id, usage] of changed ?? [])
+          await host.harness().commit(async (tx) => {
+            const current = (await tx.doc(Automations)).automations[a.id]
+            if (current?.enabled) await nudge(tx, current, id, usage)
+          }, BACKGROUND_CONTEXT)
+        continue
+      }
       await host.harness().commit(async (tx) => {
         const current = (await tx.doc(Automations)).automations[a.id]
         if (current?.condition?.of !== a.condition!.of) return
@@ -327,6 +413,7 @@ export function triggers(
   }
   async function open() {
     closed = false
+    await seedNudge().catch((error: unknown) => host.notice(String(error)))
     stop?.()
     stop = onCommit(host.harness(), (publication) => {
       const changed = new Map<ConversationId, ContextUsage>()

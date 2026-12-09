@@ -76,7 +76,13 @@ export async function createChild(
   },
 ) {
   const { parentAgent: parent, definition, modelRuntime } = options
-  const change = definitionAgent(definition, parent, modelRuntime, options)
+  const change = definitionAgent(definition, parent, modelRuntime, {
+    ...options,
+    excludeTools: [
+      ...(options.excludeTools ?? []),
+      ...(options.owner.kind === 'task' ? ['compact'] : []),
+    ],
+  })
   const child = options.fork
     ? await tx.forkConversation(options.fork.conversationId, options.fork.at, {
         ownership: options.owner,

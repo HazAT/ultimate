@@ -109,6 +109,7 @@ async function fixture() {
     },
     onClose: () => {},
     projectSetup: async () => ({ decision: false }),
+    projectSettings: async () => ({ compaction: { nudge: false } }),
     harness: () => opened.harness,
     metadata: Metadata,
     extensions: () => [{ name: 'subagents', enabled }],

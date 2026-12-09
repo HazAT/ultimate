@@ -44,6 +44,7 @@ export type Automation = {
     inputAt?: Milliseconds
     firedAt?: number
     waker?: TaskId
+    nudged?: ConversationId[]
   }
   recentFires?: number[]
   script?: {

@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { fauxProvider, fauxAssistantMessage, fauxText } from '@earendil-works/pi-ai/providers/faux'
-import { configure, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import { configure, defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { afterEach, expect, it, vi } from 'vitest'
 import { context, prepareHarness } from '../../../server/harness.ts'
@@ -16,6 +16,7 @@ import { Standing } from '../../subagents/api.ts'
 import type { SubagentsService } from '../../subagents/api.ts'
 import { createChild } from '../../subagents/children.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
+import { submitAfter, SubmitAfter } from '../../conversations/submit.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../types.shared.ts'
 import type { AutomationsService } from '../api.ts'
@@ -37,7 +38,7 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-async function fixture() {
+async function fixture(projectSettings: JsonObject = { compaction: { nudge: false } }) {
   const root = await temp('ultimate-triggers-')
   const prepared = await prepareHarness({
     ultimateRoot: root,
@@ -62,6 +63,7 @@ async function fixture() {
         },
       ],
       ['workspaces', { doc: Workspaces }],
+      ['conversations', { submitAfter }],
     ]),
   )
   const host = createTestExtensionHost({
@@ -86,6 +88,7 @@ async function fixture() {
     ...services,
     extensions: () => [{ name: 'subagents', enabled: true }],
     projectSetup: async () => ({ decision: false }),
+    projectSettings: async () => projectSettings,
     notice: (message: string) => {
       throw new Error(message)
     },
@@ -102,6 +105,7 @@ async function fixture() {
       createChild(host, tx, options),
   })
   prepared.registry.install(automations(host))
+  prepared.registry.install(defineExtension({ name: 'conversations', tasks: [SubmitAfter] }))
   const owner = eventHost(() => opened.harness, 'update')
   const ownerLifecycle = openers()
   const service = services.provided.get('automations') as AutomationsService
@@ -690,4 +694,21 @@ it('lists the core and registered event definitions and validates trigger inputs
   const changed = await f.record(a.id)
   expect(changed.event).toBeUndefined()
   expect(changed.condition).toMatchObject({ of: '@ultimate', above: 80, armed: true })
+})
+
+it('nudges each agent that can compact once per crossing, and again after its context dropped', async () => {
+  const f = await fixture({ compaction: { nudge: 40 } })
+  const nudges = async () =>
+    (await (await f.harness.conversation(f.target, context))!.context(context)).entries.filter(
+      (e) => e.kind === 'automations.fired',
+    )
+  for (const percent of [30, 41, 55]) await f.usage(percent)
+  await until(async () => (await nudges()).length === 1)
+  expect((await nudges())[0].model?.[0]).toMatchObject({
+    content: expect.stringContaining("You're at 41% of your context window"),
+  })
+  await f.usage(12)
+  await f.usage(45)
+  await until(async () => (await nudges()).length === 2)
+  expect((await f.record('compaction-nudge')).fires).toBe(2)
 })

@@ -51,3 +51,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | ------------------------ | ------- | ----- |
 | 1. Review off by default | 230     | 41    |
 | 2. Chapters out          | 7766    | 188   |
+| 3. Compaction nudge      | REM     | ADD   |

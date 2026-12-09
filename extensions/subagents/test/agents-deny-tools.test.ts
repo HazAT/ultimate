@@ -106,7 +106,7 @@ it('denies instance to children with inherited or explicit tools without changin
       expect(tools).toEqual(
         name === 'explicit'
           ? ['read']
-          : parentTools.filter((tool) => !['instance', 'subagent'].includes(tool)),
+          : parentTools.filter((tool) => !['instance', 'subagent', 'compact'].includes(tool)),
       )
       expect((await server.root.agent(context)).tools.map((tool) => tool.name)).toEqual(parentTools)
     }
