@@ -425,4 +425,3 @@ export const actions = {
     serializePause(host, () => setAutoPlay(host, (args as { minutes?: unknown } | null)?.minutes)),
   ),
 }
-export const userActions = ['pause', 'play', 'autoPlay']

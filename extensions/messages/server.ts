@@ -244,7 +244,6 @@ export const actions = {
   },
 }
 
-export const userActions = ['answer', 'dismiss', 'remote']
 export default function messages(host: ExtensionHost) {
   host.need(LineageApi)
   host.need(SubagentsApi)

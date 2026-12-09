@@ -199,16 +199,6 @@ it('runs an agent-started ACP session’s MCP call as a native Ultimate tool', a
   )
   const server = await fauxServer({ ultimateRoot: resolve('.'), home, projectRoot, userHome: home })
   try {
-    await expect(
-      server.extensions.invoke(
-        'acp',
-        'start',
-        null,
-        new AbortController().signal,
-        undefined,
-        'agent',
-      ),
-    ).rejects.toThrow('is a user-only action')
     const remote = (source: 'person' | 'agent') => {
       const outgoing = request(`${server.url}/api/extensions/acp/actions/start`, {
         method: 'POST',
@@ -231,10 +221,6 @@ it('runs an agent-started ACP session’s MCP call as a native Ultimate tool', a
     expect(await remote('person')).toMatchObject({
       status: 500,
       data: { error: expect.stringContaining('guest@example.com cannot') },
-    })
-    expect(await remote('agent')).toMatchObject({
-      status: 500,
-      data: { error: expect.stringContaining('Agents use the antigravity tool') },
     })
     const caller = server.root.id
     const reply = await server.extensions.invoke(

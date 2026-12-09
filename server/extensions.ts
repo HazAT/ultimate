@@ -57,6 +57,7 @@ export type ExtensionHost = Pick<
   | 'images'
   | 'uiState'
   | 'scanSubmissions'
+  | 'sql'
   | 'models'
   | 'skills'
   | 'restart'
@@ -279,7 +280,6 @@ export async function loadExtensions(
     }
   }
   const actions = new Map<string, Record<string, ExtensionAction>>()
-  const userActions = new Map<string, string[]>()
   const pollActions = new Map<string, string[]>()
   const settingsReloads = new Set<string>()
   const records = new Map<string, ExtensionInfo>()
@@ -401,8 +401,6 @@ export async function loadExtensions(
     device?: Device,
     source: UiSource = { source: 'person' },
   ) {
-    if (caller === 'agent' && userActions.get(name)?.includes(action))
-      throw new Error(`${name}/${action} is a user-only action`)
     const table = actions.get(name)
     const fn = table && Object.hasOwn(table, action) ? table[action] : undefined
     if (!fn) throw new Error(actionError(name, action))
@@ -475,6 +473,7 @@ export async function loadExtensions(
     uiState: (caller) => host.uiState(caller),
     scanSubmissions: (query, limit, cursor, caller) =>
       host.scanSubmissions(query, limit, cursor, caller),
+    sql: (statements) => host.sql(statements),
     models: () => host.models(),
     skills: (cwd) => host.skills(cwd),
     restart: async (approved) => (await preparationError()) ?? host.restart(approved),
@@ -578,7 +577,6 @@ export async function loadExtensions(
     if (installed.delete(name)) host.registry.uninstall({ name })
     documents.delete(name)
     actions.delete(name)
-    userActions.delete(name)
     pollActions.delete(name)
     trace.seal(name, false)
     settingsReloads.delete(name)
@@ -707,14 +705,6 @@ export async function loadExtensions(
           const exportedActions: Record<string, ExtensionAction> = module.actions ?? {}
           if (Object.values(exportedActions).some((action) => typeof action !== 'function'))
             throw new Error('actions must contain functions')
-          const exportedUserActions: unknown = module.userActions ?? []
-          if (
-            !Array.isArray(exportedUserActions) ||
-            exportedUserActions.some(
-              (action) => typeof action !== 'string' || !Object.hasOwn(exportedActions, action),
-            )
-          )
-            throw new Error('userActions must contain registered action names')
           if (module.traceSealed !== undefined && module.traceSealed !== true)
             throw new Error('traceSealed must be true when exported')
           const exportedPollActions: unknown = module.pollActions ?? []
@@ -752,7 +742,6 @@ export async function loadExtensions(
           for (const [key, value] of stagedServicesByFacet.get(facetHost)!)
             providers.set(key, { owner: facetHost, value })
           actions.set(name, exportedActions)
-          userActions.set(name, exportedUserActions)
           pollActions.set(name, exportedPollActions)
           trace.seal(name, module.traceSealed === true)
           documents.set(name, docs)

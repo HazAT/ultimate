@@ -35,8 +35,6 @@ const Answered = defineSignal({
   schema: unknown(),
 })
 
-export const userActions = ['claim', 'answer']
-
 const unwrap = <T extends object>(args: unknown) =>
   (args && typeof args === 'object' && !Array.isArray(args) ? args : {}) as Partial<T>
 

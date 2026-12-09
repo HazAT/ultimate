@@ -53,7 +53,6 @@ import { checkpointEvery } from '../../shared/checkpoint.ts'
 export type BranchImage = { data: string; mimeType: string }
 
 export const docs = [Branch, Memory]
-export const userActions = ['forget']
 
 const ASK_TOKENS = 8192
 const TRANSCRIPT_TOOL_RESULT_CHARS = 2000

@@ -485,7 +485,6 @@ export const actions = {
   }),
 }
 export const pollActions = ['list']
-export const userActions = ['setNudge']
 export default function automations(host: ExtensionHost) {
   host.need(SubagentsApi)
   host.need(WorkspacesApi)

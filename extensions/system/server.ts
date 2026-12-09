@@ -552,8 +552,6 @@ const LastView = defineDoc<{ key?: string }>({
   initial: () => ({}),
 })
 
-export const userActions = ['navigated']
-
 export const actions = {
   navigated: implementAction(NavigatedAction, async (args, { host, device }) => {
     const { surface, conversation } = record(args)

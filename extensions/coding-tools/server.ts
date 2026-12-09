@@ -248,7 +248,6 @@ async function untilStopped(
   }
 }
 
-export const userActions = ['cancel']
 export const actions = {
   cancel: implementAction(CancelAction, async (args, { host, conversationId }) => {
     const callId =

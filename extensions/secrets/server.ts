@@ -12,7 +12,6 @@ export default function secrets(host: ExtensionHost) {
   host.implement(SecretsApi, { set: (name, value) => writeSecret(host.userHome, name, value) })
   return defineExtension({ name: 'secrets' })
 }
-export const userActions = ['set', 'delete']
 export const traceSealed = true
 
 export const actions: Record<string, ExtensionAction> = {

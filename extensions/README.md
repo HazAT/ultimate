@@ -123,7 +123,7 @@ One file each in `docs/extensions/`:
 - [events](../docs/extensions/events.md): durable events and reactors, today's events, the browser `events` bus,
   `useReady`.
 - [actions](../docs/extensions/actions.md): server `actions`, `ActionContext`, `useAction` and `api.action`,
-  `userActions`, `pollActions`.
+  `pollActions`.
 - [documents](../docs/extensions/documents.md): exporting documents, Documents tab renderers, the `/api/events`
   stream.
 - [slots](../docs/extensions/slots.md): the `defineWebExtension` keys, the slot table, panels, the surface

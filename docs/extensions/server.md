@@ -5,8 +5,8 @@ Part of the [extension guide](../../extensions/README.md).
 `server.ts` exports a Pi Durable extension, `defineExtension({ name })` with the folder's name, or a factory
 receiving the `ExtensionHost` below. See `prompt/` for prompt sections and `coding-tools/server.ts` for tools; the
 root `AGENTS.md` explains reloads and durability. Local imported modules reload with the facet; a failed load leaves
-the previous version installed. Besides the extension it may export `docs` ([documents](documents.md)), `actions`,
-`userActions` and `pollActions` ([actions](actions.md)), `traceSealed` (its calls keep no arguments, results or error
+the previous version installed. Besides the extension it may export `docs` ([documents](documents.md)), `actions`
+and `pollActions` ([actions](actions.md)), `traceSealed` (its calls keep no arguments, results or error
 messages in the [call trace](introspection.md)), `secrets` ([secrets](places.md#secrets)),
 `reloadOnSettings` (below) and `order`.
 
@@ -39,7 +39,7 @@ Server factories receive exactly these `ExtensionHost` fields (import its type o
 - `projectExtensions()`: a read-only inventory of the project's extension folders, including replacements of active extensions.
 - `setProjectDecision(local)`: remember the local/global choice and apply it through the live settings reload.
 - `reloadExtensions()`: apply settings writes to the registry, browser facets and styles before returning.
-- `invoke(name, action, args, signal, conversationId?)`: call an installed extension action on behalf of a conversation; rejects user-only actions.
+- `invoke(name, action, args, signal, conversationId?)`: call an installed extension action on behalf of a conversation.
 - `harness()`, `uiState(context)`, `doc(kind)`: durable harness, root UI snapshot and exported conversation document token.
 - `implement(api, value)`, `need(api)`, `want(api)`, `catalogue()`: publish and use typed process-local services; see [contracts](contracts.md). Registrations are staged until installation succeeds, replaced on reload, and removed when the facet is disabled, removed or closed; a failed replacement keeps the old provider.
 - `metadata`: the core's `ultimate.metadata` conversation document, `{ title?, label? }`; the shell names a conversation

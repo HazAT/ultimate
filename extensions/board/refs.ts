@@ -20,9 +20,9 @@ export type Item = {
 /** `{ next, items }` on conversation 1: every open item and the last 50 done ones, oldest first. */
 export const BoardDoc = docRef<{ next: number; items: Item[] }>('todos')
 
-/** `{ text, owner }` → the new to-do. User-only; @ultimate uses its `todo` tool, server code `BoardApi`. */
+/** `{ text, owner }` → the new to-do. @ultimate uses its `todo` tool, server code `BoardApi`. */
 export const AddAction = actionRef<{ text: string; owner: Item['owner'] }, Item>('board', 'add')
-/** `{ id }` → the item, ticked or dismissed. User-only. */
+/** `{ id }` → the item, ticked or dismissed. */
 export const DoneAction = actionRef<{ id: number }, Item>('board', 'done')
 
 /**

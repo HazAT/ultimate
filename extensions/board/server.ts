@@ -151,7 +151,6 @@ export async function noteFor(tx: Tx, conversationId: ConversationId, now: numbe
 const field = (args: unknown, name: string) =>
   args && typeof args === 'object' ? (args as Record<string, unknown>)[name] : undefined
 
-export const userActions = ['add', 'done']
 export const actions = {
   add: implementAction(AddAction, (args, { host }) =>
     host.harness().commit((tx) => add(tx, field(args, 'text'), field(args, 'owner')), context),

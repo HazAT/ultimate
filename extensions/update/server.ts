@@ -445,8 +445,6 @@ async function apply(
 const mergeRequestIdForRange = (head: string, remoteHead: string | undefined) =>
   `update-merge:${head}..${remoteHead}`
 
-export const userActions = ['merge']
-
 export const actions = {
   state: implementAction(StateAction, (_args, { host }) => locallyRefreshedState(host)),
   check: implementAction(CheckAction, async (_args, { host }) => {

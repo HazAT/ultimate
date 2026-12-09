@@ -22,7 +22,7 @@ export const DeleteAction = actionRef<Id, Id>('automations', 'delete')
 
 /**
  * Set `compaction.nudge` in the user's settings (`~/.ultimate/settings.json`): a percent from 1 to 99, or false for
- * off; the `compaction-nudge` automation follows at once. A project's own `compaction.nudge` still wins. User-only.
+ * off; the `compaction-nudge` automation follows at once. A project's own `compaction.nudge` still wins.
  */
 export const SetNudgeAction = actionRef<{ percent: number | false }, { ok: boolean }>(
   'automations',

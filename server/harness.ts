@@ -42,7 +42,10 @@ import type {
 } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
-import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
+import { openNodeSqliteDatabase } from '@earendil-works/pi-durable/storage/sqlite/node'
+import type { NodeSqliteDatabase } from '@earendil-works/pi-durable/storage/sqlite/node'
+import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite'
+import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite'
 import { createBuild } from './build.ts'
 import { backUpBeforeSwap } from './swap-backup.ts'
 import { spawn } from '../lib/spawn.ts'
@@ -185,7 +188,8 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     | {
         harness: Harness
         root: { id: ConversationId }
-        storage: Awaited<ReturnType<typeof openNodeSqliteStorage>>
+        storage: SqliteStorage
+        db: NodeSqliteDatabase
       }
     | undefined
   return {
@@ -201,6 +205,15 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     ): Promise<Page<SubmissionRecord, Cursor>> {
       if (!active) throw new Error('Harness is not open')
       return active.storage.scanSubmissions(query, limit, cursor, caller)
+    },
+    sql(statements: [string, SqliteValue[]][]) {
+      if (!active) throw new Error('Harness is not open')
+      return active.db.transaction(async (tx) => {
+        const results = []
+        for (const [query, params] of statements)
+          results.push(await tx.all<Record<string, unknown>>(query, ...params))
+        return results
+      })
     },
     eventStorage(): Pick<Storage, 'findDocument' | 'document' | 'scanEntries'> {
       if (!active) throw new Error('Harness is not open')
@@ -241,7 +254,8 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
         process.env.ULTIMATE_SUPERVISED === '1' ? 10000 : 0,
       )
       let harness: Harness | undefined
-      let storage: Awaited<ReturnType<typeof openNodeSqliteStorage>> | undefined
+      let storage: SqliteStorage | undefined
+      let db: NodeSqliteDatabase | undefined
       try {
         const resetOrRestoreIncomplete = existsSync(join(home, 'reset.json'))
         if (resetOrRestoreIncomplete)
@@ -254,7 +268,8 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
           projectName(projectRoot, await projectSettings(projectRoot, userHome)),
         )
         if (swappedIn) await backUpBeforeSwap(home, database)
-        storage = await openNodeSqliteStorage(database)
+        db = await openNodeSqliteDatabase(database)
+        storage = await SqliteStorage.open(db)
         harness = await Harness.open(
           storage,
           {
@@ -308,7 +323,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
           } else await tx.doc(UiState, root.id)
           Object.assign(await tx.doc(AgentDoc, root.id), currentDefaultRootAgent)
         }, context)
-        active = { harness, root, storage }
+        active = { harness, root, storage, db }
         const openedHarness = harness
         if (resume) openedHarness.resume()
         return {
@@ -325,7 +340,8 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
       } catch (error) {
         active = undefined
         if (harness) await harness.close(context)
-        else await storage?.close(context)
+        else if (storage) await storage.close(context)
+        else await db?.close()
         await owner.close()
         throw error
       }

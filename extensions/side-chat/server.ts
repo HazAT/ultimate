@@ -113,8 +113,6 @@ const NOTHING = 'NOTHING'
 const DEFINITION = 'side-chat'
 const QUESTION_TOOLS = ['draft_answers', 'read', 'bash', 'memory', 'web_search', 'web_fetch']
 
-export const userActions = ['open', 'record', 'turn', 'stop', 'end', 'question', 'answer']
-
 const EndRequested = defineSignal({ name: 'side-chat.end', version: 1, schema: lit(true) })
 
 type Ending =

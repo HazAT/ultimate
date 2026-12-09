@@ -67,6 +67,7 @@ import {
 import type { Call } from './summary.ts'
 import { MAX_MODEL_CALLS, modelCallLimits } from './models.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
+import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite'
 
 const RetiredStore = defineDoc({
   kind: 'codemode.store',
@@ -198,14 +199,20 @@ function localReads(host: ExtensionHost, context: Context) {
       return host.trace.tree(traceId)
     },
     doc: async ([kind, conversation]) => {
-      const token =
-        host.doc(kind as string) ??
-        [AgentDoc, InboxDoc, LiveDoc, UsageDoc].find((doc) => doc.definition.kind === kind)
-      if (!token) throw new Error(`Unknown conversation document: ${String(kind)}`)
-      const snapshot = await host.harness().snapshot(token, id(conversation), context)
-      return snapshot ?? token.definition.initial()
+      const snapshot = await host
+        .harness()
+        .snapshot(docToken(host, kind), id(conversation), context)
+      return snapshot ?? docToken(host, kind).definition.initial()
     },
   } satisfies Record<Read, (args: unknown[]) => unknown>
+}
+
+function docToken(host: ExtensionHost, kind: unknown) {
+  const token =
+    host.doc(kind as string) ??
+    [AgentDoc, InboxDoc, LiveDoc, UsageDoc].find((doc) => doc.definition.kind === kind)
+  if (!token) throw new Error(`Unknown conversation document: ${String(kind)}`)
+  return token
 }
 
 type Helper = {
@@ -325,6 +332,37 @@ function helpers(host: ExtensionHost): Helper[] {
       name: 'agents',
       summary: '() — agent definitions and errors',
       execute: () => agentDefinitions(host),
+    },
+    {
+      name: 'sql',
+      summary:
+        '(query, params?) → rows, or ([[query, params?], …]) → rows per statement: SQL on the live database in one transaction, rolled back when a statement fails. The running harness caches documents, conversations and tasks and does not see raw writes to them; change those with setDoc or tools.action',
+      execute: async ([query, params]) => {
+        const batch = Array.isArray(query)
+        const statements = (batch ? query : [[query, params]]).map((statement: unknown) => {
+          const [text, values] = Array.isArray(statement) ? statement : []
+          if (typeof text !== 'string' || !text.trim()) throw new Error('query must be nonempty')
+          if (values !== undefined && !Array.isArray(values))
+            throw new Error('params must be an array')
+          return [text, (values ?? []) as SqliteValue[]] as [string, SqliteValue[]]
+        })
+        const results = await host.sql(statements)
+        return batch ? results : results[0]
+      },
+    },
+    {
+      name: 'setDoc',
+      summary: '(kind, value, conversationId?) — replace a conversation document',
+      execute: ([kind, value, conversation], conversationId, context) => {
+        if (!value || typeof value !== 'object' || Array.isArray(value))
+          throw new Error('value must be an object')
+        return host.harness().commit(async (tx) => {
+          const doc = await tx.doc(docToken(host, kind), id(conversation ?? conversationId))
+          for (const key of Object.keys(doc)) delete doc[key]
+          Object.assign(doc, value)
+          return asJson(doc)
+        }, context)
+      },
     },
     {
       name: 'doc',
@@ -627,7 +665,7 @@ export default function codemode(host: ExtensionHost) {
             ' Discover extension contracts with ultimate.apis() and read one with ultimate.api(name); act on them through tools.action({extension, action, args}).' +
             ' A subagent started from a script runs in the background; wait for it at top level.',
           `A script makes at most ${MAX_MODEL_CALLS} models.classify/generateImages calls; its result ends with a usage line. A script resumes after a restart; keep long-run progress with store() so a later call can continue.`,
-          `Read-only introspection globals (each result is journaled):\n${reference}\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
+          `Globals over the whole harness (each result is journaled); \`sql\` and \`setDoc\` write, and \`tools.action\` calls every action the UI calls:\n${reference}\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
           sameTools,
           scriptOnly,
         ]

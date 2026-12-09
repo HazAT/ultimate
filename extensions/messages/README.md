@@ -158,7 +158,7 @@ the message is never the user's.
 - **Back:** nothing goes back by itself. The other side answers, if it does, with a message of its own, so two
   Ultimates never loop.
 
-`remote` is a user-only action, reached only by another instance's HTTP call. A remote sender shows as
+`remote` is the action another instance's HTTP call reaches. A remote sender shows as
 `@ultimate@<project> on <machine>` with a globe mark.
 
 ## Document, entries and events
@@ -180,11 +180,11 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
   what they said there (the card reads "@ultimate answered for you"), or with `dismiss` closes it, with `text` as the
   reason.
 - `caller { conversation, call }` → `{ entry? }`: the entry of a nested call's codemode script.
-- `answer { messageId, answers: [{ question, answer }], note? }` (user-only) validates against the message's questions,
+- `answer { messageId, answers: [{ question, answer }], note? }` validates against the message's questions,
   refusing unknown or duplicate answers, and posts the user's reply to the sender in the message's own numbering
   (`1a. Topic: option`, `2a,c. Topic: a, c`, `3: text`, then `Note: …`); `answer { messageId, text }` posts `text`.
   Returns `{ id }`. Admission verifies the message is still open, so concurrent answers produce exactly one reply.
-- `dismiss { messageId }` (user-only) marks the message `dismissed` and posts a one-way note to the sender, starting no
+- `dismiss { messageId }` marks the message `dismissed` and posts a one-way note to the sender, starting no
   run. A message that is no longer open is refused.
 
 Browser points (`points.web.ts`): `messages.card-actions` (a control beside the answer card's Dismiss),

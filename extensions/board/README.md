@@ -80,7 +80,5 @@ A question's key is `message:<id>`, a board item's `<kind>:<id>`. A link to a qu
 
 ## Actions
 
-Both are user-only, for the surface.
-
 - `add { text, owner }` → the new to-do.
 - `done { id }` → the item, ticked (a to-do) or dismissed (a notice or failure).

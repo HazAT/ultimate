@@ -30,9 +30,10 @@ naming the model-only ones (`callers: ['model']`, such as `restart`, `write` and
 Final details are Pi's `CodemodeToolDetails`: `{ calls: [{ id, name, args, status, durationMs?, error? }],
 fullOutputPath? }`, tool calls in call order (globals are not listed).
 
-## Introspection
+## Introspection and writes
 
-Only inside codemode. The prompt lists the helpers; their full signatures are here.
+Only inside codemode. The prompt lists the helpers; their full signatures are here. Agents may read and change any
+harness state: `sql` and `setDoc` write, `tools.action` calls every action the UI calls.
 
 ```ts
 declare const ultimate: {
@@ -149,6 +150,15 @@ declare const ultimate: {
     replaced: { name: string; path: string; source: string }[]
     projectSetup: 'trusted' | 'declined' | 'undecided'
   }>
+  /**
+   * SQL on the live database (`state.sqlite`), through the harness's own connection: one statement with its params, or
+   * a list of `[query, params?]` run in one transaction that rolls back when any fails. Returns the rows (per statement).
+   * The running harness caches documents, conversations and tasks, and does not see raw writes to those tables; change
+   * them with `setDoc` or `tools.action`.
+   */
+  sql(query: string | [string, unknown[]?][], params?: unknown[]): Promise<unknown>
+  /** Replace a conversation document of `kind` (as `doc` reads it) with `value` in one commit; defaults to this conversation. */
+  setDoc(kind: string, value: object, conversationId?: number): Promise<unknown>
   /** Read an exported extension document or pi.agent, pi.inbox, pi.live or pi.usage by kind; defaults to this conversation, or to conversation 1 in another project. */
   doc(
     kind: string,
@@ -192,10 +202,8 @@ the instance lives in `lib/remote.ts`, shared with `message {to: 'project:<name>
 
 ## Actions from scripts
 
-`tools.action({ extension, action, args? })` is the one write: an extension action on behalf of this conversation,
-resolving to its JSON result or rejecting with its error. Facets can export `userActions: string[]` to reserve actions
-for the UI (project trust, secrets, provider login); `tools.action` rejects them with
-`<extension>/<action> is a user-only action`. This restriction is not a sandbox against arbitrary agent code. Side
+`tools.action({ extension, action, args? })` calls an extension action on behalf of this conversation, resolving to its
+JSON result or rejecting with its error; every action the UI calls is open to it. Side
 effects of actions and nested tools are not rolled back when the script fails.
 
 ## Store

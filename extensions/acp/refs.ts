@@ -1,4 +1,4 @@
-/** Antigravity's ACP session, streaming tail and user-only controls. Browser-safe. */
+/** Antigravity's ACP session, streaming tail and controls. Browser-safe. */
 import type { ConversationId, JsonObject, TaskId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 
@@ -53,16 +53,16 @@ export const TurnDoc = docRef<LiveTurn>('acp.turn')
 
 /** Whether the Antigravity CLI is installed. Does not run the CLI. */
 export const AvailableAction = actionRef<null, boolean>('acp', 'available')
-/** Start Antigravity in the project or in a new worktree. User-only. */
+/** Start Antigravity in the project or in a new worktree. */
 export const StartAction = actionRef<{ isolated: boolean }, { id: number }>('acp', 'start')
-/** Send only this text to the shown session. User-only. */
+/** Send only this text to the shown session. */
 export const PromptAction = actionRef<{ text: string }, null>('acp', 'prompt')
-/** Cancel the shown session's turn and any pending permission. User-only. */
+/** Cancel the shown session's turn and any pending permission. */
 export const CancelAction = actionRef<null, null>('acp', 'cancel')
-/** Answer the displayed request with an option id, or `null` to cancel. User-only. */
+/** Answer the displayed request with an option id, or `null` to cancel. */
 export const PermitAction = actionRef<{ request: string; option: string | null }, null>(
   'acp',
   'permit',
 )
-/** Set a session config option. User-only. */
+/** Set a session config option. */
 export const ConfigAction = actionRef<{ option: string; value: string }, null>('acp', 'config')
