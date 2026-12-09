@@ -107,7 +107,7 @@ export function HandoffCard(props: { handoff: Handoff; message: DeliveredMessage
       data-handoff={props.message.id}
       data-ui="message-card"
     >
-      <header class="flex min-w-0 flex-col gap-1 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex min-w-0 flex-col px-3 py-2 font-mono text-[11px] text-muted-foreground">
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Mail class={cn('size-3.5 shrink-0', accent().name)} />
           <span class="shrink-0 font-medium text-foreground">Handoff</span>
@@ -129,7 +129,6 @@ export function HandoffCard(props: { handoff: Handoff; message: DeliveredMessage
             </Navigate>
           </Show>
         </div>
-        <span class="font-sans text-xs">Starts fresh: no history, only what's below.</span>
       </header>
       <Section
         detail={<span class="max-sm:hidden">· sections, skills and tools</span>}

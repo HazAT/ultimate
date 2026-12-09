@@ -74,6 +74,6 @@ The forking commit emits `lineage.branched` `{ id, from, at, intent, title? }` (
 
 The user talks to @ultimate in its own conversation (the first sidebar row; on phones, the top-bar button); it starts
 coordinator branches. System lanes label a branch `branch · coordinator`. A coordinator branch's transcript starts with
-messages' Handoff card (lineage hides its reset divider and "forked from" line; `handoffOf` in `ui.solid.tsx` tells which
-rows belong to it). Any other fork starts with a "forked from … forked with full history" line, and its source shows
-"forked here" at the fork point.
+a "forked from … starts fresh from the handoff below" line and messages' Handoff card (lineage hides its reset divider;
+`handoffOf` in `ui.solid.tsx` tells which rows belong to it). Any other fork's line says "forked with full history".
+The source shows "forked here" at the fork point.

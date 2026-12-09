@@ -82,10 +82,9 @@ export function ForkMarker() {
   const start = createMemo(() => {
     const fork = forkOf()
     const own = id()
-    return fork && own !== undefined && !handoffOf(entries(), own)
-      ? forkStart(entries(), own, fork.at)
-      : undefined
+    return fork && own !== undefined ? forkStart(entries(), own, fork.at) : undefined
   })
+  const fresh = createMemo(() => handoffOf(entries(), id()) !== undefined)
   const open = () => {
     const fork = forkOf()!
     const { entry, call } = start()!.reveal
@@ -102,6 +101,7 @@ export function ForkMarker() {
       {(point) => (
         <ForkLine
           at={point().at}
+          fresh={fresh()}
           label={`Open fork source #${forkOf()!.conversationId} of #${id()}${scoped ? ' (docked)' : ''}`}
           onOpen={open}
           source={forkOf()!.conversationId}

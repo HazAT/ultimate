@@ -8,6 +8,7 @@ import { AgentMark, ConversationRef } from '../conversations/ui.solid.tsx'
 export function ForkLine(props: {
   source: ConversationId
   at?: number
+  fresh?: boolean
   label: string
   title: string
   onOpen: () => void
@@ -41,7 +42,9 @@ export function ForkLine(props: {
           <ConversationRef class="gap-1" id={props.source} />
         </Button>
         <Show when={props.at}>{(at) => <span class="shrink-0">· {formatTime(at())}</span>}</Show>
-        <span class="min-w-0 truncate max-sm:hidden">· forked with full history</span>
+        <span class="min-w-0 truncate max-sm:hidden">
+          · {props.fresh ? 'starts fresh from the handoff below' : 'forked with full history'}
+        </span>
       </span>
       <hr
         aria-hidden="true"

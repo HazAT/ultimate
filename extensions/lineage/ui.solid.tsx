@@ -17,7 +17,8 @@ export { Branched, MemoryDoc } from './refs.ts'
 export type { MemoryItem } from './refs.ts'
 /**
  * The "forked from" row a fork's transcript starts with: `source` names the conversation it forked, `at` the time of
- * the fork point; the source button carries `label` and `title`.
+ * the fork point, `fresh` when it starts from a handoff instead of the history; the source button carries `label` and
+ * `title`.
  */
 export { ForkLine } from './fork-line.solid.tsx'
 /**
