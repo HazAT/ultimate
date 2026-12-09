@@ -27,7 +27,7 @@ Automation fires are scheduler tasks, so the hold stops them. Timers that start 
 
 ## UI
 
-- Status line: a quiet `⏸ Pause`; while work still runs `⏳ Pausing… 3 tasks running` (amber), its popover listing each task with its conversation, what it runs and its age; then `⏸ Paused · safe` with `▶ Play` next to it. A rate limit shows `⏸ Rate limited · claude-code`, its popover the provider, model and upstream message.
+- Status line: a quiet `⏸ Pause`; while work still runs `⏳ Pausing… 3 tasks running` (amber), its popover listing each task with its conversation, what it runs and its age; then `⏸ Paused · safe` with `▶ Play` next to it. A rate limit shows `⏸ Rate limited · claude-code · claude-opus-5-5 · #468`, the provider, model and conversation it first hit, so whoever sees it knows who paused everything and why; its popover adds a link to that conversation and the upstream message.
 - Under the composer while paused: `Paused — your message runs on Play`.
 - ⌘K: **Pause** and **Play**.
 - The Play note shows as one amber divider in the transcript.
