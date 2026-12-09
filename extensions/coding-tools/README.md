@@ -47,7 +47,7 @@ conversation or an owner is concluded, so the groups a conclusion stops wake nob
 stops every background group anyway, so no exit outlives the process to report. The transcript shows it as a
 collapsed `&` card with the exit status, opening on the log tail.
 
-Any running bash call can be cancelled from its card (the × next to its timer): the user-only action
+Any running bash call can be cancelled from its card (the × next to its timer): the action
 `cancel {callId}` (`refs.ts`) records the call in the conversation's durable `coding-tools.cancelled` document, which
 every bash call watches like the inbox above, so a cancel reaches a call started before an extension reload. The call
 kills its command and returns the output so far followed by "[Cancelled by the user after 5m 09s; …]" as an ordinary

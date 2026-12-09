@@ -122,7 +122,7 @@ export function noteText(goal: Goal, reminded = false) {
     `Done means:\n${criteria}`,
     ...(goal.tasks.length ? [`Tasks:\n${goal.tasks.map(taskLine).join('\n')}`] : []),
     goal.handsOff
-      ? `Work toward it without the user: decide what you would ask them yourself (a go, a decision, a UI preview approval against the criteria) as they would, from their words and memory; record each with goal {action: 'decide'} and its reason, answer the branch "decided", and keep going. What their own UI keeps (secrets, logins) and force pushes stay theirs: put those on their to-do list and work on what you can. The goal reminder replaces a night watch, and its report card the morning message. Mark criteria met or failed as you check them; a criterion is blocked after ${TRIES} failed tries, so learn from each failure before the next try. Finish with goal {action: 'finish'} when every criterion is met or every open one is blocked. Only when you are truly blocked on the user, goal {action: 'pause', reason} stops the reminder that wakes you.`
+      ? `Work toward it without the user: decide what you would ask them yourself (a go, a decision, a UI preview approval against the criteria) as they would, from their words and memory; record each with goal {action: 'decide'} and its reason, answer the branch "decided", and keep going. Force pushes stay theirs. The goal reminder replaces a night watch, and its report card the morning message. Mark criteria met or failed as you check them; a criterion is blocked after ${TRIES} failed tries, so learn from each failure before the next try. Finish with goal {action: 'finish'} when every criterion is met or every open one is blocked. Only when you are truly blocked on the user, goal {action: 'pause', reason} stops the reminder that wakes you.`
       : `Mark criteria met or failed as you verify them (blocked after ${TRIES} failed tries), keep tasks current, and finish the goal when every criterion is met.`,
     ...(goal.waiting
       ? [
@@ -309,8 +309,8 @@ export async function act(
 }
 
 const reportText = (goal: Goal) =>
-  goal.ended?.by === 'user'
-    ? `The user ended hands-off goal ${goal.id}. From now on ask them as usual.`
+  goal.ended?.outcome === 'ended'
+    ? `${goal.ended.by === 'user' ? 'The user' : 'An agent'} ended hands-off goal ${goal.id}. From now on ask them as usual.`
     : `Hands-off goal ${goal.id} ended (${goal.ended?.outcome}); its report card is here for the user. From now on ask them as usual.`
 
 async function goalNotice(
@@ -319,6 +319,7 @@ async function goalNotice(
   to: ConversationId,
   kind: 'goal.started' | 'goal.report',
   goal: Goal,
+  starter = 'The user',
 ) {
   const requestId = `${kind}:${goal.id}`
   const data = { goal: goal.id }
@@ -329,7 +330,7 @@ async function goalNotice(
       ? {
           type: 'input',
           requestId,
-          content: `The user started hands-off goal ${goal.id}.`,
+          content: `${starter} started hands-off goal ${goal.id}.`,
           entry: { kind, data },
           whenBusy: 'followUp',
         }
@@ -353,25 +354,39 @@ async function syncGoalReminder(host: ExtensionHost, tx: Tx, id: ConversationId,
   if (found?.handsOff) await syncReminder(host, tx, found)
 }
 
-export const userActions = ['start', 'end']
 export const actions = {
-  start: implementAction(StartAction, (args, { host }) =>
+  start: implementAction(StartAction, (args, { host, by, conversationId }) =>
     host.harness().commit(async (tx) => {
       const ultimate = await ultimateId(tx)
       const goal = await start(tx, ultimate, field(args, 'text'), Date.now(), {
         handsOff: true,
         proposal: field(args, 'proposal'),
       })
-      await goalNotice(host, tx, ultimate, 'goal.started', goal)
+      await goalNotice(
+        host,
+        tx,
+        ultimate,
+        'goal.started',
+        goal,
+        by.source !== 'agent'
+          ? 'The user'
+          : conversationId === ultimate
+            ? 'You'
+            : `#${conversationId}`,
+      )
       await syncGoalReminder(host, tx, ultimate, goal.id)
       return detachGoal(goal)
     }, context),
   ),
-  end: implementAction(EndAction, (_args, { host }) =>
+  end: implementAction(EndAction, (_args, { host, by }) =>
     host.harness().commit(async (tx) => {
       const ultimate = await ultimateId(tx)
       if (!(await openGoal(tx, ultimate))?.handsOff) throw new Error('No hands-off goal is open')
-      const goal = await end(tx, ultimate, { at: Date.now(), by: 'user', outcome: 'ended' })
+      const goal = await end(tx, ultimate, {
+        at: Date.now(),
+        by: by.source === 'agent' ? 'agent' : 'user',
+        outcome: 'ended',
+      })
       await goalNotice(host, tx, ultimate, 'goal.report', goal)
       await syncGoalReminder(host, tx, ultimate, goal.id)
       return goal
@@ -445,7 +460,7 @@ export default function goalExtension(host: ExtensionHost) {
         name: 'goal',
         replay: 'unsafe',
         description:
-          "This conversation's goal: what done means as binary criteria, the tasks toward it linked to the conversations working on them, and the decisions taken with their reasons. One goal is open at a time. start {text, criteria?} opens it; criteria {criteria: [...]} rewrites what done means, each checkable; task {title, description?} adds one and task {n, title?, description?, status?, child?, verdict?} updates task n (status: todo, in_progress, done, blocked, canceled; child links the conversation working on it; description replaces whole, so show first to extend); decide {question, picked, reason, conversation?, images?} records a decision (images: \"latest\" or an entry id of your conversation with screenshots you judged); met {n} / failed {n} mark criterion n (blocked after 3 failed tries); finish {outcome: 'met' | 'blocked', summary} ends it; show {conversation?} reads the open goal of a conversation or, from a child, of the nearest owner with one. @ultimate only: propose {text} shows the user a card with a hands-off goal they start with one press (call it directly, not from codemode, or no card shows); on a hands-off goal, pause {reason} when you are truly blocked on the user stops the 30-minute goal reminder and shows them what you wait on, resume turns it back on.",
+          "This conversation's goal: what done means as binary criteria, the tasks toward it linked to the conversations working on them, and the decisions taken with their reasons. One goal is open at a time. start {text, criteria?} opens it; criteria {criteria: [...]} rewrites what done means, each checkable; task {title, description?} adds one and task {n, title?, description?, status?, child?, verdict?} updates task n (status: todo, in_progress, done, blocked, canceled; child links the conversation working on it; description replaces whole, so show first to extend); decide {question, picked, reason, conversation?, images?} records a decision (images: \"latest\" or an entry id of your conversation with screenshots you judged); met {n} / failed {n} mark criterion n (blocked after 3 failed tries); finish {outcome: 'met' | 'blocked', summary} ends it; show {conversation?} reads the open goal of a conversation or, from a child, of the nearest owner with one. @ultimate only: propose {text} shows the user a card with a hands-off goal they start with one press (call it directly, not from codemode, or no card shows), or start one yourself with tools.action({extension: 'goal', action: 'start', args: {text}}) and end it with action 'end'; on a hands-off goal, pause {reason} when you are truly blocked on the user stops the 30-minute goal reminder and shows them what you wait on, resume turns it back on.",
         parameters: obj({
           action: strEnum([
             'start',

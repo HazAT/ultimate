@@ -399,7 +399,9 @@ function GoalReport(props: { conversation: ConversationId; id: number; entry: nu
           <>
             <div class="space-y-1 px-4 pt-3" data-goal-outcome={finish().outcome}>
               <p class={['text-[13px]', outcomes[finish().outcome][1]]}>
-                {outcomes[finish().outcome][0]}
+                {finish().outcome === 'ended' && finish().by === 'agent'
+                  ? 'An agent ended it'
+                  : outcomes[finish().outcome][0]}
               </p>
               <p class="font-mono text-[11px] text-muted-foreground">
                 {formatTime(goal()!.startedAt)}–{formatTime(finish().at)} ·{' '}

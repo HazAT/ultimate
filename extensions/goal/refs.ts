@@ -19,7 +19,7 @@ export type Decision = {
   images?: EntryId
 }
 
-/** How a goal ended: met, blocked (every remaining criterion stuck), or ended by the user. */
+/** How a goal ended: met, blocked (every remaining criterion stuck), or ended by the user or @ultimate. */
 export type Ending = {
   at: number
   by: 'user' | 'agent'
@@ -44,7 +44,7 @@ export type Goal = {
   /** What to reach, in the words of whoever started it. */
   text: string
   startedAt: number
-  /** The user is away and @ultimate decides in their place; only the user starts it. */
+  /** The user is away and @ultimate decides in their place. */
   handsOff?: true
   criteria: Criterion[]
   tasks: Task[]
@@ -64,9 +64,9 @@ export const GoalDoc = docRef<{ next: number; goals: Goal[] }>('goal')
 /** `goal.started` and `goal.report` entries in @ultimate's conversation name their goal. */
 export type GoalEntry = { goal: number }
 
-/** `{ text, proposal? }` → the new goal. User-only: puts @ultimate hands-off on it; `proposal` names the proposal card's tool call. */
+/** `{ text, proposal? }` → the new goal. Puts @ultimate hands-off on it; `proposal` names the proposal card's tool call. */
 export const StartAction = actionRef<{ text: string; proposal?: string }, Goal>('goal', 'start')
-/** No arguments → the ended goal. User-only: ends @ultimate's hands-off goal; it asks again as usual. */
+/** No arguments → the ended goal. Ends @ultimate's hands-off goal; it asks again as usual. */
 export const EndAction = actionRef<null, Goal>('goal', 'end')
 /** `{ goal, entry }` → the images of a decision's screenshot entry, on the calling conversation's goal. */
 export const ImagesAction = actionRef<

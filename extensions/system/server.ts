@@ -1,7 +1,7 @@
 import { parseEntryId, parseTaskId } from '../../lib/ids.shared.ts'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { defineEvent, NavigatedEvent } from '../../shared/events.ts'
@@ -13,6 +13,7 @@ import {
   NavigatedAction,
   PollsAction,
   StartedAction,
+  AbortTaskAction,
   StreamAction,
   TreeAction,
 } from './refs.ts'
@@ -552,8 +553,6 @@ const LastView = defineDoc<{ key?: string }>({
   initial: () => ({}),
 })
 
-export const userActions = ['navigated']
-
 export const actions = {
   navigated: implementAction(NavigatedAction, async (args, { host, device }) => {
     const { surface, conversation } = record(args)
@@ -587,6 +586,13 @@ export const actions = {
     return host
       .harness()
       .commit(async (tx) => (await tx.task(parseTaskId(Number(id))))?.startedAt, BACKGROUND_CONTEXT)
+  }),
+  abortTask: implementAction(AbortTaskAction, (args, { host, signal }) => {
+    const id = record(args).id
+    if (!Number.isSafeInteger(id)) throw new Error('Expected { id }')
+    return host
+      .harness()
+      .abortTask(parseTaskId(Number(id)), withAbortSignal(signal, BACKGROUND_CONTEXT))
   }),
   tree: implementAction(TreeAction, async (args, { host }) => {
     const trace = record(args).trace

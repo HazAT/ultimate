@@ -96,18 +96,9 @@ Agents call actions in codemode with `await tools.action({extension: 'todos', ac
 or throwing the action's error. Calls run in-process on behalf of the calling conversation, with the sandbox abort
 signal; omitted args become null. `ultimate.extensions()` lists actions; document their args in your README.
 
-A server facet may export `userActions: string[]` alongside `actions` to reserve named actions for the UI.
-Every name must refer to a registered action; invalid declarations fail facet installation. Use this for choices
-only the user should make, such as granting project trust, managing secrets, or logging in to providers:
-
-```ts
-export const userActions = ['decide']
-```
-
-Codemode rejects these calls with `<extension>/<action> is a user-only action`; the HTTP path still calls them.
-`userActions` restrict codemode and tools, not pages: a page an agent drives with the browser tool may press the
-control that calls one, by design. To have the UI ask a person, mark that control `data-agent-confirm="what it does"`:
-the browser tool's step on it fails with "Needs a person" (`skills/solid-ui/SKILL.md`).
+Every action the UI calls, agents can call too. To have the UI ask a person before a control an agent drives with
+the browser tool, mark that control `data-agent-confirm="what it does"`: the browser tool's step on it fails with
+"Needs a person" (`skills/solid-ui/SKILL.md`).
 
 Likewise `pollActions: string[]` names read-only actions a surface polls with changing arguments (cursors, windows):
 the call trace counts their successful calls in `host.trace.polls()` instead of writing them, with the plain action

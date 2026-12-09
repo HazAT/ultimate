@@ -10,6 +10,8 @@ import {
   entryRenderers,
   resolveSurface,
   shownPanels,
+  panelDocs,
+  panelsFor,
   slotItems,
   surfaceItems,
   toolRenderers,
@@ -28,7 +30,7 @@ import type {
   SurfaceItem,
 } from '../../web/src/sdk/registry.ts'
 import { attention } from '../../web/src/sdk/types.ts'
-import type { WebExtension } from '../../web/src/sdk/types.ts'
+import type { RootDocs, WebExtension } from '../../web/src/sdk/types.ts'
 
 const path = (name: string) => `../../extensions/${name}/web.solid.tsx`
 /** The shown panel's id and the tab row's ids. */
@@ -658,6 +660,39 @@ describe('web extension registry', () => {
     expect(report).toHaveBeenCalledOnce()
     expect(report.mock.calls[0][0]).toMatchObject({ id: 'broken.cmd', extension: 'broken' })
     expect(String(report.mock.calls[0][1])).toContain('predicate failed')
+  })
+
+  it('shows a panel with a when only on the conversations it accepts, and none when it throws', () => {
+    const panel = (id: string, when?: PanelItem['when']): PanelItem => ({
+      id,
+      title: id,
+      component: component(id),
+      extension: id,
+      version: 1,
+      ...(when ? { when, docs: ['ultimate.workspaces'] } : {}),
+    })
+    const branch = (conversation: { id: number }, docs: RootDocs) =>
+      Boolean(
+        (docs['ultimate.workspaces'] as { items: Record<string, unknown> }).items[conversation.id],
+      )
+    const broken = () => {
+      throw new Error('broken')
+    }
+    const panels = [panel('tasks'), panel('diff', branch), panel('bad', broken)]
+    const report = vi.fn<(extension: string, error: unknown) => void>()
+    const docs = { 'ultimate.workspaces': { items: { 7: {} } } }
+    const shown = (id?: number) =>
+      panelsFor(
+        panels,
+        id === undefined ? undefined : { id: id as ConversationId, busy: false },
+        docs,
+        report,
+      ).map((item) => item.id)
+    expect(panelDocs(panels)).toEqual(['ultimate.workspaces'])
+    expect(shown(7)).toEqual(['tasks', 'diff'])
+    expect(shown(1)).toEqual(['tasks'])
+    expect(shown()).toEqual(['tasks'])
+    expect(report).toHaveBeenCalledWith('bad', new Error('broken'))
   })
 
   it('keeps a tabless panel out of the tab row until it is shown, and never shows it by default', () => {

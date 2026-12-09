@@ -349,9 +349,9 @@ it('brings the question card to the top of the view below the pinned strip', asy
   const { other, asked } = await setupReveal()
   const page = await newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${server.url}/?conversation=${other}`)
-  // From another conversation, then within the branch: the board's Open in branch.
+  // From another conversation, then within the branch: the Inbox's Open in branch.
   for (const { id } of asked) {
-    await page.locator('[data-board-sidebar]').click()
+    await page.locator('[data-inbox-sidebar]').click()
     await page.locator(`[data-inbox-row="${id}"]`).click()
     await page.locator(`[data-inbox-item="${id}"] button:has-text("Open in branch")`).click()
     expect(await drift(page, id)).toBeLessThan(4)
@@ -521,7 +521,7 @@ async function setupBoard() {
       context,
     )
   ).wait(context)
-  // The asking conversation's card names the message; the same card is the board's item.
+  // The asking conversation's card names the message; the same card is the Inbox's item.
   const probe = await newPage()
   await probe.goto(`${server.url}/?conversation=${branch}`)
   const card = probe.locator('[data-message-outgoing]').first()
@@ -583,7 +583,7 @@ it('opens deep links and keeps scrolling and answer keys in the reading pane', a
           span.getBoundingClientRect().height / parseFloat(getComputedStyle(span).lineHeight),
       )
     if (viewport.width === 390) {
-      await pane.getByRole('button', { name: 'Back to the board' }).click()
+      await pane.getByRole('button', { name: 'Back to the inbox' }).click()
       await pane.waitFor({ state: 'hidden' })
       await row.click()
       await pane.waitFor()

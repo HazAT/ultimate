@@ -47,6 +47,12 @@ export interface PanelContribution {
   order?: number
   /** `false` keeps the panel out of the tab row until it is opened (`openPanel`, a command); default `true`. */
   tab?: boolean
+  /** Whether the panel is there for the shown conversation, from its summary and the root documents of `docs`; default always. */
+  when?: (conversation: ConversationSummary, docs: RootDocs) => boolean
+  /** Kinds of the root conversation's documents `when` reads. */
+  docs?: readonly string[]
+  /** A small mark after the tab's icon and title, such as a count; it stays when the tab shrinks to its icon. */
+  badge?: Component
 }
 
 /**
@@ -252,7 +258,7 @@ export type ShortcutMap = Readonly<Record<string, string | null>>
  */
 export interface CompactContribution {
   /** Whether a conversation uses compact mode, from its summary and the root documents of `docs`. */
-  when: (conversation: ConversationSummary, docs: CompactDocs) => boolean
+  when: (conversation: ConversationSummary, docs: RootDocs) => boolean
   /**
    * Calls that stay visible between folded runs, such as the messages it sends: a tool name, or a test of a call, such
    * as a script whose nested calls sent a message.
@@ -265,7 +271,7 @@ export interface CompactContribution {
    * them recedes into one faded stretch. A row is a stored entry with the visible calls it shows; `hidden` marks one that
    * renders nothing, so a stretch of only those shows no line.
    */
-  thread?: (row: CompactRow, docs: CompactDocs) => boolean | 'hidden'
+  thread?: (row: CompactRow, docs: RootDocs) => boolean | 'hidden'
   /** The line a receded stretch shows; the first matching facet's wins, an update count otherwise. */
   summary?: Component<CompactSummaryProps>
 }
@@ -284,9 +290,9 @@ export interface CompactSummaryProps {
   /** Whether the agent still works in it. */
   working: boolean
 }
-/** The root conversation's documents of the contributions' `docs` kinds, by kind, as `useDocOf(1, kind)` reads them. */
-export type CompactDocs = Readonly<Record<string, Readonly<JsonObject> | null | undefined>>
-export type CompactCallTest = (call: ToolCall, docs: CompactDocs) => boolean
+/** The root conversation's documents of a contribution's `docs` kinds, by kind, as `useDocOf(1, kind)` reads them. */
+export type RootDocs = Readonly<Record<string, Readonly<JsonObject> | null | undefined>>
+export type CompactCallTest = (call: ToolCall, docs: RootDocs) => boolean
 
 /**
  * A value one extension's browser code asks for and another provides: the web's extension point. The asking extension
@@ -314,13 +320,6 @@ export const ParkedRuns = definePoint<null, ReadonlySet<ConversationId>>('ultima
  * indicator's clock. Undefined while unknown or while nothing provides it.
  */
 export const RunStart = definePoint<TaskId | undefined, number | undefined>('ultimate.runStart')
-/**
- * What the title bar names a conversation's kind before its title (`messages` provides it: `branch · coordinator` for
- * the branches it starts); undefined shows the conversation's label as it is.
- */
-export const ConversationKind = definePoint<ConversationSummary | undefined, string | undefined>(
-  'ultimate.conversationKind',
-)
 /**
  * Who speaks a stored final answer, shown above it in place of the core's "Final answer" heading (`messages` provides
  * it: a standing agent's mark and title, otherwise the conversation's model family). Each provider gets the rendering

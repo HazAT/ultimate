@@ -181,7 +181,6 @@ export const actions = {
     )
   }),
 }
-export const userActions = ['join']
 export const traceSealed = true
 
 export default function cloud(host: ExtensionHost) {

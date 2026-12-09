@@ -9,8 +9,6 @@ import { FirstRunDoneAction, StatusAction } from './refs.ts'
 
 const marker = (userHome: string) => join(userHome, '.ultimate/onboarding.json')
 
-export const userActions = ['firstRunDone']
-
 export const actions: Record<string, ExtensionAction> = {
   status: implementAction(StatusAction, async (_args, { host }) => {
     const off = (await readSettings(userSettingsPath(host.userHome))).onboarding === false

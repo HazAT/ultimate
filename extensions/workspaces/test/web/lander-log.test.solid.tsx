@@ -44,7 +44,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     api,
     reads: createReads(api, clientStore),
     registry: createRegistry(),
-    reportCompact: () => {},
+    reportWhen: () => {},
     uiState: createUiState(undefined),
   }
 })

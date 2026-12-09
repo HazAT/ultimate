@@ -11,7 +11,7 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
     registry: createRegistry(),
     uiState: createUiState(undefined),
     api: {},
-    reportCompact: () => {},
+    reportWhen: () => {},
   }
 })
 

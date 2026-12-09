@@ -1,4 +1,4 @@
-import { Inbox as BoardIcon } from '@lucide/solid'
+import { Inbox as InboxGlyph } from '@lucide/solid'
 import { createEffect, createMemo, For, Show } from 'solid-js'
 import {
   Header,
@@ -19,7 +19,7 @@ import { Reading } from './reading.solid.tsx'
 import { useSelection } from './selection.solid.tsx'
 import { Waiting } from './ui.solid.tsx'
 
-export function Board() {
+export function InboxSurface() {
   const { all, entries: waiting, messages, failures } = Waiting()
   const [stored] = useUiState<Filter>(FILTER, 'all')
   const filter = () => asFilter(stored())
@@ -67,8 +67,8 @@ export function Board() {
         <Show when={!phone() || !reading()}>
           <Header>
             <span class="flex shrink-0 items-center gap-2 text-[13px] font-medium">
-              <BoardIcon class="size-4 text-muted-foreground" />
-              Board <Badge count={waiting().length} />
+              <InboxGlyph class="size-4 text-muted-foreground" />
+              Inbox <Badge count={waiting().length} />
             </span>
           </Header>
         </Show>
@@ -106,7 +106,7 @@ export function Board() {
   )
 }
 
-export function BoardSidebar() {
+export function InboxSidebar() {
   const active = useSurface()
   const { entries, failures } = Waiting()
   return (

@@ -5,7 +5,7 @@ import type {
   ToolExecutionApi,
 } from '@earendil-works/pi-durable'
 import { apis, eventHost, openers, until, createTestExtensionHost } from '../../../test/helpers.ts'
-import { RunFailed } from '../../board/api.ts'
+import { RunFailed } from '../../inbox/api.ts'
 import { BACKGROUND_CONTEXT as context, awaitWithContext } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { obj } from '@earendil-works/pi-schema'

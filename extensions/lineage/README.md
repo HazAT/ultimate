@@ -28,7 +28,7 @@ slug (`^[a-z0-9][a-z0-9-]{0,47}$`): `{ kind: 'decision' | 'fact' | 'lesson' | 'a
 
 - **Writing.** Every write goes through `applyMemoryOps` (`memory.ts`) as an all-or-nothing batch of
   `{op:'add', slug, kind, line, body, source?}`, `{op:'update', slug, …}` and `{op:'delete', slug}`. The deferred
-  `remember {ops}` tool is the standing `ultimate` agent's only (a branch could find it with `tool_search`). User-only
+  `remember {ops}` tool is the standing `ultimate` agent's only (a branch could find it with `tool_search`).
   `forget {slug}` deletes one; `LineageApi.remember` serves other extensions.
 - **Reading.** `memory {read?, query?}`, offered to every agent, returns the index, one
   `slug [kind] — line (updated YYYY-MM-DD)` per memory; with `read` (one slug or several) those memories' bodies and
@@ -56,7 +56,7 @@ weighs in, the review branch asks the user, and @ultimate applies the chosen ops
 
 ## Actions
 
-- `forget {slug}` (above), user-only.
+- `forget {slug}` (above).
 
 ## Service and events
 
@@ -73,5 +73,5 @@ The forking commit emits `lineage.branched` `{ id, from, at, intent, title? }` (
 ## UI
 
 The user talks to @ultimate in its own conversation (the first sidebar row; on phones, the top-bar button); it starts
-coordinator branches. A branch's header and System lanes label it `branch · coordinator`. A fork's transcript starts
+coordinator branches. System lanes label a branch `branch · coordinator`. A fork's transcript starts
 with a "forked from" line, and its source shows "forked here" at the fork point.

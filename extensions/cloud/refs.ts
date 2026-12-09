@@ -41,7 +41,7 @@ export interface JoinState {
 /** No arguments → whether this machine has joined cloud backups, for the Join card. */
 export const JoinStateAction = actionRef<null, JoinState>('cloud', 'joinState')
 /**
- * User-only: `{ url, machine, token, snapshotKey }` → checks `GET /sync/register` with the token, then stores both
+ * `{ url, machine, token, snapshotKey }` → checks `GET /sync/register` with the token, then stores both
  * secrets and `cloud.url`/`cloud.machine` in the user's settings; nothing is stored when a step before fails.
  */
 export const JoinAction = actionRef<

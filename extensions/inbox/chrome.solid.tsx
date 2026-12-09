@@ -112,12 +112,12 @@ export function SidebarRow(props: { count: number; oldest?: number; active: bool
   return (
     <Button
       aria-current={props.active ? 'true' : undefined}
-      aria-label="Show the board"
+      aria-label="Show the inbox"
       class={cn(
         'mx-2 flex w-[calc(100%-1rem)] items-center gap-1.5 py-1.5 pr-2 pl-9 text-left font-normal focus-visible:ring-1 hover:bg-sidebar-accent/50',
         props.active && 'bg-sidebar-accent',
       )}
-      data-board-sidebar
+      data-inbox-sidebar
       onClick={() => showSurface(SURFACE)}
       size={null}
       variant={null}
@@ -129,7 +129,7 @@ export function SidebarRow(props: { count: number; oldest?: number; active: bool
           props.count > 0 ? amber : 'text-foreground/70',
         )}
       >
-        Board{props.count > 0 ? ` · ${props.count}` : ''}
+        Inbox{props.count > 0 ? ` · ${props.count}` : ''}
       </span>
       <Show when={props.oldest !== undefined}>
         <span class="shrink-0 font-mono text-[10px] text-muted-foreground">
