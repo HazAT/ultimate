@@ -198,6 +198,13 @@ export const actions = {
     const at = entryArg(args)
     const conversation = await conversationOf(host, conversationId)
     const read = withAbortSignal(signal, context)
+    const [target] = (
+      await conversation.entries({ minEntryId: at, maxEntryId: at }, 1, undefined, read)
+    ).items
+    if (!target || !CompactionEntry.is(target))
+      throw new Error(
+        `Entry ${at} is not a pi.compaction entry of conversation #${conversation.id}`,
+      )
     const own = (entry: EntryRecord) => entry.conversationId === conversation.id
     const before = await scan(conversation, { maxEntryId: offsetEntryId(at, -1) }, read, (entry) =>
       own(entry) && assistantOf(entry) ? 'take' : undefined,

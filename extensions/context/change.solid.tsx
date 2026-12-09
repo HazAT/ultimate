@@ -20,6 +20,7 @@ import {
 } from '@/sdk/solid'
 import type { EntryRecord, SolidEntryProps } from '@/sdk/solid'
 import { Diff, parsePatch } from '../coding-tools/ui.solid.tsx'
+import { promptTokens } from '../../lib/context-usage.shared.ts'
 import { ChangeAction, CompactionAction } from './refs.ts'
 
 export const OPEN_BREAKDOWN = 'context:open-breakdown'
@@ -236,7 +237,9 @@ export function CompactionCard(props: SolidEntryProps) {
       (entry) =>
         entry.id > props.entry.id &&
         entry.conversationId === props.entry.conversationId &&
-        entry.kind === 'pi.assistant',
+        entry.kind === 'pi.assistant' &&
+        entry.model?.[0]?.role === 'assistant' &&
+        promptTokens(entry.model[0].usage) > 0,
     )?.id
   const change = useAction(CompactionAction, () => ({ entry: props.entry.id }), {
     onError: keepLast,
