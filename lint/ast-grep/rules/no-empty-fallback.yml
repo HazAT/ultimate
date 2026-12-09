@@ -1,7 +1,7 @@
 id: no-empty-fallback
 language: Tsx
 severity: error
-message: 'An error turned into an empty value looks like a real answer: a broken git config read as "checkout missing" (#378). Let the error through, or name what you expect with a helper from lib/errors.shared.ts (ignoring(isMissing), meansNone, keepLast). A try/catch returning the same empty value is the same mistake; the empty-fallback skill shows each replacement.'
+message: 'An error turned into an empty value looks like a real answer: a broken git config read as "checkout missing" (#378). Let the error through, or name what you expect with a helper from lib/errors.shared.ts (ignoring(isMissing), meansNone, keepLast). A try/catch returning the same empty value is the same mistake.'
 rule:
   any:
     - kind: arrow_function
@@ -31,7 +31,7 @@ ignores:
   - 'extensions/*/test/**'
   - '.ultimate/extensions/*/test/**'
   - 'lib/errors.shared.ts'
-  # Matches from before this rule; the empty-fallback skill shows how to fix one. Delete each line once it is fixed.
+  # Matches from before this rule. Delete each line once its file is fixed.
   - 'extensions/automations/server.ts'
   - 'extensions/browser/server.ts'
   - 'extensions/cloud/backup.ts'
