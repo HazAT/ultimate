@@ -54,7 +54,6 @@ What Ultimate is and why it exists, in plain words: [danielgriesser.com/ultimate
 - **Talk to @ultimate in its conversation.** The user's standing agent starts and steers branches there.
   The first sidebar row (on phones, the top-bar **@ultimate** button) opens it; its messages and questions to you appear in that transcript.
   Conversations are not created by hand.
-  Use [Side chat](extensions/side-chat/README.md) to type or talk through a tangent without taking over the main conversation.
 - **Branches ask you in their own conversation.** A coordinator sends its decisions to @ultimate, which weighs in
   (its picks, or deciding itself on a hands-off goal); the branch then asks you with a card there. The
   conversation of the standing agent that started the branch (usually @ultimate) shows a pointer to it, and your
@@ -212,7 +211,7 @@ The building blocks that make it possible:
   read another running instance read-only ([Codemode](extensions/codemode/README.md#other-projects)).
 - **Messaging:** `tools.tell({ project, text })` sends another project's @ultimate a one-way message; it answers,
   if it does, with a `tell` of its own ([Messages](extensions/messages/README.md#other-projects-ultimates)).
-- **Watching:** the `status` action reports an instance's health, failures and extensions in one cheap call
+- **Watching:** the `status` action reports an instance's busy and idle agents, failures and broken extensions in one cheap call
   ([Status](extensions/status/README.md)).
 - **Reaching other machines:** the [Tailscale](extensions/tailscale/README.md) extension serves each instance on
   your tailnet, to your own login only.

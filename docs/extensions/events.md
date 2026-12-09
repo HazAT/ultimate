@@ -31,7 +31,7 @@ wait on any other name fails at once. `{ fails: '<event>' }` marks an event that
   the root's feed of the latest 100 events.
 
 Each distinct `host.notice` message of a facet, and each distinct notice of the core (extension `core`), is recorded as an
-`ultimate.notice` event once storage is open; the Activity panel shows them under problems.
+`ultimate.notice` event once storage is open; the System surface shows them.
 Keep events few and small: they are history.
 
 The events today: `lineage.branched` (lineage has conversations mark the intent title as generated),
@@ -45,7 +45,7 @@ posted: ids, `reply`, `steer`, never the text), `workspaces.check` (each lander 
 `coding-tools.committed` (a commit made through bash: full sha, repo, worktree, branch). The last four follow state
 outside the caller's commit (Pi's compaction, the machine's health file, an upload, a git repository), so each commits on
 its own right after it. For debugging what the user did: `user.input` (a typed prompt, steer or follow-up, an
-answer or dismissal, a review: its conversation, entry or message and length, never the text) and
+answer or dismissal: its conversation, entry or message and length, never the text) and
 `ui.navigated` (the surface or Agent's conversation changed, reported by the browser after a second and deduped) and
 `ui.changed` (core, `ChangedEvent` in `shared/events.ts`: stored UI state changed, in the commit that wrote it: a
 `/api/ui` key set or deleted, except `shell.*`, or an action's own write through `ctx.uiChanged(tx, …)`; with `key`,
@@ -61,17 +61,15 @@ opened). A `/api/ui` op's own `who` overrides the header, so one page-exit reque
 permission. Who wrote an input stays with it, as a
 `Writer` (`device`, `zone`, and `login` through Tailscale Serve) in its data: a prompt, steer or follow-up typed in the
 composer is placed as a `pi.user` entry with it (plus `typed`, the text as typed, when a `/skill:` command was expanded), an answer from a card as a `board.message` input and a dismissal as a
-`board.message` note, a review as `review.comments`, a side-chat turn as `side-chat.turn` and a handoff as
+`board.message` note, a side-chat turn as `side-chat.turn` and a handoff as
 `side-chat.handoff` (its side chat's latest turn's writer). Loopback input carries `device` and `zone` without a login.
 Input from agents (also an agent driving the page, `x-ultimate-source: agent`), the app, automations, other projects
 and ACP carries none, and no entry stores the address. Action handlers get it as `ctx.writer`, set only for a person's
-call. The `sender` extension names it to the model. The login is attribution, not proof: it is what Serve vouched for, and a process with local
+call. The login is attribution, not proof: it is what Serve vouched for, and a process with local
 access to the machine is inside that trust boundary. The fields are optional and open: any server extension that submits a user
 message on someone's behalf, such as a bridge from a chat app or a phone, may set `entry: {kind: 'pi.user', data:
 {device, login, zone}}`, and readers treat it the same whoever wrote it; a browser cannot set the login (typed input
-takes it only from Serve, and a review ignores a `login` argument). `sender` reads writers in a `beforeRequest` hook over
-the live context, not `beforeInput`, which runs only for a new run's first input and misses follow-ups placed with it,
-mid-run steers and notes. A typed input and a review commit
+takes it only from Serve). A typed input commits
 right after Pi admits them, which has no hook for queued inputs; answers commit with their reply. Something the user must see
 exactly once and that feeds the result the owner reports, like the lander waking a landed branch's starter, stays a
 call, idempotent by request id; when it calls up the layering, it goes through an

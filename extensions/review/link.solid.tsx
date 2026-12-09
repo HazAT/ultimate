@@ -1,41 +1,18 @@
 import { createEffect, onSettled } from 'solid-js'
-import {
-  showSurface,
-  useEvent,
-  useExtensionUiState,
-  useExternal,
-  useStore,
-  writingAs,
-} from '@/sdk/solid'
-import { defaultSpec, getTarget, setTarget, specKey, subscribeTarget } from './link-state.web.ts'
-import type { ReviewRequest } from './link-state.web.ts'
+import { showSurface, useEvent, useExtensionUiState, useStore, writingAs } from '@/sdk/solid'
 
-function fromAddress(): ReviewRequest | undefined {
-  const params = new URL(location.href).searchParams
-  const spec = params.get('review')
-  if (!spec) return undefined
-  const file = params.get('file')
-  const line = Number(params.get('line'))
-  const side = params.get('side') === 'old' ? 'old' : undefined
-  return {
-    spec,
-    at: file && Number.isSafeInteger(line) && line > 0 ? { file, line, side } : undefined,
-  }
-}
+const fromAddress = () => new URL(location.href).searchParams.get('review') || undefined
 
-export const useSpec = () => useExtensionUiState(specKey, defaultSpec)
-
-export const useTarget = () => useExternal(getTarget, subscribeTarget)
+export const useSpec = () => useExtensionUiState('spec', 'uncommitted')
 
 export function ReviewLink() {
   const [selectedSpec, setSpec] = useSpec()
   const shownSurface = useStore((state) => state.ui.surface?.id)
-  const open = (request: ReviewRequest) => {
-    setTarget(request.at)
-    setSpec(request.spec)
+  const open = (spec: string) => {
+    setSpec(spec)
     showSurface('review')
   }
-  useEvent('review:open', (request) => open(request as ReviewRequest))
+  useEvent('review:open', (request) => open((request as { spec: string }).spec))
 
   const initial = fromAddress()
   let openingFromAddress = initial !== undefined
@@ -52,7 +29,6 @@ export function ReviewLink() {
       if (url.searchParams.get('review') === shown) return
       if (shown === null) url.searchParams.delete('review')
       else url.searchParams.set('review', shown)
-      for (const name of ['file', 'line', 'side']) url.searchParams.delete(name)
       history.replaceState(history.state, '', url)
     },
   )

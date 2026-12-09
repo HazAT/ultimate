@@ -18,10 +18,9 @@ it('checks Jev and web search until the user turns them off, and other extras on
     parallel: true,
     sounds: false,
     tailscale: false,
-    health: false,
     cloud: false,
   })
-  expect(checked({ enable: ['sounds'], disable: ['phase'] })).toMatchObject({
+  expect(checked({ enable: ['sounds'], disable: ['recall'] })).toMatchObject({
     jev: false,
     sounds: true,
   })
@@ -29,6 +28,6 @@ it('checks Jev and web search until the user turns them off, and other extras on
     sounds: false,
   })
   const choices = extensionChoices(extensionOptions({ enable: [], disable: [] }, { cloud: true }))
-  expect(choices).toMatchObject({ classify: true, phase: true, recall: true, parallel: true })
+  expect(choices).toMatchObject({ classify: true, recall: true, parallel: true })
   expect(choices).toMatchObject({ cloud: true, sounds: false })
 })

@@ -38,21 +38,6 @@ it('reviews the subfolder repository a conversation works in, the project root b
   try {
     const conversation = (await post(server, '/api/conversations', { title: 'App work', cwd: app }))
       .data.id as number
-    const ranges = async (args: unknown) =>
-      (await post(server, '/api/extensions/review/actions/ranges', { args })).data.result
-    const once = await ranges({ conversation })
-    expect(once).toContainEqual({
-      spec: 'uncommitted',
-      group: 'Working tree',
-      label: 'Uncommitted changes',
-    })
-    expect(once).toContainEqual(
-      expect.objectContaining({ spec: first, group: 'Commits', label: 'first' }),
-    )
-    // No conversation: the project's own checkout, which has nothing to list but the working tree.
-    expect(await ranges(null)).toEqual([
-      { spec: 'uncommitted', group: 'Working tree', label: 'Uncommitted changes' },
-    ])
     const diff = async (spec: string, id?: number) =>
       (
         await post(server, '/api/extensions/review/actions/diff', {
@@ -71,17 +56,6 @@ it('reviews the subfolder repository a conversation works in, the project root b
       files: [],
       noRepository: true,
     })
-    // A commit's trailer is read in that checkout too: the review goes to the conversation the commit names.
-    await writeFile(join(app, 'b.txt'), 'two\n')
-    await git(app, 'add', '-A')
-    await git(app, 'commit', '-q', '-m', 'second', '-m', `Ultimate-Conversation: ${conversation}`)
-    const second = await git(app, 'rev-parse', 'HEAD')
-    const recipient = (
-      await post(server, '/api/extensions/review/actions/recipient', {
-        args: { spec: second, conversation },
-      })
-    ).data.result
-    expect(recipient).toEqual({ conversation })
   } finally {
     await server.close()
     await removeTemp(home)

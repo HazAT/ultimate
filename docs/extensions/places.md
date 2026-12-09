@@ -18,7 +18,7 @@ other is disabled or removed.
 
 Every extension folder is on by default, built-in, user or project: adding the folder is the opt-in. The exception is
 the built-ins listed in `defaultOff` (`shared/extension-api.ts`; see [settings](../settings.md)), which need
-something of their own and ship off until `extensions.enable` names them. Turn one off
+something of their own and ship off until `extensions.enable` names them or an enabled extension `requires` them. Turn one off
 with `{ "extensions": { "disable": ["hello"] } }` in `~/.ultimate/settings.json` (this machine) or
 `<project>/.ultimate/settings.json` (this project), and back on with `extensions.enable`. Settings layer defaults →
 machine → project; later layers win. Settings changes apply live without a restart; unknown names produce a notice.
@@ -37,8 +37,8 @@ The `tailscale` built-in, once enabled, exposes Ultimate to your own Tailscale l
 
 ## Projects, agents and skills
 
-The project is the directory Ultimate was started in (`ultimate [dir]`); the Info panel lists every extension with its
-source when `info` is enabled; the building-blocks prompt names the clone root. Put a project's app in its `.ultimate/extensions/<name>/`. When the
+The project is the directory Ultimate was started in (`ultimate [dir]`); the Extensions panel lists every extension with its
+source; the building-blocks prompt names the clone root. Put a project's app in its `.ultimate/extensions/<name>/`. When the
 project is Ultimate itself, that is `.ultimate/extensions/` in the clone, not `extensions/`, which holds the built-ins.
 
 Extensions outside the clone import exactly what built-ins import (`@/sdk/solid`, `@/components/…`,

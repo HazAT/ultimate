@@ -33,16 +33,21 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
    conversations. Supervised scripts, the watcher, prompt runs, idle waits, cooldowns, the fire cap, escalation,
    project automations, the form, the sidebar block, the chip and keep-warm go. Built-ins (cleanup, night watch,
    compaction nudge, goal reminder) are kept in place by their feature through `ensure` by key.
-5. **The cut.** screen-recorder, showme, reel and video go with their tests, agents, docs and settings, and so do
+5. **The cut.** screen-recorder, showme, reel, video, viewers, presence and share go with their tests, agents, docs and settings, and so do
    the seams only they used: the `PromptRecorder` point, `holdReload`, the upload's MIME routing, progress, custom
    prompt line and preview image, the `board.asked-calls` document, `messages.extras`, `workspaces.landing-extras` and
-   instance's preview-frame contract.
+   instance's preview-frame contract; with viewers, presence and share go per-login navigation state, the page
+   presence stream, the `sidebar.row-end` point and the manifest's share target.
 6. **@ultimate is the tally.** Roots, the tally, abstracts, landing notes, the memory brief, the commit catch-up note
    and rewind leave lineage; `branch` forks @ultimate's context (its latest compaction summary and everything since)
    plus the task. The project memory stays on conversation 1 beside the other project-wide documents, written only by
    @ultimate; the sidebar's Landed section reads `workspaces.landed` events.
 7. **Settings page.** A Settings surface with collapsible sections; the ⌘K configuration commands open it at their
    section. The sidebar keeps To-dos, Running, Documents and Side chat.
+8. **Keep only System.** activity, info, tasks, debug, phase and health go; agents read `ultimate.trace`,
+   `taskGraph` and `catalogue` in codemode instead of `debug`. Context keeps only the token header above a
+   conversation. Status keeps only what the projects rail reads. Watchdog stays as code: its retry checks the
+   conversation at fire time and sends its own request id, which an automation's fire cannot do.
 
 ## Later
 
@@ -57,12 +62,16 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
 
 Each landing reports lines removed and added (`git diff --shortstat`).
 
-| Step                      | Removed | Added |
-| ------------------------- | ------- | ----- |
-| 1. Review off by default  | 230     | 41    |
-| 2. Chapters out           | 7766    | 188   |
-| 3. Compaction nudge       | 12      | 138   |
-| 4. Automations rebuild    | 9165    | 882   |
-| 3b. Self-improvement      | 1       | 47    |
-| 5. The cut                | 8474    | 88    |
-| 6. @ultimate is the tally | 6662    | 807   |
+| Step                                                                                                                                   | Removed | Added |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------- | ----- |
+| 1. Review off by default                                                                                                               | 230     | 41    |
+| 2. Chapters out                                                                                                                        | 7766    | 188   |
+| 3. Compaction nudge                                                                                                                    | 12      | 138   |
+| 4. Automations rebuild                                                                                                                 | 9165    | 882   |
+| 3b. Self-improvement                                                                                                                   | 1       | 47    |
+| 5. The cut                                                                                                                             | 8474    | 88    |
+| 5b. viewers, presence, share                                                                                                           | 1118    | 41    |
+| 8. Keep only System                                                                                                                    | 8067    | 288   |
+| I. Sender and review comments go (sender deleted; review is a plain diff viewer opened from the workspaces' progress and landing rows) | 2576    | 88    |
+| B. Side chat off by default                                                                                                            | 11      | 33    |
+| 6. @ultimate is the tally                                                                                                              | 6662    | 807   |

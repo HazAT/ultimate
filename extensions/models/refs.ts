@@ -50,7 +50,7 @@ export type Fallback = { from: string; to?: string; reason: 'same' | 'pin' | 'de
 
 /**
  * A login or logout of model provider `provider` completed through Ultimate; react to it to drop what you knew about
- * that provider's credentials (health resets its record to unknown).
+ * that provider's credentials (setup checks again).
  */
 export const LoginChanged = defineEvent<{ provider: string }>('models.login-changed')
 

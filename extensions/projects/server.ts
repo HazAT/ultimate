@@ -21,7 +21,7 @@ const HOUR = 60 * 60_000
 
 type Stats = Pick<
   RunningProject,
-  'busy' | 'waiting' | 'idle' | 'failed' | 'failingProviders' | 'behind' | 'brokenExtensions'
+  'busy' | 'waiting' | 'idle' | 'failed' | 'behind' | 'brokenExtensions'
 >
 
 const count = (value: unknown) =>
@@ -33,7 +33,6 @@ function statsOf(answer: unknown): Stats {
     idle?: unknown
     waiting?: unknown
     failures?: unknown
-    providers?: unknown
     head?: { behind?: unknown }
     extensions?: unknown
   }
@@ -42,17 +41,11 @@ function statsOf(answer: unknown): Stats {
   if (busy === undefined) return {}
   const idle = count(status.idle)
   const behind = count(status.head?.behind)
-  const failingProviders = Array.isArray(status.providers)
-    ? (status.providers as ({ provider?: unknown; state?: unknown } | null)[]).flatMap((entry) =>
-        entry?.state === 'failing' && typeof entry.provider === 'string' ? [entry.provider] : [],
-      )
-    : undefined
   return {
     busy,
     ...(waiting !== undefined && { waiting }),
     ...(idle !== undefined && { idle }),
     ...(Array.isArray(status.failures) && { failed: status.failures.length }),
-    ...(failingProviders && { failingProviders }),
     ...(behind !== undefined && { behind }),
     ...(Array.isArray(status.extensions) && {
       brokenExtensions: (status.extensions as { error?: unknown }[]).filter(
@@ -233,16 +226,12 @@ async function readMachine({ machine, entries }: Machine) {
 }
 
 function passedStats(project: Partial<RunningProject>): Stats {
-  const { busy, waiting, idle, failed, failingProviders, behind, brokenExtensions } = project
-  const providers =
-    Array.isArray(failingProviders) &&
-    failingProviders.every((provider) => typeof provider === 'string')
+  const { busy, waiting, idle, failed, behind, brokenExtensions } = project
   return {
     ...(count(busy) !== undefined && { busy }),
     ...(count(waiting) !== undefined && { waiting }),
     ...(count(idle) !== undefined && { idle }),
     ...(count(failed) !== undefined && { failed }),
-    ...(providers && { failingProviders }),
     ...(count(behind) !== undefined && { behind }),
     ...(count(brokenExtensions) !== undefined && { brokenExtensions }),
   }

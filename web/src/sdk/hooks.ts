@@ -358,15 +358,6 @@ export function useExtensionUiState<T extends JsonValue>(key: string, initial: T
 }
 
 /**
- * Keeps each UI state key apart per person, like the shell's navigation: state of a view one person moves (a dock
- * opened, a row selected) that must not move another person's screen. Call it once at module level, before any
- * component reads the keys; `useUiState` then reads and writes the person's own copy.
- */
-export function perViewerUiState(...keys: string[]) {
-  for (const key of keys) uiState.perViewer(key)
-}
-
-/**
  * Options of `useAction`: `on` is an accessor that triggers another call when its value changes (compared as JSON), and
  * `conversation` the one to call it on instead of the scoped or shown one, such as `ROOT` for state that lives there.
  * `every` polls in ms: a number, or a function of the latest answer returning one (undefined stops polling).
@@ -476,12 +467,6 @@ export const useSystem = selected((state) => state.system)
 export const useConversations = selected((state) => state.conversations)
 /** The live task graph of every conversation. */
 export const useTasks = selected((state) => state.tasks)
-/**
- * The pages people have open on this server now, this one included, each with whose view it shows (absent for the
- * shared view) and whether its tab is visible. Pages an agent drives never count. Where a view is lives in its `shell.*`
- * keys of the raw UI document (`useStore((state) => state.shared)`), `viewer:<viewer>:shell.*` for a named viewer.
- */
-export const usePages = selected((state) => state.pages)
 
 const eventFeed = docRef<{ events: EventRecord[] }>(EVENT_FEED)
 

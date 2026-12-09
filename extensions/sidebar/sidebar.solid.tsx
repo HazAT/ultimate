@@ -54,7 +54,7 @@ import { talkToUltimate } from '../subagents/ui.solid.tsx'
 import { PendingAction } from '../workspaces/refs.ts'
 import { Landed, useLandings } from './landed.solid.tsx'
 import { LanderState } from './lander.solid.tsx'
-import { RowEnd, UnderRow, UnderUltimate } from './points.web.ts'
+import { UnderRow, UnderUltimate } from './points.web.ts'
 import { Project } from './project.solid.tsx'
 import { InFlight, inFlight, StandingFlights } from './root.solid.tsx'
 import { ChildRow, Row, RowMenu } from './rows.solid.tsx'
@@ -621,13 +621,6 @@ function StandingRow(props: { id?: ConversationId }) {
               </span>
             </Show>
             <span class="shrink-0 font-mono text-[10px] text-muted-foreground/70">@{name()}</span>
-            <Show when={props.id}>
-              {(id) => (
-                <span class="ml-auto self-center">
-                  <Provided point={RowEnd} input={{ conversation: id() }} />
-                </span>
-              )}
-            </Show>
           </span>
           <span class="flex w-full min-w-0 items-center gap-2 pr-5 font-mono text-[10px] leading-4 text-muted-foreground">
             <Show

@@ -10,7 +10,6 @@ Declared in `points.web.ts`, so optional extensions add to the sidebar without i
 
 - `sidebar.under-ultimate`: rows under @ultimate's (inbox fills it).
 - `sidebar.under-row`: rows under a conversation's row (side-chat shows its open side chats).
-- `sidebar.row-end`: small marks at the end of a conversation row's title line (presence shows who else is on it).
 - `sidebar.unlisted`: conversations left out of every list (side-chat names every side chat; `listed.web.ts`).
 - `sidebar.preview-up`: whether a branch has a preview running (instance provides it), shown as `preview up`.
 
@@ -85,7 +84,7 @@ only when it opens). Standing agents and subagents have no summary; touch device
 
 ## Row menu
 
-A row's `…` menu offers Workspace details (opens Info), Review changes, Rename (inline, also on double-click; Enter or
+A row's `…` menu offers Review changes, Rename (inline, also on double-click; Enter or
 blur saves, Escape cancels), Compact context (disabled while it works) and Conclude or Resume. Before concluding, the UI
 calls workspaces' `pending {ids}`; when the tree holds uncommitted files or unlanded commits, a dialog names the work
 and says its checkout is kept until it lands or is discarded. Otherwise it concludes at once, releasing clean, landed

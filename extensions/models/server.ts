@@ -93,7 +93,7 @@ const withoutUndefined = <T>(value: T): MutableJson<T> => JSON.parse(JSON.string
 export const userActions = ['login', 'answer', 'cancel', 'logout']
 export const traceSealed = true
 
-const invalidateLoginHealthBestEffort = async (host: ActionContext['host'], provider: string) =>
+const recordLoginChangeBestEffort = async (host: ActionContext['host'], provider: string) =>
   host
     .harness()
     .commit((tx) => host.emit(tx, LoginChanged, { provider }), context)
@@ -221,7 +221,7 @@ export const actions = {
         .then(() => (signal.aborted ? 'cancel' : 'complete'), credentialSafeLoginRejection)
         .then(async (status) => {
           live.delete(flowId)
-          if (status === 'complete') await invalidateLoginHealthBestEffort(host, provider)
+          if (status === 'complete') await recordLoginChangeBestEffort(host, provider)
           return queueLoginDocumentUpdate((state) => {
             state.status = status
             delete state.prompt
@@ -248,7 +248,7 @@ export const actions = {
   logout: implementAction(LogoutAction, async (args, { host }) => {
     const provider = text(args, 'provider')
     await host.modelRuntime.logout(provider)
-    await invalidateLoginHealthBestEffort(host, provider)
+    await recordLoginChangeBestEffort(host, provider)
     return null
   }),
   refreshCatalog: implementAction(RefreshCatalogAction, async (_args, { host, signal }) => {

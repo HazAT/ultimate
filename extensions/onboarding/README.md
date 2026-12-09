@@ -68,10 +68,10 @@ the agent should wait for an `onboarding.choice` input before continuing.
 The tool renderer shows a quiet, transcript-width card:
 
 - **Extensions:** optional extras as checkboxes (`choices.ts`). Two recommended rows start checked unless the user's
-  settings disable one of their extensions: **Jev (TypeSafe)** turns on `classify`, `phase` and `recall` together,
+  settings disable one of their extensions: **Jev (TypeSafe)** turns on `classify` and `recall` together,
   and **Web search (Parallel)** turns on `parallel`, with a line that Ultimate can build its own web search tool
   instead. Each says what it powers, which key it needs, what it costs and what leaves the machine. The other
-  default-off built-ins (`sounds`, `tailscale`, `health`, `cloud`; see [settings](../../docs/settings.md)) start
+  default-off built-ins (`sounds`, `tailscale`, `cloud`; see [settings](../../docs/settings.md)) start
   unchecked unless the user's settings enable them, each with its README line. Extensions already on are listed
   behind "N more are on already".
   Continue applies user-global choices with `applyFirstRun`. Both checked and unchecked choices are saved explicitly;
