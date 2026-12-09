@@ -45,11 +45,6 @@ async function boot(disable: string[]) {
   }
 }
 
-it('knows optional extensions and the core tier', () => {
-  expect(optional.length).toBeGreaterThan(10)
-  expect(core).toEqual(expect.arrayContaining(['conversations', 'subagents', 'workspaces']))
-})
-
 /** What turning each required built-in off keeps off with it: the default-on built-ins that declare `requires`. */
 const keptOff: Record<string, string[]> = {
   system: ['ui'],

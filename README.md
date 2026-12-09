@@ -42,7 +42,7 @@ What Ultimate is and why it exists, in plain words: [danielgriesser.com/ultimate
 ## How work is organised: @ultimate and its branches
 
 - **@ultimate is the project's context.** It is one ongoing conversation that compacts itself and keeps the project
-  memory (decisions, facts, lessons by slug), shown on the Memory surface (the brain button in the sidebar's project
+  memory (decisions, facts, lessons by slug), shown in Settings → Memory (the brain button in the sidebar's project
   block). Start a project by talking to @ultimate: on its first input there it
   reads the README, AGENTS.md and the repository, and writes what it learns into memory with `remember` and into
   `.ultimate/`. @ultimate maintains memory with `remember` and the memory review

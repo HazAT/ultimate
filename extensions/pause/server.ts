@@ -66,7 +66,7 @@ const HELD_WAIT_PHASES: Record<string, string[]> = {
   'ultimate.automation-run': ['deliver'],
   'board.delivery': ['deliver'],
 }
-export const passive = (record: { kind: string; state: unknown }) => {
+const passive = (record: { kind: string; state: unknown }) => {
   const phase = (record.state as { checkpoint?: { phase?: string } }).checkpoint?.phase
   return !!phase && (HELD_WAIT_PHASES[record.kind] ?? []).includes(phase)
 }

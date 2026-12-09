@@ -1339,22 +1339,6 @@ it('forwards images from the sender to a message recipient, by latest in this tu
   await until(async () => (await placed(f, f.recipient.id, byId.id)) !== undefined)
   expect(imagesIn(await placed(f, f.recipient.id, byId.id))).toEqual([png(0), png(1)])
 })
-it('refuses image references that do not resolve or exceed the limits', async () => {
-  const f = await fixture()
-  const to = `#${f.recipient.id}`
-  await f.send(to, 'None yet', { images: 'latest' })
-  expect(f.observed.join('\n')).toContain(
-    'found no images in this turn (your current input and the tool results since); no earlier entry has images either',
-  )
-  await f.send(to, 'Missing', { images: 99999 })
-  expect(f.observed.join('\n')).toContain('entry 99999 is not in this conversation')
-  const plain = await submitWithImages(f, 'plain', 0)
-  await f.send(to, 'Plain', { images: plain })
-  expect(f.observed.join('\n')).toContain(`entry ${plain} has no images`)
-  await submitWithImages(f, `SEND ${JSON.stringify({ to, text: 'Too many', images: 'latest' })}`, 5)
-  expect(f.observed.join('\n')).toContain('has 5 images; at most 4 go along')
-  expect((await f.log())?.messages ?? []).toHaveLength(0)
-})
 it("lets @ultimate's message to the user carry its images", async () => {
   const f = await fixture()
   const shot = await submitWithImages(

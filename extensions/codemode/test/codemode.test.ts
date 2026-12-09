@@ -137,42 +137,6 @@ it('names the fix when a script describes an unknown tool', async () => {
   )
 })
 
-it('keeps codemode guidance without repeating top-level tool schemas', async () => {
-  const { server } = await fixture()
-  const agent = await server.root.agent(context)
-  const extension = server.host.registry.snapshot().extension('codemode')!
-  const section = extension.sections![0]
-  const text = await section.render(
-    { conversationId: server.root.id, agent } as Parameters<typeof section.render>[0],
-    context,
-  )
-  expect(text).toContain('filter to concise findings')
-  expect(text).toContain('act on them through tools.action({extension, action, args})')
-  expect(text).toContain('at most 1000 models.classify/generateImages calls')
-  expect(text).not.toContain('jev-1.14.0')
-  expect(text).toContain('ultimate.entries(conversationId, options?) — conversation history')
-  expect(text).toContain('extensions/codemode/README.md')
-  expect(text).not.toContain('declare const ultimate')
-  expect(text).toContain('### `action`')
-  expect(agent.tools.map((tool) => tool.name)).toContain('read')
-  expect(text).not.toContain('### `read`')
-  expect(text).toMatch(
-    /Every other top-level tool except `write`, `edit` is also `await tools.<name>\(same args\)`/,
-  )
-  expect(agent.tools.map((tool) => tool.name)).not.toContain('action')
-  const tool = agent.tools.find((item) => item.name === 'codemode')!
-  expect(tool.replay).toBe('safe')
-  expect(tool.description).toContain('models.classify(')
-  const replayOf = (name: string) =>
-    server.host.registry
-      .snapshot()
-      .extension('codemode')!
-      .tools!.find((item) => item.name === name)!.replay
-  expect(replayOf('pi.codemode.models.classify')).toBe('safe')
-  expect(replayOf('pi.codemode.models.generateImages')).not.toBe('safe')
-  expect(replayOf('action')).toBe('unsafe')
-})
-
 it('keeps model-only tools callable directly but out of script bindings and guidance', async () => {
   const { server } = await fixture()
   let executions = 0

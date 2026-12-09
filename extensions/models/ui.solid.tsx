@@ -5,6 +5,8 @@ export { modelIdOf, runsOn } from './family-state.web.ts'
 export { ModelRow } from './model-row.solid.tsx'
 export { ModelSelect } from './model-select.solid.tsx'
 export { FamilyDot, useFamilies } from './readers.solid.tsx'
+/** The family the shown conversation runs on, undefined when its model is no family's (a pick by id). */
+export { useConversationFamily } from './readers.solid.tsx'
 /** The composer's model and thinking chip over a pick kept outside any conversation (`ModelPick`). */
 export { PickControl } from './toolbar.solid.tsx'
 /**

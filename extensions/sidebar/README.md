@@ -9,7 +9,7 @@ it had as part of conversations.
 Declared in `points.web.ts`, so optional extensions add to the sidebar without it importing them:
 
 - `sidebar.under-ultimate`: rows under @ultimate's (the board fills it).
-- `sidebar.under-row`: rows under a conversation's row (side-chat shows its open side chats).
+- `sidebar.under-row`: rows under a conversation's row .
 - `sidebar.unlisted`: conversations left out of every list (side-chat names every side chat; `listed.web.ts`).
 - `sidebar.preview-up`: whether a branch has a preview running (instance provides it), shown as `preview up`.
 
@@ -25,7 +25,7 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
 - **Project** (`project.solid.tsx`): a bar of its colour (`ProjectSwatch`), its prettified folder name and its path
   from home (`#<worktree>` in a branch checkout, `preview · …` on a preview), and, when `origin` is on GitHub, its
   `owner/repo` with `private` or `public` (workspaces' `repo`). A brain and the memory count (`useMemorySummary`,
-  `root.solid.tsx`, @ultimate's memories by kind in its title) open lineage's Memory surface. Conversation 1, which
+  `root.solid.tsx`, @ultimate's memories by kind in its title) open Settings → Memory. Conversation 1, which
   holds the project's shared documents, is listed nowhere.
 - **@ultimate**: `working`, `idle` or amber `N waiting on you` (its open questions to you), and the age of its latest
   message. It opens @ultimate through `subagents.standing {name: 'ultimate'}`, also before its conversation exists.
@@ -36,14 +36,13 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
   (`StandingFlights`), folded by default, with an amber count of those that wait on you or failed.
 - **Landed** (`landed.solid.tsx`): the latest 50 `workspaces.landed` events (workspaces' `landings`, read again when
   the live event feed shows a new one), newest first, one row per
-  feature: its tag, `×N`, the commits summed and the age. The count opens the range in Review when Review is
-  available and the group's landings follow each other on the target (`groupRange`, `landings.web.ts`); otherwise a
-  single landing on a GitHub `origin` links its compare URL as ↗, and else the count is plain. A row opens the
+  feature: its tag, `×N`, the commits summed and the age. A single landing on a GitHub `origin` links its compare URL
+  as ↗; otherwise the count is plain. A row opens the
   conversation that landed it at its submit point. Five show; `+N more` unfolds the rest (`landedAll`).
 - The `sidebar.top` slot: background work optional extensions contribute.
 - **In flight · N** (`InFlight`): every open branch, newest input first. A branch is open until it is
   concluded or landed after its latest input. Each row shows its title, feature tag, state and age. A branch with a
-  worktree also shows `N commits` not yet on its target and `+ N edits`, each opening Review (workspaces' `progress`,
+  worktree also shows `N commits` not yet on its target and `+ N edits` (workspaces' `progress`,
   read again only when an agent commits, a worktree changes or a run starts or ends, never on a timer). Its
   subagents follow at any depth (`ChildRow`: mark, role, `#id`, state).
 - **Earlier · N**, then **Concluded · N**, both collapsed: landed branches and older conversations, nested under their
@@ -83,7 +82,7 @@ only when it opens). Standing agents and subagents have no summary; touch device
 
 ## Row menu
 
-A row's `…` menu offers Review changes, Rename (inline, also on double-click; Enter or
+A row's `…` menu offers Rename (inline, also on double-click; Enter or
 blur saves, Escape cancels), Compact context (disabled while it works) and Conclude or Resume. Before concluding, the UI
 calls workspaces' `pending {ids}`; when the tree holds uncommitted files or unlanded commits, a dialog names the work
 and says its checkout is kept until it lands or is discarded. Otherwise it concludes at once, releasing clean, landed

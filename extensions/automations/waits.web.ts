@@ -5,7 +5,7 @@ export function timerWaits(
   standing: Readonly<Record<string, number>> | null | undefined,
 ) {
   return (automations ?? [])
-    .filter((a) => a.enabled)
+    .filter((a) => a.enabled && a.schedule?.kind === 'at')
     .map((a) => ({
       name: a.name,
       nextAt: a.nextAt,

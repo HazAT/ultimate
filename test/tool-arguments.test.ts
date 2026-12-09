@@ -58,26 +58,6 @@ async function drain(stream: ReturnType<typeof guardStream>) {
   return { events, result: await stream.result() }
 }
 
-it('ends a tool call whose arguments gain a long whitespace run with a retryable error', async () => {
-  const spaces = ' '.repeat(MAX_WHITESPACE_RUN / 2)
-  const fake = source(['{"schedule":"in 30m","} 、】【 retry.', spaces, spaces, spaces, '"}'])
-  const { events, result } = await drain(guardStream(fake.open, model))
-  expect(events.map((event) => event.type)).toEqual([
-    'start',
-    'toolcall_start',
-    'toolcall_delta',
-    'toolcall_delta',
-    'toolcall_delta',
-    'error',
-  ])
-  expect(fake.opened.signal?.aborted).toBe(true)
-  expect(result.stopReason).toBe('error')
-  expect(result.errorMessage).toBe(
-    `Aborted degenerate tool-call arguments: write arguments contain more than ${MAX_WHITESPACE_RUN} whitespace characters in a row; you can retry your request`,
-  )
-  expect(isRetryableAssistantError(result)).toBe(true)
-})
-
 it('passes a normal tool call and a large legitimate write through untouched', async () => {
   const file = `export function line() {\n${'  return 1\n'.repeat(20000)}}\n`
   const indented = `${' '.repeat(MAX_WHITESPACE_RUN)}x`

@@ -41,8 +41,8 @@ slug (`^[a-z0-9][a-z0-9-]{0,47}$`): `{ kind: 'decision' | 'fact' | 'lesson' | 'a
   `archive` memory is the exception: a shelved feature's whole archive entry in its body (the `archive` skill), kept
   until the user drops the feature for good.
 
-The **Memory** surface (`MEMORY_SURFACE` in `ui.solid.tsx`, opened from the brain button in the sidebar's project
-block) shows the memory grouped into Decisions, Facts, Lessons and Archived, newest first, with a filter and the count.
+**Settings → Memory** (`MEMORY_SECTION` in `ui.solid.tsx`, opened from the brain button in the sidebar's project
+block or ⌘K "Memory…"; collapsed, it reads `12 memories`) shows the memory grouped into Decisions, Facts, Lessons and Archived, newest first, with a filter and the count.
 A row expands to its body and source; its trash icon calls `forget`. `useOpenMemory(slug?)` and `MemoryChip` open it on
 one memory.
 

@@ -40,7 +40,7 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
 })
 
 import { store } from '../../web/src/sdk/client.ts'
-import { events, useCopy, useEvent, useEvents, useRestart } from '../../web/src/sdk/solid.ts'
+import { useCopy, useEvents, useRestart } from '../../web/src/sdk/solid.ts'
 
 const system = (generation: number, booted = 0) =>
   ({ process: { pid: 7, generation, booted } }) as unknown as SystemInfo
@@ -161,17 +161,6 @@ it('reads the newest events of the kinds asked for, newest first, following the 
   setLimit(3)
   flush()
   expect(latest()?.map((event) => event.data.n)).toEqual([4, 3, 1])
-})
-
-it('hears bus events while mounted', () => {
-  const heard: unknown[] = []
-  renderSolid(() => {
-    useEvent('test:ping', (data) => heard.push(data))
-    return null
-  })
-  flush()
-  events.emit('test:ping', 1)
-  expect(heard).toEqual([1])
 })
 
 it('marks a copy for a moment', async () => {

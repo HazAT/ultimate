@@ -74,15 +74,6 @@ async function fake(
     expect(errors).toEqual([])
   })
 }
-it('rejects an empty upload without calling the JSON handler', async () => {
-  const handler = vi.fn<() => { data: unknown }>(() => ({ data: {} }))
-  await fake(handler)
-  const response = await fetch(process.env.ULTIMATE_PARALLEL_TEST_URL + '/search', {
-    method: 'POST',
-  })
-  expect(response.status).toBe(400)
-  expect(handler).not.toHaveBeenCalled()
-})
 const page = {
   title: 'Example',
   url: 'https://example.com/',

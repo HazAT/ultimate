@@ -44,7 +44,7 @@ const LastRunBuildAndInstructionHashes = defineDoc<{
 })
 export const docs = [LastRunBuildAndInstructionHashes]
 
-export function buildNote(
+function buildNote(
   build: ReturnType<ExtensionHost['build']>,
   seen: string,
   landed: Landing[] = [],

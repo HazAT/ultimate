@@ -23,10 +23,10 @@ Ids that no command has are kept and ignored, so a shortcut for an extension tha
 
 ## UI
 
-It replaces the System surface's read-only **Shortcuts** tab (palette: `Keyboard shortcuts`) with one that lists
-every command by extension, with search and a filter (bound, all, changed, problems). Keys the page registers that
+**Settings → Keyboard shortcuts** (palette: `Keyboard shortcuts`) lists every command by extension, with search and a
+filter (bound, all, changed, problems); collapsed, it reads `24 shortcuts · 2 changed · 1 problem`. Keys the page registers that
 are not commands (a toast region's F6, the talk key) follow under **other keys**, read-only, with a line saying only
-commands can change theirs. On a phone the tab fills the screen like the rest of System.
+commands can change theirs.
 
 - **Record:** press a row's shortcut, then the new keys; Esc or leaving the field cancels. The field takes every key
   it records (`preventDefault`), so ⌘B records instead of toggling the sidebar. Recording needs a hardware keyboard;
@@ -35,6 +35,6 @@ commands can change theirs. On a phone the tab fills the screen like the rest of
   screens.
 - **Problems:** keys two commands share when one of them was changed (only one of them runs), keys the browser keeps
   (⌘W, ⌘T) and keys it gives up (⌘⇧V, paste as plain text).
-- Recording the same keys as the default resets the row. A failed save shows its error in the tab's header.
+- Recording the same keys as the default resets the row. A failed save shows its error above the list.
 
 Not covered: conflicts that depend on where a command applies (its `when`), and changing keys that are not commands.

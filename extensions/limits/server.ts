@@ -26,12 +26,12 @@ export const docs = [State]
 
 export const CODEX = 'openai-codex'
 const CLAUDE = 'claude-code'
-export const CODEX_EVERY = 10 * 60_000
+const CODEX_EVERY = 10 * 60_000
 const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
 type Host = Pick<ExtensionHost, 'harness' | 'modelRuntime' | 'onOpen'>
 
-export const codexDue = (state: LimitsState | undefined, now: number) =>
+const codexDue = (state: LimitsState | undefined, now: number) =>
   (state?.codexAskedAt ?? 0) + CODEX_EVERY <= now
 
 const accountOf = (token: string) => {

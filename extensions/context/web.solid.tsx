@@ -1,137 +1,196 @@
-import type { SystemMessage } from '@earendil-works/pi-ai'
-import { estimateTextTokens } from '@earendil-works/pi-ai/utils/estimate'
-import type { EntryRecord } from '@earendil-works/pi-durable'
 import { ChevronRight } from '@lucide/solid'
-import { createMemo, For, Show } from 'solid-js'
+import { For, Show } from 'solid-js'
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
+import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
+import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import {
+  cn,
   defineWebExtension,
   formatTokens,
-  useConversationId,
-  useConversationSummary,
-  useTranscript,
+  keepLast,
+  useAction,
+  useAgent,
+  useDoc,
 } from '@/sdk/solid'
+import { familyColor, familyTitle } from '../../lib/families.shared.ts'
+import { ContextDoc } from '../conversations/refs.ts'
+import { FamilyDot, useConversationFamily } from '../models/ui.solid.tsx'
+import { PromptAction } from './refs.ts'
+import type { Part } from './refs.ts'
 
-type Part = { name: string; tokens: number; hint: string }
+const sum = (parts: Part[]) => parts.reduce((total, part) => total + part.tokens, 0)
+const tone = (percent: number) =>
+  percent > 90 ? 'text-error' : percent > 70 ? 'text-warning' : undefined
 
-const systemOf = (entry: EntryRecord | undefined): SystemMessage | undefined => {
-  const message = entry?.model?.[0]
-  return entry?.kind === 'pi.system' && message?.role === 'system' ? message : undefined
-}
-const startsContext = (entry: EntryRecord) =>
-  entry.kind === 'pi.reset' || entry.kind === 'pi.compaction'
-const firstLine = (text: string) =>
-  text
-    .split('\n')
-    .map((line) => line.replace(/^[#>*\-\s]+/, '').trim())
-    .find((line) => line && !line.startsWith('<')) ?? ''
-
-function startPrompt(entries: readonly EntryRecord[], id: number | undefined) {
-  const own = Math.max(
-    0,
-    entries.findIndex((entry) => entry.conversationId === id),
-  )
-  let last = own
-  while (last + 1 < entries.length && !entries[last + 1].model?.some((m) => m.role === 'assistant'))
-    last++
-  let from = own
-  while (from > 0 && !startsContext(entries[from])) from--
-  const sections = new Map<string, string>()
-  const tools = new Map<string, NonNullable<SystemMessage['toolsAdded']>[number]>()
-  for (const entry of entries.slice(from, last + 1)) {
-    const message = systemOf(entry)
-    if (!message) continue
-    for (const [key, value] of Object.entries(message.sections ?? {}))
-      if (value === null) sections.delete(key)
-      else sections.set(key, value)
-    for (const tool of message.toolsRemoved ?? []) tools.delete(tool.name)
-    for (const tool of message.toolsAdded ?? []) tools.set(tool.name, tool)
-  }
-  if (sections.size === 0 && tools.size === 0) return undefined
-  const parts = {
-    sections: [...sections].map(([name, text]) => ({
-      name,
-      tokens: estimateTextTokens(text),
-      hint: firstLine(text),
-    })),
-    tools: [...tools.values()].map((tool) => ({
-      name: tool.name,
-      tokens: estimateTextTokens(JSON.stringify(tool)),
-      hint: tool.description.split('\n')[0],
-    })),
-  }
-  const sum = (items: Part[]) => items.reduce((total, item) => total + item.tokens, 0)
-  return { ...parts, prompt: sum(parts.sections), tool: sum(parts.tools) }
-}
-
-function Rows(props: { title: string; parts: Part[]; tokens: number }) {
+function Row(props: { group: string; part: Part }) {
   return (
-    <>
+    <Collapsible class="group/part">
+      <CollapsibleTrigger
+        aria-label={`${props.group} ${props.part.name}`}
+        class="flex h-6 w-full items-center gap-2 px-3 text-left hover:bg-accent/40"
+      >
+        <ChevronRight class="size-3 shrink-0 text-muted-foreground/70 transition-transform group-data-open/part:rotate-90" />
+        <span class="w-40 shrink-0 truncate text-foreground/85">{props.part.name}</span>
+        <span class="min-w-0 flex-1 truncate text-muted-foreground/70">{props.part.hint}</span>
+        <span class="w-12 shrink-0 text-right text-muted-foreground tabular-nums">
+          {formatTokens(props.part.tokens)}
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <pre class="mx-3 my-1 max-h-80 overflow-auto rounded-sm bg-muted/40 p-2 text-[11px] leading-4 whitespace-pre-wrap text-foreground/80">
+          {props.part.text}
+        </pre>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function Rows(props: { title: string; parts: Part[] }) {
+  return (
+    <Show when={props.parts.length > 0}>
       <div class="flex items-baseline gap-2 px-3 pt-3 pb-1">
         <span class="section-label">{props.title}</span>
         <span class="text-muted-foreground/70">{props.parts.length}</span>
-        <span class="ml-auto text-foreground/85 tabular-nums">{formatTokens(props.tokens)}</span>
+        <span class="ml-auto text-foreground/85 tabular-nums">
+          {formatTokens(sum(props.parts))}
+        </span>
       </div>
       <For each={props.parts} keyed={(part) => part.name}>
-        {(part) => (
-          <div class="flex h-6 items-center gap-2 px-3">
-            <span class="w-44 shrink-0 truncate text-foreground/85">{part().name}</span>
-            <span class="min-w-0 flex-1 truncate text-muted-foreground/70">{part().hint}</span>
-            <span class="w-12 shrink-0 text-right text-muted-foreground tabular-nums">
-              {formatTokens(part().tokens)}
-            </span>
-          </div>
-        )}
+        {(part) => <Row group={props.title} part={part()} />}
       </For>
+    </Show>
+  )
+}
+
+function Breakdown() {
+  const agent = useAgent()
+  const family = useConversationFamily()
+  const usage = useDoc(ContextDoc)
+  const prompt = useAction(PromptAction, null, { onError: keepLast, on: () => usage()?.entry })
+  return (
+    <>
+      <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-3 py-2.5 text-muted-foreground">
+        <Show when={family()}>
+          {(shown) => (
+            <>
+              <span>family</span>
+              <span class="flex items-center gap-1.5" style={{ color: familyColor(shown().color) }}>
+                <FamilyDot color={shown().color} />
+                {familyTitle(shown().name)}
+              </span>
+            </>
+          )}
+        </Show>
+        <span>model</span>
+        <span class="truncate text-foreground/85">
+          {agent().model ? `${agent().model!.provider}/${agent().model!.modelId}` : 'none'}
+          {agent().thinkingLevel ? ` · ${agent().thinkingLevel}` : ''}
+        </span>
+        <Show when={usage()?.window}>
+          {(window) => (
+            <>
+              <span>context</span>
+              <span class="text-foreground/85 tabular-nums">
+                {usage()?.tokens === undefined
+                  ? `? of ${window().toLocaleString()} tokens`
+                  : `${usage()!.estimated ? 'about ' : ''}${usage()!.tokens!.toLocaleString()} of ${window().toLocaleString()} tokens`}
+              </span>
+            </>
+          )}
+        </Show>
+      </div>
+      <div class="max-h-[70vh] overflow-y-auto border-t border-border/70 pb-2">
+        <Show
+          when={prompt.data()}
+          fallback={
+            <p class="px-3 pt-3 text-muted-foreground/70">
+              {prompt.error() ? 'Could not read the prompt' : 'Reading the prompt…'}
+            </p>
+          }
+        >
+          {(shown) => (
+            <>
+              <Rows parts={shown().sections} title="System prompt" />
+              <Rows parts={shown().skills} title="Skills" />
+              <Rows parts={shown().tools} title="Tools" />
+            </>
+          )}
+        </Show>
+        <p class="px-3 pt-2 font-sans text-[11.5px] text-muted-foreground/70">
+          The current context, estimated at 3.5 characters per token.
+        </p>
+      </div>
     </>
   )
 }
 
-function Start() {
-  const entries = useTranscript()
-  const id = useConversationId()
-  const summary = useConversationSummary(id)
-  const prompt = createMemo(() => startPrompt(entries(), id()))
-  const agent = () => {
-    const title = summary()?.title
-    return title?.startsWith('@') ? title : (summary()?.label ?? 'agent')
-  }
+function AgentContext() {
+  const agent = useAgent()
+  const family = useConversationFamily()
+  const usage = useDoc(ContextDoc)
+  const percent = () => usage()?.percent
   return (
-    <Show when={prompt()}>
-      {(shown) => (
-        <Collapsible
-          class="group/context rounded-md border border-border/70 bg-card/40 font-mono text-[11.5px] max-md:hidden"
-          data-context-header="start"
-          data-ui="turn-header"
-        >
-          <CollapsibleTrigger
-            aria-label={`Toggle start context #${id()}`}
-            class="flex h-8 w-full items-center gap-2 px-2.5 text-left text-muted-foreground transition-colors hover:bg-accent/40"
+    <Show when={agent().model}>
+      {(model) => (
+        <Popover>
+          <StatusPopoverTrigger
+            aria-label="Agent context"
+            class="mx-0 h-7 px-2 font-mono text-[11.5px] text-muted-foreground"
           >
-            <ChevronRight class="size-3 shrink-0 text-muted-foreground/70 transition-transform group-data-open/context:rotate-90" />
-            <span class="truncate text-foreground/90">{agent()}</span>
-            <span class="ml-auto shrink-0">
-              {`${shown().sections.length} sections · ${shown().tools.length} tools`}
+            <Show when={family()}>
+              {(shown) => (
+                <span
+                  class="flex items-center gap-1.5"
+                  style={{ color: familyColor(shown().color) }}
+                >
+                  <FamilyDot color={shown().color} />
+                  <span class="max-md:hidden">{familyTitle(shown().name)}</span>
+                </span>
+              )}
+            </Show>
+            <span
+              class="max-w-56 truncate max-md:hidden"
+              style={{ color: family() ? familyColor(family()!.color) : undefined }}
+            >
+              {model().modelId}
             </span>
-            <span class="shrink-0 text-foreground/85 tabular-nums">
-              {formatTokens(shown().prompt + shown().tool)}
-            </span>
-          </CollapsibleTrigger>
-          <CollapsibleContent class="border-t border-border/70 pb-2">
-            <Rows parts={shown().sections} title="System prompt" tokens={shown().prompt} />
-            <Rows parts={shown().tools} title="Tools" tokens={shown().tool} />
-            <p class="px-3 pt-2 font-sans text-[11.5px] text-muted-foreground/70">
-              Estimates at 3.5 characters per token.
-            </p>
-          </CollapsibleContent>
-        </Collapsible>
+            <Show when={agent().thinkingLevel}>
+              <span class="text-muted-foreground/70 max-md:hidden">{agent().thinkingLevel}</span>
+            </Show>
+            <Show when={usage()?.window}>
+              {(window) => (
+                <span class={cn('flex items-center gap-1.5 tabular-nums', tone(percent() ?? 0))}>
+                  <span class="relative h-1.5 w-6 overflow-hidden rounded-full bg-muted">
+                    <span
+                      class="absolute inset-y-0 left-0 rounded-full bg-current opacity-70"
+                      style={{ width: `${Math.min(100, percent() ?? 0)}%` }}
+                    />
+                  </span>
+                  {percent() === undefined ? '?' : `${percent()!.toFixed(0)}%`}
+                  <span class="text-muted-foreground/70 max-md:hidden">
+                    {usage()?.tokens === undefined ? '' : formatTokens(usage()!.tokens!)}/
+                    {formatTokens(window())}
+                  </span>
+                </span>
+              )}
+            </Show>
+          </StatusPopoverTrigger>
+          <PopoverContent
+            align="end"
+            class="w-[34rem] max-w-[calc(100vw-1rem)] p-0 font-mono text-[11.5px]"
+          >
+            <Breakdown />
+          </PopoverContent>
+        </Popover>
       )}
     </Show>
   )
 }
 
-export default defineWebExtension({ slots: { 'transcript.start': [Start] } })
+export default defineWebExtension({
+  slots: { 'header.right': [{ component: AgentContext, order: -1 }] },
+})

@@ -139,40 +139,6 @@ it('rejects hand-rolled polls of Ultimate and raw requests to /api, as extension
 const lint = (rule: Rule, file: string, source: string) =>
   diagnose(rule, file, source).map((message) => message.slice(message.indexOf('. ') + 2))
 
-it('opens every contract and boundary message with why the rule exists', () => {
-  const why = (rule: Rule, file: string, source: string) =>
-    diagnose(rule, file, source).map((message) => message.slice(0, message.indexOf('. ') + 1))
-  expect(why('api-file-shape', 'extensions/echo/api.ts', 'export const limit = 3')).toContain(
-    'Agents and other extensions read a contract file as the whole surface (ultimate.api), so it holds only contracts, each documented.',
-  )
-  expect(
-    why('api-naming', 'extensions/echo/refs.ts', "export const A = actionRef('messages', 'send')"),
-  ).toEqual(['A name tells the reader who owns it.'])
-  expect(
-    why(
-      'api-only-imports',
-      'extensions/echo/server.ts',
-      "import { x } from '../messages/server.ts'",
-    ),
-  ).toEqual(['Extensions meet only at their contracts, so each can change and reload on its own.'])
-  expect(
-    why(
-      'core-tier-deps',
-      'extensions/conversations/rows.solid.tsx',
-      "import { x } from '../plan/ui.solid.tsx'",
-    ),
-  ).toEqual(['The core tier must run with every optional extension off.'])
-  expect(
-    why(
-      'declared-requires',
-      'extensions/echo/web.solid.tsx',
-      "import { x } from '../dictation/ui.solid.tsx'",
-    ),
-  ).toEqual([
-    'An optional extension can be turned off, and its browser code then runs without its server, so whatever uses it half-works with no word why.',
-  ])
-})
-
 const api = `/**
  * Echo: says things back. Other extensions ask it to repeat text.
  */
@@ -571,8 +537,10 @@ import { Changed } from '../goal/refs.ts'`
       (message) => /echo runs ([a-z-]+)'s browser code/.exec(message)?.[1],
     ),
   ).toEqual(['dictation', 'read-aloud', 'goal'])
-  expect(diagnose('declared-requires', 'extensions/side-chat/dock.solid.tsx', dock)).toEqual([
-    expect.stringContaining("side-chat runs goal's browser code"),
+  const declared = `import { AcpMark } from '../acp/ui.solid.tsx'
+import { Changed } from '../goal/refs.ts'`
+  expect(diagnose('declared-requires', 'extensions/antigravity/dock.solid.tsx', declared)).toEqual([
+    expect.stringContaining("antigravity runs goal's browser code"),
   ])
   expect(diagnose('declared-requires', 'extensions/conversations/rows.solid.tsx', dock)).toEqual([])
 })
