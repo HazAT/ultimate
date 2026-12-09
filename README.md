@@ -30,7 +30,7 @@ What Ultimate is and why it exists, in plain words: [danielgriesser.com/ultimate
 - **One familiar core everywhere.** The conversation, Pi's tools, the model and login, and the way it works are the same
   in every project; only the project's own pieces differ. Your personal additions live in `~/.ultimate/` and follow you
   to every project.
-- **Built-ins you switch on and off.** A fresh Ultimate is Pi's coding agent with its built-ins: subagents, plans,
+- **Built-ins you switch on and off.** A fresh Ultimate is Pi's coding agent with its built-ins: subagents, goals,
   documents, automations, remote access and the rest ship in the clone (see "Building blocks" below).
 - **A forest of conversation trees.** Talk to @ultimate in its conversation: it starts coordinator branches that do
   the work and report back (see "How work is organised" below).
@@ -245,7 +245,7 @@ stays docked on every surface, and the choice is durable: reloads, other tabs, a
 - Change something in `server/` and ask it to `restart`: a new process boots and type-checks next to the old one, and the
   conversation carries on in the new generation. A failed boot rolls back.
 - Press `Ctrl+Alt+B` for the right panel: To-dos, Tasks, Activity, Automations (schedules and watching scripts),
-  Agents, Documents (the plan, the codemode store, and every other extension document), Info (workspace, model,
+  Agents, Documents (the codemode store, and every other extension document), Info (workspace, model,
   build, machine, skills) and Extensions, each a tab; Secrets and Claude Code open from ⌘K.
 - Use @ultimate's row at the top of the sidebar (on phones, the top-bar **@ultimate** button) to ask for work, explore an idea, or start an independent line of work. Its messages and questions appear in its transcript, with answer cards beneath questions; open questions also wait at the top of the right panel's To-dos tab until you answer or dismiss them, and @ultimate's mark turns amber meanwhile.
 

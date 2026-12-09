@@ -186,7 +186,7 @@ export interface DocumentProps {
   conversationId: ConversationId
 }
 /**
- * How the Documents tab shows one kind of extension document, a server facet's `docs` export (`ultimate.plan`).
+ * How the Documents tab shows one kind of extension document, a server facet's `docs` export (`goal`).
  * Kinds without one show as a JSON tree.
  */
 export interface DocumentContribution {

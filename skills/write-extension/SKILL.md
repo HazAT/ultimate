@@ -20,7 +20,7 @@ The folder name is the extension name. New UI is a new folder, never a change to
 ## 2. Copy the closest extension
 
 Read the table at the top of `extensions/README.md` and open the extension it names for what you build
-(`status-line`, `models`, `todos`, `coding-tools`, `plan`, the Commits example in `docs/extensions/example-app.md`). Copy its shape; change the content.
+(`status-line`, `models`, `todos`, `coding-tools`, `goal`, the Commits example in `docs/extensions/example-app.md`). Copy its shape; change the content.
 
 ## 3. Pick the facets
 

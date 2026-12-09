@@ -13,8 +13,8 @@ existing extension and change it, then open only the [topic](#topics) you need:
 - A right-panel tab: `todos`, `subagents`.
 - Toolbar buttons, dialogs, commands, a popover: `models`.
 - A status-line action, an entry renderer over core: `self`.
-- An extension document in the UI (`useDoc`): `plan`, `codemode` (renderers), `models` (`useDoc`); a renderer for
-  your document (Documents tab): `plan`.
+- An extension document in the UI (`useDoc`): `goal`, `codemode` (renderers), `models` (`useDoc`); a renderer for
+  your document (Documents tab): `codemode`.
 - Toasts or other global overlays: `notices`.
 
 ## An extension's files

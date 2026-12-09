@@ -13,7 +13,7 @@ Declared in `points.web.ts`, so optional extensions add to the sidebar without i
 - `sidebar.unlisted`: conversations left out of every list (side-chat names every side chat; `listed.web.ts`).
 - `sidebar.preview-up`: whether a branch has a preview running (instance provides it), shown as `preview up`.
 
-It renders conversations' points (`conversations.phase`, `conversations.task`, `conversations.epic`) and the
+It renders conversations' points (`conversations.phase`) and the
 `sidebar.top` slot. Rows open conversations through `shell.switchConversation`, which brings the Agent surface back from
 another surface such as lineage's Memory.
 
@@ -44,9 +44,8 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
 - **In flight · N** (`InFlight`): every open branch, newest input first. A branch is open until it is
   concluded or landed after its latest input. Each row shows its title, feature tag, state and age. A branch with a
   worktree also shows `N commits` not yet on its target and `+ N edits`, each opening Review (workspaces' `progress`,
-  read again only when an agent commits, a worktree changes or a run starts or ends, never on a timer). A coordinator
-  working its epic itself shows `E1 · <title>` first (`EpicLine`); its subagents follow at any depth (`ChildRow`:
-  mark, plan chip, role, `#id`, state).
+  read again only when an agent commits, a worktree changes or a run starts or ends, never on a timer). Its
+  subagents follow at any depth (`ChildRow`: mark, role, `#id`, state).
 - **Earlier · N**, then **Concluded · N**, both collapsed: landed branches and older conversations, nested under their
   source (`branchOf`) with one indent per depth. Isolated rows carry a `#<id>` badge.
 
@@ -77,7 +76,7 @@ A row's mark pulses while it or any subagent works and is solid when an answer a
 `ext.conversations.seenSince`, recorded once when seen tracking first loads, so a branch that answers without ever
 being opened still reads as unread; any other unrecorded conversation counts as seen. A conversation
 with owned children has an expandable Sub-agents group (`ext.conversations.expanded`) with each child's role, state
-and latest activity, or its plan task.
+and latest activity.
 
 Hovering a branch's row opens its summary history (`summaries.solid.tsx`, the conversations `summaries` action, read
 only when it opens). Standing agents and subagents have no summary; touch devices have no hover.

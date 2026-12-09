@@ -76,8 +76,7 @@ weighs in, the review branch asks the user, and @ultimate applies the chosen ops
 - `leaveNote(to, text, source?)` writes without waking.
 - `remember(ops, ctx)` and `memories(ctx)`: one memory batch, and the memory.
 
-The forking commit emits `lineage.branched` `{ id, from, at, intent, title? }` (`Branched` in `api.ts`); plan reads
-`lineage.branch` (`Branch`, `{ from, at, intent }`) to empty an inherited plan.
+The forking commit emits `lineage.branched` `{ id, from, at, intent, title? }` (`Branched` in `api.ts`).
 
 ## UI
 

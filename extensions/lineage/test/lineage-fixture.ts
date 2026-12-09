@@ -19,7 +19,7 @@ beforeAll(async () => {
     join(ultimateRoot, '.ultimate/settings.json'),
     JSON.stringify({
       summaryModel: 'unavailable/test',
-      extensions: { enable: ['plan', 'subagents'] },
+      extensions: { enable: ['subagents'] },
     }),
   )
 })

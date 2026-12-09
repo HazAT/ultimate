@@ -1,5 +1,5 @@
 The project's short list of open loops, each owned by the user or @ultimate. No priorities, due dates, tags or
-nesting: for planned work with tasks and reviews, use `plan`.
+nesting: for work toward an outcome with criteria and tasks, use `goal`.
 
 ## State
 

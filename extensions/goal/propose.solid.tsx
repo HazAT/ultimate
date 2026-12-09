@@ -5,7 +5,6 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import {
   Card,
   PromptBox,
-  ROOT,
   api,
   errorMessage,
   formatTime,
@@ -13,15 +12,15 @@ import {
   writerNow,
   type ToolCallView,
 } from '@/sdk/solid'
-import { openUltimate, useOpenGoal } from './chip.solid.tsx'
+import { openUltimate, useUltimate } from './chip.solid.tsx'
 import { GoalDoc, StartAction } from './refs.ts'
 
 const words = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
 export function ProposedGoal(props: { call: ToolCallView }) {
-  const doc = useDocOf(() => ROOT, GoalDoc)
+  const doc = useDocOf(useUltimate(), GoalDoc)
   const started = () => doc()?.goals.find((goal) => goal.proposal === props.call.id)
-  const open = useOpenGoal()
+  const open = () => doc()?.goals.find((goal) => !goal.ended)
   const proposed = () => words(props.call.args.text)
   return (
     <Card data-goal-proposal={props.call.id}>
@@ -101,7 +100,7 @@ function StartForm(props: { call: string; text: string; blocked?: number }) {
           >
             {(id) => (
               <span data-goal-blocked>
-                <span class="text-foreground">Goal {id()} is still open.</span> End it first.
+                <span class="text-foreground">Goal {id()} is still open.</span> It ends first.
               </span>
             )}
           </Show>

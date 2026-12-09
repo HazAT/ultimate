@@ -50,10 +50,15 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
    conversation. Status keeps only what the projects rail reads. Watchdog stays as code: its retry checks the
    conversation at fire time and sends its own request id, which an automation's fire cannot do.
 
+9. **One goal.** Plan and goal become one `goal` ledger per conversation: binary criteria, tasks linked to children,
+   decisions with their reasons and a `handsOff` flag. A coordinator's feature is its own goal; hands-off is @ultimate's
+   goal with `handsOff`, still started only by the user, with its reminder kept as the built-in automation. The `plan`
+   tool and extension go with epic/task keys, the root task index, criteria estimates and their task chips, sidebar epic
+   line and landing note; one composer pill shows the shown conversation's open goal.
+
 ## Later
 
-- **One board:** messages, questions, inbox, notices and to-dos become one; plan and goal become one; review moves into
-  workspaces.
+- **One board:** messages, questions, inbox, notices and to-dos become one; review moves into workspaces.
 - **The fleet with Alchemy:** main Ultimate on Linux knows every instance, starts new ones in projects, collects their
   digests and deploys through an Alchemy stack. Pi in a Durable Object only for small agents without coding tools.
 - **Install:** the npm package `ultimate` ships the source plus a small installer CLI; `ultimate` starts the main

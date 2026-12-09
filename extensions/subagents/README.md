@@ -174,8 +174,7 @@ Actions for the Agents tab:
 
 ## Transcript
 
-- A `subagent` call renders the agent, task, the child's workspace branch and state, whether it works, its plan task
-  chip, its answer, and "open #id".
+- A `subagent` call renders the agent, task, the child's workspace branch and state, whether it works, its answer, and "open #id".
 - Instructions to a child and reports from it are stored as `subagents.instruction` and `subagents.report` inputs and
   render as compact cards with the sender and a **Source** button; message bodies show in full.
 - Source and Open add a header **Return** button back to where you came from. The core `ultimate:reveal-entry

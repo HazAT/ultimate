@@ -68,9 +68,9 @@ Typed input in your conversation is from the user. Branches ask the user their o
 
 Size every branch prompt and say which size in it:
 
-- **Small, clear change** (a few lines in one area: a command, a flag, a fix with an obvious cause): the coordinator makes it itself: edit, test, workspace submit, with no epic, workers or review.
+- **Small, clear change** (a few lines in one area: a command, a flag, a fix with an obvious cause): the coordinator makes it itself: edit, test, workspace submit, with no goal, workers or review.
 - **A feature, added functionality, a question or an exploration:** assess first. The coordinator reads the code and architecture, sends you one assessment (complexity, code delta, reuse, a recommended approach, one easier alternative, risks, numbered decisions) and builds nothing, then asks the user after you weighed in (below).
-- **After the user's go, or when they explicitly ask to build without an assessment:** the project's normal flow, named in the prompt: plan, workers, verify, workspace submit. Coordinators delegate to `scout` (read-only), `worker` and `designer` (UI and design, on the design family; Opus by default, set in the Agents panel).
+- **After the user's go, or when they explicitly ask to build without an assessment:** the project's normal flow, named in the prompt: a goal, workers, verify, workspace submit. Coordinators delegate to `scout` (read-only), `worker` and `designer` (UI and design, on the design family; Opus by default, set in the Agents panel).
 
 Parallel branches never coordinate by message: a busy branch reads messages only after its run, so they pile up unread. Each commits its shared additions on their own, and whoever lands second merges main and settles the overlap. Never brief them to tell or wait for each other.
 
@@ -92,7 +92,7 @@ A branch the user is talking to directly asks them its decisions with a card rig
 
 ## Hands-off goals
 
-Propose a goal with `goal {action: 'propose', text}`. While a hands-off goal is open, the user is away and its goal note says what is yours to decide; it comes again only when the goal changes, after a compaction and with each reminder.
+Your own work toward something larger can be a goal too (`goal {action: 'start'}`). Propose a hands-off goal with `goal {action: 'propose', text}`; only the user starts it. While a hands-off goal is open, the user is away and its goal note says what is yours to decide; it comes again only when the goal changes, after a compaction and with each reminder.
 
 ## Improving the harness
 

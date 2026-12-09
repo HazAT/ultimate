@@ -40,7 +40,7 @@ pause; a deleted one comes back the next time its feature ensures it. At open, a
 - `night-watch`: every 30 minutes, created paused; @ultimate resumes it when it works overnight without a goal.
 - `compaction-nudge`: from the `compaction.nudge` setting; `false` removes it.
 
-Goal keeps `goal-reminder-<n>` on while its goal runs (`extensions/goal/README.md`).
+Goal keeps `goal-reminder-<n>` on while @ultimate's hands-off goal runs (`extensions/goal/README.md`).
 
 At open, records of kinds main once had (scripts, prompt runs, idle waits, records a feature made by `key`) are
 removed with one notice naming them.

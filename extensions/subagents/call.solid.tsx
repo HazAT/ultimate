@@ -27,7 +27,6 @@ import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { CollapsibleTrigger } from '@/components/ui/collapsible.solid.tsx'
 import {
-  Provided,
   ROOT,
   cn,
   events,
@@ -40,7 +39,7 @@ import {
   type SolidToolProps,
 } from '@/sdk/solid'
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import { AgentMark, ConversationTaskChip } from '../conversations/ui.solid.tsx'
+import { AgentMark } from '../conversations/ui.solid.tsx'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
 import type { LandResult } from '../workspaces/types.ts'
 import { RunsDoc } from './refs.ts'
@@ -353,17 +352,6 @@ export function SubagentCall(props: SolidToolProps) {
                   )}
                 </Show>
               </span>
-              <Show when={view.childId()}>
-                {(id) => (
-                  <span class="pointer-events-auto">
-                    <Provided
-                      input={{ conversation: id(), on: `call ${view.label()}` }}
-                      last
-                      point={ConversationTaskChip}
-                    />
-                  </span>
-                )}
-              </Show>
               <PhasePill id={status} phase={view.phase()} />
               <span class="hidden shrink-0 text-[11px] text-muted-foreground/70 tabular-nums sm:inline">
                 {duration()}

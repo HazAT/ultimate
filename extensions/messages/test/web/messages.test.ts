@@ -327,8 +327,8 @@ describe("background in @ultimate's compact transcript", () => {
       false,
     )
     expect(threadRow(row('prompt.build'), messagesLog)).toBe(false)
-    expect(backgroundRow(row('plan.note'))).toBe('hidden')
-    expect(threadRow(row('plan.note'), messagesLog)).toBe('hidden')
+    expect(backgroundRow(row('goal.note'))).toBe('hidden')
+    expect(threadRow(row('goal.note'), messagesLog)).toBe('hidden')
   })
 
   it('names the other project when a final answer was sent as the result of its request', () => {

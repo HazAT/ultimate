@@ -40,7 +40,7 @@ async function setupFixture(decision?: boolean) {
     JSON.stringify({
       defaultSurface: 'workbench',
       custom: { keep: 1 },
-      extensions: { disable: ['plan'], extra: 'keep' },
+      extensions: { disable: ['goal'], extra: 'keep' },
     }),
   )
   if (decision !== undefined) new ProjectTrustStore(join(home, '.ultimate')).set(project, decision)
@@ -81,8 +81,8 @@ it('gates project resources until the local setup is chosen, and remembers the c
       settings: {},
     })
     expect(enabled('x')).toBe(false)
-    expect(enabled('plan')).toBe(true)
-    expect(await tools()).toContain('plan')
+    expect(enabled('goal')).toBe(true)
+    expect(await tools()).toContain('goal')
     expect(server.system.current().skills.some((skill) => skill.name === 'local-skill')).toBe(false)
     expect(
       (await action('extensions')).find((entry: { name: string }) => entry.name === 'x'),
@@ -112,8 +112,8 @@ it('gates project resources until the local setup is chosen, and remembers the c
     expect(denied.data.error).toContain('local setup')
     await action('decide', { local: true })
     expect(enabled('x')).toBe(true)
-    expect(enabled('plan')).toBe(false)
-    expect(await tools()).not.toContain('plan')
+    expect(enabled('goal')).toBe(false)
+    expect(await tools()).not.toContain('goal')
     expect((await web()).some((path) => path.endsWith('/x/web.solid.tsx'))).toBe(true)
     expect(server.system.current().skills.some((skill) => skill.name === 'local-skill')).toBe(true)
     expect(projectDecision(project, home)).toBe(true)
@@ -144,7 +144,7 @@ it('applies extension choices live at project and user scope, keeping other sett
     expect(projectSettings).toMatchObject({
       custom: { keep: 1 },
       defaultSurface: 'workbench',
-      extensions: { extra: 'keep', enable: ['splash'], disable: ['plan'] },
+      extensions: { extra: 'keep', enable: ['splash'], disable: ['goal'] },
     })
     await Promise.all(
       ['info', 'documents'].map((name) =>
@@ -200,8 +200,8 @@ it('withdraws the local setup and adopts it into user settings', async () => {
     const { action, enabled, web, tools } = drive(server)
     await action('decide', { local: false })
     expect(enabled('x')).toBe(false)
-    expect(enabled('plan')).toBe(true)
-    expect(await tools()).toContain('plan')
+    expect(enabled('goal')).toBe(true)
+    expect(await tools()).toContain('goal')
     expect((await web()).some((path) => path.endsWith('/x/web.solid.tsx'))).toBe(false)
     expect(server.system.current().skills.some((skill) => skill.name === 'local-skill')).toBe(false)
     const adoptDenied = await post(server, '/api/extensions/manager/actions/adoptProjectSetup', {
@@ -211,10 +211,10 @@ it('withdraws the local setup and adopts it into user settings', async () => {
     await action('decide', { local: true })
     await action('adoptProjectSetup')
     await action('decide', { local: false })
-    expect(enabled('plan')).toBe(false)
+    expect(enabled('goal')).toBe(false)
     expect(JSON.parse(await readFile(userFile, 'utf8'))).toMatchObject({
       custom: 'user',
-      extensions: { extra: 2, enable: ['splash'], disable: ['sounds', 'plan'] },
+      extensions: { extra: 2, enable: ['splash'], disable: ['sounds', 'goal'] },
     })
     const first = server
     server = undefined

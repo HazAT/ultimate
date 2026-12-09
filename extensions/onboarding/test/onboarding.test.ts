@@ -29,7 +29,7 @@ it('reports what an undecided project setup would add, validates first-run choic
   )
   await writeFile(
     join(project, '.ultimate/settings.json'),
-    JSON.stringify({ extensions: { disable: ['plan'] } }),
+    JSON.stringify({ extensions: { disable: ['goal'] } }),
   )
   const options = {
     ultimateRoot: resolve('.'),
@@ -49,7 +49,7 @@ it('reports what an undecided project setup would add, validates first-run choic
     server = await fauxServer(options)
     for (const args of [
       {},
-      { extensions: { plan: 'yes' } },
+      { extensions: { goal: 'yes' } },
       { extensions: {}, local: 1 },
       { extensions: { '': true } },
       { extensions: { ' ': false } },
@@ -66,7 +66,7 @@ it('reports what an undecided project setup would add, validates first-run choic
         extensions: ['x'],
         replaces: [],
         enable: [],
-        disable: ['plan'],
+        disable: ['goal'],
       },
     })
     // `"onboarding": false` in the user's settings skips the first run without its marker.
@@ -241,13 +241,13 @@ it('offers setup only to named definitions, refuses inapplicable cards, and dedu
     expect(
       (
         await post(server, '/api/extensions/onboarding/actions/applyFirstRun', {
-          args: { extensions: { info: false, plan: true } },
+          args: { extensions: { info: false, goal: true } },
         })
       ).status,
     ).toBe(200)
     expect(
       JSON.parse(await readFile(join(home, '.ultimate/settings.json'), 'utf8')).extensions,
-    ).toMatchObject({ enable: ['messages', 'parallel', 'plan'], disable: ['faux', 'info'] })
+    ).toMatchObject({ enable: ['messages', 'parallel', 'goal'], disable: ['faux', 'info'] })
     expect(
       JSON.stringify(
         await run('codemode', {

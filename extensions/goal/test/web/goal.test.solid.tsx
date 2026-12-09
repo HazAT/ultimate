@@ -8,6 +8,7 @@ import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { GoalCall } from '../../call.solid.tsx'
 import { StartedCard } from '../../cards.solid.tsx'
 import { GoalDialog, goalDialog } from '../../dialog.solid.tsx'
+import { StandingDoc } from '../../../subagents/refs.ts'
 import { GoalDoc } from '../../refs.ts'
 import type { Goal } from '../../refs.ts'
 import type { EntryRecord, ToolCallView } from '@/sdk/solid'
@@ -63,7 +64,9 @@ const goal: Goal = {
   id: 1,
   text: 'Load the sidebar quickly',
   startedAt: 0,
+  handsOff: true,
   criteria: [],
+  tasks: [],
   decisions: [],
 }
 const control = (name: string) =>
@@ -83,8 +86,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** Publish @ultimate (conversation 42) and its goals; the goal UI reads them there. */
 async function publish(...goals: Goal[]) {
-  server.of(1)!.send('doc', { kind: GoalDoc.kind, value: { next: 2, goals } })
+  server.of(1)?.send('doc', { kind: StandingDoc.kind, value: { ultimate: 42 } })
+  flush()
+  await settle()
+  server.of(42)!.send('doc', { kind: GoalDoc.kind, value: { next: 2, goals } })
   flush()
   await settle()
 }
