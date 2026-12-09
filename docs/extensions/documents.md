@@ -7,7 +7,7 @@ Extension documents are durable state on a conversation: a ledger, a store, logi
 the renderer a web facet registers for it, or as a JSON tree without one. To give yours a view:
 
 1. Export the document from `server.ts`: `export const docs = [Plan]`, conversation-scoped tokens from `defineDoc`.
-   The Info panel then lists the kind under the extension.
+   The Documents tab then lists the kind.
 2. Register a renderer in `web.solid.tsx`. It receives the live `value` and the shown `conversationId`; cast the value to
    your document's shape.
 

@@ -1,4 +1,4 @@
-import { parseEntryId } from '../../lib/ids.shared.ts'
+import { parseEntryId, parseTaskId } from '../../lib/ids.shared.ts'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
@@ -8,7 +8,14 @@ import { defineEvent, NavigatedEvent } from '../../shared/events.ts'
 import type { EventRecord } from '../../shared/events.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { CallRow, CallTree } from '../../server/trace.ts'
-import { LanesAction, NavigatedAction, PollsAction, StreamAction, TreeAction } from './refs.ts'
+import {
+  LanesAction,
+  NavigatedAction,
+  PollsAction,
+  StartedAction,
+  StreamAction,
+  TreeAction,
+} from './refs.ts'
 import type { Lane, LaneLink, LaneSpawn, SystemCall, SystemFilter, SystemRow } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { MessageSent } from '../messages/api.ts'
@@ -574,6 +581,13 @@ export const actions = {
   stream: implementAction(StreamAction, (args, { host }) => stream(host, record(args))),
   lanes: implementAction(LanesAction, (args, { host }) => lanes(host, record(args))),
   polls: implementAction(PollsAction, (_args, { host }) => ({ polls: host.trace.polls() })),
+  started: implementAction(StartedAction, async (args, { host }) => {
+    const id = record(args).id
+    if (!Number.isSafeInteger(id)) throw new Error('Expected { id }')
+    return host
+      .harness()
+      .commit(async (tx) => (await tx.task(parseTaskId(Number(id))))?.startedAt, BACKGROUND_CONTEXT)
+  }),
   tree: implementAction(TreeAction, async (args, { host }) => {
     const trace = record(args).trace
     if (typeof trace !== 'string' || !trace) throw new Error('Expected { trace }')

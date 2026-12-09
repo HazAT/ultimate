@@ -518,7 +518,7 @@ export function SideChatBody(props: {
             </div>
           }
         >
-          <div class="relative flex min-h-0 flex-1 flex-col [&_[data-context-header=start]]:hidden [&_[data-ui=pinned-prompt]]:hidden">
+          <div class="relative flex min-h-0 flex-1 flex-col [&_[data-context-header=start]]:hidden">
             <Show when={transcriptOf()} keyed>
               {(fork) => (
                 <ScopedConversation id={fork}>

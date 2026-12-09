@@ -12,9 +12,9 @@ export type Offer = {
 export const offered: readonly Offer[] = [
   {
     key: 'jev',
-    names: ['classify', 'phase', 'recall'],
+    names: ['classify', 'recall'],
     title: 'Jev (TypeSafe)',
-    text: 'Phase labels next to agents, memory recall in long contexts, and classify workflows in codemode scripts. Needs `TYPESAFE_API_KEY` from console.typesafe.ai; about $0.04 per million input tokens. Transcript excerpts, and memory names with their one-line summaries, leave the machine.',
+    text: 'Memory recall in long contexts, and classify workflows in codemode scripts. Needs `TYPESAFE_API_KEY` from console.typesafe.ai; about $0.04 per million input tokens. Transcript excerpts, and memory names with their one-line summaries, leave the machine.',
     recommended: true,
   },
   {
@@ -27,7 +27,6 @@ export const offered: readonly Offer[] = [
   },
   { key: 'sounds', names: ['sounds'] },
   { key: 'tailscale', names: ['tailscale'] },
-  { key: 'health', names: ['health'] },
   { key: 'cloud', names: ['cloud'] },
 ]
 

@@ -18,7 +18,6 @@ import { submitAfter, SubmitAfter } from '../../conversations/submit.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../types.shared.ts'
 import type { AutomationsService } from '../api.ts'
-import { Changed } from '../../health/refs.ts'
 import { Applied } from '../../update/refs.ts'
 import {
   temp,
@@ -28,6 +27,8 @@ import {
   openers,
   createTestExtensionHost,
 } from '../../../test/helpers.ts'
+
+const Changed = defineEvent<{ provider: string; state: string }>('health.changed')
 
 const closes: (() => Promise<void>)[] = []
 afterEach(async () => {

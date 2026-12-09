@@ -20,7 +20,6 @@ import { OffscreenQuestions } from './waiting.solid.tsx'
 import { StandingDoc } from '../subagents/refs.ts'
 import type { MessagesData } from './refs.ts'
 
-const afterPinnedPromptOrder = 1
 const input = MessageInput
 const hidden = HiddenEntry
 
@@ -28,7 +27,7 @@ export default defineWebExtension({
   slots: {
     overlay: [MessageNavigation],
     'composer.status': [OpenMessages],
-    'transcript.top': [{ component: OffscreenQuestions, order: afterPinnedPromptOrder }],
+    'transcript.top': [OffscreenQuestions],
   },
   entries: {
     'board.message': input,

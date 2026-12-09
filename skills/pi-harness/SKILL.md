@@ -22,7 +22,7 @@ Read the sources, not summaries. Everything below points into `node_modules/@ear
 - **Owned conversations:** a conversation can be owned by a task. Ultimate's subagents are such children
   (`createChild`, `extensions/subagents/children.ts`); branches are ownerless forks (`extensions/lineage/server.ts`).
 - **Task graph:** every live task with its owner; `harness.watchTaskGraph()` behind `ultimate.taskGraph()`,
-  `observeTaskGraph` behind the Tasks panel (`server/api.ts`).
+  `observeTaskGraph` behind the page's task stream (`server/api.ts`).
 - **Extensions and hooks:** an extension brings tools, prompt sections, hooks, wraps and tasks. Hooks on
   `GenerationTask` and `ToolTask` (`beforeTool`, `onYield`, `afterRun`, …) adjust the built-in tasks.
 - **Replay:** a tool call's intent is committed before it runs; after a crash it reruns only when `replay: "safe"`,

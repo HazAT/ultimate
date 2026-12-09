@@ -31,7 +31,7 @@ wait on any other name fails at once. `{ fails: '<event>' }` marks an event that
   the root's feed of the latest 100 events.
 
 Each distinct `host.notice` message of a facet, and each distinct notice of the core (extension `core`), is recorded as an
-`ultimate.notice` event once storage is open; the Activity panel shows them under problems.
+`ultimate.notice` event once storage is open; the System surface shows them.
 Keep events few and small: they are history.
 
 The events today: `lineage.branched` and `lineage.rooted` (lineage has conversations mark the intent title as

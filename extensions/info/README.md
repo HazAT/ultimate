@@ -1,3 +1,0 @@
-What this Ultimate runs on, in the right panel's Info tab: the shown conversation's workspace (its checkout, the lander queue and every checkout counted, from workspaces' `Workspaces`), its model and usage, code (branch, sha, dirty, build, "core changed · restart pending"), execution environment, machine, process (uptime, generation, restart), persistence, skills and context files. Extensions and their load errors live in the Extensions tab.
-
-The Solid panel reads the server's `system` event, the shown conversation and its model. Paths copy on click. The `closed` list in Info's durable UI state keeps sections collapsed across reloads.

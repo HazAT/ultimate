@@ -29,8 +29,8 @@ it('opens and closes a conversation panel from its tablet shortcut', async ({ on
     vi.unstubAllGlobals()
   })
   await registry.setLoaders({
-    'extensions/info/web.solid.tsx': async () => ({
-      default: { panels: [{ id: 'info', title: 'Info', component: () => null }] },
+    'extensions/todos/web.solid.tsx': async () => ({
+      default: { panels: [{ id: 'todos', title: 'To-dos', component: () => null }] },
     }),
   })
   registry.receiveSystem()
@@ -41,7 +41,7 @@ it('opens and closes a conversation panel from its tablet shortcut', async ({ on
     </>
   ))
   const shortcut = () =>
-    agent.snapshot().find((entry) => !entry.offPage && entry.label === 'Show Info panel')
+    agent.snapshot().find((entry) => !entry.offPage && entry.label === 'Show To-dos panel')
   expect(shortcut()).toMatchObject({ component: 'toggle', pressed: false })
   const setPressed = async (pressed: boolean) => {
     const result = await agent.act({
@@ -54,6 +54,6 @@ it('opens and closes a conversation panel from its tablet shortcut', async ({ on
   const tabs = agent
     .snapshot()
     .find((entry) => !entry.offPage && entry.label === 'Conversation panels')
-  expect(tabs?.items).toEqual([{ value: 'info', label: 'Info' }])
+  expect(tabs?.items).toEqual([{ value: 'todos', label: 'To-dos' }])
   await setPressed(false)
 })
