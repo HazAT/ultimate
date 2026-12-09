@@ -115,7 +115,6 @@ export function triggers(
       const agent = await tx.doc(AgentDoc, id)
       const canCompactItself =
         !(await tx.conversation(id))?.owner &&
-        !(await tx.doc(host.metadata, id)).external &&
         offers(agent.tools, 'compact') &&
         offers(agent.modelTools, 'compact')
       if (!canCompactItself) return

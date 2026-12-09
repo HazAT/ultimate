@@ -419,7 +419,7 @@ export default function goalExtension(host: ExtensionHost) {
     name: 'goal',
     hooks: [
       hook(GenerationTask, {
-        // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook.
+        // Pi upstream: @earendil-works/pi-durable@1.9.0 — patched transactional beforeInput hook.
         prepareInput: async ({ conversationId }, ctx) => {
           if (await host.harness().snapshot(Goals, conversationId, ctx))
             withGoal.add(conversationId)

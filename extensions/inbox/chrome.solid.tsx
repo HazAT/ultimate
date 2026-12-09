@@ -31,8 +31,6 @@ const emptyWords: Record<Filter, string> = {
   all: 'Nothing waits on you',
   question: 'No open questions',
   todo: 'No open to-dos',
-  notice: 'No notices',
-  failure: 'No failed runs',
 }
 
 async function backToUltimate(source: string) {

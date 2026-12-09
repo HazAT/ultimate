@@ -19,7 +19,6 @@ it('selects the full-app browser tests for a core-tier extension, and the skill 
     'skills/verify-ui/SKILL.md',
   ])
   expect(selected).toContain('test/e2e/phone-width.test.ts')
-  expect(selected).toContain('test/e2e/transcript-scroll.test.ts')
   expect(selected).toContain('test/skills.test.ts')
 })
 

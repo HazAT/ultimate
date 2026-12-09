@@ -1,4 +1,4 @@
-// Pi upstream: @earendil-works/pi-coding-agent@1.8.0 dist/core/model-runtime.js — the patched ModelRuntime observes requests, so pi.ai.request spans reach the harness telemetry. Drop with the patch when upstream observes them.
+// Pi upstream: @earendil-works/pi-coding-agent@1.9.0 dist/core/model-runtime.js — the patched ModelRuntime observes requests, so pi.ai.request spans reach the harness telemetry. Drop with the patch when upstream observes them.
 import { mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { getAgentDir } from '@earendil-works/pi-coding-agent'
 import { join, resolve } from 'node:path'

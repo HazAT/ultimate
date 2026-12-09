@@ -13,12 +13,10 @@ import type {
   ToolExecutionApi,
   ToolTaskInput,
   SubmissionId,
-  SubmissionRecord,
   TaskRuntime,
 } from '@earendil-works/pi-durable'
 import { settledSubmission, submitAndSleep } from '../../lib/settled.ts'
 import { existsSync } from 'node:fs'
-import { onCommit } from '../../lib/commits.ts'
 import { isolatable } from '../../lib/git.ts'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -32,8 +30,6 @@ import {
   AgentDoc,
   AssistantEntry,
   configure,
-  ToolResultEntry,
-  defineDoc,
   defineExtension,
   defineTask,
   defineTool,
@@ -65,13 +61,20 @@ import { exec } from '../../lib/exec.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import { shortTitle } from '../../lib/title.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
-import { MessageEntry } from '../entries/api.ts'
+import type { DeliveredMessage } from '../entries/api.ts'
 import { ConversationsApi, Marks, Thread } from '../conversations/api.ts'
-import type { ConversationsService } from '../conversations/api.ts'
 import type { AgentMarkStyle } from '../conversations/refs.ts'
 import type { SubagentCallDetails } from './types.ts'
 import { Pin } from '../models/api.ts'
-import { ChildFailures, Profile, Runs, Standing, Subagents, SubagentsApi } from './api.ts'
+import {
+  ChildFailures,
+  Profile,
+  Runs,
+  Standing,
+  SubagentSettled,
+  Subagents,
+  SubagentsApi,
+} from './api.ts'
 import type { ChildFailuresService, SubagentsService } from './api.ts'
 import { definitionRuns, refName, refOf } from '../../lib/families.shared.ts'
 import { readFamilies } from '../../lib/families-settings.ts'
@@ -83,7 +86,6 @@ import {
   StandingAction,
 } from './refs.ts'
 import { safeToRerun } from '../../lib/replay.ts'
-import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { configPathRefusal, isConfigPath } from './config-paths.ts'
 
 export const docs = [Subagents, Standing, Profile, Runs]
@@ -131,21 +133,8 @@ const Anchor = defineTask<null, { phase: 'done' }, null>({
   abort: (_task, runtime, context) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
 })
-export const Recovered = defineDoc<{
-  highWater?: number
-  answersSince?: { input: number; open: number[] }
-}>({
-  kind: 'ultimate.subagents-recovered',
-  version: 1,
-  scope: 'conversation',
-  history: 'latest',
-  fork: 'initial',
-  checkpointWhen: checkpointEvery(100),
-  initial: () => ({}),
-})
 const textOf = (message: AssistantMessage | undefined) =>
   (message?.content ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('')
-const reportRequestForAnswer = (answer: EntryId) => `subagent-answer:${answer}`
 const hasCompletedTextAnswer = (message: AssistantMessage | undefined) =>
   message !== undefined &&
   message.stopReason !== 'aborted' &&
@@ -155,79 +144,6 @@ const unanswered = (message: AssistantMessage | undefined) =>
   `ended its turn without an answer${message?.stopReason === 'aborted' || message?.stopReason === 'error' ? ` (${message.stopReason})` : ''}`
 const answerText = (message: AssistantMessage | undefined) =>
   `Returned model: ${message?.provider && message?.model ? `${message.provider}/${message.model}` : 'unknown'}\n${textOf(message)}`
-const reportText = (id: ConversationId, agent: string, message: AssistantMessage | undefined) =>
-  hasCompletedTextAnswer(message)
-    ? `[subagent ${id} (${agent}) answered] ${answerText(message)}`
-    : `[subagent ${id} failed: ${unanswered(message)}]`
-const STOPPED = 'stopped by the user before it answered'
-async function lastWordsOfRun(tx: Tx, input: SubmissionRecord & { entry: EntryId }) {
-  const failure = (await tx.doc(LiveDoc, input.conversationId)).runFailure
-  const inputs = new Set<EntryId>([input.entry])
-  if (failure?.inputs.includes(input.id))
-    for (const id of failure.inputs) {
-      const entry = (await tx.submission(id))?.entry
-      if (entry !== undefined) inputs.add(entry)
-    }
-  let said: string | undefined
-  let cursor: Cursor | undefined
-  do {
-    const page = await tx.scanEntries(
-      { conversationId: input.conversationId, minEntryId: input.entry, order: 'ascending' },
-      50,
-      cursor,
-    )
-    for (const entry of page.items) {
-      const message = entry.model?.[0]
-      if (message?.role === 'user' && !inputs.has(entry.id)) return said
-      const text = message?.role === 'assistant' ? textOf(message).trim() : ''
-      if (text) said = text
-    }
-    cursor = page.next
-  } while (cursor)
-  return said
-}
-const failureText = ({ reason, detail }: { reason: string; detail?: JsonValue }) =>
-  typeof detail === 'string' ? `${reason}: ${detail}` : reason
-async function treeConcluded(
-  conversations: Pick<ConversationsService, 'concludedIn'>,
-  tx: Tx,
-  id: ConversationId,
-) {
-  const concluded = await conversations.concludedIn(tx)
-  for (let at: ConversationId | undefined = id; at !== undefined;)
-    if (concluded.has(at)) return true
-    else at = (await tx.conversation(at))?.owner?.conversationId
-  return false
-}
-const failedRunReceipt = (entry: EntryId) => `subagent-failed:${entry}`
-async function claimFailedRun(
-  conversations: Pick<ConversationsService, 'concludedIn'>,
-  tx: Tx,
-  parent: ConversationId,
-  input: SubmissionRecord,
-) {
-  if (await treeConcluded(conversations, tx, input.conversationId)) return false
-  const failure = (await tx.doc(LiveDoc, input.conversationId)).runFailure
-  return claimInputs(tx, parent, failure?.inputs.includes(input.id) ? failure.inputs : [input.id])
-}
-async function claimInputs(tx: Tx, parent: ConversationId, inputs: SubmissionId[]) {
-  const entries: EntryId[] = []
-  for (const id of inputs) {
-    const entry = (await tx.submission(id))?.entry
-    if (entry === undefined) continue
-    if (await tx.submissionByRequest(parent, failedRunReceipt(entry))) return false
-    entries.push(entry)
-  }
-  for (const entry of entries)
-    await tx.createSubmission({
-      conversationId: parent,
-      requestId: failedRunReceipt(entry),
-      type: 'input',
-      status: 'unanswered',
-      reason: 'subagent-run-claimed',
-    })
-  return true
-}
 const answerOf = (id: ConversationId, message: AssistantMessage | undefined) =>
   hasCompletedTextAnswer(message)
     ? { text: answerText(message), outcome: 'answered' as const }
@@ -235,57 +151,43 @@ const answerOf = (id: ConversationId, message: AssistantMessage | undefined) =>
         text: `Subagent ${id} ${unanswered(message)}. Message it to continue.`,
         outcome: 'unanswered' as const,
       }
-type ReporterInput = {
+type InstructionInput = {
   conversationId: ConversationId
   text: string
   steer: boolean
   sourceEntry?: EntryId
   images?: EntryId
-  answer?: EntryId
-  failed?: true
-  said?: string
 }
-type ReporterCheckpoint =
-  | { phase: 'deliver' }
-  | { phase: 'settled' }
-  | { phase: 'report'; report?: string; answer?: EntryId; said?: string }
-async function reportFailure(
-  reporter: TaskId,
-  runtime: TaskRuntime<ReporterInput, ReporterCheckpoint, null, object>,
-  error: unknown,
-  context: Context,
-) {
-  if (runtime.signal.aborted) throw error
-  await runtime.commit(async (tx) => {
-    const state = await tx.doc(Subagents, runtime.conversationId)
-    Object.values(state.actions).find((candidate) => candidate.reporter === reporter)!.status =
-      'failed'
-    return {
-      status: 'running',
-      checkpoint: {
-        phase: 'report',
-        report: error instanceof Error ? error.message : String(error),
-      },
-    }
-  }, context)
-}
-function createReporter(
+type InstructionCheckpoint = { phase: 'deliver' } | { phase: 'settled' }
+function createInstruction(
+  host: Pick<ExtensionHost, 'emit'>,
   failures: () => ChildFailuresService | undefined,
-  conversations: Pick<ConversationsService, 'concludedIn'>,
 ) {
-  return defineTask<ReporterInput, ReporterCheckpoint, null>({
+  const settle = (
+    runtime: TaskRuntime<InstructionInput, InstructionCheckpoint, null, object>,
+    task: { id: TaskId; input: InstructionInput },
+    context: Context,
+    decide: (action: { status?: string; answer?: EntryId }) => SubmissionId | 'error' | void,
+    error?: string,
+  ) =>
+    runtime.commit(async (tx) => {
+      const state = await tx.doc(Subagents, runtime.conversationId)
+      const action = Object.values(state.actions).find(
+        (candidate) => candidate.reporter === task.id,
+      )!
+      const settled = decide(action)
+      if (settled !== undefined)
+        await host.emit(tx, SubagentSettled, {
+          parent: runtime.conversationId,
+          child: task.input.conversationId,
+          ...(settled === 'error' ? { error: error! } : { submission: settled }),
+        })
+      return { status: 'terminal', outcome: { status: 'completed', result: null } }
+    }, context)
+  return defineTask<InstructionInput, InstructionCheckpoint, null>({
     name: 'ultimate.subagent-reporter',
     version: 1,
-    initial: (input) =>
-      input.failed
-        ? {
-            phase: 'report',
-            report: input.text,
-            ...(input.said === undefined ? {} : { said: input.said }),
-          }
-        : input.answer === undefined
-          ? { phase: 'deliver' }
-          : { phase: 'report', report: input.text, answer: input.answer },
+    initial: () => ({ phase: 'deliver' }),
     phases: {
       deliver: async (task, runtime, context) => {
         try {
@@ -320,111 +222,36 @@ function createReporter(
             context,
           )
         } catch (error) {
-          await reportFailure(task.id, runtime, error, context)
+          if (runtime.signal.aborted) throw error
+          const text = error instanceof Error ? error.message : String(error)
+          await settle(
+            runtime,
+            task,
+            context,
+            (action) => {
+              action.status = 'failed'
+              return 'error'
+            },
+            text,
+          )
         }
       },
       settled: async (task, runtime, context) => {
-        try {
-          const settled = await settledSubmission(runtime, context)
-          const child = task.input.conversationId
-          await runtime.commit(async (tx) => {
-            const state = await tx.doc(Subagents, runtime.conversationId)
-            const action = Object.values(state.actions).find(
-              (candidate) => candidate.reporter === task.id,
-            )!
-            action.status = settled.status
-            const agent = state.agents[String(child)]
-            if (settled.status === 'done' && settled.type === 'input') {
-              action.answer = settled.answer
-              const answer = (await tx.entry(AssistantEntry, settled.answer))?.model?.[0] as
-                | AssistantMessage
-                | undefined
-              return {
-                status: 'running',
-                checkpoint: {
-                  phase: 'report',
-                  report: reportText(child, agent.agent, answer),
-                  answer: settled.answer,
-                },
-              }
-            }
-            if (settled.status === 'unanswered' && failures()?.holds(settled.reason)) {
-              action.status = 'failed'
-              return { status: 'running', checkpoint: { phase: 'report' } }
-            }
-            if (settled.status !== 'unanswered')
-              return { status: 'running', checkpoint: { phase: 'report' } }
-            const stopped = settled.reason === 'aborted'
-            if (stopped) action.status = 'interrupted'
-            const said =
-              stopped && settled.entry !== undefined
-                ? await lastWordsOfRun(tx, { ...settled, entry: settled.entry })
-                : undefined
-            if (!(await claimFailedRun(conversations, tx, runtime.conversationId, settled)))
-              return { status: 'running', checkpoint: { phase: 'report' } }
-            return {
-              status: 'running',
-              checkpoint: {
-                phase: 'report',
-                report: stopped ? STOPPED : failureText(settled),
-                ...(said === undefined ? {} : { said }),
-              },
-            }
-          }, context)
-        } catch (error) {
-          await reportFailure(task.id, runtime, error, context)
-        }
-      },
-      report: async (task, runtime, context) => {
-        const { report, answer, said } = task.state.checkpoint
-        if (report !== undefined) {
-          const parent = (await runtime.conversation(runtime.conversationId, context))!
-          const agent = (await runtime.snapshot(Subagents, runtime.conversationId, context))!
-            .agents[String(task.input.conversationId)].agent
-          let message: AssistantMessage | undefined
-          if (answer !== undefined)
-            await runtime.commit(async (tx) => {
-              message = (await tx.entry(answer))?.model?.[0] as AssistantMessage | undefined
-            }, context)
-          const failed = !hasCompletedTextAnswer(message)
-          const lastWords = said === undefined ? '' : `\n\nIts last message:\n${said}`
-          const body =
-            answer === undefined
-              ? `Failed: ${report}${lastWords}`
-              : failed
-                ? `Failed: ${unanswered(message)}`
-                : answerText(message)
-          await parent.submit(
-            {
-              type: 'input',
-              content:
-                answer === undefined
-                  ? `[subagent ${task.input.conversationId} failed: ${report}]${said === undefined ? '' : `\nIts last message:\n${said}`}`
-                  : report,
-              entry: {
-                kind: 'subagents.report',
-                data: {
-                  sender: task.input.conversationId,
-                  kind: 'report',
-                  agent,
-                  failed,
-                  body,
-                  ...(answer ? { entry: answer } : {}),
-                },
-              },
-              whenBusy: 'steer',
-              requestId:
-                answer === undefined
-                  ? `subagent-report:${task.id}`
-                  : reportRequestForAnswer(answer),
-            },
-            context,
-          )
-        }
-        await runtime.commit(
-          () => ({ status: 'terminal', outcome: { status: 'completed', result: null } }),
-          context,
-        )
+        const settled = await settledSubmission(runtime, context)
+        await settle(runtime, task, context, (action) => {
+          action.status = settled.status
+          if (settled.status === 'done' && settled.type === 'input') {
+            action.answer = settled.answer
+            return settled.id
+          }
+          if (settled.status !== 'unanswered') return undefined
+          if (failures()?.holds(settled.reason)) {
+            action.status = 'failed'
+            return undefined
+          }
+          if (settled.reason === 'aborted') action.status = 'interrupted'
+          return settled.id
+        })
       },
     },
     abort: (task, runtime, context) =>
@@ -489,7 +316,7 @@ const reply = (text: string, info?: SubagentCallDetails) => ({
 async function waitForChildLocally(
   api: ToolExecutionApi,
   id: ConversationId,
-  reporters: TaskId[],
+  instructions: TaskId[],
   idle: boolean,
   context: Context,
 ) {
@@ -503,37 +330,33 @@ async function waitForChildLocally(
     wake = resolve
   })
   const inspect = (value: typeof inbox.value) => {
-    if (value?.items.some((item) => item.mode === 'steer')) wake()
+    if (
+      value?.items.some(
+        (item) => item.mode === 'steer' && (item.entry?.data as DeliveredMessage)?.from !== id,
+      )
+    )
+      wake()
   }
   inbox.start(async (call) => {
     if (call.kind === 'value') inspect(call.value)
   })
   inspect(inbox.value)
   const child = (await api.conversation(id, context))!
-  const reportersReady = async () => {
+  const instructionsSettled = async () => {
     if (idle && (await api.snapshot(LiveDoc, id, context))?.run !== undefined) return false
-    for (const reporter of reporters) {
-      const task = await api.getTask(reporter, context)
-      if (
-        task?.state.status !== 'terminal' &&
-        !(
-          task?.state.status === 'running' &&
-          (task.state.checkpoint as { phase?: string } | null)?.phase === 'report'
-        )
-      )
-        return false
-    }
+    for (const instruction of instructions)
+      if ((await api.getTask(instruction, context))?.state.status !== 'terminal') return false
     return true
   }
   const completion = async () => {
-    for (const reporter of reporters) await api.waitForTask(reporter, local.context)
+    for (const instruction of instructions) await api.waitForTask(instruction, local.context)
     if (idle) await child.waitForIdle(local.context)
   }
   try {
     const result = await Promise.race([
       completion().then(() => true),
       steering.then(async () => {
-        if (await reportersReady()) {
+        if (await instructionsSettled()) {
           await completion()
           return true
         }
@@ -545,6 +368,24 @@ async function waitForChildLocally(
     local.cancel()
     await inbox.stop()
   }
+}
+
+async function takeOver(tx: Tx, parent: ConversationId, child: ConversationId, seen: EntryId) {
+  const agent = (await tx.doc(Subagents, parent)).agents[String(child)]
+  agent.seen = Math.max(agent.seen ?? 0, seen) as EntryId
+  const inbox = await tx.doc(InboxDoc, parent)
+  const taken = inbox.items.filter((item) => {
+    const data =
+      item.mode === 'write' ? undefined : (item.entry?.data as DeliveredMessage | undefined)
+    return data?.from === child && data.routed !== undefined && data.routed <= agent.seen!
+  })
+  if (!taken.length) return
+  inbox.items = inbox.items.filter((item) => !taken.includes(item))
+  for (const item of taken)
+    tx.settleSubmission(item.id, { status: 'unanswered', reason: 'subagent-taken-by-parent' })
+}
+async function latestEntry(tx: Tx, id: ConversationId) {
+  return (await tx.scanEntries({ conversationId: id }, 1)).items[0]?.id
 }
 
 export const reloadOnSettings = true
@@ -909,118 +750,8 @@ export default function subagents(
     }
     return { ...definition, runs }
   }
-  const Reporter = createReporter(failures, conversations)
-  const recoverUnreportedAnswer = async (
-    submission: SubmissionRecord,
-    settledReporter?: TaskId,
-  ) => {
-    if (
-      submission.type !== 'input' ||
-      submission.status !== 'done' ||
-      submission.requestId?.startsWith('subagent:')
-    )
-      return undefined
-    return host.harness().commit(async (tx): Promise<TaskId | undefined> => {
-      const child = await tx.conversation(submission.conversationId)
-      const parent = child?.owner?.conversationId
-      if (parent === undefined) return undefined
-      const state = await tx.doc(Subagents, parent)
-      const agent = state.agents[String(submission.conversationId)]
-      if (
-        !agent ||
-        state.actions[reportRequestForAnswer(submission.answer)] ||
-        (await tx.submissionByRequest(parent, reportRequestForAnswer(submission.answer)))
-      )
-        return undefined
-      const childActions = Object.values(state.actions).filter(
-        (candidate) => candidate.conversationId === submission.conversationId,
-      )
-      for (const action of childActions) {
-        const call = await tx.submissionByRequest(
-          submission.conversationId,
-          `subagent:${action.reporter}`,
-        )
-        if (call?.status === 'done' && call.answer === submission.answer) return undefined
-      }
-      const input = await tx.entry(submission.entry)
-      const parentMessage = MessageEntry.is(input) && input.data.from === parent
-      if (!parentMessage && !failures()?.continues(submission)) {
-        const earlierActions = []
-        for (const action of childActions) {
-          const instruction = await tx.submissionByRequest(
-            submission.conversationId,
-            `subagent:${action.reporter}`,
-          )
-          const startedAfter = instruction
-            ? instruction.id > submission.id
-            : action.status === undefined
-          if (!startedAfter) earlierActions.push(action)
-        }
-        const action =
-          settledReporter === undefined
-            ? earlierActions.at(-1)
-            : childActions.find(({ reporter }) => reporter === settledReporter)
-        if (action?.status === undefined)
-          return settledReporter === undefined ? action?.reporter : undefined
-      }
-      const answer = (await tx.entry(AssistantEntry, submission.answer))?.model?.[0] as
-        | AssistantMessage
-        | undefined
-      const reporter = await tx.createTask(
-        Reporter,
-        {
-          conversationId: submission.conversationId,
-          text: reportText(submission.conversationId, agent.agent, answer),
-          steer: false,
-          answer: submission.answer,
-        },
-        { conversationId: parent, ownership: { kind: 'conversation' }, background: true },
-      )
-      state.actions[reportRequestForAnswer(submission.answer)] = {
-        conversationId: submission.conversationId,
-        reporter,
-        answer: submission.answer,
-        status: 'done',
-      }
-      return undefined
-    }, BACKGROUND_CONTEXT)
-  }
-  const reportFailedRun = (submission: SubmissionRecord) => {
-    if (
-      submission.type !== 'input' ||
-      submission.status !== 'unanswered' ||
-      submission.entry === undefined ||
-      submission.requestId?.startsWith('subagent:') ||
-      failures()?.holds(submission.reason)
-    )
-      return undefined
-    return host.harness().commit(async (tx) => {
-      const parent = (await tx.conversation(submission.conversationId))?.owner?.conversationId
-      if (parent === undefined) return
-      const state = await tx.doc(Subagents, parent)
-      const agent = state.agents[String(submission.conversationId)]
-      if (!agent) return
-      const input = await tx.entry(submission.entry!)
-      if (!MessageEntry.is(input) || input.data.from !== parent) return
-      const stopped = submission.reason === 'aborted'
-      const said = stopped
-        ? await lastWordsOfRun(tx, { ...submission, entry: submission.entry! })
-        : undefined
-      if (!(await claimFailedRun(conversations, tx, parent, submission))) return
-      await tx.createTask(
-        Reporter,
-        {
-          conversationId: submission.conversationId,
-          text: stopped ? STOPPED : failureText(submission),
-          steer: false,
-          failed: true,
-          ...(said === undefined ? {} : { said }),
-        },
-        { conversationId: parent, ownership: { kind: 'conversation' }, background: true },
-      )
-    }, BACKGROUND_CONTEXT)
-  }
-  host.onOpen(async (opened) => {
+  const Instruction = createInstruction(host, failures)
+  host.onOpen(async () => {
     await pruneRetired(BACKGROUND_CONTEXT)
     for (const { name } of await residentDefinitions()) {
       const eagerResident = name !== 'ultimate'
@@ -1029,137 +760,13 @@ export default function subagents(
           .standing(name, BACKGROUND_CONTEXT)
           .catch((error: unknown) => host.notice(`Standing agent @${name}: ${String(error)}`))
     }
-    const pending = new Map<TaskId, Map<SubmissionRecord['id'], SubmissionRecord>>()
-    const recover = async (submission: SubmissionRecord, news = true) => {
-      await reportFailedRun(submission)
-      if (!news) return false
-      const reporter = await recoverUnreportedAnswer(submission)
-      if (reporter === undefined) return false
-      const submissions = pending.get(reporter) ?? new Map()
-      submissions.set(submission.id, submission)
-      pending.set(reporter, submissions)
-      return true
-    }
-    let recovery = Promise.resolve().then(async () => {
-      const marks = await host
-        .harness()
-        .snapshot(Recovered, ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT)
-      const recovered = marks?.highWater ?? 0
-      const unseen: SubmissionRecord[] = []
-      let cursor: Cursor | undefined
-      do {
-        const page = await host.scanSubmissions(
-          { order: 'descending' },
-          50,
-          cursor,
-          BACKGROUND_CONTEXT,
-        )
-        unseen.push(...page.items.filter((submission) => submission.id > recovered))
-        cursor = (page.items.at(-1)?.id ?? 0) > recovered ? page.next : undefined
-      } while (cursor)
-      const cutoff = await host.harness().commit(async (tx) => {
-        const doc = await tx.doc(Recovered, ROOT_CONVERSATION_ID)
-        doc.answersSince ??= {
-          input: unseen[0]?.id ?? recovered,
-          open: unseen.flatMap((submission) =>
-            submission.status === 'queued' || submission.status === 'placed' ? [submission.id] : [],
-          ),
-        }
-        return { input: doc.answersSince.input, open: new Set(doc.answersSince.open) }
-      }, BACKGROUND_CONTEXT)
-      let unsettled: SubmissionRecord | undefined
-      for (const submission of unseen.toReversed()) {
-        const waitingForReporter = await recover(
-          submission,
-          submission.id > cutoff.input || cutoff.open.has(submission.id),
-        )
-        if (submission.status === 'queued' || submission.status === 'placed' || waitingForReporter)
-          unsettled ??= submission
-      }
-      await host.harness().commit(async (tx) => {
-        ;(await tx.doc(Recovered, ROOT_CONVERSATION_ID)).highWater = unsettled
-          ? unsettled.id - 1
-          : (unseen[0]?.id ?? recovered)
-      }, BACKGROUND_CONTEXT)
-    })
-    const unsubscribe = onCommit(host.harness(), (publication) => {
-      for (const change of publication.changes) {
-        const reporterSettled =
-          change.type === 'task' &&
-          change.value.kind === Reporter.definition.name &&
-          change.value.state.status === 'terminal'
-        if (change.type !== 'submission' && !reporterSettled) continue
-        recovery = recovery
-          .then(async () => {
-            if (change.type === 'submission') await recover(change.value)
-            else {
-              const submissions = pending.get(change.value.id)
-              pending.delete(change.value.id)
-              if (submissions)
-                for (const submission of submissions.values())
-                  await recoverUnreportedAnswer(submission, change.value.id)
-            }
-          })
-          .catch((error: unknown) => {
-            host.notice(`Subagent answer recovery failed: ${String(error)}`)
-          })
-      }
-    })
-    opened.defer(async () => {
-      unsubscribe()
-      await recovery
-    })
-    await recovery
   })
   return defineExtension({
     name: 'subagents',
-    tasks: [Anchor, Reporter],
+    tasks: [Anchor, Instruction],
     hooks: [
       hook(GenerationTask, {
-        afterTools: async (_assistant, results, api, context) => {
-          await host.harness().commit(async (tx) => {
-            const answers = new Set<EntryId>()
-            for (const id of results) {
-              const message = (await tx.entry(ToolResultEntry, id))?.model?.[0]
-              if (message?.role !== 'toolResult' || message.isError) continue
-              const info = message.details as { answerId?: EntryId } | undefined
-              if (message.toolName === 'subagent' && info?.answerId !== undefined)
-                answers.add(info.answerId)
-            }
-            if (!answers.size) return
-            const submissions = []
-            for (const answer of answers)
-              submissions.push({
-                answer,
-                submission: await tx.submissionByRequest(
-                  api.conversationId,
-                  reportRequestForAnswer(answer),
-                ),
-              })
-            const queued = submissions.flatMap(({ submission }) =>
-              submission?.status === 'queued' ? [submission.id] : [],
-            )
-            const inbox = await tx.doc(InboxDoc, api.conversationId)
-            inbox.items = inbox.items.filter((item) => !queued.includes(item.id))
-            for (const { answer, submission } of submissions) {
-              const receiptMissing = !submission
-              if (receiptMissing)
-                await tx.createSubmission({
-                  conversationId: api.conversationId,
-                  requestId: reportRequestForAnswer(answer),
-                  type: 'input',
-                  status: 'unanswered',
-                  reason: 'subagent-tool-delivered',
-                })
-              else if (submission.status === 'queued')
-                tx.settleSubmission(submission.id, {
-                  status: 'unanswered',
-                  reason: 'subagent-tool-delivered',
-                })
-            }
-          }, context)
-        },
-        // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook.
+        // Pi upstream: @earendil-works/pi-durable@1.9.0 — patched transactional beforeInput hook.
         prepareInput: async () => {
           await agentDefinitions(host)
         },
@@ -1354,7 +961,7 @@ export default function subagents(
               (await workspaces.git(parent.cwd ?? host.projectRoot, 'status', '--porcelain'))
                 ? '\nWarning: parent has uncommitted changes; they are not in the worktree.'
                 : ''
-            // Pi upstream: @earendil-works/pi-durable@1.8.0 src/harness/tool.ts — internal ToolTaskInput.assistant locates the calling assistant; a nested call (codemode) has it on its model-issued ancestor. Drop when ToolExecutionApi exposes the calling assistant entry ID.
+            // Pi upstream: @earendil-works/pi-durable@1.9.0 src/harness/tool.ts — internal ToolTaskInput.assistant locates the calling assistant; a nested call (codemode) has it on its model-issued ancestor. Drop when ToolExecutionApi exposes the calling assistant entry ID.
             let input = (await api.getTask(api.taskId, context))?.input as ToolTaskInput | undefined
             while (input?.kind === 'nested')
               input = (await api.getTask(input.parent, context))?.input as ToolTaskInput | undefined
@@ -1442,7 +1049,7 @@ export default function subagents(
                   )
               }
               const reporter = await tx.createTask(
-                Reporter,
+                Instruction,
                 {
                   conversationId,
                   text,
@@ -1485,10 +1092,14 @@ export default function subagents(
             const settled = (await api.snapshot(Subagents, api.conversationId, context))!.actions[
               api.callId
             ]
-            const answer =
-              settled.answer === undefined
+            const answer = await api.commit(async (tx) => {
+              const seen = settled.answer ?? (await latestEntry(tx, action.conversationId))
+              if (seen !== undefined)
+                await takeOver(tx, api.conversationId, action.conversationId, seen)
+              return settled.answer === undefined
                 ? undefined
-                : await api.commit((tx) => tx.entry(AssistantEntry, settled.answer!), context)
+                : tx.entry(AssistantEntry, settled.answer)
+            }, context)
             const result = answer
               ? answerOf(action.conversationId, answer.model?.[0] as AssistantMessage | undefined)
               : {
@@ -1513,9 +1124,11 @@ export default function subagents(
               async (tx) => (await failures()?.continuations(tx, api.conversationId, id)) ?? [],
               context,
             )
+            const seen = await api.commit((tx) => latestEntry(tx, id), context)
             const memoized = await api.memo(
               'stopTarget',
               {
+                seen: seen ?? null,
                 run: live?.run?.taskId ?? null,
                 inputs: live?.run?.inputs ?? [],
                 continuations,
@@ -1532,6 +1145,11 @@ export default function subagents(
               ...memoized,
               continuations: memoized.continuations ?? capturedBeforeChildFailures.watchdogs ?? [],
             }
+            if (capturedStopTarget.seen !== null)
+              await api.commit(
+                (tx) => takeOver(tx, api.conversationId, id, capturedStopTarget.seen),
+                context,
+              )
             for (const reporter of [
               ...capturedStopTarget.reporters,
               ...capturedStopTarget.continuations.map((task) => task.task),
@@ -1547,21 +1165,6 @@ export default function subagents(
                 ].map((request) => tx.submissionByRequest(id, request)),
               )
             }, context)
-            const queuedReports = await api.commit(async (tx) => {
-              const childActions = Object.values(
-                (await tx.doc(Subagents, api.conversationId)).actions,
-              ).filter((action) => capturedStopTarget.reporters.includes(action.reporter))
-              const reports = await Promise.all(
-                childActions.flatMap(({ answer }) =>
-                  answer === undefined
-                    ? []
-                    : [tx.submissionByRequest(api.conversationId, reportRequestForAnswer(answer))],
-                ),
-              )
-              return reports.flatMap((report) => (report?.status === 'queued' ? [report.id] : []))
-            }, context)
-            for (const report of queuedReports)
-              await host.harness().abortSubmission(report, context, api.conversationId)
             for (const submission of submissions)
               if (submission?.status === 'queued')
                 await host.harness().abortSubmission(submission.id, context, id)
@@ -1576,10 +1179,23 @@ export default function subagents(
                 (run.taskId !== capturedStopTarget.run &&
                   !run.inputs.some((input) => inputs.has(input)))
               if (outsideStopTarget) break
-              await api.commit((tx) => claimInputs(tx, api.conversationId, run.inputs), context)
+              await api.commit(async (tx) => {
+                const latest = await latestEntry(tx, id)
+                if (latest !== undefined) await takeOver(tx, api.conversationId, id, latest)
+              }, context)
               await host.harness().abortTask(run.taskId, context)
               await api.waitForTask(run.taskId, context)
             }
+            await api.commit(async (tx) => {
+              const stopped = [...inputs, ...capturedStopTarget.inputs]
+              let last: EntryId | undefined
+              for (const input of stopped) {
+                const settled = await tx.submission(input)
+                const end = settled?.status === 'done' ? settled.answer : settled?.entry
+                if (end !== undefined && (last === undefined || end > last)) last = end
+              }
+              if (last !== undefined) await takeOver(tx, api.conversationId, id, last)
+            }, context)
             const workspace = await workspaces.get(id, context)
             const untrimmedNulSeparatedPaths = (...command: string[]) =>
               exec('git', [...command, '-z'], {
@@ -1605,10 +1221,10 @@ export default function subagents(
               info,
             )
           }
-          const reporters = Object.values(index.actions).flatMap((action) =>
+          const instructions = Object.values(index.actions).flatMap((action) =>
             action.conversationId === id ? [action.reporter] : [],
           )
-          if (!(await waitForChildLocally(api, id, reporters, true, context)))
+          if (!(await waitForChildLocally(api, id, instructions, true, context)))
             return finish(
               `Wait yielded for subagent ${id}; work continues. ${YIELDED}`,
               details(id, index.agents[String(id)].background, { yielded: true }),
@@ -1621,6 +1237,7 @@ export default function subagents(
               latest = page.items.find((entry) => AssistantEntry.is(entry))
               cursor = page.next
             } while (!latest && cursor !== undefined)
+            if (latest) await takeOver(tx, api.conversationId, id, latest.id)
             return latest
           }, context)
           const result = answerOf(id, answer?.model?.[0] as AssistantMessage | undefined)

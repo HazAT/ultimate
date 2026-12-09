@@ -7,12 +7,14 @@ import { implementAction } from '../../lib/actions.ts'
 import { isMissing } from '../../lib/errors.shared.ts'
 import { git } from '../../lib/git.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
+import { UserInputEvent } from '../../shared/events.ts'
 import { spawn } from '../../lib/spawn.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { SubmissionLanded, WorkspacesApi } from '../workspaces/api.ts'
 import { changesSinceBaseToHeadOrWorkTree } from './diff.ts'
 import { IMAGE_TYPES } from './image-types.shared.ts'
-import { BranchDiffAction, DiffImageAction } from './refs.ts'
+import { BranchDiffAction, DiffImageAction, SendReviewAction } from './refs.ts'
+import { checkReview, reviewText } from './review.shared.ts'
 
 export default { name: 'diff' }
 
@@ -128,5 +130,35 @@ export const actions = {
     return (
       bytes && `data:${IMAGE_TYPES[extname(path).toLowerCase()]};base64,${bytes.toString('base64')}`
     )
+  }),
+  review: implementAction(SendReviewAction, async (args, { host, device, writer }) => {
+    const { conversation: id, workspace } = await workspaceOf(host, args)
+    if (!workspace) throw new Error(`#${id} has no branch to review`)
+    const review = checkReview(args)
+    const conversation = await host.harness().conversation(id, context)
+    if (!conversation) throw new Error(`No conversation #${id}`)
+    const content = reviewText(review)
+    const submission = await conversation.submit(
+      {
+        type: 'input',
+        content,
+        whenBusy: 'steer',
+        entry: { kind: 'pi.user', data: { ...writer, review } },
+      },
+      context,
+    )
+    const status = await submission.status(context)
+    await host.harness().commit(
+      (tx) =>
+        host.emit(tx, UserInputEvent, {
+          conversation: id,
+          kind: status.status === 'queued' ? 'steer' : 'prompt',
+          ...(status.entry === undefined ? { submission: submission.id } : { entry: status.entry }),
+          length: content.length,
+          ...device,
+        }),
+      context,
+    )
+    return { conversation: id }
   }),
 }

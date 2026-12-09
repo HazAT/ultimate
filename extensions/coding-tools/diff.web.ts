@@ -1,4 +1,4 @@
-// Pi upstream: @earendil-works/pi-durable@1.8.0 src/tools/edit.ts and src/tools/edit-diff.ts — internal untyped details.patch/details.diff formats drive the diff renderer. Drop when Pi exports structured diff rows for rendering.
+// Pi upstream: @earendil-works/pi-durable@1.9.0 src/tools/edit.ts and src/tools/edit-diff.ts — internal untyped details.patch/details.diff formats drive the diff renderer. Drop when Pi exports structured diff rows for rendering.
 export interface DiffRow {
   type: 'add' | 'del' | 'context' | 'hunk' | 'gap'
   text: string

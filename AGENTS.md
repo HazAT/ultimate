@@ -58,8 +58,12 @@ see [integration details](docs/worktrees.md#standing-permission-to-push-this-rep
   relative imports end in `.ts`.
 - Core server/web contracts live in `shared/protocol.ts`; extension-local types live with their extension.
 - Pin `@earendil-works/*` packages to exact versions; Pi Durable is experimental.
-- `pnpm check` runs format, lint, types and `pnpm deps` (import boundaries, no extension cycles, the core tier depends
-  on no optional extension). It and the tests covering your change must pass before a commit.
+- `pnpm check` runs format, lint, types, `pnpm deps` (import boundaries, no extension cycles, the core tier depends
+  on no optional extension) and `pnpm grep` (pattern rules in `lint/ast-grep/`). It and the tests covering your change
+  must pass before a commit.
+- A pattern rule (no context beyond the file) is an ast-grep rule in `lint/ast-grep/rules/`, with its past mistake in
+  `lint/ast-grep/tests/`; a rule that resolves imports or knows our contracts stays in `lint/ultimate.ts`. A rule that
+  finishes a migration lists the files still on the old shape in `ignores`; fixing one deletes its line.
 - Tests live with what they test: `extensions/<name>/test/` (browser ones in `test/web/`, spawned processes in
   `test/e2e/`); core and cross-extension tests in the top-level `test/`, with shared helpers in `test/helpers.ts`. Run
   them with the `test` tool: `pnpm test extensions/<name>/`, `pnpm test:e2e extensions/<name>/`, or
@@ -89,17 +93,20 @@ table once its mistake can no longer happen.
 
 | Rule                                                                         | Enforced by                                                           |
 | ---------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Time is never a stand-in for an event; timers only through named helpers     | `ultimate/no-raw-timer`, `lib/timers.shared.ts`                       |
+| Time is never a stand-in for an event; timers only through named helpers     | `no-raw-timer` (ast-grep), `lib/timers.shared.ts`                     |
 | Extensions meet only at contracts; the core tier runs without the rest       | `ultimate/api-only-imports`, `ultimate/core-tier-deps`, `pnpm deps`   |
 | An optional extension declares the optional ones whose browser code it runs  | `ultimate/declared-requires`, discovery's `requires`                  |
 | Contract files hold only documented contracts, named for their owner         | `ultimate/api-file-shape`, `ultimate/api-naming`                      |
 | Extension UI reaches the server only through the SDK                         | `ultimate/no-raw-stream`                                              |
 | No swallowed errors                                                          | `ultimate/no-silent-catch`                                            |
+| An error never becomes an empty value that looks like an answer              | `no-empty-fallback` (ast-grep), `lib/errors.shared.ts`                |
+| A rare case that fails loudly needs no code; every error names its fix       | review                                                                |
 | Product code explains itself; comments only document contracts               | `ultimate/no-comments`                                                |
-| A call is replay-safe only when a rerun cannot do harm                       | `ultimate/replay-safe-by-name`, `lib/replay.ts`                       |
+| A call is replay-safe only when a rerun cannot do harm                       | `replay-safe-by-name` (ast-grep), `lib/replay.ts`                     |
 | Server work is a durable task, or says why a crash loses nothing             | `ultimate/no-unowned-work`, `lib/effect.ts`, `lib/errors.shared.ts`   |
 | Fast tests are in-process, deterministic and keep the default timeout        | `ultimate/no-real-wait-in-fast-tests`, `ultimate/no-test-timeout`     |
-| One polling helper in tests                                                  | `ultimate/no-local-test-polling`                                      |
+| One polling helper in tests                                                  | `no-local-test-polling` (ast-grep)                                    |
+| Store queries bind Pi's indexed strings as plain text                        | `no-json-encoded-sql` (ast-grep)                                      |
 | A switch over a union names every case                                       | `typescript/switch-exhaustiveness-check`                              |
 | Pi couplings are listed and marked                                           | `scripts/pi-upstream.ts`                                              |
 | Every agent is a definition the Settings page lists; no prompt built in code | `ultimate/instructions-from-definitions`, `extensions/<name>/agents/` |

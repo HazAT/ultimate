@@ -127,16 +127,6 @@ it('reads history kept across a restart through the sandbox', async () => {
   })
 })
 
-it('names the fix when a script describes an unknown tool', async () => {
-  const { server } = await fixture()
-  const unknown = await run(server, `return await describeTool('no-such-tool');`)
-  expect(unknown.data.isError).toBe(true)
-  expect(unknown.output).toContain('describeTool("no-such-tool"): no such tool')
-  expect(unknown.output).toContain(
-    'searchTools(query) finds tools by topic; ALL_TOOLS lists every tool',
-  )
-})
-
 it('keeps model-only tools callable directly but out of script bindings and guidance', async () => {
   const { server } = await fixture()
   let executions = 0

@@ -1,6 +1,7 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { ChevronRight } from '@lucide/solid'
-import { For, Show, createEffect, createMemo } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
+import { Button } from '@/components/ui/button.solid.tsx'
 import {
   Collapsible,
   CollapsibleContent,
@@ -16,11 +17,33 @@ import {
   useConversationId,
   useExtensionUiState,
 } from '@/sdk/solid'
-import { Diff, parsePatch } from '../coding-tools/ui.solid.tsx'
+import { Diff, EditorLink, parsePatch } from '../coding-tools/ui.solid.tsx'
 import { useBranchDiffReadAgainOnWorktreeChanges, useFileToReveal } from './changes.solid.tsx'
 import { IMAGE_TYPES } from './image-types.shared.ts'
 import { DiffImageAction } from './refs.ts'
 import type { BranchDiff, DiffFile } from './refs.ts'
+import {
+  CommentBox,
+  DraftCard,
+  PreparedReview,
+  sameLine,
+  useBranchHref,
+  useReviewDrafts,
+} from './review.solid.tsx'
+import type { Draft, Line } from './review.solid.tsx'
+import { commentCount, limits } from './review.shared.ts'
+import type { DiffRow } from '../coding-tools/diff.web.ts'
+
+type Commenting = {
+  drafts: () => readonly Draft[]
+  editing: () => (Line & { id?: string }) | undefined
+  setEditing: (line: (Line & { id?: string }) | undefined) => void
+  save: (line: Line, quote: string, text: string, id?: string) => boolean
+  remove: (id: string) => void
+}
+
+const lineOf = (path: string, row: DiffRow): Line =>
+  row.type === 'del' ? { path, side: 'old', line: row.old! } : { path, side: 'new', line: row.new! }
 
 const short = (sha: string) => sha.slice(0, 7)
 const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
@@ -143,34 +166,96 @@ function FileRow(props: {
   open: boolean
   onOpen: (open: boolean) => void
   ref: (element: HTMLElement) => void
+  commenting?: Commenting
 }) {
   const rows = createMemo(() =>
     props.open && props.file.patch ? parsePatch(props.file.patch) : [],
   )
+  const href = useBranchHref(() => props.id)
+  const link = (line?: number) =>
+    props.file.status === 'deleted' ? undefined : href(props.file.path, line)
+  const comment = () => {
+    const commenting = props.commenting
+    if (!commenting) return undefined
+    const path = props.file.path
+    return {
+      label: (row: DiffRow) => {
+        const line = lineOf(path, row)
+        return `Comment on ${path}:${line.line}${line.side === 'old' ? ' (removed)' : ''}`
+      },
+      onComment: (row: DiffRow) => commenting.setEditing(lineOf(path, row)),
+    }
+  }
+  const under = (row: DiffRow) => {
+    const commenting = props.commenting
+    if (!commenting || (row.old === undefined && row.new === undefined)) return undefined
+    const line = lineOf(props.file.path, row)
+    const here = commenting.drafts().filter((draft) => sameLine(draft, line))
+    const editing = commenting.editing()
+    const open = editing && sameLine(editing, line) ? editing : undefined
+    if (!here.length && !open) return undefined
+    return (
+      <>
+        <For each={here} keyed={(draft) => draft.id}>
+          {(draft) => (
+            <Show
+              when={open?.id !== draft().id}
+              fallback={
+                <CommentBox
+                  initial={draft().text}
+                  line={line}
+                  onCancel={() => commenting.setEditing(undefined)}
+                  onSave={(text) => commenting.save(line, row.text, text, draft().id)}
+                />
+              }
+            >
+              <DraftCard
+                draft={draft()}
+                onDelete={() => commenting.remove(draft().id)}
+                onEdit={() => commenting.setEditing({ ...line, id: draft().id })}
+              />
+            </Show>
+          )}
+        </For>
+        <Show when={open && open.id === undefined}>
+          <CommentBox
+            line={line}
+            onCancel={() => commenting.setEditing(undefined)}
+            onSave={(text) => commenting.save(line, row.text, text)}
+          />
+        </Show>
+      </>
+    )
+  }
   return (
     <li data-diff-file={props.file.path} ref={props.ref}>
       <Collapsible bind={[() => props.open, props.onOpen]}>
-        <CollapsibleTrigger
-          aria-label={`Diff of ${props.file.path}`}
-          class="group/file flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[11.5px] outline-none hover:bg-sidebar-accent/60 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-        >
-          <ChevronRight class="size-3 shrink-0 text-muted-foreground transition-transform group-data-open/file:rotate-90" />
-          <span class="flex min-w-0 flex-1" title={props.file.path}>
-            <span class="min-w-0 truncate text-muted-foreground/70">{folder(props.file.path)}</span>
-            <span
-              class={cn(
-                'shrink-0',
-                props.file.status === 'deleted' && 'text-muted-foreground line-through',
-              )}
-            >
-              {fileName(props.file.path)}
+        <div class="flex items-center pr-1.5">
+          <CollapsibleTrigger
+            aria-label={`Diff of ${props.file.path}`}
+            class="group/file flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[11.5px] outline-none hover:bg-sidebar-accent/60 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            <ChevronRight class="size-3 shrink-0 text-muted-foreground transition-transform group-data-open/file:rotate-90" />
+            <span class="flex min-w-0 flex-1" title={props.file.path}>
+              <span class="min-w-0 truncate text-muted-foreground/70">
+                {folder(props.file.path)}
+              </span>
+              <span
+                class={cn(
+                  'shrink-0',
+                  props.file.status === 'deleted' && 'text-muted-foreground line-through',
+                )}
+              >
+                {fileName(props.file.path)}
+              </span>
             </span>
-          </span>
-          <Show when={props.file.status === 'added'}>
-            <span class="shrink-0 text-[10px] text-diff-add">new</span>
-          </Show>
-          <Counts additions={props.file.additions} deletions={props.file.deletions} />
-        </CollapsibleTrigger>
+            <Show when={props.file.status === 'added'}>
+              <span class="shrink-0 text-[10px] text-diff-add">new</span>
+            </Show>
+            <Counts additions={props.file.additions} deletions={props.file.deletions} />
+          </CollapsibleTrigger>
+          <EditorLink class="size-5" href={link()} path={props.file.path} />
+        </div>
         <CollapsibleContent>
           <Show when={props.file.oldPath}>
             {(from) => (
@@ -194,7 +279,13 @@ function FileRow(props: {
               </Show>
             }
           >
-            <Diff class="mb-1 border-y border-border/60 text-[11px]" rows={rows()} />
+            <Diff
+              class="mb-1 border-y border-border/60 text-[11px]"
+              comment={comment()}
+              link={link}
+              rows={rows()}
+              under={under}
+            />
           </Show>
         </CollapsibleContent>
       </Collapsible>
@@ -230,8 +321,65 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
     },
   )
   const totals = createMemo(() => totalsOf(props.diff.files))
+  const [drafts, update] = useReviewDrafts(() => props.id)
+  const [editing, setEditing] = createSignal<Line & { id?: string }>()
+  const [preparing, setPreparing] = createSignal(false)
+  const [sending, setSending] = createSignal(false)
+  const count = () => drafts().comments.length
+  const working = () => props.diff.state === 'working'
+  const commenting: Commenting = {
+    drafts: () => drafts().comments,
+    editing,
+    setEditing,
+    save: (line, quote, text, id) => {
+      const kept = update((all) => ({
+        ...all,
+        comments: id
+          ? all.comments.map((each) => (each.id === id ? { ...each, text } : each))
+          : [
+              ...all.comments,
+              {
+                ...line,
+                quote: quote.slice(0, limits.quote),
+                text,
+                id: crypto.randomUUID(),
+              },
+            ],
+      }))
+      if (kept) setEditing(undefined)
+      return kept
+    },
+    remove: (id) =>
+      update((all) => ({ ...all, comments: all.comments.filter((each) => each.id !== id) })),
+  }
   return (
     <>
+      <Show when={working() && count()}>
+        <div class="flex items-center gap-2 px-3 pb-1.5 font-mono text-[11px]" data-review-bar>
+          <span class="text-muted-foreground">{commentCount(count())}</span>
+          <span class="text-muted-foreground/50">·</span>
+          <Button
+            aria-expanded={preparing() ? 'true' : 'false'}
+            disabled={sending()}
+            class="font-mono text-[11px] font-normal text-brand hover:underline"
+            onClick={() => void setPreparing(!preparing())}
+            size={null}
+            variant={null}
+          >
+            Send review
+          </Button>
+        </div>
+      </Show>
+      <Show when={working() && preparing() && count()}>
+        <PreparedReview
+          drafts={drafts()}
+          id={props.id}
+          onClose={() => setPreparing(false)}
+          sending={sending()}
+          setSending={setSending}
+          update={update}
+        />
+      </Show>
       <div class="flex items-center gap-2 px-3 pb-1 section-label">
         <span class="shrink-0">{props.diff.state === 'landed' ? 'Landed' : 'Changes'}</span>
         <span
@@ -263,6 +411,7 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
                 open={own().includes(file().path)}
                 onOpen={(open) => setOpen(file().path, open)}
                 ref={(element) => rows.set(file().path, element)}
+                commenting={working() ? commenting : undefined}
               />
             )}
           </For>

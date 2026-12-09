@@ -1,6 +1,6 @@
 import type { EventBus } from '@earendil-works/pi-coding-agent'
 
-// Pi upstream: @earendil-works/pi-coding-agent@1.8.0 src/core/event-bus.ts — adapted: Pi's bus uses node:events; use browser-safe sets. Drop when Pi ships a browser-safe bus.
+// Pi upstream: @earendil-works/pi-coding-agent@1.9.0 src/core/event-bus.ts — adapted: Pi's bus uses node:events; use browser-safe sets. Drop when Pi ships a browser-safe bus.
 const channels = new Map<string, Set<(data: unknown) => Promise<void>>>()
 export const events: EventBus = {
   emit: (channel, data) => {

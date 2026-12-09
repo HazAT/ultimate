@@ -113,9 +113,11 @@ it('branches a conversation: a fresh context with its prompt, the fork point rea
   ).toBe(true)
 
   // A branch learns where its context comes from; other conversations get no section.
-  expect(await section(server, first)).toContain(
-    `Branched from #${source.id} at entry ${at} for: Add notes between conversations\nYour context starts at the handoff #${source.id} wrote you`,
+  const lineage = await section(server, first)
+  expect(lineage).toContain(
+    `Branched from #${source.id} at entry ${at}. Your task is the handoff #${source.id} wrote you`,
   )
+  expect(lineage).not.toContain('Add notes between conversations')
   expect(await section(server, source.id)).toBeUndefined()
 })
 

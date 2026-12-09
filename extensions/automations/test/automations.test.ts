@@ -164,6 +164,24 @@ it('fires a schedule into its subscriber and supports pause, run and delete', as
   expect(await f.records()).toEqual([])
 })
 
+it("lists in each conversation's prompt only the automations that concern it", async () => {
+  // A coordinator's one-shot used to change every running conversation's prompt, breaking their caches.
+  const f = await fixture()
+  const [a, b] = [await f.subscriber(), await f.subscriber()]
+  const section = async (conversationId: ConversationId) => {
+    const agent = await (await f.opened.harness.conversation(conversationId, context))!.agent(
+      context,
+    )
+    return agent.sections
+      .find((s) => s.key === 'automations')!
+      .render({ conversationId, agent, env: undefined, shown: {}, read: f.opened.harness }, context)
+  }
+  const before = await section(b)
+  await f.action('create', { name: 'Recheck', schedule: 'in 30m', subscribers: [a] }, a)
+  expect(await section(a)).toContain('Recheck')
+  expect(await section(b)).toBe(before)
+})
+
 it('wakes a promptless schedule fire without a dangling colon, naming the schedule', async () => {
   // The wake used to read `Automation A1 "Watch" fired: ` with an empty body.
   const f = await fixture()

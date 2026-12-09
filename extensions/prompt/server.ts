@@ -18,7 +18,7 @@ import {
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { ConversationSummary } from '../../shared/protocol.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
-import { git, refFiles } from '../../lib/git.ts'
+import { git, inWorkTree, refFiles } from '../../lib/git.ts'
 import { fileMemo } from '../../lib/memo.ts'
 import { ignoring, isMissing, meansNone } from '../../lib/errors.shared.ts'
 import { shortTitle } from '../../lib/title.ts'
@@ -269,7 +269,7 @@ export default function prompt(host: ExtensionHost) {
     return !reportsToAnAgent.get(input.conversationId)
   }
   const cloneHead = fileMemo({
-    paths: () => refFiles(host.ultimateRoot).catch((): string[] => []),
+    paths: async () => ((await inWorkTree(host.ultimateRoot)) ? refFiles(host.ultimateRoot) : []),
     read: () => git(host.ultimateRoot, 'rev-parse', 'HEAD').catch(meansNone),
   })
   const landedByRange = new Map<string, Promise<Landing[]>>()
@@ -336,7 +336,7 @@ export default function prompt(host: ExtensionHost) {
   return defineExtension({
     name: 'prompt',
     hooks: [
-      // Pi upstream: @earendil-works/pi-durable@1.8.0 — patched transactional beforeInput hook.
+      // Pi upstream: @earendil-works/pi-durable@1.9.0 — patched transactional beforeInput hook.
       hook(GenerationTask, {
         prepareInput: ({ conversationId }, ctx) => prepareNote(conversationId, ctx),
         beforeInput: async function cachePreservingInputNote(_input, { tx, conversationId }) {
@@ -399,7 +399,7 @@ export default function prompt(host: ExtensionHost) {
             ') and test new behaviour before relying on it. An "Instructions changed" or "Docs changed" line means those files changed: your system prompt already carries changed instructions; re-read changed docs before relying on them.',
         ].join('\n')
       }),
-      // Pi upstream: @earendil-works/pi-coding-agent@1.8.0 src/core/system-prompt.ts and src/core/tools/*.ts — copied tool guidance adapted from unexported prompt contributions. Drop when Pi exports buildSystemPromptSections and the per-tool system prompt contributions.
+      // Pi upstream: @earendil-works/pi-coding-agent@1.9.0 src/core/system-prompt.ts and src/core/tools/*.ts — copied tool guidance adapted from unexported prompt contributions. Drop when Pi exports buildSystemPromptSections and the per-tool system prompt contributions.
       section('tools', (input) => {
         const guidance: Record<string, string> = {
           read: '- read: inspect files, with offset/limit for large files.',

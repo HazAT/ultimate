@@ -1,4 +1,6 @@
 import { clampThinkingLevel } from '@earendil-works/pi-ai'
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { AgentDoc, configure } from '@earendil-works/pi-durable'
 import type { JsonObject } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
@@ -14,10 +16,11 @@ import {
   refName,
   refOf,
 } from '../../lib/families.shared.ts'
-import type { Families, Feature, FamilySpec } from '../../lib/families.shared.ts'
+import type { Families, Feature, FamilySpec, ModelRef } from '../../lib/families.shared.ts'
 import { mergeLayers, readFamilyLayers, writeFamilies } from '../../lib/families-settings.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { FamiliesView, FamilyUser, SaveFamilies } from './refs.ts'
+import { Family } from './api.ts'
 
 const featurePinsInSettings: Record<
   Feature,
@@ -62,7 +65,7 @@ async function read(host: ExtensionHost) {
 
 export async function familiesView(host: ExtensionHost): Promise<FamiliesView> {
   const { project, layers, config, definitions } = await read(host)
-  const user: JsonObject = await readSettings(userSettingsPath(host.userHome)).catch(() => ({}))
+  const user: JsonObject = await readSettings(userSettingsPath(host.userHome))
   const pi = piDefault(host)
   const own = layers.from === 'project' ? layers.base.families : {}
   const teamFieldNotOverridden = (name: string) =>
@@ -212,7 +215,15 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
   for (const name of Object.values(args.assign))
     if (!Object.hasOwn(args.families, name) && !Object.hasOwn(BUILTIN_FAMILIES, name))
       throw new Error(`Unknown family ${name}`)
+  const before = mergeLayers(layers).families
   await writeFamilies(host.userHome, host.projectRoot, omitEmptySettings(value))
+  await followFamilies(
+    host,
+    before,
+    mergeLayers(
+      await readFamilyLayers(host.userHome, host.projectRoot, await host.projectSettings()),
+    ).families,
+  )
   if (args.unpin.length)
     await updateSettings(userSettingsPath(host.userHome), (settings) => {
       for (const feature of args.unpin) {
@@ -227,4 +238,40 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
       }
     })
   return null
+}
+
+function familyRuns(host: ExtensionHost, families: Families['families'], name: string) {
+  const spec = Object.hasOwn(families, name) ? families[name] : undefined
+  const pi = name === DEFAULT_FAMILY ? piDefault(host) : undefined
+  const ref = refOf(spec?.model) ?? pi?.model
+  const model = spec && ref && host.modelRuntime.getModel(ref.provider, ref.modelId)
+  if (!model) return undefined
+  const thinking = spec.thinking ?? pi?.thinking
+  return {
+    model: ref,
+    ...(thinking ? { thinkingLevel: clampThinkingLevel(model, thinking) } : {}),
+  }
+}
+const runsKey = (runs: { model?: ModelRef; thinkingLevel?: string } | undefined) =>
+  runs?.model && `${refName(runs.model)} ${runs.thinkingLevel ?? ''}`
+
+async function followFamilies(
+  host: ExtensionHost,
+  before: Families['families'],
+  after: Families['families'],
+) {
+  const standing = host
+    .conversations()
+    .filter((each) => !each.parentConversationId && !each.branchOf && !each.forkOf)
+  await host.harness().commit(async (tx) => {
+    for (const { id } of standing) {
+      const running = runsKey(await tx.doc(AgentDoc, id))
+      const name =
+        (await tx.doc(Family, id)).name ??
+        (running === runsKey(familyRuns(host, before, DEFAULT_FAMILY)) ? DEFAULT_FAMILY : null)
+      const next = name && familyRuns(host, after, name)
+      if (next && runsKey(next) !== runsKey(familyRuns(host, before, name)))
+        await configure(tx, id, next)
+    }
+  }, BACKGROUND_CONTEXT)
 }

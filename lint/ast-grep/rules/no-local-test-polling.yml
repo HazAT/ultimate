@@ -1,0 +1,12 @@
+id: no-local-test-polling
+language: Tsx
+severity: error
+message: 'One polling helper with a real deadline keeps waits in tests consistent. Use until from test/helpers.ts instead of a local one.'
+rule:
+  kind: function_declaration
+  has: { field: name, regex: '^(until|waitFor)$' }
+files:
+  - 'test/**'
+  - 'extensions/*/test/**'
+ignores:
+  - 'test/helpers.ts'

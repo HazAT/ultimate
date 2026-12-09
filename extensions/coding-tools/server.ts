@@ -1,4 +1,4 @@
-import type { ConversationId } from '@earendil-works/pi-durable'
+import type { ConversationId, JsonObject } from '@earendil-works/pi-durable'
 import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -27,7 +27,7 @@ import {
   createWriteTool,
 } from '@earendil-works/pi-durable/tools'
 import { formatDuration } from '../../lib/format.shared.ts'
-import { git } from '../../lib/git.ts'
+import { git, inWorkTree } from '../../lib/git.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { watchSteer } from '../../lib/steer.ts'
@@ -37,7 +37,10 @@ import {
   CancelAction,
   CancelledDoc,
   Committed,
+  EditorUrlAction,
+  SetEditorUrlAction,
 } from './refs.ts'
+import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { defineEffect } from '../../lib/effect.ts'
 import { BackgroundGroups, PendingWork } from './api.ts'
@@ -56,7 +59,7 @@ import {
 } from './background.ts'
 import { logTail } from '../../lib/log-tail.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import { inProcess, settled } from '../../lib/errors.shared.ts'
+import { ignoring, inProcess, isMissing, settled } from '../../lib/errors.shared.ts'
 import { getOrThrow } from '@earendil-works/pi-durable/env'
 import { bashRefusal, readRefusal, urlReadRefusal } from './refusals.ts'
 import { createsExtension, skillHints, SkillHints } from './skill-hints.ts'
@@ -165,9 +168,8 @@ export async function prepareBash(
   api: Pick<ToolExecutionApi, 'conversationId'>,
   log?: string,
 ) {
-  const worktree = await git(execution.cwd, 'rev-parse', '--show-toplevel').catch(() => '')
-  if (!worktree.trim()) return
-  execution.env.ULTIMATE_COMMIT_WORKTREE = worktree.trim()
+  if (!(await inWorkTree(execution.cwd))) return
+  execution.env.ULTIMATE_COMMIT_WORKTREE = await git(execution.cwd, 'rev-parse', '--show-toplevel')
   let count = Number(process.env.GIT_CONFIG_COUNT ?? 0)
   for (const [event, command] of Object.entries(nonBlockingGitHooks(api.conversationId))) {
     execution.env[`GIT_CONFIG_KEY_${count}`] = `hook.ultimate-${event}.event`
@@ -250,7 +252,33 @@ async function untilStopped(
   }
 }
 
+const editorUrl = (settings: JsonObject) => {
+  const editor = settings.editor
+  const url = editor && typeof editor === 'object' && !Array.isArray(editor) && editor.openUrl
+  return typeof url === 'string' && url ? url : null
+}
+
 export const actions = {
+  'editor-url': implementAction(EditorUrlAction, async (_args, { host }) =>
+    editorUrl(await readSettings(userSettingsPath(host.userHome))),
+  ),
+  'set-editor-url': implementAction(SetEditorUrlAction, async (args, { host }) => {
+    const url = args && typeof args === 'object' && !Array.isArray(args) ? args.url : undefined
+    if (typeof url !== 'string') throw new Error('url must be a string, empty to turn links off')
+    if (url.trim() && !url.includes('{path}'))
+      throw new Error('The URL needs {path}, e.g. zed://file{path}:{line}:{column}')
+    let saved: string | null = null
+    await updateSettings(userSettingsPath(host.userHome), (settings) => {
+      const editor = settings.editor ?? {}
+      if (typeof editor !== 'object' || Array.isArray(editor))
+        throw new Error('"editor" in ~/.ultimate/settings.json must be an object')
+      if (url.trim()) editor.openUrl = url.trim()
+      else delete editor.openUrl
+      settings.editor = editor
+      saved = editorUrl(settings)
+    })
+    return saved
+  }),
   cancel: implementAction(CancelAction, async (args, { host, conversationId }) => {
     const callId =
       args && typeof args === 'object' && !Array.isArray(args) ? args.callId : undefined
@@ -282,7 +310,8 @@ type Made = {
 }
 
 async function madeCommits(path: string, conversation: ConversationId) {
-  const log = await readFile(path, 'utf8').catch(() => '')
+  const log = await readFile(path, 'utf8').catch(ignoring(isMissing))
+  if (log === undefined) return []
   await rm(path, { force: true })
   const made = new Map<string, Made>()
   const merges = new Map<string, string>()
@@ -310,7 +339,7 @@ async function madeCommits(path: string, conversation: ConversationId) {
       '--no-walk=unsorted',
       '--format=%H%x00%P%x00%s%x1e',
       ...commits.map((commit) => commit.sha),
-    ).catch(() => '')
+    )
     const details = new Map(
       shown
         .split('\x1e')

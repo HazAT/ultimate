@@ -333,7 +333,7 @@ export async function historyBeforeCall(
   api: { conversationId: ConversationId; taskId: TaskId; getTask: ToolGetTask },
   ctx: Context,
 ) {
-  // Pi upstream: @earendil-works/pi-durable@1.8.0 src/harness/tool.ts — internal ToolTaskInput.assistant locates the calling assistant; a nested call (codemode) has it on its model-issued ancestor. Drop when ToolExecutionApi exposes the calling assistant entry ID.
+  // Pi upstream: @earendil-works/pi-durable@1.9.0 src/harness/tool.ts — internal ToolTaskInput.assistant locates the calling assistant; a nested call (codemode) has it on its model-issued ancestor. Drop when ToolExecutionApi exposes the calling assistant entry ID.
   let input = (await api.getTask(api.taskId, ctx))?.input as ToolTaskInput | undefined
   while (input?.kind === 'nested')
     input = (await api.getTask(input.parent, ctx))?.input as ToolTaskInput | undefined
@@ -357,7 +357,7 @@ export async function lineageSection(
 ) {
   const state = (await host.harness().snapshot(Branch, id, ctx))?.branch
   if (!state) return undefined
-  return `Branched from #${state.from} at entry ${state.at} for: ${state.intent}\nYour context starts at the handoff #${state.from} wrote you; read #${state.from}'s history up to here with codemode \`ultimate.entries(${state.from})\` when you need more.\n${ZOOM}`
+  return `Branched from #${state.from} at entry ${state.at}. Your task is the handoff #${state.from} wrote you, your first input; read #${state.from}'s history up to here with codemode \`ultimate.entries(${state.from})\` when you need more.\n${ZOOM}`
 }
 
 const COMPACT_SYSTEM =
@@ -524,8 +524,6 @@ export default function lineageExtension(host: ExtensionHost) {
         async execute({ instructions }, api, ctx) {
           const id = api.conversationId
           const compactionWithWake = async (tx: Tx) => {
-            if ((await tx.doc(host.metadata, id)).external)
-              throw new Error('ACP conversations cannot be compacted')
             const subagentWouldLoseWakeReport = (await tx.conversation(id))?.owner
             if (subagentWouldLoseWakeReport)
               throw new Error(

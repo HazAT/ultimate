@@ -29,8 +29,6 @@ Beyond the tests, these paths were seen working in real use:
   entries 1311550–1311553).
 - **One-way messages between projects:** another project's agent fact-checked with a one-way message and got its
   answer back as the other side's own message.
-- **Report dedupe:** a report submitted a second time under its `subagent-answer:<answer>` request id leaves one
-  `subagents.report` in the caller (a throwaway test on `subagents.test.ts`'s `gatedFixture`, 2026-12-01).
 - **Old→new refusal:** a `remote` action with `reply: true`, as an Ultimate from before one-way messages sends it,
   posted to a running instance fails with HTTP 500 and `… takes only one-way messages: update Ultimate on <machine>,
   or send with reply: false.`, which the sender's `postAction` turns into a failed message (2026-12-01).
@@ -55,7 +53,7 @@ Beyond the tests, these paths were seen working in real use:
   changes nothing; `reply: true` is refused with an error that names the one-way way (send, end the turn, and the
   answer arrives as a message from the recipient, or as its report when the sender started it). A parent's message to its
   own subagent, or a starter's to its branch (the branch's first message included), is answered by the child's next
-  final answer as its report (`subagents.report`, or the branch's report below). Messages to and from the user (`ask`,
+  final answer as its report (below). Messages to and from the user (`ask`,
   answer cards) still carry replies; a message to another project is one-way too.
 - **Images.** `images` forwards images from the sender's conversation: `'latest'` takes the newest entry with images in
   the current turn and fails when there is none; an entry id names an older one. At most `maxImages`, each at most
@@ -74,6 +72,10 @@ Beyond the tests, these paths were seen working in real use:
   starter doesn't wake to conclude it again; an input from anyone else reports as before. A branch that the user or
   another agent concludes (not its starter, not the lander) reports once that it was concluded and by whom, naming
   `ultimate.entries(id)`, unless its starter is concluded too.
+- **Subagent reports.** A subagent's every answer goes to its parent the same way, always as a report that steers, with
+  `Returned model: …` before its text; an empty or failed turn reports `Failed: …`. Every instruction or message of the
+  parent that settles also reports through `subagents.settled` (or the message's own delivery): its answer under the
+  route's own request id, so it arrives once either way, or its failure or a person's Stop, once per input. Nothing is reported at or before the parent's `seen` cutoff (subagents README).
 - **Nothing goes back down.** The primary agent's final answer reaches no branch: it weighs in on a branch with
   `message`, which wakes or steers it.
 - **Everything else wakes:** messages from anyone who is not the recipient's child or branch.
@@ -188,8 +190,7 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
   run. A message that is no longer open is refused.
 
 Browser points (`points.web.ts`): `messages.extras` (additions above a question's answer card, ShowMe's row),
-`messages.card-actions` (a control beside the answer card's Dismiss),
-`messages.external-speaker` (names the speaker of an entry from an external harness) and `messages.wait-timers`.
+`messages.card-actions` (a control beside the answer card's Dismiss) and `messages.wait-timers`.
 
 There is no user posting action: users type in a conversation or answer a card. `MessagesApi` (`api.ts`) exposes
 `send`, `answer` and the rest other extensions use; this extension provides the `workspaces.branches` point.

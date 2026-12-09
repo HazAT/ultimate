@@ -27,6 +27,7 @@ it('aligns the older-history label with the sidebar and gives it a 44 px phone t
   onTestFinished(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true })
   await page.goto(server.url)
+  await page.waitForURL(/[?&]conversation=\d+/)
   await page.getByRole('button', { name: 'Toggle sidebar' }).click()
   const heading = page.getByRole('button', { name: 'Concluded conversations' })
   await heading.click()

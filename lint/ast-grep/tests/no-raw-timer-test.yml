@@ -1,0 +1,15 @@
+id: no-raw-timer
+valid:
+  - "import { debounce } from '../../lib/timers.shared.ts'"
+  - 'clearTimeout(timer)'
+  - "import { setImmediate } from 'node:fs'"
+invalid:
+  # Shipped in f16013b (extensions/review/surface.tsx): a 50 ms interval that tries 40 times to find a rendered line.
+  - |
+    const timer = setInterval(() => {
+      if (!line && ++tries <= 40) return
+      clearInterval(timer)
+    }, 50)
+  - "import { setTimeout as sleep } from 'node:timers/promises'"
+  - 'window.setTimeout(done, 0)'
+  - "await import('node:timers/promises')"

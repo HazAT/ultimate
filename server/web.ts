@@ -244,7 +244,7 @@ export async function createWeb(options: {
     if (identicalBundleExists) await rm(outDir, { recursive: true, force: true })
     else await rename(outDir, bundlePath)
     const publicFiles = (
-      await readdir(join(webRoot, 'public'), { recursive: true }).catch(() => [])
+      (await readdir(join(webRoot, 'public'), { recursive: true }).catch(ignoring(isMissing))) ?? []
     ).map((file) => join(webRoot, 'public', file))
     const next: Manifest = {
       id,
@@ -350,10 +350,14 @@ export async function createWeb(options: {
   const structure = ['add', 'unlink', 'addDir', 'unlinkDir'] as const
   const unwatch = options.watch((watcher) => {
     watcher.add([...roots, ...settings, webRoot])
-    const stopRoots = watchRoots([...roots, ...settings], (root) => {
-      watcher.add(root)
-      return settings.includes(root) ? settingsSaved(root) : touched(root)
-    })
+    const stopRoots = watchRoots(
+      [...roots, ...settings],
+      (root) => {
+        watcher.add(root)
+        return settings.includes(root) ? settingsSaved(root) : touched(root)
+      },
+      options.notice,
+    )
     watcher.on('change', onChange)
     for (const event of structure) watcher.on(event, onStructure)
     return () => {

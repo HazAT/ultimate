@@ -45,10 +45,6 @@ export function meaning(
   switch (task.kind) {
     case 'ultimate.subagent-anchor':
       return { group: 'running', text: task.conversations.length > 1 ? 'Subagents' : 'Subagent' }
-    case 'acp.anchor':
-      return { group: 'running', text: 'Antigravity' }
-    case 'acp.turn':
-      return { group: 'running', text: 'Antigravity turn' }
     case 'pi.generation':
       return { group: 'running', text: 'Turn' }
     case 'pi.tool':
@@ -69,9 +65,7 @@ export function meaning(
         : { group: 'waiting', text: 'Delivered to', who: m.to, by: m.from, detail }
     }
     case 'ultimate.subagent-reporter':
-      return phase === 'report'
-        ? { group: 'background', text: 'Reporting back from', who: facts?.conversation }
-        : { group: 'waiting', text: 'Waiting on subagent', who: facts?.conversation }
+      return { group: 'waiting', text: 'Waiting on subagent', who: facts?.conversation }
     case 'workspaces.lander':
       return { group: 'landing', text: 'Landing', who: facts?.conversation, detail: phase }
     case 'ultimate.automation-scheduler':
