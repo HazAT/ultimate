@@ -45,7 +45,6 @@ export const defaultOff: readonly string[] = [
   'acp',
   'antigravity',
   'push',
-  'viewers',
   'side-chat',
   'page-agent',
 ]

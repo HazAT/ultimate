@@ -67,7 +67,6 @@ it('records each stored UI-state change in the commit that writes it, with who, 
       ops: sets({
         'ext.digest.on': true,
         'shell.panel': 'tasks',
-        'viewer:guest@example.com:shell.panel': 'info',
       }),
     },
     agent,
@@ -90,7 +89,6 @@ it('records each stored UI-state change in the commit that writes it, with who, 
   const state = await server.harness.snapshot(UiState, ROOT_CONVERSATION_ID, context)
   expect(state).toMatchObject({
     'shell.panel': 'tasks',
-    'viewer:guest@example.com:shell.panel': 'info',
     'ext.sidebar.seen': { 7: 1 },
     'ui.rev': 5,
   })
