@@ -447,8 +447,9 @@ describe('settling for the user', () => {
     const id = await f.ultimate()
     const asker = await f.branch(id)
     const { message } = await f.ask(asker, { text: 'Ship it?', questions: [decisions[2]] })
+    // The refusal names the way, so a branch that tried asks @ultimate instead of trying again.
     await expect(f.settle(asker, { messageId: message!.id, text: 'Yes' })).rejects.toThrow(
-      "Only @ultimate settles the user's questions",
+      `Only @ultimate settles the user's questions; ask @ultimate to settle message ${message!.id} (message, reply: false)`,
     )
     // Its turn starts with the branch's question by id, and the action that settles it.
     f.hear(async (text) =>
