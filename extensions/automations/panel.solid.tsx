@@ -1,7 +1,7 @@
 import { For, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Switch } from '@/components/ui/switch.solid.tsx'
-import { api, errorMessage, formatAgo, formatDuration, useNow } from '@/sdk/solid'
+import { api, errorMessage, formatAgo, formatDuration, notify, useNow } from '@/sdk/solid'
 import { PauseAction, ResumeAction } from './refs.ts'
 import type { AutomationListItem } from './refs.ts'
 import { useAutomations, useOpenAutomation } from './ui.solid.tsx'
@@ -16,7 +16,9 @@ export function AutomationsPanel() {
       a.enabled && a.nextAt !== undefined
         ? `next in ${formatDuration(Math.max(0, a.nextAt - now()))}`
         : undefined,
-      a.lastFireAt === undefined ? undefined : `last ${formatAgo(a.lastFireAt, now())} ago`,
+      a.lastFireAt === undefined
+        ? undefined
+        : `last ${formatAgo(a.lastFireAt, now(), { ago: true })}`,
     ]
       .filter(Boolean)
       .join(' · ')
@@ -78,6 +80,9 @@ export function AutomationsPanel() {
                     (on) =>
                       void api
                         .action(on ? ResumeAction : PauseAction, { id: a().id })
+                        .catch((error: unknown) =>
+                          notify({ level: 'error', message: errorMessage(error) }),
+                        )
                         .then(() => list.refetch()),
                   ]}
                 />

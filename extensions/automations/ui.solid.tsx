@@ -23,6 +23,7 @@ import {
   keepLast,
   ROOT,
   useAction,
+  useConversations,
   useDocOf,
   useNow,
   useUiState,
@@ -61,7 +62,7 @@ function when(a: AutomationListItem, now: number) {
     a.enabled && a.nextAt !== undefined
       ? `next in ${formatDuration(Math.max(0, a.nextAt - now))}`
       : undefined,
-    a.lastFireAt === undefined ? undefined : `last ${formatAgo(a.lastFireAt, now)} ago`,
+    a.lastFireAt === undefined ? undefined : `last ${formatAgo(a.lastFireAt, now, { ago: true })}`,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -104,6 +105,8 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
     setFailure(undefined)
     return work.then(refetch).catch((error: unknown) => setFailure(errorMessage(error)))
   }
+  const conversations = useConversations()
+  const busy = (id: number) => conversations().find((row) => row.id === id)?.busy
   const to = () => recipients(props.a, standing())
   const preview = () =>
     everyAgent()
@@ -128,31 +131,37 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
       </header>
       <div class="space-y-5 px-6 pb-5 text-[13px]">
         <Show when={props.a.condition}>
-          {(condition) => (
-            <Section label="Fires at">
-              <label class="flex items-center gap-2 font-mono text-[12px] text-muted-foreground">
-                {everyAgent() ? 'any agent' : condition().of} context ≥
-                <NumberInput
-                  aria-label={`Context percent for ${props.a.name}`}
-                  class="w-12 text-right"
-                  defaultValue={condition().above}
-                  format={{ useGrouping: false }}
-                  max={99}
-                  min={1}
-                  onValueCommit={(above) => {
-                    if (above === null || above === condition().above) return
-                    void act(
-                      api.action(UpdateAction, {
-                        id: props.a.id,
-                        condition: { metric: 'context', of: condition().of, above },
-                      }),
-                    )
-                  }}
-                />
-                %
-              </label>
-            </Section>
-          )}
+          {(condition) => {
+            const setAbove = (above: number | null) => {
+              if (above === null || above === condition().above) return
+              void act(
+                api.action(UpdateAction, {
+                  id: props.a.id,
+                  condition: { metric: 'context', of: condition().of, above },
+                }),
+              )
+            }
+            return (
+              <Section label="Fires at">
+                <label class="flex items-center gap-2 font-mono text-[12px] text-muted-foreground">
+                  {everyAgent() ? 'any agent' : condition().of} context ≥
+                  <NumberInput
+                    aria-label={`Context percent for ${props.a.name}`}
+                    class="w-12 text-right"
+                    defaultValue={condition().above}
+                    format={{ useGrouping: false }}
+                    max={99}
+                    min={1}
+                    onValueChange={(above, details) => {
+                      if (details.source === 'agent') setAbove(above)
+                    }}
+                    onValueCommit={setAbove}
+                  />
+                  %
+                </label>
+              </Section>
+            )
+          }}
         </Show>
         <Section label="Sends">
           <div
@@ -185,6 +194,9 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
                 {(id) => (
                   <li class="flex min-w-0 items-center gap-2 text-[12.5px]">
                     <ConversationRef id={id() as ConversationId} />
+                    <span class="shrink-0 font-mono text-[11px] text-muted-foreground">
+                      {busy(id()) ? 'working' : 'idle'}
+                    </span>
                   </li>
                 )}
               </For>
@@ -210,7 +222,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
                     class="shrink-0 text-muted-foreground"
                     title={new Date(fire().at).toLocaleString()}
                   >
-                    {formatAgo(fire().at, now())} ago
+                    {formatAgo(fire().at, now(), { ago: true })}
                   </span>
                   <span class="text-muted-foreground/60">→</span>
                   <For each={fire().to} keyed={(id) => id}>
@@ -225,7 +237,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
       <footer class="flex flex-wrap items-center gap-2 border-t border-border/60 bg-muted/30 px-6 py-3">
         <label class="mr-auto flex items-center gap-2 text-[12.5px]">
           <Switch
-            aria-label={`Enable ${props.a.name} (${props.a.id})`}
+            aria-label={`Turn ${props.a.name} (${props.a.id}) on in its dialog`}
             bind={[
               () => props.a.enabled,
               (on) => void act(api.action(on ? ResumeAction : PauseAction, { id: props.a.id })),
@@ -233,11 +245,6 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
           />
           {props.a.enabled ? 'On' : 'Paused'}
         </label>
-        <Show when={failure()}>
-          <p class="w-full text-[12px] break-words text-error" role="alert">
-            {failure()}
-          </p>
-        </Show>
         <Show when={!everyAgent()}>
           <Button
             data-agent-confirm={`Fires ${props.a.name} now`}
@@ -265,6 +272,11 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
           <Trash2 aria-hidden="true" class="size-3.5" />
           Delete
         </Button>
+        <Show when={failure()}>
+          <p class="order-last w-full text-[12px] break-words text-error" role="alert">
+            {failure()}
+          </p>
+        </Show>
       </footer>
     </div>
   )
