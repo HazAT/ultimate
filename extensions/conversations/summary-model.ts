@@ -27,7 +27,7 @@ export type SummaryModelHost = Pick<ExtensionHost, 'userHome' | 'projectSettings
 export async function summaryModelSetting(
   host: Pick<SummaryModelHost, 'userHome' | 'projectSettings' | 'settings' | 'projectRoot'>,
 ) {
-  const user: JsonObject = await readSettings(userSettingsPath(host.userHome)).catch(() => ({}))
+  const user: JsonObject = await readSettings(userSettingsPath(host.userHome))
   const project = await host.projectSettings()
   for (const [source, settings] of [
     ['project', project],

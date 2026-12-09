@@ -1,0 +1,15 @@
+id: no-empty-fallback
+valid:
+  - "const ref = await git(cwd, 'symbolic-ref', '--quiet', 'HEAD').catch(meansNone)"
+  - 'await stat(path).then(() => true, ignoring(isMissing))'
+  - 'const listed = await read().catch((error) => { log(error); return [] })'
+  - 'try { x() } catch (error) { if (isMissing(error)) return null; throw error }'
+  - 'const value = await read().catch(() => fallbackFromSettings)'
+invalid:
+  # extensions/workspaces/workspaces.ts before 648575c38: a broken git config read as "checkout missing" (#378).
+  - "const listed = await git(workspace.path, 'worktree', 'list', '--porcelain').catch(() => '')"
+  - 'const entries = await readdir(directory).catch(() => [])'
+  - 'const data = await response.json().catch(() => ({}))'
+  - 'const tip = await read().catch((_error) => null)'
+  - 'const items = await read().catch(() => { return [] })'
+  - "async function head() { try { return await git('rev-parse', 'HEAD') } catch { return '' } }"

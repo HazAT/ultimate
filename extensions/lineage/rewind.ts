@@ -221,7 +221,7 @@ async function checkoutAndTreeFactsAfterEntry(
   const paths = edited.inside
   if (top)
     for (const { data } of after) {
-      const commitPathsOrEmpty = await git(
+      const commitPaths = await git(
         top,
         'diff-tree',
         '-r',
@@ -230,8 +230,8 @@ async function checkoutAndTreeFactsAfterEntry(
         '--root',
         '--diff-merges=first-parent',
         data.sha,
-      ).catch(() => '')
-      for (const path of rows(commitPathsOrEmpty)) paths.add(path)
+      )
+      for (const path of rows(commitPaths)) paths.add(path)
     }
   const files = [
     ...(top ? await fileStates(top, paths, checkoutTipAtRewindPoint) : []),

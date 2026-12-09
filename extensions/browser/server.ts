@@ -14,7 +14,7 @@ import { fetchAssets, sourceFrames } from '../../lib/source-frames.shared.ts'
 import { watchSteer } from '../../lib/steer.ts'
 import { within as withinDeadline } from '../../lib/timers.shared.ts'
 import { safeToRerun } from '../../lib/replay.ts'
-import { errnoCode, inProcess, ignoring, meansNone } from '../../lib/errors.shared.ts'
+import { errnoCode, inProcess, ignoring, isMissing, meansNone } from '../../lib/errors.shared.ts'
 import type { TestHook } from '../../web/src/sdk/test-hook.ts'
 
 declare global {
@@ -38,7 +38,7 @@ export async function playwrightChromiums(
           ],
         ]
       : [join(home, '.cache/ms-playwright'), ['chrome-linux64/chrome']]
-  return (await readdir(cache).catch(() => []))
+  return ((await readdir(cache).catch(ignoring(isMissing))) ?? [])
     .filter((name) => name.startsWith('chromium-'))
     .toSorted((a, b) => b.localeCompare(a, 'en', { numeric: true }))
     .flatMap((name) => executables.map((executable) => join(cache, name, executable)))

@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "node server/main.ts",
     "start": "node bin/ultimate.ts",
-    "check": "vp check && node scripts/deps.ts && node scripts/pi-upstream.ts && node scripts/refs.ts",
+    "check": "vp check && node scripts/deps.ts && node scripts/pi-upstream.ts && node scripts/refs.ts && pnpm grep",
+    "grep": "ast-grep test --skip-snapshot-tests && ast-grep scan --no-ignore hidden",
     "deps": "node scripts/deps.ts",
     "weigh": "node scripts/weigh.ts",
     "test": "MIMALLOC_ALLOW_THP=0 MIMALLOC_PURGE_DELAY=0 node scripts/test.ts fast",
@@ -65,6 +66,7 @@
     "vite-plus": "1.4.0"
   },
   "devDependencies": {
+    "@ast-grep/cli": "0.51.3",
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
     "@types/node": "26.0.0",

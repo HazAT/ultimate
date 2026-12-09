@@ -15,7 +15,7 @@ import type { Families } from './families.shared.ts'
 import { familiesPath, readFamilies } from './families-settings.ts'
 import { projectDecision, readDecision, useProjectSetup } from './project-setup.ts'
 import { discoverExtensions } from './discovery.ts'
-import { isMissing } from './errors.shared.ts'
+import { ignoring, isMissing } from './errors.shared.ts'
 import { fileMemo } from './memo.ts'
 import type { FileMemoState } from './memo.ts'
 import type { ExtensionHost } from '../server/extensions.ts'
@@ -449,14 +449,14 @@ export async function discoveryPaths(ultimateRoot: string, projectRoot: string, 
   const roots = await agentRoots(ultimateRoot, projectRoot, userHome)
   const files = await Promise.all(
     roots.map(async ({ path }) =>
-      (await readdir(path).catch((): string[] => [])).map((name) => join(path, name)),
+      ((await readdir(path).catch(ignoring(isMissing))) ?? []).map((name) => join(path, name)),
     ),
   )
   const extensionFolders = (
     await Promise.all(
       discoveryRoots(ultimateRoot, projectRoot, userHome).map(async ({ path }) => {
         const folder = join(path, 'extensions')
-        const names = await readdir(folder).catch((): string[] => [])
+        const names = (await readdir(folder).catch(ignoring(isMissing))) ?? []
         return [folder, ...names.map((name) => join(folder, name))]
       }),
     )

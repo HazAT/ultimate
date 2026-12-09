@@ -18,7 +18,7 @@ import {
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { ConversationSummary } from '../../shared/protocol.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
-import { git, refFiles } from '../../lib/git.ts'
+import { git, inWorkTree, refFiles } from '../../lib/git.ts'
 import { fileMemo } from '../../lib/memo.ts'
 import { ignoring, isMissing, meansNone } from '../../lib/errors.shared.ts'
 import { shortTitle } from '../../lib/title.ts'
@@ -269,7 +269,7 @@ export default function prompt(host: ExtensionHost) {
     return !reportsToAnAgent.get(input.conversationId)
   }
   const cloneHead = fileMemo({
-    paths: () => refFiles(host.ultimateRoot).catch((): string[] => []),
+    paths: async () => ((await inWorkTree(host.ultimateRoot)) ? refFiles(host.ultimateRoot) : []),
     read: () => git(host.ultimateRoot, 'rev-parse', 'HEAD').catch(meansNone),
   })
   const landedByRange = new Map<string, Promise<Landing[]>>()

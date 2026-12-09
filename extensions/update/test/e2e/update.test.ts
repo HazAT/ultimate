@@ -3,7 +3,7 @@ import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { git } from '../../../../lib/git.ts'
-import { fastForward, Refusal } from '../../../../lib/fast-forward.ts'
+import { fastForward, Refusal, standing } from '../../../../lib/fast-forward.ts'
 import {
   cloneState,
   updateMessages,
@@ -118,6 +118,13 @@ it('fast-forwards a clone behind origin and reports the lockfile change', async 
   expect(result).toMatchObject({ behind: 1, lockfile: true, after: tip })
   expect(owed).toBe(true)
   expect(await git(clone, 'rev-parse', 'HEAD')).toBe(tip)
+})
+
+it('reports a detached HEAD as an update refusal, not a Git failure', async () => {
+  const { clone } = await fixture()
+  const run = gitIn(clone)
+  await run('checkout', '-q', '--detach')
+  expect((await standing(run)).refused).toBe('The checkout is on a detached HEAD, not main')
 })
 
 it('refuses a dirty, switched or diverged clone and leaves it alone', async () => {

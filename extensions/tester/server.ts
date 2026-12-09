@@ -14,6 +14,7 @@ import {
   ROOT_CONVERSATION_ID,
   wrapTool,
 } from '@earendil-works/pi-durable'
+import { ignoring, isMissing } from '../../lib/errors.shared.ts'
 import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { implementAction } from '../../lib/actions.ts'
@@ -113,18 +114,18 @@ const notAlone =
   "`test` runs one test command in your working directory, or after `cd <checkout> &&` in a Git checkout inside the project; for a package elsewhere use the package manager's own flag (`pnpm --dir app test`), or run the compound command in bash with `testReason`."
 
 async function checkoutIn(dir: string, roots: string[]) {
-  const real = await realpath(dir).catch(() => '')
+  const real = await realpath(dir).catch(ignoring(isMissing))
   const top =
     real &&
     (await exec('git', ['rev-parse', '--show-toplevel'], { cwd: real, timeout: 30000 }).then(
       ({ stdout }) => stdout.trim(),
       () => '',
     ))
-  for (const root of roots) {
-    const path = relative(await realpath(root), real)
-    if (top && top === real && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path))
-      return real
-  }
+  if (real && top === real)
+    for (const root of roots) {
+      const path = relative(await realpath(root), real)
+      if (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)) return real
+    }
   throw new Error(
     `\`cd ${dir}\` must name the top of a Git checkout inside ${roots.join(' or ')}; for a package in your checkout use the package manager's own flag (\`pnpm --dir app test\`), or run it in bash with \`testReason\`.`,
   )

@@ -27,7 +27,7 @@ import {
   createWriteTool,
 } from '@earendil-works/pi-durable/tools'
 import { formatDuration } from '../../lib/format.shared.ts'
-import { git } from '../../lib/git.ts'
+import { git, inWorkTree } from '../../lib/git.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { watchSteer } from '../../lib/steer.ts'
@@ -56,7 +56,7 @@ import {
 } from './background.ts'
 import { logTail } from '../../lib/log-tail.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import { inProcess, settled } from '../../lib/errors.shared.ts'
+import { ignoring, inProcess, isMissing, settled } from '../../lib/errors.shared.ts'
 import { getOrThrow } from '@earendil-works/pi-durable/env'
 import { bashRefusal, readRefusal, urlReadRefusal } from './refusals.ts'
 import { createsExtension, skillHints, SkillHints } from './skill-hints.ts'
@@ -165,9 +165,8 @@ export async function prepareBash(
   api: Pick<ToolExecutionApi, 'conversationId'>,
   log?: string,
 ) {
-  const worktree = await git(execution.cwd, 'rev-parse', '--show-toplevel').catch(() => '')
-  if (!worktree.trim()) return
-  execution.env.ULTIMATE_COMMIT_WORKTREE = worktree.trim()
+  if (!(await inWorkTree(execution.cwd))) return
+  execution.env.ULTIMATE_COMMIT_WORKTREE = await git(execution.cwd, 'rev-parse', '--show-toplevel')
   let count = Number(process.env.GIT_CONFIG_COUNT ?? 0)
   for (const [event, command] of Object.entries(nonBlockingGitHooks(api.conversationId))) {
     execution.env[`GIT_CONFIG_KEY_${count}`] = `hook.ultimate-${event}.event`
@@ -283,7 +282,8 @@ type Made = {
 }
 
 async function madeCommits(path: string, conversation: ConversationId) {
-  const log = await readFile(path, 'utf8').catch(() => '')
+  const log = await readFile(path, 'utf8').catch(ignoring(isMissing))
+  if (log === undefined) return []
   await rm(path, { force: true })
   const made = new Map<string, Made>()
   const merges = new Map<string, string>()
@@ -311,7 +311,7 @@ async function madeCommits(path: string, conversation: ConversationId) {
       '--no-walk=unsorted',
       '--format=%H%x00%P%x00%s%x1e',
       ...commits.map((commit) => commit.sha),
-    ).catch(() => '')
+    )
     const details = new Map(
       shown
         .split('\x1e')

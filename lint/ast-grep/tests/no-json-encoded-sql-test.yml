@@ -1,0 +1,20 @@
+id: no-json-encoded-sql
+valid:
+  - "db.prepare('SELECT id FROM documents WHERE kind = ? AND owner_id = ?').get(kind, owner)"
+  - "db.prepare('INSERT INTO document_revisions (content) VALUES (?)').run(JSON.stringify(ops))"
+  - 'db.prepare("SELECT 1 FROM sqlite_master WHERE type = ''table'' AND name = ''tasks''").get()'
+invalid:
+  # lib/chapter-read.ts before c8f8b5c5c: matched no document once Pi 1.8 stored kinds as plain text.
+  - |
+    db.prepare(
+      "SELECT id FROM documents WHERE kind = ? AND scope_kind = 'conversation' AND owner_id = ?",
+    ).get(JSON.stringify(kind), owner)
+  # .ultimate/skills/measure-switch/copy-paused.ts before 10d6e78eb.
+  - |
+    db.prepare(
+      `SELECT id FROM documents WHERE kind = '"pause.state"' AND owner_id = 1 AND retired_at IS NULL`,
+    ).get()
+  - |
+    db.prepare("SELECT id FROM documents WHERE kind = '\"pause.state\"'").get()
+  - |
+    db.prepare('SELECT id FROM documents WHERE kind = \'"pause.state"\'').get()

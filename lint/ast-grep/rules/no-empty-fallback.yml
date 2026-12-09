@@ -1,0 +1,33 @@
+id: no-empty-fallback
+language: Tsx
+severity: error
+message: 'An error turned into an empty value looks like a real answer: a broken git config read as "checkout missing" (#378). Let the error through, or name what you expect with a helper from lib/errors.shared.ts (ignoring(isMissing), meansNone, keepLast). A try/catch returning the same empty value is the same mistake.'
+rule:
+  any:
+    - kind: arrow_function
+      inside: { kind: arguments, inside: { pattern: $P.catch($$$) } }
+      has: { field: body, matches: empty-value }
+    - any:
+        - kind: arrow_function
+          inside: { kind: arguments, inside: { pattern: $P.catch($$$) } }
+        - kind: catch_clause
+      has: { field: body, matches: returns-only-empty }
+utils:
+  returns-only-empty:
+    kind: statement_block
+    has: { nthChild: 1, kind: return_statement, has: { matches: empty-value } }
+    not: { has: { nthChild: 2 } }
+  empty-value:
+    any:
+      - { kind: string, regex: '^(''''|"")$' }
+      - { kind: template_string, regex: '^``$' }
+      - { kind: array, regex: '^\[\]$' }
+      - { kind: parenthesized_expression, regex: '^\(\{\}\)$' }
+      - { kind: object, regex: '^\{\}$' }
+      - { kind: 'null' }
+      - { kind: 'false' }
+ignores:
+  - 'test/**'
+  - 'extensions/*/test/**'
+  - '.ultimate/extensions/*/test/**'
+  - 'lib/errors.shared.ts'

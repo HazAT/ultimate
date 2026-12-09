@@ -1,7 +1,7 @@
 import { readdir, realpath, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { exec } from './exec.ts'
-import { ignoring, isMissing, meansNone } from './errors.shared.ts'
+import { ignoring, isExitCode, isMissing, meansNone } from './errors.shared.ts'
 
 export type GitOptions = { cwd: string; timeout?: number; maxBuffer?: number; signal?: AbortSignal }
 
@@ -54,9 +54,13 @@ export async function isolatable(
   const top = await git(cwd, 'rev-parse', '--show-toplevel').catch(meansNone)
   if (!top) return { reason: noRepository }
   const source = await realpath(top)
-  const target = await git(source, 'symbolic-ref', '--quiet', '--short', 'HEAD').catch(() => '')
+  const target = await git(source, 'symbolic-ref', '--quiet', '--short', 'HEAD').catch(
+    ignoring(isExitCode(1)),
+  )
   if (!target) return { reason: 'Isolation needs a checked-out branch' }
-  if (!(await git(source, 'rev-parse', '--verify', '--quiet', 'HEAD').catch(() => '')))
+  if (
+    !(await git(source, 'rev-parse', '--verify', '--quiet', 'HEAD').catch(ignoring(isExitCode(1))))
+  )
     return { reason: noCommit }
   const previewLandingBranch = process.env.ULTIMATE_PREVIEW_BRANCH
   const project = process.env.ULTIMATE_PROJECT

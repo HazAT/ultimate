@@ -93,11 +93,10 @@ export async function backUp(o: BackupOptions): Promise<LastBackup> {
   let parent = record?.parent ?? null
   let response = await commit(parent)
   for (let adoptedLostReplyOnce = false; response.status === 409; adoptedLostReplyOnce = true) {
-    const body = (await response.json().catch(() => ({}))) as {
-      error?: unknown
-      latest?: (Partial<LastBackup> & { parent?: string | null }) | null
-    }
-    const latest = body.latest ?? {}
+    const body = (await response.json().catch(meansNone)) as
+      | { error?: unknown; latest?: (Partial<LastBackup> & { parent?: string | null }) | null }
+      | undefined
+    const latest = body?.latest ?? {}
     const { id, machine, at } = latest
     const commitAlreadyRegistered = id === done.id
     if (commitAlreadyRegistered) {
@@ -121,7 +120,11 @@ export async function backUp(o: BackupOptions): Promise<LastBackup> {
       continue
     }
     throw new Conflict(
-      typeof body.error === 'string' ? body.error : 'Another machine backed up this project first',
+      typeof body?.error === 'string'
+        ? body.error
+        : body
+          ? 'Another machine backed up this project first'
+          : `HTTP ${response.status}`,
       typeof id === 'string' && typeof machine === 'string' && typeof at === 'number'
         ? { id, machine, at }
         : undefined,

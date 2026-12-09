@@ -244,7 +244,7 @@ export async function createWeb(options: {
     if (identicalBundleExists) await rm(outDir, { recursive: true, force: true })
     else await rename(outDir, bundlePath)
     const publicFiles = (
-      await readdir(join(webRoot, 'public'), { recursive: true }).catch(() => [])
+      (await readdir(join(webRoot, 'public'), { recursive: true }).catch(ignoring(isMissing))) ?? []
     ).map((file) => join(webRoot, 'public', file))
     const next: Manifest = {
       id,
