@@ -41,3 +41,12 @@ export const BranchDiffAction = actionRef<{ conversation: ConversationId }, Bran
   'diff',
   'branch',
 )
+
+/**
+ * `{ conversation, path, rev? }` → that branch's image at `path` as a data URL: at commit `rev`, or in its worktree
+ * without one. Only image extensions up to 5 MB; null when the file is not there.
+ */
+export const DiffImageAction = actionRef<
+  { conversation: ConversationId; path: string; rev?: string },
+  string | null
+>('diff', 'image')

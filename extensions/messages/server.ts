@@ -31,7 +31,13 @@ import { append } from './log.ts'
 import { Messages, MessagesApi } from './api.ts'
 import type { Message } from './api.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
-import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
+import {
+  gist,
+  openQuestion,
+  OpenQuestionsNoted,
+  openQuestionsNote,
+  questionsParameter,
+} from './questions.ts'
 import { callerOf } from './caller.shared.ts'
 import { AskAnswers, answerText } from './answer.ts'
 import { ASK } from './ask.shared.ts'
@@ -68,7 +74,7 @@ const EndRun = defineTask<null, { phase: 'end' }, { terminate: true }>({
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
 })
 export { openQuestionsNote } from './questions.ts'
-export const docs = [Messages, Started]
+export const docs = [Messages, Started, OpenQuestionsNoted]
 
 async function openMessage(
   host: ExtensionHost,
@@ -201,7 +207,9 @@ export const actions = {
     const ctx = BACKGROUND_CONTEXT
     const primary = (await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate
     if (conversationId === undefined || conversationId !== primary)
-      throw new Error("Only @ultimate settles the user's questions")
+      throw new Error(
+        `Only @ultimate settles the user's questions; ask @ultimate to settle message ${messageId as number} (message, reply: false), with the user's answer or why it no longer matters.`,
+      )
     const entry = await userRunInput(host, conversationId, ctx)
     const via = { conversation: conversationId, ...(entry === undefined ? {} : { entry }) }
     return {

@@ -2,7 +2,14 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
-import { formatStaleRef, ignoreFile, staleRefs, touchedBy } from '../lib/stale-refs.ts'
+import { git } from '../lib/git.ts'
+import {
+  formatStaleRef,
+  ignoreFile,
+  projectFiles,
+  staleRefs,
+  touchedBy,
+} from '../lib/stale-refs.ts'
 
 async function project(files: Record<string, string>) {
   const root = await mkdtemp(join(tmpdir(), 'stale-refs-'))
@@ -46,4 +53,20 @@ it('accepts a reference or a whole file listed in the ignore file', async () => 
   })
 
   expect(staleRefs(root, files).map(({ ref }) => ref)).toEqual(['agents/gone.md'])
+})
+
+it('lists only the files it checks, so a huge repository never overflows the listing', async () => {
+  const { root } = await project({
+    'AGENTS.md': 'See `lib/gone.ts`, `../outside/x.md` and `.git/FETCH_HEAD`.\n',
+    'lib/kept.ts': '',
+    'src/app/README.md': '',
+    'skills/adopt/SKILL.md': 'Run `lib/kept.ts`.\n',
+  })
+  await git(root, 'init', '-q')
+  await git(root, 'add', 'AGENTS.md', 'lib', 'src')
+  await git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'x')
+
+  const files = await projectFiles(root)
+  expect(files.toSorted()).toEqual(['AGENTS.md', 'lib', 'skills', 'skills/adopt/SKILL.md', 'src'])
+  expect(staleRefs(root, files).map(({ ref }) => ref)).toEqual(['lib/gone.ts'])
 })

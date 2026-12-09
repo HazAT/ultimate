@@ -106,8 +106,10 @@ arrives, read as `Answer to message N, which your message M replaced:`. Standing
 @ultimate's cards cover different branches. When conversations are concluded, the `Concluded` reactor closes their open
 and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits on the board. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
 started it (@ultimate when a coordinator or side chat started it), and the answer a `board.answered` note there;
-neither starts a run. While a sender has questions open, its next input is preceded by a `board.open` line listing
-them.
+neither starts a run. While questions to the user are open (@ultimate sees every conversation's, anyone else its own),
+an input is preceded by a `board.open` note listing them and pointing to the Inbox when the open set changed since that
+conversation's last note, a compaction or reset moved its context head, or 24 hours passed (`board.open-noted`, per
+conversation, reset on fork).
 
 `questions` are declared by the `ask` and validated at the tool boundary (`questions.ts`): the tool refuses, naming the
 question, no questions, a choice or multi with fewer than two options or repeated labels or keys, an option that is
@@ -124,8 +126,8 @@ it. Recommended options carry a "my pick" chip and start chosen. A note field go
 Dismiss closes the message without an answer; beside it the `messages.card-actions` point (`CardActions`) takes another
 extension's control. A message without questions gets a one-line answer field.
 On desktop, 1–9 or an option's letter (`y`/`n` for Yes/No, `o` for Something else) chooses, ↑/↓ moves, Enter goes to
-the next question or sends, ⇧Enter sends at once, `/` focuses the note, Esc clears an answer or, while Undo fills,
-undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
+the next question or sends, ⇧Enter sends at once, `/` focuses the note (where Enter breaks a line and ⌘Enter or
+Ctrl+Enter sends), Esc clears an answer or, while Undo fills, undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
 `data-receded`. What the user picked and typed lives in durable UI state by message (`ext.questions.cards`, a name kept from before) until the
 message settles.
 
@@ -185,7 +187,8 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
 - `dismiss { messageId }` marks the message `dismissed` and posts a one-way note to the sender, starting no
   run. A message that is no longer open is refused.
 
-Browser points (`points.web.ts`): `messages.card-actions` (a control beside the answer card's Dismiss),
+Browser points (`points.web.ts`): `messages.extras` (additions above a question's answer card, ShowMe's row),
+`messages.card-actions` (a control beside the answer card's Dismiss),
 `messages.external-speaker` (names the speaker of an entry from an external harness) and `messages.wait-timers`.
 
 There is no user posting action: users type in a conversation or answer a card. `MessagesApi` (`api.ts`) exposes

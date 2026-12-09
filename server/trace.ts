@@ -203,7 +203,7 @@ export function callTrace(file: string, retention = { rows: 200_000, days: 7 }) 
     const args = (!sealed && summary(call.args)) || undefined
     const repeat = comparableUnsealedRootCallKey({ ...call, sealed }, parent, args)
     const last = repeat === undefined ? undefined : written.get(repeat)
-    const nestedCallMaySkipWithPoll = (call.kind === 'action' || call.kind === 'service') && !sealed
+    const nestedCallMaySkipWithPoll = call.kind === 'action' || call.kind === 'service'
     if (
       call.poll ||
       (nestedCallMaySkipWithPoll &&

@@ -19,7 +19,8 @@ vi.mock('@/sdk/solid', () => ({
   cn: (...names: unknown[]) => names.filter(Boolean).join(' '),
   events: { emit: openEntry },
   useDocOf: () => () => ({ conversations: { 157029: { feature: 'Sidebar' } } }),
-  useConversations: () => () => [{ id: 157029, title: 'Sidebar polish landed' }],
+  useConversationSummary: (id: () => number | undefined) => () =>
+    id() === 157029 ? { id: 157029, title: 'Sidebar polish landed' } : undefined,
   switchConversation,
   showSurface,
 }))

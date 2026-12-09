@@ -15,6 +15,7 @@ const wrappers = new Set([
 ])
 const packageManagers = new Set(['pnpm', 'npm', 'yarn', 'bun'])
 const flagsWithValue = new Set(['-C', '--dir', '--prefix', '--cwd', '-F', '--filter', '-w'])
+const envFlagsWithValue = new Set(['-u', '--unset'])
 
 const literal = (word: Command['args'][number] | Command['name']) =>
   word?.type === 'Word' ? word.value : (word?.text ?? '')
@@ -23,8 +24,9 @@ function program(command: Command) {
   const all = [command.name, ...command.args].map(literal)
   let index = 0
   while (wrappers.has(all[index] ?? '')) {
-    index++
-    while (/^(-|\d|\w+=)/.test(all[index] ?? '')) index++
+    const wrapper = all[index++]
+    while (/^(-|\d|\w+=)/.test(all[index] ?? ''))
+      index += wrapper === 'env' && envFlagsWithValue.has(all[index]) ? 2 : 1
   }
   return all.slice(index)
 }
@@ -108,18 +110,36 @@ function plain(command: Command, source: string) {
   )
 }
 
-export function testCommand(source: string): { matched: string; alone: boolean } | undefined {
+function cdInto(node: Statement['command'], found: Command, source: string) {
+  if (node.type !== 'AndOr' || node.operators.join() !== '&&' || node.commands[1] !== found)
+    return undefined
+  const [cd] = node.commands
+  if (
+    cd.type !== 'Command' ||
+    literal(cd.name) !== 'cd' ||
+    cd.args.length !== 1 ||
+    cd.prefix.length
+  )
+    return undefined
+  return plain(cd, source) ? literal(cd.args[0]) : undefined
+}
+
+export function testCommand(
+  source: string,
+): { matched: string; alone: boolean; dir?: string } | undefined {
   const script = parse(source)
   if (script.errors?.length) return undefined
   const found = script.commands.flatMap(commands).find((command) => runsTests(program(command)))
   if (!found) return undefined
   const [statement] = script.commands
+  const dir = cdInto(statement.command, found, source)
   return {
     matched: source.slice(found.pos, found.end),
     alone:
       script.commands.length === 1 &&
       !statement.background &&
-      statement.command === found &&
+      (statement.command === found || dir !== undefined) &&
       plain(found, source),
+    ...(dir === undefined ? {} : { dir }),
   }
 }

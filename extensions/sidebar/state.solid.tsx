@@ -8,6 +8,7 @@ import {
   showSurface,
   switchConversation,
   useConversations,
+  useConversationsById,
   useDocOf,
   useNow,
   useStore,
@@ -19,7 +20,7 @@ import {
 import type { ConversationSummary } from '../../shared/protocol.ts'
 import { OverviewDoc } from '../conversations/refs.ts'
 import { hiddenConversationIds } from '../conversations/ui.solid.tsx'
-import { MessagesDoc } from '../messages/refs.ts'
+import { MessagesDoc, type Message } from '../messages/refs.ts'
 import {
   conversationWait,
   emptyMessages,
@@ -77,6 +78,17 @@ export function useSidebarData() {
   const row = (id: number) => overview()?.conversations[id]
   const messages = useDocOf(() => ROOT, MessagesDoc)
   const log = () => messages() ?? emptyMessages
+  const messagesBySender = createMemo(() => {
+    const groups = new Map<number, { messages: Message[] }>()
+    for (const message of log().messages) {
+      if (typeof message.from !== 'number') continue
+      const group = groups.get(message.from)
+      if (group) group.messages.push(message)
+      else groups.set(message.from, { messages: [message] })
+    }
+    return groups
+  })
+  const logOf = (id: number) => messagesBySender().get(id) ?? emptyMessages
   const workspaces = useDocOf(() => ROOT, WorkspacesDoc)
   const index = () => workspaces() ?? emptyWorkspaces
   const conversations = useConversations()
@@ -92,9 +104,7 @@ export function useSidebarData() {
   const [seen] = useSidebarState<Record<string, number>>('seen', {})
   const [seenSince] = useSidebarState<number | null>('seenSince', null)
   const [expanded, setExpanded] = useSidebarState<number[]>('expanded', [])
-  const byId = createMemo(
-    () => new Map(conversations().map((conversation) => [conversation.id, conversation])),
-  )
+  const byId = useConversationsById()
   const busy = (id: ConversationId) => !parked(id) && underway(id) === 'self'
   const byConversation = (id: ConversationId): SidebarConversation => ({
     ...byId().get(id)!,
@@ -138,7 +148,7 @@ export function useSidebarData() {
     return at !== undefined && (conversation.answerAt ?? 0) > at && conversation.id !== shownId()
   }
   const labelOf = (input: Parameters<typeof conversationWait>[0]) => {
-    return waitLabel(conversationWait(input, log(), timers()))
+    return waitLabel(conversationWait(input, logOf(input.id), timers()))
   }
   return {
     busy,
@@ -150,6 +160,7 @@ export function useSidebarData() {
     index,
     labelOf,
     log,
+    logOf,
     now,
     parked,
     row,

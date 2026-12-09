@@ -8,8 +8,8 @@ Branches fork it for one feature or fix.
   entry before the assistant message that called it and starts the branch's context there with a `pi.reset`, so the
   branch begins from its handoff (the prompt) alone; the caller's history stays readable through the fork. The source
   gets a display-only `lineage.branched` marker.
-  The branch's title is its starter's `title` (one line, at most 60 characters) or the prompt's first 80 characters
-  until its summary names it.
+  The branch's title is its starter's `title` (one line, at most 60 characters), kept like a rename, or the prompt's
+  first 80 characters until its summary names it.
 - **Old notes.** `lineage.note` entries from before `message {wake: false}` and answer
   automations replaced the `note` and `notify` tools still render as note cards (the `--note` theme token).
 - **Prompt.** A branch is told its source, fork point and intent, and how to read any conversation with

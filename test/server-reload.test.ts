@@ -2,6 +2,7 @@ import { request } from 'node:http'
 import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { defineExtension } from '@earendil-works/pi-durable'
+import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import { describe, expect, it } from 'vitest'
 import { prepareFauxServer as prepareServer, until, post, attach } from './helpers.ts'
 import { context } from '../server/harness.ts'
@@ -72,6 +73,43 @@ describe('server reload', () => {
       { from: second.id, to: third.id },
     ])
     await stream.close()
+  })
+  it('notes a build change during a running run once, before its next request', async () => {
+    const { server, options } = await fixture(true)
+    await post(server, '/api/conversations/1/submit', { text: 'before' })
+    await server.harness.waitForIdle(context)
+    const first = server.host.build()
+    const requests: string[][] = []
+    const seen = (messages: { role: string; content: unknown }[]) =>
+      requests.push(messages.filter((m) => m.role === 'user').map((m) => JSON.stringify(m.content)))
+    server.host.faux!.setResponses([
+      async () => {
+        await writeFile(
+          join(options.ultimateRoot, 'extensions/counter/value.ts'),
+          "export const value = 'mid-run'",
+        )
+        await until(() => server.host.build().id !== first.id)
+        return fauxAssistantMessage([fauxToolCall('increment', {})], { stopReason: 'toolUse' })
+      },
+      (ctx) => {
+        seen(ctx.messages)
+        return fauxAssistantMessage([fauxToolCall('increment', {})], { stopReason: 'toolUse' })
+      },
+      (ctx) => {
+        seen(ctx.messages)
+        return fauxAssistantMessage('done')
+      },
+    ])
+    await post(server, '/api/conversations/1/submit', { text: 'work' })
+    await server.harness.waitForIdle(context)
+    const second = server.host.build()
+    const notes = (await server.root.context(context)).entries.filter(
+      (entry) => entry.kind === 'prompt.build',
+    )
+    expect(notes.map((entry) => entry.data)).toEqual([{ from: first.id, to: second.id }])
+    const note = JSON.stringify(notes[0].model![0].content)
+    expect(requests.map((users) => users.filter((text) => text === note).length)).toEqual([1, 1])
+    expect(requests[0].at(-1)).toBe(note)
   })
   it('rejects foreign Hosts on API and Vite and accepts localhost Origin', async () => {
     const { server } = await fixture()
@@ -261,6 +299,7 @@ export const actions = {
   it('holds extension reloads once the core changed on disk, until the new core loads them', async () => {
     const { server, options } = await fixture(true, {
       probe: `import { defineExtension } from '@earendil-works/pi-durable'
+import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 export default host => { globalThis.probeHost = host; return defineExtension({ name: 'probe' }) }`,
     })
     const probe = (globalThis as { probeHost?: { reloadExtensions(): Promise<void> } }).probeHost!
@@ -290,6 +329,7 @@ export default host => { globalThis.probeHost = host; return defineExtension({ n
     ;(globalThis as { testInstall?: typeof install }).testInstall = install
     const { server } = await fixture(false, {
       gate: `import { defineExtension } from '@earendil-works/pi-durable'
+import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 export default host => {
   const install = globalThis.testInstall
   host.onBeforeLoad(async () => {
@@ -300,6 +340,7 @@ export default host => {
   return defineExtension({ name: 'gate' })
 }`,
       user: `import { defineExtension } from '@earendil-works/pi-durable'
+import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 if (!globalThis.testInstall.installed) throw new Error('useExchangeTap is not a function')
 export default defineExtension({ name: 'user' })`,
     })

@@ -30,7 +30,7 @@ export type { CardState } from './card-state.web.ts'
 /** The sender and timestamp header used by message-shaped cards. */
 export { BubbleHeader } from './bubble.solid.tsx'
 export { MessageImages } from './message-images.solid.tsx'
-export { CardActions, WaitTimers } from './points.web.ts'
+export { CardActions, MessageExtras, WaitTimers } from './points.web.ts'
 /**
  * The system prompt a branch's handoff card shows: `entry` is the branch's first `pi.system` entry, the full prompt of
  * its first request; the provider renders its sections, skills and tools.

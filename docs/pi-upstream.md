@@ -23,7 +23,7 @@
 - `lib/compaction.ts` — inlines Pi's unexported createCompaction so a caller's checks and manual compaction creation share one transaction (lineage's `compact` tool). Drop when Pi exposes atomic compaction admission.
 - `extensions/claude-code/server.ts` — calls the patched useSpawn() of pi-claude-code's claude-cli.ts so Claude Code starts from the process helper. Drop with the patch when upstream accepts a spawn function.
 - `extensions/messages/server.ts` — uses the patched transactional beforeInput hook to place the line listing an agent's open questions to the user before the input that starts its run.
-- `extensions/prompt/server.ts` — uses the same hook to place a "Build changed" note before the input that starts a run, keeping the build out of the cached system prompt.
+- `extensions/prompt/server.ts` — uses the same hook to place a "Build changed" note before the input that starts a run (mid-run, Pi's own `afterTools` hook places it), keeping the build out of the cached system prompt.
 - `server/api.ts` — submits a typed input with a Tailscale login as a `pi.user` entry with `data: {login}`, which the patched checkInputEntry allows (unpatched, an input entry's kind must not start with `pi.`). Drop when Pi lets a default user input carry data.
 - `extensions/conversations/server.ts` — uses the same hook to resume a concluded conversation in the commit that places its input.
 - `extensions/setup/server.ts` — uses the same hook to place changed setup warnings before the primary agent's input, recording the note and its deduplication state in one commit.

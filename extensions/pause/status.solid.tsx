@@ -28,9 +28,13 @@ import type { PauseState, RunningTask } from './refs.ts'
 
 const tasks = (count: number) => `${count} ${count === 1 ? 'task' : 'tasks'}`
 
-function TaskConversation(props: { task: RunningTask }) {
+function TaskConversation(props: {
+  task: Pick<RunningTask, 'conversationId' | 'title'>
+  label?: string
+}) {
   return (
     <Button
+      aria-label={props.label}
       class="min-w-0 flex-1 justify-start text-left font-[family-name:inherit] text-[length:inherit] leading-[inherit] font-normal hover:underline"
       onClick={() => switchConversation(props.task.conversationId)}
       size={null}
@@ -140,6 +144,13 @@ function Popup(props: { state: PauseState; error?: string; toggle: () => Promise
                   </span>
                 </Show>
               </div>
+              <div class="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                <span class="shrink-0">first hit in</span>
+                <TaskConversation
+                  label={`Open rate-limited conversation #${limit().conversationId}`}
+                  task={limit()}
+                />
+              </div>
               <div class="break-words text-muted-foreground" title={limit().error}>
                 “{unwrappedProviderError(limit().error)}”
               </div>
@@ -237,7 +248,11 @@ export function Item() {
                   : 'text-muted-foreground/70',
               )}
               data-pause={state().paused ? (pausing() ? 'pausing' : 'paused') : 'running'}
-              title="Pause or continue all work"
+              title={
+                state().limit
+                  ? `${state().limit!.provider} rate limited ${state().limit!.model}, first in #${state().limit!.conversationId}: all work paused until Play${state().autoPlayAt === undefined ? '' : ' or auto-play'}`
+                  : 'Pause or continue all work'
+              }
             >
               {pausing() ? <Hourglass class="size-3" /> : <Pause class="size-3" />}
               {pausing() ? (
@@ -248,7 +263,9 @@ export function Item() {
               ) : state().limit ? (
                 <>
                   Rate limited
-                  <span class="max-md:hidden"> · {state().limit?.provider}</span>
+                  <span class="max-md:hidden">
+                    {` · ${state().limit?.provider} · ${state().limit?.model} · #${state().limit?.conversationId}`}
+                  </span>
                 </>
               ) : state().paused ? (
                 <>

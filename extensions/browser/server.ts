@@ -566,9 +566,13 @@ export default function browserExtension(host: ExtensionHost) {
             })
             return browser
           })
-          .catch((error) => {
+          .catch((error: unknown) => {
             if (state.launched === launched) state.launched = undefined
-            throw error
+            throw String(error).includes('Chromium sandboxing failed')
+              ? new Error(
+                  `${String(error)}\nThis machine cannot run Chromium's sandbox (on Ubuntu, AppArmor's kernel.apparmor_restrict_unprivileged_userns=1 blocks it). Have the user restart the Ultimate host with ULTIMATE_CHROMIUM_SANDBOX=0 (see SECURITY.md), or allow user namespaces for Chromium; launching your own browser does not fix it.`,
+                )
+              : error
           })
         state.launched = launched
       }

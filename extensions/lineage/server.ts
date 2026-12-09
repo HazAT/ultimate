@@ -54,7 +54,7 @@ export type BranchImage = { data: string; mimeType: string }
 
 export const docs = [Branch, Memory]
 
-const ASK_TOKENS = 8192
+const SUMMARY_TOKENS_WITHOUT_MODEL_LIMIT = 8192
 const TRANSCRIPT_TOOL_RESULT_CHARS = 2000
 const STARTER_TITLE_CHARS = 60
 const PROMPT_DERIVED_TITLE_CHARS = 80
@@ -122,7 +122,7 @@ async function ask(
     { systemPrompt, messages: [{ role: 'user', content: input, timestamp: Date.now() }] },
     {
       ...(thinking && thinking !== 'off' ? { reasoning: thinking } : {}),
-      maxTokens: Math.min(ASK_TOKENS, model.maxTokens || ASK_TOKENS),
+      maxTokens: model.maxTokens || SUMMARY_TOKENS_WITHOUT_MODEL_LIMIT,
       signal,
       ...affinity(model, session),
     },
@@ -420,8 +420,8 @@ export default function lineageExtension(host: ExtensionHost) {
   host.react('named', [Branched], async (tx, { data }) => {
     const id = data.id
     if (!(await tx.conversation(id))) return
-    const { title } = data as { title?: string }
-    await conversations.generatedTitle(tx, id, intentLine(data.intent, title))
+    if ((data as { title?: string }).title?.trim()) return
+    await conversations.generatedTitle(tx, id, intentLine(data.intent))
   })
   const { WakeAfterPlacedManualCompaction } = lineage(host)
   return defineExtension({

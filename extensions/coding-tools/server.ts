@@ -58,7 +58,7 @@ import { logTail } from '../../lib/log-tail.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { inProcess, settled } from '../../lib/errors.shared.ts'
 import { getOrThrow } from '@earendil-works/pi-durable/env'
-import { bashRefusal, readRefusal } from './refusals.ts'
+import { bashRefusal, readRefusal, urlReadRefusal } from './refusals.ts'
 import { createsExtension, skillHints, SkillHints } from './skill-hints.ts'
 
 const homesOf = (userHome: string) => [...new Set([userHome, homedir()])]
@@ -102,6 +102,8 @@ function refusingSecretReads(
   return defineTool({
     ...read,
     async execute(args, api, context) {
+      const url = urlReadRefusal(args.path)
+      if (url) throw new Error(url)
       const opened = await refuseSecretStore(args.path, api, context, userHome)
       const result = await inFileTurn(api, args.path, context, () =>
         read.execute(args, api, context),

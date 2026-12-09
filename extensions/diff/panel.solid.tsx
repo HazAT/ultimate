@@ -6,9 +6,20 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
-import { cn, errorMessage, plural, useConversationId, useExtensionUiState } from '@/sdk/solid'
+import { ZoomImage } from '@/components/image-viewer.solid.tsx'
+import {
+  ROOT,
+  cn,
+  errorMessage,
+  plural,
+  useAction,
+  useConversationId,
+  useExtensionUiState,
+} from '@/sdk/solid'
 import { Diff, parsePatch } from '../coding-tools/ui.solid.tsx'
 import { useBranchDiffReadAgainOnWorktreeChanges, useFileToReveal } from './changes.solid.tsx'
+import { IMAGE_TYPES } from './image-types.shared.ts'
+import { DiffImageAction } from './refs.ts'
 import type { BranchDiff, DiffFile } from './refs.ts'
 
 const short = (sha: string) => sha.slice(0, 7)
@@ -63,7 +74,71 @@ const notShown = (file: DiffFile) =>
           ? 'symlink'
           : undefined
 
+const isImage = (file: DiffFile) =>
+  file.binary && file.path.slice(file.path.lastIndexOf('.')).toLowerCase() in IMAGE_TYPES
+
+function Picture(props: {
+  id: ConversationId
+  path: string
+  rev?: string
+  side: 'before' | 'after'
+}) {
+  const image = useAction(
+    DiffImageAction,
+    () => ({ conversation: props.id, path: props.path, ...(props.rev && { rev: props.rev }) }),
+    { conversation: ROOT },
+  )
+  const name = () => `${fileName(props.path)} (${props.side})`
+  return (
+    <figure class="flex min-w-0 flex-1 flex-col gap-1">
+      <figcaption class="font-mono text-[10px] text-muted-foreground/70">{props.side}</figcaption>
+      <Show
+        when={image.data()}
+        fallback={
+          <p class="font-mono text-[10.5px] text-muted-foreground/70">
+            {image.error() ? errorMessage(image.error()) : image.loading() ? 'loading…' : 'missing'}
+          </p>
+        }
+      >
+        {(src) => (
+          <ZoomImage
+            class="block w-fit max-w-full"
+            image={{ src: src(), name: name() }}
+            label={`Zoom ${name()}`}
+          >
+            <img
+              alt=""
+              class="max-h-40 max-w-full rounded-sm border border-border/60 bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:12px_12px] object-contain"
+              src={src()}
+            />
+          </ZoomImage>
+        )}
+      </Show>
+    </figure>
+  )
+}
+
+function Pictures(props: { id: ConversationId; diff: BranchDiff; file: DiffFile }) {
+  return (
+    <div class="flex gap-3 px-3 pb-2 pl-[30px]" data-image-group="">
+      <Show when={props.file.status !== 'added'}>
+        <Picture
+          id={props.id}
+          path={props.file.oldPath ?? props.file.path}
+          rev={props.diff.base}
+          side="before"
+        />
+      </Show>
+      <Show when={props.file.status !== 'deleted'}>
+        <Picture id={props.id} path={props.file.path} rev={props.diff.head} side="after" />
+      </Show>
+    </div>
+  )
+}
+
 function FileRow(props: {
+  id: ConversationId
+  diff: BranchDiff
   file: DiffFile
   open: boolean
   onOpen: (open: boolean) => void
@@ -107,9 +182,16 @@ function FileRow(props: {
           <Show
             when={rows().length}
             fallback={
-              <p class="px-3 pb-1.5 pl-[30px] font-mono text-[10.5px] text-muted-foreground/70">
-                {notShown(props.file) ?? 'no line changes'}
-              </p>
+              <Show
+                when={props.open && isImage(props.file)}
+                fallback={
+                  <p class="px-3 pb-1.5 pl-[30px] font-mono text-[10.5px] text-muted-foreground/70">
+                    {notShown(props.file) ?? 'no line changes'}
+                  </p>
+                }
+              >
+                <Pictures diff={props.diff} file={props.file} id={props.id} />
+              </Show>
             }
           >
             <Diff class="mb-1 border-y border-border/60 text-[11px]" rows={rows()} />
@@ -175,7 +257,9 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
           <For each={props.diff.files} keyed={(file) => file.path}>
             {(file) => (
               <FileRow
+                diff={props.diff}
                 file={file()}
+                id={props.id}
                 open={own().includes(file().path)}
                 onOpen={(open) => setOpen(file().path, open)}
                 ref={(element) => rows.set(file().path, element)}

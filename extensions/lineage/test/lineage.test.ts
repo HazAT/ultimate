@@ -156,7 +156,7 @@ it('a late branched reaction leaves the title a branch chose since', async () =>
   expect((await server.harness.snapshot(Metadata, id, context))?.title).toBe('Renamed sidebar')
 })
 
-it('a given title names the branch until a summary renames it', async () => {
+it('a given title names the branch and keeps it like a rename', async () => {
   const { server } = await fixture()
   const prompt =
     `Size: small, clear change.\n\n${'Every detail of the plan goes here. '.repeat(20)}`.trim()
@@ -164,11 +164,6 @@ it('a given title names the branch until a summary renames it', async () => {
   await settled(server, id)
   expect((await server.harness.snapshot(Branch, id, context))?.branch?.intent).toBe(prompt)
   expect((await server.harness.snapshot(Metadata, id, context))?.title).toBe('Branch titles')
-  // The given title counts as generated, which is what lets the summary replace it later (summary.ts).
-  await until(
-    async () =>
-      (await server.harness.snapshot(Summaries, id, context))?.generatedTitle === 'Branch titles',
-  )
   // A long title is cut at 60 characters, a missing one is the prompt's first 80.
   const long = await branchFrom(server, { from: 1, prompt: 'Work', title: 'x'.repeat(70) })
   expect((await server.harness.snapshot(Metadata, long, context))?.title).toBe(`${'x'.repeat(59)}…`)
@@ -176,6 +171,14 @@ it('a given title names the branch until a summary renames it', async () => {
   expect((await server.harness.snapshot(Metadata, untitled, context))?.title).toBe(
     `${'y'.repeat(79)}…`,
   )
+  // Naming runs in order: once the untitled branch's title is marked generated, the given one was left unmarked, so a
+  // summary keeps it like a rename.
+  await until(
+    async () =>
+      (await server.harness.snapshot(Summaries, untitled, context))?.generatedTitle ===
+      `${'y'.repeat(79)}…`,
+  )
+  expect((await server.harness.snapshot(Summaries, id, context))?.generatedTitle).toBeUndefined()
 })
 
 it('delivers a branch’s prompt once when the process stops before it is submitted', async () => {
@@ -241,7 +244,7 @@ it('defaults a branch to its source’s configuration', async () => {
 })
 
 it('compacts @ultimate and a branch each with its own focus', async () => {
-  const { server } = await fixture()
+  const { server, condensedMaxTokens } = await fixture()
   const ultimate = await second(server)
   await server.harness.commit(async (tx) => {
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = ultimate.id
@@ -264,4 +267,6 @@ it('compacts @ultimate and a branch each with its own focus', async () => {
   }
   expect(await compacted(ultimate.id)).toContain('LINEAGE SUMMARY of This is @ultimate')
   expect(await compacted(branch)).toContain('LINEAGE SUMMARY of This is a branch')
+  // Each summary gets the model's output limit (16,384 on the faux model), which adaptive thinking shares, not 8,192.
+  expect(new Set(condensedMaxTokens)).toEqual(new Set([server.host.faux!.getModel().maxTokens]))
 })
