@@ -14,7 +14,7 @@ import { implementAction } from '../../lib/actions.ts'
 import { NoticeEvent } from '../../shared/events.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing } from '../subagents/api.ts'
-import { BoardApi } from './api.ts'
+import { RunFailed } from './api.ts'
 import { AddAction, BoardDoc, DoneAction } from './refs.ts'
 import type { Item } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -165,12 +165,21 @@ const callerIsUltimate = (tx: Tx, id: ConversationId) =>
   tx.doc(Standing, ROOT_CONVERSATION_ID).then((doc) => doc.ultimate === id)
 
 export default function boardExtension(host: ExtensionHost) {
-  host.implement(BoardApi, {
-    add: (tx, item) => append(tx, { ...item, text: item.text.slice(0, TEXT_CHARS) }),
-  })
   host.react('notices', [NoticeEvent], (tx, { data }) => notice(tx, data.message), {
     from: 'now',
   })
+  host.react(
+    'failures',
+    [RunFailed],
+    async (tx, { data }) =>
+      void (await append(tx, {
+        kind: 'failure',
+        text: data.text.slice(0, TEXT_CHARS),
+        owner: data.owner,
+        conversation: data.conversation,
+      })),
+    { from: 'now' },
+  )
   return defineExtension({
     name: 'board',
     hooks: [

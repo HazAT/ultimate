@@ -12,6 +12,7 @@ import boardExtension, {
   update,
 } from '../server.ts'
 import { createTestExtensionHost } from '../../../test/helpers.ts'
+import { RunFailed } from '../api.ts'
 
 const ULTIMATE = 5 as ConversationId
 
@@ -159,4 +160,22 @@ it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async 
     )
   expect(await before(9 as ConversationId)).toBeUndefined()
   expect(await before(ULTIMATE)).toBeDefined()
+})
+
+it('keeps each reported failed run as a failure item', async () => {
+  const reactors: { handler: (tx: Tx, event: { data: unknown }) => Promise<void> }[] = []
+  boardExtension(
+    createTestExtensionHost({
+      react: (_name: string, events: readonly unknown[], handler: never) => {
+        if (events.includes(RunFailed)) reactors.push({ handler })
+      },
+    }),
+  )
+  const { tx } = fakeTx()
+  await reactors[0].handler(tx, {
+    data: { conversation: 4, text: '#4 "Fix" failed: no model', owner: 'user' },
+  })
+  expect(await list(tx)).toMatchObject([
+    { id: 1, kind: 'failure', owner: 'user', conversation: 4, text: '#4 "Fix" failed: no model' },
+  ])
 })

@@ -15,7 +15,7 @@ import {
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { StandingAction } from '../subagents/refs.ts'
-import { SELECTED, SURFACE, UNLOADED, amber, keyOf } from './items.web.ts'
+import { FILTER, SELECTED, SURFACE, UNLOADED, amber, filterFor, keyOf } from './items.web.ts'
 import type { Anchor, Answered, Filter, Selection } from './items.web.ts'
 
 const emptyWords: Record<Filter, string> = {
@@ -134,9 +134,11 @@ export function SidebarRow(props: { count: number; oldest?: number; active: bool
 
 export function LinkOverlay(props: { entries: readonly Anchor[] }) {
   const [, setSelected] = useUiState<Selection>(SELECTED, null)
+  const [, setFilter] = useUiState<Filter>(FILTER, 'all')
   const open = (key: string | undefined) => {
     if (key !== undefined) {
       const at = props.entries.find((entry) => entry.key === key)?.at ?? UNLOADED
+      setFilter(filterFor(key))
       setSelected({ key, at, open: true })
     }
     showSurface(SURFACE)

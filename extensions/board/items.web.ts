@@ -70,6 +70,8 @@ export const waitsOnUser = (entry: Entry) => entry.board?.owner !== 'ultimate'
 export const kindOf = (entry: Entry): Filter | undefined =>
   entry.message ? 'question' : entry.board?.kind
 
+export const filterFor = (key: string): Filter => (key.startsWith('message:') ? 'question' : 'all')
+
 export const filtered = (entries: readonly Entry[], filter: Filter) =>
   filter === 'all'
     ? entries.filter(waitsOnUser)

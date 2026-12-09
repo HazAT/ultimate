@@ -1,4 +1,4 @@
-import { defineWebExtension, provide } from '@/sdk/solid'
+import { defineWebExtension, events, provide } from '@/sdk/solid'
 import { MessageAnswers } from '../messages/ui.solid.tsx'
 import { HiddenQuestionEntry, MessageQuestions } from './card.solid.tsx'
 import { CrossSurfaceDraftSweep } from './sweep.solid.tsx'
@@ -13,7 +13,7 @@ export default defineWebExtension({
     {
       id: 'questions.open',
       title: 'Show open questions',
-      run: (context) => context.showSurface('board'),
+      run: () => events.emit('inbox:open', { filter: 'question' }),
     },
   ],
   provides: [provide(MessageAnswers, MessageQuestions)],
