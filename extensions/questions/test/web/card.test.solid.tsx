@@ -338,6 +338,39 @@ it('keeps typed drafts without recording them, and records a person picking and 
   ])
 })
 
+it.each([
+  { id: 9, send: { ctrlKey: true } },
+  { id: 10, send: { metaKey: true } },
+])('breaks the line on Enter in the note and sends on $send', async ({ id, send }) => {
+  const card = renderSolid(() => (
+    <MessageQuestions message={{ ...message, id }} keys withActions={false} />
+  ))
+  const note = card.querySelector<HTMLTextAreaElement>('[data-note-box] textarea')!
+  note.value = 'First line'
+  note.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  flush()
+  expect(card.textContent).toContain('send from note')
+  const key = (init: KeyboardEventInit) => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    })
+    note.dispatchEvent(event)
+    return event
+  }
+  const breaks = [key({}), key({ shiftKey: true })]
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(breaks.map((event) => event.defaultPrevented)).toEqual([false, false])
+  expect(harness.actions).toEqual([])
+  key(send)
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(harness.actions).toMatchObject([
+    { name: 'answer', args: { messageId: id, note: 'First line' } },
+  ])
+})
+
 it('lets an agent choose, undo a send, send again, and dismiss another card', async () => {
   const folded: Message = {
     ...message,
@@ -444,7 +477,7 @@ it('holds Send while a note’s file uploads, then sends it to the asker as an a
     card.querySelector<HTMLButtonElement>('[aria-label="Send note: answer to message 11"]')!
   expect(send().disabled).toBe(true)
   note.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ctrlKey: true }),
   )
   await vi.advanceTimersByTimeAsync(3000)
   expect(harness.actions).toEqual([])

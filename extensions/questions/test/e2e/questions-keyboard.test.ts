@@ -126,12 +126,12 @@ it('answers a decisions card with letters, arrows and Enter', async () => {
     expect.stringContaining('assess a way to add tools'),
     expect.stringContaining('no, change something first'),
   ])
-  // `/` opens the note field without choosing anything; Enter there sends, past the undo window.
+  // `/` opens the note field without choosing anything; Enter there breaks the line, ⌘/Ctrl+Enter sends.
   await page.keyboard.press('/')
   await page.keyboard.type('Also rename the tab.')
-  await page.keyboard.press('Shift+Enter')
-  await page.keyboard.type('And soon.')
   await page.keyboard.press('Enter')
+  await page.keyboard.type('And soon.')
+  await page.keyboard.press('ControlOrMeta+Enter')
   // Send becomes Undo and fills over the undo window by itself, without a @starting-style transition; the picks stay.
   const undo = card.getByRole('button', { name: 'Undo' })
   const fill = undo.locator('[data-fill]')
