@@ -8,6 +8,7 @@ import { UnderRow } from '../sidebar/ui.solid.tsx'
 import type { WorkspaceIndex } from '../workspaces/types.ts'
 import { useBranchDiffReadAgainOnWorktreeChanges, useFileToReveal } from './changes.solid.tsx'
 import { Counts, DiffBadge, DiffPanel } from './panel.solid.tsx'
+import { SentReview } from './review.solid.tsx'
 
 const PANEL = 'diff'
 const SIDEBAR_FILES = 3
@@ -97,5 +98,6 @@ export default defineWebExtension({
       run: (context) => context.openPanel(PANEL),
     },
   ],
+  entries: { 'pi.user': SentReview },
   provides: [provide(UnderRow, UnderShownBranch)],
 })
