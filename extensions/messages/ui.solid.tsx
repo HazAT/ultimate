@@ -30,7 +30,7 @@ export type { CardState } from './card-state.web.ts'
 /** The sender and timestamp header used by message-shaped cards. */
 export { BubbleHeader } from './bubble.solid.tsx'
 export { MessageImages } from './message-images.solid.tsx'
-export { CardActions, WaitTimers } from './points.web.ts'
+export { CardActions, MessageExtras, WaitTimers } from './points.web.ts'
 /** A stored assistant response whose speaker is external to Ultimate. */
 export { ExternalSpeaker } from './points.web.ts'
 /** An answer heading's mark, title and role, as stored answers show them; for a live answer that has no entry yet. */

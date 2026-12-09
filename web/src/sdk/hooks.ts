@@ -43,7 +43,16 @@ import type { CommandItem, ExtensionRecord } from './registry.ts'
 import { HOME, panelDocs, panelItems, panelsFor, shownPanels } from './registry.ts'
 import { ROOT } from './api.ts'
 import type { ActionArgs, ActionError } from './api.ts'
-import { api as client, reads, registry, reportWhen, store, uiState } from './client.ts'
+import {
+  api as client,
+  controlWaiter,
+  reads,
+  registry,
+  reportWhen,
+  store,
+  uiAgent,
+  uiState,
+} from './client.ts'
 import { events } from './events.ts'
 import { errorMessage } from './format.ts'
 import { restartAccepted, restartPhase, restartTimedOut } from './restart.ts'
@@ -61,6 +70,19 @@ import { subscribeViewport, viewport } from './viewport.ts'
 import type { Viewport } from './viewport.ts'
 
 export { api, bundle, switched } from './client.ts'
+/**
+ * This page's ui-sdk agent bridge (`snapshot`, `query`, `act`) for running an agent's UI steps on the user's own page.
+ * `until` waits for the mounted surface and its reads, then for a check to return a value as controls change.
+ */
+export const pageAgent = () => {
+  const bridge = uiAgent.bridge()
+  return {
+    snapshot: () => bridge.snapshot(),
+    query: bridge.query,
+    act: uiAgent.act,
+    until: controlWaiter.until,
+  }
+}
 /** The page's event bus: `events.emit('secrets:open', { name })`; subscribe for a component's life with `useEvent`. */
 export { events } from './events.ts'
 /**
