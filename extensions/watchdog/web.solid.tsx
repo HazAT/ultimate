@@ -7,5 +7,6 @@ export default defineWebExtension({
     'watchdog.failure': Failure,
     'watchdog.standing-failure': attention(StandingFailure),
     'watchdog.idle': Idle,
+    'watchdog.left-out': () => null,
   },
 })
