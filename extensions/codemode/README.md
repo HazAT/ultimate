@@ -173,8 +173,8 @@ declare const ultimate: {
   of a busy conversation were 7.5 MB, its text 30 KB): message text whole, long tool results kept at start and end
   (where an exit code is), arguments and non-`pi.*` data cut, no thinking or usage; `full: true` returns stored
   records. `entries` resolves to the array itself, newest first (filter it directly, no `.entries` field), and a
-  compact `data`, when present, is a JSON string cut at 500 characters: parse it only after reading with `full: true`, where `data` is the stored
-  object. `search` returns hits with about 200 characters around the match instead. Limits default to 100 and are
+  compact `data`, when present, is a JSON string cut at 500 characters: don't parse it; read with `full: true` to get
+  `data` as the stored object. `search` returns hits with about 200 characters around the match instead. Limits default to 100 and are
   clamped to 1–1000; page `entries` with the oldest returned id as the exclusive `before`.
 - `ultimate.trace(query)` and `traceTree(id)`: recorded service, action, reactor, tool and model calls.
 - `ultimate.doc(kind, conversationId?, options?)`: an exported document or `pi.agent`/`pi.inbox`/`pi.live`/`pi.usage`.
