@@ -40,10 +40,10 @@ import {
 } from './actions.ts'
 import type { Region } from './actions.ts'
 import type { CommandItem, ExtensionRecord } from './registry.ts'
-import { HOME, panelItems, shownPanels } from './registry.ts'
+import { HOME, panelDocs, panelItems, panelsFor, shownPanels } from './registry.ts'
 import { ROOT } from './api.ts'
 import type { ActionArgs, ActionError } from './api.ts'
-import { api as client, reads, registry, reportCompact, store, uiState } from './client.ts'
+import { api as client, reads, registry, reportWhen, store, uiState } from './client.ts'
 import { events } from './events.ts'
 import { errorMessage } from './format.ts'
 import { restartAccepted, restartPhase, restartTimedOut } from './restart.ts'
@@ -53,7 +53,7 @@ import { extensionUiKey, writeUiState } from './ui-state.ts'
 import type { UiUpdate, Widen } from './ui-state.ts'
 import type { State } from './store.ts'
 import { compactDocs, compactTools } from './registry.ts'
-import type { CompactDocs, CompactRow, ComposerTarget, ShortcutMap } from './types.ts'
+import type { RootDocs, CompactRow, ComposerTarget, ShortcutMap } from './types.ts'
 import type { ConversationSummary } from '../../../shared/protocol.ts'
 import type { ToolCall } from '@earendil-works/pi-ai'
 import type { TranscriptFrame } from './transcript-frame.ts'
@@ -588,7 +588,17 @@ export function usePanels() {
   const extensions = useExtensions()
   const open = useRegionOpen('panels')
   const [chosen] = useUiState<string | null>(shellKeys.panel, null)
-  const panels = createMemo(() => shownPanels(panelItems(extensions()), chosen()))
+  const items = createMemo(() => panelItems(extensions()))
+  const docs = useRootDocs(() => panelDocs(items()))
+  const conversation = useConversationSummary(useConversationId())
+  const panels = createMemo(() =>
+    shownPanels(
+      panelsFor(items(), conversation(), docs(), (extension, error) =>
+        reportWhen('panel', extension, error),
+      ),
+      chosen(),
+    ),
+  )
   return { open, active: () => panels().active, tabs: () => panels().tabs }
 }
 
@@ -672,21 +682,7 @@ export function useCompact() {
   const records = useExtensions()
   const { state } = shared()
   const id = useConversationId()
-  const kinds = createMemo(() => compactDocs(records()).join(','))
-  createEffect(kinds, (joined) => {
-    const releases = joined ? joined.split(',').map((kind) => store.watchDocOf(ROOT, kind)) : []
-    return () => releases.forEach((release) => release())
-  })
-  const docs = createMemo(
-    (): CompactDocs =>
-      Object.fromEntries(
-        kinds()
-          .split(',')
-          .filter(Boolean)
-          .map((kind) => [kind, immutableDoc(state(), ROOT, kind)]),
-      ) as CompactDocs,
-    { equals: sameDocs },
-  )
+  const docs = useRootDocs(() => compactDocs(records()))
   const conversation = createMemo(() => {
     const shown = id()
     return shown === undefined
@@ -694,7 +690,9 @@ export function useCompact() {
       : state().conversations.find((summary) => summary.id === shown)
   })
   return createMemo(() => {
-    const compact = compactTools(records(), conversation(), docs(), reportCompact)
+    const compact = compactTools(records(), conversation(), docs(), (extension, error) =>
+      reportWhen('compact', extension, error),
+    )
     if (!compact) return undefined
     const rootDocs = docs()
     const thread = compact.thread
@@ -705,7 +703,25 @@ export function useCompact() {
     }
   })
 }
-const sameDocs = (a: CompactDocs, b: CompactDocs) =>
+function useRootDocs(names: Accessor<readonly string[]>) {
+  const { state } = shared()
+  const kinds = createMemo(() => names().join(','))
+  createEffect(kinds, (joined) => {
+    const releases = joined ? joined.split(',').map((kind) => store.watchDocOf(ROOT, kind)) : []
+    return () => releases.forEach((release) => release())
+  })
+  return createMemo(
+    (): RootDocs =>
+      Object.fromEntries(
+        kinds()
+          .split(',')
+          .filter(Boolean)
+          .map((kind) => [kind, immutableDoc(state(), ROOT, kind)]),
+      ) as RootDocs,
+    { equals: sameDocs },
+  )
+}
+const sameDocs = (a: RootDocs, b: RootDocs) =>
   Object.keys(a).length === Object.keys(b).length &&
   Object.keys(a).every((kind) => Object.hasOwn(b, kind) && a[kind] === b[kind])
 

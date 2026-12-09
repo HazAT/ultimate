@@ -274,6 +274,20 @@ function TabIcon(props: { panel: PanelItem }) {
   )
 }
 
+function TabBadge(props: { panel: PanelItem }) {
+  return (
+    <Show when={props.panel.badge}>
+      {(badge) => (
+        <Contribution
+          fallback={reportedFailure}
+          item={{ ...props.panel, component: badge() }}
+          props={{}}
+        />
+      )}
+    </Show>
+  )
+}
+
 function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
   let row!: HTMLDivElement
   let measurements!: HTMLDivElement
@@ -337,11 +351,13 @@ function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
                 <span class={tab} data-measure={`label:${key(panel())}`}>
                   <TabIcon panel={panel()} />
                   {panel().title}
+                  <TabBadge panel={panel()} />
                 </span>
                 <span class={tab} data-measure={`icon:${key(panel())}`}>
                   <Show when={panel().icon} fallback={panel().title}>
                     <TabIcon panel={panel()} />
                   </Show>
+                  <TabBadge panel={panel()} />
                 </span>
               </span>
             )}
@@ -367,6 +383,7 @@ function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
                       >
                         <TabIcon panel={panel()} />
                         <span class={iconOnly() ? 'sr-only' : undefined}>{panel().title}</span>
+                        <TabBadge panel={panel()} />
                       </TabsTab>
                     )}
                   />
