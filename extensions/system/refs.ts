@@ -138,3 +138,6 @@ export const TreeAction = actionRef<
   { trace: string },
   { calls: SystemCall[]; events: SystemRow[] }
 >('system', 'tree')
+
+/** `{ id }` → when task `id` first ran, epoch ms, for the working indicator's clock; undefined before it runs or once gone. */
+export const StartedAction = actionRef<{ id: number }, number | undefined>('system', 'started')

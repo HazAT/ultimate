@@ -27,8 +27,6 @@ export type RunningProject = {
   idle?: number
   /** Runs Watchdog reported failed in the last hour; absent while Watchdog is off there. */
   failed?: number
-  /** Model providers whose login is failing; absent while Health is off there. */
-  failingProviders?: string[]
   /** Commits on origin its clone lacks; absent while Update is off there. */
   behind?: number
   /** Extensions whose server facet failed to load. */

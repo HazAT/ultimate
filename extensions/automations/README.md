@@ -60,7 +60,7 @@ Its receipt and `list` give each scheduled automation's next fire in UTC and fro
 ## Service and browser API
 
 `AutomationsApi` (`api.ts`, token `automations`, core tier): `ensure` and `remove` by key in a transaction, `read(tx,
-id)`, and `trigger` / `matched` for owners of event triggers (health, update, cloud).
+id)`, and `trigger` / `matched` for owners of event triggers (update, cloud).
 
 `POST /api/extensions/automations/actions/<operation>` with `{args}` returns `{result}` for each tool operation;
 `list` is a poll action and adds each automation's `trigger` in words.

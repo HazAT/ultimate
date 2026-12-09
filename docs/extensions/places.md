@@ -37,8 +37,8 @@ The `tailscale` built-in, once enabled, exposes Ultimate to your own Tailscale l
 
 ## Projects, agents and skills
 
-The project is the directory Ultimate was started in (`ultimate [dir]`); the Info panel lists every extension with its
-source when `info` is enabled; the building-blocks prompt names the clone root. Put a project's app in its `.ultimate/extensions/<name>/`. When the
+The project is the directory Ultimate was started in (`ultimate [dir]`); the Extensions panel lists every extension with its
+source; the building-blocks prompt names the clone root. Put a project's app in its `.ultimate/extensions/<name>/`. When the
 project is Ultimate itself, that is `.ultimate/extensions/` in the clone, not `extensions/`, which holds the built-ins.
 
 Extensions outside the clone import exactly what built-ins import (`@/sdk/solid`, `@/components/…`,

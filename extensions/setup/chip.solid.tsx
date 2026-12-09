@@ -15,7 +15,6 @@ import {
   useEvents,
   useSystem,
 } from '@/sdk/solid'
-import { Changed as HealthChanged } from '../health/refs.ts'
 import { LoginChanged } from '../models/refs.ts'
 import { CheckAction } from './refs.ts'
 import type { SetupFix, SetupIssue } from './refs.ts'
@@ -72,7 +71,7 @@ function Row(props: { issue: SetupIssue }) {
 
 export function Chip() {
   const system = useSystem()
-  const latest = useEvents({ events: [LoginChanged, HealthChanged], limit: 1 })
+  const latest = useEvents({ events: [LoginChanged], limit: 1 })
   const { data, refetch } = useAction(CheckAction, null, {
     conversation: ROOT,
     onError: keepLast,

@@ -270,10 +270,10 @@ it('layers settings live, installs and uninstalls tools and web facets, and noti
   await mkdir(join(home, '.ultimate'), { recursive: true })
   await writeFile(
     join(home, '.ultimate/settings.json'),
-    JSON.stringify({ extensions: { disable: ['info', 'browser'] } }),
+    JSON.stringify({ extensions: { disable: ['diagrams', 'browser'] } }),
   )
   await until(
-    () => server.extensions.info().find((entry) => entry.name === 'info')?.enabled === false,
+    () => server.extensions.info().find((entry) => entry.name === 'diagrams')?.enabled === false,
   )
   const connection = await attach(server)
   try {
@@ -291,7 +291,7 @@ it('layers settings live, installs and uninstalls tools and web facets, and noti
       server.host.registry
         .snapshot()
         .installed()
-        .some((entry) => entry.name === 'info' || entry.name === 'local'),
+        .some((entry) => entry.name === 'diagrams' || entry.name === 'local'),
     ).toBe(false)
     const unknown = async () =>
       (await notices(server)).filter((notice) => notice.message === 'Unknown extension: unknown')
@@ -519,16 +519,16 @@ it('turns a default-off built-in on from user or project settings', async () => 
   )
   await writeFile(
     join(projectRoot, '.ultimate/settings.json'),
-    JSON.stringify({ extensions: { enable: ['health'] } }),
+    JSON.stringify({ extensions: { enable: ['tailscale'] } }),
   )
   new ProjectTrustStore(join(home, '.ultimate')).set(projectRoot, true)
   const discovered = await discoverExtensions(resolve('.'), projectRoot, home)
   const enabled = (name: string) => discovered.find((entry) => entry.name === name)?.enabled
   expect(enabled('sounds')).toBe(true)
-  expect(enabled('health')).toBe(true)
+  expect(enabled('tailscale')).toBe(true)
   expect(enabled('cloud')).toBe(false)
   expect(discovered.settings.layers.get('sounds')).toBe('user')
-  expect(discovered.settings.layers.get('health')).toBe('project')
+  expect(discovered.settings.layers.get('tailscale')).toBe('project')
 })
 
 it('turns the updater on by default, and keeps it off for a user who disabled it', async () => {
