@@ -1,7 +1,7 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 // The board's reading pane scrolls inside the window; it once grew the whole page instead, so a reader could scroll one
 // screen past the conversation into empty background. The answer card carries absolutely positioned `sr-only` legends
-// (one per question, extensions/questions/question.tsx): with no positioned ancestor their containing block was the page,
+// (one per question, extensions/messages/question.solid.tsx): with no positioned ancestor their containing block was the page,
 // so they laid themselves out at their static position below the window and stretched the document.
 import { join } from 'node:path'
 import type { JsonValue } from '@earendil-works/chord/json'

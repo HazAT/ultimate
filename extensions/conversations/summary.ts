@@ -394,9 +394,7 @@ export type SummaryRequest =
 
 const goalRedirectingInputKinds = new Set(['pi.user', 'board.message'])
 
-export type SummaryHost = Pick<ExtensionHost, 'harness' | 'metadata'> &
-  Partial<Pick<ExtensionHost, 'want'>> &
-  SummaryModelHost
+export type SummaryHost = Pick<ExtensionHost, 'harness' | 'metadata'> & SummaryModelHost
 
 export async function setAutomaticSummaries(tx: Tx, id: ConversationId, enabled: boolean) {
   const state = await tx.doc(Summaries, id)

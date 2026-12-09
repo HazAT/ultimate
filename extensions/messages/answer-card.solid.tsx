@@ -1,4 +1,4 @@
-import type { JSX } from '@solidjs/web'
+import { CardActions } from './points.web.ts'
 import { MessageCircleQuestion } from '@lucide/solid'
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
@@ -19,19 +19,15 @@ import {
   useViewport,
   writerNow,
   writingAs,
-  type Point,
 } from '@/sdk/solid'
 import { deadline } from '../../lib/timers.shared.ts'
 import type { Cancel } from '../../lib/timers.shared.ts'
-import { MessagesDoc } from '../messages/refs.ts'
-import { answerable, keyCard, openQuestions, waitsOnUser } from './open.web.ts'
-import type { Message } from './open.web.ts'
-import type { EntryRecord } from '@earendil-works/pi-durable'
+import { answerable, openQuestion } from '../../lib/message-state.shared.ts'
 import { QuestionItem } from './question.solid.tsx'
-import { AnswerAction, DismissAction } from './refs.ts'
-import type { Reply } from './refs.ts'
-import { ANSWER_UNDO_WINDOW_MS, SendButton } from './send.solid.tsx'
-import type { Phase } from './send.solid.tsx'
+import { AnswerAction, DismissAction, MessagesDoc } from './refs.ts'
+import type { Message, Reply } from './refs.ts'
+import { ANSWER_UNDO_WINDOW_MS, SendButton } from './send-button.solid.tsx'
+import type { Phase } from './send-button.solid.tsx'
 import {
   answered,
   answerOf,
@@ -40,9 +36,11 @@ import {
   CARDS_KEY,
   choiceForKey,
   choices,
+  keyCard,
   keyOf,
-} from './state.web.ts'
-import type { CardState, Draft } from './state.web.ts'
+  openQuestions,
+} from './card-state.web.ts'
+import type { CardState, Draft } from './card-state.web.ts'
 
 const CHECK_LANDING_BEFORE_ADVANCE_MS = 320
 
@@ -50,10 +48,6 @@ const caretAtEdge = (field: HTMLTextAreaElement, edge: 'start' | 'end') =>
   field.selectionStart === field.selectionEnd &&
   field.selectionStart === (edge === 'start' ? 0 : field.value.length)
 const KEEPALIVE_BYTES = 60 * 1024
-
-export const CardActions: Point<{ message: Message }, JSX.Element> = {
-  point: 'questions.card-actions',
-}
 
 type CardProps = {
   message: Message
@@ -70,10 +64,6 @@ export function MessageQuestions(props: CardProps) {
       {(id) => <AnswerCard {...props} id={id} />}
     </Show>
   )
-}
-
-export function HiddenQuestionEntry(_props: { entry: EntryRecord }) {
-  return null
 }
 
 const Key = (props: { children: string; class?: string }) => (
@@ -117,7 +107,7 @@ function AnswerCard(props: CardProps & { id: number }) {
     }
   }
   const Actions = (controls: { disabled: boolean; class?: string }) => (
-    <Show when={waitsOnUser(props.message)}>
+    <Show when={openQuestion(props.message)}>
       <Show when={props.withActions !== false}>
         <Provided point={CardActions} input={{ message: props.message }} last />
       </Show>

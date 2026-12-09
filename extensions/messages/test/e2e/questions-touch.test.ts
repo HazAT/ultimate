@@ -8,7 +8,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { chromium, devices } from 'playwright-core'
 import { afterEach, expect, it } from 'vitest'
 import { browserBinary } from '../../../browser/server.ts'
-import { Messages } from '../../../messages/api.ts'
+import { Messages } from '../../api.ts'
 import { context } from '../../../../server/harness.ts'
 import { fauxServer, post, removeTemp, temp, until } from '../../../../test/helpers.ts'
 

@@ -1,9 +1,8 @@
 import { createEffect } from 'solid-js'
 import { ROOT, useDocOf, useUiState, writingAs } from '@/sdk/solid'
-import { MessagesDoc } from '../messages/refs.ts'
-import { forgetSettled } from './open.web.ts'
-import { CARDS_KEY } from './state.web.ts'
-import type { CardState } from './state.web.ts'
+import { MessagesDoc } from './refs.ts'
+import { CARDS_KEY, forgetSettled } from './card-state.web.ts'
+import type { CardState } from './card-state.web.ts'
 
 export function CrossSurfaceDraftSweep() {
   const [cards, setCards] = useUiState<Record<string, CardState>>(CARDS_KEY, {})

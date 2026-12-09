@@ -1,7 +1,12 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { describe, expect, it } from 'vitest'
-import { forgetSettled, keyCard, newestAsked, openQuestions, waiting } from '../../open.web.ts'
-import { EMPTY_CARD } from '../../state.web.ts'
+import {
+  EMPTY_CARD,
+  forgetSettled,
+  keyCard,
+  newestAsked,
+  openQuestions,
+} from '../../card-state.web.ts'
 
 const question = { text: 'Keep the preview?', kind: 'confirm' as const }
 const open = {
@@ -35,20 +40,6 @@ describe('message answer cards', () => {
     expect(keyCard(3 as ConversationId, messages)).toBe('message:7')
     expect(keyCard(4 as ConversationId, messages)).toBeUndefined()
     expect(keyCard(2 as ConversationId, [{ ...open, state: 'answered' }])).toBeUndefined()
-  })
-})
-
-describe('open questions in To-dos', () => {
-  it('lists every question still waiting on the user, newest first, until answered or dismissed', () => {
-    const messages = [
-      open,
-      { ...open, id: 6, state: 'answered' as const },
-      { ...open, id: 7, state: 'dismissed' as const },
-      { ...open, id: 8, reply: false },
-      { ...open, id: 9, to: 3 },
-      { ...open, id: 10 },
-    ]
-    expect(waiting(messages).map((message) => message.id)).toEqual([10, 5])
   })
 })
 

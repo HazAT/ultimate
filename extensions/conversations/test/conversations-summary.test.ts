@@ -41,7 +41,6 @@ import {
   summaryInput,
   Summaries,
   summaryBehavior,
-  type SummaryHost,
   requestSummary,
   setAutomaticSummaries,
   askSummaryModel,
@@ -202,7 +201,6 @@ async function launch(subagents = false, initialIntent = false) {
     title: 'Improve the conversation sidebar',
     summary: 'Added concise summaries to the sidebar.',
   }))
-  const questionsRequested = vi.fn<() => Promise<void>>(async () => {})
   const install = (registry = server.host.registry) => {
     vi.spyOn(server.host.modelRuntime, 'getAvailableSnapshot').mockImplementation(() => [
       server.host.faux!.getModel(),
@@ -229,10 +227,6 @@ async function launch(subagents = false, initialIntent = false) {
                     (model) => model.provider === 'openai-codex' && model.id === 'gpt-6-luna',
                   ),
             },
-            want: ((api: { name: string }) =>
-              api.name === 'questions'
-                ? { request: questionsRequested }
-                : undefined) as NonNullable<SummaryHost['want']>,
           },
           generated,
         ),
@@ -256,7 +250,6 @@ async function launch(subagents = false, initialIntent = false) {
       return server
     },
     generated,
-    questionsRequested,
     spawn: (answer: EntryId) =>
       server.harness.commit(
         (tx) =>
@@ -301,14 +294,6 @@ async function launch(subagents = false, initialIntent = false) {
     },
   }
 }
-
-it('does not request question extraction after an accepted reply summary', async () => {
-  const f = await launch()
-  f.generated.mockResolvedValue({ activity: 'Waiting for a decision.' })
-  await f.exchange()
-  expect((await f.read())?.activity).toBe('Waiting for a decision.')
-  expect(f.questionsRequested).not.toHaveBeenCalled()
-})
 
 it.each([false, true])(
   'refreshes during an actual subagent start, background=%s, while parent and child are busy',

@@ -11,7 +11,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { chromium } from 'playwright-core'
 import { afterEach, expect, it } from 'vitest'
 import { browserBinary } from '../../../browser/server.ts'
-import { Messages } from '../../../messages/api.ts'
+import { Messages } from '../../api.ts'
 import { context } from '../../../../server/harness.ts'
 import { prebuiltServer, post, removeTemp, temp, until } from '../../../../test/helpers.ts'
 

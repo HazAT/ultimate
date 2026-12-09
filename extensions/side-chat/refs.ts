@@ -2,7 +2,7 @@
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
-import type { Reply } from '../questions/refs.ts'
+import type { Reply } from '../messages/refs.ts'
 import type { Writer } from '../../shared/events.ts'
 
 /** How one turn reached the model: the recording itself (`audio`) or its transcript (`text`). */
