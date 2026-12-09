@@ -10,7 +10,7 @@ Branches fork it for one feature or fix.
   gets a display-only `lineage.branched` marker.
   The branch's title is its starter's `title` (one line, at most 60 characters) or the prompt's first 80 characters
   until its summary names it.
-- **Old notes.** `lineage.note` and `lineage.finished` entries from before `message {wake: false}` and answer
+- **Old notes.** `lineage.note` entries from before `message {wake: false}` and answer
   automations replaced the `note` and `notify` tools still render as note cards (the `--note` theme token).
 - **Prompt.** A branch is told its source, fork point and intent, and how to read any conversation with
   `ultimate.entries(id)` and `ultimate.search()`. Other conversations get no lineage section.

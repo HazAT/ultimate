@@ -468,11 +468,6 @@ async function fixture(sendGate?: {
     transcripts,
   }
 }
-async function replies(f: Awaited<ReturnType<typeof fixture>>) {
-  const view = await f.opened.root.context(context)
-  const entries = view.entries.filter((e) => e.kind === 'board.reply')
-  return entries
-}
 it('records a one-way input answer without returning it to the sender', async () => {
   const f = await fixture()
   await f.send(String(f.recipient.id), 'One-way update', { reply: false })
@@ -487,7 +482,6 @@ it('records a one-way input answer without returning it to the sender', async ()
   expect(log.messages[0]).toMatchObject({ state: 'delivered', reply: false })
   const view = await f.recipient.context(context)
   expect(view.entries.find((e) => e.id === log.messages[0].answer)?.kind).toBe('pi.assistant')
-  expect(await replies(f)).toHaveLength(0)
 })
 it('leaves a note with wake: false, starting no run in the recipient', async () => {
   const f = await fixture()
@@ -601,7 +595,6 @@ it('forwards images in a peer’s own one-way message back to the sender', async
   ])
   expect(messages[1].re).toBeUndefined()
   expect(imagesIn(await placed(f, 1, messages[1].id))).toEqual([png(0), png(1)])
-  expect(await replies(f)).toHaveLength(0)
 })
 it("turns @ultimate's message to the user it owes an answer into that answer and ends the run", async () => {
   const f = await fixture()
@@ -686,7 +679,6 @@ it.each([false, true])(
       { id: 2, from: f.recipient.id, to: 1, text: 'Ready', state: 'delivered', reply: false },
     ])
     expect((await f.log())!.next).toBe(3)
-    expect(await replies(f)).toHaveLength(0)
     expect(
       f.observed.filter((text) => text.startsWith(`Message from #${f.recipient.id}:`)),
     ).toHaveLength(1)
@@ -1475,7 +1467,6 @@ it('refuses reply-expected messages between peers and from a branch to its start
     reply: false,
     state: 'delivered',
   })
-  expect(await replies(f)).toHaveLength(0)
 })
 it('stores the first branch message one-way and brings its answer to the starter as a report', async () => {
   const f = await fixture()
@@ -1497,7 +1488,6 @@ it('stores the first branch message one-way and brings its answer to the starter
   expect(f.observed).toContainEqual(
     expect.stringContaining('Your final answer reaches #1 (@ultimate) as your report.'),
   )
-  expect(await replies(f)).toHaveLength(0)
 })
 it("applies the coordinator definition's denied tools to a new branch, for the model and for scripts", async () => {
   const f = await fixture()
@@ -2049,7 +2039,6 @@ it('recovers once after input placement, before the recipient settles', async ()
     context,
   )
   expect(view.entries.filter((e) => e.kind === 'board.message')).toHaveLength(1)
-  expect(await replies(f)).toHaveLength(0)
 })
 /** The pause extension's actions over the fixture's harness. */
 function pauser(f: Awaited<ReturnType<typeof fixture>>) {

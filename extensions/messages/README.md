@@ -168,8 +168,6 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
 `sent`, `delivered`, `answered`, `dismissed`, `failed` or `stopped`; `closed` says why a question closed without the user.
 
 - `board.message`: `{ id, from, text, reply, delivery: 'steer' | 'followUp' | 'note', images?, remote? }`.
-- `board.reply`: `{ id, re, from, text, failed, stopped?, images?, remote? }`, a reply in older histories; nothing
-  writes it now, and transcripts still render it.
 - Each post emits `board.sent` `{ message, from, to, reply, steer }` (`MessageSent`), never the text.
 
 ## Actions and service

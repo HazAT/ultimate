@@ -63,14 +63,6 @@ it('ticks an item, keeping only the newest done ones', async () => {
   await expect(mark(tx, 999)).rejects.toThrow('No inbox item 999')
 })
 
-it('reads a stored to-do list as inbox items', () => {
-  const stored = { next: 3, items: [{ id: 2, text: 'Rotate the key', owner: 'user', at: 1 }] }
-  expect(Inbox.definition.migrate!(stored, 1)).toEqual({
-    next: 3,
-    items: [{ id: 2, kind: 'todo', text: 'Rotate the key', owner: 'user', at: 1 }],
-  })
-})
-
 it('keeps one open notice per text, and leaves notices and failures out of the to-do note', async () => {
   const { tx } = fakeTx()
   await notice(tx, 'Missing KEY')

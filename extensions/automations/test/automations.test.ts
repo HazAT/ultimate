@@ -10,7 +10,6 @@ import type { ConversationId, JsonObject } from '@earendil-works/pi-durable'
 import { context, prepareHarness } from '../../../server/harness.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
-import { Standing } from '../../subagents/api.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../server.ts'
@@ -447,86 +446,27 @@ it('names the next fire in UTC and from now in the tool receipt and list', async
   expect(list[2]).toContain('next: 2026-11-22T19:00:00Z')
 })
 
-it('keeps built-ins in place by key at open: the user’s pause, records of removed kinds gone', async () => {
+it('keeps built-ins in place by key at open, with the user’s pause', async () => {
   const f = await fixture()
-  // As main's ledger leaves it: a script, a prompt run, an idle wait, a feature's keyed record, a wait on an
-  // escalation, a user's keyed schedule and the Cleanup the old prompt made, paused by the user.
-  await f.opened.harness.commit(async (tx) => {
-    const ledger = await tx.doc(Automations)
-    const old = (id: string, extra: JsonObject) =>
-      ({
-        id,
-        name: `Old ${id}`,
-        enabled: true,
-        createdAt: 0,
-        updatedAt: 0,
-        subscribers: ['@ultimate'],
-        fires: 0,
-        runs: [],
-        ...extra,
-      }) as unknown as Automation
-    ledger.automations.A1 = old('A1', { script: { ask: 'Watch', once: true, state: 'running' } })
-    ledger.automations.A2 = old('A2', { prompt: 'Report', schedule: { kind: 'every', ms: 60_000 } })
-    ledger.automations.A3 = old('A3', {
-      condition: {
-        metric: 'context',
-        of: '@ultimate',
-        above: 50,
-        idleFor: 1,
-        armed: true,
-        cooldownMs: 0,
-      },
-    })
-    ledger.automations.A4 = old('A4', {
-      key: 'goal.reminder:1',
-      schedule: { kind: 'every', ms: 60_000 },
-    })
-    ledger.automations.A5 = old('A5', {
-      key: 'caller:1',
-      schedule: { kind: 'every', ms: 60_000 },
-      recentFires: [1],
-    })
-    ledger.automations.A6 = old('A6', { event: { name: 'automations.escalated', sinceEvent: 0 } })
-    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = 5 as ConversationId
-    ledger.automations.A7 = {
-      ...old('A7', { schedule: { kind: 'every', ms: 14 * 86_400_000 } }),
-      name: 'Cleanup',
-      enabled: false,
-      subscribers: [5 as ConversationId],
-    }
-  }, context)
   await f.open()
   const ids = async () => (await f.records()).map((a) => [a.id, a.enabled])
-  expect(await ids()).toEqual([
-    ['A5', true],
-    ['cleanup', false],
-    ['night-watch', false],
-    ['compaction-nudge', true],
-  ])
-  expect((await f.records())[0]).not.toHaveProperty('recentFires')
-  expect((await f.records())[0]).not.toHaveProperty('key')
-  expect(f.notices).toEqual([
-    expect.stringContaining('A1 Old A1, A2 Old A2, A3 Old A3, A4 Old A4, A6 Old A6'),
-  ])
   await f.action('resume', { id: 'cleanup' })
   await f.action('pause', { id: 'cleanup' })
   await f.action('pause', { id: 'compaction-nudge' })
   await f.close()
   await f.open()
   expect(await ids()).toEqual([
-    ['A5', true],
     ['cleanup', false],
     ['night-watch', false],
     ['compaction-nudge', false],
   ])
-  expect(f.notices).toHaveLength(1)
+  expect(f.notices).toHaveLength(0)
   // Recreating a deleted built-in next to one with a live scheduler stays one consistent open.
   await f.action('resume', { id: 'night-watch' })
   await f.action('delete', { id: 'cleanup' })
   await f.close()
   await f.open()
   expect(await ids()).toEqual([
-    ['A5', true],
     ['night-watch', true],
     ['compaction-nudge', false],
     ['cleanup', true],

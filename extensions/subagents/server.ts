@@ -228,36 +228,6 @@ async function claimInputs(tx: Tx, parent: ConversationId, inputs: SubmissionId[
     })
   return true
 }
-async function settleLegacyReported(tx: Tx) {
-  const legacy: { id: ConversationId; agent: { reported?: EntryId[] }; requests: string[] }[] = []
-  let cursor: Cursor | undefined
-  do {
-    const page = await tx.scanConversations({}, 256, cursor)
-    for (const { id } of page.items)
-      for (const agent of Object.values((await tx.doc(Subagents, id)).agents) as {
-        reported?: EntryId[]
-      }[]) {
-        if (!agent.reported) continue
-        const requests = []
-        for (const entry of agent.reported)
-          if (!(await tx.submissionByRequest(id, failedRunReceipt(entry))))
-            requests.push(failedRunReceipt(entry))
-        legacy.push({ id, agent, requests })
-      }
-    cursor = page.next
-  } while (cursor)
-  for (const { id, agent, requests } of legacy) {
-    for (const requestId of requests)
-      await tx.createSubmission({
-        conversationId: id,
-        requestId,
-        type: 'input',
-        status: 'unanswered',
-        reason: 'subagent-reported-before-call-records',
-      })
-    delete agent.reported
-  }
-}
 const answerOf = (id: ConversationId, message: AssistantMessage | undefined) =>
   hasCompletedTextAnswer(message)
     ? { text: answerText(message), outcome: 'answered' as const }
@@ -1071,7 +1041,6 @@ export default function subagents(
       return true
     }
     let recovery = Promise.resolve().then(async () => {
-      await host.harness().commit(settleLegacyReported, BACKGROUND_CONTEXT)
       const marks = await host
         .harness()
         .snapshot(Recovered, ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT)

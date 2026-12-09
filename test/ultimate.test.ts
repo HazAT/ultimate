@@ -157,9 +157,6 @@ it('ships a resident Ultimate definition with valid tools; standing addresses cr
   expect(dice).toBe(opened)
   expect((await entries(f.server, dice)).some((entry) => entry.kind === 'board.message')).toBe(true)
   await f.server.harness.waitForIdle(context)
-  expect((await entries(f.server, ultimate)).some((entry) => entry.kind === 'board.reply')).toBe(
-    false,
-  )
   expect(
     (await (await f.server.harness.conversation(dice, context))!.agent(context)).tools.map(
       (tool) => tool.name,
@@ -307,36 +304,6 @@ it('refreshes standing definitions for numeric-address deliveries', async () => 
     instructions: 'Edited numeric recipient.',
   })
   await f.server.harness.waitForIdle(context)
-})
-
-it('keeps Ultimate answers to messages replies out of the log, including after reopen', async () => {
-  const f = await fixture()
-  const ultimate = await f.subagents.standing('ultimate', context)
-  const resident = (await f.server.harness.conversation(ultimate, context))!
-  const before = await log(f.server)
-  const receipt = await resident.submit(
-    {
-      type: 'input',
-      requestId: 'board-reply:quiet',
-      content: 'Branch result',
-      entry: {
-        kind: 'board.reply',
-        data: { id: 100, re: 99, from: 1, text: 'Branch result', failed: false },
-      },
-    },
-    context,
-  )
-  expect(await receipt.wait(context)).toMatchObject({ status: 'done' })
-  expect(
-    (await entries(f.server, ultimate)).some((entry) =>
-      JSON.stringify(entry).includes('Answer: Branch result'),
-    ),
-  ).toBe(true)
-  expect(await log(f.server)).toEqual(before)
-  await f.server.close()
-  servers.splice(servers.indexOf(f.server), 1)
-  const reopened = await f.open()
-  expect(await log(reopened)).toEqual(before)
 })
 
 it('notes an @ultimate overlay as changed instructions and applies its additions', async () => {
