@@ -4,8 +4,8 @@ severity: error
 message: 'Since Pi 1.8 (durable schema v3) indexed strings such as a document kind are stored as plain text, so a JSON-encoded literal (''"pause.state"'') or a JSON.stringify binding matches nothing, silently. Bind the plain value. Code that also reads older stores picks the encoding by schema version, like lib/chapter-read.ts.'
 rule:
   any:
-    - kind: string_fragment
-      regex: '''"'
+    - any: [{ kind: string }, { kind: template_string }]
+      regex: '(''|\\'')(\\"|")\w'
       inside: { pattern: $DB.prepare($$$), stopBy: end }
     - pattern: JSON.stringify($VALUE)
       inside:

@@ -3,6 +3,7 @@ valid:
   - 'defineTool({ ...readOnly })'
   - "defineTool({ ...safeToRerun('the memoized generation'), replay2: 'safe' })"
   - "defineTool({ replay: 'unsafe' })"
+  - "defineTool({ [replay]: 'safe' })"
 invalid:
   # Shipped in extensions/self/server.ts until the replay helpers: a comment was the only reason given.
   - |
@@ -11,3 +12,4 @@ invalid:
       replay: 'safe',
     })
   - 'defineTool({ ''replay'': "safe" })'
+  - "defineTool({ ['replay']: 'safe' })"

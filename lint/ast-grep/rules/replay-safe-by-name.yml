@@ -5,7 +5,7 @@ message: 'After a crash, replay runs a call again, so a call with effects would 
 rule:
   kind: pair
   all:
-    - has: { field: key, regex: "^(\\[)?['\"]?replay['\"]?(\\])?$" }
+    - has: { field: key, regex: "^(replay|['\"]replay['\"]|\\[['\"]replay['\"]\\])$" }
     - has: { field: value, regex: '^[''"]safe[''"]$' }
 ignores:
   - 'test/**'

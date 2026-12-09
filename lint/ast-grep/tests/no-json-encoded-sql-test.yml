@@ -14,3 +14,7 @@ invalid:
     db.prepare(
       `SELECT id FROM documents WHERE kind = '"pause.state"' AND owner_id = 1 AND retired_at IS NULL`,
     ).get()
+  - |
+    db.prepare("SELECT id FROM documents WHERE kind = '\"pause.state\"'").get()
+  - |
+    db.prepare('SELECT id FROM documents WHERE kind = \'"pause.state"\'').get()
