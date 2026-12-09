@@ -300,6 +300,13 @@ it('records a failed model call by classification only, never the provider messa
     'error stalled',
   )
   expect(classify('error', 'Request timed out.')).toBe('error timeout')
+  // A provider refusal failed every later turn of a conversation, and its rows read a bare `error`.
+  expect(classify('error', 'Cyber safeguards flagged this message as SENTINEL-PROMPT')).toBe(
+    'error flagged',
+  )
+  expect(classify('error', 'The model refused to complete the request')).toBe('error refused')
+  expect(classify('error', 'Provider finish_reason: content_filter')).toBe('error content_filter')
+  expect(classify('error', 'Provider stopped with: sensitive')).toBe('error sensitive')
 
   // A direct completeSimple call (health's pings) is one model row as well.
   faux.setResponses([fauxAssistantMessage('pong')])
