@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
@@ -178,18 +178,67 @@ it('does not cache a pass whose files changed during the run, so a repeat runs a
   expect(await logs(server)).toHaveLength(2)
 })
 
-it('refuses a compound command', async () => {
-  const server = await boot()
-  const id = await create(server)
-  await callTest(server, id, 'cd app && pnpm test')
-  const handle = (await server.harness.conversation(id, context))!
+const lastToolResult = async (server: Server, conversation: ConversationId) => {
+  const handle = (await server.harness.conversation(conversation, context))!
   const result = (await handle.context(context)).entries
     .filter((entry) => entry.kind === 'pi.tool-result')
     .at(-1)
-  expect(JSON.stringify(result?.model)).toContain(
+  return JSON.stringify(result?.model)
+}
+
+it('refuses a compound command', async () => {
+  const server = await boot()
+  const id = await create(server)
+  await callTest(server, id, 'pnpm test && ls')
+  expect(await lastToolResult(server, id)).toContain(
     '`test` runs one test command in your working directory',
   )
   expect(await logs(server)).toHaveLength(0)
+})
+
+it('runs `cd <checkout> && <test>` in a nested checkout of the project, keyed by its tree, and refuses other folders', async () => {
+  const leaf = join(project, 'v2/web')
+  const outside = join(directory, 'outside')
+  await writeFile(join(project, '.gitignore'), 'signals/\nv2/\n')
+  for (const checkout of [leaf, outside]) {
+    await mkdir(checkout, { recursive: true })
+    await writeFile(
+      join(checkout, 'leaf.test.mjs'),
+      "import { test } from 'node:test'\ntest('leaf', () => {})\n",
+    )
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+        cwd: checkout,
+      })
+    git('init', '-q', '-b', 'main')
+    git('add', '-A')
+    git('commit', '-qm', 'Start')
+  }
+  const server = await boot()
+  const id = await create(server)
+  const command = 'cd v2/web && env -u WATCH_REPORT_DEPENDENCIES node --test leaf.test.mjs'
+  await callTest(server, id, command)
+  const [first] = await delivered(server, id, 1)
+  expect(first.data).toMatchObject({
+    status: 'passed',
+    cwd: await realpath(leaf),
+    command: 'env -u WATCH_REPORT_DEPENDENCIES node --test leaf.test.mjs',
+  })
+  await callTest(server, id, command)
+  const [, reused] = await delivered(server, id, 2)
+  expect(reused.data.reused).toBeDefined()
+  await writeFile(join(leaf, 'leaf.test.mjs'), '\n// changed', { flag: 'a' })
+  await callTest(server, id, command)
+  const [, , changed] = await delivered(server, id, 3)
+  expect(changed.data.status).toBe('passed')
+  expect(changed.data.reused).toBeUndefined()
+  expect(await logs(server)).toHaveLength(2)
+
+  for (const dir of [outside, 'signals']) {
+    await callTest(server, id, `cd ${dir} && node --test leaf.test.mjs`)
+    expect(await lastToolResult(server, id)).toContain('must name the top of a Git checkout')
+  }
+  expect(await logs(server)).toHaveLength(2)
 })
 
 it('tells an agent a steer released that the run is still going, with its id, time so far and last lines', async () => {
