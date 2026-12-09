@@ -139,3 +139,13 @@ it('does not SIGKILL a reused pid if the process identity changed before close t
   expect(identify).toHaveBeenCalledTimes(2)
   expect(kill).not.toHaveBeenCalled()
 })
+
+it('names the host setting when Chromium cannot start its sandbox', async () => {
+  vi.spyOn(chromium, 'launch').mockRejectedValueOnce(
+    new Error('browserType.launch: Target closed\nBrowser logs:\nChromium sandboxing failed!'),
+  )
+  const tool = browserExtension(makeHost().host).tools!.find((t) => t.name === 'browser')!
+  const result = await tool.execute(call, api, context)
+  expect(result.isError).toBe(true)
+  expect(JSON.stringify(result.output)).toContain('ULTIMATE_CHROMIUM_SANDBOX=0')
+})
