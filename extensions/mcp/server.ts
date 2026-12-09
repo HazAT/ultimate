@@ -160,7 +160,7 @@ const HARNESS_RESULT_BYTES = 50 * 1024
 const HARNESS_RESULT_LINES = 2000
 
 function listing(server: Server, match: string | undefined) {
-  const pattern = match === undefined ? undefined : new RegExp(match, 'i')
+  const pattern = match === undefined ? undefined : new RegExp(match.replace(/^\(\?i\)/, ''), 'i')
   const tools = server.tools.filter((tool) => pattern?.test(tool.name) ?? true)
   const head = `${server.name}: ${tools.length} tools${pattern ? ` match ${pattern}` : ''}. Call one with mcp {server, tool, args}.`
   const full = [
@@ -396,7 +396,8 @@ export default async function mcp(host: ExtensionHost) {
             description:
               `Use the tools of the configured MCP servers: ${names.join(', ')}. ` +
               "mcp {server} lists a server's tools with their input schemas, or only their names when the schemas are too large; " +
-              'match, a regex on tool names, lists only the tools it matches. mcp {server, tool, args} calls one. ' +
+              'match, a regex on tool names, lists only the tools it matches; it is already case-insensitive, so it needs no (?i). ' +
+              'mcp {server, tool, args} calls one. ' +
               'In codemode, tools.mcp(...) runs many calls and filters their results.',
             parameters: obj({
               server: str({ description: `One of: ${names.join(', ')}` }),
