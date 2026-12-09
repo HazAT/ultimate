@@ -1,5 +1,6 @@
 import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
 import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { shortSha } from '../../lib/format.shared.ts'
 import { Memory, Roots } from './api.ts'
 import type { MemoryItem } from './refs.ts'
 
@@ -157,7 +158,7 @@ async function recentLandingsBeforeTableWrites(tx: Tx, root: ConversationId, lim
         continue
       const name = [data.feature, data.title].filter((part) => typeof part === 'string' && part)
       lines.push(
-        `- ${data.sha.slice(0, 7)} ${name.join(': ') || 'landing'}${typeof data.from === 'number' ? ` (#${data.from})` : ''}`,
+        `- ${shortSha(data.sha)} ${name.join(': ') || 'landing'}${typeof data.from === 'number' ? ` (#${data.from})` : ''}`,
       )
       if (lines.length === limit) return lines
     }

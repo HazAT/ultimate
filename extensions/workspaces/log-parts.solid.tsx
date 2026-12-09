@@ -23,8 +23,8 @@ import type { LandingTone } from './landing.solid.tsx'
 import { inProgress, tookFor, visibleSteps } from './steps.web.ts'
 import type { LanderOutcome, LanderStep } from './types.ts'
 import { restartBadge, restartLine } from './restart.shared.ts'
+import { shortSha } from '../../lib/format.shared.ts'
 
-export const short = (sha: string) => sha.slice(0, 7)
 export const time = (at: number) => formatTime(at, true)
 export const toneOf = (outcome: LanderOutcome): LandingTone =>
   outcome.outcome === 'failed' ? 'failed' : outcome.reason ? 'pushFailed' : 'landed'
@@ -33,7 +33,7 @@ export function headline(outcome: LanderOutcome, target?: string) {
   if (outcome.outcome === 'failed') return `Not landed: ${outcome.reason ?? 'failed'}`
   const on = target ? ` on ${target}` : ''
   const landed = outcome.commits?.length
-    ? `Landed ${short(outcome.sha!)}${on}`
+    ? `Landed ${shortSha(outcome.sha!)}${on}`
     : `Nothing new to land${on}`
   if (outcome.pushed) return `${landed} · pushed to ${outcome.pushed}`
   return `${landed} · ${outcome.reason ?? 'not pushed'}`

@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { useTranscript } from '@/sdk/solid'
 import { compareUrl } from '../../lib/compare.shared.ts'
+import { shortSha } from '../../lib/format.shared.ts'
 import { NoteEntry } from '../entries/refs.ts'
 import type { NoteData } from '../entries/refs.ts'
 import { LandingCard } from './landing.solid.tsx'
@@ -50,7 +51,7 @@ function NoteCard(props: { id: number; data: Landing }) {
         headline={
           <span class="flex flex-wrap items-center gap-x-2">
             <span>
-              Landed {props.data.sha.slice(0, 7)} on {props.data.target}
+              Landed {shortSha(props.data.sha)} on {props.data.target}
               {props.data.pushed ? ` · pushed to ${props.data.pushed}` : ''}
             </span>
             <CommitCount

@@ -9,6 +9,7 @@ import { Fold, Provided, cn, switchConversation, useConversations } from '@/sdk/
 import type { ConversationSubject } from '../conversations/types.ts'
 import { FeatureTag } from '../conversations/ui.solid.tsx'
 import { LandedNote, LandingExtras } from './landing-points.web.ts'
+import { shortSha } from '../../lib/format.shared.ts'
 
 export function Open(props: { id: ConversationId; card: number; entry?: number }) {
   const conversations = useConversations()
@@ -128,9 +129,7 @@ export function LandingCard(props: {
           <Show when={named()?.title}>
             <span class="shrink-0">#{props.from}</span>
           </Show>
-          <Show when={props.sha}>
-            {(sha) => <span class="shrink-0">· {sha().slice(0, 7)}</span>}
-          </Show>
+          <Show when={props.sha}>{(sha) => <span class="shrink-0">· {shortSha(sha())}</span>}</Show>
           <Show when={props.pushed}>
             <span class="shrink-0">· pushed</span>
           </Show>

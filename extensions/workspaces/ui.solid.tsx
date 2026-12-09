@@ -5,6 +5,7 @@ import { Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { useProvided, ROOT, cn, plural, useAction, useDocOf } from '@/sdk/solid'
 import { Review } from './landing-points.web.ts'
+import { shortSha } from '../../lib/format.shared.ts'
 import { GithubAction, RepoAction, WorkspacesDoc } from './refs.ts'
 import type { Workspace, WorkspaceIndex } from './types.ts'
 
@@ -43,7 +44,7 @@ export const stateLabel = (workspace: Workspace) =>
     workspace.state
   ]
 
-const short = (range: string) => range.replace(/\b([0-9a-f]{7})[0-9a-f]{33}\b/g, '$1')
+const short = (range: string) => range.replace(/\b[0-9a-f]{40}\b/g, shortSha)
 
 /** The project's GitHub `owner/repo`, null when `origin` is not on GitHub, undefined until known. */
 export function useGithubRepo() {

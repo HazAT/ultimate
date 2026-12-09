@@ -3,13 +3,13 @@ import { GitMerge } from '@lucide/solid'
 import { createMemo, Show } from 'solid-js'
 import { ROOT, useConversationId, useDocOf, useTranscript } from '@/sdk/solid'
 import { LanderLog } from './entries.shared.ts'
+import { shortSha } from '../../lib/format.shared.ts'
 import { LandingCard, Open, Subject } from './landing.solid.tsx'
 import {
   badges,
   headline,
   OutcomeBody,
   OutputTail,
-  short,
   StepLine,
   Steps,
   time,
@@ -175,7 +175,7 @@ function LogStep(props: { data: LanderEntry; id: number }) {
                   subject={row().subject}
                 />
                 <span class="min-w-0 flex-1 truncate text-muted-foreground">
-                  {short(row().tip)} → {row().target}
+                  {shortSha(row().tip)} → {row().target}
                 </span>
                 <Open card={props.id} id={row().conversationId} />
               </div>
