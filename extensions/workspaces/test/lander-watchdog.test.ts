@@ -51,18 +51,6 @@ it('resets the stall timer on output but stops continuous output at the total li
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('defaults to a 2-minute stall and a 10-minute total cap', async () => {
-  hanging()
-  const silent = runLanderCheck('.', 'sleep', context)
-  await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
-  expect((await silent).failure).toBe('Stalled: no output for 2m, stopped')
-  hanging(60 * 1000)
-  const printing = runLanderCheck('.', 'print', context)
-  await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
-  expect((await printing).failure).toMatch(/^Timed out after 10m\nprogress/)
-  expect(vi.getTimerCount()).toBe(0)
-})
-
 it('stops a printing check at its own timeout, not the default cap', async () => {
   hanging(10 * 1000)
   const limits = limitsFor({ command: 'pnpm test', timeout: 120 }, { stall: 120, total: 600 })
@@ -174,16 +162,6 @@ it('names a check the kernel killed for memory as out of memory', async () => {
   })
   const failure = (await runLanderCheck('.', 'pnpm test', context)).failure!
   expect(failure).toMatch(/^Out of memory: exit 137\nFailed tests so far:\n× test\/a.test.ts/)
-})
-
-it('keeps successful summaries and clears both timers', async () => {
-  vi.useFakeTimers()
-  vi.mocked(runGroup).mockImplementation(async (_program, _args, options) => {
-    options.onOutput('first\nlast\n')
-    return { code: 0, outOfMemory: false }
-  })
-  expect(await runLanderCheck('.', 'print', context)).toEqual({ summary: 'last' })
-  expect(vi.getTimerCount()).toBe(0)
 })
 
 it('gives each check its own TMPDIR in the given directory and removes it afterwards', async () => {

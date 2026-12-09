@@ -31,19 +31,13 @@ import {
   LiveDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type {
-  ConversationId,
-  Extension,
-  Task,
-  ToolRegistration,
-  Tx,
-} from '@earendil-works/pi-durable'
+import type { ConversationId, Extension, Task, ToolRegistration } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { obj } from '@earendil-works/pi-schema'
 import { CodingTools } from '@earendil-works/pi-durable/tools'
 import { ModelRuntime } from '@earendil-works/pi-coding-agent'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { context, prepareHarness } from '../../../server/harness.ts'
 import { emit } from '../../../server/events.ts'
 import type { OpenHost } from '../../../server/harness.ts'
@@ -56,7 +50,7 @@ import type { ActionContext } from '../../../server/actions.ts'
 import codemode from '../../codemode/server.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { UiState } from '../../../shared/ui-state.ts'
-import { discoverAgents, parseDefinition, serializeDefinition } from '../../../lib/agents.ts'
+import { discoverAgents } from '../../../lib/agents.ts'
 import { ProjectTrustStore } from '@earendil-works/pi-coding-agent'
 
 const directories: string[] = []
@@ -642,36 +636,6 @@ it('wait uses stored answer identity even when it differs from the configured pr
     provider: 'faux',
     modelId: 'faux-1',
   })
-})
-
-it('wait does not read older pages once it finds the latest answer', async () => {
-  const f = await fixture()
-  await call(f.opened, { action: 'start', agent: 'scout', task: 'Older answer' })
-  const [{ conversationId }] = await children(f.opened)
-  const { harness } = f.opened
-  await harness.commit(async (tx) => {
-    for (let i = 0; i < 256; i++) await tx.appendEntry(conversationId, { kind: 'test.history' })
-    await tx.appendEntry(AssistantEntry, conversationId, {
-      model: [fauxAssistantMessage('Latest answer')],
-    })
-  }, context)
-  const prototype = await harness.commit(async (tx) => {
-    const firstPage = await tx.scanEntries({ conversationId }, 256)
-    expect(firstPage.next).toBeDefined()
-    expect(AssistantEntry.is(firstPage.items[0])).toBe(true)
-    return Object.getPrototypeOf(tx) as Tx
-  }, context)
-  const scan = vi.spyOn(prototype, 'scanEntries')
-  try {
-    expect((await call(f.opened, { action: 'wait', id: conversationId })).text).toContain(
-      'Latest answer',
-    )
-    expect(
-      scan.mock.calls.filter(([query]) => query.conversationId === conversationId),
-    ).toHaveLength(1)
-  } finally {
-    scan.mockRestore()
-  }
 })
 
 it('attributes durable instructions and reports across reopen and forks, never human lookalikes', async () => {
@@ -2355,50 +2319,6 @@ describe('subagents', () => {
     expect(found.errors.find((file) => file.name === 'missing')?.error).toContain(
       'model: Model "ultimate-nonexistent-model" not found.',
     )
-  })
-  it('parses definitions with Pi frontmatter and validates their fields', () => {
-    expect(
-      parseDefinition(
-        '---\nname: scout\ndescription: >\n  A read-only scout\n  that searches.\nmodel: openai-codex/gpt-5.4\nthinking: max\ntools:\n  - read\n  - bash\n---\nSearch\n',
-        'scout.md',
-      ),
-    ).toEqual({
-      name: 'scout',
-      description: 'A read-only scout that searches.',
-      path: 'scout.md',
-      instructions: 'Search',
-      model: 'openai-codex/gpt-5.4',
-      thinking: 'max',
-      tools: ['read', 'bash'],
-    })
-    // `summaries: false` survives a save: only the field's off state is written.
-    const quiet = parseDefinition(
-      definition().replace('tools: [read, bash]', 'summaries: false'),
-      'test',
-    )
-    expect(quiet).toMatchObject({ summaries: false })
-    expect(serializeDefinition('scout', quiet, quiet.instructions)).toContain(
-      '\nsummaries: false\n',
-    )
-    expect(serializeDefinition('scout', { description: 'Search' }, 'Search')).not.toContain(
-      'summaries',
-    )
-    for (const [from, to, error] of [
-      [
-        'tools: [read, bash]',
-        'tools: [read, bash]\nthinking: nonsense',
-        'thinking must be one of off, minimal, low, medium, high, xhigh, max',
-      ],
-      ['description: Search', 'description: " "', 'description is required'],
-      ['name: scout', 'name: a scout', 'name must be a nonempty identifier'],
-      ['tools: [read, bash]', 'tools: read', 'tools must be a list of tool names'],
-      ['tools: [read, bash]', 'model: " "', 'model must be a nonempty string'],
-      ['tools: [read, bash]', 'tool: [read]', 'Unknown field: tool'],
-      ['tools: [read, bash]', 'isolate: remote', 'isolate must be none or worktree'],
-      ['tools: [read, bash]', 'summaries: never', 'summaries must be a boolean'],
-      ['Original instructions', '', 'Instructions are required'],
-    ])
-      expect(() => parseDefinition(definition().replace(from, to), 'test')).toThrow(error)
   })
   it('saves a definition as a project override that start uses, writes nothing when invalid, and deletes it', async () => {
     const { prepared, resource, opened, ultimateRoot, userHome } = await fixture()

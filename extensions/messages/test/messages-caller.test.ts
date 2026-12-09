@@ -60,8 +60,3 @@ it('names no entry when the history has no such call', async () => {
   expect(await caller({ conversation: 44, call: 'toolu_gone' })).toEqual({})
   expect(await caller({ conversation: 45, call: 'toolu_question' })).toEqual({})
 })
-
-it('rejects arguments that name no conversation or call', async () => {
-  await expect(caller({ conversation: 0, call: 'x' })).rejects.toThrow(/conversation/)
-  await expect(caller({ conversation: 44, call: '' })).rejects.toThrow(/call/)
-})

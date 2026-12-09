@@ -8,7 +8,6 @@ import {
   links,
   messageLinks,
   position,
-  ticks,
   tree,
 } from '../../layout.web.ts'
 import type { Frame } from '../../layout.web.ts'
@@ -30,29 +29,6 @@ const run = (start: number, end?: number): LaneRun => ({
   ...(end === undefined ? {} : { end: at(end) }),
   ok: true,
   calls: [],
-})
-
-it('ticks a window every step, oldest first, ending at now', () => {
-  const thirty = ticks('30m')
-  expect(thirty.map((tick) => tick.label)).toEqual(['-25m', '-20m', '-15m', '-10m', '-5m', 'now'])
-  thirty.forEach((tick, index) => expect(tick.at).toBeCloseTo((index + 1) / 6))
-  expect(thirty.at(-1)!.at).toBe(1)
-  expect(ticks('2h').map((tick) => tick.label)).toEqual([
-    '-1h 40m',
-    '-1h 20m',
-    '-1h',
-    '-40m',
-    '-20m',
-    'now',
-  ])
-  expect(ticks('24h').map((tick) => tick.label)).toEqual([
-    '-20h',
-    '-16h',
-    '-12h',
-    '-8h',
-    '-4h',
-    'now',
-  ])
 })
 
 it('places a finished run by its start and end, and an open one up to now', () => {

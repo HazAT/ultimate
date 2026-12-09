@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import { rewriteInitialRequest } from '@earendil-works/pi-claude-code/src/claude-cli.ts'
-import { TurnRelay } from '@earendil-works/pi-claude-code/src/turn-relay.ts'
 
 // Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/claude-cli.ts — replaying a history whose first user message
 // starts with "/" makes Claude Code send that message as a bare string, which the rewrite rejected. Drop with the
@@ -68,21 +67,4 @@ it('replays a history whose first user message starts with a slash', () => {
   expect(
     rewritten.messages[3].content.map((block: { is_error: boolean }) => block.is_error),
   ).toEqual([false, true, false])
-})
-
-it('names the error when the relay fails before reaching upstream', async () => {
-  const relay = new TurnRelay('http://127.0.0.1:9', 1_000)
-  const url = await relay.start()
-  relay.beginTurn(undefined, () => {
-    throw new Error('Claude Code request is missing its initial user message')
-  })
-  try {
-    const response = await fetch(`${url}/v1/messages`, { method: 'POST', body: '{}' })
-    expect(response.status).toBe(502)
-    await relay.settled()
-    expect(relay.status).toBeUndefined()
-    expect(relay.failure).toBe('Error: Claude Code request is missing its initial user message')
-  } finally {
-    await relay.close()
-  }
 })

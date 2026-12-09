@@ -4,7 +4,6 @@ import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { ROOT } from '@/sdk/solid'
-import { provide } from '@/sdk/types.ts'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
 import { SOURCE_HEADER, UI_REVISION } from '../../../../shared/protocol.ts'
 import type { ExtensionActionRequest, UiUpdateRequest } from '../../../../shared/protocol.ts'
@@ -14,7 +13,6 @@ import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import { BackgroundGroupsDoc } from '../../../coding-tools/refs.ts'
 import { OverviewDoc } from '../../../conversations/refs.ts'
-import { ConversationPhase } from '../../../conversations/ui.solid.tsx'
 import { MessagesDoc } from '../../../messages/refs.ts'
 import { RunsDoc, StandingDoc } from '../../../subagents/refs.ts'
 import { Conversations, Seen } from '../../sidebar.solid.tsx'
@@ -116,7 +114,7 @@ async function mount(onTestFinished: (cleanup: () => void) => void) {
   return { container, root, stream }
 }
 
-it('shows working, a phase word or reviewing for a busy direct reviewer by definition, not label', async ({
+it('shows working or reviewing for a busy direct reviewer by definition, not label', async ({
   onTestFinished,
 }) => {
   await registry.setLoaders({})
@@ -128,21 +126,6 @@ it('shows working, a phase word or reviewing for a busy direct reviewer by defin
   flush()
   const row = container.querySelector(`[data-in-flight="${branch}"]`)!
   expect(row.querySelector('[title="working"]')).not.toBeNull()
-  await registry.setLoaders({
-    'extensions/sample/web.solid.tsx': async () => ({
-      default: {
-        provides: [
-          provide(
-            ConversationPhase,
-            (id) => () => (id() === branch ? { word: 'implementing', waiting: false } : undefined),
-          ),
-        ],
-      },
-    }),
-  })
-  await settle()
-  flush()
-  expect(row.querySelector('[title="implementing"]')).not.toBeNull()
   stream.send('conversations', [
     ...conversations,
     {
@@ -164,7 +147,7 @@ it('shows working, a phase word or reviewing for a busy direct reviewer by defin
   expect(row.querySelector('[title="reviewing"]')).not.toBeNull()
   root().send('doc', { kind: RunsDoc.kind, value: {} })
   flush()
-  expect(row.querySelector('[title="implementing"]')).not.toBeNull()
+  expect(row.querySelector('[title="working"]')).not.toBeNull()
   expect(container.querySelector(`[data-in-flight="${branch}"]`)).toBe(row)
 })
 

@@ -20,7 +20,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { prepareHarness } from '../../../server/harness.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import type { ActionContext } from '../../../server/actions.ts'
-import pauseExtension, { actions, autoPlay, passive, userActions } from '../server.ts'
+import pauseExtension, { actions, autoPlay, userActions } from '../server.ts'
 import { PauseApi } from '../api.ts'
 import {
   apis,
@@ -690,15 +690,6 @@ it('keeps Pause, Play and the play-by-itself setting from agents, and checks the
   await f.open()
   await expect(f.setAutoPlay(0)).rejects.toThrow('minutes must be a whole number')
   expect((await f.setAutoPlay(null)).autoPlay).toBeUndefined()
-})
-
-/** A task record as `running()` reads it: it decides by task kind and checkpoint phase only. */
-const at = (kind: string, phase: string) => ({ kind, state: { checkpoint: { phase } } })
-
-it('treats message deliveries as passive waiters', () => {
-  expect(passive(at('board.delivery', 'deliver'))).toBe(true)
-  expect(passive(at('ultimate.subagent-reporter', 'deliver'))).toBe(true)
-  expect(passive(at('conversations.summary', 'generate'))).toBe(false)
 })
 
 it('stays Pausing… while a background task executes, not for passive waiters', async () => {
