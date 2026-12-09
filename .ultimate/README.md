@@ -9,7 +9,7 @@ Every built-in is already on; this setup adds how the repository is landed and r
   `pnpm test:affected` (the tests the landing reaches, whole suites when a shared layer changed), and pushes to `origin`.
 - `agents/{worker,designer,coordinator}.md`: project overlays list only the skills these roles need in their system
   prompts. Any skill is still available through `/skill:<name>`.
-- `agents/reviewer.md`: one pragmatic reviewer, running directly on `google-ai-ultra/gemini-4-neon` through Pi.
+- `agents/reviewer.md`: an overlay of the shipped reviewer, pinned to `google-ai-ultra/gemini-4-neon` through Pi, with pragmatic blocking rules.
   It blocks only on real bugs, data loss, security, silently wrong results, or missed acceptance criteria.
 
 To adopt parts of this setup in another project, ask its @ultimate for a tour (the `adopt-ultimate-setup` skill);
