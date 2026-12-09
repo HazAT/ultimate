@@ -63,6 +63,9 @@ type CardProps = {
   withActions?: boolean
   answerWith?: (answer: Reply, keepalive?: boolean) => Promise<unknown>
   sendLabel?: string
+  drafts?: { store: string; card: string }
+  onDismiss?: () => Promise<unknown>
+  actions?: (message: Message) => JSX.Element
 }
 
 export function MessageQuestions(props: CardProps) {
@@ -85,8 +88,11 @@ const Key = (props: { children: string; class?: string }) => (
 
 function AnswerCard(props: CardProps & { id: number }) {
   const questions = createMemo(() => openQuestions(props.message))
-  const card = () => cardKey(props.id)
-  const [cards, setCards] = useUiState<Record<string, CardState>>(CARDS_KEY, {})
+  const card = () => props.drafts?.card ?? cardKey(props.id)
+  const [cards, setCards] = useUiState<Record<string, CardState>>(
+    () => props.drafts?.store ?? CARDS_KEY,
+    {},
+  )
   const state = createMemo(() => cardOf(cards(), card(), questions()))
   const change = (edit: (old: CardState) => CardState, unrecorded = false) => {
     const key = card()
@@ -120,7 +126,9 @@ function AnswerCard(props: CardProps & { id: number }) {
   const Actions = (controls: { disabled: boolean; class?: string }) => (
     <Show when={waitsOnUser(props.message)}>
       <Show when={props.withActions !== false}>
-        <Provided point={CardActions} input={{ message: props.message }} last />
+        {props.actions?.(props.message) ?? (
+          <Provided point={CardActions} input={{ message: props.message }} last />
+        )}
       </Show>
       <Button
         aria-label={`Dismiss message ${props.id}`}
@@ -129,7 +137,8 @@ function AnswerCard(props: CardProps & { id: number }) {
         disabled={controls.disabled}
         onClick={() => {
           const messageId = props.id
-          return run(() => api.action(DismissAction, { messageId }))
+          const dismiss = props.onDismiss ?? (() => api.action(DismissAction, { messageId }))
+          return run(dismiss)
         }}
         title="Close it without an answer; the agent gets a note"
         class={controls.class}

@@ -499,3 +499,28 @@ it('holds Send while a note’s file uploads, then sends it to the asker as an a
   ])
   await registry.setLoaders({})
 })
+
+it('lets another surface keep its own drafts, dismiss and actions', async () => {
+  const dismissed = vi.fn<() => Promise<void>>(async () => {})
+  const page = renderSolid(() => (
+    <MessageQuestions
+      message={{ ...message, id: 14 }}
+      keys={false}
+      drafts={{ store: 'ext.elsewhere.cards', card: 'remote:14' }}
+      onDismiss={dismissed}
+      actions={(asked) => <button data-discuss>Discuss message {asked.id}</button>}
+    />
+  ))
+  await press('Option 2 · Status line · question 1 · message 14')
+  await uiState.flush()
+  expect(uiState.get(CARDS_KEY)).not.toHaveProperty('message:14')
+  expect(uiState.get('ext.elsewhere.cards')).toMatchObject({
+    'remote:14': { drafts: { 0: { chosen: [1] } } },
+  })
+  expect(page.querySelector('[data-questions-card="remote:14"] [data-discuss]')?.textContent).toBe(
+    'Discuss message 14',
+  )
+  await press('Dismiss message 14')
+  expect(dismissed).toHaveBeenCalledOnce()
+  expect(harness.actions).toEqual([])
+})
