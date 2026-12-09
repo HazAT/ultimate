@@ -369,6 +369,8 @@ it('appends older concluded families below existing rows and keeps the full hist
       `section[aria-label="Earlier conversations"] [data-conversation="${earlier}"]`,
     ),
   ).not.toBeNull()
+  await act('Concluded conversations', 'setOpen', [false])
+  expect(history()).toBeNull()
 })
 
 it('shows a question on its branch and counts it for Ultimate until it is answered', async ({
