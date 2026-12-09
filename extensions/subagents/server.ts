@@ -66,7 +66,7 @@ import { meansNone } from '../../lib/errors.shared.ts'
 import { shortTitle } from '../../lib/title.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { MessageEntry } from '../entries/api.ts'
-import { ConversationsApi, Marks } from '../conversations/api.ts'
+import { ConversationsApi, Marks, Thread } from '../conversations/api.ts'
 import type { ConversationsService } from '../conversations/api.ts'
 import type { AgentMarkStyle } from '../conversations/refs.ts'
 import type { SubagentCallDetails } from './types.ts'
@@ -1173,7 +1173,9 @@ export default function subagents(
           if (call.name === 'edit' || call.name === 'write') {
             const path = typeof call.arguments.path === 'string' ? call.arguments.path : ''
             const ultimate = (await api.snapshot(Standing, ROOT_CONVERSATION_ID, context))?.ultimate
-            if (ultimate !== api.conversationId) return undefined
+            const actsAs =
+              (await api.snapshot(Thread, api.conversationId, context))?.root ?? api.conversationId
+            if (ultimate !== actsAs) return undefined
             const cwd = (await api.snapshot(AgentDoc, api.conversationId, context))?.cwd
             const roots = { project: host.projectRoot, userHome: host.userHome }
             return isConfigPath(path, { ...roots, cwd: cwd ?? host.projectRoot })
@@ -1312,7 +1314,8 @@ export default function subagents(
               !existingAction &&
               args.agent === 'coordinator' &&
               (await api.snapshot(Standing, ROOT_CONVERSATION_ID, context))?.ultimate !==
-                api.conversationId
+                ((await api.snapshot(Thread, api.conversationId, context))?.root ??
+                  api.conversationId)
             )
               throw new Error(
                 'A coordinator runs only as a branch, and only @ultimate starts branches: message @ultimate to ask for a branch with your brief, or start a worker, designer or scout here.',

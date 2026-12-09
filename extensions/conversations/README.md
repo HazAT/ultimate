@@ -6,7 +6,7 @@ A [summary model](#summary-model) gives top-level conversations titles and sideb
 reply, without changing the main agent. `setAutomaticSummaries(tx, id, false)` on the service turns a conversation's
 automatic summaries off: no summary task is scheduled, one already admitted settles without writing, and its title
 stays as set. Explicit `askSummaryModel` calls are unaffected. Standing agents and landers are off (their `@name`
-titles stay fixed), side chats are off, and so is every conversation a definition with `summaries: false` configures
+titles stay fixed), threads are off, and so is every conversation a definition with `summaries: false` configures
 (see the [subagents README](../subagents/README.md)).
 
 ## Browser
@@ -40,7 +40,7 @@ It provides the core's `ComposerPlaceholder` (an idle standing agent's composer 
 - `conversations.agent-marks` (`MarksDoc`) on the root: each standing agent's `title`, `icon` and `tint` from its
   definition, which `AgentMark` draws.
 - `conversations.concluded` `{ conversations, by }` (`Concluded`): emitted in the commit that concludes conversations
-  (the Conclude action, a landing, a side chat ending), with their owned descendants and `by` the caller, `landing` or
+  (the Conclude action, a landing, a thread closing), with their owned descendants and `by` the caller, `landing` or
   `user`. It records the conclusion only: the Conclude action then stops sessions, tasks and previews and asks for
   checkouts to be released, which may keep some.
 
@@ -64,7 +64,7 @@ Called from the browser with `api.action`, or from codemode with `tools.action({
   tree's previews (`conversations.previews` point, instance provides it) and frees checkouts
   (`conversations.release`, workspaces provides it; unlanded or uncommitted work is kept). Returns
   `{ concluded, skipped, stopped, previews, kept }`. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
-  action stops work: the automatic conclude of a landed branch or an ended side chat calls `concludeIn` once the
+  action stops work: the automatic conclude of a landed branch or a closed thread calls `concludeIn` once the
   conversation is idle.
 - `resume {ids}`: removes the ids and their concluded ancestors from the list; returns `{ resumed }`. The next input
   recreates a released checkout.

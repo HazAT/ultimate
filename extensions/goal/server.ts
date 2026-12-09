@@ -16,7 +16,7 @@ import { implementAction } from '../../lib/actions.ts'
 import { imagesOf, latestImagesEntry } from '../../lib/entries.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { AutomationsApi } from '../automations/api.ts'
-import { ConversationsApi } from '../conversations/api.ts'
+import { ConversationsApi, Thread } from '../conversations/api.ts'
 import { Standing } from '../subagents/api.ts'
 import { syncReminder } from './reminder.ts'
 import { EndAction, GoalDoc, ImagesAction, StartAction } from './refs.ts'
@@ -198,7 +198,8 @@ export async function act(
     return { answer: JSON.stringify(found), goal: found.goal }
   }
   if (args.action === 'propose') {
-    if ((await ultimateOf(tx)) !== id) throw new Error('Only @ultimate proposes a hands-off goal.')
+    if ((await ultimateOf(tx)) !== ((await tx.doc(Thread, id)).root ?? id))
+      throw new Error('Only @ultimate proposes a hands-off goal.')
     text(args.text, 'text')
     return { answer: 'Proposed. The goal starts only when the user presses Start on its card.' }
   }

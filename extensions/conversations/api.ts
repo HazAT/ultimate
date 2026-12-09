@@ -6,8 +6,8 @@ import type { ConversationId, SubmissionDraft, Tx } from '@earendil-works/pi-dur
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
-import { ContextDoc, MarksDoc, OverviewDoc } from './refs.ts'
-import type { AgentMarkStyle, ContextUsage } from './refs.ts'
+import { ContextDoc, MarksDoc, OverviewDoc, ThreadDoc } from './refs.ts'
+import type { AgentMarkStyle, ContextUsage, ThreadState } from './refs.ts'
 import type { ConversationSubject, KeptWork, OverviewState } from './types.ts'
 import type { accountResponse, askSummaryModel, setAutomaticSummaries } from './summary.ts'
 import type { SummaryModel, SummaryModelStatus } from './summary-model.ts'
@@ -39,7 +39,7 @@ export type ConversationsService = {
   summaryModelStatus(): Promise<SummaryModelStatus>
   /**
    * Inside `tx`, turn conversation `id`'s automatic summaries (intent and reply triggers) on or off; its title
-   * then stays as set. Off for standing agents, landers, side chats and definitions with `summaries: false`.
+   * then stays as set. Off for standing agents, landers, threads and definitions with `summaries: false`.
    */
   setAutomaticSummaries: typeof setAutomaticSummaries
   /**
@@ -114,6 +114,20 @@ export const Marks = defineDoc<Record<string, AgentMarkStyle>>({
   fork: 'initial',
   initial: () => ({}),
 })
+/**
+ * A thread's origin (`ThreadState`), on the thread; empty elsewhere. Checks that let only one conversation act (only
+ * @ultimate settles questions) compare `root ?? id`, so a thread acts as the conversation it forked.
+ */
+export const Thread = defineDoc<ThreadState>({
+  kind: ThreadDoc.kind,
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({}),
+})
+export type { ThreadState } from './refs.ts'
 /** Conversation subjects and the summary model; core, so `need` it. */
 export const ConversationsApi = defineApi<ConversationsService>()('conversations')
 export const tier = 'core'

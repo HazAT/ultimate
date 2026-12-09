@@ -60,7 +60,6 @@ it('keeps automation for coordinators and denies it to workers', async () => {
       ['agents/worker.md', []],
       ['agents/coordinator.md', ['automation']],
       ['agents/ultimate.md', ['automation']],
-      ['extensions/side-chat/agents/side-chat.md', []],
     ] as const
     for (const [path, expected] of roles) {
       const { model: _model, ...definition } = parseDefinition(await readFile(path, 'utf8'), path)

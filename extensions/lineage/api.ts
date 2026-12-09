@@ -7,7 +7,7 @@ import { defineDoc } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
 import { MemoryDoc } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
-import type { BranchInput, startBranch } from './server.ts'
+import type { BranchInput, forkAt, startBranch } from './server.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
 /** The project memory by slug (see `MemoryDoc`), on conversation 1 beside the other project-wide documents. */
@@ -39,6 +39,11 @@ export const Branch = defineDoc<{ branch?: BranchState }>({
 export type LineageService = {
   /** Fork conversation `input.from` at entry `input.at` as a branch with its prompt as first input; returns its id. */
   branch: (input: BranchInput, ctx: Context) => ReturnType<typeof startBranch>
+  /**
+   * Inside `tx`, fork conversation `from` at its entry `at` as an ownerless conversation with full history: the one fork
+   * path branches and threads share. Throws for an unknown conversation or an entry not in it.
+   */
+  fork: typeof forkAt
   /**
    * The entry before the assistant message whose tool call `api` runs: where a fork of the caller's context ends,
    * without the unanswered call.

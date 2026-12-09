@@ -1,0 +1,23 @@
+A thread is an exact fork of a conversation with full history, for taking one question or idea further without
+interrupting it. Any conversation can have threads: @ultimate, coordinators and standing agents.
+
+**Starting one.** **start new thread** above the composer posts what is typed as the first message of a new thread,
+forked after the shown conversation's last finished answer (`start {source, text, images?}`); an entry's **Thread**
+action forks after that entry instead (`at`). The source does not react. The thread keeps the source's agent document
+as of the fork (definition, model, thinking level, tools), so its first request starts with the source's last
+request byte for byte and the provider's prompt cache hits. Its `conversations.thread` document (`Thread` in
+conversations' `api.ts`) names its `source`, fork point `at`, the `root` it acts for, and a `summary` of the source
+before the fork that the summary model writes in the background (`threads.summary`) for the thread's start card.
+
+**What it can do.** Everything its source can: a thread of @ultimate settles questions, writes memory, keeps to-dos,
+messages other projects and starts branches, because those checks compare the conversation's `root`. Branches it
+starts belong to it: their reports reach the thread while it is open. Closing (the panel's **X**, or Conclude)
+concludes the thread; its branches report to its source from then on (`starterOf` and `board.route` follow a
+concluded thread to its source at report time), and a branch's own input does not reopen it.
+
+**Notes in the source.** The source gets a one-line `threads.note` per outcome, placed without waking it: the thread
+started a branch, a branch of the thread landed, the thread closed.
+
+**UI.** The source's transcript shows "N replies · title" under the entry a thread forked from; it opens the thread
+in the right panel (`threads` panel), with its own transcript and composer. The sidebar lists threads under their
+conversation. Which thread is open is kept per source in UI state (`ext.threads.open`).

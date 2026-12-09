@@ -46,7 +46,7 @@ import type { Reply, Via } from './refs.ts'
 import { checkReply, replyText } from '../../lib/question-answers.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { imagesParameter, SCAN_PAGE } from '../../lib/images.ts'
-import { parentOf, Started, starterOf } from './addresses.ts'
+import { actsFor, openThreadOrSourceIn, parentOf, Started, starterOf } from './addresses.ts'
 import { delivery } from './delivery.ts'
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
@@ -206,7 +206,7 @@ export const actions = {
       throw new Error('dismiss must be a boolean')
     const ctx = BACKGROUND_CONTEXT
     const primary = (await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate
-    if (conversationId === undefined || conversationId !== primary)
+    if (conversationId === undefined || (await actsFor(host, conversationId, ctx)) !== primary)
       throw new Error(
         `Only @ultimate settles the user's questions; ask @ultimate to settle message ${messageId as number} (message, reply: false), with the user's answer or why it no longer matters.`,
       )
@@ -274,7 +274,8 @@ export default function messages(host: ExtensionHost) {
       const concluded = await host.need(ConversationsApi).concludedIn(tx)
       const reports = []
       for (const id of data.conversations) {
-        const by = (await tx.doc(Started, id)).by
+        const started = (await tx.doc(Started, id)).by
+        const by = started === undefined ? undefined : await openThreadOrSourceIn(host, tx, started)
         if (by !== undefined && ![by, id, 'landing'].includes(data.by) && !concluded.has(by))
           reports.push({ id, by })
       }
@@ -410,7 +411,8 @@ export default function messages(host: ExtensionHost) {
 
       section('projects', async (input, ctx) => {
         const standing = await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx)
-        if (standing?.ultimate === input.conversationId) return projectsSection(host)
+        if (standing?.ultimate === (await actsFor(host, input.conversationId, ctx)))
+          return projectsSection(host)
         if (!input.agent.tools.some((tool) => tool.name === 'message')) return undefined
         if ((await parentOf(host, input.conversationId, ctx)) !== undefined) return undefined
         return 'To reach another project, ask @ultimate to relay.'

@@ -24,7 +24,7 @@ import { isOpen } from '../../lib/message-state.shared.ts'
 import { terminal } from './log.ts'
 import type { Message } from './api.ts'
 import { send } from './send.ts'
-import { Started } from './addresses.ts'
+import { openThreadOrSourceIn, Started } from './addresses.ts'
 import { scanNonterminalTasks } from './tasks.ts'
 
 async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, notifies: boolean) {
@@ -163,7 +163,7 @@ export function route(host: ExtensionHost) {
     | { phase: 'observe' }
     | { phase: 'answered' }
     | { phase: 'forward'; routes: Route[] }
-    | { phase: 'landed' },
+    | { phase: 'landed'; to?: ConversationId },
     null
   >({
     name: 'board.route',
@@ -183,11 +183,10 @@ export function route(host: ExtensionHost) {
       answered: async (task, runtime, ctx) => {
         const [outcome] = await runtime.outcomes([task.input.generation], ctx)
         const answer = outcome.status === 'completed' ? outcome.result.entryId : undefined
-        const { by } = task.input
         const id = runtime.conversationId
-        const done = { status: 'running', checkpoint: { phase: 'landed' } } as const
         await runtime.commit(async (tx) => {
           if (answer === undefined) return terminal
+          const by = await openThreadOrSourceIn(host, tx, task.input.by)
           const inputs = await Promise.all(
             task.input.inputs.map((submission) => tx.submission(submission)),
           )
@@ -221,7 +220,7 @@ export function route(host: ExtensionHost) {
           const routes = await handle()
           return routes.length
             ? { status: 'running', checkpoint: { phase: 'forward', routes } }
-            : done
+            : { status: 'running', checkpoint: { phase: 'landed', to: by } }
         }, ctx)
       },
       forward: async (task, runtime, ctx) => {
@@ -234,7 +233,8 @@ export function route(host: ExtensionHost) {
             stillReports: async (tx: Tx) => !(await concludedOrWorkUnderway(host, tx, id)),
           })
         }
-        await runtime.commit(() => ({ status: 'running', checkpoint: { phase: 'landed' } }), ctx)
+        const [{ to }] = task.state.checkpoint.routes
+        await runtime.commit(() => ({ status: 'running', checkpoint: { phase: 'landed', to } }), ctx)
       },
       landed: async (task, runtime, ctx) => {
         const id = runtime.conversationId
@@ -244,7 +244,7 @@ export function route(host: ExtensionHost) {
             .get(id, ctx)
             .then((own) => own?.landedOpen)
         ) {
-          await outputsPlaced(host, id, task.input.by, ctx)
+          await outputsPlaced(host, id, task.state.checkpoint.to ?? task.input.by, ctx)
           await host
             .need(WorkspacesApi)
             .settleLanded(id, ctx, async (tx) => (await tx.doc(Started, id)).lastRoute === task.id)

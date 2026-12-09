@@ -1,4 +1,5 @@
 import { int, obj, opt, str } from '@earendil-works/pi-schema'
+import { Thread } from '../conversations/api.ts'
 import { strEnum } from '../../lib/schema.ts'
 import {
   defineDoc,
@@ -156,8 +157,9 @@ export const actions = {
   ),
 }
 
-const callerIsUltimate = (tx: Tx, id: ConversationId) =>
-  tx.doc(Standing, ROOT_CONVERSATION_ID).then((doc) => doc.ultimate === id)
+const callerIsUltimate = async (tx: Tx, id: ConversationId) =>
+  (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate ===
+  ((await tx.doc(Thread, id)).root ?? id)
 
 export default function inboxExtension(host: ExtensionHost) {
   host.react('notices', [NoticeEvent], (tx, { data }) => notice(tx, data.message), {

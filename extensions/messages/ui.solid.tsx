@@ -21,7 +21,7 @@ export { useUnderway } from './started.solid.tsx'
 /** The answer card of a message to the user; `keys` lets it take the page's keys. */
 export { Answers, Body } from './card-parts.solid.tsx'
 /**
- * The answer card with its own send (side chat's pinned card), the point where an optional extension adds a control
+ * The answer card with its own send (a pinned card), the point where an optional extension adds a control
  * beside its Dismiss, and the drafts it keeps by message in UI state.
  */
 export { MessageQuestions } from './answer-card.solid.tsx'
