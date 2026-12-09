@@ -33,6 +33,7 @@ import { Body, Navigate, useAccentOf } from './card-parts.solid.tsx'
 import { InputImages } from './message-images.solid.tsx'
 import { HandoffPrompt } from './points.web.ts'
 import { Address } from './address.solid.tsx'
+import { useStandingName } from './standing-name.solid.tsx'
 
 const first = (entry: EntryRecord | undefined): Message | undefined => entry?.model?.[0]
 
@@ -45,12 +46,12 @@ function Section(props: {
   children: JSX.Element
 }) {
   return (
-    <Collapsible class="group/part min-w-0 border-t border-border/60" defaultOpen={props.open}>
+    <Collapsible class="group/handoff min-w-0 border-t border-border/60" defaultOpen={props.open}>
       <CollapsibleTrigger
         aria-label={`Handoff ${props.label}`}
         class="flex w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left font-mono text-[11.5px] text-muted-foreground hover:text-foreground"
       >
-        <ChevronRight class="size-3 shrink-0 transition-transform group-data-open/part:rotate-90" />
+        <ChevronRight class="size-3 shrink-0 transition-transform group-data-open/handoff:rotate-90" />
         {props.icon}
         <span class="shrink-0 text-foreground/85">{props.label}</span>
         <span class="min-w-0 flex-1 truncate">{props.detail}</span>
@@ -66,6 +67,7 @@ function Section(props: {
 export function HandoffCard(props: { handoff: Handoff; message: DeliveredMessage }) {
   const receiver = useConversationId()
   const accent = useAccentOf(() => props.message.from)
+  const standing = useStandingName(() => props.message.from)
   const usage = useDoc(ContextDoc)
   const memory = useDocOf(() => ROOT, MemoryDoc)
   const openMemory = useOpenMemory()
@@ -84,6 +86,10 @@ export function HandoffCard(props: { handoff: Handoff; message: DeliveredMessage
       : undefined
   }
   const atStart = () => measured() ?? (systemTokens() ?? 0) + briefTokens()
+  const systemShown = () => {
+    const total = measured()
+    return total === undefined ? systemTokens() : Math.max(0, total - briefTokens())
+  }
   const at = () => first(props.handoff.brief)?.timestamp
   function openSource() {
     const from = props.message.from
@@ -109,7 +115,7 @@ export function HandoffCard(props: { handoff: Handoff; message: DeliveredMessage
           <span class={cn('flex min-w-0 font-semibold', accent().name)}>
             <Address id={props.message.from} mark remote={props.message.remote} />
           </span>
-          <Show when={typeof props.message.from === 'number'}>
+          <Show when={standing() && typeof props.message.from === 'number'}>
             <span class="shrink-0">#{props.message.from}</span>
           </Show>
           <Show when={at()}>{(time) => <span class="shrink-0">· {formatTime(time())}</span>}</Show>
@@ -129,7 +135,7 @@ export function HandoffCard(props: { handoff: Handoff; message: DeliveredMessage
         detail={<span class="max-sm:hidden">· sections, skills and tools</span>}
         icon={<ScrollText class="size-3 shrink-0 text-brand" />}
         label="System prompt"
-        tokens={systemTokens()}
+        tokens={systemShown()}
       >
         <Show
           when={props.handoff.system}
@@ -159,7 +165,7 @@ export function HandoffCard(props: { handoff: Handoff; message: DeliveredMessage
         </Navigate>
       </div>
       <Section
-        detail={<span>· from @ultimate, in full</span>}
+        detail={<span>· in full</span>}
         icon={<Mail class={cn('size-3 shrink-0', accent().name)} />}
         label="Brief"
         open
