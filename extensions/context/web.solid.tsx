@@ -8,7 +8,6 @@ import {
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import {
-  cn,
   defineWebExtension,
   formatTokens,
   keepLast,
@@ -27,8 +26,6 @@ import type { Part, Prompt } from './refs.ts'
 import { HandoffPrompt } from '../messages/ui.solid.tsx'
 
 const sum = (parts: Part[]) => parts.reduce((total, part) => total + part.tokens, 0)
-const tone = (percent: number) =>
-  percent > 90 ? 'text-error' : percent > 70 ? 'text-warning' : undefined
 
 function Row(props: { group: string; part: Part }) {
   return (
@@ -157,8 +154,6 @@ function AgentContext() {
   useEvent(OPEN_BREAKDOWN, () => setOpen(true))
   const agent = useAgent()
   const family = useConversationFamily()
-  const usage = useDoc(ContextDoc)
-  const percent = () => usage()?.percent
   return (
     <Show when={agent().model}>
       {(model) => (
@@ -186,23 +181,6 @@ function AgentContext() {
             </span>
             <Show when={agent().thinkingLevel}>
               <span class="text-muted-foreground/70 max-md:hidden">{agent().thinkingLevel}</span>
-            </Show>
-            <Show when={usage()?.window}>
-              {(window) => (
-                <span class={cn('flex items-center gap-1.5 tabular-nums', tone(percent() ?? 0))}>
-                  <span class="relative h-1.5 w-6 overflow-hidden rounded-full bg-muted">
-                    <span
-                      class="absolute inset-y-0 left-0 rounded-full bg-current opacity-70"
-                      style={{ width: `${Math.min(100, percent() ?? 0)}%` }}
-                    />
-                  </span>
-                  {percent() === undefined ? '?' : `${percent()!.toFixed(0)}%`}
-                  <span class="text-muted-foreground/70 max-md:hidden">
-                    {usage()?.tokens === undefined ? '' : formatTokens(usage()!.tokens!)}/
-                    {formatTokens(window())}
-                  </span>
-                </span>
-              )}
             </Show>
           </StatusPopoverTrigger>
           <PopoverContent

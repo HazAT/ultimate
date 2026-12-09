@@ -12,6 +12,7 @@ import {
   useConnection,
   useConversation,
   useConversations,
+  useDoc,
   useDocOf,
   useAction,
   useModels,
@@ -19,6 +20,7 @@ import {
 } from '@/sdk/solid'
 import type { Usage } from '@/sdk/solid'
 import { lastAssistant, promptTokens } from '../../lib/context-usage.shared.ts'
+import { ContextDoc } from '../conversations/refs.ts'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
 import { usageTotals } from './context.shared.ts'
 import { RatesAction } from './refs.ts'
@@ -157,6 +159,40 @@ export function Tokens() {
           </span>
         </Show>
       </Item>
+    </Show>
+  )
+}
+
+export function Context() {
+  const context = useDoc(ContextDoc)
+  return (
+    <Show when={context()?.window}>
+      {(window) => {
+        const percent = () => context()?.percent
+        const used = () => context()?.tokens
+        const estimated = () => context()?.estimated
+        return (
+          <Item
+            name="Context use"
+            class={cn(
+              (percent() ?? 0) > 90 ? 'text-error' : (percent() ?? 0) > 70 && 'text-warning',
+            )}
+            tip={
+              used() === undefined
+                ? 'Context size is known after the next response'
+                : `${estimated() ? 'About ' : ''}${used()!.toLocaleString()} of ${window().toLocaleString()} tokens in context${estimated() ? ', estimated until the next response' : ''}`
+            }
+          >
+            <span class="relative h-1.5 w-8 overflow-hidden rounded-full bg-muted">
+              <span
+                class="absolute inset-y-0 left-0 rounded-full bg-current opacity-70"
+                style={{ width: `${Math.min(100, percent() ?? 0)}%` }}
+              />
+            </span>
+            {percent() === undefined ? '?' : `${percent()!.toFixed(1)}%`}/{formatTokens(window())}
+          </Item>
+        )
+      }}
     </Show>
   )
 }
