@@ -1,5 +1,5 @@
 import { InboxIcon } from '@lucide/solid'
-import { defineWebExtension, provide } from '@/sdk/solid'
+import { defineWebExtension, events, provide } from '@/sdk/solid'
 import { UnderUltimate } from '../sidebar/ui.solid.tsx'
 import { TodoCall } from './call.solid.tsx'
 import { CardLink } from './card-link.solid.tsx'
@@ -30,6 +30,11 @@ export default defineWebExtension({
       id: 'board.open',
       title: 'Open the board',
       run: (context) => context.showSurface(SURFACE),
+    },
+    {
+      id: 'board.questions',
+      title: 'Show open questions',
+      run: () => events.emit('inbox:open', { filter: 'question' }),
     },
   ],
   provides: [provide(UnderUltimate, BoardSidebar)],

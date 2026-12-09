@@ -11,15 +11,14 @@ the target.
 
 Each archived feature has two parts:
 
-- An `archive` memory `<slug>` in the root's durable memory: its line is the index entry, its body the whole entry
-  (at most 10000 characters). It shows under Archived in the Memory tab, memory queries find it. Nothing goes into the repository.
+- An `archive` memory `<slug>` in the project memory: its line is the index entry, its body the whole entry
+  (at most 10000 characters). It shows under Archived in Settings → Memory, memory queries find it. Nothing goes into the repository.
 - `refs/archive/<slug>`, a local ref that keeps the branch's last commit reachable. It is never pushed: an unlanded
   branch never passed the lander's checks.
 
 ## Archiving a branch
 
 1. **Gather.** Read the branch's own words rather than retelling them:
-   - its root: codemode `(await tools.action({extension: 'lineage', action: 'info', args: {id}})).root`;
    - its report: `ultimate.entries(<id>, {limit: 40})`;
    - its checkout: `tools.action({extension: 'workspaces', action: 'info', args: {id}})` → `source` (the repository),
      `branch`, `base`, `target` and `path`. A removed checkout still returns its record: its `path` is gone, but its
@@ -30,7 +29,7 @@ Each archived feature has two parts:
 2. **Check for uncommitted work** when `<path>` still exists: `git -C <path> status --porcelain`. When it shows changes, ask the user whether to
    commit them on the branch first; otherwise the entry says plainly that uncommitted work is not in the archive.
 3. **Pick a slug**: kebab-case, at most 48 characters, the feature's name (`whiteboard`). Before writing anything, check
-   `memory {root: <root>}` and `git -C <source> rev-parse --verify -q refs/archive/<slug>`. Reuse the slug only when
+   `memory {read: '<slug>'}` and `git -C <source> rev-parse --verify -q refs/archive/<slug>`. Reuse the slug only when
    the memory, if it exists, is of kind `archive` and archives this feature, and the ref, if it exists, is this
    feature's (then update them). Any other memory with
    that slug, even a decision about the same feature, stays untouched: choose another slug (`<slug>-archive`).
@@ -69,7 +68,7 @@ Each archived feature has two parts:
 
    Link to conversations; never copy transcripts. Keep it to what someone needs months later, within 10000 characters.
 
-6. **Remember it.** `remember {root: <root>, ops: [{op: 'add', slug: '<slug>', kind: 'archive', line: '<Feature>:
+6. **Remember it.** `remember {ops: [{op: 'add', slug: '<slug>', kind: 'archive', line: '<Feature>:
    <why, where it stopped>', body: '<the entry>', source: '#<id>/<entry>'}]}`; use `op: 'update'` only when step 3
    found this feature's own `archive` memory. Only @ultimate writes memory: any other agent sends it the slug, line
    and entry to remember and waits for its confirmation before step 7.
@@ -96,5 +95,5 @@ starts fresh from the target as a new branch, with the entry and the delta in it
 
 ## Dropping it for good
 
-When the user no longer wants it: delete the memory (`remember` `{op: 'delete', slug}`, or its trash icon in the
-Memory tab) and `git update-ref -d refs/archive/<slug>`.
+When the user no longer wants it: delete the memory (`remember` `{op: 'delete', slug}`, or its trash icon on the
+Settings → Memory section) and `git update-ref -d refs/archive/<slug>`.

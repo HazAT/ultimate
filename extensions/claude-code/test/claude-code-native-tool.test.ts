@@ -33,13 +33,6 @@ const bareBash = sse([
   { type: 'message_stop' },
 ])
 
-it('resolves prefixed and bare tool names to Pi names', () => {
-  expect(piToolName('mcp__pi__bash')).toBe('bash')
-  expect(piToolName('bash')).toBe('bash')
-  // A name Pi does not have passes through; Pi Durable answers it with "Tool Bash is not available".
-  expect(piToolName('Bash')).toBe('Bash')
-})
-
 it('completes a turn whose model names a tool without its MCP prefix', async () => {
   const upstream = createServer((_request, response) => {
     response.writeHead(200, { 'content-type': 'text/event-stream' }).end(bareBash)

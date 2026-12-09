@@ -21,10 +21,10 @@ its `source` (`#conversation/entry`) is the starting point.
 
 In codemode, `ultimate.entries(id)` reads the conversation;
 `ultimate.search('"branch":<id>', {kinds: ['lineage.branched'], full: true})` finds its
-`lineage.branched` entry, stored in the root. Its text names the starter
-(`#<id> started by #<starter> … from #<root>/<at>`), `data.intent` is the branch's title or its prompt's opening, and
+`lineage.branched` entry, stored in the conversation that started it (the hit's `conversation`). `data.intent` is the
+branch's title or its prompt's opening, and
 the entry's own `id` marks when the branch started (entry ids grow across conversations). `data.at` is only the fork
-point: the root's tip whose history the branch inherits, not an entry in the starter.
+point: the starter's tip whose history the branch inherits.
 
 ## 3. From the intent to the decision
 

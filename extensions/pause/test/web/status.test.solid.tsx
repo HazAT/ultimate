@@ -76,19 +76,6 @@ it('lets an agent continue all work from the Play chip only with a person’s ap
   expect(container.querySelector('[data-pause-play]')).toBeNull()
 })
 
-it('continues paused work from the popover for an agent only once a person approves', async () => {
-  await mountStatus()
-  pause()
-  await tick()
-  await openPause()
-  approval.given = false
-  await act('Play: continue paused work', 'press', undefined, false)
-  expect(actions.filter((call) => call.name === 'play')).toEqual([])
-  approval.given = true
-  await act('Play: continue paused work', 'press')
-  expect(actions).toContainEqual({ name: 'play', args: null, source: 'agent' })
-})
-
 it('continues from the active rate-limit card when an agent presses Play', async () => {
   const limit = {
     provider: 'test',

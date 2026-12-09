@@ -15,12 +15,19 @@ export default async function oneWholeSuiteAtATime() {
   if (!process.env.ULTIMATE_WHOLE_SUITE) return undefined
   await mkdir(folder, { recursive: true })
   const value = { pid: process.pid }
+  let waited = false
   for (;;) {
-    const lock = await acquireLock(path, value, waitBeforeEachReportMs).catch((error: Error) => {
-      if (!error.message.startsWith('Ultimate core already owns')) throw error
-      return undefined
-    })
-    if (lock) return () => lock.close()
+    const lock = await acquireLock(path, value, waited ? waitBeforeEachReportMs : 0).catch(
+      (error: Error) => {
+        if (!error.message.startsWith('Ultimate core already owns')) throw error
+        return undefined
+      },
+    )
+    if (lock) {
+      if (waited) console.log('Took the whole test run lock.')
+      return () => lock.close()
+    }
     console.log(`Waiting for the whole test run of pid ${(await readOwner(path))?.pid} to finish.`)
+    waited = true
   }
 }

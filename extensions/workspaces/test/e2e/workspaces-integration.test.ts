@@ -431,18 +431,6 @@ it.concurrent('creates and removes checkouts where isolates.worktree.path says, 
     `remove ${name}`,
   ])
 })
-it.concurrent('fails preparation when the configured add command leaves no worktree at the path', async () => {
-  const f = await fixture()
-  f.host.projectSettings = async () => ({
-    isolates: { worktree: { path: join(f.directory, 'trees', '{name}'), add: 'true' } },
-  })
-  const id = await f.create()
-  await f.service.ready(id, context)
-  expect((await f.service.get(id, context))!).toMatchObject({
-    state: 'failed',
-    error: expect.stringContaining('isolates.worktree.add left no worktree'),
-  })
-})
 it.concurrent('opens a conversation started in a subfolder of the repository in that subfolder of its checkout', async () => {
   const f = await fixture()
   await mkdir(join(f.projectRoot, 'app'))

@@ -6,7 +6,7 @@ import type {
   Tx,
   EntryId,
 } from '@earendil-works/pi-durable'
-import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context'
 import { bool, obj, opt, str } from '@earendil-works/pi-schema'
 import {
   defineExtension,
@@ -35,8 +35,9 @@ import { gist, openQuestion, openQuestionsNote, questionsParameter } from './que
 import { callerOf } from './caller.shared.ts'
 import { AskAnswers, answerText } from './answer.ts'
 import { ASK } from './ask.shared.ts'
-import { CallerAction, SettleAction } from './refs.ts'
-import type { Via } from './refs.ts'
+import { AnswerAction, CallerAction, DismissAction, SettleAction } from './refs.ts'
+import type { Reply, Via } from './refs.ts'
+import { checkReply, replyText } from '../../lib/question-answers.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { imagesParameter, SCAN_PAGE } from '../../lib/images.ts'
 import { parentOf, Started, starterOf } from './addresses.ts'
@@ -66,7 +67,7 @@ const EndRun = defineTask<null, { phase: 'end' }, { terminate: true }>({
   abort: (_task, runtime, ctx) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
 })
-export { gist, openQuestionsNote } from './questions.ts'
+export { openQuestionsNote } from './questions.ts'
 export const docs = [Messages, Started]
 
 async function openMessage(
@@ -209,6 +210,21 @@ export const actions = {
         : await answer(host, messageId as number, text.trim(), ctx, { via: { via, primary } }),
     }
   }),
+  answer: implementAction(AnswerAction, async (args, { host, signal, device, writer }) => {
+    const data = args as Reply & { messageId: number }
+    if (!data || !Number.isSafeInteger(data.messageId)) throw new Error('Invalid answers')
+    checkReply(data)
+    const ctx = withAbortSignal(signal, BACKGROUND_CONTEXT)
+    const message = await openMessage(host, data.messageId, ctx, answerable)
+    const text = replyText(data, message.questions ?? [])
+    return { id: await answer(host, data.messageId, text, ctx, { device: writer && device }) }
+  }),
+  dismiss: implementAction(DismissAction, async (args, { host, signal, device, writer }) => {
+    const data = args as { messageId: number }
+    if (!data || !Number.isSafeInteger(data.messageId)) throw new Error('Invalid message')
+    const ctx = withAbortSignal(signal, BACKGROUND_CONTEXT)
+    return { id: await dismiss(host, data.messageId, ctx, { device: writer && device }) }
+  }),
   remote: remoteAction,
   async addresses(_args: unknown, { host }: ActionContext) {
     const agents = await host.need(SubagentsApi).residents(BACKGROUND_CONTEXT)
@@ -228,7 +244,7 @@ export const actions = {
   },
 }
 
-export const userActions = ['remote']
+export const userActions = ['answer', 'dismiss', 'remote']
 export default function messages(host: ExtensionHost) {
   host.need(LineageApi)
   host.need(SubagentsApi)

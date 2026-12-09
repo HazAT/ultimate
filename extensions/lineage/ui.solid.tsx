@@ -1,17 +1,18 @@
 /**
- * Lineage for other extensions' browser code: the branch event, the project memory and the Memory surface.
+ * Lineage for other extensions' browser code: the branch event, the project memory and its Settings section.
  */
 import { Brain } from '@lucide/solid'
 import { omit } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { cn, showSurface, useUiState } from '@/sdk/solid'
-import { MEMORY_FOCUS, MEMORY_SURFACE, memoryChipClass } from './memory-chip.web.ts'
+import { cn, useUiState } from '@/sdk/solid'
+import { openSettings } from '../settings/ui.solid.tsx'
+import { MEMORY_FOCUS, MEMORY_SECTION, memoryChipClass } from './memory-chip.web.ts'
 
 /**
- * `MEMORY_SURFACE` is the id of lineage's Memory surface (the project memory, grouped by kind);
+ * `MEMORY_SECTION` is the id of the Memory section of the Settings page (the project memory, grouped by kind);
  * `MEMORY_FOCUS` the UI state key of the memory it shows unfolded and scrolled into view.
  */
-export { MEMORY_FOCUS, MEMORY_SURFACE } from './memory-chip.web.ts'
+export { MEMORY_FOCUS, MEMORY_SECTION } from './memory-chip.web.ts'
 export { Branched, MemoryDoc } from './refs.ts'
 export type { MemoryItem } from './refs.ts'
 /**
@@ -20,17 +21,17 @@ export type { MemoryItem } from './refs.ts'
  */
 export { ForkLine } from './fork-line.solid.tsx'
 
-/** Opens the Memory surface, on memory `slug` unfolded when given. */
+/** Opens Settings at its Memory section, on memory `slug` unfolded when given. */
 export function useOpenMemory() {
   const [, setFocus] = useUiState<string | null>(MEMORY_FOCUS, null)
   return (slug?: string) => {
     if (slug) setFocus(slug)
-    showSurface(MEMORY_SURFACE)
+    openSettings(MEMORY_SECTION)
   }
 }
 
 /**
- * Memory `slug` as a small pill that opens it on the Memory surface; `name` is its agent name, `title` its hover text,
+ * Memory `slug` as a small pill that opens it in Settings → Memory; `name` is its agent name, `title` its hover text,
  * and `data-*` attributes pass through to the button.
  */
 export function MemoryChip(
@@ -48,7 +49,7 @@ export function MemoryChip(
       data-memory-chip={props.slug}
       onClick={() => openMemory(props.slug)}
       size={null}
-      title={props.title ?? `Open ${props.slug} in Memory`}
+      title={props.title ?? `Open ${props.slug} in Settings → Memory`}
       variant={null}
     >
       <Brain class="size-3 shrink-0 text-brand" />

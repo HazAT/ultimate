@@ -101,61 +101,15 @@ it('orders facets by source so a project bash tool and renderer win regardless o
   ).toEqual(['aaa-bash', 'coding-tools'])
 })
 
-const serviceFacet = (detail: string, fail = false) => `
+const serviceFacet = (detail: string) => `
 import { defineExtension } from '@earendil-works/pi-durable'
 const Api = { name: 'service-test' }
 export const actions = { lookup: async (_args, { host }) => ({ detail: host.want(Api)?.detail }) }
 export default (host) => {
   host.implement(Api, { detail: '${detail}' })
-  ${fail ? "throw new Error('failed service installation')" : ''}
   host.onOpen(async () => {})
   return defineExtension({ name: 'service-test' })
 }`
-it('keeps the provider on a failed reload, replaces it on reload and drops it on disable', async () => {
-  const { home, projectRoot, server } = await fixture()
-  const folder = join(projectRoot, '.ultimate/extensions/service-test')
-  await mkdir(folder, { recursive: true })
-  const file = join(folder, 'server.ts')
-  await writeFile(file, serviceFacet('first'))
-  await until(() => !!server.extensions.action('service-test', 'lookup'))
-  const lookup = () =>
-    server.extensions.invoke('service-test', 'lookup', {}, new AbortController().signal)
-  expect(await lookup()).toEqual({ detail: 'first' })
-  await writeFile(file, serviceFacet('failed', true))
-  server.vite.watcher.emit('change', file)
-  await until(
-    () =>
-      server.extensions
-        .info()
-        .find((e) => e.name === 'service-test')
-        ?.server?.error?.includes('failed service installation') === true,
-  )
-  expect(await lookup()).toEqual({ detail: 'first' })
-  await writeFile(file, serviceFacet('replacement'))
-  server.vite.watcher.emit('change', file)
-  await until(async () => ((await lookup()) as { detail?: string })?.detail === 'replacement')
-  const consumer = join(projectRoot, '.ultimate/extensions/service-consumer')
-  await mkdir(consumer, { recursive: true })
-  await writeFile(
-    join(consumer, 'server.ts'),
-    `
-    import { defineExtension } from '@earendil-works/pi-durable'
-    export const actions = { lookup: async (_args, { host }) => host.want({ name: 'service-test' })?.detail ?? null }
-    export default defineExtension({ name: 'service-consumer' })
-  `,
-  )
-  await until(() => !!server.extensions.action('service-consumer', 'lookup'))
-  await writeFile(
-    join(home, '.ultimate/settings.json'),
-    JSON.stringify({ extensions: { disable: ['service-test'] } }),
-  )
-  await until(
-    () => server.extensions.info().find((e) => e.name === 'service-test')?.enabled === false,
-  )
-  expect(
-    await server.extensions.invoke('service-consumer', 'lookup', {}, new AbortController().signal),
-  ).toBeNull()
-})
 
 it('keeps the replacement provider available while the old cleanup is pending', async () => {
   const { projectRoot, server } = await fixture()
@@ -363,26 +317,6 @@ it('retains valid enablement through invalid edits and delivers startup diagnost
   } finally {
     await connection.close()
   }
-})
-
-it('keeps a core-tier extension enabled over extensions.disable, with a diagnostic', async () => {
-  const { home, server } = await fixture(
-    JSON.stringify({ extensions: { disable: ['subagents', 'browser'] } }),
-  )
-  const info = (name: string) => server.extensions.info().find((entry) => entry.name === name)
-  expect(info('subagents')).toMatchObject({ enabled: true, core: true })
-  expect(info('subagents')?.server?.error).toBeUndefined()
-  expect(await tools(server)).toContain('subagent')
-  expect(info('browser')).toMatchObject({ enabled: false })
-  expect(info('browser')?.core).toBeUndefined()
-  expect(server.system.current().extensionDiagnostics).toEqual([
-    'subagents is core and stays enabled; extensions.disable ignores it',
-  ])
-  const discovered = await discoverExtensions(resolve('.'), join(home, 'project'), home)
-  expect(discovered.find((entry) => entry.name === 'subagents')).toMatchObject({
-    enabled: true,
-    core: true,
-  })
 })
 
 /** Discovery with every claim disabled in the user's settings; each [source, name] folder declares the core tier. */

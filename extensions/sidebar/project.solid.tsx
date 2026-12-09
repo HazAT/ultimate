@@ -1,12 +1,11 @@
 import { Brain } from '@lucide/solid'
 import { createMemo, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { cn, prettyName, shortenPath, useSystem } from '@/sdk/solid'
-import { MEMORY_SURFACE, useOpenMemory } from '../lineage/ui.solid.tsx'
+import { prettyName, shortenPath, useSystem } from '@/sdk/solid'
+import { useOpenMemory } from '../lineage/ui.solid.tsx'
 import type { GithubRepo } from '../workspaces/refs.ts'
 import { useProjectRepo } from '../workspaces/ui.solid.tsx'
 import { useMemorySummary } from './root.solid.tsx'
-import { useSurface } from './state.solid.tsx'
 import { ProjectSwatch, RepoLabel } from './ui.solid.tsx'
 
 function Repo(props: { repo: GithubRepo }) {
@@ -77,18 +76,11 @@ export function Project() {
 
 function MemoryHint() {
   const openMemory = useOpenMemory()
-  const surface = useSurface()
-  const shown = () => surface() === MEMORY_SURFACE
   const memory = useMemorySummary()
   return (
     <Button
-      aria-current={shown() ? 'page' : undefined}
       aria-label="Open the project memory"
-      class={cn(
-        'flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 font-mono text-[10px] font-normal text-muted-foreground/60 outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring',
-        shown() &&
-          'bg-sidebar-accent text-foreground hover:bg-sidebar-accent hover:text-foreground',
-      )}
+      class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 font-mono text-[10px] font-normal text-muted-foreground/60 outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
       data-memory-hint="true"
       onClick={() => openMemory()}
       size={null}

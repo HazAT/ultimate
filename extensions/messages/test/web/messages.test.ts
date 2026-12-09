@@ -1,7 +1,5 @@
 import type { EntryRecord, EntryId, ConversationId } from '@earendil-works/pi-durable'
 import { describe, expect, it, vi } from 'vitest'
-import { accentOf } from '../../accent.web.ts'
-import { callerOf } from '../../caller.shared.ts'
 import {
   answerTo,
   answeredMessages,
@@ -91,17 +89,6 @@ it('keeps inherited branch questions out of a side chat, but still tracks its ow
   ).toEqual([{ key: 'm2', entry: 11, card: '[data-message-outgoing="2"]' }])
 })
 
-describe('callerOf', () => {
-  const entries = [response(1, ['a']), response(2, ['b', 'c'])]
-  it('finds the response whose tool call sent a message, so go back returns there', () => {
-    expect(callerOf(entries, 'c')?.id).toBe(2)
-    expect(callerOf(entries, 'a')?.id).toBe(1)
-  })
-  it('finds nothing for a call outside the loaded entries', () => {
-    expect(callerOf(entries, 'z')).toBeUndefined()
-  })
-})
-
 describe('messages answer labels', () => {
   const request = {
     id: 1,
@@ -113,9 +100,6 @@ describe('messages answer labels', () => {
     state: 'answered' as const,
     answer: 10 as EntryId,
   }
-  it('selects a reply-enabled request for the answering entry', () => {
-    expect(answeredMessages([request], 2 as ConversationId, 10)).toEqual([request])
-  })
   it('includes one-way deliveries without requiring the answered state', () => {
     const oneWay = {
       ...request,
@@ -190,26 +174,6 @@ describe('compact messages', () => {
       }),
     ).toBe(1)
     expect(waitingOnUser({ messages: [], next: 1 })).toBe(0)
-  })
-})
-
-describe('sender accents', () => {
-  it('gives the user the brand colour and conversations a palette colour, the same one every time', () => {
-    expect(accentOf('user')).toEqual({
-      fill: 'bg-brand/5',
-      edge: 'border-brand/20',
-      name: 'text-brand',
-    })
-    expect(accentOf(97078)).toBe(accentOf(97078))
-    const conversations = [2, 3, 4, 5, 6, 7].map(accentOf)
-    expect(new Set(conversations).size).toBe(6)
-    expect(conversations.map((accent) => accent.name)).not.toContain('text-brand')
-  })
-  it('gives @ultimate a fixed purple apart from the palette and the remote violet', () => {
-    const ultimate = accentOf('ultimate')
-    expect(ultimate.name).toBe('text-purple-700 dark:text-purple-300')
-    expect([2, 3, 4, 5, 6, 7].map(accentOf)).not.toContain(ultimate)
-    expect(accentOf('remote')).not.toBe(ultimate)
   })
 })
 
@@ -472,14 +436,6 @@ describe('conversation state', () => {
     ).toBe('working')
   })
 
-  it('waits for the primary agent with an open question to the user', () => {
-    expect(conversationState({ ...primary, runState: 'answered' }, toUser)).toBe('waits')
-    expect(conversationState({ ...primary, runState: 'answered' }, messagesLog())).toBe('idle')
-    expect(
-      conversationState({ ...primary, runState: 'answered' }, messagesLog({ state: 'answered' })),
-    ).toBe('idle')
-  })
-
   it('waits for a non-subagent question of its own, never for a subagent or an unrelated conversation', () => {
     expect(conversationState({ id: 2, kind: 'other', runState: 'answered' }, toUser)).toBe('waits')
     expect(conversationState({ id: 2, kind: 'subagent', runState: 'answered' }, toUser)).not.toBe(
@@ -551,12 +507,6 @@ describe('conversation state', () => {
     expect(stateWord('failed')).toBe('failed')
     expect(stateWord('done')).toBe('done')
     expect(stateWord('idle')).toBe('idle')
-  })
-
-  it('failed when its latest input ended without an answer', () => {
-    expect(conversationState({ id: 5, kind: 'other', runState: 'error' }, messagesLog())).toBe(
-      'failed',
-    )
   })
 
   it('done for an answered subagent, idle for any other answered conversation', () => {

@@ -53,7 +53,7 @@ Another project's @ultimate reads this board with codemode `ultimate.doc('todos'
   as the gist and how long it has waited, amber past an hour.
 - **Reading pane** for the selected item: the title with inline Markdown and working links, then the rest of the text
   (messages' `Body`) and its forwarded images. A question also gets **Open preview** when it links one, **Open in
-  branch #id**, and the answer card itself (messages' `Answers`, which the questions extension provides). A board item
+  branch #id**, and the answer card itself (messages' `Answers`). A board item
   gets **Done** (to-do) or **Dismiss** (notice, failure); a to-do also gets ▶ **Ask @ultimate to help** or
   **Have @ultimate work on it**, which sends @ultimate `Help me with to-do #<id>: …` or `Work on to-do #<id>: …` and
   opens its conversation. An extension providing `QuestionPane` may take a question's pane over.

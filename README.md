@@ -42,7 +42,7 @@ What Ultimate is and why it exists, in plain words: [danielgriesser.com/ultimate
 ## How work is organised: @ultimate and its branches
 
 - **@ultimate is the project's context.** It is one ongoing conversation that compacts itself and keeps the project
-  memory (decisions, facts, lessons by slug), shown on the Memory surface (the brain button in the sidebar's project
+  memory (decisions, facts, lessons by slug), shown in Settings → Memory (the brain button in the sidebar's project
   block). Start a project by talking to @ultimate: on its first input there it
   reads the README, AGENTS.md and the repository, and writes what it learns into memory with `remember` and into
   `.ultimate/`. @ultimate maintains memory with `remember` and the memory review
@@ -239,7 +239,7 @@ stays docked on every surface, and the choice is durable: reloads, other tabs, a
 - "Build a small extension that …" — it reads [extensions/README.md](extensions/README.md), writes
   `<project>/.ultimate/extensions/<name>/web.solid.tsx`, and the UI switches to it in front of you.
 - "Take a screenshot of yourself and tell me what looks off" — it can see and drive its own UI.
-- "Delegate to a worker: …" — subagents run as their own conversations (Agents tab, `open #id`).
+- "Delegate to a worker: …" — subagents run as their own conversations in the sidebar (`open #id`).
 - "Use codemode to check which of your extensions failed to load" — one sandboxed script over its own runtime.
 - Change something in `server/` and ask it to `restart`: a new process boots and type-checks next to the old one, and the
   conversation carries on in the new generation. A failed boot rolls back.
@@ -248,7 +248,7 @@ stays docked on every surface, and the choice is durable: reloads, other tabs, a
 - The **Settings** tab holds the configuration, one collapsible section each: models and logins, Claude Code, agents
   and model families, extensions, secrets, Tailscale, automations and the compaction nudge. ⌘K commands such as
   "Secrets…" open it at their section.
-- Use @ultimate's row at the top of the sidebar (on phones, the top-bar **@ultimate** button) to ask for work, explore an idea, or start an independent line of work. Its messages and questions appear in its transcript, with answer cards beneath questions; open questions also wait at the top of the right panel's To-dos tab until you answer or dismiss them, and @ultimate's mark turns amber meanwhile.
+- Use @ultimate's row at the top of the sidebar (on phones, the top-bar **@ultimate** button) to ask for work, explore an idea, or start an independent line of work. Its messages and questions appear in its transcript, with answer cards beneath questions; open questions also wait on the Board until you answer or dismiss them, and @ultimate's mark turns amber meanwhile.
 
 ## How it is put together
 

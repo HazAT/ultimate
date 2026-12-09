@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
-import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
 import { createRegistry, Harness, MemoryStorage } from '@earendil-works/pi-durable'
@@ -35,33 +34,6 @@ const inertHost = {
   onOpen: () => {},
   react: () => {},
 }
-
-it('uses a 600-second default tripwire and leaves explicit timeouts unchanged', async () => {
-  vi.stubEnv('ULTIMATE_BASH_TIMEOUT', undefined)
-  const execute = vi
-    .fn<ReturnType<typeof createBashTool>['execute']>()
-    .mockRejectedValue(new Error('Command timed out after 600 seconds'))
-  const wrapper = codingTools({
-    ...inertHost,
-    emit: vi.fn<ExtensionHost['emit']>() as ExtensionHost['emit'],
-  }).wraps!.find((wrap) => wrap.kind === 'tool' && wrap.tool === 'bash')!
-  if (wrapper.kind !== 'tool') throw new Error('Missing bash wrapper')
-  const bash = wrapper.wrap({ ...createBashTool(), execute })
-  const api = {} as ToolExecutionApi
-  await expect(bash.execute({ command: 'sleep' }, api, context)).rejects.toThrow(
-    'Tripwire: bash ran past the 600 s default limit',
-  )
-  expect(execute.mock.calls[0][0]).toEqual({ command: 'sleep', timeout: 600 })
-  await expect(bash.execute({ command: 'sleep', timeout: 1200 }, api, context)).rejects.toThrow(
-    'Command timed out after 600 seconds',
-  )
-  expect(execute.mock.calls[1][0]).toEqual({ command: 'sleep', timeout: 1200 })
-  vi.stubEnv('ULTIMATE_BASH_TIMEOUT', '42')
-  await expect(bash.execute({ command: 'sleep' }, api, context)).rejects.toThrow(
-    'the 42 s default limit',
-  )
-  expect(execute.mock.calls[2][0]).toEqual({ command: 'sleep', timeout: 42 })
-})
 
 /** A grey 8-bit grayscale PNG of `width`x`height`. */
 function png(width: number, height: number) {

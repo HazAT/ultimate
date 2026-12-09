@@ -51,8 +51,8 @@ composer renderers), `commands.md`, `documents.md`, `surfaces.md`, `actions.md`,
   undeclared one; `docs/extensions/core-tier.md` has the details.
 - Ids (surface, command, dialog) start with the extension name.
 - An extension that runs its own agent (a fork, a standing helper) ships it as `agents/<name>.md` in its folder, with
-  its family, tools and prompt, and configures conversations from it (`agentDefinitions`): it then shows in the
-  Agents panel, moves between families and takes overlays like every other agent. Lint
+  its family, tools and prompt, and configures conversations from it (`agentDefinitions`): it then shows in
+  Settings under Agents & model families, moves between families and takes overlays like every other agent. Lint
   (`ultimate/instructions-from-definitions`) rejects a prompt written in code.
 - Prompt sections stay stable between turns; anything that changes goes in a `beforeInput` note.
 - An outcome a user waits for gets a card that matches existing ones (`extensions/subagents/messages.solid.tsx`,

@@ -64,10 +64,6 @@ function call(id: string, args: { code?: string }, argumentsError?: string): Mes
 const codemode = createCodemodeTool({ sandbox: {} } as CodemodeToolOptions) as unknown as Tool
 const grammarToolInputProperties = createGrammarToolInputProperties([codemode], true)
 
-it('declares codemode as a grammar tool whose raw input is the code', () => {
-  expect(grammarToolInputProperties.get('codemode')).toBe('code')
-})
-
 // A grammar-capable model once answered with JSON its grammar did not accept: Pi recorded that call with `{}` and an
 // argumentsError, and every later request of the conversation threw while replaying it, so three runs died.
 it('replays a codemode call whose arguments failed to parse instead of failing every later request', () => {

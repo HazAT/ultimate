@@ -138,6 +138,7 @@ export const limitsFor = (check: Check, limits: CheckLimits): CheckLimits =>
     ? limits
     : { stall: Math.min(limits.stall, check.timeout), total: check.timeout }
 const vitestFailureLine = /^\s*(FAIL|×|✗)\s/
+const queuedLine = 'Waiting for the whole test run'
 
 export const checkPids = (home: string) => join(home, 'lander-checks')
 export const sweepChecks = async (home: string) => {
@@ -181,9 +182,20 @@ export async function runLanderCheck(
     stop(`Stalled: no output for ${formatDuration(limits.stall * 1000)}, stopped`)
   const stallDeadline = debounce(limits.stall * 1000, stalled)
   stallDeadline()
-  const cancelTotal = deadline(limits.total * 1000, () =>
-    stop(`Timed out after ${formatDuration(limits.total * 1000)}`),
-  )
+  const timedOut = () => stop(`Timed out after ${formatDuration(limits.total * 1000)}`)
+  let remainingMs = limits.total * 1000
+  let countingSince: number | undefined = Date.now()
+  let cancelTotal = deadline(remainingMs, timedOut)
+  const countTotal = (waiting: boolean) => {
+    if (waiting && countingSince !== undefined) {
+      remainingMs -= Date.now() - countingSince
+      countingSince = undefined
+      cancelTotal()
+    } else if (!waiting && countingSince === undefined) {
+      countingSince = Date.now()
+      cancelTotal = deadline(remainingMs, timedOut)
+    }
+  }
   const report = (reason: string, heading: string) => {
     const tests = [...failed].slice(-20)
     const failedFiles = [...failed]
@@ -201,6 +213,7 @@ export async function runLanderCheck(
     for (const line of split) {
       const plain = stripVTControlCharacters(line).trim()
       if (vitestFailureLine.test(plain)) failed.add(plain.slice(0, 300))
+      if (plain) countTotal(plain.startsWith(queuedLine))
     }
     stallDeadline()
   }
