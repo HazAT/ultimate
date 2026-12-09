@@ -426,7 +426,11 @@ export default function messages(host: ExtensionHost) {
           const call = { taskId: api.taskId, callId: api.callId }
           const project = /^project:(.+)$/.exec(input.to)?.[1]
           if (project !== undefined) {
-            const { delivered } = await tell(
+            if (input.wake !== undefined || input.steer !== undefined || input.images !== undefined)
+              throw new Error(
+                "A message to another project carries only text: leave out wake, steer and images. It always reaches that project's @ultimate as a waking message.",
+              )
+            const { message, delivered } = await tell(
               host,
               api.conversationId,
               { ...input, project },
@@ -435,7 +439,10 @@ export default function messages(host: ExtensionHost) {
             )
             return {
               output: [
-                { type: 'text', text: `Delivered to ${project} as its message ${delivered}.` },
+                {
+                  type: 'text',
+                  text: `Message ${message} delivered to ${project} as its message ${delivered}.`,
+                },
               ],
             }
           }

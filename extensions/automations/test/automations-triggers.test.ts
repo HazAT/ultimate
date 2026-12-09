@@ -258,6 +258,13 @@ it('wakes its subscriber once when a conversation next answers, not for an earli
   })) as Automation
   await f.settle()
   expect((await f.record(a.id)).fires).toBe(0)
+  // Review of aac991c2: an answer settled before creation but announced after it must not use up the one wake.
+  const earlier = (await target.context(context)).entries.findLast(
+    (e) => e.kind === 'pi.assistant',
+  )!
+  await f.emit('conversations.answered', { conversation: f.target, entry: earlier.id })
+  await f.settle()
+  expect((await f.record(a.id)).fires).toBe(0)
   await ask('Next')
   await f.settle()
   await until(async () =>

@@ -198,8 +198,12 @@ export function delivery(host: ExtensionHost) {
         await runtime.commit(async (tx) => {
           const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
           const original = messages.find((item) => item.id === m.id)
-          if (!m.reply) {
+          if (!m.reply || m.remote) {
             retainOneWayAnswer(original, answer)
+            if (m.reply && original) {
+              original.state = 'failed'
+              original.error = 'Ultimate became one-way before this answer went back'
+            }
             return terminal
           }
           if (original?.state === 'answered') return terminal

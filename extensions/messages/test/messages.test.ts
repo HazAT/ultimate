@@ -2182,9 +2182,12 @@ it("messages another project's @ultimate one-way, and refuses reply: true at bot
   await f.send('project:poe2-rust', 'Did it land?', { reply: true })
   expect(await lastResult(f)).toContain('A message to another project is one-way')
   expect(other.posted).toEqual([])
+  await f.send('project:poe2-rust', 'A note', { wake: false })
+  expect(await lastResult(f)).toContain('carries only text: leave out wake, steer and images')
+  expect(other.posted).toEqual([])
   for (const reply of [undefined, false]) {
     await f.send('project:poe2-rust', 'Landed abc.', reply === undefined ? {} : { reply })
-    expect(await lastResult(f)).toContain('Delivered to poe2-rust as its message 41.')
+    expect(await lastResult(f)).toContain('delivered to poe2-rust as its message 41.')
   }
   expect(other.posted.map((p) => p.body)).toEqual(
     Array(2).fill(
@@ -2243,7 +2246,7 @@ it('posts a cross-project message a crash cut off once, after the restart, and s
   f.opened.harness.resume()
   // The rerun message call finds its receipt: one logged message, posted again under the same key.
   await until(async () =>
-    (await lastResult(f)).includes('Delivered to poe2-rust as its message 12.'),
+    (await lastResult(f)).includes('delivered to poe2-rust as its message 12.'),
   )
   firstPostHangs.release()
   expect(keys).toHaveLength(2)

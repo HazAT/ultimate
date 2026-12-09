@@ -63,7 +63,7 @@ When they are done, message the run ids and their results back to Ultimate's @ul
 return { head, base, receipt: await tools.message({ to: 'project:ultimate-eval', text }) }
 ```
 
-Only once the script has returned the `Delivered to ultimate-eval as its message <id>.` receipt, tell the branch that
+Only once the script has returned the `Message <n> delivered to ultimate-eval as its message <id>.` receipt, tell the branch that
 the A/B is relayed, citing both full shas and the receipt id. Never say "relayed" before that: a failed or unsent
 message then reads as sent.
 

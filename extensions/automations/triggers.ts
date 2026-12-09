@@ -44,7 +44,7 @@ const CORE_TRIGGERS: Trigger[] = [
     description:
       'A conversation ended a run with a final answer; read it with codemode ultimate.entries(id)',
     fields: {
-      conversation: 'Conversation id (#12 or 12), or @name for a standing agent',
+      conversation: 'Conversation id (12 or #12)',
       entry: 'Answer entry id',
     },
   },
@@ -216,11 +216,13 @@ export function triggers(
         ? Object.hasOwn(standing, value.slice(1))
           ? standing[value.slice(1)]
           : null
-        : typeof value === 'string' && /^#[1-9]\d*$/.test(value)
-          ? Number(value.slice(1))
-          : value
+        : value
     for (const a of Object.values(state.automations)) {
       if (!a.enabled || a.event?.name !== event.name || event.id <= a.event.sinceEvent) continue
+      const answeredBeforeCreation =
+        a.event.afterEntry !== undefined &&
+        (event.data as { entry: number }).entry <= a.event.afterEntry
+      if (answeredBeforeCreation) continue
       if (
         Object.entries(a.event.where ?? {}).every(
           ([key, value]) => (event.data as Record<string, unknown>)[key] === expectedNow(value),

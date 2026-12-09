@@ -1,4 +1,4 @@
-import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId, TaskId } from '@earendil-works/pi-durable'
 
 type StandingAgentName = string
 export type TriggerEvent = { name: string; description: string; fields: Record<string, string> }
@@ -18,7 +18,7 @@ export type Automation = {
   createdAt: number
   updatedAt: number
   schedule?: Schedule
-  event?: { name: string; where?: Where; once?: boolean; sinceEvent: number }
+  event?: { name: string; where?: Where; once?: boolean; sinceEvent: number; afterEntry?: EntryId }
   condition?: Condition & { armed: boolean; value?: number; nudged?: ConversationId[] }
   subscribers: Subscriber[]
   nextAt?: number

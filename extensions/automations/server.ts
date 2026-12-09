@@ -151,13 +151,17 @@ function backend(host: ExtensionHost) {
     if (args.event !== undefined) {
       const event = trigger.list().find(({ name }) => name === args.event!.name)
       if (!event) throw new Error(`Unknown event: ${args.event.name}`)
-      if (
-        args.event.name === Answered.name &&
-        (args.event.where?.conversation === undefined || args.event.once !== true)
-      )
-        throw new Error(
-          'conversations.answered takes where.conversation and once: true, so an answer never wakes in a loop; for "tell me when #12 finishes" pass {name: "conversations.answered", where: {conversation: 12}, once: true}',
-        )
+      if (args.event.name === Answered.name) {
+        const of = String(args.event.where?.conversation ?? '')
+        if (!/^#?[1-9]\d*$/.test(of) || args.event.once !== true)
+          throw new Error(
+            'conversations.answered takes where.conversation (an id) and once: true, so an answer never wakes in a loop; for "tell me when #12 finishes" pass {name: "conversations.answered", where: {conversation: 12}, once: true}',
+          )
+        const id = parseConversationId(Number(of.replace('#', '')))
+        if (!(await host.harness().conversation(id, BACKGROUND_CONTEXT)))
+          throw new Error(`Unknown conversation #${id}`)
+        args.event = { ...args.event, where: { ...args.event.where, conversation: id } }
+      }
       for (const [key, value] of Object.entries(args.event.where ?? {})) {
         if (!Object.hasOwn(event.fields, key)) throw new Error(`Unknown where field: ${key}`)
         if (!['string', 'number', 'boolean'].includes(typeof value))
@@ -217,6 +221,11 @@ function backend(host: ExtensionHost) {
       delete a.schedule
       delete a.condition
       a.event = { ...t.event, sinceEvent: a.event?.sinceEvent ?? (await eventActivationCursor(tx)) }
+      const target = t.event.name === Answered.name ? t.event.where?.conversation : undefined
+      if (typeof target === 'number') {
+        const latest = await tx.latestEntryId(parseConversationId(target))
+        if (latest !== undefined) a.event.afterEntry = latest
+      }
     }
     if (t.condition !== undefined) {
       delete a.schedule
