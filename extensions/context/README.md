@@ -1,3 +1,3 @@
-A quiet header above a conversation's first input: its title, how many system prompt sections and tools it started with, and their estimated tokens (Pi's 3.5 characters per token). It opens to one row per section and tool with its first line and tokens.
+A quiet header above a conversation's first input: the agent (`@name` or its label), how many system prompt sections and tools it started with, and their estimated tokens (Pi's 3.5 characters per token). It opens to one row per section and tool with its first line and tokens.
 
 The prompt is replayed from the `pi.system` patches between the last context start (a reset or compaction) at or before the conversation's own first entry and its first response. Everything is in `web.solid.tsx`, on the `transcript.start` slot. For anything deeper (the full text, later changes), read the entries with codemode `ultimate.entries`.

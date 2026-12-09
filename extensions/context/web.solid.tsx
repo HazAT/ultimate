@@ -96,6 +96,10 @@ function Start() {
   const id = useConversationId()
   const summary = useConversationSummary(id)
   const prompt = createMemo(() => startPrompt(entries(), id()))
+  const agent = () => {
+    const title = summary()?.title
+    return title?.startsWith('@') ? title : (summary()?.label ?? 'agent')
+  }
   return (
     <Show when={prompt()}>
       {(shown) => (
@@ -109,7 +113,7 @@ function Start() {
             class="flex h-8 w-full items-center gap-2 px-2.5 text-left text-muted-foreground transition-colors hover:bg-accent/40"
           >
             <ChevronRight class="size-3 shrink-0 text-muted-foreground/70 transition-transform group-data-open/context:rotate-90" />
-            <span class="truncate text-foreground/90">{summary()?.title ?? 'agent'}</span>
+            <span class="truncate text-foreground/90">{agent()}</span>
             <span class="ml-auto shrink-0">
               {`${shown().sections.length} sections · ${shown().tools.length} tools`}
             </span>
