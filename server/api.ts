@@ -953,7 +953,6 @@ export async function createApi(
                   type: 'input',
                   content,
                   whenBusy: data.whenBusy,
-                  // Pi upstream: @earendil-works/pi-durable@1.9.0 — patched to let a `pi.user` input entry carry data.
                   ...(person
                     ? {
                         entry: {
