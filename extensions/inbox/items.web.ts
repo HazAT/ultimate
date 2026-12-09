@@ -11,6 +11,7 @@ import type { Item } from './refs.ts'
 export const SURFACE = 'board'
 export const SELECTED = 'ext.board.selected'
 export const FILTER = 'ext.board.filter'
+export const OWNER = 'ext.board.owner'
 export const WAIT_WARNING_AFTER_MS = 60 * 60_000
 export const amber = 'text-amber-700 dark:text-amber-300'
 
@@ -18,9 +19,9 @@ export type Anchor = { key: string; at: number }
 export type Selection = (Anchor & { open: boolean }) | null
 export type Entry = Anchor &
   (
-    | { message: Message; item?: undefined; board?: undefined }
-    | { item: InboxItem; message?: undefined; board?: undefined }
-    | { board: Item; message?: undefined; item?: undefined }
+    | { message: Message; item?: undefined; own?: undefined }
+    | { item: InboxItem; message?: undefined; own?: undefined }
+    | { own: Item; message?: undefined; item?: undefined }
   )
 export const filters = ['all', 'question', 'todo', 'notice', 'failure'] as const
 export type Filter = (typeof filters)[number]
@@ -48,7 +49,7 @@ export function keyOf(value: unknown): string | undefined {
 export const inboxItems = (
   messages: readonly Message[],
   provided: readonly (readonly InboxItem[])[] = [],
-  board: readonly Item[] = [],
+  own: readonly Item[] = [],
 ): Entry[] =>
   [
     ...messages
@@ -60,15 +61,15 @@ export const inboxItems = (
         message,
       })),
     ...provided.flat().map((item) => ({ key: item.key, at: item.at, item })),
-    ...board
+    ...own
       .filter((item) => item.done === undefined)
-      .map((item) => ({ key: `${item.kind}:${item.id}`, at: item.at, board: item })),
+      .map((item) => ({ key: `${item.kind}:${item.id}`, at: item.at, own: item })),
   ].toSorted(byAge)
 
-export const waitsOnUser = (entry: Entry) => entry.board?.owner !== 'ultimate'
+export const waitsOnUser = (entry: Entry) => entry.own?.owner !== 'ultimate'
 
 export const kindOf = (entry: Entry): Filter | undefined =>
-  entry.message ? 'question' : entry.board?.kind
+  entry.message ? 'question' : entry.own?.kind
 
 export const filterFor = (key: string): Filter => (key.startsWith('message:') ? 'question' : 'all')
 
@@ -161,26 +162,26 @@ export const tagOf = (entry: Entry) =>
     ? previewUrl(entry.message.text)
       ? 'preview'
       : 'question'
-    : entry.board
-      ? entry.board.kind === 'todo'
-        ? entry.board.owner === 'ultimate'
+    : entry.own
+      ? entry.own.kind === 'todo'
+        ? entry.own.owner === 'ultimate'
           ? 'to-do · @ultimate'
           : 'to-do'
-        : entry.board.kind
+        : entry.own.kind
       : entry.item.tag
 
 const sender = (from: Message['from'] | undefined): Sender =>
   typeof from === 'number' ? { conversation: from } : { from }
 
 export const senderOf = (entry: Entry): Sender =>
-  entry.board
-    ? entry.board.conversation === undefined
+  entry.own
+    ? entry.own.conversation === undefined
       ? {}
-      : { conversation: entry.board.conversation }
+      : { conversation: entry.own.conversation }
     : sender(entry.message ? entry.message.from : entry.item.conversation)
 
 export const titleOf = (entry: Entry) =>
-  entry.message ? lead(entry.message.text).title : (entry.board?.text ?? entry.item!.title)
+  entry.message ? lead(entry.message.text).title : (entry.own?.text ?? entry.item!.title)
 
 export function toRow(entry: Entry): Row {
   const { key, at, message, item } = entry

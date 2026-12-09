@@ -15,7 +15,7 @@ existing extension and change it, then open only the [topic](#topics) you need:
 - A status-line action, an entry renderer over core: `self`.
 - An extension document in the UI (`useDoc`): `goal`, `codemode` (renderers), `models` (`useDoc`); a renderer for
   your document (Documents tab): `codemode`.
-- Toasts or other global overlays: `board`.
+- Toasts or other global overlays: `inbox`.
 
 ## An extension's files
 

@@ -1,10 +1,10 @@
 import type { ConversationId, GenerationHooks, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { expect, it } from 'vitest'
-import boardExtension, {
+import inboxExtension, {
   add,
   append,
-  Board,
+  Inbox,
   DONE_LIMIT,
   mark,
   notice,
@@ -37,7 +37,7 @@ function fakeTx() {
     } as unknown as Tx,
   }
 }
-const list = async (tx: Tx) => (await tx.doc(Board, 1 as ConversationId)).items
+const list = async (tx: Tx) => (await tx.doc(Inbox, 1 as ConversationId)).items
 
 it('adds to-dos by owner and refuses empty text or an unknown owner', async () => {
   const { tx } = fakeTx()
@@ -60,12 +60,12 @@ it('ticks an item, keeping only the newest done ones', async () => {
   await mark(tx, DONE_LIMIT + 2)
   const ids = (await list(tx)).map((item) => item.id)
   expect(ids).toEqual(Array.from({ length: DONE_LIMIT }, (_, i) => i + 3))
-  await expect(mark(tx, 999)).rejects.toThrow('No board item 999')
+  await expect(mark(tx, 999)).rejects.toThrow('No inbox item 999')
 })
 
-it('reads a stored to-do list as board items', () => {
+it('reads a stored to-do list as inbox items', () => {
   const stored = { next: 3, items: [{ id: 2, text: 'Rotate the key', owner: 'user', at: 1 }] }
-  expect(Board.definition.migrate!(stored, 1)).toEqual({
+  expect(Inbox.definition.migrate!(stored, 1)).toEqual({
     next: 3,
     items: [{ id: 2, kind: 'todo', text: 'Rotate the key', owner: 'user', at: 1 }],
   })
@@ -125,7 +125,7 @@ it('tells @ultimate the open list only when it changed', async () => {
 it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async () => {
   const { tx } = fakeTx()
   // No side-chat extension installed: every caller acts as itself.
-  const extension = boardExtension(
+  const extension = inboxExtension(
     createTestExtensionHost({
       doc: () => undefined,
       implement: () => {},
@@ -164,7 +164,7 @@ it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async 
 
 it('keeps each reported failed run as a failure item', async () => {
   const reactors: { handler: (tx: Tx, event: { data: unknown }) => Promise<void> }[] = []
-  boardExtension(
+  inboxExtension(
     createTestExtensionHost({
       react: (_name: string, events: readonly unknown[], handler: never) => {
         if (events.includes(RunFailed)) reactors.push({ handler })
