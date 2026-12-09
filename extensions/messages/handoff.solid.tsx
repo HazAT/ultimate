@@ -168,8 +168,8 @@ export function ThreadStartCard(props: {
           <MessagesSquare class={cn('size-3.5 shrink-0', accent().name)} />
           <span class="shrink-0 font-medium text-foreground">Thread</span>
           <span class="shrink-0">· of</span>
-          <span class="flex min-w-0 font-semibold text-foreground/85">
-            <Address id={props.source} mark />
+          <span class="flex min-w-0 text-foreground/85">
+            <Address id={props.source} />
           </span>
           <Show when={first(props.handoff.brief)?.timestamp}>
             {(time) => <span class="shrink-0">· {formatTime(time())}</span>}
