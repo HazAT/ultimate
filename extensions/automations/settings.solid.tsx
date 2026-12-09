@@ -166,7 +166,9 @@ export function Compaction() {
           largeStep={10}
           max={99}
           min={1}
-          onValueChange={setDragged}
+          onValueChange={(value, details) =>
+            details.reason === 'imperative' ? void save(value, details.source) : setDragged(value)
+          }
           onValueCommit={(value, details) => void save(value, details.source)}
           step={1}
           value={percent()}
