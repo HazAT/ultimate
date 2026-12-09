@@ -197,14 +197,14 @@ Agents may change any harness state. Three script-only tools (`callers: ['tools'
 never runs one twice) do it:
 
 - `tools.action({ extension, action, args? })` calls an extension action on behalf of this conversation, resolving to
-  its JSON result or rejecting with its error; every action the UI calls is open to it. A call to an extension with
-  `traceSealed` (secrets, models, cloud) reaches the summary model as its extension and action only.
+  its JSON result or rejecting with its error; every action the UI calls is open to it. Its summary sends the summary
+  model only the extension and action, never the arguments, which can hold a secret.
 - `tools.setDoc({ kind, value, conversationId? })` replaces a conversation document (any kind `ultimate.doc` reads) in
   one harness commit.
 - `tools.sql({ query, params? })` or `tools.sql({ statements: [{ query, params? }, …] })` runs SQL on `state.sqlite`
   through the harness's own connection and queue, in one transaction that rolls back when a statement fails, and
   returns the rows (a list per statement, at most 10,000 each). SQLite's authorizer refuses transaction control,
-  savepoints, `ATTACH` and pragma writes, and text after a query's first statement is an error, so a failed batch
+  savepoints, `ATTACH` and every pragma but the schema reads (`table_info`, `index_list`, …), and text after a query's first statement is an error, so a failed batch
   never leaves part of it committed. The running harness caches documents, conversations and tasks and does not see
   raw writes to their tables: change those through `setDoc` or an action.
 

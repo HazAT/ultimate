@@ -866,13 +866,19 @@ await tools.sql({ statements: [{ query: 'INSERT INTO scratch VALUES (1, ?)', par
 const failed = await fails({ statements: [{ query: 'UPDATE scratch SET word = ? WHERE id = 1', params: ['three'] }, { query: 'SELECT * FROM missing' }] });
 const committed = await fails({ statements: [{ query: 'UPDATE scratch SET word = ? WHERE id = 1', params: ['four'] }, { query: 'COMMIT' }, { query: 'SELECT * FROM missing' }] });
 const trailing = await fails({ query: "UPDATE scratch SET word = 'five'; SELECT * FROM missing" });
+const pragma = await fails({ query: 'PRAGMA incremental_vacuum' });
+const columns = (await tools.sql({ query: 'PRAGMA TABLE_INFO(scratch)' })).length;
+const loose = await fails({ statements: [{ query: 'UPDATE scratch SET word = ? WHERE id = 1' }], params: ['six'] });
 await tools.setDoc({ kind: 'pi.codemode.store', value: { values: { set: 1 } } });
-return { failed, committed, trailing, rows: await tools.sql({ query: 'SELECT word FROM scratch' }), doc: await ultimate.doc('pi.codemode.store') };`,
+return { failed, committed, trailing, pragma, columns, loose, rows: await tools.sql({ query: 'SELECT word FROM scratch' }), doc: await ultimate.doc('pi.codemode.store') };`,
   )
   expect(result.value).toEqual({
     failed: expect.stringContaining('no such table: missing'),
     committed: expect.stringContaining('not authorized'),
     trailing: expect.stringContaining('One statement per query'),
+    pragma: expect.stringContaining('not authorized'),
+    columns: 2,
+    loose: expect.stringContaining('Put params on each statement'),
     rows: [{ word: 'two' }],
     doc: { values: { set: 1 } },
   })

@@ -12,12 +12,11 @@ const parsedArgs = (args: string) => {
 
 export const summaryCalls = (
   calls: readonly { name: string; args: string; status: string }[],
-  sealed: (extension: string) => boolean,
 ): Call[] =>
   calls.map((call) => {
     const args = parsedArgs(call.args) as { extension?: unknown; action?: unknown }
     const kept =
-      call.name === 'action' && typeof args?.extension === 'string' && sealed(args.extension)
+      call.name === 'action' && args && typeof args === 'object'
         ? { extension: args.extension, action: args.action }
         : args
     return { name: call.name, args: kept, status: call.status }

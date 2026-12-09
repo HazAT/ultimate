@@ -134,16 +134,24 @@ export interface HostOptions {
 }
 const SQL_ROWS = 10_000
 
-const PRAGMA_READS = ['table_info', 'table_xinfo', 'index_list', 'index_info', 'index_xinfo']
+const PRAGMA_READS = [
+  'table_info',
+  'table_xinfo',
+  'table_list',
+  'index_list',
+  'index_info',
+  'index_xinfo',
+  'foreign_key_list',
+]
 
-function keepsTransactionAndConnection(action: number, name: string | null, value: string | null) {
-  const pragmaWrite =
-    action === constants.SQLITE_PRAGMA && value !== null && !PRAGMA_READS.includes(name ?? '')
+function keepsTransactionAndConnection(action: number, name: string | null) {
+  const pragmaOtherThanRead =
+    action === constants.SQLITE_PRAGMA && !PRAGMA_READS.includes(name?.toLowerCase() ?? '')
   return action === constants.SQLITE_TRANSACTION ||
     action === constants.SQLITE_SAVEPOINT ||
     action === constants.SQLITE_ATTACH ||
     action === constants.SQLITE_DETACH ||
-    pragmaWrite
+    pragmaOtherThanRead
     ? constants.SQLITE_DENY
     : constants.SQLITE_OK
 }
@@ -374,10 +382,13 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
         }
       } catch (error) {
         active = undefined
-        if (harness) await harness.close(context)
-        else if (storage) await storage.close(context)
-        else await db?.close()
-        await owner.close()
+        try {
+          if (harness) await harness.close(context)
+          else if (storage) await storage.close(context)
+          else raw?.close()
+        } finally {
+          await owner.close()
+        }
         throw error
       }
     },

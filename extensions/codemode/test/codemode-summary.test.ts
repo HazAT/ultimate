@@ -183,21 +183,19 @@ it('parses the line and effect, and rejects anything else', () => {
 
 it('never sends a cut argument preview, which reads as prose once its JSON is broken', () => {
   const cut = '{"command":"mysql --password correct horse battery staple -e \\"select'
-  const calls = summaryCalls([{ name: 'bash', args: cut, status: 'ok' }], () => false)
+  const calls = summaryCalls([{ name: 'bash', args: cut, status: 'ok' }])
   expect(calls).toEqual([{ name: 'bash', args: '[arguments cut]', status: 'ok' }])
   const input = summaryInput(calls)
   for (const word of ['correct', 'horse', 'battery', 'staple']) expect(input).not.toContain(word)
 })
 
-it('sends only the extension and action of a call to a sealed extension, never its arguments', () => {
+it('sends only the extension and action of an action call, never its arguments', () => {
   const args = JSON.stringify({
     extension: 'secrets',
     action: 'set',
     args: { name: 'A', value: 'hunter2' },
   })
-  const input = summaryInput(
-    summaryCalls([{ name: 'action', args, status: 'ok' }], (name) => name === 'secrets'),
-  )
+  const input = summaryInput(summaryCalls([{ name: 'action', args, status: 'ok' }]))
   expect(input).toContain('secrets')
   expect(input).not.toContain('hunter2')
 })

@@ -455,7 +455,7 @@ export default function codemode(host: ExtensionHost) {
   const sqlTool = defineTool({
     name: 'sql',
     description:
-      "SQL on the live database (state.sqlite) through the harness's own connection: {query, params?} for one statement, or {statements: [{query, params?}, …]} run in one transaction that rolls back when any fails; returns the rows (a list per statement). Transaction control, ATTACH and pragma writes are refused. The running harness caches documents, conversations and tasks and does not see raw writes to them; change those with tools.setDoc or tools.action.",
+      "SQL on the live database (state.sqlite) through the harness's own connection: {query, params?} for one statement, or {statements: [{query, params?}, …]} run in one transaction that rolls back when any fails; returns the rows (a list per statement). Transaction control, ATTACH and pragmas other than schema reads (table_info, index_list, …) are refused. The running harness caches documents, conversations and tasks and does not see raw writes to them; change those with tools.setDoc or tools.action.",
     parameters: obj({
       query: opt(str()),
       params: opt(arr(unknown())),
@@ -467,6 +467,8 @@ export default function codemode(host: ExtensionHost) {
     async execute({ query, params, statements }) {
       if ((query === undefined) === (statements === undefined))
         throw new Error('Pass query or statements, not both')
+      if (statements && params !== undefined)
+        throw new Error('Put params on each statement: {statements: [{query, params}]}')
       const batch = statements ?? [{ query: query!, params }]
       const results = await host.sql(
         batch.map((statement) => [statement.query, (statement.params ?? []) as SQLInputValue[]]),
@@ -516,7 +518,7 @@ export default function codemode(host: ExtensionHost) {
     const details = result.details as CodemodeToolDetails | undefined
     const helperCalls = helperCallsByTask.get(api.taskId)
     helperCallsByTask.delete(api.taskId)
-    const calls = [...(helperCalls ?? []), ...summaryCalls(details?.calls ?? [], host.trace.sealed)]
+    const calls = [...(helperCalls ?? []), ...summaryCalls(details?.calls ?? [])]
     const error = result.isError ? SCRIPT_FAILED : undefined
     return host.harness().commit(async (tx) => {
       const doc = await tx.doc(SummaryDoc, api.conversationId)

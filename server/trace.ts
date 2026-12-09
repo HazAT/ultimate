@@ -390,7 +390,6 @@ CREATE INDEX IF NOT EXISTS calls_at ON calls (at);`
       return { ...extension, tools: extension.tools.map(traced) }
     },
     reader: {
-      sealed: (extension: string) => sealedExtensions.has(extension),
       query(query: TraceQuery = {}): CallRow[] {
         const parseTimestamp = (value: IsoTimestamp | undefined, name: string) => {
           if (value === undefined) return undefined

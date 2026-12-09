@@ -1,7 +1,7 @@
 import { parseEntryId, parseTaskId } from '../../lib/ids.shared.ts'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { defineEvent, NavigatedEvent } from '../../shared/events.ts'
@@ -587,10 +587,12 @@ export const actions = {
       .harness()
       .commit(async (tx) => (await tx.task(parseTaskId(Number(id))))?.startedAt, BACKGROUND_CONTEXT)
   }),
-  abortTask: implementAction(AbortTaskAction, (args, { host }) => {
+  abortTask: implementAction(AbortTaskAction, (args, { host, signal }) => {
     const id = record(args).id
     if (!Number.isSafeInteger(id)) throw new Error('Expected { id }')
-    return host.harness().abortTask(parseTaskId(Number(id)), BACKGROUND_CONTEXT)
+    return host
+      .harness()
+      .abortTask(parseTaskId(Number(id)), withAbortSignal(signal, BACKGROUND_CONTEXT))
   }),
   tree: implementAction(TreeAction, async (args, { host }) => {
     const trace = record(args).trace
