@@ -63,9 +63,13 @@ v2 diverges from main; fixes come over by cherry-pick only. v2 doesn't run the l
 11. **One message tool.** `note` becomes `message {wake: false}`, `tell` becomes `message {to: 'project:<name>',
     machine?}`, and `notify` becomes an automation on `conversations.answered` with `once: true`.
 
+12. **One board.** Questions, to-dos, notices and failed runs are one list of what waits on the user, on one Board
+    surface with a filter. Questions stay on their message, and the board indexes the open ones. To-dos, server
+    notices and watchdog failures are items in the `todos` document (version 2). `ask` and `todo` keep their names.
+    The inbox, todos and notices extensions and the To-dos tab go.
+
 ## Later
 
-- **One board:** messages, questions, inbox, notices and to-dos become one; review moves into workspaces.
 - **The fleet with Alchemy:** main Ultimate on Linux knows every instance, starts new ones in projects, collects their
   digests and deploys through an Alchemy stack. Pi in a Durable Object only for small agents without coding tools.
 - **Install:** the npm package `ultimate` ships the source plus a small installer CLI; `ultimate` starts the main
@@ -92,3 +96,4 @@ Each landing reports lines removed and added (`git diff --shortstat`).
 | G. Get ready only (with tests; 2545 / 335 without)                                                                                     | 3326    | 458   |
 | F. One goal (plan and goal become one goal ledger per conversation)                                                                    | 3393    | 699   |
 | D. One message tool                                                                                                                    | 1292    | 432   |
+| E. One board (with tests; 784 / 604 without)                                                                                           | 1236    | 666   |
