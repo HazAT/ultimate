@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream, existsSync } from 'node:fs'
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
 import { bool, obj, opt, str } from '@earendil-works/pi-schema'
@@ -105,12 +105,30 @@ export const actions = {
 
 const runsInBackground =
   'It runs in the background, survives a restart and delivers the result as your next input (`wait: true` waits until a steer).'
-const refusal = ({ matched, alone }: { matched: string; alone: boolean }) =>
+const refusal = (command: string, { matched, alone }: { matched: string; alone: boolean }) =>
   alone
-    ? `Run tests with the \`test\` tool: \`test { command: ${JSON.stringify(matched)} }\`. ${runsInBackground} To run it in bash yourself, pass \`testReason: "<why>"\` on this bash call.`
+    ? `Run tests with the \`test\` tool: \`test { command: ${JSON.stringify(command.trim())} }\`. ${runsInBackground} To run it in bash yourself, pass \`testReason: "<why>"\` on this bash call.`
     : `This command runs tests (\`${matched}\`). Run the test command alone with the \`test\` tool, in your working directory; for a package elsewhere use the package manager's own flag (\`pnpm --dir app test\`, \`pnpm -C app test\`). ${runsInBackground} To run this compound command in bash, pass \`testReason: "<why>"\` on this bash call.`
 const notAlone =
-  "`test` runs one test command in your working directory; for a package elsewhere use the package manager's own flag (`pnpm --dir app test`), or run the compound command in bash with `testReason`."
+  "`test` runs one test command in your working directory, or after `cd <checkout> &&` in a Git checkout inside the project; for a package elsewhere use the package manager's own flag (`pnpm --dir app test`), or run the compound command in bash with `testReason`."
+
+async function checkoutIn(dir: string, roots: string[]) {
+  const real = await realpath(dir).catch(() => '')
+  const top =
+    real &&
+    (await exec('git', ['rev-parse', '--show-toplevel'], { cwd: real, timeout: 30000 }).then(
+      ({ stdout }) => stdout.trim(),
+      () => '',
+    ))
+  for (const root of roots) {
+    const path = relative(await realpath(root), real)
+    if (top && top === real && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path))
+      return real
+  }
+  throw new Error(
+    `\`cd ${dir}\` must name the top of a Git checkout inside ${roots.join(' or ')}; for a package in your checkout use the package manager's own flag (\`pnpm --dir app test\`), or run it in bash with \`testReason\`.`,
+  )
+}
 
 async function snapshot(cwd: string) {
   const index = join(tmpdir(), `ultimate-tester-${randomUUID()}.index`)
@@ -174,7 +192,10 @@ const content = (result: Result) => {
 }
 
 export default function tester(
-  host: Pick<ExtensionHost, 'harness' | 'home' | 'need' | 'notice' | 'onOpen' | 'projectSettings'>,
+  host: Pick<
+    ExtensionHost,
+    'harness' | 'home' | 'need' | 'notice' | 'onOpen' | 'projectRoot' | 'projectSettings'
+  >,
 ) {
   const directory = join(host.home, 'tester')
   const startedHere = (name: string) => name.startsWith(`${process.pid}-`)
@@ -453,15 +474,20 @@ export default function tester(
       wait: opt(bool({ description: 'Block until the run ends or a steering message arrives' })),
     }),
     async execute({ command: raw, wait }, api, context) {
-      const command = raw.trim()
-      const asked = testCommand(command)
+      const asked = testCommand(raw.trim())
       if (!asked)
         throw new Error(
-          `\`test\` runs only test commands (pnpm test, vitest, vp test, node --test, node scripts/test.ts); run \`${command}\` with bash.`,
+          `\`test\` runs only test commands (pnpm test, vitest, vp test, node --test, node scripts/test.ts); run \`${raw.trim()}\` with bash.`,
         )
       if (!asked.alone) throw new Error(notAlone)
       if (!api.env) throw new Error('No execution environment is configured')
-      const { cwd } = api.env
+      const command = asked.dir === undefined ? raw.trim() : asked.matched
+      const cwd =
+        asked.dir === undefined
+          ? api.env.cwd
+          : await checkoutIn(resolve(api.env.cwd, asked.dir), [
+              ...new Set([host.projectRoot, api.env.cwd]),
+            ])
       const { tree, commit, prefix } = await snapshot(cwd).catch((error: unknown) => {
         throw new Error(
           `\`test\` keys its runs by a Git snapshot of ${cwd}, which failed (${String(error).slice(0, 300)}); outside a Git checkout with a commit, run it in bash with testReason.`,
@@ -568,7 +594,7 @@ export default function tester(
               testReason?: string
             }
             const matched = testCommand(args.command)
-            if (matched && !testReason?.trim()) throw new Error(refusal(matched))
+            if (matched && !testReason?.trim()) throw new Error(refusal(args.command, matched))
             if (matched && testReason) {
               const profile = await api.snapshot(Profile, api.conversationId, context)
               await api.commit(async (tx) => {
