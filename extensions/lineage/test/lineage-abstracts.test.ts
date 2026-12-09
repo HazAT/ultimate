@@ -271,6 +271,18 @@ it('summarizes a branch into its title and its abstract in the tree root', async
   expect(textOf(messages.at(-1)!.content)).toMatch(
     new RegExp(`^Abstract of #${id} Summarized branch as of #${id}/\\d+:\nAsk: new intent`),
   )
+  // A title the starter gave is kept like a rename: the summary writes the abstract but leaves the title.
+  const titled = await branchFrom(server, {
+    from: 1,
+    prompt: 'Ticket work',
+    title: 'ABC-12 Fix it',
+  })
+  await until(
+    async () =>
+      (await server.harness.snapshot(Tally, ROOT_CONVERSATION_ID, context))?.abstracts[titled] !==
+      undefined,
+  )
+  expect((await server.harness.snapshot(Metadata, titled, context))?.title).toBe('ABC-12 Fix it')
 })
 
 it('sorts a new branch from the moment it was asked for, not by the history it inherited', async () => {

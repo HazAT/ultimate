@@ -12,7 +12,8 @@ documents, tools and model-facing text.
 - **Branches.** A branch forks its source (by default its latest entry) as an ownerless conversation, optionally in its
   own worktree, and gets its prompt and images as its first input. The tree root gets a one-line node,
   `#<branch> started by <caller> from #<source>/<at>: <intent>`, where the intent is the starter's `title` (one line, at
-  most 60 characters) or the prompt's first 80 characters; that is also the branch's title until its summary names it.
+  most 60 characters) or the prompt's first 80 characters; that is also the branch's title. A given title stays like a
+  rename; a prompt-derived one lasts until the branch's summary names it.
   The prompt itself stays in the branch, so later branches never inherit it. Agents start branches with the messages
   extension's `branch` tool; there is no action.
 - **Tally.** `lineage.tally` on a root: `{ abstracts, tokens, briefTokens?, since? }`, each conversation's open

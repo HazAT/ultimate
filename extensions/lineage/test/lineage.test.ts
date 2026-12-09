@@ -454,7 +454,7 @@ it('keeps a long prompt out of the tally: one intent line, the prompt in the bra
   expect((await server.harness.snapshot(Branch, id, context))?.branch?.intent).toBe(prompt)
 })
 
-it('a given title names the branch and its tally line until a summary renames it', async () => {
+it('a given title names the branch and its tally line', async () => {
   const { server } = await fixture()
   const prompt =
     `Size: small, clear change.\n\n${'Every detail of the plan goes here. '.repeat(20)}`.trim()
@@ -469,11 +469,6 @@ it('a given title names the branch and its tally line until a summary renames it
   expect(textOf(node.model?.[0]?.content)).toBe(`#${id} started from #1/${at}: Branch titles`)
   expect((await server.harness.snapshot(Branch, id, context))?.branch?.intent).toBe(prompt)
   expect((await server.harness.snapshot(Metadata, id, context))?.title).toBe('Branch titles')
-  // The given title counts as generated, which is what lets the summary replace it later (summary.ts).
-  await until(
-    async () =>
-      (await server.harness.snapshot(Summaries, id, context))?.generatedTitle === 'Branch titles',
-  )
   // A long title is cut like an intent line, at 60 characters.
   const long = await branchFrom(server, { from: 1, prompt: 'Work', title: 'x'.repeat(70) })
   expect((await server.harness.snapshot(Metadata, long, context))?.title).toBe(`${'x'.repeat(59)}…`)
