@@ -402,6 +402,7 @@ it("asks @ultimate to dream on the user's Dream, prepares the next chapter, and 
     requestId: `dream.prepared:${first.at}`,
     type: 'write',
   })
+  await until(async () => (await f.lastAsk()).includes(`You prepared Chapter ${ready.chapter}`))
   expect(await f.lastAsk()).not.toContain('does not name')
   // Open work the handoff leaves out is named back, in the answer and on the card's model text.
   f.summaries.push(
@@ -413,8 +414,10 @@ it("asks @ultimate to dream on the user's Dream, prepares the next chapter, and 
     f.call,
   )
   expect(second.unmentioned).toEqual(['#41 Side chat'])
-  expect(await f.lastAsk()).toContain(
-    'The handoff does not name this open work: #41 Side chat. Say in it what each needs',
+  await until(async () =>
+    (await f.lastAsk()).includes(
+      'The handoff does not name this open work: #41 Side chat. Say in it what each needs',
+    ),
   )
   const { unmentioned: _, uncarried: __, ...stored } = second
   expect((await f.harness.snapshot(Next, ROOT_CONVERSATION_ID, context))?.prepared).toEqual(stored)
