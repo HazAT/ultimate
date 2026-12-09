@@ -8,7 +8,21 @@ import type { ExtensionHost } from '../server/extensions.ts'
 
 export const REMOTE_BYTES = 1024 * 1024
 
-type LocalProject = { name: string; root?: string; current: boolean; running?: { url: string } }
+type LocalProject = {
+  name: string
+  root?: string
+  home: string
+  current: boolean
+  running?: { url: string }
+}
+
+export class ProjectStopped extends Error {
+  readonly home: string
+  constructor({ name, home }: LocalProject) {
+    super(`${name} is not running on this machine; start it to query it`)
+    this.home = home
+  }
+}
 export type Target =
   | { current: true }
   | { url: string; label: string; name: string; machine?: string }
@@ -46,7 +60,7 @@ export function resolveProject(
         : `${entry.name} was last backed up from ${on}, which registered no tailnet address`,
     )
   }
-  if (found) throw new Error(`${found.name} is not running on this machine; start it to query it`)
+  if (found) throw new ProjectStopped(found)
   const known = [
     ...new Set([
       ...local.map((item) => item.name),

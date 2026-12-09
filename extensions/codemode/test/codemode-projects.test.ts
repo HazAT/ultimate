@@ -1,17 +1,24 @@
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
+import type { JsonValue } from '@earendil-works/chord/json'
 import type { AddressInfo } from 'node:net'
 import { expect, it } from 'vitest'
 import type { Register } from '../../../lib/cloud.ts'
 import { actions } from '../server.ts'
 import { readProject } from '../projects.ts'
+import type { Read } from '../projects.ts'
 import { machineHostname } from '../../../lib/machine.ts'
 import { join } from 'node:path'
 import { writeJson } from '../../../lib/json-file.ts'
 import { locate, resolveProject } from '../../../lib/remote.ts'
+import { chapterFiles, prepareChapterRequest } from '../../../lib/chapters.ts'
+import { context, prepareHarness } from '../../../server/harness.ts'
+import { Metadata } from '../../../server/metadata.ts'
 import { temp, createTestExtensionHost } from '../../../test/helpers.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 
-const here = { name: 'ultimate', root: '/p/ultimate', current: true }
+const here = { name: 'ultimate', root: '/p/ultimate', home: '/h/ultimate', current: true }
 const hash = 'ab'.repeat(32)
 /** A register naming poe2-rust's latest backup from haza-pc, with the tailnets each side recorded. */
 const register = (tailnet?: { latest?: string; machine?: string }): Register => ({
@@ -48,7 +55,12 @@ const register = (tailnet?: { latest?: string; machine?: string }): Register => 
 
 it("resolves this project, a running local one, and the last backup's tailnet address", () => {
   expect(resolveProject('ultimate', [here], undefined)).toEqual({ current: true })
-  const local = { name: 'poe2-rust', current: false, running: { url: 'http://127.0.0.1:4748' } }
+  const local = {
+    name: 'poe2-rust',
+    home: '/h/poe2-rust',
+    current: false,
+    running: { url: 'http://127.0.0.1:4748' },
+  }
   // A local running project wins over the register.
   expect(
     resolveProject('poe2-rust', [here, local], register({ latest: 'https://elsewhere' })),
@@ -70,7 +82,7 @@ it("resolves this project, a running local one, and the last backup's tailnet ad
     machine: 'haza-pc',
   })
   // A named machine picks that machine's instance, even past a local one.
-  const local2 = { name: 'poe2-rust', current: false, running: { url: 'http://127.0.0.1:4748' } }
+  const local2 = { ...local, home: '/h/poe2-rust-2' }
   expect(
     resolveProject('poe2-rust', [here, local2], register({ machine: tailnet }), {
       name: 'haza-pc',
@@ -80,6 +92,50 @@ it("resolves this project, a running local one, and the last backup's tailnet ad
   expect(() =>
     resolveProject('poe2-rust', [here], register(), { name: 'rog', here: false }),
   ).toThrow('poe2-rust on rog registered no tailnet address')
+})
+
+it("reads a stopped project's stored history from its active chapter, read-only", async () => {
+  const home = await temp('ultimate-codemode-stopped-')
+  const prepared = await prepareHarness({
+    ultimateRoot: home,
+    userHome: home,
+    home,
+    faux: fauxProvider(),
+  })
+  await (await prepared.open(false)).close()
+  await prepareChapterRequest(home, 'next')()
+  const opened = await prepared.open(false)
+  const conversation = await opened.harness.createConversation(
+    { ownership: { kind: 'ownerless' } },
+    context,
+  )
+  await conversation.commit(async (tx) => {
+    Object.assign(await tx.doc(Metadata, conversation.id), { title: 'Journal' })
+    await tx.appendEntry(conversation.id, { kind: 'note', data: { text: 'stopped-needle' } })
+  }, context)
+  await opened.close()
+  const database = chapterFiles(home, 'next').database
+  const bytes = await readFile(database)
+  const host = createTestExtensionHost({
+    userHome: home,
+    notice: () => {},
+    projects: async () => [here, { name: 'blog', home, current: false }],
+  })
+  const read = (op: Read, args: JsonValue[]) => readProject(host, { project: 'blog' }, op, args)
+
+  expect((await read('conversations', []))?.value).toContainEqual(
+    expect.objectContaining({ id: conversation.id, title: 'Journal' }),
+  )
+  expect(await read('entries', [conversation.id, { kinds: ['note'] }])).toEqual({
+    value: [expect.objectContaining({ kind: 'note', data: '{"text":"stopped-needle"}' })],
+  })
+  expect(await read('search', ['stopped-needle'])).toEqual({
+    value: [expect.objectContaining({ conversation: conversation.id, kind: 'note' })],
+  })
+  await expect(read('trace', [])).rejects.toThrow(
+    'blog is not running on this machine; start it to query it',
+  )
+  expect(await readFile(database)).toEqual(bytes)
 })
 
 it('stops a remote read when its call is cancelled', async () => {
@@ -254,13 +310,13 @@ it('names the machine when the project cannot be reached, and never offers a cop
     'Unknown project blog. Known: ultimate, poe2-rust',
   )
   expect(() => resolveProject('blog', [here], undefined)).toThrow('remotes in user settings')
-  const stopped = { name: 'blog', root: '/p/blog', current: false }
+  const stopped = { name: 'blog', root: '/p/blog', home: '/h/blog', current: false }
   expect(() => resolveProject('blog', [here, stopped], register())).toThrow(
     'blog is not running on this machine; start it to query it',
   )
   const twice = [
-    { name: 'poe2-rust', root: '/a/poe2-rust', current: false },
-    { name: 'poe2-rust', root: '/b/poe2-rust', current: false },
+    { name: 'poe2-rust', root: '/a/poe2-rust', home: '/h/a', current: false },
+    { name: 'poe2-rust', root: '/b/poe2-rust', home: '/h/b', current: false },
   ]
   expect(() => resolveProject('poe2-rust', [here, ...twice], undefined)).toThrow(
     'poe2-rust names 2 projects on this machine: /a/poe2-rust, /b/poe2-rust; use its key',
