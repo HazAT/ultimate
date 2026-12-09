@@ -7,6 +7,7 @@ import {
   ToolImages,
   ToolSection,
 } from '@/components/ai/tool.solid.tsx'
+import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { HighlightedCode } from '@/components/markdown/markdown.solid.tsx'
 import {
   Collapsible,
@@ -22,7 +23,7 @@ import {
   type SolidToolProps,
   type ToolCallView,
 } from '@/sdk/solid'
-import { SummariesDoc } from './refs.ts'
+import { PendingSummariesDoc, SummariesDoc } from './refs.ts'
 import type { CallSummary } from './refs.ts'
 
 interface NestedCall {
@@ -184,6 +185,8 @@ export function CodemodeCall(props: SolidToolProps) {
   const duration = useToolDuration(() => props.call)
   const summaries = useDoc(SummariesDoc)
   const summary = () => summaries()?.calls[props.call.id]
+  const pending = useDoc(PendingSummariesDoc)
+  const summarizing = () => pending()?.calls.includes(props.call.id) === true
   const code = () => codeOf(props.call)
   const details = () => props.call.details as Details | undefined
   const live = useLiveCalls(() => props.call)
@@ -215,7 +218,14 @@ export function CodemodeCall(props: SolidToolProps) {
         tool="codemode"
         state={props.call.status}
         title={
-          <Show when={summary()} fallback={firstLine(code())}>
+          <Show
+            when={summary()}
+            fallback={
+              <Show when={summarizing()} fallback={firstLine(code())}>
+                <Shimmer class="max-w-full truncate align-bottom">{firstLine(code())}</Shimmer>
+              </Show>
+            }
+          >
             {(current) => (
               <>
                 <SummaryText summary={current()} />

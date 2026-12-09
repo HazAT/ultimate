@@ -11,6 +11,7 @@ import {
   Pencil,
 } from '@lucide/solid'
 import { createEffect, createMemo, createSignal, onSettled, Show } from 'solid-js'
+import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   DropdownMenu,
@@ -278,7 +279,9 @@ export function Row(props: {
                 if (!draft()) rename.begin()
               }}
             >
-              {title()}
+              <Show when={data.row(id())?.summaryStatus === 'pending'} fallback={title()}>
+                <Shimmer class="max-w-full truncate align-bottom">{title()}</Shimmer>
+              </Show>
             </span>
           </span>
           <Show when={hasMetadata()}>
