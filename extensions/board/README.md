@@ -15,8 +15,8 @@ One board: everything that waits on the user, oldest first, answered in place. I
     cleanup). One stays open per text until it is dismissed. Toasts still flash for what answers the user's own
     action in the page (a failed command or action, a refused subscription), from this extension's overlay; they
     fade, and nothing of them stays.
-  - A **failure** is a run watchdog reported. Watchdog adds it in the commit that records the report
-    (`BoardApi.add(tx, …)`). It is owned by the user when no agent was told of it (@ultimate's own failed run), else
+  - A **failure** is a run watchdog reported. Watchdog emits `board.failed` (`RunFailed`) in the commit that
+    records the report, and the board adds the item from that event, so a board problem never holds a report back. It is owned by the user when no agent was told of it (@ultimate's own failed run), else
     by 'ultimate'.
 - **Provided items**: another extension puts its own things to do on the board (a command to run in a terminal,
   say) by providing the `InboxItems` point (`inbox.items`) from its `web.solid.tsx`:
@@ -67,7 +67,8 @@ Another project's @ultimate reads this board with codemode `ultimate.doc('todos'
 The durable UI key `ext.board.selected` holds `{ key, at, open }`. When its entry leaves, the selection moves to the
 next one by age, so a newer arrival never takes its place. `?inbox=<key>` on load, and the `inbox:open {key}` event
 at runtime (a push notification's tap), open the surface at that entry. A plain number is a question's message id.
-A question's key is `message:<id>`, a board item's `<kind>:<id>`.
+A question's key is `message:<id>`, a board item's `<kind>:<id>`. A link to a question switches the filter to Questions, and
+`inbox:open {filter}` (⌘K Show open questions) sets the filter alone.
 
 ## Elsewhere
 
