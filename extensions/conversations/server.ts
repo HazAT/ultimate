@@ -281,7 +281,6 @@ export async function concludeIn(
   for (const id of ids) {
     const found = await tx.conversation(id)
     if (!found) throw await unknownConversation(host, id, 'concluded')
-    if (found.owner) throw ownedError(id, found.owner.conversationId)
     await refuseFixed(host, tx, id, 'concluded')
   }
   const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
