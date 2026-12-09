@@ -24,7 +24,7 @@ import { isOpen } from '../../lib/message-state.shared.ts'
 import { terminal } from './log.ts'
 import type { Message } from './api.ts'
 import { send } from './send.ts'
-import { openThreadOrSourceIn, Started } from './addresses.ts'
+import { Started } from './addresses.ts'
 import { scanNonterminalTasks } from './tasks.ts'
 
 async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, notifies: boolean) {
@@ -186,7 +186,7 @@ export function route(host: ExtensionHost) {
         const id = runtime.conversationId
         await runtime.commit(async (tx) => {
           if (answer === undefined) return terminal
-          const by = await openThreadOrSourceIn(host, tx, task.input.by)
+          const by = await host.need(ConversationsApi).ownerIn(tx, task.input.by)
           const inputs = await Promise.all(
             task.input.inputs.map((submission) => tx.submission(submission)),
           )
@@ -234,7 +234,10 @@ export function route(host: ExtensionHost) {
           })
         }
         const [{ to }] = task.state.checkpoint.routes
-        await runtime.commit(() => ({ status: 'running', checkpoint: { phase: 'landed', to } }), ctx)
+        await runtime.commit(
+          () => ({ status: 'running', checkpoint: { phase: 'landed', to } }),
+          ctx,
+        )
       },
       landed: async (task, runtime, ctx) => {
         const id = runtime.conversationId

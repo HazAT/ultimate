@@ -68,7 +68,9 @@ function StartButton() {
         aria-label="Start new thread"
         class="ml-auto h-5 gap-1 rounded-full px-2 font-mono text-[10.5px] font-normal text-muted-foreground hover:text-foreground"
         onClick={() =>
-          start().catch((error: unknown) => notify({ level: 'error', message: errorMessage(error) }))
+          start().catch((error: unknown) =>
+            notify({ level: 'error', message: errorMessage(error) }),
+          )
         }
         size={null}
         title="Post what you typed into a new thread: a fork of this conversation that answers there, while this one carries on"

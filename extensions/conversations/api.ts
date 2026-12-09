@@ -20,6 +20,12 @@ export type ConversationsService = {
   concluded: (caller: Context) => Promise<Set<ConversationId>>
   /** Read concluded conversations inside `tx`, including its pending changes. */
   concludedIn(tx: Tx): Promise<Set<ConversationId>>
+  /**
+   * Inside `tx`, who takes what is addressed to `id` now: `id`, or when it is a concluded thread, the first open
+   * conversation up its chain of sources. Resolve it in the commit that places a message, so a thread closing meanwhile
+   * cannot strand it.
+   */
+  ownerIn(tx: Tx, id: ConversationId): Promise<ConversationId>
   /** Read inside `tx` the conversations ever concluded, including those an input or Resume has reopened since. */
   concludedOnceIn(tx: Tx): Promise<Set<ConversationId>>
   /**

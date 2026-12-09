@@ -800,6 +800,7 @@ it.concurrent('emits one landed event across a replayed report and a reopen', as
     starter: async () => undefined,
     working: async () => false,
     conclude: async () => {},
+    ownerIn: async (_tx, id) => id,
     release: async () => [],
   })
   const report = task.definition.phases.report

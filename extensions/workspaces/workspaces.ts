@@ -206,6 +206,7 @@ export function workspaces(host: Host) {
     working,
     conclude: async (tx, id) =>
       void (await host.need(ConversationsApi).concludeIn(tx, [id], 'landing')),
+    ownerIn: (tx, id) => host.need(ConversationsApi).ownerIn(tx, id),
     release: (id, context) => release([id], context),
   })
   async function settleLanded(

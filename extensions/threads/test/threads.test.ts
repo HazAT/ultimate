@@ -29,6 +29,11 @@ async function fixture() {
     const last = transcript.messages.at(-1)!
     const text = JSON.stringify(last.content)
     const branch = /BRANCH (\w+)/.exec(text)
+    const send = /SEND #(\d+) (\w+)/.exec(text)
+    if (last.role === 'user' && send)
+      return fauxAssistantMessage([fauxToolCall('message', { to: `#${send[1]}`, text: send[2] })], {
+        stopReason: 'toolUse',
+      })
     if (last.role === 'user' && branch)
       return fauxAssistantMessage(
         [fauxToolCall('branch', { prompt: branch[1], title: branch[1], isolated: false })],
@@ -98,7 +103,10 @@ it("routes a thread's branch report to the thread, then to the source once the t
   const agent = await (await server.harness.conversation(ultimate, context))!.agent(context)
   const tool = agent.deferred.find((candidate) => candidate.name === 'branch')
   if (tool)
-    await server.harness.commit((tx) => configure(tx, ultimate, { modelTools: { add: [tool] } }), context)
+    await server.harness.commit(
+      (tx) => configure(tx, ultimate, { modelTools: { add: [tool] } }),
+      context,
+    )
   const thread = await start('BRANCH Explore')
   const reports = async () => (await log())?.messages.filter((m) => m.report) ?? []
   await until(async () => (await reports()).length === 1)
@@ -118,4 +126,20 @@ it("routes a thread's branch report to the thread, then to the source once the t
   const [, second] = await reports()
   expect(second).toMatchObject({ from: branch, to: ultimate })
   expect(await reports()).toHaveLength(2)
+
+  // A branch's message to its closed thread reaches the source as a note and leaves the thread closed.
+  await post(server, `/api/conversations/${branch}/submit`, { text: `SEND #${thread} update` })
+  await until(async () =>
+    (await log())!.messages.some((m) => m.from === branch && m.text === 'update'),
+  )
+  await server.harness.waitForIdle(context)
+  expect((await log())!.messages.find((m) => m.text === 'update')).toMatchObject({ to: ultimate })
+  const delivered = (await entries(thread)).filter(
+    (e) => e.kind === 'board.message' && (e.data as { text?: string }).text === 'update',
+  )
+  expect(delivered).toEqual([])
+  const placed = (await entries(ultimate)).find(
+    (e) => e.kind === 'board.message' && (e.data as { text?: string }).text === 'update',
+  )
+  expect((placed?.data as { delivery?: string } | undefined)?.delivery).toBe('note')
 })

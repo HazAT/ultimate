@@ -1,6 +1,12 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { ConversationId, EntryId, Tx } from '@earendil-works/pi-durable'
-import { defineExtension, defineTask } from '@earendil-works/pi-durable'
+import {
+  defineExtension,
+  defineTask,
+  GenerationTask,
+  hook,
+  ProviderDoc,
+} from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { parseConversationId, parseEntryId } from '../../lib/ids.shared.ts'
 import {
@@ -56,11 +62,15 @@ export const actions = {
         inputAt: Date.now(),
       })
       await host.need(ConversationsApi).setAutomaticSummaries(tx, fork.id, false)
-      await tx.createTask(summaryTask(host), { source: input.source, at }, {
-        conversationId: fork.id,
-        ownership: { kind: 'conversation' },
-        background: true,
-      })
+      await tx.createTask(
+        summaryTask(host),
+        { source: input.source, at },
+        {
+          conversationId: fork.id,
+          ownership: { kind: 'conversation' },
+          background: true,
+        },
+      )
       const content = input.images.length
         ? [
             ...(input.text.trim() ? [{ type: 'text' as const, text: input.text }] : []),
@@ -86,6 +96,11 @@ export const actions = {
   }),
 }
 
+const hasPromptCacheKey = (payload: unknown): payload is Record<string, unknown> =>
+  typeof payload === 'object' &&
+  payload !== null &&
+  typeof (payload as { prompt_cache_key?: unknown }).prompt_cache_key === 'string'
+
 const oneLine = (text: string) => {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > 60 ? `${flat.slice(0, 59)}…` : flat || 'Thread'
@@ -107,11 +122,11 @@ async function sourceTranscript(tx: Tx, source: ConversationId, at: EntryId) {
       if (!text.trim()) continue
       lines.push(`[${message.role}]: ${text}`)
       size += text.length
-      if (size > TRANSCRIPT_CHARS) return lines.reverse().join('\n\n')
+      if (size > TRANSCRIPT_CHARS) return lines.toReversed().join('\n\n')
     }
     cursor = page.next
   } while (cursor)
-  return lines.reverse().join('\n\n')
+  return lines.toReversed().join('\n\n')
 }
 
 async function note(host: ExtensionHost, tx: Tx, source: ConversationId, data: ThreadNote) {
@@ -234,6 +249,19 @@ export default function threads(host: ExtensionHost) {
     },
     { from: 'now' },
   )
-  return defineExtension({ name: 'threads', tasks: [summaryTask(host)] })
+  return defineExtension({
+    name: 'threads',
+    tasks: [summaryTask(host)],
+    hooks: [
+      hook(GenerationTask, {
+        beforeProviderRequest: async ({ payload }, api, ctx) => {
+          if (!hasPromptCacheKey(payload)) return undefined
+          const root = (await api.snapshot(Thread, api.conversationId, ctx))?.root
+          if (root === undefined) return undefined
+          const key = (await api.snapshot(ProviderDoc, root, ctx))?.sessionId
+          return key ? { payload: { ...payload, prompt_cache_key: key } } : undefined
+        },
+      }),
+    ],
+  })
 }
-

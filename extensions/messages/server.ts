@@ -46,7 +46,7 @@ import type { Reply, Via } from './refs.ts'
 import { checkReply, replyText } from '../../lib/question-answers.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { imagesParameter, SCAN_PAGE } from '../../lib/images.ts'
-import { actsFor, openThreadOrSourceIn, parentOf, Started, starterOf } from './addresses.ts'
+import { actsFor, parentOf, Started, starterOf } from './addresses.ts'
 import { delivery } from './delivery.ts'
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
@@ -275,7 +275,8 @@ export default function messages(host: ExtensionHost) {
       const reports = []
       for (const id of data.conversations) {
         const started = (await tx.doc(Started, id)).by
-        const by = started === undefined ? undefined : await openThreadOrSourceIn(host, tx, started)
+        const by =
+          started === undefined ? undefined : await host.need(ConversationsApi).ownerIn(tx, started)
         if (by !== undefined && ![by, id, 'landing'].includes(data.by) && !concluded.has(by))
           reports.push({ id, by })
       }

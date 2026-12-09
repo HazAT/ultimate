@@ -1,5 +1,5 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -25,28 +25,17 @@ export const Started = defineDoc<{
 export async function starterOf(host: ExtensionHost, id: ConversationId | 'user', ctx: Context) {
   if (typeof id !== 'number') return undefined
   const by = (await host.harness().snapshot(Started, id, ctx))?.by
-  return by === undefined ? undefined : openThreadOrSource(host, by, ctx)
+  return by === undefined ? undefined : ownerOf(host, by, ctx)
 }
 
-/** `id`, or when it is a concluded thread, the first open conversation up its chain of sources. */
-export async function openThreadOrSource(host: ExtensionHost, id: ConversationId, ctx: Context) {
-  return host.harness().commit((tx) => openThreadOrSourceIn(host, tx, id), ctx)
-}
+export const ownerOf = (host: ExtensionHost, id: ConversationId, ctx: Context) =>
+  host.harness().commit((tx) => host.need(ConversationsApi).ownerIn(tx, id), ctx)
 
-/** `openThreadOrSource` inside `tx`. */
-export async function openThreadOrSourceIn(host: ExtensionHost, tx: Tx, id: ConversationId) {
-  const concluded = await host.need(ConversationsApi).concludedIn(tx)
-  let at = id
-  while (concluded.has(at)) {
-    const source = (await tx.doc(Thread, at)).source
-    if (source === undefined) break
-    at = source
-  }
-  return at
-}
-
-/** The conversation `id` acts for: the root of its chain of threads, or itself. */
-export async function actsFor(host: Pick<ExtensionHost, 'harness'>, id: ConversationId, ctx: Context) {
+export async function actsFor(
+  host: Pick<ExtensionHost, 'harness'>,
+  id: ConversationId,
+  ctx: Context,
+) {
   return (await host.harness().snapshot(Thread, id, ctx))?.root ?? id
 }
 

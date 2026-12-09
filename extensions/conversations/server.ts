@@ -350,6 +350,15 @@ export default (host: ExtensionHost) => {
     subject: (id, caller) => subject(host, id, caller),
     concludeIn: (tx, ids, by) => concludeIn(host, tx, ids, by),
     concludedIn,
+    ownerIn: async (tx, id) => {
+      const concluded = await concludedIn(tx)
+      let at = id
+      for (;;) {
+        const source = concluded.has(at) ? (await tx.doc(Thread, at)).source : undefined
+        if (source === undefined) return at
+        at = source
+      }
+    },
     concludedOnceIn,
     summaryModel: () => summaryModel(host),
     summaryModelStatus: () => summaryModelStatus(host),
