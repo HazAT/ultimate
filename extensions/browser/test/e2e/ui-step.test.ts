@@ -228,7 +228,9 @@ it('acts on the one control with the exact label, also one an earlier step broug
   expect(value(2)).toBe('archive')
   expect(value(3)).toMatchObject({ ok: true, steps: [{ step: 0 }, { step: 1 }] })
   expect(value(4)).toBe('popover archive')
+  // The composer's controls come with the page; wait for them so `appeared` holds only what the steps brought.
   const closed = await drive([
+    { until: { ui: 'Context use' } },
     {
       ui: 'act',
       steps: [
@@ -237,8 +239,8 @@ it('acts on the one control with the exact label, also one an earlier step broug
       ],
     },
   ])
-  expect(closed(1)).toMatchObject({ ok: true, appeared: [] })
-  expect(closed(1)).not.toHaveProperty('open')
+  expect(closed(2)).toMatchObject({ ok: true, appeared: [] })
+  expect(closed(2)).not.toHaveProperty('open')
   const later = await drive([
     {
       ui: 'act',
