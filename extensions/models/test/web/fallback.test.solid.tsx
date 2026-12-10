@@ -2,7 +2,7 @@ import type { EntryRecord } from '@earendil-works/pi-durable'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import type { Component } from 'solid-js'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { store } from '../../../../web/src/sdk/client.ts'
@@ -10,6 +10,7 @@ import type { SolidEntryProps } from '../../../../web/src/sdk/types.ts'
 import { dialogs, pickerTarget } from '../../state.web.ts'
 import models from '../../web.solid.tsx'
 
+vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {} }))
 const agent = createAgent()
 
 it('opens the model picker for the fallback entry’s conversation', async () => {

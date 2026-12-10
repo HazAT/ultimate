@@ -67,6 +67,7 @@ import type { ConversationSummary } from '../../../shared/protocol.ts'
 import type { ToolCall } from '@earendil-works/pi-ai'
 import type { TranscriptFrame } from './transcript-frame.ts'
 import { subscribeViewport, viewport } from './viewport.ts'
+import { resolveTheme } from './theme.ts'
 import type { Viewport } from './viewport.ts'
 
 export { api, bundle, holdReload, switched } from './client.ts'
@@ -474,6 +475,11 @@ export const dismissMissingConversation = (id: ConversationId) =>
 export const useConnection = selected((state) => state.connection)
 /** Build identity, machine, process, persistence, code, extensions, skills, context files. */
 export const useSystem = selected((state) => state.system)
+/** The appearance on screen, `light` or `dark`: the device's, live, while this browser follows it; else its choice. */
+export const useTheme = once(() => {
+  const preference = selected((state) => state.ui.theme)()
+  return createMemo(() => resolveTheme(preference()))
+})
 /** Summaries of every conversation; an unchanged row keeps its identity. */
 export const useConversations = once(selected((state) => state.conversations))
 /** Conversation summaries keyed by ID, shared by every reader on the page. */

@@ -13,6 +13,7 @@ import { createControlWaiter } from './controls.ts'
 import { agentsPage } from './writer.ts'
 import { firstRender } from './resume.ts'
 import { createUiState, tabWrites } from './ui-state.ts'
+import { applyTheme, storedTheme } from './theme.ts'
 
 const initialUrl = new URL(location.href)
 let initialUrlSelectionResolved = false
@@ -34,7 +35,7 @@ function writeConversation(id: ConversationId, replace: boolean) {
 
 export const store = createStore({
   ui: {
-    theme: localStorage.getItem('ultimate.theme') === 'light' ? 'light' : 'dark',
+    theme: storedTheme(),
   },
   onFallback: () => {
     replaceSelection = true
@@ -172,11 +173,7 @@ store.subscribe(() => {
 
   if (ui.theme !== appliedTheme) {
     appliedTheme = ui.theme
-    localStorage.setItem('ultimate.theme', ui.theme)
-    document.documentElement.classList.toggle('dark', ui.theme === 'dark')
-    document
-      .querySelector('meta[name=theme-color]')
-      ?.setAttribute('content', ui.theme === 'dark' ? '#0e0e10' : '#f2f3f5')
+    applyTheme(ui.theme)
   }
 })
 

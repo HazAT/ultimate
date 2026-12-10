@@ -65,6 +65,7 @@ export {
   useSurface,
   useSystem,
   useTasks,
+  useTheme,
   useUiState,
   perViewerUiState,
   useViewport,
@@ -191,6 +192,8 @@ export { ActionError } from './api.ts'
 export type { ActionOptions, Api } from './api.ts'
 export type { UiAgent } from './agent.ts'
 export type { Connection, State } from './store.ts'
+export { resolveTheme } from './theme.ts'
+export type { ThemePreference } from './theme.ts'
 export type { Viewport } from './viewport.ts'
 export type { PanelItem } from './registry.ts'
 export type { ActionRef, DocRef } from '../../../shared/extension-api.ts'
