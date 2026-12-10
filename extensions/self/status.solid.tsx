@@ -1,23 +1,11 @@
 import { LoaderCircle, RotateCw, TriangleAlert, Zap } from '@lucide/solid'
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-  onSettled,
-} from 'solid-js'
+import { Match, Switch, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
-import { bundle, cn, formatTime, switched, useNow, useRestart, useSystem } from '@/sdk/solid'
-import { deadline } from '../../lib/timers.shared.ts'
-import type { Cancel } from '../../lib/timers.shared.ts'
+import { bundle, cn, useNow, useRestart, useSystem } from '@/sdk/solid'
 
-const short = (id: string) => id.slice(0, 7)
 const switching = (id?: string) => Boolean(id && bundle && id !== bundle)
 const warningHeader = 'border-b border-border/70 px-3 py-2 text-[11.5px] text-muted-foreground'
 const warningDetail =
@@ -151,88 +139,5 @@ export function Rebuild() {
         </Popover>
       </Match>
     </Switch>
-  )
-}
-
-export function Build() {
-  const system = useSystem()
-  const [fresh, setFresh] = createSignal(switched !== undefined)
-  let last: string | undefined
-  let cancel: Cancel | undefined
-  const highlight = () => {
-    cancel?.()
-    setFresh(true)
-    cancel = deadline(4000, () => setFresh(false))
-  }
-  onSettled(() => {
-    if (switched) highlight()
-    return () => cancel?.()
-  })
-  createEffect(
-    () => system()?.build.id,
-    (id) => {
-      if (!id || id === last) return
-      if (last !== undefined) highlight()
-      last = id
-    },
-  )
-  const current = () => {
-    const value = system()
-    if (!value) return undefined
-    const { web } = value
-    return web.building || web.error || web.left || switching(web.id) ? undefined : value.build
-  }
-  return (
-    <Show when={current()}>
-      {(build) => (
-        <Tooltip>
-          <TooltipTrigger
-            aria-label={`build ${short(build().id)}`}
-            class={cn(
-              'transition-colors duration-700',
-              fresh() ? 'text-brand' : 'text-muted-foreground/80',
-            )}
-            render={(trigger) => <span {...trigger} />}
-          >
-            build {short(build().id)}
-          </TooltipTrigger>
-          <TooltipContent class="max-w-[28rem] font-mono text-[11px]" side="top">
-            <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
-              <span class="opacity-60">build</span>
-              <span>
-                {build().id} · gen {build().generation}
-              </span>
-              <span class="opacity-60">core</span>
-              <span>{build().core.slice(0, 12)}</span>
-              <For each={Object.entries(build().extensions)}>
-                {([name, hash]) => (
-                  <>
-                    <span class="opacity-60">{name}</span>
-                    <span>{hash.slice(0, 12)}</span>
-                  </>
-                )}
-              </For>
-            </div>
-            <Show when={build().history.length > 1}>
-              <div class="mt-2 border-t border-current/20 pt-1.5">
-                <For each={build().history.toReversed().slice(0, 8)}>
-                  {(entry) => (
-                    <div class="flex gap-2">
-                      <span class="opacity-60">{formatTime(entry.at, true)}</span>
-                      <span>{short(entry.id)}</span>
-                      <span class="truncate opacity-80">
-                        {entry.changed.length
-                          ? entry.changed.join(', ')
-                          : `gen ${entry.generation}`}
-                      </span>
-                    </div>
-                  )}
-                </For>
-              </div>
-            </Show>
-          </TooltipContent>
-        </Tooltip>
-      )}
-    </Show>
   )
 }
