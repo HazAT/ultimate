@@ -7,7 +7,7 @@ store/document schemas, removed built-ins, changed configuration formats), add a
 migrations/<version>-<slug>.md
 ```
 
-For example: `migrations/2.1.0-flatten-chapters.md`.
+For example: `migrations/1.1.0-flatten-chapters.md`.
 
 ## How `update` uses this folder
 

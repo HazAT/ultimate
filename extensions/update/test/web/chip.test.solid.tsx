@@ -14,7 +14,7 @@ const harness = vi.hoisted(() => ({
   state: {
     root: '/home/user/ultimate',
     branch: 'main',
-    version: '2.0.0',
+    version: '1.0.0',
     channel: 'nightly' as Channel,
     behind: 1,
     commits: [{ sha: 'b2', subject: 'Reload the web' }],
@@ -173,14 +173,14 @@ it('restarts for an agent only once a person approves', async () => {
 it('shows only Upgrade with @ultimate when a migration is pending and gates it on person approval', async () => {
   const container = await mountChip({
     channel: 'stable',
-    targetTag: 'v2.1.0',
-    targetVersion: '2.1.0',
-    migration: { files: ['migrations/2.1.0-change.md'] },
+    targetTag: 'v1.1.0',
+    targetVersion: '1.1.0',
+    migration: { files: ['migrations/1.1.0-change.md'] },
   })
-  expect(container.querySelector('[data-update]')?.textContent).toBe('v2.1.0 · upgrade')
+  expect(container.querySelector('[data-update]')?.textContent).toBe('v1.1.0 · upgrade')
   expect(document.body.querySelector('[data-update-now]')).toBeNull()
   expect(document.body.querySelector('[data-update-upgrade]')).not.toBeNull()
-  expect(document.body.textContent).toContain('migrations/2.1.0-change.md')
+  expect(document.body.textContent).toContain('migrations/1.1.0-change.md')
   const path = '/api/extensions/update/actions/upgrade'
   expect(await expectApproval('Upgrade with @ultimate', path)).toEqual([{ path, source: 'agent' }])
 })
@@ -235,7 +235,7 @@ it('renders dev checkouts, waiting-for-release status, and the Settings section 
     behind: 0,
     commits: [],
     waitingForRelease: true,
-    latestTag: 'v2.0.0',
+    latestTag: 'v1.0.0',
   })
   const waiting = renderSolid(() => (
     <>
@@ -245,16 +245,16 @@ it('renders dev checkouts, waiting-for-release status, and the Settings section 
   ))
   await vi.advanceTimersByTimeAsync(10)
   flush()
-  expect(waiting.textContent).toContain('v2.0.0 · nightly → stable')
+  expect(waiting.textContent).toContain('v1.0.0 · nightly → stable')
   expect(waiting.querySelector('[data-update-waiting-release]')?.textContent).toContain(
-    'On nightly (ahead of v2.0.0) · will switch to stable at the next release.',
+    'On nightly (ahead of v1.0.0) · will switch to stable at the next release.',
   )
   expect(waiting.querySelector('[data-update-channel]')).not.toBeNull()
 
   await seed({ channel: 'stable', behind: 0, commits: [], devCheckout: true })
   await vi.advanceTimersByTimeAsync(10)
   flush()
-  expect(waiting.textContent).toContain('v2.0.0 · dev')
+  expect(waiting.textContent).toContain('v1.0.0 · dev')
   expect(waiting.querySelector('[data-update-channel]')).toBeNull()
   expect(waiting.querySelector('[data-update-dev]')?.textContent).toBe('dev')
 })

@@ -17,9 +17,9 @@ When a check finds a new range, the summary model is asked once (`ConversationsA
 
 ## Status line and Settings
 
-The item is always there (except on previews), and the **Update** section in Settings (⌘K **Update…**) shows the same version, channel switch, status, and actions. While the clone is current it is a quiet, muted `✓ v2.0.0` (or `✓ up to date` without a version; just the ✓ on a phone); its popover names the clone, channel, and when it was last checked, and offers **Check now**. Check now (`check`) fetches origin at once, bypassing the hourly gate but under the clone-wide lock, then recounts and summarizes as a background check does; the item spins meanwhile. When it finds commits the popover switches to the behind view, and updating stays a click on **Update now**. Check now also sits in the behind and refused popovers, so a clone can be re-checked after fixing it.
+The item is always there (except on previews), and the **Update** section in Settings (⌘K **Update…**) shows the same version, channel switch, status, and actions. While the clone is current it is a quiet, muted `✓ v1.0.0` (or `✓ up to date` without a version; just the ✓ on a phone); its popover names the clone, channel, and when it was last checked, and offers **Check now**. Check now (`check`) fetches origin at once, bypassing the hourly gate but under the clone-wide lock, then recounts and summarizes as a background check does; the item spins meanwhile. When it finds commits the popover switches to the behind view, and updating stays a click on **Update now**. Check now also sits in the behind and refused popovers, so a clone can be re-checked after fixing it.
 
-While the clone is behind, the status line shows `↓ v2.1.0 · update` on `stable` (or `↓ 5 new · update` on `nightly`; `· upgrade` when a migration guide or major bump is pending). It is amber with a warning icon when an update would be refused. The popover shows:
+While the clone is behind, the status line shows `↓ v1.1.0 · update` on `stable` (or `↓ 5 new · update` on `nightly`; `· upgrade` when a migration guide or major bump is pending). It is amber with a warning icon when an update would be refused. The popover shows:
 
 - the clone's path;
 - how far `main` is behind;
