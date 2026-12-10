@@ -92,8 +92,8 @@ function Tree() {
   const branches = createMemo(() => {
     const result = new Map<ConversationId, ConversationId[]>()
     for (const c of data.topLevel()) {
-      if (!c.branchOf) continue
-      const source = c.branchOf.conversationId
+      const source = data.listedAncestor(c.branchOf?.conversationId)
+      if (source === undefined || source === c.id) continue
       const group = result.get(source) ?? []
       group.push(c.id)
       result.set(source, group)
@@ -102,7 +102,10 @@ function Tree() {
   })
   const flights = createMemo(() => {
     const open = new Set<ConversationId>()
+    const visited = new Set<ConversationId>()
     const visit = (parent: ConversationId) => {
+      if (visited.has(parent)) return
+      visited.add(parent)
       for (const id of branches().get(parent) ?? []) {
         if (data.hidden().has(id)) continue
         if (
@@ -117,8 +120,7 @@ function Tree() {
         visit(id)
       }
     }
-    const ultimateId = data.ultimateId()
-    if (ultimateId !== undefined) visit(ultimateId)
+    for (const id of Object.values(data.standingIds() ?? {})) visit(id)
     return data
       .topLevel()
       .filter((c) => open.has(c.id))
@@ -135,12 +137,20 @@ function Tree() {
   const earlier = createMemo(() => {
     const rest = listed().filter((c) => !flightIds().has(c.id))
     const ids = new Set(rest.map((c) => c.id))
-    return rest.filter((c) => !c.branchOf || !ids.has(c.branchOf.conversationId)).map((c) => c.id)
+    return rest
+      .filter((c) => {
+        const source = data.listedAncestor(c.branchOf?.conversationId)
+        return source === undefined || !ids.has(source)
+      })
+      .map((c) => c.id)
   })
   const concluded = createMemo(() => {
     const ids = new Set(hidden().map((c) => c.id))
     return hidden()
-      .filter((c) => !c.branchOf || !ids.has(c.branchOf.conversationId))
+      .filter((c) => {
+        const source = data.listedAncestor(c.branchOf?.conversationId)
+        return source === undefined || !ids.has(source)
+      })
       .map((c) => c.id)
   })
   const ultimate = createMemo(() => data.topLevel().find((c) => c.id === data.ultimateId())?.id)
@@ -162,8 +172,9 @@ function Tree() {
     const result = new Map<ConversationId, ConversationId[]>()
     for (const starter of starters()) {
       const { id, by } = starter()
-      if (by === undefined || !shown.has(by)) continue
-      result.set(by, [...(result.get(by) ?? []), id])
+      const agent = data.listedAncestor(by)
+      if (agent === undefined || !shown.has(agent)) continue
+      result.set(agent, [...(result.get(agent) ?? []), id])
     }
     return result
   })
@@ -233,7 +244,7 @@ function Tree() {
     )
   }
   const ownBranches = (id: ConversationId, closed: boolean) =>
-    id === data.ultimateId() && !closed
+    !closed && (id === data.ultimateId() || standingAgent(data.byConversation(id)))
       ? []
       : (branches().get(id) ?? []).filter(
           (branch) => data.hidden().has(branch) === closed && !flightIds().has(branch),

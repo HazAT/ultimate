@@ -117,6 +117,18 @@ export function useSidebarData() {
       current = byId().get(current.parentConversationId)
     return current?.id
   }
+  const listedAncestor = (id?: ConversationId) => {
+    const visited = new Set<ConversationId>()
+    let current = id
+    while (current !== undefined && unlisted().has(current)) {
+      if (visited.has(current)) return undefined
+      visited.add(current)
+      const parent = byId().get(current)?.branchOf?.conversationId
+      if (parent === undefined) return current
+      current = parent
+    }
+    return current
+  }
   const shownTop = createMemo(() => topOf(shownId()))
   const hidden = createMemo(() => hiddenConversationIds(conversations(), concludedIds()))
   const topLevel = createMemo(() =>
@@ -159,6 +171,7 @@ export function useSidebarData() {
     hidden,
     index,
     labelOf,
+    listedAncestor,
     log,
     logOf,
     now,
