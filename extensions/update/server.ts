@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readFile, stat, writeFile } from 'node:fs/promises'
-import { realpath } from 'node:fs/promises'
+import { readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
@@ -8,17 +7,22 @@ import { defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durabl
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { EventToken } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
-import { rebuiltOnOpen, ignoring, isMissing, meansNone, settled } from '../../lib/errors.shared.ts'
+import { ignoring, isMissing, meansNone, settled } from '../../lib/errors.shared.ts'
 import { deadline, every, pace } from '../../lib/timers.shared.ts'
 import { compareUrl } from '../../lib/compare.shared.ts'
 import { exec } from '../../lib/exec.ts'
-import { cloneWideUpdateLock, installOwed, installPackages } from '../../lib/packages.ts'
+import {
+  cloneWideUpdateLock,
+  installedSince,
+  installOwed,
+  installPackages,
+} from '../../lib/packages.ts'
 import { fastForward, Refusal } from '../../lib/fast-forward.ts'
 import type { Git } from '../../lib/fast-forward.ts'
 import { githubRepo } from '../../lib/project-identity.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { SubagentsApi } from '../subagents/api.ts'
-import { SubmissionLanded, WorkspacesApi } from '../workspaces/api.ts'
+import { WorkspacesApi } from '../workspaces/api.ts'
 import { PauseApi } from '../pause/api.ts'
 import {
   cloneState,
@@ -55,21 +59,6 @@ export const gitIn =
   }
 
 const read = (path: string) => readFile(path, 'utf8').catch(ignoring(isMissing))
-
-const installedSince = (root: string, processStartedAtMs: number) =>
-  stat(join(root, 'node_modules/.pnpm/lock.yaml')).then(
-    (info) => info.mtimeMs > processStartedAtMs,
-    () => false,
-  )
-
-async function restartAfterCoreLanding(
-  host: Pick<ExtensionHost, 'restart' | 'notice'>,
-  stale: () => Promise<boolean>,
-) {
-  if (!(await stale())) return
-  const error = await host.restart(async () => {})
-  if (!swapAlreadyRunning(error)) host.notice(`Restart after landing failed: ${error}`)
-}
 
 const swapAlreadyRunning = (error: string) => error.startsWith('A core swap is already in progress')
 
@@ -226,19 +215,6 @@ export default function update(host: ExtensionHost) {
         shared.ticking = undefined
       })
   }
-  host.react(
-    'install-landed',
-    [SubmissionLanded],
-    async () => {
-      rebuiltOnOpen(
-        'onBeforeLoad installs an owed lockfile again, and a new core boots on the landed code',
-        loadable(host)
-          .then(() => restartAfterCoreLanding(host, stale))
-          .catch((error: unknown) => host.notice(`After landing: ${String(error)}`)),
-      )
-    },
-    { from: 'now' },
-  )
   const cancelStart = deadline(30_000, tick)
   const stopTicking = every(TICK, tick)
   host.onClose(async () => {

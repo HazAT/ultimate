@@ -84,7 +84,7 @@ below.
 fast-forwards a worker's source to its clean tip for `subagent land`; it refuses moved or diverged targets and never
 rebases or pushes. When the project's lander runs checks or pushes, it also refuses the project's own checkout, which
 takes code only through `workspace submit`; a coordinator's worktree still takes its children's tips. Workspaces provides `conversations.release` and wants `workspaces.branches` (messages provides it):
-`starter` and `working`, for the starter's landing wake.
+`starter` and `working`, for the starter's landing wake, and `workspaces.check-cache` (tester provides it): `lookup` and `record`, for reusing and populating cached passing checks.
 
 Info's Workspace section (`Workspaces`, `panel.solid.tsx`) shows the lander queue, the shown conversation's checkout
 and statistics, read-only: landing goes through agents.
@@ -110,12 +110,17 @@ For each submission it:
    the remote branch and merges it when ahead.
 2. Merges the submitted tip; a conflict reports the conflicting paths. Setup then runs on the merged revision.
 3. Runs `lander.checks` in order. An entry is a check or an array of checks run concurrently; a check is a command or
-   `{ "command": "pnpm test", "timeout": 180 }`. A watchdog kills the process group after 2 minutes without output or 10
-   minutes in total (or the check's own `timeout`, which also caps the silence limit), naming the limit, the failed test
-   lines seen so far and the output tail. Time spent queued behind another whole test run does not count toward the
-   total: from a line starting with `Waiting for the whole test run` (`test/whole-suite-lock.ts` prints one at once and
-   every 30 s while it waits) until the next other line, `Took the whole test run lock.` once it has it. A passed check
-   records its last output line as `summary`; a failed run keeps its output tail in the log.
+   `{ "command": "pnpm test", "timeout": 180 }`. When `workspaces.check-cache` is provided (by `tester`), each check on a
+   clean integration checkout first looks up a cached pass matching the exact tree (`HEAD^{tree}`), command and Node
+   version whose snapshot descends from the landing's `base` (rejecting pre-`base` commits that happen to share a tree
+   SHA on reverts); a hit skips `checking:` and logs `checked: <command>` with a `cached (<age>)` summary. Otherwise a
+   watchdog kills the process group after 2 minutes without output or 10 minutes in total (or the check's own `timeout`,
+   which also caps the silence limit), naming the limit, the failed test lines seen so far and the output tail. Time
+   spent queued behind another whole test run does not count toward the total: from a line starting with `Waiting for
+   the whole test run` (`test/whole-suite-lock.ts` prints one at once and every 30 s while it waits) until the next
+   other line, `Took the whole test run lock.` once it has it. A passed check records its last output line as `summary`
+   and writes the pass back to `workspaces.check-cache` once the checkout is verified clean and unchanged; a failed run
+   keeps its output tail in the log.
    Then it looks for stale references (below) and keeps those the landing touched as warnings.
 4. Fast-forwards the target in the source checkout. If the target moved meanwhile it starts again, at most three
    attempts.
@@ -125,8 +130,10 @@ For each submission it:
    `update` extension is on; a failed install lands anyway and its card names the fix.
 6. Records the outcome and reports to the submitter: commits, whether it pushed, and "Restarts the host"
    when the landing touches `server/`, `shared/`, `patches/` or `pnpm-lock.yaml` of the running clone
-   (`needsRestart`, `lib/layers.ts`); the host restarts itself when the `update` extension is on and this is not a
-   preview instance. Every write carries the request id `lander:<submission>`, so a replay writes once.
+   (`needsRestart`, `lib/layers.ts`) and neither failed its package install nor runs in a preview instance. A
+   `restart-landed` reactor on `workspaces.landed` triggers the core swap automatically whenever the host clone has no
+   install owed and its core changed or packages were installed since boot (whether or not `update` is enabled;
+   previews skip it). Every write carries the request id `lander:<submission>`, so a replay writes once.
    - A failure wakes the submitter (`workspaces.lander-report`), which fixes the cause and submits again.
    - A landing ends the branch's work. The report is a note in the submitter. A later commit concludes the branch
      unless work remains: a running background command, or messages' `working` (a run, queued input, a busy subagent,

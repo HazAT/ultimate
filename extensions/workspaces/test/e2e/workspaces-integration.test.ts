@@ -26,7 +26,7 @@ import { exec } from '../../../../lib/exec.ts'
 import { setup } from '../../setup.ts'
 import type { LanderEntry, WorkspaceIndex } from '../../types.ts'
 import { createLander, landerCheckout, landerPath } from '../../lander.ts'
-import { CheckRan, SubmissionFailed, SubmissionLanded } from '../../api.ts'
+import { CheckCache, CheckRan, SubmissionFailed, SubmissionLanded } from '../../api.ts'
 import lineage, { startBranch } from '../../../lineage/server.ts'
 import {
   actions as conversationActions,
@@ -98,8 +98,15 @@ async function fixture(
   let opened: Awaited<ReturnType<typeof prepared.open>>
   const resources = new Map<string, unknown>()
   const services = new Map<string, unknown>()
-  const restart = vi.fn<ExtensionHost['restart']>(async () => 'RESTART_CALLED')
-  const notice = vi.fn<ExtensionHost['notice']>()
+  const restarts: number[] = []
+  const notices: string[] = []
+  const restart = vi.fn<ExtensionHost['restart']>(async () => {
+    restarts.push(1)
+    return 'RESTART_CALLED'
+  })
+  const notice = vi.fn<ExtensionHost['notice']>((message) => {
+    notices.push(message)
+  })
   // As the server: openers run each time the harness opens, cleanups each time it closes.
   const lifecycle = openers()
   const closers: (() => Promise<void>)[] = []
@@ -117,14 +124,15 @@ async function fixture(
     (_call, work) => work(),
   )
   let started = false
+  const bootedAt = new Date().toISOString()
   const host = createTestExtensionHost({
     ...prepared,
     harness: () => opened.harness,
     metadata: Metadata,
     emit: events.emit,
     eventLog: events.eventLog,
-    react: (...[name, tokens, handler]: Parameters<typeof events.reactor>) => {
-      const reactor = events.reactor(name, tokens, handler)
+    react: (...args: Parameters<typeof events.reactor>) => {
+      const reactor = events.reactor(...args)
       lifecycle.onOpen(async (thisOpen) => {
         thisOpen.defer(reactor.stop)
         await reactor.start()
@@ -147,6 +155,7 @@ async function fixture(
       if (!resources.has(key)) resources.set(key, create())
       return resources.get(key) as T
     },
+    coreChanged: () => false,
     restart,
     notice,
     onOpen: lifecycle.onOpen,
@@ -154,7 +163,7 @@ async function fixture(
     doc: () => undefined,
     conversations: () => [],
     build: () => ({ id: 'test-build' }),
-    system: () => ({ process: {} }),
+    system: () => ({ process: { startedAt: bootedAt } }),
   })
   // The core's conversations, until a test implements its own: nothing concluded, no titles or summaries.
   services.set(
@@ -256,7 +265,9 @@ async function fixture(
     host,
     service,
     restart,
+    restarts,
     notice,
+    notices,
     create,
     call,
     get opened() {
@@ -976,14 +987,73 @@ it.concurrent('installs a landed lockfile into the host clone before its landing
   await exec('pnpm', ['install', '--lockfile-only', '--offline'], { cwd: path })
   await git(path, 'add', '.')
   await git(path, 'commit', '-m', 'add dep')
-  await f.service.submit(id, 'None', context)
+  const { id: submission } = await f.service.submit(id, 'None', context)
   const [report] = await submitted(f, id)
   expect(report).toContain('landed as')
+  expect(report).toContain('Restarts the host on the landed core.')
   expect(await readFile(join(f.projectRoot, 'node_modules/.pnpm/lock.yaml'), 'utf8')).toBe(
     await readFile(join(f.projectRoot, 'pnpm-lock.yaml'), 'utf8'),
   )
   expect((await landerLog(f)).log.map((row) => row.step)).toContain(
     'installing packages into the host clone',
+  )
+  const outcome = (await f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!
+    .results[submission]
+  expect(outcome).toMatchObject({ needsRestart: true, restartsItself: true })
+  await until(() => f.restarts.length > 0)
+  expect(f.restarts).toHaveLength(1)
+})
+
+it.concurrent('sets restartsItself to false and skips auto-restart when host clone pnpm install fails', async () => {
+  const f = await lander({})
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const path = (await f.service.get(id, context))!.path
+  await writeFile(
+    join(path, 'package.json'),
+    '{"name":"x","private":true,"dependencies":{"dep":"1.0.0"}}\n',
+  )
+  await writeFile(join(path, 'pnpm-lock.yaml'), 'lockfileVersion: 9\ninvalid: [\n')
+  await git(path, 'add', '.')
+  await git(path, 'commit', '-m', 'broken lockfile')
+  const { id: submission } = await f.service.submit(id, 'None', context)
+  const [report] = await submitted(f, id)
+  expect(report).toContain('landed as')
+  expect(report).toContain('Needs restart.')
+  expect(report).not.toContain('Restarts the host on the landed core.')
+  expect(report).toContain('pnpm install failed in the host clone')
+  const outcome = (await f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!
+    .results[submission]
+  expect(outcome.needsRestart).toBe(true)
+  expect(outcome.restartsItself).toBeUndefined()
+  await reacted(f)
+  expect(f.restarts).toHaveLength(0)
+})
+
+it.concurrent('falls back to running a check when CheckCache unloads or throws synchronously during preflight', async () => {
+  const f = await lander({ checks: ['echo RAN_AFTER_UNLOAD'] })
+  const unloaded = new Error(
+    'workspaces wants workspaces.check-cache, which no enabled extension provides',
+  )
+  f.host.implement(CheckCache, {
+    get lookup(): never {
+      throw unloaded
+    },
+    get record(): never {
+      throw unloaded
+    },
+  })
+  const id = await f.create()
+  await f.service.ready(id, context)
+  await commit((await f.service.get(id, context))!.path)
+  await f.service.submit(id, 'None', context)
+  const [report] = await submitted(f, id)
+  expect(report).toContain('landed as')
+  expect(f.notices).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('Check cache lookup failed'),
+      expect.stringContaining('Check cache record failed'),
+    ]),
   )
 })
 

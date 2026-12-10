@@ -13,7 +13,7 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { exec } from '../../lib/exec.ts'
-import { git, isolatable } from '../../lib/git.ts'
+import { contains, git, isolatable } from '../../lib/git.ts'
 import { ignoring, isExitCode, meansNone, overshadowed, settled } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -31,7 +31,6 @@ import {
   treePath,
 } from './tree.ts'
 import {
-  contains,
   createLander,
   hasPendingLanderReport,
   landerCheckout,

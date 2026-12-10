@@ -16,16 +16,17 @@ import type { Context } from '@earendil-works/chord/context'
 import { withAbortSignal } from '@earendil-works/chord/context'
 import { defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { debounce, deadline } from '../../lib/timers.shared.ts'
-import { git, slowGitTimeoutMs } from '../../lib/git.ts'
+import { contains, git, slowGitTimeoutMs } from '../../lib/git.ts'
 import { overshadowed, retriedLater } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
 import { installOwed, installOwedPackages } from '../../lib/packages.ts'
-import { formatDuration } from '../../lib/format.shared.ts'
+import { formatAgo, formatDuration } from '../../lib/format.shared.ts'
 import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import { landingWeight } from '../../lib/token-weight.ts'
 import { formatStaleRef, projectFiles, staleRefs, touchedBy } from '../../lib/stale-refs.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { CheckRan, SubmissionFailed, SubmissionLanded } from './api.ts'
+import { CheckCache, CheckRan, SubmissionFailed, SubmissionLanded } from './api.ts'
+import type { CachedCheckPass } from './api.ts'
 import { setup } from './setup.ts'
 import { addCheckout, listWorktrees, treePath } from './tree.ts'
 import type { Landed, LanderEntry, LanderOutcome, QueueEntry, WorkspaceIndex } from './types.ts'
@@ -120,7 +121,7 @@ type Host = Pick<
   | 'metadata'
   | 'notice'
   | 'emit'
-  | 'extensions'
+  | 'want'
 >
 type Seconds = number
 type Check = { command: string; timeout?: Seconds }
@@ -235,8 +236,9 @@ export async function runLanderCheck(
     if (stopped) return { ...report(stopped, 'Failed tests so far:'), timedOut: true }
     if (exit.outOfMemory) return report(`Out of memory: exit ${exit.code}`, 'Failed tests so far:')
     if (exit.code !== 0) return report(`exit ${exit.code}`, 'Failed tests:')
+    const tail = output.trimEnd().split('\n').slice(-20).join('\n')
     const last = lines(stripVTControlCharacters(output)).findLast((line) => line.trim())
-    return { summary: last?.trim().slice(0, 200) }
+    return { summary: last?.trim().slice(0, 200), tail }
   } finally {
     stallDeadline.cancel()
     cancelTotal()
@@ -247,8 +249,8 @@ export async function runLanderCheck(
 }
 
 type CheckRun =
-  | { failure?: undefined; summary?: string; timedOut?: undefined }
-  | { failure: string; cause: string; summary?: undefined; timedOut?: boolean }
+  | { failure?: undefined; summary?: string; tail?: string; timedOut?: undefined }
+  | { failure: string; cause: string; summary?: undefined; tail?: undefined; timedOut?: boolean }
 
 function createTempBeforeWatchdog(temp: string) {
   mkdirSync(temp, { recursive: true })
@@ -290,11 +292,6 @@ export const landerSettings = async (host: Pick<Host, 'projectSettings'>): Promi
     ...(pushOutsidePreview ? { push: pushOutsidePreview } : {}),
   }
 }
-export const contains = (cwd: string, ancestor: string, descendant: string) =>
-  git(cwd, 'merge-base', '--is-ancestor', ancestor, descendant).then(
-    () => true,
-    () => false,
-  )
 const lines = (text: string) => text.split('\n').filter(Boolean)
 const failure = (error: unknown) => {
   const output = error as Error & { stdout?: string; stderr?: string }
@@ -574,10 +571,7 @@ export function createLander(
       await step(run, 'installing packages into the host clone')
       installFailed = await installOwedPackages(host.ultimateRoot).then(() => undefined, failure)
     }
-    const restartsItself =
-      needsRestart &&
-      !process.env.ULTIMATE_INSTANCE_OWNER &&
-      host.extensions().some((extension) => extension.name === 'update' && extension.enabled)
+    const restartsItself = needsRestart && !installFailed && !process.env.ULTIMATE_INSTANCE_OWNER
     return commitLandingOutcome(
       run,
       [
@@ -615,21 +609,72 @@ export function createLander(
       return true
     }
   }
-  const runCheck = async (run: LandRun, path: string, base: string, check: Check, key: string) => {
+  const runCheck = async (
+    run: LandRun,
+    path: string,
+    base: string,
+    expectedHead: string,
+    check: Check,
+    key: string,
+  ) => {
     const memoized = await run.runtime.memo<{ failure?: string }>(key, run.context)
     if (memoized) return memoized
+    const checkContext = withAbortSignal(run.runtime.signal, run.context)
+    const cleanBefore = host.want(CheckCache)
+      ? (await git({ cwd: path, signal: run.runtime.signal }, 'rev-parse', 'HEAD')) ===
+          expectedHead &&
+        !(await git({ cwd: path, signal: run.runtime.signal }, 'status', '--porcelain'))
+      : false
+    let cached: CachedCheckPass | undefined
+    if (cleanBefore)
+      try {
+        cached = await host.want(CheckCache)?.lookup(path, check.command, base, checkContext)
+      } catch (error) {
+        if (run.runtime.signal.aborted) throw error
+        host.notice(`Check cache lookup failed for ${check.command}: ${String(error)}`)
+      }
+    if (cached) {
+      const age = formatAgo(cached.at, Date.now(), { ago: true })
+      const cachedSummary = cached.summary
+        ? `cached (${age}) · ${cached.summary}`
+        : `cached (${age})`
+      await step(run, `checked: ${check.command}`, {
+        result: { command: check.command, result: 'passed', summary: cachedSummary },
+        ran: { ms: 0 },
+      })
+      return run.runtime.memo<{ failure?: string }>(key, {}, run.context)
+    }
     await step(run, `checking: ${check.command}`, { runs: check.command })
     const began = performance.now()
     const ran = await runLanderCheck(
       path,
       check.command,
-      withAbortSignal(run.runtime.signal, run.context),
+      checkContext,
       checkPids(host.home),
       checkTemp(host.home),
       limitsFor(check, limits),
       base,
     )
+    const ms = performance.now() - began
     const passed = ran.failure === undefined
+    if (passed && cleanBefore)
+      try {
+        await host.want(CheckCache)?.record(
+          path,
+          check.command,
+          {
+            ms,
+            tail: ran.tail ?? '',
+            log: `lander conversation #${run.runtime.conversationId}`,
+            run: `lander:${run.id}`,
+            expectedHead,
+          },
+          checkContext,
+        )
+      } catch (error) {
+        if (run.runtime.signal.aborted) throw error
+        host.notice(`Check cache record failed for ${check.command}: ${String(error)}`)
+      }
     await step(run, `checked: ${check.command}`, {
       result: {
         command: check.command,
@@ -637,7 +682,7 @@ export function createLander(
         ...(ran.summary ? { summary: ran.summary } : {}),
       },
       output: ran.failure,
-      ran: { ms: performance.now() - began, timedOut: ran.timedOut },
+      ran: { ms, timedOut: ran.timedOut },
     })
     return run.runtime.memo<{ failure?: string }>(
       key,
@@ -751,6 +796,7 @@ export function createLander(
                     run,
                     path,
                     base,
+                    mergedBeforeChecks.sha,
                     check,
                     `check-result:${id}:${attempt}:${Array.isArray(group) ? `${position}.${member}` : position}`,
                   ),

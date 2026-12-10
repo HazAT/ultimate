@@ -85,6 +85,7 @@ it('refuses a test command in bash, and runs it with testReason, logging the rea
   const host = {
     home: cwd,
     harness: () => harness,
+    implement: () => {},
     need: (() => ({})) as ExtensionHost['need'],
     notice: () => {},
     onOpen: () => {},
