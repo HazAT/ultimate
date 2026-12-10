@@ -26,9 +26,9 @@ project's `.ultimate/settings.json` `modelFamilies` is the team's default: it ap
 summaries family's model, by default the tiny family's `openai-codex/gpt-6-luna:low`)
 pins the model for automatic titles, summaries and reply summaries. Set it in either file or with
 the "Summary model…" command, and it applies to the next request. `update.channel` (`"stable"` or `"nightly"`, user
-settings only, default `"stable"`) chooses whether the `update` extension tracks the latest `vX.Y.Z` release tag merged
-into `origin/<default>` or `origin/<default>` directly; self-hosted Ultimate dev checkouts always track
-`origin/<default>` (`extensions/update/README.md`). `fastModels` (`["openai-codex/<id>", …]`, or `openai/`; project over
+settings only, default `"stable"`) chooses whether the `update` extension tracks the latest CalVer (`vYYYY.M.PATCH`)
+release tag merged into `origin/<default>` or `origin/<default>` directly; self-hosted Ultimate dev checkouts always
+track `origin/<default>` (`extensions/update/README.md`). `fastModels` (`["openai-codex/<id>", …]`, or `openai/`; project over
 user) runs those models on the priority tier through the `fast` extension, at a higher usage rate. `instance.model`
 (`"provider/id"`, project over user, default the previews family's model, the fast family's `openai-codex/gpt-6.1-sol`; `null` turns it off) is the one model every
 agent in a preview (`instance start`) runs on, fast tier included; see `extensions/instance/README.md`.

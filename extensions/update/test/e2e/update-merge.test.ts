@@ -127,23 +127,23 @@ it.concurrent('persists channel switches, guards migrations pre-switch, hands gu
   // Prepare an upstream working clone to push tagged releases + migration guide.
   const pusher = join(home, 'pusher')
   await git(home, 'clone', '-q', upstream, pusher)
-  await git(pusher, 'tag', 'v1.0.0')
-  await git(pusher, 'push', '-q', 'origin', 'v1.0.0')
+  await git(pusher, 'tag', 'v2026.12.0')
+  await git(pusher, 'push', '-q', 'origin', 'v2026.12.0')
   await mkdir(join(pusher, 'migrations'), { recursive: true })
   await writeFile(
-    join(pusher, 'migrations/1.1.0-breaking.md'),
-    '# 1.1.0 Breaking Change\nBack up settings before switching.\n',
+    join(pusher, 'migrations/2026.12.1-breaking.md'),
+    '# 2026.12.1 Breaking Change\nBack up settings before switching.\n',
   )
   const pkg = await readFile(join(pusher, 'package.json'), 'utf8')
   await writeFile(
     join(pusher, 'package.json'),
-    pkg.replace('"version": "1.0.0"', '"version": "1.1.0"'),
+    pkg.replace('"version": "2026.12.0"', '"version": "2026.12.1"'),
   )
   await git(pusher, 'add', '-A')
-  await commit(pusher, '-m', 'release 1.1.0 with migration')
-  const v110 = await git(pusher, 'rev-parse', 'HEAD')
-  await git(pusher, 'tag', '-a', 'v1.1.0', '-m', 'Release 1.1.0')
-  await git(pusher, 'push', '-q', 'origin', 'main', 'v1.1.0')
+  await commit(pusher, '-m', 'release 2026.12.1 with migration')
+  const vNext = await git(pusher, 'rev-parse', 'HEAD')
+  await git(pusher, 'tag', '-a', 'v2026.12.1', '-m', 'Release 2026.12.1')
+  await git(pusher, 'push', '-q', 'origin', 'main', 'v2026.12.1')
 
   const project = join(home, 'project')
   await mkdir(project)
@@ -153,19 +153,19 @@ it.concurrent('persists channel switches, guards migrations pre-switch, hands gu
   const refusedBeforeCheck = await post(server, '/api/extensions/update/actions/update', {})
   expect(refusedBeforeCheck.status).toBe(200)
   expect(refusedBeforeCheck.data.result).toMatchObject({ ok: false })
-  expect(refusedBeforeCheck.data.result.refused).toContain('migrations/1.1.0-breaking.md')
+  expect(refusedBeforeCheck.data.result.refused).toContain('migrations/2026.12.1-breaking.md')
   expect(refusedBeforeCheck.data.result.refused).toContain('allowMigration: true')
   expect(await git(root, 'rev-parse', 'HEAD')).toBe(baseHead)
 
-  // State now reflects stable channel + v1.1.0 + migration guide.
+  // State now reflects stable channel + v2026.12.1 + migration guide.
   const state = await post(server, '/api/extensions/update/actions/state', {})
   expect(state.data.result).toMatchObject({
     channel: 'stable',
-    version: '1.0.0',
-    targetVersion: '1.1.0',
-    targetTag: 'v1.1.0',
+    version: '2026.12.0',
+    targetVersion: '2026.12.1',
+    targetTag: 'v2026.12.1',
     behind: 1,
-    migration: { files: ['migrations/1.1.0-breaking.md'] },
+    migrations: ['migrations/2026.12.1-breaking.md'],
   })
 
   // Upgrade hands the guide pre-switch to @ultimate (even when projectRoot !== ultimateRoot) and deduplicates clicks.
@@ -182,13 +182,13 @@ it.concurrent('persists channel switches, guards migrations pre-switch, hands gu
   expect(messages).toContain('allowMigration: true')
   expect(await git(root, 'rev-parse', 'HEAD')).toBe(baseHead)
 
-  // Applying with allowMigration: true fast-forwards cleanly to v1.1.0 on main.
+  // Applying with allowMigration: true fast-forwards cleanly to v2026.12.1 on main.
   const applied = await post(server, '/api/extensions/update/actions/update', {
     args: { allowMigration: true },
   })
   expect(applied.status).toBe(200)
   expect(applied.data.result).toMatchObject({ ok: true, commits: 1 })
-  expect(await git(root, 'rev-parse', 'HEAD')).toBe(v110)
+  expect(await git(root, 'rev-parse', 'HEAD')).toBe(vNext)
   expect(await git(root, 'symbolic-ref', '--short', 'HEAD')).toBe('main')
 
   // Switching channel writes ~/.ultimate/settings.json.

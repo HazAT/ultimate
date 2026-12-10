@@ -1,19 +1,20 @@
 # Upgrade migrations
 
-When a change to Ultimate requires user preparation, backups, settings cleanup, or post-restart judgment calls (breaking
-store/document schemas, removed built-ins, changed configuration formats), add a short Markdown guide here:
+Ultimate uses CalVer (`YYYY.M.PATCH`, e.g. `2026.12.0`, `2026.12.1`, `2027.1.0` — valid npm semver with no leading
+zeros). Breaking changes can ship in any release whenever needed; instead of relying on major version bumps, add a
+short Markdown guide here:
 
 ```
 migrations/<version>-<slug>.md
 ```
 
-For example: `migrations/1.1.0-flatten-chapters.md`.
+For example: `migrations/2026.12.1-flatten-chapters.md`.
 
 ## How `update` uses this folder
 
 On both the **stable** and **nightly** channels, `extensions/update` checks `HEAD...<target>` before touching disk.
-When the incoming range adds a new `migrations/*.md` file (excluding this `README.md`) or bumps the semver major
-version in `package.json`, `update` pauses **Update now** and switches to **Upgrade with @ultimate**.
+When the incoming range adds a new `migrations/*.md` file (excluding this `README.md`), `update` pauses **Update now**
+and switches to **Upgrade with @ultimate**.
 
 Before checking out the new code, `update` reads each incoming guide with `git show <target>:<path>` and hands it to
 the running `@ultimate`. Once the user is prepared and confirms, `@ultimate` applies the update with:

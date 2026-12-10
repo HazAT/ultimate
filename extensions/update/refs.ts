@@ -3,16 +3,8 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { actionRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
 
-/** Release channel: `stable` tracks the latest `vX.Y.Z` tag merged into `origin/<default>`; `nightly` tracks `origin/<default>`. */
+/** Release channel: `stable` tracks the latest `vYYYY.M.PATCH` tag merged into `origin/<default>`; `nightly` tracks `origin/<default>`. */
 export type Channel = 'stable' | 'nightly'
-
-/** Breaking-change markers found in `HEAD...<target>` before applying an update. */
-export type MigrationInfo = {
-  /** Newly added Markdown guides under `migrations/` (excluding `migrations/README.md`), sorted. */
-  files: string[]
-  /** `package.json` bumps the semver major version in the incoming target. */
-  majorBump?: true
-}
 
 /** Which layers a range touches, by how they go live (AGENTS.md "Layers and how they reload"). */
 export type Layers = {
@@ -33,19 +25,19 @@ export type UpdateState = {
   branch?: string
   /** The clone's HEAD commit. Absent on a preview, which never reads the clone. */
   head?: string
-  /** Running semver version from `package.json` on disk, when present. */
+  /** Running CalVer (`YYYY.M.PATCH`) version from `package.json` on disk, when present. */
   version?: string
-  /** Incoming target's semver version from `package.json`, when behind and present. */
+  /** Incoming target's version from `package.json`, when behind and present. */
   targetVersion?: string
   /** Configured update channel from `~/.ultimate/settings.json` (`stable` by default). */
   channel: Channel
-  /** Latest `vX.Y.Z` release tag merged into `origin/<branch>`, when one exists. */
+  /** Latest `vYYYY.M.PATCH` release tag merged into `origin/<branch>`, when one exists. */
   latestTag?: string
-  /** The `vX.Y.Z` tag `stable` is targeting (when `channel === 'stable'` on a non-dev checkout). */
+  /** The release tag `stable` is targeting (when `channel === 'stable'` on a non-dev checkout). */
   targetTag?: string
   /** `true` when `channel === 'stable'` on a non-dev checkout and `HEAD` is on `origin/<branch>` ahead of `latestTag`. */
   waitingForRelease?: true
-  /** `true` when `channel === 'stable'` on a non-dev checkout and `origin/<branch>` has no `vX.Y.Z` tag yet. */
+  /** `true` when `channel === 'stable'` on a non-dev checkout and `origin/<branch>` has no release tag yet. */
   noReleases?: true
   /** `true` when `projectRoot === ultimateRoot` (self-hosted dev checkout: tracks `origin/<branch>` regardless of `channel`). */
   devCheckout?: true
@@ -59,8 +51,8 @@ export type UpdateState = {
   summary?: string[]
   /** What those commits touch. */
   layers?: Layers
-  /** Pending migration guides or major version bump in the incoming range, requiring `@ultimate` before switching. */
-  migration?: MigrationInfo
+  /** Newly added `migrations/*.md` guides (excluding `migrations/README.md`) in the incoming range, requiring `@ultimate` before switching. */
+  migrations?: string[]
   /** DiffsHub's view of the range, for a GitHub origin. */
   compare?: string
   /** Why Update refuses: uncommitted changes, another branch, diverged, the lander landing. */
@@ -109,7 +101,7 @@ export const SetChannelAction = actionRef<{ channel: Channel }, UpdateState>(
 /**
  * Fetch origin, fast-forward the clone's default branch to the channel's target and install when the lockfile changed.
  * Refuses a dirty, diverged or switched clone, while the lander lands into it, and when incoming commits add a
- * `migrations/*.md` guide or bump the major version unless `{ allowMigration: true }` is passed.
+ * `migrations/*.md` guide unless `{ allowMigration: true }` is passed.
  */
 export const UpdateAction = actionRef<{ allowMigration?: boolean } | null, UpdateResult>(
   'update',
@@ -122,7 +114,7 @@ export const UpdateAction = actionRef<{ allowMigration?: boolean } | null, Updat
 export const MergeAction = actionRef<null, { id: ConversationId }>('update', 'merge')
 /**
  * Read incoming `migrations/*.md` guides pre-switch via `git show` and hand the upgrade over to `@ultimate`; returns
- * `@ultimate`'s conversation id. Only while `migration` is present and the clone is otherwise updatable.
+ * `@ultimate`'s conversation id. Only while `migrations` is present and the clone is otherwise updatable.
  */
 export const UpgradeAction = actionRef<null, { id: ConversationId }>('update', 'upgrade')
 

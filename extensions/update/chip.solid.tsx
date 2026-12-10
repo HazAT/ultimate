@@ -29,7 +29,7 @@ import {
   UpdateAction,
   UpgradeAction,
 } from './refs.ts'
-import type { Channel, Layers, MigrationInfo, UpdateResult, UpdateState } from './refs.ts'
+import type { Channel, Layers, UpdateResult, UpdateState } from './refs.ts'
 
 const short = (root: string) => root.replace(/^\/(?:home|Users)\/[^/]+/, '~')
 const layerLabels = { live: 'extensions, web', core: 'server', lockfile: 'lockfile', bin: 'bin' }
@@ -38,7 +38,7 @@ const actionClass = 'h-7 font-sans text-[12px]'
 const spinner = () => <LoaderCircle class="size-3 animate-spin" />
 const versionOf = (version?: string) => (version ? `v${version.replace(/^v/, '')}` : undefined)
 const behindLabelOf = (state: UpdateState) =>
-  `${state.targetTag ?? `${state.behind} new`} · ${state.migration ? 'upgrade' : 'update'}`
+  `${state.targetTag ?? `${state.behind} new`} · ${state.migrations?.length ? 'upgrade' : 'update'}`
 const updatedOf = (state: UpdateState) => (state.behind === 0 ? state.updated : undefined)
 const owesInstallOrRestart = (state: UpdateState) =>
   !state.behind && (state.install || state.restart)
@@ -188,18 +188,7 @@ function ChannelSwitch(props: { state: UpdateState; controls: UpdateControls }) 
   )
 }
 
-function MigrationCallout(props: { migration: MigrationInfo; from?: string; to?: string }) {
-  const detail = () =>
-    [
-      ...(props.migration.majorBump
-        ? [
-            props.from && props.to
-              ? `major version jump (${versionOf(props.from)} → ${versionOf(props.to)})`
-              : 'major version jump',
-          ]
-        : []),
-      ...(props.migration.files.length ? [props.migration.files.join(', ')] : []),
-    ].join(' · ')
+function MigrationCallout(props: { files: string[] }) {
   return (
     <div
       class="space-y-0.5 rounded-md border border-brand/30 bg-brand/5 px-2.5 py-2"
@@ -209,7 +198,7 @@ function MigrationCallout(props: { migration: MigrationInfo; from?: string; to?:
         <TriangleAlert class="size-3 shrink-0" />
         Migration guide in this update
       </div>
-      <div class="break-words text-foreground/85">{detail()}</div>
+      <div class="break-words text-foreground/85">{props.files.join(', ')}</div>
       <div class="text-muted-foreground">
         Let @ultimate review the guide and prepare before switching code.
       </div>
@@ -274,14 +263,8 @@ function Popup(props: { state: UpdateState; controls: UpdateControls }) {
                   )}
                 </Show>
               </div>
-              <Show when={state().migration}>
-                {(migration) => (
-                  <MigrationCallout
-                    from={state().version}
-                    migration={migration()}
-                    to={state().targetVersion}
-                  />
-                )}
+              <Show when={state().migrations?.length ? state().migrations : undefined}>
+                {(files) => <MigrationCallout files={files()} />}
               </Show>
               <Show when={state().summary}>
                 {(summary) => (
@@ -353,7 +336,7 @@ function Popup(props: { state: UpdateState; controls: UpdateControls }) {
               </Match>
               <Match when={state().noReleases}>
                 <div data-update-no-releases>
-                  No stable release (vX.Y.Z) on origin yet. Switch to Nightly for commits on origin/
+                  No stable release on origin yet. Switch to Nightly for commits on origin/
                   {branch()}.
                 </div>
               </Match>
@@ -492,7 +475,7 @@ function Action(props: { state: UpdateState; controls: UpdateControls }) {
           </Button>
         </Show>
       </Match>
-      <Match when={state().behind !== 0 && state().migration}>
+      <Match when={state().behind !== 0 && state().migrations?.length}>
         <Button
           class={actionClass}
           data-agent-confirm="Reads incoming migration guides and asks @ultimate to guide this upgrade."

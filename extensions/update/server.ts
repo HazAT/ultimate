@@ -33,12 +33,10 @@ import {
   MIGRATION_GUIDE_CAP,
   migrationsInRange,
   readMigrationGuides,
-  readVersion,
   resolveChannelTarget,
   SUMMARY_SYSTEM,
   summaryFor,
   updateMessages,
-  versionAtRef,
   withLock,
 } from './clone.ts'
 import {
@@ -51,7 +49,7 @@ import {
   UpdateAction,
   UpgradeAction,
 } from './refs.ts'
-import type { Channel, MigrationInfo, UpdateResult, UpdateState } from './refs.ts'
+import type { Channel, UpdateResult, UpdateState } from './refs.ts'
 import { UpdateApi } from './api.ts'
 import { AutomationsApi } from '../automations/api.ts'
 
@@ -378,14 +376,6 @@ async function locallyRefreshedState(host: ExtensionHost) {
 const isSelfHostedClone = async (host: ExtensionHost) =>
   (await realpath(host.ultimateRoot)) === (await realpath(host.projectRoot))
 
-const migrationReason = (migration: MigrationInfo, from?: string, to?: string) =>
-  [
-    ...(migration.majorBump
-      ? [from && to ? `major version jump (${from} → ${to})` : 'major version jump']
-      : []),
-    ...(migration.files.length ? [migration.files.join(', ')] : []),
-  ].join(' and ')
-
 const mergeInput = (branch: string, root: string, ahead: number, behind: number) =>
   [
     `Update with @ultimate: ${branch} in ${root} has diverged from origin/${branch} (${ahead} local ${ahead === 1 ? 'commit' : 'commits'}, ${behind} new upstream), so Update now can't fast-forward it.`,
@@ -396,7 +386,7 @@ const mergeInput = (branch: string, root: string, ahead: number, behind: number)
 
 function upgradeInput(
   root: string,
-  clone: Awaited<ReturnType<typeof cloneState>> & { remoteHead: string; migration: MigrationInfo },
+  clone: Awaited<ReturnType<typeof cloneState>> & { remoteHead: string; migrations: string[] },
   guides: { path: string; body: string }[],
   truncated: boolean,
 ) {
@@ -407,7 +397,7 @@ function upgradeInput(
       : ''
   const lines = [
     `Upgrade with @ultimate: ${root}${versionJump} — ${clone.behind} ${clone.behind === 1 ? 'commit' : 'commits'} to ${targetLabel} (${clone.head.slice(0, 7)}..${clone.remoteHead.slice(0, 7)}, ${clone.devCheckout ? 'dev checkout' : `${clone.channel} channel`}).`,
-    `Update paused before touching disk because this range includes ${migrationReason(clone.migration, clone.version, clone.targetVersion)}.`,
+    `Update paused before touching disk because this range adds ${clone.migrations.join(', ')}.`,
     ...(clone.diverged && clone.branch
       ? [
           `Note: ${clone.branch} also has ${clone.ahead} local ${clone.ahead === 1 ? 'commit' : 'commits'} diverged from ${targetLabel}; merge on a coordinator branch (git merge, never rebase/reset/force-push) after preparing.`,
@@ -490,7 +480,7 @@ async function apply(
       const target = await resolveChannelTarget(runGit, originDefault, channel, devCheckout)
       if (target.kind === 'no-releases')
         throw new Refusal(
-          `No stable release (vX.Y.Z) on origin yet; switch channel to nightly to pull ${originDefault}`,
+          `No stable release tag on origin yet; switch channel to nightly to pull ${originDefault}`,
         )
       if (target.kind === 'waiting-for-release')
         throw new Refusal(
@@ -501,10 +491,9 @@ async function apply(
     const admitAfterFetchBeforeMerge = async (state: Standing) => {
       const landing = await landingRefusalOrClosedStorage(host)
       if (landing || allowMigration) return landing
-      const [from, to] = await Promise.all([readVersion(root), versionAtRef(git, state.remote)])
-      const migration = await migrationsInRange(git, state.remote, from, to)
-      return migration
-        ? `This update includes a migration (${migrationReason(migration, from, to)}) — use Upgrade with @ultimate, or call update with { allowMigration: true } once prepared`
+      const files = await migrationsInRange(git, state.remote)
+      return files.length
+        ? `This update includes a migration (${files.join(', ')}) — use Upgrade with @ultimate, or call update with { allowMigration: true } once prepared`
         : undefined
     }
     moved = await fastForward(git, undefined, admitAfterFetchBeforeMerge, resolveTarget)
@@ -604,24 +593,20 @@ export const actions = {
       throw new Error('A preview never updates the clone it runs from')
     await refresh(host, false)
     const latest = reloadSharedState(host).latest!
-    if (!latest.migration) throw new Error('No pending migration in the incoming update')
+    if (!latest.migrations?.length) throw new Error('No pending migration in the incoming update')
     if (latest.refused && !latest.merge) throw new Error(latest.refused)
     const root = host.ultimateRoot
     const git = gitIn(root)
     const [channel, devCheckout] = await Promise.all([readChannel(host), isSelfHostedClone(host)])
     const clone = await cloneState(git, root, { channel, devCheckout })
-    if (!clone.remoteHead || !clone.migration)
+    if (!clone.remoteHead || !clone.migrations?.length)
       throw new Error('No pending migration in the incoming update')
-    const { guides, truncated } = await readMigrationGuides(
-      git,
-      clone.remoteHead,
-      clone.migration.files,
-    )
+    const { guides, truncated } = await readMigrationGuides(git, clone.remoteHead, clone.migrations)
     return submitToUltimate(
       host,
       upgradeInput(
         root,
-        { ...clone, remoteHead: clone.remoteHead, migration: clone.migration },
+        { ...clone, remoteHead: clone.remoteHead, migrations: clone.migrations },
         guides,
         truncated,
       ),

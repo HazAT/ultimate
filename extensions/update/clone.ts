@@ -6,37 +6,32 @@ import { readJson, writeJson } from '../../lib/json-file.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import { corePath, packagePath } from '../../lib/layers.ts'
 import { acquireLock } from '../../lib/lock.ts'
-import type { Channel, Layers, MigrationInfo, UpdateState } from './refs.ts'
+import type { Channel, Layers, UpdateState } from './refs.ts'
 
 export const FETCH_EVERY = 60 * 60_000
 export const MIGRATION_GUIDE_CAP = 24_000
 
-export type Semver = { major: number; minor: number; patch: number; prerelease?: string }
+export type Version = { major: number; minor: number; patch: number; prerelease?: string }
 
-const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/
-const RELEASE_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/
+const VERSION_RE =
+  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/
+const RELEASE_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 
-export function parseSemver(text: string | undefined): Semver | undefined {
-  const m = text && SEMVER_RE.exec(text.trim())
+export function parseVersion(text: string | undefined): Version | undefined {
+  const m = text && VERSION_RE.exec(text.trim())
   if (!m) return undefined
   return { major: +m[1], minor: +m[2], patch: +m[3], ...(m[4] ? { prerelease: m[4] } : {}) }
 }
 
-export const compareSemver = (a: Semver, b: Semver) =>
+export const compareVersion = (a: Version, b: Version) =>
   a.major - b.major || a.minor - b.minor || a.patch - b.patch
 
-export function isMajorBump(from: string | undefined, to: string | undefined) {
-  const a = parseSemver(from)
-  const b = parseSemver(to)
-  return a !== undefined && b !== undefined && b.major > a.major
-}
-
 export function pickLatestReleaseTag(tags: readonly string[]): string | undefined {
-  let best: { tag: string; semver: Semver } | undefined
+  let best: { tag: string; version: Version } | undefined
   for (const raw of tags) {
     const tag = raw.trim()
-    const semver = RELEASE_TAG_RE.test(tag) ? parseSemver(tag) : undefined
-    if (semver && (!best || compareSemver(semver, best.semver) > 0)) best = { tag, semver }
+    const version = RELEASE_TAG_RE.test(tag) ? parseVersion(tag) : undefined
+    if (version && (!best || compareVersion(version, best.version) > 0)) best = { tag, version }
   }
   return best?.tag
 }
@@ -49,7 +44,7 @@ export async function latestReleaseTag(git: Git, originDefault: string) {
 }
 
 const validVersion = (value: unknown) =>
-  typeof value === 'string' && parseSemver(value) ? value.trim() : undefined
+  typeof value === 'string' && parseVersion(value) ? value.trim() : undefined
 
 export const readVersion = async (root: string) =>
   validVersion(
@@ -67,23 +62,14 @@ export async function versionAtRef(git: Git, ref: string) {
   }
 }
 
-export async function migrationsInRange(
-  git: Git,
-  target: string,
-  fromVersion: string | undefined,
-  toVersion: string | undefined,
-): Promise<MigrationInfo | undefined> {
-  const files = (
+export async function migrationsInRange(git: Git, target: string): Promise<string[]> {
+  return (
     await git('diff', '--name-only', '--diff-filter=A', `HEAD...${target}`, '--', 'migrations/')
   )
     .split('\n')
     .map((line) => line.trim())
     .filter((file) => file.endsWith('.md') && file !== 'migrations/README.md')
     .toSorted()
-  const majorBump = isMajorBump(fromVersion, toVersion)
-  return files.length || majorBump
-    ? { files, ...(majorBump ? { majorBump: true as const } : {}) }
-    : undefined
 }
 
 export async function readMigrationGuides(
@@ -251,13 +237,15 @@ export async function cloneState(
     git('diff', '--name-only', 'HEAD', state.remote),
     git('rev-parse', state.remote),
   ])
-  const targetVersion = await versionAtRef(git, remoteHead)
-  const migration = await migrationsInRange(git, remoteHead, version, targetVersion)
+  const [targetVersion, migrations] = await Promise.all([
+    versionAtRef(git, remoteHead),
+    migrationsInRange(git, remoteHead),
+  ])
   return {
     ...result,
     remoteHead,
     ...(targetVersion ? { targetVersion } : {}),
-    ...(migration ? { migration } : {}),
+    ...(migrations.length ? { migrations } : {}),
     commits: log
       .split('\n')
       .filter(Boolean)
