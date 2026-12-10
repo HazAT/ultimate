@@ -79,13 +79,13 @@ export function useThreadsOf(source: Accessor<ConversationId | undefined>) {
   )
 }
 
-export function useComposerStarts() {
+function useComposerStarts() {
   const transcript = useTranscript()
   return createMemo(() => {
-    const starts = new Map<ConversationId, EntryId>()
+    const starts = new Set<ConversationId>()
     for (const entry of transcript())
       if (NoteEntry.is(entry) && entry.data.event === 'started' && entry.data.message)
-        starts.set(entry.data.thread, entry.id)
+        starts.add(entry.data.thread)
     return starts
   })
 }
@@ -96,7 +96,8 @@ export function useThreadsByEntry(source: Accessor<ConversationId | undefined>) 
   return createMemo(() => {
     const byEntry = new Map<EntryId, ConversationSummary[]>()
     for (const thread of threads()) {
-      const at = starts().get(thread.id) ?? thread.forkOf!.at
+      if (starts().has(thread.id)) continue
+      const at = thread.forkOf!.at
       byEntry.set(at, [...(byEntry.get(at) ?? []), thread])
     }
     return byEntry

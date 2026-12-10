@@ -13,13 +13,7 @@ import {
 } from '@/sdk/solid'
 import type { ConversationSummary } from '@/sdk/solid'
 import { useConcluded } from '../conversations/ui.solid.tsx'
-import {
-  useComposerStarts,
-  useThreadsByEntry,
-  useOpenThread,
-  useOpenThreads,
-  useReplies,
-} from './state.solid.tsx'
+import { useThreadsByEntry, useOpenThread, useOpenThreads, useReplies } from './state.solid.tsx'
 
 export function RepliesMark(props: { conversation: ConversationId; entry: EntryId }) {
   const byEntry = useThreadsByEntry(() => props.conversation)
@@ -28,14 +22,9 @@ export function RepliesMark(props: { conversation: ConversationId; entry: EntryI
   const concluded = useConcluded()
   const { open, current } = useOpenThread()
   const now = useNow(60_000)
-  const starts = useComposerStarts()
-  const posted = () => [...starts().values()].includes(props.entry)
   return (
     <Show when={threads().length > 0}>
-      <div
-        class={cn('flex min-w-0 flex-col gap-0.5', posted() && '-mt-8 md:pr-44 max-md:-mt-2')}
-        data-thread-replies={props.entry}
-      >
+      <div class="flex min-w-0 flex-col gap-0.5" data-thread-replies={props.entry}>
         <For each={threads()} keyed={(thread) => thread.id}>
           {(thread) => {
             const count = () => replies(thread().id)
@@ -77,7 +66,7 @@ export function RepliesMark(props: { conversation: ConversationId; entry: EntryI
                 <Show when={closed()}>
                   <span class="shrink-0 text-muted-foreground/60">· closed</span>
                 </Show>
-                <Show when={!posted() && !thread().busy && last()}>
+                <Show when={!thread().busy && last()}>
                   {(at) => (
                     <span class="ml-auto shrink-0 text-muted-foreground/60 max-sm:hidden">
                       {formatAgo(at(), now(), { ago: true })}
