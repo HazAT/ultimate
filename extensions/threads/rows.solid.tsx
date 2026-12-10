@@ -1,3 +1,4 @@
+import type { ToolCall } from '@earendil-works/pi-ai'
 import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
 import { MessagesSquare } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
@@ -9,6 +10,7 @@ import {
   formatAgo,
   showSurface,
   switchConversation,
+  useCompact,
   useConversationId,
   useNow,
 } from '@/sdk/solid'
@@ -23,10 +25,23 @@ import {
   useReplies,
 } from './state.solid.tsx'
 
-function ownsTail(entry: EntryRecord, blocks?: readonly number[]) {
+function ownsHostBlock(
+  entry: EntryRecord,
+  blocks: readonly number[] | undefined,
+  compact: ReturnType<ReturnType<typeof useCompact>>,
+) {
   if (entry.kind !== 'pi.assistant' || !blocks) return true
   const message = entry.model?.[0]
   if (message?.role !== 'assistant' || message.content.length === 0) return true
+  if (compact) {
+    const visible = message.content.findLastIndex(
+      (part): part is ToolCall =>
+        part.type === 'toolCall' &&
+        compact.keeps(part) &&
+        (!compact.thread || compact.thread({ entry, calls: [part] }) === true),
+    )
+    if (visible >= 0) return blocks.includes(visible)
+  }
   return blocks.includes(message.content.length - 1)
 }
 
@@ -106,8 +121,9 @@ export function ThreadedMessage(props: {
 }) {
   const byEntry = useThreadsByEntry(() => props.entry.conversationId)
   const hosts = useInlineThreadHosts()
+  const compact = useCompact()
   const threads = createMemo(() =>
-    ownsTail(props.entry, props.blocks) && hosts().has(props.entry.id)
+    ownsHostBlock(props.entry, props.blocks, compact()) && hosts().has(props.entry.id)
       ? (byEntry().get(props.entry.id) ?? [])
       : [],
   )

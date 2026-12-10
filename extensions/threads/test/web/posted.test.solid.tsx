@@ -404,6 +404,95 @@ it('wraps assistant messages with forked threads (including closing tool-result 
   expect(host.getAttribute('data-selected')).toBe('true')
 })
 
+it('places the unified thread card on the visible compact fragment when trailing tool calls collapse', async () => {
+  await registry.setLoaders({
+    'extensions/compact/web.solid.tsx': async () => ({
+      default: defineWebExtension({
+        compact: {
+          when: () => true,
+          tools: ['ask'],
+          thread: (row) => row.calls.some((call) => call.name === 'ask'),
+        },
+      }),
+    }),
+    'extensions/threads/web.solid.tsx': async () => ({
+      default: defineWebExtension({
+        panels: [{ id: 'threads', title: 'Thread', tab: false, component: () => null }],
+      }),
+    }),
+  })
+  const splitEntry: EntryRecord = {
+    id: assistantEntryId,
+    conversationId: source,
+    kind: 'pi.assistant',
+    data: {},
+    model: [
+      {
+        role: 'assistant',
+        content: [
+          { type: 'toolCall', id: 'call-ask', name: 'ask', arguments: {} },
+          { type: 'toolCall', id: 'call-read', name: 'read', arguments: {} },
+        ],
+        api: 'responses',
+        provider: 'faux',
+        model: 'faux-1',
+        usage: {
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 0,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+        stopReason: 'toolUse',
+        timestamp: 1_700_000_000_000,
+      },
+    ],
+  }
+  const toolResultEntry: EntryRecord = {
+    id: toolResultEntryId,
+    conversationId: source,
+    kind: 'pi.tool-result',
+    data: {},
+    model: [
+      {
+        role: 'toolResult',
+        toolCallId: 'call-read',
+        toolName: 'read',
+        content: [{ type: 'text', text: 'ok' }],
+        isError: false,
+        timestamp: 1_700_000_001_000,
+      },
+    ],
+  }
+  const { frame } = createTranscriptFrame(() => [splitEntry, toolResultEntry])
+  const view = renderSolid(() => (
+    <ExtensionName value="threads">
+      <ConversationScope value={source}>
+        <Transcript value={frame}>
+          <div data-visible-part>
+            <ThreadedMessage blocks={[0]} core={<p>Visible ask card</p>} entry={splitEntry} />
+          </div>
+          <div data-collapsed-part>
+            <ThreadedMessage blocks={[1]} core={<p>Collapsed read call</p>} entry={splitEntry} />
+          </div>
+          <RepliesMark conversation={source} entry={assistantEntryId} />
+        </Transcript>
+      </ConversationScope>
+    </ExtensionName>
+  ))
+  await settle()
+  flush()
+
+  expect(
+    view.querySelector(`[data-visible-part] [data-thread-host="${assistantEntryId}"]`),
+  ).not.toBeNull()
+  expect(
+    view.querySelector(`[data-collapsed-part] [data-thread-host="${assistantEntryId}"]`),
+  ).toBeNull()
+  expect(view.querySelectorAll(`[data-thread-replies="${assistantEntryId}"]`)).toHaveLength(1)
+})
+
 it('keeps the open thread panel mounted across uiState server confirmations', async () => {
   let mounts = 0
   function Probe() {
