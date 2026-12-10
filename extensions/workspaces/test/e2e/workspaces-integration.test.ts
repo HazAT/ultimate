@@ -2857,3 +2857,32 @@ it.concurrent('a conversation whose checkout is gone can still message', async (
   expect(JSON.stringify(sent)).toContain('Message 1 sent.')
   expect(f.writes).toBe(0)
 })
+
+it.concurrent('checks stale references in the project subdirectory rather than the repository root', async () => {
+  const paths = await repository()
+  const repoRoot = paths.projectRoot
+  const appRoot = join(repoRoot, 'packages/app')
+  await mkdir(join(repoRoot, 'docs'), { recursive: true })
+  await writeFile(join(repoRoot, 'docs/kept.md'), '')
+  await writeFile(join(repoRoot, 'AGENTS.md'), 'See `docs/missing-at-root.md`.\n')
+  await mkdir(join(appRoot, 'docs'), { recursive: true })
+  await writeFile(join(appRoot, 'docs/kept.md'), '')
+  await writeFile(join(appRoot, 'AGENTS.md'), 'See `docs/kept.md`.\n')
+  await git(repoRoot, 'add', '.')
+  await git(repoRoot, 'commit', '-qm', 'add subdir project')
+
+  const f = await lander({ checks: [] }, { ...paths, projectRoot: appRoot })
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const workspace = (await f.service.get(id, context))!
+  await writeFile(
+    join(workspace.path, 'packages/app/AGENTS.md'),
+    'See `docs/kept.md` and `docs/gone.md`.\n',
+  )
+  await git(workspace.path, 'add', 'packages/app/AGENTS.md')
+  await git(workspace.path, 'commit', '-qm', 'stale ref in subdir')
+  await f.service.submit(id, 'None', context)
+  const [report] = await submitted(f, id)
+  expect(report).toContain('Stale reference: AGENTS.md:1: `docs/gone.md` does not exist')
+  expect(report).not.toContain('missing-at-root.md')
+})

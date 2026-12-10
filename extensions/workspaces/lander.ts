@@ -5,10 +5,10 @@ import type {
   Tx,
 } from '@earendil-works/pi-durable'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { mkdir, readdir, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { copyJson } from '@earendil-works/chord/json'
 import type { Context } from '@earendil-works/chord/context'
@@ -115,6 +115,7 @@ type Host = Pick<
   ExtensionHost,
   | 'home'
   | 'ultimateRoot'
+  | 'projectRoot'
   | 'harness'
   | 'projectSettings'
   | 'doc'
@@ -777,9 +778,15 @@ export function createLander(
                 `${await git(path, 'log', '--oneline', '-3')}\n${await git(path, 'status', '--short')}`.trim(),
                 'Submit again.',
               )
+            const rel = relative(await realpath(source), await realpath(host.projectRoot))
+            const scoped =
+              rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+                ? join(path, rel)
+                : path
+            const refsRoot = existsSync(scoped) ? scoped : path
             const refs = touchedBy(
-              staleRefs(path, await projectFiles(path)),
-              lines(await git(path, 'diff', '--name-only', base, 'HEAD')),
+              staleRefs(refsRoot, await projectFiles(refsRoot)),
+              lines(await git(refsRoot, 'diff', '--name-only', '--relative', base, 'HEAD')),
             ).map(formatStaleRef)
             checkedIntegration = await runtime.memo<CheckedIntegration>(
               `prepared:${id}:${attempt}`,
