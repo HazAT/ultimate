@@ -55,6 +55,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   }
 })
 
+import { Show } from 'solid-js'
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import {
   ConversationScope,
@@ -65,7 +66,8 @@ import {
 } from '@/sdk/solid'
 import { NoteEntry } from '../../entries.shared.ts'
 import { NoteRow } from '../../note.solid.tsx'
-import { RepliesMark } from '../../rows.solid.tsx'
+import { RepliesMark, ThreadedMessage } from '../../rows.solid.tsx'
+import { useOpenThread } from '../../state.solid.tsx'
 
 const agent = createAgent()
 const server = fakeSubscriptions(harness.sources)
@@ -73,8 +75,12 @@ harness.server = server
 const source = parseConversationId(10)
 const postedThread = parseConversationId(11)
 const ordinaryThread = parseConversationId(12)
+const assistantThread = parseConversationId(13)
 const ordinaryEntry = parseEntryId(100)
 const postedEntryId = parseEntryId(101)
+const assistantEntryId = parseEntryId(102)
+const toolResultEntryId = parseEntryId(103)
+const customEntryId = parseEntryId(104)
 const stream = () => harness.sources.at(-1)!
 
 const PNG_1X1 =
@@ -152,7 +158,15 @@ beforeEach(async () => {
       busy: false,
       label: 'thread',
       title: 'Side question',
-      forkOf: { conversationId: source, at: ordinaryEntry },
+      forkOf: { conversationId: source, at: customEntryId },
+      answerAt: 1_700_000_060_000,
+    },
+    {
+      id: assistantThread,
+      busy: false,
+      label: 'thread',
+      title: 'Assistant follow-up',
+      forkOf: { conversationId: source, at: toolResultEntryId },
       answerAt: 1_700_000_060_000,
     },
   ])
@@ -176,7 +190,7 @@ it('opens the thread on card click, skips interactive children and text selectio
         <Transcript value={frame}>
           <NoteRow core={null} entry={entry} />
           <RepliesMark conversation={source} entry={postedEntryId} />
-          <RepliesMark conversation={source} entry={ordinaryEntry} />
+          <RepliesMark conversation={source} entry={customEntryId} />
         </Transcript>
       </ConversationScope>
     </ExtensionName>
@@ -185,7 +199,7 @@ it('opens the thread on card click, skips interactive children and text selectio
   flush()
 
   expect(view.querySelectorAll(`[data-thread-replies="${postedEntryId}"]`)).toHaveLength(1)
-  expect(view.querySelector(`[data-thread-replies="${ordinaryEntry}"]`)?.textContent).toContain(
+  expect(view.querySelector(`[data-thread-replies="${customEntryId}"]`)?.textContent).toContain(
     'Side question',
   )
   expect(view.querySelector(`[data-thread-posted="${postedEntryId}"]`)?.textContent).toContain(
@@ -297,4 +311,143 @@ it('records agent attribution via the footer button without double-firing and re
   expect(view.querySelector(`[data-thread="${postedThread}"]`)?.getAttribute('data-selected')).toBe(
     'true',
   )
+})
+
+it('wraps assistant messages with forked threads (including closing tool-result forks) and avoids duplicate RepliesMark', async () => {
+  const assistantEntry: EntryRecord = {
+    id: assistantEntryId,
+    conversationId: source,
+    kind: 'pi.assistant',
+    data: {},
+    model: [
+      {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'Answer text' },
+          { type: 'toolCall', id: 'call-1', name: 'read', arguments: {} },
+        ],
+        api: 'responses',
+        provider: 'faux',
+        model: 'faux-1',
+        usage: {
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 0,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+        stopReason: 'toolUse',
+        timestamp: 1_700_000_000_000,
+      },
+    ],
+  }
+  const toolResultEntry: EntryRecord = {
+    id: toolResultEntryId,
+    conversationId: source,
+    kind: 'pi.tool-result',
+    data: {},
+    model: [
+      {
+        role: 'toolResult',
+        toolCallId: 'call-1',
+        toolName: 'read',
+        content: [{ type: 'text', text: 'ok' }],
+        isError: false,
+        timestamp: 1_700_000_001_000,
+      },
+    ],
+  }
+  const { frame } = createTranscriptFrame(() => [assistantEntry, toolResultEntry])
+  const view = renderSolid(() => (
+    <ExtensionName value="threads">
+      <ConversationScope value={source}>
+        <Transcript value={frame}>
+          <ThreadedMessage
+            core={
+              <section>
+                <p>Assistant answer body</p>
+                <div data-ui="tool">
+                  <span>tool output</span>
+                </div>
+              </section>
+            }
+            entry={assistantEntry}
+          />
+          <RepliesMark conversation={source} entry={assistantEntryId} />
+        </Transcript>
+      </ConversationScope>
+    </ExtensionName>
+  ))
+  await settle()
+  flush()
+
+  expect(view.querySelectorAll(`[data-thread-replies="${assistantEntryId}"]`)).toHaveLength(1)
+  const host = view.querySelector(`[data-thread-host="${assistantEntryId}"]`)!
+  expect(host).not.toBeNull()
+  expect(host.textContent).toContain('Assistant follow-up')
+
+  host.querySelector<HTMLElement>('[data-ui="tool"] span')!.click()
+  await uiState.flush()
+  expect(harness.writes).toEqual([])
+
+  host.querySelector('p')!.click()
+  await uiState.flush()
+  flush()
+  expect(harness.writes).toContainEqual(
+    expect.objectContaining({
+      key: 'ext.threads.open',
+      value: { [source]: assistantThread },
+      who: 'person',
+    }),
+  )
+  expect(host.getAttribute('data-selected')).toBe('true')
+})
+
+it('keeps the open thread panel mounted across uiState server confirmations', async () => {
+  let mounts = 0
+  function Probe() {
+    const { current, open } = useOpenThread()
+    return (
+      <div>
+        <button
+          id="open-probe"
+          onClick={() => open(source, { thread: postedThread })}
+          type="button"
+        >
+          open
+        </button>
+        <Show when={current()} keyed>
+          {(item) => {
+            mounts++
+            return <span data-probe={'thread' in item ? item.thread : item.at} />
+          }}
+        </Show>
+      </div>
+    )
+  }
+  const view = renderSolid(() => (
+    <ExtensionName value="threads">
+      <ConversationScope value={source}>
+        <Probe />
+      </ConversationScope>
+    </ExtensionName>
+  ))
+  await settle()
+  flush()
+
+  view.querySelector<HTMLButtonElement>('#open-probe')!.click()
+  await uiState.flush()
+  flush()
+  expect(mounts).toBe(1)
+
+  uiState.receive({
+    [UI_REVISION]: 99,
+    'ext.threads.open': { [source]: postedThread },
+    'ext.threads.draft': {},
+    'shell.panel': 'threads',
+    'shell.panelOpen': true,
+  })
+  flush()
+  expect(mounts).toBe(1)
 })

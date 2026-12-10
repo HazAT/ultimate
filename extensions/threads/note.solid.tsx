@@ -21,9 +21,9 @@ import type { ThreadNote } from './refs.ts'
 import { useOpenThread, useReplies } from './state.solid.tsx'
 
 const INTERACTIVE =
-  'a, button, input, textarea, select, summary, [role="button"], [role="link"], [data-zoom-image], [data-message-actions]'
+  'a, button, input, textarea, select, label, summary, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="slider"], [data-zoom-image], [data-message-actions], [data-ui="tool"], [data-questions-card]'
 
-function opensThread(event: MouseEvent, card: HTMLElement) {
+export function opensThread(event: MouseEvent, card: HTMLElement) {
   if (event.defaultPrevented || event.button !== 0) return false
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false
   const target = event.target

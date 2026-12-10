@@ -1,6 +1,7 @@
-import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
 import { MessagesSquare } from '@lucide/solid'
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import { createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
@@ -13,67 +14,177 @@ import {
 } from '@/sdk/solid'
 import type { ConversationSummary } from '@/sdk/solid'
 import { useConcluded } from '../conversations/ui.solid.tsx'
-import { useThreadsByEntry, useOpenThread, useOpenThreads, useReplies } from './state.solid.tsx'
+import { opensThread } from './note.solid.tsx'
+import {
+  useInlineThreadHosts,
+  useThreadsByEntry,
+  useOpenThread,
+  useOpenThreads,
+  useReplies,
+} from './state.solid.tsx'
 
-export function RepliesMark(props: { conversation: ConversationId; entry: EntryId }) {
-  const byEntry = useThreadsByEntry(() => props.conversation)
-  const threads = createMemo(() => byEntry().get(props.entry) ?? [])
-  const replies = useReplies(threads)
+function ownsTail(entry: EntryRecord, blocks?: readonly number[]) {
+  if (entry.kind !== 'pi.assistant' || !blocks) return true
+  const message = entry.model?.[0]
+  if (message?.role !== 'assistant' || message.content.length === 0) return true
+  return blocks.includes(message.content.length - 1)
+}
+
+function ReplyRows(props: {
+  conversation: ConversationId
+  threads: readonly ConversationSummary[]
+  inline?: boolean
+}) {
+  const replies = useReplies(() => props.threads)
   const concluded = useConcluded()
   const { open, viewing } = useOpenThread()
   const now = useNow(60_000)
   return (
+    <For each={props.threads} keyed={(thread) => thread.id}>
+      {(thread) => {
+        const count = () => replies(thread().id)
+        const closed = () => concluded().includes(thread().id)
+        const shown = () => viewing(thread().id)
+        const last = () => thread().answerAt ?? thread().inputAt
+        return (
+          <Button
+            aria-label={`Open thread #${thread().id}: ${thread().title ?? 'Thread'}`}
+            data-selected={shown() ? 'true' : undefined}
+            class={cn(
+              props.inline
+                ? 'group/replies flex h-auto w-full min-w-0 items-center justify-start gap-2 rounded-sm py-0.5 font-mono text-[11px] font-normal text-muted-foreground'
+                : 'group/replies -mx-2 flex h-7 w-[calc(100%+1rem)] min-w-0 items-center justify-start gap-2 rounded-md px-2 font-mono text-[11px] font-normal text-muted-foreground hover:bg-muted/50',
+              !props.inline && shown() && 'bg-muted/50',
+            )}
+            data-thread={thread().id}
+            data-ui="transcript-meta"
+            onClick={() => open(props.conversation, { thread: thread().id })}
+            size={null}
+            title={closed() ? 'Open the closed thread' : 'Open the thread beside this one'}
+            variant={null}
+          >
+            <MessagesSquare aria-hidden="true" class="size-3 shrink-0 text-brand" />
+            <Show when={count()}>
+              {(n) => (
+                <span
+                  class={cn(
+                    'shrink-0 font-medium text-brand',
+                    props.inline
+                      ? 'group-hover/thread-card:underline group-hover/replies:underline'
+                      : 'group-hover/replies:underline',
+                  )}
+                >
+                  {n() === 1 ? '1 reply' : `${n()} replies`}
+                </span>
+              )}
+            </Show>
+            <Show when={thread().busy}>
+              <Shimmer class="shrink-0">replying…</Shimmer>
+            </Show>
+            <span class="min-w-0 truncate text-foreground/80">{thread().title ?? 'Thread'}</span>
+            <Show when={closed()}>
+              <span class="shrink-0 text-muted-foreground/60">· closed</span>
+            </Show>
+            <Show when={!thread().busy && last()}>
+              {(at) => (
+                <span class="ml-auto shrink-0 text-muted-foreground/60 max-sm:hidden">
+                  {formatAgo(at(), now(), { ago: true })}
+                </span>
+              )}
+            </Show>
+          </Button>
+        )
+      }}
+    </For>
+  )
+}
+
+export function ThreadedMessage(props: {
+  entry: EntryRecord
+  blocks?: readonly number[]
+  core: JSX.Element
+}) {
+  const byEntry = useThreadsByEntry(() => props.entry.conversationId)
+  const hosts = useInlineThreadHosts()
+  const threads = createMemo(() =>
+    ownsTail(props.entry, props.blocks) && hosts().has(props.entry.id)
+      ? (byEntry().get(props.entry.id) ?? [])
+      : [],
+  )
+  return (
+    <Show when={threads().length > 0} fallback={props.core}>
+      <ThreadedCard core={props.core} entry={props.entry} threads={threads()} />
+    </Show>
+  )
+}
+
+function ThreadedCard(props: {
+  entry: EntryRecord
+  threads: readonly ConversationSummary[]
+  core: JSX.Element
+}) {
+  const { open, viewing } = useOpenThread()
+  const isUser = () => props.entry.kind === 'pi.user'
+  const active = () => props.threads.find((thread) => viewing(thread.id))
+  const shown = () => active() !== undefined
+  let card: HTMLDivElement | undefined
+  onSettled(() => {
+    const element = card
+    if (!element) return undefined
+    const onClick = (event: MouseEvent) => {
+      const target = active() ?? props.threads[0]
+      if (target && opensThread(event, element))
+        open(props.entry.conversationId, { thread: target.id })
+    }
+    element.addEventListener('click', onClick)
+    return () => element.removeEventListener('click', onClick)
+  })
+  return (
+    <div
+      class={cn(
+        'group/thread-card flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border transition-colors',
+        isUser()
+          ? 'mt-3 first:mt-0 border-border/70 bg-secondary/60 hover:border-brand/40 hover:bg-secondary/80'
+          : 'mt-2 border-border/60 hover:border-brand/40 hover:bg-muted/20',
+        shown() && (isUser() ? 'border-brand/45 bg-secondary/80' : 'border-brand/45 bg-muted/20'),
+      )}
+      data-selected={shown() ? 'true' : undefined}
+      data-thread-host={props.entry.id}
+      ref={(element) => (card = element)}
+    >
+      <div
+        class={cn(
+          'min-w-0 [&_[data-message-actions]]:cursor-default',
+          isUser()
+            ? '[&_.is-user]:mt-0 [&_.is-user]:gap-0 [&_.is-user>div>div]:rounded-none [&_.is-user>div>div]:border-0 [&_.is-user>div>div]:bg-transparent [&_.is-user>div>div]:pb-1 [&_[data-message-actions]]:mt-0 [&_[data-message-actions]]:px-3.5 [&_[data-message-actions]]:pb-1'
+            : 'px-3.5 py-2.5 [&>section]:mt-0',
+        )}
+      >
+        {props.core}
+      </div>
+      <div
+        class={cn(
+          'flex min-w-0 flex-col gap-0.5 border-t border-border/50 bg-muted/25 px-3.5 py-1.5 transition-colors group-hover/thread-card:bg-muted/50',
+          shown() && 'bg-muted/50',
+        )}
+        data-thread-replies={props.entry.id}
+      >
+        <ReplyRows conversation={props.entry.conversationId} inline threads={props.threads} />
+      </div>
+    </div>
+  )
+}
+
+export function RepliesMark(props: { conversation: ConversationId; entry: EntryId }) {
+  const byEntry = useThreadsByEntry(() => props.conversation)
+  const hosts = useInlineThreadHosts()
+  const threads = createMemo(() =>
+    hosts().has(props.entry) ? [] : (byEntry().get(props.entry) ?? []),
+  )
+  return (
     <Show when={threads().length > 0}>
       <div class="flex min-w-0 flex-col gap-0.5" data-thread-replies={props.entry}>
-        <For each={threads()} keyed={(thread) => thread.id}>
-          {(thread) => {
-            const count = () => replies(thread().id)
-            const closed = () => concluded().includes(thread().id)
-            const shown = () => viewing(thread().id)
-            const last = () => thread().answerAt ?? thread().inputAt
-            return (
-              <Button
-                aria-label={`Open thread #${thread().id}: ${thread().title ?? 'Thread'}`}
-                data-selected={shown() ? 'true' : undefined}
-                class={cn(
-                  'group/replies -mx-2 flex h-7 w-[calc(100%+1rem)] min-w-0 items-center justify-start gap-2 rounded-md px-2 font-mono text-[11px] font-normal text-muted-foreground hover:bg-muted/50',
-                  shown() && 'bg-muted/50',
-                )}
-                data-thread={thread().id}
-                data-ui="transcript-meta"
-                onClick={() => open(props.conversation, { thread: thread().id })}
-                size={null}
-                title={closed() ? 'Open the closed thread' : 'Open the thread beside this one'}
-                variant={null}
-              >
-                <MessagesSquare class="size-3 shrink-0 text-brand" />
-                <Show when={count()}>
-                  {(n) => (
-                    <span class="shrink-0 font-medium text-brand group-hover/replies:underline">
-                      {n() === 1 ? '1 reply' : `${n()} replies`}
-                    </span>
-                  )}
-                </Show>
-                <Show when={thread().busy}>
-                  <Shimmer class="shrink-0">replying…</Shimmer>
-                </Show>
-                <span class="min-w-0 truncate text-foreground/80">
-                  {thread().title ?? 'Thread'}
-                </span>
-                <Show when={closed()}>
-                  <span class="shrink-0 text-muted-foreground/60">· closed</span>
-                </Show>
-                <Show when={!thread().busy && last()}>
-                  {(at) => (
-                    <span class="ml-auto shrink-0 text-muted-foreground/60 max-sm:hidden">
-                      {formatAgo(at(), now(), { ago: true })}
-                    </span>
-                  )}
-                </Show>
-              </Button>
-            )
-          }}
-        </For>
+        <ReplyRows conversation={props.conversation} threads={threads()} />
       </div>
     </Show>
   )
