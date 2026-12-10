@@ -153,6 +153,12 @@ async function cleanHead(cwd: string, signal?: AbortSignal) {
   return { commit, tree, prefix }
 }
 
+const hasCommit = (dir: string) =>
+  exec('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: dir, timeout: 30000 }).then(
+    () => true,
+    () => false,
+  )
+
 async function snapshot(cwd: string) {
   const index = join(tmpdir(), `ultimate-tester-${randomUUID()}.index`)
   const env = {
@@ -662,7 +668,11 @@ export default function tester(
               testReason?: string
             }
             const matched = testCommand(args.command)
-            if (matched && !testReason?.trim()) throw new Error(refusal(args.command, matched))
+            const cwd = api.env?.cwd
+            const testCanRun = async () =>
+              !cwd || hasCommit(matched?.dir === undefined ? cwd : resolve(cwd, matched.dir))
+            if (matched && !testReason?.trim() && (await testCanRun()))
+              throw new Error(refusal(args.command, matched))
             if (matched && testReason) {
               const profile = await api.snapshot(Profile, api.conversationId, context)
               await api.commit(async (tx) => {

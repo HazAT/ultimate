@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { createModels } from '@earendil-works/pi-ai/models'
 import {
   fauxAssistantMessage,
@@ -7,13 +8,28 @@ import {
 import { createRegistry, defineExtension, Harness, MemoryStorage } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { ActionContext } from '../../../server/actions.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
 import { context } from '../../../server/harness.ts'
 import { temp } from '../../../test/helpers.ts'
 import { testCommand } from '../matcher.ts'
 import tester, { actions } from '../server.ts'
+
+/** Folders `git rev-parse --verify HEAD` finds a commit in; `git` fails everywhere else, as outside a checkout. */
+const checkouts = new Set<string>()
+vi.mock('../../../lib/exec.ts', async (original) => ({
+  ...(await original<typeof import('../../../lib/exec.ts')>()),
+  exec: async (file: string, args: string[], options: { cwd: string }) => {
+    if (
+      file === 'git' &&
+      args.join(' ') === 'rev-parse --verify --quiet HEAD' &&
+      checkouts.has(options.cwd)
+    )
+      return { stdout: '', stderr: '' }
+    throw new Error(`fatal: not a git repository: ${options.cwd}`)
+  },
+}))
 
 it('matches test runners wherever they run in a command, alone only as one plain command', () => {
   const alone = (command: string) => ({ matched: command, alone: true })
@@ -75,7 +91,7 @@ it('matches test runners wherever they run in a command, alone only as one plain
     expect(testCommand(command)).toBeUndefined()
 })
 
-it('refuses a test command in bash, and runs it with testReason, logging the reason for the overrides action', async () => {
+it('refuses a test command in bash where `test` can run, and runs it with testReason, logging the reason for the overrides action', async () => {
   const cwd = await temp('ultimate-tester-')
   const registry = createRegistry()
   const models = createModels()
@@ -130,6 +146,11 @@ it('refuses a test command in bash, and runs it with testReason, logging the rea
         text: result.content.map((block) => (block.type === 'text' ? block.text : '')).join(''),
       }
     }
+    expect(await bash({ command: 'pnpm test' })).toEqual({
+      isError: false,
+      text: 'ran {"command":"pnpm test"}',
+    })
+    checkouts.add(cwd).add(join(cwd, 'app'))
     const refused = await bash({ command: 'pnpm test extensions/x/' })
     expect(refused.isError).toBe(true)
     expect(refused.text).toContain('test { command: "pnpm test extensions/x/" }')
