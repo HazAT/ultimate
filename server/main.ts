@@ -172,14 +172,12 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
       detach()
     }
   }
-  let viteWatchFailed = false
+  const failedViteWatchPaths = new Set<string>()
   const reportViteWatchFailure = (error: Error) => {
-    if (viteWatchFailed) return
-    viteWatchFailed = true
-    notice({
-      level: 'error',
-      message: watchFailure((error as NodeJS.ErrnoException).path ?? projectRoot, error),
-    })
+    const path = (error as NodeJS.ErrnoException).path ?? projectRoot
+    if (failedViteWatchPaths.has(path)) return
+    failedViteWatchPaths.add(path)
+    notice({ level: 'error', message: watchFailure(path, error) })
   }
   watch((watcher) => {
     watcher.on('change', restartViteOnConfigChangeWithoutHmr)

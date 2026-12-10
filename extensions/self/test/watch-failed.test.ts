@@ -2,7 +2,7 @@ import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import { context } from '../../../server/harness.ts'
-import { fauxServer, post, removeTemp, temp, until } from '../../../test/helpers.ts'
+import { fauxServer, notices, post, removeTemp, temp, until } from '../../../test/helpers.ts'
 
 // PR #631: a failed file watch stopped live reload with only a log line; now @ultimate hears it once, with the fix.
 it('tells @ultimate once when a file watch fails, naming the folder, the error and the fix', async () => {
@@ -23,6 +23,7 @@ it('tells @ultimate once when a file watch fails, naming the folder, the error a
       })
     server.vite.watcher.emit('error', failure('/project/.ultimate'))
     server.vite.watcher.emit('error', failure('/project/extensions'))
+    server.vite.watcher.emit('error', failure('/project/.ultimate'))
     const reported = async () =>
       (await ultimate.context(context)).entries.filter(
         (entry) => entry.kind === 'self.watch-failed',
@@ -34,6 +35,12 @@ it('tells @ultimate once when a file watch fails, naming the folder, the error a
     expect(JSON.stringify(entry.model)).toMatch(
       /Cannot watch \/project\/\.ultimate: EMFILE.*ulimit -n.*restart Ultimate/,
     )
+    const recorded = async () =>
+      (await notices(server)).filter((notice) => notice.message.startsWith('Cannot watch '))
+    await until(async () => (await recorded()).length > 1)
+    const messages = (await recorded()).map((notice) => notice.message)
+    expect(messages.filter((message) => message.includes('/project/.ultimate: '))).toHaveLength(1)
+    expect(messages.filter((message) => message.includes('/project/extensions: '))).toHaveLength(1)
   } finally {
     await server.close()
     await removeTemp(home)
