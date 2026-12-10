@@ -34,11 +34,18 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     fetch: pageFetch,
   })
   const api = createApi(store, { fetch: pageFetch })
-  return { store, api, reads: createReads(api, store), uiState: createUiState(undefined) }
+  return {
+    store,
+    api,
+    reads: createReads(api, store),
+    uiState: createUiState(undefined),
+    bundle: 'browser-build',
+    switched: undefined,
+  }
 })
 
 import { store } from '../../../../web/src/sdk/client.ts'
-import { GlobalUsage, Tokens } from '../../status.solid.tsx'
+import { Connection, GlobalUsage, Tokens } from '../../status.solid.tsx'
 
 harness.server = fakeSubscriptions(harness.sources)
 const usage = (input: number, output: number, cost: number) => ({
@@ -95,8 +102,39 @@ const sample = (output: number): RateSample => ({
   elapsed: 30,
   totals: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
 })
-const system = (generation: number) =>
-  ({ process: { pid: 7, generation, startedAt: '2026-01-01T00:00:00Z' } }) as unknown as SystemInfo
+const system = (
+  generation: number,
+  build?: string,
+  web: Partial<SystemInfo['web']> = {},
+  historyCount = 2,
+) =>
+  ({
+    process: {
+      url: 'http://127.0.0.1:4747',
+      pid: 7,
+      node: 'v26.13.1',
+      generation,
+      startedAt: '2026-01-01T00:00:00Z',
+    },
+    ...(build && {
+      web: { id: 'browser-build', changed: [], ...web },
+      build: {
+        id: build,
+        at: '2026-01-01T00:05:00Z',
+        generation,
+        changed: [],
+        core: 'core1234567890',
+        lib: 'lib1234567890',
+        extensions: { self: 'self1234567890', 'status-line': 'stat1234567890' },
+        history: Array.from({ length: historyCount }, (_, i) => ({
+          id: `hist${i}0000000`,
+          at: `2026-01-01T00:0${i}:00Z`,
+          generation,
+          changed: i === 0 ? [] : [`extensions/ext-${i}`],
+        })),
+      },
+    }),
+  }) as unknown as SystemInfo
 
 it('follows the rate the server samples every second, and forgets it while the stream is down', async ({
   onTestFinished,
@@ -133,4 +171,54 @@ it('follows the rate the server samples every second, and forgets it while the s
   await vi.advanceTimersByTimeAsync(10)
   flush()
   expect(rate()).toBe('↓30 tok/s')
+})
+
+it('combines connection and build in one item, hides the hash during rebuilds, and flashes on build change', async ({
+  onTestFinished,
+}) => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  store.start()
+  onTestFinished(() => store.stop())
+  const stream = harness.sources.at(-1)!
+  stream.open()
+  stream.send('system', system(9, '4d48765eb8d1', {}, 10))
+  const container = renderSolid(() => <Connection />)
+  flush()
+
+  const trigger = () => container.querySelector('[aria-label="Server connection"]')!
+  const tip = () => container.querySelector('[role="tooltip"]')!
+  expect(trigger().textContent).toContain('live')
+  expect(trigger().textContent).toContain('gen 9 · 4d48765')
+  expect(trigger().querySelector('.text-brand')).toBeNull()
+  expect(tip().textContent).toContain('http://127.0.0.1:4747 · pid 7 · node v26.13.1')
+  expect(tip().textContent).toContain('generation 9 · since ')
+  expect(tip().textContent).toContain('build 4d48765eb8d1 · core core12345678')
+  expect(tip().textContent).toContain('status-line')
+  expect(tip().textContent).toContain('stat12345678')
+  expect(tip().textContent).not.toContain('gen 9')
+  expect(tip().textContent).toContain('hist900')
+  expect(tip().textContent).not.toContain('hist100')
+
+  for (const web of [
+    { building: true },
+    { error: 'boom' },
+    { left: [{ file: 'a.tsx', error: 'bad' }] },
+    { id: 'next-browser-build' },
+  ]) {
+    stream.send('system', system(9, '4d48765eb8d1', web))
+    flush()
+    expect(trigger().textContent).toContain('gen 9')
+    expect(trigger().textContent).not.toContain('4d48765')
+    expect(tip().textContent).toContain('build 4d48765eb8d1')
+  }
+
+  stream.send('system', system(9, '9d7686a8b438'))
+  flush()
+  expect(trigger().textContent).toContain('gen 9 · 9d7686a')
+  expect(trigger().querySelector('.text-brand')?.textContent).toBe('9d7686a')
+
+  await vi.advanceTimersByTimeAsync(4000)
+  flush()
+  expect(trigger().querySelector('.text-brand')).toBeNull()
 })
