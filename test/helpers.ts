@@ -299,10 +299,12 @@ type FixtureOptions = ServerOptions & {
 }
 async function isolated(options: FixtureOptions) {
   const { home, userHome } = options
+  // A fixture never boots from this checkout itself: its own project settings are whoever develops here (see
+  // `copySource`), and a test must not read, or be trusted for, the developer's configuration.
   const ultimateRoot =
-    options.ultimateRoot === resolve('.') ? await sourceCopy(home) : options.ultimateRoot
+    resolve(options.ultimateRoot) === resolve('.') ? await sourceCopy(home) : options.ultimateRoot
   const projectRoot =
-    !options.projectRoot || options.projectRoot === resolve('.')
+    !options.projectRoot || resolve(options.projectRoot) === resolve('.')
       ? ultimateRoot
       : options.projectRoot
   if (options.localSetup !== false)
