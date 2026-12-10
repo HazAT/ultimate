@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { ignoring, isMissing } from './errors.shared.ts'
 import { exec } from './exec.ts'
@@ -11,6 +11,12 @@ export async function installOwed(root: string) {
   const wanted = await read(join(root, 'pnpm-lock.yaml'))
   return wanted !== undefined && wanted !== (await read(join(root, 'node_modules/.pnpm/lock.yaml')))
 }
+
+export const installedSince = (root: string, processStartedAtMs: number) =>
+  stat(join(root, 'node_modules/.pnpm/lock.yaml')).then(
+    (info) => info.mtimeMs > processStartedAtMs,
+    () => false,
+  )
 
 export const installPackages = (root: string) =>
   exec('pnpm', ['install', '--frozen-lockfile'], { cwd: root, timeout: 10 * 60_000 })

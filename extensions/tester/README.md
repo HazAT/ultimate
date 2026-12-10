@@ -34,6 +34,10 @@ files ("reused: no affected tests since C"). Ultimate's own is `node scripts/tes
 failing selector means a fresh run, with its reason in the result. Only passes are kept: the last 100, in
 `tester.cache` on the root.
 
+The extension also provides `workspaces.check-cache` (`CheckCache` in `extensions/workspaces/api.ts`), so lander checks
+on a clean integration checkout reuse exact-tree passes whose snapshot descends from the landing's `base` commit (preventing
+revert false hits), and clean lander passes are recorded back into `tester.cache` for later `test` runs and retries.
+
 ## Bash refusal and overrides
 
 The tester wraps `bash`: a command that runs tests is refused unless the call passes `testReason`. A lone test command

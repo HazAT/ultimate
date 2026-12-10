@@ -189,7 +189,10 @@ it('keeps the result of a check whose TMPDIR cannot be removed', async () => {
     return { code: 0, outOfMemory: false }
   })
   try {
-    expect(await run('.', 'pnpm test', context, tmpdir(), temp)).toEqual({ summary: 'passed' })
+    expect(await run('.', 'pnpm test', context, tmpdir(), temp)).toEqual({
+      summary: 'passed',
+      tail: 'passed',
+    })
   } finally {
     const [left] = await readdir(temp)
     if (left) await chmod(join(temp, left, 'locked'), 0o700)

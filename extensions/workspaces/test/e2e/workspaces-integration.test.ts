@@ -117,14 +117,15 @@ async function fixture(
     (_call, work) => work(),
   )
   let started = false
+  const bootedAt = new Date().toISOString()
   const host = createTestExtensionHost({
     ...prepared,
     harness: () => opened.harness,
     metadata: Metadata,
     emit: events.emit,
     eventLog: events.eventLog,
-    react: (...[name, tokens, handler]: Parameters<typeof events.reactor>) => {
-      const reactor = events.reactor(name, tokens, handler)
+    react: (...args: Parameters<typeof events.reactor>) => {
+      const reactor = events.reactor(...args)
       lifecycle.onOpen(async (thisOpen) => {
         thisOpen.defer(reactor.stop)
         await reactor.start()
@@ -147,6 +148,7 @@ async function fixture(
       if (!resources.has(key)) resources.set(key, create())
       return resources.get(key) as T
     },
+    coreChanged: () => false,
     restart,
     notice,
     onOpen: lifecycle.onOpen,
@@ -154,7 +156,7 @@ async function fixture(
     doc: () => undefined,
     conversations: () => [],
     build: () => ({ id: 'test-build' }),
-    system: () => ({ process: {} }),
+    system: () => ({ process: { startedAt: bootedAt } }),
   })
   // The core's conversations, until a test implements its own: nothing concluded, no titles or summaries.
   services.set(
@@ -976,15 +978,50 @@ it.concurrent('installs a landed lockfile into the host clone before its landing
   await exec('pnpm', ['install', '--lockfile-only', '--offline'], { cwd: path })
   await git(path, 'add', '.')
   await git(path, 'commit', '-m', 'add dep')
-  await f.service.submit(id, 'None', context)
+  const { id: submission } = await f.service.submit(id, 'None', context)
   const [report] = await submitted(f, id)
   expect(report).toContain('landed as')
+  expect(report).toContain('Restarts the host on the landed core.')
   expect(await readFile(join(f.projectRoot, 'node_modules/.pnpm/lock.yaml'), 'utf8')).toBe(
     await readFile(join(f.projectRoot, 'pnpm-lock.yaml'), 'utf8'),
   )
   expect((await landerLog(f)).log.map((row) => row.step)).toContain(
     'installing packages into the host clone',
   )
+  const outcome = (await f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!
+    .results[submission]
+  expect(outcome).toMatchObject({ needsRestart: true, restartsItself: true })
+  await until(() => f.restart.mock.calls.length > 0)
+  expect(f.restart).toHaveBeenCalledOnce()
+})
+
+it.concurrent('sets restartsItself to false and skips auto-restart when host clone pnpm install fails', async () => {
+  const f = await lander({})
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const path = (await f.service.get(id, context))!.path
+  await writeFile(
+    join(path, 'package.json'),
+    '{"name":"x","private":true,"dependencies":{"dep":"1.0.0"}}\n',
+  )
+  await writeFile(join(path, 'pnpm-lock.yaml'), 'lockfileVersion: 9\ninvalid: [\n')
+  await git(path, 'add', '.')
+  await git(path, 'commit', '-m', 'broken lockfile')
+  const { id: submission } = await f.service.submit(id, 'None', context)
+  const [report] = await submitted(f, id)
+  expect(report).toContain('landed as')
+  expect(report).toContain('Needs restart.')
+  expect(report).not.toContain('Restarts the host on the landed core.')
+  expect(report).toContain('pnpm install failed in the host clone')
+  const outcome = (await f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!
+    .results[submission]
+  expect(outcome.needsRestart).toBe(true)
+  expect(outcome.restartsItself).toBeUndefined()
+  await until(async () => {
+    const events = await f.host.eventLog.recent({ events: [SubmissionLanded], limit: 5 })
+    return events.some((event) => event.data.submission === submission)
+  })
+  expect(f.restart).not.toHaveBeenCalled()
 })
 
 const concludedIds = async (f: Awaited<ReturnType<typeof fixture>>) =>
