@@ -64,9 +64,15 @@ export default function health(host: ExtensionHost) {
       }),
     )
   })
-  host.react('automations', [Changed], (tx, event) => automations.matched(tx, event), {
-    from: { cursorOf: 'automations/events' },
-  })
+  host.react(
+    'automations',
+    [Changed],
+    async (tx, event) => {
+      await automations.matched(tx, event)
+      if (event.data.state === 'ok') await automations.recovered(tx, event.data.provider)
+    },
+    { from: { cursorOf: 'automations/events' } },
+  )
   host.implement(HealthApi, {
     providers: async () =>
       (await readHealth(host.userHome)).filter(

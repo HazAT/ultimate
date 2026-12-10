@@ -37,7 +37,8 @@ A login says nothing about the one it replaced, so a change starts that provider
 
 A write that flips a provider's state (`ok`, `failing`, `unknown`) emits `health.changed` `{ provider, state, error? }`
 (`Changed` in `refs.ts`) with the sanitised error, in a commit of its own right after the file write (a login change's
-reset, in the reactor's commit); a write that keeps the state emits nothing.
+reset, in the reactor's commit); a write that keeps the state emits nothing. A flip to `ok` also lets automations continue, once, the fires
+whose turn died from a provider error (`AutomationsApi.recovered`, `extensions/automations/README.md`).
 
 Every machine keeps its own logins: never copy `auth.json` between machines. OAuth logins rotate their refresh token, so the first refresh on one machine revokes the other's copy with `invalid_grant`.
 

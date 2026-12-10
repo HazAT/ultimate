@@ -31,6 +31,12 @@ export type AutomationsService = {
   trigger(trigger: Trigger): () => void
   /** In the owner's reactor transaction, fire every enabled automation whose event trigger matches `event`. */
   matched(tx: Tx, event: EventRecord): Promise<void>
+  /**
+   * `provider` works again: once, continue each enabled automation's latest fire whose turn died from a provider error
+   * and that nothing answered since, in its own conversation (a prompt run's, or each subscriber's). A run so continued
+   * records `resumedAt`. Call in the transaction that learned of the recovery.
+   */
+  recovered(tx: Tx, provider: string): Promise<void>
 }
 /** An owner's event trigger: its token, what it means and its filter fields. */
 export type Trigger = { event: EventToken; description: string; fields: Record<string, string> }

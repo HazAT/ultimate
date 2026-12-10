@@ -17,6 +17,7 @@ import { Profile } from '../../subagents/api.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../server.ts'
+import type { AutomationsService } from '../api.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import type { SubagentsService } from '../../subagents/api.ts'
 import { createChild } from '../../subagents/children.ts'
@@ -66,6 +67,7 @@ async function fixture() {
   let opened: OpenHost
   let enabled = true
   let release: (() => void) | undefined
+  let providerDown = false
   prepared.registry.install(
     defineExtension({
       name: 'subagents',
@@ -143,7 +145,7 @@ async function fixture() {
       typeof last.content === 'string'
         ? last.content
         : last.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
-    if (last.role === 'user' && text === 'FAIL')
+    if (last.role === 'user' && (text === 'FAIL' || providerDown))
       return fauxAssistantMessage('', { stopReason: 'error', errorMessage: 'Provider exploded' })
     if (last.role === 'user' && text === 'HOLD')
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
@@ -178,6 +180,14 @@ async function fixture() {
     action,
     records,
     held: () => !!release,
+    providerDown: (down: boolean) => {
+      providerDown = down
+    },
+    recovered: (provider: string) =>
+      opened.harness.commit(
+        (tx) => (provided.get('automations') as AutomationsService).recovered(tx, provider),
+        context,
+      ),
     release: () => release!(),
     async reopen() {
       if (hosts.includes(opened)) {
@@ -578,6 +588,76 @@ it('marks a failed run done when a later run in its conversation answers', async
   ).wait(context)
   await vi.advanceTimersByTimeAsync(500)
   expect((await f.records())[0].runs[0]).toMatchObject({ answer: 'Answer: Continue' })
+})
+
+// A daily check died in a provider outage longer than watchdog's retries and waited for someone to notice.
+it('continues a run that died from a provider error once, when its provider works again', async () => {
+  const f = await fixture()
+  await f.open()
+  const a = (await f.action('create', {
+    name: 'Daily check',
+    prompt: 'Check',
+    schedule: 'every 15m',
+    subscribers: [ROOT_CONVERSATION_ID],
+  })) as Automation
+  f.providerDown(true)
+  await f.action('run', { id: a.id })
+  await until(async () => (await f.records())[0].runs[0]?.status === 'failed')
+  f.providerDown(false)
+  await f.recovered('another-provider')
+  await vi.advanceTimersByTimeAsync(500)
+  expect((await f.records())[0].runs[0]).toMatchObject({ status: 'failed' })
+  await f.recovered('faux')
+  await until(async () => (await f.records())[0].runs[0].status === 'done')
+  const run = (await f.records())[0].runs[0]
+  expect(run).toMatchObject({ firstTurnFailure: 'ended without an answer (model_error)' })
+  expect(run.answer).toContain('Answer: Automation')
+  expect(run.resumedAt).toBeGreaterThan(0)
+  await f.recovered('faux')
+  await vi.advanceTimersByTimeAsync(500)
+  const child = (await f.opened.harness.conversation(run.conversationId!, context))!
+  const resumes = (await child.context(context)).entries.filter(
+    (e) =>
+      e.model?.[0]?.role === 'user' && JSON.stringify(e.model[0].content).includes('works again'),
+  )
+  expect(resumes).toHaveLength(1)
+})
+
+it('continues a subscriber whose wake died from a provider error, and leaves one that answered since', async () => {
+  const f = await fixture()
+  const [failing, answered] = await f.opened.harness.commit(async (tx) => {
+    const made = []
+    for (let i = 0; i < 2; i++) {
+      const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+      await configure(tx, child.id, { model: { provider: 'faux', modelId: 'faux-1' } })
+      made.push(child)
+    }
+    return made
+  }, context)
+  const a = (await f.action('create', {
+    name: 'Wake',
+    schedule: 'every 15m',
+    subscribers: [failing.id, answered.id],
+  })) as Automation
+  f.providerDown(true)
+  await f.action('run', { id: a.id })
+  const assistants = async (id: ConversationId) =>
+    (await (await f.opened.harness.conversation(id, context))!.context(context)).entries.filter(
+      (e) => e.model?.[0]?.role === 'assistant',
+    )
+  await until(async () => (await assistants(failing.id)).length > 0)
+  await until(async () => (await assistants(answered.id)).length > 0)
+  await vi.advanceTimersByTimeAsync(500)
+  f.providerDown(false)
+  const other = (await f.opened.harness.conversation(answered.id, context))!
+  await (await other.submit({ type: 'input', content: 'Hello' }, context)).wait(context)
+  await f.recovered('faux')
+  await until(async () =>
+    JSON.stringify(await assistants(failing.id)).includes('Answer: Automation'),
+  )
+  await vi.advanceTimersByTimeAsync(500)
+  expect(JSON.stringify(await assistants(answered.id))).not.toContain('Answer: Automation')
+  await f.action('pause', { id: a.id })
 })
 
 it('leaves a failed run failed when its conversation answers only after a later run succeeded', async () => {

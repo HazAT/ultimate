@@ -870,6 +870,7 @@ export default function automations(host: ExtensionHost) {
     },
     trigger: api.trigger.register,
     matched: api.trigger.matched,
+    recovered: api.recovered,
   })
   api.trigger.install()
   host.onOpen(async (opened) => {
@@ -881,7 +882,7 @@ export default function automations(host: ExtensionHost) {
   })
   return defineExtension({
     name: 'automations',
-    tasks: [api.Scheduler, api.RunTask, api.Deliver, api.trigger.IdleWaker],
+    tasks: [api.Scheduler, api.RunTask, api.ResumeTask, api.Deliver, api.trigger.IdleWaker],
     hooks: [
       hook(GenerationTask, {
         onYield: async (answer, hookApi, ctx) => {

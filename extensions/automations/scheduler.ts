@@ -1,7 +1,14 @@
-import { AgentDoc, defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import {
+  AgentDoc,
+  defineTask,
+  GenerationTask,
+  LiveDoc,
+  ROOT_CONVERSATION_ID,
+} from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { onCommit } from '../../lib/commits.ts'
-import type { ConversationId, Cursor, EntryId, Tx } from '@earendil-works/pi-durable'
+import type { Context } from '@earendil-works/chord/context'
+import type { ConversationId, Cursor, EntryId, TaskRuntime, Tx } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { SubagentsApi } from '../subagents/api.ts'
 import { MessagesApi } from '../messages/api.ts'
@@ -297,9 +304,108 @@ export function scheduler(
     a.lastFireAt = firedAt
     const event = await host.emit(tx, Fired, { id: a.id, text, fire: a.fires })
     if (!a.prompt) {
+      a.lastFiredEvent = event.id
       if (a.subscribers.length) await deliver(tx, a, event.id, 'fired', text)
     }
     return result
+  }
+  type Owed = { conversation: ConversationId; request: string; resume: string; run?: string }
+  async function owedResumes(a: Automation, context: Context): Promise<Owed[]> {
+    if (a.prompt) {
+      const run = a.runs.findLast((r) => r.status !== 'skipped')
+      return run?.status === 'failed' && run.conversationId !== undefined
+        ? [
+            {
+              conversation: run.conversationId,
+              request: `automation-run:${run.id}`,
+              resume: `automations:${a.id}:resume:run:${run.id}`,
+              run: run.id,
+            },
+          ]
+        : []
+    }
+    if (a.lastFiredEvent === undefined) return []
+    const owed: Owed[] = []
+    for (const subscriber of a.subscribers) {
+      const conversation =
+        typeof subscriber === 'string'
+          ? await host.need(SubagentsApi).standing(subscriber.slice(1), context)
+          : subscriber
+      owed.push({
+        conversation,
+        request: `automations:${a.id}:${a.lastFiredEvent}:${subscriber}`,
+        resume: `automations:${a.id}:resume:${a.lastFiredEvent}:${subscriber}`,
+      })
+    }
+    return owed
+  }
+  async function diedFromProviderError(tx: Tx, owed: Owed, provider: string) {
+    const fired = await tx.submissionByRequest(owed.conversation, owed.request)
+    if (fired?.type !== 'input' || fired.status !== 'unanswered' || fired.reason !== 'model_error')
+      return false
+    if (await tx.submissionByRequest(owed.conversation, owed.resume)) return false
+    if ((await tx.doc(LiveDoc, owed.conversation)).run !== undefined) return false
+    if ((await host.need(ConversationsApi).concludedIn(tx)).has(owed.conversation)) return false
+    const [newest] = (
+      await tx.scanTasks(
+        {
+          conversationId: owed.conversation,
+          kind: GenerationTask.definition.name,
+          order: 'descending',
+        },
+        1,
+      )
+    ).items
+    const nothingAnsweredSince =
+      newest?.state.status === 'terminal' &&
+      newest.state.outcome.status === 'failed' &&
+      (newest.state.outcome.error.detail as { reason?: string } | undefined)?.reason ===
+        'model_error'
+    const model = (await tx.doc(AgentDoc, owed.conversation)).model
+    return nothingAnsweredSince && (model === undefined || model.provider === provider)
+  }
+  async function resumeOnce(
+    runtime: TaskRuntime<{ provider: string }, { phase: 'resume' }, null, object>,
+    id: string,
+    owed: Owed,
+    provider: string,
+    context: Context,
+  ) {
+    const conversation = await runtime.conversation(owed.conversation, context)
+    if (!conversation) return
+    await runtime.commit(async (tx) => {
+      const a = (await tx.doc(Automations)).automations[id]
+      if (!a?.enabled || !(await diedFromProviderError(tx, owed, provider))) return undefined
+      const run = a.runs.find((r) => r.id === owed.run)
+      if (run) run.resumedAt = runtime.now()
+      await conversation.admit(tx, {
+        type: 'input',
+        requestId: owed.resume,
+        whenBusy: 'followUp',
+        content: `Automation ${a.id} "${a.name}" stopped here with a provider error, and ${provider} works again. Continue it once from where it stopped; check what you already did and do not redo it.`,
+      })
+      return undefined
+    }, context)
+  }
+  const ResumeTask = defineTask<{ provider: string }, { phase: 'resume' }, null>({
+    name: 'ultimate.automation-resume',
+    version: 1,
+    initial: () => ({ phase: 'resume' }),
+    phases: {
+      resume: async (task, runtime, context) => {
+        const ledger = await runtime.snapshot(Automations, context)
+        for (const a of Object.values(ledger?.automations ?? {}))
+          if (a.enabled)
+            for (const owed of await owedResumes(a, context))
+              await resumeOnce(runtime, a.id, owed, task.input.provider, context)
+        await runtime.commit(() => terminal, context)
+      },
+    },
+    abort: (_task, runtime, context) =>
+      runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
+  })
+  async function recovered(tx: Tx, provider: string) {
+    await tx.createTask(ResumeTask, { provider }, owner)
   }
   const activeRuns = new WeakMap<Tx, Set<string>>()
   async function scanRunsBeforeWrites(tx: Tx): Promise<Set<string>> {
@@ -403,7 +509,15 @@ export function scheduler(
       runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
   })
 
-  return { RunTask, Scheduler, fire, settleRunsWhenTheyAnswer, scanRunsBeforeWrites }
+  return {
+    RunTask,
+    ResumeTask,
+    Scheduler,
+    fire,
+    recovered,
+    settleRunsWhenTheyAnswer,
+    scanRunsBeforeWrites,
+  }
 }
 function finish(
   state: { automations: Record<string, Automation> },

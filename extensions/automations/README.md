@@ -45,6 +45,15 @@ Each automation has one or both:
   is under way there (`workspaces.branches` `working`); with work under way, the first later answer that leaves none
   concludes it. On open, finished runs still in the ledger and left open are concluded. A conversation concluded once
   and resumed stays open.
+- **After a provider outage.** Watchdog continues a turn that died from a provider error for about 50 minutes; an
+  outage that outlasts it left a scheduled check undone until someone noticed. When health reports a provider `ok`
+  again (`health.changed`, through `AutomationsApi.recovered`), each enabled automation's latest fire whose turn died
+  with `model_error` gets one continuation input in its own conversation: the prompt run's, or each subscriber's for
+  the last `automations.fired`. It is sent only when that conversation is idle, not concluded, runs on that provider
+  (or the host default), and its newest generation is still the failed one, so a watchdog continuation or a message
+  that answered since wins. Its request ID (`automations:<id>:resume:…`) makes it once per fire; a prompt run records
+  `resumedAt`, shown in its row's tooltip, and becomes `done` as above when it answers. Health learns of the recovery
+  from real calls only, so with nothing calling the provider the next scheduled fire is the retry.
 - `subscribers` wakes existing conversations with an `automations.fired` input `{id, name, text}`. A subscriber is
   `#12` or a standing agent's `@name`, resolved at delivery, so `@ultimate` follows it across chapters. With a
   `prompt`, subscribers are woken when each run ends instead, with an `automations.finished` input whose text is the

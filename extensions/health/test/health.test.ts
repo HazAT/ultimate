@@ -371,9 +371,14 @@ it("Ultimate's logout resets the provider's health through models.login-changed"
   try {
     const events = eventHost(() => opened.harness, 'health')
     const logouts: string[] = []
+    const recovered: string[] = []
+    const automations = {
+      matched: async () => {},
+      recovered: async (_tx: unknown, provider: string) => void recovered.push(provider),
+    }
     const host = createTestExtensionHost({
       userHome: home,
-      ...apis(new Map([['automations', { matched: async () => {} }]])),
+      ...apis(new Map([['automations', automations]])),
       harness: () => opened.harness,
       emit: events.emit,
       react: events.react,
@@ -415,6 +420,9 @@ it("Ultimate's logout resets the provider's health through models.login-changed"
       { provider: 'anthropic', state: 'ok' },
     ])
     expect(await events.eventLog.recent({ events: [HealthChanged] })).toHaveLength(4)
+    // Only the flip to ok lets automations continue fires that died from a provider error.
+    await until(events.settled)
+    expect(recovered).toEqual(['anthropic'])
   } finally {
     await opened.close()
   }

@@ -437,7 +437,7 @@ function RunRow(props: { label: string; run: Run; now: number }) {
       <RunIcon status={run().status} />
       <span
         class="shrink-0 font-mono text-[11px] text-foreground/80 tabular-nums"
-        title={`${full(run().firedAt)}\n${status()}${took()}${run().firstTurnFailure ? `\nafter a failed first turn: ${run().firstTurnFailure}` : ''}`}
+        title={`${full(run().firedAt)}\n${status()}${took()}${run().firstTurnFailure ? `\nafter a failed first turn: ${run().firstTurnFailure}` : ''}${run().resumedAt ? `\ncontinued after a provider outage at ${full(run().resumedAt!)}` : ''}`}
       >
         {clock(run().firedAt, props.now, formatTime)}
       </span>

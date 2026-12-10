@@ -21,6 +21,7 @@ export type Run = {
   finishedAt?: number
   answer?: string
   firstTurnFailure?: string
+  resumedAt?: number
 }
 export type Subscriber = ConversationId | StandingAgentName
 export type Automation = {
@@ -46,6 +47,7 @@ export type Automation = {
     waker?: TaskId
   }
   recentFires?: number[]
+  lastFiredEvent?: number
   script?: {
     ask: string
     once: boolean
