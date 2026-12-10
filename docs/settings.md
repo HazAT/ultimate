@@ -49,6 +49,8 @@ background compaction 32k below the blocking threshold), which suit a ~200k wind
 recent context and start compacting in the background earlier. `compaction.modelOverrides` in those settings files, keyed by exact `"provider/modelId"` (fields
 `reserveTokens`, `keepRecentTokens`, `backgroundTokens`, `enabled`), replaces them field by field. Pi's settings files
 are read when the server starts.
+`commitTrailer: false` (project settings only) stops the `bash` tool from adding the `Ultimate-Conversation` trailer to
+commit messages; see `extensions/coding-tools/README.md`.
 User config is independent of `ULTIMATE_HOME`. A project's `isolates.worktree` sets its checkouts' `setup` commands and, optionally, where they live (`path`) and
 how they are made and removed (`add`, `remove`); see `extensions/workspaces/README.md`.
 This repository's `.ultimate/settings.json` holds its isolate setup,
