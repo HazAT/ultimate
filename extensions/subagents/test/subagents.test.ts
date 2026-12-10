@@ -582,6 +582,47 @@ it('refuses a coordinator subagent outside @ultimate, naming the fix: ask @ultim
   expect(await children(f.opened)).toHaveLength(1)
 })
 
+it("lets @ultimate write inside the user's subagents.writeRoots and refuses outside them", async () => {
+  const f = await fixture(undefined, undefined, undefined, (transcript) => {
+    const last = transcript.messages.findLast((message) => message.role !== 'system')!
+    if (
+      last.role === 'user' &&
+      typeof last.content === 'string' &&
+      last.content.startsWith('WRITE ')
+    )
+      return fauxAssistantMessage(
+        [fauxToolCall('write', { path: last.content.slice(6), content: 'note' })],
+        { stopReason: 'toolUse' },
+      )
+    return undefined
+  })
+  const notes = await directory()
+  await mkdir(join(f.userHome, '.ultimate'), { recursive: true })
+  await writeFile(
+    join(f.userHome, '.ultimate/settings.json'),
+    JSON.stringify({ subagents: { writeRoots: [notes] } }),
+  )
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = f.opened.root.id
+  }, context)
+  const write = async (path: string) => {
+    await (
+      await f.opened.root.submit({ type: 'input', content: `WRITE ${path}` }, context)
+    ).wait(context)
+    const view = await f.opened.root.context(context)
+    const result = view.entries.filter((entry) => entry.kind === 'pi.tool-result').at(-1)!
+      .model?.[0]
+    return result?.role === 'toolResult'
+      ? result.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('')
+      : ''
+  }
+  expect(await write(join(notes, 'Daily/today.md'))).not.toContain('writes configuration only')
+  expect(await readFile(join(notes, 'Daily/today.md'), 'utf8')).toBe('note')
+  const outside = join(await directory(), 'code.ts')
+  expect(await write(outside)).toContain(`plus the folders the user allows: ${notes}`)
+  await expect(readFile(outside, 'utf8')).rejects.toThrow('ENOENT')
+})
+
 it("routes a leaf's report only to its lead, and the lead's answer to it on to the root", async () => {
   const f = await gatedFixture()
   await writeFile(

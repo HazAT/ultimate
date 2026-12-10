@@ -77,6 +77,7 @@ import { ChildFailures, Profile, Runs, Standing, Subagents, SubagentsApi } from 
 import type { ChildFailuresService, SubagentsService } from './api.ts'
 import { definitionRuns, refName, refOf } from '../../lib/families.shared.ts'
 import { readFamilies } from '../../lib/families-settings.ts'
+import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import {
   ChapterOfAction,
   ContinueAction,
@@ -88,7 +89,12 @@ import {
 } from './refs.ts'
 import { safeToRerun } from '../../lib/replay.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import { configPathRefusal, isConfigPath } from './config-paths.ts'
+import {
+  configPathRefusal,
+  isConfigPath,
+  isInWriteRoot,
+  writeRootsSetting,
+} from './config-paths.ts'
 
 const Continued = defineDoc<Record<string, ConversationId>>({
   kind: 'subagents.continued',
@@ -1284,11 +1290,16 @@ export default function subagents(
             const path = typeof call.arguments.path === 'string' ? call.arguments.path : ''
             const ultimate = (await api.snapshot(Standing, ROOT_CONVERSATION_ID, context))?.ultimate
             if (ultimate !== api.conversationId) return undefined
-            const cwd = (await api.snapshot(AgentDoc, api.conversationId, context))?.cwd
+            const cwd =
+              (await api.snapshot(AgentDoc, api.conversationId, context))?.cwd ?? host.projectRoot
             const roots = { project: host.projectRoot, userHome: host.userHome }
-            return isConfigPath(path, { ...roots, cwd: cwd ?? host.projectRoot })
+            if (isConfigPath(path, { ...roots, cwd })) return undefined
+            const writeRoots = writeRootsSetting(
+              await readSettings(userSettingsPath(host.userHome)),
+            )
+            return isInWriteRoot(path, writeRoots, cwd)
               ? undefined
-              : { block: configPathRefusal(path, roots) }
+              : { block: configPathRefusal(path, roots, writeRoots) }
           }
           if (call.name === 'workspace' && call.arguments.action === 'submit') {
             const running: ConversationId[] = []

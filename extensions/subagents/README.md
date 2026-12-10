@@ -151,6 +151,15 @@ In a new chapter, a standing agent's new conversation starts with a recap of its
 chapter that had one, as a waiting entry: nothing runs until it is next invoked. Set `chapters: fresh` to start without a recap, or `chapters: continue` (the default) to keep that context.
 This setting only affects standing agents. `@ultimate` starts fresh because the dream gives it its own handover.
 
+## What `@ultimate` writes
+
+`@ultimate`'s `edit` and `write` reach only configuration: the project's and the user's `.ultimate/` outside their
+`extensions/` and `projects/`, and the project's `.gitignore` (`config-paths.ts`). Code and content go to a branch.
+`subagents.writeRoots` in `~/.ultimate/settings.json` adds folders the user lets it write directly, such as a notes
+vault: `"subagents": { "writeRoots": ["~/notes"] }`. Paths match after resolving symlinks on both sides, so a root
+may itself be a link and a link inside a root cannot lead out of it. Only the user's settings count: a project's
+`.ultimate/settings.json` cannot grant itself write access.
+
 ## Continue across chapters
 
 Opening a link to a conversation in a closed chapter shows its chapter and a **Continue** button. Continuing starts
