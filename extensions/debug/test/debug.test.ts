@@ -125,6 +125,10 @@ it('shows events, reactor failures, the catalogue and a trace tree, within limit
   expect(rows).toHaveLength(2)
   for (const row of rows)
     expect(row).toMatch(/^\d+(\.\d)?m?s\s+\w+ {2}\S+ → \S+ {2}\d+ms .* trace=\S+ conversation=1$/)
+  const epochRows = (await debug({ call: 'trace', since: Date.now() - 3_600_000, limit: 2 })).split(
+    '\n',
+  )
+  expect(epochRows).toHaveLength(2)
   const first = server.extensions.trace.query().find((row) => row.name === 'alpha/go')!
   // Both timer retries join the first event's trace.
   await vi.advanceTimersByTimeAsync(1_000)

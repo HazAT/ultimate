@@ -687,7 +687,7 @@ export default function codemode(host: ExtensionHost) {
           'Use codemode for dependent/parallel calls, filtered results or introspection; single calls use tools directly.' +
             ' Only text(), image() and return values enter context; filter to concise findings.' +
             ' Discover extension contracts with ultimate.apis() and read one with ultimate.api(name); act on them through tools.action({extension, action, args}).' +
-            ' A subagent started from a script runs in the background; wait for it at top level.',
+            ' A script only starts or messages subagents, in the background; to wait, end the script and call `subagent {action: "wait", id}` as a normal tool call, or end your turn and let its report arrive.',
           `A script makes at most ${MAX_MODEL_CALLS} models.classify/generateImages calls; its result ends with a usage line. A script resumes after a restart; keep long-run progress with store() so a later call can continue.`,
           `Read-only introspection globals (each result is journaled):\n${reference}\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
           sameTools,

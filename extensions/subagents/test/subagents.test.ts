@@ -2210,7 +2210,7 @@ describe('subagents', () => {
     expect(await latestResult(opened)).toMatchObject({
       toolName: 'codemode',
       content: expect.arrayContaining([
-        expect.objectContaining({ text: expect.stringContaining('wait at top level') }),
+        expect.objectContaining({ text: expect.stringContaining('as a normal tool call') }),
       ]),
     })
     await until(async () => (await reports(opened)).length === 1)

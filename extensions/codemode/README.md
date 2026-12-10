@@ -54,12 +54,12 @@ declare const ultimate: {
   apis(): Promise<{ name: string; summary: string }[]>
   /** The contract of one extension: its api.ts (services, documents) and refs.ts (documents, actions with their arguments and results, events), each under a header line. Read it before calling the extension's actions. */
   api(name: string): Promise<string>
-  /** Recorded calls (service, action, reactor, tool, model), oldest first (default `limit` 100, at most 1000): filter by trace id, conversation, or ISO `since`/`until`. With `since`, reads the oldest `limit` calls after `since` (up to `until`); otherwise the newest `limit` calls (before `until`). */
+  /** Recorded calls (service, action, reactor, tool, model), oldest first (default `limit` 100, at most 1000): filter by trace id, conversation, or `since`/`until` (ISO string or epoch milliseconds). With `since`, reads the oldest `limit` calls after `since` (up to `until`); otherwise the newest `limit` calls (before `until`). */
   trace(query?: {
     trace?: string
     conversation?: number
-    since?: string
-    until?: string
+    since?: string | number
+    until?: string | number
     limit?: number
     project?: string
     machine?: string
