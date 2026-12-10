@@ -170,6 +170,7 @@ export {
   AnswerSpeaker,
   AnswerText,
   ComposerPlaceholder,
+  ComposerPrefix,
   ConversationKind,
   Dictation,
   DictationShortcut,

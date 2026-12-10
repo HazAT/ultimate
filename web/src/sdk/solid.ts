@@ -74,6 +74,7 @@ export {
   AnswerText,
   codeBlockRenderers,
   ComposerPlaceholder,
+  ComposerPrefix,
   ComposerRedirect,
   composerRenderers,
   ConversationKind,
