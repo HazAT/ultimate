@@ -669,8 +669,12 @@ export default function tester(
             }
             const matched = testCommand(args.command)
             const cwd = api.env?.cwd
-            const testCanRun = async () =>
-              !cwd || hasCommit(matched?.dir === undefined ? cwd : resolve(cwd, matched.dir))
+            const testCanRun = async () => {
+              if (!cwd) return true
+              if (!matched?.alone || matched.dir === undefined) return hasCommit(cwd)
+              const roots = [...new Set([host.projectRoot, cwd])]
+              return checkoutIn(resolve(cwd, matched.dir), roots).then(hasCommit, () => false)
+            }
             if (matched && !testReason?.trim() && (await testCanRun()))
               throw new Error(refusal(args.command, matched))
             if (matched && testReason) {

@@ -40,12 +40,12 @@ revert false hits), and clean lander passes are recorded back into `tester.cache
 
 ## Bash refusal and overrides
 
-The tester wraps `bash`: a command that runs tests is refused unless the call passes `testReason`, or `test` could not
-run it there because its folder (the working directory, or the `cd <dir>` it starts with) is not a Git checkout with a
-commit; then bash runs it as usual. A lone test command
+The tester wraps `bash`: a command that runs tests is refused unless the call passes `testReason`. A lone test command
 is told the `test` call to make; a compound one is told to run the test command alone with `test` (with the package
 manager's `--dir`/`-C` for another package). Such a call runs as usual and adds a row `{ conversation, agent, at, cwd, command, reason }`
 (`agent` is the conversation's definition, or null) to `tester.overrides` on the root, keeping the last 200.
 Read them with the `overrides` action (newest first), for example from codemode
 `tools.action({ extension: 'tester', action: 'overrides' })`, or with `ultimate.doc('tester.overrides', 1)`.
+Where `test` could not run the command, bash runs it without a reason or a row: its folder (the working directory, or
+the checkout of a lone `cd <checkout> && <test>`) is not a Git checkout with a commit.
 With the extension off, bash refuses nothing.

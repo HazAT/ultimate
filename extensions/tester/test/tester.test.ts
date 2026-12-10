@@ -1,3 +1,4 @@
+import { mkdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createModels } from '@earendil-works/pi-ai/models'
 import {
@@ -16,17 +17,16 @@ import { temp } from '../../../test/helpers.ts'
 import { testCommand } from '../matcher.ts'
 import tester, { actions } from '../server.ts'
 
-/** Folders `git rev-parse --verify HEAD` finds a commit in; `git` fails everywhere else, as outside a checkout. */
+/** Tops of Git checkouts with a commit; `git` fails everywhere else, as outside a checkout. */
 const checkouts = new Set<string>()
 vi.mock('../../../lib/exec.ts', async (original) => ({
   ...(await original<typeof import('../../../lib/exec.ts')>()),
   exec: async (file: string, args: string[], options: { cwd: string }) => {
-    if (
-      file === 'git' &&
-      args.join(' ') === 'rev-parse --verify --quiet HEAD' &&
-      checkouts.has(options.cwd)
-    )
-      return { stdout: '', stderr: '' }
+    const asked = args.join(' ')
+    if (file === 'git' && checkouts.has(options.cwd)) {
+      if (asked === 'rev-parse --verify --quiet HEAD') return { stdout: 'abc\n', stderr: '' }
+      if (asked === 'rev-parse --show-toplevel') return { stdout: `${options.cwd}\n`, stderr: '' }
+    }
     throw new Error(`fatal: not a git repository: ${options.cwd}`)
   },
 }))
@@ -92,7 +92,7 @@ it('matches test runners wherever they run in a command, alone only as one plain
 })
 
 it('refuses a test command in bash where `test` can run, and runs it with testReason, logging the reason for the overrides action', async () => {
-  const cwd = await temp('ultimate-tester-')
+  const cwd = await realpath(await temp('ultimate-tester-'))
   const registry = createRegistry()
   const models = createModels()
   const faux = fauxProvider()
@@ -146,11 +146,20 @@ it('refuses a test command in bash where `test` can run, and runs it with testRe
         text: result.content.map((block) => (block.type === 'text' ? block.text : '')).join(''),
       }
     }
-    expect(await bash({ command: 'pnpm test' })).toEqual({
-      isError: false,
-      text: 'ran {"command":"pnpm test"}',
-    })
-    checkouts.add(cwd).add(join(cwd, 'app'))
+    const runs = async (command: string) =>
+      expect(await bash({ command })).toEqual({
+        isError: false,
+        text: `ran ${JSON.stringify({ command })}`,
+      })
+    await runs('pnpm test')
+    await runs('pnpm test && ls')
+    await mkdir(join(cwd, 'app'))
+    await mkdir(join(cwd, 'sub'))
+    checkouts.add(join(cwd, 'app'))
+    expect((await bash({ command: 'cd app && pnpm test' })).isError).toBe(true)
+    await runs('pnpm test')
+    checkouts.add(cwd)
+    await runs('cd sub && pnpm test')
     const refused = await bash({ command: 'pnpm test extensions/x/' })
     expect(refused.isError).toBe(true)
     expect(refused.text).toContain('test { command: "pnpm test extensions/x/" }')
