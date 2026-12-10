@@ -23,12 +23,7 @@ export function activityRules(tokens: {
       const { level } = event.data
       return level === 'error' || level === 'warning' ? level : undefined
     }
-    if (tokens.check.is(event))
-      return event.data.result === 'passed'
-        ? 'quiet'
-        : event.data.result === 'flaky'
-          ? 'warning'
-          : 'error'
+    if (tokens.check.is(event)) return event.data.result === 'passed' ? 'quiet' : 'error'
     if (BackupEvent.is(event))
       return event.data.phase === 'failed'
         ? 'error'

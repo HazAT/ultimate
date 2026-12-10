@@ -1268,11 +1268,11 @@ it.concurrent('wakes only the submitter on a failed landing and leaves it open',
   f.host.projectSettings = async () => ({ lander: { checks: ['exit 1'] } })
   const { id: submission } = await f.service.submit(id, 'None', context)
   const [report] = await submitted(f, id)
-  expect(report).toContain('was not landed: check failed twice: exit 1')
+  expect(report).toContain('was not landed: check failed: exit 1')
   expect(await f.host.eventLog.recent({ events: [SubmissionFailed] })).toMatchObject([
     {
       fails: 'workspaces.landed',
-      data: { submission, conversationId: id, reason: 'check failed twice: exit 1' },
+      data: { submission, conversationId: id, reason: 'check failed: exit 1' },
     },
   ])
   expect(await concludedIds(f)).not.toContain(id)
@@ -1460,9 +1460,12 @@ it.concurrent('runs a check group concurrently and records each summary', async 
   )
   expect(checks).toHaveLength(3)
 })
-it.concurrent('reruns only the failing command of a group, reports its output twice failed, and lands a flaky one', async () => {
-  const f = await lander({
-    checks: [['echo PASSING_SUMMARY', 'echo CHECK_OUTPUT_TAIL; test ! -f fail.txt']],
+it.concurrent('fails once on a failing check in a group without rerunning and emits one event per check', async () => {
+  const f = await lander({})
+  const runsFile = join(f.directory, 'runs')
+  const failing = `echo run >> '${runsFile}'; echo CHECK_OUTPUT_TAIL; test ! -f fail.txt`
+  f.host.projectSettings = async () => ({
+    lander: { checks: [['echo PASSING_SUMMARY', failing]] },
   })
   const id = await f.create()
   await f.service.ready(id, context)
@@ -1471,56 +1474,32 @@ it.concurrent('reruns only the failing command of a group, reports its output tw
   await commit(workspace.path, 'fail.txt')
   await f.service.submit(id, 'None', context)
   const [report] = await submitted(f, id)
-  expect(report).toContain('check failed twice')
+  expect(report).toContain(`check failed: ${failing}`)
   expect(report).toContain('CHECK_OUTPUT_TAIL')
+  expect(await readFile(runsFile, 'utf8')).toBe('run\n')
   expect(await git(f.projectRoot, 'rev-parse', 'HEAD')).toBe(head)
   const failed = (await landerLog(f)).log
-  expect(
-    failed.filter((line) => line.step?.startsWith('rerunning:')).map((line) => line.step),
-  ).toEqual(['rerunning: echo CHECK_OUTPUT_TAIL; test ! -f fail.txt'])
   expect(failed.filter((line) => line.check).map((line) => line.check)).toEqual(
     expect.arrayContaining([
       { command: 'echo PASSING_SUMMARY', result: 'passed', summary: 'PASSING_SUMMARY' },
-      { command: 'echo CHECK_OUTPUT_TAIL; test ! -f fail.txt', result: 'failed' },
+      { command: failing, result: 'failed' },
     ]),
   )
+  expect(failed.findLast((line) => line.check?.result === 'failed')).toMatchObject({
+    output: expect.stringContaining('CHECK_OUTPUT_TAIL'),
+  })
   expect(failed.at(-1)).toMatchObject({
     outcome: 'failed',
-    reason: 'check failed twice: echo CHECK_OUTPUT_TAIL; test ! -f fail.txt',
+    reason: `check failed: ${failing}`,
     output: expect.stringContaining('CHECK_OUTPUT_TAIL'),
   })
   expect(failed.at(-1)!.sha).toBeUndefined()
-  const marker = join(f.directory, 'flaky')
-  f.host.projectSettings = async () => ({
-    lander: {
-      checks: [
-        [
-          'true',
-          `if [ -f '${marker}' ]; then echo ok; exit 0; fi; touch '${marker}'; echo FIRST_RUN_FAILED; exit 1`,
-        ],
-      ],
-    },
-  })
   await git(workspace.path, 'rm', '-q', 'fail.txt')
   await git(workspace.path, 'commit', '-qm', 'fix')
   await f.service.submit(id, 'None', context)
   const reports = await submitted(f, id)
   expect(reports.at(-1)).toContain('landed as')
-  expect(reports.at(-1)).toMatch(/Flaky: if \[.* · exit 1\\n/)
-  const flaky = (await landerLog(f)).log
-  expect(flaky.findLast((line) => line.check)!.check).toMatchObject({
-    result: 'flaky',
-    summary: 'ok',
-  })
-  // The run that failed keeps its output in the log, so the flake can be diagnosed later.
-  expect(flaky.findLast((line) => line.check?.result === 'failed')).toMatchObject({
-    output: expect.stringContaining('FIRST_RUN_FAILED'),
-  })
-  expect(flaky.at(-1)).toMatchObject({
-    outcome: 'landed',
-    flaky: [expect.stringMatching(/^if \[.* · exit 1$/)],
-  })
-  // Every run is one event, reruns included: the failing submission's, then the flaky one's.
+  expect(await readFile(runsFile, 'utf8')).toBe('run\nrun\n')
   const checks = await f.host.eventLog.recent({ events: [CheckRan], limit: 20 })
   const runs = (submission: string) =>
     checks
@@ -1529,12 +1508,8 @@ it.concurrent('reruns only the failing command of a group, reports its output tw
       .toSorted()
   const submissions = [...new Set(checks.map((event) => event.data.submission))]
   expect(submissions).toHaveLength(2)
-  expect(runs(submissions[1])).toEqual([
-    'echo CHECK_OUTPUT_TAIL; failed',
-    'echo CHECK_OUTPUT_TAIL; failed',
-    'echo PASSING_SUMMARY passed',
-  ])
-  expect(runs(submissions[0])).toEqual(['if [ failed', 'if [ flaky', 'true passed'])
+  expect(runs(submissions[1])).toEqual(['echo PASSING_SUMMARY passed', 'echo run failed'])
+  expect(runs(submissions[0])).toEqual(['echo PASSING_SUMMARY passed', 'echo run passed'])
   for (const event of checks) expect(event.data.ms).toEqual(expect.any(Number))
 })
 it.concurrent('fast-forwards the worktree that has the target checked out, past unrelated dirty files but not over overlapping ones', async () => {
@@ -1745,16 +1720,15 @@ it.concurrent('reports a local landing whose push retry conflicts as landed loca
   ).toBe(true)
   expect((await f.service.get(id, context))!.landed).toBe(landed)
 })
-it.concurrent('resumes checks after a restart without rerunning passed ones and keeps flaky notes', async () => {
+it.concurrent('resumes checks after a restart without rerunning passed ones', async () => {
   const f = await fixture()
   const log = join(f.directory, 'runs')
-  const marker = join(f.directory, 'failed-once')
-  const gate = join(f.directory, 'rerun-gate')
+  const gate = join(f.directory, 'gate')
   f.host.projectSettings = async () => ({
     lander: {
       checks: [
         `echo first >> '${log}'`,
-        `echo second >> '${log}'; if [ ! -f '${marker}' ]; then touch '${marker}'; exit 1; fi; while [ ! -f '${gate}' ]; do sleep 0.05; done`,
+        `echo second >> '${log}'; while [ ! -f '${gate}' ]; do sleep 0.05; done`,
       ],
     },
   })
@@ -1763,7 +1737,7 @@ it.concurrent('resumes checks after a restart without rerunning passed ones and 
   await commit((await f.service.get(id, context))!.path)
   await f.service.submit(id, 'None', context)
   const runs = () => readFile(log, 'utf8').catch(() => '')
-  await until(async () => (await runs()) === 'first\nsecond\nsecond\n')
+  await until(async () => (await runs()) === 'first\nsecond\n')
   const merged = await git(
     join(f.home, 'lander', (await readdir(join(f.home, 'lander')))[0]),
     'rev-parse',
@@ -1772,9 +1746,8 @@ it.concurrent('resumes checks after a restart without rerunning passed ones and 
   await f.reopen()
   await writeFile(gate, '')
   const [report] = await submitted(f, id)
-  expect(await runs()).toBe('first\nsecond\nsecond\nsecond\n')
+  expect(await runs()).toBe('first\nsecond\nsecond\n')
   expect(report).toContain('landed as')
-  expect(report).toMatch(/Flaky: echo second.* · exit 1\\n/)
   expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(merged)
 })
 it.concurrent('starts a lander for queued submissions left by a lander task that ended', async () => {
@@ -1909,7 +1882,7 @@ it.concurrent('reports a merge that fails without conflicts by its error, not as
   expect(await git(f.projectRoot, 'rev-parse', 'HEAD')).toBe(head)
 })
 
-it.concurrent('resumes a group after a restart without a third run of its twice-failed member', async () => {
+it.concurrent('resumes a group after a restart without rerunning an already-failed member', async () => {
   const f = await fixture()
   const runs = join(f.directory, 'runs')
   const held = heldCheck(f)
@@ -1922,17 +1895,17 @@ it.concurrent('resumes a group after a restart without a third run of its twice-
   const { id: submission } = await f.service.submit(id, 'None', context)
   const index = () => f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context)
   const task = Object.values((await index())!.landers)[0]
-  // The failing member's rerun outcome is stored while its sibling still runs.
+  // The failing member's outcome is stored while its sibling still runs.
   await until(async () => {
     const record = await f.opened.harness.commit((tx) => tx.task(task), context)
-    return record?.memos?.[`check:${submission}:1:0.0:rerun`] !== undefined
+    return record?.memos?.[`check-result:${submission}:1:0.0`] !== undefined
   })
   await held.started()
   await f.reopen()
   await held.release()
   const [report] = await submitted(f, id)
-  expect(await readFile(runs, 'utf8')).toBe('failing\nfailing\n')
-  expect(report).toContain(`was not landed: check failed twice: ${failing}`)
+  expect(await readFile(runs, 'utf8')).toBe('failing\n')
+  expect(report).toContain(`was not landed: check failed: ${failing}`)
   expect(report).toContain('FAILING_OUTPUT')
   expect((await index())!.results[submission]).toMatchObject({
     outcome: 'failed',
