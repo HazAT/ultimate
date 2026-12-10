@@ -133,6 +133,15 @@ export type InlineCodeRenderer = Component<{
   core: JSX.Element
 }>
 
+/** A piece of text, as it stays or as a link to `href`. */
+export type TextPart = string | { text: string; href: string }
+
+/**
+ * Splits plain text (outside code and links, in Markdown and `MentionText`) into its parts, some of them links that
+ * link renderers then render; the parts' text joins back into `text`. Return `[text]` for text you leave alone.
+ */
+export type TextLinks = (text: string) => readonly TextPart[]
+
 /**
  * A fenced code block in Markdown by its language: `code`, `language`, `incomplete` while the
  * fence still streams, and `core`, the rendering so far, starting with the highlighted block with its copy button.
@@ -599,6 +608,8 @@ export interface WebExtension {
   link?: LinkRenderer
   /** Renders inline code spans in Markdown; renderers compose in discovery order, each wrapping the one before it. */
   inlineCode?: InlineCodeRenderer
+  /** Turns words in plain text into links; facets apply in discovery order, before the core's `#id` mentions. */
+  textLinks?: TextLinks
   /** Fenced code block renderers by language; they compose in discovery order, each wrapping the one before it. */
   codeBlocks?: Readonly<Record<string, CodeBlockRenderer>>
   /** Contributions to the hover action row on stored messages, in discovery order; `text` is what Copy message copies. */

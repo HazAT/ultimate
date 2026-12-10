@@ -1,4 +1,5 @@
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
+import type { TextLinks, TextPart } from '../../sdk/types.ts'
 const mentionPattern =
   /(?<![\w/#&])#(\d{3,})(?:\/(\d+))?(?![\w/])|(?<![\w/#&-])(?:card[ \t]#?|message[ \t])(\d+)(?![\w/]|[.,]\d)/gi
 
@@ -25,8 +26,13 @@ export function parseMessageMention(href: string) {
 export const isMentionHref = (href: string) =>
   parseMention(href) !== undefined || parseMessageMention(href) !== undefined
 
-export function splitMentions(text: string) {
-  const parts: (string | { href: string; text: string })[] = []
+const plain: TextLinks = (text) => [text]
+
+export const splitMentions = (text: string, links = plain): TextPart[] =>
+  links(text).flatMap((part) => (typeof part === 'string' ? mentionsIn(part) : [part]))
+
+function mentionsIn(text: string) {
+  const parts: TextPart[] = []
   let last = 0
   for (const match of text.matchAll(mentionPattern)) {
     if (match.index > last) parts.push(text.slice(last, match.index))
@@ -43,7 +49,7 @@ export function splitMentions(text: string) {
 
 type Node = { type: string; value?: string; children?: Node[]; url?: string }
 
-export function remarkMentions() {
+export function remarkMentions(links = plain) {
   const visit = (node: Node) => {
     const preservesExistingLink = () => node.type === 'link' || node.type === 'linkReference'
     if (!node.children || preservesExistingLink()) return
@@ -58,7 +64,7 @@ export function remarkMentions() {
         visit(child)
         return [child]
       }
-      const parts = splitMentions(child.value)
+      const parts = splitMentions(child.value, links)
       if (parts.length === 1 && typeof parts[0] === 'string') return [child]
       return parts.map((part) =>
         typeof part === 'string'
