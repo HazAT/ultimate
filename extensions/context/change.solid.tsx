@@ -1,6 +1,8 @@
 import { ChevronRight, RefreshCw, ScrollText, Shrink } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
+import type { ConversationId, TaskGraphNode } from '@earendil-works/pi-durable'
 import { createMemo, For, Show } from 'solid-js'
+import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import {
   Collapsible,
   CollapsibleContent,
@@ -11,17 +13,27 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import {
   cn,
   events,
+  formatDuration,
   formatTime,
   formatTokens,
   keepLast,
+  ParkedRuns,
   plural,
+  RunStart,
   useAction,
+  useConversation,
+  useConversationId,
+  useDoc,
+  useNow,
+  useProvided,
+  useTasks,
   useTranscript,
 } from '@/sdk/solid'
 import type { EntryRecord, SolidEntryProps } from '@/sdk/solid'
 import { Diff, parsePatch } from '../coding-tools/ui.solid.tsx'
 import { promptTokens } from '../../lib/context-usage.shared.ts'
 import { handoffOf } from '../lineage/ui.solid.tsx'
+import { ContextDoc } from '../conversations/refs.ts'
 import { ChangeAction, CompactionAction } from './refs.ts'
 
 export const OPEN_BREAKDOWN = 'context:open-breakdown'
@@ -375,4 +387,146 @@ export function CompactionCard(props: SolidEntryProps) {
       </Collapsible>
     </section>
   )
+}
+
+type Stage = 'running' | 'queued' | 'paused' | 'retrying' | 'stopping' | 'blocked'
+
+const stages: Record<Stage, readonly [string, string, string]> = {
+  running: [
+    'Compacting context…',
+    'Summarizing earlier messages into a fresh context; this conversation wakes when done.',
+    'text-brand',
+  ],
+  queued: [
+    'Compaction queued',
+    'Starts once the current step settles; earlier messages then become a summary.',
+    'text-brand',
+  ],
+  paused: ['Compaction paused', 'Held by Pause; it resumes on Play.', 'text-warning'],
+  retrying: [
+    'Compaction retrying',
+    'The summary attempt failed; it tries again shortly.',
+    'text-warning',
+  ],
+  stopping: ['Stopping compaction', 'Stopping; the context stays as it was.', 'text-brand'],
+  blocked: [
+    'Compaction blocked',
+    'This build cannot run this compaction task; it waits for a fix.',
+    'text-error',
+  ],
+}
+
+const stageOf = (task: TaskGraphNode, parked: boolean): Stage => {
+  if (task.blocked) return 'blocked'
+  if (task.abortRequested) return 'stopping'
+  if (task.state.status !== 'running' && task.state.status !== 'completing' && parked)
+    return 'paused'
+  if (task.state.status === 'sleeping') return 'retrying'
+  if (task.state.status === 'pending' || task.state.status === 'waiting') return 'queued'
+  return 'running'
+}
+
+function Compacting(props: { id: ConversationId; task: TaskGraphNode }) {
+  const parked = useProvided(ParkedRuns, () => null)
+  const conversation = useConversation()
+  const usage = useDoc(ContextDoc)
+  const started = useProvided(RunStart, () => props.task.id)
+  const stage = () => stageOf(props.task, parked()?.has(props.id) === true)
+  const active = () => stage() === 'running'
+  const status = () =>
+    conversation().live.compactions?.find((item) => item.taskId === props.task.id)
+  const phase = () => ('phase' in props.task.state ? props.task.state.phase : undefined)
+  const pill = () => status()?.trigger ?? phase()
+  const detail = () =>
+    [
+      status()?.trigger && phase(),
+      status() && status()!.attempt > 1 ? `attempt ${status()!.attempt}` : undefined,
+    ]
+      .filter((part): part is string => Boolean(part))
+      .join(' · ')
+  const seen = createMemo<{ id: number; at?: number }>((prev) =>
+    prev?.id === props.task.id && prev.at !== undefined
+      ? prev
+      : { id: props.task.id, at: props.task.state.status === 'pending' ? undefined : Date.now() },
+  )
+  const now = useNow(1000, () => active() || stage() === 'retrying')
+  const elapsed = () => now() - (started() ?? seen().at ?? now())
+  const until = () => (props.task.state.status === 'sleeping' ? props.task.state.until : undefined)
+  return (
+    <section
+      class="min-w-0 rounded-md border border-dashed border-brand/40 bg-brand/5 font-mono text-[11.5px]"
+      data-compacting={stage()}
+    >
+      <header class="flex min-w-0 items-center gap-2 px-3 pt-2 text-foreground">
+        <Shrink class={cn('size-3.5 shrink-0', stages[stage()][2])} />
+        <Show
+          when={active()}
+          fallback={<span class="shrink-0 font-medium">{stages[stage()][0]}</span>}
+        >
+          <Shimmer class="shrink-0 font-medium">{stages[stage()][0]}</Shimmer>
+        </Show>
+        <Show when={pill()}>
+          {(shown) => (
+            <span class="shrink-0 rounded-sm bg-brand/15 px-1.5 text-[10.5px] text-brand">
+              {shown()}
+            </span>
+          )}
+        </Show>
+        <Show when={props.task.blocked}>
+          {(reason) => (
+            <span class="min-w-0 truncate text-error">· {reason().replaceAll('_', ' ')}</span>
+          )}
+        </Show>
+        <Show when={!props.task.blocked && detail()}>
+          {(shown) => (
+            <span class="min-w-0 truncate text-muted-foreground max-sm:hidden">· {shown()}</span>
+          )}
+        </Show>
+        <span class="flex-1" />
+        <Show when={active() && elapsed() >= 1000}>
+          <span class="shrink-0 text-muted-foreground/70 tabular-nums">
+            {formatDuration(elapsed())}
+          </span>
+        </Show>
+        <Show when={until() !== undefined && until()! > now()}>
+          <span class="shrink-0 text-warning tabular-nums">
+            in {formatDuration(until()! - now())}
+          </span>
+        </Show>
+      </header>
+      <div class="flex min-w-0 flex-col gap-1.5 px-3 pt-1.5 pb-2.5">
+        <Show when={usage()?.tokens !== undefined}>
+          <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground tabular-nums">
+            <span>
+              <span class="text-foreground">
+                {usage()!.estimated ? '~' : ''}
+                {formatTokens(usage()!.tokens!)}
+              </span>{' '}
+              tokens in context
+            </span>
+            <Show when={usage()?.window}>
+              {(window) => (
+                <span class="flex items-center gap-2">
+                  <Meter tokens={usage()!.tokens!} tone="bg-brand/65" window={window()} />
+                  {percentOf(usage()!.tokens!, window())} of {formatTokens(window())}
+                </span>
+              )}
+            </Show>
+          </div>
+        </Show>
+        <span class="font-sans text-xs text-muted-foreground">{stages[stage()][1]}</span>
+      </div>
+    </section>
+  )
+}
+
+export function CompactingCard() {
+  const id = useConversationId()
+  const graph = useTasks()
+  const task = createMemo(() =>
+    Object.values(graph()?.tasks ?? {}).find(
+      (node) => node.conversationId === id() && node.kind === 'pi.compaction',
+    ),
+  )
+  return <Show when={task()}>{(shown) => <Compacting id={id()!} task={shown()} />}</Show>
 }

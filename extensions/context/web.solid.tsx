@@ -20,7 +20,7 @@ import {
 import { familyColor, familyTitle } from '../../lib/families.shared.ts'
 import { ContextDoc } from '../conversations/refs.ts'
 import { FamilyDot, useConversationFamily } from '../models/ui.solid.tsx'
-import { CompactionCard, OPEN_BREAKDOWN, SystemChange } from './change.solid.tsx'
+import { CompactingCard, CompactionCard, OPEN_BREAKDOWN, SystemChange } from './change.solid.tsx'
 import { PromptAction } from './refs.ts'
 import type { Part, Prompt } from './refs.ts'
 import { HandoffPrompt } from '../messages/ui.solid.tsx'
@@ -196,7 +196,10 @@ function AgentContext() {
 }
 
 export default defineWebExtension({
-  slots: { 'header.right': [{ component: AgentContext, order: -1 }] },
+  slots: {
+    'header.right': [{ component: AgentContext, order: -1 }],
+    'transcript.end': [CompactingCard],
+  },
   entries: { 'pi.compaction': CompactionCard, 'pi.system': SystemChange },
   provides: [provide(HandoffPrompt, FirstPrompt)],
 })

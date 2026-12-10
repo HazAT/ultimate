@@ -1,7 +1,7 @@
 import type { ConversationId, LiveState } from '@earendil-works/pi-durable'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { Pause, RotateCw } from '@lucide/solid'
-import { createMemo, For, Show } from 'solid-js'
+import { createMemo, Show } from 'solid-js'
 
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { formatDuration, ParkedRuns, RunStart, useNow } from '../sdk/hooks.ts'
@@ -64,9 +64,7 @@ export function LiveLines(props: {
         </div>
       }
     >
-      <Show
-        when={retry() || props.live.generation?.deferred || compactions().length > 0 || working()}
-      >
+      <Show when={retry() || props.live.generation?.deferred || working()}>
         <div class="flex flex-col gap-1 font-mono text-[12px] text-muted-foreground">
           <Show when={retry()}>
             {(pending) => (
@@ -81,13 +79,6 @@ export function LiveLines(props: {
           <Show when={props.live.generation?.deferred}>
             <Shimmer>waiting for the provider…</Shimmer>
           </Show>
-          <For each={compactions()} keyed={(compaction) => compaction.taskId}>
-            {(compaction) => (
-              <Shimmer>
-                {`compacting context · ${compaction().trigger}${compaction().attempt > 1 ? ` · attempt ${compaction().attempt}` : ''}…`}
-              </Shimmer>
-            )}
-          </For>
           <Show when={working()}>
             <span class="flex items-center gap-2">
               <span class="size-1.5 animate-pulse-dot rounded-full bg-brand" />
