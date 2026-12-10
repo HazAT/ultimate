@@ -3,7 +3,7 @@ import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ConversationId, ToolExecutionApi } from '@earendil-works/pi-durable'
+import type { ConversationId, JsonObject, ToolExecutionApi } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import type { createBashTool } from '@earendil-works/pi-durable/tools'
 import type { EventToken } from '../../../../shared/events.ts'
@@ -32,7 +32,7 @@ afterEach(async () => {
 })
 
 /** The extension's bash tool, run as one call of conversation 7 in `dir`. */
-async function bash(command: string, dir = cwd) {
+async function bash(command: string, dir = cwd, settings: JsonObject = {}) {
   const extension = codingTools({
     home: cwd,
     userHome: cwd,
@@ -42,6 +42,7 @@ async function bash(command: string, dir = cwd) {
     notice: () => {},
     skills: () => [],
     onOpen: () => {},
+    projectSettings: async () => settings,
     react: () => {},
     emit: async (_tx, event, data) => {
       expect(event).toBe(Committed)
@@ -90,6 +91,13 @@ it('records a commit through bash with its full sha, parents, branch and subject
     },
   ])
   expect(second).toMatch(/^[0-9a-f]{40}$/)
+})
+
+it('records a commit without the trailer when the project sets commitTrailer to false', async () => {
+  vi.stubEnv('GIT_CONFIG_COUNT', '0')
+  await bash('git commit -q --allow-empty -m plain', cwd, { commitTrailer: false })
+  expect(await git('log', '-1', '--format=%B')).toBe('plain')
+  expect(emitted).toEqual([expect.objectContaining({ conversation: 7, subject: 'plain' })])
 })
 
 it('records an amend with the commit it replaced', async () => {

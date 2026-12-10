@@ -152,8 +152,10 @@ const bashTripwireMessage = (seconds: number) =>
 
 const hookRepoFields = `"$(git symbolic-ref -q --short HEAD)" "$(git rev-parse --show-toplevel)" "$(git rev-parse --path-format=absolute --git-common-dir)"`
 const logCommit = `printf 'commit\\t%s\\t%s\\t%s\\t%s\\n' "$(git rev-parse HEAD)" ${hookRepoFields} 2>/dev/null >> "$ULTIMATE_COMMIT_LOG" || true #`
-const nonBlockingGitHooks = (conversation: ConversationId) => ({
-  'prepare-commit-msg': `git interpret-trailers --in-place --if-exists doNothing --trailer "Ultimate-Conversation: ${conversation}" "$1" #`,
+const nonBlockingGitHooks = (conversation: ConversationId, trailer: boolean) => ({
+  ...(trailer && {
+    'prepare-commit-msg': `git interpret-trailers --in-place --if-exists doNothing --trailer "Ultimate-Conversation: ${conversation}" "$1" #`,
+  }),
   'post-commit': logCommit,
   'post-applypatch': logCommit,
   'post-merge': `printf 'merge\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' "$(git rev-parse HEAD)" ${hookRepoFields} "$(git rev-parse -q --verify ORIG_HEAD)" "$(git reflog -1 --format=%gs)" 2>/dev/null >> "$ULTIMATE_COMMIT_LOG" || true #`,
@@ -164,11 +166,12 @@ export async function prepareBash(
   execution: BashExecution,
   api: Pick<ToolExecutionApi, 'conversationId'>,
   log?: string,
+  trailer = true,
 ) {
   if (!(await inWorkTree(execution.cwd))) return
   execution.env.ULTIMATE_COMMIT_WORKTREE = await git(execution.cwd, 'rev-parse', '--show-toplevel')
   let count = Number(process.env.GIT_CONFIG_COUNT ?? 0)
-  for (const [event, command] of Object.entries(nonBlockingGitHooks(api.conversationId))) {
+  for (const [event, command] of Object.entries(nonBlockingGitHooks(api.conversationId, trailer))) {
     execution.env[`GIT_CONFIG_KEY_${count}`] = `hook.ultimate-${event}.event`
     execution.env[`GIT_CONFIG_VALUE_${count++}`] = event
     execution.env[`GIT_CONFIG_KEY_${count}`] = `hook.ultimate-${event}.command`
@@ -177,6 +180,16 @@ export async function prepareBash(
   }
   execution.env.GIT_CONFIG_COUNT = String(count)
   if (log) execution.env.ULTIMATE_COMMIT_LOG = log
+}
+
+async function commitTrailer(host: Pick<ExtensionHost, 'projectSettings'>) {
+  const setting = (await host.projectSettings()).commitTrailer
+  if (setting === undefined) return true
+  if (typeof setting !== 'boolean')
+    throw new Error(
+      'commitTrailer in .ultimate/settings.json must be true or false; fix or remove it',
+    )
+  return setting
 }
 
 export function changes(command: string) {
@@ -353,6 +366,7 @@ export default function codingTools(
     | 'need'
     | 'notice'
     | 'onOpen'
+    | 'projectSettings'
     | 'react'
     | 'skills'
   >,
@@ -543,9 +557,10 @@ export default function codingTools(
           `An interruptible command must only wait, but this one changes things (${change}). Run the change in its own bash call, then wait in a separate interruptible one.`,
         )
       const invocationLog = join(tmpdir(), `ultimate-commits-${randomUUID()}.log`)
+      const trailer = await commitTrailer(host)
       const call = createBashTool({
         commandPrefix: dropHostNodeEnv,
-        prepare: (execution) => prepareBash(execution, api, invocationLog),
+        prepare: (execution) => prepareBash(execution, api, invocationLog, trailer),
       })
       const run = async (command: Context) => {
         const result = await call.execute(args, api, command)

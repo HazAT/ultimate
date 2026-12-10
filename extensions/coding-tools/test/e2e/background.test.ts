@@ -136,6 +136,7 @@ it('stops the new group when the commit that records it fails', async () => {
     skills: () => [],
     emit: (async () => undefined) as never,
     onOpen: () => {},
+    projectSettings: async () => ({}),
     react: () => {},
   }).tools!.find((tool) => tool.name === 'bash') as ReturnType<typeof createBashTool>
   const spawned: number[] = []

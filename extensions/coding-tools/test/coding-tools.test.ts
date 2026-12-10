@@ -33,6 +33,7 @@ const inertHost = {
   notice: () => {},
   skills: () => [],
   onOpen: () => {},
+  projectSettings: async () => ({}),
   react: () => {},
 }
 
