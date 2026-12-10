@@ -175,22 +175,15 @@ function Activity(props: { event: EventRecord; now: number }) {
     }
     if (CheckRan.is(event)) {
       const { command, result, ms } = event.data
-      const flaky = result === 'flaky'
       return (
         <Row
           event={event}
-          icon={
-            flaky ? (
-              <TriangleAlert class={`${icon} text-warning`} />
-            ) : (
-              <CircleX class={`${icon} text-error`} />
-            )
-          }
+          icon={<CircleX class={`${icon} text-error`} />}
           now={props.now}
           target={inConversation(event)}
           title={`Lander check ${result} after ${Math.round(ms / 1000)}s: ${command}`}
         >
-          <span class={cn('shrink-0', flaky ? 'text-warning' : 'text-error')}>check {result}</span>
+          <span class="shrink-0 text-error">check {result}</span>
           <code class={cn(name, 'font-mono text-[11px]')}>{command}</code>
         </Row>
       )

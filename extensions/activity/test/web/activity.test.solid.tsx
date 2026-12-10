@@ -195,7 +195,7 @@ it('filters problems and time through durable state, and offers System only when
     backup(3, 'started'),
     backup(4, 'done'),
     backup(5, 'failed'),
-    event(6, 'workspaces.check', 1, { command: 'pnpm check', result: 'flaky', ms: 1800 }),
+    event(6, 'workspaces.check', 1, { command: 'pnpm check', result: 'failed', ms: 1800 }),
   ])
   expect(rows(container).map(({ kind }) => kind)).toEqual([
     'workspaces.check',
@@ -219,10 +219,10 @@ it('filters problems and time through durable state, and offers System only when
   )
 
   await act('3 problems: Show only problems', 'press')
-  expect(rows(container).map(({ tone }) => tone)).toEqual(['warning', 'error', 'warning'])
+  expect(rows(container).map(({ tone }) => tone)).toEqual(['error', 'error', 'warning'])
   expect(control('3 problems: Show only problems')).toBeUndefined()
   await act('Activity time range', 'setValue', '24h')
-  expect(rows(container).map(({ tone }) => tone)).toEqual(['warning', 'error'])
+  expect(rows(container).map(({ tone }) => tone)).toEqual(['error', 'error'])
   await uiState.flush()
   const changes = write.mock.calls.flatMap(([request]) =>
     request.ops.map(({ key, value, who }) => ({ key, value, who })),

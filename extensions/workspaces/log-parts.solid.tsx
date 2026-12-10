@@ -1,5 +1,5 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { Check, ChevronRight, CircleDot, LoaderCircle, TriangleAlert, X } from '@lucide/solid'
+import { Check, ChevronRight, CircleDot, LoaderCircle, X } from '@lucide/solid'
 import { dynamic } from '@solidjs/web'
 import type { JSX } from '@solidjs/web'
 import { createMemo, For, Show } from 'solid-js'
@@ -41,7 +41,6 @@ export function headline(outcome: LanderOutcome, target?: string) {
 
 export const badges = (outcome: LanderOutcome) => [
   ...(outcome.needsRestart ? [restartBadge(outcome)] : []),
-  ...(outcome.flaky?.length ? ['flaky'] : []),
   ...(outcome.refs?.length ? ['stale refs'] : []),
 ]
 
@@ -76,9 +75,6 @@ export function OutcomeBody(props: { outcome: LanderOutcome; context: string }) 
           </For>
         </ul>
       </Show>
-      <For each={props.outcome.flaky}>
-        {(command) => <p class="text-warning">flaky: {command}</p>}
-      </For>
       <For each={props.outcome.refs}>{(ref) => <p class="text-warning">{ref}</p>}</For>
       <Show when={props.outcome.needsRestart}>
         <p class={props.outcome.restartsItself ? 'text-muted-foreground' : 'text-warning'}>
@@ -137,7 +133,6 @@ export function Elapsed(props: { since: number }) {
 const statuses = {
   running: [LoaderCircle, 'animate-spin'],
   passed: [Check, 'text-success'],
-  flaky: [TriangleAlert, 'text-warning'],
   failed: [X, 'text-error'],
   done: [Check, 'text-success/70'],
   waiting: [CircleDot, 'text-muted-foreground/60'],
@@ -156,7 +151,7 @@ export function StepLine(props: {
       props.active
         ? 'running'
         : (check()?.result ?? (props.failed ? 'failed' : props.done !== false ? 'done' : 'waiting'))
-    ]
+    ] ?? statuses.done
   const Icon = dynamic(() => status()[0])
   const duration = () => ((props.took ?? 0) >= 1000 ? formatDuration(props.took!) : undefined)
   return (

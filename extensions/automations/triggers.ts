@@ -31,7 +31,7 @@ const CORE_TRIGGERS: Trigger[] = [
   {
     event: CheckRan,
     description: 'A landing check finished',
-    fields: { result: 'passed | failed | flaky | timeout' },
+    fields: { result: 'passed | failed | timeout' },
   },
   {
     event: LoginChanged,

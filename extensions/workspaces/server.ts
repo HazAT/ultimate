@@ -48,6 +48,13 @@ function readRepo(key: string) {
   return repo
 }
 
+const services = new WeakMap<ExtensionHost, ReturnType<typeof workspaces>>()
+function serviceFor(host: ExtensionHost) {
+  let service = services.get(host)
+  if (!service) services.set(host, (service = workspaces(host)))
+  return service
+}
+
 const finish = (value: unknown) => ({
   output: [{ type: 'text' as const, text: JSON.stringify(value) }],
 })
@@ -80,7 +87,7 @@ export const actions = {
       ids.some((id) => typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1)
     )
       throw new Error('Expected at most 100 conversation ids')
-    return workspaces(host).progress((ids as number[]).map(parseConversationId), context)
+    return serviceFor(host).progress((ids as number[]).map(parseConversationId), context)
   }),
   pending: implementAction(PendingAction, (args, { host }) => {
     const ids = args && typeof args === 'object' && !Array.isArray(args) ? args.ids : undefined
@@ -89,7 +96,7 @@ export const actions = {
       ids.some((id) => typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1)
     )
       throw new Error('Expected workspace conversation ids')
-    return workspaces(host).pending((ids as number[]).map(parseConversationId), context)
+    return serviceFor(host).pending((ids as number[]).map(parseConversationId), context)
   }),
   async create(args: JsonValue, { host }: ActionContext) {
     const input = (args ?? {}) as { cwd?: string; title?: string }
@@ -102,7 +109,7 @@ export const actions = {
       const conversation = await tx.createConversation({ ownership: { kind: 'ownerless' } })
       await configure(tx, conversation.id, agent)
       if (input.title) (await tx.doc(host.metadata, conversation.id)).title = input.title
-      await workspaces(host).create(tx, conversation.id, input.cwd ?? host.projectRoot)
+      await serviceFor(host).create(tx, conversation.id, input.cwd ?? host.projectRoot)
       return conversation.id
     }, context)
     host.harness().resume()
@@ -113,22 +120,22 @@ export const actions = {
     if ('reason' in checkout) return { reason: checkout.reason }
     const index = await host.harness().snapshot(Workspaces, ROOT_CONVERSATION_ID, context)
     if (index?.landerConversations[checkout.source] === undefined)
-      await workspaces(host).standLander(context)
+      await serviceFor(host).standLander(context)
     return {}
   }),
   info: implementAction(InfoAction, (args, { host }) =>
-    workspaces(host).info(workspaceId(args), context),
+    serviceFor(host).info(workspaceId(args), context),
   ),
   discard(args: JsonValue, { host }: ActionContext) {
-    return workspaces(host).discard(workspaceId(args), context)
+    return serviceFor(host).discard(workspaceId(args), context)
   },
-  stats: implementAction(StatsAction, (_args, { host }) => workspaces(host).stats(context)),
-  disk: implementAction(DiskAction, (_args, { host }) => workspaces(host).disk()),
+  stats: implementAction(StatsAction, (_args, { host }) => serviceFor(host).stats(context)),
+  disk: implementAction(DiskAction, (_args, { host }) => serviceFor(host).disk()),
 }
 export default function workspaceExtension(host: ExtensionHost) {
   host.want(Branches)
   const conversations = host.need(ConversationsApi)
-  const service = workspaces(host)
+  const service = serviceFor(host)
   host.implement(WorkspacesApi, {
     ...service,
     git,
