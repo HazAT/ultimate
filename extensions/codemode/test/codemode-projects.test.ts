@@ -266,3 +266,17 @@ it('names the machine when the project cannot be reached, and never offers a cop
     'poe2-rust names 2 projects on this machine: /a/poe2-rust, /b/poe2-rust; use its key',
   )
 })
+
+it("reads agent definitions through the read action, so another project's read can ask for them", async () => {
+  const root = await temp('agents')
+  const host = createTestExtensionHost({
+    ultimateRoot: root,
+    projectRoot: root,
+    userHome: root,
+    resource: (_key: string, make: () => unknown) => make(),
+    modelRuntime: { getAvailableSnapshot: () => 0 },
+  })
+  const ctx = { host, signal: new AbortController().signal } as ActionContext
+  const result = (await actions.read({ op: 'agents', args: [] }, ctx)) as { definitions: unknown[] }
+  expect(Array.isArray(result.definitions)).toBe(true)
+})

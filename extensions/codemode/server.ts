@@ -231,6 +231,7 @@ function localReads(host: ExtensionHost, context: Context) {
       const snapshot = await host.harness().snapshot(token, id(conversation), context)
       return snapshot ?? token.definition.initial()
     },
+    agents: () => agentDefinitions(host),
   } satisfies Record<Read, (args: unknown[]) => unknown>
 }
 
@@ -357,8 +358,8 @@ function helpers(host: ExtensionHost): Helper[] {
     },
     {
       name: 'agents',
-      summary: '() — agent definitions and errors',
-      execute: () => agentDefinitions(host),
+      summary: '(options?) — agent definitions and errors',
+      execute: read('agents', 0),
     },
     {
       name: 'doc',

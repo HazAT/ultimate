@@ -135,7 +135,7 @@ declare const ultimate: {
   /** Model metadata (no credentials or provider headers). */
   models(): Promise<unknown[]>
   /** Agent definitions for subagents and automations, the files that failed to parse, user or project files replacing a built-in, and the project's `.ultimate/` setup decision: its definitions apply only once trusted. To change one, edit its file. */
-  agents(): Promise<{
+  agents(options?: { project?: string; machine?: string }): Promise<{
     definitions: {
       name: string
       description: string
@@ -187,7 +187,7 @@ activity. Unknown names list the chapters; `chapter` and `project` cannot be com
 
 ### Other projects
 
-`system`, `conversations`, `entries`, `search`, `trace`, `traceTree` and `doc` take `{ project, machine? }` and then read that
+`system`, `conversations`, `entries`, `search`, `trace`, `traceTree`, `doc` and `agents` take `{ project, machine? }` and then read that
 project, read-only; `doc` there reads conversation 1 unless one is named. `project` is a name (`my-app`) or a key
 (`github.com/acme/my-app`), case-insensitive. Only a running instance answers, found in this order:
 
