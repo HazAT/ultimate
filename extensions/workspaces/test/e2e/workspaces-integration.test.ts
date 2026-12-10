@@ -22,6 +22,7 @@ import type { ActionContext } from '../../../../server/actions.ts'
 import workspaceExtension, { actions, order as workspacesOrder } from '../../server.ts'
 import { Workspaces, workspaces } from '../../workspaces.ts'
 import { git } from '../../../../lib/git.ts'
+import { exec } from '../../../../lib/exec.ts'
 import { setup } from '../../setup.ts'
 import type { LanderEntry, WorkspaceIndex } from '../../types.ts'
 import { createLander, landerCheckout, landerPath } from '../../lander.ts'
@@ -955,6 +956,34 @@ it.concurrent('records neither the submission nor the landing report in the mess
     context,
   )
   expect(report!.entry).toBeDefined()
+})
+
+// Landing 98e5f4a bumped Pi in the lockfile; with the update extension off nothing installed it, and the restart
+// booted the old packages.
+it.concurrent('installs a landed lockfile into the host clone before its landing card reports', async () => {
+  const f = await lander({})
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const path = (await f.service.get(id, context))!.path
+  await mkdir(join(path, 'dep'))
+  await writeFile(join(path, 'dep/package.json'), '{"name":"dep","version":"1.0.0"}')
+  await writeFile(
+    join(path, 'package.json'),
+    '{"name":"x","private":true,"dependencies":{"dep":"file:./dep"}}',
+  )
+  await writeFile(join(path, '.gitignore'), 'node_modules\n')
+  await exec('pnpm', ['install', '--lockfile-only', '--offline'], { cwd: path })
+  await git(path, 'add', '.')
+  await git(path, 'commit', '-m', 'add dep')
+  await f.service.submit(id, 'None', context)
+  const [report] = await submitted(f, id)
+  expect(report).toContain('landed as')
+  expect(await readFile(join(f.projectRoot, 'node_modules/.pnpm/lock.yaml'), 'utf8')).toBe(
+    await readFile(join(f.projectRoot, 'pnpm-lock.yaml'), 'utf8'),
+  )
+  expect((await landerLog(f)).log.map((row) => row.step)).toContain(
+    'installing packages into the host clone',
+  )
 })
 
 const concludedIds = async (f: Awaited<ReturnType<typeof fixture>>) =>
