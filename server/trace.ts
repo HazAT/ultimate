@@ -55,8 +55,8 @@ type ExclusiveCallWriteSequence = number
 export interface TraceQuery {
   trace?: string
   conversation?: ConversationId
-  since?: IsoTimestamp
-  until?: IsoTimestamp
+  since?: IsoTimestamp | EpochMilliseconds
+  until?: IsoTimestamp | EpochMilliseconds
   limit?: number
 }
 
@@ -391,9 +391,12 @@ CREATE INDEX IF NOT EXISTS calls_at ON calls (at);`
     },
     reader: {
       query(query: TraceQuery = {}): CallRow[] {
-        const parseTimestamp = (value: IsoTimestamp | undefined, name: string) => {
+        const parseTimestamp = (
+          value: IsoTimestamp | EpochMilliseconds | undefined,
+          name: string,
+        ) => {
           if (value === undefined) return undefined
-          const parsed = typeof value === 'string' ? Date.parse(value) : Number.NaN
+          const parsed = typeof value === 'string' ? Date.parse(value) : value
           if (Number.isNaN(parsed)) throw new Error(`Invalid ${name}: ${value}`)
           return parsed
         }

@@ -1308,7 +1308,7 @@ export default function subagents(
           if (action === 'wait' || background === false)
             return {
               block:
-                'A script starts and messages subagents in the background only: wait at top level',
+                'A script only starts or messages subagents, in the background. End the script, then call `subagent {action: "wait", id}` as a normal tool call, or end your turn and let the subagent report arrive as your next input.',
             }
           if (action === 'start' || action === 'message')
             return { arguments: { ...call.arguments, background: true } }
