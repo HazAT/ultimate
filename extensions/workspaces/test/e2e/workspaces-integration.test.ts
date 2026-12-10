@@ -98,8 +98,15 @@ async function fixture(
   let opened: Awaited<ReturnType<typeof prepared.open>>
   const resources = new Map<string, unknown>()
   const services = new Map<string, unknown>()
-  const restart = vi.fn<ExtensionHost['restart']>(async () => 'RESTART_CALLED')
-  const notice = vi.fn<ExtensionHost['notice']>()
+  const restarts: number[] = []
+  const notices: string[] = []
+  const restart = vi.fn<ExtensionHost['restart']>(async () => {
+    restarts.push(1)
+    return 'RESTART_CALLED'
+  })
+  const notice = vi.fn<ExtensionHost['notice']>((message) => {
+    notices.push(message)
+  })
   // As the server: openers run each time the harness opens, cleanups each time it closes.
   const lifecycle = openers()
   const closers: (() => Promise<void>)[] = []
@@ -258,7 +265,9 @@ async function fixture(
     host,
     service,
     restart,
+    restarts,
     notice,
+    notices,
     create,
     call,
     get opened() {
@@ -991,8 +1000,8 @@ it.concurrent('installs a landed lockfile into the host clone before its landing
   const outcome = (await f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!
     .results[submission]
   expect(outcome).toMatchObject({ needsRestart: true, restartsItself: true })
-  await until(() => f.restart.mock.calls.length > 0)
-  expect(f.restart).toHaveBeenCalledOnce()
+  await until(() => f.restarts.length > 0)
+  expect(f.restarts).toHaveLength(1)
 })
 
 it.concurrent('sets restartsItself to false and skips auto-restart when host clone pnpm install fails', async () => {
@@ -1017,11 +1026,8 @@ it.concurrent('sets restartsItself to false and skips auto-restart when host clo
     .results[submission]
   expect(outcome.needsRestart).toBe(true)
   expect(outcome.restartsItself).toBeUndefined()
-  await until(async () => {
-    const events = await f.host.eventLog.recent({ events: [SubmissionLanded], limit: 5 })
-    return events.some((event) => event.data.submission === submission)
-  })
-  expect(f.restart).not.toHaveBeenCalled()
+  await reacted(f)
+  expect(f.restarts).toHaveLength(0)
 })
 
 it.concurrent('falls back to running a check when CheckCache unloads or throws synchronously during preflight', async () => {
@@ -1043,8 +1049,12 @@ it.concurrent('falls back to running a check when CheckCache unloads or throws s
   await f.service.submit(id, 'None', context)
   const [report] = await submitted(f, id)
   expect(report).toContain('landed as')
-  expect(f.notice).toHaveBeenCalledWith(expect.stringContaining('Check cache lookup failed'))
-  expect(f.notice).toHaveBeenCalledWith(expect.stringContaining('Check cache record failed'))
+  expect(f.notices).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('Check cache lookup failed'),
+      expect.stringContaining('Check cache record failed'),
+    ]),
+  )
 })
 
 const concludedIds = async (f: Awaited<ReturnType<typeof fixture>>) =>
