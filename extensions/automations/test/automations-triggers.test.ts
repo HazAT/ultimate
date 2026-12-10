@@ -1,5 +1,10 @@
 import { fauxProvider, fauxAssistantMessage, fauxText } from '@earendil-works/pi-ai/providers/faux'
-import { configure, defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import {
+  AgentDoc,
+  configure,
+  defineExtension,
+  ROOT_CONVERSATION_ID,
+} from '@earendil-works/pi-durable'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -161,9 +166,9 @@ async function fixture({ nudge = false } = {}) {
   const emit = (name: string, data: JsonValue = {}) =>
     opened.harness.commit((tx) => host.emit(tx, defineEvent(name), data), context)
   const settle = () => until(async () => (await events.settled()) && (await owner.settled()))
-  const usage = (percent: number) =>
+  const usage = (percent: number, id: ConversationId = target) =>
     opened.harness.commit(async (tx) => {
-      Object.assign(await tx.doc(ContextUsageDoc, target), {
+      Object.assign(await tx.doc(ContextUsageDoc, id), {
         percent,
         tokens: percent * 10000,
         window: 1000000,
@@ -554,4 +559,26 @@ it('nudges each agent that can compact once per crossing, again after its contex
   await f.usage(45)
   await until(async () => (await nudges()).length === 2)
   expect((await f.record('compaction-nudge')).fires).toBe(2)
+})
+
+it('skips compaction-nudge on threads while still nudging regular conversations', async () => {
+  const f = await fixture({ nudge: true })
+  const thread = await f.harness.commit(async (tx) => {
+    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+    await configure(tx, child.id, {})
+    ;(await tx.doc(AgentDoc, child.id)).tools = ['compact']
+    ;(await tx.doc(Metadata, child.id)).label = 'thread'
+    return child.id
+  }, context)
+  const nudges = async (id: ConversationId) =>
+    (await (await f.harness.conversation(id, context))!.context(context)).entries.filter(
+      (e) => e.kind === 'automations.fired',
+    )
+  await f.usage(45, thread)
+  await f.usage(45, f.target)
+  await until(async () => (await nudges(f.target)).length === 1)
+  expect(await nudges(thread)).toEqual([])
+  const record = await f.record('compaction-nudge')
+  expect(record.fires).toBe(1)
+  expect(record.condition?.nudged).toEqual([f.target])
 })

@@ -21,8 +21,9 @@ Exactly one per automation:
   once: true}`; it requires `where.conversation` and `once`, so an answer never wakes in a loop.
 - **Context.** `condition: {metric: 'context', of: '@name' | '#id', above: 80}` fires when the conversation's context
   crosses `above`, then re-arms only after it drops below `above - 10`. Only the built-in `compaction-nudge` takes
-  `of: '*'`: every conversation that can call `compact` gets the nudge line written into its context once per
-  crossing, re-armed once it drops below the line, as a compaction normally makes it.
+  `of: '*'`: every conversation that can call `compact` (except threads, which are skipped so they keep their fork's
+  prompt cache) gets the nudge line written into its context once per crossing, re-armed once it drops below the line,
+  as a compaction normally makes it.
 
 ## Action
 
