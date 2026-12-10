@@ -673,7 +673,9 @@ export default function tester(
               if (!cwd) return true
               if (!matched?.alone || matched.dir === undefined) return hasCommit(cwd)
               const roots = [...new Set([host.projectRoot, cwd])]
-              return checkoutIn(resolve(cwd, matched.dir), roots).then(hasCommit, () => false)
+              return checkoutIn(resolve(cwd, matched.dir), roots).then(hasCommit, () =>
+                hasCommit(cwd),
+              )
             }
             if (matched && !testReason?.trim() && (await testCanRun()))
               throw new Error(refusal(args.command, matched))

@@ -46,6 +46,6 @@ manager's `--dir`/`-C` for another package). Such a call runs as usual and adds 
 (`agent` is the conversation's definition, or null) to `tester.overrides` on the root, keeping the last 200.
 Read them with the `overrides` action (newest first), for example from codemode
 `tools.action({ extension: 'tester', action: 'overrides' })`, or with `ultimate.doc('tester.overrides', 1)`.
-Where `test` could not run the command, bash runs it without a reason or a row: its folder (the working directory, or
-the checkout of a lone `cd <checkout> && <test>`) is not a Git checkout with a commit.
+Where `test` could not run the command, bash runs it without a reason or a row: its folder (the checkout top a lone
+`cd <dir> && <test>` enters, otherwise the working directory) is not a Git checkout with a commit.
 With the extension off, bash refuses nothing.
