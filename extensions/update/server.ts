@@ -18,28 +18,43 @@ import {
   installPackages,
 } from '../../lib/packages.ts'
 import { fastForward, Refusal } from '../../lib/fast-forward.ts'
-import type { Git } from '../../lib/fast-forward.ts'
+import type { Git, Standing } from '../../lib/fast-forward.ts'
 import { githubRepo } from '../../lib/project-identity.ts'
+import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { SubagentsApi } from '../subagents/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { PauseApi } from '../pause/api.ts'
 import {
   cloneState,
-  updateMessages,
   fetchIfDue,
   gitPath,
   layersOf,
+  MIGRATION_GUIDE_CAP,
+  migrationsInRange,
+  readMigrationGuides,
+  resolveChannelTarget,
   SUMMARY_SYSTEM,
   summaryFor,
+  updateMessages,
   withLock,
 } from './clone.ts'
-import { Applied, CheckAction, MergeAction, Refused, StateAction, UpdateAction } from './refs.ts'
-import type { UpdateResult, UpdateState } from './refs.ts'
+import {
+  Applied,
+  CheckAction,
+  MergeAction,
+  Refused,
+  SetChannelAction,
+  StateAction,
+  UpdateAction,
+  UpgradeAction,
+} from './refs.ts'
+import type { Channel, UpdateResult, UpdateState } from './refs.ts'
 import { UpdateApi } from './api.ts'
 import { AutomationsApi } from '../automations/api.ts'
 
 export const TICK = 5 * 60_000
+export const DEFAULT_CHANNEL: Channel = 'stable'
 
 export const gitIn =
   (root: string): Git =>
@@ -59,8 +74,9 @@ export const gitIn =
   }
 
 const read = (path: string) => readFile(path, 'utf8').catch(ignoring(isMissing))
-
 const swapAlreadyRunning = (error: string) => error.startsWith('A core swap is already in progress')
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
 export const AUTO_RESTART_PAUSE = 10 * 60_000
 
@@ -146,18 +162,16 @@ export function loadable(host: ExtensionHost): Promise<void> {
 }
 
 function tail(error: unknown) {
-  const { stdout = '', stderr = '' } = error as {
-    stdout?: string
-    stderr?: string
-  }
+  const { stdout = '', stderr = '' } = error as { stdout?: string; stderr?: string }
   const output = `${stdout}${stderr}`.trim()
   return output ? output.split('\n').slice(-20).join('\n') : String(error)
 }
 
 const sharesHostCloneAsPreview = () => Boolean(process.env.ULTIMATE_INSTANCE_OWNER)
 
-const previewState = (root: string): UpdateState => ({
+const previewState = (root: string, channel: Channel = DEFAULT_CHANNEL): UpdateState => ({
   root,
+  channel,
   behind: 0,
   commits: [],
   install: false,
@@ -237,6 +251,7 @@ type Shared = {
   latestSeq: number
   refreshSeq: number
   updated: (UpdateResult & { ok: true }) | undefined
+  settingsWarning: string | undefined
 }
 
 const reloadSharedState = (host: ExtensionHost) =>
@@ -251,7 +266,35 @@ const reloadSharedState = (host: ExtensionHost) =>
     latestSeq: 0,
     refreshSeq: 0,
     updated: undefined,
+    settingsWarning: undefined,
   }))
+
+async function readChannel(host: ExtensionHost): Promise<Channel> {
+  if (!host.userHome) return DEFAULT_CHANNEL
+  const shared = reloadSharedState(host)
+  const path = userSettingsPath(host.userHome)
+  const warn = (detail: string) => {
+    const message = `Update settings (${path}): ${detail}`
+    if (shared.settingsWarning === message) return DEFAULT_CHANNEL
+    shared.settingsWarning = message
+    host.notice(message)
+    return DEFAULT_CHANNEL
+  }
+  let settings: Record<string, unknown>
+  try {
+    settings = await readSettings(path)
+  } catch (error) {
+    return warn(String(error))
+  }
+  const section = settings.update
+  if (section !== undefined && !isPlainObject(section)) return warn('update must be an object')
+  const channel = section?.channel
+  if (channel === undefined || channel === 'stable' || channel === 'nightly') {
+    shared.settingsWarning = undefined
+    return channel ?? DEFAULT_CHANNEL
+  }
+  return warn('update.channel must be "stable" or "nightly"')
+}
 
 async function ask(host: ExtensionHost, input: string) {
   const conversations = host.need(ConversationsApi)
@@ -271,31 +314,37 @@ async function refresh(host: ExtensionHost, fetchAndSummarizeUnderLock: boolean,
   const shared = reloadSharedState(host)
   const root = host.ultimateRoot
   const git = gitIn(root)
-  const summaryFile = await gitPath(git, root, 'ultimate-update-summary.json')
-  const summarize = async (allowModelRequest: boolean) => {
-    const { head, remoteHead } = await cloneState(git, root)
-    if (!remoteHead) return undefined
-    return summaryFor(
-      summaryFile,
-      `${head}..${remoteHead}`,
-      () => updateMessages(git, `${head}..${remoteHead}`),
-      allowModelRequest ? (input) => ask(host, input) : undefined,
-    )
-  }
+  const [channel, devCheckout, summaryFile] = await Promise.all([
+    readChannel(host),
+    isSelfHostedClone(host),
+    gitPath(git, root, 'ultimate-update-summary.json'),
+  ])
+  const cloneOptions = { channel, devCheckout }
   const checked = fetchAndSummarizeUnderLock
     ? await withLock(await cloneWideUpdateLock(root), async () => {
         const error = await fetchIfDue(git, root, Date.now(), force)
-        await summarize(true)
+        const { head, remoteHead } = await cloneState(git, root, cloneOptions)
+        if (remoteHead)
+          await summaryFor(
+            summaryFile,
+            `${head}..${remoteHead}`,
+            () => updateMessages(git, `${head}..${remoteHead}`),
+            (input) => ask(host, input),
+          )
         return { error, seq: ++shared.refreshSeq }
       })
     : undefined
   const seq = checked ? checked.seq : ++shared.refreshSeq
   const error = checked ? checked.error : shared.latest?.error
-  const clone = await cloneState(git, root)
+  const clone = await cloneState(git, root, cloneOptions)
   const repo = clone.remoteHead ? await githubRepo(root) : undefined
   const startedAt = Date.parse(host.system().process.startedAt)
   const { head, remoteHead, diverged, ...rest } = clone
-  const summary = await summarize(false)
+  const summary = remoteHead
+    ? await summaryFor(summaryFile, `${head}..${remoteHead}`, () =>
+        updateMessages(git, `${head}..${remoteHead}`),
+      )
+    : undefined
   const landingNow = rest.behind ? await landingRefusalOrClosedStorage(host) : undefined
   const next: UpdateState = {
     root,
@@ -303,9 +352,7 @@ async function refresh(host: ExtensionHost, fetchAndSummarizeUnderLock: boolean,
     ...rest,
     ...(summary ? { summary } : {}),
     refused: rest.refused ?? landingNow,
-    ...(diverged && !landingNow && (await landerCanReachClone(host))
-      ? { merge: true as const }
-      : {}),
+    ...(diverged && !landingNow && devCheckout ? { merge: true as const } : {}),
     ...(error ? { error } : {}),
     ...(repo && remoteHead ? { compare: compareUrl(repo, head, remoteHead) } : {}),
     install: !!shared.failed || (await installOwed(root)),
@@ -321,11 +368,12 @@ async function refresh(host: ExtensionHost, fetchAndSummarizeUnderLock: boolean,
 async function locallyRefreshedState(host: ExtensionHost) {
   const shared = reloadSharedState(host)
   if (sharesHostCloneAsPreview()) return previewState(host.ultimateRoot)
-  if (!shared.latest) await refresh(host, false)
+  if (!shared.latest || shared.latest.channel !== (await readChannel(host)))
+    await refresh(host, false)
   return shared.latest!
 }
 
-const landerCanReachClone = async (host: ExtensionHost) =>
+const isSelfHostedClone = async (host: ExtensionHost) =>
   (await realpath(host.ultimateRoot)) === (await realpath(host.projectRoot))
 
 const mergeInput = (branch: string, root: string, ahead: number, behind: number) =>
@@ -335,6 +383,49 @@ const mergeInput = (branch: string, root: string, ahead: number, behind: number)
     'It resolves the conflicts it can resolve safely, sends the unclear ones back as decisions, runs the checks and the tests covering the conflicts, and lands the merge with workspace submit.',
     'Afterwards the update item asks for any restart the upstream changes need.',
   ].join('\n')
+
+function upgradeInput(
+  root: string,
+  clone: Awaited<ReturnType<typeof cloneState>> & { remoteHead: string; migrations: string[] },
+  guides: { path: string; body: string }[],
+  truncated: boolean,
+) {
+  const targetLabel = clone.targetTag ?? `origin/${clone.branch ?? 'main'}`
+  const versionJump =
+    clone.version && clone.targetVersion && clone.version !== clone.targetVersion
+      ? ` (${clone.version} → ${clone.targetVersion})`
+      : ''
+  const lines = [
+    `Upgrade with @ultimate: ${root}${versionJump} — ${clone.behind} ${clone.behind === 1 ? 'commit' : 'commits'} to ${targetLabel} (${clone.head.slice(0, 7)}..${clone.remoteHead.slice(0, 7)}, ${clone.devCheckout ? 'dev checkout' : `${clone.channel} channel`}).`,
+    `Update paused before touching disk because this range adds ${clone.migrations.join(', ')}.`,
+    ...(clone.diverged && clone.branch
+      ? [
+          `Note: ${clone.branch} also has ${clone.ahead} local ${clone.ahead === 1 ? 'commit' : 'commits'} diverged from ${targetLabel}; merge on a coordinator branch (git merge, never rebase/reset/force-push) after preparing.`,
+        ]
+      : []),
+    '1. Review the incoming migration guide(s) below (read pre-switch via git show) and inspect this project and ~/.ultimate/settings.json as needed.',
+    '2. Explain what will change, take backups, do pre-switch prep, and ask the user before switching code.',
+    clone.diverged
+      ? '3. Once prepared, merge the incoming commits on a coordinator branch and land with workspace submit.'
+      : "3. Once confirmed, apply with codemode: `tools.action({ extension: 'update', action: 'update', args: { allowMigration: true } })`.",
+    '4. If server/shared or packages changed, call `restart` — your run resumes in the new version with this context for any post-restart steps.',
+    ...guides.flatMap((guide) => ['', `--- ${guide.path} ---`, guide.body.trimEnd()]),
+    ...(truncated
+      ? [
+          '',
+          `[Guide output truncated at ${MIGRATION_GUIDE_CAP} characters; read in full pre-switch with \`git -C ${root} show ${clone.remoteHead}:<path>\`.]`,
+        ]
+      : []),
+  ]
+  return lines.join('\n')
+}
+
+async function submitToUltimate(host: ExtensionHost, content: string, requestId: string) {
+  const id = await host.need(SubagentsApi).standing('ultimate', context)
+  const conversation = (await host.harness().conversation(id, context))!
+  await conversation.submit({ type: 'input', content, requestId, whenBusy: 'followUp' }, context)
+  return { id }
+}
 
 async function landingRefusalOrClosedStorage(host: ExtensionHost) {
   let index
@@ -363,26 +454,49 @@ async function recordWithoutRollingBackClone<D extends JsonValue>(
   }
 }
 
-async function run(host: ExtensionHost): Promise<UpdateResult> {
+async function run(host: ExtensionHost, allowMigration: boolean): Promise<UpdateResult> {
   const root = host.ultimateRoot
   const refuse = async (refused: string): Promise<UpdateResult> => {
     await recordWithoutRollingBackClone(host, Refused, { root, reason: refused })
     return { ok: false, refused }
   }
-  const result = await withLock(await cloneWideUpdateLock(root), () => apply(host, refuse))
+  const result = await withLock(await cloneWideUpdateLock(root), () =>
+    apply(host, refuse, allowMigration),
+  )
   return result ?? refuse('Another Ultimate is updating this clone')
 }
 
 async function apply(
   host: ExtensionHost,
   refuse: (refused: string) => Promise<UpdateResult>,
+  allowMigration = false,
 ): Promise<UpdateResult> {
   const root = host.ultimateRoot
   const git = gitIn(root)
+  const [channel, devCheckout] = await Promise.all([readChannel(host), isSelfHostedClone(host)])
   let moved
   try {
-    const recheckLandingAfterFetch = () => landingRefusalOrClosedStorage(host)
-    moved = await fastForward(git, undefined, recheckLandingAfterFetch)
+    const resolveTarget = async (runGit: Git, originDefault: string) => {
+      const target = await resolveChannelTarget(runGit, originDefault, channel, devCheckout)
+      if (target.kind === 'no-releases')
+        throw new Refusal(
+          `No stable release tag on origin yet; switch channel to nightly to pull ${originDefault}`,
+        )
+      if (target.kind === 'waiting-for-release')
+        throw new Refusal(
+          `HEAD is ahead of the latest stable release (${target.latestTag}); waiting for the next release tag (switch channel to nightly to pull ${originDefault})`,
+        )
+      return { ref: target.ref, label: target.label }
+    }
+    const admitAfterFetchBeforeMerge = async (state: Standing) => {
+      const landing = await landingRefusalOrClosedStorage(host)
+      if (landing || allowMigration) return landing
+      const files = await migrationsInRange(git, state.remote)
+      return files.length
+        ? `This update includes a migration (${files.join(', ')}) — use Upgrade with @ultimate, or call update with { allowMigration: true } once prepared`
+        : undefined
+    }
+    moved = await fastForward(git, undefined, admitAfterFetchBeforeMerge, resolveTarget)
   } catch (error) {
     if (error instanceof Refusal) return refuse(error.message)
     throw error
@@ -414,9 +528,6 @@ async function apply(
   return result
 }
 
-const mergeRequestIdForRange = (head: string, remoteHead: string | undefined) =>
-  `update-merge:${head}..${remoteHead}`
-
 export const actions = {
   state: implementAction(StateAction, (_args, { host }) => locallyRefreshedState(host)),
   check: implementAction(CheckAction, async (_args, { host }) => {
@@ -430,11 +541,30 @@ export const actions = {
     await shared.checking
     return shared.latest!
   }),
-  update: implementAction(UpdateAction, async (_args, { host }): Promise<UpdateResult> => {
+  'set-channel': implementAction(SetChannelAction, async (args, { host }) => {
+    const channel = isPlainObject(args) ? args.channel : undefined
+    if (channel !== 'stable' && channel !== 'nightly')
+      throw new Error('channel must be "stable" or "nightly"')
+    if (sharesHostCloneAsPreview()) return previewState(host.ultimateRoot, channel)
+    await updateSettings(userSettingsPath(host.userHome), (settings) => {
+      settings.update = { ...(isPlainObject(settings.update) ? settings.update : {}), channel }
+    })
+    await refresh(host, false)
+    return reloadSharedState(host).latest!
+  }),
+  update: implementAction(UpdateAction, async (args, { host }): Promise<UpdateResult> => {
     const shared = reloadSharedState(host)
     if (sharesHostCloneAsPreview())
       return { ok: false, refused: 'A preview never updates the clone it runs from' }
-    shared.updating ??= run(host).finally(() => {
+    if (args !== null && args !== undefined) {
+      if (
+        !isPlainObject(args) ||
+        (args.allowMigration !== undefined && typeof args.allowMigration !== 'boolean')
+      )
+        throw new Error('allowMigration must be a boolean')
+    }
+    const allowMigration = isPlainObject(args) && args.allowMigration === true
+    shared.updating ??= run(host, allowMigration).finally(() => {
       shared.updating = undefined
     })
     const result = await shared.updating
@@ -447,18 +577,40 @@ export const actions = {
     await refresh(host, false)
     const latest = reloadSharedState(host).latest!
     if (!latest.merge) throw new Error(latest.refused ?? `${latest.branch} has not diverged`)
-    const { head, remoteHead } = await cloneState(gitIn(host.ultimateRoot), host.ultimateRoot)
-    const id = await host.need(SubagentsApi).standing('ultimate', context)
-    const conversation = (await host.harness().conversation(id, context))!
-    await conversation.submit(
-      {
-        type: 'input',
-        content: mergeInput(latest.branch!, latest.root, latest.ahead ?? 0, latest.behind),
-        requestId: mergeRequestIdForRange(head, remoteHead),
-        whenBusy: 'followUp',
-      },
-      context,
+    const [channel, devCheckout] = await Promise.all([readChannel(host), isSelfHostedClone(host)])
+    const { head, remoteHead } = await cloneState(gitIn(host.ultimateRoot), host.ultimateRoot, {
+      channel,
+      devCheckout,
+    })
+    return submitToUltimate(
+      host,
+      mergeInput(latest.branch!, latest.root, latest.ahead ?? 0, latest.behind),
+      `update-merge:${head}..${remoteHead}`,
     )
-    return { id }
+  }),
+  upgrade: implementAction(UpgradeAction, async (_args, { host }) => {
+    if (sharesHostCloneAsPreview())
+      throw new Error('A preview never updates the clone it runs from')
+    await refresh(host, false)
+    const latest = reloadSharedState(host).latest!
+    if (!latest.migrations?.length) throw new Error('No pending migration in the incoming update')
+    if (latest.refused && !latest.merge) throw new Error(latest.refused)
+    const root = host.ultimateRoot
+    const git = gitIn(root)
+    const [channel, devCheckout] = await Promise.all([readChannel(host), isSelfHostedClone(host)])
+    const clone = await cloneState(git, root, { channel, devCheckout })
+    if (!clone.remoteHead || !clone.migrations?.length)
+      throw new Error('No pending migration in the incoming update')
+    const { guides, truncated } = await readMigrationGuides(git, clone.remoteHead, clone.migrations)
+    return submitToUltimate(
+      host,
+      upgradeInput(
+        root,
+        { ...clone, remoteHead: clone.remoteHead, migrations: clone.migrations },
+        guides,
+        truncated,
+      ),
+      `update-upgrade:${clone.head}..${clone.remoteHead}`,
+    )
   }),
 }

@@ -3,6 +3,7 @@ import type { JSX } from '@solidjs/web'
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import {
   api,
@@ -20,14 +21,85 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import { itemOf } from './item.web.ts'
-import { CheckAction, MergeAction, StateAction, UpdateAction } from './refs.ts'
-import type { Layers, UpdateResult, UpdateState } from './refs.ts'
+import {
+  CheckAction,
+  MergeAction,
+  SetChannelAction,
+  StateAction,
+  UpdateAction,
+  UpgradeAction,
+} from './refs.ts'
+import type { Channel, Layers, UpdateResult, UpdateState } from './refs.ts'
 
 const short = (root: string) => root.replace(/^\/(?:home|Users)\/[^/]+/, '~')
 const layerLabels = { live: 'extensions, web', core: 'server', lockfile: 'lockfile', bin: 'bin' }
 const layerKeys = ['live', 'core', 'lockfile', 'bin'] as const
 const actionClass = 'h-7 font-sans text-[12px]'
 const spinner = () => <LoaderCircle class="size-3 animate-spin" />
+const versionOf = (version?: string) => (version ? `v${version.replace(/^v/, '')}` : undefined)
+const behindLabelOf = (state: UpdateState) =>
+  `${state.targetTag ?? `${state.behind} new`} · ${state.migrations?.length ? 'upgrade' : 'update'}`
+const updatedOf = (state: UpdateState) => (state.behind === 0 ? state.updated : undefined)
+const owesInstallOrRestart = (state: UpdateState) =>
+  !state.behind && (state.install || state.restart)
+
+const useUpdateState = () =>
+  useAction(StateAction, null, { conversation: ROOT, onError: keepLast, every: 60_000 })
+
+function useUpdateControls(refetch: () => Promise<unknown>) {
+  const [busy, setBusy] = createSignal(false)
+  const [checking, setChecking] = createSignal(false)
+  const [switching, setSwitching] = createSignal(false)
+  const [error, setError] = createSignal<string>()
+  const track = async (set: (on: boolean) => void, work: () => Promise<void>) => {
+    set(true)
+    setError(undefined)
+    try {
+      await work()
+    } catch (failure) {
+      setError(errorMessage(failure))
+    } finally {
+      set(false)
+    }
+  }
+  const handoff = (action: typeof MergeAction | typeof UpgradeAction, source: string) =>
+    track(setBusy, async () => {
+      const { id } = await api.action(action, null, { conversationId: ROOT })
+      writingAs(source, () => {
+        events.emit('ultimate:sent', { conversationId: id })
+        showSurface('agent')
+        switchConversation(id)
+      })
+    })
+  return {
+    busy,
+    checking,
+    switching,
+    error,
+    check: () =>
+      track(setChecking, async () => {
+        await api.action(CheckAction, null, { conversationId: ROOT })
+        await refetch()
+      }),
+    run: () =>
+      track(setBusy, async () => {
+        try {
+          await api.action(UpdateAction, null, { conversationId: ROOT })
+        } finally {
+          void refetch()
+        }
+      }),
+    setChannel: (channel: Channel) =>
+      track(setSwitching, async () => {
+        await api.action(SetChannelAction, { channel }, { conversationId: ROOT })
+        await refetch()
+      }),
+    merge: (source: string) => handoff(MergeAction, source),
+    upgrade: (source: string) => handoff(UpgradeAction, source),
+  }
+}
+
+type UpdateControls = ReturnType<typeof useUpdateControls>
 
 function Touches(props: { layers: Layers }) {
   return (
@@ -80,46 +152,81 @@ function After(props: { layers: Layers; install?: UpdateResult & { ok: true } })
   )
 }
 
-function CheckNow(props: { checking: boolean; check: () => Promise<void> }) {
+function ChannelSwitch(props: { state: UpdateState; controls: UpdateControls }) {
   return (
-    <Button
-      class={cn(actionClass, 'text-muted-foreground')}
-      data-update-check
-      disabled={props.checking}
-      onClick={() => props.check()}
-      size="sm"
-      variant="ghost"
+    <Show
+      when={!props.state.devCheckout}
+      fallback={
+        <span
+          class="rounded border border-border/70 px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground"
+          data-update-dev
+          title={`Dev checkout tracks origin/${props.state.branch ?? 'main'}`}
+        >
+          dev
+        </span>
+      }
     >
-      {props.checking ? spinner() : <RefreshCw class="size-3" />}
-      {props.checking ? 'Checking…' : 'Check now'}
-    </Button>
+      <SegmentedControl<Channel>
+        aria-label="Update channel"
+        class="p-px"
+        data-agent-confirm="Changes the Ultimate release channel in ~/.ultimate/settings.json."
+        data-update-channel
+        disabled={props.controls.switching()}
+        onValueChange={(value) => {
+          if (value && value !== props.state.channel) void props.controls.setChannel(value)
+        }}
+        value={props.state.channel}
+      >
+        <SegmentedControlItem class="h-5 px-2 text-[11px]" value="stable">
+          Stable
+        </SegmentedControlItem>
+        <SegmentedControlItem class="h-5 px-2 text-[11px]" value="nightly">
+          Nightly
+        </SegmentedControlItem>
+      </SegmentedControl>
+    </Show>
   )
 }
 
-type Controls = {
-  state: UpdateState
-  busy: boolean
-  run: () => Promise<void>
-  merge: (source: string) => Promise<void>
+function MigrationCallout(props: { files: string[] }) {
+  return (
+    <div
+      class="space-y-0.5 rounded-md border border-brand/30 bg-brand/5 px-2.5 py-2"
+      data-update-migration
+    >
+      <div class="flex items-center gap-1.5 font-medium text-brand">
+        <TriangleAlert class="size-3 shrink-0" />
+        Migration guide in this update
+      </div>
+      <div class="break-words text-foreground/85">{props.files.join(', ')}</div>
+      <div class="text-muted-foreground">
+        Let @ultimate review the guide and prepare before switching code.
+      </div>
+    </div>
+  )
 }
 
-const updatedOf = (state: UpdateState) => (state.behind === 0 ? state.updated : undefined)
-const owesInstallOrRestart = (state: UpdateState) =>
-  !state.behind && (state.install || state.restart)
-
-function Popup(
-  props: Controls & { checking: boolean; error?: string; check: () => Promise<void> },
-) {
+function Popup(props: { state: UpdateState; controls: UpdateControls }) {
   const state = () => props.state
   const updated = createMemo(() => updatedOf(state()))
   const owes = createMemo(() => owesInstallOrRestart(state()))
   const shown = createMemo(() => state().commits.slice(0, state().summary ? 3 : 5))
   const branch = () => state().branch ?? 'main'
+  const currentVersion = () => versionOf(state().version)
+  const targetVersion = () => versionOf(state().targetVersion)
   return (
     <>
       <div class="border-b border-border/70 px-3 py-2 text-[11.5px]">
-        <div class="section-label">Ultimate update</div>
-        <div class="truncate text-muted-foreground" title={state().root}>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <span class="section-label">Ultimate update</span>
+            <Show when={currentVersion()}>
+              {(version) => <span class="text-muted-foreground">{version()}</span>}
+            </Show>
+          </div>
+          <ChannelSwitch controls={props.controls} state={state()} />
+        </div>
+        <div class="mt-0.5 truncate text-muted-foreground" title={state().root}>
           {short(state().root)}
         </div>
       </div>
@@ -128,9 +235,37 @@ function Popup(
           fallback={
             <>
               <div>
-                {branch()} is {state().behind} {state().behind === 1 ? 'commit' : 'commits'} behind
-                origin/{branch()}
+                <Show
+                  when={state().targetTag}
+                  fallback={
+                    <>
+                      {branch()} is {state().behind} {state().behind === 1 ? 'commit' : 'commits'}{' '}
+                      behind origin/{branch()}
+                      <Show
+                        when={
+                          currentVersion() &&
+                          targetVersion() &&
+                          currentVersion() !== targetVersion()
+                        }
+                      >
+                        {' '}
+                        ({currentVersion()} → {targetVersion()})
+                      </Show>
+                    </>
+                  }
+                >
+                  {(tag) => (
+                    <>
+                      <Show when={currentVersion()}>{(version) => <>{version()} → </>}</Show>
+                      <span class="text-foreground">{tag()}</span> · {state().behind}{' '}
+                      {state().behind === 1 ? 'commit' : 'commits'} behind
+                    </>
+                  )}
+                </Show>
               </div>
+              <Show when={state().migrations?.length ? state().migrations : undefined}>
+                {(files) => <MigrationCallout files={files()} />}
+              </Show>
               <Show when={state().summary}>
                 {(summary) => (
                   <ul class="space-y-0.5 font-sans text-[12.5px] text-foreground">
@@ -188,15 +323,30 @@ function Popup(
           }
         >
           <Match when={!state().behind && !updated() && !owes()}>
-            <div>
-              {props.checking ? (
-                'Checking origin for new commits…'
-              ) : (
-                <>
-                  Ultimate is <span class="text-success">up to date</span> with origin/{branch()}
-                </>
-              )}
-            </div>
+            <Switch>
+              <Match when={props.controls.checking()}>
+                <div>Checking origin for new commits…</div>
+              </Match>
+              <Match when={state().waitingForRelease}>
+                <div data-update-waiting-release>
+                  On nightly
+                  <Show when={state().latestTag}>{(tag) => <> (ahead of {tag()})</>}</Show> · will
+                  switch to stable at the next release.
+                </div>
+              </Match>
+              <Match when={state().noReleases}>
+                <div data-update-no-releases>
+                  No stable release on origin yet. Switch to Nightly for commits on origin/
+                  {branch()}.
+                </div>
+              </Match>
+              <Match when={true}>
+                <div>
+                  Ultimate is <span class="text-success">up to date</span> with{' '}
+                  {state().targetTag ?? `origin/${branch()}`}
+                </div>
+              </Match>
+            </Switch>
           </Match>
           <Match when={updated()}>
             {(install) => (
@@ -253,11 +403,11 @@ function Popup(
             </div>
           )}
         </Show>
-        <Show when={props.error}>
+        <Show when={props.controls.error()}>
           {(error) => <div class="break-words text-error">{error()}</div>}
         </Show>
       </div>
-      <div class="flex items-center justify-between gap-2 border-t border-border/70 px-3 py-1.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 px-3 py-1.5">
         <span class="text-[10.5px] text-muted-foreground">
           {state().fetchedAt !== undefined && !(state().refused && !state().merge && !updated())
             ? `checked ${formatAgo(state().fetchedAt!, Date.now(), { ago: true })}`
@@ -265,16 +415,26 @@ function Popup(
         </span>
         <div class="flex items-center gap-1">
           <Show when={!updated()}>
-            <CheckNow check={props.check} checking={props.checking} />
+            <Button
+              class={cn(actionClass, 'text-muted-foreground')}
+              data-update-check
+              disabled={props.controls.checking()}
+              onClick={() => props.controls.check()}
+              size="sm"
+              variant="ghost"
+            >
+              {props.controls.checking() ? spinner() : <RefreshCw class="size-3" />}
+              {props.controls.checking() ? 'Checking…' : 'Check now'}
+            </Button>
           </Show>
-          <Action busy={props.busy} merge={props.merge} run={props.run} state={state()} />
+          <Action controls={props.controls} state={state()} />
         </div>
       </div>
     </>
   )
 }
 
-function Action(props: Controls) {
+function Action(props: { state: UpdateState; controls: UpdateControls }) {
   const restart = useRestart()
   const system = useSystem()
   const state = () => props.state
@@ -285,13 +445,13 @@ function Action(props: Controls) {
         <Button
           class={actionClass}
           data-agent-confirm="Runs pnpm install in this Ultimate's clone."
-          disabled={props.busy || !!state().refused}
-          onClick={() => props.run()}
+          disabled={props.controls.busy() || !!state().refused}
+          onClick={() => props.controls.run()}
           size="sm"
           title={state().refused}
           variant="outline"
         >
-          {props.busy ? 'Installing…' : 'Retry pnpm install'}
+          {props.controls.busy() ? 'Installing…' : 'Retry pnpm install'}
         </Button>
       </Match>
       <Match when={updated() || owesInstallOrRestart(state())}>
@@ -315,17 +475,31 @@ function Action(props: Controls) {
           </Button>
         </Show>
       </Match>
+      <Match when={state().behind !== 0 && state().migrations?.length}>
+        <Button
+          class={actionClass}
+          data-agent-confirm="Reads incoming migration guides and asks @ultimate to guide this upgrade."
+          data-update-upgrade
+          disabled={props.controls.busy() || (!!state().refused && !state().merge)}
+          onClick={(_event, details) => props.controls.upgrade(details.source)}
+          size="sm"
+          title={state().merge ? undefined : state().refused}
+          variant="outline"
+        >
+          {props.controls.busy() ? 'Asking…' : 'Upgrade with @ultimate'}
+        </Button>
+      </Match>
       <Match when={state().behind !== 0 && state().merge}>
         <Button
           class={actionClass}
           data-agent-confirm="Asks @ultimate to merge incoming commits into this clone."
           data-update-merge
-          disabled={props.busy}
-          onClick={(_event, details) => props.merge(details.source)}
+          disabled={props.controls.busy()}
+          onClick={(_event, details) => props.controls.merge(details.source)}
           size="sm"
           variant="outline"
         >
-          {props.busy ? 'Asking…' : 'Update with @ultimate'}
+          {props.controls.busy() ? 'Asking…' : 'Update with @ultimate'}
         </Button>
       </Match>
       <Match when={state().behind !== 0}>
@@ -333,69 +507,90 @@ function Action(props: Controls) {
           class={actionClass}
           data-agent-confirm="Fast-forwards this Ultimate's clone to origin."
           data-update-now
-          disabled={props.busy || !!state().refused}
-          onClick={() => props.run()}
+          disabled={props.controls.busy() || !!state().refused}
+          onClick={() => props.controls.run()}
           size="sm"
           title={state().refused}
           variant="outline"
         >
-          {props.busy ? 'Updating…' : 'Update now'}
+          {props.controls.busy() ? 'Updating…' : 'Update now'}
         </Button>
       </Match>
     </Switch>
   )
 }
 
+export function UpdateSummary() {
+  const { data } = useUpdateState()
+  return (
+    <Show when={data()}>
+      {(state) => {
+        const prefix = () => (state().version ? `${versionOf(state().version)} · ` : '')
+        const refused = () => state().refused && !state().merge
+        return (
+          <Switch>
+            <Match when={state().preview}>preview</Match>
+            <Match when={state().behind > 0}>
+              <span class={refused() ? 'text-warning' : 'text-brand'}>
+                {behindLabelOf(state())}
+              </span>
+            </Match>
+            <Match when={state().install}>
+              <span class="text-warning">install owed</span>
+            </Match>
+            <Match when={state().restart}>
+              <span class="text-warning">restart needed</span>
+            </Match>
+            <Match when={state().devCheckout}>{`${prefix()}dev`}</Match>
+            <Match when={state().waitingForRelease}>{`${prefix()}nightly → stable`}</Match>
+            <Match when={true}>{`${prefix()}${state().channel}`}</Match>
+          </Switch>
+        )
+      }}
+    </Show>
+  )
+}
+
+export function UpdateSection() {
+  const { data, refetch } = useUpdateState()
+  const controls = useUpdateControls(refetch)
+  return (
+    <div class="px-3">
+      <Show
+        when={data()}
+        fallback={<p class="font-mono text-[11.5px] text-muted-foreground">Loading…</p>}
+      >
+        {(state) => (
+          <Show
+            when={!state().preview}
+            fallback={
+              <p class="font-mono text-[11.5px] text-muted-foreground">
+                Previews never check or update the clone they run from.
+              </p>
+            }
+          >
+            <div class="w-full max-w-md rounded-md border border-border/70 font-mono">
+              <Popup controls={controls} state={state()} />
+            </div>
+            <p class="mt-2 max-w-md text-[11.5px] leading-snug text-muted-foreground/80">
+              Channel preference is saved in{' '}
+              <span class="font-mono">~/.ultimate/settings.json</span> and shared by projects
+              running from this clone.
+            </p>
+          </Show>
+        )}
+      </Show>
+    </div>
+  )
+}
+
 export function Chip() {
-  const { data, refetch } = useAction(StateAction, null, {
-    conversation: ROOT,
-    onError: keepLast,
-    every: 60_000,
-  })
-  const [busy, setBusy] = createSignal(false)
-  const [checking, setChecking] = createSignal(false)
-  const [error, setError] = createSignal<string>()
+  const { data, refetch } = useUpdateState()
+  const controls = useUpdateControls(refetch)
   const item = createMemo(() => {
     const state = data()
     return state ? itemOf(state) : 'none'
   })
-  const report = (failure: unknown) => setError(errorMessage(failure))
-  const check = async () => {
-    setChecking(true)
-    setError(undefined)
-    try {
-      await api.action(CheckAction, null, { conversationId: ROOT }).catch(report)
-      await refetch()
-    } finally {
-      setChecking(false)
-    }
-  }
-  const run = async () => {
-    setBusy(true)
-    setError(undefined)
-    try {
-      await api.action(UpdateAction, null, { conversationId: ROOT }).catch(report)
-    } finally {
-      setBusy(false)
-      void refetch()
-    }
-  }
-  const merge = async (source: string) => {
-    setBusy(true)
-    setError(undefined)
-    try {
-      const { id } = await api.action(MergeAction, null, { conversationId: ROOT })
-      writingAs(source, () => {
-        events.emit('ultimate:sent', { conversationId: id })
-        showSurface('agent')
-        switchConversation(id)
-      })
-    } catch (failure) {
-      report(failure)
-    } finally {
-      setBusy(false)
-    }
-  }
   return (
     <Show when={item() !== 'none' && data()}>
       {(state) => {
@@ -408,7 +603,7 @@ export function Chip() {
                 'data-open:bg-transparent hover:data-open:bg-accent',
                 item() === 'current'
                   ? 'text-muted-foreground/70 data-open:text-muted-foreground/70 hover:data-open:text-foreground'
-                  : !busy() && (!state().behind || refused())
+                  : !controls.busy() && (!state().behind || refused())
                     ? 'text-warning hover:text-warning data-open:text-warning'
                     : 'text-brand hover:text-brand data-open:text-brand',
               )}
@@ -417,8 +612,8 @@ export function Chip() {
             >
               <Switch>
                 <Match when={item() === 'current'}>
-                  {checking() ? spinner() : <Check class="size-3" />}
-                  <span class="max-md:hidden">up to date</span>
+                  {controls.checking() ? spinner() : <Check class="size-3" />}
+                  <span>{versionOf(state().version) ?? 'up to date'}</span>
                 </Match>
                 <Match when={item() === 'install'}>
                   <TriangleAlert class="size-3" />
@@ -429,14 +624,14 @@ export function Chip() {
                   <span class="max-md:hidden">updated · </span>restart
                 </Match>
                 <Match when={item() === 'behind'}>
-                  {busy() || checking() ? (
+                  {controls.busy() || controls.checking() ? (
                     spinner()
                   ) : refused() ? (
                     <TriangleAlert class="size-3" />
                   ) : (
                     <ArrowDown class="size-3" />
                   )}
-                  {state().behind} new<span class="max-md:hidden"> · update</span>
+                  {behindLabelOf(state())}
                 </Match>
               </Switch>
             </StatusPopoverTrigger>
@@ -445,15 +640,7 @@ export function Chip() {
               class="w-[26rem] max-w-[calc(100vw-1rem)] p-0 font-mono"
               side="top"
             >
-              <Popup
-                busy={busy()}
-                check={check}
-                checking={checking()}
-                error={error()}
-                merge={merge}
-                run={run}
-                state={state()}
-              />
+              <Popup controls={controls} state={state()} />
             </PopoverContent>
           </Popover>
         )

@@ -1,5 +1,6 @@
 {
   "name": "ultimate",
+  "version": "2026.12.0",
   "private": true,
   "bin": {
     "ultimate": "bin/ultimate.ts"

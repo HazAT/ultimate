@@ -1,16 +1,25 @@
-Keeps the Ultimate clone the host runs from (`host.ultimateRoot`, the `<self>` block's "Ultimate (running host)") current with its `origin`, by fast-forward only. On by default, so everyone hears about upstream changes; `extensions.disable: ["update"]` turns it off.
+Keeps the Ultimate clone the host runs from (`host.ultimateRoot`, the `<self>` block's "Ultimate (running host)") current with its `origin`, by fast-forward only, on either the **stable** or **nightly** release channel. On by default, so everyone hears about upstream changes; `extensions.disable: ["update"]` turns it off.
+
+## Channels and versions
+
+- **`stable` (default):** tracks the latest CalVer (`vYYYY.M.PATCH`) release tag merged into `origin/<default branch>` (annotated tags peeled to their commit), fast-forwarding `<default branch>` cleanly without ever detaching `HEAD`. When `origin/<default branch>` has no release tags yet, `update` quietly reports that no stable release exists yet rather than pulling nightly commits.
+- **`nightly`:** tracks `origin/<default branch>` directly.
+- **Preference:** stored under `update.channel` in `~/.ultimate/settings.json` (shared by all projects using this machine's Ultimate clone) and switched from the update popover header or Settings → Update (`set-channel`).
+- **Downgrade guard:** flipping from `nightly` to `stable` while `HEAD` is on `origin/<default>` ahead of the latest release tag never rolls code backwards across newer SQLite/document schemas; it saves `stable` and shows a quiet _"On nightly · will switch to stable at the next release"_ status until a release tag catches up (`isAncestor(HEAD, tag)`).
+- **Self-hosted dev checkouts (`projectRoot === ultimateRoot`):** always track `origin/<default branch>` with a quiet `dev` label instead of the channel switch, so setting `stable` for normal apps never pins a separate Ultimate dev repo to release tags.
+- **Versions:** CalVer (`YYYY.M.PATCH`, e.g. `2026.12.0`, valid npm semver with no leading zeros), read from `package.json` (`version` on disk, and `git show <target>:package.json` for incoming updates) and displayed in the status-line chip, popover, and Settings → Update.
 
 ## Checking
 
-Every running Ultimate compares the clone with `origin/<default branch>` every 5 minutes, and 30 s after start. That comparison is local and costs nothing. It fetches origin only when the clone's last fetch is older than an hour. The last fetch is read from `.git/FETCH_HEAD`'s mtime, so several Ultimates on one clone (each project's host) fetch at most once an hour between them, and a fetch by hand counts too. The fetch uses `lib/fast-forward.ts`, which retries a GitHub origin over the other transport (SSH ↔ HTTPS), and git never prompts. Fetches, summaries and updates hold a clone-wide lock (`.git/ultimate-update.lock`, the core's SQLite-held lock from `lib/lock.ts`, released with its process), and the fetch's age and the summary cache are read again under it. Previews never check, and their `state` and `update` never touch the clone.
+Every running Ultimate compares the clone with its active target (`vYYYY.M.PATCH` tag on `stable`, `origin/<default branch>` on `nightly` or dev checkouts) every 5 minutes, and 30 s after start. That comparison is local and costs nothing. It fetches origin only when the clone's last fetch is older than an hour. The last fetch is read from `.git/FETCH_HEAD`'s mtime, so several Ultimates on one clone (each project's host) fetch at most once an hour between them, and a fetch by hand counts too. The fetch uses `lib/fast-forward.ts`, which retries a GitHub origin over the other transport (SSH ↔ HTTPS), auto-following release tags reachable from fetched branches, and git never prompts. Fetches, summaries and updates hold a clone-wide lock (`.git/ultimate-update.lock`, the core's SQLite-held lock from `lib/lock.ts`, released with its process), and the fetch's age and the summary cache are read again under it. Previews never check, and their `state` and `update` never touch the clone.
 
 When a check finds a new range, the summary model is asked once (`ConversationsApi.askSummaryModel`) for 2–4 plain lines on what it brings. Its input is the range's commit subjects and bodies, never diffs, clipped to 12,000 characters. The answer is cached by `<head>..<origin head>` in `.git/ultimate-update-summary.json`, shared by every Ultimate on the clone; a missing or failing model caches no lines, and the popover shows the commit list instead.
 
-## Status line
+## Status line and Settings
 
-The item is always there (except on previews). While the clone is current it is a quiet, muted `✓ up to date` (just the ✓ on a phone); its popover says so, names the clone and when it was last checked, and offers **Check now**. Check now (`check`) fetches origin at once, bypassing the hourly gate but under the clone-wide lock, then recounts and summarizes as a background check does; the item spins meanwhile. When it finds commits the popover switches to the behind view, and updating stays a click on **Update now**. Check now also sits in the behind and refused popovers, so a clone can be re-checked after fixing it.
+The item is always there (except on previews), and the **Update** section in Settings (⌘K **Update…**) shows the same version, channel switch, status, and actions. While the clone is current it is a quiet, muted `✓ v2026.12.0` (or `✓ up to date` without a version); its popover names the clone, channel, and when it was last checked, and offers **Check now**. Check now (`check`) fetches origin at once, bypassing the hourly gate but under the clone-wide lock, then recounts and summarizes as a background check does; the item spins meanwhile. When it finds commits the popover switches to the behind view, and updating stays a click on **Update now**. Check now also sits in the behind and refused popovers, so a clone can be re-checked after fixing it.
 
-While the clone is behind, the status line shows `↓ 5 new · update` (`↓ 5 new` on a phone). It is amber with a warning icon when an update would be refused. The popover shows:
+While the clone is behind, the status line shows `↓ v2026.12.1 · update` on `stable` (or `↓ 5 new · update` on `nightly`; `· upgrade` when a migration guide is pending). It is amber with a warning icon when an update would be refused. The popover shows:
 
 - the clone's path;
 - how far `main` is behind;
@@ -29,21 +38,28 @@ One case restarts by itself: an extension's server facet that fails to load (`ho
 
 ## Updating
 
-`update` (the popover's Update now; agents may call it too):
+`update` (the popover's Update now; agents may call it too, with optional `{ allowMigration: true }` once a migration is prepared):
 
 1. Fetches origin.
-2. Fast-forwards the default branch with `git merge --ff-only`.
-3. Runs `pnpm install --frozen-lockfile` when `pnpm-lock.yaml` differs from the installed `node_modules/.pnpm/lock.yaml`. A failed install is retried by the next update.
+2. Resolves the active channel's target (`vYYYY.M.PATCH` tag on `stable`, `origin/<default>` on `nightly`/dev checkouts) and re-checks `HEAD...<target>` for pending migrations _after_ the fetch and right before merging.
+3. Fast-forwards the default branch with `git merge --ff-only`.
+4. Runs `pnpm install --frozen-lockfile` when `pnpm-lock.yaml` differs from the installed `node_modules/.pnpm/lock.yaml`. A failed install is retried by the next update.
 
 It refuses, and changes nothing, when:
 
 - the clone has uncommitted changes to tracked files;
 - it is on another branch or detached;
 - it has diverged from origin;
+- `channel === 'stable'` and `origin/<default>` has no release tag yet, or `HEAD` is ahead of the latest release tag (waiting for the next release);
+- incoming commits add a `migrations/*.md` guide (excluding `migrations/README.md`), unless `{ allowMigration: true }` is passed;
 - the lander is landing into the clone: on a machine where the clone is also the project, landings fast-forward the same branch. It is checked after the fetch, right before the merge; a landing that starts after that sees the moved branch and retries;
 - another Ultimate holds the clone's lock.
 
 It never stashes, rebases or resets.
+
+## Upgrading with @ultimate (`migrations/`)
+
+On both `stable` and `nightly`, whenever `HEAD...<target>` adds a new `migrations/*.md` file (excluding `migrations/README.md`), `update` flags the range before touching disk and replaces **Update now** with **Upgrade with @ultimate** (`upgrade`). Clicking it reads each incoming guide pre-switch via `git show <target>:<path>`, hands the version jump, range, and guide text to running `@ultimate` (deduplicated per `<head>..<target>`), and opens `@ultimate`'s conversation — including in normal user projects where `projectRoot !== ultimateRoot`. Once prepared and confirmed by the user, `@ultimate` applies with `update { allowMigration: true }` and calls `restart` when needed, resuming in the new version with the guide still in context. See `migrations/README.md`.
 
 ## Updating with @ultimate
 
