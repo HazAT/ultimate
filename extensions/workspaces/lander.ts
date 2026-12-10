@@ -752,7 +752,7 @@ export function createLander(
                     path,
                     base,
                     check,
-                    `check:${id}:${attempt}:${Array.isArray(group) ? `${position}.${member}` : position}`,
+                    `check-result:${id}:${attempt}:${Array.isArray(group) ? `${position}.${member}` : position}`,
                   ),
                 ),
               )

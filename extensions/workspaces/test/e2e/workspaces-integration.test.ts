@@ -1898,7 +1898,7 @@ it.concurrent('resumes a group after a restart without rerunning an already-fail
   // The failing member's outcome is stored while its sibling still runs.
   await until(async () => {
     const record = await f.opened.harness.commit((tx) => tx.task(task), context)
-    return record?.memos?.[`check:${submission}:1:0.0`] !== undefined
+    return record?.memos?.[`check-result:${submission}:1:0.0`] !== undefined
   })
   await held.started()
   await f.reopen()
