@@ -52,11 +52,16 @@ export type Standing = {
   diverged?: true
 }
 
-export async function standing(git: Git): Promise<Standing> {
+export async function defaultRemote(git: Git): Promise<{ remote: string; branch: string }> {
   const remote = await git('symbolic-ref', '--short', 'refs/remotes/origin/HEAD').catch(() => {
     throw new Error('origin has no default branch; run git remote set-head origin --auto')
   })
-  const branch = remote.replace(/^origin\//, '')
+  return { remote, branch: remote.replace(/^origin\//, '') }
+}
+
+export async function standing(git: Git, target?: string, targetLabel?: string): Promise<Standing> {
+  const { remote: originDefault, branch } = await defaultRemote(git)
+  const remote = target ?? originDefault
   const [ahead = 0, behind = 0] = (
     await git('rev-list', '--left-right', '--count', `HEAD...${remote}`)
   )
@@ -71,7 +76,7 @@ export async function standing(git: Git): Promise<Standing> {
   else if (current !== branch)
     result.refused = `The checkout is on ${current || 'a detached HEAD'}, not ${branch}`
   else if (ahead && behind) {
-    result.refused = `${branch} has diverged from ${remote}`
+    result.refused = `${branch} has diverged from ${targetLabel ?? remote}`
     result.diverged = true
   }
   return result
@@ -88,14 +93,25 @@ export type FastForward = Standing & {
 export async function fastForward(
   git: Git,
   recordInstallBeforeLockfileChanges?: () => Promise<void>,
-  admitAfterFetchBeforeMerge?: () => Promise<string | undefined>,
+  admitAfterFetchBeforeMerge?: (state: Standing) => Promise<string | undefined>,
+  resolveTarget?: (
+    git: Git,
+    originDefault: string,
+  ) => Promise<{ ref: string; label?: string } | undefined>,
 ): Promise<FastForward> {
   const dirtyBeforeFetch = await git('status', '--porcelain', '--untracked-files=no')
   if (dirtyBeforeFetch) throw new Refusal('The checkout has uncommitted changes')
   await fetchOrigin(git)
-  const state = await standing(git)
+  const { remote: originDefault, branch } = await defaultRemote(git)
+  const current = await git('symbolic-ref', '--quiet', '--short', 'HEAD').catch(
+    ignoring(isExitCode(1)),
+  )
+  if (current !== branch)
+    throw new Refusal(`The checkout is on ${current || 'a detached HEAD'}, not ${branch}`)
+  const resolved = resolveTarget ? await resolveTarget(git, originDefault) : undefined
+  const state = await standing(git, resolved?.ref, resolved?.label)
   if (state.refused) throw new Refusal(state.refused)
-  const refused = state.behind ? await admitAfterFetchBeforeMerge?.() : undefined
+  const refused = state.behind ? await admitAfterFetchBeforeMerge?.(state) : undefined
   if (refused) throw new Refusal(refused)
   const before = await git('rev-parse', 'HEAD')
   const lockfile =

@@ -63,10 +63,13 @@ async function updateFixture(options: {
     if (argv[0] === 'rev-list') return { stdout: `${clone.ahead}\t${clone.behind}\n`, stderr: '' }
     if (argv[0] === 'status') return { stdout: clone.dirty ? ' M README.md\n' : '', stderr: '' }
     if (argv[0] === 'fetch') return { stdout: '', stderr: '' }
+    if (argv[0] === 'tag') return { stdout: '', stderr: '' }
+    if (argv[0] === 'show') return { stdout: '', stderr: '' }
     if (argv[0] === 'log')
       return { stdout: 'bbbbbbb\tsecond change\nccccccc\tfirst change\n', stderr: '' }
     if (argv[0] === 'diff' && argv[1] === '--name-only') {
-      if (argv.includes('pnpm-lock.yaml')) return { stdout: '', stderr: '' }
+      if (argv.includes('pnpm-lock.yaml') || argv.includes('migrations/'))
+        return { stdout: '', stderr: '' }
       return { stdout: 'extensions/update/server.ts\n', stderr: '' }
     }
     if (argv[0] === 'merge' && argv[1] === '--ff-only') {
