@@ -57,6 +57,7 @@ import {
   previewModel,
   saveDefinition,
   saveOverlay,
+  sharesUserAgents,
 } from '../../lib/agents.ts'
 import type { AgentDefinition, AgentDiscovery, DefinitionFields } from '../../lib/agents.ts'
 import { createChild, reconfigure, started } from './children.ts'
@@ -665,6 +666,9 @@ export const actions = {
     const main = await (await host
       .harness()
       .conversation(ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT))!.agent(BACKGROUND_CONTEXT)
+    const userScope = join(host.userHome, '.ultimate/agents')
+    const shared =
+      projectSetup === 'trusted' && (await sharesUserAgents(host.projectRoot, host.userHome))
     return {
       definitions: definitions.map(({ instructions: _instructions, ...definition }) => definition),
       errors,
@@ -679,8 +683,8 @@ export const actions = {
         .skills(host.projectRoot)
         .map((skill) => ({ name: skill.name, description: skill.description })),
       scopes: {
-        user: join(host.userHome, '.ultimate/agents'),
-        project: join(host.projectRoot, '.ultimate/agents'),
+        user: userScope,
+        project: shared ? userScope : join(host.projectRoot, '.ultimate/agents'),
       },
       projectSetup,
     }
