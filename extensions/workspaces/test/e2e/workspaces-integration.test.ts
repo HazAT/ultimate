@@ -26,7 +26,7 @@ import { exec } from '../../../../lib/exec.ts'
 import { setup } from '../../setup.ts'
 import type { LanderEntry, WorkspaceIndex } from '../../types.ts'
 import { createLander, landerCheckout, landerPath } from '../../lander.ts'
-import { CheckRan, SubmissionFailed, SubmissionLanded } from '../../api.ts'
+import { CheckCache, CheckRan, SubmissionFailed, SubmissionLanded } from '../../api.ts'
 import lineage, { startBranch } from '../../../lineage/server.ts'
 import {
   actions as conversationActions,
@@ -1022,6 +1022,29 @@ it.concurrent('sets restartsItself to false and skips auto-restart when host clo
     return events.some((event) => event.data.submission === submission)
   })
   expect(f.restart).not.toHaveBeenCalled()
+})
+
+it.concurrent('falls back to running a check when CheckCache unloads or throws synchronously during preflight', async () => {
+  const f = await lander({ checks: ['echo RAN_AFTER_UNLOAD'] })
+  const unloaded = new Error(
+    'workspaces wants workspaces.check-cache, which no enabled extension provides',
+  )
+  f.host.implement(CheckCache, {
+    get lookup(): never {
+      throw unloaded
+    },
+    get record(): never {
+      throw unloaded
+    },
+  })
+  const id = await f.create()
+  await f.service.ready(id, context)
+  await commit((await f.service.get(id, context))!.path)
+  await f.service.submit(id, 'None', context)
+  const [report] = await submitted(f, id)
+  expect(report).toContain('landed as')
+  expect(f.notice).toHaveBeenCalledWith(expect.stringContaining('Check cache lookup failed'))
+  expect(f.notice).toHaveBeenCalledWith(expect.stringContaining('Check cache record failed'))
 })
 
 const concludedIds = async (f: Awaited<ReturnType<typeof fixture>>) =>

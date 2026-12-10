@@ -26,6 +26,7 @@ import { landingWeight } from '../../lib/token-weight.ts'
 import { formatStaleRef, projectFiles, staleRefs, touchedBy } from '../../lib/stale-refs.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { CheckCache, CheckRan, SubmissionFailed, SubmissionLanded } from './api.ts'
+import type { CachedCheckPass } from './api.ts'
 import { setup } from './setup.ts'
 import { addCheckout, listWorktrees, treePath } from './tree.ts'
 import type { Landed, LanderEntry, LanderOutcome, QueueEntry, WorkspaceIndex } from './types.ts'
@@ -619,21 +620,19 @@ export function createLander(
     const memoized = await run.runtime.memo<{ failure?: string }>(key, run.context)
     if (memoized) return memoized
     const checkContext = withAbortSignal(run.runtime.signal, run.context)
-    const cacheBefore = host.want(CheckCache)
-    const cleanBefore = cacheBefore
+    const cleanBefore = host.want(CheckCache)
       ? (await git({ cwd: path, signal: run.runtime.signal }, 'rev-parse', 'HEAD')) ===
           expectedHead &&
         !(await git({ cwd: path, signal: run.runtime.signal }, 'status', '--porcelain'))
       : false
-    const cached = cleanBefore
-      ? await cacheBefore!
-          .lookup(path, check.command, base, checkContext)
-          .catch((error: unknown) => {
-            if (run.runtime.signal.aborted) throw error
-            host.notice(`Check cache lookup failed for ${check.command}: ${String(error)}`)
-            return undefined
-          })
-      : undefined
+    let cached: CachedCheckPass | undefined
+    if (cleanBefore)
+      try {
+        cached = await host.want(CheckCache)?.lookup(path, check.command, base, checkContext)
+      } catch (error) {
+        if (run.runtime.signal.aborted) throw error
+        host.notice(`Check cache lookup failed for ${check.command}: ${String(error)}`)
+      }
     if (cached) {
       const age = formatAgo(cached.at, Date.now(), { ago: true })
       const cachedSummary = cached.summary
@@ -658,10 +657,9 @@ export function createLander(
     )
     const ms = performance.now() - began
     const passed = ran.failure === undefined
-    const cacheAfter = passed && cleanBefore ? host.want(CheckCache) : undefined
-    if (cacheAfter)
-      await cacheAfter
-        .record(
+    if (passed && cleanBefore)
+      try {
+        await host.want(CheckCache)?.record(
           path,
           check.command,
           {
@@ -673,10 +671,10 @@ export function createLander(
           },
           checkContext,
         )
-        .catch((error: unknown) => {
-          if (run.runtime.signal.aborted) throw error
-          host.notice(`Check cache record failed for ${check.command}: ${String(error)}`)
-        })
+      } catch (error) {
+        if (run.runtime.signal.aborted) throw error
+        host.notice(`Check cache record failed for ${check.command}: ${String(error)}`)
+      }
     await step(run, `checked: ${check.command}`, {
       result: {
         command: check.command,
