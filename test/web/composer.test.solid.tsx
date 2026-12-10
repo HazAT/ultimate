@@ -12,6 +12,7 @@ const harness = vi.hoisted(() => ({
   server: undefined as ReturnType<typeof fakeSubscriptions> | undefined,
   posts: [] as { path: string; body: unknown; source: string | null }[],
   failSubmit: false,
+  holdSubmit: undefined as Promise<void> | undefined,
 }))
 vi.mock('../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../web/src/sdk/store.ts')
@@ -31,6 +32,7 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
       body: init?.body ? JSON.parse(init.body as string) : undefined,
       source: new Headers(init?.headers).get('x-ultimate-source'),
     })
+    if (path.endsWith('/submit')) await harness.holdSubmit
     if (harness.failSubmit && path.endsWith('/submit'))
       return Response.json({ error: 'model offline' }, { status: 503 })
     return Response.json({ ok: true, submissionId: 1 })
@@ -53,7 +55,14 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
   }
 })
 
-import { fillComposer, getDraft } from '../../web/src/app/drafts.ts'
+import { createDraft, fillComposer, getDraft, syncStoredDraft } from '../../web/src/app/drafts.ts'
+import {
+  sendingTab,
+  storedFiles,
+  storedImages,
+  storeFiles,
+  storeImages,
+} from '../../web/src/app/draft-images.ts'
 import { Composer } from '../../web/src/app/composer.solid.tsx'
 import { Dock, StatusLine } from '../../web/src/app/shell.solid.tsx'
 import { registry, store, uiState } from '../../web/src/sdk/client.ts'
@@ -68,6 +77,7 @@ beforeEach(({ onTestFinished }) => {
   harness.sources.length = 0
   harness.posts.length = 0
   harness.failSubmit = false
+  harness.holdSubmit = undefined
   localStorage.clear()
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
@@ -217,6 +227,186 @@ it('queues a follow-up from a long press on send', async () => {
   expect(submits().map(({ body, source }) => [body, source])).toEqual([
     [{ text: 'later', whenBusy: 'followUp', images: [] }, 'person'],
   ])
+})
+
+it('clears on Send, recovers an unconfirmed send on reload without doubling, and retires it once confirmed', async () => {
+  await show(26)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  const editor = () => container.querySelector<HTMLTextAreaElement>('#composer-input')!
+  const image = { data: 'cG5n', mimeType: 'image/png' }
+  const file = {
+    id: 'f1',
+    name: 'notes.txt',
+    size: '12 B',
+    mimeType: 'text/plain',
+    path: '/up/notes.txt',
+  }
+  const heldReload = Promise.withResolvers<void>()
+  harness.holdSubmit = heldReload.promise
+  await act([{ ref: 'Prompt for conversation #26', action: 'setValue', args: ['ship now'] }])
+  getDraft(26).set({ images: [image], files: [file] })
+  editor().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  flush()
+  expect(getDraft(26).get()).toMatchObject({ text: '', images: [], files: [], sending: true })
+  expect(editor().readOnly).toBe(false)
+  await act([{ ref: 'Prompt for conversation #26', action: 'setValue', args: ['next thought'] }])
+
+  const snapshot = Object.fromEntries(
+    Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)!]),
+  )
+  expect(createDraft(26).get()).toMatchObject({
+    text: 'ship now\nnext thought',
+    images: [image],
+    files: [file],
+  })
+
+  localStorage.clear()
+  for (const [key, value] of Object.entries(snapshot)) localStorage.setItem(key, value)
+  heldReload.resolve()
+  await settle()
+  flush()
+  expect(getDraft(26).get()).toMatchObject({
+    text: 'next thought',
+    images: [],
+    files: [],
+    sending: false,
+  })
+  expect(createDraft(26).get()).toMatchObject({ text: 'next thought', images: [], files: [] })
+
+  harness.holdSubmit = undefined
+  editor().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await settle()
+  flush()
+  expect(createDraft(26).get()).toMatchObject({ text: '', images: [], files: [] })
+})
+
+it('restores only this tab’s draft on failure, keeping repeated lines and leaving another tab’s draft and attachments intact', async () => {
+  await show(28)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  const editor = container.querySelector<HTMLTextAreaElement>('#composer-input')!
+  const ownFile = {
+    id: 'own-1',
+    name: 'mine.txt',
+    size: '8 B',
+    mimeType: 'text/plain',
+    path: '/up/mine.txt',
+  }
+  const siblingImage = { data: 'c2libGluZw==', mimeType: 'image/png' }
+  const siblingFile = {
+    id: 'sib-1',
+    name: 'theirs.txt',
+    size: '9 B',
+    mimeType: 'text/plain',
+    path: '/up/theirs.txt',
+  }
+  harness.failSubmit = true
+  const held = Promise.withResolvers<void>()
+  harness.holdSubmit = held.promise
+  await act([{ ref: 'Prompt for conversation #28', action: 'setValue', args: ['yes'] }])
+  getDraft(28).set({ files: [ownFile] })
+  editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  flush()
+  await act([{ ref: 'Prompt for conversation #28', action: 'setValue', args: ['yes'] }])
+  localStorage.setItem('ultimate.draft.28', 'next detail')
+  storeImages('ultimate.draft.28', [siblingImage])
+  storeFiles('ultimate.draft.28', [siblingFile])
+
+  held.resolve()
+  await settle()
+  flush()
+  expect(getDraft(28).get()).toMatchObject({
+    text: 'yes\nyes',
+    images: [],
+    files: [ownFile],
+    error: 'model offline',
+  })
+  expect(localStorage.getItem('ultimate.draft.28')).toBe('next detail')
+  expect(storedImages('ultimate.draft.28')).toEqual([siblingImage])
+  expect(storedFiles('ultimate.draft.28')).toEqual([siblingFile])
+})
+
+it('preserves an unconfirmed send across storage-full and partial or corrupt storage writes', async () => {
+  await show(29)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  const editor = container.querySelector<HTMLTextAreaElement>('#composer-input')!
+  const image = { data: 'cG5n', mimeType: 'image/png' }
+  const file = {
+    id: 'f-full',
+    name: 'plan.md',
+    size: '24 B',
+    mimeType: 'text/markdown',
+    path: '/up/plan.md',
+  }
+  await act([{ ref: 'Prompt for conversation #29', action: 'setValue', args: ['keep me safe'] }])
+  getDraft(29).set({ images: [image], files: [file] })
+
+  const quota = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('quota', 'QuotaExceededError')
+  })
+  const held = Promise.withResolvers<void>()
+  harness.holdSubmit = held.promise
+  editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  flush()
+  expect(getDraft(29).get()).toMatchObject({ text: '', images: [], files: [], sending: true })
+  expect(createDraft(29).get()).toMatchObject({
+    text: 'keep me safe',
+    images: [image],
+    files: [file],
+  })
+
+  held.resolve()
+  await settle()
+  flush()
+  quota.mockRestore()
+  expect(createDraft(29).get()).toMatchObject({ text: '', images: [], files: [] })
+
+  localStorage.setItem(
+    'ultimate.draft.30.sending',
+    JSON.stringify([{ id: 's1', tab: sendingTab, text: 'once', images: [image], files: [file] }]),
+  )
+  localStorage.setItem('ultimate.draft.30', 'once')
+  storeImages('ultimate.draft.30', [image])
+  storeFiles('ultimate.draft.30', [file])
+  expect(createDraft(30).get()).toMatchObject({
+    text: 'once',
+    images: [image],
+    files: [file],
+  })
+  expect(localStorage.getItem('ultimate.draft.30.sending')).toBeNull()
+
+  const otherTab = JSON.stringify([
+    { id: 's2', tab: 'another-tab', text: 'theirs', images: [image], files: [] },
+  ])
+  localStorage.setItem('ultimate.draft.32', 'mine')
+  localStorage.setItem('ultimate.draft.32.sending', otherTab)
+  expect(createDraft(32).get()).toMatchObject({ text: 'mine', images: [], files: [] })
+  expect(localStorage.getItem('ultimate.draft.32.sending')).toBe(otherTab)
+
+  localStorage.setItem('ultimate.draft.31', 'survives')
+  localStorage.setItem('ultimate.draft.31.sending', '{"id":"broken')
+  localStorage.setItem('ultimate.draft.31.images', '[broken')
+  localStorage.setItem('ultimate.draft.31.files', 'null')
+  expect(createDraft(31).get()).toMatchObject({ text: 'survives', images: [], files: [] })
+
+  localStorage.setItem(
+    'ultimate.draft.33.sending',
+    JSON.stringify([{ id: 's3', tab: sendingTab, text: 'held prompt', images: [], files: [] }]),
+  )
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('quota', 'QuotaExceededError')
+  })
+  const recovered = createDraft(33)
+  expect(recovered.get().text).toBe('held prompt')
+  syncStoredDraft(recovered)
+  expect(recovered.get().text).toBe('held prompt')
+  full.mockRestore()
+  expect(createDraft(33).get()).toMatchObject({ text: 'held prompt', images: [], files: [] })
 })
 
 it('withdraws a queued steer into the next steer, and restores both when the submit fails', async () => {

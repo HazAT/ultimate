@@ -30,6 +30,7 @@ import {
   cn,
   column,
   Composer,
+  composerDraft,
   ComposerRedirect,
   ConversationTranscript,
   errorMessage,
@@ -46,6 +47,7 @@ import {
   useDocOf,
   useEvent,
   useExtensionUiState,
+  useExternal,
   usePanels,
   useSurface,
   useUiState,
@@ -309,6 +311,18 @@ function Bottom(props: {
 }) {
   const chip = <PickControl pick={useSideChatPick(() => props.fork)} />
   const viewport = useViewport()
+  const cold = () => coldDraft(props.source)
+  const coldBusy = useExternal(
+    () => composerDraft(cold()).busy,
+    (notify) => composerDraft(cold()).subscribe(notify),
+  )
+  const hot = () => (coldBusy() ? undefined : props.fork)
+  createEffect(
+    () => [cold(), hot()] as const,
+    ([from, to]) => {
+      if (to !== undefined) composerDraft(from).moveTo(to)
+    },
+  )
   const placeholder = () =>
     props.ended
       ? 'Your next message starts a fresh side chat…'
@@ -321,7 +335,7 @@ function Bottom(props: {
     images: true,
     ...(dock.conversation() ? { dictation: sideChatSink } : {}),
     send: (text, images) => sendTyped(text, images),
-    ...(props.fork === undefined ? { draft: coldDraft(props.source), toolbar: chip } : {}),
+    ...(hot() === undefined ? { draft: cold(), toolbar: chip } : {}),
   })
   return (
     <footer class="flex shrink-0 flex-col gap-1.5 pt-1">
@@ -335,7 +349,7 @@ function Bottom(props: {
         </Show>
       </div>
       <Show
-        when={props.fork}
+        when={hot()}
         fallback={
           <ComposerRedirect value={target}>
             <Composer dock />
