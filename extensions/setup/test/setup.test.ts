@@ -305,6 +305,30 @@ it('names a stalled model without blaming the login', async () => {
   expect(issue.fix).toBeUndefined()
 })
 
+it('gives each failing provider its own row so a network error never offers a login', async () => {
+  const host = await checkHost({ logins: ['openrouter', 'openai-codex'] })
+  const providers = async () => [
+    {
+      provider: 'anthropic',
+      state: 'failing',
+      cause: 'transient',
+      error: 'getaddrinfo ENOTFOUND api.anthropic.com',
+    },
+    { provider: 'openai', state: 'failing', cause: 'auth', error: '401 unauthorized' },
+  ]
+  const issues = await check({
+    ...host,
+    want: ((api: unknown) => (api === HealthApi ? { providers } : undefined)) as never,
+  })
+  const rows = issues.filter((candidate) => candidate.area === 'Providers')
+  expect(rows).toHaveLength(2)
+  const network = rows.find((row) => row.summary.startsWith('anthropic'))!
+  const auth = rows.find((row) => row.summary.startsWith('openai'))!
+  expect(network.impact).toContain('with no login error')
+  expect(network.fix).toBeUndefined()
+  expect(auth.fix).toEqual({ label: 'Log in to openai again', command: 'auth.login' })
+})
+
 it('says where to renew an expired credential instead of asking for a login', async () => {
   const host = await checkHost({ logins: ['openrouter', 'openai-codex'] })
   const providers = async () => [

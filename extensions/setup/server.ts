@@ -165,39 +165,37 @@ const shortPath = (host: Pick<CheckHost, 'projectRoot' | 'userHome'>, path: stri
       ? `~${path.slice(host.userHome.length)}`
       : path
 
-async function providersArea(host: AreaHost): Promise<SetupIssue | undefined> {
+async function providersArea(host: AreaHost): Promise<SetupIssue[]> {
   const providers = await host.want(HealthApi)?.providers()
-  if (!providers?.length) return undefined
+  if (!providers?.length) return []
   const failing = providers.filter((provider) => provider.state === 'failing')
-  if (failing.length) {
-    const billingCannotBeFixedByLogin = failing.every((provider) => provider.cause === 'billing')
-    const noLoginError = failing.every((provider) => provider.cause === 'transient')
-    const renewals = failing.every((provider) => provider.renew)
-      ? [...new Set(failing.map((provider) => provider.renew))]
-      : []
+  if (!failing.length)
+    return [
+      {
+        area: 'Providers',
+        status: 'ok',
+        summary: providers.map((provider) => `${provider.provider} ${provider.state}`).join(' · '),
+      },
+    ]
+  return failing.map((provider): SetupIssue => {
+    const billingCannotBeFixedByLogin = provider.cause === 'billing'
+    const noLoginError = provider.cause === 'transient'
     return {
       area: 'Providers',
       status: 'warn',
-      summary: failing
-        .map((provider) => `${provider.provider} ✗ ${provider.error ?? 'failed'}`)
-        .join(' · '),
-      impact: renewals.length
-        ? `Its credential expired. Generate a new one at ${renewals.join(' and ')}, then resume the failed conversations with a message.`
+      summary: `${provider.provider} ✗ ${provider.error ?? 'failed'}`,
+      impact: provider.renew
+        ? `Its credential expired. Generate a new one at ${provider.renew}, then resume the failed conversations with a message.`
         : billingCannotBeFixedByLogin
           ? 'It refused calls for payment: the account hit a credit or spending limit. Add credits or raise the limit with the provider.'
           : noLoginError
             ? 'Its calls kept failing or stalling on this machine, with no login error. Switch to another model, or wait for the provider to recover.'
             : 'Its login was refused, or its calls kept failing on this machine.',
-      ...(renewals.length || billingCannotBeFixedByLogin || noLoginError
+      ...(provider.renew || billingCannotBeFixedByLogin || noLoginError
         ? {}
-        : { fix: { label: 'Log in again', command: 'auth.login' } }),
+        : { fix: { label: `Log in to ${provider.provider} again`, command: 'auth.login' } }),
     }
-  }
-  return {
-    area: 'Providers',
-    status: 'ok',
-    summary: providers.map((provider) => `${provider.provider} ${provider.state}`).join(' · '),
-  }
+  })
 }
 
 async function secretsArea(host: AreaHost): Promise<SetupIssue[]> {
