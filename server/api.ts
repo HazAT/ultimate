@@ -172,7 +172,8 @@ function eventStream(response: ServerResponse) {
   }
 }
 const browserRequest = (request: IncomingMessage) =>
-  request.headers['sec-fetch-site'] === 'same-origin' || !!request.headers.origin
+  request.headers['sec-fetch-site'] === 'same-origin' ||
+  (request.headers['sec-fetch-site'] === undefined && !!request.headers.origin)
 const validConversationId = (id: unknown) =>
   id === undefined || (typeof id === 'number' && Number.isSafeInteger(id) && id >= 1)
 const argsOf = (data: Record<string, unknown>) =>
