@@ -7,6 +7,7 @@ import type {
   Cursor,
   HookApi,
   JsonObject,
+  TaskGraph,
   TaskId,
   ToolExecutionResult,
   ToolHookCall,
@@ -171,6 +172,26 @@ function localReads(host: ExtensionHost, context: Context) {
     }
     return matches
   }
+  const runningTools = async (tasks: TaskGraph['tasks']) => {
+    const harness = host.harness()
+    const calls = Object.values(tasks).filter((task) => task.kind === 'pi.tool')
+    const running = new Map<number, { name: string; startedAt?: number }[]>()
+    for (const conversation of new Set(calls.map((task) => task.conversationId))) {
+      const live = await harness.snapshot(LiveDoc, conversation, context)
+      const slots = live?.tools?.filter((slot) => slot.taskId !== undefined && slot.taskId in tasks)
+      if (!slots?.length) continue
+      running.set(
+        conversation,
+        await Promise.all(
+          slots.map(async ({ name, taskId }) => ({
+            name,
+            startedAt: (await harness.getTask(taskId!, context))?.startedAt,
+          })),
+        ),
+      )
+    }
+    return running
+  }
   const listed = async () => {
     const harness = host.harness()
     const graph = await harness.watchTaskGraph(context)
@@ -189,8 +210,10 @@ function localReads(host: ExtensionHost, context: Context) {
       live: graph.value.tasks,
     })
     const done = concludedWithOwners(records, ui['ext.conversations.concluded'])
+    const running = await runningTools(graph.value.tasks)
     return records.map((record) => {
       const summary = summaries.get(record.id)
+      const tools = running.get(record.id)
       return {
         ...record,
         ...(summary && {
@@ -200,6 +223,7 @@ function localReads(host: ExtensionHost, context: Context) {
           busy: summary.busy,
           inputAt: summary.inputAt,
         }),
+        ...(tools && { runningTools: tools }),
         underway: underway(record.id) !== undefined,
         ...(done.has(record.id) && { concluded: true }),
       }
@@ -327,7 +351,7 @@ function helpers(host: ExtensionHost): Helper[] {
     {
       name: 'conversations',
       summary:
-        '(options?) — stored conversations; busy tracks own foreground work, underway includes owned subagents and background work',
+        '(options?) — stored conversations; busy tracks own foreground work, runningTools its unfinished tool calls with startedAt, underway includes owned subagents and background work',
       execute: read('conversations', 0),
     },
     {
