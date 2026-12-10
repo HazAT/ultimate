@@ -1,5 +1,5 @@
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
-import { isAbsolute, relative, resolve } from 'node:path'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { onCommit } from '../../lib/commits.ts'
 import type { Context } from '@earendil-works/chord/context'
 import { AgentDoc, defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
@@ -107,7 +107,9 @@ async function editedFiles(host: ExtensionHost, tx: Tx, id: ConversationId, main
           const path = part.arguments.path
           if (typeof path !== 'string') continue
           const absolute = isAbsolute(path) ? path : resolve(cwd, path)
-          files.add(relative(main.cwd, absolute))
+          const local = relative(main.cwd, absolute)
+          if (local && local !== '..' && !local.startsWith(`..${sep}`) && !isAbsolute(local))
+            files.add(local)
         }
       }
     }

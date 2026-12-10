@@ -1,6 +1,6 @@
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { execFileSync } from 'node:child_process'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
@@ -14,6 +14,7 @@ import { context } from '../../../../server/harness.ts'
 import {
   branchProbe,
   fauxServer,
+  notices,
   post,
   seedTally,
   sourceCopy,
@@ -90,6 +91,16 @@ function script(projectRoot: string) {
       if (last.role === 'user' && text === 'edit schema')
         return fauxAssistantMessage(
           [fauxToolCall('write', { path: join(projectRoot, 'schema.ts'), content: edit })],
+          { stopReason: 'toolUse' },
+        )
+      if (last.role === 'user' && text === 'edit outside')
+        return fauxAssistantMessage(
+          [
+            fauxToolCall('write', {
+              path: join(projectRoot, '..', 'outside.ts'),
+              content: 'outside\n',
+            }),
+          ],
           { stopReason: 'toolUse' },
         )
       if (
@@ -225,6 +236,31 @@ it('catches up once on an idle resume, puts overlap first, and reads it before t
     (await reopened.root.context(context)).entries.filter((entry) => entry.kind === 'lineage.note'),
   ).toHaveLength(1)
   expect(f.requests.at(-1)!.filter((message) => message === text)).toHaveLength(1)
+})
+
+it('still catches up after the conversation wrote a file outside the repository', async () => {
+  const f = await catchupFixture()
+  await ask(f.server, ROOT_CONVERSATION_ID, 'edit outside')
+  expect(await readFile(join(f.projectRoot, '..', 'outside.ts'), 'utf8')).toBe('outside\n')
+  await writeFile(join(f.projectRoot, 'landed.ts'), 'landed\n')
+  repoGit(f.projectRoot, 'add', '.')
+  repoGit(f.projectRoot, 'commit', '-m', 'Land something')
+  await ask(f.server, ROOT_CONVERSATION_ID, 'continue work')
+  const entries = (await f.server.root.context(context)).entries
+  const notes = entries.filter(
+    (entry) =>
+      entry.kind === 'lineage.note' && (entry.data as { source?: string }).source === 'main',
+  )
+  expect(notes).toHaveLength(1)
+  expect((notes[0].data as { text: string }).text).toContain('Land something')
+  expect(
+    (await notices(f.server)).filter((notice) =>
+      notice.message.includes('Skipped the commit catch-up'),
+    ),
+  ).toEqual([])
+  expect((await f.server.harness.snapshot(Seen, ROOT_CONVERSATION_ID, context))?.main).toBe(
+    repoGit(f.projectRoot, 'rev-parse', 'main'),
+  )
 })
 
 it('does not catch up when a note and new commits arrive in the middle of a run', async () => {
