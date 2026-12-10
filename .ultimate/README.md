@@ -4,9 +4,9 @@ landing on `v2` reloads or restarts the instance you are talking to.
 
 ## What it adds
 
-This setup turns `update` and `cloud` off and adds how the repository is landed:
+This setup keeps `update` on, enables `showme`, turns `cloud` off, and adds how the repository is landed:
 
-- `settings.json`: the `lead`, `review` and `fast` model families, each worktree isolate installs its dependencies,
+- `settings.json`: the `default`, `lead`, `review`, `fast` and `tiny` model families, each worktree isolate installs its dependencies,
   and the lander runs `pnpm check`, then `pnpm test:affected` (the tests the landing reaches, whole suites when a
   shared layer changed), and pushes to `origin`.
 - `agents/{ultimate,coordinator,worker,designer}.md`: overlays that add this repository's rules and list only the

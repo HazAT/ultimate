@@ -1,10 +1,29 @@
 {
-  "extensions": { "disable": ["update", "cloud"] },
+  "extensions": { "enable": ["showme"], "disable": ["cloud"] },
   "modelFamilies": {
     "families": {
-      "lead": { "model": "claude-code/claude-opus-5-5", "thinking": "high", "color": "orange" },
-      "review": { "model": "openai-codex/gpt-6.2-astra", "thinking": "high" },
-      "fast": { "model": "openai-codex/gpt-6.2-sol" }
+      "default": {
+        "model": "google-ai-ultra/gemini-4-neon",
+        "thinking": "xhigh",
+        "color": "violet"
+      },
+      "lead": {
+        "model": "google-ai-ultra/gemini-4-neon",
+        "thinking": "xhigh",
+        "color": "orange"
+      },
+      "review": {
+        "model": "openai-codex/gpt-6.1-sol",
+        "thinking": "medium",
+        "color": "indigo"
+      },
+      "fast": {
+        "model": "openai-codex/gpt-6.2-sol",
+        "thinking": "medium"
+      },
+      "tiny": {
+        "color": "teal"
+      }
     },
     "assign": {
       "preview": "fast"
