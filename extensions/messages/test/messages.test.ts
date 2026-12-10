@@ -1907,19 +1907,103 @@ it("keeps a landed branch open while an idle worker's test result is still owed"
   await f.opened.harness.waitForTask(run, context)
   expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBe(false)
 })
-it("wakes the starter with a branch's answer to the user typing in it", async () => {
+it("names the branch's starter in the card-answer footer and keeps non-branch footers unchanged", async () => {
   const f = await fixture()
   const b = await branched(f)
+  await b.later(
+    'SEND ' +
+      JSON.stringify({
+        to: 'user',
+        text: 'Pick an approach',
+        questions: [{ text: 'Proceed?', kind: 'confirm' }],
+      }),
+  )
+  const branchQuestion = (await f.log())!.messages.find((m) => m.from === b.id && m.to === 'user')!
+  await f.service().answer(branchQuestion.id, 'Q: Proceed?\nA: Yes', context)
+  await b.settled()
+  expect(f.observed).toContain(
+    `Message from user:\nAnswer to message ${branchQuestion.id}:\nQ: Proceed?\nA: Yes\nAnswer here; the user reads your answer and it is also sent to #1 automatically (waking it once nothing is under way; otherwise as a note). Do not call message to repeat it.`,
+  )
+
+  await f.send('user', 'Confirm root', { questions: [{ text: 'Continue?', kind: 'confirm' }] })
+  const rootQuestion = (await f.log())!.messages.find((m) => m.from === 1 && m.to === 'user')!
+  await f.service().answer(rootQuestion.id, 'Q: Continue?\nA: Yes', context)
+  await b.settled()
+  expect(f.observed).toContain(
+    `Message from user:\nAnswer to message ${rootQuestion.id}:\nQ: Continue?\nA: Yes\nAnswer here; your answer is sent to user automatically. Do not use message to reply.`,
+  )
+  const branchEntries = await b.branch.context(context)
+  expect(JSON.stringify(branchEntries.entries)).toContain(
+    'Direct chat the user types in your conversation stays between you and them (#1 gets a quiet note)',
+  )
+})
+it("leaves an open branch's answer to direct typed user chat as a note, while card answers, starter messages and non-device retries still wake the starter", async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const generations = async () =>
+    (await f.opened.root.context(context)).entries.filter((e) => e.kind === 'pi.assistant').length
+  const before = await generations()
+
   await (
-    await b.branch.submit({ type: 'input', content: 'What does + Legacy mean?' }, context)
+    await b.branch.submit(
+      {
+        type: 'input',
+        content: 'What does + Legacy mean?',
+        entry: { kind: 'pi.user', data: { device: 'desktop chrome on linux' } },
+      },
+      context,
+    )
   ).wait(context)
   await b.settled()
-  const answer = (await b.from()).at(-1)!
-  expect(answer).toMatchObject({ to: 1, text: 'Answer: What does + Legacy mean?', report: true })
-  expect([(await placed(f, 1, answer.id))?.data, (await placed(f, 1, answer.id))?.input]).toEqual([
+  const typed = (await b.from()).at(-1)!
+  expect(typed).toMatchObject({ to: 1, text: 'Answer: What does + Legacy mean?', reply: false })
+  expect(typed.report).toBeUndefined()
+  expect([(await placed(f, 1, typed.id))?.data, (await placed(f, 1, typed.id))?.input]).toEqual([
+    expect.objectContaining({ delivery: 'note' }),
+    undefined,
+  ])
+  expect(await generations()).toBe(before)
+
+  // Non-device input (e.g. watchdog retry) still reports and wakes the starter.
+  await (await b.branch.submit({ type: 'input', content: 'Retry' }, context)).wait(context)
+  await b.settled()
+  const retry = (await b.from()).at(-1)!
+  expect(retry).toMatchObject({ to: 1, text: 'Answer: Retry', report: true })
+  expect([(await placed(f, 1, retry.id))?.data, (await placed(f, 1, retry.id))?.input]).toEqual([
     expect.objectContaining({ delivery: 'followUp' }),
     true,
   ])
+
+  // Starter-triggered work still reports and wakes the starter.
+  const countBeforeStarter = (await b.from()).length
+  await f.send(`#${b.id}`, 'Check this', { reply: false })
+  await until(async () => (await b.from()).length > countBeforeStarter)
+  await b.settled()
+  const starterReply = (await b.from()).at(-1)!
+  expect(starterReply).toMatchObject({ to: 1, report: true })
+  expect([
+    (await placed(f, 1, starterReply.id))?.data,
+    (await placed(f, 1, starterReply.id))?.input,
+  ]).toEqual([expect.objectContaining({ delivery: 'followUp' }), true])
+
+  // Answering the branch's ask card in an open branch still reports and wakes the starter.
+  await b.later(
+    'SEND ' +
+      JSON.stringify({
+        to: 'user',
+        text: 'Pick one',
+        questions: [{ text: 'Ship?', kind: 'confirm' }],
+      }),
+  )
+  const question = (await f.log())!.messages.find((m) => m.from === b.id && m.to === 'user')!
+  await f.service().answer(question.id, 'Q: Ship?\nA: Yes', context)
+  await b.settled()
+  const cardReply = (await b.from()).findLast((m) => m.to === 1)!
+  expect(cardReply).toMatchObject({ to: 1, report: true })
+  expect([
+    (await placed(f, 1, cardReply.id))?.data,
+    (await placed(f, 1, cardReply.id))?.input,
+  ]).toEqual([expect.objectContaining({ delivery: 'followUp' }), true])
 })
 it("leaves a concluded branch's answers to the user talking in it as notes, and still reports the starter's work", async () => {
   // A user kept talking to three branches @ultimate had concluded: typing reopened each one, every answer woke
@@ -1962,6 +2046,24 @@ it("leaves a concluded branch's answers to the user talking in it as notes, and 
   await (await b.branch.submit({ type: 'input', content: 'Retry' }, context)).wait(context)
   await b.settled()
   expect((await b.from()).at(-1)).toMatchObject({ to: 1, text: 'Answer: Retry', report: true })
+  // Unlike an open branch, a card answer in a once-concluded branch stays a quiet note.
+  await b.later(
+    'SEND ' +
+      JSON.stringify({
+        to: 'user',
+        text: 'Follow up?',
+        questions: [{ text: 'More?', kind: 'confirm' }],
+      }),
+  )
+  const question = (await f.log())!.messages.find((m) => m.from === b.id && m.to === 'user')!
+  await f.service().answer(question.id, 'Q: More?\nA: No', context)
+  await b.settled()
+  const cardReply = (await b.from()).findLast((m) => m.to === 1)!
+  expect(cardReply.report).toBeUndefined()
+  expect([
+    (await placed(f, 1, cardReply.id))?.data,
+    (await placed(f, 1, cardReply.id))?.input,
+  ]).toEqual([expect.objectContaining({ delivery: 'note' }), undefined])
 })
 it("places a branch's one-way message to its starter as a note", async () => {
   const f = await fixture()

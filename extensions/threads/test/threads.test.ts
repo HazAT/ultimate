@@ -135,7 +135,7 @@ it("routes a thread's branch report to the thread, then to the source once the t
   )
 
   await post(server, '/api/extensions/conversations/actions/conclude', { args: { ids: [thread] } })
-  await post(server, `/api/conversations/${branch}/submit`, { text: 'later' })
+  await post(server, `/api/conversations/${ultimate}/submit`, { text: `SEND #${branch} later` })
   await until(async () => (await reports()).length === 2)
   await server.harness.waitForIdle(context)
   const [, second] = await reports()

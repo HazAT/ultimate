@@ -14,7 +14,8 @@ reaches anyone twice.
    opens no reply path: a child's answer comes back as its report, anyone else's as a message of its own, or not at
    all. A child that needs a decision puts the question in its final answer.
 3. **`ask` is the one way to reach the user.** An agent asks the user a decision with an answer card in its own
-   conversation. A run's final answer goes to the user who typed, and up to the starter as the child's report.
+   conversation. A run's final answer goes to the user in the conversation, and up to the starter (as a report on
+   starter work or open-branch card answers, or as a note on direct user chat).
 4. **Automations only wake.** A schedule, event or context condition fires an input to the automation's subscribers,
    and nothing else. What a subscriber does with it is its own run.
 5. **Other projects.** One project's @ultimate reaches another's with `message {to: 'project:<name>'}`, and only
@@ -62,14 +63,17 @@ Beyond the tests, these paths were seen working in real use:
 
 ### Notes, reports and routing
 
-- **Notes.** A message sent with `wake: false`, and a one-way message from a subagent to its parent or from a branch to
-  its starter (`board.started`), is a note (`delivery: 'note'`): it starts no run, and the recipient reads it with its
-  next request.
+- **Notes.** A message sent with `wake: false`, a one-way message from a subagent to its parent, and a message from a
+  branch to its starter (`board.started`) unless sent with `wake: true`, is a note (`delivery: 'note'`): it starts no
+  run, and the recipient reads it with its next request.
 - **Reports.** After each run of a branch, its final answer goes to its starter. When nothing of the branch is under
   way (run, queued input, busy subagent, pending submission, open question to the user) it wakes
-  the starter as a report; otherwise it goes as a note, since the branch will run again. A branch that was concluded
-  and that the user reopened by talking to it (typing, a diff review, a card answer) answers them as notes, so the
-  starter doesn't wake to conclude it again; an input from anyone else reports as before. A branch that the user or
+  the starter as a report; otherwise it goes as a note, since the branch will run again. Replies to direct typed user
+  chat in a branch (`pi.user` with a writer `device`, including diff reviews) always go as notes so back-and-forth with
+  the user never wakes the starter (the branch can still `message` its starter with `wake: true` when it must act). In
+  a branch that was ever concluded (`concludedOnceIn`), card answers from the user stay notes too, so the starter
+  doesn't wake to conclude it again; an input from anyone else (starter messages, non-device retries) reports as
+  before. A branch that the user or
   another agent concludes (not its starter, not the lander) reports once that it was concluded and by whom, naming
   `ultimate.entries(id)`, unless its starter is concluded too.
 - **Subagent reports.** A subagent's every answer goes to its parent the same way, always as a report that steers, with

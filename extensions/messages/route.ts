@@ -57,21 +57,26 @@ async function concludedOrWorkUnderway(
   return busy(tx, id, false)
 }
 
-function theUsersOwnInput(entry: EntryRecord | undefined): boolean {
-  if (entry?.kind === 'pi.user')
-    return typeof (entry.data as { device?: unknown })?.device === 'string'
+function directUserInput(entry: EntryRecord | undefined): boolean {
+  return (
+    entry?.kind === 'pi.user' && typeof (entry.data as { device?: unknown })?.device === 'string'
+  )
+}
+
+function userCardAnswer(entry: EntryRecord | undefined): boolean {
   return MessageEntry.is(entry) && entry.data.from === 'user' && entry.data.re !== undefined
 }
 
-async function answersTheUserInAConcludedBranch(
+async function answersOnlyQuietUserChat(
   host: ExtensionHost,
   tx: Tx,
   id: ConversationId,
   inputs: { entry: EntryId }[],
 ): Promise<boolean> {
+  const entries = await Promise.all(inputs.map(({ entry }) => tx.entry(entry)))
+  if (entries.every(directUserInput)) return true
   if (!(await host.need(ConversationsApi).concludedOnceIn(tx)).has(id)) return false
-  for (const { entry } of inputs) if (!theUsersOwnInput(await tx.entry(entry))) return false
-  return true
+  return entries.every((entry) => directUserInput(entry) || userCardAnswer(entry))
 }
 
 export const working = (tx: Tx, id: ConversationId) => busy(tx, id, true)
@@ -220,7 +225,7 @@ export function route(host: ExtensionHost) {
             if (!text.trim()) return []
             const report =
               !(await concludedOrWorkUnderway(host, tx, id)) &&
-              !(await answersTheUserInAConcludedBranch(host, tx, id, inputsSettledByThisAnswer))
+              !(await answersOnlyQuietUserChat(host, tx, id, inputsSettledByThisAnswer))
             return [
               {
                 to: by,

@@ -100,10 +100,10 @@ export function delivery(host: ExtensionHost) {
           },
         }
 
+        const starter = await starterOf(host, m.to, ctx)
         const fromStarter =
           typeof m.from === 'number' &&
-          ((await parentOf(host, m.to, ctx)) === m.from ||
-            (await starterOf(host, m.to, ctx)) === m.from)
+          ((await parentOf(host, m.to, ctx)) === m.from || starter === m.from)
 
         const replaced = task.input.answersReplaced
         const answeredQuestionLabel =
@@ -116,11 +116,20 @@ export function delivery(host: ExtensionHost) {
           m.report && typeof m.from === 'number' && (await parentOf(host, m.from, ctx)) === m.to
             ? (await host.harness().snapshot(Subagents, m.to, ctx))?.agents[String(m.from)]
             : undefined
+        const footer = fromStarter
+          ? `Your final answer reaches ${task.input.fromLabel} as your report.`
+          : m.from === 'user' && m.reply && starter !== undefined
+            ? `Answer here; the user reads your answer and it is also sent to #${starter} automatically (waking it once nothing is under way; otherwise as a note). Do not call message to repeat it.`
+            : m.reply
+              ? `Answer here; your answer is sent to ${task.input.fromLabel} automatically. Do not use message to reply.`
+              : m.remote
+                ? `One-way message: your answer here is not sent back. If ${m.remote.project} needs to hear from you, message it with message {to: ${JSON.stringify(`project:${m.remote.project}`)}, machine: ${JSON.stringify(m.remote.machine)}, text}.`
+                : `One-way message: ${task.input.fromLabel} expects no answer, and your answer here is not sent to it. If it needs to hear from you, message it.`
         const body = reportingChild
           ? subagentReport(reportingChild.conversationId, reportingChild.agent, m.text)
           : task.input.note
             ? `Note from ${task.input.fromLabel} (one-way update, no answer goes back):\n${m.text}`
-            : `Message from ${task.input.fromLabel}${m.from === 'remote' ? " (another project's Ultimate, not the user)" : ''}:\n${answeredQuestionLabel}${m.text}${fromStarter ? `\nYour final answer reaches ${task.input.fromLabel} as your report.` : m.reply ? `\nAnswer here; your answer is sent to ${task.input.fromLabel} automatically. Do not use message to reply.` : m.remote ? `\nOne-way message: your answer here is not sent back. If ${m.remote.project} needs to hear from you, message it with message {to: ${JSON.stringify(`project:${m.remote.project}`)}, machine: ${JSON.stringify(m.remote.machine)}, text}.` : `\nOne-way message: ${task.input.fromLabel} expects no answer, and your answer here is not sent to it. If it needs to hear from you, message it.`}`
+            : `Message from ${task.input.fromLabel}${m.from === 'remote' ? " (another project's Ultimate, not the user)" : ''}:\n${answeredQuestionLabel}${m.text}\n${footer}`
         const content = replayStableImages.length
           ? [{ type: 'text' as const, text: body }, ...replayStableImages]
           : body
