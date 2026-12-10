@@ -7,7 +7,9 @@ Reel: plays the screenshots a branch and its subagents took as a short full-scre
 - **Which screenshots.** The `frames` action (`{ conversation, message? }`) reads the image blocks of tool results
   (`screenshot`, `browser`, any tool that returns an image) in the branch and every conversation it owns, down the
   tree. For a message, the window runs from the branch's previous reply-expected message to you up to this one; every question a conversation asks the user, @ultimate's included, is recorded by its tool call id (a script's nested call id) in that conversation's `board.asked-calls` document, so its boundary outlives the trimmed message log; for a
-  landing, the whole branch. Frames go in entry order, which is shared across conversations, so a designer's shots
+  landing, the whole branch. For a standing agent (`@ultimate`, etc.), which multiplexes unrelated turns between
+  questions, the window also stops at the turn's input (`isInput`) and reads only that conversation's own entries, so
+  screenshots from earlier runs or owned subagents never leak onto a later card. Frames go in entry order, which is shared across conversations, so a designer's shots
   sit between its coordinator's. Identical images in a row collapse into one frame marked ×N; similar ones stay.
   The newest 40 are kept, and the chip says how many earlier ones were left out.
 - **Labels.** Each frame names the agent that took it and the step, taken from the call's own arguments (its URL,

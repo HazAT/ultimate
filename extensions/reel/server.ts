@@ -5,8 +5,10 @@ import { defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durabl
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { ConversationSummary } from '../../shared/protocol.ts'
 import { implementAction } from '../../lib/actions.ts'
+import { isInput } from '../../lib/entries.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { AskedCalls, Messages } from '../messages/api.ts'
+import { Standing } from '../subagents/api.ts'
 import { FramesAction } from './refs.ts'
 import type { Frame } from './refs.ts'
 
@@ -127,7 +129,12 @@ function questionsOf(call: { id: string; name: string }, logged: ReadonlySet<str
     .toSorted((a, b) => position(a) - position(b))
 }
 
-async function windowOf(host: ExtensionHost, branch: ConversationId, message: number) {
+async function windowOf(
+  host: ExtensionHost,
+  branch: ConversationId,
+  message: number,
+  standing: boolean,
+) {
   const log =
     (await host.harness().snapshot(Messages, ROOT_CONVERSATION_ID, context))?.messages ?? []
   const asked = log.find((item) => item.id === message)
@@ -152,7 +159,7 @@ async function windowOf(host: ExtensionHost, branch: ConversationId, message: nu
     if (to === undefined) {
       to = entry.id
       if (at > 0) return { from: to, to }
-    } else if (sends.length) return { from: entry.id, to }
+    } else if (sends.length || (standing && isInput(entry))) return { from: entry.id, to }
   }
   if (to === undefined) throw new Error(`#${branch} holds no call for message ${message}`)
   return { from: 0, to }
@@ -170,6 +177,8 @@ export const actions = {
       throw new Error('Expected { message } as a message id')
     const branch = parseConversationId(conversation)
     const summaries = host.conversations()
+    const standingAgents = await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, context)
+    const standing = Object.values(standingAgents ?? {}).includes(branch)
     const agentOf = (id: ConversationId) => {
       const summary = summaries.find((item) => item.id === id)
       return id === branch ? (summary?.label ?? `#${id}`) : `${summary?.label ?? 'agent'} #${id}`
@@ -177,9 +186,9 @@ export const actions = {
     const window =
       message === undefined
         ? { from: 0, to: Number.MAX_SAFE_INTEGER }
-        : await windowOf(host, branch, message)
+        : await windowOf(host, branch, message, standing)
     const shots = []
-    for (const id of treeOf(summaries, branch))
+    for (const id of standing ? [branch] : treeOf(summaries, branch))
       shots.push(...(await shotsOf(host, id, agentOf(id), window)))
     const frames = collapse(shots)
     return { frames: frames.slice(-MAX_FRAMES), earlier: Math.max(0, frames.length - MAX_FRAMES) }

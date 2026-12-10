@@ -7,9 +7,29 @@ import type { Message } from '../../messages/api.ts'
 
 const BRANCH = 10 as ConversationId
 const DESIGNER = 11 as ConversationId
+const SIDE_CHAT = 12 as ConversationId
 
 const entry = (conversation: ConversationId, id: number, model: unknown[]) =>
   ({ id: id as EntryId, conversationId: conversation, kind: 'pi', model }) as EntryRecord
+
+const input = (conversation: ConversationId, id: number, kind = 'board.message'): EntryRecord => ({
+  id: id as EntryId,
+  conversationId: conversation,
+  kind,
+  input: true,
+  model: [{ role: 'user', content: 'next', timestamp: 0 }],
+})
+
+const note = (
+  conversation: ConversationId,
+  id: number,
+  kind = 'workspaces.lander-report',
+): EntryRecord => ({
+  id: id as EntryId,
+  conversationId: conversation,
+  kind,
+  model: [{ role: 'user', content: 'note', timestamp: 0 }],
+})
 
 const call = (
   conversation: ConversationId,
@@ -90,7 +110,12 @@ const both = (id: number, first: string, second: string) => [
   ]),
 ]
 
-function fixture(branch: EntryRecord[], log: Message[], asked: string[] = []) {
+function fixture(
+  branch: EntryRecord[],
+  log: Message[],
+  asked: string[] = [],
+  standing: Record<string, ConversationId> = {},
+) {
   const own = new Map<ConversationId, EntryRecord[]>([
     [BRANCH, branch],
     [
@@ -101,12 +126,15 @@ function fixture(branch: EntryRecord[], log: Message[], asked: string[] = []) {
         ...shot(BRANCH, 30, 'c2', { url: '/' }, 'A'),
       ],
     ],
+    [SIDE_CHAT, [...shot(SIDE_CHAT, 54, 'sc1', { url: '/side' }, 'S')]],
   ])
   const harness = {
     snapshot: async (token: { definition: { kind: string } }) =>
       token.definition.kind === 'board.asked-calls'
         ? { calls: asked }
-        : { messages: log, next: 100 },
+        : token.definition.kind === 'ultimate.standing-agents'
+          ? standing
+          : { messages: log, next: 100 },
     conversation: async (id: ConversationId) => ({
       entries: async ({
         maxEntryId,
@@ -128,6 +156,12 @@ function fixture(branch: EntryRecord[], log: Message[], asked: string[] = []) {
     conversations: () => [
       { id: BRANCH, label: 'coordinator', busy: false },
       { id: DESIGNER, parentConversationId: BRANCH, label: 'designer', busy: false },
+      {
+        id: SIDE_CHAT,
+        forkOf: { conversationId: BRANCH, at: 35 as EntryId },
+        label: 'side-chat',
+        busy: false,
+      },
     ],
     harness: () => harness,
   }
@@ -286,5 +320,63 @@ it("a landing's reel spans the whole branch, without a fork's inherited entries"
     [BRANCH, 31, 1],
     [DESIGNER, 41, 2],
     [BRANCH, 51, 1],
+  ])
+})
+
+// A standing agent read images in one turn, answered without asking, and asked about another branch in a later turn;
+// the earlier turn's images bled onto the later question card.
+it('a standing agent question stops at its turn input and ignores earlier turns and child conversations', async () => {
+  const standing = [
+    ...ask(60, 'ask2'),
+    input(BRANCH, 38, 'board.message'),
+    note(BRANCH, 35, 'workspaces.lander-report'),
+    entry(BRANCH, 28, [{ role: 'assistant', content: [{ type: 'text', text: 'Done.' }] }]),
+    ...shot(BRANCH, 24, 'read2', { path: '/tmp/shot-b.png' }, 'MOCK2'),
+    ...shot(BRANCH, 22, 'read1', { path: '/tmp/shot-a.png' }, 'MOCK1'),
+    input(BRANCH, 20, 'board.message'),
+    ...ask(10, 'ask1'),
+  ]
+  const { ctx } = fixture(standing, [question(2, 'ask2')], ['ask1'], { ultimate: BRANCH })
+  const reel = await actions.frames({ conversation: BRANCH, message: 2 }, ctx)
+  expect(reel).toEqual({ earlier: 0, frames: [] })
+})
+
+it('a standing agent question keeps screenshots from the same turn across passive writes, and still stops at an earlier question', async () => {
+  const standing = [
+    ...ask(60, 'ask2'),
+    ...shot(BRANCH, 50, 's3', { url: '/step3' }, 'C'),
+    ...ask(40, 'ask1'),
+    ...shot(BRANCH, 32, 's2', { url: '/step2' }, 'B'),
+    note(BRANCH, 30, 'board.asked'),
+    ...shot(BRANCH, 22, 's1', { url: '/step1' }, 'A'),
+    input(BRANCH, 20, 'pi.user'),
+    ...shot(BRANCH, 12, 'old', { url: '/old' }, 'OLD'),
+    input(BRANCH, 10, 'pi.user'),
+  ]
+  const { ctx } = fixture(standing, [question(1, 'ask1'), question(2, 'ask2')], ['ask1', 'ask2'], {
+    ultimate: BRANCH,
+  })
+  const first = await actions.frames({ conversation: BRANCH, message: 1 }, ctx)
+  const second = await actions.frames({ conversation: BRANCH, message: 2 }, ctx)
+  expect(first.frames.map((frame) => frame.entry)).toEqual([23, 33])
+  expect(second.frames.map((frame) => frame.entry)).toEqual([51])
+})
+
+it('a branch question still spans inputs between questions and includes its subagents', async () => {
+  const branch = [
+    ...ask(60, 'ask2'),
+    ...shot(BRANCH, 50, 'c4', { url: '/?conversation=2' }, 'C'),
+    input(BRANCH, 35, 'subagents.report'),
+    ...shot(BRANCH, 30, 'c2', { url: '/' }, 'A'),
+    ...ask(20, 'ask1'),
+  ]
+  const { ctx } = fixture(branch, [question(2, 'ask2')], ['ask1'], {
+    ultimate: 99 as ConversationId,
+  })
+  const reel = await actions.frames({ conversation: BRANCH, message: 2 }, ctx)
+  expect(reel.frames.map((frame) => [frame.conversation, frame.entry])).toEqual([
+    [BRANCH, 31],
+    [DESIGNER, 41],
+    [BRANCH, 51],
   ])
 })
