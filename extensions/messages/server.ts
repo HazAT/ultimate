@@ -412,7 +412,7 @@ export default function messages(host: ExtensionHost) {
         const upward =
           starter === undefined
             ? ''
-            : ` #${starter} started you. For work #${starter} gave you or answers to your ask cards, your final answer reaches #${starter} automatically (waking it once nothing is under way — no subagent or landing pending — otherwise as a note); never call message to repeat it. Direct chat the user types in your conversation stays between you and them (#${starter} gets a quiet note); your own messages to #${starter} arrive as notes too, so when it must act now (relaying the user's words to another branch, or blocked on it), send message with wake: true.`
+            : ` #${starter} started you. For work #${starter} gave you or answers to your ask cards, your final answer reaches #${starter} automatically (waking it once nothing is under way — no subagent, test run or landing pending — otherwise as a note); never call message to repeat it. Direct chat the user types in your conversation stays between you and them (#${starter} gets a quiet note); your own messages to #${starter} arrive as notes too, so when it must act now (relaying the user's words to another branch, or blocked on it), send message with wake: true.`
         const asking = input.agent.tools.some((tool) => tool.name === ASK)
           ? ' Your final answer is what the user reads in your conversation; to ask them a decision, call ask, which is your final answer.'
           : ''

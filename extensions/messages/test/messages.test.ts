@@ -1788,6 +1788,48 @@ it("reports a branch's final answer while its background command runs", async ()
   await until(async () => (await b.from()).length === 2)
   expect((await b.from())[1]).toMatchObject({ report: true })
 })
+it("leaves a branch's final answer as a note while its pending test runs, then reports once it ends", async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const generations = async () =>
+    (await f.opened.root.context(context)).entries.filter((e) => e.kind === 'pi.assistant').length
+  const before = await generations()
+  const run = await f.opened.harness.commit(async (tx) => {
+    const task = await tx.createTask(asleep, null, {
+      conversationId: ROOT_CONVERSATION_ID,
+      ownership: { kind: 'conversation' },
+      background: true,
+    })
+    ;(await tx.doc(PendingWork, ROOT_CONVERSATION_ID)).pending[b.id] = { [String(task)]: 'test' }
+    return task
+  }, context)
+  await b.later('Waiting on tests…')
+  await until(async () => (await b.from()).length === 2)
+  await f.opened.root.waitForIdle(context)
+  const [, whileRunning] = await b.from()
+  expect(whileRunning).toMatchObject({ reply: false })
+  expect(whileRunning.report).toBeUndefined()
+  const note = await placed(f, 1, whileRunning.id)
+  expect([note?.data, note?.input]).toEqual([
+    expect.objectContaining({ delivery: 'note' }),
+    undefined,
+  ])
+  expect(await generations()).toBe(before)
+
+  await f.opened.harness.abortTask(run, context)
+  await f.opened.harness.waitForTask(run, context)
+  await b.later('Tests passed; done')
+  await until(async () => (await b.from()).length === 3)
+  await f.opened.root.waitForIdle(context)
+  const [, , afterDone] = await b.from()
+  expect(afterDone).toMatchObject({ to: 1, reply: false, report: true })
+  const report = await placed(f, 1, afterDone.id)
+  expect([report?.data, report?.input]).toEqual([
+    expect.objectContaining({ delivery: 'followUp' }),
+    true,
+  ])
+  expect(await generations()).toBeGreaterThan(before)
+})
 it('leaves the final answer of a branch its landing concluded as a note, since the landing woke the starter', async () => {
   const f = await fixture()
   const b = await branched(f)
