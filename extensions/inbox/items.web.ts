@@ -13,7 +13,7 @@ export const WAIT_WARNING_AFTER_MS = 60 * 60_000
 export const amber = 'text-amber-700 dark:text-amber-300'
 
 export type Anchor = { key: string; at: number }
-export type Selection = (Anchor & { open: boolean }) | null
+export type Selection = (Anchor & { open: boolean; cleared?: true }) | null
 export type Entry = Anchor &
   ({ message: Message; item?: undefined } | { item: InboxItem; message?: undefined })
 type Sender = { conversation?: ConversationId; from?: string }
@@ -74,7 +74,7 @@ export function selectionAfterChange(
   const linkStillLoading = selected.at === UNLOADED
   if (linkStillLoading) return undefined
   const successor = shown(entries, selected)
-  return successor && { key: successor.key, at: successor.at, open: selected.open }
+  return successor && { ...selected, key: successor.key, at: successor.at }
 }
 
 export type CardMention = {

@@ -1,6 +1,6 @@
 import { Inbox as InboxIcon } from '@lucide/solid'
 import { createEffect, createMemo, For, Show } from 'solid-js'
-import { Header, Sidebar, useProvided, useNow, useSurface, useViewport } from '@/sdk/solid'
+import { Header, Panels, Sidebar, useProvided, useNow, useSurface, useViewport } from '@/sdk/solid'
 import { Badge, LinkOverlay, SidebarRow, Zero, showOnAppIcon } from './chrome.solid.tsx'
 import { SURFACE, answeredToday, toRow } from './items.web.ts'
 import { List } from './list.solid.tsx'
@@ -14,7 +14,8 @@ export function Inbox() {
   const viewport = useViewport()
   const phone = () => viewport() !== 'desktop'
   const now = useNow(60_000)
-  const { item, selected, setSelected } = useSelection(entries)
+  const { item: anchor, selected, setSelected } = useSelection(entries)
+  const item = () => (!phone() && selected()?.cleared ? undefined : anchor())
   const rows = createMemo(() => entries().map(toRow))
   const paneFailures = (<span class="contents" />) as HTMLElement
   const close = () => setSelected((current) => current && { ...current, open: false })
@@ -28,6 +29,7 @@ export function Inbox() {
     const entry = item()
     return entry ? [entry] : []
   })
+  const waiting = () => entries().length > 0 || takeover() != null
   const pane = () => (
     <Show
       when={takeover()}
@@ -58,24 +60,25 @@ export function Inbox() {
           {paneFailures}
         </div>
         <Show
-          when={entries().length > 0 || takeover() != null}
-          fallback={<Zero today={answeredToday(messages(), now())} />}
-        >
-          <Show
-            when={!phone()}
-            fallback={
+          when={!phone()}
+          fallback={
+            <Show when={waiting()} fallback={<Zero today={answeredToday(messages(), now())} />}>
               <Show when={reading()} fallback={<List phone rows={rows()} />}>
                 {pane()}
               </Show>
-            }
-          >
-            <div class="flex min-h-0 flex-1">
-              <div class="flex w-[24rem] shrink-0 flex-col border-r border-border/70">
+            </Show>
+          }
+        >
+          <div class="flex min-h-0 flex-1">
+            <div class="flex w-[24rem] shrink-0 flex-col border-r border-border/70">
+              <Show when={waiting()} fallback={<Zero today={answeredToday(messages(), now())} />}>
                 <List phone={false} rows={rows()} />
-              </div>
-              {pane()}
+              </Show>
             </div>
-          </Show>
+            <Show when={takeover() != null || item()} fallback={<Panels fill />}>
+              {pane()}
+            </Show>
+          </div>
         </Show>
       </main>
     </div>

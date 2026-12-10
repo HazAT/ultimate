@@ -274,7 +274,11 @@ function TabIcon(props: { panel: PanelItem }) {
   )
 }
 
-function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
+function PanelTabs(props: {
+  panels: PanelItem[]
+  active: PanelItem
+  choose: (id: string) => void
+}) {
   let row!: HTMLDivElement
   let measurements!: HTMLDivElement
   const [fit, setFit] = createSignal<Fit>({ compact: false, overflow: new Set() })
@@ -383,7 +387,7 @@ function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
           </For>
         </TabsList>
         <Show when={hidden().length > 0}>
-          <DropdownMenu modal={false} onAction={(id) => openPanel(id)}>
+          <DropdownMenu modal={false} onAction={(id) => props.choose(id)}>
             <DropdownMenuTrigger
               aria-label={`${hidden().length} more panels`}
               class={cn(tab, tabButton, 'data-open:text-foreground')}
@@ -408,16 +412,15 @@ function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
   )
 }
 
-export function Panels() {
-  mountRegionBeforePaint('panels')
-  const { open, active, tabs } = usePanels()
-  const viewport = useViewport()
-  const resize = createRegionWidth('panels')
-  const overlay = () => overlays('panels', viewport())
-  const content = (panel: () => PanelItem) => (
-    <Tabs bind={[() => panel().id, openPanel]} class="flex min-h-0 flex-1 flex-col">
-      <PanelTabs active={panel()} panels={tabs()} />
-      <For each={tabs()} keyed={key}>
+function PanelContent(props: {
+  panel: PanelItem
+  tabs: PanelItem[]
+  choose: (id: string) => void
+}) {
+  return (
+    <Tabs bind={[() => props.panel.id, props.choose]} class="flex min-h-0 flex-1 flex-col">
+      <PanelTabs active={props.panel} choose={props.choose} panels={props.tabs} />
+      <For each={props.tabs} keyed={key}>
         {(shown) => (
           <TabsPanel
             class="min-h-0 flex-1 overflow-y-auto not-data-selected:hidden"
@@ -428,6 +431,39 @@ export function Panels() {
         )}
       </For>
     </Tabs>
+  )
+}
+
+function FilledPanels() {
+  const { active, tabs } = usePanels()
+  const [, chooseWithoutOpeningRightPanel] = useUiState<string | null>(shellKeys.panel, null)
+  return (
+    <Show when={active()}>
+      {(panel) => (
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-panels-filled>
+          <PanelContent choose={chooseWithoutOpeningRightPanel} panel={panel()} tabs={tabs()} />
+        </div>
+      )}
+    </Show>
+  )
+}
+
+export function Panels(props: { fill?: boolean }) {
+  return (
+    <Show when={props.fill} fallback={<RightPanels />}>
+      <FilledPanels />
+    </Show>
+  )
+}
+
+function RightPanels() {
+  mountRegionBeforePaint('panels')
+  const { open, active, tabs } = usePanels()
+  const viewport = useViewport()
+  const resize = createRegionWidth('panels')
+  const overlay = () => overlays('panels', viewport())
+  const content = (panel: () => PanelItem) => (
+    <PanelContent choose={openPanel} panel={panel()} tabs={tabs()} />
   )
   return (
     <Show when={active()}>

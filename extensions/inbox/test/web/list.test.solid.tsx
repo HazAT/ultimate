@@ -85,3 +85,51 @@ it('records the agent selecting the right one of two same-title questions', asyn
     },
   ])
 })
+
+it('clears the selection when the agent presses the shown row, and j picks it again', async ({
+  onTestFinished,
+}) => {
+  store.start()
+  onTestFinished(() => store.stop())
+  harness.sources.at(-1)!.open()
+  harness.writes.length = 0
+  uiState.receive({ 'ext.inbox.selected': null })
+  const rows: Row[] = [21, 22].map((id) => ({
+    key: `message:${id}`,
+    at: 100 * id,
+    message: id,
+    tag: 'question',
+    title: `Question ${id}`,
+  }))
+  const container = renderSolid(() => (
+    <ExtensionName value="sidebar">
+      <List phone={false} rows={rows} />
+    </ExtensionName>
+  ))
+  await settle()
+  const row = agent
+    .snapshot()
+    .find((entry) => !entry.offPage && entry.label === 'Stop reading Question 21 (#21)')!
+  expect(await agent.act({ steps: [{ ref: row.ref, action: 'press' }] })).toMatchObject({
+    ok: true,
+  })
+  flush()
+  expect(container.querySelector('[aria-current="true"]')).toBeNull()
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }))
+  flush()
+  expect(container.querySelector('[aria-current="true"]')?.getAttribute('data-inbox-row')).toBe(
+    '21',
+  )
+  const escape = () =>
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  escape()
+  flush()
+  expect(container.querySelector('[aria-current="true"]')).toBeNull()
+  escape()
+  flush()
+  await uiState.flush()
+  expect(harness.writes.map(({ value, source }) => ({ value, source }))).toEqual([
+    { value: { key: 'message:21', at: 2100, open: true, cleared: true }, source: 'agent' },
+    { value: { key: 'message:21', at: 2100, open: true, cleared: true }, source: 'person' },
+  ])
+})
