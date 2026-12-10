@@ -40,8 +40,14 @@ import { StandingDoc } from '../subagents/refs.ts'
 import { NoteEntry } from './entries.shared.ts'
 import { StartAction } from './refs.ts'
 import { NoteRow } from './note.solid.tsx'
-import { RepliesMark, SidebarThreads } from './rows.solid.tsx'
-import { PANEL, threadIds, useThreadsByEntry, useOpenThread } from './state.solid.tsx'
+import { RepliesMark, SidebarThreads, ThreadedMessage } from './rows.solid.tsx'
+import {
+  PANEL,
+  threadIds,
+  useInlineThreadHosts,
+  useThreadsByEntry,
+  useOpenThread,
+} from './state.solid.tsx'
 
 function useComposerMode() {
   const [modes, setModes] = useExtensionUiState<Record<string, 'thread'>>('mode', {})
@@ -302,10 +308,16 @@ function useThreadStart(entry: () => EntryRecord) {
   const transcript = useTranscript()
   const thread = useDoc(ThreadDoc)
   return createMemo(() => {
-    const source = thread()?.source
-    if (source === undefined) return undefined
     const found = handoffOf(transcript(), entry().conversationId, true)
-    return found && { handoff: found, source, at: thread()?.at, summary: thread()?.summary }
+    const reset = found?.reset.data as { source?: ConversationId; at?: EntryId } | undefined
+    const source = thread()?.source ?? reset?.source
+    if (!found || source === undefined) return undefined
+    return {
+      handoff: found,
+      source,
+      at: thread()?.at ?? reset?.at,
+      summary: thread()?.summary,
+    }
   })
 }
 
@@ -332,7 +344,11 @@ function ThreadStart(props: SolidEntryProps) {
 
 function FirstMessage(props: SolidEntryProps) {
   const start = useThreadStart(() => props.entry)
-  return <Show when={start()?.handoff.brief.id !== props.entry.id}>{props.core}</Show>
+  return (
+    <Show when={start()?.handoff.brief.id !== props.entry.id}>
+      <ThreadedMessage blocks={props.blocks} core={props.core} entry={props.entry} />
+    </Show>
+  )
 }
 
 export default defineWebExtension({
@@ -364,7 +380,12 @@ export default defineWebExtension({
       'hidden',
   },
   messageActions: [ThreadAction],
-  entries: { 'threads.note': NoteRow, 'threads.start': ThreadStart, 'pi.user': FirstMessage },
+  entries: {
+    'threads.note': NoteRow,
+    'threads.start': ThreadStart,
+    'pi.user': FirstMessage,
+    'pi.assistant': ThreadedMessage,
+  },
   panels: [
     { id: PANEL, title: 'Thread', icon: MessagesSquare, component: ThreadPanel, tab: false },
   ],
@@ -372,7 +393,8 @@ export default defineWebExtension({
     provide(Unlisted, threadIds),
     provide(TranscriptMarks, (source) => {
       const byEntry = useThreadsByEntry(source)
-      return createMemo(() => [...byEntry().keys()])
+      const hosts = useInlineThreadHosts()
+      return createMemo(() => [...byEntry().keys()].filter((entry) => !hosts().has(entry)))
     }),
     provide(TranscriptMark, RepliesMark),
     provide(UnderRow, SidebarThreads),

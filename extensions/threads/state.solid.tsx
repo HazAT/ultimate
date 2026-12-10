@@ -1,13 +1,16 @@
-import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
+import type { ToolCall } from '@earendil-works/pi-ai'
+import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
 import { createMemo } from 'solid-js'
 import type { Accessor } from 'solid-js'
 import {
   openPanel,
   ROOT,
   useAction,
+  useCompact,
   useConversationId,
   useConversations,
   useExtensionUiState,
+  usePanels,
   useTranscript,
   keepLast,
 } from '@/sdk/solid'
@@ -22,18 +25,34 @@ const LABEL = 'thread'
 
 export type Shown = { thread: ConversationId } | { at: EntryId }
 
+const sameShown = (a: Shown | undefined, b: Shown | undefined) =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    (('thread' in a && 'thread' in b && a.thread === b.thread) ||
+      ('at' in a && 'at' in b && a.at === b.at)))
+
 export function useOpenThread() {
   const [threads, setThreads] = useExtensionUiState<Record<string, number>>('open', {})
   const [drafts, setDrafts] = useExtensionUiState<Record<string, number>>('draft', {})
   const shown = useConversationId()
-  const current = createMemo((): Shown | undefined => {
-    const id = shown()
-    if (id === undefined) return undefined
-    const draft = drafts()[id]
-    if (draft !== undefined) return { at: draft as EntryId }
-    const thread = threads()[id]
-    return thread === undefined ? undefined : { thread: thread as ConversationId }
-  })
+  const panels = usePanels()
+  const current = createMemo(
+    (): Shown | undefined => {
+      const id = shown()
+      if (id === undefined) return undefined
+      const draft = drafts()[id]
+      if (draft !== undefined) return { at: draft as EntryId }
+      const thread = threads()[id]
+      return thread === undefined ? undefined : { thread: thread as ConversationId }
+    },
+    { equals: sameShown },
+  )
+  const viewing = (thread: ConversationId) => {
+    if (!panels.open() || panels.active()?.id !== PANEL) return false
+    const item = current()
+    return item !== undefined && 'thread' in item && item.thread === thread
+  }
   const without = (record: Record<string, number>, source: ConversationId) => {
     const { [source]: _dropped, ...rest } = record
     return rest
@@ -51,6 +70,7 @@ export function useOpenThread() {
   return {
     shown,
     current,
+    viewing,
     openThread: (source: ConversationId) => threads()[source] as ConversationId | undefined,
     open: (source: ConversationId, next: Shown) => {
       set(source, next)
@@ -79,24 +99,70 @@ export function useThreadsOf(source: Accessor<ConversationId | undefined>) {
   )
 }
 
-export function useComposerStarts() {
+function useComposerStarts() {
   const transcript = useTranscript()
   return createMemo(() => {
-    const starts = new Map<ConversationId, EntryId>()
+    const starts = new Set<ConversationId>()
     for (const entry of transcript())
       if (NoteEntry.is(entry) && entry.data.event === 'started' && entry.data.message)
-        starts.set(entry.data.thread, entry.id)
+        starts.add(entry.data.thread)
     return starts
+  })
+}
+
+function useToolOwners() {
+  const transcript = useTranscript()
+  return createMemo(() => {
+    const calls = new Map<string, EntryId>()
+    const owners = new Map<EntryId, EntryId>()
+    for (const entry of transcript()) {
+      const message = entry.model?.[0]
+      if (entry.kind === 'pi.assistant' && message?.role === 'assistant') {
+        for (const part of message.content)
+          if (part.type === 'toolCall') calls.set(part.id, entry.id)
+      } else if (entry.kind === 'pi.tool-result' && message?.role === 'toolResult') {
+        const owner = calls.get(message.toolCallId)
+        if (owner !== undefined) owners.set(entry.id, owner)
+      }
+    }
+    return owners
+  })
+}
+
+function isInlineHost(entry: EntryRecord, compact: ReturnType<ReturnType<typeof useCompact>>) {
+  if (entry.kind === 'pi.user') return true
+  if (entry.kind !== 'pi.assistant') return false
+  if (!compact?.thread) return true
+  const message = entry.model?.[0]
+  const calls =
+    message?.role === 'assistant'
+      ? message.content.filter(
+          (part): part is ToolCall => part.type === 'toolCall' && compact.keeps(part),
+        )
+      : []
+  return compact.thread({ entry, calls }) === true
+}
+
+export function useInlineThreadHosts() {
+  const transcript = useTranscript()
+  const compact = useCompact()
+  return createMemo(() => {
+    const hosts = new Set<EntryId>()
+    const folding = compact()
+    for (const entry of transcript()) if (isInlineHost(entry, folding)) hosts.add(entry.id)
+    return hosts
   })
 }
 
 export function useThreadsByEntry(source: Accessor<ConversationId | undefined>) {
   const threads = useThreadsOf(source)
   const starts = useComposerStarts()
+  const owners = useToolOwners()
   return createMemo(() => {
     const byEntry = new Map<EntryId, ConversationSummary[]>()
     for (const thread of threads()) {
-      const at = starts().get(thread.id) ?? thread.forkOf!.at
+      if (starts().has(thread.id)) continue
+      const at = owners().get(thread.forkOf!.at) ?? thread.forkOf!.at
       byEntry.set(at, [...(byEntry.get(at) ?? []), thread])
     }
     return byEntry

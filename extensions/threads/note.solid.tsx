@@ -1,43 +1,171 @@
 import { GitBranch, GitMerge, MessagesSquare } from '@lucide/solid'
-import type { UserMessage } from '@earendil-works/pi-ai'
-import type { EntryRecord } from '@earendil-works/pi-durable'
-import { createMemo, Match, Show, Switch } from 'solid-js'
+import type { ConversationId, EntryRecord } from '@earendil-works/pi-durable'
+import { createMemo, For, Match, onSettled, Show, Switch } from 'solid-js'
+import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
+import { ToolImage } from '@/components/ai/tool.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { renderEntry, showSurface, switchConversation, UserView } from '@/sdk/solid'
-import { ConversationRef } from '../conversations/ui.solid.tsx'
+import {
+  cn,
+  formatAgo,
+  MessageActions,
+  renderEntry,
+  showSurface,
+  switchConversation,
+  useConversationSummary,
+  useNow,
+  UserText,
+} from '@/sdk/solid'
+import { ConversationRef, useConcluded } from '../conversations/ui.solid.tsx'
 import { NoteEntry } from './entries.shared.ts'
 import type { ThreadNote } from './refs.ts'
-import { useOpenThread } from './state.solid.tsx'
+import { useOpenThread, useReplies } from './state.solid.tsx'
+
+const INTERACTIVE =
+  'a, button, input, textarea, select, label, summary, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="slider"], [data-zoom-image], [data-message-actions], [data-ui="tool"], [data-questions-card]'
+
+export function opensThread(event: MouseEvent, card: HTMLElement) {
+  if (event.defaultPrevented || event.button !== 0) return false
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false
+  const target = event.target
+  if (!(target instanceof Element) || !card.contains(target)) return false
+  if (target.closest(INTERACTIVE)) return false
+  const selection = window.getSelection()
+  return !selection || selection.isCollapsed || !selection.toString()
+}
 
 export const NoteRow = renderEntry(NoteEntry, function ThreadNoteRow(props) {
   const posted = () => {
     const data = props.entry.data
-    return data.event === 'started' ? data.message : undefined
+    return data.event === 'started' && data.message
+      ? { thread: data.thread, title: data.title, message: data.message }
+      : undefined
   }
   return (
     <Show when={posted()} fallback={<NoteLine entry={props.entry} />}>
-      {(message) => <Posted entry={props.entry} message={message()} />}
+      {(started) => (
+        <Posted
+          entry={props.entry}
+          message={started().message}
+          thread={started().thread}
+          title={started().title}
+        />
+      )}
     </Show>
   )
 })
 
 function Posted(props: {
   entry: EntryRecord
+  thread: ConversationId
+  title?: string
   message: { text: string; images?: { data: string; mimeType: string }[] }
 }) {
-  const message = createMemo((): UserMessage => ({
-    role: 'user',
-    content: props.message.images?.length
-      ? [
-          ...(props.message.text ? [{ type: 'text' as const, text: props.message.text }] : []),
-          ...props.message.images.map((image) => ({ type: 'image' as const, ...image })),
-        ]
-      : props.message.text,
-    timestamp: props.entry.model?.[0]?.timestamp ?? 0,
-  }))
+  const summary = useConversationSummary(() => props.thread)
+  const list = createMemo(() => (summary() ? [summary()!] : []))
+  const replies = useReplies(list)
+  const concluded = useConcluded()
+  const { open, viewing } = useOpenThread()
+  const now = useNow(60_000)
+  const timestamp = () => props.entry.model?.[0]?.timestamp ?? 0
+  const count = () => replies(props.thread)
+  const closed = () => concluded().includes(props.thread)
+  const shown = () => viewing(props.thread)
+  const last = () => summary()?.answerAt ?? summary()?.inputAt
+  const label = () => summary()?.title ?? props.title ?? 'Thread'
+  const renamed = () => {
+    const title = summary()?.title
+    return title && title !== props.title ? title : undefined
+  }
+  let card: HTMLDivElement | undefined
+  onSettled(() => {
+    const element = card
+    if (!element) return undefined
+    const onClick = (event: MouseEvent) => {
+      if (opensThread(event, element)) open(props.entry.conversationId, { thread: props.thread })
+    }
+    element.addEventListener('click', onClick)
+    return () => element.removeEventListener('click', onClick)
+  })
   return (
-    <div data-thread-posted={props.entry.id}>
-      <UserView entry={props.entry} message={message()} text={props.message.text} />
+    <div class="group/message mt-3 first:mt-0" data-from="user" data-thread-posted={props.entry.id}>
+      <div
+        class={cn(
+          'group/thread-card flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border border-border/70 bg-secondary/60 transition-colors hover:border-brand/40 hover:bg-secondary/80',
+          shown() && 'border-brand/45 bg-secondary/80',
+        )}
+        data-selected={shown() ? 'true' : undefined}
+        ref={(element) => (card = element)}
+      >
+        <div class="flex min-w-0 max-w-full flex-col gap-2 px-3.5 py-2.5 text-[14px] leading-relaxed">
+          <Show when={props.message.text}>
+            {(text) => <UserText at={timestamp()} text={text()} />}
+          </Show>
+          <Show when={props.message.images?.length}>
+            <div class="flex flex-wrap gap-2">
+              <For each={props.message.images}>
+                {(image, index) => (
+                  <ToolImage alt={`Attached image ${index() + 1}`} image={image} />
+                )}
+              </For>
+            </div>
+          </Show>
+        </div>
+        <div
+          class={cn(
+            'flex min-w-0 items-center gap-2 border-t border-border/50 bg-muted/25 px-3.5 py-1.5 transition-colors group-hover/thread-card:bg-muted/50',
+            shown() && 'bg-muted/50',
+          )}
+          data-thread-replies={props.entry.id}
+        >
+          <Button
+            aria-label={`Open thread #${props.thread}: ${label()}`}
+            class="flex h-auto min-w-0 flex-1 items-center justify-start gap-2 rounded-sm font-mono text-[11px] font-normal text-muted-foreground"
+            data-selected={shown() ? 'true' : undefined}
+            data-thread={props.thread}
+            data-ui="transcript-meta"
+            onClick={() => open(props.entry.conversationId, { thread: props.thread })}
+            size={null}
+            title={closed() ? 'Open the closed thread' : 'Open the thread beside this one'}
+            variant={null}
+          >
+            <MessagesSquare aria-hidden="true" class="size-3 shrink-0 text-brand" />
+            <Show when={count()}>
+              {(n) => (
+                <span class="shrink-0 font-medium text-brand group-hover/thread-card:underline">
+                  {n() === 1 ? '1 reply' : `${n()} replies`}
+                </span>
+              )}
+            </Show>
+            <Show when={summary()?.busy}>
+              <Shimmer class="shrink-0">replying…</Shimmer>
+            </Show>
+            <Show when={!count() && !summary()?.busy}>
+              <span class="shrink-0 font-medium text-brand group-hover/thread-card:underline">
+                Open thread
+              </span>
+            </Show>
+            <Show when={renamed()}>
+              {(title) => <span class="min-w-0 truncate text-foreground/80">{title()}</span>}
+            </Show>
+            <Show when={closed()}>
+              <span class="shrink-0 text-muted-foreground/60">· closed</span>
+            </Show>
+            <Show when={!summary()?.busy && last()}>
+              {(at) => (
+                <span class="shrink-0 text-muted-foreground/60 max-sm:hidden">
+                  · {formatAgo(at(), now(), { ago: true })}
+                </span>
+              )}
+            </Show>
+          </Button>
+          <MessageActions
+            class="shrink-0 flex-nowrap cursor-default"
+            entry={props.entry}
+            text={props.message.text}
+            timestamp={timestamp()}
+          />
+        </div>
+      </div>
     </div>
   )
 }
