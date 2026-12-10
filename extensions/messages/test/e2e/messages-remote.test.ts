@@ -44,11 +44,20 @@ async function ultimate(userHome: string, ultimateRoot: string, name: string) {
     JSON.stringify({ pid: process.pid, port: Number(new URL(server.url).port) }),
   )
   const seen: string[] = []
+  // The text of every non-system message, not only the last one: a remote tell that arrives while @ultimate is in a
+  // tool round steers in right after that round's results, so the refusal the round ended with is one message earlier.
+  const sent: string[] = []
   const route: FauxResponseFactory = (transcript) => {
     server.host.faux!.appendResponses([route])
     const last = transcript.messages.findLast((message) => message.role !== 'system')!
     const text = textOf(last.content)
     seen.push(text)
+    sent.push(
+      transcript.messages
+        .filter((message) => message.role !== 'system')
+        .map((message) => textOf(message.content))
+        .join('\n'),
+    )
     if (last.role === 'user' && text.startsWith('TELL '))
       return fauxAssistantMessage([fauxToolCall('codemode', { code: text.slice(5) })], {
         stopReason: 'toolUse',
@@ -63,7 +72,7 @@ async function ultimate(userHome: string, ultimateRoot: string, name: string) {
   ).data.result as ConversationId
   const log = async () =>
     (await server.harness.snapshot(Messages, ROOT_CONVERSATION_ID, context))?.messages ?? []
-  return { server, agent, seen, log }
+  return { server, agent, seen, sent, log }
 }
 
 it('tells another running Ultimate one-way, and its @ultimate answers with a tell of its own', async () => {
@@ -109,7 +118,7 @@ it('tells another running Ultimate one-way, and its @ultimate answers with a tel
   // reply: true is refused before anything is sent.
   await tell(a, `return await tools.tell({ project: 'beta', text: 'Wait for me', reply: true })`)
   await a.server.harness.waitForIdle(context)
-  expect(a.seen.some((text) => text.includes('tell is one-way: send it without reply: true'))).toBe(
+  expect(a.sent.some((text) => text.includes('tell is one-way: send it without reply: true'))).toBe(
     true,
   )
   expect((await b.log()).filter((m) => m.from === 'remote')).toHaveLength(1)
