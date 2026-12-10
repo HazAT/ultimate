@@ -33,7 +33,7 @@ import {
   concludeIn,
   subject,
 } from '../../../conversations/server.ts'
-import { concludedIn, concludedOnceIn } from '../../../conversations/projection.ts'
+import { concludedIn, concludedOnceIn, ownerIn } from '../../../conversations/projection.ts'
 import { ConversationsApi } from '../../../conversations/api.ts'
 import type { ConversationsService } from '../../../conversations/api.ts'
 import { setAutomaticSummaries, Summaries } from '../../../conversations/summary.ts'
@@ -801,6 +801,7 @@ it.concurrent('emits one landed event across a replayed report and a reopen', as
     starter: async () => undefined,
     working: async () => false,
     conclude: async () => {},
+    ownerIn: async (_tx, id) => id,
     release: async () => [],
   })
   const report = task.definition.phases.report
@@ -1001,6 +1002,7 @@ async function concluding() {
       concludeIn: (tx, ids, by) => concludeIn(f.host, tx, ids, by),
       concludedIn,
       concludedOnceIn,
+      ownerIn,
     }),
   )
   f.prepared.registry.install(lineage(f.host))

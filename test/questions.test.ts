@@ -89,6 +89,7 @@ async function fixture() {
   services.set('conversations', {
     concludedIn: async () => new Set(),
     concludedOnceIn: async () => new Set(),
+    ownerIn: async (_tx: unknown, id: unknown) => id,
   })
   prepared.registry.install(messagesExtension(host))
   const observed: string[] = []

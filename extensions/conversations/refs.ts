@@ -26,7 +26,7 @@ export const Answered = defineEvent<{ conversation: ConversationId; entry: Entry
 /**
  * Top-level conversations were concluded: `conversations` includes their owned descendants, ascending.
  * `by` is the caller's conversation, `landing`, or `user` for a UI conclusion.
- * Emitted in the commit that concludes them (the Conclude action, a landing, a side chat ending), so whatever a
+ * Emitted in the commit that concludes them (the Conclude action, a landing, a thread closing), so whatever a
  * conversation held outside the store can be freed exactly when it ends.
  */
 export const Concluded = defineEvent<{
@@ -68,6 +68,20 @@ export type SummaryModelSetting = {
 export const MarksDoc = docRef<Record<string, AgentMarkStyle>>('conversations.agent-marks')
 /** A definition's `title` (its display name), `icon` (a lucide name) and `tint` (one of lib/marks.shared.ts `markTints`). */
 export type AgentMarkStyle = { title?: string; icon?: string; tint?: string }
+
+/**
+ * What makes a conversation a thread: it forked `source` at entry `at` with full history, and acts for `root`, the
+ * first conversation up its chain of threads (a thread of @ultimate acts as @ultimate). `summary` is one paragraph on
+ * the source's history before the fork, once the summary model wrote it. Empty on every other conversation.
+ */
+export type ThreadState = {
+  source?: ConversationId
+  at?: EntryId
+  root?: ConversationId
+  summary?: string
+}
+/** A thread's origin, on the thread (see `ThreadState`). */
+export const ThreadDoc = docRef<ThreadState>('conversations.thread')
 
 /** Each conversation's summary, feature, activity and assessment, on conversation 1. */
 export const OverviewDoc = docRef<OverviewState>('ultimate.conversation-overview')

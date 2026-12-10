@@ -21,7 +21,7 @@ export { useUnderway } from './started.solid.tsx'
 /** The answer card of a message to the user; `keys` lets it take the page's keys. */
 export { Answers, Body } from './card-parts.solid.tsx'
 /**
- * The answer card with its own send (side chat's pinned card), the point where an optional extension adds a control
+ * The answer card with its own send (a pinned card), the point where an optional extension adds a control
  * beside its Dismiss, and the drafts it keeps by message in UI state.
  */
 export { MessageQuestions } from './answer-card.solid.tsx'
@@ -36,6 +36,12 @@ export { CardActions, MessageExtras, WaitTimers } from './points.web.ts'
  * its first request; the provider renders its sections, skills and tools.
  */
 export { HandoffPrompt } from './points.web.ts'
+/**
+ * The card a thread's transcript starts with, the Handoff card's thread variant: `source` is the conversation it forked,
+ * `summary` the paragraph on the source before the fork (a placeholder while it is missing), `handoff` the thread start
+ * `handoffOf(entries, id, true)` read; its Source button calls `onOpenSource`.
+ */
+export { ThreadStartCard } from './handoff.solid.tsx'
 
 /** The standing name of the conversation, if it has one. */
 export { useStandingName } from './standing-name.solid.tsx'

@@ -52,7 +52,7 @@ import { Branch } from '../../lineage/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
 import { BackgroundGroups, PendingWork } from '../../coding-tools/api.ts'
 import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
-import { concludedIn, concludedOnceIn } from '../../conversations/projection.ts'
+import { concludedIn, concludedOnceIn, ownerIn } from '../../conversations/projection.ts'
 import { Concluded } from '../../conversations/api.ts'
 import { UiState } from '../../../shared/ui-state.ts'
 
@@ -185,7 +185,7 @@ async function fixture(sendGate?: {
               git: async () => '',
             }
           : name === 'conversations'
-            ? { concludedIn, concludedOnceIn }
+            ? { concludedIn, concludedOnceIn, ownerIn }
             : name === 'lineage'
               ? {
                   historyBeforeCall: (api: Parameters<typeof historyBeforeCall>[1], ctx: Context) =>
@@ -1096,7 +1096,7 @@ import { landingPending, Workspaces } from ${JSON.stringify(resolve('extensions/
 export default (host) => {
   host.implement(SubagentsApi, { residents: async () => [] })
   host.implement(WorkspacesApi, { doc: Workspaces, landingPending, settleLanded: async () => {}, get: async () => undefined })
-  host.implement(ConversationsApi, { concludedIn: async () => new Set(), concludedOnceIn: async () => new Set() })
+  host.implement(ConversationsApi, { concludedIn: async () => new Set(), concludedOnceIn: async () => new Set(), ownerIn: async (_tx, id) => id })
   return { name: 'core-stand-ins' }
 }
 `,

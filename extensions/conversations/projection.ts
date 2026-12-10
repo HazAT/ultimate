@@ -12,10 +12,21 @@ import { onCommit } from '../../lib/commits.ts'
 import { parseEntryId } from '../../lib/ids.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { UiState } from '../../shared/ui-state.ts'
+import { Thread } from './api.ts'
 
 export async function concludedIn(tx: Tx): Promise<Set<ConversationId>> {
   const ids = (await tx.doc(UiState, ROOT_CONVERSATION_ID))['ext.conversations.concluded']
   return new Set(Array.isArray(ids) ? (ids as ConversationId[]) : [])
+}
+
+export async function ownerIn(tx: Tx, id: ConversationId) {
+  const concluded = await concludedIn(tx)
+  let at = id
+  for (;;) {
+    const source = concluded.has(at) ? (await tx.doc(Thread, at)).source : undefined
+    if (source === undefined) return at
+    at = source
+  }
 }
 
 export async function concludedOnceIn(tx: Tx): Promise<Set<ConversationId>> {

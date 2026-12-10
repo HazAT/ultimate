@@ -27,7 +27,21 @@ it('reads a branch start: reset, brief, first system prompt and first answer', (
   ])
 })
 
-it('finds no handoff in a fork that carries its history', () => {
+it('finds no handoff in a fork without a start', () => {
   const sideChat = [row(20, 9, 'pi.user', 'user'), row(21, 9, 'pi.assistant', 'assistant')]
   expect(handoffOf([...inherited, ...sideChat], 9 as never)).toBeUndefined()
+})
+
+it('reads a thread start: its start note, first message and the source answer it inherits', () => {
+  const own = [
+    row(20, 9, 'conversations.identity', 'user'),
+    row(21, 9, 'threads.start', 'user'),
+    row(22, 9, 'pi.user', 'user'),
+    row(23, 9, 'pi.assistant', 'assistant'),
+  ]
+  const start = handoffOf([...inherited, ...own], 9 as never, true)
+  expect([start?.reset.id, start?.brief.id, start?.answer?.id, start?.inherited?.id]).toEqual([
+    21, 22, 23, 11,
+  ])
+  expect(handoffOf([...inherited, ...own], 9 as never)).toBeUndefined()
 })

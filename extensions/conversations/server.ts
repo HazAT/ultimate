@@ -33,9 +33,17 @@ import { activityBehavior } from './activity.ts'
 import { activityStats } from './activity-stats.ts'
 import { compactionEvents } from './compactions.ts'
 import { contextBehavior } from './context.ts'
-import { concludedIn, concludedOnceIn } from './projection.ts'
+import { concludedIn, concludedOnceIn, ownerIn } from './projection.ts'
 import { answers, SubmitAfter, submitAfter } from './submit.ts'
-import { ContextUsageDoc, ConversationsApi, Marks, Overview, Previews, Release } from './api.ts'
+import {
+  ContextUsageDoc,
+  ConversationsApi,
+  Marks,
+  Overview,
+  Previews,
+  Release,
+  Thread,
+} from './api.ts'
 import {
   ActivityAction,
   ConcludeAction,
@@ -58,7 +66,7 @@ const Fixed = defineDoc<{ fixed?: true }>({
   initial: () => ({}),
 })
 
-export const docs = [Summaries, Overview, Fixed, ContextUsageDoc, Marks]
+export const docs = [Summaries, Overview, Fixed, ContextUsageDoc, Marks, Thread]
 
 const IdentityAtContextHead = defineDoc<{ head?: number }>({
   kind: 'conversations.identity',
@@ -293,7 +301,9 @@ async function resumeWithAncestorsIn(tx: Tx, ids: ConversationId[]) {
   for (const id of ids) {
     let current: ConversationId | undefined = id
     while (current !== undefined && !ancestors.has(current)) {
-      ancestors.add(current)
+      const closedThreadStaysClosed =
+        current !== id && (await tx.doc(Thread, current)).source !== undefined
+      if (!closedThreadStaysClosed) ancestors.add(current)
       const found = await tx.conversation(current)
       if (!found) throw new Error(`Unknown conversation ${current}`)
       current = found.owner?.conversationId ?? found.parent?.conversationId
@@ -336,6 +346,7 @@ export default (host: ExtensionHost) => {
     subject: (id, caller) => subject(host, id, caller),
     concludeIn: (tx, ids, by) => concludeIn(host, tx, ids, by),
     concludedIn,
+    ownerIn,
     concludedOnceIn,
     summaryModel: () => summaryModel(host),
     summaryModelStatus: () => summaryModelStatus(host),

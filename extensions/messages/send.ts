@@ -13,7 +13,7 @@ import type { Device } from '../../shared/events.ts'
 import { resolveImages } from '../../lib/images.ts'
 import type { ImagesRef } from '../../lib/images.ts'
 import { append, ConversationRequestReceipts } from './log.ts'
-import { parentOf, resolveRecipient, senderName, starterOf } from './addresses.ts'
+import { ownerOf, parentOf, resolveRecipient, senderName, starterOf } from './addresses.ts'
 import { delivery } from './delivery.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -94,7 +94,8 @@ export async function send(
     throw new Error(
       `Subagents report to the conversation that started them: message only #${parent}. Your final answer reaches it anyway.`,
     )
-  const to = await resolveRecipient(host, input.to, from, ctx)
+  const addressed = await resolveRecipient(host, input.to, from, ctx)
+  const to = typeof addressed === 'number' ? await ownerOf(host, addressed, ctx) : addressed
   const toOwnSubagent =
     from !== 'user' && typeof to === 'number' && (await parentOf(host, to, ctx)) === from
   if (input.reply === true && from !== 'user' && to !== 'user')

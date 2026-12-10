@@ -31,7 +31,7 @@ import { implementAction } from '../../lib/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { Branch, Branched, LineageApi, Memory, MemorySearch } from './api.ts'
-import { ConversationsApi } from '../conversations/api.ts'
+import { ConversationsApi, Thread } from '../conversations/api.ts'
 import { Standing, Started } from '../subagents/api.ts'
 import { ForgetAction } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
@@ -252,19 +252,23 @@ export async function startBranch(host: ExtensionHost, input: BranchInput, ctx: 
   return { id }
 }
 
-async function forkBranch(host: ExtensionHost, tx: Tx, input: BranchInput) {
-  const receipts = input.receipt ? await tx.doc(BranchReceipts, input.receipt.taskId) : undefined
-  if (input.receipt && receipts?.branches[input.receipt.callId] !== undefined)
-    return receipts.branches[input.receipt.callId]
-  const prompt = input.prompt.trim()
-  const { from, at } = input
+export async function forkAt(tx: Tx, from: ConversationId, at: EntryId) {
   if (!(await tx.conversation(from))) throw new Error(`No conversation #${from}`)
   if (
     !(await tx.scanEntries({ conversationId: from, maxEntryId: at, minEntryId: at }, 1)).items
       .length
   )
     throw new Error(`Entry ${at} is not in conversation #${from}`)
-  const fork = await tx.forkConversation(from, at, { ownership: { kind: 'ownerless' } })
+  return tx.forkConversation(from, at, { ownership: { kind: 'ownerless' } })
+}
+
+async function forkBranch(host: ExtensionHost, tx: Tx, input: BranchInput) {
+  const receipts = input.receipt ? await tx.doc(BranchReceipts, input.receipt.taskId) : undefined
+  if (input.receipt && receipts?.branches[input.receipt.callId] !== undefined)
+    return receipts.branches[input.receipt.callId]
+  const prompt = input.prompt.trim()
+  const { from, at } = input
+  const fork = await forkAt(tx, from, at)
   await tx.appendEntry(ResetEntry, fork.id, { head: 'self' })
   const inheritedModelAtForkPoint = (await tx.doc(AgentDoc, fork.id)).model
   const model =
@@ -383,6 +387,11 @@ async function ultimateOf(host: ExtensionHost, ctx: Context) {
   return (await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate
 }
 
+async function actsAsUltimate(host: ExtensionHost, id: ConversationId, ctx: Context) {
+  const root = (await host.harness().snapshot(Thread, id, ctx))?.root ?? id
+  return (await ultimateOf(host, ctx)) === root
+}
+
 export default function lineageExtension(host: ExtensionHost) {
   host.want(MemorySearch)
   const searchMemories = async (
@@ -410,6 +419,7 @@ export default function lineageExtension(host: ExtensionHost) {
   host.need(WorkspacesApi)
   host.implement(LineageApi, {
     branch: (input, ctx) => startBranch(host, input, ctx),
+    fork: forkAt,
     historyBeforeCall: (api, ctx) => historyBeforeCall(host, api, ctx),
     remember: (ops, ctx, now) =>
       host.harness().commit((tx) => applyMemoryOps(tx, ROOT_CONVERSATION_ID, ops, now), ctx),
@@ -599,7 +609,7 @@ export default function lineageExtension(host: ExtensionHost) {
           ),
         }),
         async execute({ ops }, api, ctx) {
-          if ((await ultimateOf(host, ctx)) !== api.conversationId)
+          if (!(await actsAsUltimate(host, api.conversationId, ctx)))
             throw new Error(
               'Only @ultimate writes project memory; tell @ultimate what to remember (message, reply: false).',
             )

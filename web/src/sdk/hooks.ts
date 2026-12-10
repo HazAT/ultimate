@@ -196,7 +196,7 @@ export const ExtensionName = createContext<string | null>(null)
 /** The conversation live readers follow; null follows the conversation shown in the shell. */
 export const ConversationScope = createContext<ConversationId | null>(null)
 /**
- * Sends what the composer inside it submits somewhere else, such as a new side chat: `value` reads the target, or
+ * Sends what the composer inside it submits somewhere else, such as a new conversation: `value` reads the target, or
  * undefined to send to the conversation; a composer renderer provides it around its `core`.
  */
 export const ComposerRedirect = createContext<Accessor<ComposerTarget | undefined>>(() => undefined)
@@ -542,7 +542,7 @@ export const useViewport = once((): Accessor<Viewport> => {
 /** Shell actions for navigation, commands, panels and composer focus. */
 export const { switchConversation, showSurface, runCommand, openPanel, closePanel, focusComposer } =
   actions
-/** The composer input a person can type into now (the main one or a side chat's); `dataset.conversation` is its conversation. */
+/** The composer input a person can type into now (the main one or a thread's); `dataset.conversation` is its conversation. */
 export { uncoveredComposer } from './actions.ts'
 /**
  * `fillComposer(id, text)` replaces conversation `id`'s composer draft, `insertIntoComposer(id, text)` inserts at its

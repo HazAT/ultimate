@@ -113,12 +113,7 @@ interface Route {
   }
 }
 
-async function outputsPlaced(
-  host: ExtensionHost,
-  branch: ConversationId,
-  starter: ConversationId,
-  ctx: Context,
-) {
+async function outputsPlaced(host: ExtensionHost, branch: ConversationId, ctx: Context) {
   const placing = ({ input, state }: { input: unknown; state: { status: string } }) => {
     if (state.status === 'terminal') return false
     const { message } = input as { message: Message }
@@ -126,7 +121,6 @@ async function outputsPlaced(
       (state as { checkpoint?: { phase?: string; submission?: number } }).checkpoint ?? {}
     return (
       message.from === branch &&
-      message.to === starter &&
       message.report === true &&
       phase === 'deliver' &&
       submission === undefined
@@ -189,11 +183,10 @@ export function route(host: ExtensionHost) {
       answered: async (task, runtime, ctx) => {
         const [outcome] = await runtime.outcomes([task.input.generation], ctx)
         const answer = outcome.status === 'completed' ? outcome.result.entryId : undefined
-        const { by } = task.input
         const id = runtime.conversationId
-        const done = { status: 'running', checkpoint: { phase: 'landed' } } as const
         await runtime.commit(async (tx) => {
           if (answer === undefined) return terminal
+          const by = await host.need(ConversationsApi).ownerIn(tx, task.input.by)
           const inputs = await Promise.all(
             task.input.inputs.map((submission) => tx.submission(submission)),
           )
@@ -240,7 +233,7 @@ export function route(host: ExtensionHost) {
           const routes = await handle()
           return routes.length
             ? { status: 'running', checkpoint: { phase: 'forward', routes } }
-            : done
+            : { status: 'running', checkpoint: { phase: 'landed' } }
         }, ctx)
       },
       forward: async (task, runtime, ctx) => {
@@ -267,7 +260,7 @@ export function route(host: ExtensionHost) {
             .get(id, ctx)
             .then((own) => own?.landedOpen)
         ) {
-          await outputsPlaced(host, id, task.input.by, ctx)
+          await outputsPlaced(host, id, ctx)
           await host
             .need(WorkspacesApi)
             .settleLanded(id, ctx, async (tx) => (await tx.doc(Started, id)).lastRoute === task.id)

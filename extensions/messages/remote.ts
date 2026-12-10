@@ -14,7 +14,7 @@ import type { EffectOutcome } from '../../lib/effect.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
 import { Messages, MessageSent } from './api.ts'
 import { append } from './log.ts'
-import { remoteLabel, senderName } from './addresses.ts'
+import { actsFor, remoteLabel, senderName } from './addresses.ts'
 import { delivery } from './delivery.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -70,7 +70,7 @@ export async function tell(
   ctx: Context,
 ) {
   const standing = await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx)
-  if (standing?.ultimate !== from)
+  if (standing?.ultimate !== (await actsFor(host, from, ctx)))
     throw new Error(
       "Only @ultimate messages another project's Ultimate; message @ultimate to relay it",
     )

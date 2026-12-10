@@ -10,7 +10,7 @@ Declared in `points.web.ts`, so optional extensions add to the sidebar without i
 
 - `sidebar.under-ultimate`: rows under @ultimate's (the Inbox fills it).
 - `sidebar.under-row`: rows under a conversation's row .
-- `sidebar.unlisted`: conversations left out of every list (side-chat names every side chat; `listed.web.ts`).
+- `sidebar.unlisted`: conversations left out of every list (threads names every thread; `listed.web.ts`).
 - `sidebar.preview-up`: whether a branch has a preview running (instance provides it), shown as `preview up`.
 
 It renders conversations' points (`conversations.phase`) and the

@@ -1,4 +1,5 @@
 import { arr, bool, int, obj, opt, str } from '@earendil-works/pi-schema'
+import { Thread } from '../conversations/api.ts'
 import { strEnum } from '../../lib/schema.ts'
 import { defineDoc, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
@@ -126,7 +127,8 @@ export const OpenQuestionsNoted = defineDoc<{ ids: number[]; at: number; head?: 
 
 export async function openQuestionsNote(tx: Tx, conversationId: ConversationId, now: number) {
   const standing = await tx.doc(Standing, ROOT_CONVERSATION_ID)
-  const canSettleEveryOpenQuestion = standing.ultimate === conversationId
+  const canSettleEveryOpenQuestion =
+    standing.ultimate === ((await tx.doc(Thread, conversationId)).root ?? conversationId)
   const keepsOneCard = !Object.values(standing).includes(conversationId)
   const open = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.filter(
     (m) => openQuestion(m) && (canSettleEveryOpenQuestion || m.from === conversationId),

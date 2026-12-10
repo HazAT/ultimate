@@ -13,7 +13,7 @@ conversation's, the hook re-applies it, so a typed input, an automation fire or 
 `agents/<name>.md` as Messages deliveries already did. The document keeps a hash of each project context file
 (`AGENTS.md`) and of the clone's `AGENTS.md`, `docs/*.md` and `agents/*.md`, and the note names the definition
 re-applied and, for @ultimate only, the files changed since the last run ("Instructions changed: … · Docs changed: …").
-Other conversations (children, branches, side chats, the root) keep the instructions they started with.
+Other conversations (children, branches, threads, the root) keep the instructions they started with.
 
 A build note also names what landed: the document keeps the clone's commit each run started on, and the first-parent
 commits since then, grouped by the branch that made them (a lander merge's `from #N`, else the `Ultimate-Conversation`

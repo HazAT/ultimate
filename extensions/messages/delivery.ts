@@ -25,6 +25,7 @@ import {
   taken,
   treeConcluded,
 } from './children.ts'
+import { ConversationsApi } from '../conversations/api.ts'
 import { Messages } from './api.ts'
 import type { Message } from './api.ts'
 import { imagesOf } from '../../lib/entries.shared.ts'
@@ -61,7 +62,7 @@ export function delivery(host: ExtensionHost) {
       toLabel: string
       answersReplaced?: number
     },
-    { phase: 'deliver'; submission?: SubmissionId } | { phase: 'settled' },
+    { phase: 'deliver'; submission?: SubmissionId; to?: ConversationId } | { phase: 'settled' },
     null
   >({
     name: 'board.delivery',
@@ -69,7 +70,10 @@ export function delivery(host: ExtensionHost) {
     initial: () => ({ phase: 'deliver' }),
     phases: {
       deliver: async (task, runtime, ctx) => {
-        const m = task.input.message
+        const m: Message = {
+          ...task.input.message,
+          to: task.state.checkpoint.to ?? task.input.message.to,
+        }
         if (typeof m.to !== 'number') throw new Error('Only conversations take a delivery')
         await refreshActiveStandingDefinition(m.to, ctx)
         const recipient = await host.harness().conversation(m.to, ctx)
@@ -120,8 +124,8 @@ export function delivery(host: ExtensionHost) {
         const content = replayStableImages.length
           ? [{ type: 'text' as const, text: body }, ...replayStableImages]
           : body
-        const deduplicatedPlacementRequestId = `board:${m.id}`
         const branch = typeof m.from === 'number' ? m.from : undefined
+        const deduplicatedPlacementRequestId = `board:${m.id}`
         const draft: SubmissionDraft = task.input.note
           ? {
               type: 'write',
@@ -139,25 +143,40 @@ export function delivery(host: ExtensionHost) {
         const place = async () => {
           let submission = task.state.checkpoint.submission
           if (submission === undefined) {
-            if (draft.type !== 'input' || !m.report || branch === undefined)
-              return recipient.submit(draft, ctx)
+            if (draft.type !== 'input') return recipient.submit(draft, ctx)
             const admitted = await runtime.commit(async (tx) => {
-              const sender = await childOf(tx, branch)
-              if (m.routed !== undefined && taken(sender?.seen, m.routed)) {
-                const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
-                  (item) => item.id === m.id,
-                )
+              const owner = await host.need(ConversationsApi).ownerIn(tx, recipient.id)
+              const stored = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
+                (item) => item.id === m.id,
+              )
+              if (owner !== recipient.id) {
+                if (stored) stored.to = owner
+                return { status: 'running', checkpoint: { phase: 'deliver', to: owner } }
+              }
+              if (
+                m.report &&
+                branch !== undefined &&
+                m.routed !== undefined &&
+                taken((await childOf(tx, branch))?.seen, m.routed)
+              ) {
                 if (stored?.state === 'sent') stored.state = 'delivered'
                 return terminal
               }
               submission = await recipient.admit(tx, draft)
-              return { status: 'running', checkpoint: { phase: 'deliver', submission } }
+              return {
+                status: 'running',
+                checkpoint: {
+                  phase: 'deliver' as const,
+                  submission,
+                  ...(task.state.checkpoint.to ? { to: task.state.checkpoint.to } : {}),
+                },
+              }
             }, ctx)
             if (submission === undefined) return admitted
           }
           return host.harness().submission(submission, ctx)
         }
-        const receipt = await place().catch(async (cause: unknown) => {
+        const placed = await place().catch(async (cause: unknown) => {
           if (runtime.signal.aborted) throw cause
           const error = `Not delivered to ${task.input.toLabel}: ${cause instanceof Error ? cause.message : String(cause)}`
           await runtime.commit(async (tx) => {
@@ -172,7 +191,8 @@ export function delivery(host: ExtensionHost) {
           }, ctx)
           return undefined
         })
-        if (!receipt) return
+        if (!placed || !('id' in placed)) return
+        const receipt = placed
 
         const inbox = await runtime.watchDoc(InboxDoc, recipient.id, ctx)
         if (inbox) {
@@ -278,7 +298,7 @@ export function delivery(host: ExtensionHost) {
             if ('entry' in settled && settled.entry !== undefined) original.entry = settled.entry
           }
           await append(tx, {
-            from: m.to,
+            from: settled.conversationId,
             to: m.from,
             text: error ?? text,
             reply: false,

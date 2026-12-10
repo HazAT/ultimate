@@ -373,6 +373,7 @@ export function createLander(
     starter: (id: ConversationId, context: Context) => Promise<ConversationId | undefined>
     working: (tx: Tx, id: ConversationId) => Promise<boolean>
     conclude: (tx: Tx, id: ConversationId) => Promise<void>
+    ownerIn: (tx: Tx, id: ConversationId) => Promise<ConversationId>
     release: (id: ConversationId, context: Context) => Promise<unknown>
   },
   limits: CheckLimits = defaultCheckLimitsSeconds,
@@ -946,8 +947,13 @@ export function createLander(
         } = task.state.checkpoint
         const entry = { kind: LanderReportEntry.kind, data: { id, outcome } }
         const content = `${headline}\nDiverged: ${outcome.divergence}\n${conclusionCommitted ? `#${conversationId} is concluded.` : `#${conversationId} still has work under way; it reports when it stops and is concluded once a run ends with nothing under way.`}`
-        const to = starter === undefined ? undefined : await runtime.conversation(starter, context)
+        const owner =
+          starter === undefined
+            ? undefined
+            : await host.harness().commit((tx) => after.ownerIn(tx, starter), context)
+        const to = owner === undefined ? undefined : await runtime.conversation(owner, context)
         await runtime.commit(async (tx) => {
+          if (to && (await after.ownerIn(tx, to.id)) !== to.id) return undefined
           if (to && conclusionCommitted)
             await to.admit(tx, {
               type: 'input',

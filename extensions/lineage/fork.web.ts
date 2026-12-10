@@ -9,7 +9,9 @@ export function forksOf(
   return summaries
     .filter(
       (summary) =>
-        summary.forkOf?.conversationId === source && (at === undefined || summary.forkOf.at === at),
+        summary.forkOf?.conversationId === source &&
+        summary.label !== 'thread' &&
+        (at === undefined || summary.forkOf.at === at),
     )
     .toSorted((a, b) => a.id - b.id)
 }

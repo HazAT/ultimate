@@ -10,8 +10,10 @@ import {
   useConversationId,
   useConversations,
   useConversationSummary,
+  useDoc,
   useTranscript,
 } from '@/sdk/solid'
+import { ThreadDoc } from '../conversations/refs.ts'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { ForkLine } from './fork-line.solid.tsx'
 import { forksOf, forkStart } from './fork.web.ts'
@@ -85,6 +87,7 @@ export function ForkMarker() {
     return fork && own !== undefined ? forkStart(entries(), own, fork.at) : undefined
   })
   const fresh = createMemo(() => handoffOf(entries(), id()) !== undefined)
+  const thread = useDoc(ThreadDoc)
   const open = () => {
     const fork = forkOf()!
     const { entry, call } = start()!.reveal
@@ -105,6 +108,7 @@ export function ForkMarker() {
           label={`Open fork source #${forkOf()!.conversationId} of #${id()}${scoped ? ' (docked)' : ''}`}
           onOpen={open}
           source={forkOf()!.conversationId}
+          thread={thread()?.source !== undefined}
           title={`Open #${forkOf()!.conversationId} at entry ${forkOf()!.at}`}
         />
       )}

@@ -46,7 +46,7 @@ import messages from '../../messages/server.ts'
 import watchdog from '../../watchdog/server.ts'
 import { ChildFailures, Runs, Standing, Started, Subagents } from '../api.ts'
 import { ConversationsApi } from '../../conversations/api.ts'
-import { concludedIn, concludedOnceIn } from '../../conversations/projection.ts'
+import { concludedIn, concludedOnceIn, ownerIn } from '../../conversations/projection.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import codemode from '../../codemode/server.ts'
 import { Metadata } from '../../../server/metadata.ts'
@@ -121,7 +121,9 @@ async function fixture(
           ? concludedIn
           : key === 'concludedOnceIn'
             ? concludedOnceIn
-            : Reflect.get(target, key),
+            : key === 'ownerIn'
+              ? ownerIn
+              : Reflect.get(target, key),
     }),
   )
   const events = eventHost(() => opened!.harness, 'messages')
