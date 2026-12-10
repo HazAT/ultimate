@@ -6,7 +6,7 @@ import { parseConversationId, parseTaskId } from '../../../../lib/ids.shared.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { provide } from '../../../../web/src/sdk/types.ts'
-import { ConversationScope, ParkedRuns } from '@/sdk/solid'
+import { ConversationScope, ParkedRuns, RunStart } from '@/sdk/solid'
 import { ContextDoc } from '../../../conversations/refs.ts'
 import { CompactingCard } from '../../change.solid.tsx'
 
@@ -58,10 +58,13 @@ const sendTasks = (...tasks: TaskGraphNode[]) => {
   })
   flush()
 }
-const mount = async (parked: ReadonlySet<ConversationId> = new Set()) => {
+const mount = async (parked: ReadonlySet<ConversationId> = new Set(), startedAt?: number) => {
   await registry.setLoaders({
     'extensions/pause/web.solid.tsx': async () => ({
       default: { provides: [provide(ParkedRuns, () => () => parked)] },
+    }),
+    'extensions/system/web.solid.tsx': async () => ({
+      default: { provides: [provide(RunStart, () => () => startedAt)] },
     }),
   })
   const view = renderSolid(() => (
@@ -129,8 +132,31 @@ it('names each state of the compaction task', async () => {
   expect(stateOf(compaction({ blocked: 'missing_task' }))).toBe('blocked')
   expect(view.textContent).toContain('missing task')
   expect(stateOf(compaction({ state: { status: 'completing', outcome: 'completed' } }))).toBe(
-    'finishing',
+    'running',
   )
+})
+
+it('pairs trigger and attempt from live compaction state with server start time', async ({
+  onTestFinished,
+}) => {
+  const release = store.watchConversation(shown)
+  onTestFinished(release)
+  const now = 1_000_000
+  const view = await mount(new Set(), now - 70_000)
+  server.of(shown)?.send('view', {
+    conversation: { id: shown },
+    entries: [],
+    docs: {
+      'pi.live': {
+        compactions: [{ taskId: parseTaskId(30), trigger: 'manual', blocking: false, attempt: 2 }],
+      },
+    },
+  })
+  vi.useFakeTimers({ now, toFake: ['Date', 'setInterval', 'clearInterval'] })
+  sendTasks(compaction({ state: { status: 'running', phase: 'select' } }))
+  expect(view.textContent).toContain('manual')
+  expect(view.textContent).toContain('select · attempt 2')
+  expect(view.textContent).toContain('1m 10s')
 })
 
 it('shows a compaction held by Pause as paused until it runs', async () => {
