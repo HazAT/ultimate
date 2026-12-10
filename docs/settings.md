@@ -59,6 +59,11 @@ the projects rail and for other projects: the `<projects>` prompt section lists 
 the project by it. Unset or blank, the folder name stays. The project list reads it from the project's
 `project.json`, written at each start, so other projects see a new name after the project's next start.
 
+The project list (the projects rail, ⌘K → Go to project…, `host.projects()`) is sorted by home folder. `projects.order`
+(user settings only, an array of project names, for example `["api", "web"]`) puts the named projects first in that
+order and the rest after them as before, so a new project does not move the ones you know. A name matches the
+project's `name` (or its folder name when unset); names that match nothing are ignored. It is read on every listing.
+
 A project can name the app it installs as and pin its port, so each project's Chrome or home-screen app keeps its own
 name, icon and origin. `app.name` (for example `"Ultimate - my-app"`) is the web manifest's `name` and `short_name`
 and the home-screen title; `app.icon` is a PNG path relative to the project (512×512 is best), served as the
