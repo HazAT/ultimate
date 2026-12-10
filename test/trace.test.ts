@@ -628,7 +628,10 @@ it('queries older trace windows with since and until past newer activity', async
   expect(names({ since: iso(0), until: iso(5), limit: 2 })).toEqual(['call-1', 'call-2'])
   expect(() => trace.reader.query({ since: 'not-a-time' })).toThrow('Invalid since')
   expect(() => trace.reader.query({ until: 'not-a-time' })).toThrow('Invalid until')
-  expect(() => trace.reader.query({ since: 123 as never })).toThrow('Invalid since')
+  expect(names({ since: Date.parse(iso(0)), until: Date.parse(iso(3)), limit: 10 })).toEqual([
+    'call-1',
+    'call-2',
+  ])
   trace.close()
 })
 
