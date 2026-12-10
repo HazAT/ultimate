@@ -819,6 +819,19 @@ it('lists conversations with their title and cwd', async () => {
   })
 })
 
+it('lists the running tool calls of a conversation with their start', async () => {
+  const { server } = await fixture()
+  const before = Date.now()
+  const result = await run(server, `return await ultimate.conversations()`)
+  expect(result.data.isError).toBe(false)
+  const listed = result.value as { id: number; runningTools?: unknown }[]
+  const self = listed.find((item) => item.id === server.root.id)!
+  expect(self).toMatchObject({ runningTools: [{ name: 'codemode' }] })
+  const [{ startedAt }] = self.runningTools as { startedAt: number }[]
+  expect(startedAt).toBeGreaterThanOrEqual(before)
+  expect(listed.filter((item) => item.runningTools)).toHaveLength(1)
+})
+
 it('lists conversations whose titles are whole prompts with short titles, far below the read limit', async () => {
   const { server } = await fixture()
   const prompt = `Rewrite the parser ${'and keep every token '.repeat(300)}`

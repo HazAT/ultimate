@@ -85,7 +85,7 @@ declare const ultimate: {
   >
   /** The calls of one trace nested under their parents (`children`), in start order. */
   traceTree(traceId: string, options?: { project?: string; machine?: string }): Promise<unknown[]>
-  /** All stored conversations: id, owner, and for listed ones title, label, cwd, busy, inputAt and concluded. Live rows also give `underway`: own work, owned subagents or queued background results at any depth. chapter reads another chapter read-only (not with project); cross-chapter links are written <chapter>#123. */
+  /** All stored conversations: id, owner, and for listed ones title, label, cwd, busy, inputAt and concluded. Live rows also give `underway`: own work, owned subagents or queued background results at any depth; a row whose tool round is still running gives `runningTools`, each call's `name` and `startedAt` (Unix ms), so a long command is not mistaken for a stall. chapter reads another chapter read-only (not with project); cross-chapter links are written <chapter>#123. */
   conversations(options?: {
     project?: string
     machine?: string
