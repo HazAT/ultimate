@@ -135,6 +135,22 @@ it('marks kept answers stale by entry id, not their position after the head', ()
   expect(lastAssistant([])).toEqual({ stale: false })
 })
 
+it.each(['error', 'aborted'] as const)(
+  'skips a %s assistant entry without measured usage',
+  (stopReason) => {
+    const record = (id: number, kind: string, message?: object) =>
+      ({ id, kind, model: message ? [message] : [] }) as unknown as EntryRecord
+    const answer = fauxAssistantMessage('Answer')
+    const failed = { ...fauxAssistantMessage(''), stopReason }
+    const entries = [record(1, 'pi.assistant', answer), record(2, 'pi.assistant', failed)]
+    expect(lastAssistant(entries)).toEqual({ message: answer, stale: false })
+    expect(lastAssistant([record(5, 'pi.compaction'), record(6, 'pi.assistant', failed)])).toEqual({
+      stale: true,
+      marker: 5,
+    })
+  },
+)
+
 it('estimates the prompt, tools, summary and kept entries once after compaction; the next answer measures it', async () => {
   const f = await fixture()
   const system = {
