@@ -1,5 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { meansNone } from '../lib/errors.shared.ts'
+import { fileMemoSync } from '../lib/memo.ts'
 import { useProjectSetup } from '../lib/project-setup.ts'
 import { loadSkills, stripFrontmatter } from '@earendil-works/pi-coding-agent'
 import type { Skill } from '@earendil-works/pi-coding-agent'
@@ -8,12 +10,11 @@ export type SkillScope = 'clone' | 'user' | 'project'
 
 export type ScopedSkill = Skill & { scope: SkillScope; overrides: string[] }
 
-export function projectSkills(
-  host: { ultimateRoot: string; projectRoot: string; userHome: string },
-  cwd = host.projectRoot,
-) {
+type Roots = { ultimateRoot: string; projectRoot: string; userHome: string }
+
+function layersInOverrideOrder(host: Roots, cwd: string): [string, SkillScope][] {
   const trusted = useProjectSetup(host.projectRoot, host.userHome)
-  const layersInOverrideOrder: [string, SkillScope][] = [
+  return [
     [join(host.ultimateRoot, 'skills'), 'clone'],
     [join(cwd, '.pi/skills'), 'project'],
     [join(host.userHome, '.ultimate/skills'), 'user'],
@@ -24,10 +25,58 @@ export function projectSkills(
         ] as [string, SkillScope][])
       : []),
   ]
+}
+
+// Pi upstream: @earendil-works/pi-coding-agent@1.7.0 src/core/skills.ts loadSkillsFromDirInternal — mirrors which folders and files it reads. Drop when Pi reports them.
+function pathsLoadSkillsReads(folder: string, top = true, filtered = false): string[] {
+  let entries
+  try {
+    entries = readdirSync(folder, { withFileTypes: true })
+  } catch (error) {
+    meansNone(error)
+    return [folder]
+  }
+  const names = new Set(entries.map((entry) => entry.name))
+  const ignores = ['.gitignore', '.ignore', '.fdignore'].filter((name) => names.has(name))
+  const files = [folder, ...ignores.map((name) => join(folder, name))]
+  const skill = entries.find((entry) => entry.name === 'SKILL.md')
+  if (skill) files.push(join(folder, 'SKILL.md'))
+  filtered ||= ignores.length > 0
+  if (skill?.isFile() && !filtered) return files
+  for (const entry of entries) {
+    if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
+    const path = join(folder, entry.name)
+    if (entry.isDirectory() || entry.isSymbolicLink())
+      files.push(...pathsLoadSkillsReads(path, false, filtered))
+    else if (top && entry.name.endsWith('.md')) files.push(path)
+  }
+  return files
+}
+
+const memos = new Map<string, () => ReturnType<typeof readSkills>>()
+
+export function projectSkills(host: Roots, cwd = host.projectRoot) {
+  const key = [host.ultimateRoot, host.projectRoot, host.userHome, cwd].join('\0')
+  let memo = memos.get(key)
+  if (!memo) {
+    if (memos.size >= 64) memos.delete(memos.keys().next().value!)
+    memo = fileMemoSync({
+      paths: () =>
+        layersInOverrideOrder(host, cwd).flatMap(([folder]) => pathsLoadSkillsReads(folder)),
+      read: () => readSkills(host, cwd),
+      key: () => String(useProjectSetup(host.projectRoot, host.userHome)),
+    })
+    memos.set(key, memo)
+  }
+  return memo()
+}
+
+function readSkills(host: Roots, cwd: string) {
   const agentDir = join(host.userHome, '.ultimate')
   const winnersInScopeOrder = new Map<string, ScopedSkill>()
   const diagnostics = []
-  for (const [path, scope] of layersInOverrideOrder.filter(([folder]) => existsSync(folder))) {
+  const layers = layersInOverrideOrder(host, cwd).filter(([folder]) => existsSync(folder))
+  for (const [path, scope] of layers) {
     const loaded = loadSkills({ cwd, agentDir, skillPaths: [path], includeDefaults: false })
     diagnostics.push(...loaded.diagnostics)
     for (const skill of loaded.skills) {

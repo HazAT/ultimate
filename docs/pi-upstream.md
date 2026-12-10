@@ -50,7 +50,7 @@
 - `.ultimate/skills/measure-switch/copy-paused.ts` — writes a pause.state delta into a scratch database's document_revisions and advances durable_metadata.next_seq, relying on Pi Durable's SQLite schema and chord operation format. Drop when Pi exposes an offline document-update API.
 - `extensions/codemode/server.ts` — passes `ultimate.*` host reads to Pi's code mode through `CodemodeToolOptions.globals`, marked @internal in 1.9.0, so their results are journaled with the script. Drop the marker when Pi exports host globals for code mode.
 - `extensions/subagents/server.ts` — internal ToolTaskInput.assistant locates the calling assistant for history forks. Drop when ToolExecutionApi exposes the calling assistant entry ID.
-- `server/skills.ts` — copies AgentSession's unexported _expandSkillCommand block format for /skill:name invocation. Drop when Pi exports the skill command expansion.
+- `server/skills.ts` — copies AgentSession's unexported _expandSkillCommand block format for /skill:name invocation, and mirrors which folders and files loadSkills reads so the skill list is cached until one changes. Drop each when Pi exports the expansion or reports what loadSkills read.
 
 On a Pi upgrade, run `rg "Pi upstream:"` and recheck each marked item against the new version; `scripts/pi-upstream.ts` (part of `pnpm check`) checks that every tracked marker matches the installed package version and its path appears in this list, and the backticked path each entry starts with exists in the working tree and contains a marker; backticks later in an entry are prose.
 Delete copies and patches that Pi now exports or fixes, then update the remaining markers and this list after verification.
