@@ -584,6 +584,51 @@ export default host => { host.resource('cleanup.process',()=>{
     expect(JSON.stringify(events)).not.toContain('secret')
     await server.root.abort(context)
   })
+  it('passes the login a request-security rule vouched for to actions, and nothing it did not', async () => {
+    const origin = 'https://cockpit.example.com'
+    const { server } = await fixture(false, {
+      access: `import { defineExtension } from '@earendil-works/pi-durable'
+export default host => {
+  host.access.allow({ origin: '${origin}', verify: ({ headers }) => headers['x-proof'] === 'good' ? { login: 'sam' } : undefined })
+  return defineExtension({ name: 'access' })
+}
+export const actions = { who: async (_args, ctx) => ({ device: ctx.device?.login ?? null, writer: ctx.writer?.login ?? null }) }`,
+    })
+    const who = (headers: Record<string, string>) =>
+      new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const req = request(
+          server.url + '/api/extensions/access/actions/who',
+          { method: 'POST', headers: { 'content-type': 'application/json', ...headers } },
+          (response) => {
+            let body = ''
+            response.setEncoding('utf8')
+            response.on('data', (chunk: string) => (body += chunk))
+            response.on('end', () => resolve({ status: response.statusCode!, body }))
+          },
+        )
+        req.on('error', reject)
+        req.end('{"args":null}')
+      })
+    const site = { host: new URL(origin).host, origin, 'x-forwarded-for': '203.0.113.5' }
+    const result = async (headers: Record<string, string>) => {
+      const { status, body } = await who(headers)
+      expect(status).toBe(200)
+      return JSON.parse(body).result
+    }
+    expect(await result({ ...site, 'x-proof': 'good' })).toEqual({ device: 'sam', writer: 'sam' })
+    expect(await result({ ...site, 'x-proof': 'good', 'x-ultimate-source': 'agent' })).toEqual({
+      device: null,
+      writer: null,
+    })
+    expect(
+      await result({ ...site, 'x-proof': 'good', 'tailscale-user-login': 'mallory@example.com' }),
+    ).toEqual({ device: null, writer: null })
+    expect((await who({ ...site, 'x-proof': 'bad' })).status).toBe(403)
+    // Loopback is admitted without the rule, so a claimed login carries nothing.
+    expect(
+      await result({ origin: server.url, 'x-proof': 'good', 'tailscale-user-login': 'sam' }),
+    ).toEqual({ device: null, writer: null })
+  })
   it('places each typed input with the login of the person who typed it, queued or not', async () => {
     const origin = 'https://rog.example.ts.net:5799'
     const { server, options } = await fixture(false, {

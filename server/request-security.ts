@@ -33,6 +33,11 @@ export function createAccess(changed: () => void = () => {}) {
 }
 export type Access = ReturnType<typeof createAccess>
 
+const ruleVouchedLoginByRequestObject = new WeakMap<
+  IncomingHttpHeaders,
+  { rule: AccessRule; login: string }
+>()
+
 export async function admit(
   request: Pick<IncomingMessage, 'headers' | 'method' | 'url'>,
   port: string,
@@ -61,10 +66,16 @@ export async function admit(
     request.headers.upgrade === undefined
   if (site !== undefined && site !== 'same-origin' && site !== 'none' && !viewOnlyRootNavigation)
     return false
+  const prior = ruleVouchedLoginByRequestObject.get(request.headers)
+  if (prior && rules.has(prior.rule)) return true
   for (const rule of rules) {
     if (host !== new URL(rule.origin).host || (origin && origin !== rule.origin)) continue
     try {
-      if ((await rule.verify(request))?.login && rules.has(rule)) return true
+      const login = (await rule.verify(request))?.login
+      if (typeof login === 'string' && login && rules.has(rule)) {
+        ruleVouchedLoginByRequestObject.set(request.headers, { rule, login })
+        return true
+      }
     } catch (error) {
       meansNone(error)
     }
@@ -124,9 +135,18 @@ export function deviceOf(headers: IncomingHttpHeaders): Device {
               : ''
   const zone = zoneOf(headers[ZONE_HEADER])
   const device = { device: `${kind} ${browser}${os}`, ...(zone ? { zone } : {}) }
-  const login = headers['tailscale-user-login']
-  if (!proxied(headers) || typeof login !== 'string' || !login) return device
-  const address = lastProxyVouchedTailnetAddress(headers['x-forwarded-for'])
+  const tailnet = headers['tailscale-user-login']
+  const tailnetLogin =
+    proxied(headers) && typeof tailnet === 'string' && tailnet ? tailnet : undefined
+  const ruleLogin = ruleVouchedLoginByRequestObject.get(headers)?.login
+  const login =
+    ruleLogin && tailnetLogin && ruleLogin !== tailnetLogin
+      ? undefined
+      : (ruleLogin ?? tailnetLogin)
+  if (!login) return device
+  const address = tailnetLogin
+    ? lastProxyVouchedTailnetAddress(headers['x-forwarded-for'])
+    : undefined
   return { ...device, login, ...(address ? { address } : {}) }
 }
 

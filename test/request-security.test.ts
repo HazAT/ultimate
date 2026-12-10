@@ -149,3 +149,59 @@ it('refuses another site’s no-cors request to loopback, which carries no Origi
   expect(await from('cross-site', 'navigate', 'document', '/')).toBe(true)
   expect(await from('same-origin', 'cors', 'empty')).toBe(true)
 })
+
+it('carries the login a rule vouched for into this request’s device, verifying once', async () => {
+  const origin = 'https://cockpit.example.com'
+  let verified = 0
+  const access = createAccess()
+  access.allow({
+    origin,
+    verify: ({ headers }) => {
+      verified++
+      return headers['x-proof'] === 'good' ? { login: 'sam' } : undefined
+    },
+  })
+  const proxied = { host: 'cockpit.example.com', origin, 'x-forwarded-for': '203.0.113.5' }
+  const headers = { ...proxied, 'x-proof': 'good' }
+  expect(await admit({ headers }, '4799', access.rules)).toBe(true)
+  expect(await admit({ headers }, '4799', access.rules)).toBe(true)
+  expect(verified).toBe(1)
+  expect(deviceOf(headers)).toEqual({ device: 'desktop other', login: 'sam' })
+  expect(writerDevice(headers).login).toBe('sam')
+  // A page's agent bridge in Sam's browser is not Sam.
+  expect(writerDevice({ ...headers, 'x-ultimate-source': 'agent' }).login).toBeUndefined()
+  // The same text on another request object carries nothing until a rule vouches for that request.
+  expect(deviceOf({ ...headers }).login).toBeUndefined()
+  const refused = { ...proxied, 'x-proof': 'bad' }
+  expect(await admit({ headers: refused }, '4799', access.rules)).toBe(false)
+  expect(deviceOf(refused).login).toBeUndefined()
+})
+
+it('gives a rule’s login only when any Tailscale login on the request agrees', async () => {
+  const origin = 'https://cockpit.example.com'
+  const access = createAccess()
+  access.allow({ origin, verify: () => ({ login: 'sam' }) })
+  const base = { host: 'cockpit.example.com', origin, 'x-forwarded-for': '100.64.0.2' }
+  const agreeing = { ...base, 'tailscale-user-login': 'sam' }
+  const disagreeing = { ...base, 'tailscale-user-login': 'mallory@example.com' }
+  expect(await admit({ headers: agreeing }, '4799', access.rules)).toBe(true)
+  expect(await admit({ headers: disagreeing }, '4799', access.rules)).toBe(true)
+  expect(deviceOf(agreeing)).toEqual({
+    device: 'desktop other',
+    login: 'sam',
+    address: '100.64.0.2',
+  })
+  expect(deviceOf(disagreeing).login).toBeUndefined()
+})
+
+it('gives a loopback request no login, whatever it claims', async () => {
+  const access = createAccess()
+  access.allow({ origin: 'http://127.0.0.1:4799', verify: () => ({ login: 'sam' }) })
+  const headers = {
+    host: '127.0.0.1:4799',
+    origin: 'http://127.0.0.1:4799',
+    'tailscale-user-login': 'sam',
+  }
+  expect(await admit({ headers }, '4799', access.rules)).toBe(true)
+  expect(deviceOf(headers).login).toBeUndefined()
+})
