@@ -20,7 +20,7 @@ export function RepliesMark(props: { conversation: ConversationId; entry: EntryI
   const threads = createMemo(() => byEntry().get(props.entry) ?? [])
   const replies = useReplies(threads)
   const concluded = useConcluded()
-  const { open, current } = useOpenThread()
+  const { open, viewing } = useOpenThread()
   const now = useNow(60_000)
   return (
     <Show when={threads().length > 0}>
@@ -29,10 +29,7 @@ export function RepliesMark(props: { conversation: ConversationId; entry: EntryI
           {(thread) => {
             const count = () => replies(thread().id)
             const closed = () => concluded().includes(thread().id)
-            const shown = () => {
-              const item = current()
-              return item !== undefined && 'thread' in item && item.thread === thread().id
-            }
+            const shown = () => viewing(thread().id)
             const last = () => thread().answerAt ?? thread().inputAt
             return (
               <Button

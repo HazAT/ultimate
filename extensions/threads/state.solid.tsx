@@ -8,6 +8,7 @@ import {
   useConversationId,
   useConversations,
   useExtensionUiState,
+  usePanels,
   useTranscript,
   keepLast,
 } from '@/sdk/solid'
@@ -26,6 +27,7 @@ export function useOpenThread() {
   const [threads, setThreads] = useExtensionUiState<Record<string, number>>('open', {})
   const [drafts, setDrafts] = useExtensionUiState<Record<string, number>>('draft', {})
   const shown = useConversationId()
+  const panels = usePanels()
   const current = createMemo((): Shown | undefined => {
     const id = shown()
     if (id === undefined) return undefined
@@ -34,6 +36,11 @@ export function useOpenThread() {
     const thread = threads()[id]
     return thread === undefined ? undefined : { thread: thread as ConversationId }
   })
+  const viewing = (thread: ConversationId) => {
+    if (!panels.open() || panels.active()?.id !== PANEL) return false
+    const item = current()
+    return item !== undefined && 'thread' in item && item.thread === thread
+  }
   const without = (record: Record<string, number>, source: ConversationId) => {
     const { [source]: _dropped, ...rest } = record
     return rest
@@ -51,6 +58,7 @@ export function useOpenThread() {
   return {
     shown,
     current,
+    viewing,
     openThread: (source: ConversationId) => threads()[source] as ConversationId | undefined,
     open: (source: ConversationId, next: Shown) => {
       set(source, next)

@@ -64,15 +64,12 @@ function Posted(props: {
   const list = createMemo(() => (summary() ? [summary()!] : []))
   const replies = useReplies(list)
   const concluded = useConcluded()
-  const { open, current } = useOpenThread()
+  const { open, viewing } = useOpenThread()
   const now = useNow(60_000)
   const timestamp = () => props.entry.model?.[0]?.timestamp ?? 0
   const count = () => replies(props.thread)
   const closed = () => concluded().includes(props.thread)
-  const shown = () => {
-    const item = current()
-    return item !== undefined && 'thread' in item && item.thread === props.thread
-  }
+  const shown = () => viewing(props.thread)
   const last = () => summary()?.answerAt ?? summary()?.inputAt
   const label = () => summary()?.title ?? props.title ?? 'Thread'
   const renamed = () => {

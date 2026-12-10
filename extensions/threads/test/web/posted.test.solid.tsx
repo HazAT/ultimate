@@ -112,7 +112,11 @@ beforeEach(async () => {
     return { ok: true, rev: ++rev }
   })
   copyText.mockReset().mockResolvedValue(undefined)
-  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
   Object.defineProperty(navigator, 'clipboard', {
     value: { writeText: copyText },
     configurable: true,
@@ -121,6 +125,11 @@ beforeEach(async () => {
     'extensions/links/web.solid.tsx': async () => ({
       default: defineWebExtension({
         link: (props) => <a href={props.href}>{props.children}</a>,
+      }),
+    }),
+    'extensions/threads/web.solid.tsx': async () => ({
+      default: defineWebExtension({
+        panels: [{ id: 'threads', title: 'Thread', tab: false, component: () => null }],
       }),
     }),
   })
