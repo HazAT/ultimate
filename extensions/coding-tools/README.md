@@ -50,6 +50,13 @@ conversation or an owner is concluded, so the groups a conclusion stops wake nob
 stops every background group anyway, so no exit outlives the process to report. The transcript shows it as a
 collapsed `&` card with the exit status, opening on the log tail.
 
+The `background` tool lists the groups the calling conversation started that still run (`list`: pgid, first line of
+the command, log) and stops one of them by its pgid (`stop {pgid}`); a pgid the caller did not start is refused with
+its own list. It reads the root's `BackgroundGroups` document and the pid files, so a pgid lost to compaction is one
+call away. A stop ends the group as `kill -- -<pgid>` does, after checking that its pid file still names it, and its
+end wakes the conversation as above. A refused `pkill`, `killall` or `fuser -k` ends with the same list, so the agent
+stops its own server instead of reaching for `pgrep` and `kill -9`.
+
 Any running bash call can be cancelled from its card (the × next to its timer): the user-only action
 `cancel {callId}` (`refs.ts`) records the call in the conversation's durable `coding-tools.cancelled` document, which
 every bash call watches like the inbox above, so a cancel reaches a call started before an extension reload. The call

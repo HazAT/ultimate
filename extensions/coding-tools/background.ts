@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isMissing, inProcess } from '../../lib/errors.shared.ts'
+import { ignoring, isMissing, inProcess } from '../../lib/errors.shared.ts'
 import { readPidFile, spawnGroup, stopGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { BackgroundGroups } from './api.ts'
@@ -103,6 +103,34 @@ export async function takeStarted(tx: Tx, conversations: ConversationId[]) {
   }
   return taken
 }
+
+export type Running = { pgid: number; command: string; log: string; pidFile: string }
+
+export async function stillRunning(
+  home: string,
+  conversation: ConversationId,
+  names: readonly string[],
+) {
+  const directory = conversationGroups(home, String(conversation))
+  const found: Running[] = []
+  for (const name of names) {
+    const pidFile = join(directory, `${name}.pid`)
+    const pgid = await readPidFile(pidFile)
+    if (pgid === undefined) continue
+    const command = await readFile(join(directory, `${name}.cmd`), 'utf8').catch(
+      ignoring(isMissing),
+    )
+    found.push({ pgid, command: command ?? '', log: join(directory, `${name}.log`), pidFile })
+  }
+  return found
+}
+
+export const describeRunning = (list: readonly Running[]) =>
+  list.length
+    ? list
+        .map(({ pgid, command, log }) => `- ${pgid}: ${command.split('\n')[0]} (log: ${log})`)
+        .join('\n')
+    : 'none'
 
 export async function stopStarted(home: string, taken: Started[]) {
   for (const { conversation, name } of taken) {

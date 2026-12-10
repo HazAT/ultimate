@@ -1,6 +1,8 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
+import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
+import type { ToolCall } from '@earendil-works/pi-ai'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ToolExecutionApi } from '@earendil-works/pi-durable'
@@ -236,4 +238,54 @@ it('tells the owner on open that a restart stopped its background group, once', 
   } finally {
     await stopGroup(pgid, { leader: leftover })
   }
+})
+
+let calls = 0
+async function call(
+  server: Server,
+  conversation: ConversationId,
+  name: string,
+  args: ToolCall['arguments'],
+) {
+  const prompt = `Call ${++calls}`
+  const faux = server.host.faux!
+  const route: FauxResponseFactory = (transcript) => {
+    faux.appendResponses([route])
+    const last = transcript.messages.at(-1)
+    return last?.role === 'user' && JSON.stringify(last.content).includes(prompt)
+      ? fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: 'toolUse' })
+      : fauxAssistantMessage('Done')
+  }
+  faux.setResponses([route])
+  const handle = (await server.harness.conversation(conversation, context))!
+  await (await handle.submit({ type: 'input', content: prompt }, context)).wait(context)
+  const view = await handle.context(context)
+  return JSON.stringify(
+    view.entries.filter((entry: { kind: string }) => entry.kind === 'pi.tool-result').at(-1)?.model,
+  )
+}
+
+// Agents lost a server's pgid to compaction, were refused pkill and fell back to kill -9 on pgrep output.
+it('lists and stops only the caller’s own groups, and a refused pkill names them', async () => {
+  const server = await boot()
+  const [mine, theirs] = [await create(server), await create(server)]
+  const own = await background(server, mine, 'exec sleep 301')
+  const other = await background(server, theirs, 'exec sleep 302')
+  const listed = await call(server, mine, 'background', { action: 'list' })
+  expect(listed).toContain(`- ${own.pgid}: exec sleep 301`)
+  expect(listed).not.toContain(String(other.pgid))
+  const refused = await call(server, mine, 'bash', { command: 'pkill -f sleep' })
+  expect(refused).toContain(`- ${own.pgid}: exec sleep 301`)
+  expect(refused).not.toContain(String(other.pgid))
+  expect(await call(server, mine, 'background', { action: 'stop', pgid: other.pgid })).toContain(
+    'is not one of your running background groups',
+  )
+  expect(groupAlive(other.pgid)).toBe(true)
+  expect(await call(server, mine, 'background', { action: 'stop', pgid: own.pgid })).toContain(
+    `Stopped process group ${own.pgid}`,
+  )
+  expect(groupAlive(own.pgid)).toBe(false)
+  await until(async () =>
+    (await call(server, mine, 'background', { action: 'list' })).includes('groups:\\nnone'),
+  )
 })

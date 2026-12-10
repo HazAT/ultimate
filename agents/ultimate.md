@@ -8,6 +8,7 @@ tools:
   [
     read,
     bash,
+    background,
     codemode,
     debug,
     message,

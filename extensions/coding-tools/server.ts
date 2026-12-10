@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
 import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
-import { bool, num, obj, opt, str } from '@earendil-works/pi-schema'
+import { bool, int, num, obj, opt, str } from '@earendil-works/pi-schema'
 import {
   defineDoc,
   defineExtension,
@@ -30,6 +30,9 @@ import { formatDuration } from '../../lib/format.shared.ts'
 import { git, inWorkTree } from '../../lib/git.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
+import { safeToRerun } from '../../lib/replay.ts'
+import { strEnum } from '../../lib/schema.ts'
+import { stopGroup } from '../../lib/process-group.ts'
 import { watchSteer } from '../../lib/steer.ts'
 import {
   BackgroundEndedEntry,
@@ -42,11 +45,13 @@ import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { defineEffect } from '../../lib/effect.ts'
 import { BackgroundGroups, PendingWork } from './api.ts'
 import {
+  describeRunning,
   dropHostNodeEnv,
   forgetCommand,
   forgetStarted,
   recordStarted,
   startBackground,
+  stillRunning,
   type Started,
   startedByThisProcess,
   stopStarted,
@@ -58,7 +63,7 @@ import { logTail } from '../../lib/log-tail.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { ignoring, inProcess, isMissing, settled } from '../../lib/errors.shared.ts'
 import { getOrThrow } from '@earendil-works/pi-durable/env'
-import { bashRefusal, readRefusal, urlReadRefusal } from './refusals.ts'
+import { bashRefusal, readRefusal, stopOwnGroup, urlReadRefusal } from './refusals.ts'
 import { createsExtension, skillHints, SkillHints } from './skill-hints.ts'
 
 const homesOf = (userHome: string) => [...new Set([userHome, homedir()])]
@@ -461,6 +466,45 @@ export default function codingTools(
       },
     )
   })
+  const ownGroups = async (api: ToolExecutionApi, context: Context) =>
+    stillRunning(
+      host.home,
+      api.conversationId,
+      (await api.snapshot(BackgroundGroups, ROOT_CONVERSATION_ID, context))?.started[
+        api.conversationId
+      ] ?? [],
+    )
+  const backgroundTool = defineTool({
+    name: 'background',
+    ...safeToRerun('list only reads, and a stop of a group that already ended finds no pid file'),
+    description:
+      "List or stop the background process groups this conversation started with bash `background: true` (dev servers, test servers, watchers). list shows each group's pgid, command and log; stop {pgid} stops one. Only your own groups appear: leave other processes alone.",
+    parameters: obj({
+      action: strEnum(['list', 'stop']),
+      pgid: opt(int({ description: 'For stop: the process group id that list shows' })),
+    }),
+    async execute({ action, pgid }, api, context) {
+      const own = await ownGroups(api, context)
+      if (action === 'list')
+        return {
+          output: [{ type: 'text', text: `Your background groups:\n${describeRunning(own)}` }],
+        }
+      const group = own.find((candidate) => candidate.pgid === pgid)
+      if (!group)
+        throw new Error(
+          `${pgid === undefined ? 'stop needs a pgid' : `Process group ${pgid} is not one of your running background groups`}. Yours:\n${describeRunning(own)}`,
+        )
+      await stopGroup(group.pgid, { pidFile: group.pidFile })
+      return {
+        output: [
+          {
+            type: 'text',
+            text: `Stopped process group ${group.pgid}: ${group.command.split('\n')[0]}`,
+          },
+        ],
+      }
+    },
+  })
   const shell = createBashTool()
   const parameters = obj({
     command: str({ description: 'Bash command to execute' }),
@@ -492,7 +536,12 @@ export default function codingTools(
         { interruptible, background },
         homesOf(host.userHome),
       )
-      if (refused) throw new Error(refused)
+      if (refused)
+        throw new Error(
+          refused.endsWith(stopOwnGroup)
+            ? `${refused}\n${describeRunning(await ownGroups(api, context))}`
+            : refused,
+        )
       if (background) {
         if (!api.env) throw new Error('No execution environment is configured')
         const { pgid, log, started, stop, exited } = await startBackground(
@@ -531,7 +580,7 @@ export default function codingTools(
               host.notice(`Reporting the end of background group ${pgid}: ${String(error)}`),
             ),
         )
-        const output = `Started in the background as process group ${pgid}.\nOutput: ${log}\nStop it with: kill -- -${pgid}\nDo not poll it: end your turn, its exit wakes you.`
+        const output = `Started in the background as process group ${pgid}.\nOutput: ${log}\nStop it with: kill -- -${pgid} (the background tool lists and stops your groups)\nDo not poll it: end your turn, its exit wakes you.`
         return {
           output: [{ type: 'text', text: output }],
           structuredOutput: { output, truncated: false, exitCode: 0 },
@@ -575,6 +624,7 @@ export default function codingTools(
       { ...advisedWrite, callers: ['model'] },
       { ...withEditAdvice(createEditTool(), hints, host.userHome), callers: ['model'] },
       tracedBashTool,
+      backgroundTool,
     ] as ToolRegistration[],
     wraps: [
       wrapTool(createBashTool(), (bash) => ({
