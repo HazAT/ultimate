@@ -11,7 +11,7 @@ import type {
   Harness,
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { meansNone, rebuiltOnOpen } from '../../lib/errors.shared.ts'
+import { keepLast, meansNone, rebuiltOnOpen } from '../../lib/errors.shared.ts'
 import { batch, deadline } from '../../lib/timers.shared.ts'
 import type { Cancel } from '../../lib/timers.shared.ts'
 import {
@@ -236,9 +236,9 @@ export default function costs(host: ExtensionHost) {
     const at = epoch
     for (const live of lives.values())
       for (const row of live.state.rows) pricedKeys.add(`${row.provider}/${row.model}`)
-    const models = await host.models().catch(() => [])
+    const models = await host.models().catch(keepLast)
     if (at !== epoch) return
-    prices = { ...prices, ...pricesOf(models) }
+    if (models) prices = { ...prices, ...pricesOf(models) }
     changed()
   }
   const coalesce = (harness: Harness, id: number, at: number) => {

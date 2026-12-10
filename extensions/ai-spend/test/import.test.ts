@@ -54,7 +54,10 @@ const response = (id: number, conversationId: number, at: number, total: number)
   ],
 })
 
-const schema = [
+let version = 3
+const schema = () => [
+  'CREATE TABLE durable_schema (version INTEGER NOT NULL)',
+  `INSERT INTO durable_schema (version) VALUES (${version})`,
   'CREATE TABLE conversations (id INTEGER PRIMARY KEY, owner_conversation_id INTEGER, owner_task_id INTEGER, record TEXT NOT NULL)',
   'CREATE TABLE entries (id INTEGER PRIMARY KEY, conversation_id INTEGER NOT NULL, head INTEGER, commit_seq INTEGER, record TEXT NOT NULL)',
   'CREATE TABLE documents (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, family INTEGER NOT NULL DEFAULT 0, key_value TEXT, scope_kind TEXT NOT NULL, owner_id INTEGER, created_at INTEGER, retired_at INTEGER, record TEXT)',
@@ -71,7 +74,7 @@ const save = (
   const id = ++document
   db.prepare(
     "INSERT INTO documents (id, kind, family, scope_kind, owner_id, created_at) VALUES (?, ?, 0, 'conversation', ?, ?)",
-  ).run(id, JSON.stringify(kind), owner, id)
+  ).run(id, version >= 3 ? kind : JSON.stringify(kind), owner, id)
   revisions.forEach((revision, seq) =>
     db
       .prepare(
@@ -88,7 +91,7 @@ const save = (
 function build(path: string) {
   const db = new DatabaseSync(path)
   try {
-    for (const statement of schema) db.prepare(statement).run()
+    for (const statement of schema()) db.prepare(statement).run()
     const conversation = (id: number, parent?: number) =>
       db
         .prepare('INSERT INTO conversations (id, record) VALUES (?, ?)')
@@ -181,10 +184,25 @@ it('import: a chapter’s own responses only, so a fork is not its parent’s sp
   )
 })
 
+it('import: a chapter from before durable schema v3 matches its JSON-encoded document kinds', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'spend-import-'))
+  version = 2
+  try {
+    build(join(home, 'state.sqlite'))
+  } finally {
+    version = 3
+  }
+  const { conversations } = readChapter(join(home, 'state.sqlite'), documents)
+  expect(conversations.map((item) => [item.id, item.title, item.family])).toStrictEqual([
+    [1, undefined, null],
+    [5, 'Chores', 'lead'],
+  ])
+})
+
 it('import: a fork’s inherited entries shape its context as they do live, through the fork point only', async () => {
   const home = await mkdtemp(join(tmpdir(), 'spend-import-'))
   const db = new DatabaseSync(join(home, 'state.sqlite'))
-  for (const statement of schema) db.prepare(statement).run()
+  for (const statement of schema()) db.prepare(statement).run()
   const conversation = db.prepare('INSERT INTO conversations (id, record) VALUES (?, ?)')
   conversation.run(PARENT, JSON.stringify({ id: PARENT }))
   conversation.run(OWN, JSON.stringify({ id: OWN, parent: { conversationId: PARENT, at: 3 } }))

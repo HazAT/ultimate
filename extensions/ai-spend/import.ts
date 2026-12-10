@@ -60,12 +60,16 @@ export async function chaptersToImport(
 export function readChapter(database: string, documents: Documents): Imported {
   const db = new DatabaseSync(database, { readOnly: true })
   try {
+    const schema = Number(
+      db.prepare('SELECT max(version) AS version FROM durable_schema').get()?.version,
+    )
+    const indexed = (value: string) => (schema >= 3 ? value : JSON.stringify(value))
     const latest = (kind: string, owner: number): Record<string, unknown> | undefined => {
       const document = db
         .prepare(
           "SELECT id FROM documents WHERE kind = ? AND scope_kind = 'conversation' AND owner_id = ? AND family = 0 AND retired_at IS NULL ORDER BY created_at DESC LIMIT 1",
         )
-        .get(JSON.stringify(kind), owner)
+        .get(indexed(kind), owner)
       if (!document) return undefined
       const base = db
         .prepare(
