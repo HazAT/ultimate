@@ -315,23 +315,23 @@ export default function update(host: ExtensionHost) {
     const cancel = deadline(IDLE_RESTART_QUIET_MS, check)
     cancelIdleCheck = cancel
   }
-  const workspacesDoc = host.need(WorkspacesApi).doc
-  const activityDocs = new Set([
-    Overview.definition.kind,
-    workspacesDoc.definition?.kind,
-    BackgroundGroups.definition.kind,
-    PendingWork.definition.kind,
-  ])
-  const touchesActivity = (publication: CommitPublication) =>
-    publication.changes.some(
-      (change) =>
-        change.type === 'task' ||
-        change.type === 'submission' ||
-        (change.type === 'document' && activityDocs.has(change.record.kind)),
-    )
   host.onOpen(async (opened) => {
     const harness = host.harness()
     if (typeof harness.observeCommits !== 'function') return
+    const workspacesDoc = host.need(WorkspacesApi).doc
+    const activityDocs = new Set([
+      Overview.definition.kind,
+      workspacesDoc.definition?.kind,
+      BackgroundGroups.definition.kind,
+      PendingWork.definition.kind,
+    ])
+    const touchesActivity = (publication: CommitPublication) =>
+      publication.changes.some(
+        (change) =>
+          change.type === 'task' ||
+          change.type === 'submission' ||
+          (change.type === 'document' && activityDocs.has(change.record.kind)),
+      )
     opened.defer(
       onCommit(harness, (publication) => {
         if (!touchesActivity(publication)) return
