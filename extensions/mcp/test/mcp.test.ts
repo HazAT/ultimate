@@ -238,6 +238,57 @@ it('lists a server too large for one tool result by name, and gives the schemas 
   expect(short).not.toContain('input:')
 })
 
+it('matches tool descriptions too, and answers no match with the count and the search tool', async () => {
+  const root = await temp()
+  cleanup.push(() => removeTemp(root))
+  const tool = (name: string, description: string) => ({
+    name,
+    description,
+    inputSchema: { type: 'object' },
+  })
+  const url = await serve('token', [
+    tool('gws_docs_read', 'Read a Google Docs document'),
+    tool('slack_read_thread', 'Read a Slack thread'),
+    tool('tool_gateway_search_tools', 'Find tools by what they do'),
+  ])
+  const plainUrl = await serve('token')
+  const headers = { Authorization: 'Bearer token' }
+  const closers: (() => Promise<void>)[] = []
+  const host = createTestExtensionHost({
+    userHome: root,
+    projectRoot: root,
+    projectSettings: async () => ({
+      mcpServers: { gateway: { url, headers }, plain: { url: plainUrl, headers } },
+    }),
+    onOpen: (callback: () => Promise<void>) => void callback(),
+    onClose: (callback: () => Promise<void>) => closers.push(callback),
+  })
+  const [mcpTool] = (await mcp(host)).tools!
+  cleanup.push(async () => {
+    for (const close of closers) await close()
+  })
+  const status = () => actions.status(null, { host } as never) as unknown as McpServerStatus[]
+  await until(() => status().every((server) => server.state === 'connected'))
+  const text = async (args: unknown) => {
+    const result = await mcpTool.execute(args as never, {} as never, {} as never)
+    return (result.output as { text: string }[])[0].text
+  }
+
+  const docs = await text({ server: 'gateway', match: '(?i)google|gdoc|drive' })
+  expect(docs).toContain('gateway: 1 tools match /google|gdoc|drive/i.')
+  expect(docs).toContain('gws_docs_read: Read a Google Docs document')
+  expect(docs).not.toContain('slack_read_thread')
+
+  expect(await text({ server: 'gateway', match: 'torrent' })).toBe(
+    'gateway: none of its 3 tools has a name or description matching /torrent/i. To search them by purpose, ' +
+      'call mcp {server: "gateway", tool: "tool_gateway_search_tools", args}; ' +
+      'tool_gateway_search_tools input: {"type":"object"}',
+  )
+  expect(await text({ server: 'plain', match: 'torrent' })).toBe(
+    'plain: none of its 2 tools has a name or description matching /torrent/i.',
+  )
+})
+
 it("answers a guessed tool name with the server's real names", async () => {
   const root = await temp()
   cleanup.push(() => removeTemp(root))
