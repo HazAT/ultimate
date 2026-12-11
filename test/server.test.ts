@@ -97,6 +97,16 @@ export const actions = { ping: async () => 'pong', revoke: async () => { remove(
         'POST',
       ),
     ).toBe(200)
+    // Admission admits a cross-site request that carries this server's own loopback Origin, so the action
+    // endpoint's guard is what has to refuse it: only a same-origin document may drive an action.
+    expect(
+      await wire(
+        '/api/extensions/access/actions/ping',
+        'owner',
+        { host: new URL(server.url).host, origin: server.url, 'sec-fetch-site': 'cross-site' },
+        'POST',
+      ),
+    ).toBe(403)
     // An action call without `args` runs with empty args.
     expect(
       await (
