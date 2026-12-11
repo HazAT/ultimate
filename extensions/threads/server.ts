@@ -22,6 +22,7 @@ import type { SummaryModel } from '../conversations/summary-model.ts'
 import { Branched, LineageApi } from '../lineage/api.ts'
 import { Profile } from '../subagents/api.ts'
 import { SubmissionLanded } from '../workspaces/api.ts'
+import { StartEntry } from './entries.shared.ts'
 import { StartAction } from './refs.ts'
 import type { ThreadNote } from './refs.ts'
 
@@ -81,8 +82,12 @@ export const actions = {
         type: 'write',
         requestId: 'threads:told',
         entry: {
-          kind: 'threads.start',
-          data: { source: input.source, at },
+          kind: StartEntry.kind,
+          data: {
+            source: input.source,
+            at,
+            ...(input.at === undefined ? { posted: true as const } : { replyTo: input.at }),
+          },
           model: [{ role: 'user', content: startText(input.source), timestamp: Date.now() }],
         },
       })

@@ -21,34 +21,41 @@ import {
   messageItems,
   useExtensions,
   useNow,
+  useTranscript,
 } from '../sdk/hooks.ts'
 import { Contributed, Contribution, RenderedPoint } from '../sdk/contribution.solid.tsx'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { MessageActions } from './message-actions.solid.tsx'
-import { callsStart, toolCallView } from './model.ts'
+import { callsStart, indexTools, toolCallView } from './model.ts'
 import type { ToolResult } from './model.ts'
 import { ToolCallBlock } from './tool-call.solid.tsx'
 import { textOf } from './user-text.ts'
 import { UserView } from './user-turn.solid.tsx'
 
+const emptySlots = new Map<string, ToolSlot>()
+
 export function EntryView(props: {
   entry: EntryRecord
   blocks?: readonly number[]
-  results: Map<string, ToolResult>
-  slots: Map<string, ToolSlot>
-  busy: boolean
+  results?: Map<string, ToolResult>
+  slots?: Map<string, ToolSlot>
+  busy?: boolean
 }) {
   const extensions = useExtensions()
+  const transcript = useTranscript()
+  const indexed = createMemo(() =>
+    props.results === undefined ? indexTools(transcript()).results : undefined,
+  )
   const renderers = createMemo(() => entryRenderers(extensions(), props.entry.kind))
   return (
     <Contributed
       core={() => (
         <CoreEntry
           blocks={props.blocks}
-          busy={props.busy}
+          busy={props.busy ?? false}
           entry={props.entry}
-          results={props.results}
-          slots={props.slots}
+          results={props.results ?? indexed()!}
+          slots={props.slots ?? emptySlots}
         />
       )}
       fallback={(extension, error, inner) => (

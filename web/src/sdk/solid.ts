@@ -225,6 +225,8 @@ export { Card } from '../app/card.solid.tsx'
 /** A card that folds to one quiet line in compact mode; `label` names its button. The reader's choice survives reloads. */
 export { Fold, useFold } from '../app/fold.solid.tsx'
 export { MessageActions } from '../app/message-actions.solid.tsx'
+/** Renders any transcript entry through its registered renderers; defaults tool results from the surrounding transcript. */
+export { EntryView } from '../app/entry.solid.tsx'
 export { UserText, UserView } from '../app/user-turn.solid.tsx'
 export { useToolDuration } from '../app/tool-call.solid.tsx'
 /**

@@ -1,4 +1,4 @@
-import type { ConversationId } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import type { Message } from '@earendil-works/pi-ai'
@@ -52,9 +52,9 @@ async function fixture() {
     (await server.harness.snapshot(Messages, 1 as ConversationId, context)) as
       | { messages: { from: unknown; to: unknown; report?: boolean; text: string }[] }
       | undefined
-  const start = async (text: string) => {
+  const start = async (text: string, at?: EntryId) => {
     const started = await post(server, '/api/extensions/threads/actions/start', {
-      args: { source: ultimate, text },
+      args: { source: ultimate, text, ...(at === undefined ? {} : { at }) },
     })
     expect(started.data.error).toBeUndefined()
     return started.data.result.id as ConversationId
@@ -83,6 +83,9 @@ it('forks with the same agent and full history, answers in the thread, and leave
     source: ultimate,
     root: ultimate,
   })
+  const startEntry = (await entries(thread)).find((e) => e.kind === 'threads.start')!
+  expect(startEntry.data).toMatchObject({ source: ultimate, posted: true })
+  expect(startEntry.data).not.toHaveProperty('replyTo')
 
   const threadRequest = requests.at(-1)!.messages
   expect(JSON.stringify(threadRequest.slice(0, sourceRequest.length))).toBe(
@@ -157,4 +160,26 @@ it("routes a thread's branch report to the thread, then to the source once the t
     (e) => e.kind === 'board.message' && (e.data as { text?: string }).text === 'update',
   )
   expect((placed?.data as { delivery?: string } | undefined)?.delivery).toBe('note')
+})
+
+it('records replyTo (and omits posted/note message) when forked from a specific entry', async () => {
+  const { server, entries, ultimate, start } = await fixture()
+  await post(server, `/api/conversations/${ultimate}/submit`, { text: 'first turn' })
+  await server.harness.waitForIdle(context)
+  const answer = (await entries(ultimate)).findLast((e) => e.kind === 'pi.assistant')!
+
+  const thread = await start('follow up on this', answer.id)
+  await until(async () => (await entries(thread)).some((e) => e.kind === 'pi.assistant'))
+  await server.harness.waitForIdle(context)
+
+  const startEntry = (await entries(thread)).find((e) => e.kind === 'threads.start')!
+  expect(startEntry.data).toMatchObject({
+    source: ultimate,
+    at: answer.id,
+    replyTo: answer.id,
+  })
+  expect(startEntry.data).not.toHaveProperty('posted')
+  const note = (await entries(ultimate)).find((e) => e.kind === 'threads.note')!
+  expect(note.data).toMatchObject({ thread, event: 'started', title: 'follow up on this' })
+  expect(note.data).not.toHaveProperty('message')
 })
