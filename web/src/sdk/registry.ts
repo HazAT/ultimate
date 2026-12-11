@@ -149,11 +149,12 @@ const shapes: Record<keyof WebExtension, [Check, string]> = {
     fields({
       when: isFunction,
       tools: optional(arrayOf((tool) => isString(tool) || isFunction(tool))),
+      quietEntries: optional(arrayOf(isString)),
       docs: optional(arrayOf(isString)),
       thread: optional(isFunction),
       summary: optional(isComponent),
     }),
-    'a { when, tools?, docs?, thread?, summary? } object',
+    'a { when, tools?, quietEntries?, docs?, thread?, summary? } object',
   ],
   documents: [
     arrayOf(
@@ -558,6 +559,7 @@ export function compactTools(
 ):
   | {
       keeps: CompactCallTest
+      quiet: (entry: CompactRow['entry']) => boolean
       thread?: (row: CompactRow, docs: RootDocs) => boolean | 'hidden'
       summary?: {
         extension: string
@@ -579,6 +581,7 @@ export function compactTools(
     }
   })
   if (!matching.length) return undefined
+  const threaders = matching.filter(({ compact }) => compact.thread)
 
   const asks = (kind: 'entries' | 'tools') =>
     new Set(
@@ -602,6 +605,11 @@ export function compactTools(
   const tests = tools.flatMap(({ name, tool }) =>
     typeof tool === 'function' ? [{ name, test: tool }] : [],
   )
+  const quietKinds = new Set(
+    matching
+      .flatMap(({ compact }) => compact.quietEntries ?? [])
+      .filter((kind) => !askingKinds.has(kind)),
+  )
   return {
     keeps: (call, docs) =>
       names.has(call.name) ||
@@ -613,24 +621,26 @@ export function compactTools(
           return false
         }
       }),
-    thread: matching.some(({ compact }) => compact.thread)
-      ? (row, docs) => {
-          if (rowRequiresAttentionAndCannotFold(row)) return true
-          const verdicts = matching.map(({ name, compact }) => {
-            try {
-              return compact.thread?.(row, docs) ?? false
-            } catch (error) {
-              report(name, error)
+    quiet: (entry) => quietKinds.has(entry.kind),
+    thread:
+      threaders.length > 0
+        ? (row, docs) => {
+            if (rowRequiresAttentionAndCannotFold(row)) return true
+            const verdicts = threaders.map(({ name, compact }) => {
+              try {
+                return compact.thread?.(row, docs) ?? false
+              } catch (error) {
+                report(name, error)
 
-              const keepRowReadableOnPredicateFailure = true
-              return keepRowReadableOnPredicateFailure
-            }
-          })
-          if (verdicts.includes(true)) return true
-          const everyFacetHidesRow = verdicts.every((v) => v === 'hidden')
-          return everyFacetHidesRow ? 'hidden' : false
-        }
-      : undefined,
+                const keepRowReadableOnPredicateFailure = true
+                return keepRowReadableOnPredicateFailure
+              }
+            })
+            if (verdicts.includes(true)) return true
+            const everyFacetHidesRow = verdicts.every((v) => v === 'hidden')
+            return everyFacetHidesRow ? 'hidden' : false
+          }
+        : undefined,
     summary: matching.flatMap(({ name, version, compact }) =>
       compact.summary ? [{ extension: name, version, component: compact.summary }] : [],
     )[0],

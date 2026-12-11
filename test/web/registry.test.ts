@@ -449,13 +449,33 @@ describe('web extension registry', () => {
     ).toBeUndefined()
     expect(compactTools(records, undefined, {}, report)).toBeUndefined()
     expect(report).toHaveBeenCalledWith('c', new Error('broken'))
-    const shape = 'compact must be a { when, tools?, docs?, thread?, summary? } object'
+    const shape =
+      'compact must be a { when, tools?, quietEntries?, docs?, thread?, summary? } object'
     await reload(registry, 'b', { default: { compact: { tools: ['workspace'] } } })
+    expect(registry.getSnapshot()[1]?.error).toBe(shape)
+    await reload(registry, 'b', { default: { compact: { when: () => true, quietEntries: [1] } } })
     expect(registry.getSnapshot()[1]?.error).toBe(shape)
     await reload(registry, 'b', { default: { compact: { when: () => true, docs: [1] } } })
     expect(registry.getSnapshot()[1]?.error).toBe(shape)
     await reload(registry, 'b', { default: { compact: { when: () => true, thread: true } } })
     expect(registry.getSnapshot()[1]?.error).toBe(shape)
+  })
+
+  it('ignores tools-only contributions when every thread predicate hides a row', async () => {
+    const registry = createRegistry()
+    await registry.setLoaders({
+      [path('tools-only')]: async () => module({ compact: { when: () => true, tools: ['ask'] } }),
+      [path('thread-aware')]: async () =>
+        module({ compact: { when: () => true, thread: () => 'hidden' } }),
+    })
+    const { thread, keeps } = compactTools(
+      registry.getSnapshot(),
+      { id: 1 as ConversationId, busy: false },
+      {},
+      vi.fn(),
+    )!
+    expect(thread!(row('pi.assistant'), {})).toBe('hidden')
+    expect(keeps({ type: 'toolCall', id: 'ask', name: 'ask', arguments: {} }, {})).toBe(true)
   })
 
   it('never folds a row an attention renderer draws: thread, and its calls kept', async () => {
