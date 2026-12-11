@@ -104,7 +104,7 @@ export function createDrainer({
           }
         } while (dirty)
       } catch (error) {
-        if (finished) throw error
+        if (finished) return
         cleanup()
         result.reject(error)
       } finally {
@@ -179,7 +179,11 @@ export function createDrainer({
         }
       }
       const entry: Entry = {
-        info: { since: Date.now(), reason: drainOptions.reason, tasks: [] },
+        info: {
+          since: Date.now(),
+          ...(drainOptions.reason ? { reason: drainOptions.reason } : {}),
+          tasks: [],
+        },
         visible: false,
         approvedRan: false,
         joiners: [],
