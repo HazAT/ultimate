@@ -29,24 +29,28 @@ import { scanNonterminalTasks } from './tasks.ts'
 import { childOf, subagentAnswer, taken } from './children.ts'
 import { routeRequest } from './delivery.ts'
 
-async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, backgroundGroups: boolean) {
-  if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return true
-  if ((await scanNonterminalTasks(tx, 'ultimate.subagent-reporter', id)).length) return true
-  if (await hasPendingWork(tx, id)) return true
-  return (
-    backgroundGroups &&
-    Boolean((await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[id]?.length)
-  )
+async function ownWork(tx: Tx, id: ConversationId, backgroundGroups: boolean) {
+  if ((await tx.doc(LiveDoc, id)).run) return 'its run is going'
+  if ((await tx.doc(InboxDoc, id)).items.length) return 'it has queued input'
+  if ((await scanNonterminalTasks(tx, 'ultimate.subagent-reporter', id)).length)
+    return 'it waits for a subagent to answer'
+  const test = await pendingWork(tx, id)
+  if (test) return `it waits for a test result (task ${test})`
+  const groups = backgroundGroups
+    ? (await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[id]
+    : undefined
+  if (groups?.length) return `its background command ${groups.join(', ')} still runs`
+  return undefined
 }
 
-async function hasPendingWork(tx: Tx, id: ConversationId) {
+async function pendingWork(tx: Tx, id: ConversationId) {
   for (const task of Object.keys(
     (await tx.doc(PendingWork, ROOT_CONVERSATION_ID)).pending[id] ?? {},
   )) {
     const status = (await tx.task(parseTaskId(Number(task))))?.state.status
-    if (status !== undefined && status !== 'terminal') return true
+    if (status !== undefined && status !== 'terminal') return task
   }
-  return false
+  return undefined
 }
 
 async function concludedOrWorkUnderway(
@@ -57,7 +61,7 @@ async function concludedOrWorkUnderway(
   const concludedByLandingOrUser = (await host.need(ConversationsApi).concludedIn(tx)).has(id)
   if (concludedByLandingOrUser) return true
   if (await host.need(WorkspacesApi).landingPending(tx, id)) return true
-  return busy(tx, id, false)
+  return (await underway(tx, id, false)) !== undefined
 }
 
 function directUserInput(entry: EntryRecord | undefined): boolean {
@@ -82,35 +86,42 @@ async function answersOnlyQuietUserChat(
   return entries.every((entry) => directUserInput(entry) || userCardAnswer(entry))
 }
 
-export const working = (tx: Tx, id: ConversationId) => busy(tx, id, true)
+export const working = (tx: Tx, id: ConversationId) => underway(tx, id, true)
 
-async function busy(tx: Tx, id: ConversationId, backgroundGroups: boolean): Promise<boolean> {
-  if (await hasRunQueuedInputOrWakeTask(tx, id, backgroundGroups)) return true
-  const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-  if (
-    log.messages.some(
-      (m) =>
-        (m.from === id && isOpen(m)) || (m.to === id && m.re !== undefined && m.state === 'sent'),
-    )
-  )
-    return true
-  return hasBusyDescendant(tx, id, backgroundGroups)
-}
-async function hasBusyDescendant(
+const party = (side: Message['to']) => (typeof side === 'number' ? `#${side}` : side)
+
+async function underway(
   tx: Tx,
   id: ConversationId,
   backgroundGroups: boolean,
-): Promise<boolean> {
+): Promise<string | undefined> {
+  const own = await ownWork(tx, id, backgroundGroups)
+  if (own) return own
+  const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+  const asked = log.messages.find((m) => m.from === id && isOpen(m))
+  if (asked) return `it waits for ${party(asked.to)} to answer message ${asked.id}`
+  const reply = log.messages.find((m) => m.to === id && m.re !== undefined && m.state === 'sent')
+  if (reply) return `a reply (message ${reply.id}) is on its way to it`
+  return busyDescendant(tx, id, backgroundGroups)
+}
+async function busyDescendant(
+  tx: Tx,
+  id: ConversationId,
+  backgroundGroups: boolean,
+): Promise<string | undefined> {
   const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-  for (const child of Object.values((await tx.doc(Subagents, id)).agents))
-    if (
-      (await hasRunQueuedInputOrWakeTask(tx, child.conversationId, backgroundGroups)) ||
-      (await scanNonterminalTasks(tx, 'board.route', child.conversationId)).length ||
-      messages.some((m) => m.from === child.conversationId && m.report && m.state === 'sent') ||
-      (await hasBusyDescendant(tx, child.conversationId, backgroundGroups))
-    )
-      return true
-  return false
+  for (const child of Object.values((await tx.doc(Subagents, id)).agents)) {
+    const at = child.conversationId
+    const own = await ownWork(tx, at, backgroundGroups)
+    if (own) return `subagent #${at}: ${own}`
+    if ((await scanNonterminalTasks(tx, 'board.route', at)).length)
+      return `subagent #${at}: its answer is being routed`
+    if (messages.some((m) => m.from === at && m.report && m.state === 'sent'))
+      return `subagent #${at}: its report is on its way`
+    const below = await busyDescendant(tx, at, backgroundGroups)
+    if (below) return below
+  }
+  return undefined
 }
 
 interface Route {

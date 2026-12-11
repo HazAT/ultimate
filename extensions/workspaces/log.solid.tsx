@@ -48,6 +48,14 @@ export function LanderReport(props: { entry: EntryRecord }) {
                   target={outcome().target}
                   tone={toneOf(outcome())}
                 >
+                  <Show when={data().underway}>
+                    {(why) => (
+                      <p class="flex items-baseline gap-2 text-muted-foreground">
+                        <span class="shrink-0 text-[11px]">Still open</span>
+                        <span class="min-w-0 font-sans text-[12.5px] break-words">{why()}</span>
+                      </p>
+                    )}
+                  </Show>
                   <OutcomeBody context={context()} outcome={outcome()} />
                   <Steps
                     context={context()}
