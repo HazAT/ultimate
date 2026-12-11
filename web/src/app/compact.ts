@@ -241,7 +241,7 @@ export function partialIsWorkOnly(
   return work && (!text || tool)
 }
 
-interface ActiveStep {
+export interface ActiveStep {
   id: string
   kind: 'thinking' | 'tool'
   phase: WorkPhase

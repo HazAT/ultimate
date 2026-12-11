@@ -2,8 +2,9 @@ import type { ConversationId, ToolSlot } from '@earendil-works/pi-durable'
 import type { AssistantMessage, ToolCall } from '@earendil-works/pi-ai'
 import { ChevronRight } from '@lucide/solid'
 import { cn } from 'cn'
-import { createMemo, For, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 
+import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { ToolStatusIcon } from '@/components/ai/tool.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
@@ -11,14 +12,16 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
-import { formatDuration, useNow, WorkNarrator } from '../sdk/hooks.ts'
+import { deadline } from '../../../lib/timers.shared.ts'
+import { formatDuration, toolLine, useExtensions, useNow, WorkNarrator } from '../sdk/hooks.ts'
 import { Contribution, useProvided } from '../sdk/contribution.solid.tsx'
 import { partKey, partsOf, summarizeWorkRun } from './compact.ts'
-import type { BetweenGroup, CompactPart, WorkRun } from './compact.ts'
+import type { ActiveStep, BetweenGroup, CompactPart, WorkRun } from './compact.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { AssistantView, EntryView } from './entry.solid.tsx'
 import { foldKey, readFold, writeFold } from './fold-state.ts'
 import type { ToolResult } from './model.ts'
+import { reducedMotion } from './transcript-scroll.ts'
 
 export type Row = CompactPart | (WorkRun & { key: string; prompt?: string })
 export type Item = Row
@@ -121,6 +124,74 @@ export function shownCalls({ entry, blocks }: CompactPart): ToolCall[] {
 }
 
 const noSlots = new Map<string, ToolSlot>()
+const tuckMs = 220
+
+type SlotStep = { key: string; step?: ActiveStep; done?: boolean }
+type Slot = SlotStep & { previous?: SlotStep }
+
+function StepLine(props: { step?: ActiveStep; done?: boolean }) {
+  const extensions = useExtensions()
+  const line = createMemo(() => {
+    const name = props.step?.toolCall?.name
+    return name ? toolLine(extensions(), name) : undefined
+  })
+  const plain = () => (
+    <>
+      <span class="text-foreground/80">{props.step?.label}</span>
+      <Show when={props.step?.detail !== props.step?.label}> {props.step?.detail}</Show>
+    </>
+  )
+  return (
+    <Show when={props.step} fallback={<Shimmer class="leading-none">thinking…</Shimmer>}>
+      {(step) => (
+        <>
+          <ToolStatusIcon
+            aria-hidden="true"
+            class="size-3"
+            state={props.done ? 'done' : step().status}
+          />
+          <Show
+            when={step().kind === 'tool'}
+            fallback={
+              <>
+                <Show when={!props.done} fallback={<span class="shrink-0">thought</span>}>
+                  <Shimmer class="shrink-0 leading-none">thinking</Shimmer>
+                </Show>
+                <span class="min-w-0 truncate text-muted-foreground/60 italic">
+                  {step().detail}
+                </span>
+              </>
+            }
+          >
+            <span class="min-w-0 truncate">
+              <Show when={step().toolCall} fallback={plain()}>
+                {(call) => (
+                  <Show when={line()} fallback={plain()}>
+                    {(item) => (
+                      <Contribution
+                        fallback={(extension, error) => (
+                          <ContributionError error={error} extension={extension} inline>
+                            {plain()}
+                          </ContributionError>
+                        )}
+                        item={item()}
+                        props={{
+                          get call() {
+                            return call()
+                          },
+                        }}
+                      />
+                    )}
+                  </Show>
+                )}
+              </Show>
+            </span>
+          </Show>
+        </>
+      )}
+    </Show>
+  )
+}
 
 export function WorkRow(props: {
   run: WorkRun
@@ -158,63 +229,94 @@ export function WorkRow(props: {
     thinking: summary().thinking,
     phase: summary().phase,
   }))
-  const counts = () =>
-    [
-      ...summary().counts.map((count) => count.label),
-      ...(summary().more ? [`+${summary().more} more`] : []),
-    ].join(' · ')
+  const slot = createMemo<Slot>((previous) => {
+    if (!props.working && previous) return previous
+    const step = summary().activeStep
+    if (!step && previous?.step) return { ...previous, done: true }
+    const key = step?.id ?? 'idle'
+    if (previous?.key === key) return { key, step, previous: previous.previous }
+    return { key, step, previous: previous && { ...previous, previous: undefined } }
+  })
+  const phase = createMemo<string>((previous) =>
+    props.working ? (summary().activeStep?.phase ?? 'Thinking') : (previous ?? summary().phase),
+  )
+  const [tucking, setTucking] = createSignal(false)
+  const working = createMemo(() => props.working)
+  createEffect(working, (still, was) => {
+    if (still || !was || reducedMotion()) return undefined
+    setTucking(true)
+    return deadline(tuckMs, () => setTucking(false))
+  })
+  const live = () => props.working || tucking()
+  const where = () =>
+    props.runKey === 'work-after:start'
+      ? 'at start'
+      : `after #${props.runKey.slice('work-after:'.length)}`
   return (
     <Collapsible
-      class="group/work"
+      class="group/work @container"
       onOpenChange={(open) => props.onOpenChange(open)}
       open={props.open}
     >
       <CollapsibleTrigger
-        aria-label={`${props.open ? 'Hide' : 'Show'} work ${props.runKey === 'work-after:start' ? 'at start' : `after #${props.runKey.slice('work-after:'.length)}`}`}
-        class="flex w-full min-w-0 items-center gap-1.5 text-left font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground"
+        aria-label={`${props.open ? 'Hide' : 'Show'} work ${where()}`}
+        class="group/meta flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm text-left font-mono text-[11px] text-muted-foreground/70 transition-colors hover:text-muted-foreground focus-visible:text-muted-foreground"
         data-ui="transcript-meta"
       >
-        <span class="shrink-0">{props.working ? 'Working' : 'Worked'}</span>
-        <Show when={counts()}>
-          <span class="truncate">· {counts()}</span>
-        </Show>
-        <Show when={elapsed() !== undefined}>
-          <span class="shrink-0 tabular-nums">· {formatDuration(elapsed()!)}</span>
-        </Show>
-        <Show when={!props.working && narrative()?.line}>
-          <span class="truncate">· {narrative()?.line}</span>
-        </Show>
-        <ChevronRight
-          aria-hidden="true"
-          class="size-3 shrink-0 transition-transform group-data-open/work:rotate-90"
-        />
-      </CollapsibleTrigger>
-      <Show when={props.working && !props.open}>
-        <div
-          class="mt-1 flex min-w-0 flex-col gap-1 border-l border-border/70 pl-3 font-mono text-[11px] text-muted-foreground"
-          data-ui="live-work"
-        >
-          <Show when={summary().activeStep}>
-            {(step) => (
-              <div class="flex min-w-0 items-center gap-1.5">
-                <ToolStatusIcon class="size-3 shrink-0" state={step().status} />
-                <span class="shrink-0">{step().label}</span>
-                <Show when={step().detail && step().detail !== step().label}>
-                  <span class="truncate">{step().detail}</span>
-                </Show>
-              </div>
-            )}
+        <span class="relative flex size-3 shrink-0 items-center justify-center">
+          <Show when={props.working && !props.open}>
+            <span class="size-1.5 animate-pulse-dot rounded-full bg-brand transition-opacity group-hover/meta:opacity-0" />
           </Show>
-          <div class="flex min-w-0 items-center gap-2">
-            <span class="shrink-0 rounded bg-muted px-1.5 py-0.5">{summary().phase}</span>
-            <Show when={narrative()?.line}>
-              <span class="truncate">{narrative()?.line}</span>
+          <ChevronRight
+            aria-hidden="true"
+            class={cn(
+              'absolute size-3 transition-[transform,opacity] duration-200 group-data-open/work:rotate-90',
+              props.working && !props.open && 'opacity-0 group-hover/meta:opacity-100',
+            )}
+          />
+        </span>
+        <span class="flex min-w-0 shrink items-center gap-1.5">
+          <Show when={props.working} fallback={<span class="shrink-0">Worked</span>}>
+            <Shimmer class="shrink-0 leading-none">Working</Shimmer>
+          </Show>
+          <span class="min-w-0 truncate">
+            <For each={summary().counts} keyed={(count) => count.category}>
+              {(count) => (
+                <>
+                  <span class="text-muted-foreground/40"> · </span>
+                  <Show when={count().count} keyed>
+                    {(n) => (
+                      <span
+                        class={cn('inline-block', props.working && 'animate-tick')}
+                        data-count={n}
+                      >
+                        {count().label}
+                      </span>
+                    )}
+                  </Show>
+                </>
+              )}
+            </For>
+            <Show when={summary().more}>
+              <span class="text-muted-foreground/40"> · </span>+{summary().more} more
             </Show>
-          </div>
-        </div>
-      </Show>
+          </span>
+          <Show when={elapsed() !== undefined}>
+            <span class="shrink-0 text-muted-foreground/50 tabular-nums">
+              {formatDuration(elapsed()!)}
+            </span>
+          </Show>
+        </span>
+        <Show when={!live() && narrative()?.line}>
+          {(line) => (
+            <span class="min-w-0 basis-full truncate pl-[18px] text-muted-foreground/50 @lg:flex-1 @lg:basis-0 @lg:pl-1.5">
+              {line()}
+            </span>
+          )}
+        </Show>
+      </CollapsibleTrigger>
       <CollapsibleContent
-        class="mt-3 flex flex-col gap-3 border-l border-border/70 pl-3"
+        class="mt-3 ml-[5px] flex flex-col gap-3 border-l border-border/70 pl-3"
         data-ui="transcript-steps"
       >
         <For each={props.run.work} keyed={partKey}>
@@ -242,6 +344,57 @@ export function WorkRow(props: {
           )}
         </Show>
       </CollapsibleContent>
+      <Show when={live()}>
+        <div
+          class={cn('grid grid-rows-[1fr]', tucking() && 'animate-tuck')}
+          data-tucking={tucking() ? '' : undefined}
+          data-ui="live-work"
+        >
+          <div
+            class={cn(
+              'ml-[5px] flex min-h-0 flex-col overflow-hidden border-l border-border/70 pl-3 font-mono text-[11px] leading-[18px] text-muted-foreground',
+              props.open ? 'mt-2' : 'mt-1',
+            )}
+          >
+            <Show when={!props.open}>
+              <div class="relative h-[18px] overflow-hidden">
+                <Show when={slot().previous} keyed>
+                  {(previous) => (
+                    <div
+                      aria-hidden="true"
+                      class="absolute inset-0 flex min-w-0 animate-step-out items-center gap-1.5 motion-reduce:hidden"
+                    >
+                      <StepLine done step={previous.step} />
+                    </div>
+                  )}
+                </Show>
+                <Show when={slot().key} keyed>
+                  {(key) => (
+                    <div
+                      class="absolute inset-0 flex min-w-0 animate-step-in items-center gap-1.5"
+                      data-step={key}
+                    >
+                      <StepLine done={slot().done} step={slot().step} />
+                    </div>
+                  )}
+                </Show>
+              </div>
+            </Show>
+            <div class="flex h-[18px] min-w-0 items-center gap-2">
+              <span class="shrink-0 rounded-sm bg-muted px-1 text-[10.5px] leading-[15px] text-foreground/70">
+                {phase()}
+              </span>
+              <Show when={narrative()?.line} keyed>
+                {(line) => (
+                  <span class="min-w-0 animate-fade-in truncate text-muted-foreground/80">
+                    {line}
+                  </span>
+                )}
+              </Show>
+            </div>
+          </div>
+        </div>
+      </Show>
     </Collapsible>
   )
 }

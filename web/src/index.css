@@ -150,6 +150,39 @@
   --animate-sweep: sweep 2.4s linear infinite;
   /* A band gliding edge to edge and back, eased at each end; transform only, so the compositor runs it while the page works. */
   --animate-glide: glide 2.4s ease-in-out infinite alternate;
+  /* A live work step rising into its slot, and the one before it tucking up into the fold above. */
+  --animate-step-in: step-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-step-out: step-out 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* The live step strip folding up into the settled header once the answer starts. */
+  --animate-tuck: tuck 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* A count that just grew settles into place. */
+  --animate-tick: tick 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      transform: translateY(70%);
+    }
+  }
+  @keyframes step-out {
+    to {
+      opacity: 0;
+      transform: translateY(-80%);
+    }
+  }
+  @keyframes tuck {
+    to {
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+  @keyframes tick {
+    from {
+      opacity: 0.4;
+      transform: translateY(-3px);
+    }
+  }
 
   @keyframes shimmer {
     from {

@@ -11,6 +11,7 @@ import type { Accessor } from 'solid-js'
 import { Switch } from '@/components/ui/switch.solid.tsx'
 import {
   api,
+  cn,
   CompactEnabled,
   defineWebExtension,
   getUiState,
@@ -136,23 +137,30 @@ function Settings() {
   const enabled = enabledState()
   const narrator = narratorState()
   return (
-    <div class="space-y-4">
-      <div class="flex items-center justify-between gap-4">
-        <div>
-          <p class="text-sm font-medium">Compact transcript</p>
-          <p class="text-xs text-muted-foreground">Fold work in every conversation.</p>
-        </div>
-        <Switch aria-label="Compact transcript" bind={enabled} />
-      </div>
-      <div class="flex items-center justify-between gap-4">
-        <div>
-          <p class="text-sm font-medium">Live work summary</p>
-          <p class="text-xs text-muted-foreground">
-            One-line background summary while an agent works
-          </p>
-        </div>
-        <Switch aria-label="Live work summary" bind={narrator} disabled={!enabled[0]()} />
-      </div>
+    <div class="flex max-w-xl flex-col gap-3 px-3">
+      <label class="flex items-start justify-between gap-4">
+        <span class="flex flex-col gap-0.5">
+          <span class="text-[12.5px]">Fold work</span>
+          <span class="text-[11.5px] leading-snug text-muted-foreground/80">
+            Tool calls and thinking fold into one line above each answer, in every conversation.
+          </span>
+        </span>
+        <Switch aria-label="Compact transcript" bind={enabled} class="mt-0.5" />
+      </label>
+      <label class={cn('flex items-start justify-between gap-4', !enabled[0]() && 'opacity-50')}>
+        <span class="flex flex-col gap-0.5">
+          <span class="text-[12.5px]">Live work summary</span>
+          <span class="text-[11.5px] leading-snug text-muted-foreground/80">
+            A small model writes one line about what the agent is doing while it works.
+          </span>
+        </span>
+        <Switch
+          aria-label="Live work summary"
+          bind={narrator}
+          class="mt-0.5"
+          disabled={!enabled[0]()}
+        />
+      </label>
     </div>
   )
 }
