@@ -84,7 +84,9 @@ async function fixture() {
     })()
     return { stdout, stderr: '' }
   })
-  const restart = vi.fn<() => Promise<string>>(async () => 'build refused')
+  const restart = vi.fn<(approved: () => Promise<void>) => Promise<string>>(
+    async () => 'build refused',
+  )
   const notice = vi.fn<(message: string) => void>()
   const fakeHost = {
     home: root,
@@ -388,7 +390,24 @@ it('does not persist a suppression guard when activity cancels an in-flight idle
   releaseCheck.resolve()
   await firing
   expect(f.restart).not.toHaveBeenCalled()
-  expect(await readJson(join(f.root, 'update-auto-restart.json'), null)).toBeNull()
+  const attempt = join(f.root, 'update-auto-restart.json')
+  expect(await readJson(attempt, null)).toBeNull()
+  let fileBeforeRestart: unknown = 'unread'
+  f.restart.mockImplementationOnce(async () => {
+    fileBeforeRestart = await readJson(attempt, null)
+    return 'A core swap is already in progress.'
+  })
   await f.advance(IDLE_RESTART_QUIET_MS)
   expect(f.restart).toHaveBeenCalledTimes(1)
+  expect(fileBeforeRestart).toBeNull()
+  expect(await readJson(attempt, null)).toBeNull()
+  f.restart.mockImplementationOnce(async (approved?: () => Promise<void>) => {
+    expect(await readJson(attempt, null)).toBeNull()
+    await approved?.()
+    return ''
+  })
+  await f.answer()
+  await f.advance(IDLE_RESTART_QUIET_MS)
+  expect(f.restart).toHaveBeenCalledTimes(2)
+  expect(await readJson(attempt, null)).toEqual({ at: Date.now(), key: 'head:0' })
 })
