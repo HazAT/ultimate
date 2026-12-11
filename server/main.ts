@@ -1,4 +1,5 @@
 import { createServer as createHttpServer } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import { webAliases } from '../lib/web-alias.ts'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve as resolvePath } from 'node:path'
@@ -32,6 +33,14 @@ const teardown = (step: string) => reportCore({ type: 'teardown', step })
 
 const loopbackPreviewFrameAncestors =
   "frame-ancestors 'self' http://127.0.0.1:* http://localhost:* http://*.localhost:*"
+
+const responseProtections = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+} as const
+const noStore = { 'Cache-Control': 'no-store' } as const
+const isApi = (request: IncomingMessage) =>
+  new URL(request.url ?? '/', 'http://localhost').pathname.startsWith('/api/')
 
 export interface ServerOptions extends HostOptions {
   port?: number
@@ -125,6 +134,10 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
           'Content-Security-Policy',
           [loopbackPreviewFrameAncestors, ...tailnetFrameAncestors].join(' '),
         )
+        for (const [name, value] of Object.entries(responseProtections))
+          response.setHeader(name, value)
+        if (isApi(request))
+          for (const [name, value] of Object.entries(noStore)) response.setHeader(name, value)
         if (await api.handle(request, response)) return
         if (request.method !== 'GET' && request.method !== 'HEAD') {
           response.writeHead(405)
