@@ -5,7 +5,7 @@ import { rebuiltOnOpen, meansNone } from '../../lib/errors.shared.ts'
 import { readJson, updateJson } from '../../lib/json-file.ts'
 import { githubRepo, readGithubRepo } from '../../lib/project-identity.ts'
 import type { GithubRepo } from '../../lib/project-identity.ts'
-import { machineName, postAction, userConfiguredRemotes } from '../../lib/remote.ts'
+import { postAction, remoteMachines } from '../../lib/remote.ts'
 import { within } from '../../lib/timers.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ListAction, PinAction } from './refs.ts'
@@ -146,24 +146,11 @@ type Machine = { machine: string; entries: { name: string; url: string }[] }
 type MachineRead = { at: number; projects?: RunningProject[]; read?: Promise<void> }
 const machineReads = new Map<string, MachineRead>()
 
-const originOf = (url: string) => {
-  const parsed = URL.canParse(url) ? new URL(url) : undefined
-  return parsed?.protocol === 'https:' || parsed?.protocol === 'http:' ? parsed.origin : undefined
-}
-
 async function otherMachines(host: ExtensionHost) {
-  const remotes = (await userConfiguredRemotes(host)).flatMap((remote) => {
-    const url = originOf(remote.url)
-    return url ? [{ ...remote, url }] : []
-  })
-  if (remotes.length === 0) return []
-  const self = await machineName(host)
-  const machines = [
-    ...Map.groupBy(
-      remotes.filter((remote) => remote.machine !== self),
-      (remote) => remote.machine,
-    ),
-  ].map(([machine, entries]): Machine => ({ machine, entries }))
+  const machines = [...(await remoteMachines(host))].map(([machine, entries]): Machine => ({
+    machine,
+    entries,
+  }))
   const lists = await Promise.all(machines.map(machineProjects))
   return lists.flat()
 }

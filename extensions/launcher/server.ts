@@ -8,7 +8,7 @@ import { exec } from '../../lib/exec.ts'
 import { readJson } from '../../lib/json-file.ts'
 import { projectHome } from '../../lib/project-paths.ts'
 import { decisionRoot } from '../../lib/project-setup.ts'
-import { machineName, postAction, userConfiguredRemotes } from '../../lib/remote.ts'
+import { machineName, postAction, remoteMachines } from '../../lib/remote.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import { nextTurn, pace } from '../../lib/timers.shared.ts'
 import type { ActionContext } from '../../server/actions.ts'
@@ -242,10 +242,8 @@ async function remoteScope(
       `Remote launch is disabled on ${here}; set "launcher": { "allowRemote": true } in ~/.ultimate/settings.json to allow it.`,
     )
   if (args.machine === undefined || args.machine === here) return undefined
-  const entries = (await userConfiguredRemotes(host)).filter(
-    (entry) => entry.machine === args.machine,
-  )
-  if (!entries.length)
+  const entries = (await remoteMachines(host)).get(args.machine)
+  if (!entries)
     throw new Error(
       `Unknown machine ${args.machine}; add it to remotes in ~/.ultimate/settings.json`,
     )
@@ -445,8 +443,7 @@ export const actions = {
   config: implementAction(ConfigAction, async (_args, { host }) => {
     const { projectsDir, allowRemote } = await settingsFor(host)
     const here = await machineName(host)
-    const remotes = new Set((await userConfiguredRemotes(host)).map((remote) => remote.machine))
-    remotes.delete(here)
+    const remotes = (await remoteMachines(host)).keys()
     const driver = host.want(InstanceDriver)
     return {
       projectsDir,

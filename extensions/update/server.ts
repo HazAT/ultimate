@@ -13,7 +13,7 @@ import { ignoring, isMissing, meansNone, rebuiltOnOpen, settled } from '../../li
 import { deadline, every, pace } from '../../lib/timers.shared.ts'
 import type { Cancel } from '../../lib/timers.shared.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
-import { machineName, postAction, userConfiguredRemotes } from '../../lib/remote.ts'
+import { postAction, remoteMachines } from '../../lib/remote.ts'
 import { compareUrl } from '../../lib/compare.shared.ts'
 import { exec } from '../../lib/exec.ts'
 import {
@@ -683,23 +683,6 @@ async function apply(
   return result
 }
 
-async function configuredMachines(host: ExtensionHost) {
-  const remotes = await userConfiguredRemotes(host)
-  if (!remotes.length) return new Map<string, typeof remotes>()
-  const self = await machineName(host)
-  return Map.groupBy(
-    remotes.filter((remote) => remote.machine !== self),
-    (remote) => remote.machine,
-  )
-}
-
-const machineTarget = (machine: string, address: string) => {
-  const url = new URL(address)
-  if (url.protocol !== 'http:' && url.protocol !== 'https:')
-    throw new Error(`Configure an HTTP or HTTPS address for ${machine} in user settings`)
-  return { label: machine, url: url.origin }
-}
-
 async function readMachine(
   machine: string,
   entries: { url: string }[],
@@ -709,7 +692,7 @@ async function readMachine(
   try {
     return await Promise.any(
       entries.map(async (entry) => {
-        const target = machineTarget(machine, entry.url)
+        const target = { label: machine, url: entry.url }
         const answer = await postAction(target, 'update', 'state', null, timeout)
         if (
           !isPlainObject(answer) ||
@@ -755,14 +738,14 @@ async function readMachine(
 }
 
 async function updateMachine(host: ExtensionHost, machine: string, signal: AbortSignal) {
-  const entries = (await configuredMachines(host)).get(machine)
+  const entries = (await remoteMachines(host)).get(machine)
   if (!entries) return { ok: false as const, refused: `Unknown remote machine: ${machine}` }
   let failure: unknown
   for (const entry of entries) {
     signal.throwIfAborted()
     try {
       const result = await postAction(
-        machineTarget(machine, entry.url),
+        { label: machine, url: entry.url },
         'update',
         'update',
         null,
@@ -821,7 +804,7 @@ export const actions = {
   }),
   remotes: implementAction(RemotesAction, async (_args, { host, signal }) =>
     Promise.all(
-      [...(await configuredMachines(host))].map(([machine, entries]) =>
+      [...(await remoteMachines(host))].map(([machine, entries]) =>
         readMachine(machine, entries, signal),
       ),
     ),
