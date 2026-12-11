@@ -6,9 +6,10 @@ import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import { LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import type { JsonValue } from '@earendil-works/chord/json'
-import { doneText, fireText, trimLog } from '../types.shared.ts'
+import { doneText, fireNearMiss, fireText, fireWarning, trimLog } from '../types.shared.ts'
 import type { Automation } from '../types.shared.ts'
 import { Automations } from '../server.ts'
+import { describeTrigger } from '../triggers.ts'
 import { context } from '../../../server/harness.ts'
 import { UiState } from '../../../shared/ui-state.ts'
 import { fauxServer, held, removeTemp, temp, until } from '../../../test/helpers.ts'
@@ -31,6 +32,62 @@ it('accepts loose FIRE text, including JSON and an empty payload, only on stdout
   for (const text of ['progress', 'FIREWORKS', ' FIRE done', 'fire done'])
     expect(fireText(text, true)).toBeUndefined()
   expect(fireText('FIRE not a notification', false)).toBeUndefined()
+})
+
+it('flags near-miss FIRE lines on stdout without treating them as fires', () => {
+  // Regression: a watcher printed "FIRE: [...]" four times on stdout, never fired, and missed alerts silently.
+  const nearMisses = [
+    'FIRE: [{"pr":42}]',
+    'FIRE:merged',
+    'FIRE:',
+    'fire: merged',
+    'Fire: check failed',
+    'FIRE-merged',
+    'fire-merged',
+    ' FIRE done',
+    '\tFIRE',
+    '  fire: done',
+    'fire done',
+    'Fire',
+    'fire',
+  ]
+  for (const text of nearMisses) {
+    expect(fireText(text, true)).toBeUndefined()
+    expect(fireNearMiss(text, true)).toBe(true)
+    expect(fireNearMiss(text, false)).toBe(false)
+  }
+  for (const text of [
+    'FIRE',
+    'FIRE done',
+    'FIRE\tfinished',
+    'progress',
+    'FIREWORKS',
+    'firewall ok',
+    'fired 0',
+  ])
+    expect(fireNearMiss(text, true)).toBe(false)
+  expect(fireWarning('FIRE: [{"pr":42}]')).toContain('"FIRE: [{\\"pr\\":42}]"')
+  expect(fireWarning('  FIRE done')).toContain('"  FIRE done"')
+  expect(fireWarning('FIRE: ' + 'x'.repeat(200))).toContain('…')
+  expect(
+    describeTrigger({
+      id: 'A7',
+      name: 'Watch PR',
+      enabled: true,
+      createdAt: 0,
+      updatedAt: 0,
+      subscribers: [],
+      runs: [],
+      fires: 0,
+      script: {
+        ask: 'Watch PR',
+        once: false,
+        conversationId: 1 as ConversationId,
+        state: 'running',
+        warning: fireWarning('FIRE: [alert]'),
+      },
+    }),
+  ).toContain('running (warning: Near-miss FIRE line "FIRE: [alert]" did not fire')
 })
 
 it('reads DONE with optional text only on stdout', () => {

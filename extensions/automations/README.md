@@ -22,7 +22,9 @@ Exactly one per automation:
   (`extensions/dream/README.md`).
 - **Script.** `ask` instead of a schedule: a `watcher` agent writes an executable `run`, tests it by hand until one
   check succeeds and calls `automation resume {id}`. Stdout `FIRE [text]` fires with that one line; stderr and other
-  stdout, including later lines of a multi-line text, are progress. `once` (default true) makes the first FIRE finish
+  stdout, including later lines of a multi-line text, are progress. A stdout line that looks like a near-miss
+  (such as `FIRE:`, `FIRE-`, lowercase `fire`, or leading whitespace before `FIRE`) does not fire, logs a warning in
+  `output.log`, and records `script.warning` in the automation's status until cleared by a valid FIRE or restart. `once` (default true) makes the first FIRE finish
   the automation. A recurring script may print `DONE [text]` and exit 0 to stop cleanly.
   Any other unplanned exit wakes only the watcher, to repair or escalate. The third failure in a row (a FIRE or an hour
   of running resets the count), or a watcher whose turn ends mid-repair, escalates instead: the script stops as

@@ -61,6 +61,7 @@ export type Automation = {
     exitCode?: number
     lastOutputAt?: number
     error?: string
+    warning?: string
   }
   prompt?: string
   agent?: string
@@ -124,6 +125,13 @@ export const isId = (id: string) => /^A[1-9]\d*$/.test(id) || isSlug(id)
 
 export function fireText(line: string, stdout: boolean): string | undefined {
   return stdout && /^FIRE(?:\s|$)/.test(line) ? line.slice(4).trim() : undefined
+}
+export function fireNearMiss(line: string, stdout: boolean): boolean {
+  return stdout && fireText(line, stdout) === undefined && /^\s*fire(?:\s|$|[:-])/i.test(line)
+}
+export function fireWarning(line: string): string {
+  const snippet = line.length > 120 ? `${line.slice(0, 120)}…` : line
+  return `Near-miss FIRE line ${JSON.stringify(snippet)} did not fire (stdout must start with "FIRE " or "FIRE" at column 0)`
 }
 export function doneText(line: string, stdout: boolean): string | undefined {
   return stdout && /^DONE(?:\s|$)/.test(line) ? line.slice(4).trim() : undefined

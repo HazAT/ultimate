@@ -1143,3 +1143,58 @@ it('resumes a script in the same round as the update that resets it, after its o
   await until(async () => (await log()) !== '')
   expect(await log()).toBe('FIRE mine')
 })
+
+it('warns in log and status without firing when stdout prints a near-miss FIRE line', async () => {
+  // Regression: a recurring watcher printed "FIRE: [...]" four times, nothing fired, and alerts were missed silently.
+  const { app, folder } = sharedFixture()
+  const caller = await app.harness.createConversation({ ownership: { kind: 'ownerless' } }, context)
+  const invoke = (action: string, args: JsonValue) =>
+    app.extensions.invoke('automations', action, args, new AbortController().signal, caller.id)
+  const sub = (await invoke('create', {
+    name: 'Watch PR',
+    ask: 'Watch pull request',
+    once: false,
+  })) as Automation
+  const watcher = (await app.harness.conversation(sub.script!.conversationId, context))!
+  await failed(app, watcher.id)
+  await writeRun(
+    folder(sub.id),
+    'echo "FIRE: [finding 1]"; until [ -e second ]; do sleep 0.05; done; echo "FIRE: [finding 2]"; until [ -e go ]; do sleep 0.05; done; echo "FIRE real payload"; echo "DONE clean"',
+  )
+  await invoke('resume', { id: sub.id })
+  const record = async () => (await app.harness.snapshot(Automations, context))!.automations[sub.id]
+
+  await until(async () => !!(await record()).script!.warning)
+  expect((await record()).script!.warning).toContain(
+    'Near-miss FIRE line "FIRE: [finding 1]" did not fire',
+  )
+  await writeFile(join(folder(sub.id), 'second'), '')
+  await until(async () => (await record()).script!.warning?.includes('finding 2') ?? false)
+  const warned = await record()
+  expect(warned.fires).toBe(0)
+  expect(warned.script!.state).toBe('running')
+  expect(warned.script!.warning).toContain('Near-miss FIRE line "FIRE: [finding 2]" did not fire')
+  const listed = ((await invoke('list', {})) as AutomationListItem[]).find((a) => a.id === sub.id)!
+  expect(listed.script!.warning).toBe(warned.script!.warning)
+  const logText = ((await invoke('log', { id: sub.id })) as { text: string }).text
+  expect(logText).toContain(
+    '[ultimate] warning: Near-miss FIRE line "FIRE: [finding 1]" did not fire',
+  )
+  expect(logText).toContain(
+    '[ultimate] warning: Near-miss FIRE line "FIRE: [finding 2]" did not fire',
+  )
+  const callerEntries = (await caller.context(context)).entries.filter(
+    (e) => e.conversationId === caller.id,
+  )
+  expect(callerEntries.filter((e) => e.kind === 'automations.fired')).toHaveLength(0)
+
+  await writeFile(join(folder(sub.id), 'go'), '')
+  await until(
+    async () => (await record()).fires === 1 && (await record()).script!.state === 'stopped',
+  )
+  expect((await record()).script!.warning).toBeUndefined()
+  const firedEntries = (await caller.context(context)).entries.filter(
+    (e) => e.conversationId === caller.id && e.kind === 'automations.fired',
+  )
+  expect(firedEntries.map((e) => (e.data as { text: string }).text)).toEqual(['real payload'])
+})

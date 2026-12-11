@@ -407,6 +407,7 @@ function backend(host: ExtensionHost) {
       sub.script!.state = 'running'
       const crashSweepPid = () => sub.script!.pid
       delete sub.script!.error
+      delete sub.script!.warning
       return {
         result: sub,
         effect: {
@@ -686,6 +687,7 @@ function backend(host: ExtensionHost) {
         a.script.state = 'writing'
         for (const key of [
           'error',
+          'warning',
           'failures',
           'pid',
           'startedAt',

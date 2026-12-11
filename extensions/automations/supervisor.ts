@@ -35,7 +35,9 @@ import type { Automations as Ledger } from './server.ts'
 import {
   doneText,
   FAILURE_LIMIT,
+  fireNearMiss,
   fireText,
+  fireWarning,
   isId,
   isSlug,
   RUN_PROFILE,
@@ -673,6 +675,7 @@ export function supervisor(
         delete saved.script!.exitedAt
         delete saved.script!.exitCode
         delete saved.script!.error
+        delete saved.script!.warning
         await host.emit(tx, Started, { id, pid: child.pid })
       }
     }, BACKGROUND_CONTEXT)
@@ -696,18 +699,27 @@ export function supervisor(
     async function lines() {
       const batch = pendingLines.splice(0)
       if (!run.active) return
-      const path = join(dir, 'output.log')
-      await appendFile(path, batch.map(({ text }) => `${text}\n`).join(''))
-      const output = await readFile(path, 'utf8')
-      const trimmed = trimLog(output)
-      if (trimmed !== output) await writeFile(path, trimmed)
+      const logLines: string[] = []
       const fires: string[] = []
+      let nearMiss: string | undefined
       for (const { text, stdout } of batch) {
+        logLines.push(text)
         const fire = fireText(text, stdout)
-        if (fire !== undefined) fires.push(fire)
+        if (fire !== undefined) {
+          fires.push(fire)
+          nearMiss = undefined
+        } else if (fireNearMiss(text, stdout)) {
+          nearMiss = fireWarning(text)
+          logLines.push(`[ultimate] warning: ${nearMiss}`)
+        }
         const done = doneText(text, stdout)
         if (done !== undefined) run.done = done
       }
+      const path = join(dir, 'output.log')
+      await appendFile(path, logLines.map((entry) => `${entry}\n`).join(''))
+      const output = await readFile(path, 'utf8')
+      const trimmed = trimLog(output)
+      if (trimmed !== output) await writeFile(path, trimmed)
       await host.harness().commit(async (tx) => {
         const saved = (await tx.doc(Automations)).automations[id]
         if (!saved || saved.script!.pid !== child.pid || saved.script!.state !== 'running') return
@@ -715,6 +727,7 @@ export function supervisor(
         for (const fire of fires) {
           if (run.afterFire) return
           resetFailuresOnSuccessfulFire(saved)
+          delete saved.script!.warning
           await fireAutomation(tx, saved, Date.now(), fire)
           if (!saved.enabled) {
             run.stopped = 'pause'
@@ -725,6 +738,7 @@ export function supervisor(
             run.afterFire = true
           }
         }
+        if (nearMiss && !run.afterFire) saved.script!.warning = nearMiss
       }, BACKGROUND_CONTEXT)
       if (run.afterFire && child.pid) {
         run.active = false
