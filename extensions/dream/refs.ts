@@ -119,7 +119,8 @@ export type ToolStats = {
   calls: number
   tools: { name: string; calls: number; failed: number; avgMs: number }[]
   unused: string[]
-  /** The most frequent errors, each with its two newest calls as `#<conversation>/<entry>`. */
+  /** Each tool's 5 most frequent errors, grouped by first line (a codemode script's by its `Script error:` line), each
+   * with its two newest calls as `#<conversation>/<entry>`. */
   errors: {
     name: string
     error: string

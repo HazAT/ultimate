@@ -572,7 +572,7 @@ it('reads tool numbers from the trace, with unused tools and frequent errors', a
     errors: [
       {
         name: 'codemode',
-        error: `Script error:\n${cause}`,
+        error: `Script error: ${cause}`,
         count: 1,
         examples: [{ at: '#8/43' }],
       },
@@ -585,4 +585,39 @@ it('reads tool numbers from the trace, with unused tools and frequent errors', a
     ],
   })
   expect(toolStats(join(await temp(), 'none.sqlite'), ['read']).unused).toEqual(['read'])
+})
+
+it("groups errors by their first line and keeps each tool's own, however often bash fails", async () => {
+  const file = join(await temp(), 'trace.sqlite')
+  const db = new DatabaseSync(file)
+  db.exec(
+    'CREATE TABLE calls (id TEXT, at REAL, ms REAL, kind TEXT, name TEXT, ok INTEGER, error TEXT, args TEXT, conversation INTEGER, entry INTEGER)',
+  )
+  const insert = db.prepare('INSERT INTO calls VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  let id = 0
+  const fail = (name: string, error: string) =>
+    insert.run(String(++id), id, 1, 'tool', name, 0, error, null, 9, id)
+  for (let code = 1; code <= 25; code++)
+    for (let time = 0; time < 30 - code; time++) fail('bash', `Command exited with code ${code}`)
+  for (const [wall, at] of [
+    ['0.1', '4:29'],
+    ['0.3', '9:12'],
+  ])
+    fail(
+      'codemode',
+      `Script failed\nWall time ${wall} seconds\nOutput:\n\nScript error:\nTypeError: value is not iterable\n    at <anonymous> (codemode.js:${at})`,
+    )
+  fail('mcp', 'Invalid regular expression: /(?i)slack/i: Invalid group')
+  db.close()
+  const { errors } = toolStats(file, [])
+  expect(errors.filter((group) => group.name === 'bash').map((group) => group.error)).toEqual(
+    [1, 2, 3, 4, 5].map((code) => `Command exited with code ${code}`),
+  )
+  expect(errors.find((group) => group.name === 'codemode')).toEqual({
+    name: 'codemode',
+    error: 'Script error: TypeError: value is not iterable',
+    count: 2,
+    examples: [{ at: `#9/${id - 1}` }, { at: `#9/${id - 2}` }],
+  })
+  expect(errors.at(-1)).toMatchObject({ name: 'mcp', count: 1 })
 })

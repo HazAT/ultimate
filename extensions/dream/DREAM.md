@@ -140,7 +140,9 @@ tally, `ultimate.entries(<root>)`) are the cheap way in; open a conversation onl
   call ten times is one failure, not ten. Rows without an `entry` (agent model calls) stay separate, cited by trace
   row id. Then add lander rejections, runs the user had to stop, and `watchdog.failure` cards: those report only
   failures watchdog will not retry further, so a chapter often has none. Group by cause; for the top ones propose a fix.
-- **tools** — `stats` gives calls, failures, mean duration and enabled tools never called. Explain the numbers: why a
+- **tools** — `stats` gives calls, failures, mean duration, each tool's 5 most frequent errors and enabled tools
+  never called. A failure counts whether the tool threw or returned an error result (an mcp `isError`, a codemode
+  `Script failed`, a failed screenshot), and every tool that failed shows its own errors. Explain the numbers: why a
   tool fails, which are slow, which unused ones should be taught or removed, what agents did by hand that a tool
   should do.
 - **corrections** — what the user had to say more than once, corrections of the agents' work, and the wishes: what
