@@ -50,7 +50,7 @@ export function ToggleField(props: {
 }
 
 export const inputClass =
-  'w-full rounded-md border border-border/80 bg-background px-2 py-1.5 text-[13px] outline-none placeholder:text-muted-foreground/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 aria-invalid:border-error/70'
+  'w-full rounded-md border border-border/80 bg-background px-2 py-1.5 text-[13px] outline-none placeholder:text-muted-foreground/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-error/70'
 
 export function Segmented<T extends string>(props: {
   value: T

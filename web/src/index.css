@@ -30,14 +30,16 @@
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.56 0.19 25);
   --border: oklch(0.9 0.005 270);
-  --input: oklch(0.86 0.006 270);
-  --ring: oklch(0.55 0.17 300 / 0.55);
+  /* A control appears in its outline alone, so it needs 3:1 against the page and the card it sits on (SC 1.4.11). */
+  --input: oklch(0.64 0.006 270);
+  /* Opaque: a call site that adds its own alpha would composite this twice and halve the indicator's contrast. */
+  --ring: oklch(0.55 0.17 300);
   --brand: oklch(0.52 0.18 300);
   --brand-foreground: oklch(0.98 0.01 300);
-  --success: oklch(0.55 0.14 155);
-  --warning: oklch(0.6 0.14 70);
+  --success: oklch(0.499 0.14 155);
+  --warning: oklch(0.525 0.14 70);
   --note: oklch(0.74 0.11 92);
-  --error: oklch(0.56 0.19 25);
+  --error: oklch(0.52 0.19 25);
   --diff-add: oklch(0.5 0.14 160);
   --diff-del: oklch(0.53 0.18 25);
   --terminal: oklch(0.955 0.003 270);
@@ -70,8 +72,8 @@
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.66 0.18 25);
   --border: oklch(0.275 0.005 270);
-  --input: oklch(0.3 0.006 270);
-  --ring: oklch(0.74 0.13 300 / 0.5);
+  --input: oklch(0.5 0.006 270);
+  --ring: oklch(0.74 0.13 300);
   --brand: oklch(0.75 0.13 300);
   --brand-foreground: oklch(0.2 0.03 300);
   --success: oklch(0.76 0.14 155);
@@ -308,7 +310,8 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    /* The fallback outline: opaque, because a half alpha would put it under the 3:1 a focus indicator needs. */
+    @apply border-border outline-ring;
   }
   /* Everything clickable shows the pointer; a disabled control keeps the default cursor. */
   button,
