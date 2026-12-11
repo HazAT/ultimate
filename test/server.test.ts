@@ -164,7 +164,7 @@ export const actions = { ping: async () => 'pong', revoke: async () => { remove(
     )
     await until(async () => (await wire('/api/models')) === 403)
   })
-  it('answers with nosniff and no-referrer everywhere, and keeps only the API out of the cache', async () => {
+  it('answers with nosniff and a same-origin referrer policy everywhere, and keeps only the API out of the cache', async () => {
     const { server } = await fixture(false, {})
     const headersOf = async (path: string) => {
       const response = await fetch(server.url + path)
@@ -174,7 +174,7 @@ export const actions = { ping: async () => 'pong', revoke: async () => { remove(
     for (const path of ['/', '/api/models']) {
       const headers = await headersOf(path)
       expect(headers.get('X-Content-Type-Options')).toBe('nosniff')
-      expect(headers.get('Referrer-Policy')).toBe('no-referrer')
+      expect(headers.get('Referrer-Policy')).toBe('same-origin')
     }
     // Only the API is kept out of the browser's disk cache: Vite's modules and assets keep their own revalidation.
     expect((await headersOf('/api/models')).get('Cache-Control')).toBe('no-store')

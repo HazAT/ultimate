@@ -36,7 +36,7 @@ const loopbackPreviewFrameAncestors =
 
 const responseProtections = {
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
+  'Referrer-Policy': 'same-origin',
 } as const
 const noStore = { 'Cache-Control': 'no-store' } as const
 const isApi = (request: IncomingMessage) =>
