@@ -1,0 +1,40 @@
+[
+  {
+    "id": "defensive_ceremony",
+    "scope": "prod",
+    "threshold": 0.48,
+    "instructions": "Does the added/changed code (+) in this TypeScript diff hunk contain unnecessary defensive ceremony — such as redundant conditional spreads like `...(x ? { x } : {})` on freshly constructed objects where `x` is `T | undefined` (`exactOptionalPropertyTypes` is off and `JSON.stringify` strips `undefined`), redundant null/undefined checks for invariants already guaranteed, or defensive handling of rare cases that would fail loudly anyway? Do NOT flag spreads that omit `false` booleans, `Object.assign(target, ...)` patches that must not overwrite existing keys, or `{ ...defaults, ...opts }` default merges.",
+    "criteria": {
+      "true": "Contains needless defensive syntax, redundant guards, or unnecessary conditional object spreads on freshly constructed objects copied out of habit rather than required for correctness.",
+      "false": "Every guard, spread, or branch in the added lines protects against a real runtime bug, prevents overwriting keys in an existing target or defaults merge, omits a false boolean, or makes a genuine behavioral distinction."
+    }
+  },
+  {
+    "id": "error_and_side_effect_hygiene",
+    "scope": "prod",
+    "instructions": "Does the added/changed code (+) hand-roll raw error handling or unowned background work — such as raw `.catch(console.error)`, swallowed errors, empty-value fallbacks that look like real results, raw `setTimeout`/`setInterval`, or ad-hoc unowned async side effects — instead of letting errors surface cleanly or using repo helpers (`inProcess`, `rebuiltOnOpen`, `lib/errors.shared.ts`, `lib/timers.shared.ts`)?",
+    "criteria": {
+      "true": "Hand-rolls raw `.catch(console.error)`, swallows an error, turns a failure into an empty fallback that looks like an answer, or bypasses structured error/timer/background-work helpers.",
+      "false": "Error handling, timers, and background work propagate cleanly, use repo helpers (`inProcess`, `rebuiltOnOpen`, `ignoring`, `meansNone`, `lib/timers.shared.ts`), or the hunk has none."
+    }
+  },
+  {
+    "id": "speculative_or_overbuilt",
+    "scope": "prod",
+    "instructions": "Does the added/changed code (+) introduce compatibility shims, single-caller speculative abstractions or options, dead fallback branches, or copy-pasted boilerplate where a simpler direct path exists?",
+    "criteria": {
+      "true": "Adds a compatibility shim, speculative indirection/options for one caller, dead fallback branch, or avoidable boilerplate beyond the simplest direct code.",
+      "false": "Direct, minimal, proportional code with no speculative shims, dead fallbacks, or unnecessary abstraction."
+    }
+  },
+  {
+    "id": "test_restates_implementation",
+    "scope": "test",
+    "threshold": 0.75,
+    "instructions": "Does the added/changed test code (+) restate or mirror internal implementation steps (such as asserting exact internal mock call arguments or duplicating production logic) rather than exercising observable behavior or a real failure case?",
+    "criteria": {
+      "true": "Asserts internal call sequences/arguments on mocks or duplicates implementation logic instead of testing observable behavior or a failure mode.",
+      "false": "Tests observable behavior, real inputs/outputs, or a concrete regression/failure case — including ordinary test harnesses, fixtures, and minimal stubs."
+    }
+  }
+]
