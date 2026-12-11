@@ -624,7 +624,7 @@ index b9de656..8c3985d 100644
      const input = { ...fields, type: "input", status: "placed", entry: entry.id };
      const { id } = await tx.createSubmission(input);
 diff --git a/dist/harness/tool.js b/dist/harness/tool.js
-index 9851ba7..c3f19d2 100644
+index 9851ba7..a1016b0 100644
 --- a/dist/harness/tool.js
 +++ b/dist/harness/tool.js
 @@ -79,7 +79,7 @@ export const ToolTask = defineTask({
@@ -647,6 +647,50 @@ index 9851ba7..c3f19d2 100644
                  }
              });
              if (block !== undefined) {
+@@ -861,9 +863,10 @@ async function finalResult(runtime, input, call, tool, result, reported, context
+     if (retained !== undefined && retained.droppedBytes > 0 && final.output === output) {
+         harness.push(truncated(retained, reported.limits.retain));
+     }
+-    const bounded = boundContent(final.output ?? [], reported.limits);
++    const limits = valueLimits(input, tool, final, reported.limits);
++    const bounded = boundContent(final.output ?? [], limits);
+     if (bounded.droppedBytes > 0)
+-        harness.push(truncated(bounded, reported.limits.retain));
++        harness.push(truncated(bounded, limits.retain));
+     const broken = structuredOutputError(tool, final);
+     if (broken !== undefined) {
+         const { structuredOutput: _dropped, ...rest } = final;
+@@ -917,7 +920,7 @@ async function afterHarnessResult(runtime, input, call, tool, result, truncation
+     const harness = [];
+     if (truncation !== undefined && final.output === result.output)
+         harness.push(truncation);
+-    const limits = outputLimits(tool);
++    const limits = valueLimits(input, tool, final, outputLimits(tool));
+     const bounded = boundContent(final.output ?? [], limits);
+     if (bounded.droppedBytes > 0)
+         harness.push(truncated(bounded, limits.retain));
+@@ -927,6 +930,21 @@ async function afterHarnessResult(runtime, input, call, tool, result, truncation
+         : {};
+     return { ...rest, ...value, output: bounded.content, diagnostics: [...(rest.diagnostics ?? []), ...harness] };
+ }
++/**
++ * What a program gets of a schema-less tool's successful nested call is its output, so that output is bounded at 1 MiB
++ * instead of the tool's limits, which are sized for a model's context: a script that parses or filters a large result
++ * gets all of it. Model-issued calls and error results keep the tool's limits.
++ */
++const NESTED_VALUE_LIMITS = { maxBytes: 1024 * 1024, maxLines: 100_000 };
++function valueLimits(input, tool, final, limits) {
++    if (input.kind !== "nested" || tool?.structuredOutputSchema !== undefined || final.isError === true)
++        return limits;
++    return {
++        maxBytes: Math.max(limits.maxBytes, NESTED_VALUE_LIMITS.maxBytes),
++        maxLines: Math.max(limits.maxLines, NESTED_VALUE_LIMITS.maxLines),
++        retain: limits.retain,
++    };
++}
+ const structuredValidators = new WeakMap();
+ /** Why a result's `structuredOutput` breaks the tool's contract, or `undefined` when it keeps it. */
+ function structuredOutputError(tool, result) {
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
 index 3f8cb4c..755eab1 100644
 --- a/dist/harness/types.d.ts
