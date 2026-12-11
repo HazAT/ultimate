@@ -30,6 +30,7 @@ import {
   imageMimeTypes,
   maxImageBytes,
   maxImages,
+  maxRequestIdLength,
 } from '../shared/protocol.ts'
 import { listModels } from './models.ts'
 import { hostDefault } from '../lib/agents.ts'
@@ -910,6 +911,13 @@ export async function createApi(
                 throw new HttpError(400, 'Invalid whenBusy')
               if (typeof data.text !== 'string') throw new HttpError(400, 'Expected text')
               const length = data.text.length
+              if (
+                data.requestId !== undefined &&
+                (typeof data.requestId !== 'string' ||
+                  !data.requestId.trim() ||
+                  data.requestId.length > maxRequestIdLength)
+              )
+                throw new HttpError(400, 'Invalid requestId')
               const images = data.images === undefined ? [] : data.images
               if (!Array.isArray(images)) throw new HttpError(400, 'Expected images array')
               if (images.length > maxImages) throw new HttpError(413, `At most ${maxImages} images`)
@@ -952,6 +960,7 @@ export async function createApi(
                   type: 'input',
                   content,
                   whenBusy: data.whenBusy,
+                  ...(data.requestId === undefined ? {} : { requestId: data.requestId }),
                   ...(person
                     ? {
                         entry: {

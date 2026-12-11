@@ -120,7 +120,7 @@ it('sends what an agent types as the agent’s, and clears the draft', async () 
   expect(submits()).toEqual([
     {
       path: '/api/conversations/7/submit',
-      body: { text: 'hello', images: [] },
+      body: { text: 'hello', images: [], requestId: expect.any(String) },
       source: 'agent',
     },
   ])
@@ -163,9 +163,15 @@ it('steers on Enter, queues a follow-up on Alt+Enter, cancels a queued input and
     ]),
   ).toMatchObject({ ok: true })
   expect(submits().map(({ body, source }) => [body, source])).toEqual([
-    [{ text: 'steer now', whenBusy: 'steer', images: [] }, 'person'],
-    [{ text: 'after this', whenBusy: 'followUp', images: [] }, 'person'],
-    [{ text: 'agent steer', whenBusy: 'steer', images: [] }, 'agent'],
+    [{ text: 'steer now', whenBusy: 'steer', images: [], requestId: expect.any(String) }, 'person'],
+    [
+      { text: 'after this', whenBusy: 'followUp', images: [], requestId: expect.any(String) },
+      'person',
+    ],
+    [
+      { text: 'agent steer', whenBusy: 'steer', images: [], requestId: expect.any(String) },
+      'agent',
+    ],
   ])
   for (const ref of ['Cancel queued input 80: queued later', 'Stop the run in conversation #8']) {
     const before = harness.posts.length
@@ -215,7 +221,7 @@ it('queues a follow-up from a long press on send', async () => {
   await settle()
   flush()
   expect(submits().map(({ body, source }) => [body, source])).toEqual([
-    [{ text: 'later', whenBusy: 'followUp', images: [] }, 'person'],
+    [{ text: 'later', whenBusy: 'followUp', images: [], requestId: expect.any(String) }, 'person'],
   ])
 })
 
@@ -238,7 +244,12 @@ it('withdraws a queued steer into the next steer, and restores both when the sub
     ['/api/conversations/12/inbox/120/cancel', {}, 'person'],
     [
       '/api/conversations/12/submit',
-      { text: 'first steer\nsecond steer', whenBusy: 'steer', images: [] },
+      {
+        text: 'first steer\nsecond steer',
+        whenBusy: 'steer',
+        images: [],
+        requestId: expect.any(String),
+      },
       'person',
     ],
   ])
@@ -246,6 +257,37 @@ it('withdraws a queued steer into the next steer, and restores both when the sub
     text: 'first steer\nsecond steer',
     error: 'model offline',
   })
+})
+
+it('retries a failed merged steer with the same key, so a lost response is not sent twice', async () => {
+  await show(12, {
+    'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } },
+    'pi.inbox': { items: [{ id: 120, mode: 'steer', content: 'first steer' }] },
+  })
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  harness.failSubmit = true
+  await act([{ ref: 'Prompt for conversation #12', action: 'setValue', args: ['second steer'] }])
+  container
+    .querySelector('#composer-input')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await settle()
+  flush()
+  await show(12, {
+    'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } },
+    'pi.inbox': { items: [] },
+  })
+  const first = submits()[0].body as { text: string; requestId: string }
+  expect(first.text).toBe('first steer\nsecond steer')
+  expect(first.requestId).toEqual(expect.any(String))
+  harness.failSubmit = false
+  container
+    .querySelector('#composer-input')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await settle()
+  flush()
+  expect((submits()[1].body as { requestId: string }).requestId).toBe(first.requestId)
 })
 
 it("leaves a person's queued steer to them when an agent sends or presses ↑ on their page", async () => {
@@ -270,7 +312,7 @@ it("leaves a person's queued steer to them when an agent sends or presses ↑ on
   expect(harness.posts.map(({ path, body, source }) => [path, body, source])).toEqual([
     [
       '/api/conversations/13/submit',
-      { text: 'agent steer', whenBusy: 'steer', images: [] },
+      { text: 'agent steer', whenBusy: 'steer', images: [], requestId: expect.any(String) },
       'agent',
     ],
   ])
@@ -297,7 +339,10 @@ it("keeps an agent's queued message out of the user's steer and out of ↑", asy
     { ref: 'Send prompt to conversation #23', action: 'press' },
   ])
   expect(harness.posts.map(({ path, body }) => [path, body])).toEqual([
-    ['/api/conversations/23/submit', { text: 'my steer', whenBusy: 'steer', images: [] }],
+    [
+      '/api/conversations/23/submit',
+      { text: 'my steer', whenBusy: 'steer', images: [], requestId: expect.any(String) },
+    ],
   ])
   container
     .querySelector('#composer-input')!
@@ -324,7 +369,9 @@ it('shows a draft another tab changed while the composer was away, and sends tha
     'from the other tab',
   )
   await act([{ ref: 'Send prompt to conversation #13', action: 'press' }])
-  expect(submits().map((post) => post.body)).toEqual([{ text: 'from the other tab', images: [] }])
+  expect(submits().map((post) => post.body)).toEqual([
+    { text: 'from the other tab', images: [], requestId: expect.any(String) },
+  ])
 })
 
 it('leaves no live editor when a composer wrapper replaces the composer', async () => {
@@ -386,7 +433,7 @@ it('attaches no dropped file to the composer of a collapsed Dock, and reopens on
     { ref: 'Send prompt to conversation #16', action: 'press' },
   ])
   expect(submits().map((post) => [post.path, post.body])).toEqual([
-    ['/api/conversations/16/submit', { text: 'docked', images: [] }],
+    ['/api/conversations/16/submit', { text: 'docked', images: [], requestId: expect.any(String) }],
   ])
 })
 

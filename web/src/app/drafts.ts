@@ -16,6 +16,8 @@ export type Draft = {
   error?: string
   sending: boolean
   revision: number
+  requestId?: string
+  requestFor?: string
 }
 
 const draftsAndSubmissions = new Map<number | string | undefined, ReturnType<typeof createDraft>>()
@@ -240,5 +242,9 @@ export function clearDraft(draft: DraftStore, snapshot: { text: string; revision
   const editedAfterSubmission = draft.get().revision !== snapshot.revision
   if (editedAfterSubmission) return
   if (draft.key && stored === snapshot.text) localStorage.removeItem(draft.key)
-  draft.set({ text: stored === snapshot.text ? '' : stored })
+  draft.set({
+    text: stored === snapshot.text ? '' : stored,
+    requestId: undefined,
+    requestFor: undefined,
+  })
 }

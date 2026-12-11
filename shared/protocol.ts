@@ -17,11 +17,13 @@ import type { UiSource } from './events.ts'
 export const imageMimeTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 export const maxImageBytes = 2 * 1024 * 1024
 export const maxImages = 4
+export const maxRequestIdLength = 128
 
 export interface SubmitRequest {
   text: string
   images?: { data: string; mimeType: string }[]
   whenBusy?: 'steer' | 'followUp'
+  requestId?: string
 }
 export interface SubmitResponse {
   submissionId: number

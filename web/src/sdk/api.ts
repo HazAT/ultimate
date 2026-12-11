@@ -191,11 +191,13 @@ export function createApi(store: Store, options: { fetch?: typeof fetch } = {}) 
       whenBusy?: SubmitRequest['whenBusy'],
       id?: ConversationId,
       images?: SubmitRequest['images'],
+      requestId: string = crypto.randomUUID(),
     ) =>
       post<SubmitResponse>(conversation(id, 'submit'), {
         text,
         whenBusy,
         images,
+        requestId,
       } satisfies SubmitRequest),
 
     history: async (

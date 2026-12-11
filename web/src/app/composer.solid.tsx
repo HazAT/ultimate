@@ -297,9 +297,15 @@ function ComposerEditor(props: { dock?: boolean }) {
         ? await withdrawQueuedSteer(api, conversationId, inbox(), login())
         : undefined
     const input = withdrawn ? mergedSteer(withdrawn, typed) : typed
+    const held = current.get()
+    const requestId =
+      held.requestFor === input.text && held.requestId ? held.requestId : crypto.randomUUID()
+    current.set({ requestId, requestFor: input.text })
     events.emit('ultimate:sent', { conversationId })
     try {
-      return await writingAs(who, () => api.submit(input.text, mode, conversationId, input.images))
+      return await writingAs(who, () =>
+        api.submit(input.text, mode, conversationId, input.images, requestId),
+      )
     } catch (failure) {
       if (withdrawn) {
         const kept = current.get().revision === typedAt ? storedText(current) : current.get().text
