@@ -40,7 +40,14 @@ function trigger({ runKey, steps, thinking }: WorkNarratorInput) {
   const last = steps.at(-1)
   if (!last && (thinking?.trim().length ?? 0) < 30) return undefined
   const bucket = Math.floor((thinking?.length ?? 0) / 120)
-  return JSON.stringify([runKey, steps.length, last?.name, last?.status, last?.summary, bucket])
+  return JSON.stringify([
+    runKey,
+    steps.length,
+    last?.name,
+    last?.status,
+    last?.summary.slice(0, 140),
+    bucket,
+  ])
 }
 
 function useWorkNarrator(input: Accessor<WorkNarratorInput>) {
@@ -86,6 +93,8 @@ function useWorkNarrator(input: Accessor<WorkNarratorInput>) {
             thinking,
             previousLine: settledLines.get(run),
           })
+          const previousFingerprint = sent()?.fingerprint ?? ''
+          let accepted = false
           setSent({ fingerprint: digest, startedAt, pending: true })
           try {
             const response = await writingAs('app', () =>
@@ -93,19 +102,30 @@ function useWorkNarrator(input: Accessor<WorkNarratorInput>) {
             )
             if (lifetime.signal.aborted || active() !== run) return
             if (response.ok) {
+              accepted = true
               setLive({ key: run, line: response.line })
               settledLines.delete(run)
               settledLines.set(run, response.line)
               if (settledLines.size > 120) settledLines.delete(settledLines.keys().next().value!)
               bumpLineVersion((version) => version + 1)
             } else if (response.reason === 'no-model') {
+              accepted = true
               noModelRunKey = run
+            } else if (response.reason !== 'throttled') {
+              accepted = true
             }
           } catch (error) {
-            if (!isAborted(error)) keepLast(error)
+            if (!isAborted(error)) {
+              accepted = true
+              keepLast(error)
+            }
           } finally {
             if (!lifetime.signal.aborted)
-              setSent({ fingerprint: digest, startedAt, pending: false })
+              setSent({
+                fingerprint: accepted ? digest : previousFingerprint,
+                startedAt,
+                pending: false,
+              })
           }
         }
         createEffect(wait, (ms) =>

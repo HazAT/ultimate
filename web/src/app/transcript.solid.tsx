@@ -195,7 +195,7 @@ function TranscriptView(props: {
         folded.push({ ...row, prompt, key: `work-after:${after}` })
       } else {
         const message = row.entry.model?.[0]
-        if (message?.role === 'user') prompt = textOf(message.content).slice(0, 300)
+        if (message?.role === 'user') prompt = textOf(message.content)
         folded.push(row)
       }
     }

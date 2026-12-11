@@ -305,10 +305,46 @@ it('summarizes live and settled work, including elapsed time, latest thought and
     activeStep: { id: search.id, status: 'streaming', kind: 'tool', detail: 'rg part' },
     thinking: 'Plan\nCheck the references',
     steps: [
-      { name: 'read', summary: 'src/part.ts', result: 'one two', status: 'done' },
+      { name: 'read', summary: 'src/part.ts', result: 'one\ntwo', status: 'done' },
       { name: 'bash', summary: 'rg part' },
     ],
   })
+  const longThinking = `prefix password=demo-password ${'x'.repeat(420)}`
+  const longOutput = `${'y'.repeat(95)} password=output-secret ${'z'.repeat(40)}`
+  const longCommand = `${'echo hi && '.repeat(20)}--user admin:cmd-secret`
+  const longCall = { ...call('bash'), arguments: { command: longCommand } }
+  const longResults = new Map([
+    [
+      longCall.id,
+      {
+        message: {
+          role: 'toolResult' as const,
+          toolName: longCall.name,
+          toolCallId: longCall.id,
+          timestamp: 1900,
+          content: [{ type: 'text' as const, text: longOutput }],
+          isError: false,
+          durationMs: 100,
+        },
+        diagnostics: [],
+      },
+    ],
+  ])
+  const unclipped = summarizeWorkRun(
+    {
+      work: [
+        { entry: entry('pi.assistant', liveMessage([thinking(longThinking), longCall], 1700)) },
+      ],
+      steps: 2,
+    },
+    undefined,
+    longResults,
+    new Map(),
+    true,
+    2000,
+  )
+  expect(unclipped.thinking).toBe(longThinking)
+  expect(unclipped.steps[0]).toMatchObject({ summary: longCommand, result: longOutput })
   expect(
     summarizeWorkRun(run, liveMessage([thinking('first\nLatest')]), results, new Map(), true),
   ).toMatchObject({

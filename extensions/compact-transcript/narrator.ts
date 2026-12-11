@@ -59,7 +59,12 @@ export function digestFingerprint(request: NarrateRequest): string {
   ])
 }
 
-type InFlight = { promise: Promise<NarrateResponse>; waiters: number; controller: AbortController }
+type InFlight = {
+  runKey: string
+  promise: Promise<NarrateResponse>
+  waiters: number
+  controller: AbortController
+}
 type Options = {
   ask: (
     input: string,
@@ -81,6 +86,19 @@ export function createNarrator({
   const inFlight = new Map<number, InFlight>()
   const lastCalls = new Map<number, { runKey: string; at: number }>()
   const cache = new Map<string, { line: string; fingerprint: string }>()
+  let disposed = false
+
+  async function waitForSettlement(flight: InFlight, signal: AbortSignal): Promise<boolean> {
+    if (disposed || signal.aborted) return false
+    const { promise, resolve } = Promise.withResolvers<boolean>()
+    const onAbort = () => resolve(false)
+    signal.addEventListener('abort', onAbort, { once: true })
+    try {
+      return await Promise.race([flight.promise.then(() => !disposed && !signal.aborted), promise])
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+    }
+  }
 
   async function join(flight: InFlight, signal: AbortSignal): Promise<NarrateResponse> {
     flight.waiters++
@@ -106,10 +124,14 @@ export function createNarrator({
     input: NarrateRequest,
     signal: AbortSignal,
   ): Promise<NarrateResponse> {
-    if (signal.aborted) return aborted
-    const active = inFlight.get(conversationId)
-    if (active) return join(active, signal)
     const request = sanitizeNarratorRequest(input)
+    while (true) {
+      if (disposed || signal.aborted) return aborted
+      const active = inFlight.get(conversationId)
+      if (!active) break
+      if (active.runKey === request.runKey) return join(active, signal)
+      if (!(await waitForSettlement(active, signal))) return aborted
+    }
     const key = `${conversationId}:${request.runKey}`
     const cached = cache.get(key)
     if (cached) {
@@ -154,7 +176,7 @@ export function createNarrator({
     const promise = generate().finally(() => {
       if (inFlight.get(conversationId)?.controller === controller) inFlight.delete(conversationId)
     })
-    const flight = { promise, waiters: 0, controller }
+    const flight = { runKey: request.runKey, promise, waiters: 0, controller }
     inFlight.set(conversationId, flight)
     return join(flight, signal)
   }
@@ -162,6 +184,7 @@ export function createNarrator({
   return {
     narrate,
     dispose() {
+      disposed = true
       for (const { controller } of inFlight.values()) controller.abort()
       inFlight.clear()
       lastCalls.clear()

@@ -211,4 +211,102 @@ describe('live narrator', () => {
       warn.mockRestore()
     }
   })
+
+  it('scrubs credentials spanning truncation boundaries before clipping thinking, prompt, summary and result', () => {
+    const boundaryThinking = `lead password=demo-password ${'a'.repeat(395)}`
+    const boundaryPrompt = `${'p'.repeat(290)} token=prompt-secret tail`
+    const boundarySummary = `${'s'.repeat(130)} --user alice:summary-secret`
+    const boundaryResult = `${'r'.repeat(90)} password=result-secret tail`
+    const prompt = buildNarratorPrompt({
+      runKey: 'work-after:1',
+      phase: 'Thinking',
+      prompt: boundaryPrompt,
+      thinking: boundaryThinking,
+      steps: [
+        {
+          kind: 'tool',
+          name: 'bash',
+          summary: boundarySummary,
+          status: 'done',
+          result: boundaryResult,
+        },
+      ],
+    })
+    for (const secret of ['demo-password', 'prompt-secret', 'summary-secret', 'result-secret'])
+      expect(prompt).not.toContain(secret)
+    expect(prompt.length).toBeLessThanOrEqual(1800)
+  })
+
+  it('isolates concurrent requests for different runs on one conversation while keeping one in flight', async () => {
+    let active = 0
+    let maxActive = 0
+    const first = Promise.withResolvers<{ ok: true; text: string }>()
+    const second = Promise.withResolvers<{ ok: true; text: string }>()
+    const ask = vi.fn<Parameters<typeof createNarrator>[0]['ask']>(async (input) => {
+      active++
+      maxActive = Math.max(maxActive, active)
+      try {
+        return input.includes('old step') ? await first.promise : await second.promise
+      } finally {
+        active--
+      }
+    })
+    const narrator = createNarrator({ ask, minIntervalMs: 4500 })
+    const oldReq = {
+      ...digest,
+      runKey: 'work-after:old',
+      steps: [
+        { kind: 'tool' as const, name: 'read', summary: 'old step', status: 'running' as const },
+      ],
+    }
+    const newReq = {
+      ...digest,
+      runKey: 'work-after:new',
+      steps: [
+        { kind: 'tool' as const, name: 'read', summary: 'new step', status: 'running' as const },
+      ],
+    }
+
+    const oldCall = narrator.narrate(1, oldReq, signal())
+    const newCallA = narrator.narrate(1, newReq, signal())
+    const waitingAbort = new AbortController()
+    const newCallAborted = narrator.narrate(1, newReq, waitingAbort.signal)
+    const newCallB = narrator.narrate(1, newReq, signal())
+
+    expect(ask).toHaveBeenCalledTimes(1)
+    waitingAbort.abort()
+    await expect(newCallAborted).resolves.toEqual({ ok: false, reason: 'aborted' })
+
+    first.resolve(line('Reading old work'))
+    await expect(oldCall).resolves.toEqual({ ok: true, line: 'Reading old work' })
+    second.resolve(line('Reading new work'))
+    await expect(Promise.all([newCallA, newCallB])).resolves.toEqual([
+      { ok: true, line: 'Reading new work' },
+      { ok: true, line: 'Reading new work' },
+    ])
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(maxActive).toBe(1)
+  })
+
+  it('does not start a queued different-run request after dispose', async () => {
+    const first = Promise.withResolvers<{ ok: true; text: string }>()
+    const ask = vi.fn<Parameters<typeof createNarrator>[0]['ask']>(
+      async (_input, askSignal) =>
+        new Promise((resolve) => {
+          askSignal.addEventListener('abort', () => resolve({ ok: false, reason: 'error' }), {
+            once: true,
+          })
+          first.promise.then(resolve, () => resolve({ ok: false, reason: 'error' }))
+        }),
+    )
+    const narrator = createNarrator({ ask })
+    const oldCall = narrator.narrate(1, { ...digest, runKey: 'work-after:old' }, signal())
+    const newCall = narrator.narrate(1, { ...digest, runKey: 'work-after:new' }, signal())
+    narrator.dispose()
+    await expect(Promise.all([oldCall, newCall])).resolves.toEqual([
+      { ok: false, reason: 'aborted' },
+      { ok: false, reason: 'aborted' },
+    ])
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
 })

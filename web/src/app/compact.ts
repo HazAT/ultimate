@@ -268,11 +268,15 @@ const stepNames: Record<WorkCategory, string> = {
 
 const oneLine = (text: string, length: number) => text.trim().replace(/\s+/g, ' ').slice(0, length)
 
-function callSummary(call: ToolCall) {
+function callTarget(call: ToolCall) {
   const args = call.arguments
   const target =
     args?.command ?? args?.path ?? args?.query ?? args?.url ?? args?.action ?? args?.agent
-  return typeof target === 'string' ? oneLine(target, 180) : call.name
+  return typeof target === 'string' ? target : call.name
+}
+
+function callSummary(call: ToolCall) {
+  return oneLine(callTarget(call), 180)
 }
 
 export function summarizeWorkRun(
@@ -312,12 +316,13 @@ export function summarizeWorkRun(
     const { category, phase } = classifyToolStep(call.name, call.arguments)
     recordStep(call.id, category)
     const summary = callSummary(call)
-    const output = oneLine(view.output, 100)
+    const target = callTarget(call)
+    const output = view.output.trim()
     narratorSteps.delete(call.id)
     narratorSteps.set(call.id, {
       kind: 'tool',
       name: call.name,
-      summary,
+      summary: target,
       status: view.status,
       ...(output ? { result: output } : {}),
     })
@@ -349,7 +354,7 @@ export function summarizeWorkRun(
       if (block.type === 'thinking' && (block.thinking.trim() || block.redacted)) {
         const id = `thought:${key}:${index}`
         recordStep(id, 'thought')
-        thinking = block.redacted ? undefined : block.thinking.trim().slice(-400)
+        thinking = block.redacted ? undefined : block.thinking.trim()
         if (busy && streaming) {
           activeThought = {
             id,
