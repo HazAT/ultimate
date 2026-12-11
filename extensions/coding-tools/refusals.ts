@@ -161,6 +161,33 @@ function onlyRequestUrl(args: readonly string[]) {
 }
 
 const probes = new Set(['-V', '--version', '-h', '--help', '-l', '--list'])
+const lookups = new Set(['ps', 'pgrep', 'pidof', 'lsof', 'fuser'])
+const xargsValues =
+  /^(-[nIPLsdEa]|--(max-args|replace|max-procs|max-lines|max-chars|delimiter|eof|arg-file))$/
+
+type Flags = { interruptible?: boolean; background?: boolean; fromLookup?: boolean }
+
+const runsLookup = (node: PipelineNode | Statement): boolean =>
+  node.type === 'Statement'
+    ? node.command.type === 'AndOr'
+      ? node.command.commands.some(runsLookup)
+      : runsLookup(node.command)
+    : node.type === 'Pipeline'
+      ? node.commands.some(runsLookup)
+      : node.type === 'Command' && lookups.has(program(node)[0] ?? '')
+
+const substitutesLookup = (parts: readonly WordPart[] = []): boolean =>
+  parts.some((part) =>
+    part.type === 'DoubleQuoted'
+      ? substitutesLookup(part.parts)
+      : part.type === 'CommandExpansion' && !!part.script?.commands.some(runsLookup),
+  )
+
+function xargsKill(args: readonly string[]) {
+  let index = 0
+  while (args[index]?.startsWith('-')) index += xargsValues.test(args[index]) ? 2 : 1
+  return args[index] === 'kill' ? args.slice(index + 1) : undefined
+}
 
 function seconds(duration: string) {
   const match = /^(\d+(?:\.\d+)?)([smhd]?)$/.exec(duration)
@@ -170,16 +197,24 @@ function seconds(duration: string) {
 
 function commandRefusal(
   command: Command,
-  flags: { interruptible?: boolean; background?: boolean },
+  flags: Flags,
   homes: readonly string[],
 ): string | undefined {
   const all = program(command)
   const [name = '', ...args] = all
+  const killArgs = name === 'kill' ? args : name === 'xargs' ? xargsKill(args) : undefined
+  const killsLookup =
+    killArgs !== undefined &&
+    !killArgs.includes('-0') &&
+    (flags.fromLookup ||
+      (name === 'kill' &&
+        command.args.some((word) => word.type === 'Word' && substitutesLookup(word.parts))))
   if (
     ((name === 'pkill' || name === 'killall') && !args.some((arg) => probes.has(arg))) ||
-    (name === 'fuser' && args.includes('-k'))
+    (name === 'fuser' && args.includes('-k')) ||
+    killsLookup
   )
-    return `\`${name}\` stops processes by name or port, which hits other conversations' servers or Ultimate itself. Stop a process you started with \`background: true\` by its process group: \`kill -- -<pgid>\`, with the pgid from that call's result (\`Started in the background as process group <pgid>\`); leave processes you did not start alone.`
+    return `${killsLookup ? '`kill` on PIDs from a process lookup' : `\`${name}\``} stops processes by name or port, which hits other conversations' servers or Ultimate itself. Stop a process you started with \`background: true\` by its process group: \`kill -- -<pgid>\`, with the pgid from that call's result (\`Started in the background as process group <pgid>\`); leave processes you did not start alone.`
   if (httpClients.has(name) && /^\/api\/restart\/?$/.test(onlyRequestUrl(args)?.pathname ?? ''))
     return 'Restarting the host through `/api/restart` skips the checks the `restart` tool makes. Call the `restart` tool instead, after the change has landed in the running clone.'
   if (name === 'sleep' && !flags.interruptible && !flags.background) {
@@ -203,7 +238,7 @@ function commandRefusal(
 
 function nodeRefusal(
   node: PipelineNode | CompoundList | Statement,
-  flags: { interruptible?: boolean; background?: boolean },
+  flags: Flags,
   homes: readonly string[],
 ): string | undefined {
   const each = (nodes: readonly (PipelineNode | CompoundList | Statement)[]) => {
@@ -222,8 +257,15 @@ function nodeRefusal(
       return each(node.commands)
     case 'Command':
       return commandRefusal(node, flags, homes)
-    case 'Pipeline':
-      return each(node.commands)
+    case 'Pipeline': {
+      let fromLookup = flags.fromLookup
+      for (const child of node.commands) {
+        const found = nodeRefusal(child, { ...flags, fromLookup }, homes)
+        if (found) return found
+        fromLookup ||= runsLookup(child)
+      }
+      return undefined
+    }
     case 'Redirected':
     case 'Time':
     case 'Negation':
