@@ -3,9 +3,10 @@ import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef } from '../../shared/extension-api.ts'
 
 /**
- * `{ source, at?, text, images? }` → `{ id }`: fork `source` with full history as a thread and post `text` (and pasted
- * `images`) there as the user's first message; the thread answers, the source does not. Without `at` it forks after
- * the source's last finished answer; with `at`, after that entry (and the tool results that close it).
+ * `{ source, at?, text, images? }` → `{ id }`: fork `@ultimate` or a standing agent (`label === 'agent'`) with full
+ * history as a thread and post `text` (and pasted `images`) there as the user's first message; the thread answers,
+ * the source does not. Without `at` it forks after the source's last finished answer; with `at`, after that entry
+ * (and the tool results that close it). Rejects non-`agent` sources.
  */
 export const StartAction = actionRef<
   {

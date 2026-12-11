@@ -47,27 +47,30 @@ import {
   useOpenThread,
 } from './state.solid.tsx'
 
+const isStandingAgent = (label: string | undefined) => label === 'agent'
+
 function useComposerMode() {
   const [modes, setModes] = useExtensionUiState<Record<string, 'thread'>>('mode', {})
   const shown = useConversationId()
+  const summary = useConversationSummary(shown)
+  const allowed = () => shown() !== undefined && isStandingAgent(summary()?.label)
   const thread = () => {
     const id = shown()
-    return id !== undefined && modes()[id] === 'thread'
+    return id !== undefined && allowed() && modes()[id] === 'thread'
   }
   const set = (on: boolean) => {
     const id = shown()
-    if (id === undefined) return
+    if (id === undefined || !allowed()) return
     const { [id]: _reply, ...rest } = modes()
     setModes(on ? { ...rest, [id]: 'thread' } : rest)
   }
-  return { shown, thread, set }
+  return { shown, allowed, thread, set }
 }
 
 function ThreadComposer(props: SolidComposerProps) {
-  const { shown, thread, set } = useComposerMode()
+  const { shown, allowed, thread } = useComposerMode()
   const { open } = useOpenThread()
   const scoped = useContext(ConversationScope) !== null
-  const summary = useConversationSummary(shown)
   const target = createMemo((): ComposerTarget | undefined =>
     thread()
       ? {
@@ -78,19 +81,13 @@ function ThreadComposer(props: SolidComposerProps) {
             const source = shown()!
             const who = writerNow()
             const { id } = await api.action(StartAction, { source, text, images: [...images] })
-            writingAs(who, () => {
-              set(false)
-              open(source, { thread: id })
-            })
+            writingAs(who, () => open(source, { thread: id }))
           },
         }
       : undefined,
   )
   return (
-    <Show
-      when={!scoped && !props.dock && shown() !== undefined && summary()?.label !== 'thread'}
-      fallback={props.core}
-    >
+    <Show when={!scoped && !props.dock && allowed()} fallback={props.core}>
       <div
         class={cn(
           'contents',
@@ -108,22 +105,21 @@ function ThreadComposer(props: SolidComposerProps) {
 const TOGGLE_MODE = 'threads:toggle-mode'
 
 function ModeToggle() {
-  const { shown, thread, set } = useComposerMode()
+  const { allowed, thread, set } = useComposerMode()
   useEvent(TOGGLE_MODE, () => set(!thread()))
-  const summary = useConversationSummary(shown)
   return (
-    <Show when={shown() !== undefined && summary()?.label !== 'thread'}>
+    <Show when={allowed()}>
       <Toggle
-        aria-label="New thread"
+        aria-label="Start conversations in a thread"
         bind={[thread, set]}
-        class="ml-auto h-5 shrink-0 gap-1.5 rounded-full px-2 font-mono text-[10.5px] font-normal text-muted-foreground hover:text-foreground data-pressed:bg-brand/15 data-pressed:text-brand"
+        class="ml-auto h-5 min-w-0 max-w-full shrink-[0.01] gap-1.5 rounded-full px-2 font-mono text-[10.5px] font-normal text-muted-foreground hover:text-foreground data-pressed:bg-brand/15 data-pressed:text-brand"
         size={null}
-        title="Send the next message as a new thread: it answers beside this conversation, which carries on. Tab in the prompt box switches it (plain Tab only, not inside a menu)."
+        title="While on, messages sent here start new threads beside this conversation, which carries on. Tab in the prompt box switches it (plain Tab only, not inside a menu)."
         variant="ghost"
       >
-        <MessagesSquare aria-hidden="true" class="size-3" />
-        new thread
-        <Kbd class="h-4 bg-transparent px-0 font-mono text-[10px] text-muted-foreground/70 pointer-coarse:hidden!">
+        <MessagesSquare aria-hidden="true" class="size-3 shrink-0" />
+        <span class="truncate">Start conversations in a thread</span>
+        <Kbd class="h-4 bg-transparent px-0 font-mono text-[10px] text-muted-foreground/70 max-sm:hidden! pointer-coarse:hidden!">
           ⇥ Tab
         </Kbd>
       </Toggle>
@@ -133,11 +129,14 @@ function ModeToggle() {
 
 function ThreadAction(props: { entry: EntryRecord; text: string }) {
   const { open } = useOpenThread()
+  const summary = useConversationSummary(() => props.entry.conversationId)
   const byEntry = useThreadsByEntry(() => props.entry.conversationId)
   const existing = () => byEntry().get(props.entry.id)?.[0]
   const docked = useContext(ConversationScope) !== null
   return (
-    <Show when={!docked && props.entry.kind !== 'threads.note'}>
+    <Show
+      when={!docked && props.entry.kind !== 'threads.note' && isStandingAgent(summary()?.label)}
+    >
       <Button
         aria-label={`Thread on message #${props.entry.id}`}
         class="h-auto rounded p-0.5 font-normal hover:text-foreground [&_svg]:size-3"
@@ -172,7 +171,7 @@ function ThreadPanel() {
         keyed
         fallback={
           <p class="p-4 text-[13px] text-muted-foreground">
-            No thread open. Switch the prompt box to new thread and send, or use Thread on any
+            No thread open. Switch on Start conversations in a thread and send, or use Thread on any
             message.
           </p>
         }
@@ -354,13 +353,13 @@ export default defineWebExtension({
   commands: [
     {
       id: 'threads.mode',
-      title: 'Switch between reply and new thread',
+      title: 'Toggle starting conversations in a thread',
       keys: 'tab',
       whileTyping: true,
       when: (context) => {
         const id = context.conversationId
         if (id === undefined || id !== getState().view?.conversation.id) return false
-        return getState().conversations.find((item) => item.id === id)?.label !== 'thread'
+        return isStandingAgent(getState().conversations.find((item) => item.id === id)?.label)
       },
       run: () => events.emit(TOGGLE_MODE, null),
     },
