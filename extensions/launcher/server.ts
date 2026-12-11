@@ -1,4 +1,4 @@
-import { lstat, mkdir, realpath, stat } from 'node:fs/promises'
+import { lstat, mkdir, realpath, rm, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ProjectTrustStore } from '@earendil-works/pi-coding-agent'
 import { defineExtension } from '@earendil-works/pi-durable'
@@ -154,15 +154,20 @@ async function prepare(
     )
   await mkdir(target)
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
-  if (repository) {
-    await exec('git', ['-c', 'protocol.file.allow=never', 'clone', '--', args.url!, target], {
-      cwd: parent,
-      env: { ...env, GIT_ALLOW_PROTOCOL: 'https:ssh' },
-      timeout: 120_000,
-      signal,
-    })
-  } else {
-    await exec('git', ['init'], { cwd: target, env, signal })
+  try {
+    if (repository) {
+      await exec('git', ['-c', 'protocol.file.allow=never', 'clone', '--', args.url!, target], {
+        cwd: parent,
+        env: { ...env, GIT_ALLOW_PROTOCOL: 'https:ssh' },
+        timeout: 120_000,
+        signal,
+      })
+    } else {
+      await exec('git', ['init'], { cwd: target, env, signal })
+    }
+  } catch (error) {
+    await rm(target, { recursive: true, force: true }).catch(ignoring(isMissing))
+    throw error
   }
   return target
 }
@@ -351,7 +356,9 @@ async function launch(
   const options = optionsFor(host, projectRoot, known?.home)
   const running = known?.running !== undefined || known?.current === true
   if (!running) await driverFor(host).start(options)
-  const { url, corePid } = await waitReady(options, { signal })
+  const { url, corePid } = known?.current
+    ? { url: host.system().process.url, corePid: process.pid }
+    : await waitReady(options, { signal })
   const name =
     known?.name ??
     (await host.projects()).find((project) => project.root === projectRoot)?.name ??
@@ -396,7 +403,11 @@ function afterResponse(why: string, work: () => Promise<void>) {
   nextTurn(() => inProcess(why, work()))
 }
 
-export default defineExtension({ name: 'launcher' })
+export default function launcherExtension(host: ExtensionHost) {
+  host.want(InstanceDriver)
+  host.want(TailscaleApi)
+  return defineExtension({ name: 'launcher' })
+}
 export const pollActions = ['stopped']
 
 export const actions = {
@@ -431,7 +442,12 @@ export const actions = {
     )
     return projects
       .filter((project) => project !== undefined)
-      .toSorted((a, b) => (b.openedAt ?? 0) - (a.openedAt ?? 0))
+      .toSorted(
+        (a, b) =>
+          (b.openedAt ?? 0) - (a.openedAt ?? 0) ||
+          a.name.localeCompare(b.name) ||
+          a.root.localeCompare(b.root),
+      )
   }),
   start: implementAction(StartAction, async (input, ctx) => {
     const { host, signal } = ctx
