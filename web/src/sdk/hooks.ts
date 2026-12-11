@@ -712,7 +712,7 @@ const noInbox: readonly InboxItem[] = []
  * `keeps(call)` for calls that stay visible, `thread` and `summary` for its receded stretches. It follows the root
  * documents the contributions read.
  */
-export function useCompact() {
+export function useCompact(options?: { always?: boolean }) {
   const records = useExtensions()
   const { state } = shared()
   const id = useConversationId()
@@ -749,8 +749,7 @@ export function useCompact() {
       : state().conversations.find((summary) => summary.id === shown)
   })
   return createMemo(() => {
-    const preference = enabled().at(-1)?.()
-    if (preference === false) return undefined
+    if (!options?.always && enabled().at(-1)?.() === false) return undefined
     const report = (extension: string, error: unknown) => reportWhen('compact', extension, error)
     const compact = compactTools(records(), conversation(), docs(), report)
     if (!compact) return undefined

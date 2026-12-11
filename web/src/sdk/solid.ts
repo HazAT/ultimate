@@ -244,6 +244,8 @@ export { Conversation, Dock, Panels, Sidebar, StatusLine } from '../app/shell.so
  * chats use. Only the conversation's own entries show, so a fork hides the history it inherited.
  */
 export { Transcript as ConversationTranscript } from '../app/transcript.solid.tsx'
+/** The scoped conversation's active condensed work row alone, without nested scroll, actions or transcript.end slots. */
+export { LiveWork } from '../app/transcript-folds.solid.tsx'
 /** The prompt box of the scoped or shown conversation alone, without its transcript; wrap it in `ComposerRedirect` to send elsewhere. */
 export { Composer } from '../app/composer.solid.tsx'
 /**
