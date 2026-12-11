@@ -156,7 +156,7 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
               This one stays on disk; you can come back any time.
             </p>
           </div>
-          <label class="flex max-w-full items-center rounded-md border border-border bg-background font-mono text-[12.5px] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/30 sm:w-fit">
+          <label class="flex max-w-full items-center rounded-md border border-border bg-background font-mono text-[12.5px] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring sm:w-fit">
             <span class="shrink-0 border-r border-border/70 px-2 py-1 text-muted-foreground">
               Chapter {number()} ·
             </span>

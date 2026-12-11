@@ -156,7 +156,7 @@ function Calls(props: { run: LaneRun; conversation: number }) {
             <AccordionHeader>
               <AccordionTrigger
                 aria-label={`Inspect call ${index + 1} in #${props.conversation}: ${call().name}`}
-                class="flex min-h-0 w-full min-w-0 items-start justify-start gap-1.5 rounded-none px-2 py-px text-left text-[length:inherit] leading-[inherit] font-normal hover:bg-muted/50 hover:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-open:text-muted-foreground"
+                class="flex min-h-0 w-full min-w-0 items-start justify-start gap-1.5 rounded-none px-2 py-px text-left text-[length:inherit] leading-[inherit] font-normal hover:bg-muted/50 hover:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring data-open:text-muted-foreground"
               >
                 <span class="w-14 shrink-0 tabular-nums text-muted-foreground/60">
                   {clock(call().at)}

@@ -211,7 +211,7 @@ function AgentName(props: { view: View }) {
       {(name) => (
         <Button
           aria-label={`Open the ${name()} definition (#${props.view.childId() ?? '?'}, call ${props.view.label()})`}
-          class="pointer-events-auto block h-auto max-w-[16ch] shrink-0 truncate p-0 font-sans text-[13px] font-medium text-foreground underline decoration-muted-foreground/40 decoration-dotted underline-offset-[3px] hover:text-brand hover:decoration-brand focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+          class="pointer-events-auto block h-auto max-w-[16ch] shrink-0 truncate p-0 font-sans text-[13px] font-medium text-foreground underline decoration-muted-foreground/40 decoration-dotted underline-offset-[3px] hover:text-brand hover:decoration-brand focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           onClick={() => events.emit('subagents:open-definition', { name: name() })}
           size={null}
           title={`Open the ${name()} definition`}

@@ -11,7 +11,7 @@ import type { Draft } from './state.web.ts'
 
 const mark =
   'size-3 transition-[scale,opacity] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] starting:scale-40 starting:opacity-0'
-const ring = 'outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
+const ring = 'outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 const optionClass =
   'group/option flex h-auto min-h-9 w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] leading-snug font-normal whitespace-normal motion-safe:active:scale-[0.995] max-md:min-h-11'

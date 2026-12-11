@@ -58,7 +58,7 @@ export function PinnedQuestion(props: { message: number; fork: ConversationId; f
         >
           <CollapsibleTrigger
             aria-label={`Pinned question #${props.message}`}
-            class="group/question flex w-full shrink-0 items-center justify-start gap-2 rounded-none px-3 py-1.5 text-left font-mono text-[11px] font-normal whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            class="group/question flex w-full shrink-0 items-center justify-start gap-2 rounded-none px-3 py-1.5 text-left font-mono text-[11px] font-normal whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
           >
             <MessageCircleQuestionIcon class="size-3.5 shrink-0 text-brand" />
             <span class="min-w-0 flex-1 truncate">
