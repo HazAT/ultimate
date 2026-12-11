@@ -65,7 +65,7 @@ import type { UiUpdate, Widen } from './ui-state.ts'
 import type { State } from './store.ts'
 import { compactDocs, compactTools, provisionsOf } from './registry.ts'
 import { CompactEnabled } from './types.ts'
-import type { RootDocs, CompactRow, ComposerTarget, ShortcutMap } from './types.ts'
+import type { RootDocs, ComposerTarget, ShortcutMap } from './types.ts'
 import type { ConversationSummary, RestartRequest } from '../../../shared/protocol.ts'
 import type { ToolCall } from '@earendil-works/pi-ai'
 import type { TranscriptFrame } from './transcript-frame.ts'
@@ -140,10 +140,8 @@ export { attention, defineWebExtension, definePoint, provide } from './types.ts'
 /** Typed props of tool, entry, inbox and composer renderers. */
 export type {
   CommandContribution,
-  CompactRow,
   DocumentProps,
   CodeBlockRenderer,
-  CompactSummaryProps,
   InlineCodeRenderer,
   LinkRenderer,
   Point,
@@ -757,12 +755,10 @@ export function useCompact() {
     const compact = compactTools(records(), conversation(), docs(), report)
     if (!compact) return undefined
     const rootDocs = docs()
-    const { thread } = compact
     return {
       keeps: (call: ToolCall) => compact.keeps(call, rootDocs),
       quiet: compact.quiet,
-      thread: thread && ((row: CompactRow) => thread(row, rootDocs)),
-      summary: compact.summary,
+      work: compact.work,
     }
   })
 }

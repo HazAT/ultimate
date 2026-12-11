@@ -1,4 +1,3 @@
-import type { ToolCall } from '@earendil-works/pi-ai'
 import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
 import { createMemo } from 'solid-js'
 import type { Accessor } from 'solid-js'
@@ -6,7 +5,6 @@ import {
   openPanel,
   ROOT,
   useAction,
-  useCompact,
   useConversationId,
   useConversations,
   useExtensionUiState,
@@ -129,27 +127,14 @@ function useToolOwners() {
   })
 }
 
-function isInlineHost(entry: EntryRecord, compact: ReturnType<ReturnType<typeof useCompact>>) {
-  if (entry.kind === 'pi.user') return true
-  if (entry.kind !== 'pi.assistant') return false
-  if (!compact?.thread) return true
-  const message = entry.model?.[0]
-  const calls =
-    message?.role === 'assistant'
-      ? message.content.filter(
-          (part): part is ToolCall => part.type === 'toolCall' && compact.keeps(part),
-        )
-      : []
-  return compact.thread({ entry, calls }) === true
-}
+const isInlineHost = (entry: EntryRecord) =>
+  entry.kind === 'pi.user' || entry.kind === 'pi.assistant'
 
 export function useInlineThreadHosts() {
   const transcript = useTranscript()
-  const compact = useCompact()
   return createMemo(() => {
     const hosts = new Set<EntryId>()
-    const folding = compact()
-    for (const entry of transcript()) if (isInlineHost(entry, folding)) hosts.add(entry.id)
+    for (const entry of transcript()) if (isInlineHost(entry)) hosts.add(entry.id)
     return hosts
   })
 }

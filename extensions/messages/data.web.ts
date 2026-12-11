@@ -1,13 +1,9 @@
-import { parseConversationId } from '../../lib/ids.shared.ts'
 import { formatTime } from '@/sdk/format.ts'
 import { waitsOn } from '../../lib/waits.web.ts'
 import type { Wait, WaitFacts } from '../../lib/waits.web.ts'
 import type { EntryRecord, ConversationId } from '@earendil-works/pi-durable'
 import { closedWord, isOpen, isOwed, openQuestion } from '../../lib/message-state.shared.ts'
 import type { MessagesData, Message, Remote } from './refs.ts'
-import { MessageEntry } from '../entries/refs.ts'
-import { LanderReportEntry } from '../workspaces/refs.ts'
-import { ASK } from './ask.shared.ts'
 
 export { closedWord, isOpen, isOwed, openQuestion }
 
@@ -103,11 +99,6 @@ export const stateTone: Partial<Record<ConversationState, string>> = {
   failed: 'text-error',
 }
 
-export const ultimateCompact = (
-  conversation: { id: number },
-  standing: Readonly<Record<string, unknown>> | null | undefined,
-) => standing?.ultimate === conversation.id
-
 export const sentBy = (messages: readonly Message[], call: string) =>
   messages.filter(
     (message) =>
@@ -121,50 +112,6 @@ export const scriptMessaged = (
   log: Readonly<MessagesData> | null | undefined,
 ) => call.name === 'codemode' && sentBy(log?.messages ?? [], call.id).length > 0
 
-const hiddenUncountedCompactKinds = new Set([
-  'board.wake',
-  'board.open',
-  'board.answered',
-  'setup.note',
-  'goal.note',
-  'subagents.note',
-  'watchdog.left-out',
-])
-
-const agentTrafficKinds = new Set([
-  'lineage.note',
-  'lineage.woken',
-  'subagents.report',
-  'subagents.instruction',
-  'workspaces.lander-report',
-])
-
-export function backgroundRow({
-  entry,
-  calls,
-}: {
-  entry: EntryRecord
-  calls: readonly { id: string; name: string; arguments: unknown }[]
-}): boolean | 'hidden' {
-  if (hiddenUncountedCompactKinds.has(entry.kind)) return 'hidden'
-  if (landed(entry)) return false
-  if (agentTrafficKinds.has(entry.kind)) return true
-  if (MessageEntry.is(entry)) {
-    const data: { from?: unknown } | undefined = entry.data
-    return data?.from !== 'user'
-  }
-  const message = entry.model?.[0]
-  if (entry.kind !== 'pi.assistant' || message?.role !== 'assistant') return false
-  if (calls.length)
-    return calls.every(
-      (call) =>
-        call.name === 'branch' ||
-        (call.name === 'message' &&
-          (call.arguments as { to?: unknown } | undefined)?.to !== 'user'),
-    )
-  return false
-}
-
 export function reportOf(messages: readonly Message[], entry: EntryRecord) {
   const answer = entry.model?.[0]
   if (answer?.role !== 'assistant' || answer.stopReason !== 'stop') return undefined
@@ -177,86 +124,6 @@ export function reportOf(messages: readonly Message[], entry: EntryRecord) {
 
 export const routedTo = (messages: readonly Message[], entry: EntryRecord) =>
   messages.filter((m) => m.from === entry.conversationId && m.routed === entry.id)
-
-export function threadRow(
-  row: { entry: EntryRecord; calls: readonly { id: string; name: string; arguments: unknown }[] },
-  log: Readonly<MessagesData> | null | undefined,
-): boolean | 'hidden' {
-  const { entry, calls } = row
-  if (hiddenUncountedCompactKinds.has(entry.kind) || entry.kind === 'pi.system') return 'hidden'
-  if (entry.kind === 'pi.user') return true
-  if (MessageEntry.is(entry)) {
-    const data: { from?: unknown } | undefined = entry.data
-    return data?.from === 'user'
-  }
-  if (entry.kind !== 'pi.assistant' || backgroundRow(row) !== false) return false
-  if (calls.length)
-    return calls.some(
-      (call) =>
-        scriptMessaged(call, log) ||
-        call.name === ASK ||
-        (call.name === 'message' &&
-          (call.arguments as { to?: unknown } | undefined)?.to === 'user'),
-    )
-
-  const message = entry.model?.[0]
-  return (
-    message?.role === 'assistant' &&
-    (message.stopReason === 'stop' || message.stopReason === 'error')
-  )
-}
-
-export function landedSha(entry: EntryRecord): string | undefined {
-  const data: { outcome?: { sha?: unknown } } | undefined = LanderReportEntry.is(entry)
-    ? entry.data
-    : undefined
-  const sha = data?.outcome?.sha
-  return typeof sha === 'string' ? sha.slice(0, 7) : undefined
-}
-
-const idOf = (value: unknown): (ConversationId | 'remote')[] =>
-  typeof value === 'number' ? [parseConversationId(value)] : value === 'remote' ? [value] : []
-
-export function landed(entry: EntryRecord) {
-  const data: { outcome?: { outcome?: unknown } } | undefined = LanderReportEntry.is(entry)
-    ? entry.data
-    : undefined
-  return data?.outcome?.outcome === 'landed'
-}
-
-export function counterparts(
-  {
-    entry,
-    calls,
-  }: { entry: EntryRecord; calls: readonly { id: string; name: string; arguments: unknown }[] },
-  log: Readonly<MessagesData>,
-): (ConversationId | 'remote' | 'lander')[] {
-  switch (entry.kind) {
-    case 'board.message':
-    case 'lineage.note': {
-      const data = entry.data as { from?: unknown } | undefined
-      return idOf(data?.from)
-    }
-    case 'subagents.report':
-    case 'subagents.instruction': {
-      const data = entry.data as { sender?: unknown } | undefined
-      return idOf(data?.sender)
-    }
-    case 'workspaces.lander-report':
-      return ['lander']
-  }
-  if (calls.length)
-    return calls.flatMap((call) => {
-      const sent = log.messages.find((m) => m.call === call.id)
-      if (sent) return idOf(sent.to)
-      const to = /^#(\d+)$/.exec(String((call.arguments as { to?: unknown } | undefined)?.to))
-      return to ? [parseConversationId(Number(to[1]))] : []
-    })
-  return [
-    ...answeredMessages(log.messages, entry.conversationId, entry.id).flatMap((m) => idOf(m.from)),
-    ...routedTo(log.messages, entry).flatMap((m) => idOf(m.to)),
-  ]
-}
 
 export const answerTo = (messages: readonly Message[], question: Message) =>
   messages.find((m) => m.from === 'user' && m.re === question.id)

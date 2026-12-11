@@ -20,6 +20,7 @@ import type { StreamedView } from '../../../../shared/protocol.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import type { FakeSource, FakeSubscription } from '../../../../test/web/fake-source.ts'
 import { CompactAnswer } from '../../../messages/compact-answer.solid.tsx'
+import messages from '../../../messages/web.solid.tsx'
 import { Settings } from '../../../settings/surface.solid.tsx'
 import { NarrateAction } from '../../refs.ts'
 import type { NarrateRequest, NarrateResponse } from '../../refs.ts'
@@ -36,7 +37,7 @@ const harness = vi.hoisted(() => ({
         options: { conversationId: ConversationId; signal: AbortSignal },
       ) => Promise<NarrateResponse>
     >(),
-  view: undefined as (() => FakeSubscription | undefined) | undefined,
+  view: undefined as ((conversation?: number) => FakeSubscription | undefined) | undefined,
 }))
 
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
@@ -45,7 +46,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createRegistry } = await import('../../../../web/src/sdk/registry.ts')
   const { FakeSource, fakeSubscriptions } = await import('../../../../test/web/fake-source.ts')
   const server = fakeSubscriptions(harness.sources)
-  harness.view = () => server.of()
+  harness.view = (conversation) => server.of(conversation)
   const page = createStore({
     fetch: async (path, init) => server.handle(path as string, init) ?? Response.json({ ok: true }),
     eventSource: (url) => {
@@ -109,14 +110,7 @@ it('folds every conversation by default and follows attributed Settings and pale
   harness.sources.at(-1)!.open()
   await registry.setLoaders({
     'extensions/compact-transcript/web.solid.tsx': async () => ({ default: compactTranscript }),
-    'extensions/root-fold/web.solid.tsx': async () => ({
-      default: {
-        compact: {
-          when: (conversation: { id: ConversationId }) => conversation.id === 1,
-          thread: () => 'hidden',
-        },
-      },
-    }),
+    'extensions/messages/web.solid.tsx': async () => ({ default: { compact: messages.compact } }),
   })
   harness.sources.at(-1)!.send('conversations', conversations as never)
   uiState.receive({ 'ext.settings.open': ['compact-transcript'] })
@@ -130,16 +124,57 @@ it('folds every conversation by default and follows attributed Settings and pale
           </ConversationScope>
         )}
       </For>
+      <ConversationScope value={conversations[1].id}>
+        <CompactAnswer
+          entry={
+            {
+              id: 102,
+              conversationId: conversations[1].id,
+              kind: 'pi.assistant',
+              model: [
+                {
+                  role: 'assistant',
+                  timestamp: 100,
+                  stopReason: 'toolUse',
+                  content: [{ type: 'toolCall', id: 'script', name: 'codemode', arguments: {} }],
+                },
+              ],
+            } as unknown as EntryRecord
+          }
+          core={<span data-script>Script tool</span>}
+        />
+      </ConversationScope>
     </>
   ))
   await settle()
+  flush()
+  harness.view!(1)!.send('doc', {
+    kind: 'board',
+    value: {
+      next: 2,
+      messages: [
+        {
+          id: 1,
+          from: 2,
+          to: 'user',
+          call: 'script/1',
+          text: 'Script message',
+          at: 100,
+          reply: false,
+          state: 'sent',
+        },
+      ],
+    },
+  })
   flush()
   const control = () =>
     page.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Compact transcript"]')!
   expect(control()?.getAttribute('aria-checked')).toBe('true')
   expect(page.querySelectorAll('[data-folded="yes"]')).toHaveLength(6)
-  expect(page.querySelector('[data-lane="ultimate"] [data-ui="message-card"]')).not.toBeNull()
-  expect(page.querySelectorAll('[data-plain]')).toHaveLength(5)
+  expect(page.querySelector('[data-lane] [data-ui="message-card"]')).toBeNull()
+  expect(page.querySelectorAll('[data-plain]')).toHaveLength(6)
+  expect(page.querySelector('[data-ui="message-card"]')?.textContent).toContain('Script message')
+  expect(page.textContent).toContain('sent with codemode')
 
   const narrator = () =>
     page.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Live work summary"]')!
@@ -210,11 +245,6 @@ it('retains the live work row from streaming thought through commit and the fina
   source.open()
   await registry.setLoaders({
     'extensions/compact-transcript/web.solid.tsx': async () => ({ default: compactTranscript }),
-    'extensions/root-fold/web.solid.tsx': async () => ({
-      default: {
-        compact: { when: () => true, thread: () => true },
-      },
-    }),
   })
   source.send('conversations', conversations as never)
   const stream = harness.view!()!
@@ -278,14 +308,24 @@ it('retains the live work row from streaming thought through commit and the fina
       ['entries'],
       2,
       0,
-      [{ id: 23, conversationId: 1, kind: 'pi.assistant', model: [answer] }],
+      [
+        { id: 23, conversationId: 1, kind: 'prompt.build', data: {} },
+        { id: 24, conversationId: 1, kind: 'pi.assistant', model: [answer] },
+      ],
     ],
     ['s', ['docs', 'pi.live'], {}],
   ])
   flush()
   expect(header()).toBe(original)
-  expect(original?.closest('[data-run-last]')?.getAttribute('data-run-last')).toBe('22')
+  expect(original?.closest('[data-run-last]')?.getAttribute('data-run-last')).toBe('23')
   expect(original?.textContent).toContain('Worked')
+  expect(original?.textContent).toContain('1 reload')
+  expect(page.querySelector('[data-between]')).toBeNull()
+  expect(page.querySelectorAll('[data-ui="transcript-meta"]')).toHaveLength(1)
+  expect(page.querySelector('[data-ui="transcript-steps"] [data-entry-id="23"]')).toBeNull()
+  original!.click()
+  flush()
+  expect(page.querySelector('[data-ui="transcript-steps"] [data-entry-id="23"]')).not.toBeNull()
 })
 
 function Narration(props: { input: Accessor<WorkNarratorInput> }) {

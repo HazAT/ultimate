@@ -54,8 +54,7 @@ const reload = (registry: Registry, name: string, loaded: unknown) =>
       ]),
     ),
   )
-/** A compact row of an entry of `kind`. */
-const row = (kind: string) => ({ entry: { kind } as EntryRecord, calls: [] })
+const entry = (kind: string) => ({ kind }) as EntryRecord
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (error: unknown) => void
@@ -410,6 +409,7 @@ describe('web extension registry', () => {
             docs: ['index'],
           },
         }),
+      [path('extra')]: async () => module({ compact: { tools: ['ask'] } }),
       [path('c')]: async () =>
         module({
           compact: {
@@ -428,14 +428,14 @@ describe('web extension registry', () => {
         docs,
         report,
       )!
-      return ['message', 'branch', 'workspace', 'setup', 'bash'].filter((name) =>
+      return ['message', 'branch', 'workspace', 'setup', 'bash', 'ask'].filter((name) =>
         keeps({ type: 'toolCall', id: name, name, arguments: {} }, {}),
       )
     }
-    expect(kept({ id: 7, label: 'agent' })).toEqual(['message', 'branch', 'workspace'])
-    expect(kept({ id: 3, label: 'agent' })).toEqual(['message', 'branch'])
+    expect(kept({ id: 7, label: 'agent' })).toEqual(['message', 'branch', 'workspace', 'ask'])
+    expect(kept({ id: 3, label: 'agent' })).toEqual(['message', 'branch', 'ask'])
     // `when` reads the root documents passed in.
-    expect(kept({ id: 4 }, { index: { main: 4 } })).toEqual(['setup'])
+    expect(kept({ id: 4 }, { index: { main: 4 } })).toEqual(['setup', 'ask'])
     expect(
       compactTools(
         records,
@@ -449,61 +449,57 @@ describe('web extension registry', () => {
     ).toBeUndefined()
     expect(compactTools(records, undefined, {}, report)).toBeUndefined()
     expect(report).toHaveBeenCalledWith('c', new Error('broken'))
-    const shape =
-      'compact must be a { when, tools?, quietEntries?, docs?, thread?, summary? } object'
-    await reload(registry, 'b', { default: { compact: { tools: ['workspace'] } } })
-    expect(registry.getSnapshot()[1]?.error).toBe(shape)
-    await reload(registry, 'b', { default: { compact: { when: () => true, quietEntries: [1] } } })
-    expect(registry.getSnapshot()[1]?.error).toBe(shape)
-    await reload(registry, 'b', { default: { compact: { when: () => true, docs: [1] } } })
-    expect(registry.getSnapshot()[1]?.error).toBe(shape)
-    await reload(registry, 'b', { default: { compact: { when: () => true, thread: true } } })
-    expect(registry.getSnapshot()[1]?.error).toBe(shape)
+    const shape = 'compact must be a { when?, tools?, quietEntries?, workEntries?, docs? } object'
+    for (const compact of [
+      { when: true },
+      { quietEntries: [1] },
+      { docs: [1] },
+      { workEntries: [1] },
+    ]) {
+      await reload(registry, 'b', { default: { compact } })
+      expect(registry.getSnapshot()[1]?.error).toBe(shape)
+    }
   })
 
-  it('ignores tools-only contributions when every thread predicate hides a row', async () => {
+  it('folds background entries by kind or predicate but never an attention renderer', async () => {
     const registry = createRegistry()
+    const shouldFold = vi.fn<(item: EntryRecord) => boolean>((item) => item.kind === 'update')
     await registry.setLoaders({
-      [path('tools-only')]: async () => module({ compact: { when: () => true, tools: ['ask'] } }),
-      [path('thread-aware')]: async () =>
-        module({ compact: { when: () => true, thread: () => 'hidden' } }),
-    })
-    const { thread, keeps } = compactTools(
-      registry.getSnapshot(),
-      { id: 1 as ConversationId, busy: false },
-      {},
-      vi.fn(),
-    )!
-    expect(thread!(row('pi.assistant'), {})).toBe('hidden')
-    expect(keeps({ type: 'toolCall', id: 'ask', name: 'ask', arguments: {} }, {})).toBe(true)
-  })
-
-  it('never folds a row an attention renderer draws: thread, and its calls kept', async () => {
-    const Summary = component('summary')
-    const registry = createRegistry()
-    await registry.setLoaders({
-      [path('a')]: async () =>
-        module({
-          compact: { when: () => true, thread: () => false, summary: Summary },
-        }),
+      [path('a')]: async () => module({ compact: { when: () => true } }),
       [path('b')]: async () =>
         module({
-          entries: { 'my.card': attention(component('card')), other: component('other') },
+          entries: { 'my.card': attention(component('card')) },
           tools: { setup: attention(component('setup')) },
+          compact: {
+            quietEntries: ['my.card', 'quiet'],
+            workEntries: [
+              'my.card',
+              'reload',
+              shouldFold,
+              () => {
+                throw new Error('broken work test')
+              },
+            ],
+          },
         }),
     })
-    const { thread, keeps, summary } = compactTools(
+    const report = vi.fn<(extension: string, error: unknown) => void>()
+    const compact = compactTools(
       registry.getSnapshot(),
       { id: 1 as ConversationId, busy: false },
       {},
-      vi.fn(),
+      report,
     )!
-    const setup = { type: 'toolCall' as const, id: 's', name: 'setup', arguments: {} }
-    expect(thread!(row('my.card'), {})).toBe(true)
-    expect(thread!(row('other'), {})).toBe(false)
-    expect(summary).toMatchObject({ extension: 'a', component: Summary })
-    expect(keeps(setup, {})).toBe(true)
-    expect(thread!({ entry: { kind: 'pi.assistant' } as EntryRecord, calls: [setup] }, {})).toBe(
+    expect(Object.keys(compact).toSorted()).toEqual(['keeps', 'quiet', 'work'])
+    expect(compact.work(entry('my.card'))).toBe(false)
+    expect(shouldFold).not.toHaveBeenCalled()
+    expect(compact.work(entry('reload'))).toBe(true)
+    expect(compact.work(entry('update'))).toBe(true)
+    expect(compact.work(entry('other'))).toBe(false)
+    expect(report).toHaveBeenCalledExactlyOnceWith('b', new Error('broken work test'))
+    expect(compact.quiet(entry('my.card'))).toBe(false)
+    expect(compact.quiet(entry('quiet'))).toBe(true)
+    expect(compact.keeps({ type: 'toolCall', id: 's', name: 'setup', arguments: {} }, {})).toBe(
       true,
     )
   })

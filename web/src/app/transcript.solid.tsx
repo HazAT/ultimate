@@ -21,7 +21,6 @@ import { RenderedPoint, Slot, useAllProvided, useProvided } from '../sdk/contrib
 import { Provided } from '../sdk/parts.solid.tsx'
 import {
   compactRows,
-  groupBetween,
   isOpenIn,
   openIn,
   partialIsWorkOnly,
@@ -29,7 +28,7 @@ import {
   placeMarks,
   runOf,
 } from './compact.ts'
-import type { BetweenGroup, CompactPart, WorkRun } from './compact.ts'
+import type { CompactPart, WorkRun } from './compact.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { EmptyState } from './empty-state.solid.tsx'
 import { AssistantView, EntryView } from './entry.solid.tsx'
@@ -38,18 +37,8 @@ import { createHistory } from './history.solid.tsx'
 import { column } from './layout.ts'
 import { LiveStatus } from './live-status.solid.tsx'
 import { indexTools, partialOf, slotsOf, toolCallId } from './model.ts'
-import {
-  BetweenLine,
-  itemKey,
-  itemParts,
-  readBetween,
-  recedeRow,
-  shownCalls,
-  shownKey,
-  WorkRow,
-  writeBetween,
-} from './transcript-folds.solid.tsx'
-import type { Item, Row, Shown } from './transcript-folds.solid.tsx'
+import { itemKey, itemParts, WorkRow } from './transcript-folds.solid.tsx'
+import type { Row } from './transcript-folds.solid.tsx'
 import { createScrollKeeper, reducedMotion } from './transcript-scroll.ts'
 import { textOf } from './user-text.ts'
 import { TranscriptSkeleton } from './transcript-skeleton.solid.tsx'
@@ -170,7 +159,7 @@ function TranscriptView(props: {
     const entries = visible()
     const folding = compact()
     return folding
-      ? compactRows(entries, folding.keeps, workOnly(), folding.quiet)
+      ? compactRows(entries, folding.keeps, workOnly(), folding.quiet, folding.work)
       : entries.map((entry) => ({ entry }))
   })
   const leadingLiveWork = createMemo(() => {
@@ -205,28 +194,11 @@ function TranscriptView(props: {
     const last = rows().at(-1)
     return running() && !!last && 'work' in last && (!partial() || workOnly())
   }
-  const threaded = createMemo((): Shown[] => {
-    const thread = compact()?.thread
-    return thread
-      ? groupBetween(
-          rows(),
-          (row) => !('work' in row) && thread({ entry: row.entry, calls: shownCalls(row) }),
-        )
-      : rows()
-  })
   const markLists = useAllProvided(TranscriptMarks, () => id)
   const marks = createMemo(() =>
-    placeMarks(
-      threaded(),
-      (item) =>
-        ('between' in item ? item.between.flatMap(itemParts) : itemParts(item)).map(
-          (part) => part.entry.id,
-        ),
-      markLists().flat(),
-    ),
+    placeMarks(rows(), (item) => itemParts(item).map((part) => part.entry.id), markLists().flat()),
   )
 
-  const [shownBetween, setShownBetween] = createSignal(0)
   const [openedParts, setOpenedParts] = createSignal<ReadonlySet<string>>(new Set())
   const isOpen = (run: WorkRun & { key?: string }) =>
     (run.key !== undefined && openedParts().has(run.key)) || isOpenIn(openedParts(), run)
@@ -239,15 +211,6 @@ function TranscriptView(props: {
       }
       return next
     })
-  const betweenOpen = (group: BetweenGroup<Item>) => {
-    shownBetween()
-    return readBetween(id, group)
-  }
-  const setBetween = (group: BetweenGroup<Item>, value: boolean) => {
-    writeBetween(id, group, value)
-    setShownBetween((count) => count + 1)
-  }
-
   const [reveal, setReveal] = createSignal<{ entry: EntryId; call?: string }>()
   useEvent('ultimate:reveal-entry', (value) => {
     const target = value as
@@ -268,11 +231,10 @@ function TranscriptView(props: {
       error: history.error(),
       entries: history.entries(),
       filling: history.filling(),
-      threaded: threaded(),
+      displayed: rows(),
       opened: openedParts(),
-      between: shownBetween(),
     }),
-    ({ target, waiting, error, entries, filling }) => {
+    ({ target, waiting, error, entries, filling, displayed }) => {
       if (target === undefined || waiting) return
       if (error) {
         setReveal(undefined)
@@ -287,16 +249,7 @@ function TranscriptView(props: {
         }
         if (filling) return
       }
-      const between = threaded().find(
-        (row): row is BetweenGroup<Item> =>
-          'between' in row &&
-          row.between.some((inner) => itemParts(inner).some((part) => part.entry.id === revealed)),
-      )
-      if (between && !readBetween(id, between)) {
-        setBetween(between, true)
-        return
-      }
-      const run = compact() && runOf(rows(), revealed)
+      const run = runOf(displayed, revealed)
       if (run && !isOpen(run)) {
         open(run, true)
         return
@@ -315,12 +268,12 @@ function TranscriptView(props: {
     },
   )
 
-  const RowView = (row: { row: Row; last: boolean; faded?: string }) => (
+  const RowView = (row: { row: Row; last: boolean }) => (
     <Show
       when={'work' in row.row ? row.row : undefined}
       fallback={
         <div
-          class={cn('empty-row', row.faded)}
+          class="empty-row"
           data-conversation-id={id}
           data-entry-id={(row.row as CompactPart).entry.id}
         >
@@ -336,7 +289,7 @@ function TranscriptView(props: {
     >
       {(run) => (
         <div
-          class={cn('empty-row', row.faded)}
+          class="empty-row"
           data-conversation-id={id}
           data-entry-id={run().work[0]?.entry.id}
           data-run-last={run().work.at(-1)?.entry.id}
@@ -357,9 +310,6 @@ function TranscriptView(props: {
         </div>
       )}
     </Show>
-  )
-  const ItemView = (item: { item: Item; last: boolean; faded?: string }) => (
-    <RowView faded={item.faded} last={item.last} row={item.item} />
   )
 
   return (
@@ -428,59 +378,17 @@ function TranscriptView(props: {
                 />
               </Show>
             </Show>
-            <For each={threaded()} keyed={shownKey}>
-              {(item, index) => {
-                const last = () => index() === threaded().length - 1
-                return (
-                  <>
-                    <Show
-                      when={'between' in item() ? (item() as BetweenGroup<Item>) : undefined}
-                      fallback={<ItemView item={item() as Item} last={last()} />}
-                    >
-                      {(group) => {
-                        const shown = () => (busy() && last()) || betweenOpen(group())
-                        const [keepRows, setKeepRows] = createSignal(false)
-                        createEffect(
-                          () => last() && hasLiveWorkSection(),
-                          (working) => {
-                            if (working) setKeepRows(true)
-                          },
-                        )
-                        return (
-                          <>
-                            <BetweenLine
-                              group={group()}
-                              onOpen={() => setBetween(group(), !shown())}
-                              open={shown()}
-                              summary={compact()?.summary}
-                              working={busy() && last()}
-                            />
-                            <Show when={shown() || keepRows()}>
-                              <For each={group().between} keyed={itemKey}>
-                                {(inner, inside) => (
-                                  <ItemView
-                                    faded={cn(recedeRow, !shown() && 'hidden')}
-                                    item={inner()}
-                                    last={last() && inside() === group().between.length - 1}
-                                  />
-                                )}
-                              </For>
-                              <Show when={shown() && !last()}>
-                                <div aria-hidden="true" class="my-1 h-px bg-border/50" />
-                              </Show>
-                            </Show>
-                          </>
-                        )
-                      }}
-                    </Show>
-                    <For each={marks().get(item()) ?? []}>
-                      {(entry) => (
-                        <Provided input={{ conversation: id!, entry }} point={TranscriptMark} />
-                      )}
-                    </For>
-                  </>
-                )
-              }}
+            <For each={rows()} keyed={itemKey}>
+              {(item, index) => (
+                <>
+                  <RowView row={item()} last={index() === rows().length - 1} />
+                  <For each={marks().get(item()) ?? []}>
+                    {(entry) => (
+                      <Provided input={{ conversation: id!, entry }} point={TranscriptMark} />
+                    )}
+                  </For>
+                </>
+              )}
             </For>
             <Show when={!workOnly() && partial()}>
               {(message) => (

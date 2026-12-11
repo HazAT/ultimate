@@ -36,8 +36,6 @@ import { ThreadDoc } from '../conversations/refs.ts'
 import { handoffOf } from '../lineage/ui.solid.tsx'
 import { ThreadStartCard } from '../messages/ui.solid.tsx'
 import { UnderRow, Unlisted } from '../sidebar/ui.solid.tsx'
-import { StandingDoc } from '../subagents/refs.ts'
-import { NoteEntry } from './entries.shared.ts'
 import { StartAction } from './refs.ts'
 import { NoteRow } from './note.solid.tsx'
 import { RepliesMark, SidebarThreads, ThreadedMessage } from './rows.solid.tsx'
@@ -368,17 +366,6 @@ export default defineWebExtension({
     },
   ],
   composer: ThreadComposer,
-  compact: {
-    when: (conversation, docs) =>
-      (docs[StandingDoc.kind] as Record<string, number> | null | undefined)?.ultimate ===
-      conversation.id,
-    docs: [StandingDoc.kind],
-    thread: (row) =>
-      (NoteEntry.is(row.entry) &&
-        row.entry.data.event === 'started' &&
-        row.entry.data.message !== undefined) ||
-      'hidden',
-  },
   messageActions: [ThreadAction],
   entries: {
     'threads.note': NoteRow,

@@ -1,6 +1,6 @@
 Folds background work into expandable runs in every conversation.
 
-Turn compact transcript on or off from Settings or the **Toggle compact transcript** command. The switch applies to every conversation. @ultimate keeps its separate grouping of updates and answers when compact transcript is enabled.
+Turn compact transcript on or off from Settings or the **Toggle compact transcript** command. In @ultimate and every other conversation, tool calls, thinking and background updates share one fold. User-facing messages and answers stay in the transcript.
 
 While work streams, the fold shows its current phase and active step immediately. Expand it to see the individual steps.
 

@@ -1,3 +1,4 @@
+import type { EntryRecord } from '@earendil-works/pi-durable'
 import type { Component } from 'solid-js'
 import { deadline } from '../../../lib/timers.shared.ts'
 import type { Cancel } from '../../../lib/timers.shared.ts'
@@ -9,8 +10,6 @@ import type {
   CodeBlockRenderer,
   CompactCallTest,
   RootDocs,
-  CompactRow,
-  CompactSummaryProps,
   CommandContribution,
   ComposerRenderer,
   Contribution,
@@ -147,14 +146,13 @@ const shapes: Record<keyof WebExtension, [Check, string]> = {
   userBubble: [arrayOf(isComponent), 'an array of user bubble components'],
   compact: [
     fields({
-      when: isFunction,
+      when: optional(isFunction),
       tools: optional(arrayOf((tool) => isString(tool) || isFunction(tool))),
       quietEntries: optional(arrayOf(isString)),
       docs: optional(arrayOf(isString)),
-      thread: optional(isFunction),
-      summary: optional(isComponent),
+      workEntries: optional(arrayOf((entry) => isString(entry) || isFunction(entry))),
     }),
-    'a { when, tools?, quietEntries?, docs?, thread?, summary? } object',
+    'a { when?, tools?, quietEntries?, workEntries?, docs? } object',
   ],
   documents: [
     arrayOf(
@@ -559,29 +557,22 @@ export function compactTools(
 ):
   | {
       keeps: CompactCallTest
-      quiet: (entry: CompactRow['entry']) => boolean
-      thread?: (row: CompactRow, docs: RootDocs) => boolean | 'hidden'
-      summary?: {
-        extension: string
-        version: number
-        component: Component<CompactSummaryProps>
-      }
+      quiet: (entry: EntryRecord) => boolean
+      work: (entry: EntryRecord) => boolean
     }
   | undefined {
   if (!conversation) return undefined
-  const matching = records.flatMap(({ name, version, extension }) => {
-    if (!extension?.compact) return []
+  const matching = records.flatMap(({ name, extension }) => {
+    const compact = extension?.compact
+    if (!compact) return []
     try {
-      return extension.compact.when(conversation, rootDocs)
-        ? [{ name, version, compact: extension.compact }]
-        : []
+      return !compact.when || compact.when(conversation, rootDocs) ? [{ name, compact }] : []
     } catch (error) {
       report(name, error)
       return []
     }
   })
-  if (!matching.length) return undefined
-  const threaders = matching.filter(({ compact }) => compact.thread)
+  if (!matching.some(({ compact }) => compact.when)) return undefined
 
   const asks = (kind: 'entries' | 'tools') =>
     new Set(
@@ -593,8 +584,6 @@ export function compactTools(
     )
   const askingKinds = asks('entries')
   const askingTools = asks('tools')
-  const rowRequiresAttentionAndCannotFold = (row: CompactRow) =>
-    askingKinds.has(row.entry.kind) || row.calls.some((call) => askingTools.has(call.name))
   const tools = matching.flatMap(({ name, compact }) =>
     (compact.tools ?? []).map((tool) => ({ name, tool })),
   )
@@ -610,6 +599,9 @@ export function compactTools(
       .flatMap(({ compact }) => compact.quietEntries ?? [])
       .filter((kind) => !askingKinds.has(kind)),
   )
+  const workEntries = matching.flatMap(({ name, compact }) =>
+    (compact.workEntries ?? []).map((test) => ({ name, test })),
+  )
   return {
     keeps: (call, docs) =>
       names.has(call.name) ||
@@ -622,27 +614,16 @@ export function compactTools(
         }
       }),
     quiet: (entry) => quietKinds.has(entry.kind),
-    thread:
-      threaders.length > 0
-        ? (row, docs) => {
-            if (rowRequiresAttentionAndCannotFold(row)) return true
-            const verdicts = threaders.map(({ name, compact }) => {
-              try {
-                return compact.thread?.(row, docs) ?? false
-              } catch (error) {
-                report(name, error)
-
-                const keepRowReadableOnPredicateFailure = true
-                return keepRowReadableOnPredicateFailure
-              }
-            })
-            if (verdicts.includes(true)) return true
-            const everyFacetHidesRow = verdicts.every((v) => v === 'hidden')
-            return everyFacetHidesRow ? 'hidden' : false
-          }
-        : undefined,
-    summary: matching.flatMap(({ name, version, compact }) =>
-      compact.summary ? [{ extension: name, version, component: compact.summary }] : [],
-    )[0],
+    work: (entry) =>
+      !askingKinds.has(entry.kind) &&
+      workEntries.some(({ name, test }) => {
+        if (typeof test === 'string') return test === entry.kind
+        try {
+          return test(entry)
+        } catch (error) {
+          report(name, error)
+          return false
+        }
+      }),
   }
 }

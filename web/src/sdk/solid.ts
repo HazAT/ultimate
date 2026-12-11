@@ -136,8 +136,6 @@ export type {
   CodeBlockRenderer,
   CommandContribution,
   CommandItem,
-  CompactRow,
-  CompactSummaryProps,
   WorkNarratorInput,
   WorkNarratorStep,
   WorkNarratorValue,

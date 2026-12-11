@@ -411,7 +411,6 @@ it('places the unified thread card on the visible compact fragment when trailing
         compact: {
           when: () => true,
           tools: ['ask'],
-          thread: (row) => row.calls.some((call) => call.name === 'ask'),
         },
       }),
     }),
