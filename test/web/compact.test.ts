@@ -1,14 +1,18 @@
+import type { AssistantMessage } from '@earendil-works/pi-ai'
 import type { EntryRecord, EntryId } from '@earendil-works/pi-durable'
 import { describe, expect, it, vi } from 'vitest'
 import {
   anchorSelector,
+  classifyToolStep,
   compactRows,
   groupBetween,
   isOpenIn,
   openIn,
   partsOf,
+  partialIsWorkOnly,
   placeMarks,
   runOf,
+  summarizeWorkRun,
 } from '../../web/src/app/compact.ts'
 import type { CompactPart, WorkRun } from '../../web/src/app/compact.ts'
 import { threadRow } from '../../extensions/messages/data.web.ts'
@@ -222,4 +226,100 @@ it('places each transcript mark after the row that holds the newest shown entry 
     [20, [25]],
     [30, [40]],
   ])
+})
+
+const liveMessage = (content: object[], timestamp = 1000, durationMs?: number) =>
+  ({ role: 'assistant', timestamp, content, durationMs, stopReason: 'toolUse' }) as AssistantMessage
+
+it.each([
+  ['bash', { command: 'cd web && rg render' }, 'search', 'Searching'],
+  ['bash', { command: 'cd web && pnpm check' }, 'test', 'Testing'],
+  ['bash', { command: 'git diff --stat' }, 'read', 'Reading'],
+  ['bash', { command: 'echo pytest' }, 'command', 'Running'],
+  ['web_search', {}, 'search', 'Searching'],
+  ['edit', {}, 'edit', 'Editing'],
+  ['subagent', {}, 'agent', 'Delegating'],
+  ['unknown', {}, 'tool', 'Working'],
+])('classifies %s %j as %s', (name, args, category, phase) => {
+  expect(classifyToolStep(name, args)).toEqual({ category, phase })
+})
+
+it('folds work-only streaming content but never a kept call or a growing final answer', () => {
+  expect(partialIsWorkOnly(liveMessage([thinking(), text(' ')]), visible)).toBe(true)
+  expect(
+    partialIsWorkOnly(liveMessage([{ type: 'thinking', thinking: '', redacted: true }]), visible),
+  ).toBe(true)
+  expect(partialIsWorkOnly(liveMessage([thinking(), text('Final answer')]), visible)).toBe(false)
+  expect(partialIsWorkOnly(liveMessage([text('Before the tool'), call('read')]), visible)).toBe(
+    true,
+  )
+  expect(partialIsWorkOnly(liveMessage([call('read'), call('message')]), visible)).toBe(false)
+  expect(partialIsWorkOnly(undefined, visible)).toBe(false)
+})
+
+it('takes the pending tail into the work run before its first entry commits', () => {
+  const input = user('live')
+  const context = system()
+  const pending = compactRows([input, context], visible, true)
+  const committed = compactRows([input, context, assistant('toolUse', call('read'))], visible)
+  expect(pending[0]).toEqual(committed[0])
+  expect(partsOf(pending[1])).toEqual([{ entry: context }])
+  expect(partsOf(committed[1])[0]).toEqual({ entry: context })
+})
+
+it('summarizes live and settled work, including elapsed time, latest thought and tool status', () => {
+  const checked = { ...call('read'), arguments: { path: 'src/part.ts' } }
+  const search = { ...call('bash'), arguments: { command: 'rg part' } }
+  const run = {
+    work: [{ entry: entry('pi.assistant', liveMessage([thinking(), checked], 1000, 100)) }],
+    steps: 2,
+  }
+  const results = new Map([
+    [
+      checked.id,
+      {
+        message: {
+          role: 'toolResult' as const,
+          toolName: checked.name,
+          toolCallId: checked.id,
+          timestamp: 1550,
+          content: [{ type: 'text' as const, text: 'one\ntwo' }],
+          isError: false,
+          durationMs: 450,
+        },
+        diagnostics: [],
+      },
+    ],
+  ])
+  const partial = liveMessage([thinking('Plan\nCheck the references'), search], 1700)
+  const live = summarizeWorkRun(run, partial, results, new Map(), true, 2500, 900)
+  expect(live).toMatchObject({
+    counts: [
+      { category: 'read', count: 1, label: '1 read' },
+      { category: 'search', count: 1, label: '1 search' },
+    ],
+    totalSteps: 4,
+    startedAt: 900,
+    elapsedMs: 1600,
+    phase: 'Searching',
+    activeStep: { id: search.id, status: 'streaming', kind: 'tool', detail: 'rg part' },
+    thinking: 'Plan\nCheck the references',
+    steps: [
+      { name: 'read', summary: 'src/part.ts', result: 'one two', status: 'done' },
+      { name: 'bash', summary: 'rg part' },
+    ],
+  })
+  expect(
+    summarizeWorkRun(run, liveMessage([thinking('first\nLatest')]), results, new Map(), true),
+  ).toMatchObject({
+    phase: 'Thinking',
+    activeStep: { kind: 'thinking', detail: 'Latest' },
+  })
+  expect(summarizeWorkRun(run, undefined, results, new Map(), false, 2500)).toMatchObject({
+    startedAt: 1000,
+    elapsedMs: 550,
+    phase: 'Reading',
+    activeStep: undefined,
+    counts: [{ category: 'read' }, { category: 'thought' }],
+  })
 })

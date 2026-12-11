@@ -24,7 +24,7 @@ export function CompactAnswer(props: AnswerProps) {
   const compact = useCompact()
   const message = () => {
     const item = props.entry.model?.[0]
-    return compact() && item?.role === 'assistant' ? item : undefined
+    return compact()?.thread && item?.role === 'assistant' ? item : undefined
   }
   const text = () =>
     message()

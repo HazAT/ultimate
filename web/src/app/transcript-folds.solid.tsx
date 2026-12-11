@@ -1,5 +1,5 @@
 import type { ConversationId, ToolSlot } from '@earendil-works/pi-durable'
-import type { ToolCall } from '@earendil-works/pi-ai'
+import type { AssistantMessage, ToolCall } from '@earendil-works/pi-ai'
 import { ChevronRight } from '@lucide/solid'
 import { cn } from 'cn'
 import { createMemo, For, Show } from 'solid-js'
@@ -11,17 +11,16 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
-import { toolLine, useExtensions } from '../sdk/hooks.ts'
-import { Contribution } from '../sdk/contribution.solid.tsx'
-import { partKey, partsOf } from './compact.ts'
+import { formatDuration, useNow, WorkNarrator } from '../sdk/hooks.ts'
+import { Contribution, useProvided } from '../sdk/contribution.solid.tsx'
+import { partKey, partsOf, summarizeWorkRun } from './compact.ts'
 import type { BetweenGroup, CompactPart, WorkRun } from './compact.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
-import { EntryView } from './entry.solid.tsx'
+import { AssistantView, EntryView } from './entry.solid.tsx'
 import { foldKey, readFold, writeFold } from './fold-state.ts'
-import { callsStart, toolCallView } from './model.ts'
 import type { ToolResult } from './model.ts'
 
-export type Row = CompactPart | WorkRun
+export type Row = CompactPart | (WorkRun & { key: string; prompt?: string })
 export type Item = Row
 export type Shown = Item | BetweenGroup<Item>
 
@@ -29,14 +28,15 @@ export const recedeRow =
   '-mt-1.5 opacity-45 transition-opacity duration-200 hover:opacity-100 focus-within:opacity-100'
 
 export const itemParts = (item: Item) => partsOf(item)
-const partKeyOf = (row: Row) => partKey(partsOf(row)[0])
-export const itemKey = (item: Item) => partKeyOf(item)
+export const itemKey = (item: Item) => ('work' in item ? item.key : partKey(item))
 export const shownKey = (item: Shown) =>
-  'between' in item ? `between:${partKey(itemParts(item.between[0])[0])}` : itemKey(item)
+  'between' in item ? `between:${itemKey(item.between[0])}` : itemKey(item)
 
 const betweenEndpointKeys = (id: ConversationId | undefined, group: BetweenGroup<Item>) => {
   const parts = group.between.flatMap(itemParts)
-  return [parts[0], parts.at(-1)!].map((part) => foldKey(id, `between:${partKey(part)}`))
+  return parts.length
+    ? [parts[0], parts.at(-1)!].map((part) => foldKey(id, `between:${partKey(part)}`))
+    : [foldKey(id, shownKey(group))]
 }
 export const readBetween = (id: ConversationId | undefined, group: BetweenGroup<Item>) =>
   betweenEndpointKeys(id, group).some(readFold)
@@ -120,8 +120,14 @@ export function shownCalls({ entry, blocks }: CompactPart): ToolCall[] {
   )
 }
 
+const noSlots = new Map<string, ToolSlot>()
+
 export function WorkRow(props: {
   run: WorkRun
+  runKey: string
+  conversationId: ConversationId | undefined
+  prompt?: string
+  partial?: AssistantMessage
   working: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -129,6 +135,34 @@ export function WorkRow(props: {
   slots: Map<string, ToolSlot>
   busy: boolean
 }) {
+  const summary = createMemo(() =>
+    summarizeWorkRun(
+      props.run,
+      props.partial,
+      props.results,
+      props.working ? props.slots : noSlots,
+      props.working,
+    ),
+  )
+  const now = useNow(1000, () => props.working)
+  const elapsed = () => {
+    const { startedAt, elapsedMs } = summary()
+    return props.working && startedAt !== undefined ? Math.max(0, now() - startedAt) : elapsedMs
+  }
+  const narrative = useProvided(WorkNarrator, () => ({
+    conversationId: props.conversationId!,
+    runKey: props.runKey,
+    working: props.conversationId !== undefined && props.working,
+    prompt: props.prompt,
+    steps: summary().steps,
+    thinking: summary().thinking,
+    phase: summary().phase,
+  }))
+  const counts = () =>
+    [
+      ...summary().counts.map((count) => count.label),
+      ...(summary().more ? [`+${summary().more} more`] : []),
+    ].join(' · ')
   return (
     <Collapsible
       class="group/work"
@@ -136,24 +170,48 @@ export function WorkRow(props: {
       open={props.open}
     >
       <CollapsibleTrigger
-        class="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground"
+        aria-label={`${props.open ? 'Hide' : 'Show'} work ${props.runKey === 'work-after:start' ? 'at start' : `after #${props.runKey.slice('work-after:'.length)}`}`}
+        class="flex w-full min-w-0 items-center gap-1.5 text-left font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground"
         data-ui="transcript-meta"
       >
-        {props.working ? 'working' : 'worked'} · {props.run.steps} step
-        {props.run.steps === 1 ? '' : 's'}
+        <span class="shrink-0">{props.working ? 'Working' : 'Worked'}</span>
+        <Show when={counts()}>
+          <span class="truncate">· {counts()}</span>
+        </Show>
+        <Show when={elapsed() !== undefined}>
+          <span class="shrink-0 tabular-nums">· {formatDuration(elapsed()!)}</span>
+        </Show>
+        <Show when={!props.working && narrative()?.line}>
+          <span class="truncate">· {narrative()?.line}</span>
+        </Show>
         <ChevronRight
           aria-hidden="true"
-          class="size-3 transition-transform group-data-open/work:rotate-90"
+          class="size-3 shrink-0 transition-transform group-data-open/work:rotate-90"
         />
       </CollapsibleTrigger>
-      <Show when={!props.open}>
-        <StepLines
-          busy={props.busy}
-          onOpen={() => props.onOpenChange(true)}
-          results={props.results}
-          run={props.run}
-          slots={props.slots}
-        />
+      <Show when={props.working && !props.open}>
+        <div
+          class="mt-1 flex min-w-0 flex-col gap-1 border-l border-border/70 pl-3 font-mono text-[11px] text-muted-foreground"
+          data-ui="live-work"
+        >
+          <Show when={summary().activeStep}>
+            {(step) => (
+              <div class="flex min-w-0 items-center gap-1.5">
+                <ToolStatusIcon class="size-3 shrink-0" state={step().status} />
+                <span class="shrink-0">{step().label}</span>
+                <Show when={step().detail && step().detail !== step().label}>
+                  <span class="truncate">{step().detail}</span>
+                </Show>
+              </div>
+            )}
+          </Show>
+          <div class="flex min-w-0 items-center gap-2">
+            <span class="shrink-0 rounded bg-muted px-1.5 py-0.5">{summary().phase}</span>
+            <Show when={narrative()?.line}>
+              <span class="truncate">{narrative()?.line}</span>
+            </Show>
+          </div>
+        </div>
       </Show>
       <CollapsibleContent
         class="mt-3 flex flex-col gap-3 border-l border-border/70 pl-3"
@@ -172,90 +230,18 @@ export function WorkRow(props: {
             </div>
           )}
         </For>
+        <Show when={props.working && props.partial}>
+          {(message) => (
+            <AssistantView
+              busy
+              message={message()}
+              results={props.results}
+              slots={props.slots}
+              streaming
+            />
+          )}
+        </Show>
       </CollapsibleContent>
     </Collapsible>
-  )
-}
-
-function runCalls(run: WorkRun): { block: ToolCall; startedAt: number }[] {
-  return run.work.flatMap(({ entry, blocks }) => {
-    const message = entry.model?.[0]
-    if (message?.role !== 'assistant') return []
-    const startedAt = callsStart(message)
-    return message.content.flatMap((block, index) =>
-      block.type === 'toolCall' && (!blocks || blocks.includes(index))
-        ? [{ block, startedAt }]
-        : [],
-    )
-  })
-}
-
-const NEWEST_STEP_LINE_LIMIT = 8
-
-function StepLines(props: {
-  run: WorkRun
-  results: Map<string, ToolResult>
-  slots: Map<string, ToolSlot>
-  busy: boolean
-  onOpen: () => void
-}) {
-  const extensions = useExtensions()
-  const calls = createMemo(() => runCalls(props.run))
-  const shown = createMemo(() =>
-    calls()
-      .slice(-NEWEST_STEP_LINE_LIMIT)
-      .map(({ block, startedAt }) =>
-        toolCallView(block, {
-          result: props.results.get(block.id),
-          slot: props.slots.get(block.id),
-          streaming: false,
-          busy: props.busy,
-          startedAt,
-        }),
-      ),
-  )
-  return (
-    <Show when={calls().length > 0}>
-      <Button
-        aria-label={`Open ${calls().length} calls run #${props.run.work[0].entry.id}`}
-        class="mt-1.5 flex h-auto w-full min-w-0 flex-col items-stretch gap-0.5 rounded-none border-l border-border/70 py-0 pr-0 pl-3 text-left font-mono text-[11.5px] leading-[1.6] font-normal whitespace-normal text-muted-foreground hover:text-foreground/90"
-        onClick={() => props.onOpen()}
-        size={null}
-        variant={null}
-      >
-        <Show when={calls().length > shown().length}>
-          <span class="text-muted-foreground/60">+{calls().length - shown().length} earlier</span>
-        </Show>
-        <For each={shown()} keyed={(call) => call.id}>
-          {(call) => {
-            const line = createMemo(() => toolLine(extensions(), call().name))
-            return (
-              <span class="flex min-w-0 items-center gap-2">
-                <ToolStatusIcon class="size-3" state={call().status} />
-                <span class="min-w-0 flex-1 truncate">
-                  <Show when={line()} fallback={call().name}>
-                    {(item) => (
-                      <Contribution
-                        fallback={(extension, error) => (
-                          <ContributionError error={error} extension={extension} inline>
-                            {call().name}
-                          </ContributionError>
-                        )}
-                        item={item()}
-                        props={{
-                          get call() {
-                            return call()
-                          },
-                        }}
-                      />
-                    )}
-                  </Show>
-                </span>
-              </span>
-            )
-          }}
-        </For>
-      </Button>
-    </Show>
   )
 }

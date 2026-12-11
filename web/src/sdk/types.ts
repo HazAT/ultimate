@@ -320,6 +320,36 @@ export const ParkedRuns = definePoint<null, ReadonlySet<ConversationId>>('ultima
  * indicator's clock. Undefined while unknown or while nothing provides it.
  */
 export const RunStart = definePoint<TaskId | undefined, number | undefined>('ultimate.runStart')
+/** Whether the viewer folds work; undefined leaves existing compact contributions in control. */
+export const CompactEnabled = definePoint<null, boolean | undefined>('ultimate.compactEnabled')
+
+/** A short description of a step in the current work run. */
+export type WorkNarratorStep = {
+  kind: 'thinking' | 'tool'
+  name?: string
+  summary: string
+  status?: 'streaming' | 'pending' | 'running' | 'done' | 'error' | 'interrupted'
+  result?: string
+}
+
+/** Work currently shown to a viewer, including its immediate fallback phase. */
+export type WorkNarratorInput = {
+  conversationId: ConversationId
+  runKey: string
+  working: boolean
+  prompt?: string
+  steps: readonly WorkNarratorStep[]
+  thinking?: string
+  phase: string
+}
+
+/** The viewer's last narrative line, and whether a replacement is on its way. */
+export type WorkNarratorValue = { line?: string; pending?: boolean }
+
+/** Optional live narration for a work fold; never part of the stored transcript. */
+export const WorkNarrator = definePoint<WorkNarratorInput, WorkNarratorValue | undefined>(
+  'ultimate.workNarrator',
+)
 /**
  * Who speaks a stored final answer, shown above it in place of the core's "Final answer" heading (`messages` provides
  * it: a standing agent's mark and title, otherwise the conversation's model family). Each provider gets the rendering

@@ -28,6 +28,7 @@ export {
   focusComposer,
   getConversation,
   getState,
+  getUiState,
   insertIntoComposer,
   openPanel,
   overlays,
@@ -70,6 +71,7 @@ export {
   AnswerSpeaker,
   AnswerText,
   codeBlockRenderers,
+  CompactEnabled,
   ComposerPlaceholder,
   ComposerRedirect,
   composerRenderers,
@@ -99,6 +101,7 @@ export {
   useCompact,
   useTranscript,
   useTranscriptElements,
+  WorkNarrator,
 } from './hooks.ts'
 export {
   cn,
@@ -135,6 +138,9 @@ export type {
   CommandItem,
   CompactRow,
   CompactSummaryProps,
+  WorkNarratorInput,
+  WorkNarratorStep,
+  WorkNarratorValue,
   ComposerTarget,
   DictationSink,
   DictationTake,

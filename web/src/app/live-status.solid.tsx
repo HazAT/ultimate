@@ -21,6 +21,7 @@ export function LiveStatus(props: {
   id: ConversationId | undefined
   live: LiveState
   busy: boolean
+  suppressWorking?: boolean
   partial: AssistantMessage | undefined
 }) {
   const parked = useProvided(ParkedRuns, () => null)
@@ -32,6 +33,7 @@ export function LiveStatus(props: {
       parked={props.id !== undefined && parked()?.has(props.id) === true}
       partial={props.partial}
       since={since()}
+      suppressWorking={props.suppressWorking}
     />
   )
 }
@@ -39,6 +41,7 @@ export function LiveStatus(props: {
 export function LiveLines(props: {
   live: LiveState
   busy: boolean
+  suppressWorking?: boolean
   partial: AssistantMessage | undefined
   parked: boolean
   since?: number
@@ -47,11 +50,15 @@ export function LiveLines(props: {
   const retry = () => (paused() ? undefined : props.live.generation?.retry)
   const running = () => (props.live.tools ?? []).some((slot) => slot.status !== 'done')
   const idle = () => props.busy && !partialHasVisibleContent(props.partial) && !running()
-  const ticking = createMemo(() => !paused() && (!!retry() || idle()))
-  const now = useNow(100, ticking)
   const compactions = () => props.live.compactions ?? []
   const working = () =>
-    idle() && !retry() && !props.live.generation?.deferred && compactions().length === 0
+    !props.suppressWorking &&
+    idle() &&
+    !retry() &&
+    !props.live.generation?.deferred &&
+    compactions().length === 0
+  const ticking = createMemo(() => !paused() && (!!retry() || working()))
+  const now = useNow(100, ticking)
   return (
     <Show
       when={!paused()}

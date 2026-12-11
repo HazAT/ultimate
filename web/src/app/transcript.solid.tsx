@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import {
   createTranscriptFrame,
   EmptyTranscript,
+  ParkedRuns,
   Transcript as TranscriptScope,
   TranscriptMark,
   TranscriptMarks,
@@ -16,9 +17,18 @@ import {
   useEvent,
   useStore,
 } from '../sdk/hooks.ts'
-import { RenderedPoint, Slot, useAllProvided } from '../sdk/contribution.solid.tsx'
+import { RenderedPoint, Slot, useAllProvided, useProvided } from '../sdk/contribution.solid.tsx'
 import { Provided } from '../sdk/parts.solid.tsx'
-import { compactRows, groupBetween, isOpenIn, openIn, placeMarks, runOf } from './compact.ts'
+import {
+  compactRows,
+  groupBetween,
+  isOpenIn,
+  openIn,
+  partialIsWorkOnly,
+  partKey,
+  placeMarks,
+  runOf,
+} from './compact.ts'
 import type { BetweenGroup, CompactPart, WorkRun } from './compact.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { EmptyState } from './empty-state.solid.tsx'
@@ -41,6 +51,7 @@ import {
 } from './transcript-folds.solid.tsx'
 import type { Item, Row, Shown } from './transcript-folds.solid.tsx'
 import { createScrollKeeper, reducedMotion } from './transcript-scroll.ts'
+import { textOf } from './user-text.ts'
 import { TranscriptSkeleton } from './transcript-skeleton.solid.tsx'
 
 export function Transcript(props: { dock?: boolean }) {
@@ -143,12 +154,57 @@ function TranscriptView(props: {
       ),
   )
   const compact = useCompact()
-  const rows = createMemo((): Row[] => {
+  const workOnly = createMemo(() => {
+    const folding = compact()
+    return !!folding && partialIsWorkOnly(partial(), folding.keeps)
+  })
+  const parked = useProvided(ParkedRuns, () => null)
+  const running = createMemo(
+    () =>
+      busy() &&
+      !(id !== undefined && parked()?.has(id)) &&
+      !live().generation?.retry &&
+      !live().generation?.deferred,
+  )
+  const parts = createMemo(() => {
+    const entries = visible()
     const folding = compact()
     return folding
-      ? compactRows(visible(), (call) => folding.keeps(call))
-      : visible().map((entry) => ({ entry }))
+      ? compactRows(entries, folding.keeps, workOnly())
+      : entries.map((entry) => ({ entry }))
   })
+  const leadingLiveWork = createMemo(() => {
+    const first = parts()[0]
+    return first && 'work' in first && first.work.length === 0
+  })
+  const [unanchoredStart, setUnanchoredStart] = createSignal(false)
+  createEffect(leadingLiveWork, (leading) => {
+    if (leading) setUnanchoredStart(true)
+  })
+  const rows = createMemo((): Row[] => {
+    const folded: Row[] = []
+    let prompt: string | undefined
+    for (const row of parts()) {
+      if ('work' in row) {
+        const previous = folded.at(-1)
+        const after = previous
+          ? itemKey(previous)
+          : row.work[0] && !unanchoredStart()
+            ? partKey(row.work[0])
+            : 'start'
+        folded.push({ ...row, prompt, key: `work-after:${after}` })
+      } else {
+        const message = row.entry.model?.[0]
+        if (message?.role === 'user') prompt = textOf(message.content).slice(0, 300)
+        folded.push(row)
+      }
+    }
+    return folded
+  })
+  const hasLiveWorkSection = () => {
+    const last = rows().at(-1)
+    return running() && !!last && 'work' in last && (!partial() || workOnly())
+  }
   const threaded = createMemo((): Shown[] => {
     const thread = compact()?.thread
     return thread
@@ -172,8 +228,17 @@ function TranscriptView(props: {
 
   const [shownBetween, setShownBetween] = createSignal(0)
   const [openedParts, setOpenedParts] = createSignal<ReadonlySet<string>>(new Set())
-  const isOpen = (run: WorkRun) => isOpenIn(openedParts(), run)
-  const open = (run: WorkRun, value: boolean) => setOpenedParts((keys) => openIn(keys, run, value))
+  const isOpen = (run: WorkRun & { key?: string }) =>
+    (run.key !== undefined && openedParts().has(run.key)) || isOpenIn(openedParts(), run)
+  const open = (run: WorkRun & { key?: string }, value: boolean) =>
+    setOpenedParts((keys) => {
+      const next = openIn(keys, run, value)
+      if (run.key !== undefined) {
+        if (value) next.add(run.key)
+        else next.delete(run.key)
+      }
+      return next
+    })
   const betweenOpen = (group: BetweenGroup<Item>) => {
     shownBetween()
     return readBetween(id, group)
@@ -273,17 +338,21 @@ function TranscriptView(props: {
         <div
           class={cn('empty-row', row.faded)}
           data-conversation-id={id}
-          data-entry-id={run().work[0].entry.id}
-          data-run-last={run().work.at(-1)!.entry.id}
+          data-entry-id={run().work[0]?.entry.id}
+          data-run-last={run().work.at(-1)?.entry.id}
         >
           <WorkRow
             busy={busy()}
+            conversationId={id}
+            partial={row.last && workOnly() ? partial() : undefined}
+            prompt={run().prompt}
+            runKey={run().key}
             onOpenChange={(value) => open(run(), value)}
             open={isOpen(run())}
             results={results()}
             run={run()}
             slots={slots()}
-            working={busy() && row.last}
+            working={row.last && hasLiveWorkSection()}
           />
         </div>
       )}
@@ -370,6 +439,13 @@ function TranscriptView(props: {
                     >
                       {(group) => {
                         const shown = () => (busy() && last()) || betweenOpen(group())
+                        const [keepRows, setKeepRows] = createSignal(false)
+                        createEffect(
+                          () => last() && hasLiveWorkSection(),
+                          (working) => {
+                            if (working) setKeepRows(true)
+                          },
+                        )
                         return (
                           <>
                             <BetweenLine
@@ -379,17 +455,17 @@ function TranscriptView(props: {
                               summary={compact()?.summary}
                               working={busy() && last()}
                             />
-                            <Show when={shown()}>
+                            <Show when={shown() || keepRows()}>
                               <For each={group().between} keyed={itemKey}>
                                 {(inner, inside) => (
                                   <ItemView
-                                    faded={recedeRow}
+                                    faded={cn(recedeRow, !shown() && 'hidden')}
                                     item={inner()}
                                     last={last() && inside() === group().between.length - 1}
                                   />
                                 )}
                               </For>
-                              <Show when={!last()}>
+                              <Show when={shown() && !last()}>
                                 <div aria-hidden="true" class="my-1 h-px bg-border/50" />
                               </Show>
                             </Show>
@@ -406,7 +482,7 @@ function TranscriptView(props: {
                 )
               }}
             </For>
-            <Show when={partial()}>
+            <Show when={!workOnly() && partial()}>
               {(message) => (
                 <div class="contents" data-image-group="">
                   <AssistantView
@@ -420,7 +496,13 @@ function TranscriptView(props: {
               )}
             </Show>
             <Slot fallback={reportedFailure} name="transcript.end" />
-            <LiveStatus busy={busy()} id={id} live={live()} partial={partial()} />
+            <LiveStatus
+              busy={busy()}
+              id={id}
+              live={live()}
+              partial={partial()}
+              suppressWorking={hasLiveWorkSection()}
+            />
             <div
               aria-hidden="true"
               class="-mt-3 shrink-0"
