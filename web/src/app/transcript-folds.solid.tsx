@@ -137,12 +137,12 @@ function StepLine(props: { step?: ActiveStep; done?: boolean }) {
   })
   const plain = () => (
     <>
-      <span class="text-foreground/80">{props.step?.label}</span>
+      <span class="text-muted-foreground">{props.step?.label}</span>
       <Show when={props.step?.detail !== props.step?.label}> {props.step?.detail}</Show>
     </>
   )
   return (
-    <Show when={props.step} fallback={<Shimmer class="leading-none">thinking…</Shimmer>}>
+    <Show when={props.step} fallback={<Shimmer class="leading-none">starting…</Shimmer>}>
       {(step) => (
         <>
           <ToolStatusIcon
@@ -152,16 +152,7 @@ function StepLine(props: { step?: ActiveStep; done?: boolean }) {
           />
           <Show
             when={step().kind === 'tool'}
-            fallback={
-              <>
-                <Show when={!props.done} fallback={<span class="shrink-0">thought</span>}>
-                  <Shimmer class="shrink-0 leading-none">thinking</Shimmer>
-                </Show>
-                <span class="min-w-0 truncate text-muted-foreground/60 italic">
-                  {step().detail}
-                </span>
-              </>
-            }
+            fallback={<span class="min-w-0 truncate italic">{step().detail}</span>}
           >
             <span class="min-w-0 truncate">
               <Show when={step().toolCall} fallback={plain()}>
@@ -235,7 +226,11 @@ export function WorkRow(props: {
     if (!step && previous?.step) return { ...previous, done: true }
     const key = step?.id ?? 'idle'
     if (previous?.key === key) return { key, step, previous: previous.previous }
-    return { key, step, previous: previous && { ...previous, previous: undefined } }
+    return {
+      key,
+      step,
+      previous: previous && { ...previous, previous: undefined },
+    }
   })
   const phase = createMemo<string>((previous) =>
     props.working ? (summary().activeStep?.phase ?? 'Thinking') : (previous ?? summary().phase),
@@ -279,7 +274,7 @@ export function WorkRow(props: {
             )}
           />
         </span>
-        <span class="flex min-w-0 shrink items-center gap-1.5">
+        <span class="flex max-w-[calc(100%-18px)] min-w-0 shrink items-center gap-1.5">
           <Show when={props.working} fallback={<span class="shrink-0">Worked</span>}>
             <Shimmer class="shrink-0 leading-none">Working</Shimmer>
           </Show>
@@ -313,7 +308,7 @@ export function WorkRow(props: {
         </span>
         <Show when={!live() && narrative()?.line}>
           {(line) => (
-            <span class="min-w-0 basis-full truncate pl-[18px] text-muted-foreground/50 @lg:flex-1 @lg:basis-0 @lg:pl-1.5">
+            <span class="min-w-0 basis-full truncate pl-[18px] font-sans text-[12.5px] text-foreground/75 transition-colors group-hover/meta:text-foreground/90 @lg:flex-1 @lg:basis-0 @lg:pl-2">
               {line()}
             </span>
           )}
@@ -356,41 +351,43 @@ export function WorkRow(props: {
         >
           <div
             class={cn(
-              'ml-[5px] flex min-h-0 flex-col overflow-hidden border-l border-border/70 pl-3 font-mono text-[11px] leading-[18px] text-muted-foreground',
+              'ml-[5px] flex min-h-0 flex-col overflow-hidden',
               props.open ? 'mt-2' : 'mt-1',
             )}
           >
             <Show when={!props.open}>
-              <div class="relative h-[18px] overflow-hidden">
-                <Show when={slot().previous} keyed>
-                  {(previous) => (
-                    <div
-                      aria-hidden="true"
-                      class="absolute inset-0 flex min-w-0 animate-step-out items-center gap-1.5 motion-reduce:hidden"
-                    >
-                      <StepLine done step={previous.step} />
-                    </div>
-                  )}
-                </Show>
-                <Show when={slot().key} keyed>
-                  {(key) => (
-                    <div
-                      class="absolute inset-0 flex min-w-0 animate-step-in items-center gap-1.5"
-                      data-step={key}
-                    >
-                      <StepLine done={slot().done} step={slot().step} />
-                    </div>
-                  )}
-                </Show>
+              <div class="border-l border-border/70 pl-3 font-mono text-[11px] leading-[18px] text-muted-foreground/65">
+                <div class="relative h-[18px] overflow-hidden">
+                  <Show when={slot().previous} keyed>
+                    {(previous) => (
+                      <div
+                        aria-hidden="true"
+                        class="absolute inset-0 flex min-w-0 animate-step-out items-center gap-1.5 motion-reduce:hidden"
+                      >
+                        <StepLine done step={previous.step} />
+                      </div>
+                    )}
+                  </Show>
+                  <Show when={slot().key} keyed>
+                    {(key) => (
+                      <div
+                        class="absolute inset-0 flex min-w-0 animate-step-in items-center gap-1.5"
+                        data-step={key}
+                      >
+                        <StepLine done={slot().done} step={slot().step} />
+                      </div>
+                    )}
+                  </Show>
+                </div>
               </div>
             </Show>
-            <div class="flex h-[18px] min-w-0 items-center gap-2">
-              <span class="shrink-0 rounded-sm bg-muted px-1 text-[10.5px] leading-[15px] text-foreground/70">
+            <div class="flex h-6 min-w-0 items-center gap-2 border-l border-brand/50 pl-3">
+              <span class="shrink-0 rounded-full bg-brand/12 px-1.5 text-[10.5px] leading-4 font-medium text-brand">
                 {phase()}
               </span>
               <Show when={narrative()?.line} keyed>
                 {(line) => (
-                  <span class="min-w-0 animate-fade-in truncate text-muted-foreground/80">
+                  <span class="min-w-0 animate-fade-in truncate text-[13px] text-foreground/90">
                     {line}
                   </span>
                 )}
