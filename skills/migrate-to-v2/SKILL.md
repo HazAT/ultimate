@@ -37,6 +37,9 @@ the judgment calls that need an agent (and, where unclear, the user).
    - Dropped **Dream** automations (`dream:*`, "Dream before compaction", "Dream after a pause") are replaced by the
      built-in `compaction-nudge` automation (40%) and `@ultimate`'s built-in self-improvement offer at compaction —
      **do not recreate them**.
+   - Every script and prompt automation is dropped, not only Dream ones. A recurring script is best replaced by a
+     system timer (systemd or launchd) that runs it and messages the project's `@ultimate`; a plain wake with no script
+     becomes a v2 `schedule` automation.
    - For each other item in `droppedAutomations`, check whether the user still wants a wake-based replacement (inspect
      the backup's `state.sqlite` read-only if you need its old schedule or prompt text).
    - Recreate clear wake schedules/events with `automation create`, or ask the user when intent is ambiguous.
@@ -117,16 +120,27 @@ the judgment calls that need an agent (and, where unclear, the user).
      - `plan`, `ultimate.plan` → replace with `goal`.
      - `chapter`, `dream`, `continue`, `side-chat` → remove or replace with `threads` where relevant.
      - `antigravity`, `acp`, `page-agent`, old `review` team → remove (use the shipped `reviewer` definition).
+   - Remove `chapters:` from agent definition frontmatter: v2 refuses the definition with `Unknown field`. Removing it is
+     safe on `main` too (its default was `continue`).
    - Again, do not edit symlinked dotfiles; list needed edits for the user.
 
-7. **Verify health and keep or retire the backup.**
+7. **Check the project's own extensions and scripts.**
+   - Read load errors from `ultimate.extensions()` in codemode.
+   - Search `<project>/.ultimate/extensions/` and the project's scripts for removed APIs: `lib/chapters.ts`,
+     `host.chapter`, `chapters/` paths (now under `<home>/backups/pre-v2-*`), `todos` actions (now `inbox`),
+     `invoke('dream', …)`, and `@pierre/diffs`.
+   - Fix mechanical cases directly. When a fix changes behaviour or has more than one reasonable shape (what replaces a
+     dropped script automation, losing an idempotency key, rewriting a feature), ask the user with the tradeoffs and a
+     recommended pick before changing it.
+
+8. **Verify health and keep or retire the backup.**
    - Confirm key conversations, Inbox items, and automations look intact.
    - **Rollback:** older `main` builds cannot open a store once `todos` has upgraded to v2. To roll back, stop
      Ultimate and restore `chapters.json`, `chapters/`, and root `state.sqlite*`/`trace.sqlite*` from
      `<home>/backups/pre-v2-<timestamp>/` (see its `manifest.json`).
    - Keep `<home>/backups/pre-v2-<timestamp>/` until the user confirms the upgrade is good; ask before deleting it.
 
-8. **Close the loop.** Mark the `v2 migration: …` Inbox to-do `done` once the steps above are finished (or summarize
+9. **Close the loop.** Mark the `v2 migration: …` Inbox to-do `done` once the steps above are finished (or summarize
    anything waiting on the user).
 
 ## Reference table: main → v2 changes
@@ -141,6 +155,8 @@ the judgment calls that need an agent (and, where unclear, the user).
 | Deleted extensions in settings    | Old names in `extensions.enable` / `disable`                                                                                                                                                                              | Harmless "Unknown extension" notice                                                                                                   | Remove deleted names from project/user `settings.json`                                                                                                                                                                                                                                                                                       | Settings → Extensions notices or inspecting `settings.json`               |
 | `compaction.nudge` setting        | Custom percent or `false` in `settings.json`                                                                                                                                                                              | Built-in `compaction-nudge` defaults to 40%                                                                                           | Update or pause `compaction-nudge` automation; remove old key                                                                                                                                                                                                                                                                                | Check `compaction.nudge` in `settings.json`                               |
 | Tool & concept renames in prompts | `tell`, `note`, `notify`, `plan`, `chapter`, `dream`, `antigravity`, `acp`, `side-chat`, `page-agent`                                                                                                                     | None                                                                                                                                  | Rewrite custom agent overlays/skills to `message`, `goal`, `threads`, `reviewer`                                                                                                                                                                                                                                                             | Search `.ultimate/agents/` and `~/.ultimate/agents/`                      |
+| Agent `chapters:` field           | `chapters:` in agent definition frontmatter                                                                                                                                                                               | None; v2 refuses the definition with `Unknown field`                                                                                  | None; remove the line (safe on `main`)                                                                                                                                                                                                                                                                                                       | `ultimate.agents()` errors, search agent definitions for `chapters:`      |
+| Project extension APIs            | `lib/chapters.ts`, `host.chapter`, `chapters/` paths, `todos` actions, `invoke('dream', …)`, `@pierre/diffs`                                                                                                              | None                                                                                                                                  | Fix mechanical cases; ask the user when a fix changes behaviour or has several shapes                                                                                                                                                                                                                                                        | `ultimate.extensions()` load errors, search `.ultimate/extensions/`       |
 | Leftover worktrees                | Stale checkouts under `<home>/worktrees/` or `<home>/previews/` not in `ultimate.workspaces`                                                                                                                              | None                                                                                                                                  | Inspect for uncommitted work/unmerged commits; remove clean checkouts and prune                                                                                                                                                                                                                                                              | `git worktree list` + `<home>/worktrees/` vs `ultimate.workspaces`        |
 | Retired entry kinds & dead docs   | `board.reply`, `lineage.finished`, `lineage.abstract`, `dream.*`, `side-chat.*`, `review.comments`, `lineage.roots`, `keep-warm.state`                                                                                    | Safe; ignored or shown as plain entries in old transcripts                                                                            | None required                                                                                                                                                                                                                                                                                                                                | Historical entries/documents only                                         |
 | Cloud backup keys                 | Older chapter backups under `<key>@<chapter>`                                                                                                                                                                             | v2 backs up under the plain key `<key>`                                                                                               | Optional cleanup of old remote chapter snapshots if using `cloud`                                                                                                                                                                                                                                                                            | Remote backup listing (when `cloud` is enabled)                           |
