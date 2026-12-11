@@ -52,9 +52,17 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 })
 
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
-import { ConversationScope, createTranscriptFrame, ExtensionName, Transcript } from '@/sdk/solid'
+import {
+  ConversationScope,
+  createTranscriptFrame,
+  ExtensionName,
+  ROOT,
+  Transcript,
+} from '@/sdk/solid'
+import { featureAccent, featureHue } from '../../../../lib/conversation-ref.web.ts'
+import { OverviewDoc } from '../../../conversations/refs.ts'
 import { ThreadStartCard } from '../../../messages/ui.solid.tsx'
-import { ThreadAnchor } from '../../anchor.solid.tsx'
+import { ThreadAnchor, USER_BUBBLE_BORDER } from '../../anchor.solid.tsx'
 import { StartEntry } from '../../entries.shared.ts'
 import { useOpenThread } from '../../state.solid.tsx'
 import threads from '../../web.solid.tsx'
@@ -463,4 +471,250 @@ it('keeps the fork line on ordinary forks and leaves it off threads', async () =
   flush()
   expect(view.querySelector(`[data-plain] [data-fork-marker="${source}"]`)).not.toBeNull()
   expect(view.querySelector('[data-thread] [data-fork-marker]')).toBeNull()
+})
+
+it('shows the feature tag and tinted icon in the Thread panel header, dims when closed, and keeps untagged and draft headers neutral', async () => {
+  const ThreadPanel = threads.panels![0].component
+  const untagged = parseConversationId(14)
+  harness.sources.at(-1)!.send('conversations', [
+    { id: source, busy: false, label: 'agent', title: 'Main' },
+    {
+      id: posted,
+      busy: false,
+      label: 'thread',
+      title: 'Polish inbox message styling',
+      forkOf: { conversationId: source, at: answerId },
+    },
+    {
+      id: untagged,
+      busy: false,
+      label: 'thread',
+      title: 'Quick question',
+      forkOf: { conversationId: source, at: answerId },
+    },
+  ])
+  uiState.receive({
+    [UI_REVISION]: 10,
+    'ext.threads.open': { [source]: posted },
+    'ext.threads.draft': {},
+    'ext.conversations.concluded': [],
+  })
+  const { frame } = createTranscriptFrame(() => sourceEntries)
+  const view = renderSolid(() => (
+    <ExtensionName value="threads">
+      <ConversationScope value={source}>
+        <Transcript value={frame}>
+          <ThreadPanel />
+        </Transcript>
+      </ConversationScope>
+    </ExtensionName>
+  ))
+  await settle()
+  server.of(ROOT)!.send('doc', {
+    kind: OverviewDoc.kind,
+    value: { conversations: { [posted]: { feature: 'Message Styling' } } },
+  })
+  flush()
+
+  const header = view.querySelector(`[data-thread-header="${posted}"]`)!
+  const accent = featureAccent('Message Styling')
+  expect(header.getAttribute('data-feature')).toBe('Message Styling')
+  expect(header.querySelector('svg')?.getAttribute('class')).toContain(accent.text)
+  expect(header.querySelector('svg')?.getAttribute('class')).not.toContain('opacity-60')
+  const tag = header.querySelector('[data-feature="Message Styling"]')!
+  expect(tag.textContent).toBe('Message Styling')
+  expect(tag.className).toContain(featureHue('Message Styling'))
+  expect(tag.className).not.toContain('opacity-60')
+
+  uiState.receive({
+    [UI_REVISION]: 11,
+    'ext.threads.open': { [source]: posted },
+    'ext.threads.draft': {},
+    'ext.conversations.concluded': [posted],
+  })
+  flush()
+  expect(header.querySelector('svg')?.getAttribute('class')).toContain('opacity-60')
+  expect(header.querySelector('[data-feature="Message Styling"]')?.className).toContain(
+    'opacity-60',
+  )
+
+  uiState.receive({
+    [UI_REVISION]: 12,
+    'ext.threads.open': { [source]: untagged },
+    'ext.threads.draft': {},
+    'ext.conversations.concluded': [],
+  })
+  flush()
+  const plainHeader = view.querySelector(`[data-thread-header="${untagged}"]`)!
+  expect(plainHeader.hasAttribute('data-feature')).toBe(false)
+  expect(plainHeader.querySelector('[data-feature]')).toBeNull()
+  expect(plainHeader.querySelector('svg')?.getAttribute('class')).toContain('text-brand')
+
+  uiState.receive({
+    [UI_REVISION]: 13,
+    'ext.threads.open': {},
+    'ext.threads.draft': { [source]: answerId },
+    'ext.conversations.concluded': [],
+  })
+  await settle()
+  flush()
+  const draftHeader = view.querySelector('[data-thread-header="draft"]')!
+  expect(draftHeader.hasAttribute('data-feature')).toBe(false)
+  expect(draftHeader.querySelector('[data-feature]')).toBeNull()
+  expect(draftHeader.querySelector('svg')?.getAttribute('class')).toContain('text-brand')
+})
+
+it('tints the opening user bubble of a tagged composer-started thread without remounting and leaves later user messages and untagged threads neutral', async () => {
+  const head = start(300, posted, {})
+  const first = user(301, posted, 'Polish these message cards')
+  const second = user(302, posted, 'Follow-up message')
+  const untagged = parseConversationId(14)
+  const plainHead = start(310, untagged, {})
+  const plainFirst = user(311, untagged, 'Just checking')
+  const { frame: taggedFrame } = createTranscriptFrame(() => [
+    ...sourceEntries,
+    head,
+    first,
+    second,
+  ])
+  const { frame: plainFrame } = createTranscriptFrame(() => [
+    ...sourceEntries,
+    plainHead,
+    plainFirst,
+  ])
+  const UserRow = threadUser
+  const view = renderSolid(() => (
+    <ExtensionName value="threads">
+      <div data-tagged>
+        <ConversationScope value={posted}>
+          <Transcript value={taggedFrame}>
+            <UserRow core={<p data-first-user>Polish these message cards</p>} entry={first} />
+            <UserRow core={<p data-second-user>Follow-up message</p>} entry={second} />
+          </Transcript>
+        </ConversationScope>
+      </div>
+      <div data-untagged>
+        <ConversationScope value={untagged}>
+          <Transcript value={plainFrame}>
+            <UserRow core={<p data-plain-user>Just checking</p>} entry={plainFirst} />
+          </Transcript>
+        </ConversationScope>
+      </div>
+    </ExtensionName>
+  ))
+  await settle()
+  flush()
+
+  const firstParagraph = view.querySelector('[data-first-user]')!
+  const opening = view.querySelector(`[data-tagged] [data-thread-opening="${first.id}"]`)!
+  expect(opening.hasAttribute('data-feature')).toBe(false)
+  expect(opening.className).not.toContain('border-')
+
+  server.of(ROOT)!.send('doc', {
+    kind: OverviewDoc.kind,
+    value: { conversations: { [posted]: { feature: 'Message Styling' } } },
+  })
+  flush()
+
+  expect(view.querySelector('[data-first-user]')).toBe(firstParagraph)
+  expect(opening.getAttribute('data-feature')).toBe('Message Styling')
+  expect(opening.className).toContain(featureAccent('Message Styling').border)
+  expect(opening.className).toContain(USER_BUBBLE_BORDER)
+  expect(view.querySelector(`[data-tagged] [data-thread-opening="${second.id}"]`)).toBeNull()
+
+  const plainOpening = view.querySelector(
+    `[data-untagged] [data-thread-opening="${plainFirst.id}"]`,
+  )!
+  expect(plainOpening.hasAttribute('data-feature')).toBe(false)
+  expect(plainOpening.className).not.toContain('border-')
+})
+
+it('tints the anchor card and replies divider of tagged entry-forked threads (assistant and user anchors) and keeps untagged ones neutral', async () => {
+  const { createSignal } = await import('solid-js')
+  const userForked = parseConversationId(15)
+  const untaggedForked = parseConversationId(16)
+  const cases = {
+    assistant: {
+      conversation: forked,
+      head: start(400, forked, { replyTo: answerId }),
+      reply: user(401, forked, 'Why the second point?'),
+    },
+    user: {
+      conversation: userForked,
+      head: start(410, userForked, { replyTo: userId }),
+      reply: user(411, userForked, 'Looks good'),
+    },
+    plain: {
+      conversation: untaggedForked,
+      head: start(420, untaggedForked, { replyTo: answerId }),
+      reply: user(421, untaggedForked, 'Quick note'),
+    },
+  }
+  const [which, setWhich] = createSignal<keyof typeof cases>('assistant')
+  const ThreadStartRow = threadStart
+  const UserRow = threadUser
+  const view = renderSolid(() => (
+    <ExtensionName value="threads">
+      <Show keyed when={cases[which()]}>
+        {(current) => {
+          const { frame } = createTranscriptFrame(() => [
+            ...sourceEntries,
+            current.head,
+            current.reply,
+          ])
+          return (
+            <ConversationScope value={current.conversation}>
+              <Transcript value={frame}>
+                <ThreadStartRow core={null} entry={current.head} />
+                <UserRow core={<p>Reply</p>} entry={current.reply} />
+              </Transcript>
+            </ConversationScope>
+          )
+        }}
+      </Show>
+    </ExtensionName>
+  ))
+  await settle()
+  server.of(ROOT)!.send('doc', {
+    kind: OverviewDoc.kind,
+    value: {
+      conversations: {
+        [forked]: { feature: 'Release Flow' },
+        [userForked]: { feature: 'Message Styling' },
+      },
+    },
+  })
+  flush()
+
+  const releaseAccent = featureAccent('Release Flow')
+  const assistantAnchor = view.querySelector(`[data-thread-anchor="${answerId}"]`)!
+  expect(assistantAnchor.getAttribute('data-feature')).toBe('Release Flow')
+  const assistantFrameEl = assistantAnchor.querySelector('[data-thread-anchor-frame]')!
+  expect(assistantFrameEl.className).toContain('rounded-lg border')
+  expect(assistantFrameEl.className).toContain(releaseAccent.border)
+  const assistantDivider = view.querySelector('[data-thread-replies-divider]')!
+  expect(assistantDivider.getAttribute('data-feature')).toBe('Release Flow')
+  expect(assistantDivider.querySelector('span')?.className).toContain(releaseAccent.text)
+  expect(view.querySelector('[data-thread-opening]')).toBeNull()
+
+  setWhich('user')
+  await settle()
+  flush()
+  const messageAccent = featureAccent('Message Styling')
+  const userAnchor = view.querySelector(`[data-thread-anchor="${userId}"]`)!
+  expect(userAnchor.getAttribute('data-feature')).toBe('Message Styling')
+  const userFrameEl = userAnchor.querySelector('[data-thread-anchor-frame]')!
+  expect(userFrameEl.className).toContain(messageAccent.border)
+  expect(userFrameEl.className).toContain(USER_BUBBLE_BORDER)
+  expect(userFrameEl.className).not.toContain('rounded-lg border')
+  expect(view.querySelector('[data-thread-opening]')).toBeNull()
+
+  setWhich('plain')
+  await settle()
+  flush()
+  const plainAnchor = view.querySelector(`[data-thread-anchor="${answerId}"]`)!
+  expect(plainAnchor.hasAttribute('data-feature')).toBe(false)
+  expect(plainAnchor.querySelector('[data-thread-anchor-frame]')?.className).not.toContain('border')
+  const plainDivider = view.querySelector('[data-thread-replies-divider]')!
+  expect(plainDivider.hasAttribute('data-feature')).toBe(false)
 })

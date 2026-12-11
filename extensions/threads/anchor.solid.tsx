@@ -5,6 +5,7 @@ import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   api,
+  cn,
   createTranscriptFrame,
   EntryView,
   events,
@@ -14,9 +15,12 @@ import {
   useCompact,
   useTranscript,
 } from '@/sdk/solid'
+import { featureAccent } from '../../lib/conversation-ref.web.ts'
 import { offsetEntryId } from '../../lib/ids.shared.ts'
 
 export const AnchorScope = createContext<boolean | null>(null)
+export const USER_BUBBLE_BORDER =
+  '[&_.is-user]:border-inherit [&_.is-user>div:first-child]:border-inherit [&_.is-user>div:first-child>div:first-child]:border-inherit!'
 
 type Anchor = { entry: EntryRecord; entries: readonly EntryRecord[] }
 
@@ -53,7 +57,7 @@ function shownBlocks(entry: EntryRecord, compact: ReturnType<ReturnType<typeof u
   return kept.length > 0 ? kept : visible((part) => part.type !== 'thinking')
 }
 
-export function ThreadAnchor(props: { source: ConversationId; id: EntryId }) {
+export function ThreadAnchor(props: { source: ConversationId; id: EntryId; feature?: string }) {
   const transcript = useTranscript()
   const compact = useCompact()
   const loaded = createMemo(() => resolve(transcript(), props.id))
@@ -66,8 +70,9 @@ export function ThreadAnchor(props: { source: ConversationId; id: EntryId }) {
       .history(source, offsetEntryId(id, 1), controller.signal)
       .then((page) => resolve(page.entries, id) ?? null)
   })
+  const accent = () => (props.feature ? featureAccent(props.feature) : undefined)
   return (
-    <div class="min-w-0" data-thread-anchor={String(props.id)}>
+    <div class="min-w-0" data-feature={props.feature} data-thread-anchor={String(props.id)}>
       <Errored fallback={() => <Missing id={props.id} source={props.source} />}>
         <Loading
           fallback={
@@ -80,15 +85,27 @@ export function ThreadAnchor(props: { source: ConversationId; id: EntryId }) {
           <Show when={anchor()} fallback={<Missing id={props.id} source={props.source} />}>
             {(found) => {
               const { frame } = createTranscriptFrame(() => found().entries)
+              const isUser = () => found().entry.kind === 'pi.user'
               return (
-                <AnchorScope value={true}>
-                  <Transcript value={frame}>
-                    <EntryView
-                      blocks={shownBlocks(found().entry, compact())}
-                      entry={found().entry}
-                    />
-                  </Transcript>
-                </AnchorScope>
+                <div
+                  class={cn(
+                    'min-w-0',
+                    accent() &&
+                      (isUser()
+                        ? [accent()!.border, USER_BUBBLE_BORDER]
+                        : ['rounded-lg border px-3.5 py-2.5 [&>section]:mt-0', accent()!.border]),
+                  )}
+                  data-thread-anchor-frame=""
+                >
+                  <AnchorScope value={true}>
+                    <Transcript value={frame}>
+                      <EntryView
+                        blocks={shownBlocks(found().entry, compact())}
+                        entry={found().entry}
+                      />
+                    </Transcript>
+                  </AnchorScope>
+                </div>
               )
             }}
           </Show>
@@ -126,14 +143,18 @@ function Missing(props: { source: ConversationId; id: EntryId }) {
   )
 }
 
-export function RepliesDivider(props: { count: number }) {
+export function RepliesDivider(props: { count: number; feature?: string }) {
+  const accent = () => (props.feature ? featureAccent(props.feature) : undefined)
   return (
     <div
       class="flex min-w-0 items-center gap-3 font-mono text-[11px] text-muted-foreground"
+      data-feature={props.feature}
       data-thread-replies-divider={props.count}
       data-ui="transcript-meta"
     >
-      <span class="shrink-0">{props.count === 1 ? '1 reply' : `${props.count} replies`}</span>
+      <span class={cn('shrink-0', accent()?.text)}>
+        {props.count === 1 ? '1 reply' : `${props.count} replies`}
+      </span>
       <hr aria-hidden="true" class="h-px flex-1 border-0 border-t border-border/70" />
     </div>
   )

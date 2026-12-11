@@ -35,7 +35,8 @@ import { AnchorScope, RepliesDivider, ThreadAnchor } from './anchor.solid.tsx'
 import { StartEntry } from './entries.shared.ts'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
-import { ConcludeAction } from '../conversations/ui.solid.tsx'
+import { featureAccent } from '../../lib/conversation-ref.web.ts'
+import { ConcludeAction, FeatureTag, useConcluded } from '../conversations/ui.solid.tsx'
 import { ThreadDoc } from '../conversations/refs.ts'
 import { handoffOf } from '../lineage/ui.solid.tsx'
 import { ThreadStartCard } from '../messages/ui.solid.tsx'
@@ -47,6 +48,7 @@ import {
   PANEL,
   threadIds,
   useInlineThreadHosts,
+  useThreadFeature,
   useThreadsByEntry,
   useOpenThread,
 } from './state.solid.tsx'
@@ -223,9 +225,29 @@ function PanelHeader(props: {
   title: string | ReturnType<typeof ThreadTitle>
   onClose: () => Promise<unknown> | void
 }) {
+  const featureOf = useThreadFeature()
+  const concluded = useConcluded()
+  const feature = () => (props.thread !== undefined ? featureOf(props.thread) : undefined)
+  const accent = () => (feature() ? featureAccent(feature()!) : undefined)
+  const closed = () => props.thread !== undefined && concluded().includes(props.thread)
   return (
-    <header class="flex h-10 shrink-0 items-center gap-2 border-b border-border/60 pr-1 pl-3">
-      <MessagesSquare aria-hidden="true" class="size-3.5 shrink-0 text-brand" />
+    <header
+      class="flex h-10 min-w-0 shrink-0 items-center gap-2 border-b border-border/60 pr-1 pl-3"
+      data-feature={feature()}
+      data-thread-header={props.thread ?? 'draft'}
+    >
+      <MessagesSquare
+        aria-hidden="true"
+        class={cn('size-3.5 shrink-0', accent()?.text ?? 'text-brand', closed() && 'opacity-60')}
+      />
+      <Show when={feature()}>
+        {(tag) => (
+          <FeatureTag
+            class={cn('max-w-[40%] shrink-0', closed() && 'opacity-60')}
+            feature={tag()}
+          />
+        )}
+      </Show>
       <span class="min-w-0 truncate text-[13px] font-semibold" data-thread-title>
         {props.title}
       </span>
@@ -242,10 +264,9 @@ function PanelHeader(props: {
       >
         of #{props.source}
       </Button>
-      <span class="flex-1" />
       <Button
         aria-label={props.thread ? `Close thread #${props.thread}` : 'Discard new thread'}
-        class="size-7 shrink-0 text-muted-foreground"
+        class="ml-auto size-7 shrink-0 text-muted-foreground"
         onClick={() => props.onClose()}
         size="icon"
         title={
@@ -345,6 +366,8 @@ const ThreadStart = renderEntry(StartEntry, function ThreadStartRow(props) {
   const anchor = () => props.entry.data.replyTo
   const start = useThreadStart(() => props.entry)
   const replies = useReplyCount(() => props.entry.conversationId)
+  const featureOf = useThreadFeature()
+  const feature = () => featureOf(props.entry.conversationId)
   const context = () => (
     <Show when={start()?.handoff.reset.id === props.entry.id && start()}>
       {(found) => (
@@ -368,8 +391,8 @@ const ThreadStart = renderEntry(StartEntry, function ThreadStartRow(props) {
       {(id) => (
         <div class="flex min-w-0 flex-col gap-3" data-thread-head={props.entry.conversationId}>
           {context()}
-          <ThreadAnchor id={id()} source={props.entry.data.source} />
-          <RepliesDivider count={replies()} />
+          <ThreadAnchor feature={feature()} id={id()} source={props.entry.data.source} />
+          <RepliesDivider count={replies()} feature={feature()} />
         </div>
       )}
     </Show>

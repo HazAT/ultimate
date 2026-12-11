@@ -36,6 +36,7 @@ it('maps featureHue and featureAccent deterministically to the same hue', () => 
   for (const feature of ['Thread Cards', 'Release Workflow', 'Compact Transcript', 'CLI']) {
     const accent = featureAccent(feature)
     expect(featureHue(feature)).toBe(accent.tag)
+    expect(accent.border).toContain('border-')
     expect(accent.card).toContain('data-[selected=true]:border-')
     expect(accent.text).toContain('text-')
   }
