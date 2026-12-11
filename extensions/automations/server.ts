@@ -16,7 +16,6 @@ import {
   GenerationTask,
   hook,
   ROOT_CONVERSATION_ID,
-  section,
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { ActionContext } from '../../server/actions.ts'
@@ -32,6 +31,7 @@ import { SubagentsApi } from '../subagents/api.ts'
 import { MessagesApi } from '../messages/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
+import { Rewound } from '../lineage/api.ts'
 import { AutomationsApi, Hold } from './api.ts'
 import {
   CreateAction,
@@ -95,6 +95,27 @@ export const Automations = defineDoc<Ledger>({
   },
 })
 type Change = { result: JsonValue; abort?: TaskId; effect?: Effect; stop?: ConversationId }
+// What this conversation's context last showed of the list, and the head it was shown at. A branch starts with the
+// value it had at the fork, as its inherited history does. A rewind drops entries without moving the head, so it sets
+// `forget`: the next input shows the list again, or says there is none when it ever showed one.
+const AutomationsSeen = defineDoc<{ noted?: string; head?: number; forget?: true; listed?: true }>({
+  kind: 'automations.shown',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'rewindable',
+  fork: 'asOf',
+  initial: () => ({}),
+})
+// The enabled automations as the model sees them. Not a system-prompt section: this text changes whenever an
+// automation is created, deleted, finishes or changes state, and each change would rewrite the system prompt and
+// drop the provider's cache of the whole conversation.
+export function automationsNote(ledger: Pick<Ledger, 'automations'> | undefined): string {
+  const lines = Object.values(ledger?.automations ?? {})
+    .filter((a) => a.enabled)
+    .map((a) => `${a.id} ${a.name}: ${describeTrigger(a)}`)
+  return lines.length ? `<automations>\n${lines.join('\n')}\n</automations>` : ''
+}
 const ReceiptsByToolCallId = defineDoc<Record<string, Partial<Change>>>({
   kind: 'ultimate.automation-receipts',
   checkpointWhen: checkpointEvery(100),
@@ -879,11 +900,52 @@ export default function automations(host: ExtensionHost) {
     await api.trigger.open()
     opened.defer(api.settleRunsWhenTheyAnswer())
   })
+  host.react(
+    'rewound',
+    [Rewound],
+    async (tx, { data }) => {
+      ;(await tx.doc(AutomationsSeen, data.conversation)).forget = true
+    },
+    { from: 'now' },
+  )
   return defineExtension({
     name: 'automations',
     tasks: [api.Scheduler, api.RunTask, api.Deliver, api.trigger.IdleWaker],
     hooks: [
       hook(GenerationTask, {
+        // Pi upstream: @earendil-works/pi-durable@1.9.0 — patched transactional beforeInput hook.
+        // The list reaches the model as a note before the input that starts a run, only when it changed since this
+        // conversation last saw it, so the system prompt stays cached.
+        beforeInput: async (_input, { tx, conversationId }) => {
+          const seen = await tx.doc(AutomationsSeen, conversationId)
+          const content = automationsNote(await tx.doc(Automations))
+          // A compaction or reset moves the head: the list shown before it may no longer be in the context.
+          const head = (await tx.latestHeadMarker(conversationId))?.id ?? 0
+          const forgotten = seen.forget && (content !== '' || seen.listed)
+          const unchanged = (seen.noted ?? '') === content && !forgotten
+          if (unchanged && ((seen.head ?? 0) === head || !content)) {
+            delete seen.forget
+            return undefined
+          }
+          seen.noted = content
+          seen.head = head
+          delete seen.forget
+          if (content) seen.listed = true
+          return {
+            entries: [
+              {
+                kind: 'automations-list.note',
+                model: [
+                  {
+                    role: 'user' as const,
+                    content: content || '<automations>\nnone\n</automations>',
+                    timestamp: Date.now(),
+                  },
+                ],
+              },
+            ],
+          }
+        },
         onYield: async (answer, hookApi, ctx) => {
           const yieldLedger = await hookApi.snapshot(Automations, ctx)
           const watched = Object.values(yieldLedger?.automations ?? {}).some(
@@ -895,22 +957,6 @@ export default function automations(host: ExtensionHost) {
           return undefined
         },
       }),
-    ],
-    sections: [
-      section(
-        'automations',
-        async ({ read }, context) => {
-          const state = await read.snapshot(Automations, context)
-          const lines = Object.values(state?.automations ?? {})
-            .filter((a) => a.enabled)
-            .map((a) => `${a.id} ${a.name}: ${describeTrigger(a)}`)
-          const orderedEmptySection = ''
-          return lines.length
-            ? `<automations>\n${lines.join('\n')}\n</automations>`
-            : orderedEmptySection
-        },
-        { tag: false },
-      ),
     ],
     tools: [
       defineTool({

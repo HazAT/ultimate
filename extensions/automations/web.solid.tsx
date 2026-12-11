@@ -31,6 +31,7 @@ export default defineWebExtension({
     'automations.failed': Failed,
     'automations.escalated': Escalated,
     'automations.writing': Writing,
+    'automations-list.note': () => null,
   },
   panels: [
     {
