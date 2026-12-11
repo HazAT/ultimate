@@ -2203,6 +2203,8 @@ function pauser(f: Awaited<ReturnType<typeof fixture>>) {
   const resources = new Map<string, unknown>()
   const host = createTestExtensionHost({
     harness: () => f.opened.harness,
+    hold: () => f.opened.harness.hold(),
+    release: () => f.opened.harness.release(),
     resource: (key: string, create: () => unknown) => {
       if (!resources.has(key)) resources.set(key, create())
       return resources.get(key)

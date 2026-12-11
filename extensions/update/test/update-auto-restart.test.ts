@@ -7,7 +7,7 @@ import { readJson, writeJson } from '../../../lib/json-file.ts'
 import { userSettingsPath } from '../../../lib/settings.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
-import { DRAIN_TIMED_OUT } from '../../../shared/protocol.ts'
+import { DRAIN_TIMED_OUT, RESTART_ABORTED } from '../../../shared/protocol.ts'
 import { removeTemp, temp } from '../../../test/helpers.ts'
 import { AutomationsApi } from '../../automations/api.ts'
 import { BackgroundGroups, PendingWork } from '../../coding-tools/api.ts'
@@ -312,6 +312,7 @@ it('drains during a run without resetting the settle timer and suppresses a fail
   expect(f.restart).toHaveBeenCalledOnce()
   expect(f.restart).toHaveBeenCalledWith(expect.any(Function), {
     drain: { timeoutMs: 60_000, reason: 'Updating Ultimate', onTimeout: 'abort' },
+    signal: expect.any(AbortSignal),
   })
   const attempt = join(f.root, 'update-auto-restart.json')
   expect(await readJson(attempt, null)).toEqual({ at: Date.now(), key: 'head:0' })
@@ -454,6 +455,45 @@ it.each([
     expect(await readJson(attempt, null)).toEqual({ at: Date.now(), key: 'head:0' })
   },
 )
+
+it('aborts an in-flight automatic drain silently when a background server starts, the host pauses, or auto-restart is disabled', async () => {
+  for (const revoke of ['background', 'pause', 'disable'] as const) {
+    const f = await fixture()
+    await writeJson(f.settings, { update: { channel: 'nightly', autoRestartWhenIdle: true } })
+    const started = Promise.withResolvers<AbortSignal>()
+    f.restart.mockImplementationOnce(async (_approved, options) => {
+      const signal = options!.signal!
+      started.resolve(signal)
+      return new Promise<string>((resolve) => {
+        signal.addEventListener('abort', () => resolve(RESTART_ABORTED), { once: true })
+      })
+    })
+    vi.useFakeTimers()
+    update(f.host)
+    await f.open()
+    await f.advance(30_000)
+    const draining = f.advance(AUTO_RESTART_SETTLE_MS)
+    const signal = await started.promise
+    expect(signal.aborted).toBe(false)
+    if (revoke === 'background') {
+      f.docs.set(BackgroundGroups, { started: { 2: ['dev-server'] } })
+      await f.commit([
+        { type: 'document', kind: 'change', record: { kind: BackgroundGroups.definition.kind } },
+      ])
+    } else if (revoke === 'pause') {
+      f.activity.paused = true
+      await f.commit([{ type: 'document', kind: 'change', record: { kind: 'pause.state' } }])
+    } else {
+      await actions['set-auto-restart']({ enabled: false }, f.actionContext)
+    }
+    expect(signal.aborted).toBe(true)
+    await draining
+    expect(await readJson(join(f.root, 'update-auto-restart.json'), null)).toBeNull()
+    expect(f.notice).not.toHaveBeenCalled()
+    await f.close()
+    vi.useRealTimers()
+  }
+})
 
 it('restarts immediately after a stale-core extension load error', async () => {
   const f = await fixture()

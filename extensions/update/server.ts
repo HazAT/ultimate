@@ -5,7 +5,7 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { DRAIN_TIMED_OUT } from '../../shared/protocol.ts'
+import { DRAIN_TIMED_OUT, RESTART_ABORTED } from '../../shared/protocol.ts'
 import type { EventToken } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { onCommit } from '../../lib/commits.ts'
@@ -249,12 +249,15 @@ export default function update(host: ExtensionHost) {
     pending,
   })
   let cancelAutoRestart: Cancel | undefined
+  let abortAutoRestart: AbortController | undefined
   let closed = false
   const enabledAndStale = async () =>
     (await readUpdateSettings(host)).autoRestartWhenIdle && (await stale())
   const clearAutoRestart = () => {
     cancelAutoRestart?.()
     cancelAutoRestart = undefined
+    abortAutoRestart?.abort()
+    abortAutoRestart = undefined
   }
   const armAutoRestart = async () => {
     if (closed || !(await enabledAndStale()) || !(await canAutoRestart(host))) {
@@ -267,6 +270,7 @@ export default function update(host: ExtensionHost) {
         clearAutoRestart()
         return
       }
+      let controller: AbortController | undefined
       pending.current = (async () => {
         if (!(await enabledAndStale())) return
         const last = await readAttempt()
@@ -285,19 +289,24 @@ export default function update(host: ExtensionHost) {
         )
           return
         const recordAttempt = () => writeJson(lastFile, { at: Date.now(), key })
+        controller = new AbortController()
+        abortAutoRestart = controller
         const error = await host.restart(recordAttempt, {
           drain: {
             timeoutMs: AUTO_RESTART_DRAIN_MS,
             reason: 'Updating Ultimate',
             onTimeout: 'abort',
           },
+          signal: controller.signal,
         })
-        if (error === DRAIN_TIMED_OUT || swapAlreadyRunning(error)) return
+        if (error === DRAIN_TIMED_OUT || error === RESTART_ABORTED || swapAlreadyRunning(error))
+          return
         await recordAttempt()
         host.notice(`Automatic restart failed: ${error}`)
       })()
         .catch((error: unknown) => host.notice(`Automatic restart failed: ${String(error)}`))
         .finally(() => {
+          if (abortAutoRestart === controller) abortAutoRestart = undefined
           if (cancelAutoRestart === cancel) clearAutoRestart()
           pending.current = undefined
         })
@@ -314,6 +323,10 @@ export default function update(host: ExtensionHost) {
     if (typeof harness.observeCommits !== 'function') return
     opened.defer(
       onCommit(harness, (publication) => {
+        if (abortAutoRestart && host.want(PauseApi)?.paused()) {
+          clearAutoRestart()
+          return
+        }
         if (
           !publication.changes.some(
             (change) =>
@@ -321,6 +334,7 @@ export default function update(host: ExtensionHost) {
           )
         )
           return
+        if (abortAutoRestart) clearAutoRestart()
         const arming = armAutoRestart().catch((error: unknown) =>
           host.notice(`Automatic restart check: ${String(error)}`),
         )
@@ -333,6 +347,7 @@ export default function update(host: ExtensionHost) {
     )
   })
   shared.armAutoRestart = armAutoRestart
+  shared.clearAutoRestart = clearAutoRestart
   host.react('idle-restart', [Answered], () => armAutoRestart(), { from: 'now' })
   host.onLoadError(onLoadError)
   shared.recover = onLoadError
@@ -353,6 +368,7 @@ export default function update(host: ExtensionHost) {
     closed = true
     clearAutoRestart()
     if (shared.armAutoRestart === armAutoRestart) shared.armAutoRestart = undefined
+    if (shared.clearAutoRestart === clearAutoRestart) shared.clearAutoRestart = undefined
     cancelStart()
     stopTicking()
     await shared.ticking
@@ -370,6 +386,7 @@ type Shared = {
   failed: { lockfile: string | undefined; error: string } | undefined
   recover: (() => void) | undefined
   armAutoRestart?: () => Promise<void>
+  clearAutoRestart?: () => void
   arming?: Promise<void>
   latest: UpdateState | undefined
   latestSeq: number
@@ -796,8 +813,9 @@ export const actions = {
         autoRestartWhenIdle: enabled,
       }
     })
-    await refresh(host, false)
     const shared = reloadSharedState(host)
+    if (!enabled) shared.clearAutoRestart?.()
+    await refresh(host, false)
     await shared.armAutoRestart?.()
     return shared.latest!
   }),

@@ -49,13 +49,12 @@ export async function activeTasks(
         : record.kind === 'pi.tool'
           ? ((await toolName(record.conversationId, record.id)) ?? 'tool call')
           : record.kind
-    const title = titles.get(record.conversationId)
     result.push({
       task: record.id,
       conversationId: record.conversationId,
-      ...(title ? { title } : {}),
+      title: titles.get(record.conversationId),
       what,
-      ...(record.startedAt === undefined ? {} : { startedAt: record.startedAt }),
+      startedAt: record.startedAt,
     })
   }
   return result

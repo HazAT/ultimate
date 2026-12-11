@@ -184,7 +184,7 @@ export function createDrainer({
       const entry: Entry = {
         info: {
           since: Date.now(),
-          ...(drainOptions.reason ? { reason: drainOptions.reason } : {}),
+          reason: drainOptions.reason,
           tasks: [],
         },
         visible: false,
