@@ -95,7 +95,7 @@ Each update records a durable event, emitted in its own commit right after the c
 
 ## Automatic restarts and other machines
 
-The peer auto-restart opt-in in Settings → Update (`set-auto-restart { enabled }`) saves
+**Auto-restart after updates** in Settings → Update (`set-auto-restart { enabled }`) saves
 `update.autoRestartWhenIdle` in `~/.ultimate/settings.json`. It is off by default. When server code or installed
 packages change on the shared clone, an opted-in instance starts a 30-second settle window on an update check,
 an agent answer, or when background work clears. Ordinary conversation activity does not reset that window. The

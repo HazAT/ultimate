@@ -63,12 +63,10 @@ function DrainingPopup(props: { draining: Draining; restart: ReturnType<typeof u
                   <span class="max-w-[40%] shrink-0 truncate text-muted-foreground">
                     {task().what}
                   </span>
-                  <Show when={task().startedAt}>
-                    {(startedAt) => (
-                      <span class="w-14 shrink-0 text-right text-muted-foreground/70 tabular-nums">
-                        {formatDuration(Math.max(0, now() - startedAt()))}
-                      </span>
-                    )}
+                  <Show when={task().startedAt !== undefined}>
+                    <span class="w-14 shrink-0 text-right text-muted-foreground/70 tabular-nums">
+                      {formatDuration(Math.max(0, now() - task().startedAt!))}
+                    </span>
                   </Show>
                 </li>
               )}
@@ -80,9 +78,7 @@ function DrainingPopup(props: { draining: Draining; restart: ReturnType<typeof u
         </Show>
       </div>
       <div class="flex items-center justify-between gap-3 border-t border-border/70 px-3 py-1.5">
-        <span class="text-[11px] text-muted-foreground/70">
-          Running steps stop and resume after the restart.
-        </span>
+        <span class="text-[11px] text-muted-foreground/70">Running steps are interrupted.</span>
         <Button
           class="h-7 shrink-0 font-sans text-[12px]"
           data-agent-confirm="Skips waiting for running tasks and restarts Ultimate immediately."
@@ -91,7 +87,7 @@ function DrainingPopup(props: { draining: Draining; restart: ReturnType<typeof u
           size="sm"
           variant="outline"
         >
-          Restart anyway
+          {props.restart.forcing() ? 'Restarting…' : 'Restart anyway'}
         </Button>
       </div>
     </>

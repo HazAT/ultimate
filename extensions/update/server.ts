@@ -798,7 +798,7 @@ export const actions = {
     })
     await refresh(host, false)
     const shared = reloadSharedState(host)
-    if (enabled) await shared.armAutoRestart?.()
+    await shared.armAutoRestart?.()
     return shared.latest!
   }),
   remotes: implementAction(RemotesAction, async (_args, { host, signal }) =>
