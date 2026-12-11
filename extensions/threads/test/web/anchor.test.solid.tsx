@@ -299,13 +299,17 @@ it('opens an entry-forked thread with its anchor, a live reply count, the collap
   await settle()
   flush()
   const top = view.querySelector(`[data-thread-head="${forked}"]`)!
-  expect(top.querySelector(`[data-thread-anchor="${answerId}"]`)?.textContent).toContain(
-    'Second point',
-  )
-  expect(top.querySelector('[data-thread-replies-divider]')?.textContent).toBe('2 replies')
+  const anchorEl = top.querySelector(`[data-thread-anchor="${answerId}"]`)!
+  const dividerEl = top.querySelector('[data-thread-replies-divider]')!
+  const card = top.querySelector('[data-thread-start]')!
+  expect(anchorEl.textContent).toContain('Second point')
+  expect(dividerEl.textContent).toBe('2 replies')
+  expect(card.compareDocumentPosition(anchorEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(
+    anchorEl.compareDocumentPosition(dividerEl) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
   expect(view.querySelector('[data-core-user]')).not.toBeNull()
 
-  const card = top.querySelector('[data-thread-start]')!
   expect(card.textContent).not.toContain('So far')
   expect(card.textContent).not.toContain('First message')
   const toggle = agent

@@ -138,7 +138,7 @@ export function ThreadStartCard(props: {
       <div class="@container flex min-w-0 items-center gap-2 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
         <CollapsibleTrigger
           aria-label={`Thread context of #${props.source}`}
-          class="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-foreground"
+          class="-mx-1 flex min-w-0 flex-1 items-center gap-2 rounded-sm px-1 text-left hover:text-foreground"
         >
           <ChevronRight class="size-3 shrink-0 transition-transform group-data-open/thread-start:rotate-90" />
           <MessagesSquare class="size-3 shrink-0 text-brand" />

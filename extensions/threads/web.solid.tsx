@@ -385,8 +385,8 @@ const ThreadStart = renderEntry(StartEntry, function ThreadStartRow(props) {
     <Show when={anchor()} fallback={context()}>
       {(id) => (
         <div class="flex min-w-0 flex-col gap-3" data-thread-head={props.entry.conversationId}>
-          <ThreadAnchor id={id()} source={props.entry.data.source} />
           {context()}
+          <ThreadAnchor id={id()} source={props.entry.data.source} />
           <RepliesDivider count={replies()} />
         </div>
       )}
