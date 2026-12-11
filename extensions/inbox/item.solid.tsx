@@ -120,7 +120,7 @@ export function ItemActions(props: { item: Item; children?: JSX.Element }) {
           {props.item.owner === 'user' ? 'Ask @ultimate to help' : 'Have @ultimate work on it'}
         </Button>
       </Show>
-      <span class="ml-auto">{props.children}</span>
+      <span class="ml-auto empty:hidden">{props.children}</span>
       <Show when={error()}>
         <p role="alert" class="w-full font-mono text-[11px] text-error">
           {error()}

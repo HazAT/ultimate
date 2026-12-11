@@ -28,7 +28,7 @@ function InboxRow(props: {
       aria-current={props.current ? 'true' : undefined}
       aria-label={`Read ${props.row.title} (${props.row.message === undefined ? props.row.key : `#${props.row.message}`})`}
       class={cn(
-        'flex w-full flex-col items-stretch gap-1 px-3 py-2.5 text-left focus-visible:ring-1 hover:bg-accent/40',
+        'flex w-full flex-col items-stretch gap-1 px-3 py-2.5 text-left font-normal focus-visible:ring-1 hover:bg-accent/40',
         props.current && 'bg-accent/60 hover:bg-accent/60',
       )}
       data-inbox-row={props.row.message ?? props.row.key}

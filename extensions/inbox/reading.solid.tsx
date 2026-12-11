@@ -45,7 +45,7 @@ function OwnCard(props: { item: Item; look: Look; now: number; branch: () => JSX
       </header>
       <Markdown
         class="px-4 py-4 text-[15px] leading-6 text-foreground/90"
-        text={props.item.text}
+        text={asOneParagraph(props.item.text)}
         without={['img']}
       />
       <footer class="border-t border-border/60 px-3 py-2">
