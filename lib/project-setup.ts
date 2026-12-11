@@ -2,7 +2,6 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
-import { ProjectTrustStore } from '@earendil-works/pi-coding-agent'
 import type { JsonObject } from '@earendil-works/pi-durable'
 import { errnoCode, isMissing } from './errors.shared.ts'
 
@@ -45,11 +44,20 @@ export function decisionRoot(projectRoot: string) {
   return basename(common) === '.git' ? realpathSync(dirname(common)) : root
 }
 
+function trustFile(file: string) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch (error) {
+    throw new Error(`Failed to read trust store ${file}: ${String(error)}`, { cause: error })
+  }
+}
+
 export function readDecision(projectRoot: string, userHome = homedir()) {
   try {
     const root = decisionRoot(projectRoot)
-    const entry = new ProjectTrustStore(join(userHome, '.ultimate')).getEntry(root)
-    return { decision: entry?.path === root ? entry.decision : null }
+    const file = join(userHome, '.ultimate/trust.json')
+    const decision = existsSync(file) ? trustFile(file)[root] : null
+    return { decision: typeof decision === 'boolean' ? decision : null }
   } catch (error) {
     return { decision: null, error: String(error) }
   }
