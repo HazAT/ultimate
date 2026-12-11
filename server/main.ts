@@ -293,7 +293,6 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
       teardown('waiting for the previous lifecycle step')
       return serial(async () => {
         webHeldForSwap = true
-        unrecorded ??= []
         if (opened) await extensions.released(teardown)
         teardown('closing the API')
         await api?.close()
@@ -302,6 +301,7 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
         teardown('closing the Harness')
         await opened?.close()
         opened = undefined
+        unrecorded = []
         reportCore({ type: 'web', state: 'stopped' })
       })
     },
