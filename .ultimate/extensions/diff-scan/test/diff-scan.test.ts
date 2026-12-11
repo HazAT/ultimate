@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ClassifyApi } from '../../../../extensions/classify/api.ts'
 import type { ClassifyAnswer, ClassifyService } from '../../../../extensions/classify/api.ts'
@@ -351,7 +352,7 @@ describe('diff_scan tool integration', () => {
 
   it('ships a valid .ultimate/agents/reviewer.md overlay adding diff_scan', async () => {
     const text = await readFile(resolve('.ultimate/agents/reviewer.md'), 'utf8')
-    const overlay = parseOverlay(text, '.ultimate/agents/reviewer.md', {} as never)
+    const overlay = parseOverlay(text, '.ultimate/agents/reviewer.md', await ModelRuntime.create())
     expect(overlay.name).toBe('reviewer')
     expect(overlay.addTools).toEqual(['diff_scan'])
     expect(overlay.instructions).toContain('diff_scan')
