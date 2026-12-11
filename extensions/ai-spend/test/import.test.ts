@@ -6,7 +6,7 @@ import { expect, it } from 'vitest'
 import { earlier, emptyHistory, historyOf, replaceChapter } from '../history.ts'
 import type { History } from '../history.ts'
 import type { Op } from '@earendil-works/chord/delta'
-import { chapterDatabase, chaptersToImport, readChapter } from '../import.ts'
+import { chapterDatabase, chaptersInV2Backup, readChapter } from '../import.ts'
 import { advance, createState } from '../model/rows.ts'
 import type { Conversation } from '../model/types.shared.ts'
 import { assistant, entries, OWN, PARENT, toolResult, userInput } from './fixture.ts'
@@ -248,29 +248,33 @@ it('import: a fork’s inherited entries shape its context as they do live, thro
 it('import: every closed chapter is read on each open, replacing what the history saved of it, keyed by it', async () => {
   applied.length = 0
   const home = await mkdtemp(join(tmpdir(), 'spend-import-'))
-  build(join(home, 'state.sqlite'))
-  await mkdir(join(home, 'chapters', 'second-chapter'), { recursive: true })
+  // Ultimate 2's first start copied the chapter layout into a backup folder; the active chapter's store became the home's.
+  const backup = join(home, 'backups', 'pre-v2-2026-12-08T10-00-00Z')
+  await mkdir(join(backup, 'chapters', 'second-chapter'), { recursive: true })
+  await mkdir(join(home, 'backups', '.pre-v2-2026-12-09T10-00-00Z.123.tmp'))
+  build(join(backup, 'state.sqlite'))
   await writeFile(
-    join(home, 'chapters.json'),
+    join(backup, 'chapters.json'),
     JSON.stringify({
       active: 'second-chapter',
       chapters: [{ name: 'the-beginning' }, { name: 'second-chapter' }],
     }),
   )
-  // The first chapter's store is the home's own; a later one's is a directory of its own.
-  expect(chapterDatabase(home, 'the-beginning')).toBe(join(home, 'state.sqlite'))
-  expect(chapterDatabase(home, 'second-chapter')).toBe(
-    join(home, 'chapters', 'second-chapter', 'state.sqlite'),
+  // The first chapter's store is the folder's own; a later one's is a directory of its own.
+  expect(chapterDatabase(backup, 'the-beginning')).toBe(join(backup, 'state.sqlite'))
+  expect(chapterDatabase(backup, 'second-chapter')).toBe(
+    join(backup, 'chapters', 'second-chapter', 'state.sqlite'),
   )
-  expect(await chaptersToImport(home, 'second-chapter')).toStrictEqual([
-    { name: 'the-beginning', database: join(home, 'state.sqlite') },
-  ])
-  // No chapters file at all is no chapter to import.
+  expect(await chaptersInV2Backup(home)).toStrictEqual({
+    active: 'second-chapter',
+    earlier: [{ name: 'the-beginning', database: join(backup, 'state.sqlite') }],
+  })
+  // No backup at all (a home that never had chapters, or one whose backup was deleted) is no chapter to import.
   const bare = await mkdtemp(join(tmpdir(), 'spend-import-'))
-  expect(await chaptersToImport(bare, 'second-chapter')).toStrictEqual([])
+  expect(await chaptersInV2Backup(bare)).toBe(undefined)
 
   // What the server writes into the history: the chapter's own conversations and rows, under its name.
-  const imported = readChapter(join(home, 'state.sqlite'), documents)
+  const imported = readChapter(join(backup, 'state.sqlite'), documents)
   const conversation = (id: number, owner?: number): Conversation => ({
     id,
     title: `#${id}`,
@@ -351,6 +355,10 @@ it('import: every closed chapter is read on each open, replacing what the histor
     origin: kept.origin,
     savedAt: 1,
   })
+  expect(
+    saved.activeChapter,
+    'the file names the active chapter, for when the backup is gone',
+  ).toBe('second-chapter')
   expect(saved.conversations.map((item) => [item.chapter, item.id])).toStrictEqual([
     ['the-beginning', 1],
     ['the-beginning', 5],

@@ -24,7 +24,7 @@ import {
   saveHistory,
 } from './history.ts'
 import type { Origin } from './history.ts'
-import { chaptersToImport, readChapter } from './import.ts'
+import { chaptersInV2Backup, FIRST_CHAPTER, readChapter } from './import.ts'
 import { advance, createState, overheadRows, usageTotal } from './model/rows.ts'
 import type { RowState, UsageLike } from './model/rows.ts'
 import type {
@@ -289,7 +289,6 @@ export default function costs(host: ExtensionHost) {
   const open = async () => {
     const at = epoch
     const harness = host.harness()
-    chapter = host.chapter.name
     let history = emptyHistory()
     try {
       history = await loadHistory(path)
@@ -298,11 +297,12 @@ export default function costs(host: ExtensionHost) {
       host.notice(`Spend: ${String(error)}; it is left as it is and nothing is saved over it`)
     }
     if (at !== epoch) return
-    const toImport = await chaptersToImport(host.home, chapter).catch((error: unknown) => {
+    const before = await chaptersInV2Backup(host.home).catch((error: unknown) => {
       host.notice(`Spend: could not list the earlier chapters: ${String(error)}`)
-      return []
+      return undefined
     })
-    for (const { name, database } of toImport) {
+    chapter = before?.active ?? history.activeChapter ?? FIRST_CHAPTER
+    for (const { name, database } of before?.earlier ?? []) {
       try {
         const imported = readChapter(database, { apply, usage: UsageDoc.definition.kind })
         if (!imported.conversations.length) continue

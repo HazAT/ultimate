@@ -1,7 +1,8 @@
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Op } from '@earendil-works/chord/delta'
+import { ignoring, isMissing } from '../../lib/errors.shared.ts'
 import { advance, createState, rowsOf } from './model/rows.ts'
 import type { EntryLike, UsageLike } from './model/rows.ts'
 import type { Row } from './model/types.shared.ts'
@@ -38,23 +39,31 @@ export type Imported = { conversations: ImportedConversation[]; rows: Row[] }
 export const chapterDatabase = (home: string, name: string) =>
   name === FIRST_CHAPTER ? join(home, 'state.sqlite') : join(home, 'chapters', name, 'state.sqlite')
 
-export async function chaptersToImport(
-  home: string,
-  active: string,
-): Promise<{ name: string; database: string }[]> {
-  let text: string
-  try {
-    text = await readFile(join(home, CHAPTERS_FILE), 'utf8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
-    throw error
+export type Chapters = { active: string; earlier: { name: string; database: string }[] }
+
+export async function chaptersInV2Backup(home: string): Promise<Chapters | undefined> {
+  const backups = join(home, 'backups')
+  const names = (await readdir(backups).catch(ignoring(isMissing))) ?? []
+  const backup = names
+    .filter((name) => name.startsWith('pre-v2-'))
+    .toSorted()
+    .at(-1)
+  if (!backup) return undefined
+  const folder = join(backups, backup)
+  const { active, chapters } = JSON.parse(await readFile(join(folder, CHAPTERS_FILE), 'utf8')) as {
+    active?: unknown
+    chapters?: { name?: unknown }[]
   }
-  const { chapters } = JSON.parse(text) as { chapters?: { name?: unknown }[] }
-  return (chapters ?? []).flatMap((chapter) =>
-    typeof chapter.name === 'string' && chapter.name !== active
-      ? [{ name: chapter.name, database: chapterDatabase(home, chapter.name) }]
-      : [],
-  )
+  if (typeof active !== 'string')
+    throw new Error(`${folder}/${CHAPTERS_FILE} names no active chapter`)
+  return {
+    active,
+    earlier: (chapters ?? []).flatMap((chapter) =>
+      typeof chapter.name === 'string' && chapter.name !== active
+        ? [{ name: chapter.name, database: chapterDatabase(folder, chapter.name) }]
+        : [],
+    ),
+  }
 }
 
 export function readChapter(database: string, documents: Documents): Imported {

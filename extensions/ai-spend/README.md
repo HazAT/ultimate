@@ -139,14 +139,17 @@ per-day chart draws it as a dashed line. Like the others, it is skipped while fi
 ## History file
 
 `<home>/costs-history.json`: every row and conversation the server knows, each with the chapter it was saved in,
-and the prices; written at most once a minute after something changed (and when the harness closes), to a temporary
+the chapter the home's store holds, and the prices; written at most once a minute after something changed (and when the harness closes), to a temporary
 file of that write renamed over the old one, which is removed if the write fails. On open the server reads it and
-keeps the conversations the store does not hold (an earlier chapter: each chapter is a database of its own) as
-`live: false`, with their rows; every conversation the store holds is read from the store.
+keeps the conversations the store does not hold (an earlier chapter: before Ultimate 2, each chapter was a database
+of its own) as `live: false`, with their rows; every conversation the store holds is read from the store.
 
-Every chapter but the active one is read from its own store, read-only, on each open — the first chapter is
-`<home>/state.sqlite`, every later one `chapters/<name>/state.sqlite` — so spend from before the tab started saving,
-or from while it was off, counts too. Each conversation the store holds replaces what the file saved of it; one the
+Ultimate 2's first start copied the chapters into `<home>/backups/pre-v2-<time>/` and made the active one's store
+the home's own. While that backup is there, it names the chapter the home's store holds, and every other chapter is
+read from it, read-only, on each open — the first chapter is the backup's `state.sqlite`, every later one its
+`chapters/<name>/state.sqlite` — so spend from before the tab started saving, or from while it was off, counts too.
+Once the backup is deleted, the file's own chapter name stands in, and a home that never had chapters is
+`the-beginning`. Each conversation the store holds replaces what the file saved of it; one the
 file saved and the store no longer holds (deleted while its chapter was active) stays. Each of its conversations' entries go through the same allocator as a live one's (a
 fork's inherited ones first, through the fork point: they shape its context, but only its own responses become rows,
 so a parent's spend is not counted again), and its `pi.usage` gives the overhead rows, so the

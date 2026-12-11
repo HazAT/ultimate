@@ -8,6 +8,7 @@ export type Saved<T> = T & { chapter: string }
 export type History = {
   version: 2
   savedAt: number
+  activeChapter?: string
   conversations: Saved<Conversation>[]
   rows: Saved<Row>[]
   prices: Record<string, Price>
@@ -132,7 +133,12 @@ export function historyOf(input: {
 }): History {
   const savedId = (id: number | undefined) =>
     id === undefined ? undefined : (input.origin.get(id) ?? { chapter: input.chapter, id }).id
-  const history: History = { ...emptyHistory(), savedAt: input.savedAt, prices: input.prices }
+  const history: History = {
+    ...emptyHistory(),
+    savedAt: input.savedAt,
+    activeChapter: input.chapter,
+    prices: input.prices,
+  }
   for (const conversation of input.conversations) {
     const saved = input.origin.get(conversation.id) ?? {
       chapter: input.chapter,
