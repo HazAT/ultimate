@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { offsetEntryId } from '../../lib/ids.shared.ts'
 import { underwayOf } from '../../lib/underway.shared.ts'
 import type {
+  Agent,
   ConversationId,
   Cursor,
   HookApi,
@@ -32,13 +33,14 @@ import {
   defineExtension,
   defineTask,
   defineTool,
+  GenerationTask,
   hook,
   ROOT_CONVERSATION_ID,
   section,
   ToolTask,
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { agentDefinitions } from '../../lib/agents.ts'
+import { agentDefinitions, scriptOnlyTools } from '../../lib/agents.ts'
 import { shortTitle } from '../../lib/title.ts'
 import { safeToRerun } from '../../lib/replay.ts'
 import { apiSource, apiSummaries } from '../../lib/api-files.ts'
@@ -51,6 +53,7 @@ import { compactEntry, concludedWithOwners, id, limit, searchHit } from './histo
 import type { EntriesOptions, SearchOptions } from './history.ts'
 import { BackgroundGroups, PendingWork } from '../coding-tools/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
+import { Profile } from '../subagents/api.ts'
 import type { ResponseReceipt } from '../conversations/summary.ts'
 import type { SummaryModel } from '../conversations/summary-model.ts'
 import { Summarized } from './refs.ts'
@@ -505,6 +508,38 @@ export default function codemode(host: ExtensionHost) {
       }
     },
   })
+  const childDenies = async (tx: Tx, child: ConversationId) => {
+    const profile = await tx.doc(Profile, child)
+    if (profile.adhoc) return []
+    const name = profile.definition ?? (await tx.doc(host.metadata, child)).label
+    if (!name) return []
+    const { definitions, errors } = await agentDefinitions(host)
+    if (errors.length > 0) return undefined
+    const definition = definitions.find((item) => item.name === name)
+    if (!definition) return profile.definition ? undefined : []
+    return definition.denyTools ?? []
+  }
+  const refreshScriptTools = async (
+    tx: Tx,
+    child: ConversationId,
+    agent: (id: ConversationId) => Promise<Agent>,
+  ) => {
+    const owner = (await tx.conversation(child))?.owner?.conversationId
+    if (owner === undefined) return
+    const stored = await tx.doc(AgentDoc, child)
+    const names = stored.tools
+    if (!Array.isArray(names)) return
+    const own = await agent(child)
+    if (!own.tools.some((tool) => tool.name === 'codemode')) return
+    const denied = await childDenies(tx, child)
+    if (denied === undefined) return
+    const allowed = scriptOnlyTools(await agent(owner), denied).map((tool) => tool.name)
+    const withdrawn = scriptOnlyTools(own, allowed).map((tool) => tool.name)
+    const kept = names.filter((name) => !withdrawn.includes(name))
+    const next = [...kept, ...allowed.filter((name) => !kept.includes(name))]
+    if (next.length !== names.length || next.some((name, index) => name !== names[index]))
+      stored.tools = next
+  }
   const copyRetiredStoreOnce = (api: HookApi, context: Context) =>
     host.harness().commit(async (tx) => {
       const marker = await tx.doc(StoreCopied, api.conversationId)
@@ -635,6 +670,15 @@ export default function codemode(host: ExtensionHost) {
     ],
     hooks: [
       modelCallLimits(() => host.harness()),
+      hook(GenerationTask, {
+        // Pi upstream: @earendil-works/pi-durable@1.9.0 — patched transactional beforeInput hook.
+        prepareInput: async () => {
+          await agentDefinitions(host)
+        },
+        beforeInput: async (_input, { tx, conversationId, agent }) => {
+          await refreshScriptTools(tx, conversationId, agent)
+        },
+      }),
       hook(ToolTask, {
         beforeTool: async (call, api, context) => {
           if (!topLevelCodemode(call)) return undefined

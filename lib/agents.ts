@@ -149,6 +149,11 @@ export function definitionFamily(
   return stillOnAssignedFamilyModel ? runs.family : null
 }
 
+export const scriptOnlyTools = (parent: Pick<Agent, 'callable'>, excluded: string[]) =>
+  parent.callable.filter(
+    (tool) => tool.callers?.includes('model') === false && !excluded.includes(tool.name),
+  )
+
 export function definitionAgent(
   definition: AgentDefinition | undefined,
   parent: Agent,
@@ -187,9 +192,7 @@ export function definitionAgent(
     (tool) => !excludeTools.includes(tool.name) && (!listed || listed.includes(tool.name)),
   )
   const scriptOnly = offered.some((tool) => tool.name === 'codemode')
-    ? parent.callable.filter(
-        (tool) => tool.callers?.includes('model') === false && !excludeTools.includes(tool.name),
-      )
+    ? scriptOnlyTools(parent, excludeTools)
     : []
   return {
     modelTools: {
