@@ -31,6 +31,8 @@ export type UpdateState = {
   targetVersion?: string
   /** Configured update channel from `~/.ultimate/settings.json` (`stable` by default). */
   channel: Channel
+  /** Whether this instance can automatically restart when stale and idle. */
+  autoRestartWhenIdle: boolean
   /** Latest `vYYYY.M.PATCH` release tag merged into `origin/<branch>`, when one exists. */
   latestTag?: string
   /** The release tag `stable` is targeting (when `channel === 'stable'` on a non-dev checkout). */
@@ -89,6 +91,23 @@ export type UpdateResult =
     }
   | { ok: false; refused: string }
 
+export type RemoteMachineUpdate = {
+  machine: string
+  url: string
+  root?: string
+  version?: string
+  targetVersion?: string
+  targetTag?: string
+  behind?: number
+  migrations?: string[]
+  refused?: string
+  merge?: true
+  restart?: boolean
+  install?: boolean
+  offline?: true
+  error?: string
+}
+
 /** No arguments → the clone's update state, from the last fetch (fetched hourly in the background). */
 export const StateAction = actionRef<null, UpdateState>('update', 'state')
 /** No arguments → fetch origin now (bypassing the hourly gate, under the clone's lock), then the refreshed state. */
@@ -97,6 +116,18 @@ export const CheckAction = actionRef<null, UpdateState>('update', 'check')
 export const SetChannelAction = actionRef<{ channel: Channel }, UpdateState>(
   'update',
   'set-channel',
+)
+/** Save the idle restart preference in user settings and return the refreshed state. */
+export const SetAutoRestartAction = actionRef<{ enabled: boolean }, UpdateState>(
+  'update',
+  'set-auto-restart',
+)
+/** Read update status from the other machines configured in user settings. */
+export const RemotesAction = actionRef<null, RemoteMachineUpdate[]>('update', 'remotes')
+/** Request a normal update on a configured machine, without approving migrations. */
+export const UpdateRemoteAction = actionRef<{ machine: string }, UpdateResult>(
+  'update',
+  'update-remote',
 )
 /**
  * Fetch origin, fast-forward the clone's default branch to the channel's target and install when the lockfile changed.

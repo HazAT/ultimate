@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
+import { Switch as SettingSwitch } from '@/components/ui/switch.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import {
   api,
@@ -24,12 +25,15 @@ import { itemOf } from './item.web.ts'
 import {
   CheckAction,
   MergeAction,
+  RemotesAction,
+  SetAutoRestartAction,
   SetChannelAction,
   StateAction,
   UpdateAction,
+  UpdateRemoteAction,
   UpgradeAction,
 } from './refs.ts'
-import type { Channel, Layers, UpdateResult, UpdateState } from './refs.ts'
+import type { Channel, Layers, RemoteMachineUpdate, UpdateResult, UpdateState } from './refs.ts'
 
 const short = (root: string) => root.replace(/^\/(?:home|Users)\/[^/]+/, '~')
 const layerLabels = { live: 'extensions, web', core: 'server', lockfile: 'lockfile', bin: 'bin' }
@@ -206,7 +210,164 @@ function MigrationCallout(props: { files: string[] }) {
   )
 }
 
-function Popup(props: { state: UpdateState; controls: UpdateControls }) {
+function RemoteRow(props: { remote: RemoteMachineUpdate; refetch: () => Promise<unknown> }) {
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string>()
+  const remote = () => props.remote
+  const upgrade = () => !!remote().migrations?.length
+  const needsOpen = () => remote().refused || remote().merge || remote().install || remote().restart
+  const status = () => {
+    const { offline, refused, merge, install, restart, behind } = remote()
+    if (offline) return 'offline'
+    if (upgrade()) return 'migration required'
+    if (merge) return 'merge required'
+    if (refused) return refused
+    if (install) return 'install owed'
+    if (restart) return 'restart needed'
+    return behind ? `${behind} behind` : 'up to date'
+  }
+  const href = () => {
+    const url = remote().url
+    const parsed = URL.canParse(url) ? new URL(url) : undefined
+    return parsed?.protocol === 'http:' || parsed?.protocol === 'https:'
+      ? `${parsed.origin}/`
+      : undefined
+  }
+  const updateRemote = async () => {
+    setBusy(true)
+    setError(undefined)
+    try {
+      const result = await api.action(
+        UpdateRemoteAction,
+        { machine: remote().machine },
+        { conversationId: ROOT },
+      )
+      if (!result.ok) setError(result.refused)
+      else if (result.install === 'failed')
+        setError(result.installError ?? 'Package install failed')
+    } catch (failure) {
+      setError(errorMessage(failure))
+    } finally {
+      try {
+        await props.refetch()
+      } finally {
+        setBusy(false)
+      }
+    }
+  }
+  return (
+    <li class="space-y-0.5">
+      <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+        <div class="min-w-0 break-words">
+          <span class="text-foreground">{remote().machine}</span>
+          <span class="text-muted-foreground">
+            {versionOf(remote().version) ? ` · ${versionOf(remote().version)}` : ''} · {status()}
+          </span>
+        </div>
+        <Show when={!remote().offline}>
+          <Switch>
+            <Match when={upgrade() || needsOpen()}>
+              <Show when={href()}>
+                {(url) => (
+                  <Button
+                    class="h-auto text-muted-foreground hover:text-brand"
+                    render={(link) => (
+                      <a {...link} href={url()} rel="noreferrer" target="_blank">
+                        {upgrade() ? `Upgrade on ${remote().machine} ↗` : 'Open ↗'}
+                      </a>
+                    )}
+                    aria-label={upgrade() ? undefined : `Open ${remote().machine}`}
+                    size={null}
+                    variant={null}
+                  />
+                )}
+              </Show>
+            </Match>
+            <Match when={(remote().behind ?? 0) > 0}>
+              <Button
+                aria-label={`Update ${remote().machine}`}
+                class={actionClass}
+                data-agent-confirm={`Updates Ultimate on ${remote().machine} without approving any migrations.`}
+                disabled={busy()}
+                onClick={updateRemote}
+                size="sm"
+                variant="outline"
+              >
+                {busy() ? 'Updating…' : 'Update'}
+              </Button>
+            </Match>
+          </Switch>
+        </Show>
+      </div>
+      <Show when={error() ?? remote().error}>
+        {(message) => <div class="break-words text-error">{message().split('\n')[0]}</div>}
+      </Show>
+    </li>
+  )
+}
+
+function OtherMachines() {
+  const { data, error, loading, refetch } = useAction(RemotesAction, null, {
+    conversation: ROOT,
+    onError: keepLast,
+  })
+  return (
+    <Show when={data()?.length || loading() || error()}>
+      <div class="space-y-1.5 border-t border-border/70 px-3 py-2 text-[11.5px]">
+        <div class="section-label">Other machines</div>
+        <Show when={loading() && !data()}>
+          <div class="text-muted-foreground">Checking…</div>
+        </Show>
+        <Show when={error()}>
+          {(failure) => <div class="text-error">{errorMessage(failure())}</div>}
+        </Show>
+        <ul class="space-y-1.5">
+          <For each={data()} keyed={(remote) => remote.machine}>
+            {(remote) => <RemoteRow refetch={refetch} remote={remote()} />}
+          </For>
+        </ul>
+      </div>
+    </Show>
+  )
+}
+
+function AutoRestartSetting(props: { state: UpdateState; refetch: () => Promise<unknown> }) {
+  const [saving, setSaving] = createSignal(false)
+  const [error, setError] = createSignal<string>()
+  const toggle = async (enabled: boolean) => {
+    setSaving(true)
+    setError(undefined)
+    try {
+      await api.action(SetAutoRestartAction, { enabled }, { conversationId: ROOT })
+      await props.refetch()
+    } catch (failure) {
+      setError(errorMessage(failure))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <div class="mt-3 max-w-md space-y-1.5 rounded-md border border-border/70 px-3 py-2">
+      <div class="flex items-center justify-between gap-2 text-[12px]">
+        <span>Auto-restart when idle</span>
+        <SettingSwitch
+          aria-label="Auto-restart when idle"
+          bind={[() => props.state.autoRestartWhenIdle, (on) => void toggle(on)]}
+          data-agent-confirm="Changes whether Ultimate restarts automatically when idle."
+          disabled={saving() || props.state.devCheckout}
+        />
+      </div>
+      <p class="text-[11.5px] text-muted-foreground">
+        {props.state.devCheckout
+          ? 'Not available in a dev checkout.'
+          : 'Restarts idle instances automatically when the shared clone’s server code or installed packages change.'}
+      </p>
+      <Show when={error()}>{(message) => <p class="text-[11.5px] text-error">{message()}</p>}</Show>
+    </div>
+  )
+}
+
+function Popup(props: { state: UpdateState; controls: UpdateControls; showRemotes: boolean }) {
   const state = () => props.state
   const updated = createMemo(() => updatedOf(state()))
   const owes = createMemo(() => owesInstallOrRestart(state()))
@@ -226,8 +387,13 @@ function Popup(props: { state: UpdateState; controls: UpdateControls }) {
           </div>
           <ChannelSwitch controls={props.controls} state={state()} />
         </div>
-        <div class="mt-0.5 truncate text-muted-foreground" title={state().root}>
-          {short(state().root)}
+        <div class="mt-0.5 flex items-center justify-between gap-2 text-muted-foreground">
+          <span class="truncate" title={state().root}>
+            {short(state().root)}
+          </span>
+          <Show when={state().autoRestartWhenIdle && !state().devCheckout}>
+            <span class="shrink-0">Idle restart on</span>
+          </Show>
         </div>
       </div>
       <div class="space-y-2 px-3 py-2 text-[11.5px] leading-[1.55]">
@@ -430,6 +596,9 @@ function Popup(props: { state: UpdateState; controls: UpdateControls }) {
           <Action controls={props.controls} state={state()} />
         </div>
       </div>
+      <Show when={props.showRemotes}>
+        <OtherMachines />
+      </Show>
     </>
   )
 }
@@ -570,8 +739,9 @@ export function UpdateSection() {
             }
           >
             <div class="w-full max-w-md rounded-md border border-border/70 font-mono">
-              <Popup controls={controls} state={state()} />
+              <Popup controls={controls} showRemotes state={state()} />
             </div>
+            <AutoRestartSetting refetch={refetch} state={state()} />
             <p class="mt-2 max-w-md text-[11.5px] leading-snug text-muted-foreground/80">
               Channel preference is saved in{' '}
               <span class="font-mono">~/.ultimate/settings.json</span> and shared by projects
@@ -585,6 +755,7 @@ export function UpdateSection() {
 }
 
 export function Chip() {
+  const [open, setOpen] = createSignal(false)
   const { data, refetch } = useUpdateState()
   const controls = useUpdateControls(refetch)
   const item = createMemo(() => {
@@ -596,7 +767,7 @@ export function Chip() {
       {(state) => {
         const refused = () => state().refused && !state().merge
         return (
-          <Popover>
+          <Popover open={open()} onOpenChange={setOpen}>
             <StatusPopoverTrigger
               aria-label="Updates to the Ultimate clone"
               class={cn(
@@ -637,10 +808,10 @@ export function Chip() {
             </StatusPopoverTrigger>
             <PopoverContent
               align="end"
-              class="w-[26rem] max-w-[calc(100vw-1rem)] p-0 font-mono"
+              class="max-h-(--available-height) w-[26rem] max-w-[calc(100vw-1rem)] overflow-auto p-0 font-mono"
               side="top"
             >
-              <Popup controls={controls} state={state()} />
+              <Popup controls={controls} showRemotes={open()} state={state()} />
             </PopoverContent>
           </Popover>
         )

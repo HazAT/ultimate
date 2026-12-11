@@ -92,3 +92,19 @@ Each update records a durable event, emitted in its own commit right after the c
 
 - `update.applied`: `{ root, from, to, commits, layers, install }`, for an update that moved the clone.
 - `update.refused`: `{ root, reason }`.
+
+## Idle restarts and other machines
+
+**Auto-restart when idle** in Settings → Update (`set-auto-restart { enabled }`) saves
+`update.autoRestartWhenIdle` in `~/.ultimate/settings.json`. It is off by default. When server code or
+installed packages change on the shared clone, an opted-in instance waits 30 seconds after a check or an agent
+answer, then swaps only if it is still stale, unpaused, and idle. Active or queued conversations, landings,
+background commands, pending tests, previews, and updates or owed installs block the swap. This does not run
+on previews or self-hosted dev checkouts. An attempt is saved in `update-auto-restart.json` before the swap:
+a failed idle swap won't retry the same HEAD and installed lockfile mtime, and automatic attempts are spaced at
+least 10 minutes apart.
+
+**Other machines** reads live update status (`remotes`, no arguments) from one responding project per machine in
+user settings' `remotes`, excluding this machine. It reads only while the popover or Settings → Update is open.
+**Update** requests a normal fast-forward update on a configured machine (`update-remote { machine }`); it never
+approves migrations. **Upgrade on …** opens that machine so its own @ultimate can review the guides and prepare.

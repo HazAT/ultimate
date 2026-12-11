@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readFile, realpath, writeFile } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
@@ -7,8 +7,11 @@ import { defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durabl
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { EventToken } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
-import { ignoring, isMissing, meansNone, settled } from '../../lib/errors.shared.ts'
+import { ignoring, isMissing, meansNone, rebuiltOnOpen, settled } from '../../lib/errors.shared.ts'
 import { deadline, every, pace } from '../../lib/timers.shared.ts'
+import type { Cancel } from '../../lib/timers.shared.ts'
+import { readJson, writeJson } from '../../lib/json-file.ts'
+import { machineName, postAction, userConfiguredRemotes } from '../../lib/remote.ts'
 import { compareUrl } from '../../lib/compare.shared.ts'
 import { exec } from '../../lib/exec.ts'
 import {
@@ -21,9 +24,11 @@ import { fastForward, Refusal } from '../../lib/fast-forward.ts'
 import type { Git, Standing } from '../../lib/fast-forward.ts'
 import { githubRepo } from '../../lib/project-identity.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
-import { ConversationsApi } from '../conversations/api.ts'
+import { BackgroundGroups, PendingWork } from '../coding-tools/api.ts'
+import { Answered, ConversationsApi, Overview } from '../conversations/api.ts'
 import { SubagentsApi } from '../subagents/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
+import { InstanceApi } from '../instance/api.ts'
 import { PauseApi } from '../pause/api.ts'
 import {
   cloneState,
@@ -44,12 +49,15 @@ import {
   CheckAction,
   MergeAction,
   Refused,
+  RemotesAction,
+  SetAutoRestartAction,
   SetChannelAction,
   StateAction,
   UpdateAction,
+  UpdateRemoteAction,
   UpgradeAction,
 } from './refs.ts'
-import type { Channel, UpdateResult, UpdateState } from './refs.ts'
+import type { Channel, RemoteMachineUpdate, UpdateResult, UpdateState } from './refs.ts'
 import { UpdateApi } from './api.ts'
 import { AutomationsApi } from '../automations/api.ts'
 
@@ -78,6 +86,7 @@ const swapAlreadyRunning = (error: string) => error.startsWith('A core swap is a
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
+export const IDLE_RESTART_QUIET_MS = 30_000
 export const AUTO_RESTART_PAUSE = 10 * 60_000
 
 export function restartOnStaleLoad(options: {
@@ -172,6 +181,7 @@ const sharesHostCloneAsPreview = () => Boolean(process.env.ULTIMATE_INSTANCE_OWN
 const previewState = (root: string, channel: Channel = DEFAULT_CHANNEL): UpdateState => ({
   root,
   channel,
+  autoRestartWhenIdle: false,
   behind: 0,
   commits: [],
   install: false,
@@ -179,11 +189,44 @@ const previewState = (root: string, channel: Channel = DEFAULT_CHANNEL): UpdateS
   preview: true,
 })
 
+export async function isIdle(host: ExtensionHost): Promise<boolean> {
+  if (sharesHostCloneAsPreview() || (await isSelfHostedClone(host))) return false
+  const shared = reloadSharedState(host)
+  const active = () =>
+    host.want(PauseApi)?.paused() ||
+    shared.failed ||
+    shared.updating ||
+    shared.installing ||
+    host.conversations().some((conversation) => conversation.busy)
+  if (active() || (await installOwed(host.ultimateRoot))) return false
+  const harness = host.harness()
+  const [overview, workspaces, groups, work, previews] = await Promise.all([
+    harness.snapshot(Overview, ROOT_CONVERSATION_ID, context),
+    harness.snapshot(host.need(WorkspacesApi).doc, ROOT_CONVERSATION_ID, context),
+    harness.snapshot(BackgroundGroups, ROOT_CONVERSATION_ID, context),
+    harness.snapshot(PendingWork, ROOT_CONVERSATION_ID, context),
+    host.want(InstanceApi)?.running(),
+  ])
+  return (
+    !active() &&
+    !Object.values(overview?.conversations ?? {}).some(
+      ({ runState }) => runState === 'working' || runState === 'queued',
+    ) &&
+    !workspaces?.queue.some(({ state }) => state === 'landing') &&
+    !Object.values(groups?.started ?? {}).some((ids) => ids.length > 0) &&
+    !Object.values(work?.pending ?? {}).some((entries) => Object.keys(entries).length > 0) &&
+    !previews?.length
+  )
+}
+
+type RestartAttempt = { at: number; key?: string }
+
 export default function update(host: ExtensionHost) {
   host.need(WorkspacesApi)
   host.need(ConversationsApi)
   host.need(SubagentsApi)
   host.want(PauseApi)
+  host.want(InstanceApi)
   host.implement(UpdateApi, { state: () => locallyRefreshedState(host) })
   const automations = host.need(AutomationsApi)
   host.onOpen(async (opened) => {
@@ -200,6 +243,7 @@ export default function update(host: ExtensionHost) {
   const shared = reloadSharedState(host)
   if (sharesHostCloneAsPreview()) return defineExtension({ name: 'update' })
   const lastFile = join(host.home, 'update-auto-restart.json')
+  const readAttempt = () => readJson<RestartAttempt | undefined>(lastFile, undefined)
   const pending = host.resource<{ current?: Promise<void> }>('update.auto-restart', () => ({}))
   const stale = async () =>
     host.coreChanged() ||
@@ -209,15 +253,51 @@ export default function update(host: ExtensionHost) {
     restart: () => host.restart(async () => {}),
     notice: (message) => host.notice(message),
     last: {
-      read: () =>
-        readFile(lastFile, 'utf8').then(
-          (text) => (JSON.parse(text) as { at: number }).at,
-          () => undefined,
-        ),
-      write: (at) => writeFile(lastFile, JSON.stringify({ at })),
+      read: async () => (await readAttempt())?.at,
+      write: async (at) => writeJson(lastFile, { ...(await readAttempt()), at }),
     },
     pending,
   })
+  let cancelIdleCheck: Cancel | undefined
+  let closed = false
+  const enabledAndStale = async () =>
+    (await readUpdateSettings(host)).autoRestartWhenIdle && (await stale())
+  const armIdleCheck = async (requireIdle = false) => {
+    if (!(await enabledAndStale()) || (requireIdle && !(await isIdle(host))) || closed) return
+    cancelIdleCheck?.()
+    const check = () => {
+      if (pending.current) return
+      const attemptIsCurrent = () => !closed && cancelIdleCheck === cancel
+      pending.current = (async () => {
+        if (!(await enabledAndStale())) return
+        const last = await readAttempt()
+        if (last && Date.now() - last.at < AUTO_RESTART_PAUSE) return
+        const root = host.ultimateRoot
+        const [head, lock] = await Promise.all([
+          gitIn(root)('rev-parse', 'HEAD'),
+          stat(join(root, 'node_modules/.pnpm/lock.yaml')).catch(ignoring(isMissing)),
+        ])
+        const key = `${head}:${lock?.mtimeMs ?? 0}`
+        if (last?.key === key || !(await isIdle(host)) || !attemptIsCurrent()) return
+        await writeJson(lastFile, { at: Date.now(), key })
+        if (!attemptIsCurrent()) return
+        const error = await host.restart(async () => {})
+        if (!swapAlreadyRunning(error)) host.notice(`Idle automatic restart failed: ${error}`)
+      })()
+        .catch((error: unknown) => host.notice(`Idle automatic restart failed: ${String(error)}`))
+        .finally(() => {
+          pending.current = undefined
+        })
+      rebuiltOnOpen(
+        'the next update tick checks whether the running core is stale',
+        pending.current,
+      )
+    }
+    const cancel = deadline(IDLE_RESTART_QUIET_MS, check)
+    cancelIdleCheck = cancel
+  }
+  shared.armIdleCheck = armIdleCheck
+  host.react('idle-restart', [Answered], () => armIdleCheck(), { from: 'now' })
   host.onLoadError(onLoadError)
   shared.recover = onLoadError
   host.onBeforeLoad(() => loadable(host))
@@ -225,6 +305,8 @@ export default function update(host: ExtensionHost) {
     if (host.want(PauseApi)?.paused()) return
     shared.ticking ??= refresh(host, true)
       .catch((error: unknown) => host.notice(`Update check: ${String(error)}`))
+      .then(() => armIdleCheck())
+      .catch((error: unknown) => host.notice(`Idle restart check: ${String(error)}`))
       .finally(() => {
         shared.ticking = undefined
       })
@@ -232,6 +314,9 @@ export default function update(host: ExtensionHost) {
   const cancelStart = deadline(30_000, tick)
   const stopTicking = every(TICK, tick)
   host.onClose(async () => {
+    closed = true
+    cancelIdleCheck?.()
+    if (shared.armIdleCheck === armIdleCheck) shared.armIdleCheck = undefined
     cancelStart()
     stopTicking()
     await shared.ticking
@@ -247,6 +332,7 @@ type Shared = {
   installing: Promise<void> | undefined
   failed: { lockfile: string | undefined; error: string } | undefined
   recover: (() => void) | undefined
+  armIdleCheck?: (requireIdle?: boolean) => Promise<void>
   latest: UpdateState | undefined
   latestSeq: number
   refreshSeq: number
@@ -269,16 +355,18 @@ const reloadSharedState = (host: ExtensionHost) =>
     settingsWarning: undefined,
   }))
 
-async function readChannel(host: ExtensionHost): Promise<Channel> {
-  if (!host.userHome) return DEFAULT_CHANNEL
+async function readUpdateSettings(host: ExtensionHost) {
+  const defaults = { channel: DEFAULT_CHANNEL, autoRestartWhenIdle: false }
+  if (!host.userHome) return defaults
   const shared = reloadSharedState(host)
   const path = userSettingsPath(host.userHome)
   const warn = (detail: string) => {
     const message = `Update settings (${path}): ${detail}`
-    if (shared.settingsWarning === message) return DEFAULT_CHANNEL
-    shared.settingsWarning = message
-    host.notice(message)
-    return DEFAULT_CHANNEL
+    if (shared.settingsWarning !== message) {
+      shared.settingsWarning = message
+      host.notice(message)
+    }
+    return defaults
   }
   let settings: Record<string, unknown>
   try {
@@ -289,12 +377,19 @@ async function readChannel(host: ExtensionHost): Promise<Channel> {
   const section = settings.update
   if (section !== undefined && !isPlainObject(section)) return warn('update must be an object')
   const channel = section?.channel
-  if (channel === undefined || channel === 'stable' || channel === 'nightly') {
-    shared.settingsWarning = undefined
-    return channel ?? DEFAULT_CHANNEL
+  const autoRestartWhenIdle = section?.autoRestartWhenIdle
+  if (channel !== undefined && channel !== 'stable' && channel !== 'nightly')
+    warn('update.channel must be "stable" or "nightly"')
+  else if (autoRestartWhenIdle !== undefined && typeof autoRestartWhenIdle !== 'boolean')
+    warn('update.autoRestartWhenIdle must be a boolean')
+  else shared.settingsWarning = undefined
+  return {
+    channel: channel === 'nightly' ? ('nightly' as const) : DEFAULT_CHANNEL,
+    autoRestartWhenIdle: autoRestartWhenIdle === true,
   }
-  return warn('update.channel must be "stable" or "nightly"')
 }
+
+const readChannel = async (host: ExtensionHost) => (await readUpdateSettings(host)).channel
 
 async function ask(host: ExtensionHost, input: string) {
   const conversations = host.need(ConversationsApi)
@@ -314,8 +409,8 @@ async function refresh(host: ExtensionHost, fetchAndSummarizeUnderLock: boolean,
   const shared = reloadSharedState(host)
   const root = host.ultimateRoot
   const git = gitIn(root)
-  const [channel, devCheckout, summaryFile] = await Promise.all([
-    readChannel(host),
+  const [{ channel, autoRestartWhenIdle }, devCheckout, summaryFile] = await Promise.all([
+    readUpdateSettings(host),
     isSelfHostedClone(host),
     gitPath(git, root, 'ultimate-update-summary.json'),
   ])
@@ -350,6 +445,7 @@ async function refresh(host: ExtensionHost, fetchAndSummarizeUnderLock: boolean,
     root,
     head,
     ...rest,
+    autoRestartWhenIdle,
     ...(summary ? { summary } : {}),
     refused: rest.refused ?? landingNow,
     ...(diverged && !landingNow && devCheckout ? { merge: true as const } : {}),
@@ -368,7 +464,11 @@ async function refresh(host: ExtensionHost, fetchAndSummarizeUnderLock: boolean,
 async function locallyRefreshedState(host: ExtensionHost) {
   const shared = reloadSharedState(host)
   if (sharesHostCloneAsPreview()) return previewState(host.ultimateRoot)
-  if (!shared.latest || shared.latest.channel !== (await readChannel(host)))
+  const { channel, autoRestartWhenIdle } = await readUpdateSettings(host)
+  if (
+    shared.latest?.channel !== channel ||
+    shared.latest.autoRestartWhenIdle !== autoRestartWhenIdle
+  )
     await refresh(host, false)
   return shared.latest!
 }
@@ -528,6 +628,102 @@ async function apply(
   return result
 }
 
+async function configuredMachines(host: ExtensionHost) {
+  const remotes = await userConfiguredRemotes(host)
+  if (!remotes.length) return new Map<string, typeof remotes>()
+  const self = await machineName(host)
+  return Map.groupBy(
+    remotes.filter((remote) => remote.machine !== self),
+    (remote) => remote.machine,
+  )
+}
+
+const machineTarget = (machine: string, address: string) => {
+  const url = new URL(address)
+  if (url.protocol !== 'http:' && url.protocol !== 'https:')
+    throw new Error(`Configure an HTTP or HTTPS address for ${machine} in user settings`)
+  return { label: machine, url: url.origin }
+}
+
+async function readMachine(
+  machine: string,
+  entries: { url: string }[],
+  signal: AbortSignal,
+): Promise<RemoteMachineUpdate> {
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(5_000)])
+  try {
+    return await Promise.any(
+      entries.map(async (entry) => {
+        const target = machineTarget(machine, entry.url)
+        const answer = await postAction(target, 'update', 'state', null, timeout)
+        if (
+          !isPlainObject(answer) ||
+          typeof answer.behind !== 'number' ||
+          typeof answer.root !== 'string'
+        )
+          throw new Error(`${machine} answered without update status`)
+        const {
+          root,
+          version,
+          targetVersion,
+          targetTag,
+          behind,
+          migrations,
+          refused,
+          merge,
+          restart,
+          install,
+          error,
+        } = answer as UpdateState
+        return {
+          machine,
+          url: target.url,
+          root,
+          version,
+          targetVersion,
+          targetTag,
+          behind,
+          migrations,
+          refused,
+          merge,
+          restart,
+          install,
+          error,
+        }
+      }),
+    )
+  } catch (error) {
+    signal.throwIfAborted()
+    if (!(error instanceof AggregateError)) throw error
+    return { machine, url: entries[0].url, offline: true }
+  }
+}
+
+async function updateMachine(host: ExtensionHost, machine: string, signal: AbortSignal) {
+  const entries = (await configuredMachines(host)).get(machine)
+  if (!entries) return { ok: false as const, refused: `Unknown remote machine: ${machine}` }
+  let failure: unknown
+  for (const entry of entries) {
+    signal.throwIfAborted()
+    try {
+      const result = await postAction(
+        machineTarget(machine, entry.url),
+        'update',
+        'update',
+        null,
+        signal,
+      )
+      if (!isPlainObject(result) || typeof result.ok !== 'boolean')
+        throw new Error(`${machine} answered without an update result`)
+      return result as UpdateResult
+    } catch (error) {
+      failure = error
+    }
+  }
+  signal.throwIfAborted()
+  throw new Error(`Couldn't update ${machine}: ${String(failure)}`, { cause: failure })
+}
+
 export const actions = {
   state: implementAction(StateAction, (_args, { host }) => locallyRefreshedState(host)),
   check: implementAction(CheckAction, async (_args, { host }) => {
@@ -551,6 +747,36 @@ export const actions = {
     })
     await refresh(host, false)
     return reloadSharedState(host).latest!
+  }),
+  'set-auto-restart': implementAction(SetAutoRestartAction, async (args, { host }) => {
+    const enabled = isPlainObject(args) ? args.enabled : undefined
+    if (typeof enabled !== 'boolean') throw new Error('enabled must be a boolean')
+    if (sharesHostCloneAsPreview()) return previewState(host.ultimateRoot)
+    await updateSettings(userSettingsPath(host.userHome), (settings) => {
+      settings.update = {
+        ...(isPlainObject(settings.update) ? settings.update : {}),
+        autoRestartWhenIdle: enabled,
+      }
+    })
+    await refresh(host, false)
+    const shared = reloadSharedState(host)
+    if (enabled) await shared.armIdleCheck?.(true)
+    return shared.latest!
+  }),
+  remotes: implementAction(RemotesAction, async (_args, { host, signal }) =>
+    Promise.all(
+      [...(await configuredMachines(host))].map(([machine, entries]) =>
+        readMachine(machine, entries, signal),
+      ),
+    ),
+  ),
+  'update-remote': implementAction(UpdateRemoteAction, async (args, { host, signal }) => {
+    const machine = isPlainObject(args) ? args.machine : undefined
+    if (typeof machine !== 'string' || !machine.trim())
+      throw new Error('machine must be a configured remote machine name')
+    if (sharesHostCloneAsPreview())
+      return { ok: false as const, refused: 'A preview never updates a remote machine' }
+    return updateMachine(host, machine, signal)
   }),
   update: implementAction(UpdateAction, async (args, { host }): Promise<UpdateResult> => {
     const shared = reloadSharedState(host)

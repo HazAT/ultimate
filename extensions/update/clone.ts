@@ -185,7 +185,16 @@ export async function withLock<T>(
 
 export type CloneState = Omit<
   UpdateState,
-  'root' | 'summary' | 'merge' | 'error' | 'compare' | 'install' | 'restart' | 'updated' | 'preview'
+  | 'root'
+  | 'summary'
+  | 'merge'
+  | 'error'
+  | 'compare'
+  | 'install'
+  | 'restart'
+  | 'updated'
+  | 'preview'
+  | 'autoRestartWhenIdle'
 > & { head: string; remoteHead?: string; diverged?: true }
 
 export async function cloneState(
