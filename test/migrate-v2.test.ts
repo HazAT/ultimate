@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { context, prepareHarness } from '../server/harness.ts'
 import type { OpenHost } from '../server/harness.ts'
 import { Metadata } from '../server/metadata.ts'
+import { UiState } from '../shared/ui-state.ts'
 import {
   CHAPTERS_DIR,
   CHAPTERS_FILE,
@@ -953,5 +954,94 @@ describe('main -> v2 migration', () => {
     expect(inbox?.items[0].text).toContain('1 orphan task aborted')
     expect(inbox?.items[0].text).toContain('migrate-to-v2')
     expect(existsSync(join(home, V2_MIGRATION_MARKER))).toBe(false)
+  })
+
+  it('excludes concluded conversations from openPlans and openPlanConversations', async () => {
+    // 1. An open ultimate.plan on a concluded conversation alone does not trigger a migration to-do.
+    const concludedOnlyHome = await temp('ultimate-concluded-plan-only-')
+    const concludedOnlyScratch = await temp('ultimate-concluded-plan-seed-')
+    const seeder1 = await prepareHarness({
+      ultimateRoot: concludedOnlyScratch,
+      userHome: concludedOnlyScratch,
+      home: concludedOnlyHome,
+      faux: fauxProvider(),
+    })
+    const seeded1 = await seeder1.open(false)
+    await seeded1.harness.commit(async (tx) => {
+      const concluded = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+      await configure(tx, concluded.id, {})
+      const plan = await tx.doc(LegacyPlanDoc, concluded.id)
+      plan.epics.E1 = {
+        key: 'E1',
+        title: 'Landed branch plan left open',
+        status: 'in_progress',
+        tasks: { T1: { status: 'todo' } },
+      }
+      ;(await tx.doc(UiState, ROOT_CONVERSATION_ID))['ext.conversations.concluded'] = [concluded.id]
+    }, context)
+    await seeded1.close()
+
+    const noOpRun = await openWithExtensions(concludedOnlyHome)
+    expect(noOpRun.prepared.v2Migration()).toBeUndefined()
+    expect(
+      await noOpRun.opened.harness.snapshot(Inbox, ROOT_CONVERSATION_ID, context),
+    ).toBeUndefined()
+
+    // 2. During a real migration, concluded branches with open plans are skipped while active branches are counted.
+    const migratingHome = await temp('ultimate-concluded-plan-migrating-')
+    const migratingScratch = await temp('ultimate-concluded-plan-migrating-seed-')
+    const seeder2 = await prepareHarness({
+      ultimateRoot: migratingScratch,
+      userHome: migratingScratch,
+      home: migratingHome,
+      faux: fauxProvider(),
+    })
+    const seeded2 = await seeder2.open(false)
+    let activeConversation!: ConversationId
+    await seeded2.harness.commit(async (tx) => {
+      const todos = await tx.doc(LegacyTodosV1, ROOT_CONVERSATION_ID)
+      todos.items.push({
+        id: todos.next++,
+        text: 'Trigger v1 todos migration',
+        owner: 'user',
+        at: 1,
+      })
+
+      const concluded = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+      await configure(tx, concluded.id, {})
+      const concludedPlan = await tx.doc(LegacyPlanDoc, concluded.id)
+      concludedPlan.epics.E1 = {
+        key: 'E1',
+        title: 'Already concluded branch',
+        status: 'in_progress',
+        tasks: { T1: { status: 'in_progress' } },
+      }
+      ;(await tx.doc(UiState, ROOT_CONVERSATION_ID))['ext.conversations.concluded'] = [concluded.id]
+
+      const active = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+      await configure(tx, active.id, {})
+      activeConversation = active.id
+      const activePlan = await tx.doc(LegacyPlanDoc, active.id)
+      activePlan.epics.E1 = {
+        key: 'E1',
+        title: 'Still active branch',
+        status: 'in_progress',
+        tasks: { T1: { status: 'todo' } },
+      }
+    }, context)
+    await seeded2.close()
+
+    const migratedRun = await openWithExtensions(migratingHome)
+    const recorded = await migratedRun.opened.harness.snapshot(
+      V2MigrationRecorded,
+      ROOT_CONVERSATION_ID,
+      context,
+    )
+    expect(recorded?.summary?.openPlans).toBe(1)
+    expect(recorded?.summary?.openPlanConversations).toEqual([activeConversation])
+    const inbox = await migratedRun.opened.harness.snapshot(Inbox, ROOT_CONVERSATION_ID, context)
+    expect(inbox?.items).toHaveLength(2)
+    expect(inbox?.items[1].text).toContain('1 open plan')
+    expect(inbox?.items[1].text).not.toContain('2 open plans')
   })
 })

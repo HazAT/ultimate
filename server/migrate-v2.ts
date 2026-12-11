@@ -15,6 +15,7 @@ import type {
 import type { JsonValue } from '@earendil-works/chord/json'
 import { copyCheckpointed, vacuum } from '../lib/database-files.ts'
 import { readJson, writeJson } from '../lib/json-file.ts'
+import { UiState } from '../shared/ui-state.ts'
 import {
   clearV2MigrationMarker,
   DELETED_MAIN_TASK_KINDS,
@@ -280,15 +281,42 @@ function hasOpenPlanEpic(value: JsonObject): boolean {
   })
 }
 
+async function concludedConversationIds(
+  storage: Pick<Storage, 'findDocument' | 'document'>,
+  rootId: ConversationId,
+  context: Context,
+): Promise<Set<number>> {
+  const record = await storage.findDocument(
+    { kind: UiState.definition.kind, scope: { kind: 'conversation', conversationId: rootId } },
+    'current',
+    context,
+  )
+  if (!record) return new Set()
+  const stored = await storage.document(record.id, 'current', context)
+  const ids = stored?.value['ext.conversations.concluded']
+  return new Set(Array.isArray(ids) ? ids.filter((id): id is number => typeof id === 'number') : [])
+}
+
 async function findOpenPlanConversations(
   storage: Pick<Storage, 'scanConversations' | 'findDocument' | 'document'>,
+  rootId: ConversationId,
   context: Context,
 ): Promise<number[]> {
+  const concluded = await concludedConversationIds(storage, rootId, context)
+  const owners = new Map<number, number>()
+  const isConcluded = (id: number) => {
+    for (let at: number | undefined = id; at !== undefined; at = owners.get(at))
+      if (concluded.has(at)) return true
+    return false
+  }
   const open: number[] = []
   let cursor: Cursor | undefined
   do {
     const page = await storage.scanConversations({}, 256, cursor, context)
     for (const conversation of page.items) {
+      const id = Number(conversation.id)
+      if (conversation.owner) owners.set(id, Number(conversation.owner.conversationId))
+      if (isConcluded(id)) continue
       const record = await storage.findDocument(
         {
           kind: 'ultimate.plan',
@@ -299,7 +327,7 @@ async function findOpenPlanConversations(
       )
       if (!record) continue
       const stored = await storage.document(record.id, 'current', context)
-      if (stored && hasOpenPlanEpic(stored.value)) open.push(Number(conversation.id))
+      if (stored && hasOpenPlanEpic(stored.value)) open.push(id)
     }
     cursor = page.next
   } while (cursor)
@@ -449,7 +477,7 @@ export async function inspectAndMigrateStoreOnOpen(
   )
   if (!migrated) return undefined
 
-  const openPlanConversations = await findOpenPlanConversations(storage, context)
+  const openPlanConversations = await findOpenPlanConversations(storage, rootId, context)
   const summary: V2MigrationSummary = {
     ...(chapters ? { chapters } : {}),
     ...(mergedTodosMigrated ? { todosMigrated: true } : {}),
