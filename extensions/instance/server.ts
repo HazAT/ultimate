@@ -92,6 +92,8 @@ const PRIVATE_CONFIG_COPIES = [
   'onboarding.json',
   'secrets.json',
   'claude-accounts.json',
+  'AGENTS.md',
+  'CLAUDE.md',
   'agents',
   'skills',
   'extensions',
