@@ -264,6 +264,8 @@ export interface CompactContribution {
    * as a script whose nested calls sent a message.
    */
   tools?: readonly (string | CompactCallTest)[]
+  /** Entry kinds that render nothing in compact mode and should not split an active work run when they arrive mid-turn. */
+  quietEntries?: readonly string[]
   /** Kinds of the root conversation's documents `when` and the tests read; the transcript follows them and passes them in. */
   docs?: readonly string[]
   /**

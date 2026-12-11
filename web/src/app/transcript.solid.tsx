@@ -170,7 +170,7 @@ function TranscriptView(props: {
     const entries = visible()
     const folding = compact()
     return folding
-      ? compactRows(entries, folding.keeps, workOnly())
+      ? compactRows(entries, folding.keeps, workOnly(), folding.quiet)
       : entries.map((entry) => ({ entry }))
   })
   const leadingLiveWork = createMemo(() => {

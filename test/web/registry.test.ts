@@ -449,8 +449,11 @@ describe('web extension registry', () => {
     ).toBeUndefined()
     expect(compactTools(records, undefined, {}, report)).toBeUndefined()
     expect(report).toHaveBeenCalledWith('c', new Error('broken'))
-    const shape = 'compact must be a { when, tools?, docs?, thread?, summary? } object'
+    const shape =
+      'compact must be a { when, tools?, quietEntries?, docs?, thread?, summary? } object'
     await reload(registry, 'b', { default: { compact: { tools: ['workspace'] } } })
+    expect(registry.getSnapshot()[1]?.error).toBe(shape)
+    await reload(registry, 'b', { default: { compact: { when: () => true, quietEntries: [1] } } })
     expect(registry.getSnapshot()[1]?.error).toBe(shape)
     await reload(registry, 'b', { default: { compact: { when: () => true, docs: [1] } } })
     expect(registry.getSnapshot()[1]?.error).toBe(shape)

@@ -243,7 +243,11 @@ export function WorkRow(props: {
   const [tucking, setTucking] = createSignal(false)
   const working = createMemo(() => props.working)
   createEffect(working, (still, was) => {
-    if (still || !was || reducedMotion()) return undefined
+    if (still) {
+      setTucking(false)
+      return undefined
+    }
+    if (!was || reducedMotion()) return undefined
     setTucking(true)
     return deadline(tuckMs, () => setTucking(false))
   })

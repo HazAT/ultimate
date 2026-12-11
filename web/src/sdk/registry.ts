@@ -149,11 +149,12 @@ const shapes: Record<keyof WebExtension, [Check, string]> = {
     fields({
       when: isFunction,
       tools: optional(arrayOf((tool) => isString(tool) || isFunction(tool))),
+      quietEntries: optional(arrayOf(isString)),
       docs: optional(arrayOf(isString)),
       thread: optional(isFunction),
       summary: optional(isComponent),
     }),
-    'a { when, tools?, docs?, thread?, summary? } object',
+    'a { when, tools?, quietEntries?, docs?, thread?, summary? } object',
   ],
   documents: [
     arrayOf(
@@ -558,6 +559,7 @@ export function compactTools(
 ):
   | {
       keeps: CompactCallTest
+      quiet: (entry: CompactRow['entry']) => boolean
       thread?: (row: CompactRow, docs: RootDocs) => boolean | 'hidden'
       summary?: {
         extension: string
@@ -603,6 +605,11 @@ export function compactTools(
   const tests = tools.flatMap(({ name, tool }) =>
     typeof tool === 'function' ? [{ name, test: tool }] : [],
   )
+  const quietKinds = new Set(
+    matching
+      .flatMap(({ compact }) => compact.quietEntries ?? [])
+      .filter((kind) => !askingKinds.has(kind)),
+  )
   return {
     keeps: (call, docs) =>
       names.has(call.name) ||
@@ -614,6 +621,7 @@ export function compactTools(
           return false
         }
       }),
+    quiet: (entry) => quietKinds.has(entry.kind),
     thread:
       threaders.length > 0
         ? (row, docs) => {

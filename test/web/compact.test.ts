@@ -323,3 +323,24 @@ it('summarizes live and settled work, including elapsed time, latest thought and
     counts: [{ category: 'read' }, { category: 'thought' }],
   })
 })
+
+it('absorbs quiet entries mid-turn without splitting a work run, and passes them through outside work', () => {
+  nextId = 1
+  const quiet = (item: EntryRecord) =>
+    item.kind === 'conversations.title-changed' || item.kind === 'conversations.intent-summarized'
+  const rows = compactRows(
+    [
+      user('inspect files'),
+      assistant('toolUse', call('read')),
+      entry('conversations.title-changed', undefined, { title: 'Inspect files', at: 1 }),
+      entry('conversations.intent-summarized', undefined, { summary: 'Inspecting', at: 2 }),
+      assistant('toolUse', call('read'), call('read')),
+      assistant('stop', text('Done.')),
+      entry('conversations.title-changed', undefined, { title: 'Final', at: 3 }),
+    ],
+    visible,
+    false,
+    quiet,
+  )
+  expect(shape(rows)).toEqual(['1', '[2 3 4 5] ×3', '6', '7'])
+})

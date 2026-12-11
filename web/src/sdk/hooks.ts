@@ -760,6 +760,7 @@ export function useCompact() {
     const { thread } = compact
     return {
       keeps: (call: ToolCall) => compact.keeps(call, rootDocs),
+      quiet: compact.quiet,
       thread: thread && ((row: CompactRow) => thread(row, rootDocs)),
       summary: compact.summary,
     }

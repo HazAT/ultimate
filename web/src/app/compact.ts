@@ -24,6 +24,7 @@ export function compactRows(
   entries: readonly EntryRecord[],
   visible: (call: ToolCall) => boolean,
   trailingWork = false,
+  quietEntry?: (entry: EntryRecord) => boolean,
 ): (CompactPart | WorkRun)[] {
   const rows: (CompactPart | WorkRun)[] = []
   let run: CompactPart[] = []
@@ -40,7 +41,7 @@ export function compactRows(
   }
   for (const entry of entries) {
     const message = entry.model?.[0]
-    if (entry.kind === 'pi.system') {
+    if (entry.kind === 'pi.system' || quietEntry?.(entry)) {
       run.push({ entry })
       continue
     }
