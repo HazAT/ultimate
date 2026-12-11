@@ -62,11 +62,14 @@ import {
   createTranscriptFrame,
   defineWebExtension,
   ExtensionName,
+  ROOT,
   Transcript,
 } from '@/sdk/solid'
+import { featureAccent, featureHue } from '../../../../lib/conversation-ref.web.ts'
+import { OverviewDoc } from '../../../conversations/refs.ts'
 import { NoteEntry } from '../../entries.shared.ts'
 import { NoteRow } from '../../note.solid.tsx'
-import { RepliesMark, ThreadedMessage } from '../../rows.solid.tsx'
+import { RepliesMark, SidebarThreads, ThreadedMessage } from '../../rows.solid.tsx'
 import { useInlineThreadHosts, useOpenThread } from '../../state.solid.tsx'
 
 const agent = createAgent()
@@ -627,4 +630,103 @@ it('keeps the open thread panel mounted across uiState server confirmations', as
   })
   flush()
   expect(mounts).toBe(1)
+})
+
+it('tags thread cards, reply rows and sidebar rows with the thread or its newest branch feature', async () => {
+  const branch = (id: number, of: number, label?: string) => ({
+    id: parseConversationId(id),
+    busy: false,
+    ...(label ? { label } : {}),
+    branchOf: { conversationId: parseConversationId(of), at: ordinaryEntry },
+  })
+  stream().send('conversations', [
+    { id: source, busy: false, title: 'Main' },
+    {
+      id: postedThread,
+      busy: false,
+      label: 'thread',
+      title: 'Check #123 and the screenshot',
+      forkOf: { conversationId: source, at: ordinaryEntry },
+      answerAt: 1_700_000_060_000,
+    },
+    {
+      id: ordinaryThread,
+      busy: false,
+      label: 'thread',
+      title: 'Side question',
+      forkOf: { conversationId: source, at: customEntryId },
+      answerAt: 1_700_000_050_000,
+    },
+    {
+      id: assistantThread,
+      busy: false,
+      label: 'thread',
+      title: 'Assistant follow-up',
+      forkOf: { conversationId: source, at: toolResultEntryId },
+      answerAt: 1_700_000_040_000,
+    },
+    branch(20, 12),
+    branch(21, 12),
+    branch(22, 12, 'thread'),
+    branch(23, 12),
+  ])
+  const entry = postedEntry()
+  const { frame } = createTranscriptFrame(() => [entry])
+  const view = renderSolid(() => (
+    <ExtensionName value="threads">
+      <ConversationScope value={source}>
+        <Transcript value={frame}>
+          <NoteRow core={null} entry={entry} />
+          <RepliesMark conversation={source} entry={customEntryId} />
+          <RepliesMark conversation={source} entry={toolResultEntryId} />
+          <SidebarThreads conversation={source} />
+        </Transcript>
+      </ConversationScope>
+    </ExtensionName>
+  ))
+  await settle()
+  server.of(ROOT)!.send('doc', {
+    kind: OverviewDoc.kind,
+    value: {
+      conversations: {
+        [postedThread]: { feature: 'Thread Composer' },
+        20: { feature: 'Old Flow' },
+        21: { feature: 'Release Flow' },
+        22: { feature: 'Sub Thread' },
+      },
+    },
+  })
+  flush()
+
+  const card = view.querySelector(`[data-thread-posted="${postedEntryId}"] > div`)!
+  expect(card.getAttribute('data-feature')).toBe('Thread Composer')
+  expect(card.className).toContain(featureAccent('Thread Composer').card)
+  expect(card.querySelector('[data-feature="Thread Composer"]')?.className).toContain(
+    featureHue('Thread Composer'),
+  )
+  const reply = view.querySelector(
+    `[data-thread-replies="${customEntryId}"] [data-thread="${ordinaryThread}"]`,
+  )!
+  expect(reply.getAttribute('data-feature')).toBe('Release Flow')
+  expect(reply.querySelector('[data-feature="Release Flow"]')).not.toBeNull()
+  const untagged = view.querySelector(`[data-thread="${assistantThread}"]`)!
+  expect(untagged.hasAttribute('data-feature')).toBe(false)
+  expect(untagged.querySelector('[data-feature]')).toBeNull()
+  expect(untagged.querySelector('svg')?.getAttribute('class')).toContain('text-brand')
+
+  const sidebar = (id: number) => view.querySelector(`[data-sidebar-thread="${id}"]`)!
+  expect(sidebar(postedThread).querySelector('[data-feature]')?.textContent).toBe('Thread Composer')
+  expect(sidebar(ordinaryThread).getAttribute('data-feature')).toBe('Release Flow')
+  expect(sidebar(assistantThread).querySelector('[data-feature]')).toBeNull()
+
+  harness.writes.length = 0
+  sidebar(ordinaryThread).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await uiState.flush()
+  expect(harness.writes).toContainEqual(
+    expect.objectContaining({
+      key: 'ext.threads.open',
+      value: { [source]: ordinaryThread },
+      who: 'person',
+    }),
+  )
 })

@@ -17,7 +17,7 @@ import {
 import type { ConversationSummary } from '@/sdk/solid'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { ActivityAction } from '../conversations/refs.ts'
-import { useConcluded } from '../conversations/ui.solid.tsx'
+import { useConcluded, useOverview } from '../conversations/ui.solid.tsx'
 import { NoteEntry } from './entries.shared.ts'
 
 export const PANEL = 'threads'
@@ -83,6 +83,21 @@ export function useOpenThread() {
 export function useThreads() {
   const conversations = useConversations()
   return createMemo(() => conversations().filter((item) => item.label === LABEL))
+}
+
+export function useThreadFeature() {
+  const conversations = useConversations()
+  const overview = useOverview()
+  const branched = createMemo(() => {
+    const byThread = new Map<ConversationId, string>()
+    for (const item of conversations().toSorted((a, b) => a.id - b.id)) {
+      const thread = item.branchOf?.conversationId
+      const feature = overview()[item.id]?.feature
+      if (thread !== undefined && item.label !== LABEL && feature) byThread.set(thread, feature)
+    }
+    return byThread
+  })
+  return (thread: ConversationId) => overview()[thread]?.feature ?? branched().get(thread)
 }
 
 export function threadIds() {
