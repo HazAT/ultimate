@@ -1,21 +1,136 @@
-import { LoaderCircle, RotateCw, TriangleAlert, Zap } from '@lucide/solid'
-import { Match, Switch, createMemo } from 'solid-js'
+import { Hourglass, LoaderCircle, RotateCw, TriangleAlert, Zap } from '@lucide/solid'
+import { For, Match, Show, Switch, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
-import { bundle, cn, useNow, useRestart, useSystem } from '@/sdk/solid'
+import {
+  bundle,
+  cn,
+  formatDuration,
+  switchConversation,
+  useNow,
+  useRestart,
+  useSystem,
+} from '@/sdk/solid'
+import type { SystemInfo } from '@/sdk/solid'
+import { ConversationRef } from '../conversations/ui.solid.tsx'
 
 const switching = (id?: string) => Boolean(id && bundle && id !== bundle)
 const warningHeader = 'border-b border-border/70 px-3 py-2 text-[11.5px] text-muted-foreground'
 const warningDetail =
   'max-h-80 overflow-auto px-3 py-2 text-[11.5px] leading-[1.55] whitespace-pre-wrap text-error'
 
+type Draining = NonNullable<SystemInfo['draining']>
+
+const taskCount = (count: number) => (count === 1 ? 'task' : 'tasks')
+
+function DrainingPopup(props: { draining: Draining; restart: ReturnType<typeof useRestart> }) {
+  const now = useNow(1000)
+  const tasks = () => props.draining.tasks
+  return (
+    <>
+      <div class="flex items-baseline justify-between gap-3 border-b border-border/70 px-3 py-2">
+        <span class="section-label">Restarting</span>
+        <span class="text-[11.5px] text-muted-foreground/70 tabular-nums">
+          draining {formatDuration(Math.max(0, now() - props.draining.since))}
+        </span>
+      </div>
+      <div class="space-y-2 px-3 py-2 text-[11.5px] leading-[1.55]">
+        <div>
+          <Show when={props.draining.reason}>
+            {(reason) => <span class="text-warning">{reason()}: </span>}
+          </Show>
+          <span class="text-muted-foreground">
+            {tasks().length > 0
+              ? `waiting for ${tasks().length} running ${taskCount(tasks().length)} to finish their step before restarting; nothing new starts.`
+              : 'no steps left running; restarting now.'}
+          </span>
+        </div>
+        <Show when={tasks().length > 0}>
+          <ul class="space-y-1" data-draining-tasks>
+            <For each={tasks()} keyed={(task) => task.task}>
+              {(task) => (
+                <li class="flex min-w-0 items-center gap-2">
+                  <Button
+                    class="min-w-0 flex-1 justify-start text-left font-[family-name:inherit] text-[length:inherit] leading-[inherit] font-normal hover:underline"
+                    onClick={() => switchConversation(task().conversationId)}
+                    size={null}
+                    variant={null}
+                  >
+                    <ConversationRef id={task().conversationId} title={task().title} />
+                  </Button>
+                  <span class="max-w-[40%] shrink-0 truncate text-muted-foreground">
+                    {task().what}
+                  </span>
+                  <Show when={task().startedAt}>
+                    {(startedAt) => (
+                      <span class="w-14 shrink-0 text-right text-muted-foreground/70 tabular-nums">
+                        {formatDuration(Math.max(0, now() - startedAt()))}
+                      </span>
+                    )}
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+        <Show when={props.restart.error()}>
+          {(message) => <div class="break-words text-error">{message()}</div>}
+        </Show>
+      </div>
+      <div class="flex items-center justify-between gap-3 border-t border-border/70 px-3 py-1.5">
+        <span class="text-[11px] text-muted-foreground/70">
+          Running steps stop and resume after the restart.
+        </span>
+        <Button
+          class="h-7 shrink-0 font-sans text-[12px]"
+          data-agent-confirm="Skips waiting for running tasks and restarts Ultimate immediately."
+          disabled={props.restart.forcing()}
+          onClick={props.restart.force}
+          size="sm"
+          variant="outline"
+        >
+          Restart anyway
+        </Button>
+      </div>
+    </>
+  )
+}
+
 export function CoreStale() {
   const system = useSystem()
   const restart = useRestart()
   return (
     <Switch>
+      <Match when={system()?.draining}>
+        {(draining) => (
+          <Popover>
+            <StatusPopoverTrigger
+              aria-label="Restart waiting for running tasks"
+              class="text-warning hover:text-warning data-open:text-warning"
+              data-draining={draining().tasks.length}
+            >
+              <Hourglass class="size-3" />
+              <span>
+                Draining…
+                <Show when={draining().tasks.length > 0}>
+                  {' '}
+                  <span class="tabular-nums">{draining().tasks.length}</span>
+                  <span class="max-md:hidden"> {taskCount(draining().tasks.length)}</span>
+                </Show>
+              </span>
+            </StatusPopoverTrigger>
+            <PopoverContent
+              align="end"
+              class="w-[24rem] max-w-[calc(100vw-1rem)] p-0 font-mono"
+              side="top"
+            >
+              <DrainingPopup draining={draining()} restart={restart} />
+            </PopoverContent>
+          </Popover>
+        )}
+      </Match>
       <Match when={restart.error()}>
         <Popover onOpenChange={(open) => void (!open && restart.clear())}>
           <StatusPopoverTrigger class="text-error hover:text-error data-open:text-error">

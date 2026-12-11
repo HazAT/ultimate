@@ -282,14 +282,14 @@ async function mountSection(state: Partial<UpdateState> = {}) {
 }
 
 const autoRestart = (container: HTMLElement) =>
-  container.querySelector<HTMLButtonElement>('[aria-label="Auto-restart when idle"]')!
+  container.querySelector<HTMLButtonElement>('[aria-label="Auto-restart after updates"]')!
 
-it('toggles auto-restart when idle for a person, gates an agent, and keeps the stored value when a write fails', async () => {
+it('toggles auto-restart after updates for a person, gates an agent, and keeps the stored value when a write fails', async () => {
   const container = await mountSection({ behind: 0, commits: [], autoRestartWhenIdle: false })
   expect(autoRestart(container).getAttribute('aria-checked')).toBe('false')
 
   expect(
-    await act({ ref: 'Auto-restart when idle', action: 'setChecked', args: [true] }),
+    await act({ ref: 'Auto-restart after updates', action: 'setChecked', args: [true] }),
   ).toMatchObject({ ok: false })
   expect(calls('set-auto-restart')).toEqual([])
 
@@ -307,7 +307,7 @@ it('toggles auto-restart when idle for a person, gates an agent, and keeps the s
   harness.failAction = undefined
   approved = true
   expect(
-    await act({ ref: 'Auto-restart when idle', action: 'setChecked', args: [true] }),
+    await act({ ref: 'Auto-restart after updates', action: 'setChecked', args: [true] }),
   ).toMatchObject({ ok: true })
   await vi.advanceTimersByTimeAsync(50)
   flush()

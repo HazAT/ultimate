@@ -63,7 +63,7 @@ import type { UiUpdate, Widen } from './ui-state.ts'
 import type { State } from './store.ts'
 import { compactDocs, compactTools } from './registry.ts'
 import type { RootDocs, CompactRow, ComposerTarget, ShortcutMap } from './types.ts'
-import type { ConversationSummary } from '../../../shared/protocol.ts'
+import type { ConversationSummary, RestartRequest } from '../../../shared/protocol.ts'
 import type { ToolCall } from '@earendil-works/pi-ai'
 import type { TranscriptFrame } from './transcript-frame.ts'
 import { subscribeViewport, viewport } from './viewport.ts'
@@ -778,11 +778,16 @@ export function useCopy() {
 /**
  * Calls `api.restart()` and tracks its outcome: `busy()` while asking or swapping,
  * `pending()` the generation it waits for, `error()` why the last restart did not take.
+ * The swap deadline waits while the host drains running steps. `force()` asks the host
+ * to stop draining and restart now; `forcing()` is true while that request is open.
+ * The newest of `run()` and `force()` owns the outcome.
  */
 export function useRestart(timeoutMs = 120_000) {
   const system = useSystem()
   const connection = useConnection()
   const [state, setState] = createSignal<RestartPhase>({ phase: 'idle' })
+  const [forcing, setForcing] = createSignal(false)
+  let latest = 0
   createEffect(
     () => ({
       current: state(),
@@ -798,25 +803,37 @@ export function useRestart(timeoutMs = 120_000) {
     const current = state()
     return current.phase === 'swapping' ? current.target : undefined
   })
-  createEffect(swapping, (target) =>
+  const armed = createMemo(() => (system()?.draining ? undefined : swapping()))
+  createEffect(armed, (target) =>
     target === undefined
       ? undefined
       : deadline(timeoutMs, () => setState(restartTimedOut(target, timeoutMs))),
   )
+  const request = (options?: RestartRequest) => {
+    const mine = ++latest
+    setState({ phase: 'asking' })
+    return client.restart(options).then(
+      (result) => {
+        if (mine === latest) setState(restartAccepted(result))
+      },
+      (failure: unknown) => {
+        if (mine === latest) setState({ phase: 'idle', error: errorMessage(failure) })
+      },
+    )
+  }
   return {
     busy: () => state().phase !== 'idle',
     pending: swapping,
+    forcing,
     error: () => {
       const value = state()
       return value.phase === 'idle' ? value.error : undefined
     },
     clear: () => setState({ phase: 'idle' }),
-    run: () => {
-      setState({ phase: 'asking' })
-      client.restart().then(
-        (result) => setState(restartAccepted(result)),
-        (failure: unknown) => setState({ phase: 'idle', error: errorMessage(failure) }),
-      )
+    run: () => void request(),
+    force: () => {
+      setForcing(true)
+      return request({ force: true }).finally(() => setForcing(false))
     },
   }
 }

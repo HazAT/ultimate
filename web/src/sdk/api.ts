@@ -8,6 +8,7 @@ import type {
   CreateConversationResponse,
   EmptyResponse,
   HistoryResponse,
+  RestartRequest,
   ExtensionActionRequest,
   ExtensionActionResponse,
   SubmitRequest,
@@ -220,7 +221,7 @@ export function createApi(store: Store, options: { fetch?: typeof fetch } = {}) 
       post<CompactResponse>(conversation(id, 'compact'), { instructions }),
     createConversation: (create: CreateConversationRequest = {}) =>
       post<CreateConversationResponse>('/api/conversations', create),
-    restart: () => post<unknown>('/api/restart'),
+    restart: (restart: RestartRequest = {}) => post<unknown>('/api/restart', restart),
 
     action: async <Args, Result>(
       ref: ActionRef<Args, Result>,

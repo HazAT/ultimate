@@ -361,18 +361,18 @@ function AutoRestartSetting(props: { state: UpdateState; refetch: () => Promise<
       data-update-auto-restart
     >
       <div class="flex items-center justify-between gap-3">
-        <span class="text-foreground">Auto-restart when idle</span>
+        <span class="text-foreground">Auto-restart after updates</span>
         <SettingSwitch
-          aria-label="Auto-restart when idle"
+          aria-label="Auto-restart after updates"
           bind={[() => props.state.autoRestartWhenIdle, (on) => void toggle(on)]}
-          data-agent-confirm="Changes whether Ultimate restarts automatically when idle."
+          data-agent-confirm="Changes whether Ultimate drains running steps and restarts automatically after updates."
           disabled={saving() || props.state.devCheckout}
         />
       </div>
       <p class="leading-snug text-muted-foreground">
         {props.state.devCheckout
           ? 'Not available in a dev checkout.'
-          : 'When server code or packages change, restart instances running from this clone once nothing is running.'}
+          : 'When server code or packages change, drain running steps and restart automatically while no previews or background servers are running.'}
       </p>
       <Show when={error()}>{(message) => <p class="break-words text-error">{message()}</p>}</Show>
     </div>
@@ -404,7 +404,7 @@ function Popup(props: { state: UpdateState; controls: UpdateControls; showRemote
             {short(state().root)}
           </span>
           <Show when={state().autoRestartWhenIdle && !state().devCheckout}>
-            <span class="shrink-0">Idle restart on</span>
+            <span class="shrink-0">Auto-restart on</span>
           </Show>
         </div>
       </div>
@@ -647,12 +647,12 @@ function Action(props: { state: UpdateState; controls: UpdateControls }) {
           <Button
             class={actionClass}
             data-agent-confirm="Restarts this Ultimate to load the updated code."
-            disabled={restart.busy()}
+            disabled={restart.busy() || !!system()?.draining}
             onClick={restart.run}
             size="sm"
             variant="outline"
           >
-            {restart.busy() ? 'Restarting…' : 'Restart now'}
+            {system()?.draining ? 'Draining…' : restart.busy() ? 'Restarting…' : 'Restart now'}
           </Button>
         </Show>
       </Match>
