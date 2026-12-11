@@ -11,6 +11,7 @@ import { context, prepareHarness } from '../server/harness.ts'
 import type { OpenHost } from '../server/harness.ts'
 import { Metadata } from '../server/metadata.ts'
 import { UiState } from '../shared/ui-state.ts'
+import { isRemovedLegacyAutomation } from '../lib/v2-migration.ts'
 import {
   CHAPTERS_DIR,
   CHAPTERS_FILE,
@@ -209,6 +210,7 @@ async function openWithExtensions(home: string) {
     ...apis(provided),
   }
   provided.set('subagents', {
+    residents: async () => [{ name: 'ultimate', description: '' }],
     standing: async () => ROOT_CONVERSATION_ID,
   } satisfies Partial<SubagentsService>)
   provided.set('workspaces', { doc: Workspaces })
@@ -1043,5 +1045,100 @@ describe('main -> v2 migration', () => {
     expect(inbox?.items).toHaveLength(2)
     expect(inbox?.items[1].text).toContain('1 open plan')
     expect(inbox?.items[1].text).not.toContain('2 open plans')
+  })
+
+  it('drops legacy key-less Dream context automations while preserving user-created context automations', async () => {
+    const legacyDreamBeforeCompaction = {
+      id: 'A1',
+      name: 'Dream before compaction',
+      enabled: true,
+      createdAt: 1,
+      updatedAt: 1,
+      condition: { metric: 'context', of: '@ultimate', above: 70, armed: true },
+      subscribers: ['@ultimate'],
+      fires: 0,
+    }
+    const legacyDreamAfterPause = {
+      id: 'A2',
+      name: 'Dream after a pause',
+      enabled: true,
+      createdAt: 1,
+      updatedAt: 1,
+      condition: { metric: 'context', of: '@ultimate', above: 50, armed: true },
+      subscribers: ['@ultimate'],
+      fires: 0,
+    }
+    const userContextAlert = {
+      id: 'A3',
+      name: 'Context alert',
+      enabled: true,
+      createdAt: 1,
+      updatedAt: 1,
+      condition: { metric: 'context', of: '@ultimate', above: 75, armed: true },
+      subscribers: ['@ultimate'],
+      fires: 0,
+    }
+
+    expect(isRemovedLegacyAutomation(legacyDreamBeforeCompaction)).toBe(true)
+    expect(isRemovedLegacyAutomation(legacyDreamAfterPause)).toBe(true)
+    expect(isRemovedLegacyAutomation(userContextAlert)).toBe(false)
+    expect(
+      isRemovedLegacyAutomation({
+        id: 'A4',
+        name: 'Dream before compaction',
+        enabled: true,
+        schedule: { kind: 'every', ms: 3_600_000 },
+        subscribers: ['@ultimate'],
+      }),
+    ).toBe(false)
+
+    const home = await temp('ultimate-legacy-dream-')
+    const scratch = await temp('ultimate-legacy-dream-seed-')
+    const seeder = await prepareHarness({
+      ultimateRoot: scratch,
+      userHome: scratch,
+      home,
+      faux: fauxProvider(),
+    })
+    const seeded = await seeder.open(false)
+    await seeded.harness.commit(async (tx) => {
+      const ledger = (await tx.doc(Automations)).automations
+      ledger.A1 = legacyDreamBeforeCompaction as unknown as (typeof ledger)[string]
+      ledger.A2 = legacyDreamAfterPause as unknown as (typeof ledger)[string]
+      ledger.A3 = userContextAlert as unknown as (typeof ledger)[string]
+    }, context)
+    await seeded.close()
+
+    const run = await openWithExtensions(home)
+
+    const recorded = await run.opened.harness.snapshot(
+      V2MigrationRecorded,
+      ROOT_CONVERSATION_ID,
+      context,
+    )
+    expect(recorded?.summary?.droppedAutomations).toEqual([
+      'A1 Dream before compaction',
+      'A2 Dream after a pause',
+    ])
+
+    const inbox = await run.opened.harness.snapshot(Inbox, ROOT_CONVERSATION_ID, context)
+    expect(inbox?.items).toHaveLength(1)
+    expect(inbox?.items[0].text).toContain('2 automations dropped')
+
+    const automations = (await run.opened.harness.snapshot(Automations, context))!.automations
+    expect(automations.A1).toBeUndefined()
+    expect(automations.A2).toBeUndefined()
+    expect(automations.A3).toMatchObject({
+      id: 'A3',
+      name: 'Context alert',
+      enabled: true,
+      condition: { metric: 'context', of: '@ultimate', above: 75 },
+    })
+
+    expect(run.notices).toHaveLength(1)
+    expect(run.notices[0]).toContain('A1 Dream before compaction')
+    expect(run.notices[0]).toContain('A2 Dream after a pause')
+    expect(run.notices[0]).not.toContain('A3')
+    expect(run.notices[0]).not.toContain('Context alert')
   })
 })
