@@ -12,11 +12,14 @@ import {
   useCompact,
   useConversationId,
   useNow,
+  useTranscript,
 } from '@/sdk/solid'
 import type { ConversationSummary } from '@/sdk/solid'
 import { featureAccent } from '../../lib/conversation-ref.web.ts'
 import { FeatureTag, useConcluded } from '../conversations/ui.solid.tsx'
-import { AnchorScope } from './anchor.solid.tsx'
+import { handoffOf } from '../lineage/ui.solid.tsx'
+import { AnchorScope, USER_BUBBLE_BORDER } from './anchor.solid.tsx'
+import { StartEntry } from './entries.shared.ts'
 import { opensThread } from './note.solid.tsx'
 import {
   useInlineThreadHosts,
@@ -137,16 +140,48 @@ export function ThreadedMessage(props: {
   const byEntry = useThreadsByEntry(() => props.entry.conversationId)
   const hosts = useInlineThreadHosts()
   const compact = useCompact()
+  const transcript = useTranscript()
   const anchored = useContext(AnchorScope) !== null
   const threads = createMemo(() =>
     !anchored && ownsHostBlock(props.entry, props.blocks, compact()) && hosts().has(props.entry.id)
       ? (byEntry().get(props.entry.id) ?? [])
       : [],
   )
+  const opening = createMemo(() => {
+    if (anchored || props.entry.kind !== 'pi.user') return false
+    const found = handoffOf(transcript(), props.entry.conversationId, true)
+    return (
+      found?.brief.id === props.entry.id &&
+      StartEntry.is(found.reset) &&
+      found.reset.data.replyTo === undefined
+    )
+  })
   return (
-    <Show when={threads().length > 0} fallback={props.core}>
+    <Show
+      when={threads().length > 0}
+      fallback={
+        <Show when={opening()} fallback={props.core}>
+          <ThreadOpening core={props.core} entry={props.entry} />
+        </Show>
+      }
+    >
       <ThreadedCard core={props.core} entry={props.entry} threads={threads()} />
     </Show>
+  )
+}
+
+function ThreadOpening(props: { entry: EntryRecord; core: JSX.Element }) {
+  const featureOf = useThreadFeature()
+  const feature = () => featureOf(props.entry.conversationId)
+  const accent = () => (feature() ? featureAccent(feature()!) : undefined)
+  return (
+    <div
+      class={cn('min-w-0', accent() && [accent()!.border, USER_BUBBLE_BORDER])}
+      data-feature={feature()}
+      data-thread-opening={props.entry.id}
+    >
+      {props.core}
+    </div>
   )
 }
 
