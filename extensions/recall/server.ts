@@ -161,20 +161,12 @@ export default function recall(host: ExtensionHost) {
             ...(ctx.abortSignal ? [ctx.abortSignal] : []),
             AbortSignal.timeout(3000),
           ])
-          const classificationPaused = async () => {
-            try {
-              return await classify.paused(signal)
-            } catch (error) {
-              if (ctx.abortSignal?.aborted) throw error
-              return true
-            }
-          }
           if (
             !tokens ||
             percent === undefined ||
             memoryStillFreshInPrompt(percent) ||
             !Object.keys(memories).length ||
-            (await classificationPaused())
+            (await classify.paused(signal))
           ) {
             await host.harness().commit(async (tx) => {
               const doc = await tx.doc(Recall, id)
