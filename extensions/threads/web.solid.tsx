@@ -1,6 +1,7 @@
 import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
 import { MessagesSquare, X } from '@lucide/solid'
-import { createMemo, Show, useContext } from 'solid-js'
+import { createContext, createMemo, Show, useContext } from 'solid-js'
+import type { Accessor } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   api,
@@ -9,11 +10,13 @@ import {
   Composer,
   ComposerRedirect,
   ConversationScope,
+  column,
   ConversationTranscript,
   defineWebExtension,
   events,
   getState,
   provide,
+  renderEntry,
   ScopedConversation,
   showSurface,
   switchConversation,
@@ -28,7 +31,9 @@ import {
   writerNow,
   writingAs,
 } from '@/sdk/solid'
-import type { ComposerTarget, SolidComposerProps, SolidEntryProps } from '@/sdk/solid'
+import type { ComposerTarget, SolidComposerProps } from '@/sdk/solid'
+import { RepliesDivider, ThreadAnchor } from './anchor.solid.tsx'
+import { StartEntry } from './entries.shared.ts'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
 import { ConcludeAction } from '../conversations/ui.solid.tsx'
@@ -42,6 +47,7 @@ import { RepliesMark, SidebarThreads, ThreadedMessage } from './rows.solid.tsx'
 import {
   PANEL,
   threadIds,
+  useComposerStarts,
   useInlineThreadHosts,
   useThreadsByEntry,
   useOpenThread,
@@ -77,7 +83,11 @@ function ThreadComposer(props: SolidComposerProps) {
           send: async (text, images) => {
             const source = shown()!
             const who = writerNow()
-            const { id } = await api.action(StartAction, { source, text, images: [...images] })
+            const { id } = await api.action(StartAction, {
+              source,
+              text,
+              images: [...images],
+            })
             writingAs(who, () => {
               set(false)
               open(source, { thread: id })
@@ -158,54 +168,59 @@ function ThreadAction(props: { entry: EntryRecord; text: string }) {
   )
 }
 
+const PostedThreads = createContext<Accessor<ReadonlySet<ConversationId>> | null>(null)
+
 function ThreadPanel() {
   const { shown, current, open, close } = useOpenThread()
+  const posted = useComposerStarts()
   const conclude = async (id: ConversationId) => {
     await api.action(ConcludeAction, { ids: [id] })
     close(shown()!)
     closePanel()
   }
   return (
-    <section aria-label="Thread" class="flex h-full min-h-0 flex-col bg-background">
-      <Show
-        when={current()}
-        keyed
-        fallback={
-          <p class="p-4 text-[13px] text-muted-foreground">
-            No thread open. Switch the prompt box to new thread and send, or use Thread on any
-            message.
-          </p>
-        }
-      >
-        {(item) => (
-          <Show
-            when={'thread' in item ? item.thread : undefined}
-            keyed
-            fallback={
-              <DraftThread
-                at={(item as { at: EntryId }).at}
-                onCancel={() => close(shown()!)}
-                onStarted={(id) => open(shown()!, { thread: id })}
-                source={shown()!}
-              />
-            }
-          >
-            {(id) => (
-              <ScopedConversation id={id}>
-                <PanelHeader
-                  onClose={() => conclude(id)}
+    <PostedThreads value={posted}>
+      <section aria-label="Thread" class="flex h-full min-h-0 flex-col bg-background">
+        <Show
+          when={current()}
+          keyed
+          fallback={
+            <p class="p-4 text-[13px] text-muted-foreground">
+              No thread open. Switch the prompt box to new thread and send, or use Thread on any
+              message.
+            </p>
+          }
+        >
+          {(item) => (
+            <Show
+              when={'thread' in item ? item.thread : undefined}
+              keyed
+              fallback={
+                <DraftThread
+                  at={(item as { at: EntryId }).at}
+                  onCancel={() => close(shown()!)}
+                  onStarted={(id) => open(shown()!, { thread: id })}
                   source={shown()!}
-                  thread={id}
-                  title={<ThreadTitle id={id} />}
                 />
-                <ConversationTranscript dock />
-                <Composer dock />
-              </ScopedConversation>
-            )}
-          </Show>
-        )}
-      </Show>
-    </section>
+              }
+            >
+              {(id) => (
+                <ScopedConversation id={id}>
+                  <PanelHeader
+                    onClose={() => conclude(id)}
+                    source={shown()!}
+                    thread={id}
+                    title={<ThreadTitle id={id} />}
+                  />
+                  <ConversationTranscript dock />
+                  <Composer dock />
+                </ScopedConversation>
+              )}
+            </Show>
+          )}
+        </Show>
+      </section>
+    </PostedThreads>
   )
 }
 
@@ -284,20 +299,22 @@ function DraftThread(props: {
   return (
     <ScopedConversation id={props.source}>
       <PanelHeader onClose={props.onCancel} source={props.source} title="New thread" />
-      <div class="flex min-h-0 flex-1 flex-col justify-end gap-2 px-4 pb-3 font-mono text-[11px] text-muted-foreground">
-        <p class="text-center text-muted-foreground/70">
-          Your first message starts the thread; #{props.source} carries on undisturbed.
-        </p>
+      <div class="min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable_both-edges]">
+        <div class={cn(column(true), 'flex flex-col gap-3 pt-6 pb-10')} data-thread-draft>
+          <ThreadAnchor id={props.at} source={props.source} />
+          <RepliesDivider count={0} />
+          <p
+            class="font-mono text-[11px] text-muted-foreground/70"
+            data-thread-draft-status
+            title={`Forks #${props.source} after message #${props.at}`}
+          >
+            Your first message starts the thread; #{props.source} carries on undisturbed.
+          </p>
+        </div>
       </div>
       <ComposerRedirect value={target}>
         <Composer dock />
       </ComposerRedirect>
-      <p
-        class="-mt-2 truncate px-4 pt-1.5 pb-2 font-mono text-[11px] leading-4 text-muted-foreground"
-        data-thread-draft-status
-      >
-        forks #{props.source} after message #{props.at}
-      </p>
     </ScopedConversation>
   )
 }
@@ -319,16 +336,42 @@ function useThreadStart(entry: () => EntryRecord) {
   })
 }
 
-function ThreadStart(props: SolidEntryProps) {
+function useReplyCount(thread: () => ConversationId) {
+  const transcript = useTranscript()
+  return createMemo(
+    () =>
+      transcript().filter((entry) => {
+        if (entry.conversationId !== thread()) return false
+        const message = entry.model?.[0]
+        if (entry.kind === 'pi.user') return true
+        return (
+          entry.kind === 'pi.assistant' &&
+          message?.role === 'assistant' &&
+          message.stopReason !== 'toolUse'
+        )
+      }).length,
+  )
+}
+
+const ThreadStart = renderEntry(StartEntry, function ThreadStartRow(props) {
+  const posted = useContext(PostedThreads)
+  const anchor = () => {
+    const data = props.entry.data
+    if (data.posted) return undefined
+    if (data.replyTo !== undefined) return data.replyTo
+    return posted?.().has(props.entry.conversationId) ? undefined : data.at
+  }
   const start = useThreadStart(() => props.entry)
-  return (
+  const replies = useReplyCount(() => props.entry.conversationId)
+  const context = () => (
     <Show when={start()?.handoff.reset.id === props.entry.id && start()}>
       {(found) => (
         <ThreadStartCard
           handoff={found().handoff}
           onOpenSource={() => {
             const { source, at } = found()
-            if (at !== undefined) events.emit('messages:open', { conversation: source, entry: at })
+            const entry = anchor() ?? at
+            if (entry !== undefined) events.emit('messages:open', { conversation: source, entry })
             showSurface('agent')
             switchConversation(source)
           }}
@@ -338,16 +381,18 @@ function ThreadStart(props: SolidEntryProps) {
       )}
     </Show>
   )
-}
-
-function FirstMessage(props: SolidEntryProps) {
-  const start = useThreadStart(() => props.entry)
   return (
-    <Show when={start()?.handoff.brief.id !== props.entry.id}>
-      <ThreadedMessage blocks={props.blocks} core={props.core} entry={props.entry} />
+    <Show when={anchor()} fallback={context()}>
+      {(id) => (
+        <div class="flex min-w-0 flex-col gap-3" data-thread-head={props.entry.conversationId}>
+          <ThreadAnchor id={id()} source={props.entry.data.source} />
+          <RepliesDivider count={replies()} />
+          {context()}
+        </div>
+      )}
     </Show>
   )
-}
+})
 
 export default defineWebExtension({
   slots: { 'composer.top': [ModeToggle] },
@@ -370,11 +415,17 @@ export default defineWebExtension({
   entries: {
     'threads.note': NoteRow,
     'threads.start': ThreadStart,
-    'pi.user': FirstMessage,
+    'pi.user': ThreadedMessage,
     'pi.assistant': ThreadedMessage,
   },
   panels: [
-    { id: PANEL, title: 'Thread', icon: MessagesSquare, component: ThreadPanel, tab: false },
+    {
+      id: PANEL,
+      title: 'Thread',
+      icon: MessagesSquare,
+      component: ThreadPanel,
+      tab: false,
+    },
   ],
   provides: [
     provide(Unlisted, threadIds),

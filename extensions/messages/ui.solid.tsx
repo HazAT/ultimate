@@ -37,9 +37,9 @@ export { CardActions, MessageExtras, WaitTimers } from './points.web.ts'
  */
 export { HandoffPrompt } from './points.web.ts'
 /**
- * The card a thread's transcript starts with, the Handoff card's thread variant: `source` is the conversation it forked,
- * `summary` the paragraph on the source before the fork (a placeholder while it is missing), `handoff` the thread start
- * `handoffOf(entries, id, true)` read; its Source button calls `onOpenSource`.
+ * A thread's context strip, closed until pressed: `source` is the conversation it forked, `summary` the paragraph on the
+ * source before the fork (a placeholder while it is missing), `handoff` the thread start `handoffOf(entries, id, true)`
+ * read; open, it shows the summary, system prompt, project memory and context at start. Source calls `onOpenSource`.
  */
 export { ThreadStartCard } from './handoff.solid.tsx'
 

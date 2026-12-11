@@ -1,7 +1,7 @@
 import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
 import { MessagesSquare } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
-import { createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { createMemo, createSignal, For, onSettled, Show, useContext } from 'solid-js'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
@@ -15,6 +15,7 @@ import {
 } from '@/sdk/solid'
 import type { ConversationSummary } from '@/sdk/solid'
 import { useConcluded } from '../conversations/ui.solid.tsx'
+import { AnchorScope } from './anchor.solid.tsx'
 import { opensThread } from './note.solid.tsx'
 import {
   useInlineThreadHosts,
@@ -118,8 +119,9 @@ export function ThreadedMessage(props: {
   const byEntry = useThreadsByEntry(() => props.entry.conversationId)
   const hosts = useInlineThreadHosts()
   const compact = useCompact()
+  const anchored = useContext(AnchorScope) !== null
   const threads = createMemo(() =>
-    ownsHostBlock(props.entry, props.blocks, compact()) && hosts().has(props.entry.id)
+    !anchored && ownsHostBlock(props.entry, props.blocks, compact()) && hosts().has(props.entry.id)
       ? (byEntry().get(props.entry.id) ?? [])
       : [],
   )

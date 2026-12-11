@@ -100,7 +100,7 @@ export function ForkMarker() {
     })
   }
   return (
-    <Show when={start()}>
+    <Show when={thread()?.source === undefined && start()}>
       {(point) => (
         <ForkLine
           at={point().at}
@@ -108,7 +108,6 @@ export function ForkMarker() {
           label={`Open fork source #${forkOf()!.conversationId} of #${id()}${scoped ? ' (docked)' : ''}`}
           onOpen={open}
           source={forkOf()!.conversationId}
-          thread={thread()?.source !== undefined}
           title={`Open #${forkOf()!.conversationId} at entry ${forkOf()!.at}`}
         />
       )}
