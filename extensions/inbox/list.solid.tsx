@@ -13,7 +13,8 @@ import {
   useUiState,
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { SELECTED, WAIT_WARNING_AFTER_MS, amber, shown } from './items.web.ts'
+import { LookIcon } from './item.solid.tsx'
+import { SELECTED, amber, late, shown, since } from './items.web.ts'
 import type { Anchor, Row, Selection } from './items.web.ts'
 
 function InboxRow(props: {
@@ -38,32 +39,34 @@ function InboxRow(props: {
       size={null}
       variant={null}
     >
-      <span class="flex min-w-0 items-center gap-2">
-        <Show
-          when={props.row.conversation}
-          fallback={<span class="font-mono text-[10.5px]">{props.row.from}</span>}
-        >
-          {(id) => (
-            <ConversationRef class="font-mono text-[10.5px] text-muted-foreground/70" id={id()} />
-          )}
-        </Show>
-        <span class="ml-auto flex shrink-0 items-center gap-2">
-          <span class="shrink-0 rounded border border-border/70 px-1 font-mono text-[10px] leading-4 text-muted-foreground">
-            {props.row.tag}
-          </span>
-          <time
-            class={cn(
-              'shrink-0 font-mono text-[11px] tabular-nums',
-              props.now - props.row.at > WAIT_WARNING_AFTER_MS ? amber : 'text-muted-foreground',
-            )}
-            datetime={new Date(props.row.at).toISOString()}
-            title={`Asked ${new Date(props.row.at).toLocaleString()}`}
+      <span class="flex min-w-0 items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
+        <LookIcon class="size-3" look={props.row.look} />
+        <Show when={props.row.conversation ?? props.row.from}>
+          <Show
+            when={props.row.conversation}
+            fallback={<span class="min-w-0 truncate">{props.row.from}</span>}
           >
-            {formatAgo(props.row.at, props.now)}
-          </time>
-        </span>
+            {(id) => <ConversationRef class="min-w-0 text-muted-foreground/80" id={id()} />}
+          </Show>
+          <span aria-hidden="true" class="text-muted-foreground/50">
+            ·
+          </span>
+        </Show>
+        <span class="shrink-0">{props.row.tag}</span>
+        <time
+          class={cn(
+            'ml-auto shrink-0 pl-2 text-[11px] tabular-nums',
+            late(props.row.look, props.row.at, props.now) && amber,
+          )}
+          datetime={new Date(props.row.at).toISOString()}
+          title={since(props.row.look, props.row.at)}
+        >
+          {formatAgo(props.row.at, props.now)}
+        </time>
       </span>
-      <span class="truncate text-[13px] font-medium text-foreground">{props.row.title}</span>
+      <span class="line-clamp-2 text-[13px] leading-5 font-medium break-words whitespace-normal text-foreground">
+        {props.row.title}
+      </span>
       <Show when={props.row.gist}>
         <span class="truncate text-[12px] font-normal text-muted-foreground">
           {props.row.gist}
@@ -97,9 +100,18 @@ export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.El
     showSurface('agent')
     switchConversation(conversation)
   }
-  const keys = () => ({ when: () => !props.phone && !!current(), repeat: true })
-  useShortcut('j', move(1), () => ({ ...keys(), description: 'Inbox: next item' }))
-  useShortcut('k', move(-1), () => ({ ...keys(), description: 'Inbox: previous item' }))
+  const keys = () => ({
+    when: () => !props.phone && !!current(),
+    repeat: true,
+  })
+  useShortcut('j', move(1), () => ({
+    ...keys(),
+    description: 'Inbox: next item',
+  }))
+  useShortcut('k', move(-1), () => ({
+    ...keys(),
+    description: 'Inbox: previous item',
+  }))
   useShortcut('shift+o', open, () => ({
     ...keys(),
     repeat: false,

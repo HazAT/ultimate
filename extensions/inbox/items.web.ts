@@ -35,6 +35,7 @@ export type Row = Anchor &
     gist?: string
     more?: number
     message?: number
+    look?: Look
   }
 export type Answered = Sender & { id: number; at: number; title: string }
 
@@ -63,12 +64,43 @@ export const inboxItems = (
     ...provided.flat().map((item) => ({ key: item.key, at: item.at, item })),
     ...own
       .filter((item) => item.done === undefined)
-      .map((item) => ({ key: `${item.kind}:${item.id}`, at: item.at, own: item })),
+      .map((item) => ({
+        key: `${item.kind}:${item.id}`,
+        at: item.at,
+        own: item,
+      })),
   ].toSorted(byAge)
 
 export const waitsOnUser = (entry: Entry) => entry.own?.owner !== 'ultimate'
 
 export const kindOf = (entry: Entry) => (entry.message ? 'question' : entry.own?.kind)
+
+export type Look = 'question' | 'preview' | 'notice' | 'failure' | 'todo' | 'delegated'
+
+export const lookOf = (entry: Entry): Look | undefined =>
+  entry.message
+    ? previewUrl(entry.message.text)
+      ? 'preview'
+      : 'question'
+    : entry.own?.kind === 'todo' && entry.own.owner === 'ultimate'
+      ? 'delegated'
+      : entry.own?.kind
+
+const sinceWords: Record<Look, string> = {
+  question: 'Asked',
+  preview: 'Asked',
+  notice: 'Received',
+  failure: 'Failed',
+  todo: 'Added',
+  delegated: 'Added',
+}
+
+export const since = (look: Look | undefined, at: number) =>
+  `${look ? sinceWords[look] : 'Waiting since'} ${new Date(at).toLocaleString()}`
+
+export const late = (look: Look | undefined, at: number, now: number) =>
+  (look === undefined || look === 'question' || look === 'preview') &&
+  now - at > WAIT_WARNING_AFTER_MS
 
 export const filterFor = (key: string): Filter => (key.startsWith('message:') ? 'question' : 'all')
 
@@ -184,15 +216,17 @@ export const titleOf = (entry: Entry) =>
 
 export function toRow(entry: Entry): Row {
   const { key, at, message, item } = entry
+  const gist = message ? message.questions?.[0]?.text : item?.gist
   return {
     key,
     at,
     ...senderOf(entry),
     tag: tagOf(entry),
     title: readerText(titleOf(entry)),
-    gist: message ? message.questions?.[0]?.text : item?.gist,
+    gist: gist && readerText(gist),
     more: Math.max(0, (message?.questions?.length ?? 0) - 1),
     message: message?.id,
+    look: lookOf(entry),
   }
 }
 
