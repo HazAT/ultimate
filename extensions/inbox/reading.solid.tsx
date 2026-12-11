@@ -74,7 +74,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
               : cn(column(), 'pt-8 pb-12')
           }
         >
-          <header class="flex min-w-0 flex-wrap items-center gap-2 font-mono text-[11px] text-muted-foreground">
+          <header class="flex min-w-0 flex-wrap items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
             <Show when={sender().conversation} fallback={sender().from}>
               {(conversation) => (
                 <>
@@ -83,14 +83,14 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
                 </>
               )}
             </Show>
-            <span class="shrink-0 rounded border border-border/70 px-1 font-mono text-[10px] leading-4 text-muted-foreground">
+            <span class="shrink-0 rounded border border-border/70 px-1 font-mono text-[0.625rem] leading-4 text-muted-foreground">
               {tagOf(props.entry)}
             </span>
             <span class="ml-auto flex items-center gap-1">
               waited
               <time
                 class={cn(
-                  'shrink-0 font-mono text-[11px] tabular-nums',
+                  'shrink-0 font-mono text-[0.6875rem] tabular-nums',
                   props.now - props.entry.at > WAIT_WARNING_AFTER_MS && amber,
                 )}
                 datetime={time().toISOString()}
@@ -100,11 +100,11 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
               </time>
             </span>
           </header>
-          <h2 class="mt-3 text-[17px] leading-7 font-semibold tracking-[-0.01em]">
+          <h2 class="mt-3 text-[1.0625rem] leading-7 font-semibold tracking-[-0.01em]">
             <Markdown text={asOneParagraph(text().title)} without={['img']} />
           </h2>
           <Show when={text().body}>
-            {(body) => <Body class="mt-1 px-0 py-0 text-[15px] leading-6" text={body()} />}
+            {(body) => <Body class="mt-1 px-0 py-0 text-[0.9375rem] leading-6" text={body()} />}
           </Show>
           <Show when={images()}>
             {(image) => (

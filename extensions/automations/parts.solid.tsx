@@ -41,7 +41,7 @@ export function BusyDot(props: { class?: string }) {
 
 export function Tag(props: { children: JSX.Element }) {
   return (
-    <span class="shrink-0 rounded-sm border border-border/80 px-1 font-mono text-[10px] leading-4 text-muted-foreground">
+    <span class="shrink-0 rounded-sm border border-border/80 px-1 font-mono text-[0.625rem] leading-4 text-muted-foreground">
       {props.children}
     </span>
   )

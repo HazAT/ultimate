@@ -29,13 +29,13 @@ export const Continued = renderEntry(ContinuedEntry, function ContinuedRow(props
     <Collapsible class="group/recap min-w-0 rounded-md border border-l-2 border-note/25 border-l-note/60 bg-note/6">
       <CollapsibleTrigger
         aria-label={`Continued from ${reference()}`}
-        class="flex w-full min-w-0 items-center gap-2 border-b border-note/15 px-3 py-2 text-left font-mono text-[11px] text-foreground"
+        class="flex w-full min-w-0 items-center gap-2 border-b border-note/15 px-3 py-2 text-left font-mono text-[0.6875rem] text-foreground"
       >
         <StickyNote class="size-3.5 shrink-0 text-note" />
         <span class="min-w-0 flex-1 truncate">Continued from {reference()}</span>
         <ChevronRight class="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-open/recap:rotate-90" />
       </CollapsibleTrigger>
-      <div class="min-w-0 px-3 py-2.5 text-[13px] leading-relaxed">
+      <div class="min-w-0 px-3 py-2.5 text-[0.8125rem] leading-relaxed">
         <div class="max-h-[4.5em] overflow-hidden group-data-open/recap:max-h-none">
           <Markdown text={text()} />
         </div>

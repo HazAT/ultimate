@@ -29,12 +29,12 @@ export function Selector(props: SelectorProps) {
     <Popover onOpenChange={setOpen} open={open()}>
       <PopoverTrigger
         aria-label="Choose what to review"
-        class="flex h-7 min-w-0 items-center gap-1.5 rounded-md border border-border/70 px-2 font-mono text-[12px] hover:bg-accent/60"
+        class="flex h-7 min-w-0 items-center gap-1.5 rounded-md border border-border/70 px-2 font-mono text-[0.75rem] hover:bg-accent/60"
         title="Choose what to review"
       >
         <span class="shrink-0 text-foreground/90">{shortSpec(props.spec)}</span>
         {props.title && props.title !== props.spec && (
-          <span class="min-w-0 truncate font-sans text-[12.5px] text-muted-foreground max-md:hidden">
+          <span class="min-w-0 truncate font-sans text-[0.7813rem] text-muted-foreground max-md:hidden">
             {props.title}
           </span>
         )}
@@ -97,23 +97,23 @@ function Ranges(
     >
       <CommandInput
         aria-label="Find a review range"
-        class="font-mono text-[12.5px]"
+        class="font-mono text-[0.7813rem]"
         placeholder="uncommitted, <sha>, <a>...<b>, branch:<name>"
       />
       <CommandList class="max-h-[60vh]">
         {custom() && (
           <CommandGroup heading="Spec">
-            <CommandItem class="gap-2 py-1 font-mono text-[12px]" value="custom">
+            <CommandItem class="gap-2 py-1 font-mono text-[0.75rem]" value="custom">
               <CornerDownLeftIcon class="size-3.5" />
               Review {custom()}
             </CommandItem>
           </CommandGroup>
         )}
         {ranges.loading() && !ranges.data() && (
-          <p class="px-3 py-3 font-mono text-[11.5px] text-muted-foreground">loading…</p>
+          <p class="px-3 py-3 font-mono text-[0.7188rem] text-muted-foreground">loading…</p>
         )}
         {!custom() && ranges.data() && !shown().length && (
-          <CommandEmpty class="py-6 text-center text-[12px] text-muted-foreground">
+          <CommandEmpty class="py-6 text-center text-[0.75rem] text-muted-foreground">
             Nothing recent.
           </CommandEmpty>
         )}
@@ -133,12 +133,12 @@ function Ranges(
 
 function Choice(props: { range: ReviewRange; current: boolean }) {
   return (
-    <CommandItem class="gap-2 py-1 text-[12.5px]" value={`range:${props.range.spec}`}>
+    <CommandItem class="gap-2 py-1 text-[0.7813rem]" value={`range:${props.range.spec}`}>
       <span class={cn('min-w-0 flex-1 truncate', props.current && 'text-brand')}>
         {props.range.label}
       </span>
       {props.range.detail && (
-        <span class="shrink-0 font-mono text-[11px] text-muted-foreground">
+        <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">
           {props.range.detail}
         </span>
       )}

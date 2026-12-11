@@ -23,7 +23,7 @@ import { playConfirmation, playPausedWork } from './status.solid.tsx'
 function Divider(props: { kind: 'note' | 'held' | 'autoplayed'; children: JSX.Element }) {
   return (
     <div
-      class="flex items-center gap-3 font-mono text-[11px] text-muted-foreground/80 before:h-px before:flex-1 before:bg-warning/25 after:h-px after:flex-1 after:bg-warning/25"
+      class="flex items-center gap-3 font-mono text-[0.6875rem] text-muted-foreground/80 before:h-px before:flex-1 before:bg-warning/25 after:h-px after:flex-1 after:bg-warning/25"
       data-pause-autoplayed={props.kind === 'autoplayed' || undefined}
       data-pause-held={props.kind === 'held' || undefined}
       data-pause-note={props.kind === 'note' || undefined}
@@ -104,17 +104,17 @@ export function Limit(props: { entry: EntryRecord }) {
   return (
     <Show when={limit().error !== undefined && limit().conversationId !== undefined}>
       <Card attention={holding()} class="border-l-warning/60" data-pause-limit>
-        <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+        <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
           <Pause class="size-3.5 text-warning" />
           <span class="text-foreground">{limit().provider}</span>
           <span>rate limited · Ultimate paused</span>
           <span class="ml-auto truncate">{limit().model}</span>
         </header>
-        <div class="space-y-2 px-3 py-3 text-[13px] leading-relaxed">
+        <div class="space-y-2 px-3 py-3 text-[0.8125rem] leading-relaxed">
           <p class="whitespace-pre-wrap text-warning" title={limit().error}>
             {unwrappedProviderError(limit().error!)}
           </p>
-          <p class="flex flex-wrap items-center gap-1 font-mono text-[11px] text-muted-foreground">
+          <p class="flex flex-wrap items-center gap-1 font-mono text-[0.6875rem] text-muted-foreground">
             first hit in
             <OpenConversation
               id={limit().conversationId!}
@@ -122,7 +122,7 @@ export function Limit(props: { entry: EntryRecord }) {
             />
             · no reset time given
           </p>
-          <p class="text-[12px] text-muted-foreground">
+          <p class="text-[0.75rem] text-muted-foreground">
             {autoPlay()
               ? `Plays by itself ${autoPlay()} min after the limit, or press Play`
               : 'Nothing retries until you press Play'}
@@ -130,7 +130,7 @@ export function Limit(props: { entry: EntryRecord }) {
             Play.
           </p>
         </div>
-        <footer class="flex items-center justify-between gap-2 border-t border-border/60 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
+        <footer class="flex items-center justify-between gap-2 border-t border-border/60 px-3 py-1.5 font-mono text-[0.6875rem] text-muted-foreground">
           <Show
             when={holding()}
             fallback={
@@ -142,7 +142,7 @@ export function Limit(props: { entry: EntryRecord }) {
             <span>paused for {formatDuration(Math.max(0, now() - (doc()?.since ?? now())))}</span>
             <Button
               aria-label="Play after rate limit"
-              class="h-7 font-sans text-[12px]"
+              class="h-7 font-sans text-[0.75rem]"
               data-agent-confirm={playConfirmation}
               onClick={playPausedWork}
               size="sm"

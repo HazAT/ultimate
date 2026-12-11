@@ -24,7 +24,7 @@ export function Preview(props: { schedule?: string }) {
           <Show
             when={props.schedule}
             fallback={
-              <p class="font-mono text-[11.5px] text-muted-foreground">
+              <p class="font-mono text-[0.7188rem] text-muted-foreground">
                 Fill in the schedule to see its next runs.
               </p>
             }
@@ -41,7 +41,7 @@ export function Preview(props: { schedule?: string }) {
 
 function Reading() {
   return (
-    <p class="flex items-center gap-1.5 font-mono text-[11.5px] text-muted-foreground">
+    <p class="flex items-center gap-1.5 font-mono text-[0.7188rem] text-muted-foreground">
       <LoaderCircle class="size-3 animate-spin" /> reading the schedule…
     </p>
   )
@@ -61,7 +61,7 @@ function Description(props: { schedule: string }) {
     <Show
       when={!error()}
       fallback={
-        <p class="flex items-start gap-1.5 font-mono text-[11.5px] leading-snug text-error">
+        <p class="flex items-start gap-1.5 font-mono text-[0.7188rem] leading-snug text-error">
           <X class="mt-px size-3 shrink-0" />
           {error()?.message.replace(/^automations\/describe: /, '')}
         </p>
@@ -70,10 +70,10 @@ function Description(props: { schedule: string }) {
       <Show when={data()} fallback={<Reading />}>
         {(value) => (
           <>
-            <p class="text-[12.5px] text-foreground/90">
+            <p class="text-[0.7813rem] text-foreground/90">
               {words(value().schedule, value().description, now(), formatTime)}
             </p>
-            <ol class="mt-1 flex flex-col gap-0.5 font-mono text-[11.5px]">
+            <ol class="mt-1 flex flex-col gap-0.5 font-mono text-[0.7188rem]">
               <For each={value().next}>
                 {(at, index) => (
                   <li class="flex gap-2" title={full(at)}>
@@ -93,7 +93,7 @@ function Description(props: { schedule: string }) {
               </For>
             </ol>
             <Show when={perDay() > 1}>
-              <p class="mt-1 font-mono text-[11px] text-warning">
+              <p class="mt-1 font-mono text-[0.6875rem] text-warning">
                 about {perDay().toLocaleString()} runs a day
               </p>
             </Show>

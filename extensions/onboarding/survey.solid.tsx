@@ -84,10 +84,10 @@ function StartHere(props: { dock?: boolean }) {
           >
             <Compass class="size-4 shrink-0 text-brand" />
             <div class="min-w-0 flex-1 basis-60">
-              <p class="text-[13.5px] font-medium text-foreground">
+              <p class="text-[0.8438rem] font-medium text-foreground">
                 Let Ultimate get familiar with {system()?.project.name ?? 'the project'}
               </p>
-              <p class="text-[12.5px] leading-snug text-muted-foreground">
+              <p class="text-[0.7813rem] leading-snug text-muted-foreground">
                 {error() ??
                   '@ultimate walks you through how it works, helps you choose your setup and reads the project.'}
               </p>

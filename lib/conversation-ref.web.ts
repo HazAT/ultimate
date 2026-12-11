@@ -9,7 +9,7 @@ const hues = [
   'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
 ]
 
-export const featureTagClass = 'min-w-0 truncate rounded px-1.5 font-sans text-[10px] leading-4'
+export const featureTagClass = 'min-w-0 truncate rounded px-1.5 font-sans text-[0.625rem] leading-4'
 
 export function featureHue(feature: string) {
   let hash = 0

@@ -32,7 +32,7 @@ export function AgentInbox(props: SolidInboxProps) {
             data-agent-inbox={from().kind}
           >
             <div class="min-w-0 flex-1">
-              <div class="flex min-w-0 flex-wrap items-center gap-x-2 text-[11px]">
+              <div class="flex min-w-0 flex-wrap items-center gap-x-2 text-[0.6875rem]">
                 <Bot class="size-3 shrink-0 text-brand" />
                 <span
                   class="min-w-0 truncate text-foreground"
@@ -47,13 +47,13 @@ export function AgentInbox(props: SolidInboxProps) {
                   {props.item.mode === 'steer' ? 'steer' : 'follow-up'}
                 </span>
               </div>
-              <p class="truncate text-[12px]" title={from().body}>
+              <p class="truncate text-[0.75rem]" title={from().body}>
                 {from().body}
               </p>
             </div>
             <Button
               aria-label={`Open the source of queued input ${props.item.id}`}
-              class="h-auto shrink-0 gap-1 p-0 font-mono text-[11px] font-normal hover:text-foreground"
+              class="h-auto shrink-0 gap-1 p-0 font-mono text-[0.6875rem] font-normal hover:text-foreground"
               disabled={!sender()}
               onClick={() => {
                 const receiver = id()

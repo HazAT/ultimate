@@ -144,7 +144,7 @@ export function PlanCall(props: SolidToolProps) {
             <Show when={text(args()[field])}>
               {(value) => (
                 <ToolSection label={label}>
-                  <div class="font-sans text-[13px] text-foreground/90">
+                  <div class="font-sans text-[0.8125rem] text-foreground/90">
                     <LiteralPlanText>{value()}</LiteralPlanText>
                   </div>
                 </ToolSection>

@@ -63,11 +63,11 @@ export function Chip() {
               warm
             </StatusPopoverTrigger>
             <PopoverContent align="end" class="w-64 p-1 font-mono" side="top">
-              <label class="flex h-8 items-center justify-between px-2 text-[12px]">
+              <label class="flex h-8 items-center justify-between px-2 text-[0.75rem]">
                 Keep @ultimate warm
                 <Switch bind={[() => state().on, (on) => void toggle(on)]} />
               </label>
-              <div class="space-y-1 border-t border-border/70 px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">
+              <div class="space-y-1 border-t border-border/70 px-2 pt-1.5 pb-1 text-[0.6875rem] text-muted-foreground">
                 <div class="text-foreground/80">{cacheLine(state(), now())}</div>
                 <div>{nextLine(state(), now())}</div>
                 <Show when={state().last}>

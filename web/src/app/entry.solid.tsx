@@ -209,7 +209,7 @@ export function AssistantView(props: {
   return (
     <Message class="group/message gap-3" data-final={final() || undefined} from="assistant">
       <Show when={final()}>
-        <div class="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
+        <div class="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.6875rem]">
           <Show when={props.entry} fallback={<FinalAnswerHeading />}>
             {(entry) => (
               <>
@@ -231,7 +231,7 @@ export function AssistantView(props: {
       </Show>
       <Show when={cutOff() ? props.entry : undefined}>
         {(entry) => (
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] empty:hidden">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.6875rem] empty:hidden">
             {answerLabels(entry())}
           </div>
         )}
@@ -364,7 +364,7 @@ function AssistantNotice(props: { message: AssistantMessage }) {
   return (
     <Switch>
       <Match when={props.message.stopReason === 'error'}>
-        <div class="font-mono text-[11px]">
+        <div class="font-mono text-[0.6875rem]">
           <div class="flex items-start gap-1.5 text-error">
             <CircleAlert aria-hidden="true" class="mt-0.5 size-3.5 shrink-0" />
             <span class="min-w-0 break-words">
@@ -374,14 +374,14 @@ function AssistantNotice(props: { message: AssistantMessage }) {
         </div>
       </Match>
       <Match when={props.message.stopReason === 'aborted'}>
-        <div class="font-mono text-[11px]">
+        <div class="font-mono text-[0.6875rem]">
           <div class="flex items-center gap-1.5 text-muted-foreground">
             <CircleStop aria-hidden="true" class="size-3.5" /> aborted
           </div>
         </div>
       </Match>
       <Match when={props.message.stopReason === 'length'}>
-        <div class="font-mono text-[11px]">
+        <div class="font-mono text-[0.6875rem]">
           <div class="flex items-center gap-1.5 text-warning">
             <CircleAlert aria-hidden="true" class="size-3.5" /> stopped at the output limit
           </div>
@@ -394,7 +394,7 @@ function AssistantNotice(props: { message: AssistantMessage }) {
 function Divider(props: { children: JSX.Element }) {
   return (
     <div
-      class="flex items-center gap-3 font-mono text-[11px] text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70"
+      class="flex items-center gap-3 font-mono text-[0.6875rem] text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70"
       data-ui="transcript-meta"
     >
       {props.children}
@@ -414,7 +414,7 @@ function CompactionView(props: { entry: EntryRecord }) {
   return (
     <Collapsible class="group/compaction rounded-lg border border-brand/30 bg-brand/5">
       <CollapsibleTrigger class="flex w-full flex-col gap-1 px-3.5 py-2.5 text-left">
-        <span class="flex items-center gap-1.5 font-mono text-[11px] text-brand">
+        <span class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-brand">
           <ChevronRight
             aria-hidden="true"
             class="size-3.5 transition-transform group-data-open/compaction:rotate-90"
@@ -425,7 +425,7 @@ function CompactionView(props: { entry: EntryRecord }) {
           Prior conversation was condensed into a summary. Earlier messages remain available above.
         </span>
       </CollapsibleTrigger>
-      <CollapsibleContent class="border-t border-brand/20 px-3.5 py-2.5 text-[13px]">
+      <CollapsibleContent class="border-t border-brand/20 px-3.5 py-2.5 text-[0.8125rem]">
         <Markdown text={summary()} />
       </CollapsibleContent>
     </Collapsible>
@@ -434,7 +434,7 @@ function CompactionView(props: { entry: EntryRecord }) {
 
 function UnknownEntry(props: { entry: EntryRecord }) {
   return (
-    <Collapsible class="group/unknown rounded-md border border-dashed border-border font-mono text-[11.5px]">
+    <Collapsible class="group/unknown rounded-md border border-dashed border-border font-mono text-[0.7188rem]">
       <CollapsibleTrigger class="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-muted-foreground">
         <ChevronRight
           aria-hidden="true"

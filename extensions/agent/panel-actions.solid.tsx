@@ -78,7 +78,10 @@ export function PanelActions() {
             <DropdownMenuContent align="end" class="min-w-44">
               <For each={more()} keyed={(panel) => `${panel.extension}:${panel.id}`}>
                 {(panel) => (
-                  <DropdownMenuItem class="gap-2 py-1.5 font-mono text-[12px]" value={panel().id}>
+                  <DropdownMenuItem
+                    class="gap-2 py-1.5 font-mono text-[0.75rem]"
+                    value={panel().id}
+                  >
                     <Show when={panel().icon}>
                       {(icon) => <ContributedIcon class="size-3.5" icon={icon()} />}
                     </Show>

@@ -154,7 +154,7 @@ function Row(props: {
 
 function Text(props: { text: string }) {
   return (
-    <pre class="max-h-96 overflow-auto rounded-sm bg-terminal px-2.5 py-2 text-[11.5px] leading-[1.55] break-words whitespace-pre-wrap text-foreground/85">
+    <pre class="max-h-96 overflow-auto rounded-sm bg-terminal px-2.5 py-2 text-[0.7188rem] leading-[1.55] break-words whitespace-pre-wrap text-foreground/85">
       {props.text}
     </pre>
   )
@@ -163,7 +163,7 @@ function Text(props: { text: string }) {
 function ToolBody(props: { tool: Tool }) {
   return (
     <div class="flex flex-col gap-2">
-      <p class="font-sans text-[12.5px] leading-relaxed break-words whitespace-pre-wrap text-foreground/85">
+      <p class="font-sans text-[0.7813rem] leading-relaxed break-words whitespace-pre-wrap text-foreground/85">
         {props.tool.description}
       </p>
       <Text text={JSON.stringify(props.tool.parameters, null, 2)} />
@@ -259,7 +259,7 @@ function SkillPills(props: { breakdown: Breakdown; allowed?: readonly string[]; 
               <Button
                 aria-label={`Run skill ${skill().name} (${props.label})`}
                 class={cn(
-                  'rounded-sm border px-1.5 text-[11px] leading-5 transition-colors hover:bg-accent/60',
+                  'rounded-sm border px-1.5 text-[0.6875rem] leading-5 transition-colors hover:bg-accent/60',
                   read().has(skill().path)
                     ? 'border-brand/40 bg-brand/10 text-brand'
                     : 'border-border/80 text-foreground/80',
@@ -281,7 +281,7 @@ function SkillPills(props: { breakdown: Breakdown; allowed?: readonly string[]; 
           <For each={unknown()}>
             {(name) => (
               <span
-                class="rounded-sm border border-dashed border-error/50 px-1.5 text-[11px] leading-5 text-error/90 line-through decoration-error/50"
+                class="rounded-sm border border-dashed border-error/50 px-1.5 text-[0.6875rem] leading-5 text-error/90 line-through decoration-error/50"
                 title={`No skill named ${name}: the definition lists it, but no skill folder provides it`}
               >
                 {name}
@@ -289,7 +289,7 @@ function SkillPills(props: { breakdown: Breakdown; allowed?: readonly string[]; 
             )}
           </For>
         </span>
-        <span class="font-sans text-[11.5px] leading-snug text-muted-foreground/70">
+        <span class="font-sans text-[0.7188rem] leading-snug text-muted-foreground/70">
           {props.allowed
             ? `Limited by its definition to ${plural(props.allowed.length, 'skill')}. `
             : 'All project skills. '}
@@ -324,11 +324,11 @@ function Definition(props: { name: string; breakdown: Breakdown; label: string }
           <span class="break-all text-foreground/85">{path()}</span>
           <span class="text-muted-foreground/70"> · current file</span>
           <Show when={data()?.definition?.description}>
-            <span class="mt-0.5 block font-sans text-[12.5px] leading-snug text-muted-foreground">
+            <span class="mt-0.5 block font-sans text-[0.7813rem] leading-snug text-muted-foreground">
               {data()?.definition?.description}
             </span>
           </Show>
-          <span class="mt-0.5 block font-sans text-[11.5px] leading-snug text-muted-foreground/70">
+          <span class="mt-0.5 block font-sans text-[0.7188rem] leading-snug text-muted-foreground/70">
             What it ran with is the instructions section below.
           </span>
         </span>
@@ -396,7 +396,7 @@ export function Header(props: {
   return (
     <Collapsible
       class={cn(
-        'group/context @container rounded-md border border-border/70 bg-card/40 font-mono text-[11.5px] max-md:hidden',
+        'group/context @container rounded-md border border-border/70 bg-card/40 font-mono text-[0.7188rem] max-md:hidden',
         props.class,
       )}
       data-context-header={props.breakdown.start?.id ?? 'start'}
@@ -500,7 +500,7 @@ export function Header(props: {
             </>
           )}
         </Show>
-        <p class="px-3 pt-2 font-sans text-[11.5px] text-muted-foreground/70">
+        <p class="px-3 pt-2 font-sans text-[0.7188rem] text-muted-foreground/70">
           Estimates at 3.5 characters per token; an image counts as about 1.4k.
         </p>
       </CollapsibleContent>
@@ -546,7 +546,10 @@ export function DiffBody(props: { diff: ContextDiff; label: string }) {
                   <Text text={unwrapSectionTags(section())} />
                 </Match>
                 <Match when={true}>
-                  <Diff class="max-h-96 rounded-sm text-[11.5px]" rows={sectionRows(section())} />
+                  <Diff
+                    class="max-h-96 rounded-sm text-[0.7188rem]"
+                    rows={sectionRows(section())}
+                  />
                 </Match>
               </Switch>
             </Row>

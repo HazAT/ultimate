@@ -112,7 +112,7 @@ export function TodoList() {
       </div>
       <AddTodo add={(text, owner) => run(api.action(AddAction, { text, owner }))} />
       <Show when={error()}>
-        <p class="px-3 pt-1.5 font-mono text-[11px] break-words text-error">{error()}</p>
+        <p class="px-3 pt-1.5 font-mono text-[0.6875rem] break-words text-error">{error()}</p>
       </Show>
       <Show when={inboxOn()}>
         <InboxWaiting count={setInbox} />
@@ -136,7 +136,7 @@ export function TodoList() {
                 variant={null}
               >
                 <Inbox class={cn('size-4 shrink-0', waits)} />
-                <span class={cn('min-w-0 flex-1 text-[13px]', waits)}>Inbox · {inbox()}</span>
+                <span class={cn('min-w-0 flex-1 text-[0.8125rem]', waits)}>Inbox · {inbox()}</span>
                 <ChevronRight class="size-3.5 shrink-0 text-muted-foreground/60" />
               </Button>
             </li>
@@ -176,7 +176,7 @@ function Section(props: {
 }) {
   return (
     <section class="mt-3" data-todos-section={props.owner}>
-      <h3 class="px-3 pb-1 font-mono text-[11px] text-muted-foreground">{props.title}</h3>
+      <h3 class="px-3 pb-1 font-mono text-[0.6875rem] text-muted-foreground">{props.title}</h3>
       <Show
         when={!props.empty}
         fallback={<p class="px-3 py-1 text-xs text-muted-foreground/70">Nothing open.</p>}
@@ -212,7 +212,7 @@ function TodoRow(props: {
       <div class="flex min-w-0 flex-1 items-start gap-2.5 py-1.5 pl-1">
         <span
           class={cn(
-            'min-w-0 flex-1 text-[13px] leading-snug break-words',
+            'min-w-0 flex-1 text-[0.8125rem] leading-snug break-words',
             props.todo.done && 'text-muted-foreground line-through decoration-muted-foreground/50',
           )}
           data-todo-text
@@ -236,7 +236,7 @@ function TodoRow(props: {
           </For>
         </span>
         <time
-          class="shrink-0 pt-px font-mono text-[11px] text-muted-foreground/70"
+          class="shrink-0 pt-px font-mono text-[0.6875rem] text-muted-foreground/70"
           datetime={new Date(at()).toISOString()}
           title={`${props.todo.done ? 'Done' : 'Added'} ${new Date(at()).toLocaleString()}`}
         >
@@ -288,7 +288,7 @@ function AddTodo(props: { add: (text: string, owner: Todo['owner']) => Promise<b
       </Button>
       <Input
         aria-label="To-do text"
-        class="h-8 flex-1 border-0 bg-transparent px-1 font-sans text-[13px] focus-visible:ring-0"
+        class="h-8 flex-1 border-0 bg-transparent px-1 font-sans text-[0.8125rem] focus-visible:ring-0"
         disabled={sending()}
         maxlength={300}
         onValueChange={setText}

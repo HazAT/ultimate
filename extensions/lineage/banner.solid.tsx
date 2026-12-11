@@ -54,10 +54,10 @@ function HistoryBanner(props: { id: number; dock?: boolean }) {
       >
         <ScrollText class="size-4 shrink-0 text-brand" />
         <div class="min-w-56 flex-1">
-          <p class="text-[13.5px] font-medium text-foreground">
+          <p class="text-[0.8438rem] font-medium text-foreground">
             You're reading the project's history
           </p>
-          <p class="text-[12.5px] leading-snug text-muted-foreground">
+          <p class="text-[0.7813rem] leading-snug text-muted-foreground">
             Every branch, abstract and landing so far, read-only. To change anything, talk to
             @ultimate.
           </p>

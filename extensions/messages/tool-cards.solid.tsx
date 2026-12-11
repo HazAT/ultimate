@@ -37,7 +37,7 @@ function LeadingIcon(props: { user: boolean; class: string }) {
 function ErrorLine(props: { error?: string }) {
   return (
     <Show when={props.error}>
-      <p class="border-b border-border/60 px-3 py-1.5 font-mono text-[11px] break-words text-destructive">
+      <p class="border-b border-border/60 px-3 py-1.5 font-mono text-[0.6875rem] break-words text-destructive">
         {props.error}
       </p>
     </Show>
@@ -96,7 +96,7 @@ export function MessageCall(props: CallProps) {
             }
           >
             <Card data-message-outgoing={message()?.id}>
-              <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+              <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
                 <LeadingIcon user={toUser()} class="size-3.5 text-brand" />
                 <span>Message to</span>
                 <span class="flex min-w-0 text-foreground">
@@ -188,7 +188,7 @@ export function BranchCall(props: CallProps) {
         }
       >
         <Card data-message-branch={id()}>
-          <header class="flex items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] whitespace-nowrap text-muted-foreground">
+          <header class="flex items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] whitespace-nowrap text-muted-foreground">
             <GitBranch class="size-3.5 shrink-0 text-brand" />
             <span class="shrink-0">
               <span class="max-sm:hidden">Started branch · coordinator</span>

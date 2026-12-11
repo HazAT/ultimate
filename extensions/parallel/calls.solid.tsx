@@ -93,7 +93,7 @@ function KeyAction(props: { error: string; id: string }) {
     <Show when={props.error.includes('PARALLEL_API_KEY') && (secrets() || has('manager.open'))}>
       <Button
         aria-label={`${label()} for Parallel #${props.id}`}
-        class="mr-1.5 h-6 shrink-0 px-2 font-mono text-[11px]"
+        class="mr-1.5 h-6 shrink-0 px-2 font-mono text-[0.6875rem]"
         onClick={() => {
           if (secrets()) events.emit('secrets:open', { name: 'PARALLEL_API_KEY' })
           else return runCommand('manager.open')
@@ -150,7 +150,7 @@ function Card(props: {
       <ToolContent>
         <Show when={props.call.status === 'running'}>
           <ToolSection>
-            <Shimmer class="text-[12px]">{props.running}</Shimmer>
+            <Shimmer class="text-[0.75rem]">{props.running}</Shimmer>
           </ToolSection>
         </Show>
         <Switch>
@@ -180,7 +180,7 @@ function FailureNote(props: { failure: Failure }) {
     <ToolSection>
       <div class="break-words text-error">{props.failure.error}</div>
       <Show when={ref()}>
-        <div class="text-[11px] text-muted-foreground/70">{ref()}</div>
+        <div class="text-[0.6875rem] text-muted-foreground/70">{ref()}</div>
       </Show>
     </ToolSection>
   )
@@ -204,7 +204,7 @@ function Counts(props: { results?: Results }) {
 function Notes(props: { results?: Results }) {
   return (
     <Show when={props.results?.errors?.length || props.results?.warnings?.length}>
-      <ToolSection class="border-t border-border/60 text-[11.5px]">
+      <ToolSection class="border-t border-border/60 text-[0.7188rem]">
         <For each={props.results?.errors} keyed={false}>
           {(error) => (
             <div class="flex min-w-0 gap-1.5 text-error">
@@ -265,19 +265,19 @@ function SearchResult(props: { page: Page; number: number }) {
       </span>
       <div class="min-w-0 flex-1">
         <Link
-          class="block truncate font-sans text-[13px] text-foreground hover:underline"
+          class="block truncate font-sans text-[0.8125rem] text-foreground hover:underline"
           url={props.page.url}
         >
           {props.page.title || bare(props.page.url)}
         </Link>
-        <div class="mt-0.5 flex min-w-0 gap-2 text-[11px] text-muted-foreground">
+        <div class="mt-0.5 flex min-w-0 gap-2 text-[0.6875rem] text-muted-foreground">
           <span class="truncate">{host(props.page.url)}</span>
           <Show when={props.page.publish_date}>
             {(date) => <span class="shrink-0 text-muted-foreground/70">{day(date())}</span>}
           </Show>
         </div>
         <Show when={excerpt()}>
-          <p class="mt-1 line-clamp-3 font-sans text-[12.5px] leading-snug text-muted-foreground">
+          <p class="mt-1 line-clamp-3 font-sans text-[0.7813rem] leading-snug text-muted-foreground">
             {excerpt()}
           </p>
         </Show>
@@ -320,7 +320,7 @@ export function Search(props: SolidToolProps) {
       }
     >
       <Show when={keywords().length > 0}>
-        <ToolSection class="text-[11px] text-muted-foreground">
+        <ToolSection class="text-[0.6875rem] text-muted-foreground">
           keywords: {keywords().join(' · ')}
         </ToolSection>
       </Show>
@@ -349,11 +349,11 @@ function FetchedPage(props: { page: Page; open: boolean; id: string; number: num
   }
   return (
     <li class="px-2.5 py-2">
-      <div class="truncate font-sans text-[13px] text-foreground">
+      <div class="truncate font-sans text-[0.8125rem] text-foreground">
         {props.page.title || bare(props.page.url)}
       </div>
       <Link
-        class="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+        class="flex min-w-0 items-center gap-1 text-[0.6875rem] text-muted-foreground hover:text-foreground"
         url={props.page.url}
       >
         <span class="truncate">{bare(props.page.url)}</span>
@@ -363,7 +363,7 @@ function FetchedPage(props: { page: Page; open: boolean; id: string; number: num
         <Collapsible defaultOpen={props.open}>
           <CollapsibleTrigger
             aria-label={`Read page ${props.number} of fetch #${props.id}: ${bare(props.page.url)}`}
-            class="group mt-1.5 flex items-center gap-1 rounded-sm text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            class="group mt-1.5 flex items-center gap-1 rounded-sm text-[0.6875rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
           >
             <ChevronRight
               aria-hidden="true"
@@ -374,7 +374,7 @@ function FetchedPage(props: { page: Page; open: boolean; id: string; number: num
           <CollapsibleContent>
             <div class="mt-1.5 max-h-96 overflow-y-auto rounded-sm border border-border/70 bg-background px-3 py-2 font-sans">
               <Markdown
-                class="text-[13px] leading-relaxed"
+                class="text-[0.8125rem] leading-relaxed"
                 text={body()}
                 without={elementsThatCouldFetchRemoteAssets}
               />
@@ -414,7 +414,7 @@ export function Fetch(props: SolidToolProps) {
       title={<span class="text-foreground/90">{target()}</span>}
     >
       <Show when={objective()}>
-        <ToolSection class="text-[11px] text-muted-foreground">
+        <ToolSection class="text-[0.6875rem] text-muted-foreground">
           objective: {objective()}
         </ToolSection>
       </Show>

@@ -315,7 +315,7 @@ function ImageViewer(props: { shown: Shown; onStep: (shown: Shown) => void; onCl
   return (
     <>
       <DialogTitle class="sr-only">{caption() || 'Image'}</DialogTitle>
-      <div class="flex h-11 shrink-0 items-center gap-1 border-b border-border/60 pr-1.5 pl-3 font-mono text-[12px] text-muted-foreground">
+      <div class="flex h-11 shrink-0 items-center gap-1 border-b border-border/60 pr-1.5 pl-3 font-mono text-[0.75rem] text-muted-foreground">
         <Show when={count() > 1}>
           <span class="shrink-0 text-foreground/90">
             {props.shown.index + 1} / {count()}
@@ -380,7 +380,9 @@ function ImageViewer(props: { shown: Shown; onStep: (shown: Shown) => void; onCl
         >
           <div class="flex min-h-full w-max min-w-full items-center justify-center p-4 pb-16">
             <Show when={unloadable()}>
-              <p class="font-mono text-[12px] text-muted-foreground">Could not load this image.</p>
+              <p class="font-mono text-[0.75rem] text-muted-foreground">
+                Could not load this image.
+              </p>
             </Show>
             <img
               alt={current()?.name ?? ''}
@@ -425,11 +427,11 @@ function ImageViewer(props: { shown: Shown; onStep: (shown: Shown) => void; onCl
             <ChevronRight class="size-5" />
           </Button>
         </Show>
-        <div class="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border/60 bg-background/85 px-1.5 py-1 font-mono text-[12px] text-muted-foreground shadow-lg backdrop-blur-sm">
+        <div class="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border/60 bg-background/85 px-1.5 py-1 font-mono text-[0.75rem] text-muted-foreground shadow-lg backdrop-blur-sm">
           <Toggle
             aria-label="Fit to window"
             bind={[() => zoom() === 'fit', () => zoomTo('fit')]}
-            class="h-7 rounded-full px-2.5 text-[12px] font-normal"
+            class="h-7 rounded-full px-2.5 text-[0.75rem] font-normal"
             size={null}
             title="Fit to window (0)"
           >
@@ -438,7 +440,7 @@ function ImageViewer(props: { shown: Shown; onStep: (shown: Shown) => void; onCl
           <Toggle
             aria-label="Actual size"
             bind={[() => zoom() === 1, () => zoomTo(1)]}
-            class="h-7 rounded-full px-2.5 text-[12px] font-normal"
+            class="h-7 rounded-full px-2.5 text-[0.75rem] font-normal"
             size={null}
             title="Actual size (1)"
           >

@@ -82,7 +82,7 @@ function NoteCard(props: { id: number; data: Landing }) {
             <Collapsible class="group/state">
               <CollapsibleTrigger
                 aria-label={`State at landing #${props.id}`}
-                class="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                class="flex items-center gap-1 text-[0.6875rem] text-muted-foreground hover:text-foreground"
               >
                 <ChevronRight class="size-3 transition-transform group-data-open/state:rotate-90" />
                 State at landing
@@ -90,7 +90,7 @@ function NoteCard(props: { id: number; data: Landing }) {
                   · #{props.data.from}/{abstract().at}
                 </span>
               </CollapsibleTrigger>
-              <CollapsibleContent class="pt-1 pl-4 font-sans text-[12.5px] leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
+              <CollapsibleContent class="pt-1 pl-4 font-sans text-[0.7813rem] leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
                 <MentionText text={abstract().text} />
               </CollapsibleContent>
             </Collapsible>

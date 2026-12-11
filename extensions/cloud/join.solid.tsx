@@ -58,7 +58,7 @@ function Steps(props: { result: JoinResult | 'running' }) {
       </ol>
       <Show when={error()}>
         <p
-          class="font-sans text-[12px] leading-relaxed break-words text-error/90"
+          class="font-sans text-[0.75rem] leading-relaxed break-words text-error/90"
           data-cloud-join-error
           role="alert"
         >
@@ -77,7 +77,7 @@ function Next(props: { projects: string[] }) {
     <div class="space-y-2 border-t border-border/60 px-3 py-2" data-cloud-join-next>
       <div class="text-foreground/85">Next</div>
       <div class="space-y-1">
-        <p class="font-sans text-[12px] text-muted-foreground">
+        <p class="font-sans text-[0.75rem] text-muted-foreground">
           In the Ultimate clone, so Ultimate starts at login:
         </p>
         <Button
@@ -101,13 +101,13 @@ function Next(props: { projects: string[] }) {
         </Button>
       </div>
       <div class="flex items-start gap-3">
-        <p class="flex-1 font-sans text-[12px] text-muted-foreground">
+        <p class="flex-1 font-sans text-[0.75rem] text-muted-foreground">
           Backups read <code>cloud.url</code> and the secrets from the next start on. Restart this
           Ultimate now, and any other running project from its own page.
         </p>
         <Button
           aria-label="Restart Ultimate for cloud backups"
-          class="h-7 shrink-0 text-[12px]"
+          class="h-7 shrink-0 text-[0.75rem]"
           data-agent-confirm="Restarts the shared Ultimate host."
           data-cloud-join-restart
           disabled={restart.busy()}
@@ -119,7 +119,7 @@ function Next(props: { projects: string[] }) {
         </Button>
       </div>
       <Show when={restart.error()}>
-        <p class="font-sans text-[12px] text-error">{restart.error()}</p>
+        <p class="font-sans text-[0.75rem] text-error">{restart.error()}</p>
       </Show>
       <div class="space-y-0.5">
         <div class="text-muted-foreground">
@@ -131,7 +131,7 @@ function Next(props: { projects: string[] }) {
           <ul class="flex flex-wrap gap-1">
             <For each={props.projects}>
               {(project) => (
-                <li class="rounded-sm border border-border/70 px-1.5 text-[10.5px] text-muted-foreground">
+                <li class="rounded-sm border border-border/70 px-1.5 text-[0.6563rem] text-muted-foreground">
                   {project}
                 </li>
               )}
@@ -193,7 +193,7 @@ function JoinForm(props: { state: JoinState; onJoined: () => void }) {
     <div class="border-t border-border/60">
       <Show when={!done()}>
         <Form class="space-y-2 px-3 py-2">
-          <p class="font-sans text-[12px] text-muted-foreground">
+          <p class="font-sans text-[0.75rem] text-muted-foreground">
             Use the values your other machines have. They go into Secrets on this machine, never
             into a conversation.
           </p>
@@ -238,7 +238,7 @@ function JoinForm(props: { state: JoinState; onJoined: () => void }) {
             )}
           </For>
           <Button
-            class="h-7 font-sans text-[12px]"
+            class="h-7 font-sans text-[0.75rem]"
             data-agent-confirm={
               replacing()
                 ? 'Replaces the cloud secrets stored on this machine and its cloud URL and name.'
@@ -268,12 +268,12 @@ function JoinCard() {
   const joined = () => (editing() ? undefined : state.data()?.joined)
   return (
     <section
-      class="min-w-0 rounded-md border border-l-2 border-border border-l-brand/60 bg-card text-left font-mono text-[11.5px] shadow-xs"
+      class="min-w-0 rounded-md border border-l-2 border-border border-l-brand/60 bg-card text-left font-mono text-[0.7188rem] shadow-xs"
       data-cloud-join={joined() ? 'joined' : 'form'}
     >
       <header class="flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3">
         <Network class="size-3.5 shrink-0 text-brand" />
-        <span class="min-w-0 flex-1 truncate text-[12px] text-foreground/90">
+        <span class="min-w-0 flex-1 truncate text-[0.75rem] text-foreground/90">
           <Show when={joined()} fallback="Join cloud backups">
             {(current) => (
               <>
@@ -286,7 +286,7 @@ function JoinCard() {
         <Show when={joined()}>
           <Button
             aria-label="Change cloud settings"
-            class="h-5 px-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+            class="h-5 px-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
             onClick={() => setEditing(true)}
             size="xs"
             variant="ghost"
@@ -297,7 +297,7 @@ function JoinCard() {
       </header>
       <Show when={state.error()}>
         {(error) => (
-          <p class="border-t border-border/60 px-3 py-1.5 font-sans text-[12px] text-error/90">
+          <p class="border-t border-border/60 px-3 py-1.5 font-sans text-[0.75rem] text-error/90">
             {errorMessage(error())}
           </p>
         )}

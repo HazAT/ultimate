@@ -49,7 +49,7 @@ export function AgentMessages() {
       {(destination) => (
         <Button
           aria-label={`Return to conversation #${destination().conversation}`}
-          class="flex items-center gap-1.5 rounded px-2 py-1 font-mono text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+          class="flex items-center gap-1.5 rounded px-2 py-1 font-mono text-[0.6875rem] text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={() => {
             const target = destination()
             setNavigation({ target })
@@ -105,7 +105,7 @@ export function AgentInput(props: SolidEntryProps) {
           }
         >
           <Card class="border-border/80 bg-card/50" data-agent-origin={message().kind}>
-            <header class="flex min-w-0 items-center gap-2 px-3 pt-2 font-mono text-[11px] text-muted-foreground">
+            <header class="flex min-w-0 items-center gap-2 px-3 pt-2 font-mono text-[0.6875rem] text-muted-foreground">
               <ArrowDownLeft class="size-3 shrink-0 text-muted-foreground/70" />
               <span class="shrink-0">{message().kind === 'report' ? 'report from' : 'from'}</span>
               <Show when={senderAgent(message(), sender()?.label)}>
@@ -150,7 +150,7 @@ export function AgentInput(props: SolidEntryProps) {
                 <SquareArrowOutUpRight class="size-3" />
               </Button>
             </header>
-            <div class="min-w-0 px-3 pt-1 pb-2.5 font-sans text-[13px] leading-relaxed">
+            <div class="min-w-0 px-3 pt-1 pb-2.5 font-sans text-[0.8125rem] leading-relaxed">
               <Markdown
                 text={
                   message().kind === 'report'

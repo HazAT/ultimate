@@ -87,12 +87,12 @@ export function SideChatRow(props: { conversation: ConversationId | undefined })
         variant={null}
       >
         <Level live={live()} />
-        <span class="min-w-0 flex-1 truncate font-mono text-[10.5px] text-foreground/80">
+        <span class="min-w-0 flex-1 truncate font-mono text-[0.6563rem] text-foreground/80">
           Side chat
         </span>
         <span
           class={cn(
-            'shrink-0 font-mono text-[10px]',
+            'shrink-0 font-mono text-[0.625rem]',
             live() === 'listening'
               ? 'text-error'
               : live() === 'speaking' || live() === 'thinking'

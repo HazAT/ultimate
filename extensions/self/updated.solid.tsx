@@ -10,7 +10,7 @@ const lifetimeMs = 4000
 const landingWindowMs = 60_000
 const shortFile = (path: string) => path.split('/').slice(-2).join('/')
 const toast =
-  'fixed right-3 bottom-9 z-40 flex animate-in items-center gap-1.5 rounded-md border border-border/80 bg-popover px-2.5 py-1.5 font-mono text-[11.5px] text-muted-foreground shadow-lg fade-in-0 slide-in-from-bottom-1'
+  'fixed right-3 bottom-9 z-40 flex animate-in items-center gap-1.5 rounded-md border border-border/80 bg-popover px-2.5 py-1.5 font-mono text-[0.7188rem] text-muted-foreground shadow-lg fade-in-0 slide-in-from-bottom-1'
 
 export function Updated() {
   const [shown, setShown] = createSignal(switched !== undefined)

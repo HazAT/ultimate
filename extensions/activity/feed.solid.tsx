@@ -47,7 +47,7 @@ function Row(props: {
   const layout = 'flex min-w-0 flex-1 items-start gap-2'
   return (
     <li
-      class="flex min-w-0 items-start gap-1.5 border-l-2 border-transparent py-[3px] pr-3 pl-2.5 font-mono text-[10.5px] leading-[18px] text-muted-foreground hover:bg-muted/40 pointer-coarse:py-1.5 data-[tone=error]:border-error/70 data-[tone=error]:bg-error/[0.06] data-[tone=warning]:border-warning/60 data-[tone=warning]:bg-warning/[0.04]"
+      class="flex min-w-0 items-start gap-1.5 border-l-2 border-transparent py-[3px] pr-3 pl-2.5 font-mono text-[0.6563rem] leading-[1.125rem] text-muted-foreground hover:bg-muted/40 pointer-coarse:py-1.5 data-[tone=error]:border-error/70 data-[tone=error]:bg-error/[0.06] data-[tone=warning]:border-warning/60 data-[tone=warning]:bg-warning/[0.04]"
       data-activity={props.event.name}
       data-tone={tone(props.event)}
     >
@@ -65,7 +65,7 @@ function Row(props: {
           return (
             <Button
               aria-label={`Open activity event ${props.event.id}: ${props.title} · ${destination()}`}
-              class={`${layout} justify-start rounded-none text-left text-[10.5px] font-normal whitespace-normal focus-visible:ring-1 focus-visible:ring-ring`}
+              class={`${layout} justify-start rounded-none text-left text-[0.6563rem] font-normal whitespace-normal focus-visible:ring-1 focus-visible:ring-ring`}
               onClick={() => {
                 const { conversation, entry } = target()
                 if (entry !== undefined) events.emit('messages:open', { conversation, entry })
@@ -94,8 +94,8 @@ function Row(props: {
 }
 
 const icon = 'mt-[3px] size-3 shrink-0'
-const name = 'min-w-0 truncate font-sans text-[12px] text-foreground/85'
-const refClass = 'font-sans text-[12px] text-foreground/85'
+const name = 'min-w-0 truncate font-sans text-[0.75rem] text-foreground/85'
+const refClass = 'font-sans text-[0.75rem] text-foreground/85'
 type RowProps<T> = { event: EventRecord<EventData<T>>; now: number }
 
 function Landing(props: RowProps<typeof SubmissionLanded>) {
@@ -132,9 +132,9 @@ function Landing(props: RowProps<typeof SubmissionLanded>) {
 
 function Brief(props: { label: string; tone?: string; children: JSX.Element }) {
   return (
-    <span class="line-clamp-2 min-w-0 font-sans text-[12px] break-words text-foreground/80">
+    <span class="line-clamp-2 min-w-0 font-sans text-[0.75rem] break-words text-foreground/80">
       <span
-        class="mr-1.5 font-mono text-[10.5px] data-[tone=error]:text-error data-[tone=warning]:text-warning"
+        class="mr-1.5 font-mono text-[0.6563rem] data-[tone=error]:text-error data-[tone=warning]:text-warning"
         data-tone={props.tone}
       >
         {props.label}
@@ -213,7 +213,7 @@ function Activity(props: { event: EventRecord; now: number }) {
           title={`Lander check ${result} after ${Math.round(ms / 1000)}s: ${command}`}
         >
           <span class={cn('shrink-0', flaky ? 'text-warning' : 'text-error')}>check {result}</span>
-          <code class={cn(name, 'font-mono text-[11px]')}>{command}</code>
+          <code class={cn(name, 'font-mono text-[0.6875rem]')}>{command}</code>
         </Row>
       )
     }
@@ -262,7 +262,7 @@ export function Feed(props: { events: readonly EventRecord[]; now: number; empty
     <Show
       when={props.events.length > 0}
       fallback={
-        <div class="px-3 py-6 text-center font-mono text-[11.5px] text-muted-foreground/70">
+        <div class="px-3 py-6 text-center font-mono text-[0.7188rem] text-muted-foreground/70">
           {props.empty}
         </div>
       }

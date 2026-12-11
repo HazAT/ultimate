@@ -14,7 +14,7 @@ export function ModelRow(props: {
   const facts = createMemo(() => modelFacts(props.model))
   return (
     <CommandItem
-      class={cn('gap-2 py-1 font-mono text-[12px]', !props.model.available && 'opacity-60')}
+      class={cn('gap-2 py-1 font-mono text-[0.75rem]', !props.model.available && 'opacity-60')}
       disabled={props.disabled}
       value={modelKey(props.model)}
     >
@@ -24,12 +24,12 @@ export function ModelRow(props: {
         {props.model.id}
       </span>{' '}
       <Show when={props.model.name !== props.model.id}>
-        <span class="min-w-0 truncate font-sans text-[12px] text-muted-foreground/80">
+        <span class="min-w-0 truncate font-sans text-[0.75rem] text-muted-foreground/80">
           {props.model.name}
         </span>{' '}
       </Show>
       <span
-        class="ml-auto flex shrink-0 items-center gap-3 pl-3 text-[11px] text-muted-foreground tabular-nums"
+        class="ml-auto flex shrink-0 items-center gap-3 pl-3 text-[0.6875rem] text-muted-foreground tabular-nums"
         aria-hidden="true"
       >
         <Show when={!props.compact && facts().paid}>

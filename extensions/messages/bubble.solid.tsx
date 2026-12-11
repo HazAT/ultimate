@@ -82,7 +82,7 @@ export function Bubble(props: {
           {(reply) => <AttachedAnswer answer={reply()} question={props.message!} />}
         </Show>
         <Show when={attention() || props.message?.error}>
-          <footer class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
+          <footer class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 px-3 py-1.5 font-mono text-[0.6875rem] text-muted-foreground">
             <Show when={attention()}>
               <span
                 class={cn(
@@ -118,7 +118,7 @@ export function BubbleHeader(props: {
     return props.at ?? (stored && 'timestamp' in stored ? stored.timestamp : 0)
   }
   return (
-    <header class="flex h-6 min-w-0 items-center gap-2 font-mono text-[11px] text-muted-foreground">
+    <header class="flex h-6 min-w-0 items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
       <Show
         when={name()}
         fallback={
@@ -131,7 +131,10 @@ export function BubbleHeader(props: {
           <span class="flex shrink-0 items-center gap-2" title={`@${agent()}`}>
             <AgentMark name={agent()} />
             <span
-              class={cn('font-sans text-[13px] font-semibold tracking-[-0.005em]', accent().name)}
+              class={cn(
+                'font-sans text-[0.8125rem] font-semibold tracking-[-0.005em]',
+                accent().name,
+              )}
             >
               <AgentTitle name={agent()} />
             </span>
@@ -185,7 +188,7 @@ function AttachedAnswer(props: { answer: Message; question: Message }) {
       : `You ${settled()}${dismissed() ? ' it' : ''}`
   return (
     <div class="border-t border-border/60 px-3 py-2.5" data-compact-answer={props.answer.id}>
-      <div class="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+      <div class="flex items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
         <CornerDownRight class={cn('size-3.5 shrink-0', accent.name)} />
         <span class={cn('font-semibold', accent.name)}>{label()}</span>
         <Show when={via()?.entry !== undefined}>
@@ -206,7 +209,7 @@ function AttachedAnswer(props: { answer: Message; question: Message }) {
       <Show when={!dismissed() || via()}>
         <UserText
           at={props.answer.at}
-          class="mt-1.5 rounded-md border border-border/70 bg-secondary/60 px-3 py-2 text-[13px] leading-relaxed"
+          class="mt-1.5 rounded-md border border-border/70 bg-secondary/60 px-3 py-2 text-[0.8125rem] leading-relaxed"
           text={props.answer.text}
         />
       </Show>

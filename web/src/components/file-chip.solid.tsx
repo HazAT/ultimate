@@ -107,10 +107,10 @@ export function FileChip(props: {
           }}
         </Show>
       </div>
-      <p class="w-full truncate px-1 text-center text-[12px] leading-4 text-foreground/90">
+      <p class="w-full truncate px-1 text-center text-[0.75rem] leading-4 text-foreground/90">
         {props.name}
       </p>
-      <p class="mt-0.5 w-full truncate pb-0.5 text-center text-[11px] leading-4 text-muted-foreground">
+      <p class="mt-0.5 w-full truncate pb-0.5 text-center text-[0.6875rem] leading-4 text-muted-foreground">
         {props.note}
       </p>
       <Show when={props.progress !== undefined}>

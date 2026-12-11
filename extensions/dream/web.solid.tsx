@@ -118,12 +118,14 @@ function DreamButton() {
       <Show
         when={(chapters()?.chapters.length ?? 0) > 1 && chapters()}
         fallback={
-          <span class="text-[11px] text-muted-foreground">What every new branch starts from</span>
+          <span class="text-[0.6875rem] text-muted-foreground">
+            What every new branch starts from
+          </span>
         }
       >
         {(chapter) => (
           <Button
-            class="-mx-1.5 flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            class="-mx-1.5 flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-[0.6875rem] font-normal text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             data-dream-chapters-open
             onClick={() => setChapters(true)}
             size={null}
@@ -136,7 +138,7 @@ function DreamButton() {
         )}
       </Show>
       <Button
-        class="-mx-1.5 flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        class="-mx-1.5 flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-[0.6875rem] font-normal text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         data-dream-open
         onClick={() => setDream(true)}
         size={null}

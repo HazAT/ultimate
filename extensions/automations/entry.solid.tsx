@@ -75,14 +75,14 @@ const card = (kind: Kind) =>
           )}
           data-automation-entry={kind}
         >
-          <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px]">
+          <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem]">
             <Timer class="size-3.5 shrink-0 text-muted-foreground" />
             <span class="flex min-w-0 items-center gap-1.5">
               <EntryLabel data={data()} kind={kind} />
             </span>
             <Button
               aria-label={`Open ${data().id} in Automations from report #${props.entry.id}`}
-              class="ml-auto shrink-0 text-[11px] font-normal text-muted-foreground hover:text-foreground hover:underline"
+              class="ml-auto shrink-0 text-[0.6875rem] font-normal text-muted-foreground hover:text-foreground hover:underline"
               onClick={() => openAutomation(data().id, shell, api.action)}
               size={null}
               title={`Show ${data().id} in Automations`}
@@ -95,7 +95,7 @@ const card = (kind: Kind) =>
             {(text) => (
               <div
                 class={cn(
-                  'min-w-0 px-3 py-2.5 text-[13px] leading-relaxed',
+                  'min-w-0 px-3 py-2.5 text-[0.8125rem] leading-relaxed',
                   kind === 'writing' && 'text-foreground/85',
                 )}
               >

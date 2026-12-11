@@ -160,7 +160,7 @@ function conversationPrompt(conversation: ConversationId) {
                       <span class="section-label text-brand">Changed since you last looked</span>
                       <Button
                         aria-label={`Dismiss changes (${label})`}
-                        class="ml-auto h-6 px-2 font-mono text-[11px]"
+                        class="ml-auto h-6 px-2 font-mono text-[0.6875rem]"
                         onClick={() => {
                           const at = current()?.at
                           if (at !== undefined) acknowledge(at)

@@ -92,14 +92,14 @@ function SummaryChoices(props: { close: () => void }) {
   }
   return (
     <>
-      <div class="flex items-baseline gap-2 border-b border-border/70 px-3 py-2 text-[12px]">
+      <div class="flex items-baseline gap-2 border-b border-border/70 px-3 py-2 text-[0.75rem]">
         <span class="text-muted-foreground">Summary model</span>
         <span class="min-w-0 truncate text-foreground" data-testid="summary-model-current">
           {setting.data() ? String(setting.data()?.value) : '…'}
         </span>
         <Show when={setting.data()}>
           {(data) => (
-            <span class="ml-auto shrink-0 text-[11px] text-muted-foreground">
+            <span class="ml-auto shrink-0 text-[0.6875rem] text-muted-foreground">
               {data().source === 'default'
                 ? 'default'
                 : data().source === 'user'
@@ -123,10 +123,10 @@ function SummaryChoices(props: { close: () => void }) {
       >
         <CommandInput
           aria-label="Find a summary model"
-          class="text-[13px]"
+          class="text-[0.8125rem]"
           placeholder="Search logged-in models…"
         />
-        <CommandEmpty class="py-6 text-center text-[12px] text-muted-foreground">
+        <CommandEmpty class="py-6 text-center text-[0.75rem] text-muted-foreground">
           No logged-in model matches.
         </CommandEmpty>
         <CommandList class="max-h-[50vh]">
@@ -134,7 +134,7 @@ function SummaryChoices(props: { close: () => void }) {
             {(data) => (
               <CommandGroup heading="Default">
                 <CommandItem
-                  class="gap-2 py-1 font-mono text-[12px]"
+                  class="gap-2 py-1 font-mono text-[0.75rem]"
                   disabled={locked()}
                   value="default"
                 >
@@ -163,7 +163,7 @@ function SummaryChoices(props: { close: () => void }) {
             )}
           </For>
         </CommandList>
-        <div class="border-t border-border/70 px-3 py-1.5 text-[11px] text-muted-foreground">
+        <div class="border-t border-border/70 px-3 py-1.5 text-[0.6875rem] text-muted-foreground">
           <Show
             when={error() ?? setting.error()?.message}
             fallback={

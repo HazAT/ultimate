@@ -12,7 +12,7 @@ function FailureCard(props: { failure: FailureData; id: number }) {
   const failure = () => props.failure
   return (
     <section class="min-w-0 rounded-md border border-border border-l-2 border-l-destructive/60 bg-muted/20">
-      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <CircleAlert class="size-3.5 text-destructive" />
         <Show
           when={failure().conversation !== shown()}
@@ -24,7 +24,7 @@ function FailureCard(props: { failure: FailureData; id: number }) {
         >
           <Button
             aria-label={`Open failed conversation #${failure().conversation} from report #${props.id}`}
-            class="min-w-0 shrink text-[11px] font-normal text-foreground hover:underline"
+            class="min-w-0 shrink text-[0.6875rem] font-normal text-foreground hover:underline"
             onClick={() => switchConversation(failure().conversation)}
             size={null}
             variant={null}
@@ -34,12 +34,12 @@ function FailureCard(props: { failure: FailureData; id: number }) {
         </Show>
         <span>run failed</span>
       </header>
-      <div class="space-y-2 px-3 py-3 text-[13px] leading-relaxed">
+      <div class="space-y-2 px-3 py-3 text-[0.8125rem] leading-relaxed">
         <p class="whitespace-pre-wrap text-destructive">{failure().error}</p>
-        <p class="font-mono text-[11px] text-muted-foreground">last step: {failure().step}</p>
+        <p class="font-mono text-[0.6875rem] text-muted-foreground">last step: {failure().step}</p>
         <Show when={failure().hint}>{(hint) => <Markdown text={hint()} />}</Show>
         <Show when={failure().retried}>
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-[0.6875rem] text-muted-foreground">
             {failure().retries
               ? `after ${failure().retries} automatic retries`
               : 'after one automatic retry'}

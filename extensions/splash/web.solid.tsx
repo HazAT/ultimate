@@ -116,7 +116,7 @@ function Prompt() {
       </span>
       <Input
         aria-label="Start typing while Ultimate loads"
-        class="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-[12px] caret-brand shadow-none focus-visible:ring-0 placeholder:text-muted-foreground/50"
+        class="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-[0.75rem] caret-brand shadow-none focus-visible:ring-0 placeholder:text-muted-foreground/50"
         placeholder="start typing, it carries over"
       />
     </div>
@@ -146,10 +146,10 @@ function Boot() {
     },
   ]
   return (
-    <div class="w-full max-w-md font-mono text-[12px]">
+    <div class="w-full max-w-md font-mono text-[0.75rem]">
       <div
         aria-hidden="true"
-        class="flex items-center text-[13px] font-semibold tracking-[0.3em] text-brand"
+        class="flex items-center text-[0.8125rem] font-semibold tracking-[0.3em] text-brand"
       >
         <Typed text={wordmark} />
         <Cursor />
@@ -256,7 +256,7 @@ function Late() {
   return (
     <Show when={!dismissed() && (ready().pending.length || ready().failed.length)}>
       <div
-        class="fixed top-12 left-1/2 z-40 flex w-96 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-start gap-2 rounded-md border border-border/80 bg-popover px-2.5 py-2 font-mono text-[11.5px] leading-snug shadow-lg"
+        class="fixed top-12 left-1/2 z-40 flex w-96 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-start gap-2 rounded-md border border-border/80 bg-popover px-2.5 py-2 font-mono text-[0.7188rem] leading-snug shadow-lg"
         role="alert"
       >
         <TriangleAlertIcon class="mt-px size-3.5 shrink-0 text-warning" />

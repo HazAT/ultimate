@@ -47,7 +47,7 @@ export function Recipient(props: {
     <Popover onOpenChange={setOpen} open={open()}>
       <PopoverTrigger
         aria-label="Choose review recipient"
-        class="flex h-7 max-w-64 min-w-0 items-center gap-1.5 rounded-md border border-border/70 px-2 font-mono text-[11.5px] text-muted-foreground hover:bg-accent/60"
+        class="flex h-7 max-w-64 min-w-0 items-center gap-1.5 rounded-md border border-border/70 px-2 font-mono text-[0.7188rem] text-muted-foreground hover:bg-accent/60"
         data-review-recipient={props.value}
         title="Who the review goes to"
       >
@@ -80,7 +80,7 @@ export function Recipient(props: {
         >
           <CommandInput
             aria-label="Search review recipients"
-            class="font-mono text-[12.5px]"
+            class="font-mono text-[0.7813rem]"
             placeholder="Send the review to…"
           />
           <CommandList class="max-h-[60vh]">
@@ -90,7 +90,7 @@ export function Recipient(props: {
                   {(agent) => (
                     <CommandItem
                       class={cn(
-                        'gap-2 py-1 text-[12.5px]',
+                        'gap-2 py-1 text-[0.7813rem]',
                         agent()[1] === props.value && 'text-brand',
                       )}
                       value={String(agent()[1])}
@@ -108,7 +108,7 @@ export function Recipient(props: {
                     <CommandItem
                       aria-label={`Send review to conversation #${conversation().id}`}
                       class={cn(
-                        'gap-2 py-1 text-[12.5px]',
+                        'gap-2 py-1 text-[0.7813rem]',
                         conversation().id === props.value && 'text-brand',
                       )}
                       value={String(conversation().id)}

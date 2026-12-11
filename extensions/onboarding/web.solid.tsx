@@ -165,7 +165,7 @@ function SetupLink(props: { card: 'project' | 'git'; off?: boolean; children: st
         <Icon class="size-3 text-brand" />
         {error() ?? props.children}
       </TooltipTrigger>
-      <TooltipContent side="top" class="text-[11px]">
+      <TooltipContent side="top" class="text-[0.6875rem]">
         {error() ??
           (props.off
             ? "Decide on this project's setup."
@@ -302,7 +302,7 @@ function MissingKeys(props: { names: readonly string[]; id: string }) {
                   <span class="text-warning">missing</span>
                   <Button
                     aria-label={`Add secret ${name()} (setup ${props.id})`}
-                    class="h-6 px-2 text-[11px]"
+                    class="h-6 px-2 text-[0.6875rem]"
                     onClick={() => events.emit('secrets:open', { name: name() })}
                     size="sm"
                     variant="outline"

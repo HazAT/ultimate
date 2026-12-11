@@ -96,17 +96,17 @@ export function ModelSelect(props: {
         >
           <CommandInput
             aria-label={`Search catalog for ${props.name}`}
-            class="text-[13px]"
+            class="text-[0.8125rem]"
             placeholder={`Search ${(models()?.models.length ?? 0).toLocaleString()} models…`}
           />
-          <CommandEmpty class="py-6 text-center text-[12px] text-muted-foreground">
+          <CommandEmpty class="py-6 text-center text-[0.75rem] text-muted-foreground">
             No model matches.
           </CommandEmpty>
           <CommandList class="max-h-[45vh]">
             <Show when={inherit()}>
               {(label) => (
                 <CommandGroup heading={props.compact ? 'Main conversation' : 'Default'}>
-                  <CommandItem class="gap-2 py-1 font-mono text-[12px]" value={INHERIT}>
+                  <CommandItem class="gap-2 py-1 font-mono text-[0.75rem]" value={INHERIT}>
                     <Check class={cn('size-3.5', props.value ? 'opacity-0' : 'text-brand')} />
                     {label()}
                   </CommandItem>
@@ -129,7 +129,7 @@ export function ModelSelect(props: {
               )}
             </For>
           </CommandList>
-          <div class="border-t border-border/70 px-3 py-1.5 text-[11px] text-muted-foreground">
+          <div class="border-t border-border/70 px-3 py-1.5 text-[0.6875rem] text-muted-foreground">
             {query() ? 'all providers' : 'logged-in providers · type to search all'}
           </div>
         </Command>

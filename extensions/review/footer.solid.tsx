@@ -48,7 +48,7 @@ export function Footer(props: {
           />
           {rejected() && (
             <p
-              class="mt-1 px-1 font-mono text-[11px] text-error"
+              class="mt-1 px-1 font-mono text-[0.6875rem] text-error"
               data-review-refused=""
               role="alert"
             >
@@ -59,7 +59,7 @@ export function Footer(props: {
       )}
       {props.error && (
         <p
-          class="mb-2 flex items-start gap-1.5 font-mono text-[11.5px] text-error"
+          class="mb-2 flex items-start gap-1.5 font-mono text-[0.7188rem] text-error"
           data-review-error=""
           role="alert"
         >
@@ -68,7 +68,7 @@ export function Footer(props: {
         </p>
       )}
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span class="flex items-center gap-1.5 font-mono text-[11.5px] text-muted-foreground">
+        <span class="flex items-center gap-1.5 font-mono text-[0.7188rem] text-muted-foreground">
           <MessageSquareIcon class="size-3.5 text-brand" />
           <span class={cn(over() && 'text-error')}>
             {commentCount(count())} pending
@@ -79,7 +79,7 @@ export function Footer(props: {
           <Button
             size={null}
             variant={null}
-            class="font-mono text-[11.5px] text-muted-foreground hover:text-foreground"
+            class="font-mono text-[0.7188rem] text-muted-foreground hover:text-foreground"
             aria-label="Add overall review note"
             onClick={() => setNoting(true)}
             type="button"

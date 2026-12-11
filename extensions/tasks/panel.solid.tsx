@@ -201,7 +201,7 @@ function Clock(props: { task: TaskGraphNode; tree: TaskTree }) {
         return (
           <span
             class={cn(
-              'shrink-0 text-[10.5px] tabular-nums',
+              'shrink-0 text-[0.6563rem] tabular-nums',
               time().warn && elapsed() >= LONG_RUNNING_WARNING_MS
                 ? 'text-warning'
                 : 'text-muted-foreground/70',
@@ -229,20 +229,20 @@ function TaskRow(props: { task: TaskGraphNode; tree: TaskTree; place: Place }) {
     <>
       <div class="flex min-w-0 pl-3" data-graph-task={props.task.id} title={rawTitle(props.task)}>
         <Guides place={props.place} />
-        <div class="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-3 font-mono text-[11.5px]">
+        <div class="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-3 font-mono text-[0.7188rem]">
           <StatusIcon state={state().icon} />
           <span class="min-w-0 flex-1">
             <span class="flex min-w-0 items-center gap-1.5 overflow-hidden text-foreground/90">
               <span class="shrink-0">{named()?.text ?? props.task.kind}</span>
               <Show when={named()?.who}>
                 {(who) => (
-                  <span class="min-w-0 truncate font-sans text-[12px] text-foreground/90">
+                  <span class="min-w-0 truncate font-sans text-[0.75rem] text-foreground/90">
                     <Address id={who()} />
                   </span>
                 )}
               </Show>
             </span>
-            <span class="flex min-w-0 items-center gap-1.5 text-[10.5px] text-muted-foreground/60">
+            <span class="flex min-w-0 items-center gap-1.5 text-[0.6563rem] text-muted-foreground/60">
               <Show
                 when={!props.task.blocked && named()?.detail}
                 fallback={
@@ -270,7 +270,7 @@ function TaskRow(props: { task: TaskGraphNode; tree: TaskTree; place: Place }) {
           </span>
           <Clock task={props.task} tree={props.tree} />
           <Show when={props.task.abortRequested}>
-            <span class="shrink-0 text-[10.5px] text-warning">aborting</span>
+            <span class="shrink-0 text-[0.6563rem] text-warning">aborting</span>
           </Show>
         </div>
       </div>
@@ -304,7 +304,7 @@ function ConversationRow(props: { id: ConversationId; tree: TaskTree; place: Pla
         <Button
           aria-current={shown() ? 'true' : undefined}
           aria-label={`Open conversation #${props.id}: ${title()}`}
-          class="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left font-mono text-[11.5px] focus-visible:outline-1 focus-visible:outline-ring"
+          class="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left font-mono text-[0.7188rem] focus-visible:outline-1 focus-visible:outline-ring"
           onClick={() => switchConversation(props.id)}
           size={null}
           variant={null}
@@ -313,10 +313,13 @@ function ConversationRow(props: { id: ConversationId; tree: TaskTree; place: Pla
             class={cn('size-3 shrink-0', shown() ? 'text-brand' : 'text-muted-foreground')}
           />
           <span class="min-w-0 flex-1">
-            <span class="block truncate font-sans text-[12px] text-foreground/90" title={title()}>
+            <span
+              class="block truncate font-sans text-[0.75rem] text-foreground/90"
+              title={title()}
+            >
               {title()}
             </span>
-            <span class="flex min-w-0 items-center gap-1.5 text-[10.5px] text-muted-foreground/60">
+            <span class="flex min-w-0 items-center gap-1.5 text-[0.6563rem] text-muted-foreground/60">
               <Show when={feature()}>{(tag) => <FeatureTag feature={tag()} />}</Show>
               <span class="shrink-0">#{props.id}</span>
               <Show when={props.tree.workspaces()?.items[props.id]}>
@@ -391,11 +394,11 @@ function RecentRow(props: { call: RecentCall }) {
   const conversation = () => props.call.conversation
   return (
     <li
-      class="flex min-w-0 items-center gap-1.5 px-3 py-1 font-mono text-[11.5px]"
+      class="flex min-w-0 items-center gap-1.5 px-3 py-1 font-mono text-[0.7188rem]"
       data-recent-call={props.call.id}
       title={props.call.error ?? `${props.call.kind} ${props.call.name}`}
     >
-      <span class="shrink-0 text-[10.5px] text-muted-foreground/70 tabular-nums">
+      <span class="shrink-0 text-[0.6563rem] text-muted-foreground/70 tabular-nums">
         {formatTime(props.call.at, true)}
       </span>
       <span class={cn('min-w-0 truncate', props.call.ok ? 'text-foreground/90' : 'text-error')}>
@@ -409,7 +412,7 @@ function RecentRow(props: { call: RecentCall }) {
         {(id) => (
           <Button
             aria-label={`Open conversation #${id()} of call ${props.call.name}`}
-            class="shrink-0 text-[10.5px] font-normal text-muted-foreground hover:text-foreground"
+            class="shrink-0 text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground"
             onClick={() => switchConversation(id())}
             size={null}
             variant={null}
@@ -418,7 +421,7 @@ function RecentRow(props: { call: RecentCall }) {
           </Button>
         )}
       </Show>
-      <span class="w-12 shrink-0 text-right text-[10.5px] text-muted-foreground/70 tabular-nums">
+      <span class="w-12 shrink-0 text-right text-[0.6563rem] text-muted-foreground/70 tabular-nums">
         {formatDuration(props.call.ms)}
       </span>
     </li>
@@ -445,7 +448,7 @@ function Recent() {
         <Show
           when={recent.data()?.length}
           fallback={
-            <p class="px-3 py-1 font-mono text-[11.5px] text-muted-foreground/70">
+            <p class="px-3 py-1 font-mono text-[0.7188rem] text-muted-foreground/70">
               {recent.loading() ? 'loading…' : 'no calls recorded'}
             </p>
           }
@@ -513,7 +516,7 @@ export function TasksPanel() {
         )}
       </For>
       <Show when={tree.tasks().length === 0}>
-        <div class="px-3 py-6 text-center font-mono text-[11.5px] text-muted-foreground/70">
+        <div class="px-3 py-6 text-center font-mono text-[0.7188rem] text-muted-foreground/70">
           idle · no live tasks
         </div>
       </Show>

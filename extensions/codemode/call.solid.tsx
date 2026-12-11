@@ -78,7 +78,7 @@ function NestedCallRow(props: { call: NestedCall }) {
         {args()}
       </span>
       <Show when={props.call.durationMs !== undefined}>
-        <span class="shrink-0 text-[11px] text-muted-foreground/70 tabular-nums">
+        <span class="shrink-0 text-[0.6875rem] text-muted-foreground/70 tabular-nums">
           {props.call.durationMs}ms
         </span>
       </Show>
@@ -171,7 +171,7 @@ function Script(props: { code: string; id: string }) {
           class="group relative max-h-80 w-full overflow-auto rounded-none border-none bg-terminal"
           data-language="js"
         >
-          <pre class="shiki m-0 overflow-auto px-3 py-2 font-mono text-[12px] leading-[1.6]">
+          <pre class="shiki m-0 overflow-auto px-3 py-2 font-mono text-[0.75rem] leading-[1.6]">
             <HighlightedCode code={props.code} language="js" lineNumbers />
           </pre>
         </div>
@@ -219,7 +219,7 @@ export function CodemodeCall(props: SolidToolProps) {
             {(current) => (
               <>
                 <SummaryText summary={current()} />
-                <span class="pl-2 text-[11px] text-muted-foreground/60">codemode</span>
+                <span class="pl-2 text-[0.6875rem] text-muted-foreground/60">codemode</span>
               </>
             )}
           </Show>

@@ -37,7 +37,7 @@ export async function openUltimate(source: string) {
   }
 }
 
-const label = 'text-[10.5px] tracking-wide text-muted-foreground/70 uppercase'
+const label = 'text-[0.6563rem] tracking-wide text-muted-foreground/70 uppercase'
 const section = 'space-y-1 border-t border-border/70 px-3 py-2'
 const action =
   'h-7 gap-1.5 rounded-sm px-2 text-[length:inherit] font-normal text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -54,7 +54,7 @@ export function HandsOff() {
           </StatusPopoverTrigger>
           <PopoverContent
             align="end"
-            class="flex max-h-(--available-height) w-80 flex-col p-0 font-mono text-[11.5px]"
+            class="flex max-h-(--available-height) w-80 flex-col p-0 font-mono text-[0.7188rem]"
             side="top"
           >
             <GoalSummary goal={active()} />
@@ -71,7 +71,7 @@ function GoalSummary(props: { goal: Goal }) {
   const count = () => props.goal.decisions.length
   return (
     <div class="flex min-h-0 flex-col wrap-anywhere" data-goal-popover={props.goal.id}>
-      <div class="flex items-center gap-2 px-3 pt-2 text-[11px] text-muted-foreground">
+      <div class="flex items-center gap-2 px-3 pt-2 text-[0.6875rem] text-muted-foreground">
         <Flag aria-hidden="true" class="size-3 text-brand" />
         <span class="text-foreground">Hands-off goal {props.goal.id}</span>
         <span class="ml-auto">
@@ -108,8 +108,8 @@ function GoalSummary(props: { goal: Goal }) {
           <ul class="space-y-1.5">
             <For each={props.goal.decisions.slice(-2).toReversed()} keyed={false}>
               {(decision) => (
-                <li class="font-sans text-[12px] leading-snug" data-goal-decision>
-                  <span class="mr-1.5 font-mono text-[10.5px] text-muted-foreground">
+                <li class="font-sans text-[0.75rem] leading-snug" data-goal-decision>
+                  <span class="mr-1.5 font-mono text-[0.6563rem] text-muted-foreground">
                     {formatTime(decision().at)}
                   </span>
                   <span class="text-foreground">{decision().picked}</span>
@@ -151,7 +151,7 @@ function GoalText(props: { text: string }) {
     <div class="px-3 pt-1.5 pb-2">
       <p
         class={[
-          'font-sans text-[12.5px] leading-snug whitespace-pre-wrap text-foreground',
+          'font-sans text-[0.7813rem] leading-snug whitespace-pre-wrap text-foreground',
           { 'line-clamp-3': !expanded() },
         ]}
         ref={paragraph}

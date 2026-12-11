@@ -11,7 +11,7 @@ import { ScriptsDoc } from './refs.ts'
 import type { ShowMeScript } from './refs.ts'
 
 const row =
-  'flex w-full items-start gap-2 border-t border-border/60 px-3 py-2 text-left font-mono text-[11px] font-normal whitespace-normal'
+  'flex w-full items-start gap-2 border-t border-border/60 px-3 py-2 text-left font-mono text-[0.6875rem] font-normal whitespace-normal'
 
 function Line(props: { icon: JSX.Element; children: JSX.Element; class?: string }) {
   return (

@@ -17,7 +17,7 @@ export function LanderComposer(props: SolidComposerProps) {
       {(shown) => (
         <div class={cn(column(props.dock), 'pb-3')}>
           <div
-            class="flex items-center gap-2.5 rounded-lg border border-border/70 bg-muted/30 px-3.5 py-2.5 text-[12.5px] text-muted-foreground"
+            class="flex items-center gap-2.5 rounded-lg border border-border/70 bg-muted/30 px-3.5 py-2.5 text-[0.7813rem] text-muted-foreground"
             data-lander-log={shown()}
           >
             <GitMerge class="size-4 shrink-0 text-brand" />

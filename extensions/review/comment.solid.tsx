@@ -7,7 +7,7 @@ import type { CommentLines } from './lines.web.ts'
 
 function Lines(props: { comment: CommentLines }) {
   return (
-    <span class="font-mono text-[11px] text-muted-foreground">
+    <span class="font-mono text-[0.6875rem] text-muted-foreground">
       {location(props.comment).slice(props.comment.file.length + 1)}
       <span class="text-muted-foreground/60"> · {props.comment.side}</span>
     </span>
@@ -35,7 +35,7 @@ export function Composer(props: {
     <div class="m-2 max-w-3xl font-sans" data-review-composer="">
       <div class="flex items-center gap-2 px-1 pb-1.5">
         <MessageSquareIcon class="size-3.5 text-brand" />
-        <span class="text-[12px] text-foreground/85">Comment on</span>
+        <span class="text-[0.75rem] text-foreground/85">Comment on</span>
         <Lines comment={props.comment} />
         <Button
           aria-label="Cancel review comment"
@@ -86,7 +86,7 @@ export function DraftCard(props: {
     >
       <div class="flex items-center gap-2 px-3 pt-1.5">
         <MessageSquareIcon class="size-3 text-brand/80" />
-        <span class="text-[11px] text-muted-foreground">Pending</span>
+        <span class="text-[0.6875rem] text-muted-foreground">Pending</span>
         <Lines comment={props.comment} />
         <span class="ml-auto flex items-center gap-0.5 opacity-0 transition-opacity group-hover/draft:opacity-100 pointer-coarse:opacity-100">
           <Button
@@ -112,7 +112,7 @@ export function DraftCard(props: {
           </Button>
         </span>
       </div>
-      <p class="px-3 pt-0.5 pb-2 text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90">
+      <p class="px-3 pt-0.5 pb-2 text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground/90">
         {props.comment.text}
       </p>
     </div>

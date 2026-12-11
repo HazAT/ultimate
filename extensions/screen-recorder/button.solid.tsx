@@ -63,7 +63,7 @@ export function recordButton(recorder: ScreenRecorder, supported: () => boolean)
               <Show when={phase().phase === 'idle' && (phase() as { error?: string }).error}>
                 {(error) => (
                   <span
-                    class="line-clamp-2 min-w-0 font-mono text-[11px] leading-tight text-error"
+                    class="line-clamp-2 min-w-0 font-mono text-[0.6875rem] leading-tight text-error"
                     role="alert"
                     title={error()}
                   >
@@ -119,7 +119,7 @@ export function recordButton(recorder: ScreenRecorder, supported: () => boolean)
                 <X class="size-3.5" />
               </Button>
               <span
-                class="flex h-6 items-center gap-1.5 rounded-md bg-error/10 px-2 font-mono text-[11px] text-error tabular-nums group-data-minimal/keel:h-5"
+                class="flex h-6 items-center gap-1.5 rounded-md bg-error/10 px-2 font-mono text-[0.6875rem] text-error tabular-nums group-data-minimal/keel:h-5"
                 title={active().mic ? 'Recording screen and mic' : 'Recording screen, no mic'}
               >
                 <span class="size-1.5 rounded-full bg-error motion-safe:animate-pulse" />

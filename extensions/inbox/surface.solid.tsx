@@ -47,7 +47,7 @@ export function Inbox() {
       <main class="flex min-w-0 flex-1 flex-col">
         <Show when={!phone() || !reading()}>
           <Header>
-            <span class="flex shrink-0 items-center gap-2 text-[13px] font-medium">
+            <span class="flex shrink-0 items-center gap-2 text-[0.8125rem] font-medium">
               <InboxIcon class="size-4 text-muted-foreground" />
               Inbox <Badge count={entries().length} />
             </span>

@@ -93,7 +93,7 @@ export function AutomationsPanel() {
             <Show when={automations().length > 0}>
               <Button
                 aria-label={newLabel}
-                class="-mr-1.5 h-6 gap-1 px-1.5 text-[11.5px] text-muted-foreground hover:text-foreground"
+                class="-mr-1.5 h-6 gap-1 px-1.5 text-[0.7188rem] text-muted-foreground hover:text-foreground"
                 onClick={(event) => edit(event.currentTarget)}
                 ref={newButton}
                 size="xs"
@@ -106,7 +106,7 @@ export function AutomationsPanel() {
           <Switch>
             <Match when={!polled().data && polled().error}>
               <div class="px-3 py-3">
-                <p class="flex items-start gap-1.5 font-mono text-[11.5px] leading-snug text-error">
+                <p class="flex items-start gap-1.5 font-mono text-[0.7188rem] leading-snug text-error">
                   <CircleAlert class="mt-px size-3 shrink-0" />
                   {listError()}
                 </p>
@@ -117,7 +117,7 @@ export function AutomationsPanel() {
                   }
                 >
                   <Button
-                    class="mt-2 h-7 text-[12px]"
+                    class="mt-2 h-7 text-[0.75rem]"
                     onClick={() => openPanel('extensions')}
                     size="sm"
                     variant="outline"
@@ -128,18 +128,18 @@ export function AutomationsPanel() {
               </div>
             </Match>
             <Match when={!polled().data}>
-              <p class="px-3 py-2 font-mono text-[11.5px] text-muted-foreground">loading…</p>
+              <p class="px-3 py-2 font-mono text-[0.7188rem] text-muted-foreground">loading…</p>
             </Match>
             <Match when={automations().length === 0}>
               <div class="flex flex-col items-center px-6 pt-8 pb-6 text-center">
                 <Timer class="size-5 text-muted-foreground/60" />
-                <p class="mt-2.5 text-[12.5px] leading-relaxed text-muted-foreground">
+                <p class="mt-2.5 text-[0.7813rem] leading-relaxed text-muted-foreground">
                   Run a prompt on a schedule, or have a script watch for something and wake you when
                   it happens.
                 </p>
                 <Button
                   aria-label={newLabel}
-                  class="mt-3.5 h-7 gap-1.5 text-[12px]"
+                  class="mt-3.5 h-7 gap-1.5 text-[0.75rem]"
                   onClick={(event) => edit(event.currentTarget)}
                   ref={newButton}
                   size="sm"

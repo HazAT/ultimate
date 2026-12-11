@@ -56,7 +56,7 @@ export function LiveLines(props: {
     <Show
       when={!paused()}
       fallback={
-        <div class="flex flex-col gap-1 font-mono text-[12px] text-muted-foreground">
+        <div class="flex flex-col gap-1 font-mono text-[0.75rem] text-muted-foreground">
           <span class="flex items-center gap-2 text-warning" data-paused-run>
             <Pause aria-hidden="true" class="size-3" />
             paused · runs on Play
@@ -67,7 +67,7 @@ export function LiveLines(props: {
       <Show
         when={retry() || props.live.generation?.deferred || compactions().length > 0 || working()}
       >
-        <div class="flex flex-col gap-1 font-mono text-[12px] text-muted-foreground">
+        <div class="flex flex-col gap-1 font-mono text-[0.75rem] text-muted-foreground">
           <Show when={retry()}>
             {(pending) => (
               <span class="flex items-center gap-1.5 text-warning">

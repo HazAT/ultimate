@@ -22,7 +22,7 @@ export function ProjectChip() {
   return (
     <Show when={system() && (name() || preview())}>
       <span
-        class="flex h-7 min-w-0 shrink items-center gap-1.5 rounded-md px-2 font-sans text-[13px] font-medium text-foreground/90"
+        class="flex h-7 min-w-0 shrink items-center gap-1.5 rounded-md px-2 font-sans text-[0.8125rem] font-medium text-foreground/90"
         title={system()?.project.root}
       >
         <Show when={preview()}>
@@ -99,7 +99,7 @@ function Brand() {
         ULTIMATE
         <Show when={current()?.id !== HOME && current()}>
           {(surface) => (
-            <span class="flex items-center gap-1.5 text-[12px] font-medium tracking-normal text-foreground">
+            <span class="flex items-center gap-1.5 text-[0.75rem] font-medium tracking-normal text-foreground">
               <Show when={surface().icon}>
                 {(icon) => <ContributedIcon class="size-3.5 text-muted-foreground" icon={icon()} />}
               </Show>
@@ -118,7 +118,10 @@ function SurfaceItems() {
   const shown = useStore((state) => state.ui.surface?.id)
   const keysOf = useCommandKeys()
   return (
-    <nav class="flex h-[35px] shrink-0 items-stretch gap-4 max-md:hidden" data-ui="surface-tabs">
+    <nav
+      class="flex min-h-[2.1875rem] shrink-0 items-stretch gap-4 max-md:hidden"
+      data-ui="surface-tabs"
+    >
       <For each={surfaces()} keyed={(surface) => `${surface.extension}:${surface.id}`}>
         {(surface) => {
           const active = () => surface().id === shown()
@@ -128,7 +131,7 @@ function SurfaceItems() {
               {...trigger}
               aria-current={active() ? 'page' : undefined}
               class={cn(
-                'h-auto items-center gap-1.5 rounded-none border-y-2 border-transparent px-0.5 font-mono text-[11.5px] font-normal lowercase transition-colors outline-none hover:text-foreground focus-visible:border-transparent focus-visible:text-foreground focus-visible:ring-0',
+                'h-auto items-center gap-1.5 rounded-none border-y-2 border-transparent px-0.5 font-mono text-[0.7188rem] font-normal lowercase transition-colors outline-none hover:text-foreground focus-visible:border-transparent focus-visible:text-foreground focus-visible:ring-0',
                 active() && 'border-b-brand text-foreground focus-visible:border-b-brand',
               )}
               data-selected={active() || undefined}
@@ -182,7 +185,7 @@ export function TitleBar() {
   return (
     <Show when={viewport() !== 'phone' || !header()}>
       <div
-        class="flex h-9 shrink-0 items-center gap-3 overflow-hidden border-b border-border/70 bg-sidebar pr-3 font-mono text-[11.5px] text-muted-foreground"
+        class="flex h-9 shrink-0 items-center gap-3 overflow-hidden border-b border-border/70 bg-sidebar pr-3 font-mono text-[0.7188rem] text-muted-foreground"
         data-ui="titlebar"
       >
         <div class="flex min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap">
@@ -204,7 +207,7 @@ export function TitleBar() {
           <Slot fallback={inlineFailure} name="titlebar.right" />
           <Button
             aria-label="Command palette"
-            class="-mr-1 h-6 gap-1.5 px-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground max-lg:hidden"
+            class="-mr-1 h-6 gap-1.5 px-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground max-lg:hidden"
             onClick={actions.openPalette}
             size="sm"
             variant="ghost"

@@ -8,7 +8,7 @@ export function Frame(props: { controls?: JSX.Element; children: JSX.Element }) 
   return (
     <>
       <Header>
-        <span class="flex shrink-0 items-center gap-2 text-[13px] font-medium">
+        <span class="flex shrink-0 items-center gap-2 text-[0.8125rem] font-medium">
           <FileDiffIcon class="size-4 text-muted-foreground" />
           <span class="max-md:hidden">Review</span>
         </span>
@@ -22,7 +22,7 @@ export function Frame(props: { controls?: JSX.Element; children: JSX.Element }) 
 
 export function Notice(props: { children: JSX.Element }) {
   return (
-    <p class="flex-1 py-10 text-center font-mono text-[11.5px] text-muted-foreground/70">
+    <p class="flex-1 py-10 text-center font-mono text-[0.7188rem] text-muted-foreground/70">
       {props.children}
     </p>
   )

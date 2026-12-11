@@ -145,7 +145,7 @@ export function SideChatTurnView(props: {
     <Message class="group/message mt-3 first:mt-0" data-side-chat-turn={props.turn.key} from="user">
       <MessageContent>
         <Show when={data().audio}>
-          <div class="flex min-w-0 items-center gap-2 font-mono text-[11px] text-muted-foreground">
+          <div class="flex min-w-0 items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
             <span class="inline-flex shrink-0 items-center gap-1 tabular-nums">
               <Mic class="size-3" />
               {data().seconds?.toFixed(1)} s
@@ -166,7 +166,7 @@ export function SideChatTurnView(props: {
         <Show
           when={!failed()}
           fallback={
-            <p class="font-mono text-[12px] text-error">
+            <p class="font-mono text-[0.75rem] text-error">
               {data().audio ? 'Transcription failed: ' : 'Not sent: '}
               {failed()}
             </p>
@@ -179,12 +179,12 @@ export function SideChatTurnView(props: {
                 <Show
                   when={said() === undefined}
                   fallback={
-                    <span class="font-mono text-[12px] text-muted-foreground">
+                    <span class="font-mono text-[0.75rem] text-muted-foreground">
                       {archived() ? 'Transcript unavailable' : 'no words heard in the transcript'}
                     </span>
                   }
                 >
-                  <Shimmer class="font-mono text-[12px]">transcribing…</Shimmer>
+                  <Shimmer class="font-mono text-[0.75rem]">transcribing…</Shimmer>
                 </Show>
               </Show>
             }

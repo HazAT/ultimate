@@ -550,7 +550,7 @@ export function ReplayStrip() {
               data-showme-stage
             />
             <div
-              class="fixed inset-x-0 top-0 z-50 flex h-9 items-center gap-2.5 border-b border-brand/40 bg-sidebar pr-1.5 pl-3 font-mono text-[11px] text-muted-foreground"
+              class="fixed inset-x-0 top-0 z-50 flex h-9 items-center gap-2.5 border-b border-brand/40 bg-sidebar pr-1.5 pl-3 font-mono text-[0.6875rem] text-muted-foreground"
               data-showme-strip
             >
               <MousePointer2
@@ -563,7 +563,7 @@ export function ReplayStrip() {
               <span
                 aria-live="polite"
                 class={cn(
-                  'line-clamp-2 min-w-0 flex-1 font-sans text-[12.5px] leading-[15px] text-foreground',
+                  'line-clamp-2 min-w-0 flex-1 font-sans text-[0.7813rem] leading-[0.9375rem] text-foreground',
                   trouble() && 'text-warning',
                 )}
                 data-showme-line

@@ -55,7 +55,7 @@ export function PreparedCard(props: { entry: EntryRecord }) {
         when={doc()?.prepared?.at === at() && doc()?.prepared}
         fallback={
           <Card data-dream-prepared="replaced">
-            <p class="flex items-center gap-2 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+            <p class="flex items-center gap-2 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
               <MoonIcon class="size-3.5" />
               Next chapter prepared {formatTime(at()!)} · replaced by a later one
             </p>
@@ -87,7 +87,7 @@ export function NextChapter(props: {
       class={props.class}
       data-dream-prepared={props.prepared.chapter}
     >
-      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <MoonStarIcon class="size-3.5 text-brand" />
         <span class="text-foreground">Next chapter prepared</span>
         <span>{formatTime(props.prepared.at)}</span>
@@ -95,7 +95,7 @@ export function NextChapter(props: {
       <ul class="space-y-1.5 px-4 pt-4 pb-3" data-dream-learned>
         <For each={props.prepared.learned}>
           {(line) => (
-            <li class="border-l-2 border-brand/30 pl-3 text-[14.5px] leading-snug text-foreground/90">
+            <li class="border-l-2 border-brand/30 pl-3 text-[0.9063rem] leading-snug text-foreground/90">
               {line}
             </li>
           )}
@@ -104,12 +104,12 @@ export function NextChapter(props: {
       <Collapsible class="group/handoff px-4 pb-3" data-dream-handoff>
         <CollapsibleTrigger
           aria-label={`Read my handover in the ${props.name}`}
-          class="flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+          class="flex items-center gap-1 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
         >
           <ChevronRightIcon class="size-3 transition-transform group-data-open/handoff:rotate-90 motion-reduce:transition-none" />
           Read my handover
         </CollapsibleTrigger>
-        <CollapsibleContent class="pt-2 text-[13px] leading-relaxed">
+        <CollapsibleContent class="pt-2 text-[0.8125rem] leading-relaxed">
           <Markdown text={props.prepared.handoff} />
         </CollapsibleContent>
       </Collapsible>
@@ -148,22 +148,22 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
         <MoonIcon class="mt-0.5 size-4 shrink-0 text-brand" />
         <div class="min-w-0 flex-1 space-y-2.5">
           <div class="space-y-0.5">
-            <p class="text-[13px] text-foreground">
+            <p class="text-[0.8125rem] text-foreground">
               {props.failed ? 'Try falling asleep again' : 'Fall asleep'}
             </p>
-            <p class="text-[12px] leading-relaxed text-muted-foreground">
+            <p class="text-[0.75rem] leading-relaxed text-muted-foreground">
               I carry my memory, open work and this handover into a fresh chapter and wake up there.
               This one stays on disk; you can come back any time.
             </p>
           </div>
-          <label class="flex max-w-full items-center rounded-md border border-border bg-background font-mono text-[12.5px] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/30 sm:w-fit">
+          <label class="flex max-w-full items-center rounded-md border border-border bg-background font-mono text-[0.7813rem] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/30 sm:w-fit">
             <span class="shrink-0 border-r border-border/70 px-2 py-1 text-muted-foreground">
               Chapter {number()} ·
             </span>
             <Input
               aria-invalid={invalid() || taken() ? 'true' : undefined}
               aria-label={`Name of the new chapter in the ${props.name}`}
-              class="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent px-2 py-1 text-[12.5px] text-foreground outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0 sm:w-56 sm:flex-none"
+              class="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent px-2 py-1 text-[0.7813rem] text-foreground outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0 sm:w-56 sm:flex-none"
               data-dream-chapter-name
               disabled={starting()}
               maxlength={40}
@@ -183,7 +183,7 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
             />
           </label>
           {(taken() || (invalid() && name())) && (
-            <p class="text-[11.5px] text-warning">
+            <p class="text-[0.7188rem] text-warning">
               {taken()
                 ? `There already is a chapter ${name()}; pick another name, or switch to it from Chapters.`
                 : 'Lowercase letters, digits and dashes, up to 40.'}
@@ -192,14 +192,14 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
           {blocked() && (
             <div class="space-y-1.5">
               <BusyBlocker busy={busy()} />
-              <p class="text-[12px] leading-relaxed text-muted-foreground">
+              <p class="text-[0.75rem] leading-relaxed text-muted-foreground">
                 This wait clears automatically when they finish. Then press Fall asleep to switch
                 chapters.
               </p>
             </div>
           )}
           {refusal() && (
-            <p class="text-[12px] leading-relaxed" role="alert">
+            <p class="text-[0.75rem] leading-relaxed" role="alert">
               <span class="text-error">Didn't start.</span>{' '}
               <span class="text-muted-foreground">{refusal()}</span>
             </p>
@@ -221,7 +221,7 @@ function Ready(props: { name: string; prepared: Prepared; failed?: Sleep }) {
               )}
               Fall asleep
             </Button>
-            <span class="font-mono text-[11px] text-muted-foreground">
+            <span class="font-mono text-[0.6875rem] text-muted-foreground">
               under a minute · no model · restarts the server
             </span>
           </div>
@@ -240,25 +240,25 @@ function Failed(props: { sleep: Sleep }) {
       data-dream-sleep="failed"
       role="alert"
     >
-      <p class="flex items-center gap-2 text-[12.5px] text-foreground">
+      <p class="flex items-center gap-2 text-[0.7813rem] text-foreground">
         <Moon status="failed" />
         Falling asleep failed
-        <span class="ml-auto font-mono text-[11px] text-muted-foreground">
+        <span class="ml-auto font-mono text-[0.6875rem] text-muted-foreground">
           {formatTime(props.sleep.at)}
         </span>
       </p>
       {(backup()?.id || backup()?.skipped) && (
-        <p class="mt-1 font-mono text-[11px] text-muted-foreground">
+        <p class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">
           {backup()?.id && `backed up ${backup()?.id?.slice(0, 12)}`}
           {backup()?.skipped && `backup skipped: ${backup()?.skipped}`}
         </p>
       )}
       {props.sleep.error && (
-        <p class="mt-1.5 font-mono text-[11px] leading-relaxed break-words text-error/90">
+        <p class="mt-1.5 font-mono text-[0.6875rem] leading-relaxed break-words text-error/90">
           {props.sleep.error.replace(/^Error: /, '')}
         </p>
       )}
-      <p class="mt-2 text-[12px] text-muted-foreground">
+      <p class="mt-2 text-[0.75rem] text-muted-foreground">
         Nothing moved: we're still in{' '}
         <span class="text-foreground">
           <Show when={chapters()} fallback="this chapter">
@@ -288,7 +288,7 @@ function Progress(props: { sleep: Sleep }) {
       when={running()}
       fallback={
         <section
-          class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 px-4 py-2.5 text-[12px]"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 px-4 py-2.5 text-[0.75rem]"
           data-dream-sleep="asleep"
         >
           <MoonIcon class="size-3.5 text-brand" />
@@ -300,7 +300,7 @@ function Progress(props: { sleep: Sleep }) {
             <Button
               size={null}
               variant={null}
-              class="ml-auto font-mono text-[11px] font-normal text-foreground/85 hover:text-foreground"
+              class="ml-auto font-mono text-[0.6875rem] font-normal text-foreground/85 hover:text-foreground"
               onClick={() => setChapters(true)}
               type="button"
             >
@@ -315,9 +315,9 @@ function Progress(props: { sleep: Sleep }) {
         class="border-t border-border/60 px-4 pt-3 pb-3.5"
         data-dream-sleep={props.sleep.phase}
       >
-        <p class="flex flex-wrap items-baseline gap-x-2 text-[13px] text-foreground">
+        <p class="flex flex-wrap items-baseline gap-x-2 text-[0.8125rem] text-foreground">
           Falling asleep
-          <span class="font-mono text-[11.5px] text-muted-foreground">into {label()}</span>
+          <span class="font-mono text-[0.7188rem] text-muted-foreground">into {label()}</span>
         </p>
         <ol class="mt-2 space-y-1.5">
           <For each={STEPS}>
@@ -326,7 +326,7 @@ function Progress(props: { sleep: Sleep }) {
                 index() < current() ? 'done' : index() === current() ? 'running' : 'waiting'
               return (
                 <li data-status={status()} data-step={step}>
-                  <div class="grid grid-cols-[0.75rem_minmax(0,1fr)_auto] items-baseline gap-x-2 text-[12px] leading-5">
+                  <div class="grid grid-cols-[0.75rem_minmax(0,1fr)_auto] items-baseline gap-x-2 text-[0.75rem] leading-5">
                     <Moon class="translate-y-0.5 self-start" status={status()} />
                     <span
                       class={status() === 'waiting' ? 'text-muted-foreground' : 'text-foreground'}
@@ -335,7 +335,7 @@ function Progress(props: { sleep: Sleep }) {
                       <span class="text-muted-foreground"> {detail(step, props.sleep)}</span>
                     </span>
                     {status() === 'running' && (
-                      <span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+                      <span class="font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
                         {elapsed(now(), props.sleep.at)}
                       </span>
                     )}
@@ -345,7 +345,7 @@ function Progress(props: { sleep: Sleep }) {
             }}
           </For>
         </ol>
-        <p class="mt-2.5 text-[11.5px] text-muted-foreground">
+        <p class="mt-2.5 text-[0.7188rem] text-muted-foreground">
           Start no other work until I'm asleep — anything that starts now cancels the switch.
         </p>
       </section>

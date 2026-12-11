@@ -33,8 +33,8 @@ export function Zero(props: { today: readonly Answered[] }) {
         <span class="flex size-10 items-center justify-center rounded-full bg-muted/60">
           <Check class="size-5 text-muted-foreground" />
         </span>
-        <h2 class="mt-4 text-[17px] font-semibold tracking-[-0.01em]">Nothing waits on you</h2>
-        <p class="mt-1 text-[14px] text-muted-foreground">Every branch has what it needs.</p>
+        <h2 class="mt-4 text-[1.0625rem] font-semibold tracking-[-0.01em]">Nothing waits on you</h2>
+        <p class="mt-1 text-[0.875rem] text-muted-foreground">Every branch has what it needs.</p>
         <Button class="mt-6" onClick={(_, { source }) => backToUltimate(source)}>
           Back to @ultimate
         </Button>
@@ -48,20 +48,20 @@ export function Zero(props: { today: readonly Answered[] }) {
                   <span class="max-w-44 shrink-0">
                     <Show
                       when={row().conversation}
-                      fallback={<span class="font-mono text-[10.5px]">{row().from}</span>}
+                      fallback={<span class="font-mono text-[0.6563rem]">{row().from}</span>}
                     >
                       {(id) => (
                         <ConversationRef
-                          class="font-mono text-[10.5px] text-muted-foreground/70"
+                          class="font-mono text-[0.6563rem] text-muted-foreground/70"
                           id={id()}
                         />
                       )}
                     </Show>
                   </span>
-                  <span class="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
+                  <span class="min-w-0 flex-1 truncate text-[0.8125rem] text-muted-foreground">
                     {row().title}
                   </span>
-                  <span class="shrink-0 font-mono text-[11px] text-muted-foreground/70">
+                  <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground/70">
                     {formatTime(row().at)}
                   </span>
                 </div>
@@ -77,7 +77,7 @@ export function Zero(props: { today: readonly Answered[] }) {
 export function Badge(props: { count: number }) {
   return (
     <Show when={props.count > 0}>
-      <span class={cn('font-mono text-[11px]', amber)}>{props.count}</span>
+      <span class={cn('font-mono text-[0.6875rem]', amber)}>{props.count}</span>
     </Show>
   )
 }
@@ -106,14 +106,14 @@ export function SidebarRow(props: { count: number; oldest?: number; active: bool
       <Inbox class={cn('size-3 shrink-0', props.count > 0 ? amber : 'text-muted-foreground')} />
       <span
         class={cn(
-          'min-w-0 flex-1 truncate font-mono text-[10.5px]',
+          'min-w-0 flex-1 truncate font-mono text-[0.6563rem]',
           props.count > 0 ? amber : 'text-foreground/70',
         )}
       >
         Inbox{props.count > 0 ? ` · ${props.count}` : ''}
       </span>
       <Show when={props.oldest !== undefined}>
-        <span class="shrink-0 font-mono text-[10px] text-muted-foreground">
+        <span class="shrink-0 font-mono text-[0.625rem] text-muted-foreground">
           oldest {formatAgo(props.oldest!, now())}
         </span>
       </Show>

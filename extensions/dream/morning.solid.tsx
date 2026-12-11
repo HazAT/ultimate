@@ -69,13 +69,13 @@ function Morning(props: { data: ChapterEntry; at?: number }) {
   const sideChats = useEnabled('side-chat')
   return (
     <Card data-dream-morning={props.data.name}>
-      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <SunriseIcon class="size-3.5 text-brand" />
         <span class="text-foreground">{chapterLabel(props.data.number, props.data.name)}</span>
         <span>{props.at === undefined ? 'woke up' : `woke up ${formatTime(props.at)}`}</span>
       </header>
       <div class="space-y-3 px-4 pt-3.5 pb-3">
-        <p class="text-[13px] leading-relaxed text-muted-foreground">
+        <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
           A fresh start after{' '}
           <span class="text-foreground">
             {chapterLabel(props.data.from.number, props.data.from.name)}
@@ -86,7 +86,7 @@ function Morning(props: { data: ChapterEntry; at?: number }) {
           <ul class="space-y-1">
             <For each={props.data.learned}>
               {(line) => (
-                <li class="border-l-2 border-brand/30 pl-3 text-[13.5px] leading-snug text-foreground/85">
+                <li class="border-l-2 border-brand/30 pl-3 text-[0.8438rem] leading-snug text-foreground/85">
                   {line}
                 </li>
               )}
@@ -109,7 +109,7 @@ function Carried(props: { counts: Seed['counts'] }) {
       .map((kind) => `${props.counts[kind]} ${nouns[kind][props.counts[kind] === 1 ? 0 : 1]}`)
       .join(' · ')
   return (
-    <p class="font-mono text-[11px] text-muted-foreground" data-dream-carried>
+    <p class="font-mono text-[0.6875rem] text-muted-foreground" data-dream-carried>
       <span class="text-foreground/80">Carried</span>{' '}
       {parts() || 'nothing: no memory or open work came along'}
     </p>
@@ -186,17 +186,17 @@ function Awake(props: { data: ChapterEntry }) {
             )}
             Check that I'm awake
           </Button>
-          <span class="min-w-0 flex-1 text-[12px] leading-snug text-muted-foreground">
+          <span class="min-w-0 flex-1 text-[0.75rem] leading-snug text-muted-foreground">
             {waking()
               ? 'Still waking up…'
               : 'A side chat asks me what this project is, what is open, our rules and who we are.'}
           </span>
-          {failure() && <p class="w-full text-[12px] text-error">{failure()}</p>}
+          {failure() && <p class="w-full text-[0.75rem] text-error">{failure()}</p>}
         </div>
       }
     >
       <Match when={check()?.ended && check()!.ended!.reason !== 'fresh'}>
-        <div class={cn(footer, 'text-[12px]')} data-dream-awake="checked">
+        <div class={cn(footer, 'text-[0.75rem]')} data-dream-awake="checked">
           <span class="flex items-center gap-1.5 text-foreground">
             <CheckIcon class="size-3.5 text-success" />
             Awake and checked
@@ -214,17 +214,17 @@ function Awake(props: { data: ChapterEntry }) {
           >
             Check again
           </Button>
-          {failure() && <p class="w-full text-[12px] text-error">{failure()}</p>}
+          {failure() && <p class="w-full text-[0.75rem] text-error">{failure()}</p>}
         </div>
       </Match>
       <Match when={check()?.ended?.reason === 'fresh'}>
         <>
           <Off data={props.data} onAgain={open} opening={opening() || !!waking()} />
-          {failure() && <p class="px-4 pb-2.5 text-[12px] text-error">{failure()}</p>}
+          {failure() && <p class="px-4 pb-2.5 text-[0.75rem] text-error">{failure()}</p>}
         </>
       </Match>
       <Match when={check()?.open}>
-        <div class={cn(footer, 'text-[12px]')} data-dream-awake="checking">
+        <div class={cn(footer, 'text-[0.75rem]')} data-dream-awake="checking">
           <span class="flex items-center gap-1.5 text-muted-foreground">
             <GitForkIcon class="size-3.5 text-brand" />
             Checking in a side chat
@@ -265,7 +265,7 @@ function Off(props: {
   }
   return (
     <div class="space-y-2.5 border-t border-border/60 px-4 pt-3 pb-3.5" data-dream-awake="off">
-      <p class="flex items-start gap-2 text-[12.5px] leading-relaxed">
+      <p class="flex items-start gap-2 text-[0.7813rem] leading-relaxed">
         <Trash2Icon class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         <span class="text-muted-foreground">
           <span class="text-foreground">You started fresh on the check.</span> If something is off

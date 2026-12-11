@@ -69,7 +69,7 @@ export function Tag(props: { children: JSX.Element; class?: string }) {
   return (
     <span
       class={cn(
-        'shrink-0 rounded-sm border border-border/80 px-1 font-mono text-[10px] leading-4 text-muted-foreground',
+        'shrink-0 rounded-sm border border-border/80 px-1 font-mono text-[0.625rem] leading-4 text-muted-foreground',
         props.class,
       )}
     >
@@ -124,7 +124,7 @@ function Criteria(props: { items: string[]; checks: Checks }) {
                 <Show when={estimate()}>
                   {(value) => (
                     <span
-                      class="block font-mono text-[10.5px] text-muted-foreground/70"
+                      class="block font-mono text-[0.6563rem] text-muted-foreground/70"
                       title="Estimated from the coordinator's recent work, not confirmed"
                     >
                       ~ {value().state === 'looks_done' ? 'looks done' : 'in progress'}
@@ -183,9 +183,9 @@ function EpicBody(props: { body: string; checks: Checks; criteria: boolean }) {
 
 function Note(props: { note: Task['notes'][number]; clamp?: boolean }) {
   return (
-    <p class="flex min-w-0 gap-1.5 font-sans text-[12px] leading-snug text-muted-foreground">
+    <p class="flex min-w-0 gap-1.5 font-sans text-[0.75rem] leading-snug text-muted-foreground">
       <span
-        class="shrink-0 pt-px font-mono text-[10.5px] text-muted-foreground/60 tabular-nums"
+        class="shrink-0 pt-px font-mono text-[0.6563rem] text-muted-foreground/60 tabular-nums"
         title={props.note.at}
       >
         {formatTime(props.note.at)}
@@ -208,7 +208,7 @@ function IsolateRow(props: { child: ConversationId; coordinator: ConversationId 
   return (
     <Show when={data()}>
       {(isolate) => (
-        <div class="font-mono text-[11px] text-muted-foreground">
+        <div class="font-mono text-[0.6875rem] text-muted-foreground">
           <div class="flex h-6 min-w-0 items-center gap-1.5">
             <GitBranch class="size-3 shrink-0" />
             <span class="min-w-0 truncate" title={`${isolate().branch}\n${isolate().path}`}>
@@ -229,7 +229,7 @@ function IsolateRow(props: { child: ConversationId; coordinator: ConversationId 
             </Tag>
             <Show when={isolate().ahead !== null}>
               <span
-                class="shrink-0 text-[10.5px] text-muted-foreground/80"
+                class="shrink-0 text-[0.6563rem] text-muted-foreground/80"
                 title={`${isolate().ahead} commit${isolate().ahead === 1 ? '' : 's'} on the branch that the parent checkout does not have`}
               >
                 ↑{isolate().ahead}
@@ -247,7 +247,7 @@ function ChildLink(props: { id: ConversationId; task: string }) {
   return (
     <Button
       aria-label={`Open linked branch ${props.id} for task ${props.task}`}
-      class="h-5 shrink-0 gap-1 px-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+      class="h-5 shrink-0 gap-1 px-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
       onClick={() => switchConversation(props.id)}
       size="xs"
       title={child()?.title ?? `Show conversation #${props.id}`}
@@ -281,7 +281,7 @@ function CopyLink(props: { coordinator: ConversationId; id: string; class?: stri
     <Button
       aria-label={`Copy plan link #${props.coordinator}/${props.id}`}
       class={cn(
-        'h-5 shrink-0 gap-1 px-1.5 font-mono text-[11px] text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-foreground focus-visible:opacity-100 pointer-coarse:opacity-100',
+        'h-5 shrink-0 gap-1 px-1.5 font-mono text-[0.6875rem] text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-foreground focus-visible:opacity-100 pointer-coarse:opacity-100',
         copied() && 'opacity-100',
         props.class,
       )}
@@ -340,10 +340,10 @@ function TaskRow(props: PlanRows & { task: Task }) {
         class="group/task flex h-7 w-full min-w-0 items-center gap-1.5 px-3 text-left hover:bg-accent/40"
       >
         <StatusIcon status={task().status} />
-        <span class="shrink-0 font-mono text-[11px] text-muted-foreground">{task().key}</span>
+        <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">{task().key}</span>
         <span
           class={cn(
-            'min-w-0 flex-1 truncate text-[12.5px] text-foreground/90',
+            'min-w-0 flex-1 truncate text-[0.7813rem] text-foreground/90',
             task().status === 'canceled' && 'text-muted-foreground line-through',
           )}
           title={task().title}
@@ -353,7 +353,7 @@ function TaskRow(props: PlanRows & { task: Task }) {
         <ChevronRight class="size-3 shrink-0 text-muted-foreground/70 transition-transform group-data-open/task:rotate-90" />
       </CollapsibleTrigger>
       <div class="space-y-0.5 pr-3 pb-1.5 pl-8">
-        <div class="flex h-5 min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+        <div class="flex h-5 min-w-0 items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground">
           <StatusChip status={task().status} />
           <Tag>{task().role}</Tag>
           <Show when={task().deps.length > 0}>
@@ -386,7 +386,7 @@ function TaskRow(props: PlanRows & { task: Task }) {
         </Show>
         <Show when={task().verdict}>
           {(verdict) => (
-            <div class="rounded-md border border-border/70 bg-card/50 px-3 py-2 text-[12.5px]">
+            <div class="rounded-md border border-border/70 bg-card/50 px-3 py-2 text-[0.7813rem]">
               <div class="pb-1 section-label">Verdict</div>
               <LiteralPlanText>{verdict()}</LiteralPlanText>
             </div>
@@ -404,7 +404,7 @@ function TaskRow(props: PlanRows & { task: Task }) {
                   <Show when={task().notes.length > 1}>
                     <Button
                       aria-label={`Show all notes for ${task().key} in #${props.coordinator}`}
-                      class="shrink-0 font-mono text-[10.5px] font-normal text-muted-foreground/70 hover:text-foreground"
+                      class="shrink-0 font-mono text-[0.6563rem] font-normal text-muted-foreground/70 hover:text-foreground"
                       onClick={() => setOpen(true)}
                       size={null}
                       variant={null}
@@ -418,7 +418,7 @@ function TaskRow(props: PlanRows & { task: Task }) {
           }
         >
           <div class="space-y-2 pt-1">
-            <div class="text-[12.5px] text-foreground/90">
+            <div class="text-[0.7813rem] text-foreground/90">
               <LiteralPlanText>{task().description}</LiteralPlanText>
             </div>
             <Show when={task().notes.length > 0}>
@@ -471,14 +471,16 @@ function EpicCard(props: PlanRows & { epic: Epic }) {
           class="flex w-full min-w-0 items-center gap-1.5 px-3 py-2 text-left hover:bg-accent/40"
         >
           <ChevronRight class="size-3 shrink-0 text-muted-foreground/70 transition-transform group-data-open/epic:rotate-90" />
-          <span class="shrink-0 font-mono text-[11px] text-muted-foreground">{epic().key}</span>
-          <span class="min-w-0 flex-1 truncate text-[13px] font-medium" title={epic().title}>
+          <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">
+            {epic().key}
+          </span>
+          <span class="min-w-0 flex-1 truncate text-[0.8125rem] font-medium" title={epic().title}>
             {epic().title}
           </span>
           <StatusChip status={epic().status} />
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <div class="mx-3 mb-2 rounded-md border border-border/70 bg-card/50 px-3 py-2 text-[12.5px]">
+          <div class="mx-3 mb-2 rounded-md border border-border/70 bg-card/50 px-3 py-2 text-[0.7813rem]">
             <EpicBody body={epic().body} checks={checks} criteria={!!criteria()} />
           </div>
         </CollapsibleContent>
@@ -487,7 +489,7 @@ function EpicCard(props: PlanRows & { epic: Epic }) {
         {(verdict) => (
           <div
             class={cn(
-              'mx-3 mb-2 rounded-md border px-3 py-2 text-[12.5px]',
+              'mx-3 mb-2 rounded-md border px-3 py-2 text-[0.7813rem]',
               approved() ? 'border-success/40 bg-success/5' : 'border-border/70 bg-card/50',
             )}
           >
@@ -506,7 +508,7 @@ function EpicCard(props: PlanRows & { epic: Epic }) {
       <Show
         when={list().length > 0 || criteria()}
         fallback={
-          <p class="px-3 pb-2 font-sans text-[12px] text-muted-foreground/70">
+          <p class="px-3 pb-2 font-sans text-[0.75rem] text-muted-foreground/70">
             Worked directly by the coordinator.
           </p>
         }
@@ -522,7 +524,7 @@ function EpicCard(props: PlanRows & { epic: Epic }) {
       </Show>
       <Show when={criteria()}>
         {(items) => (
-          <div class="px-3 pb-2 text-[12.5px]">
+          <div class="px-3 pb-2 text-[0.7813rem]">
             <Criteria checks={checks} items={items()} />
           </div>
         )}
@@ -569,7 +571,7 @@ export function PlanBody(props: Omit<PlanRows, 'tasks'> & { plan: Plan }) {
     <Show
       when={epics().length > 0}
       fallback={
-        <p class="px-3 py-2 font-sans text-[12px] text-muted-foreground/70">No epics yet.</p>
+        <p class="px-3 py-2 font-sans text-[0.75rem] text-muted-foreground/70">No epics yet.</p>
       }
     >
       <For each={open()} keyed={(epic) => epic.key}>
@@ -585,7 +587,7 @@ export function PlanBody(props: Omit<PlanRows, 'tasks'> & { plan: Plan }) {
         >
           <CollapsibleTrigger
             aria-label={`Show completed epics in #${props.coordinator}`}
-            class="flex w-full items-center gap-1.5 px-3 py-2 text-left font-mono text-[11px] text-muted-foreground hover:bg-accent/40"
+            class="flex w-full items-center gap-1.5 px-3 py-2 text-left font-mono text-[0.6875rem] text-muted-foreground hover:bg-accent/40"
           >
             <ChevronRight class="size-3 shrink-0 text-muted-foreground/70 transition-transform group-data-open/done:rotate-90" />
             {done().length} done epic{done().length === 1 ? '' : 's'}

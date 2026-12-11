@@ -23,7 +23,10 @@ export function Diff(props: { rows: readonly DiffRow[]; class?: string; caret?: 
   )
   return (
     <div
-      class={cn('overflow-auto bg-terminal py-1 font-mono text-[12px] leading-[1.6]', props.class)}
+      class={cn(
+        'overflow-auto bg-terminal py-1 font-mono text-[0.75rem] leading-[1.6]',
+        props.class,
+      )}
       ref={scroller}
     >
       <Show when={props.caret && props.rows.length === 0}>

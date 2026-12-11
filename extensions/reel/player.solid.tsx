@@ -164,7 +164,7 @@ export function Player(props: {
         <DialogDescription class="sr-only">
           The screenshots this branch took, played in order.
         </DialogDescription>
-        <header class="flex h-10 shrink-0 items-center gap-2 border-b border-border/60 px-3 font-mono text-[11px] text-muted-foreground">
+        <header class="flex h-10 shrink-0 items-center gap-2 border-b border-border/60 px-3 font-mono text-[0.6875rem] text-muted-foreground">
           <span class="min-w-0 truncate text-foreground/80">{props.title}</span>
           <span class="shrink-0">
             · {at() + 1}/{props.frames.length}
@@ -233,7 +233,7 @@ export function Player(props: {
           </For>
           <Loading fallback={null} on={at()}>
             {image()?.error && (
-              <span class="absolute inset-0 grid place-items-center font-mono text-[12px] font-normal text-muted-foreground">
+              <span class="absolute inset-0 grid place-items-center font-mono text-[0.75rem] font-normal text-muted-foreground">
                 This screenshot is no longer stored.
               </span>
             )}
@@ -242,7 +242,7 @@ export function Player(props: {
           <ChevronRightIcon class="pointer-events-none absolute top-1/2 right-2 hidden size-6 -translate-y-1/2 text-muted-foreground/60 sm:block" />
         </Button>
         <footer class="shrink-0 border-t border-border/60 pb-[env(safe-area-inset-bottom)]">
-          <div class="flex min-w-0 items-center gap-2 px-3 pt-2 font-mono text-[11px] text-muted-foreground">
+          <div class="flex min-w-0 items-center gap-2 px-3 pt-2 font-mono text-[0.6875rem] text-muted-foreground">
             <Button
               size={null}
               variant={null}

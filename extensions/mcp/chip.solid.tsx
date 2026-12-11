@@ -63,14 +63,14 @@ function Row(props: { server: McpServerStatus; refresh: () => void }) {
   })
   return (
     <li class="px-2 py-1.5" data-mcp-server={props.server.name} data-state={props.server.state}>
-      <div class="flex items-center gap-2 text-[12px]">
+      <div class="flex items-center gap-2 text-[0.75rem]">
         <span class={cn('size-1.5 shrink-0 rounded-full', tone[props.server.state])} />
         <span class="min-w-0 truncate text-foreground/90">{props.server.name}</span>
-        <span class="shrink-0 text-[10.5px] text-muted-foreground/70">
+        <span class="shrink-0 text-[0.6563rem] text-muted-foreground/70">
           {props.server.transport}
           {props.server.source === 'project' && ' · project'}
         </span>
-        <span class="ml-auto shrink-0 text-[11px] text-muted-foreground">
+        <span class="ml-auto shrink-0 text-[0.6875rem] text-muted-foreground">
           {props.server.state === 'connected'
             ? `${props.server.tools} ${props.server.tools === 1 ? 'tool' : 'tools'}`
             : props.server.state}
@@ -90,7 +90,7 @@ function Row(props: { server: McpServerStatus; refresh: () => void }) {
         </Button>
       </div>
       <Show when={error() ?? props.server.error}>
-        <p class="mt-0.5 line-clamp-3 pl-3.5 text-[11px] leading-snug break-words text-error/85">
+        <p class="mt-0.5 line-clamp-3 pl-3.5 text-[0.6875rem] leading-snug break-words text-error/85">
           {error() ?? props.server.error}
           <Show when={props.server.retryAt !== undefined && !error()}>
             <span class="text-muted-foreground/70"> · retry in {retry()}s</span>
@@ -100,7 +100,7 @@ function Row(props: { server: McpServerStatus; refresh: () => void }) {
       <Show when={props.server.missing}>
         {(missing) => (
           <Button
-            class="mt-1 ml-3.5 rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-normal text-foreground/90 transition-colors hover:bg-accent"
+            class="mt-1 ml-3.5 rounded-sm border border-border px-1.5 py-0.5 text-[0.6875rem] font-normal text-foreground/90 transition-colors hover:bg-accent"
             onClick={() => events.emit('secrets:open', { name: missing() })}
             size={null}
             variant={null}
@@ -143,7 +143,7 @@ export function Chip() {
         </StatusPopoverTrigger>
         <PopoverContent align="end" class="w-80 max-w-[calc(100vw-1rem)] p-1" side="top">
           <Servers refresh={refresh} servers={servers()} />
-          <p class="border-t border-border/70 px-2 pt-1.5 pb-1 font-mono text-[11px] text-muted-foreground/70">
+          <p class="border-t border-border/70 px-2 pt-1.5 pb-1 font-mono text-[0.6875rem] text-muted-foreground/70">
             mcpServers in ~/.ultimate/settings.json or the project's .ultimate/settings.json
           </p>
         </PopoverContent>

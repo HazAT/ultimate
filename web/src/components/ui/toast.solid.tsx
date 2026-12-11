@@ -19,7 +19,7 @@ function ToastRegion(props: ToastRegionProps & { class?: string }) {
     <ToastRegionRoot
       {...rest}
       class={cn(
-        'mt-12 w-80 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-md border border-border/80 bg-popover text-left font-sans text-[14px] font-normal tracking-normal whitespace-normal text-popover-foreground normal-case shadow-lg not-has-[li]:hidden [&>ol]:divide-y [&>ol]:divide-border/70',
+        'mt-12 w-80 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-md border border-border/80 bg-popover text-left font-sans text-[0.875rem] font-normal tracking-normal whitespace-normal text-popover-foreground normal-case shadow-lg not-has-[li]:hidden [&>ol]:divide-y [&>ol]:divide-border/70',
         props.class,
       )}
     />
@@ -32,7 +32,7 @@ function Toast(props: ComponentProps<typeof ToastRoot> & { class?: string }) {
     <ToastRoot
       {...rest}
       class={cn(
-        'group/toast flex items-start gap-2 px-2.5 py-2 font-mono text-[11.5px] leading-snug transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 data-[type=error]:bg-error/6 data-[type=warning]:bg-warning/6 motion-reduce:transition-none',
+        'group/toast flex items-start gap-2 px-2.5 py-2 font-mono text-[0.7188rem] leading-snug transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 data-[type=error]:bg-error/6 data-[type=warning]:bg-warning/6 motion-reduce:transition-none',
         props.class,
       )}
     />

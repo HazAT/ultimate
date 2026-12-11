@@ -38,7 +38,7 @@ type Brief = Omit<SideChatHandoff, 'from'>
 function Section(props: { label: string; items: readonly string[] | undefined }) {
   return (
     <Show when={props.items?.length}>
-      <div class="mt-2 font-mono text-[11px] text-muted-foreground">{props.label}</div>
+      <div class="mt-2 font-mono text-[0.6875rem] text-muted-foreground">{props.label}</div>
       <ul class="mt-0.5 list-disc pl-4">
         <For each={props.items}>{(item) => <li>{item}</li>}</For>
       </ul>
@@ -53,7 +53,7 @@ function Details(props: { brief: Partial<Brief> }) {
       <Section items={props.brief.open} label="Open" />
       <Section items={props.brief.attachments} label="Screenshots" />
       <Show when={props.brief.instruction}>
-        <div class="mt-2 font-mono text-[11px] text-muted-foreground">Instruction</div>
+        <div class="mt-2 font-mono text-[0.6875rem] text-muted-foreground">Instruction</div>
         <p class="mt-0.5">{props.brief.instruction}</p>
       </Show>
     </>
@@ -69,14 +69,14 @@ function Frame(props: {
 }) {
   return (
     <Card data-side-chat-handoff={props.id}>
-      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         {props.icon ?? <GitForkIcon class="size-3.5 text-brand" />}
         <span class="shrink-0 whitespace-nowrap text-foreground">Side chat</span>
         <span>handoff</span>
         <span class="truncate text-foreground">{props.title}</span>
         {props.link}
       </header>
-      <div class="min-w-0 px-3 py-2.5 text-[13px] leading-relaxed">{props.children}</div>
+      <div class="min-w-0 px-3 py-2.5 text-[0.8125rem] leading-relaxed">{props.children}</div>
     </Card>
   )
 }
@@ -85,7 +85,7 @@ function OpenLink(props: { to: ConversationId; label: string; text: string }) {
   return (
     <Button
       aria-label={props.label}
-      class="ml-auto flex gap-1 rounded-none font-mono text-[11px] font-normal hover:text-foreground"
+      class="ml-auto flex gap-1 rounded-none font-mono text-[0.6875rem] font-normal hover:text-foreground"
       onClick={() => {
         showSurface('agent')
         switchConversation(props.to)
@@ -120,7 +120,7 @@ export function HandoffCard(props: { entry: EntryRecord & { data: SideChatHandof
         <Collapsible class="group/side-chat-words mt-2">
           <CollapsibleTrigger
             aria-label={`Your words in handoff #${props.entry.id}`}
-            class="flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+            class="flex items-center gap-1 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
           >
             <ChevronRight class="size-3 transition-transform group-data-open/side-chat-words:rotate-90" />
             Your words · {data().words!.length}
@@ -183,7 +183,7 @@ export function HandoffCall(props: { call: ToolCallView; core: JSX.Element }) {
           title={title()}
         >
           <Show when={failed() && error()}>
-            <p class="mb-1.5 font-mono text-[11px] break-words whitespace-pre-wrap text-error">
+            <p class="mb-1.5 font-mono text-[0.6875rem] break-words whitespace-pre-wrap text-error">
               {error()}
             </p>
           </Show>
@@ -191,7 +191,7 @@ export function HandoffCall(props: { call: ToolCallView; core: JSX.Element }) {
           <Collapsible class="group/side-chat-brief mt-2">
             <CollapsibleTrigger
               aria-label={`Brief of handoff ${props.call.id}, ${place}`}
-              class="flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+              class="flex items-center gap-1 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
             >
               <ChevronRight class="size-3 transition-transform group-data-open/side-chat-brief:rotate-90" />
               Brief
@@ -211,7 +211,7 @@ export function SummaryCard(props: { entry: EntryRecord & { data: SideChatSummar
   return (
     <Card data-side-chat-summary={props.entry.id}>
       <Collapsible class="group/side-chat-summary">
-        <header class="flex items-center gap-2 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+        <header class="flex items-center gap-2 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
           <CollapsibleTrigger
             aria-label={`Summary of side chat #${data().from}`}
             class="flex min-w-0 items-center gap-2 hover:text-foreground"
@@ -233,7 +233,7 @@ export function SummaryCard(props: { entry: EntryRecord & { data: SideChatSummar
           />
         </header>
         <CollapsibleContent>
-          <div class="min-w-0 border-t border-border/60 px-3 py-2.5 text-[13px] leading-relaxed">
+          <div class="min-w-0 border-t border-border/60 px-3 py-2.5 text-[0.8125rem] leading-relaxed">
             <Markdown text={data().text} />
           </div>
         </CollapsibleContent>
@@ -260,7 +260,7 @@ export function CaughtUpLine(props: { entry: EntryRecord & { data: SideChatCaugh
           </>
         }
       >
-        <p class="font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
+        <p class="font-mono text-[0.6875rem] leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
           {digest()}
         </p>
       </Fold>
@@ -274,7 +274,7 @@ export function LegacySummaryCard(props: {
   const side = () => props.entry.data.side
   return (
     <Card data-side-chat-summary={props.entry.id}>
-      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <GitForkIcon class="size-3.5 text-brand" />
         <span class="text-foreground">Side chat</span>
         <span>summary</span>
@@ -284,7 +284,7 @@ export function LegacySummaryCard(props: {
           to={side()}
         />
       </header>
-      <div class="min-w-0 px-3 py-3 text-[13px] leading-relaxed">
+      <div class="min-w-0 px-3 py-3 text-[0.8125rem] leading-relaxed">
         <Markdown text={props.entry.data.text} />
       </div>
     </Card>

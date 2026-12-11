@@ -27,7 +27,7 @@ function TextSection(props: { label: string; text: string }) {
   return (
     <Show when={props.text}>
       <ToolSection label={props.label}>
-        <p class="font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90">
+        <p class="font-sans text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground/90">
           {props.text}
         </p>
       </ToolSection>
@@ -85,7 +85,7 @@ export function AutomationCall(props: SolidToolProps) {
         />
         <Button
           aria-label={`${destination()} from call ${props.call.id}`}
-          class="mr-1 h-6 shrink-0 gap-1 px-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+          class="mr-1 h-6 shrink-0 gap-1 px-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
           onClick={() =>
             id() ? openAutomation(id(), shell, api.action) : openAutomationsPanel(shell)
           }

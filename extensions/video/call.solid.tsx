@@ -110,7 +110,9 @@ function AskCard(props: { call: SolidToolProps['call'] }) {
                 <>
                   <Clapperboard class="size-4" stroke-width={1.5} />
                   <Show when={length()}>
-                    {(value) => <span class="text-[10px] tabular-nums">{seconds(value())}</span>}
+                    {(value) => (
+                      <span class="text-[0.625rem] tabular-nums">{seconds(value())}</span>
+                    )}
                   </Show>
                 </>
               }
@@ -126,7 +128,7 @@ function AskCard(props: { call: SolidToolProps['call'] }) {
                   />
                   <Show when={length()}>
                     {(value) => (
-                      <span class="absolute right-0.5 bottom-0.5 rounded-sm bg-black/60 px-1 text-[10px] text-white tabular-nums">
+                      <span class="absolute right-0.5 bottom-0.5 rounded-sm bg-black/60 px-1 text-[0.625rem] text-white tabular-nums">
                         {seconds(value())}
                       </span>
                     )}
@@ -136,12 +138,12 @@ function AskCard(props: { call: SolidToolProps['call'] }) {
             </Show>
           </div>
           <div class="min-w-0 flex-1 space-y-1.5">
-            <p class="font-sans text-[13px] leading-snug text-foreground/90">
+            <p class="font-sans text-[0.8125rem] leading-snug text-foreground/90">
               {words(props.call.args.question)}
             </p>
             <ol
               aria-label={`Video question #${props.call.id} progress`}
-              class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground"
+              class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.6875rem] text-muted-foreground"
             >
               <For each={steps()} keyed={false}>
                 {(item, index) => (
@@ -176,8 +178,8 @@ function AskCard(props: { call: SolidToolProps['call'] }) {
         <Show when={answered()}>
           {(done) => (
             <ToolSection class="border-t border-border/60">
-              <Markdown class="font-sans text-[13px] leading-relaxed" text={done().answer} />
-              <div class="pt-1 text-[11px] text-muted-foreground/70">
+              <Markdown class="font-sans text-[0.8125rem] leading-relaxed" text={done().answer} />
+              <div class="pt-1 text-[0.6875rem] text-muted-foreground/70">
                 {usage()} · sent to Google (Gemini API)
               </div>
             </ToolSection>

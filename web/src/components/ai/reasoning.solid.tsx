@@ -25,7 +25,7 @@ export function Reasoning(props: ReasoningProps) {
   return (
     <Collapsible {...rest} class={cn('group/reasoning not-prose', props.class)}>
       <CollapsibleTrigger
-        class="flex max-w-full min-w-0 items-center gap-1.5 font-mono text-[12px] text-muted-foreground transition-colors hover:text-foreground"
+        class="flex max-w-full min-w-0 items-center gap-1.5 font-mono text-[0.75rem] text-muted-foreground transition-colors hover:text-foreground"
         data-ui="transcript-meta"
       >
         <ChevronRight
@@ -44,7 +44,7 @@ export function Reasoning(props: ReasoningProps) {
           </span>
         </Show>
       </CollapsibleTrigger>
-      <CollapsibleContent class="mt-1.5 border-l-2 border-border pl-3 text-[13px] text-muted-foreground italic">
+      <CollapsibleContent class="mt-1.5 border-l-2 border-border pl-3 text-[0.8125rem] text-muted-foreground italic">
         <Markdown streaming={props.streaming} text={props.children} />
       </CollapsibleContent>
     </Collapsible>

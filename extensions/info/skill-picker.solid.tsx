@@ -56,8 +56,12 @@ export function SkillPicker() {
           Pick a skill; the composer then holds its command for you to add a request and send.
         </DialogDescription>
         <Command filter="contains" onAction={choose}>
-          <CommandInput aria-label="Find a skill" class="text-[13px]" placeholder="Run a skill…" />
-          <CommandEmpty class="py-6 text-center text-[12px] text-muted-foreground">
+          <CommandInput
+            aria-label="Find a skill"
+            class="text-[0.8125rem]"
+            placeholder="Run a skill…"
+          />
+          <CommandEmpty class="py-6 text-center text-[0.75rem] text-muted-foreground">
             No matching skill.
           </CommandEmpty>
           <CommandList class="max-h-[50vh]">
@@ -69,14 +73,14 @@ export function SkillPicker() {
                   label={skill.name}
                   value={skill.name}
                 >
-                  <span class="flex w-full items-center gap-2 text-[12.5px]">
+                  <span class="flex w-full items-center gap-2 text-[0.7813rem]">
                     <span class="text-brand">{skill.name}</span>
-                    <span class="ml-auto text-[11px] text-muted-foreground/60">
+                    <span class="ml-auto text-[0.6875rem] text-muted-foreground/60">
                       {skill.scope}
                       {skill.manual && ' · manual'}
                     </span>
                   </span>
-                  <span class="line-clamp-2 font-sans text-[11.5px] leading-snug text-muted-foreground">
+                  <span class="line-clamp-2 font-sans text-[0.7188rem] leading-snug text-muted-foreground">
                     {skill.description}
                   </span>
                 </CommandItem>

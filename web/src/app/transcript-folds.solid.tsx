@@ -73,7 +73,7 @@ export function BetweenLine(props: {
   return (
     <Button
       aria-expanded={props.open ? 'true' : 'false'}
-      class="my-1 flex h-auto w-full min-w-0 justify-start gap-3 rounded-none p-0 font-mono text-[11px] font-normal text-muted-foreground/60 before:h-px before:w-6 before:shrink-0 before:bg-border/60 after:h-px after:flex-1 after:bg-border/60 hover:text-muted-foreground"
+      class="my-1 flex h-auto w-full min-w-0 justify-start gap-3 rounded-none p-0 font-mono text-[0.6875rem] font-normal text-muted-foreground/60 before:h-px before:w-6 before:shrink-0 before:bg-border/60 after:h-px after:flex-1 after:bg-border/60 hover:text-muted-foreground"
       data-between={rows().length}
       onClick={() => props.onOpen()}
       size={null}
@@ -132,7 +132,7 @@ export function AsideFold(props: {
       open={props.open}
     >
       <CollapsibleTrigger
-        class="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground"
+        class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground/70 hover:text-muted-foreground"
         data-ui="transcript-meta"
       >
         {props.group.steps} step{props.group.steps === 1 ? '' : 's'} set aside ·{' '}
@@ -178,7 +178,7 @@ export function WorkRow(props: {
       open={props.open}
     >
       <CollapsibleTrigger
-        class="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground"
+        class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground/70 hover:text-muted-foreground"
         data-ui="transcript-meta"
       >
         {props.working ? 'working' : 'worked'} · {props.run.steps} step
@@ -260,7 +260,7 @@ function StepLines(props: {
     <Show when={calls().length > 0}>
       <Button
         aria-label={`Open ${calls().length} calls run #${props.run.work[0].entry.id}`}
-        class="mt-1.5 flex h-auto w-full min-w-0 flex-col items-stretch gap-0.5 rounded-none border-l border-border/70 py-0 pr-0 pl-3 text-left font-mono text-[11.5px] leading-[1.6] font-normal whitespace-normal text-muted-foreground hover:text-foreground/90"
+        class="mt-1.5 flex h-auto w-full min-w-0 flex-col items-stretch gap-0.5 rounded-none border-l border-border/70 py-0 pr-0 pl-3 text-left font-mono text-[0.7188rem] leading-[1.6] font-normal whitespace-normal text-muted-foreground hover:text-foreground/90"
         onClick={() => props.onOpen()}
         size={null}
         variant={null}

@@ -170,7 +170,7 @@ export function FirstRun(props: {
       >
         <header>
           <span class="font-mono text-xs tracking-[0.3em] text-brand">ULTIMATE</span>
-          <DialogTitle class="mt-5 text-[22px]">Get ready</DialogTitle>
+          <DialogTitle class="mt-5 text-[1.375rem]">Get ready</DialogTitle>
           <DialogDescription class="mt-2">
             Two steps and Ultimate can start working in this folder.
           </DialogDescription>
@@ -337,12 +337,12 @@ export function Recommended(props: {
                     <span class="flex items-baseline gap-2 text-sm">
                       {entry().title}
                       <Show when={entry().recommended}>
-                        <span class="text-[11px] text-brand">recommended</span>
+                        <span class="text-[0.6875rem] text-brand">recommended</span>
                       </Show>
                     </span>
                     <Line class="text-xs text-muted-foreground" text={entry().text ?? ''} />
                   </Show>
-                  <span class="font-mono text-[11px] text-muted-foreground/70">
+                  <span class="font-mono text-[0.6875rem] text-muted-foreground/70">
                     {entry().names.join(' · ')}
                   </span>
                   <Show when={entry().aside}>
@@ -437,7 +437,7 @@ function SetupContents(props: { adds?: Status['adds']; id: string }) {
                       : kind()
                 }
                 class={cn(
-                  'inline-flex items-center gap-1 rounded-sm border border-border/80 px-1.5 py-0.5 font-mono text-[11px] text-foreground/80',
+                  'inline-flex items-center gap-1 rounded-sm border border-border/80 px-1.5 py-0.5 font-mono text-[0.6875rem] text-foreground/80',
                   kind() === 'replaces' && 'border-warning/40 bg-warning/8 text-warning',
                   kind() === 'extensions' && 'border-brand/30 text-brand',
                   kind() === 'disable' && 'text-muted-foreground line-through',
@@ -446,14 +446,14 @@ function SetupContents(props: { adds?: Status['adds']; id: string }) {
                 <Icon class="size-3 shrink-0" />
                 {chip().name}
                 <Show when={kind() === 'replaces'}>
-                  <span class="font-sans text-[10.5px]">replaces built-in</span>
+                  <span class="font-sans text-[0.6563rem]">replaces built-in</span>
                 </Show>
               </li>
             )
           }}
         </For>
         <Show when={props.adds && chips().length === 0}>
-          <li class="rounded-sm border border-border/80 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+          <li class="rounded-sm border border-border/80 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted-foreground">
             settings only
           </li>
         </Show>

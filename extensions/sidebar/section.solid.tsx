@@ -66,7 +66,7 @@ export function More(props: {
         props.all ? `Show fewer ${props.label}` : `Show ${props.hidden} more ${props.label}`
       }
       class={cn(
-        'mx-2 h-6 justify-start rounded-md pl-[26px] text-left font-mono text-[10px] font-normal text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring',
+        'mx-2 h-6 justify-start rounded-md pl-[26px] text-left font-mono text-[0.625rem] font-normal text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring',
         props.class,
       )}
       onClick={props.onToggle}

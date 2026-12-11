@@ -37,9 +37,9 @@ import { Preview } from './preview.solid.tsx'
 import { CreateAction, EventsAction, UpdateAction } from './refs.ts'
 import type { Automation } from './refs.ts'
 
-const input = 'h-8 bg-transparent px-2.5 font-sans text-[13px]'
-const monoInput = `${input} font-mono text-[12.5px]`
-const label = 'text-[12.5px] font-medium text-foreground/90'
+const input = 'h-8 bg-transparent px-2.5 font-sans text-[0.8125rem]'
+const monoInput = `${input} font-mono text-[0.7813rem]`
+const label = 'text-[0.7813rem] font-medium text-foreground/90'
 const area = 'bg-transparent px-2.5'
 const submitKeys = formatKeys('mod+enter').join('+')
 const triggers = [
@@ -185,10 +185,10 @@ function Editor(props: {
   return (
     <Form class="flex min-h-0 flex-1 flex-col">
       <div class="px-5 pt-5 pb-3">
-        <DialogTitle class="text-[14px] font-medium">
+        <DialogTitle class="text-[0.875rem] font-medium">
           {props.automation ? 'Edit automation' : 'New automation'}
         </DialogTitle>
-        <DialogDescription class="mt-1.5 text-[12.5px] leading-relaxed">
+        <DialogDescription class="mt-1.5 text-[0.7813rem] leading-relaxed">
           {script()
             ? 'An agent writes a small script that watches for it, then wakes you or runs a prompt when it happens.'
             : domain()
@@ -212,8 +212,10 @@ function Editor(props: {
                 >
                   <Dynamic component={option.icon} aria-hidden="true" class="size-3.5 shrink-0" />
                   <span class="flex min-w-0 flex-col">
-                    <span class="text-[12.5px]">{option.label}</span>
-                    <span class="truncate text-[11px] text-muted-foreground">{option.hint}</span>
+                    <span class="text-[0.7813rem]">{option.label}</span>
+                    <span class="truncate text-[0.6875rem] text-muted-foreground">
+                      {option.hint}
+                    </span>
                   </span>
                 </SegmentedControlItem>
               )}
@@ -271,26 +273,28 @@ function Editor(props: {
               value={draft.ask}
             />
           </Field>
-          <label class="-mt-1.5 flex items-center gap-2 text-[12.5px] text-foreground/90">
+          <label class="-mt-1.5 flex items-center gap-2 text-[0.7813rem] text-foreground/90">
             <Checkbox
               aria-label="Keep watching after it happens"
               bind={[() => !draft.once, (checked) => set({ once: !checked })]}
             />
             Keep watching after it happens
-            <span class="text-[11.5px] text-muted-foreground">
+            <span class="text-[0.7188rem] text-muted-foreground">
               {draft.once ? 'stops after the first time' : 'fires every time'}
             </span>
           </label>
         </Show>
         <Show when={wakeable() && !props.automation}>
-          <label class="flex items-center gap-2 text-[12.5px] text-foreground/90">
+          <label class="flex items-center gap-2 text-[0.7813rem] text-foreground/90">
             <Checkbox
               aria-label="Wake this conversation"
               bind={[() => draft.wake, (wake) => set({ wake })]}
             />
             Wake this conversation
             <Show when={conversation() !== undefined}>
-              <span class="font-mono text-[11px] text-muted-foreground">#{conversation()}</span>
+              <span class="font-mono text-[0.6875rem] text-muted-foreground">
+                #{conversation()}
+              </span>
             </Show>
           </label>
         </Show>
@@ -329,7 +333,7 @@ function Editor(props: {
         <Show when={error()}>
           <p
             role="alert"
-            class="flex items-start gap-1.5 font-mono text-[11.5px] leading-snug break-words text-error"
+            class="flex items-start gap-1.5 font-mono text-[0.7188rem] leading-snug break-words text-error"
           >
             <X class="mt-px size-3 shrink-0" />
             {error()}
@@ -337,7 +341,7 @@ function Editor(props: {
         </Show>
       </div>
       <footer class="flex items-center gap-2 border-t border-border/70 bg-sidebar px-5 py-3">
-        <p class="flex min-w-0 items-start gap-1.5 text-[11.5px] leading-snug text-muted-foreground">
+        <p class="flex min-w-0 items-start gap-1.5 text-[0.7188rem] leading-snug text-muted-foreground">
           <Coins class="mt-px size-3.5 shrink-0 text-warning" />
           {script()
             ? 'Writing and repairing the script costs tokens; watching does not. Each fire wakes the agent, which costs tokens.'
@@ -392,7 +396,7 @@ function ScheduleFields(props: FieldsProps) {
               pressed={Object.entries(preset.patch).every(
                 ([key, value]) => draft()[key as keyof Draft] === value,
               )}
-              class="group/preset h-6 gap-1 rounded-full border-border/80 px-2.5 text-[11.5px] font-normal text-muted-foreground data-pressed:border-brand/60 data-pressed:bg-brand/10 data-pressed:text-foreground"
+              class="group/preset h-6 gap-1 rounded-full border-border/80 px-2.5 text-[0.7188rem] font-normal text-muted-foreground data-pressed:border-brand/60 data-pressed:bg-brand/10 data-pressed:text-foreground"
               onPressedChange={(pressed, details) =>
                 pressed ? props.set(preset.patch) : details.cancel()
               }
@@ -422,7 +426,7 @@ function ScheduleFields(props: FieldsProps) {
             )}
           </For>
         </SegmentedControl>
-        <span class="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground/70">
+        <span class="min-w-0 truncate font-mono text-[0.6563rem] text-muted-foreground/70">
           {modes[mode()].hint}
         </span>
       </div>
@@ -461,7 +465,7 @@ function ScheduleFields(props: FieldsProps) {
           />
           <Picker
             label="Timezone"
-            class="flex-[2] font-mono text-[12.5px]"
+            class="flex-[2] font-mono text-[0.7813rem]"
             selection={<span class="truncate">{draft().tz}</span>}
             value={draft().tz}
             onChange={(tz) => props.set({ tz })}
@@ -514,7 +518,7 @@ function EventFields(props: FieldsProps) {
         </Picker>
       </Field>
       <Show when={error()}>
-        <p role="alert" class="text-[12px] text-error">
+        <p role="alert" class="text-[0.75rem] text-error">
           Could not load events: {errorMessage(error())}
         </p>
       </Show>
@@ -555,7 +559,7 @@ function EventFields(props: FieldsProps) {
                 </Picker>
               </div>
               <Show when={type() === 'boolean'}>
-                <p class="text-[11px] text-muted-foreground">Enter true or false.</p>
+                <p class="text-[0.6875rem] text-muted-foreground">Enter true or false.</p>
               </Show>
             </Field>
           )
@@ -604,7 +608,7 @@ function ContextFields(props: FieldsProps) {
           )}
         </For>
       </div>
-      <p class="text-[11.5px] leading-relaxed text-muted-foreground">
+      <p class="text-[0.7188rem] leading-relaxed text-muted-foreground">
         <Show
           when={condition()}
           fallback="Fill in each number: context 1–99%, cooldown and pause 0 or more."

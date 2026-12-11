@@ -36,7 +36,7 @@ function Item(props: { name: string; tip: JSX.Element; class?: string; children:
       >
         {props.children}
       </TooltipTrigger>
-      <TooltipContent class="font-mono text-[11px]" side="top">
+      <TooltipContent class="font-mono text-[0.6875rem]" side="top">
         {props.tip}
       </TooltipContent>
     </Tooltip>

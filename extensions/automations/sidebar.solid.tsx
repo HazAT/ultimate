@@ -79,7 +79,7 @@ export function AutomationsSection() {
           <Button
             aria-label={`${list().length} active${failing() ? `, ${failing()} need attention` : ''}: show all automations`}
             class={cn(
-              'h-auto rounded-sm px-0.5 font-mono text-[11px] font-normal tabular-nums outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring',
+              'h-auto rounded-sm px-0.5 font-mono text-[0.6875rem] font-normal tabular-nums outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring',
               failing() ? 'text-error' : 'text-muted-foreground/60',
             )}
             data-automations-open
@@ -101,7 +101,7 @@ export function AutomationsSection() {
           </For>
           <Show when={list().length > FIRST}>
             <Button
-              class="mx-2 h-5 justify-start rounded-md pl-[26px] text-left font-mono text-[10px] font-normal text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+              class="mx-2 h-5 justify-start rounded-md pl-[26px] text-left font-mono text-[0.625rem] font-normal text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
               onClick={() => setAll((on) => !on)}
               size={null}
               variant={null}
@@ -136,13 +136,13 @@ function Row(props: { automation: Automation; now: number }) {
       variant={null}
     >
       <Dot look={look()} />
-      <span class="min-w-0 flex-1 truncate text-[12.5px] text-foreground/85">
+      <span class="min-w-0 flex-1 truncate text-[0.7813rem] text-foreground/85">
         {props.automation.name}
       </span>
       <KindIcon automation={props.automation} />
       <span
         class={cn(
-          'shrink-0 font-mono text-[10px] tabular-nums',
+          'shrink-0 font-mono text-[0.625rem] tabular-nums',
           look() === 'watching' || look() === 'scheduled'
             ? 'text-muted-foreground'
             : looks[look()].text,

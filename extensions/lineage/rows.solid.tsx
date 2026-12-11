@@ -44,7 +44,7 @@ export const Branched = renderEntry(BranchedEntry, function BranchedLine(props) 
     <Show when={!props.entry.model} fallback={<Started entry={props.entry} />}>
       <Button
         aria-label={`Open #${branch()} (branched at entry ${props.entry.id})`}
-        class="flex w-full min-w-0 items-center gap-3 font-mono text-[11px] font-normal text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70 hover:text-foreground"
+        class="flex w-full min-w-0 items-center gap-3 font-mono text-[0.6875rem] font-normal text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70 hover:text-foreground"
         data-lineage-branched={branch()}
         onClick={() => switchConversation(branch())}
         size={null}
@@ -65,7 +65,7 @@ export const Branched = renderEntry(BranchedEntry, function BranchedLine(props) 
 export function Woken(_props: SolidEntryProps) {
   return (
     <div
-      class="flex items-center gap-3 font-mono text-[11px] text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70"
+      class="flex items-center gap-3 font-mono text-[0.6875rem] text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70"
       data-lineage-woken="true"
     >
       <span class="flex items-center gap-1.5">
@@ -85,12 +85,12 @@ function Started(props: BranchRow) {
   })
   return (
     <Card data-lineage-started={data().branch}>
-      <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <GitFork class="size-3.5 shrink-0 text-brand" />
         <span class="shrink-0 text-foreground">Started</span>
         <Button
           aria-label={`Open #${data().branch} (started at entry ${props.entry.id})`}
-          class="flex min-w-0 shrink overflow-hidden font-mono text-[11px] font-normal text-foreground hover:underline"
+          class="flex min-w-0 shrink overflow-hidden font-mono text-[0.6875rem] font-normal text-foreground hover:underline"
           onClick={() => switchConversation(data().branch)}
           size={null}
           title={`Open #${data().branch}`}
@@ -103,7 +103,7 @@ function Started(props: BranchRow) {
           {(from) => (
             <Button
               aria-label={`Open source #${from()} (started at entry ${props.entry.id})`}
-              class="shrink-0 font-mono text-[11px] font-normal hover:text-foreground hover:underline"
+              class="shrink-0 font-mono text-[0.6875rem] font-normal hover:text-foreground hover:underline"
               onClick={() => switchConversation(from())}
               size={null}
               title={`Open #${from()}`}
@@ -129,7 +129,7 @@ function Started(props: BranchRow) {
       <Button
         aria-expanded={open() ? 'true' : 'false'}
         aria-label={`Toggle branch intent at entry ${props.entry.id}`}
-        class="block h-auto w-full min-w-0 px-3 py-2.5 text-left text-[13px] leading-relaxed font-normal whitespace-normal"
+        class="block h-auto w-full min-w-0 px-3 py-2.5 text-left text-[0.8125rem] leading-relaxed font-normal whitespace-normal"
         onClick={() => setOpen((current) => !current)}
         size={null}
         title={open() ? 'Show less' : 'Show more'}
@@ -141,7 +141,7 @@ function Started(props: BranchRow) {
         </span>
         <Show when={data().images}>
           {(images) => (
-            <span class="mt-1.5 block font-mono text-[11px] text-muted-foreground">
+            <span class="mt-1.5 block font-mono text-[0.6875rem] text-muted-foreground">
               {images()} image{images() === 1 ? '' : 's'}
             </span>
           )}
@@ -184,12 +184,12 @@ export const Abstract = renderEntry(AbstractEntry, function AbstractCard(props) 
             class="min-w-0 rounded-md border border-border bg-muted/20"
             data-lineage-abstract={data().conversation}
           >
-            <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
+            <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5 font-mono text-[0.6875rem] text-muted-foreground">
               <ScrollText class="size-3.5 shrink-0" />
               <span class="shrink-0">Abstract ·</span>
               <Button
                 aria-label={`Open #${data().conversation} (abstract at entry ${props.entry.id})`}
-                class="flex min-w-0 shrink font-mono text-[11px] font-normal text-foreground hover:underline"
+                class="flex min-w-0 shrink font-mono text-[0.6875rem] font-normal text-foreground hover:underline"
                 onClick={() => switchConversation(data().conversation)}
                 size={null}
                 title={`Open #${data().conversation}`}
@@ -202,7 +202,7 @@ export const Abstract = renderEntry(AbstractEntry, function AbstractCard(props) 
                 <Open card={props.entry.id} entry={data().at} id={data().conversation} />
               </div>
             </header>
-            <p class="min-w-0 px-3 py-2.5 text-[12.5px] leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
+            <p class="min-w-0 px-3 py-2.5 text-[0.7813rem] leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
               <MentionText text={data().text} />
             </p>
           </section>
@@ -224,11 +224,11 @@ export function Finished(props: SolidEntryProps) {
           class="min-w-0 rounded-md border border-l-2 border-border border-l-success/70 bg-muted/20"
           data-lineage-finished={from()}
         >
-          <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+          <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
             <CircleCheck class="size-3.5 shrink-0 text-success" />
             <Button
               aria-label={`Open #${from()} (finished at entry ${props.entry.id})`}
-              class="flex min-w-0 shrink items-center gap-1.5 text-left font-mono text-[11px] font-normal text-foreground hover:underline"
+              class="flex min-w-0 shrink items-center gap-1.5 text-left font-mono text-[0.6875rem] font-normal text-foreground hover:underline"
               onClick={() => switchConversation(from())}
               size={null}
               title={`Open #${from()}`}
@@ -239,7 +239,7 @@ export function Finished(props: SolidEntryProps) {
               <span class="shrink-0">finished</span>
             </Button>
           </header>
-          <div class="min-w-0 px-3 py-2.5 text-[13px] leading-relaxed">
+          <div class="min-w-0 px-3 py-2.5 text-[0.8125rem] leading-relaxed">
             <Markdown text={data()?.text ?? ''} />
           </div>
         </section>
@@ -261,14 +261,14 @@ function NoteCard(props: {
       class="min-w-0 rounded-md border border-l-2 border-note/25 border-l-note/60 bg-note/6"
       data-lineage-note={props.note}
     >
-      <header class="flex min-w-0 items-center gap-2 border-b border-note/15 px-3 py-2 font-mono text-[11px] text-foreground">
+      <header class="flex min-w-0 items-center gap-2 border-b border-note/15 px-3 py-2 font-mono text-[0.6875rem] text-foreground">
         <StickyNote class="size-3.5 shrink-0 text-note" />
         {props.label}
         <Show when={conversation()} fallback={props.id}>
           {(id) => (
             <Button
               aria-label={`Open #${id()} (note ${props.card})`}
-              class="min-w-0 shrink font-mono text-[11px] font-normal hover:underline"
+              class="min-w-0 shrink font-mono text-[0.6875rem] font-normal hover:underline"
               onClick={() => switchConversation(id())}
               size={null}
               title={`Open #${id()}`}
@@ -280,7 +280,7 @@ function NoteCard(props: {
           )}
         </Show>
       </header>
-      <div class="min-w-0 px-3 py-2.5 text-[13px] leading-relaxed">
+      <div class="min-w-0 px-3 py-2.5 text-[0.8125rem] leading-relaxed">
         <Markdown text={props.text} />
       </div>
     </section>
@@ -315,11 +315,11 @@ export const Note = renderEntry(NoteEntry, function NoteRow(props) {
 function Catchup(props: { text: string }) {
   return (
     <Card data-lineage-note="main">
-      <header class="flex items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-foreground">
+      <header class="flex items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-foreground">
         <GitBranch class="size-3.5 text-brand" />
         Catch-up
       </header>
-      <div class="min-w-0 px-3 py-2.5 text-[13px] leading-relaxed">
+      <div class="min-w-0 px-3 py-2.5 text-[0.8125rem] leading-relaxed">
         <Markdown text={props.text} />
       </div>
     </Card>
@@ -379,7 +379,7 @@ function Genesis(props: { entry: EntryRecord }) {
         aria-label={`Toggle starting context at entry ${props.entry.id}`}
         class="flex w-full flex-col gap-1 px-3.5 py-2.5 text-left"
       >
-        <span class="flex items-center gap-1.5 font-mono text-[11px] text-brand">
+        <span class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-brand">
           <ChevronRight class="size-3.5 transition-transform group-data-open/genesis:rotate-90" />
           Context starts here
           <Show when={from()}>
@@ -392,7 +392,7 @@ function Genesis(props: { entry: EntryRecord }) {
             : 'The conversation before this point is distilled into the start of the context. Earlier messages remain available above.'}
         </span>
       </CollapsibleTrigger>
-      <CollapsibleContent class="border-t border-brand/20 px-3.5 py-2.5 text-[13px]">
+      <CollapsibleContent class="border-t border-brand/20 px-3.5 py-2.5 text-[0.8125rem]">
         <Show when={from()}>
           {(source) => <Open card={props.entry.id} id={source().id} entry={source().at} />}
         </Show>

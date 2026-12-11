@@ -83,7 +83,7 @@ export function TalkItThrough(props: { message: QuestionMessage }) {
         Talk it through
       </Button>
       <Show when={failure()}>
-        <span class="font-mono text-[11px] text-error" role="alert">
+        <span class="font-mono text-[0.6875rem] text-error" role="alert">
           {failure()}
         </span>
       </Show>
@@ -148,7 +148,7 @@ export function ForkStart(props: { conversation: ConversationId; core: JSX.Eleme
   return (
     <Show when={side()} fallback={props.core}>
       <Show when={asks()}>
-        <p class="px-5 pt-6 text-center font-mono text-[11px] text-muted-foreground/70">
+        <p class="px-5 pt-6 text-center font-mono text-[0.6875rem] text-muted-foreground/70">
           Nothing said yet: ask why, what an option means, or say what to pick.
         </p>
       </Show>

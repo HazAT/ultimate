@@ -22,7 +22,7 @@ export function CacheRebuilt(props: SolidEntryProps) {
       {(bust) => (
         <div class="flex flex-col gap-3">
           <div
-            class="flex items-center gap-3 font-mono text-[11px] text-warning/80 before:h-px before:flex-1 before:bg-warning/25 after:h-px after:flex-1 after:bg-warning/25"
+            class="flex items-center gap-3 font-mono text-[0.6875rem] text-warning/80 before:h-px before:flex-1 before:bg-warning/25 after:h-px after:flex-1 after:bg-warning/25"
             data-cache-rebuilt={props.entry.id}
           >
             <span class="flex max-w-[85%] min-w-0 items-center gap-1.5">

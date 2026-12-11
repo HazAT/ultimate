@@ -58,7 +58,7 @@ function ToolArgs(props: { args: ToolCallView['args'] }) {
                 <dd
                   class={
                     typeof entry()[1] === 'string'
-                      ? 'font-sans text-[12.5px] break-words whitespace-pre-wrap text-foreground/90'
+                      ? 'font-sans text-[0.7813rem] break-words whitespace-pre-wrap text-foreground/90'
                       : 'break-words text-foreground/80'
                   }
                 >

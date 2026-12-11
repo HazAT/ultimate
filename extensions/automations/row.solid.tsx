@@ -67,7 +67,7 @@ export function ErrorLine(props: { error?: string }) {
     <Show when={props.error}>
       <p
         role="alert"
-        class="flex items-start gap-1.5 px-3 pb-2 font-mono text-[11px] leading-snug text-error"
+        class="flex items-start gap-1.5 px-3 pb-2 font-mono text-[0.6875rem] leading-snug text-error"
       >
         <CircleAlert class="mt-px size-3 shrink-0" />
         {props.error}
@@ -133,7 +133,7 @@ function ScheduleLine(props: { schedule: Schedule; now: number }) {
 
 function TriggerLine(props: { text: string }) {
   return (
-    <p class="truncate font-mono text-[11px] text-muted-foreground" title={props.text}>
+    <p class="truncate font-mono text-[0.6875rem] text-muted-foreground" title={props.text}>
       {props.text}
     </p>
   )
@@ -214,14 +214,14 @@ export function AutomationRow(props: {
             <KindIcon automation={item()} />
             <span
               class={cn(
-                'truncate text-[13px]',
+                'truncate text-[0.8125rem]',
                 item().enabled ? 'text-foreground' : 'text-foreground/70',
               )}
               title={item().prompt ?? script()?.ask}
             >
               {item().name}
             </span>
-            <span class="shrink-0 font-mono text-[10.5px] text-muted-foreground/60">
+            <span class="shrink-0 font-mono text-[0.6563rem] text-muted-foreground/60">
               {item().id}
             </span>
             <Show when={item().scope === 'project'}>
@@ -241,7 +241,7 @@ export function AutomationRow(props: {
       </div>
       <p
         class={cn(
-          'flex min-w-0 items-center gap-1.5 pt-0.5 pr-3 pl-[30px] font-mono text-[11px]',
+          'flex min-w-0 items-center gap-1.5 pt-0.5 pr-3 pl-[30px] font-mono text-[0.6875rem]',
           attention(look()) ? looks[look()].text : 'text-muted-foreground',
         )}
         title={line()}
@@ -262,7 +262,7 @@ export function AutomationRow(props: {
             {(watcher) => (
               <Button
                 aria-label={`Open watcher for ${label()}`}
-                class="h-6 gap-1 px-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+                class="h-6 gap-1 px-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
                 onClick={() => props.onOpenScript()}
                 size="xs"
                 title={`Show the script's output beside its watcher #${watcher().conversationId}`}
@@ -274,7 +274,7 @@ export function AutomationRow(props: {
           </Show>
           <CollapsibleTrigger
             aria-label={`Show runs for ${label()}`}
-            class="group/runs flex h-6 items-center gap-1 rounded-md px-1.5 font-mono text-[11px] text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            class="group/runs flex h-6 items-center gap-1 rounded-md px-1.5 font-mono text-[0.6875rem] text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
           >
             <ChevronRight
               aria-hidden="true"
@@ -285,7 +285,7 @@ export function AutomationRow(props: {
               <BusyDot class="ml-0.5" />
             </Show>
           </CollapsibleTrigger>
-          <span class="min-w-0 truncate pl-1 font-mono text-[10.5px] text-muted-foreground/60">
+          <span class="min-w-0 truncate pl-1 font-mono text-[0.6563rem] text-muted-foreground/60">
             {actions(item())}
           </span>
           <DropdownMenu
@@ -309,7 +309,7 @@ export function AutomationRow(props: {
               finalFocus={() => (keep?.isConnected ? keep : (menu ?? null))}
             >
               <DropdownMenuItem
-                class="text-[12.5px]"
+                class="text-[0.7813rem]"
                 disabled={script() ? script()?.state === 'writing' : running()}
                 value="run"
               >
@@ -324,10 +324,10 @@ export function AutomationRow(props: {
                   <RotateCw /> Restart
                 </Show>
               </DropdownMenuItem>
-              <DropdownMenuItem class="text-[12.5px]" value="edit">
+              <DropdownMenuItem class="text-[0.7813rem]" value="edit">
                 <Pencil /> Edit…
               </DropdownMenuItem>
-              <DropdownMenuItem class="text-[12.5px] text-error" value="delete">
+              <DropdownMenuItem class="text-[0.7813rem] text-error" value="delete">
                 <Trash2 /> Delete…
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -335,13 +335,13 @@ export function AutomationRow(props: {
         </div>
         <Show when={confirming()}>
           <div class="mx-3 mb-2 flex flex-col gap-1.5 rounded-md border border-error/40 bg-error/6 px-2.5 py-2">
-            <p class="text-[12px] leading-snug text-foreground/90">
+            <p class="text-[0.75rem] leading-snug text-foreground/90">
               Delete <span class="font-medium">{label()}</span>? {confirmation()}
             </p>
             <div class="flex justify-end gap-1.5">
               <Button
                 aria-label={`Keep ${label()}`}
-                class="h-6 text-[11.5px]"
+                class="h-6 text-[0.7188rem]"
                 onClick={cancel}
                 onKeyDown={escape}
                 ref={keep}
@@ -352,7 +352,7 @@ export function AutomationRow(props: {
               </Button>
               <Button
                 aria-label={`Delete ${label()}`}
-                class="h-6 text-[11.5px] text-error hover:bg-error/10 hover:text-error"
+                class="h-6 text-[0.7188rem] text-error hover:bg-error/10 hover:text-error"
                 data-agent-confirm={`Deletes ${label()}. ${confirmation()}`}
                 onClick={(_, details) => remove(details.source)}
                 onKeyDown={escape}
@@ -381,7 +381,7 @@ function Runs(props: { label: string; runs: Run[]; now: number }) {
     <Show
       when={newest().length}
       fallback={
-        <p class="pb-2 pl-8 text-[12px] text-muted-foreground/80">
+        <p class="pb-2 pl-8 text-[0.75rem] text-muted-foreground/80">
           No runs yet: Run now starts one.
         </p>
       }
@@ -395,7 +395,7 @@ function Runs(props: { label: string; runs: Run[]; now: number }) {
         <Show when={newest().length > FIRST}>
           <Button
             aria-label={`Show ${all() ? 'fewer' : 'more'} runs for ${props.label}`}
-            class="mt-0.5 ml-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+            class="mt-0.5 ml-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
             onClick={() => setAll(!all())}
             size={null}
             variant={null}
@@ -436,14 +436,14 @@ function RunRow(props: { label: string; run: Run; now: number }) {
     >
       <RunIcon status={run().status} />
       <span
-        class="shrink-0 font-mono text-[11px] text-foreground/80 tabular-nums"
+        class="shrink-0 font-mono text-[0.6875rem] text-foreground/80 tabular-nums"
         title={`${full(run().firedAt)}\n${status()}${took()}${run().firstTurnFailure ? `\nafter a failed first turn: ${run().firstTurnFailure}` : ''}`}
       >
         {clock(run().firedAt, props.now, formatTime)}
       </span>
       <span
         class={cn(
-          'min-w-0 flex-1 truncate text-[12px] text-muted-foreground',
+          'min-w-0 flex-1 truncate text-[0.75rem] text-muted-foreground',
           run().status === 'failed' && 'text-error/90',
         )}
         title={run().answer ?? answer()}
@@ -460,7 +460,7 @@ function RunRow(props: { label: string; run: Run; now: number }) {
         {(id) => (
           <Button
             aria-label={`Open run #${id()} for ${props.label}`}
-            class="h-5 shrink-0 gap-1 px-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+            class="h-5 shrink-0 gap-1 px-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
             onClick={() => switchConversation(id())}
             size="xs"
             title={`Show the run's conversation #${id()}`}

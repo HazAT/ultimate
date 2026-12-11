@@ -78,7 +78,7 @@ export function HiddenQuestionEntry(_props: { entry: EntryRecord }) {
 }
 
 const Key = (props: { children: string; class?: string }) => (
-  <Kbd class={cn('h-4 min-w-4 rounded-[3px] px-1 font-mono text-[10px]', props.class)}>
+  <Kbd class={cn('h-4 min-w-4 rounded-[3px] px-1 font-mono text-[0.625rem]', props.class)}>
     {props.children}
   </Kbd>
 )
@@ -423,7 +423,7 @@ function AnswerCard(props: CardProps & { id: number }) {
   return (
     <Show when={questions().length} fallback={textOnly()}>
       <div class={frame()} data-questions-card={card()} ref={root}>
-        <div class="flex items-center gap-2 px-3 pt-2.5 pb-1 font-mono text-[11px] text-muted-foreground">
+        <div class="flex items-center gap-2 px-3 pt-2.5 pb-1 font-mono text-[0.6875rem] text-muted-foreground">
           <MessageCircleQuestion class="size-3.5 text-brand" />
           <span class="text-foreground">
             {questions().length === 1 ? '1 question' : `${questions().length} questions`}
@@ -500,7 +500,7 @@ function AnswerCard(props: CardProps & { id: number }) {
         </div>
         <div class="flex flex-wrap items-center gap-2 px-3 pt-2 pb-2.5">
           <Show when={hints() && phase() === 'undo'}>
-            <span class="flex items-center gap-x-2.5 font-mono text-[10px] text-muted-foreground/80 max-md:hidden">
+            <span class="flex items-center gap-x-2.5 font-mono text-[0.625rem] text-muted-foreground/80 max-md:hidden">
               <span class="flex items-center gap-1">
                 <Key>esc</Key> undo
               </span>
@@ -510,7 +510,7 @@ function AnswerCard(props: CardProps & { id: number }) {
             </span>
           </Show>
           <Show when={hints() && !locked()}>
-            <span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[10px] text-muted-foreground/80 max-md:hidden">
+            <span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[0.625rem] text-muted-foreground/80 max-md:hidden">
               <Show when={shownKeys().length}>
                 <span class="flex items-center gap-1">
                   <For each={shownKeys()}>{(key) => <Key>{key}</Key>}</For> choose

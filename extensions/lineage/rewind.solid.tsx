@@ -34,7 +34,7 @@ const via = { subagent: 'subagent', branch: 'branch', message: 'messaged' } as c
 
 function Files(props: { files: readonly RewindFile[] }) {
   return (
-    <ul class="flex flex-col gap-0.5 font-mono text-[11.5px]">
+    <ul class="flex flex-col gap-0.5 font-mono text-[0.7188rem]">
       <For each={props.files}>
         {(file) => (
           <li class="flex min-w-0 items-center gap-2">
@@ -65,7 +65,7 @@ function Files(props: { files: readonly RewindFile[] }) {
 
 function Dependents(props: { dependents: readonly RewindDependent[] }) {
   return (
-    <ul class="flex flex-col gap-0.5 font-mono text-[11.5px]">
+    <ul class="flex flex-col gap-0.5 font-mono text-[0.7188rem]">
       <For each={props.dependents}>
         {(dependent) => (
           <li class="flex min-w-0 items-center gap-2">
@@ -116,10 +116,10 @@ function GoBackDialog(props: { entry: EntryRecord; onClose: () => void }) {
     <Dialog onOpenChange={(open) => !open && props.onClose()} open>
       <DialogContent class="gap-0 overflow-hidden p-0 sm:max-w-md" showCloseButton={false}>
         <div class="max-h-[70vh] overflow-y-auto px-5 pt-5 pb-4" data-lineage-rewind-dialog>
-          <DialogTitle class="text-[14px] font-medium">
+          <DialogTitle class="text-[0.875rem] font-medium">
             Go back to #{props.entry.conversationId}/{props.entry.id}?
           </DialogTitle>
-          <DialogDescription class="mt-2 text-[13px] leading-relaxed break-words">
+          <DialogDescription class="mt-2 text-[0.8125rem] leading-relaxed break-words">
             <Show
               when={refused()}
               fallback={
@@ -135,12 +135,14 @@ function GoBackDialog(props: { entry: EntryRecord; onClose: () => void }) {
             </Show>
           </DialogDescription>
           <Show when={!preview.data() && !preview.error()}>
-            <p class="mt-4 font-mono text-[11px] text-muted-foreground">Reading what changed…</p>
+            <p class="mt-4 font-mono text-[0.6875rem] text-muted-foreground">
+              Reading what changed…
+            </p>
           </Show>
           <Show when={!refused() && preview.data()}>
             {(result) => (
               <>
-                <p class="mt-3 font-mono text-[11px] text-muted-foreground">
+                <p class="mt-3 font-mono text-[0.6875rem] text-muted-foreground">
                   {result().steps} step{result().steps === 1 ? '' : 's'} set aside
                   {result().commits.length
                     ? ` · ${result().commits.length} commit${result().commits.length === 1 ? '' : 's'} since`
@@ -149,7 +151,7 @@ function GoBackDialog(props: { entry: EntryRecord; onClose: () => void }) {
                 <Section title="Files changed since (kept in the worktree)">
                   <Show
                     when={result().files.length > 0}
-                    fallback={<p class="text-[12.5px] text-muted-foreground">No changes.</p>}
+                    fallback={<p class="text-[0.7813rem] text-muted-foreground">No changes.</p>}
                   >
                     <Files files={result().files} />
                   </Show>
@@ -157,12 +159,12 @@ function GoBackDialog(props: { entry: EntryRecord; onClose: () => void }) {
                 <Show when={result().dependents.length > 0}>
                   <Section title="Built on this path">
                     <Dependents dependents={result().dependents} />
-                    <p class="mt-1.5 text-[12px] text-muted-foreground">
+                    <p class="mt-1.5 text-[0.75rem] text-muted-foreground">
                       They keep running on their own and get a marker.
                     </p>
                   </Section>
                 </Show>
-                <label class="mt-4 flex items-start gap-2.5 text-[13px]">
+                <label class="mt-4 flex items-start gap-2.5 text-[0.8125rem]">
                   <Checkbox
                     bind={[summarize, setSummarize]}
                     class="mt-0.5"
@@ -170,7 +172,7 @@ function GoBackDialog(props: { entry: EntryRecord; onClose: () => void }) {
                   />
                   <span>
                     Summarize what came after this point
-                    <span class="block text-[12px] text-muted-foreground">
+                    <span class="block text-[0.75rem] text-muted-foreground">
                       {result().summaryModel
                         ? 'The summary model adds decisions, results and open threads to the note.'
                         : 'No summary model is available; the note lists the files.'}
@@ -181,7 +183,7 @@ function GoBackDialog(props: { entry: EntryRecord; onClose: () => void }) {
             )}
           </Show>
           <Show when={error()}>
-            <p class="mt-3 font-mono text-[12px] break-words text-error">{error()}</p>
+            <p class="mt-3 font-mono text-[0.75rem] break-words text-error">{error()}</p>
           </Show>
         </div>
         <div class="flex justify-end gap-2 border-t border-border/70 bg-sidebar px-5 py-3">
@@ -251,7 +253,7 @@ export const Rewound = renderEntry(RewoundEntry, (props) => {
       }
     >
       <Card data-lineage-rewound={data().at}>
-        <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+        <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
           <History class="size-3.5 shrink-0 text-brand" />
           <span class="shrink-0 text-foreground">
             Went back to #{props.entry.conversationId}/{data().at}
@@ -260,7 +262,7 @@ export const Rewound = renderEntry(RewoundEntry, (props) => {
             {data().steps} step{data().steps === 1 ? '' : 's'} set aside
           </span>
         </header>
-        <div class="flex min-w-0 flex-col gap-3 px-3 py-2.5 text-[13px] leading-relaxed">
+        <div class="flex min-w-0 flex-col gap-3 px-3 py-2.5 text-[0.8125rem] leading-relaxed">
           <Show when={data().summary}>
             {(summary) => (
               <div class="min-w-0" data-lineage-rewound-summary>
@@ -269,20 +271,20 @@ export const Rewound = renderEntry(RewoundEntry, (props) => {
             )}
           </Show>
           <Show when={data().summaryMissing}>
-            <p class="text-[12px] text-muted-foreground">
+            <p class="text-[0.75rem] text-muted-foreground">
               The summary model gave no summary; the files are listed.
             </p>
           </Show>
           <Show
             when={data().files.length > 0}
             fallback={
-              <p class="text-[12.5px] text-muted-foreground">
+              <p class="text-[0.7813rem] text-muted-foreground">
                 The worktree has no changes since then.
               </p>
             }
           >
             <div>
-              <p class="mb-1 text-[12.5px] text-muted-foreground">
+              <p class="mb-1 text-[0.7813rem] text-muted-foreground">
                 Since then these files changed in the worktree. They&apos;re still there; decide
                 whether to keep or undo them.
               </p>
@@ -290,7 +292,7 @@ export const Rewound = renderEntry(RewoundEntry, (props) => {
             </div>
           </Show>
           <Show when={data().commits.length > 0}>
-            <ul class="flex flex-col gap-0.5 font-mono text-[11.5px]">
+            <ul class="flex flex-col gap-0.5 font-mono text-[0.7188rem]">
               <For each={data().commits}>
                 {(commit) => (
                   <li class="flex min-w-0 items-center gap-2">
@@ -304,7 +306,7 @@ export const Rewound = renderEntry(RewoundEntry, (props) => {
           </Show>
           <Show when={data().dependents.length > 0}>
             <div>
-              <p class="mb-1 text-[12.5px] text-muted-foreground">
+              <p class="mb-1 text-[0.7813rem] text-muted-foreground">
                 Built on the set-aside path, still running on their own:
               </p>
               <Dependents dependents={data().dependents} />
@@ -321,7 +323,7 @@ export const RewoundDependent = renderEntry(RewoundDependentEntry, (props) => {
   return (
     <Button
       aria-label={`Open #${data().from}, which went back to /${data().at} (marker #${props.entry.id})`}
-      class="flex w-full min-w-0 items-center gap-3 rounded-none font-mono text-[11px] font-normal text-warning/90 before:h-px before:flex-1 before:bg-warning/30 after:h-px after:flex-1 after:bg-warning/30 hover:text-warning"
+      class="flex w-full min-w-0 items-center gap-3 rounded-none font-mono text-[0.6875rem] font-normal text-warning/90 before:h-px before:flex-1 before:bg-warning/30 after:h-px after:flex-1 after:bg-warning/30 hover:text-warning"
       data-lineage-rewound-dependent={data().from}
       onClick={() => switchConversation(data().from)}
       size={null}

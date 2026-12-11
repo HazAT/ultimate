@@ -38,7 +38,7 @@ export function TaskChip(props: { task: TaskLink; on?: string; class?: string })
     <Button
       aria-label={`Open task #${props.task.coordinator}/${props.task.key}: ${props.task.title}${props.on ? ` (${props.on})` : ''}`}
       class={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded bg-muted/60 px-1.5 font-mono text-[10px] leading-4 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring',
+        'inline-flex shrink-0 items-center gap-1 rounded bg-muted/60 px-1.5 font-mono text-[0.625rem] leading-4 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring',
         props.class,
       )}
       data-task={props.task.key}

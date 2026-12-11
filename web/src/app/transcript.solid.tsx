@@ -367,7 +367,7 @@ function TranscriptView(props: {
             </div>
             <Show when={!props.loading && hasRows() && history.cursor() !== undefined}>
               <div
-                class="flex min-h-5 items-center justify-center font-mono text-[11px] text-muted-foreground/70"
+                class="flex min-h-5 items-center justify-center font-mono text-[0.6875rem] text-muted-foreground/70"
                 ref={keeper.refs.sentinel}
               >
                 <Switch>
@@ -378,7 +378,7 @@ function TranscriptView(props: {
                     <span class="flex items-center gap-2" role="alert">
                       <span class="text-error">Could not load earlier messages</span>
                       <Button
-                        class="h-6 px-2 font-mono text-[11px]"
+                        class="h-6 px-2 font-mono text-[0.6875rem]"
                         onClick={history.retry}
                         size="sm"
                         variant="ghost"

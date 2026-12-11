@@ -72,7 +72,7 @@ export function TodoCall(props: SolidToolProps) {
             <Show when={todoText()}>
               {(text) => (
                 <ToolSection>
-                  <p class="font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90">
+                  <p class="font-sans text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground/90">
                     {text()}
                   </p>
                 </ToolSection>

@@ -54,7 +54,7 @@ export function Meter(props: { value: number; label: string }) {
 
 export function Tag(props: { children: JSX.Element }) {
   return (
-    <span class="inline-flex h-[18px] shrink-0 items-center rounded-sm border border-border/80 px-1.5 font-mono text-[10.5px] text-muted-foreground">
+    <span class="inline-flex min-h-[1.125rem] shrink-0 items-center rounded-sm border border-border/80 px-1.5 font-mono text-[0.6563rem] text-muted-foreground">
       {props.children}
     </span>
   )
@@ -63,7 +63,7 @@ export function Tag(props: { children: JSX.Element }) {
 export function ErrorText(props: { children: JSX.Element }) {
   return (
     <Show when={props.children}>
-      <div class="mt-1.5 max-h-40 overflow-auto rounded-sm border border-error/30 bg-error/8 px-2 py-1.5 font-mono text-[11px] break-words whitespace-pre-wrap text-error">
+      <div class="mt-1.5 max-h-40 overflow-auto rounded-sm border border-error/30 bg-error/8 px-2 py-1.5 font-mono text-[0.6875rem] break-words whitespace-pre-wrap text-error">
         {props.children}
       </div>
     </Show>

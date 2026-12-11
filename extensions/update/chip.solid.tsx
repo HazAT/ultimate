@@ -26,7 +26,7 @@ import type { Layers, UpdateResult, UpdateState } from './refs.ts'
 const short = (root: string) => root.replace(/^\/(?:home|Users)\/[^/]+/, '~')
 const layerLabels = { live: 'extensions, web', core: 'server', lockfile: 'lockfile', bin: 'bin' }
 const layerKeys = ['live', 'core', 'lockfile', 'bin'] as const
-const actionClass = 'h-7 font-sans text-[12px]'
+const actionClass = 'h-7 font-sans text-[0.75rem]'
 const spinner = () => <LoaderCircle class="size-3 animate-spin" />
 
 function Touches(props: { layers: Layers }) {
@@ -117,13 +117,13 @@ function Popup(
   const branch = () => state().branch ?? 'main'
   return (
     <>
-      <div class="border-b border-border/70 px-3 py-2 text-[11.5px]">
+      <div class="border-b border-border/70 px-3 py-2 text-[0.7188rem]">
         <div class="section-label">Ultimate update</div>
         <div class="truncate text-muted-foreground" title={state().root}>
           {short(state().root)}
         </div>
       </div>
-      <div class="space-y-2 px-3 py-2 text-[11.5px] leading-[1.55]">
+      <div class="space-y-2 px-3 py-2 text-[0.7188rem] leading-[1.55]">
         <Switch
           fallback={
             <>
@@ -133,7 +133,7 @@ function Popup(
               </div>
               <Show when={state().summary}>
                 {(summary) => (
-                  <ul class="space-y-0.5 font-sans text-[12.5px] text-foreground">
+                  <ul class="space-y-0.5 font-sans text-[0.7813rem] text-foreground">
                     <For each={summary()}>
                       {(line) => (
                         <li class="flex gap-1.5">
@@ -258,7 +258,7 @@ function Popup(
         </Show>
       </div>
       <div class="flex items-center justify-between gap-2 border-t border-border/70 px-3 py-1.5">
-        <span class="text-[10.5px] text-muted-foreground">
+        <span class="text-[0.6563rem] text-muted-foreground">
           {state().fetchedAt !== undefined && !(state().refused && !state().merge && !updated())
             ? `checked ${formatAgo(state().fetchedAt!, Date.now(), { ago: true })}`
             : ''}

@@ -130,7 +130,7 @@ function Settings() {
       <PopoverContent
         align="end"
         aria-label="Side chat settings options"
-        class="max-h-[70dvh] w-64 overflow-y-auto p-0 font-mono text-[11.5px]"
+        class="max-h-[70dvh] w-64 overflow-y-auto p-0 font-mono text-[0.7188rem]"
         side="bottom"
       >
         <div class="px-3 pt-2.5 pb-1 section-label">Side chat</div>
@@ -143,7 +143,7 @@ function Settings() {
                 bind={[dock.conversation, dock.setConversation]}
               />
             </label>
-            <span class="text-[10.5px] leading-snug text-muted-foreground/70">
+            <span class="text-[0.6563rem] leading-snug text-muted-foreground/70">
               Your message sends when you stop speaking, and replies are read aloud.
             </span>
           </div>
@@ -181,7 +181,7 @@ function Unblock() {
     <Show when={playerState().blocked}>
       <Button
         aria-label="Play the side chat's reply"
-        class="h-6 min-w-0 justify-start gap-1.5 rounded-md px-1.5 font-mono text-[11px] font-normal text-brand hover:bg-brand/10"
+        class="h-6 min-w-0 justify-start gap-1.5 rounded-md px-1.5 font-mono text-[0.6875rem] font-normal text-brand hover:bg-brand/10"
         onClick={() => speech.resume()}
         size={null}
         variant={null}
@@ -216,7 +216,7 @@ function SetupList() {
       >
         <For each={items()}>
           {(item) => (
-            <li class="flex items-start gap-2 text-[12.5px] leading-snug">
+            <li class="flex items-start gap-2 text-[0.7813rem] leading-snug">
               <Show
                 when={item.ready}
                 fallback={<CircleDashed class="mt-0.5 size-3.5 shrink-0 text-warning" />}
@@ -224,7 +224,7 @@ function SetupList() {
                 <Check class="mt-0.5 size-3.5 shrink-0 text-success" />
               </Show>
               <span class="flex min-w-0 flex-col gap-0.5">
-                <span class="font-mono text-[11px] text-muted-foreground">{item.label}</span>
+                <span class="font-mono text-[0.6875rem] text-muted-foreground">{item.label}</span>
                 <span class="text-foreground">{item.detail}</span>
                 <Show when={item.fix}>
                   <span class="text-muted-foreground">{item.fix}</span>
@@ -270,7 +270,7 @@ export function ClosingLine(props: {
   return (
     <div class="flex flex-col items-center gap-0.5 px-4 pt-1 pb-3" data-side-chat-ended>
       <div
-        class="flex w-full min-w-0 items-center gap-3 font-mono text-[11px] text-muted-foreground"
+        class="flex w-full min-w-0 items-center gap-3 font-mono text-[0.6875rem] text-muted-foreground"
         data-closing-line={props.last.reason}
         data-ui="transcript-meta"
       >
@@ -287,7 +287,7 @@ export function ClosingLine(props: {
       </div>
       <p
         class={cn(
-          'text-center font-mono text-[11px] text-muted-foreground/80',
+          'text-center font-mono text-[0.6875rem] text-muted-foreground/80',
           (props.last.failed || props.last.answerNotSent) && 'text-error',
         )}
         title={props.last.failed}
@@ -329,7 +329,7 @@ function Bottom(props: {
         <PlaybackStrip />
         <Unblock />
         <Show when={dock.error()}>
-          <p class="font-mono text-[11px] break-words text-error" role="alert">
+          <p class="font-mono text-[0.6875rem] break-words text-error" role="alert">
             {dock.error()}
           </p>
         </Show>
@@ -392,8 +392,8 @@ function Header(props: {
         title={props.onDrag && !props.phone ? 'Drag to move' : undefined}
       >
         <GitFork class="size-3.5 shrink-0 text-brand" />
-        <span class="shrink-0 text-[13px] font-semibold">Side chat</span>
-        <span class="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
+        <span class="shrink-0 text-[0.8125rem] font-semibold">Side chat</span>
+        <span class="min-w-0 truncate font-mono text-[0.6875rem] text-muted-foreground">
           · {props.name ?? '…'}
         </span>
         <span class="flex-1" />
@@ -506,8 +506,8 @@ export function SideChatBody(props: {
           fallback={
             <div class="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto px-10 py-4 text-center *:first:mt-auto *:last:mb-auto">
               <GitFork class="mb-1 size-5 text-brand" />
-              <p class="text-[14px] text-foreground">Think it through with {sourceLabel()}</p>
-              <p class="max-w-sm text-[13px] text-muted-foreground">
+              <p class="text-[0.875rem] text-foreground">Think it through with {sourceLabel()}</p>
+              <p class="max-w-sm text-[0.8125rem] text-muted-foreground">
                 <Show when={forkable()}>
                   Type, or {talkVerb()} <Kbd>{holdKeys()}</Kbd> to speak.{' '}
                 </Show>
@@ -540,7 +540,7 @@ export function SideChatBody(props: {
             fallback={
               <Show when={forkable() === false}>
                 <p
-                  class="shrink-0 px-4 pt-1 pb-3 text-center font-mono text-[11px] text-muted-foreground"
+                  class="shrink-0 px-4 pt-1 pb-3 text-center font-mono text-[0.6875rem] text-muted-foreground"
                   data-side-chat-unforkable
                 >
                   {sourceLabel()} has no finished reply to fork yet

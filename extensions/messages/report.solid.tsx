@@ -21,7 +21,7 @@ export function ReportText(props: { entry: EntryRecord; core: JSX.Element }) {
         }
         return (
           <Card data-message-report={message().id}>
-            <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+            <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
               <Send class="size-3.5 text-brand" />
               <span>{message().report ? 'Report to' : 'Note to'}</span>
               <span class="flex min-w-0 text-foreground">

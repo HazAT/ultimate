@@ -39,7 +39,7 @@ function SkillRun(props: { name: string; location: string; body: string }) {
       />
       <ToolContent>
         <ToolSection>
-          <Markdown class="text-[13px]" text={props.body} />
+          <Markdown class="text-[0.8125rem]" text={props.body} />
         </ToolSection>
       </ToolContent>
     </Tool>

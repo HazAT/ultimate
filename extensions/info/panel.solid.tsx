@@ -26,7 +26,7 @@ export function InfoPanel() {
   return (
     <Show
       when={system()}
-      fallback={<div class="p-3 font-mono text-[11.5px] text-muted-foreground">connecting…</div>}
+      fallback={<div class="p-3 font-mono text-[0.7188rem] text-muted-foreground">connecting…</div>}
     >
       {(info) => (
         <div class="pb-4">
@@ -140,7 +140,7 @@ function Model() {
         </Row>
       </Rows>
       <Show when={buckets().length}>
-        <div class="mt-2 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 border-t border-border/50 pt-2 font-mono text-[11px] text-muted-foreground">
+        <div class="mt-2 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 border-t border-border/50 pt-2 font-mono text-[0.6875rem] text-muted-foreground">
           <For each={buckets()} keyed={([name]) => name}>
             {(entry) => <Bucket name={entry()[0]} usage={entry()[1]} />}
           </For>
@@ -339,7 +339,7 @@ function RestartButton(props: {
     <Button
       aria-label={`Restart host from ${props.section}`}
       class={cn(
-        'ml-auto h-5 gap-1 px-1.5 font-mono text-[10.5px]',
+        'ml-auto h-5 gap-1 px-1.5 font-mono text-[0.6563rem]',
         props.section === 'Code' ? 'text-warning hover:text-warning' : 'text-muted-foreground',
       )}
       data-agent-confirm="Restarts the shared Ultimate host."
@@ -386,7 +386,7 @@ function Skills(props: { system: SystemInfo }) {
       <div class="flex flex-col gap-1.5">
         <For each={skills()} keyed={(skill) => skill.path} fallback={<Empty>no skills</Empty>}>
           {(skill) => (
-            <div class="min-w-0 font-mono text-[11px]">
+            <div class="min-w-0 font-mono text-[0.6875rem]">
               <div class="flex min-w-0 items-center gap-1.5 text-foreground/90">
                 <CopyValue field="skill path" value={skill().path}>
                   {skill().name}
@@ -400,7 +400,7 @@ function Skills(props: { system: SystemInfo }) {
                 </span>
               </div>
               <Show when={skill().description}>
-                <p class="line-clamp-2 font-sans text-[11.5px] leading-snug text-muted-foreground">
+                <p class="line-clamp-2 font-sans text-[0.7188rem] leading-snug text-muted-foreground">
                   {skill().description}
                 </p>
               </Show>
@@ -414,7 +414,7 @@ function Skills(props: { system: SystemInfo }) {
           {(diagnostic) => (
             <div
               class={cn(
-                'font-mono text-[11px] leading-snug',
+                'font-mono text-[0.6875rem] leading-snug',
                 diagnostic().type === 'error' ? 'text-destructive' : 'text-warning',
               )}
               title={diagnostic().path}
@@ -439,7 +439,7 @@ function shortSkill(path: string) {
 function ContextFiles(props: { system: SystemInfo }) {
   return (
     <Section id="context" meta={props.system.contextFiles.length} title="Context files">
-      <div class="flex flex-col gap-0.5 font-mono text-[11.5px] text-foreground/85">
+      <div class="flex flex-col gap-0.5 font-mono text-[0.7188rem] text-foreground/85">
         <For each={props.system.contextFiles} fallback={<Empty>no AGENTS.md or CLAUDE.md</Empty>}>
           {(file) => (
             <CopyValue field="context file" value={file}>
@@ -453,5 +453,5 @@ function ContextFiles(props: { system: SystemInfo }) {
 }
 
 function Empty(props: { children: string }) {
-  return <div class="font-mono text-[11px] text-muted-foreground/60">{props.children}</div>
+  return <div class="font-mono text-[0.6875rem] text-muted-foreground/60">{props.children}</div>
 }

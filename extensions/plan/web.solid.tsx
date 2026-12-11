@@ -32,7 +32,7 @@ import { ConversationTaskChip as TaskChipOf } from './task-chip.solid.tsx'
 import { TaskChip, useOpenTask, useTaskOf } from './ui.solid.tsx'
 
 const pill =
-  'flex h-5 min-w-0 shrink items-center gap-1 rounded-full bg-muted/60 px-2 font-mono text-[10.5px] text-muted-foreground hover:text-foreground'
+  'flex h-5 min-w-0 shrink items-center gap-1 rounded-full bg-muted/60 px-2 font-mono text-[0.6563rem] text-muted-foreground hover:text-foreground'
 
 function Panel(props: {
   plan: Plan | null | undefined
@@ -46,7 +46,7 @@ function Panel(props: {
       class="absolute bottom-full left-0 z-30 mb-1.5 flex max-h-[60vh] w-[420px] max-w-full flex-col overflow-hidden rounded-lg border border-border/80 bg-popover shadow-lg"
       data-plan-panel
     >
-      <div class="flex h-8 shrink-0 items-center gap-1.5 border-b border-border/70 px-3 font-mono text-[11px] text-muted-foreground">
+      <div class="flex h-8 shrink-0 items-center gap-1.5 border-b border-border/70 px-3 font-mono text-[0.6875rem] text-muted-foreground">
         <ClipboardList class="size-3.5" />
         Plan
         <span class="text-muted-foreground/70">· #{props.coordinator}</span>
@@ -64,7 +64,7 @@ function Panel(props: {
         <Show
           when={props.plan}
           fallback={
-            <p class="px-3 py-2 font-sans text-[12px] text-muted-foreground/70">Loading…</p>
+            <p class="px-3 py-2 font-sans text-[0.75rem] text-muted-foreground/70">Loading…</p>
           }
         >
           {(plan) => (

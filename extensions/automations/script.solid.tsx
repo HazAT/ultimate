@@ -40,20 +40,20 @@ export function ScriptDetail(props: Detail & { onBack: () => void }) {
           >
             <ArrowLeft class="size-3" /> Automations
           </Button>
-          <span class="ml-auto font-mono text-[11px] text-muted-foreground/70">
+          <span class="ml-auto font-mono text-[0.6875rem] text-muted-foreground/70">
             {props.automation.id}
           </span>
           <Toggle act={act} automation={props.automation} now={props.now} />
         </div>
-        <h2 class="mt-1 line-clamp-2 text-[13.5px] leading-snug font-medium">
+        <h2 class="mt-1 line-clamp-2 text-[0.8438rem] leading-snug font-medium">
           {props.automation.name}
         </h2>
         <Show when={props.automation.script?.ask !== props.automation.name}>
-          <p class="mt-0.5 line-clamp-3 text-[12px] leading-snug text-muted-foreground">
+          <p class="mt-0.5 line-clamp-3 text-[0.75rem] leading-snug text-muted-foreground">
             {props.automation.script?.ask}
           </p>
         </Show>
-        <p class="mt-1 flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+        <p class="mt-1 flex min-w-0 items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground">
           <Show when={props.automation.scope === 'project'}>
             <Tag>project</Tag>
           </Show>
@@ -112,12 +112,12 @@ function Script(props: Detail & { act: ReturnType<typeof useAct>['act'] }) {
   }
   return (
     <section
-      class="flex min-h-0 flex-1 flex-col border-t border-border/70 font-mono text-[12px]"
+      class="flex min-h-0 flex-1 flex-col border-t border-border/70 font-mono text-[0.75rem]"
       data-automation-script={props.automation.id}
     >
       <div class="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-3">
         <span class="section-label">Script</span>
-        <span class={cn('flex shrink-0 items-center gap-1.5 text-[11px]', looks[look()].text)}>
+        <span class={cn('flex shrink-0 items-center gap-1.5 text-[0.6875rem]', looks[look()].text)}>
           <Dot look={look()} />
           {looks[look()].word}
         </span>
@@ -133,7 +133,7 @@ function Script(props: Detail & { act: ReturnType<typeof useAct>['act'] }) {
           <span class="mx-0.5 h-4 w-px bg-border/70" />
           <Button
             aria-label={`Relaunch ${automationLabel(props.automation)}`}
-            class="h-6 gap-1 px-2 font-mono text-[11px]"
+            class="h-6 gap-1 px-2 font-mono text-[0.6875rem]"
             disabled={script().state === 'writing'}
             onClick={restart}
             size="xs"
@@ -149,7 +149,7 @@ function Script(props: Detail & { act: ReturnType<typeof useAct>['act'] }) {
           </Button>
         </div>
       </div>
-      <div class="flex shrink-0 flex-col gap-0.5 border-b border-border/70 px-3 pb-2 text-[11px] text-muted-foreground">
+      <div class="flex shrink-0 flex-col gap-0.5 border-b border-border/70 px-3 pb-2 text-[0.6875rem] text-muted-foreground">
         <span class="truncate tabular-nums">{facts()}</span>
         <span class="flex min-w-0 items-center gap-2">
           <span class="shrink-0 text-muted-foreground/50">$</span>

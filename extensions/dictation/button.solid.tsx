@@ -247,7 +247,7 @@ export function VoiceButton(props: DictationProps) {
           <>
             {error() && (
               <span
-                class="line-clamp-3 min-w-0 font-mono text-[11px] leading-tight text-error"
+                class="line-clamp-3 min-w-0 font-mono text-[0.6875rem] leading-tight text-error"
                 role="alert"
                 title={error()}
               >
@@ -255,7 +255,7 @@ export function VoiceButton(props: DictationProps) {
               </span>
             )}
             <Show when={transcribing()}>
-              <span class="shrink-0 font-mono text-[11px] text-muted-foreground">
+              <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">
                 transcribing…
               </span>
             </Show>
@@ -305,7 +305,7 @@ export function VoiceButton(props: DictationProps) {
           >
             <X class="size-3.5" />
           </Button>
-          <span class="flex h-6 items-center gap-1.5 rounded-md bg-error/10 px-2 font-mono text-[11px] text-error tabular-nums pointer-coarse:h-9 pointer-fine:group-data-minimal/keel:h-5">
+          <span class="flex h-6 items-center gap-1.5 rounded-md bg-error/10 px-2 font-mono text-[0.6875rem] text-error tabular-nums pointer-coarse:h-9 pointer-fine:group-data-minimal/keel:h-5">
             <span class="size-1.5 rounded-full bg-error motion-safe:animate-pulse" />
             {clock(now() - (capture.since() ?? now()))}
           </span>

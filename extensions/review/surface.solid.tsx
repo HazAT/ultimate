@@ -67,8 +67,8 @@ const themeCss = `
 :host {
   --diffs-font-family: var(--font-mono);
   --diffs-header-font-family: var(--font-sans);
-  --diffs-font-size: 12px;
-  --diffs-line-height: 19px;
+  --diffs-font-size: 0.75rem;
+  --diffs-line-height: 1.1875rem;
   --diffs-light-bg: var(--background);
   --diffs-dark-bg: var(--background);
   --diffs-addition-color-override: var(--diff-add);
@@ -81,7 +81,7 @@ const themeCss = `
   --diffs-bg-selection-number-override: color-mix(in oklab, var(--brand) 40%, transparent);
 }
 [data-gutter] [data-selected-line] { box-shadow: inset 3px 0 0 var(--brand); color: var(--foreground); }
-[data-diffs-header] { border-bottom: 1px solid var(--border); font-size: 12.5px; }
+[data-diffs-header] { border-bottom: 1px solid var(--border); font-size: 0.7813rem; }
 [data-annotation-content] { background: var(--background); }
 [data-utility-button] { background: var(--brand); color: var(--background); border-radius: 4px; }
 `
@@ -108,7 +108,7 @@ const pick = (path: string) =>
 
 function Counts(props: { additions: number; deletions: number }) {
   return (
-    <span class="shrink-0 font-mono text-[11px] tabular-nums">
+    <span class="shrink-0 font-mono text-[0.6875rem] tabular-nums">
       <span class="text-diff-add">+{props.additions}</span>{' '}
       <span class="text-diff-del">−{props.deletions}</span>
     </span>
@@ -124,7 +124,7 @@ function FileList(props: { files: ReviewFile[] }) {
           <div>
             {group()[0] && (
               <div
-                class="truncate px-3 pt-1.5 pb-0.5 font-mono text-[10.5px] text-muted-foreground/80"
+                class="truncate px-3 pt-1.5 pb-0.5 font-mono text-[0.6563rem] text-muted-foreground/80"
                 title={group()[0]}
               >
                 {group()[0]}/
@@ -141,15 +141,18 @@ function FileList(props: { files: ReviewFile[] }) {
                   variant={null}
                 >
                   <span
-                    class={cn('w-2.5 shrink-0 font-mono text-[10.5px]', status[file().status][1])}
+                    class={cn(
+                      'w-2.5 shrink-0 font-mono text-[0.6563rem]',
+                      status[file().status][1],
+                    )}
                   >
                     {status[file().status][0]}
                   </span>
-                  <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground/90">
+                  <span class="min-w-0 flex-1 truncate font-mono text-[0.75rem] text-foreground/90">
                     {fileName(file().path)}
                   </span>
                   {file().binary ? (
-                    <span class="font-mono text-[10.5px] text-muted-foreground">bin</span>
+                    <span class="font-mono text-[0.6563rem] text-muted-foreground">bin</span>
                   ) : (
                     <Counts additions={file().additions} deletions={file().deletions} />
                   )}
@@ -168,7 +171,7 @@ function FileMenu(props: { files: ReviewFile[] }) {
     <DropdownMenu onAction={pick}>
       <DropdownMenuTrigger
         aria-label="Jump to a file in Review"
-        class="flex h-8 w-full shrink-0 items-center gap-1.5 border-b border-border/70 bg-sidebar px-3 font-mono text-[12px] text-muted-foreground"
+        class="flex h-8 w-full shrink-0 items-center gap-1.5 border-b border-border/70 bg-sidebar px-3 font-mono text-[0.75rem] text-muted-foreground"
       >
         {props.files.length} file{props.files.length === 1 ? '' : 's'}
         <ChevronDownIcon class="size-3 opacity-60" />
@@ -176,8 +179,8 @@ function FileMenu(props: { files: ReviewFile[] }) {
       <DropdownMenuContent align="start" class="max-h-[60vh] w-[calc(100vw-1rem)] overflow-y-auto">
         <For each={props.files} keyed={(file) => file.path}>
           {(file) => (
-            <DropdownMenuItem class="gap-2 font-mono text-[12px]" value={file().path}>
-              <span class={cn('w-2.5 shrink-0 text-[10.5px]', status[file().status][1])}>
+            <DropdownMenuItem class="gap-2 font-mono text-[0.75rem]" value={file().path}>
+              <span class={cn('w-2.5 shrink-0 text-[0.6563rem]', status[file().status][1])}>
                 {status[file().status][0]}
               </span>
               <span class="min-w-0 flex-1 truncate">{file().path}</span>
@@ -193,13 +196,13 @@ function FileMenu(props: { files: ReviewFile[] }) {
 function Placeholder(props: { file: ReviewFile }) {
   return (
     <div class="rounded-md border border-border/70 bg-card/40">
-      <div class="flex items-center gap-2 border-b border-border/70 px-4 py-2 font-mono text-[12px]">
+      <div class="flex items-center gap-2 border-b border-border/70 px-4 py-2 font-mono text-[0.75rem]">
         <span class="min-w-0 flex-1 truncate">{props.file.path}</span>
         {!props.file.binary && (
           <Counts additions={props.file.additions} deletions={props.file.deletions} />
         )}
       </div>
-      <p class="px-4 py-3 font-mono text-[11.5px] text-muted-foreground">
+      <p class="px-4 py-3 font-mono text-[0.7188rem] text-muted-foreground">
         {props.file.binary
           ? 'Binary file'
           : props.file.typeChanged
@@ -307,7 +310,7 @@ function Diffs(props: {
       <div class="flex min-w-0 flex-1 flex-col">
         {props.phone && <FileMenu files={props.diff.files} />}
         {props.diff.truncated && (
-          <p class="shrink-0 border-b border-border/70 bg-warning/10 px-4 py-1.5 font-mono text-[11.5px] text-warning">
+          <p class="shrink-0 border-b border-border/70 bg-warning/10 px-4 py-1.5 font-mono text-[0.7188rem] text-warning">
             This diff is too large to show whole: later files are listed without their changes.
           </p>
         )}
@@ -353,7 +356,7 @@ function Sent(props: { sent: SendOutcome; onClose: () => void }) {
   const recipient = () => ('conversation' in props.sent ? props.sent.conversation : undefined)
   return (
     <output
-      class="flex shrink-0 items-center gap-2 border-t border-border/70 bg-sidebar px-3 py-2 font-mono text-[11.5px] md:px-4"
+      class="flex shrink-0 items-center gap-2 border-t border-border/70 bg-sidebar px-3 py-2 font-mono text-[0.7188rem] md:px-4"
       data-review-sent=""
     >
       <Show
@@ -528,7 +531,7 @@ function ReviewScope(props: {
           />
           <Show when={totals()}>
             {(total) => (
-              <span class="shrink-0 font-mono text-[11.5px] text-muted-foreground">
+              <span class="shrink-0 font-mono text-[0.7188rem] text-muted-foreground">
                 <span class="text-diff-add">+{total().additions}</span>{' '}
                 <span class="text-diff-del">−{total().deletions}</span>
                 <span class="max-md:hidden">
@@ -550,7 +553,7 @@ function ReviewScope(props: {
                   <Toggle
                     aria-label={choice.label}
                     value={choice.name}
-                    class="flex h-6 gap-1 rounded-sm px-1.5 font-mono text-[11px] font-normal text-muted-foreground transition-colors hover:text-foreground"
+                    class="flex h-6 gap-1 rounded-sm px-1.5 font-mono text-[0.6875rem] font-normal text-muted-foreground transition-colors hover:text-foreground"
                     size={null}
                     title={choice.label}
                     variant={null}
@@ -569,7 +572,7 @@ function ReviewScope(props: {
           <Show when={compare()}>
             {(url) => (
               <a
-                class="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11.5px] text-muted-foreground hover:text-foreground hover:underline"
+                class="inline-flex shrink-0 items-center gap-0.5 font-mono text-[0.7188rem] text-muted-foreground hover:text-foreground hover:underline"
                 href={url()}
                 rel="noreferrer"
                 target="_blank"

@@ -178,8 +178,8 @@ export function SwitchVeil() {
           >
             <div class="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
               <MoonIcon class="size-6 text-muted-foreground" />
-              <p class="text-[15px] text-foreground">The switch didn't happen</p>
-              <p class="text-[12px] leading-relaxed text-muted-foreground">
+              <p class="text-[0.9375rem] text-foreground">The switch didn't happen</p>
+              <p class="text-[0.75rem] leading-relaxed text-muted-foreground">
                 The new server failed to start and the old one took over again: nothing moved. The
                 reason is in the supervisor's output.
               </p>
@@ -200,20 +200,20 @@ export function SwitchVeil() {
                 style={{ 'animation-duration': '3.2s' }}
               />
               <div class="space-y-1.5">
-                <p class="text-[15px] text-foreground">
+                <p class="text-[0.9375rem] text-foreground">
                   {ours().verb === 'asleep' ? 'Falling asleep' : 'Switching chapters'}
                 </p>
-                <p class="font-mono text-[12px] text-muted-foreground">
+                <p class="font-mono text-[0.75rem] text-muted-foreground">
                   {ours().verb === 'asleep' ? 'waking up in ' : 'to '}
                   <span class="text-foreground/90">{ours().to}</span>
                 </p>
               </div>
-              <p class="text-[12px] leading-relaxed text-muted-foreground">
+              <p class="text-[0.75rem] leading-relaxed text-muted-foreground">
                 The server restarts into that chapter. This page reconnects by itself.
               </p>
               {now() - ours().since > 90_000 && (
                 <div class="flex flex-col items-center gap-2 pt-1">
-                  <p class="text-[12px] text-warning">This is taking longer than it should.</p>
+                  <p class="text-[0.75rem] text-warning">This is taking longer than it should.</p>
                   <Button onClick={() => location.reload()} size="xs" variant="outline">
                     <RotateCwIcon />
                     Reload the page
@@ -295,14 +295,14 @@ function ChaptersBody() {
           <LibraryIcon class="size-4 text-brand" />
           Chapters
         </DialogTitle>
-        <DialogDescription class="text-[13px] leading-relaxed text-muted-foreground">
+        <DialogDescription class="text-[0.8125rem] leading-relaxed text-muted-foreground">
           Each chapter is its own database. A dream starts a new one with what I learned; the others
           stay on disk, and you can switch back to any of them.
         </DialogDescription>
       </div>
       <ol class="border-y border-border/60 py-1" data-dream-chapter-list>
         {!chapters() && (
-          <li class="flex items-center gap-2 px-6 py-2 text-[12px] text-muted-foreground">
+          <li class="flex items-center gap-2 px-6 py-2 text-[0.75rem] text-muted-foreground">
             <LoaderCircleIcon class="size-3 motion-safe:animate-spin" />
             Reading chapters…
           </li>
@@ -319,12 +319,14 @@ function ChaptersBody() {
                 data-chapter={chapter().name}
               >
                 <div class="flex items-center gap-3">
-                  <span class="w-5 shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                  <span class="w-5 shrink-0 font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
                     {chapter().number}
                   </span>
                   <div class="min-w-0 flex-1">
-                    <p class="truncate font-mono text-[12.5px] text-foreground">{chapter().name}</p>
-                    <p class="font-mono text-[10.5px] text-muted-foreground">
+                    <p class="truncate font-mono text-[0.7813rem] text-foreground">
+                      {chapter().name}
+                    </p>
+                    <p class="font-mono text-[0.6563rem] text-muted-foreground">
                       {chapter().createdAt
                         ? `began ${new Date(chapter().createdAt!).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
                         : 'the first chapter'}
@@ -332,7 +334,7 @@ function ChaptersBody() {
                     </p>
                   </div>
                   {active() ? (
-                    <span class="flex items-center gap-1.5 font-mono text-[11px] text-brand">
+                    <span class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-brand">
                       <span class="size-1.5 rounded-full bg-brand" />
                       you're here
                     </span>
@@ -356,7 +358,7 @@ function ChaptersBody() {
                   )}
                 </div>
                 {asking() && (
-                  <div class="mt-2 ml-8 flex flex-wrap items-center gap-2 text-[12px]">
+                  <div class="mt-2 ml-8 flex flex-wrap items-center gap-2 text-[0.75rem]">
                     <span class="mr-auto text-muted-foreground">
                       Restart into it? This chapter stays as it is.
                     </span>
@@ -393,7 +395,7 @@ function ChaptersBody() {
         {busy().length > 0 && <BusyBlocker busy={busy()} />}
         <Show when={failure()}>{(text) => <Refusal text={text()} />}</Show>
         {!busy().length && !failure() && (
-          <p class="text-[12px] text-muted-foreground">
+          <p class="text-[0.75rem] text-muted-foreground">
             Switching restarts the server; nothing in either chapter changes.
           </p>
         )}
@@ -409,11 +411,11 @@ export function BusyBlocker(props: {
   const [, setChapters] = useDialog(chaptersDialog)
   return (
     <div class="space-y-1" data-dream-blocked="busy">
-      <p class="text-[12px] leading-relaxed text-muted-foreground">
+      <p class="text-[0.75rem] leading-relaxed text-muted-foreground">
         <span class="text-foreground">Wait for these to finish first</span> — their work would stop
         halfway in this chapter.
       </p>
-      <ul class="space-y-0.5 font-mono text-[11px]">
+      <ul class="space-y-0.5 font-mono text-[0.6875rem]">
         <For each={props.busy} keyed={(item) => item.id}>
           {(item) => (
             <li>
@@ -442,7 +444,7 @@ export function BusyBlocker(props: {
 
 export function Refusal(props: { text: string }) {
   return (
-    <p class="text-[12px] leading-relaxed" data-dream-refused role="alert">
+    <p class="text-[0.75rem] leading-relaxed" data-dream-refused role="alert">
       <span class="text-error">Didn't switch.</span>{' '}
       <span class="text-muted-foreground">{props.text}</span>
     </p>
@@ -460,7 +462,7 @@ export function OlderChapterBanner() {
           class="mx-2 mb-1.5 rounded-md border border-border/70 border-l-2 border-l-brand/50 bg-muted/30 px-2.5 py-2"
           data-dream-older-chapter
         >
-          <p class="flex items-start gap-1.5 text-[11.5px] leading-snug text-muted-foreground">
+          <p class="flex items-start gap-1.5 text-[0.7188rem] leading-snug text-muted-foreground">
             <MoonIcon class="mt-px size-3 shrink-0 text-brand" />
             <span>
               You're in{' '}
@@ -473,7 +475,7 @@ export function OlderChapterBanner() {
           <Button
             size={null}
             variant={null}
-            class="mt-1 ml-[18px] flex items-center gap-1 font-mono text-[11px] font-normal text-foreground/85 hover:text-foreground"
+            class="mt-1 ml-[18px] flex items-center gap-1 font-mono text-[0.6875rem] font-normal text-foreground/85 hover:text-foreground"
             onClick={() => setChapters(true)}
             type="button"
           >

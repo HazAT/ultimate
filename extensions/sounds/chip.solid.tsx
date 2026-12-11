@@ -17,7 +17,7 @@ import { variantOf, variants } from './variants.web.ts'
 const preview = (sound: Sound) =>
   tones.play(sound).catch((error: unknown) => console.warn('Sound failed', error))
 
-const row = 'flex h-8 items-center justify-between gap-2 px-2 text-[12px]'
+const row = 'flex h-8 items-center justify-between gap-2 px-2 text-[0.75rem]'
 const section = 'border-t border-border/70 pt-1'
 
 export function Control() {
@@ -75,11 +75,11 @@ export function Control() {
             <Switch bind={narrator} disabled={muted()} />
           </label>
           <Show when={narrator[0]()}>
-            <label class="flex h-7 items-center gap-2 px-2 text-[12px]">
+            <label class="flex h-7 items-center gap-2 px-2 text-[0.75rem]">
               <Checkbox bind={branches} disabled={muted()} />
               Announce new branches
             </label>
-            <div class="px-2 pt-0.5 pb-1 text-[11px] leading-4 text-muted-foreground">
+            <div class="px-2 pt-0.5 pb-1 text-[0.6875rem] leading-4 text-muted-foreground">
               Speaks questions, failures and landings after their sound, also while the tab is
               hidden. OpenAI receives branch titles when that voice is used.
             </div>
@@ -114,7 +114,7 @@ export function Control() {
                     )}
                   </For>
                 </SegmentedControl>
-                <div class="px-2 pb-1 text-[11px] leading-4 text-muted-foreground">
+                <div class="px-2 pb-1 text-[0.6875rem] leading-4 text-muted-foreground">
                   {selected().detail}
                 </div>
                 <Button
@@ -133,10 +133,10 @@ export function Control() {
                     {demoing() ? <Square class="size-3" /> : <Play class="size-3" />}
                     {demoLabel()}
                   </span>
-                  <span class="text-[11px] text-muted-foreground">{demoTime()}</span>
+                  <span class="text-[0.6875rem] text-muted-foreground">{demoTime()}</span>
                 </Button>
                 <Show when={stage().blocked}>
-                  <div class="px-2 pb-1 text-[11px] text-warning">
+                  <div class="px-2 pb-1 text-[0.6875rem] text-warning">
                     Click anywhere to start audio
                   </div>
                 </Show>
@@ -148,7 +148,10 @@ export function Control() {
           <For each={sounds}>
             {({ sound, label }) => (
               <div
-                class={cn('flex h-7 items-center gap-2 px-2 text-[12px]', muted() && 'opacity-50')}
+                class={cn(
+                  'flex h-7 items-center gap-2 px-2 text-[0.75rem]',
+                  muted() && 'opacity-50',
+                )}
               >
                 <label class="flex flex-1 items-center gap-2">
                   <Checkbox
@@ -178,7 +181,7 @@ export function Control() {
               </div>
             )}
           </For>
-          <div class="px-2 pt-0.5 pb-1 text-[11px] text-muted-foreground">
+          <div class="px-2 pt-0.5 pb-1 text-[0.6875rem] text-muted-foreground">
             Landings from any branch; the rest from @ultimate only
           </div>
         </div>

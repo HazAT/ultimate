@@ -63,7 +63,7 @@ type Method = {
 }
 const methodKey = (method: Method) => `${method.provider.id}:${method.type}`
 const typeLabel = (method: Method) => (method.type === 'api_key' ? 'API key' : 'OAuth')
-const small = 'h-7 text-[12px]'
+const small = 'h-7 text-[0.75rem]'
 
 export function LoginDialog() {
   const [open, setOpen] = useDialog(dialogs.login)
@@ -230,9 +230,13 @@ function FlowView(props: {
         >
           <ArrowLeft class="size-3.5" />
         </Button>
-        <span class="truncate text-[13px] text-foreground">{props.attempt.method.name}</span>
-        <span class="text-[11px] text-muted-foreground">{typeLabel(props.attempt.method)}</span>
-        <span class={cn('ml-auto flex items-center gap-1.5 text-[11.5px]', statuses[status()][1])}>
+        <span class="truncate text-[0.8125rem] text-foreground">{props.attempt.method.name}</span>
+        <span class="text-[0.6875rem] text-muted-foreground">
+          {typeLabel(props.attempt.method)}
+        </span>
+        <span
+          class={cn('ml-auto flex items-center gap-1.5 text-[0.7188rem]', statuses[status()][1])}
+        >
           {status() === 'running' && <LoaderCircle class="size-3 animate-spin" />}
           {promptKey() ? 'waiting for you' : statuses[status()][0]}
         </span>
@@ -252,23 +256,23 @@ function FlowView(props: {
         </Show>
         <Switch>
           <Match when={status() === 'running' && !promptKey() && !flow()?.events.length}>
-            <p class="text-[12px] text-muted-foreground">
+            <p class="text-[0.75rem] text-muted-foreground">
               Starting {props.attempt.method.provider.id} login…
             </p>
           </Match>
           <Match when={status() === 'complete'}>
-            <p class="flex items-center gap-2 font-sans text-[13px] text-success">
+            <p class="flex items-center gap-2 font-sans text-[0.8125rem] text-success">
               <Check class="size-4" /> Logged in to {props.attempt.method.provider.name}. Its models
               are available now.
             </p>
           </Match>
           <Match when={status() === 'error'}>
-            <p class="flex items-start gap-2 font-sans text-[13px] text-error">
+            <p class="flex items-start gap-2 font-sans text-[0.8125rem] text-error">
               <CircleAlert class="mt-0.5 size-4 shrink-0" /> {failure() ?? 'Login failed'}
             </p>
           </Match>
           <Match when={status() === 'cancel'}>
-            <p class="text-[12px] text-muted-foreground">Login cancelled.</p>
+            <p class="text-[0.75rem] text-muted-foreground">Login cancelled.</p>
           </Match>
         </Switch>
       </div>
@@ -340,7 +344,7 @@ function PromptForm(props: {
         form = element
       }}
     >
-      <p class="font-sans text-[13px] text-foreground/90">{props.prompt.message}</p>
+      <p class="font-sans text-[0.8125rem] text-foreground/90">{props.prompt.message}</p>
       <Show
         when={props.prompt.type === 'select' && props.prompt.options}
         fallback={
@@ -350,7 +354,7 @@ function PromptForm(props: {
               fallback={
                 <Input
                   aria-label={props.prompt.message}
-                  class="h-8 flex-1 bg-transparent px-2.5 text-[12.5px]"
+                  class="h-8 flex-1 bg-transparent px-2.5 text-[0.7813rem]"
                   placeholder={
                     'placeholder' in props.prompt
                       ? (props.prompt.placeholder ??
@@ -364,7 +368,7 @@ function PromptForm(props: {
               }
             >
               <div
-                class="flex min-w-0 flex-1 [&>[data-slot=password-input]]:w-full [&_input]:h-8 [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:text-[12.5px]"
+                class="flex min-w-0 flex-1 [&>[data-slot=password-input]]:w-full [&_input]:h-8 [&_input]:bg-transparent [&_input]:px-2.5 [&_input]:text-[0.7813rem]"
                 data-agent-secret
               >
                 <SecretInput
@@ -377,7 +381,7 @@ function PromptForm(props: {
               </div>
             </Show>
             <Button
-              class="h-8 px-3 text-[12px]"
+              class="h-8 px-3 text-[0.75rem]"
               disabled={answered() || !canSubmit()}
               onClick={() => answer(value().trim())}
               type="submit"
@@ -396,9 +400,9 @@ function PromptForm(props: {
                 onClick={() => answer(option().id)}
                 variant="outline"
               >
-                <span class="text-[12.5px] text-foreground">{option().label}</span>
+                <span class="text-[0.7813rem] text-foreground">{option().label}</span>
                 {option().description && (
-                  <span class="font-sans text-[12px] text-muted-foreground">
+                  <span class="font-sans text-[0.75rem] text-muted-foreground">
                     {option().description}
                   </span>
                 )}
@@ -407,7 +411,9 @@ function PromptForm(props: {
           </For>
         )}
       </Show>
-      <Show when={error()}>{(message) => <p class="text-[12px] text-error">{message()}</p>}</Show>
+      <Show when={error()}>
+        {(message) => <p class="text-[0.75rem] text-error">{message()}</p>}
+      </Show>
     </Form>
   )
 }
@@ -415,7 +421,7 @@ function PromptForm(props: {
 function OpenUrl(props: { url: string; label: string }) {
   return (
     <Button
-      class="h-7 gap-1.5 px-2 font-mono text-[11.5px]"
+      class="h-7 gap-1.5 px-2 font-mono text-[0.7188rem]"
       size="sm"
       render={(button) => (
         <a {...button} href={props.url} rel="noreferrer" target="_blank">
@@ -432,11 +438,13 @@ function EventView(props: { event: AuthEvent }) {
       <Match when={props.event.type === 'info' && props.event}>
         {(event) => (
           <div class="flex flex-col gap-1.5">
-            <p class="font-sans text-[13px] leading-snug text-foreground/90">{event().message}</p>
+            <p class="font-sans text-[0.8125rem] leading-snug text-foreground/90">
+              {event().message}
+            </p>
             <For each={event().links ?? []} keyed={(link) => link.url}>
               {(link) => (
                 <a
-                  class="flex items-center gap-1.5 text-[12px] text-brand hover:underline"
+                  class="flex items-center gap-1.5 text-[0.75rem] text-brand hover:underline"
                   href={link().url}
                   rel="noreferrer"
                   target="_blank"
@@ -451,10 +459,10 @@ function EventView(props: { event: AuthEvent }) {
       <Match when={props.event.type === 'auth_url' && props.event}>
         {(event) => (
           <div class="flex flex-col gap-2">
-            <p class="font-sans text-[13px] text-foreground/90">
+            <p class="font-sans text-[0.8125rem] text-foreground/90">
               Open this URL in your browser to sign in:
             </p>
-            <div class="rounded-md border border-border/80 bg-terminal px-2.5 py-2 text-[11.5px] text-muted-foreground">
+            <div class="rounded-md border border-border/80 bg-terminal px-2.5 py-2 text-[0.7188rem] text-muted-foreground">
               <CopyValue field="sign-in URL" value={event().url}>
                 <span class="line-clamp-3 break-all whitespace-normal">{event().url}</span>
               </CopyValue>
@@ -463,7 +471,7 @@ function EventView(props: { event: AuthEvent }) {
               <OpenUrl label="Open sign-in page" url={event().url} />
             </div>
             {event().instructions && (
-              <p class="font-sans text-[12.5px] text-warning">{event().instructions}</p>
+              <p class="font-sans text-[0.7813rem] text-warning">{event().instructions}</p>
             )}
           </div>
         )}
@@ -472,7 +480,7 @@ function EventView(props: { event: AuthEvent }) {
         {(event) => <DeviceCode event={event()} />}
       </Match>
       <Match when={props.event.type === 'progress' && props.event}>
-        {(event) => <p class="text-[12px] text-muted-foreground">{event().message}</p>}
+        {(event) => <p class="text-[0.75rem] text-muted-foreground">{event().message}</p>}
       </Match>
     </Switch>
   )
@@ -487,7 +495,7 @@ function DeviceCode(props: { event: Extract<AuthEvent, { type: 'device_code' }> 
       : Math.max(0, props.event.expiresInSeconds - Math.floor((now() - since) / 1000))
   return (
     <div class="flex flex-col gap-2">
-      <p class="font-sans text-[13px] text-foreground/90">
+      <p class="font-sans text-[0.8125rem] text-foreground/90">
         Enter this code at{' '}
         <a
           class="text-brand hover:underline"
@@ -500,7 +508,7 @@ function DeviceCode(props: { event: Extract<AuthEvent, { type: 'device_code' }> 
         :
       </p>
       <div class="flex items-center gap-3">
-        <span class="rounded-md border border-border/80 bg-terminal px-3 py-1.5 text-[22px] font-semibold tracking-[0.25em] text-foreground">
+        <span class="rounded-md border border-border/80 bg-terminal px-3 py-1.5 text-[1.375rem] font-semibold tracking-[0.25em] text-foreground">
           <CopyValue field="device code" value={props.event.userCode} />
         </span>
         <OpenUrl label="Open device verification" url={props.event.verificationUri} />
@@ -508,7 +516,7 @@ function DeviceCode(props: { event: Extract<AuthEvent, { type: 'device_code' }> 
       <Show when={seconds() !== undefined}>
         <p
           class={cn(
-            'text-[11.5px] tabular-nums',
+            'text-[0.7188rem] tabular-nums',
             seconds() === 0 ? 'text-error' : 'text-muted-foreground',
           )}
         >
@@ -568,7 +576,7 @@ function Chooser(props: { initialQuery: string; choose: (method: Method) => void
         <Input
           aria-label="Search login providers"
           autofocus
-          class="h-full flex-1 rounded-none border-0 bg-transparent px-0 text-[13px] focus-visible:ring-0"
+          class="h-full flex-1 rounded-none border-0 bg-transparent px-0 text-[0.8125rem] focus-visible:ring-0"
           onValueChange={setQuery}
           placeholder="Search providers…"
           value={query()}
@@ -579,7 +587,9 @@ function Chooser(props: { initialQuery: string; choose: (method: Method) => void
           each={shown()}
           keyed={methodKey}
           fallback={
-            <p class="py-6 text-center text-[12px] text-muted-foreground">No provider matches.</p>
+            <p class="py-6 text-center text-[0.75rem] text-muted-foreground">
+              No provider matches.
+            </p>
           }
         >
           {(method, index) => (
@@ -587,10 +597,10 @@ function Chooser(props: { initialQuery: string; choose: (method: Method) => void
               when={confirm() !== methodKey(method())}
               fallback={
                 <div class="flex flex-col gap-2 rounded-sm border border-warning/40 bg-warning/8 px-2.5 py-2">
-                  <p class="font-sans text-[12.5px] text-foreground/90">
+                  <p class="font-sans text-[0.7813rem] text-foreground/90">
                     Log out of {method().provider.name}? This also logs out <code>pi</code>: the
                     credential is removed from{' '}
-                    <span class="font-mono text-[11.5px]">~/.pi/agent/auth.json</span>.
+                    <span class="font-mono text-[0.7188rem]">~/.pi/agent/auth.json</span>.
                   </p>
                   <div class="flex justify-end gap-2">
                     <Button
@@ -630,28 +640,30 @@ function Chooser(props: { initialQuery: string; choose: (method: Method) => void
                       authLabel(method().provider) ? 'text-success' : 'text-muted-foreground/60',
                     )}
                   />
-                  <span class="truncate text-[12.5px] text-foreground">{method().name}</span>
-                  <span class="shrink-0 text-[11px] text-muted-foreground/70">
+                  <span class="truncate text-[0.7813rem] text-foreground">{method().name}</span>
+                  <span class="shrink-0 text-[0.6875rem] text-muted-foreground/70">
                     {typeLabel(method())}
                   </span>
-                  <span class="shrink-0 text-[11px] text-muted-foreground/50">
+                  <span class="shrink-0 text-[0.6875rem] text-muted-foreground/50">
                     {method().provider.id}
                   </span>
                 </Button>
                 <Show
                   when={authLabel(method().provider)}
                   fallback={
-                    <span class="shrink-0 text-[11px] text-muted-foreground/50">
+                    <span class="shrink-0 text-[0.6875rem] text-muted-foreground/50">
                       not configured
                     </span>
                   }
                 >
-                  {(label) => <span class="shrink-0 text-[11px] text-success/90">✓ {label()}</span>}
+                  {(label) => (
+                    <span class="shrink-0 text-[0.6875rem] text-success/90">✓ {label()}</span>
+                  )}
                 </Show>
                 <Show when={method().provider.status.source === 'stored'}>
                   <Button
                     aria-label={`Log out ${method().provider.id} (${typeLabel(method())})`}
-                    class="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                    class="h-6 gap-1 px-1.5 text-[0.6875rem] text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                     disabled={busy() === method().provider.id}
                     onClick={() => setConfirm(methodKey(method()))}
                     size="sm"
@@ -665,7 +677,7 @@ function Chooser(props: { initialQuery: string; choose: (method: Method) => void
           )}
         </For>
       </div>
-      <div class="flex items-center gap-2 border-t border-border/70 px-3 py-1.5 text-[11px] text-muted-foreground">
+      <div class="flex items-center gap-2 border-t border-border/70 px-3 py-1.5 text-[0.6875rem] text-muted-foreground">
         <Show
           when={error()}
           fallback="Credentials are stored in ~/.pi/agent/auth.json, shared with pi."

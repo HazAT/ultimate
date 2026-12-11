@@ -64,7 +64,7 @@ export function TraceTree(props: { trace: string }) {
   const tree = useAction(TreeAction, () => ({ trace: props.trace }), { conversation: ROOT })
   return (
     <div
-      class="ml-4 border-l border-border/70 py-1 pr-1 pl-2 font-mono text-[10.5px] leading-[18px] text-muted-foreground"
+      class="ml-4 border-l border-border/70 py-1 pr-1 pl-2 font-mono text-[0.6563rem] leading-[1.125rem] text-muted-foreground"
       data-trace={props.trace}
     >
       <Show when={tree.data()} fallback={tree.loading() && <p>loading…</p>}>

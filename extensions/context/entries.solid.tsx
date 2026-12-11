@@ -76,7 +76,7 @@ function Marker(props: { id: number; diff: Diff }) {
     >
       <CollapsibleTrigger aria-label={`Toggle ${label()}`} class="w-full">
         <div
-          class="flex items-center gap-3 font-mono text-[11px] text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70 hover:text-muted-foreground"
+          class="flex items-center gap-3 font-mono text-[0.6875rem] text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70 hover:text-muted-foreground"
           data-ui="transcript-meta"
         >
           <span class="flex max-w-[85%] min-w-0 items-center gap-1.5">
@@ -86,7 +86,7 @@ function Marker(props: { id: number; diff: Diff }) {
           </span>
         </div>
       </CollapsibleTrigger>
-      <CollapsibleContent class="mt-2 rounded-md border border-border/70 bg-card/40 font-mono text-[11.5px]">
+      <CollapsibleContent class="mt-2 rounded-md border border-border/70 bg-card/40 font-mono text-[0.7188rem]">
         <DiffBody diff={props.diff} label={label()} />
       </CollapsibleContent>
     </Collapsible>

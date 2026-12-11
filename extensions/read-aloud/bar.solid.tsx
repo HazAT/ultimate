@@ -88,7 +88,7 @@ export function PlaybackBar(props: {
   )
   return (
     <div
-      class="relative flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-border/70 bg-muted/30 px-2.5 py-1 font-mono text-[11px] text-muted-foreground"
+      class="relative flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-border/70 bg-muted/30 px-2.5 py-1 font-mono text-[0.6875rem] text-muted-foreground"
       data-playback-bar
       title={props.error}
     >
@@ -100,7 +100,7 @@ export function PlaybackBar(props: {
         {(show) => (
           <Button
             aria-label={named('Show what is being read')}
-            class="h-auto min-w-0 justify-start truncate p-0 font-mono text-[11px] font-normal text-muted-foreground tabular-nums hover:text-foreground"
+            class="h-auto min-w-0 justify-start truncate p-0 font-mono text-[0.6875rem] font-normal text-muted-foreground tabular-nums hover:text-foreground"
             onClick={() => show()()}
             size={null}
             title="Show the message"

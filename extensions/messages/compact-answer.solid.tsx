@@ -18,7 +18,7 @@ export const HiddenEntry = () => null
 
 type AnswerProps = { entry: EntryRecord; core: JSX.Element; blocks?: readonly number[] }
 const triggerClass =
-  'flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground'
+  'flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground/70 hover:text-muted-foreground'
 
 export function CompactAnswer(props: AnswerProps) {
   const compact = useCompact()

@@ -28,7 +28,7 @@ function Face(props: { person: Person; size: 'row' | 'bar' }) {
     <span
       class={cn(
         'inline-flex shrink-0 items-center justify-center rounded-full font-sans leading-none font-semibold text-white ring-[1.5px] ring-sidebar transition-opacity duration-300 starting:opacity-0',
-        props.size === 'row' ? 'size-3.5 text-[6.5px]' : 'size-[18px] text-[8px]',
+        props.size === 'row' ? 'size-3.5 text-[0.4063rem]' : 'size-[18px] text-[0.5rem]',
         !props.person.visible && 'opacity-45',
       )}
       data-person={props.person.key || 'shared'}
@@ -112,7 +112,7 @@ function Stack() {
         >
           <Faces people={others()} size="bar" />
         </TooltipTrigger>
-        <TooltipContent class="font-mono text-[11px]" side="bottom">
+        <TooltipContent class="font-mono text-[0.6875rem]" side="bottom">
           <ul class="flex flex-col gap-0.5">
             <For each={others()} keyed={(person) => person.key}>
               {(person) => (

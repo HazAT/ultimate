@@ -63,7 +63,7 @@ function rememberSummary(ops: readonly RememberOp[]) {
     .join(' · ')
 }
 
-const prose = 'font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90'
+const prose = 'font-sans text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground/90'
 
 export function RememberCall(props: SolidToolProps) {
   const duration = useToolDuration(() => props.call)
@@ -98,7 +98,7 @@ export function RememberCall(props: SolidToolProps) {
                   )}
                 </For>
                 <Show when={slugs().length > 2}>
-                  <span class="shrink-0 font-mono text-[10px] text-muted-foreground">
+                  <span class="shrink-0 font-mono text-[0.625rem] text-muted-foreground">
                     +{slugs().length - 2}
                   </span>
                 </Show>
@@ -147,7 +147,7 @@ export function RememberCall(props: SolidToolProps) {
                     <span class="shrink-0 text-muted-foreground">{op().kind}</span>
                   </Show>
                   <Show when={op().source}>
-                    <span class="ml-auto shrink-0 text-[11px] text-muted-foreground/70">
+                    <span class="ml-auto shrink-0 text-[0.6875rem] text-muted-foreground/70">
                       {op().source}
                     </span>
                   </Show>
@@ -229,7 +229,7 @@ export function NotifyCall(props: SolidToolProps) {
             {(conversation) => (
               <Button
                 aria-label={`Open #${conversation()} (notify call ${props.call.id})`}
-                class="min-w-0 shrink overflow-hidden font-mono text-[12px] font-normal text-foreground/85 hover:underline"
+                class="min-w-0 shrink overflow-hidden font-mono text-[0.75rem] font-normal text-foreground/85 hover:underline"
                 onClick={() => switchConversation(conversation())}
                 size={null}
                 title={`Open #${conversation()}`}
@@ -242,7 +242,7 @@ export function NotifyCall(props: SolidToolProps) {
           </Show>
           <span class="shrink-0">finishes</span>
           <Show when={props.call.args.wake === false}>
-            <span class="ml-auto shrink-0 text-[11px]" title="Leaves a note instead of waking">
+            <span class="ml-auto shrink-0 text-[0.6875rem]" title="Leaves a note instead of waking">
               <span class="hidden sm:inline">as a note, </span>no wake-up
             </span>
           </Show>

@@ -67,7 +67,7 @@ export function Tag(props: { children: JSX.Element; class?: string }) {
   return (
     <span
       class={cn(
-        'shrink-0 rounded-sm border border-border/80 px-1 text-[10px] leading-4 text-muted-foreground',
+        'shrink-0 rounded-sm border border-border/80 px-1 text-[0.625rem] leading-4 text-muted-foreground',
         props.class,
       )}
     >
@@ -232,7 +232,7 @@ function DefinitionLoader(props: {
         <>
           <DialogTitle class="sr-only">Agent definition</DialogTitle>
           <DialogDescription class="sr-only">Loading the definition</DialogDescription>
-          <p class="m-auto font-mono text-[12px] text-muted-foreground">
+          <p class="m-auto font-mono text-[0.75rem] text-muted-foreground">
             {shown?.error() ? errorMessage(shown.error()) : 'Loading…'}
           </p>
         </>
@@ -374,14 +374,14 @@ function DefinitionForm(props: {
       <header class="flex items-start gap-3 border-b border-border/70 px-5 py-3.5">
         <Bot class="mt-0.5 size-4.5 shrink-0 text-brand" />
         <div class="min-w-0 flex-1">
-          <DialogTitle class="flex items-center gap-2 font-mono text-[14px] font-medium">
+          <DialogTitle class="flex items-center gap-2 font-mono text-[0.875rem] font-medium">
             {name() || 'New definition'}
             <Show when={source()}>{(value) => <Tag>{sourceLabel[value()]}</Tag>}</Show>
             <Show when={creating()}>
               <Tag class="border-brand/40 text-brand">new</Tag>
             </Show>
           </DialogTitle>
-          <DialogDescription class="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
+          <DialogDescription class="mt-0.5 truncate font-mono text-[0.6875rem] text-muted-foreground">
             {props.shown && !creating()
               ? display(props.shown.path)
               : 'A profile subagents and automations run with: model, thinking, tools, isolate, and instructions.'}
@@ -390,7 +390,7 @@ function DefinitionForm(props: {
         <Show when={props.shown?.definition && !creating()}>
           <Button
             aria-label="Duplicate this definition"
-            class="h-7 gap-1.5 px-2 font-mono text-[11.5px]"
+            class="h-7 gap-1.5 px-2 font-mono text-[0.7188rem]"
             onClick={() => {
               setCreating(true)
               set({ name: `${name()}-copy` })
@@ -415,7 +415,7 @@ function DefinitionForm(props: {
       </header>
       <Show when={props.shown?.invalid}>
         {(invalid) => (
-          <div class="flex items-start gap-2 border-b border-error/30 bg-error/8 px-5 py-2 text-[12px] text-error">
+          <div class="flex items-start gap-2 border-b border-error/30 bg-error/8 px-5 py-2 text-[0.75rem] text-error">
             <TriangleAlert class="mt-0.5 size-3.5 shrink-0" />
             <p class="min-w-0 leading-snug">
               <span class="font-mono">{display(invalid().path)}</span> fails to parse:{' '}
@@ -444,7 +444,7 @@ function DefinitionForm(props: {
                 value={draft.name}
               />
               <Show when={nameError()}>
-                <p class="text-[11.5px] text-error">{nameError()}</p>
+                <p class="text-[0.7188rem] text-error">{nameError()}</p>
               </Show>
             </Field>
           </Show>
@@ -486,13 +486,13 @@ function DefinitionForm(props: {
             <Show
               when={pinning()}
               fallback={
-                <div class={cn(inputClass, 'flex items-center font-mono text-[12px]')}>
+                <div class={cn(inputClass, 'flex items-center font-mono text-[0.75rem]')}>
                   <FamilyLabel family={draft.family ?? DEFAULT_FAMILY} />
                 </div>
               }
             >
               <ModelSelect
-                class={cn(inputClass, 'text-[12px]')}
+                class={cn(inputClass, 'text-[0.75rem]')}
                 compact
                 inherit={
                   familyModel() ? `inherit · ${familyModel()?.modelId}` : 'inherit · its model'
@@ -588,7 +588,7 @@ function DefinitionForm(props: {
         <div class="flex min-h-[20rem] min-w-0 flex-1 flex-col gap-1.5">
           <div class="section-label">Instructions</div>
           <Show when={overlays().length > 0 && !shadowedOverlay()}>
-            <p class="text-[11.5px] text-muted-foreground">
+            <p class="text-[0.7188rem] text-muted-foreground">
               Edit the {scope()} additions or append new instructions. Leave inherited text
               unchanged.
             </p>
@@ -623,7 +623,7 @@ function DefinitionForm(props: {
         <Tooltip type="description">
           <TooltipTrigger
             aria-label="Definition file path"
-            class="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground"
+            class="min-w-0 flex-1 truncate font-mono text-[0.6875rem] text-muted-foreground"
             render={(trigger) => <span {...trigger} />}
           >
             {display(target())}
@@ -654,7 +654,7 @@ function DefinitionForm(props: {
               fallback={
                 <Button
                   aria-label="Review deletion of definition"
-                  class="h-7 gap-1.5 px-2 text-[12px] text-muted-foreground hover:text-error"
+                  class="h-7 gap-1.5 px-2 text-[0.75rem] text-muted-foreground hover:text-error"
                   disabled={!!pending()}
                   onClick={() => setConfirming(true)}
                   size="sm"
@@ -666,7 +666,7 @@ function DefinitionForm(props: {
                 </Button>
               }
             >
-              <span class="flex items-center gap-1 text-[12px]">
+              <span class="flex items-center gap-1 text-[0.75rem]">
                 {afterDeletionLabel()
                   ? `Delete it? The ${afterDeletionLabel()} one applies again.`
                   : 'Delete it?'}
@@ -695,7 +695,7 @@ function DefinitionForm(props: {
         </Show>
         <Button
           aria-label="Cancel definition editing"
-          class="h-7 px-3 text-[12px]"
+          class="h-7 px-3 text-[0.75rem]"
           onClick={() => props.close()}
           size="sm"
           variant="ghost"
@@ -704,7 +704,7 @@ function DefinitionForm(props: {
         </Button>
         <Button
           aria-label="Save agent definition"
-          class="h-7 px-3 text-[12px]"
+          class="h-7 px-3 text-[0.75rem]"
           disabled={!canSave()}
           onClick={(_, details) => save(details.source)}
           size="sm"
@@ -713,7 +713,7 @@ function DefinitionForm(props: {
           {pending() === 'save' ? 'Saving…' : 'Save'}
         </Button>
         <Show when={error()}>
-          <p class="basis-full font-mono text-[11.5px] leading-snug break-words text-error">
+          <p class="basis-full font-mono text-[0.7188rem] leading-snug break-words text-error">
             {error()}
           </p>
         </Show>
@@ -725,7 +725,7 @@ function DefinitionForm(props: {
 function TextButton(props: { onClick: () => void; children: string }) {
   return (
     <Button
-      class="inline h-auto text-left text-[11.5px] font-normal text-foreground hover:underline"
+      class="inline h-auto text-left text-[0.7188rem] font-normal text-foreground hover:underline"
       onClick={() => props.onClick()}
       size={null}
       variant={null}

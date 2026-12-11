@@ -75,7 +75,7 @@ export function AwakeSection(props: { onAct?: () => void }) {
           class="mx-2 mb-1.5 rounded-md border border-l-2 border-border/70 border-l-brand/60 bg-muted/30 px-2.5 py-2"
           data-dream-awake={awake().phase}
         >
-          <p class="flex items-start gap-1.5 text-[12px] leading-snug">
+          <p class="flex items-start gap-1.5 text-[0.75rem] leading-snug">
             <MoonStarIcon class="mt-px size-3.5 shrink-0 text-brand" />
             <span class="text-foreground">
               {awake().phase === 'prepared'
@@ -85,7 +85,7 @@ export function AwakeSection(props: { onAct?: () => void }) {
                   : 'The dream is done'}
             </span>
           </p>
-          <p class="mt-1 ml-5 text-[11.5px] leading-snug text-muted-foreground">
+          <p class="mt-1 ml-5 text-[0.7188rem] leading-snug text-muted-foreground">
             {awake().phase === 'prepared'
               ? 'Fall asleep when you are ready: my handover carries the open work.'
               : awake().phase === 'preparing'
@@ -93,7 +93,7 @@ export function AwakeSection(props: { onAct?: () => void }) {
                 : 'Time to fall asleep: @ultimate writes its handover, then you confirm.'}
           </p>
           {failure() && (
-            <p class="mt-1 ml-5 text-[11.5px] leading-snug text-error" role="alert">
+            <p class="mt-1 ml-5 text-[0.7188rem] leading-snug text-error" role="alert">
               {failure()}
             </p>
           )}
@@ -103,7 +103,7 @@ export function AwakeSection(props: { onAct?: () => void }) {
                 size={null}
                 variant={null}
                 aria-label={`Open @ultimate from the ${place()}`}
-                class="flex items-center gap-1.5 font-mono text-[11px] font-normal text-foreground/85 hover:text-foreground"
+                class="flex items-center gap-1.5 font-mono text-[0.6875rem] font-normal text-foreground/85 hover:text-foreground"
                 onClick={() => {
                   props.onAct?.()
                   return openUltimate().catch(meansNone)
@@ -118,7 +118,7 @@ export function AwakeSection(props: { onAct?: () => void }) {
                 size={null}
                 variant={null}
                 aria-label={`Continue to fall asleep in the ${place()}`}
-                class="flex items-center gap-1.5 rounded-md border border-brand/50 px-2 py-0.5 text-[12px] font-normal text-foreground transition-colors outline-none hover:border-brand hover:bg-brand/10 focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60"
+                class="flex items-center gap-1.5 rounded-md border border-brand/50 px-2 py-0.5 text-[0.75rem] font-normal text-foreground transition-colors outline-none hover:border-brand hover:bg-brand/10 focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60"
                 data-dream-awake-asleep
                 disabled={busy()}
                 onClick={() => {
@@ -141,7 +141,7 @@ export function AwakeSection(props: { onAct?: () => void }) {
                 size={null}
                 variant={null}
                 aria-label={`Stay in this chapter from the ${place()}`}
-                class="font-mono text-[11px] font-normal text-muted-foreground hover:text-foreground"
+                class="font-mono text-[0.6875rem] font-normal text-muted-foreground hover:text-foreground"
                 data-dream-awake-dismiss
                 disabled={busy()}
                 onClick={() => run(() => api.action(DismissAction, null))}

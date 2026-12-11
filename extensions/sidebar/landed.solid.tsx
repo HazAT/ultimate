@@ -75,7 +75,7 @@ function LandedRow(props: { group: LandingGroup; now: number }) {
   }
   return (
     <li
-      class="mx-2 flex h-7 min-w-0 items-center gap-1.5 rounded-md pr-2 pl-2.5 font-mono text-[10px] text-muted-foreground hover:bg-sidebar-accent/50"
+      class="mx-2 flex h-7 min-w-0 items-center gap-1.5 rounded-md pr-2 pl-2.5 font-mono text-[0.625rem] text-muted-foreground hover:bg-sidebar-accent/50"
       data-landed={latest().sha}
     >
       <Button
@@ -96,7 +96,7 @@ function LandedRow(props: { group: LandingGroup; now: number }) {
         <Show
           when={props.group.feature}
           fallback={
-            <span class="truncate font-sans text-[11.5px] text-foreground/80">
+            <span class="truncate font-sans text-[0.7188rem] text-foreground/80">
               {props.group.label}
             </span>
           }

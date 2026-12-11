@@ -41,7 +41,7 @@ function GoalCard(props: {
 }) {
   return (
     <Card data-goal={props.id}>
-      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <Flag class="size-3.5 text-brand" />
         <span class="text-foreground">{props.heading}</span>
         {props.details}
@@ -51,7 +51,7 @@ function GoalCard(props: {
   )
 }
 
-const loading = () => <p class="px-3 py-3 text-[12px] text-muted-foreground">Loading…</p>
+const loading = () => <p class="px-3 py-3 text-[0.75rem] text-muted-foreground">Loading…</p>
 
 export function CriterionRow(props: { item: Criterion; compact?: boolean }) {
   const icon = () => (props.compact ? 'size-3' : 'size-3.5')
@@ -60,8 +60,8 @@ export function CriterionRow(props: { item: Criterion; compact?: boolean }) {
       class={cn(
         'flex items-start',
         props.compact
-          ? 'gap-1.5 font-sans text-[12px] leading-snug'
-          : 'gap-2 text-[13px] leading-5',
+          ? 'gap-1.5 font-sans text-[0.75rem] leading-snug'
+          : 'gap-2 text-[0.8125rem] leading-5',
       )}
       data-goal-criterion={props.item.status}
     >
@@ -79,7 +79,7 @@ export function CriterionRow(props: { item: Criterion; compact?: boolean }) {
         {props.item.text}
         <Show when={props.item.status !== 'met' && props.item.tries}>
           {' '}
-          <span class="ml-1 font-mono text-[11px] text-muted-foreground">
+          <span class="ml-1 font-mono text-[0.6875rem] text-muted-foreground">
             {props.item.status === 'blocked' ? 'blocked after ' : ''}
             {plural(props.item.tries!, 'failed attempt')}
           </span>
@@ -103,7 +103,7 @@ export function EndGoalButton(props: {
   return (
     <>
       <Show when={failure()}>
-        <p class="order-first w-full text-[12px] text-error" role="alert">
+        <p class="order-first w-full text-[0.75rem] text-error" role="alert">
           {failure()}
         </p>
       </Show>
@@ -132,7 +132,7 @@ function Criteria(props: { items: Goal['criteria'] }) {
     <Show
       when={props.items.length}
       fallback={
-        <p class="px-4 py-2 text-[12px] text-muted-foreground">Writing down what done means…</p>
+        <p class="px-4 py-2 text-[0.75rem] text-muted-foreground">Writing down what done means…</p>
       }
     >
       <ol class="space-y-1 px-4 py-2.5" data-goal-criteria>
@@ -169,7 +169,7 @@ function DecisionRow(props: { goal: number; decision: Decision; label: string })
   const decision = () => props.decision
   return (
     <li class="space-y-0.5 py-2" data-goal-decision>
-      <p class="flex flex-wrap items-baseline gap-x-2 font-mono text-[11px] text-muted-foreground">
+      <p class="flex flex-wrap items-baseline gap-x-2 font-mono text-[0.6875rem] text-muted-foreground">
         <span>{formatTime(decision().at)}</span>
         <Show when={decision().conversation !== undefined}>
           <Button
@@ -184,8 +184,8 @@ function DecisionRow(props: { goal: number; decision: Decision; label: string })
           </Button>
         </Show>
       </p>
-      <p class="text-[13px] leading-5 text-muted-foreground">{decision().question}</p>
-      <p class="text-[13px] leading-5">
+      <p class="text-[0.8125rem] leading-5 text-muted-foreground">{decision().question}</p>
+      <p class="text-[0.8125rem] leading-5">
         <span class="text-foreground">→ {decision().picked}</span>
         <span class="text-muted-foreground"> · {decision().reason}</span>
       </p>
@@ -225,7 +225,7 @@ function Decisions(props: { goal: Goal; latest?: number; entry: number }) {
 
 function Words(props: { text: string }) {
   return (
-    <p class="px-4 pt-3 pb-1 text-[13px] leading-relaxed whitespace-pre-wrap text-foreground">
+    <p class="px-4 pt-3 pb-1 text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground">
       {props.text}
     </p>
   )
@@ -279,7 +279,7 @@ function Reminder(props: { goal: Goal }) {
   return (
     <Show when={waiting() || props.goal.reminder}>
       <p
-        class="flex items-start gap-2 border-t border-border/60 px-4 py-2 text-[12px] leading-snug"
+        class="flex items-start gap-2 border-t border-border/60 px-4 py-2 text-[0.75rem] leading-snug"
         data-goal-reminder={waiting() ? 'paused' : 'active'}
       >
         <Show
@@ -298,7 +298,7 @@ function Reminder(props: { goal: Goal }) {
               <BellOff class="mt-0.5 size-3.5 shrink-0 text-warning" />
               <span class="min-w-0">
                 <span class="text-warning">Waiting on you:</span> {pause().reason}
-                <span class="ml-2 font-mono text-[11px] text-muted-foreground">
+                <span class="ml-2 font-mono text-[0.6875rem] text-muted-foreground">
                   reminder paused since {formatTime(pause().at)}
                 </span>
               </span>
@@ -313,7 +313,7 @@ function Reminder(props: { goal: Goal }) {
 function EndGoal() {
   return (
     <footer class="flex flex-wrap items-center gap-3 border-t border-border/60 px-4 py-2.5">
-      <span class="min-w-0 flex-1 text-[12px] leading-snug text-muted-foreground">
+      <span class="min-w-0 flex-1 text-[0.75rem] leading-snug text-muted-foreground">
         I decide what I would ask you and note each decision here. Pause stops everything at once.
       </span>
       <EndGoalButton size="sm" variant="outline" />
@@ -355,10 +355,10 @@ function GoalReport(props: { id: number; entry: number }) {
         {(finish) => (
           <>
             <div class="space-y-1 px-4 pt-3" data-goal-outcome={finish().outcome}>
-              <p class={['text-[13px]', outcomes[finish().outcome][1]]}>
+              <p class={['text-[0.8125rem]', outcomes[finish().outcome][1]]}>
                 {outcomes[finish().outcome][0]}
               </p>
-              <p class="font-mono text-[11px] text-muted-foreground">
+              <p class="font-mono text-[0.6875rem] text-muted-foreground">
                 {formatTime(goal()!.startedAt)}–{formatTime(finish().at)} ·{' '}
                 <Show when={goal()!.criteria.length}>
                   {goal()!.criteria.filter((item) => item.status === 'met').length} of{' '}
@@ -368,7 +368,7 @@ function GoalReport(props: { id: number; entry: number }) {
               </p>
             </div>
             <Show when={finish().summary}>
-              <p class="px-4 pt-2 text-[13px] leading-relaxed whitespace-pre-wrap">
+              <p class="px-4 pt-2 text-[0.8125rem] leading-relaxed whitespace-pre-wrap">
                 {finish().summary}
               </p>
             </Show>

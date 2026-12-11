@@ -45,9 +45,9 @@ type RowEditor = { kind: 'edit' | 'delete'; name: string }
 type OpenEditor = { kind: 'add' } | RowEditor
 
 const validName = /^[A-Z][A-Z0-9_]*$/
-const small = 'h-7 gap-1.5 px-2 font-mono text-[11.5px]'
+const small = 'h-7 gap-1.5 px-2 font-mono text-[0.7188rem]'
 const dot = 'size-1.5 shrink-0 rounded-full'
-const inlineError = 'font-mono text-[11px] leading-snug text-error'
+const inlineError = 'font-mono text-[0.6875rem] leading-snug text-error'
 
 function Editor(props: {
   open: OpenEditor
@@ -145,7 +145,7 @@ function Editor(props: {
       </Show>
       <div class="flex items-center gap-1.5">
         <Show when={deleting()}>
-          <span class="min-w-0 flex-1 text-[12px] text-foreground/90">Delete this secret?</span>
+          <span class="min-w-0 flex-1 text-[0.75rem] text-foreground/90">Delete this secret?</span>
         </Show>
         <Button
           aria-label={
@@ -228,12 +228,12 @@ function SecretRow(props: {
   return (
     <li aria-label={props.secret.name} class="px-3 py-2.5">
       <div class="flex items-center gap-2">
-        <span class="min-w-0 flex-1 truncate font-mono text-[12.5px] text-foreground">
+        <span class="min-w-0 flex-1 truncate font-mono text-[0.7813rem] text-foreground">
           {props.secret.name}
         </span>
         <span
           class={cn(
-            'flex shrink-0 items-center gap-1.5 font-mono text-[11px]',
+            'flex shrink-0 items-center gap-1.5 font-mono text-[0.6875rem]',
             present() ? 'text-muted-foreground' : 'text-warning',
           )}
           title={
@@ -247,12 +247,12 @@ function SecretRow(props: {
         </span>
       </div>
       <Show when={props.secret.description}>
-        <p class="mt-0.5 text-[12.5px] leading-snug text-muted-foreground">
+        <p class="mt-0.5 text-[0.7813rem] leading-snug text-muted-foreground">
           {props.secret.description}
         </p>
       </Show>
       <div class="mt-1 flex items-center gap-2">
-        <span class="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground/75">
+        <span class="min-w-0 flex-1 truncate font-mono text-[0.6875rem] text-muted-foreground/75">
           {props.secret.declaredBy.length
             ? `needed by ${props.secret.declaredBy.join(', ')}`
             : 'no enabled extension needs it'}
@@ -261,7 +261,7 @@ function SecretRow(props: {
           {(url) => (
             <Button
               aria-label={`Get a key for ${props.secret.name}`}
-              class="h-auto gap-1 rounded-none p-0 text-[12px] font-normal text-brand focus-visible:border-transparent focus-visible:underline focus-visible:ring-0 has-[>svg]:px-0"
+              class="h-auto gap-1 rounded-none p-0 text-[0.75rem] font-normal text-brand focus-visible:border-transparent focus-visible:underline focus-visible:ring-0 has-[>svg]:px-0"
               render={(link) => (
                 <a {...link} href={url()} rel="noreferrer" target="_blank">
                   Get a key <ExternalLink class="size-3" />
@@ -397,7 +397,7 @@ export function SecretsPanel() {
           <Show
             when={rows().length}
             fallback={
-              <p class="mx-3 mt-2.5 text-[12.5px] text-muted-foreground">
+              <p class="mx-3 mt-2.5 text-[0.7813rem] text-muted-foreground">
                 No enabled extension needs a secret.
               </p>
             }
@@ -418,7 +418,7 @@ export function SecretsPanel() {
           </Show>
         )}
       </Show>
-      <p class="mx-3 mt-3 text-[11.5px] leading-snug text-muted-foreground/80">
+      <p class="mx-3 mt-3 text-[0.7188rem] leading-snug text-muted-foreground/80">
         Plain text in <span class="font-mono">~/.ultimate/secrets.json</span>, readable only by your
         user, shared by every project.
       </p>

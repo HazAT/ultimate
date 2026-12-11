@@ -19,9 +19,9 @@ import type { Cancel } from '../../lib/timers.shared.ts'
 
 const short = (id: string) => id.slice(0, 7)
 const switching = (id?: string) => Boolean(id && bundle && id !== bundle)
-const warningHeader = 'border-b border-border/70 px-3 py-2 text-[11.5px] text-muted-foreground'
+const warningHeader = 'border-b border-border/70 px-3 py-2 text-[0.7188rem] text-muted-foreground'
 const warningDetail =
-  'max-h-80 overflow-auto px-3 py-2 text-[11.5px] leading-[1.55] whitespace-pre-wrap text-error'
+  'max-h-80 overflow-auto px-3 py-2 text-[0.7188rem] leading-[1.55] whitespace-pre-wrap text-error'
 
 export function CoreStale() {
   const system = useSystem()
@@ -38,11 +38,11 @@ export function CoreStale() {
             <div class={warningHeader}>The shared Ultimate host restart did not take.</div>
             <pre class={warningDetail}>{restart.error()}</pre>
             <div class="flex justify-end gap-2 border-t border-border/70 px-3 py-2">
-              <Button class="h-7 text-[12px]" onClick={restart.clear} size="sm" variant="ghost">
+              <Button class="h-7 text-[0.75rem]" onClick={restart.clear} size="sm" variant="ghost">
                 Dismiss
               </Button>
               <Button
-                class="h-7 text-[12px]"
+                class="h-7 text-[0.75rem]"
                 data-agent-confirm="Restarts the shared Ultimate host."
                 onClick={restart.run}
                 size="sm"
@@ -84,7 +84,7 @@ export function CoreStale() {
               </span>
             )}
           </TooltipTrigger>
-          <TooltipContent class="max-w-80 font-mono text-[11px]" side="top">
+          <TooltipContent class="max-w-80 font-mono text-[0.6875rem]" side="top">
             server/ or shared/ changed since generation {system()?.process.generation} booted.
             Restart type-checks and boots a new core next to this one; if it fails, this one keeps
             serving.
@@ -196,7 +196,7 @@ export function Build() {
           >
             build {short(build().id)}
           </TooltipTrigger>
-          <TooltipContent class="max-w-[28rem] font-mono text-[11px]" side="top">
+          <TooltipContent class="max-w-[28rem] font-mono text-[0.6875rem]" side="top">
             <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
               <span class="opacity-60">build</span>
               <span>

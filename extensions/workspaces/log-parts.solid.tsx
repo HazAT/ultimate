@@ -162,7 +162,7 @@ export function StepLine(props: {
   return (
     <div
       class={cn(
-        'flex items-center gap-2 pl-4 font-mono text-[11px] leading-5',
+        'flex items-center gap-2 pl-4 font-mono text-[0.6875rem] leading-5',
         props.active ? 'text-brand' : 'text-muted-foreground',
       )}
     >
@@ -204,7 +204,7 @@ export function Steps(props: {
   const rows = createMemo(() => visibleSteps(props.steps))
   return (
     <LogFold
-      class="font-mono text-[11px]"
+      class="font-mono text-[0.6875rem]"
       contentClass="pt-1"
       label={`Lander steps for ${props.context}`}
       onOpenChange={props.onOpenChange}
@@ -224,7 +224,7 @@ export function Steps(props: {
       </For>
       <Button
         aria-label={`Open full log #${props.lander} for ${props.context}`}
-        class="h-auto rounded-none p-0 pt-1 pl-4 font-mono text-[11px] font-normal text-muted-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
+        class="h-auto rounded-none p-0 pt-1 pl-4 font-mono text-[0.6875rem] font-normal text-muted-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
         onClick={() => switchConversation(props.lander)}
         size={null}
         variant={null}

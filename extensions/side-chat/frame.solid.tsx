@@ -112,7 +112,7 @@ function ModeSwitch(props: { name: string; on: boolean; onToggle: () => void }) 
     <Toggle
       aria-label={`Composer sends to ${props.on ? 'a new side chat' : props.name} · Tab switches`}
       pressed={props.on}
-      class="group/side-mode relative h-5 shrink-0 gap-0 rounded-full bg-muted/60 p-0.5 font-mono text-[10.5px] font-normal data-pressed:bg-muted/60 data-pressed:text-inherit"
+      class="group/side-mode relative h-5 shrink-0 gap-0 rounded-full bg-muted/60 p-0.5 font-mono text-[0.6563rem] font-normal data-pressed:bg-muted/60 data-pressed:text-inherit"
       data-ui="side-chat-switch"
       onPressedChange={() => props.onToggle()}
       size={null}

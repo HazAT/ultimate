@@ -113,13 +113,13 @@ function AskBody(props: { ask: Ask; state: ReturnType<typeof useAskState> }) {
       data-dream-ask={soon() ? 'soon' : 'open'}
     >
       <div class="space-y-3 px-4 py-3.5">
-        <p class="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+        <p class="flex items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
           <MoonIcon class="size-3.5 text-brand" />
           <span>{trigger()}</span>
           <span>·</span>
           <span>automation {props.ask.automation.id}</span>
         </p>
-        <ul class="list-disc space-y-1 pl-5 text-[13px] leading-5 text-muted-foreground marker:text-border">
+        <ul class="list-disc space-y-1 pl-5 text-[0.8125rem] leading-5 text-muted-foreground marker:text-border">
           <li>
             I read back over this chapter and propose memory, tool and prompt changes for you to
             decide.
@@ -127,7 +127,7 @@ function AskBody(props: { ask: Ask; state: ReturnType<typeof useAskState> }) {
           <li>It doesn't touch running work: the dream only reads.</li>
           <li>It ends with Fall asleep into a fresh chapter, when you press it.</li>
         </ul>
-        <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 border-t border-border/60 pt-3 text-[12px]">
+        <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 border-t border-border/60 pt-3 text-[0.75rem]">
           <dt class="text-muted-foreground">Now</dt>
           <dd data-dream-ask-running>{runningText(props.state.running())}</dd>
           <Show when={props.state.percent()}>
@@ -163,7 +163,7 @@ function AskBody(props: { ask: Ask; state: ReturnType<typeof useAskState> }) {
       </div>
       <footer class="space-y-2 border-t border-border/60 bg-muted/30 px-4 py-3">
         {failure() && (
-          <p class="text-[12px] text-error" role="alert">
+          <p class="text-[0.75rem] text-error" role="alert">
             {failure()}
           </p>
         )}
@@ -182,7 +182,7 @@ function AskBody(props: { ask: Ask; state: ReturnType<typeof useAskState> }) {
             Skip this time
           </Button>
         </div>
-        <p class="flex flex-wrap items-center gap-x-1 gap-y-1 font-mono text-[11px] text-muted-foreground">
+        <p class="flex flex-wrap items-center gap-x-1 gap-y-1 font-mono text-[0.6875rem] text-muted-foreground">
           Later:
           <Later args={{ idle: true }} label="when nothing's running" run={run} />
           ·
@@ -207,7 +207,7 @@ function Later(props: {
   return (
     <Button
       aria-label={`Dream later: ${props.label}`}
-      class="rounded px-1 py-0.5 font-mono text-[11px] font-normal text-foreground/85 hover:bg-accent hover:text-foreground"
+      class="rounded px-1 py-0.5 font-mono text-[0.6875rem] font-normal text-foreground/85 hover:bg-accent hover:text-foreground"
       onClick={() => {
         const args = typeof props.args === 'function' ? props.args() : props.args
         return props.run(() => api.action(LaterAction, args))

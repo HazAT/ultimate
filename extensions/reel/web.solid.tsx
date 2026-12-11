@@ -55,7 +55,7 @@ function RoundChip(props: { conversation: ConversationId; message: Message }) {
         <>
           <Button
             aria-label={`Watch the reel for message #${props.message.id}`}
-            class="group/reel flex h-auto w-full justify-start gap-2.5 border-t border-border/60 px-3 py-2 text-left font-mono text-[11px] font-normal whitespace-normal text-muted-foreground transition-colors hover:bg-muted/40"
+            class="group/reel flex h-auto w-full justify-start gap-2.5 border-t border-border/60 px-3 py-2 text-left font-mono text-[0.6875rem] font-normal whitespace-normal text-muted-foreground transition-colors hover:bg-muted/40"
             data-reel-chip
             onClick={() => setOpen(true)}
             size={null}
@@ -165,7 +165,7 @@ function BranchButton(props: {
     <Button
       aria-label={`Watch the reel for branch #${props.conversation}`}
       class={cn(
-        'flex items-center gap-1.5 text-[11px] font-normal text-muted-foreground hover:text-foreground',
+        'flex items-center gap-1.5 text-[0.6875rem] font-normal text-muted-foreground hover:text-foreground',
         props.none && 'cursor-default hover:text-muted-foreground',
       )}
       data-reel-branch
