@@ -29,9 +29,12 @@ export function EmptyState() {
       label: 'model',
       value: (
         <Show when={agent().model} fallback={<span class="text-warning">none configured</span>}>
-          {(model) =>
-            `${model().provider}/${model().modelId}${reasoning() !== false && agent().thinkingLevel ? ` · ${agent().thinkingLevel}` : ''}`
-          }
+          {(model) => (
+            <>
+              {model().provider}/{model().modelId}
+              {reasoning() !== false && agent().thinkingLevel ? ` · ${agent().thinkingLevel}` : ''}
+            </>
+          )}
         </Show>
       ),
     },
