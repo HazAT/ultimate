@@ -477,7 +477,7 @@ export interface PromptBoxProps {
   name: string
   placeholder: string
   /** Sends the trimmed text with attachment lines and the pasted images; a rejection keeps the draft and shows it. */
-  onSubmit: (input: PromptInput, how: 'followUp' | undefined) => Promise<unknown>
+  onSubmit: (input: PromptInput, how: 'steer' | 'followUp' | undefined) => Promise<unknown>
   /** What attaches: `images` inline (pasted, dropped), `files` through the upload target (images too when `images` is off). */
   accepts?: { images?: boolean; files?: boolean }
   /** The conversation the box writes for; dictation transcribes for it. */
@@ -500,6 +500,8 @@ export interface PromptBoxProps {
   sendTitle?: string
   /** Offers a follow-up beside the send: a long press or right-click on send opens Steer now and Queue as follow-up. */
   followUp?: boolean
+  /** With `followUp` while running: Enter and a click queue a follow-up, and ⌥Enter steers. */
+  followUpFirst?: boolean
   /** Controls at the start of the box's row (model, thinking). */
   toolbar?: JSX.Element
   /** Quiet text before the row's buttons while there is no error. */

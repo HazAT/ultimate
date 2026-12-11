@@ -39,6 +39,7 @@ import {
   regionOpenOn,
   shellKeys,
   shortcutMap,
+  busyEnter,
 } from './actions.ts'
 import type { Region } from './actions.ts'
 import type { CommandItem, ExtensionRecord } from './registry.ts'
@@ -535,6 +536,15 @@ export const useCommands = once((): Accessor<CommandItem[]> => {
 
 /** Applies the user's shortcuts to every command, replacing the last map: `{ id: keys }`, `null` turns one off. */
 export const setShortcuts = (shortcuts: ShortcutMap) => shortcutMap.set(shortcuts)
+
+export const useBusyEnter = once((): Accessor<'steer' | 'followUp'> => {
+  const [value, setValue] = createSignal(busyEnter.get())
+  busyEnter.subscribe(() => setValue(busyEnter.get()))
+  return value
+})
+
+/** Sets what Enter sends in every composer while a run works; the `shortcuts` extension applies the user's choice. */
+export const setBusyEnter = (value: 'steer' | 'followUp') => busyEnter.set(value)
 
 /** How much room the window has: `phone`, `tablet` or `desktop`. */
 export const useViewport = once((): Accessor<Viewport> => {

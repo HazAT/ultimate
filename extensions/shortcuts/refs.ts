@@ -19,3 +19,13 @@ export const SetAction = actionRef<{ id: string; keys: string | null }, Shortcut
  * `list` leaves out.
  */
 export const ResetAction = actionRef<{ id?: string }, Shortcuts>('shortcuts', 'reset')
+
+/** What Enter sends while a run works: `steer` (the default) or `followUp`; ⌥Enter sends the other. */
+export type BusyEnter = 'steer' | 'followUp'
+/** No arguments → `composer.busyEnter` in `~/.ultimate/settings.json`; a missing or unknown value reads as `steer`. */
+export const BusyEnterAction = actionRef<null, BusyEnter>('shortcuts', 'busyEnter')
+/** `{ value }` → the value, after saving it as `composer.busyEnter`. */
+export const SetBusyEnterAction = actionRef<{ value: BusyEnter }, BusyEnter>(
+  'shortcuts',
+  'setBusyEnter',
+)
