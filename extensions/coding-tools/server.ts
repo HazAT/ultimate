@@ -150,8 +150,10 @@ function defaultBashTimeout() {
   return seconds
 }
 
+const backgroundHint =
+  'For a server or a long run (a full test suite, a build), pass `background: true` instead: the call returns at once and the exit wakes you.'
 const bashTripwireMessage = (seconds: number) =>
-  `Tripwire: bash ran past the ${seconds} s default limit and was stopped. Pass timeout for longer commands.`
+  `Tripwire: bash ran past the ${seconds} s default limit and was stopped. ${backgroundHint} Otherwise pass a longer timeout.`
 
 const hookRepoFields = `"$(git symbolic-ref -q --short HEAD)" "$(git rev-parse --show-toplevel)" "$(git rev-parse --path-format=absolute --git-common-dir)"`
 const logCommit = `printf 'commit\\t%s\\t%s\\t%s\\t%s\\n' "$(git rev-parse HEAD)" ${hookRepoFields} 2>/dev/null >> "$ULTIMATE_COMMIT_LOG" || true #`
@@ -608,8 +610,8 @@ export default function codingTools(
       wrapTool(createBashTool(), (bash) => ({
         ...bash,
         async execute(args, api, context) {
-          if (args.timeout !== undefined) return bash.execute(args, api, context)
-          const timeout = defaultBashTimeout()
+          const explicit = args.timeout !== undefined
+          const timeout = args.timeout ?? defaultBashTimeout()
           try {
             return await bash.execute({ ...args, timeout }, api, context)
           } catch (error) {
@@ -617,7 +619,10 @@ export default function codingTools(
               error instanceof Error &&
               /^Command timed out after [\d.e+-]+ seconds$/.test(error.message)
             )
-              throw new Error(bashTripwireMessage(timeout), { cause: error })
+              throw new Error(
+                explicit ? `${error.message}. ${backgroundHint}` : bashTripwireMessage(timeout),
+                { cause: error },
+              )
             throw error
           }
         },
