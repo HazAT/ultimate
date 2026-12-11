@@ -45,12 +45,12 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
   )
   const events = new Events()
   let opened: OpenHost | undefined
-  const unrecorded: Notice[] = []
+  let unrecorded: Notice[] | undefined = []
   const record = (entry: Notice) =>
     recordNotice(() => opened!.harness, { extension: 'core', ...entry })
   const notice = (entry: Notice) => {
-    if (opened) record(entry)
-    else unrecorded.push(entry)
+    if (unrecorded) unrecorded.push(entry)
+    else record(entry)
     reportCore({
       type: 'log',
       level: entry.level === 'warning' ? 'warn' : entry.level,
@@ -262,7 +262,6 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
   )
   const openExtensionsThenServeApi = async (harness: OpenHost) => {
     opened = harness
-    for (const entry of unrecorded.splice(0)) record(entry)
     await harness.harness.commit(
       (tx) =>
         emit(tx, StartedEvent, {
@@ -272,6 +271,8 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
       context,
     )
     await extensions.opened()
+    for (const entry of unrecorded ?? []) record(entry)
+    unrecorded = undefined
     await system.changed()
     api = await createApi(host, harness, events, system, extensions, access, () =>
       web.pageConnected(),
@@ -292,6 +293,7 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
       teardown('waiting for the previous lifecycle step')
       return serial(async () => {
         webHeldForSwap = true
+        unrecorded ??= []
         if (opened) await extensions.released(teardown)
         teardown('closing the API')
         await api?.close()

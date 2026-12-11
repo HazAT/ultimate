@@ -988,13 +988,13 @@ export async function loadExtensions(
     async opened() {
       trace.open()
       open = true
+      await Promise.all([...openers.keys()].map(runOpener))
       for (const [name, facetHost] of facetHosts)
         for (const [message, recorded] of facetNotices.get(facetHost) ?? [])
           if (!recorded.recordedInEventLog) {
             log.notice(name, message)
             recorded.recordedInEventLog = true
           }
-      await Promise.all([...openers.keys()].map(runOpener))
     },
     async released(step: TeardownStep = () => {}) {
       open = false

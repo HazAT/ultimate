@@ -420,6 +420,30 @@ describe('main -> v2 migration', () => {
     expect(inbox?.items[0].text).toContain('migrate-to-v2')
   })
 
+  it('leaves no staging files behind when it promotes a cleanly checkpointed chapter', async () => {
+    const home = await temp('ultimate-checkpointed-chapter-')
+    await createMinimalUltimateDb(join(home, 'state.sqlite'), 'root-ch1')
+    const ch2 = join(home, CHAPTERS_DIR, 'later-chapter')
+    await mkdir(ch2, { recursive: true })
+    await createMinimalUltimateDb(join(ch2, 'state.sqlite'), 'ch2-active')
+    await createMinimalUltimateDb(join(ch2, 'trace.sqlite'), 'ch2-trace')
+    await writeFile(
+      join(home, CHAPTERS_FILE),
+      JSON.stringify({
+        active: 'later-chapter',
+        chapters: [{ name: 'the-beginning' }, { name: 'later-chapter' }],
+      }),
+    )
+
+    await migrateChaptersBeforeOpen(home)
+    expect((await readdir(home)).filter((name) => name.includes('.v2-migrating'))).toEqual([])
+    const run = await openWithExtensions(home)
+    const markers = (await run.opened.root.context(context)).entries.filter(
+      (entry) => entry.kind === 'test.marker',
+    )
+    expect(markers.map((entry) => entry.data)).toEqual([{ note: 'ch2-active' }])
+  })
+
   it('fails loudly and leaves original files untouched on corrupt or incomplete chapter layouts', async () => {
     // 1. Missing active chapter target DB
     const missingTarget = await temp('ultimate-missing-target-')
