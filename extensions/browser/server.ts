@@ -72,6 +72,9 @@ export function screenshotFile(home: string, cwd: string, path?: string) {
   return resolve(cwd, path)
 }
 
+const droppedBrowserHint =
+  "The browser dropped its connection. If this repeats, a managed Mac's Chrome policy may disallow remote debugging (see extensions/browser/README.md): have the user run `npx playwright install chromium`, which Ultimate picks before Google Chrome; retrying does not fix it."
+
 const stepTimeoutMs = 30_000
 const untilTimeoutMs = 10_000
 const maxUntilTimeoutMs = 120_000
@@ -652,10 +655,22 @@ export default function browserExtension(host: ExtensionHost) {
       }
     } catch (error) {
       const notSent = page && !context.abortSignal?.aborted ? await sendUnsavedUiState(page) : []
+      const dropped =
+        !context.abortSignal?.aborted &&
+        isolated?.browser()?.isConnected() === false &&
+        String(error).includes('Target page, context or browser has been closed')
       return {
         isError: true,
         output: [
-          { type: 'text' as const, text: [String(error), ...outcomes, ...notSent].join('\n') },
+          {
+            type: 'text' as const,
+            text: [
+              String(error),
+              ...(dropped ? [droppedBrowserHint] : []),
+              ...outcomes,
+              ...notSent,
+            ].join('\n'),
+          },
         ],
       }
     } finally {
