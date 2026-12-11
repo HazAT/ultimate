@@ -358,3 +358,37 @@ it('starts a full 30-second quiet window only after background work clears and r
   await f.advance(1)
   expect(f.restart).toHaveBeenCalledTimes(1)
 })
+
+it('does not persist a suppression guard when activity cancels an in-flight idle check before restart', async () => {
+  const f = await fixture()
+  await writeJson(f.settings, { update: { channel: 'nightly', autoRestartWhenIdle: true } })
+  const checkPaused = Promise.withResolvers<void>()
+  const releaseCheck = Promise.withResolvers<void>()
+  let pauseNextSnapshot = false
+  const originalHarness = f.fakeHost.harness()
+  f.fakeHost.harness = () => ({
+    ...originalHarness,
+    snapshot: async (doc: unknown, id: number) => {
+      if (pauseNextSnapshot && doc === Overview) {
+        pauseNextSnapshot = false
+        checkPaused.resolve()
+        await releaseCheck.promise
+      }
+      return originalHarness.snapshot(doc, id)
+    },
+  })
+  vi.useFakeTimers()
+  update(f.host)
+  await f.open()
+  await f.advance(30_000)
+  pauseNextSnapshot = true
+  const firing = f.advance(IDLE_RESTART_QUIET_MS)
+  await checkPaused.promise
+  await f.commit([{ type: 'task' }])
+  releaseCheck.resolve()
+  await firing
+  expect(f.restart).not.toHaveBeenCalled()
+  expect(await readJson(join(f.root, 'update-auto-restart.json'), null)).toBeNull()
+  await f.advance(IDLE_RESTART_QUIET_MS)
+  expect(f.restart).toHaveBeenCalledTimes(1)
+})

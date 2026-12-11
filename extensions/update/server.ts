@@ -296,10 +296,12 @@ export default function update(host: ExtensionHost) {
           await armIdleCheck()
           return
         }
-        await writeJson(lastFile, { at: Date.now(), key })
-        if (!attemptIsCurrent()) return
-        const error = await host.restart(async () => {})
-        if (!swapAlreadyRunning(error)) host.notice(`Idle automatic restart failed: ${error}`)
+        const recordAttempt = () => writeJson(lastFile, { at: Date.now(), key })
+        const error = await host.restart(recordAttempt)
+        if (!swapAlreadyRunning(error)) {
+          await recordAttempt()
+          host.notice(`Idle automatic restart failed: ${error}`)
+        }
       })()
         .catch((error: unknown) => host.notice(`Idle automatic restart failed: ${String(error)}`))
         .finally(() => {
