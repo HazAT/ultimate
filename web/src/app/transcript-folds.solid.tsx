@@ -152,7 +152,11 @@ function StepLine(props: { step?: ActiveStep; done?: boolean }) {
           />
           <Show
             when={step().kind === 'tool'}
-            fallback={<span class="min-w-0 truncate italic">{step().detail}</span>}
+            fallback={
+              <span class="min-w-0 truncate italic">
+                {step().detail || (props.done ? 'reasoned' : 'reasoning…')}
+              </span>
+            }
           >
             <span class="min-w-0 truncate">
               <Show when={step().toolCall} fallback={plain()}>
