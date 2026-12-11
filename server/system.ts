@@ -117,7 +117,9 @@ export async function createSystem(
       settingsError = message
       notice(message)
     })
+    const draining = host.draining()
     value = {
+      ...(draining ? { draining } : {}),
       build: host.build(),
       project: {
         root: host.projectRoot,

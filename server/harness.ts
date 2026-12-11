@@ -52,9 +52,12 @@ import { backUpBeforeSwap } from './swap-backup.ts'
 import { spawn } from '../lib/spawn.ts'
 import { delegatedCore, isolateWork, workMemoryMax, workSpawn } from '../lib/cgroup.ts'
 import { applyHttpProxySettings, configureHttpDispatcher } from './http.ts'
-import type { Notice } from '../shared/protocol.ts'
+import type { ConversationSummary, Notice } from '../shared/protocol.ts'
+import { createDrainer } from './drain.ts'
 
 export { context }
+export type { DrainOptions, RestartOptions } from './drain.ts'
+export { DRAIN_TIMED_OUT, DEFAULT_DRAIN_TIMEOUT_MS } from './drain.ts'
 
 const UiStateBeforeLatestHistory = defineDoc<Record<string, JsonValue>>({
   ...UiState.definition,
@@ -131,6 +134,9 @@ export interface HostOptions {
   home?: string
   faux?: FauxProviderHandle
   report?: (notice: Notice) => void
+  conversations?: () => readonly Pick<ConversationSummary, 'id' | 'label' | 'title'>[]
+  onDrainChange?: () => void
+  swap?: typeof requestSwap
 }
 const SQL_ROWS = 10_000
 
@@ -218,6 +224,24 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
         raw: DatabaseSync
       }
     | undefined
+  const holds = new Set<string>()
+  const hold = (reason: string) => {
+    holds.add(reason)
+    active?.harness.hold()
+  }
+  const release = (reason: string) => {
+    if (!holds.delete(reason)) return
+    if (holds.size === 0) active?.harness.release()
+  }
+  const drainer = createDrainer({
+    harness: () => active?.harness,
+    conversations: options.conversations ?? (() => []),
+    canSwap: () => options.swap !== undefined || process.send !== undefined,
+    swap: (approved) => (options.swap ?? requestSwap)(approved, builds.current(), holdWebForSwap),
+    onChange: options.onDrainChange,
+    hold,
+    release,
+  })
   return {
     async uiState(caller: Context) {
       if (!active) throw new Error('Harness is not open')
@@ -262,8 +286,10 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     models: async () => (await listModels(guardedRuntime)).models,
     model: (ref: ModelRef) => guardedRuntime.getModel(ref.provider, ref.modelId),
     skills: (cwd: string) => projectSkills({ ultimateRoot, projectRoot, userHome }, cwd).skills,
-    restart: (approved: (generation: number) => Promise<void>) =>
-      requestSwap(approved, builds.current(), holdWebForSwap),
+    hold,
+    release,
+    draining: drainer.current,
+    restart: drainer.restart,
     images: await createNodePhotonImages(),
     ultimateRoot,
     projectRoot,
@@ -368,6 +394,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
         }, context)
         active = { harness, root, storage, db, raw }
         const openedHarness = harness
+        if (holds.size > 0) openedHarness.hold()
         if (resume) openedHarness.resume()
         return {
           harness: openedHarness,

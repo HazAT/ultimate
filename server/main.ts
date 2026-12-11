@@ -60,8 +60,21 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
   }
   let web: Awaited<ReturnType<typeof createWeb>> | undefined
   let webHeldForSwap = false
+  let system: Awaited<ReturnType<typeof createSystem>> | undefined
+  let api: Awaited<ReturnType<typeof createApi>> | undefined
   const host = await prepareHarness(
-    { ...options, ultimateRoot, projectRoot, report: notice },
+    {
+      ...options,
+      ultimateRoot,
+      projectRoot,
+      report: notice,
+      conversations: () => api?.conversations() ?? [],
+      onDrainChange: () => {
+        void system
+          ?.changed()
+          .catch((error: unknown) => console.error('Publishing drain changes failed:', error))
+      },
+    },
     () => {
       webHeldForSwap = true
       return {
@@ -72,7 +85,6 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
       }
     },
   )
-  let system: Awaited<ReturnType<typeof createSystem>> | undefined
   let reportedRemoteOrigins: string[] = []
   const access = createAccess(() => {
     const origins = access.origins()
@@ -86,7 +98,6 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
       ?.changed()
       .catch((error: unknown) => console.error('Publishing access changes failed:', error))
   })
-  let api: Awaited<ReturnType<typeof createApi>> | undefined
   const http = createHttpServer((request, response) => {
     inProcess(
       'a request handler: the HTTP response dies with the process',

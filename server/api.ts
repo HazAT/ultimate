@@ -800,11 +800,16 @@ export async function createApi(
           return true
         }
         if (url.pathname === '/api/restart') {
+          if (data.force !== undefined && typeof data.force !== 'boolean')
+            throw new HttpError(400, 'Expected boolean force')
           const error =
             (await extensions.restartRefusal()) ??
-            (await host.restart(async (generation) => {
-              json(202, { ok: true, generation })
-            }))
+            (await host.restart(
+              async (generation) => {
+                if (!response.writableEnded) json(202, { ok: true, generation })
+              },
+              data.force ? { force: true } : { drain: { reason: 'Restart requested' } },
+            ))
           if (!response.writableEnded) json(500, { ok: false, error })
           return true
         }

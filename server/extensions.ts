@@ -61,6 +61,8 @@ export type ExtensionHost = Pick<
   | 'models'
   | 'skills'
   | 'restart'
+  | 'hold'
+  | 'release'
 > & {
   access: Pick<Access, 'allow'>
   notice(message: string, options?: { untilSecretSet?: string }): void
@@ -476,7 +478,10 @@ export async function loadExtensions(
     sql: (statements) => host.sql(statements),
     models: () => host.models(),
     skills: (cwd) => host.skills(cwd),
-    restart: async (approved) => (await preparationError()) ?? host.restart(approved),
+    restart: async (approved, options) =>
+      (await preparationError()) ?? host.restart(approved, options),
+    hold: host.hold,
+    release: host.release,
     harness: runtime.harness,
     system: runtime.system,
     conversations: runtime.conversations,

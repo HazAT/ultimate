@@ -117,7 +117,23 @@ export interface BuildInfo extends BuildEntry {
   extensions: Record<string, string>
   history: BuildEntry[]
 }
+export interface ActiveTask {
+  task: number
+  conversationId: ConversationId
+  title?: string
+  what: string
+  startedAt?: number
+}
+export interface DrainingInfo {
+  since: number
+  reason?: string
+  tasks: ActiveTask[]
+}
+export interface RestartRequest {
+  force?: boolean
+}
 export interface SystemInfo {
+  draining?: DrainingInfo
   build: BuildInfo
   machine: {
     hostname: string

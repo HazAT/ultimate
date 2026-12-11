@@ -18,9 +18,9 @@ import {
 import type { ConversationId, Harness } from '@earendil-works/pi-durable'
 import { afterEach, expect, it, vi } from 'vitest'
 import { prepareHarness } from '../../../server/harness.ts'
-import type { OpenHost } from '../../../server/harness.ts'
+import type { HostOptions, OpenHost } from '../../../server/harness.ts'
 import type { ActionContext } from '../../../server/actions.ts'
-import pauseExtension, { actions, autoPlay } from '../server.ts'
+import pauseExtension, { actions, autoPlay, docs } from '../server.ts'
 import { PauseApi } from '../api.ts'
 import {
   apis,
@@ -64,7 +64,11 @@ const streamTask = (released: Promise<void>) =>
   })
 
 /** A faux harness with the pause extension and a `work` tool that runs until the test releases it, as bash would. */
-async function fixture(home?: string, retry: { maxRetries?: number } = {}) {
+async function fixture(
+  home?: string,
+  retry: { maxRetries?: number } = {},
+  swap?: HostOptions['swap'],
+) {
   if (home === undefined) {
     home = await temp('ultimate-pause-')
     homes.push(home)
@@ -80,6 +84,7 @@ async function fixture(home?: string, retry: { maxRetries?: number } = {}) {
     userHome: home,
     home,
     faux: fauxProvider(),
+    swap,
   })
   let finish: (() => void) | undefined
   let finished = 0
@@ -110,6 +115,8 @@ async function fixture(home?: string, retry: { maxRetries?: number } = {}) {
   const host = createTestExtensionHost({
     ...services,
     harness: () => opened!.harness,
+    hold: prepared.hold,
+    release: prepared.release,
     resource: (() => {
       const resources = new Map<string, unknown>()
       return (key: string, create: () => unknown) => {
@@ -212,6 +219,45 @@ it('lets a running tool finish, starts no generation after it while paused, and 
   expect(notes[0].model?.[0]?.content).toMatch(
     /^Paused for \d+(ms|\.\ds); the run continued after Play\.$/,
   )
+})
+
+it('clears the persisted pause on Play without releasing an active restart drain', async () => {
+  const swap = vi.fn<NonNullable<HostOptions['swap']>>()
+  const f = await fixture(undefined, {}, swap)
+  const nextResponse = vi.fn<() => ReturnType<typeof fauxAssistantMessage>>(() =>
+    fauxAssistantMessage([fauxText('done')]),
+  )
+  f.prepared.faux!.setResponses([
+    () => fauxAssistantMessage([fauxToolCall('work', {})], { stopReason: 'toolUse' }),
+    nextResponse,
+  ])
+  const { root, harness } = await f.open()
+  const submission = await root.submit({ type: 'input', content: 'go' }, context)
+  await until(() => f.finish !== undefined)
+  const pauseDoc = () => harness.snapshot(docs[0], ROOT_CONVERSATION_ID, context)
+  await f.action('pause')
+  const paused = await pauseDoc()
+  expect(paused?.paused).toBe(true)
+  swap.mockImplementation(async () => {
+    expect((await harness.inspect(context)).scheduling).toBe('paused')
+    expect(nextResponse).not.toHaveBeenCalled()
+    return 'boot failed'
+  })
+  const restarting = f.prepared.restart(async () => {})
+  await until(() => f.prepared.draining() !== undefined)
+  expect(f.prepared.draining()?.tasks.map(({ what }) => what)).toEqual(['work'])
+  expect(await pauseDoc()).toEqual(paused)
+
+  await f.action('play')
+  const played = await pauseDoc()
+  expect(played?.paused).toBe(false)
+  expect(f.paused()).toBe(false)
+  expect((await harness.inspect(context)).scheduling).toBe('paused')
+  f.finish!()
+  expect(await restarting).toBe('boot failed')
+  expect((await submission.wait(context)).status).toBe('done')
+  expect(nextResponse).toHaveBeenCalledTimes(1)
+  expect(await pauseDoc()).toEqual(played)
 })
 
 it('reopens paused: nothing starts until play', async () => {
