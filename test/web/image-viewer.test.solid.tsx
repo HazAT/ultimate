@@ -21,8 +21,14 @@ import { renderSolid } from './solid-dom-setup.ts'
 
 const agent = createAgent()
 
-async function press(label: string) {
-  const ref = agent.snapshot().find((entry) => !entry.offPage && entry.label === label)?.ref
+async function press(label: string | RegExp) {
+  const ref = agent
+    .snapshot()
+    .find(
+      (entry) =>
+        !entry.offPage &&
+        (typeof label === 'string' ? entry.label === label : label.test(entry.label ?? '')),
+    )?.ref
   expect(ref).toBeDefined()
   expect((await agent.act({ steps: [{ ref: ref!, action: 'press' }] })).ok).toBe(true)
   flush()
@@ -63,4 +69,35 @@ it('steps through the images of one message in page order, by button and arrow k
 
   await press('Close image viewer')
   expect(viewer()).toBeNull()
+})
+
+it('asks before opening a remote image in a new tab', async () => {
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  renderSolid(() => (
+    <div data-entry-id="8">
+      <Markdown text="![Chart](https://example.com/chart.png) ![Other](https://example.com/other.png)" />
+    </div>
+  ))
+  await settle()
+
+  await press(/^Zoom Chart/)
+  await press('Open image in new tab')
+  expect(open).not.toHaveBeenCalled()
+  const text = document.body.textContent
+  expect(text).toContain('Open external link?')
+  expect(text).toContain('https://example.com/chart.png')
+  await expectDistinctAgentNames(agent)
+
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+  flush()
+  expect(shownSrc()).toBe('https://example.com/chart.png')
+  expect(document.body.textContent).toContain('Open external link?')
+
+  await press('Open link')
+  expect(open).toHaveBeenCalledWith(
+    'https://example.com/chart.png',
+    '_blank',
+    'noopener,noreferrer',
+  )
+  open.mockRestore()
 })
