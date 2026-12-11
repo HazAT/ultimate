@@ -148,7 +148,12 @@ function Posted(props: {
             </Show>
             <Show when={count()}>
               {(n) => (
-                <span class="shrink-0 font-medium text-brand group-hover/thread-card:underline">
+                <span
+                  class={cn(
+                    'shrink-0 font-medium group-hover/thread-card:underline',
+                    accent()?.text ?? 'text-brand',
+                  )}
+                >
                   {n() === 1 ? '1 reply' : `${n()} replies`}
                 </span>
               )}
@@ -157,7 +162,12 @@ function Posted(props: {
               <Shimmer class="shrink-0">replying…</Shimmer>
             </Show>
             <Show when={!count() && !summary()?.busy}>
-              <span class="shrink-0 font-medium text-brand group-hover/thread-card:underline">
+              <span
+                class={cn(
+                  'shrink-0 font-medium group-hover/thread-card:underline',
+                  accent()?.text ?? 'text-brand',
+                )}
+              >
                 Open thread
               </span>
             </Show>

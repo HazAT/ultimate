@@ -665,18 +665,53 @@ it('tags thread cards, reply rows and sidebar rows with the thread or its newest
       forkOf: { conversationId: source, at: toolResultEntryId },
       answerAt: 1_700_000_040_000,
     },
+    {
+      id: parseConversationId(14),
+      busy: false,
+      label: 'thread',
+      title: 'Host thread',
+      forkOf: { conversationId: source, at: assistantEntryId },
+      answerAt: 1_700_000_030_000,
+    },
     branch(20, 12),
     branch(21, 12),
     branch(22, 12, 'thread'),
     branch(23, 12),
+    branch(24, 14),
   ])
   const entry = postedEntry()
-  const { frame } = createTranscriptFrame(() => [entry])
+  const hostEntry: EntryRecord = {
+    id: assistantEntryId,
+    conversationId: source,
+    kind: 'pi.assistant',
+    data: {},
+    model: [
+      {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Assistant answer' }],
+        api: 'responses',
+        provider: 'faux',
+        model: 'faux-1',
+        usage: {
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 0,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+        stopReason: 'stop',
+        timestamp: 1_700_000_000_000,
+      },
+    ],
+  }
+  const { frame } = createTranscriptFrame(() => [entry, hostEntry])
   const view = renderSolid(() => (
     <ExtensionName value="threads">
       <ConversationScope value={source}>
         <Transcript value={frame}>
           <NoteRow core={null} entry={entry} />
+          <ThreadedMessage core={<p>Assistant body</p>} entry={hostEntry} />
           <RepliesMark conversation={source} entry={customEntryId} />
           <RepliesMark conversation={source} entry={toolResultEntryId} />
           <SidebarThreads conversation={source} />
@@ -693,6 +728,7 @@ it('tags thread cards, reply rows and sidebar rows with the thread or its newest
         20: { feature: 'Old Flow' },
         21: { feature: 'Release Flow' },
         22: { feature: 'Sub Thread' },
+        24: { feature: 'Release Flow' },
       },
     },
   })
@@ -704,6 +740,9 @@ it('tags thread cards, reply rows and sidebar rows with the thread or its newest
   expect(card.querySelector('[data-feature="Thread Composer"]')?.className).toContain(
     featureHue('Thread Composer'),
   )
+  const hostCard = view.querySelector(`[data-thread-host="${assistantEntryId}"]`)!
+  expect(hostCard.getAttribute('data-feature')).toBe('Release Flow')
+  expect(hostCard.className).toContain(featureAccent('Release Flow').card)
   const reply = view.querySelector(
     `[data-thread-replies="${customEntryId}"] [data-thread="${ordinaryThread}"]`,
   )!

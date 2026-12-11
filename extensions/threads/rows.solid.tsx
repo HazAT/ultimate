@@ -61,6 +61,7 @@ function ReplyRows(props: {
         const shown = () => viewing(thread().id)
         const last = () => thread().answerAt ?? thread().inputAt
         const feature = () => featureOf(thread().id)
+        const accent = () => (feature() ? featureAccent(feature()!) : undefined)
         return (
           <Button
             aria-label={`Open thread #${thread().id}: ${thread().title ?? 'Thread'}`}
@@ -81,10 +82,7 @@ function ReplyRows(props: {
           >
             <MessagesSquare
               aria-hidden="true"
-              class={cn(
-                'size-3 shrink-0',
-                feature() ? featureAccent(feature()!).text : 'text-brand',
-              )}
+              class={cn('size-3 shrink-0', accent()?.text ?? 'text-brand')}
             />
             <Show when={feature()}>
               {(tag) => (
@@ -98,7 +96,8 @@ function ReplyRows(props: {
               {(n) => (
                 <span
                   class={cn(
-                    'shrink-0 font-medium text-brand',
+                    'shrink-0 font-medium',
+                    accent()?.text ?? 'text-brand',
                     props.inline
                       ? 'group-hover/thread-card:underline group-hover/replies:underline'
                       : 'group-hover/replies:underline',
@@ -159,7 +158,10 @@ function ThreadedCard(props: {
   const isUser = () => props.entry.kind === 'pi.user'
   const active = () => props.threads.find((thread) => viewing(thread.id))
   const shown = () => active() !== undefined
-  const feature = () => featureOf((active() ?? props.threads[0]).id)
+  const feature = () => {
+    const target = active() ?? props.threads[0]
+    return target ? featureOf(target.id) : undefined
+  }
   let card: HTMLDivElement | undefined
   onSettled(() => {
     const element = card
@@ -318,7 +320,11 @@ function SidebarThread(props: {
           class={cn(
             'size-3 shrink-0',
             props.thread.busy && 'animate-pulse',
-            props.feature ? featureAccent(props.feature).text : 'text-brand/70',
+            props.feature
+              ? featureAccent(props.feature).text
+              : props.thread.busy
+                ? 'text-brand'
+                : 'text-brand/70',
           )}
         />
         <Show when={props.feature}>
