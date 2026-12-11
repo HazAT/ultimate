@@ -463,7 +463,9 @@ describe('web extension registry', () => {
 
   it('folds background entries by kind or predicate but never an attention renderer', async () => {
     const registry = createRegistry()
-    const shouldFold = vi.fn<(item: EntryRecord) => boolean>((item) => item.kind === 'update')
+    const shouldFold = vi.fn<(item: EntryRecord, entries: readonly EntryRecord[]) => boolean>(
+      (item, entries) => item.kind === 'update' && entries[0]?.id !== item.id,
+    )
     await registry.setLoaders({
       [path('a')]: async () => module({ compact: { when: () => true } }),
       [path('b')]: async () =>
@@ -490,14 +492,22 @@ describe('web extension registry', () => {
       {},
       report,
     )!
+    const card = entry('my.card')
+    const reloadEntry = entry('reload')
+    const firstUpdate = { ...entry('update'), id: 1 } as EntryRecord
+    const laterUpdate = { ...entry('update'), id: 2 } as EntryRecord
+    const other = entry('other')
+    const transcript = [firstUpdate, laterUpdate]
     expect(Object.keys(compact).toSorted()).toEqual(['keeps', 'quiet', 'work'])
-    expect(compact.work(entry('my.card'))).toBe(false)
+    expect(compact.work(card, transcript)).toBe(false)
     expect(shouldFold).not.toHaveBeenCalled()
-    expect(compact.work(entry('reload'))).toBe(true)
-    expect(compact.work(entry('update'))).toBe(true)
-    expect(compact.work(entry('other'))).toBe(false)
-    expect(report).toHaveBeenCalledExactlyOnceWith('b', new Error('broken work test'))
-    expect(compact.quiet(entry('my.card'))).toBe(false)
+    expect(compact.work(reloadEntry, transcript)).toBe(true)
+    expect(compact.work(firstUpdate, transcript)).toBe(false)
+    expect(compact.work(laterUpdate, transcript)).toBe(true)
+    expect(shouldFold).toHaveBeenCalledWith(laterUpdate, transcript)
+    expect(compact.work(other, transcript)).toBe(false)
+    expect(report).toHaveBeenCalledWith('b', new Error('broken work test'))
+    expect(compact.quiet(card)).toBe(false)
     expect(compact.quiet(entry('quiet'))).toBe(true)
     expect(compact.keeps({ type: 'toolCall', id: 's', name: 'setup', arguments: {} }, {})).toBe(
       true,

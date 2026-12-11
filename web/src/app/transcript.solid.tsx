@@ -158,9 +158,11 @@ function TranscriptView(props: {
   const parts = createMemo(() => {
     const entries = visible()
     const folding = compact()
-    return folding
-      ? compactRows(entries, folding.keeps, workOnly(), folding.quiet, folding.work)
-      : entries.map((entry) => ({ entry }))
+    if (!folding) return entries.map((entry) => ({ entry }))
+    const all = history.entries()
+    return compactRows(entries, folding.keeps, workOnly(), folding.quiet, (entry) =>
+      folding.work(entry, all),
+    )
   })
   const leadingLiveWork = createMemo(() => {
     const first = parts()[0]

@@ -124,6 +124,29 @@ describe('compact rows', () => {
     expect(summary.steps.at(-1)).toEqual({ kind: 'tool', name: 'lander', summary: 'landed' })
   })
 
+  it('passes transcript entries to workEntry so a handoff brief stays outside WorkRow while later agent messages fold in', () => {
+    nextId = 1
+    const rows = compactRows(
+      [
+        entry('pi.reset'),
+        system(),
+        entry('board.message', { role: 'user', content: 'Handoff brief' }, { from: 47 }),
+        assistant('toolUse', call('read')),
+        entry('board.message', { role: 'user', content: 'Mid-run steer' }, { from: 47 }),
+        assistant('toolUse', call('edit')),
+        assistant('stop', text('Done.')),
+      ],
+      visible,
+      false,
+      undefined,
+      (item, entries) =>
+        item.kind === 'board.message' &&
+        (item.data as { from?: unknown } | undefined)?.from !== 'user' &&
+        entries.find((candidate) => candidate.kind === 'board.message')?.id !== item.id,
+    )
+    expect(shape(rows)).toEqual(['1', '2', '3', '[4 5 6] ×3', '7'])
+  })
+
   it('shows a run without steps as it is, and errors whole', () => {
     nextId = 1
     const rows = compactRows(
