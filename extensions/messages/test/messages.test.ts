@@ -53,7 +53,7 @@ import { Standing, Subagents } from '../../subagents/api.ts'
 import { BackgroundGroups, PendingWork } from '../../coding-tools/api.ts'
 import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
 import { concludedIn, concludedOnceIn, ownerIn } from '../../conversations/projection.ts'
-import { Concluded } from '../../conversations/api.ts'
+import { Concluded, Thread } from '../../conversations/api.ts'
 import { UiState } from '../../../shared/ui-state.ts'
 
 const homes: string[] = []
@@ -1629,6 +1629,30 @@ it('points a branch question and its answer at the standing agent that started t
   await until(async () => (await kinds(triage.id)).includes('board.answered'))
   expect(await kinds(triage.id)).toContain('board.asked')
   expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.asked')
+  expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.answered')
+})
+it("keeps a thread's question answered inside the thread out of main", async () => {
+  const f = await fixture()
+  const thread = f.recipient
+  await f.opened.harness.commit(async (tx) => {
+    Object.assign(await tx.doc(Thread, thread.id), {
+      source: ROOT_CONVERSATION_ID,
+      root: ROOT_CONVERSATION_ID,
+    })
+  }, context)
+  const kinds = async (id: ConversationId) =>
+    (await (await f.opened.harness.conversation(id, context))!.context(context)).entries.map(
+      (entry) => entry.kind,
+    )
+  const question = await sendMessage(
+    f.host,
+    thread.id,
+    { to: 'user', text: 'Pick one', questions: [{ text: 'A?', kind: 'confirm' }] },
+    context,
+  )
+  await actions.answer({ messageId: question, text: 'Yes', in: thread.id }, f.action())
+  await until(async () => (await kinds(thread.id)).includes('pi.assistant'))
+  expect(await kinds(thread.id)).toContain('board.message')
   expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.answered')
 })
 it('keeps one open card per branch: a new ask replaces the old one, still answerable, and conclusion closes both', async () => {

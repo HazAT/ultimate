@@ -13,7 +13,7 @@ import type { Device } from '../../shared/events.ts'
 import { resolveImages } from '../../lib/images.ts'
 import type { ImagesRef } from '../../lib/images.ts'
 import { append, ConversationRequestReceipts } from './log.ts'
-import { ownerOf, parentOf, resolveRecipient, senderName, starterOf } from './addresses.ts'
+import { actsFor, ownerOf, parentOf, resolveRecipient, senderName, starterOf } from './addresses.ts'
 import { delivery } from './delivery.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -63,6 +63,7 @@ export async function send(
     note?: boolean
     device?: Device
     via?: Via
+    answeredIn?: ConversationId
     report?: boolean
     routed?: EntryId
     stillReports?: (tx: Tx) => Promise<boolean>
@@ -114,8 +115,11 @@ export async function send(
     branchStarter !== undefined && Object.values(standing ?? {}).includes(branchStarter)
       ? branchStarter
       : primaryId
-  const watcher =
-    watcherId === undefined ? undefined : await host.harness().conversation(watcherId, ctx)
+  const noteTo =
+    options.answeredIn !== undefined && (await actsFor(host, options.answeredIn, ctx)) === watcherId
+      ? options.answeredIn
+      : watcherId
+  const watcher = noteTo === undefined ? undefined : await host.harness().conversation(noteTo, ctx)
   return host.harness().commit(async (tx) => {
     const receipt =
       taskId === undefined ? undefined : await tx.doc(AtomicallyCommittedCallReceipts, taskId)
@@ -189,7 +193,7 @@ export async function send(
     if (watcherId !== undefined) {
       const asked = to === 'user' && message.reply && from !== watcherId && typeof from === 'number'
       const answered =
-        from === 'user' && answerId !== undefined && typeof to === 'number' && to !== watcherId
+        from === 'user' && answerId !== undefined && typeof to === 'number' && to !== noteTo
       const notification = asked
         ? {
             kind: 'board.asked' as const,
