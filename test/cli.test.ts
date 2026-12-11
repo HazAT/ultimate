@@ -88,7 +88,7 @@ describe('cli unit helpers', () => {
     expect(() => cli.parseCliArgs(['--ref', '--no-open'])).toThrow(/requires/)
   })
 
-  it('strips npx/npm lifecycle env vars while preserving registry/proxy config', () => {
+  it('strips npx/npm lifecycle env vars while preserving registry/proxy and npmrc selectors', () => {
     const clean = cli.sanitizePnpmEnv({
       PATH: '/usr/bin',
       INIT_CWD: '/tmp/caller',
@@ -99,10 +99,14 @@ describe('cli unit helpers', () => {
       npm_config_local_prefix: '/tmp/npx-cache',
       npm_config_prefix: '/usr/local',
       npm_config_registry: 'https://registry.example.test',
+      npm_config_userconfig: '/tmp/custom.npmrc',
+      npm_config_globalconfig: '/etc/npmrc',
     })
     expect(clean).toEqual({
       PATH: '/usr/bin',
       npm_config_registry: 'https://registry.example.test',
+      npm_config_userconfig: '/tmp/custom.npmrc',
+      npm_config_globalconfig: '/etc/npmrc',
     })
   })
 

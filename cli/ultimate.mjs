@@ -27,14 +27,12 @@ const NPX_ENV_EXACT = new Set([
   'npm_node_execpath',
   'npm_config_cache',
   'npm_config_global_prefix',
-  'npm_config_globalconfig',
   'npm_config_init_module',
   'npm_config_local_prefix',
   'npm_config_node_gyp',
   'npm_config_npm_version',
   'npm_config_prefix',
   'npm_config_user_agent',
-  'npm_config_userconfig',
 ])
 
 export const USAGE = `Usage: ultimate [dir] [--port N] [--no-open]
@@ -347,7 +345,11 @@ async function bootstrapClone({ cloneDir, repoUrl, nightly, ref, env, stderr }) 
       renameSync(stagingDir, cloneDir)
       moved = true
     } catch (error) {
-      if (existsSync(join(cloneDir, 'bin', 'ultimate.ts'))) return { interrupted: undefined }
+      if (existsSync(cloneDir))
+        throw new Error(
+          `${cloneDir} was created while bootstrapping; re-run \`ultimate\` to use the installed checkout.`,
+          { cause: error },
+        )
       throw error
     }
     return { interrupted: undefined }
