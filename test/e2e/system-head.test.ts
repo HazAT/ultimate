@@ -33,6 +33,7 @@ it('reports a new HEAD after a commit that only touches files no source watcher 
     userHome: join(home, 'user'),
     database: join(home, 'db.sqlite'),
     build: () => ({ id: 'test' }),
+    draining: () => undefined,
     modelRuntime: { refresh: async () => {} },
   } as unknown as PreparedHost
   const viteIgnoresGitAndThisCommitTouchesNothingElseWatched: Watch = (attach) =>

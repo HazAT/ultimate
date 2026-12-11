@@ -70,9 +70,7 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
       report: notice,
       conversations: () => api?.conversations() ?? [],
       onDrainChange: () => {
-        void system
-          ?.changed()
-          .catch((error: unknown) => console.error('Publishing drain changes failed:', error))
+        if (system) inProcess('draining progress belongs to this process', system.changed())
       },
     },
     () => {
