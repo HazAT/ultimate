@@ -17,13 +17,14 @@ import type { ImagesRef } from '../../lib/images.ts'
 import { send } from './send.ts'
 import { parentOf, Started } from './addresses.ts'
 import { safeToRerun } from '../../lib/replay.ts'
+import { inWorkTree } from '../../lib/git.ts'
 
 export const branchTool = (host: ExtensionHost) =>
   defineTool({
     name: 'branch',
     deferred: true,
     description:
-      "Start a coordinator branch from a handoff: prompt is all it starts with (the user's words, decisions, constraints and the task), so make it self-contained. It forks your conversation at this call, so it can read your history with codemode, but your context does not carry over. Its answer reaches you as its report when it stops. Give it a title: one short line naming the work (at most 60 characters), shown in the sidebar and kept like a rename; without one, the prompt's first 80 characters name it until its summary does. family names a model family the coordinator runs on instead of its own.",
+      "Start a coordinator branch from a handoff: prompt is all it starts with (the user's words, decisions, constraints and the task), so make it self-contained. It forks your conversation at this call, so it can read your history with codemode, but your context does not carry over. Its answer reaches you as its report when it stops. Give it a title: one short line naming the work (at most 60 characters), shown in the sidebar and kept like a rename; without one, the prompt's first 80 characters name it until its summary does. family names a model family the coordinator runs on instead of its own. Without isolated, it gets its own worktree when the project folder is in a Git repository.",
     parameters: obj({
       prompt: str({ minLength: 1 }),
       title: opt(str({ minLength: 1, maxLength: 60 })),
@@ -80,7 +81,7 @@ export const branchTool = (host: ExtensionHost) =>
             at,
             prompt: input.prompt,
             ...(input.title ? { title: input.title } : {}),
-            isolated: input.isolated ?? true,
+            isolated: input.isolated ?? (await inWorkTree(host.projectRoot)),
             deliver: false,
             receipt: { taskId: api.taskId, callId: api.callId },
             ...(model ? { model } : {}),
