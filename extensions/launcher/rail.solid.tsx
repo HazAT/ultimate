@@ -215,6 +215,7 @@ export function RowMenu(props: { project: RunningProject }) {
 function LocalRowMenu(props: { project: RunningProject }) {
   const restart = useRestart()
   const list = useAction(ListAction, null, { conversation: ROOT, onError: keepLast })
+  const stopped = useAction(StoppedAction, null, { conversation: ROOT, onError: keepLast })
   const [busy, setBusy] = createSignal<Pending>()
   const [error, setError] = createSignal<string>()
   const [done, setDone] = createSignal<string>()
@@ -242,6 +243,7 @@ function LocalRowMenu(props: { project: RunningProject }) {
         )
         setDone(result.stopped ? 'stopping…' : undefined)
         void list.refetch()
+        void stopped.refetch()
       } else {
         await api.action(RestartAction, { url: props.project.url }, { conversationId: ROOT })
         setDone('restarted')

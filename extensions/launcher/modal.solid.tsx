@@ -158,7 +158,7 @@ function Launch(props: { close: () => void }) {
                 {(item) => (
                   <SegmentedControlItem class="h-6 flex-1 justify-center px-1" value={item.value}>
                     {item.label}
-                    <span class="max-sm:hidden">{item.more}</span>
+                    <span class="max-sm:hidden">{` ${item.more}`}</span>
                   </SegmentedControlItem>
                 )}
               </For>

@@ -11,7 +11,7 @@ Launch, wake, stop, and restart Ultimate instances on this machine or a configur
 | `stop`    | `{ root }` or `{ url }`; add `self: true` to stop the responding instance.                                                                                                                                            |
 | `restart` | `{ root }` or `{ url }`; swaps the core by default. `hard: true` replaces the supervisor. Hard-restarting the responding instance requires a driver with `restart`.                                                   |
 
-`start` accepts `preTrust` (defaults to true for an existing or new directory, false for a clone) and `prompt` to send to `@ultimate` after readiness. A prompt failure leaves the instance running and returns `promptSent: false` and `promptError`. Clone accepts only HTTPS, SSH, or `git@host:path` URLs. It creates a new folder, using the repository name unless you provide one. A failed Git operation may leave the destination folder; inspect or remove it before retrying.
+`start` accepts `preTrust` (defaults to true for an existing or new directory, false for a clone) and `prompt` to send to `@ultimate` after readiness. A prompt failure leaves the instance running and returns `promptSent: false` and `promptError`. Clone accepts only HTTPS, SSH, or `git@host:path` URLs. It creates a new folder, using the repository name unless you provide one, and removes that folder if `git clone` or `git init` fails.
 
 The four lifecycle actions accept `machine` from `config`; Launcher forwards to an instance in that machine's user-configured `remotes`. When the destination publishes a Tailscale port, `start` and `wake` return the remote HTTPS URL; without one, their loopback URL is not usable from another machine.
 
