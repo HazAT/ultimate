@@ -851,6 +851,21 @@ async function branchOn(f: Awaited<ReturnType<typeof fixture>>, prompt: string) 
   const sent = async () => (await f.log())!.messages.filter((m) => m.from === id)
   return { id, branch: (await f.opened.harness.conversation(id, context))!, sent }
 }
+// A branch started without `isolated` in a project root that is no Git repository failed with "Isolation needs a Git
+// repository", and the agent had to start it again with `isolated: false`.
+it('starts a branch without isolated in a project that is no Git repository', async () => {
+  const f = await fixture()
+  await enableBranch(f)
+  await (
+    await f.opened.root.submit(
+      { type: 'input', content: 'BRANCH ' + JSON.stringify({ prompt: 'Explore' }) },
+      context,
+    )
+  ).wait(context)
+  expect((await f.log())!.messages).toContainEqual(
+    expect.objectContaining({ from: 1, text: 'Explore' }),
+  )
+})
 // #1179859: a landing report sent with message beside remember did not end the run, and the final answer repeated it.
 it('ends the run with an ask beside other calls, and its text goes to the starter', async () => {
   const f = await fixture()
