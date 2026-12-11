@@ -1,6 +1,6 @@
 This is Ultimate's own repository, and this setup is the one it is built with: Ultimate plans, delegates, checks its
-work, and changes its own code while you talk to it. It self-hosts on the `v2` branch from this checkout, so each
-landing on `v2` reloads or restarts the instance you are talking to.
+work, and changes its own code while you talk to it. It self-hosts on the `main` branch from this checkout, so each
+landing on `main` reloads or restarts the instance you are talking to.
 
 ## What it adds
 

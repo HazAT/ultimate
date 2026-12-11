@@ -1,6 +1,6 @@
 ---
 name: ultimate-ab-check
-description: 'Run an ultimate-eval A/B of a landed v2 commit against its parent, and read the results back. Use after landing a change that alters what a scenario exercises (turn flow, delivery and routing, the lander, restart and core swap, prompts and agent definitions) and that no regression test proves, or when asked for an A/B.'
+description: 'Run an ultimate-eval A/B of a landed main commit against its parent, and read the results back. Use after landing a change that alters what a scenario exercises (turn flow, delivery and routing, the lander, restart and core swap, prompts and agent definitions) and that no regression test proves, or when asked for an A/B.'
 ---
 
 # A/B a core change
@@ -9,9 +9,9 @@ The ultimate-eval project runs a scripted session (`recipe-v2`) on a commit and 
 under test and two on its parent rule out crashes and obvious breakage. They are a sample, not proof.
 
 ultimate-eval runs in its own clone, usually on another machine (its entry in the user's `remotes` setting names it),
-and gets commits only from `origin`. Branch heads are never pushed; a landing pushes `v2`. So the A/B runs on a landed
-commit, a regression it finds is fixed by a follow-up branch or a revert, and ultimate-eval must fetch `origin v2`
-before it checks the commits out: the request says so. When it cannot run a v2 commit, that is ultimate-eval's to fix;
+and gets commits only from `origin`. Branch heads are never pushed; a landing pushes `main`. So the A/B runs on a landed
+commit, a regression it finds is fixed by a follow-up branch or a revert, and ultimate-eval must fetch `origin main`
+before it checks the commits out: the request says so. When it cannot run a main commit, that is ultimate-eval's to fix;
 report its answer, never work around it here.
 
 Each A/B costs about 25 minutes and $5–15. Run one only when both hold:
@@ -26,9 +26,9 @@ of several slices gets one A/B on its last landing, not one per slice.
 
 ## 1. Pick the two commits
 
-- **Under test:** the landed commit, as a full sha. It must be on `origin/v2`
-  (`git fetch origin v2 && git merge-base --is-ancestor <sha> origin/v2` in the host clone).
-- **Baseline:** its first parent on `v2` (`<sha>^1`). Earlier runs of the same baseline count only when they ran on the same
+- **Under test:** the landed commit, as a full sha. It must be on `origin/main`
+  (`git fetch origin main && git merge-base --is-ancestor <sha> origin/main` in the host clone).
+- **Baseline:** its first parent on `main` (`<sha>^1`). Earlier runs of the same baseline count only when they ran on the same
   scenario sha (the run's `scenario@<sha>` in `pnpm eval report`); otherwise run both sides fresh. Name the run ids.
 - **Scenario:** one that reaches the changed path. A passing scenario proves only the path it ran: wave 3's
   `recipe-v2` passed 4/4 without reaching an assessment; only `recipe-ambiguous` did (#1219222).
@@ -45,25 +45,25 @@ of several slices gets one A/B on its last landing, not one per slice.
 
 A coordinator says in its report, before `workspace submit`, that its change needs an A/B, which scenario, and what to
 watch. When the landing card arrives, @ultimate relays it.
-@ultimate, in one codemode call, resolves both shas in the host clone and checks they are on `origin/v2` (an
+@ultimate, in one codemode call, resolves both shas in the host clone and checks they are on `origin/main` (an
 unambiguous abbreviation expands to the full sha; a ref that does not resolve or is not pushed stops the relay before
 anything is sent) and sends the message:
 
 ```js
 const clone = (await ultimate.system()).code.ultimateRoot
-await tools.bash({ command: `git -C ${clone} fetch -q origin v2` })
+await tools.bash({ command: `git -C ${clone} fetch -q origin main` })
 const sha = async (ref) => {
   const r = await tools.bash({
-    command: `cd ${clone} && s=$(git rev-parse --verify '${ref}^{commit}') && git merge-base --is-ancestor $s origin/v2 && echo $s`,
+    command: `cd ${clone} && s=$(git rev-parse --verify '${ref}^{commit}') && git merge-base --is-ancestor $s origin/main && echo $s`,
   })
-  if (r.exitCode !== 0) throw new Error(`${ref} is not a commit on origin/v2: ${r.output}`)
+  if (r.exitCode !== 0) throw new Error(`${ref} is not a commit on origin/main: ${r.output}`)
   return r.output.trim()
 }
 const head = await sha('<sha under test>')
 const base = await sha(`${head}^1`)
-const text = `Request from Ultimate's @ultimate (A/B of a landed core change). Fetch origin v2 in your Ultimate clone, then A/B:
+const text = `Request from Ultimate's @ultimate (A/B of a landed core change). Fetch origin main in your Ultimate clone, then A/B:
 - Under test: ${head} (<one line on the change>).
-- Baseline: ${base} (its parent on v2).
+- Baseline: ${base} (its parent on main).
 - --scenario <the scenario from step 1>, default setup, --repeat 2 each.
 When they are done, message the run ids and their results back to Ultimate's @ultimate.`
 return {
