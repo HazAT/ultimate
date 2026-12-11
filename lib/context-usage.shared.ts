@@ -91,6 +91,8 @@ export function lastAssistant(entries: readonly EntryRecord[]) {
     if (
       entry.kind === 'pi.assistant' &&
       model?.role === 'assistant' &&
+      model.stopReason !== 'error' &&
+      model.stopReason !== 'aborted' &&
       entry.id > latestAssistantEntryId
     ) {
       message = model
