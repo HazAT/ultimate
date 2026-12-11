@@ -17,6 +17,7 @@
     "test:e2e": "MIMALLOC_ALLOW_THP=0 MIMALLOC_PURGE_DELAY=0 node scripts/test.ts e2e",
     "test:affected": "MIMALLOC_ALLOW_THP=0 MIMALLOC_PURGE_DELAY=0 node scripts/test.ts affected",
     "setup:machine": "node scripts/setup-machine.ts",
+    "release": "node scripts/release.ts",
     "reset": "node scripts/reset.ts",
     "restore": "node scripts/restore.ts",
     "fmt": "vp fmt",

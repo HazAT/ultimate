@@ -2,39 +2,19 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import type { Git } from '../../lib/fast-forward.ts'
 import { defaultRemote, fetchOrigin, standing } from '../../lib/fast-forward.ts'
+import { compareVersion, parseVersion, pickLatestReleaseTag } from '../../lib/calver.ts'
+import type { Version } from '../../lib/calver.ts'
 import { readJson, writeJson } from '../../lib/json-file.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import { corePath, packagePath } from '../../lib/layers.ts'
 import { acquireLock } from '../../lib/lock.ts'
 import type { Channel, Layers, UpdateState } from './refs.ts'
 
+export { compareVersion, parseVersion, pickLatestReleaseTag }
+export type { Version }
+
 export const FETCH_EVERY = 60 * 60_000
 export const MIGRATION_GUIDE_CAP = 24_000
-
-export type Version = { major: number; minor: number; patch: number; prerelease?: string }
-
-const VERSION_RE =
-  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/
-const RELEASE_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
-
-export function parseVersion(text: string | undefined): Version | undefined {
-  const m = text && VERSION_RE.exec(text.trim())
-  if (!m) return undefined
-  return { major: +m[1], minor: +m[2], patch: +m[3], ...(m[4] ? { prerelease: m[4] } : {}) }
-}
-
-export const compareVersion = (a: Version, b: Version) =>
-  a.major - b.major || a.minor - b.minor || a.patch - b.patch
-
-export function pickLatestReleaseTag(tags: readonly string[]): string | undefined {
-  let best: { tag: string; version: Version } | undefined
-  for (const raw of tags) {
-    const tag = raw.trim()
-    const version = RELEASE_TAG_RE.test(tag) ? parseVersion(tag) : undefined
-    if (version && (!best || compareVersion(version, best.version) > 0)) best = { tag, version }
-  }
-  return best?.tag
-}
 
 export async function latestReleaseTag(git: Git, originDefault: string) {
   const tag = pickLatestReleaseTag(
