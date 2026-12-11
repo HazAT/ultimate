@@ -45,12 +45,24 @@ function startArgs(args: unknown) {
   }
 }
 
+function requireStandingAgent(source: ConversationId, label: string | undefined) {
+  if (label !== 'agent')
+    throw new Error(
+      `Only @ultimate and standing agents can start threads (#${source} has label ${label ? JSON.stringify(label) : 'none'}). Start the thread from @ultimate or a standing agent instead.`,
+    )
+}
+
 export const actions = {
   start: implementAction(StartAction, async (args, { host, device }) => {
     const input = startArgs(args)
     const harness = host.harness()
+    requireStandingAgent(
+      input.source,
+      (await harness.snapshot(host.metadata, input.source, context))?.label,
+    )
     const answer = input.at ?? (await lastSettledInputAnswer(host, input.source, context))
     const id = await harness.commit(async (tx) => {
+      requireStandingAgent(input.source, (await tx.doc(host.metadata, input.source)).label)
       const at = await answerIncludingClosingToolResults(tx, input.source, answer)
       const fork = await host.need(LineageApi).fork(tx, input.source, at)
       const root = (await tx.doc(Thread, input.source)).root ?? input.source

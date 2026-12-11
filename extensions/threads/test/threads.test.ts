@@ -6,6 +6,7 @@ import { afterEach, beforeAll, expect, it } from 'vitest'
 import { context } from '../../../server/harness.ts'
 import { fauxServer, post, sourceCopy, temp, until } from '../../../test/helpers.ts'
 import { configure } from '@earendil-works/pi-durable'
+import { Metadata } from '../../../server/metadata.ts'
 import { Thread } from '../../conversations/api.ts'
 import { Messages } from '../../messages/api.ts'
 
@@ -157,4 +158,43 @@ it("routes a thread's branch report to the thread, then to the source once the t
     (e) => e.kind === 'board.message' && (e.data as { text?: string }).text === 'update',
   )
   expect((placed?.data as { delivery?: string } | undefined)?.delivery).toBe('note')
+})
+
+it('rejects starting a thread from non-agent conversations', async () => {
+  const { server, entries, ultimate, start } = await fixture()
+  await post(server, `/api/conversations/${ultimate}/submit`, { text: 'hello' })
+  await server.harness.waitForIdle(context)
+  const thread = await start('existing thread')
+  await until(async () => (await entries(thread)).some((e) => e.kind === 'pi.assistant'))
+  await server.harness.waitForIdle(context)
+
+  const created = await server.harness.commit(async (tx) => {
+    const make = async (label?: string) => {
+      const conv = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+      if (label !== undefined) (await tx.doc(Metadata, conv.id)).label = label
+      return conv.id
+    }
+    return {
+      coordinator: await make('coordinator'),
+      lander: await make('lander'),
+      worker: await make('worker'),
+      unlabeled: await make(),
+    }
+  }, context)
+
+  const cases = [
+    { id: created.coordinator, label: 'coordinator' },
+    { id: created.lander, label: 'lander' },
+    { id: created.worker, label: 'worker' },
+    { id: thread, label: 'thread' },
+    { id: created.unlabeled, label: 'none' },
+  ]
+  for (const candidate of cases) {
+    const res = await post(server, '/api/extensions/threads/actions/start', {
+      args: { source: candidate.id, text: 'try to thread' },
+    })
+    expect(res.status).toBeGreaterThanOrEqual(400)
+    expect(res.data.error).toContain('Only @ultimate and standing agents can start threads')
+    expect(res.data.error).toContain(candidate.label)
+  }
 })
