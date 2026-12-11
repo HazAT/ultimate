@@ -9,7 +9,13 @@ import { defineApi } from '../../shared/extension-api.ts'
 import { ContextDoc, MarksDoc, OverviewDoc, ThreadDoc } from './refs.ts'
 import type { AgentMarkStyle, ContextUsage, ThreadState } from './refs.ts'
 import type { ConversationSubject, KeptWork, OverviewState } from './types.ts'
-import type { accountResponse, askSummaryModel, setAutomaticSummaries } from './summary.ts'
+import type {
+  accountResponse,
+  askSummaryModel,
+  featureIn,
+  setAutomaticSummaries,
+  setFeature,
+} from './summary.ts'
 import type { SummaryModel, SummaryModelStatus } from './summary-model.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -48,6 +54,13 @@ export type ConversationsService = {
    * then stays as set. Off for standing agents, landers, threads and definitions with `summaries: false`.
    */
   setAutomaticSummaries: typeof setAutomaticSummaries
+  /** Inside `tx`, read conversation `id`'s current feature tag from its summary document, if set. */
+  featureIn: typeof featureIn
+  /**
+   * Inside `tx`, normalize and write conversation `id`'s feature tag into its summary document so `OverviewDoc`
+   * projects it and future automatic summaries keep it unless the conversation moves on.
+   */
+  setFeature: typeof setFeature
   /**
    * Inside `tx`, mark conversation `id` a standing agent, a fixed part of the project that is never concluded, or
    * (`false`) an ordinary conversation again. Subagents sets it on residents, workspaces on landers.

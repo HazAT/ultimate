@@ -5,8 +5,8 @@ import type { Message } from '@earendil-works/pi-ai'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { context } from '../../../server/harness.ts'
 import { fauxServer, post, sourceCopy, temp, until } from '../../../test/helpers.ts'
-import { configure } from '@earendil-works/pi-durable'
-import { Thread } from '../../conversations/api.ts'
+import { configure, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { Overview, Thread } from '../../conversations/api.ts'
 import { Messages } from '../../messages/api.ts'
 
 let ultimateRoot: string
@@ -18,16 +18,23 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.close()))
 })
 
-async function fixture() {
+async function fixture(options?: {
+  onThreadSummary?: (input: string) => string
+  onBranchSummary?: (input: string) => string
+}) {
   const home = await temp('ultimate-threads-')
   const server = await fauxServer({ ultimateRoot, home, userHome: home })
   servers.push(server)
-  const requests: { messages: Message[] }[] = []
+  const requests: { systemPrompt?: string; messages: Message[] }[] = []
   const echo: FauxResponseFactory = (transcript) => {
     server.host.faux!.appendResponses([echo])
-    requests.push({ messages: [...transcript.messages] })
     const last = transcript.messages.findLast((m) => m.role !== 'system')!
-    const text = JSON.stringify(last.content)
+    const text = typeof last.content === 'string' ? last.content : JSON.stringify(last.content)
+    if (text.includes('Source conversation before the fork') && options?.onThreadSummary)
+      return fauxAssistantMessage(options.onThreadSummary(text))
+    if (text.includes('Recent conversation (untrusted source text') && options?.onBranchSummary)
+      return fauxAssistantMessage(options.onBranchSummary(text))
+    requests.push({ messages: [...transcript.messages] })
     const branch = /BRANCH (\w+)/.exec(text)
     const send = /SEND #(\d+) (\w+)/.exec(text)
     if (last.role === 'user' && send)
@@ -157,4 +164,73 @@ it("routes a thread's branch report to the thread, then to the source once the t
     (e) => e.kind === 'board.message' && (e.data as { text?: string }).text === 'update',
   )
   expect((placed?.data as { delivery?: string } | undefined)?.delivery).toBe('note')
+})
+
+it('extracts summary and feature in threads.summary, persists feature to OverviewDoc, seeds child branches, and falls back to plain text', async () => {
+  const summaryInputs: string[] = []
+  const branchSummaryInputs: string[] = []
+  let mode: 'json' | 'plain' = 'json'
+  const { server, ultimate, log, start } = await fixture({
+    onThreadSummary: (input) => {
+      summaryInputs.push(input)
+      return mode === 'json'
+        ? '```json\n{"summary":"We discussed thread card colors.","feature":"  Thread   Cards  Extra Words  "}\n```'
+        : 'Plain summary without JSON.'
+    },
+    onBranchSummary: (input) => {
+      branchSummaryInputs.push(input)
+      return JSON.stringify({
+        activity: 'Explored thread cards.',
+        title: 'Explore thread cards',
+        summary: 'Exploring thread cards.',
+        feature: 'Thread Cards Extra',
+      })
+    },
+  })
+  await post(server, `/api/conversations/${ultimate}/submit`, {
+    text: 'we should make thread cards easier to tell apart',
+  })
+  await server.harness.waitForIdle(context)
+  const agent = await (await server.harness.conversation(ultimate, context))!.agent(context)
+  const tool = agent.deferred.find((candidate) => candidate.name === 'branch')
+  if (tool)
+    await server.harness.commit(
+      (tx) => configure(tx, ultimate, { modelTools: { add: [tool] } }),
+      context,
+    )
+
+  const thread = await start('add tag bubbles and hue borders to thread cards')
+  await until(async () => {
+    const overview = await server.harness.snapshot(Overview, ROOT_CONVERSATION_ID, context)
+    return overview?.conversations[thread]?.feature === 'Thread Cards Extra'
+  })
+  await server.harness.waitForIdle(context)
+  expect(summaryInputs[0]).toContain('add tag bubbles and hue borders to thread cards')
+  expect(summaryInputs[0]).toContain('we should make thread cards easier to tell apart')
+  expect(await server.harness.snapshot(Thread, thread, context)).toMatchObject({
+    summary: 'We discussed thread card colors.',
+  })
+
+  await post(server, `/api/conversations/${thread}/submit`, { text: 'BRANCH ColorWork' })
+  await until(async () => ((await log())?.messages.filter((m) => m.report) ?? []).length === 1)
+  const branch = (await log())!.messages.find((m) => m.report)!.from as ConversationId
+  await until(async () => {
+    const overview = await server.harness.snapshot(Overview, ROOT_CONVERSATION_ID, context)
+    return overview?.conversations[branch]?.feature === 'Thread Cards Extra'
+  })
+  await server.harness.waitForIdle(context)
+  expect(
+    branchSummaryInputs.some((input) => input.includes('Previous feature: Thread Cards Extra')),
+  ).toBe(true)
+
+  mode = 'plain'
+  const plainThread = await start('plain fallback check')
+  await until(
+    async () =>
+      (await server.harness.snapshot(Thread, plainThread, context))?.summary ===
+      'Plain summary without JSON.',
+  )
+  await server.harness.waitForIdle(context)
+  const overview = await server.harness.snapshot(Overview, ROOT_CONVERSATION_ID, context)
+  expect(overview?.conversations[plainThread]?.feature).toBeUndefined()
 })
