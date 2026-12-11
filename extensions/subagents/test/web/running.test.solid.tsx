@@ -80,6 +80,7 @@ function childView(id: number, opts?: { path?: string; partialText?: string }): 
         stopReason: 'toolUse',
         content: [
           { type: 'thinking', thinking: 'Checking the source files carefully right now' },
+          { type: 'text', text: 'Checking the requested file now.' },
           {
             type: 'toolCall',
             id: `call-${id}`,
@@ -245,7 +246,7 @@ it('inlays active owned subagents oldest-first, ignores branches/idle/concluded,
   expect(cards()[0].textContent).toContain('1 read')
   expect(cards()[0].querySelector('[data-ui="transcript-steps"]')).toBeNull()
   expect(cards()[0].querySelector('[role="log"]')).toBeNull()
-  expect(cards()[0].querySelector('[data-ui="message-actions"]')).toBeNull()
+  expect(cards()[0].querySelector('[data-message-actions]')).toBeNull()
 
   expect(cards()[1].textContent).toContain('Worked')
   expect(cards()[1].textContent).toContain('Writing reply…')
@@ -257,6 +258,10 @@ it('inlays active owned subagents oldest-first, ignores branches/idle/concluded,
   expect(cards()[0].querySelector('[data-ui="transcript-steps"]')?.textContent).toContain(
     'web/src/sdk/solid.ts',
   )
+  expect(cards()[0].querySelector('[data-ui="transcript-steps"]')?.textContent).toContain(
+    'Checking the requested file now.',
+  )
+  expect(cards()[0].querySelector('[data-message-actions]')).toBeNull()
   expect(cards()[1].querySelector('[data-ui="transcript-steps"]')).toBeNull()
 
   expect(await agent.act({ steps: [{ ref: 'Hide work of #20', action: 'press' }] })).toMatchObject({

@@ -116,6 +116,7 @@ export function WorkRow(props: {
   slots: Map<string, ToolSlot>
   busy: boolean
   label?: string
+  actions?: boolean
 }) {
   const summary = createMemo(() =>
     summarizeWorkRun(
@@ -242,6 +243,7 @@ export function WorkRow(props: {
           {(part) => (
             <div class="empty-row" data-entry-id={part().entry.id}>
               <EntryView
+                actions={props.actions}
                 blocks={part().blocks}
                 busy={props.busy}
                 entry={part().entry}
@@ -437,6 +439,7 @@ export function LiveWork(props: { class?: string }) {
       <Show when={run()}>
         {(current) => (
           <WorkRow
+            actions={false}
             busy={busy()}
             conversationId={id()}
             label={id() !== undefined ? `of #${id()}` : undefined}
