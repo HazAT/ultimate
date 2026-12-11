@@ -6,7 +6,7 @@ import { useToolDuration, type ToolCallView } from '@/sdk/solid'
 import { ProposedGoal } from './propose.solid.tsx'
 
 const words = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
-const prose = 'font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90'
+const prose = 'font-sans text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground/90'
 
 function headline(args: ToolCallView['args']): [string, string?] {
   const n = typeof args.n === 'number' ? args.n : ''

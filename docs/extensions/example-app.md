@@ -72,7 +72,7 @@ function Detail(props: { sha: string }) {
   return (
     <>
       <div class="flex items-center gap-3">
-        <h1 class="font-mono text-[13px] text-muted-foreground">{props.sha.slice(0, 12)}</h1>
+        <h1 class="font-mono text-[0.8125rem] text-muted-foreground">{props.sha.slice(0, 12)}</h1>
         <Button
           class="ml-auto"
           onClick={() => api.submit(`Review commit ${props.sha}.`, 'followUp')}
@@ -83,7 +83,7 @@ function Detail(props: { sha: string }) {
           Ask the agent
         </Button>
       </div>
-      <pre class="mt-4 font-mono text-[12px] whitespace-pre-wrap text-foreground/90">
+      <pre class="mt-4 font-mono text-[0.75rem] whitespace-pre-wrap text-foreground/90">
         {commit.data()?.text}
       </pre>
     </>
@@ -101,7 +101,7 @@ function Commits() {
       <div class="flex min-h-0 flex-1">
         <nav class="w-72 shrink-0 overflow-y-auto border-r border-border/70 bg-sidebar py-1">
           <Show when={commits.loading() && !commits.data()}>
-            <p class="px-3 py-2 font-mono text-[12px] text-muted-foreground">loading…</p>
+            <p class="px-3 py-2 font-mono text-[0.75rem] text-muted-foreground">loading…</p>
           </Show>
           <For each={commits.data()} keyed={(item) => item.sha}>
             {(item) => (
@@ -115,8 +115,8 @@ function Commits() {
                 size={null}
                 variant={null}
               >
-                <span class="block truncate text-[13px]">{item().subject}</span>
-                <span class="block font-mono text-[11px] text-muted-foreground">
+                <span class="block truncate text-[0.8125rem]">{item().subject}</span>
+                <span class="block font-mono text-[0.6875rem] text-muted-foreground">
                   {item().sha.slice(0, 7)} · {item().author} · {item().when}
                 </span>
               </Button>

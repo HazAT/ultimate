@@ -36,7 +36,7 @@ export function Diff(props: {
   return (
     <div
       class={cn(
-        '@container overflow-auto bg-terminal py-1 font-mono text-[12px] leading-[1.6]',
+        '@container overflow-auto bg-terminal py-1 font-mono text-[0.75rem] leading-[1.6]',
         props.class,
       )}
       ref={scroller}

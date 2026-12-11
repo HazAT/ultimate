@@ -43,7 +43,7 @@ import { ModelRow } from './ui.solid.tsx'
 import { openSettings } from '../settings/ui.solid.tsx'
 
 const LIMIT = 150
-const row = 'gap-2 py-1 font-mono text-[12px]'
+const row = 'gap-2 py-1 font-mono text-[0.75rem]'
 
 function rankModels(models: ModelInfo[], terms: string[]) {
   const claudeCodeIds = new Set(
@@ -221,10 +221,10 @@ function Picker(props: { close: () => void }) {
     >
       <CommandInput
         aria-label="Search model catalog"
-        class="text-[13px]"
+        class="text-[0.8125rem]"
         placeholder={`Search ${(models()?.models.length ?? 0).toLocaleString()} models…`}
       />
-      <CommandEmpty class="py-6 text-center text-[12px] text-muted-foreground">
+      <CommandEmpty class="py-6 text-center text-[0.75rem] text-muted-foreground">
         No model matches. Log in to a provider to see its models.
       </CommandEmpty>
       <CommandList class="max-h-[55vh]">
@@ -241,7 +241,7 @@ function Picker(props: { close: () => void }) {
                 </span>{' '}
                 <span
                   aria-hidden="true"
-                  class="ml-auto truncate pl-3 text-[11px] text-muted-foreground"
+                  class="ml-auto truncate pl-3 text-[0.6875rem] text-muted-foreground"
                 >
                   {[modelIdOf(runsOn(family())!), thinkingOf(family())].filter(Boolean).join(' · ')}
                 </span>
@@ -266,20 +266,20 @@ function Picker(props: { close: () => void }) {
           <CommandItem class={row} value="accounts/families">
             <Layers class="size-3.5" />
             Model families…{' '}
-            <span class="ml-auto text-[11px] text-muted-foreground">
+            <span class="ml-auto text-[0.6875rem] text-muted-foreground">
               each agent's family and model
             </span>
           </CommandItem>
           <CommandItem class={row} value="accounts/login">
             <LogIn class="size-3.5" />
             Log in to a provider…{' '}
-            <span class="ml-auto text-[11px] text-muted-foreground">
+            <span class="ml-auto text-[0.6875rem] text-muted-foreground">
               subscriptions and API keys, shared with pi
             </span>
           </CommandItem>
         </CommandGroup>
       </CommandList>
-      <div class="flex items-center gap-3 border-t border-border/70 px-3 py-1.5 text-[11px] text-muted-foreground">
+      <div class="flex items-center gap-3 border-t border-border/70 px-3 py-1.5 text-[0.6875rem] text-muted-foreground">
         <Show
           when={error()}
           fallback={

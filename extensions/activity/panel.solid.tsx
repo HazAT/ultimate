@@ -53,7 +53,7 @@ export function ActivityPanel() {
           <Show when={problems() > 0 && filter() !== 'problems'}>
             <Button
               aria-label={`${problems()} ${problems() === 1 ? 'problem' : 'problems'}: Show only problems`}
-              class="text-[11px] font-normal text-warning hover:underline"
+              class="text-[0.6875rem] font-normal text-warning hover:underline"
               onClick={() => setFilter('problems')}
               size={null}
               variant={null}
@@ -64,7 +64,7 @@ export function ActivityPanel() {
           <Show when={systemInstalled()}>
             <Button
               aria-label="Open System surface"
-              class="text-[11px] font-normal text-muted-foreground/70 hover:text-foreground"
+              class="text-[0.6875rem] font-normal text-muted-foreground/70 hover:text-foreground"
               onClick={() => showSurface('system')}
               size={null}
               variant={null}
@@ -104,7 +104,7 @@ export function ActivityPanel() {
             {(option) => (
               <SegmentedControlItem
                 aria-label={rangeLabels[option]}
-                class="h-5 text-[10.5px]"
+                class="h-5 text-[0.6563rem]"
                 value={option}
               >
                 {option}
@@ -185,11 +185,11 @@ function Older(props: {
   return (
     <>
       <Feed empty={empty()} events={shown()} now={props.now} />
-      <div class="flex min-h-7 items-center gap-2 px-3 pt-1.5 font-mono text-[10.5px] text-muted-foreground/60">
+      <div class="flex min-h-7 items-center gap-2 px-3 pt-1.5 font-mono text-[0.6563rem] text-muted-foreground/60">
         <Show when={!done()} fallback={shown().length > 0 && <span>start of {props.where}</span>}>
           <Button
             aria-label="Load older activity"
-            class="group/older -ml-1.5 gap-1.5 px-1.5 py-0.5 text-[10.5px] font-normal text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+            class="group/older -ml-1.5 gap-1.5 px-1.5 py-0.5 text-[0.6563rem] font-normal text-muted-foreground hover:bg-accent/60 hover:text-foreground"
             onClick={more}
             size={null}
             variant={null}

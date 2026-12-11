@@ -136,7 +136,7 @@ function Projects(props: { close: () => void }) {
   return (
     <Command
       autoHighlight={false}
-      class="[&_[data-slot=command-group-label]]:px-2 [&_[data-slot=command-group-label]]:pt-2 [&_[data-slot=command-group-label]]:pb-1 [&_[data-slot=command-group-label]]:font-mono [&_[data-slot=command-group-label]]:text-[10.5px] [&_[data-slot=command-group-label]]:tracking-wider [&_[data-slot=command-group-label]]:uppercase"
+      class="[&_[data-slot=command-group-label]]:px-2 [&_[data-slot=command-group-label]]:pt-2 [&_[data-slot=command-group-label]]:pb-1 [&_[data-slot=command-group-label]]:font-mono [&_[data-slot=command-group-label]]:text-[0.6563rem] [&_[data-slot=command-group-label]]:tracking-wider [&_[data-slot=command-group-label]]:uppercase"
       filter={false}
       loop={false}
       onAction={(value, details) => go(value, details.event)}
@@ -149,8 +149,12 @@ function Projects(props: { close: () => void }) {
       query={query()}
       value={highlighted()}
     >
-      <CommandInput aria-label="Search projects" class="text-[13px]" placeholder="Go to project…" />
-      <CommandEmpty class="py-6 text-center text-[12px] text-muted-foreground">
+      <CommandInput
+        aria-label="Search projects"
+        class="text-[0.8125rem]"
+        placeholder="Go to project…"
+      />
+      <CommandEmpty class="py-6 text-center text-[0.75rem] text-muted-foreground">
         {empty()}
       </CommandEmpty>
       <CommandList class="max-h-[55vh]">
@@ -186,7 +190,7 @@ function Projects(props: { close: () => void }) {
           )}
         </For>
       </CommandList>
-      <div class="flex items-center gap-3 border-t border-border/70 px-3 py-1.5 text-[11px] text-muted-foreground pointer-coarse:hidden">
+      <div class="flex items-center gap-3 border-t border-border/70 px-3 py-1.5 text-[0.6875rem] text-muted-foreground pointer-coarse:hidden">
         <span>
           <Kbd>↵</Kbd> go
         </span>
@@ -207,7 +211,7 @@ function Choice(props: { project: RunningProject; family: readonly string[]; rea
   return (
     <CommandItem
       class={cn(
-        'gap-2 py-1 text-[13px] data-disabled:opacity-100',
+        'gap-2 py-1 text-[0.8125rem] data-disabled:opacity-100',
         !here() && !props.reachable && 'data-disabled:opacity-45',
       )}
       disabled={!props.reachable}
@@ -229,20 +233,20 @@ function Choice(props: { project: RunningProject; family: readonly string[]; rea
         </span>
         <Show when={calmLine(props.project)}>
           {(calm) => (
-            <span class="truncate font-mono text-[10.5px] leading-4 text-muted-foreground tabular-nums">
+            <span class="truncate font-mono text-[0.6563rem] leading-4 text-muted-foreground tabular-nums">
               {calm()}
             </span>
           )}
         </Show>
         <Show when={problemLine(props.project)}>
           {(problem) => (
-            <span class="truncate font-mono text-[10.5px] leading-4 text-amber-700 tabular-nums dark:text-amber-300">
+            <span class="truncate font-mono text-[0.6563rem] leading-4 text-amber-700 tabular-nums dark:text-amber-300">
               {problem()}
             </span>
           )}
         </Show>
       </span>
-      <span class="ml-auto flex shrink-0 items-center gap-2 pl-3 font-mono text-[11px] text-muted-foreground tabular-nums">
+      <span class="ml-auto flex shrink-0 items-center gap-2 pl-3 font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
         <Show
           when={waiting() > 0}
           fallback={
@@ -263,7 +267,7 @@ function Extra(props: { item: PickerItem; family: readonly string[] }) {
   const second = () => props.item.status ?? props.item.detail
   return (
     <CommandItem
-      class="gap-2 py-1 text-[13px]"
+      class="gap-2 py-1 text-[0.8125rem]"
       disabled={props.item.disabled}
       keywords={props.item.keywords ? [...props.item.keywords] : undefined}
       label={props.item.label}
@@ -288,7 +292,7 @@ function Extra(props: { item: PickerItem; family: readonly string[] }) {
           {(line) => (
             <span
               class={cn(
-                'truncate font-mono text-[10.5px] leading-4',
+                'truncate font-mono text-[0.6563rem] leading-4',
                 props.item.status ? 'text-brand' : 'text-muted-foreground',
               )}
             >
@@ -298,7 +302,7 @@ function Extra(props: { item: PickerItem; family: readonly string[] }) {
         </Show>
         <Show when={props.item.error}>
           {(error) => (
-            <span class="font-mono text-[10.5px] leading-4 whitespace-normal text-error">
+            <span class="font-mono text-[0.6563rem] leading-4 whitespace-normal text-error">
               {error()}
             </span>
           )}

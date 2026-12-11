@@ -59,7 +59,7 @@ export function Settings() {
   return (
     <>
       <Header>
-        <span class="flex shrink-0 items-center gap-2 text-[13px] font-medium">
+        <span class="flex shrink-0 items-center gap-2 text-[0.8125rem] font-medium">
           <SettingsIcon class="size-4 text-muted-foreground" /> Settings
         </span>
       </Header>
@@ -86,10 +86,10 @@ export function Settings() {
                   value={id}
                 >
                   <AccordionHeader>
-                    <AccordionTrigger class="group/section h-auto min-h-0 gap-3 rounded-none px-3 py-3.5 text-[13.5px] hover:bg-accent/30 focus-visible:bg-accent/40 focus-visible:ring-0">
+                    <AccordionTrigger class="group/section h-auto min-h-0 gap-3 rounded-none px-3 py-3.5 text-[0.8438rem] hover:bg-accent/30 focus-visible:bg-accent/40 focus-visible:ring-0">
                       <ChevronRight class="size-3.5 shrink-0 text-muted-foreground/60 transition-transform duration-200 group-data-open/section:rotate-90 group-hover/section:text-foreground" />
                       <span class="shrink-0 font-medium text-foreground">{section().title}</span>
-                      <span class="ml-auto min-w-0 truncate text-right font-mono text-[11.5px] text-muted-foreground">
+                      <span class="ml-auto min-w-0 truncate text-right font-mono text-[0.7188rem] text-muted-foreground">
                         <Contribution
                           fallback={fallback}
                           item={{ ...section(), component: section().summary }}

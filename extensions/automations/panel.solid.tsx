@@ -32,12 +32,14 @@ export function AutomationsPanel() {
         </span>
       </div>
       <Show when={list.error()}>
-        {(error) => <p class="px-3 font-mono text-[11.5px] text-error">{errorMessage(error())}</p>}
+        {(error) => (
+          <p class="px-3 font-mono text-[0.7188rem] text-error">{errorMessage(error())}</p>
+        )}
       </Show>
       <Show
         when={list.data()?.length}
         fallback={
-          <p class="px-3 py-6 text-center font-mono text-[11.5px] text-muted-foreground/70">
+          <p class="px-3 py-6 text-center font-mono text-[0.7188rem] text-muted-foreground/70">
             none · agents create them with the automation tool
           </p>
         }
@@ -57,17 +59,17 @@ export function AutomationsPanel() {
                   variant={null}
                 >
                   <span
-                    class="truncate text-[12.5px] text-foreground/90 data-[off]:text-muted-foreground"
+                    class="truncate text-[0.7813rem] text-foreground/90 data-[off]:text-muted-foreground"
                     data-off={!a().enabled || undefined}
                   >
                     {a().name}
                   </span>
-                  <span class="truncate font-mono text-[10.5px] text-muted-foreground">
+                  <span class="truncate font-mono text-[0.6563rem] text-muted-foreground">
                     {a().trigger}
                   </span>
                   <Show when={when(a())}>
                     {(text) => (
-                      <span class="truncate font-mono text-[10.5px] text-muted-foreground/60">
+                      <span class="truncate font-mono text-[0.6563rem] text-muted-foreground/60">
                         {text()}
                       </span>
                     )}

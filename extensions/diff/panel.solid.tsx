@@ -81,7 +81,7 @@ function ShownBadge(props: { id: ConversationId }) {
   const files = () => diff.data()?.files ?? []
   return (
     <Show when={files().length}>
-      <Counts {...totalsOf(files())} class="text-[10.5px]" />
+      <Counts {...totalsOf(files())} class="text-[0.6563rem]" />
     </Show>
   )
 }
@@ -114,11 +114,13 @@ function Picture(props: {
   const name = () => `${fileName(props.path)} (${props.side})`
   return (
     <figure class="flex min-w-0 flex-1 flex-col gap-1">
-      <figcaption class="font-mono text-[10px] text-muted-foreground/70">{props.side}</figcaption>
+      <figcaption class="font-mono text-[0.625rem] text-muted-foreground/70">
+        {props.side}
+      </figcaption>
       <Show
         when={image.data()}
         fallback={
-          <p class="font-mono text-[10.5px] text-muted-foreground/70">
+          <p class="font-mono text-[0.6563rem] text-muted-foreground/70">
             {image.error() ? errorMessage(image.error()) : image.loading() ? 'loading…' : 'missing'}
           </p>
         }
@@ -233,7 +235,7 @@ function FileRow(props: {
         <div class="flex items-center pr-1.5">
           <CollapsibleTrigger
             aria-label={`Diff of ${props.file.path}`}
-            class="group/file flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[11.5px] outline-none hover:bg-sidebar-accent/60 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+            class="group/file flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[0.7188rem] outline-none hover:bg-sidebar-accent/60 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <ChevronRight class="size-3 shrink-0 text-muted-foreground transition-transform group-data-open/file:rotate-90" />
             <span class="flex min-w-0 flex-1" title={props.file.path}>
@@ -250,7 +252,7 @@ function FileRow(props: {
               </span>
             </span>
             <Show when={props.file.status === 'added'}>
-              <span class="shrink-0 text-[10px] text-diff-add">new</span>
+              <span class="shrink-0 text-[0.625rem] text-diff-add">new</span>
             </Show>
             <Counts additions={props.file.additions} deletions={props.file.deletions} />
           </CollapsibleTrigger>
@@ -259,7 +261,7 @@ function FileRow(props: {
         <CollapsibleContent>
           <Show when={props.file.oldPath}>
             {(from) => (
-              <p class="truncate px-3 pb-1 pl-[30px] font-mono text-[10.5px] text-muted-foreground">
+              <p class="truncate px-3 pb-1 pl-[30px] font-mono text-[0.6563rem] text-muted-foreground">
                 {props.file.status} from {from()}
               </p>
             )}
@@ -270,7 +272,7 @@ function FileRow(props: {
               <Show
                 when={props.open && isImage(props.file)}
                 fallback={
-                  <p class="px-3 pb-1.5 pl-[30px] font-mono text-[10.5px] text-muted-foreground/70">
+                  <p class="px-3 pb-1.5 pl-[30px] font-mono text-[0.6563rem] text-muted-foreground/70">
                     {notShown(props.file) ?? 'no line changes'}
                   </p>
                 }
@@ -280,7 +282,7 @@ function FileRow(props: {
             }
           >
             <Diff
-              class="mb-1 border-y border-border/60 text-[11px]"
+              class="mb-1 border-y border-border/60 text-[0.6875rem]"
               comment={comment()}
               link={link}
               rows={rows()}
@@ -355,13 +357,13 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
   return (
     <>
       <Show when={working() && count()}>
-        <div class="flex items-center gap-2 px-3 pb-1.5 font-mono text-[11px]" data-review-bar>
+        <div class="flex items-center gap-2 px-3 pb-1.5 font-mono text-[0.6875rem]" data-review-bar>
           <span class="text-muted-foreground">{commentCount(count())}</span>
           <span class="text-muted-foreground/50">·</span>
           <Button
             aria-expanded={preparing() ? 'true' : 'false'}
             disabled={sending()}
-            class="font-mono text-[11px] font-normal text-brand hover:underline"
+            class="font-mono text-[0.6875rem] font-normal text-brand hover:underline"
             onClick={() => void setPreparing(!preparing())}
             size={null}
             variant={null}
@@ -398,7 +400,9 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
       <Show
         when={props.diff.files.length}
         fallback={
-          <p class="px-3 py-1 font-mono text-[11.5px] text-muted-foreground/70">no changes yet</p>
+          <p class="px-3 py-1 font-mono text-[0.7188rem] text-muted-foreground/70">
+            no changes yet
+          </p>
         }
       >
         <ul class="flex flex-col">
@@ -417,7 +421,7 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
           </For>
         </ul>
         <Show when={props.diff.truncated}>
-          <p class="px-3 pt-1 font-mono text-[10.5px] text-muted-foreground/70">
+          <p class="px-3 pt-1 font-mono text-[0.6563rem] text-muted-foreground/70">
             The diff is too large: later files are listed without their lines.
           </p>
         </Show>
@@ -432,7 +436,7 @@ function BranchDiffView(props: { id: ConversationId }) {
     <>
       <Show when={diff.error()}>
         {(error) => (
-          <p class="px-3 pb-1 font-mono text-[11.5px] text-destructive" role="alert">
+          <p class="px-3 pb-1 font-mono text-[0.7188rem] text-destructive" role="alert">
             {diff.data() ? 'Could not refresh: ' : ''}
             {errorMessage(error())}
           </p>
@@ -442,7 +446,7 @@ function BranchDiffView(props: { id: ConversationId }) {
         when={diff.data()}
         fallback={
           <Show when={!diff.error()}>
-            <p class="px-3 py-1 font-mono text-[11.5px] text-muted-foreground/70">
+            <p class="px-3 py-1 font-mono text-[0.7188rem] text-muted-foreground/70">
               {diff.loading() ? 'reading the diff…' : 'Concluded without landing'}
             </p>
           </Show>

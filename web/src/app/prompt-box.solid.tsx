@@ -378,8 +378,8 @@ export function PromptBox(props: PromptBoxProps) {
             class={cn(
               'pointer-events-none [grid-area:1/1] overflow-hidden font-sans leading-relaxed break-words whitespace-pre-wrap',
               minimal()
-                ? 'max-h-60 px-3 py-1.5 text-[13px]'
-                : 'max-h-80 px-3.5 pt-3 pb-1 text-[14px]',
+                ? 'max-h-60 px-3 py-1.5 text-[0.8125rem]'
+                : 'max-h-80 px-3.5 pt-3 pb-1 text-[0.875rem]',
             )}
             data-ui="prompt-heard"
             ref={(element) => {
@@ -416,8 +416,8 @@ export function PromptBox(props: PromptBoxProps) {
         'block min-h-0 w-full resize-none rounded-none border-0 bg-transparent font-sans leading-relaxed outline-none [grid-area:1/1] focus-visible:border-0 focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-60',
         heard() && 'text-transparent caret-foreground',
         minimal()
-          ? 'max-h-60 min-w-48 flex-1 px-3 py-1.5 text-[13px]'
-          : 'max-h-80 px-3.5 pt-3 pb-1 text-[14px]',
+          ? 'max-h-60 min-w-48 flex-1 px-3 py-1.5 text-[0.8125rem]'
+          : 'max-h-80 px-3.5 pt-3 pb-1 text-[0.875rem]',
       )}
       data-conversation={props.conversation}
       data-resume={`prompt:${props.draft ?? props.name}`}
@@ -492,7 +492,7 @@ export function PromptBox(props: PromptBoxProps) {
           </div>
           <Show when={value().error ?? props.blocked}>
             {(message) => (
-              <p class="px-1 font-mono text-[11px] break-words text-error" role="alert">
+              <p class="px-1 font-mono text-[0.6875rem] break-words text-error" role="alert">
                 {message()}
               </p>
             )}
@@ -514,7 +514,7 @@ export function PromptBox(props: PromptBoxProps) {
           <div class="flex max-w-full min-w-0 shrink-0 items-center gap-0.5">
             <span
               class={cn(
-                'mr-1.5 truncate font-mono text-[11px]',
+                'mr-1.5 truncate font-mono text-[0.6875rem]',
                 value().error || props.blocked ? 'text-error' : 'text-muted-foreground/70',
               )}
             >

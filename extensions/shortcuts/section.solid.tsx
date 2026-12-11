@@ -128,11 +128,11 @@ export function ShortcutsSection() {
     <div>
       <div>
         <div class="flex flex-col gap-2 px-3 pb-1">
-          <div class="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+          <div class="flex items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
             <span class="truncate">press a command's keys to change them</span>
             <Button
               aria-label="Reset all shortcuts"
-              class="-my-1 ml-auto h-6 px-1.5 font-mono text-[11px] font-normal text-muted-foreground pointer-coarse:h-9"
+              class="-my-1 ml-auto h-6 px-1.5 font-mono text-[0.6875rem] font-normal text-muted-foreground pointer-coarse:h-9"
               disabled={Object.keys(data() ?? {}).length === 0}
               onClick={() => write(api.action(ResetAction, {}))}
               size={null}
@@ -162,14 +162,16 @@ export function ShortcutsSection() {
           </SegmentedControl>
           <Show when={writeError() ?? (readError() && errorMessage(readError()))}>
             {(failure) => (
-              <p class="font-mono text-[11px] leading-snug break-words text-error">{failure()}</p>
+              <p class="font-mono text-[0.6875rem] leading-snug break-words text-error">
+                {failure()}
+              </p>
             )}
           </Show>
         </div>
         <Show
           when={groups().length > 0}
           fallback={
-            <p class="px-3 py-6 text-center font-mono text-[11.5px] text-muted-foreground/70">
+            <p class="px-3 py-6 text-center font-mono text-[0.7188rem] text-muted-foreground/70">
               No command matches.
             </p>
           }
@@ -194,7 +196,7 @@ export function ShortcutsSection() {
           <OtherKeys query={query()} />
         </Show>
       </div>
-      <p class="mt-3 px-3 text-[11.5px] leading-snug text-muted-foreground/80">
+      <p class="mt-3 px-3 text-[0.7188rem] leading-snug text-muted-foreground/80">
         {plural(list().length, 'command')}. Press a shortcut to record new keys; Esc cancels. Saved
         in <span class="font-mono">~/.ultimate/settings.json</span> under{' '}
         <span class="font-mono">"shortcuts"</span>, shared by every project.
@@ -234,14 +236,14 @@ function OtherKeys(props: { query: string }) {
           other keys
           <span class="ml-auto text-muted-foreground/60">{others().length}</span>
         </div>
-        <p class="px-3 pb-1 font-mono text-[10.5px] text-muted-foreground/70">
+        <p class="px-3 pb-1 font-mono text-[0.6563rem] text-muted-foreground/70">
           Parts of the page own these keys; only commands can change theirs.
         </p>
         <ul>
           <For each={others()} keyed={(entry) => `${entry.keys} ${entry.description}`}>
             {(entry) => (
               <li class="flex min-h-7 items-center gap-2 px-3 py-1">
-                <span class="min-w-0 flex-1 truncate text-[12.5px] text-foreground/80">
+                <span class="min-w-0 flex-1 truncate text-[0.7813rem] text-foreground/80">
                   {entry().description ?? <span class="text-muted-foreground">no description</span>}
                 </span>
                 <Chord class="opacity-80" keys={entry().keys} />
@@ -270,11 +272,11 @@ function ShortcutRow(props: { row: Row; actions: Actions }) {
     >
       <div class="flex min-h-7 items-center gap-2">
         <span class="min-w-0 flex-1">
-          <span class="block truncate text-[12.5px] text-foreground/90" title={props.row.id}>
+          <span class="block truncate text-[0.7813rem] text-foreground/90" title={props.row.id}>
             {props.row.title}
           </span>
           <Show when={props.row.state !== 'default'}>
-            <span class="block truncate font-mono text-[10.5px] text-brand/80">
+            <span class="block truncate font-mono text-[0.6563rem] text-brand/80">
               {props.row.state === 'off' ? 'turned off' : 'changed'}
               <span class="text-muted-foreground/60">
                 {' '}
@@ -335,7 +337,7 @@ function Recorder(props: { row: Row; name: string; onRecord: (keys: string) => v
       fallback={
         <Button
           aria-label={`Record shortcut for ${props.name}`}
-          class="h-6 min-w-12 justify-end gap-1 rounded-md border border-transparent px-1 font-mono text-[11px] font-normal text-muted-foreground/60 hover:border-border/70 hover:bg-accent/60 focus-visible:border-ring pointer-coarse:h-9"
+          class="h-6 min-w-12 justify-end gap-1 rounded-md border border-transparent px-1 font-mono text-[0.6875rem] font-normal text-muted-foreground/60 hover:border-border/70 hover:bg-accent/60 focus-visible:border-ring pointer-coarse:h-9"
           onClick={() => setListening(true)}
           size={null}
           title="Record new keys: press this, then the keys; Esc cancels"
@@ -381,7 +383,7 @@ function Listening(props: { name: string; onDone: (keys?: string) => void }) {
   return (
     <Input
       aria-label={`Recording shortcut for ${props.name}`}
-      class="h-6 w-40 border-brand/60 px-1.5 text-right text-[11px] text-brand ring-2 ring-brand/25 placeholder:text-brand/70 pointer-coarse:h-9"
+      class="h-6 w-40 border-brand/60 px-1.5 text-right text-[0.6875rem] text-brand ring-2 ring-brand/25 placeholder:text-brand/70 pointer-coarse:h-9"
       onBlur={() => props.onDone()}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
@@ -404,7 +406,7 @@ function Chord(props: { keys: string; class?: string }) {
   return (
     <KbdGroup class={props.class}>
       <For each={formatKeys(props.keys)}>
-        {(key) => <Kbd class="font-mono text-[10.5px]">{key}</Kbd>}
+        {(key) => <Kbd class="font-mono text-[0.6563rem]">{key}</Kbd>}
       </For>
     </KbdGroup>
   )
@@ -434,7 +436,7 @@ function problemText(problem: Problem, keys: string) {
 function Problems(props: { row: Row }) {
   return (
     <Show when={props.row.problems.length > 0}>
-      <ul class="flex flex-col gap-0.5 pb-0.5 font-mono text-[10.5px] leading-snug">
+      <ul class="flex flex-col gap-0.5 pb-0.5 font-mono text-[0.6563rem] leading-snug">
         <For each={props.row.problems}>
           {(problem) => (
             <li

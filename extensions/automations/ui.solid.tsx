@@ -119,17 +119,17 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
         <DialogTitle class="flex items-center gap-2 text-base">
           <Timer aria-hidden="true" class="size-4 text-brand" />
           <span class="min-w-0 truncate">{props.a.name}</span>
-          <span class="shrink-0 font-mono text-[11px] font-normal text-muted-foreground">
+          <span class="shrink-0 font-mono text-[0.6875rem] font-normal text-muted-foreground">
             {props.a.id}
           </span>
         </DialogTitle>
-        <DialogDescription class="font-mono text-[12px] text-muted-foreground">
+        <DialogDescription class="font-mono text-[0.75rem] text-muted-foreground">
           {props.a.trigger}
           <Show when={when(props.a, now())}>{(text) => <> · {text()}</>}</Show>
           <Show when={!props.a.enabled}> · paused</Show>
         </DialogDescription>
       </header>
-      <div class="space-y-5 px-6 pb-5 text-[13px]">
+      <div class="space-y-5 px-6 pb-5 text-[0.8125rem]">
         <Show when={props.a.condition}>
           {(condition) => {
             const setAbove = (above: number | null) => {
@@ -143,7 +143,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
             }
             return (
               <Section label="Fires at">
-                <label class="flex items-center gap-2 font-mono text-[12px] text-muted-foreground">
+                <label class="flex items-center gap-2 font-mono text-[0.75rem] text-muted-foreground">
                   {everyAgent() ? 'any agent' : condition().of} context ≥
                   <NumberInput
                     aria-label={`Context percent for ${props.a.name}`}
@@ -165,13 +165,13 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
         </Show>
         <Section label="Sends">
           <div
-            class="rounded-md border border-border bg-muted/30 px-3 py-2 text-[12.5px] leading-relaxed"
+            class="rounded-md border border-border bg-muted/30 px-3 py-2 text-[0.7813rem] leading-relaxed"
             data-automation-preview
           >
             <UserText text={preview()} />
           </div>
           <Show when={!everyAgent()}>
-            <p class="text-[11.5px] text-muted-foreground">
+            <p class="text-[0.7188rem] text-muted-foreground">
               A branch also reads where its final answer goes.
             </p>
           </Show>
@@ -180,7 +180,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
           <Show
             when={!everyAgent()}
             fallback={
-              <p class="text-[12.5px] text-muted-foreground">
+              <p class="text-[0.7813rem] text-muted-foreground">
                 Every agent that can compact itself, once each time its context crosses the line.
               </p>
             }
@@ -192,9 +192,9 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
                 fallback={<li class="text-muted-foreground">nobody</li>}
               >
                 {(id) => (
-                  <li class="flex min-w-0 items-center gap-2 text-[12.5px]">
+                  <li class="flex min-w-0 items-center gap-2 text-[0.7813rem]">
                     <ConversationRef id={id() as ConversationId} />
-                    <span class="shrink-0 font-mono text-[11px] text-muted-foreground">
+                    <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">
                       {busy(id()) ? 'working' : 'idle'}
                     </span>
                   </li>
@@ -204,7 +204,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
           </Show>
         </Section>
         <Section label="Set up">
-          <p class="text-[12.5px] text-muted-foreground">
+          <p class="text-[0.7813rem] text-muted-foreground">
             {by() ? `by ${by()}` : 'by an agent'} ·{' '}
             {props.a.createdAt ? new Date(props.a.createdAt).toLocaleString() : 'at start'}
           </p>
@@ -214,10 +214,12 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
             <For
               each={props.a.history ?? []}
               keyed={(fire) => fire.fire}
-              fallback={<li class="text-[12.5px] text-muted-foreground">No fires recorded yet.</li>}
+              fallback={
+                <li class="text-[0.7813rem] text-muted-foreground">No fires recorded yet.</li>
+              }
             >
               {(fire) => (
-                <li class="flex min-w-0 flex-wrap items-center gap-x-2 font-mono text-[11.5px]">
+                <li class="flex min-w-0 flex-wrap items-center gap-x-2 font-mono text-[0.7188rem]">
                   <span
                     class="shrink-0 text-muted-foreground"
                     title={new Date(fire().at).toLocaleString()}
@@ -239,7 +241,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
         </Section>
       </div>
       <footer class="flex flex-wrap items-center gap-2 border-t border-border/60 bg-muted/30 px-6 py-3">
-        <label class="mr-auto flex items-center gap-2 text-[12.5px]">
+        <label class="mr-auto flex items-center gap-2 text-[0.7813rem]">
           <Switch
             aria-label={`Turn ${props.a.name} (${props.a.id}) on in its dialog`}
             bind={[
@@ -277,7 +279,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
           Delete
         </Button>
         <Show when={failure()}>
-          <p class="order-last w-full text-[12px] break-words text-error" role="alert">
+          <p class="order-last w-full text-[0.75rem] break-words text-error" role="alert">
             {failure()}
           </p>
         </Show>
@@ -302,7 +304,7 @@ export function ArmedGlyph(props: { conversation: number | undefined; class?: st
         <Popover>
           <StatusPopoverTrigger
             aria-label={`${count()} ${count() === 1 ? 'automation' : 'automations'} armed for #${props.conversation}`}
-            class={cn('h-6 gap-1 px-1.5 font-mono text-[11px] text-brand', props.class)}
+            class={cn('h-6 gap-1 px-1.5 font-mono text-[0.6875rem] text-brand', props.class)}
             data-armed={count()}
             onClick={(event: MouseEvent) => event.stopPropagation()}
           >
@@ -322,8 +324,8 @@ export function ArmedGlyph(props: { conversation: number | undefined; class?: st
                       size={null}
                       variant={null}
                     >
-                      <span class="w-full truncate text-[12.5px]">{a().name}</span>
-                      <span class="w-full truncate font-mono text-[10.5px] text-muted-foreground">
+                      <span class="w-full truncate text-[0.7813rem]">{a().name}</span>
+                      <span class="w-full truncate font-mono text-[0.6563rem] text-muted-foreground">
                         {[a().trigger, when(a(), now())].filter(Boolean).join(' · ')}
                       </span>
                     </Button>

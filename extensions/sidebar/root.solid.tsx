@@ -122,7 +122,7 @@ function ActivityLine(props: { id: ConversationId; activity: Activity }) {
   const workers = () => props.activity.workers
   return (
     <span
-      class="flex min-w-0 items-center gap-1.5 pr-2 pb-0.5 pl-[30px] font-mono text-[10px] leading-4 text-muted-foreground/70"
+      class="flex min-w-0 items-center gap-1.5 pr-2 pb-0.5 pl-[30px] font-mono text-[0.625rem] leading-4 text-muted-foreground/70"
       data-flight-activity={props.id}
       title={`#${props.id}: ${props.activity.turns} turns and ${props.activity.calls} tool calls of its own; ${formatCost(props.activity.cost)} with its subagents`}
     >
@@ -182,7 +182,7 @@ function PhasedFlightRow(props: {
       <div class="group relative">
         <Show when={rename.editing()}>
           <RenameField
-            class="absolute inset-x-2 top-0.5 z-10 h-6 w-auto rounded-sm px-1.5 text-[12px]"
+            class="absolute inset-x-2 top-0.5 z-10 h-6 w-auto rounded-sm px-1.5 text-[0.75rem]"
             id={props.id}
             title={conversation().title}
             finish={rename.finish}
@@ -207,14 +207,14 @@ function PhasedFlightRow(props: {
             />
             <span
               class={cn(
-                'min-w-0 flex-1 truncate text-[12px]',
+                'min-w-0 flex-1 truncate text-[0.75rem]',
                 shown() ? 'text-foreground' : 'text-foreground/85',
               )}
             >
               {title()}
             </span>
           </span>
-          <span class="flex w-full min-w-0 items-center gap-1.5 pl-3 font-mono text-[10px] leading-4 text-muted-foreground">
+          <span class="flex w-full min-w-0 items-center gap-1.5 pl-3 font-mono text-[0.625rem] leading-4 text-muted-foreground">
             <Show when={feature()}>
               {(tag) => <FeatureTag class="max-w-[35%] shrink-0" feature={tag()} />}
             </Show>
@@ -242,7 +242,7 @@ function PhasedFlightRow(props: {
       </div>
       <Show when={props.work}>
         <span
-          class="flex min-w-0 items-center gap-2 pr-2 pb-0.5 pl-[30px] font-mono text-[10px] leading-4 text-muted-foreground/80"
+          class="flex min-w-0 items-center gap-2 pr-2 pb-0.5 pl-[30px] font-mono text-[0.625rem] leading-4 text-muted-foreground/80"
           data-flight-work={props.id}
         >
           <Show when={props.work?.commits}>{(commits) => <CommitCount count={commits()} />}</Show>
@@ -328,7 +328,7 @@ function EarlierLine(props: { count: number; open: boolean; onToggle: () => void
     <Button
       aria-expanded={props.open ? 'true' : 'false'}
       aria-label={`${props.open ? 'Hide' : 'Show'} ${props.count} earlier finished subagents`}
-      class="mx-2 flex h-7 w-[calc(100%-1rem)] min-w-0 items-center justify-start gap-1.5 rounded-md pr-2 pl-5 text-left font-mono text-[10.5px] font-normal text-muted-foreground/70 outline-none hover:bg-sidebar-accent/50 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+      class="mx-2 flex h-7 w-[calc(100%-1rem)] min-w-0 items-center justify-start gap-1.5 rounded-md pr-2 pl-5 text-left font-mono text-[0.6563rem] font-normal text-muted-foreground/70 outline-none hover:bg-sidebar-accent/50 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
       data-earlier-line
       onClick={() => props.onToggle()}
       size={null}
@@ -338,7 +338,7 @@ function EarlierLine(props: { count: number; open: boolean; onToggle: () => void
         class={cn('-mx-0.5 size-3 shrink-0 transition-transform', props.open && 'rotate-90')}
       />
       <span class="min-w-0 flex-1 truncate pl-[18px]">{props.count} earlier</span>
-      <span class="shrink-0 text-[10px] text-success">done</span>
+      <span class="shrink-0 text-[0.625rem] text-success">done</span>
     </Button>
   )
 }

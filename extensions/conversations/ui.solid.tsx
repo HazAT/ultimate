@@ -61,10 +61,10 @@ export function AgentTitle(props: { name: string }) {
 }
 
 const markSize = {
-  lg: 'size-10 rounded-[8px] text-[18px]',
-  md: 'size-6 rounded-[5px] text-[12px]',
-  sm: 'size-4 rounded-[4px] text-[9.5px]',
-  xs: 'size-3.5 rounded-[3px] text-[8.5px]',
+  lg: 'size-10 rounded-[8px] text-[1.125rem]',
+  md: 'size-6 rounded-[5px] text-[0.75rem]',
+  sm: 'size-4 rounded-[4px] text-[0.5938rem]',
+  xs: 'size-3.5 rounded-[3px] text-[0.5313rem]',
 }
 const presenceClass: Record<Presence, string> = {
   working: 'animate-pulse-dot bg-brand',

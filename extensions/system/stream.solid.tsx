@@ -137,7 +137,7 @@ function Row(props: { row: SystemRow }) {
   const row = () => props.row
   return (
     <Collapsible data-row={row().id} disabled={!row().trace} render={(item) => <li {...item} />}>
-      <div class="flex min-w-0 items-start gap-1.5 px-3 py-[3px] font-mono text-[10.5px] leading-[18px] text-muted-foreground hover:bg-muted/40 pointer-coarse:py-1.5">
+      <div class="flex min-w-0 items-start gap-1.5 px-3 py-[3px] font-mono text-[0.6563rem] leading-[1.125rem] text-muted-foreground hover:bg-muted/40 pointer-coarse:py-1.5">
         <CollapsibleTrigger
           aria-label={`${row().name} · event or call ${row().id}`}
           disabled={!row().trace}
@@ -166,7 +166,7 @@ function Row(props: { row: SystemRow }) {
               aria-label={`Open #${id()} from event or call ${row().id}`}
               size={null}
               variant={null}
-              class="min-w-0 max-w-[40%] shrink justify-start rounded-sm font-sans text-[11px] font-normal text-foreground/75 hover:text-foreground md:max-w-64"
+              class="min-w-0 max-w-[40%] shrink justify-start rounded-sm font-sans text-[0.6875rem] font-normal text-foreground/75 hover:text-foreground md:max-w-64"
               onClick={() => {
                 showSurface('agent')
                 switchConversation(id())
@@ -182,7 +182,7 @@ function Row(props: { row: SystemRow }) {
         </span>
       </div>
       <Show when={!row().ok && row().error}>
-        <p class="truncate px-3 pb-0.5 pl-[5.5rem] font-mono text-[10.5px] text-error/90 md:hidden">
+        <p class="truncate px-3 pb-0.5 pl-[5.5rem] font-mono text-[0.6563rem] text-error/90 md:hidden">
           {row().error}
         </p>
       </Show>
@@ -196,7 +196,7 @@ function Row(props: { row: SystemRow }) {
 }
 
 const chip =
-  'h-6 shrink-0 rounded-md px-2 font-mono text-[10.5px] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring'
+  'h-6 shrink-0 rounded-md px-2 font-mono text-[0.6563rem] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring'
 
 type ViewProps = { view: StreamView; setView: (view: StreamView) => void }
 
@@ -243,7 +243,7 @@ function Filters(props: ViewProps) {
             onClick={() => update({ conversation: undefined })}
             title="Show every conversation"
           >
-            <ConversationRef class="max-w-48 font-sans text-[11px]" id={id()} />{' '}
+            <ConversationRef class="max-w-48 font-sans text-[0.6875rem]" id={id()} />{' '}
             <X class="size-3" />
           </Button>
         )}
@@ -252,7 +252,7 @@ function Filters(props: ViewProps) {
         <Search class="size-3 shrink-0 text-muted-foreground" />
         <Input
           aria-label="Filter event text"
-          class="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-mono text-[11px] shadow-none focus-visible:ring-0 placeholder:text-muted-foreground/60"
+          class="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-mono text-[0.6875rem] shadow-none focus-visible:ring-0 placeholder:text-muted-foreground/60"
           onValueChange={typed}
           placeholder="filter text"
           value={props.view.text}
@@ -313,7 +313,10 @@ function FeedRows(props: { filter: SystemFilter; live: boolean }) {
           {(row) => <Row row={row()} />}
         </For>
       </ul>
-      <div class="px-3 py-4 text-center font-mono text-[11px] text-muted-foreground/70" ref={end}>
+      <div
+        class="px-3 py-4 text-center font-mono text-[0.6875rem] text-muted-foreground/70"
+        ref={end}
+      >
         <Show
           when={state().error}
           fallback={

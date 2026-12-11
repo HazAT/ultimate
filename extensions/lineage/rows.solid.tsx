@@ -13,7 +13,7 @@ export const Branched = renderEntry(BranchedEntry, function BranchedLine(props) 
   return (
     <Button
       aria-label={`Open #${branch()} (branched at entry ${props.entry.id})`}
-      class="flex w-full min-w-0 items-center gap-3 font-mono text-[11px] font-normal text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70 hover:text-foreground"
+      class="flex w-full min-w-0 items-center gap-3 font-mono text-[0.6875rem] font-normal text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70 hover:text-foreground"
       data-lineage-branched={branch()}
       onClick={() => switchConversation(branch())}
       size={null}
@@ -43,14 +43,14 @@ function NoteCard(props: {
       class="min-w-0 rounded-md border border-l-2 border-note/25 border-l-note/60 bg-note/6"
       data-lineage-note={props.note}
     >
-      <header class="flex min-w-0 items-center gap-2 border-b border-note/15 px-3 py-2 font-mono text-[11px] text-foreground">
+      <header class="flex min-w-0 items-center gap-2 border-b border-note/15 px-3 py-2 font-mono text-[0.6875rem] text-foreground">
         <StickyNote class="size-3.5 shrink-0 text-note" />
         {props.label}
         <Show when={conversation()} fallback={props.id}>
           {(id) => (
             <Button
               aria-label={`Open #${id()} (note ${props.card})`}
-              class="min-w-0 shrink font-mono text-[11px] font-normal hover:underline"
+              class="min-w-0 shrink font-mono text-[0.6875rem] font-normal hover:underline"
               onClick={() => switchConversation(id())}
               size={null}
               title={`Open #${id()}`}
@@ -62,7 +62,7 @@ function NoteCard(props: {
           )}
         </Show>
       </header>
-      <div class="min-w-0 px-3 py-2.5 text-[13px] leading-relaxed">
+      <div class="min-w-0 px-3 py-2.5 text-[0.8125rem] leading-relaxed">
         <Markdown text={props.text} />
       </div>
     </section>

@@ -180,7 +180,7 @@ export function WorkRow(props: {
     >
       <CollapsibleTrigger
         aria-label={`${props.open ? 'Hide' : 'Show'} work ${props.label ?? where()}`}
-        class="group/meta flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm text-left font-mono text-[11px] text-muted-foreground/70 transition-colors hover:text-muted-foreground focus-visible:text-muted-foreground"
+        class="group/meta flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm text-left font-mono text-[0.6875rem] text-muted-foreground/70 transition-colors hover:text-muted-foreground focus-visible:text-muted-foreground"
         data-ui="transcript-meta"
       >
         <span class="relative flex size-3 shrink-0 items-center justify-center">
@@ -229,7 +229,7 @@ export function WorkRow(props: {
         </span>
         <Show when={!live() && narrative()?.line}>
           {(line) => (
-            <span class="min-w-0 basis-full truncate pl-[18px] font-sans text-[12.5px] text-foreground/75 transition-colors group-hover/meta:text-foreground/90 @lg:flex-1 @lg:basis-0 @lg:pl-2">
+            <span class="min-w-0 basis-full truncate pl-[18px] font-sans text-[0.7813rem] text-foreground/75 transition-colors group-hover/meta:text-foreground/90 @lg:flex-1 @lg:basis-0 @lg:pl-2">
               {line()}
             </span>
           )}
@@ -278,8 +278,8 @@ export function WorkRow(props: {
             )}
           >
             <Show when={!props.open}>
-              <div class="border-l border-border/70 pl-3 font-mono text-[11px] leading-[18px] text-muted-foreground/65">
-                <div class="relative h-[18px] overflow-hidden">
+              <div class="border-l border-border/70 pl-3 font-mono text-[0.6875rem] leading-[1.125rem] text-muted-foreground/65">
+                <div class="relative h-[1.125rem] overflow-hidden">
                   <Show when={slot().previous} keyed>
                     {(previous) => (
                       <div
@@ -304,12 +304,12 @@ export function WorkRow(props: {
               </div>
             </Show>
             <div class="flex h-6 min-w-0 items-center gap-2 border-l border-brand/50 pl-3">
-              <span class="shrink-0 rounded-full bg-brand/12 px-1.5 text-[10.5px] leading-4 font-medium text-brand">
+              <span class="shrink-0 rounded-full bg-brand/12 px-1.5 text-[0.6563rem] leading-4 font-medium text-brand">
                 {phase()}
               </span>
               <Show when={narrative()?.line} keyed>
                 {(line) => (
-                  <span class="min-w-0 animate-fade-in truncate text-[13px] text-foreground/90">
+                  <span class="min-w-0 animate-fade-in truncate text-[0.8125rem] text-foreground/90">
                     {line}
                   </span>
                 )}
@@ -458,7 +458,7 @@ export function LiveWork(props: { class?: string }) {
       <Show when={status()}>
         {(label) => (
           <span
-            class="flex items-center gap-2 font-mono text-[11px] text-muted-foreground/70"
+            class="flex items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground/70"
             data-ui="live-work-status"
           >
             <span class="size-1.5 shrink-0 animate-pulse-dot rounded-full bg-brand" />

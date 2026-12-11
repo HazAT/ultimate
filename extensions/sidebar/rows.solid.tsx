@@ -235,7 +235,7 @@ export function Row(props: {
     <div
       class={cn(
         'group relative mx-2 flex items-center rounded-md transition-colors',
-        hasActivity() ? 'h-[62px]' : hasMetadata() ? 'h-12' : 'h-8',
+        hasActivity() ? 'h-[3.875rem]' : hasMetadata() ? 'h-12' : 'h-8',
         shown() ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/50',
       )}
       data-conversation={id()}
@@ -248,7 +248,7 @@ export function Row(props: {
           <div class="flex h-full min-w-0 flex-1 items-center gap-1.5 pr-1 pl-1.5">
             {mark()}
             <RenameField
-              class="h-6 min-w-0 flex-1 rounded-sm px-1.5 text-[13px]"
+              class="h-6 min-w-0 flex-1 rounded-sm px-1.5 text-[0.8125rem]"
               id={id()}
               title={props.conversation.title}
               finish={rename.finish}
@@ -268,7 +268,7 @@ export function Row(props: {
             {mark()}
             <span
               class={cn(
-                'min-w-0 flex-1 truncate text-[13px]',
+                'min-w-0 flex-1 truncate text-[0.8125rem]',
                 props.conversation.title || !draft()
                   ? shown()
                     ? 'text-foreground'
@@ -285,7 +285,7 @@ export function Row(props: {
             </span>
           </span>
           <Show when={hasMetadata()}>
-            <span class="flex w-full items-center gap-2 pr-5 pl-[18px] font-mono text-[10px] leading-4 text-muted-foreground">
+            <span class="flex w-full items-center gap-2 pr-5 pl-[18px] font-mono text-[0.625rem] leading-4 text-muted-foreground">
               <Show when={feature()}>{(tag) => <FeatureTag feature={tag()} />}</Show>
               <Show when={wait()}>
                 {(label) => (
@@ -312,7 +312,7 @@ export function Row(props: {
             </span>
           </Show>
           <Show when={hasActivity()}>
-            <span class="flex w-full min-w-0 items-center gap-1 pr-5 pl-[18px] text-[11px] leading-4 text-muted-foreground/70">
+            <span class="flex w-full min-w-0 items-center gap-1 pr-5 pl-[18px] text-[0.6875rem] leading-4 text-muted-foreground/70">
               <Show when={phase()}>
                 {(current) => (
                   <span class="inline-flex shrink-0 items-center gap-1.5 text-brand">
@@ -390,17 +390,21 @@ export function RowMenu(props: MenuProps) {
         finalFocus={() => (movedFocus ? null : (trigger ?? null))}
       >
         <Show when={props.onRename}>
-          <DropdownMenuItem class="text-[12.5px]" value="rename">
+          <DropdownMenuItem class="text-[0.7813rem]" value="rename">
             <Pencil />
             Rename
           </DropdownMenuItem>
         </Show>
-        <DropdownMenuItem class="text-[12.5px]" disabled={props.conversation.busy} value="compact">
+        <DropdownMenuItem
+          class="text-[0.7813rem]"
+          disabled={props.conversation.busy}
+          value="compact"
+        >
           <FoldVertical />
           Compact context
         </DropdownMenuItem>
         <Show when={props.onConclude}>
-          <DropdownMenuItem class="text-[12.5px]" value="conclude">
+          <DropdownMenuItem class="text-[0.7813rem]" value="conclude">
             <CircleCheck />
             {props.concluded ? 'Resume' : 'Conclude'}
           </DropdownMenuItem>
@@ -446,7 +450,7 @@ export function ChildRow(props: {
       class={cn(
         'relative flex min-w-0 rounded-md text-left hover:bg-sidebar-accent/50',
         compact()
-          ? 'mx-2 h-7 items-center gap-1.5 pr-2 font-mono text-[10.5px]'
+          ? 'mx-2 h-7 items-center gap-1.5 pr-2 font-mono text-[0.6563rem]'
           : 'mx-1 flex-col gap-1 px-2 py-1.5',
         shown() && 'bg-sidebar-accent',
       )}
@@ -496,7 +500,7 @@ export function ChildRow(props: {
         <span
           class={cn(
             'min-w-0 flex-1 truncate',
-            compact() ? 'text-foreground/75' : 'font-mono text-[10.5px] text-foreground/80',
+            compact() ? 'text-foreground/75' : 'font-mono text-[0.6563rem] text-foreground/80',
           )}
         >
           <RunName id={props.id} label={conversation().label ?? (compact() ? 'agent' : 'Agent')} />
@@ -506,7 +510,7 @@ export function ChildRow(props: {
         </span>
         <Show when={props.fold && !props.fold.open && props.fold}>
           {(fold) => (
-            <span class="shrink-0 text-[10px] text-muted-foreground/60 tabular-nums">
+            <span class="shrink-0 text-[0.625rem] text-muted-foreground/60 tabular-nums">
               +{fold().count}
             </span>
           )}
@@ -516,7 +520,7 @@ export function ChildRow(props: {
         </Show>
         <span
           class={cn(
-            'shrink-0 text-[10px]',
+            'shrink-0 text-[0.625rem]',
             working()
               ? 'text-brand'
               : (known()?.tone ??
@@ -533,7 +537,7 @@ export function ChildRow(props: {
         </span>
       </div>
       <Show when={!compact()}>
-        <span class="pointer-events-none relative line-clamp-2 pl-[18px] text-[11px] leading-relaxed break-words text-muted-foreground">
+        <span class="pointer-events-none relative line-clamp-2 pl-[18px] text-[0.6875rem] leading-relaxed break-words text-muted-foreground">
           {activity()
             ? `${working() ? 'Last reply: ' : ''}${activity()}`
             : (conversation().title ?? 'No reply yet')}

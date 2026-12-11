@@ -103,7 +103,7 @@ export function OpenMessages() {
         <PopoverContent
           align="start"
           aria-label="Waiting, owed and delivering messages"
-          class="grid w-80 gap-2.5 p-1.5 font-mono text-[11px]"
+          class="grid w-80 gap-2.5 p-1.5 font-mono text-[0.6875rem]"
           side="top"
         >
           <Section

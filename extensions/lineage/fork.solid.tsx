@@ -35,7 +35,7 @@ export function ForkedHere(props: { conversation: ConversationId; entry: EntryId
   return (
     <Show when={forks().length > 0}>
       <div
-        class="flex min-w-0 items-center gap-3 font-mono text-[11px] text-muted-foreground"
+        class="flex min-w-0 items-center gap-3 font-mono text-[0.6875rem] text-muted-foreground"
         data-forked-here={props.entry}
         data-ui="transcript-meta"
       >
@@ -50,7 +50,7 @@ export function ForkedHere(props: { conversation: ConversationId; entry: EntryId
                 </Show>
                 <Button
                   aria-label={`Open fork #${fork.id} of #${props.conversation}${scoped ? ' (docked)' : ''}`}
-                  class="flex h-auto min-w-0 items-center gap-1.5 rounded-none p-0 font-mono text-[11px] font-normal text-foreground/80 hover:text-foreground"
+                  class="flex h-auto min-w-0 items-center gap-1.5 rounded-none p-0 font-mono text-[0.6875rem] font-normal text-foreground/80 hover:text-foreground"
                   onClick={() => {
                     showSurface('agent')
                     switchConversation(fork.id)

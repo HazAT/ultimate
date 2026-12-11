@@ -52,7 +52,7 @@ function Section(props: {
     <Collapsible class="group/handoff min-w-0 border-t border-border/60" defaultOpen={props.open}>
       <CollapsibleTrigger
         aria-label={`${props.name ?? 'Handoff'} ${props.label}`}
-        class="flex w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left font-mono text-[11.5px] text-muted-foreground hover:text-foreground"
+        class="flex w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left font-mono text-[0.7188rem] text-muted-foreground hover:text-foreground"
       >
         <ChevronRight class="size-3 shrink-0 transition-transform group-data-open/handoff:rotate-90" />
         {props.icon}
@@ -135,7 +135,7 @@ export function ThreadStartCard(props: {
       data-thread-start={String(props.handoff.brief.id)}
       data-ui="message-card"
     >
-      <div class="@container flex min-w-0 items-center gap-2 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
+      <div class="@container flex min-w-0 items-center gap-2 px-3 py-1.5 font-mono text-[0.6875rem] text-muted-foreground">
         <CollapsibleTrigger
           aria-label={`Thread context of #${props.source}`}
           class="-mx-1 flex min-w-0 flex-1 items-center gap-2 rounded-sm px-1 text-left hover:text-foreground"
@@ -172,7 +172,7 @@ export function ThreadStartCard(props: {
           <Show
             when={props.summary}
             fallback={
-              <Shimmer as="p" class="px-3 py-2.5 font-mono text-[11.5px]">
+              <Shimmer as="p" class="px-3 py-2.5 font-mono text-[0.7188rem]">
                 Summarising what came before…
               </Shimmer>
             }
@@ -231,13 +231,13 @@ function SystemPromptSection(props: { entry?: EntryRecord; name: string; tokens?
       <Show
         when={props.entry}
         fallback={
-          <p class="px-3 py-2 font-mono text-[11.5px] text-muted-foreground/70">
+          <p class="px-3 py-2 font-mono text-[0.7188rem] text-muted-foreground/70">
             Written at the first request.
           </p>
         }
       >
         {(entry) => (
-          <div class="max-h-[60vh] overflow-y-auto pb-2 font-mono text-[11.5px]">
+          <div class="max-h-[60vh] overflow-y-auto pb-2 font-mono text-[0.7188rem]">
             <Provided input={{ entry: entry().id }} last point={HandoffPrompt} />
           </div>
         )}
@@ -251,7 +251,7 @@ function MemoryRow() {
   const openMemory = useOpenMemory()
   const memories = () => Object.keys(memory()?.memories ?? {}).length
   return (
-    <div class="flex min-w-0 items-center gap-2 border-t border-border/60 px-3 py-1.5 font-mono text-[11.5px] text-muted-foreground">
+    <div class="flex min-w-0 items-center gap-2 border-t border-border/60 px-3 py-1.5 font-mono text-[0.7188rem] text-muted-foreground">
       <span class="size-3 shrink-0" />
       <Brain class="size-3 shrink-0 text-brand" />
       <span class="shrink-0 text-foreground/85">Project memory</span>
@@ -269,7 +269,7 @@ function MemoryRow() {
 function ContextFooter(props: { context: ReturnType<typeof useContextAtStart> }) {
   const usage = useDoc(ContextDoc)
   return (
-    <footer class="flex min-w-0 items-center gap-2 border-t border-border/60 px-3 py-1.5 font-mono text-[11.5px] text-muted-foreground tabular-nums">
+    <footer class="flex min-w-0 items-center gap-2 border-t border-border/60 px-3 py-1.5 font-mono text-[0.7188rem] text-muted-foreground tabular-nums">
       <span class="text-foreground/85">Context at start</span>
       <span>
         {props.context.measured() === undefined ? '~' : ''}
@@ -301,7 +301,7 @@ function StartCard(props: {
       class={cn('min-w-0 rounded-lg border', props.accent.edge, props.accent.fill)}
       data-ui="message-card"
     >
-      <header class="flex min-w-0 flex-col px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex min-w-0 flex-col px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">{props.header}</div>
       </header>
       <SystemPromptSection

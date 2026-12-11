@@ -49,7 +49,7 @@ const hues = [
   },
 ]
 
-export const featureTagClass = 'min-w-0 truncate rounded px-1.5 font-sans text-[10px] leading-4'
+export const featureTagClass = 'min-w-0 truncate rounded px-1.5 font-sans text-[0.625rem] leading-4'
 
 export function featureAccent(feature: string) {
   let hash = 0

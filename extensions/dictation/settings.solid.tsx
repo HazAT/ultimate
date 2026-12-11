@@ -33,7 +33,7 @@ export function DictationSettings(props: { name: string }) {
       <PopoverContent
         align="end"
         aria-label={`Dictation settings options for ${props.name}`}
-        class="w-64 p-0 font-mono text-[11.5px]"
+        class="w-64 p-0 font-mono text-[0.7188rem]"
         initialFocus="none"
         side="top"
       >
@@ -77,11 +77,11 @@ export function DictationOptions(props: { name: string }) {
               bind={[streamingOn, setStreaming]}
             />
           </div>
-          <p class="text-[10.5px] leading-snug text-muted-foreground/70">
+          <p class="text-[0.6563rem] leading-snug text-muted-foreground/70">
             Transcribes at each short pause and shows the words as you talk.
           </p>
         </div>
-        <p class="text-[10.5px] leading-snug text-muted-foreground/70">
+        <p class="text-[0.6563rem] leading-snug text-muted-foreground/70">
           Use a local transcriber: ask @ultimate to set it up.
         </p>
       </div>
@@ -113,7 +113,7 @@ function ShortcutRecorder(props: { name: string }) {
     <Button
       aria-label={`Talk shortcut for ${props.name}`}
       class={cn(
-        'flex h-6 items-center gap-1 rounded-md border border-border/70 px-1.5 font-mono text-[11px] font-normal text-foreground/85 hover:bg-accent',
+        'flex h-6 items-center gap-1 rounded-md border border-border/70 px-1.5 font-mono text-[0.6875rem] font-normal text-foreground/85 hover:bg-accent',
         listening() && 'border-brand/60 text-brand',
       )}
       onBlur={stop}

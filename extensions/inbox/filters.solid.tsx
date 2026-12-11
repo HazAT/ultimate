@@ -31,7 +31,7 @@ export function Filters(props: { all: readonly Entry[] }) {
             value={value}
           >
             {labels[value]}
-            <span class="font-mono text-[10.5px] text-muted-foreground">
+            <span class="font-mono text-[0.6563rem] text-muted-foreground">
               {filtered(props.all, value).length || ''}
             </span>
           </SegmentedControlItem>
@@ -74,7 +74,7 @@ export function AddTodo() {
         </Button>
         <Input
           aria-label="To-do text"
-          class="h-8 flex-1 border-0 bg-transparent px-1 font-sans text-[13px] focus-visible:ring-0"
+          class="h-8 flex-1 border-0 bg-transparent px-1 font-sans text-[0.8125rem] focus-visible:ring-0"
           disabled={sending()}
           maxlength={300}
           onValueChange={setText}
@@ -94,7 +94,7 @@ export function AddTodo() {
           </SegmentedControlItem>
         </SegmentedControl>
       </Form>
-      <p role="alert" class="pt-1 font-mono text-[11px] break-words text-error empty:hidden">
+      <p role="alert" class="pt-1 font-mono text-[0.6875rem] break-words text-error empty:hidden">
         {error()}
       </p>
     </div>

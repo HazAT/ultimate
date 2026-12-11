@@ -55,7 +55,7 @@ function TabsTab(props: ComponentProps<typeof TabsTabRoot> & { class?: string })
     <TabsTabRoot
       {...rest}
       class={cn(
-        'flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 font-mono text-[11px] whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-selected:bg-accent data-selected:text-foreground data-disabled:cursor-not-allowed data-disabled:opacity-40',
+        'flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 font-mono text-[0.6875rem] whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-selected:bg-accent data-selected:text-foreground data-disabled:cursor-not-allowed data-disabled:opacity-40',
         props.class,
       )}
     />

@@ -24,7 +24,7 @@ function Changes() {
               agent() ? 'agent' : `person${data().device ? ` · ${data().device}` : ''}`
             return (
               <li
-                class="flex min-w-0 items-start gap-1.5 px-3 py-[3px] font-mono text-[10.5px] leading-[18px] text-muted-foreground hover:bg-muted/40 pointer-coarse:py-1.5"
+                class="flex min-w-0 items-start gap-1.5 px-3 py-[3px] font-mono text-[0.6563rem] leading-[1.125rem] text-muted-foreground hover:bg-muted/40 pointer-coarse:py-1.5"
                 data-change={change().id}
                 title={`${data().source}${data().device ? ` · ${data().device}` : ''}${data().login ? ` · ${data().login}` : ''}${data().conversation === undefined ? '' : ` · #${data().conversation}`}`}
               >
@@ -52,7 +52,7 @@ function Changes() {
                 >
                   {(browser) => (
                     <>
-                      <span class="min-w-0 shrink-0 truncate font-sans text-[11px] text-foreground/85 md:max-w-56">
+                      <span class="min-w-0 shrink-0 truncate font-sans text-[0.6875rem] text-foreground/85 md:max-w-56">
                         {browser().label ?? browser().component}
                       </span>
                       <span class="shrink-0 text-muted-foreground/70">{data().key}</span>
@@ -70,7 +70,7 @@ function Changes() {
           }}
         </For>
       </ul>
-      <p class="px-3 py-4 text-center font-mono text-[11px] text-muted-foreground/70">
+      <p class="px-3 py-4 text-center font-mono text-[0.6875rem] text-muted-foreground/70">
         {changes() === undefined
           ? 'loading…'
           : changes()?.length === 0

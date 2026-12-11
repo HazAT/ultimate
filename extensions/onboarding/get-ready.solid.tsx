@@ -144,7 +144,7 @@ export function FirstRun(props: {
       >
         <header>
           <span class="font-mono text-xs tracking-[0.3em] text-brand">ULTIMATE</span>
-          <DialogTitle class="mt-5 text-[22px]">Get ready</DialogTitle>
+          <DialogTitle class="mt-5 text-[1.375rem]">Get ready</DialogTitle>
           <DialogDescription class="mt-2">
             Two steps and Ultimate can start working in this folder.
           </DialogDescription>

@@ -72,8 +72,8 @@ function ReplyRows(props: {
             data-selected={shown() ? 'true' : undefined}
             class={cn(
               props.inline
-                ? 'group/replies flex h-auto w-full min-w-0 items-center justify-start gap-2 rounded-sm py-0.5 font-mono text-[11px] font-normal text-muted-foreground'
-                : 'group/replies -mx-2 flex h-7 w-[calc(100%+1rem)] min-w-0 items-center justify-start gap-2 rounded-md px-2 font-mono text-[11px] font-normal text-muted-foreground hover:bg-muted/50',
+                ? 'group/replies flex h-auto w-full min-w-0 items-center justify-start gap-2 rounded-sm py-0.5 font-mono text-[0.6875rem] font-normal text-muted-foreground'
+                : 'group/replies -mx-2 flex h-7 w-[calc(100%+1rem)] min-w-0 items-center justify-start gap-2 rounded-md px-2 font-mono text-[0.6875rem] font-normal text-muted-foreground hover:bg-muted/50',
               !props.inline && shown() && 'bg-muted/50',
             )}
             data-feature={feature()}
@@ -303,7 +303,7 @@ export function SidebarThreads(props: { conversation: ConversationId }) {
           <li>
             <Button
               aria-label={`Show ${hidden()} more threads of #${props.conversation}`}
-              class="h-5 font-mono text-[10.5px] leading-4 font-normal text-muted-foreground/60 hover:text-foreground"
+              class="h-5 font-mono text-[0.6563rem] leading-4 font-normal text-muted-foreground/60 hover:text-foreground"
               onClick={() => setExpanded(true)}
               size={null}
               variant={null}
@@ -339,7 +339,7 @@ function SidebarThread(props: {
         aria-current={active() ? 'true' : undefined}
         aria-label={`Open thread #${props.thread.id} of #${props.source}`}
         class={cn(
-          'flex h-5 w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-[10.5px] leading-4 font-normal text-muted-foreground/80 hover:text-foreground',
+          'flex h-5 w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-[0.6563rem] leading-4 font-normal text-muted-foreground/80 hover:text-foreground',
           active() && 'text-foreground',
         )}
         data-feature={props.feature}

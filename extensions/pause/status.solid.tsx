@@ -130,7 +130,7 @@ function Popup(props: { state: PauseState; error?: string; toggle: () => Promise
       <div class="border-b border-border/70 px-3 py-2 section-label">
         {state().limit ? 'Rate limited' : 'Pause'}
       </div>
-      <div class="space-y-2 px-3 py-2 text-[11.5px] leading-[1.55]">
+      <div class="space-y-2 px-3 py-2 text-[0.7188rem] leading-[1.55]">
         <Show when={state().limit}>
           {(limit) => (
             <div class="space-y-1" data-pause-limit-detail>
@@ -202,7 +202,7 @@ function Popup(props: { state: PauseState; error?: string; toggle: () => Promise
           aria-label={
             state().paused ? 'Play: continue paused work' : 'Pause: stop starting new work'
           }
-          class="h-7 font-sans text-[12px]"
+          class="h-7 font-sans text-[0.75rem]"
           data-agent-confirm={state().paused ? playConfirmation : undefined}
           data-pause-toggle
           onClick={props.toggle}

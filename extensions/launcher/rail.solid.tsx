@@ -34,7 +34,7 @@ import type { StoppedProject } from './refs.ts'
 
 const STOPPED_POLL_MS = 15_000
 const rowLine = 'mx-1.5 flex h-8 items-center rounded-lg'
-const quietText = 'font-mono text-[10px] leading-4'
+const quietText = 'font-mono text-[0.625rem] leading-4'
 
 function useStopped(active: () => boolean) {
   const visible = usePageVisible()
@@ -91,7 +91,7 @@ export function RailEnd(props: { wide: boolean }) {
           </span>
         </span>
         <Show when={props.wide}>
-          <span class="truncate pl-1.5 text-[12.5px]">New project</span>
+          <span class="truncate pl-1.5 text-[0.7813rem]">New project</span>
         </Show>
       </Button>
       <Show when={props.wide}>
@@ -123,7 +123,7 @@ function StoppedDrawer() {
               class="size-3 transition-transform group-data-open/stopped:rotate-90"
             />
           </span>
-          <span class="pl-1.5 font-mono text-[10.5px]">Stopped ({projects().length})</span>
+          <span class="pl-1.5 font-mono text-[0.6563rem]">Stopped ({projects().length})</span>
         </CollapsibleTrigger>
         <CollapsibleContent class="flex flex-col">
           <For each={projects()} keyed={(project) => project.root}>
@@ -180,7 +180,7 @@ function StoppedRow(props: {
           />
         </span>
         <span class="flex min-w-0 flex-1 flex-col pr-2.5 pl-1.5">
-          <span class="truncate text-[12.5px] leading-4 text-foreground/70 group-hover/wake:text-foreground">
+          <span class="truncate text-[0.7813rem] leading-4 text-foreground/70 group-hover/wake:text-foreground">
             {prettyName(props.project.name)}
           </span>
           <span class={cn(quietText, 'truncate text-muted-foreground/60')}>
@@ -283,12 +283,12 @@ function LocalRowMenu(props: { project: RunningProject }) {
           <Ellipsis aria-hidden="true" class="size-3.5" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" class="w-44">
-          <DropdownMenuItem class="text-[12.5px]" value="restart">
+          <DropdownMenuItem class="text-[0.7813rem]" value="restart">
             <RotateCw />
             {here() ? 'Restart this Ultimate' : 'Restart'}
           </DropdownMenuItem>
           <DropdownMenuItem
-            class="text-[12.5px]"
+            class="text-[0.7813rem]"
             confirm={`Stops the Ultimate instance for ${props.project.name}.`}
             value="stop"
             variant="destructive"
@@ -303,12 +303,12 @@ function LocalRowMenu(props: { project: RunningProject }) {
           class="mx-1.5 mt-1 mb-1.5 space-y-1.5 rounded-md border border-border/70 bg-background/60 px-2.5 py-2"
           data-launcher-confirm-stop
         >
-          <p class="text-[11.5px] leading-snug text-foreground/85">
+          <p class="text-[0.7188rem] leading-snug text-foreground/85">
             Stop {name()}? This tab loses its connection until it starts again.
           </p>
           <div class="flex justify-end gap-1">
             <Button
-              class="h-6 px-2 text-[11.5px]"
+              class="h-6 px-2 text-[0.7188rem]"
               onClick={() => setBusy(undefined)}
               size={null}
               variant="ghost"
@@ -316,7 +316,7 @@ function LocalRowMenu(props: { project: RunningProject }) {
               Cancel
             </Button>
             <Button
-              class="h-6 px-2 text-[11.5px]"
+              class="h-6 px-2 text-[0.7188rem]"
               data-agent-confirm={`Stops the Ultimate instance for ${props.project.name}, this one.`}
               onClick={() => run('stop')}
               size={null}

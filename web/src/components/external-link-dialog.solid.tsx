@@ -14,14 +14,14 @@ export function ExternalLinkDialog(props: { href: string | undefined; onClose: (
     <Dialog onOpenChange={(open) => !open && props.onClose()} open={props.href !== undefined}>
       <DialogContent class="gap-0 overflow-hidden p-0 sm:max-w-md">
         <div class="px-4 pt-4 pb-3">
-          <DialogTitle class="flex items-center gap-2 text-[14px] font-medium">
+          <DialogTitle class="flex items-center gap-2 text-[0.875rem] font-medium">
             <ExternalLink aria-hidden="true" class="size-4" />
             Open external link?
           </DialogTitle>
-          <DialogDescription class="mt-1 text-[13px]">
+          <DialogDescription class="mt-1 text-[0.8125rem]">
             You're about to visit an external website.
           </DialogDescription>
-          <div class="mt-2 max-h-32 overflow-y-auto rounded-md bg-muted px-2.5 py-1.5 font-mono text-[12px] break-all">
+          <div class="mt-2 max-h-32 overflow-y-auto rounded-md bg-muted px-2.5 py-1.5 font-mono text-[0.75rem] break-all">
             {props.href}
           </div>
         </div>

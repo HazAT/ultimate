@@ -42,11 +42,11 @@ function MemorySource(props: { source: string; slug: string }) {
     }
   })
   return (
-    <p class="mt-1 flex min-w-0 items-center gap-1 font-mono text-[10.5px] text-muted-foreground/70">
+    <p class="mt-1 flex min-w-0 items-center gap-1 font-mono text-[0.6563rem] text-muted-foreground/70">
       <span class="shrink-0">learned in</span>
       <Button
         aria-label={`Open source ${props.source} for memory ${props.slug}`}
-        class="flex min-w-0 shrink items-center rounded-sm px-0.5 text-[11px] font-normal text-foreground hover:bg-accent"
+        class="flex min-w-0 shrink items-center rounded-sm px-0.5 text-[0.6875rem] font-normal text-foreground hover:bg-accent"
         data-memory-source={props.source}
         onClick={() => {
           const { conversation, entry } = parsed()
@@ -99,7 +99,7 @@ function MemoryRow(props: { slug: string; item: MemoryItem; now: number }) {
           title={open() ? 'Show less' : 'Show the memory'}
           variant={null}
         >
-          <span class="flex w-full min-w-0 items-center gap-1.5 font-mono text-[10.5px] leading-4 text-muted-foreground">
+          <span class="flex w-full min-w-0 items-center gap-1.5 font-mono text-[0.6563rem] leading-4 text-muted-foreground">
             <span class="min-w-0 truncate">{props.slug}</span>
             <span
               class="ml-auto shrink-0 pl-1 text-muted-foreground/60"
@@ -110,7 +110,7 @@ function MemoryRow(props: { slug: string; item: MemoryItem; now: number }) {
           </span>
           <span
             class={cn(
-              'block text-[13px] leading-snug break-words text-foreground/90',
+              'block text-[0.8125rem] leading-snug break-words text-foreground/90',
               !open() && 'line-clamp-2',
             )}
           >
@@ -132,14 +132,14 @@ function MemoryRow(props: { slug: string; item: MemoryItem; now: number }) {
               </Button>
             )}
           />
-          <TooltipContent class="font-mono text-[11px]" side="left">
+          <TooltipContent class="font-mono text-[0.6875rem]" side="left">
             Forget this memory
           </TooltipContent>
         </Tooltip>
       </div>
       <Show when={open()}>
         <div class="min-w-0 px-2 pb-3">
-          <div class="min-w-0 text-[13px] leading-relaxed text-muted-foreground">
+          <div class="min-w-0 text-[0.8125rem] leading-relaxed text-muted-foreground">
             <Markdown text={props.item.body} />
           </div>
           <Show when={props.item.source}>
@@ -197,20 +197,20 @@ export function MemorySection() {
       <Show
         when={slugs().length > 0}
         fallback={
-          <p class="py-2 text-[12.5px] text-muted-foreground">
+          <p class="py-2 text-[0.7813rem] text-muted-foreground">
             No memories yet. @ultimate keeps what future branches need here as work lands.
           </p>
         }
       >
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <p class="min-w-0 text-[12.5px] text-muted-foreground">
+          <p class="min-w-0 text-[0.7813rem] text-muted-foreground">
             What every new branch starts from. Only @ultimate writes it.
           </p>
           <label class="ml-auto flex h-7 min-w-0 items-center gap-1.5 rounded-md border border-border/70 px-2 focus-within:border-ring max-sm:w-full sm:w-56">
             <Search class="size-3 shrink-0 text-muted-foreground" />
             <Input
               aria-label="Filter memories"
-              class="h-auto w-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-mono text-[11px] outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0"
+              class="h-auto w-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-mono text-[0.6875rem] outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0"
               onKeyDown={(event) => {
                 if (event.key === 'Escape') setFilter('')
               }}
@@ -221,7 +221,7 @@ export function MemorySection() {
           </label>
         </div>
         <Show when={matches().length === 0}>
-          <p class="py-6 font-mono text-[11.5px] text-muted-foreground/70">
+          <p class="py-6 font-mono text-[0.7188rem] text-muted-foreground/70">
             No memory mentions “{filter().trim()}”.
           </p>
         </Show>

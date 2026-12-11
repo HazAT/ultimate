@@ -96,7 +96,7 @@ function Incoming(props: { entry: EntryRecord; message: DeliveredMessage }) {
         data-sender={accent() === accentOf('ultimate') ? 'ultimate' : undefined}
         data-ui="message-card"
       >
-        <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+        <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
           <Mail class={cn('size-3.5 shrink-0', accent().name)} />
           <span class={cn('flex min-w-0 font-semibold', accent().name)}>
             <Address id={props.message.from} mark remote={props.message.remote} />
@@ -153,7 +153,7 @@ function UserTurn(props: { entry: EntryRecord; id: number; text: string }) {
       {(source) => (
         <Button
           aria-label={`Show question and answer #${props.id}`}
-          class="ml-auto h-auto gap-1.5 p-0 font-mono text-[11px] font-normal text-muted-foreground/70 hover:text-muted-foreground"
+          class="ml-auto h-auto gap-1.5 p-0 font-mono text-[0.6875rem] font-normal text-muted-foreground/70 hover:text-muted-foreground"
           data-compact-answer-ref={props.id}
           onClick={() =>
             events.emit('ultimate:reveal-entry', {

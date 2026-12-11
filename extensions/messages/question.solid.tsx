@@ -14,7 +14,7 @@ const mark =
 const ring = 'outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
 
 const optionClass =
-  'group/option flex h-auto min-h-9 w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] leading-snug font-normal whitespace-normal motion-safe:active:scale-[0.995] max-md:min-h-11'
+  'group/option flex h-auto min-h-9 w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left text-[0.8125rem] leading-snug font-normal whitespace-normal motion-safe:active:scale-[0.995] max-md:min-h-11'
 
 function OptionControl(props: {
   name: string
@@ -191,7 +191,7 @@ export function QuestionItem(props: {
                 <span
                   aria-hidden="true"
                   class={cn(
-                    'mt-px flex size-5 shrink-0 items-center justify-center border font-mono text-[10px] transition-colors duration-150',
+                    'mt-px flex size-5 shrink-0 items-center justify-center border font-mono text-[0.625rem] transition-colors duration-150',
                     multi() ? 'rounded-[5px]' : 'rounded-full',
                     chosen()
                       ? 'border-brand bg-brand text-brand-foreground'
@@ -217,7 +217,7 @@ export function QuestionItem(props: {
                   </Show>
                 </span>
                 <Show when={choice().recommended}>
-                  <span class="mt-0.5 shrink-0 rounded-full border border-brand/30 bg-brand/10 px-1.5 py-px font-mono text-[10px] text-brand">
+                  <span class="mt-0.5 shrink-0 rounded-full border border-brand/30 bg-brand/10 px-1.5 py-px font-mono text-[0.625rem] text-brand">
                     my pick
                   </span>
                 </Show>
@@ -257,7 +257,7 @@ export function QuestionItem(props: {
       >
         <span
           class={cn(
-            'flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] transition-colors duration-200',
+            'flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[0.625rem] transition-colors duration-200',
             words()
               ? 'bg-brand/15 text-brand'
               : props.current
@@ -271,7 +271,7 @@ export function QuestionItem(props: {
         </span>
         <span
           class={cn(
-            'min-w-0 text-[13px] leading-snug',
+            'min-w-0 text-[0.8125rem] leading-snug',
             props.current ? 'flex-1 text-foreground' : 'shrink truncate text-foreground/85',
           )}
         >
@@ -280,7 +280,7 @@ export function QuestionItem(props: {
         <Show when={!props.current}>
           <span
             class={cn(
-              'ml-auto flex min-w-0 shrink-[2] items-center gap-1.5 font-mono text-[11px]',
+              'ml-auto flex min-w-0 shrink-[2] items-center gap-1.5 font-mono text-[0.6875rem]',
               words() ? 'text-muted-foreground' : 'text-muted-foreground/60',
             )}
           >
@@ -291,7 +291,7 @@ export function QuestionItem(props: {
           </span>
         </Show>
         <Show when={props.current && multi()}>
-          <span class="shrink-0 font-mono text-[11px] text-muted-foreground">pick any</span>
+          <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">pick any</span>
         </Show>
       </Button>
       <div
@@ -315,7 +315,7 @@ export function QuestionItem(props: {
                   <Show when={previews()}>
                     <div class="relative min-h-24 min-w-0">
                       <div class="flex min-w-0 flex-col rounded-md border border-border/70 bg-background/70 @lg:absolute @lg:inset-0">
-                        <div class="border-b border-border/60 px-2.5 py-1 font-mono text-[10px] text-muted-foreground">
+                        <div class="border-b border-border/60 px-2.5 py-1 font-mono text-[0.625rem] text-muted-foreground">
                           preview · {preview()?.label}
                         </div>
                         <div class="min-h-0 min-w-0 flex-1 overflow-auto px-2.5 py-2 text-xs leading-relaxed">
@@ -362,7 +362,7 @@ function Scale(props: {
               onClick={() => props.onSelect(index)}
               style={{ 'transition-delay': value() >= index ? `${index * 20}ms` : undefined }}
               class={cn(
-                'h-9 min-w-0 flex-1 rounded-md border font-mono text-[13px] transition-[background-color,border-color,color,scale] duration-150 motion-safe:active:scale-95 max-md:h-11',
+                'h-9 min-w-0 flex-1 rounded-md border font-mono text-[0.8125rem] transition-[background-color,border-color,color,scale] duration-150 motion-safe:active:scale-95 max-md:h-11',
                 ring,
                 'data-selected:border-brand data-selected:bg-brand data-selected:text-brand-foreground',
                 value() >= index
@@ -378,7 +378,7 @@ function Scale(props: {
         </For>
       </div>
       <Show when={props.question.scale?.low || props.question.scale?.high}>
-        <div class="mt-1.5 flex justify-between font-mono text-[11px] text-muted-foreground">
+        <div class="mt-1.5 flex justify-between font-mono text-[0.6875rem] text-muted-foreground">
           <span>{props.question.scale?.low}</span>
           <span>{props.question.scale?.high}</span>
         </div>

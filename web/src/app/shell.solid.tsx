@@ -54,7 +54,7 @@ export function StatusLine() {
   const viewport = useViewport()
   return (
     <footer
-      class="status-line flex h-7 shrink-0 items-center gap-4 overflow-hidden border-t border-border/70 bg-sidebar px-3 font-mono text-[11.5px] text-muted-foreground max-md:px-8 md:pointer-coarse:box-content md:pointer-coarse:px-7 md:pointer-coarse:pb-3"
+      class="status-line flex h-7 shrink-0 items-center gap-4 overflow-hidden border-t border-border/70 bg-sidebar px-3 font-mono text-[0.7188rem] text-muted-foreground max-md:px-8 md:pointer-coarse:box-content md:pointer-coarse:px-7 md:pointer-coarse:pb-3"
       data-ui="status-line"
     >
       <Show
@@ -103,7 +103,7 @@ function StatusMore() {
       </StatusPopoverTrigger>
       <PopoverContent
         align="end"
-        class="flex w-auto max-w-[calc(100vw-2rem)] flex-col items-start gap-2.5 px-3 py-2.5 font-mono text-[11.5px] whitespace-nowrap text-muted-foreground"
+        class="flex w-auto max-w-[calc(100vw-2rem)] flex-col items-start gap-2.5 px-3 py-2.5 font-mono text-[0.7188rem] whitespace-nowrap text-muted-foreground"
         side="top"
       >
         <Slot fallback={inlineFailure} name="statusline.left" phone={false} />
@@ -259,7 +259,7 @@ export function Sidebar() {
 
 const tab = 'flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 whitespace-nowrap'
 const tabButton =
-  'font-mono text-[11.5px] font-normal text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset'
+  'font-mono text-[0.7188rem] font-normal text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset'
 const GAP = 2
 
 type Fit = { compact: boolean; overflow: ReadonlySet<string> }
@@ -337,7 +337,7 @@ function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
   )
   const hidden = () => props.panels.filter((panel) => fit().overflow.has(key(panel)))
   return (
-    <div class="flex h-10 shrink-0 items-center border-b border-border/70 px-2 font-mono text-[11.5px]">
+    <div class="flex h-10 shrink-0 items-center border-b border-border/70 px-2 font-mono text-[0.7188rem]">
       <div class="relative flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden" ref={row}>
         <div
           aria-hidden="true"
@@ -411,7 +411,7 @@ function PanelTabs(props: { panels: PanelItem[]; active: PanelItem }) {
             <DropdownMenuContent align="end" class="min-w-44">
               <For each={hidden()} keyed={key}>
                 {(panel) => (
-                  <DropdownMenuItem class="gap-2 py-1 font-mono text-[12px]" value={panel().id}>
+                  <DropdownMenuItem class="gap-2 py-1 font-mono text-[0.75rem]" value={panel().id}>
                     <TabIcon panel={panel()} />
                     {panel().title}
                   </DropdownMenuItem>
@@ -601,7 +601,7 @@ export function Dock(props: { title?: string; side?: 'left' | 'right'; children?
         style={{ width: `${resize.width()}px` }}
       >
         <ResizeHandle label={`Resize ${title()}`} resize={resize} />
-        <div class="flex h-9 shrink-0 items-center justify-between border-b border-border/70 pr-1 pl-3 font-mono text-[11.5px] text-muted-foreground">
+        <div class="flex h-9 shrink-0 items-center justify-between border-b border-border/70 pr-1 pl-3 font-mono text-[0.7188rem] text-muted-foreground">
           {title()}
           <IconButton label={`Hide ${title()}`} onClick={() => setOpen(false)}>
             <Show

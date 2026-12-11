@@ -59,7 +59,7 @@ export const Fired = renderEntry(
           class="min-w-0 rounded-md border border-l-2 border-border border-l-success/70 bg-muted/20"
           data-automation-entry="fired"
         >
-          <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px]">
+          <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem]">
             <Timer class="size-3.5 shrink-0 text-muted-foreground" />
             <span class="flex min-w-0 items-center gap-1.5">
               <EntryLabel data={data()} />
@@ -67,7 +67,7 @@ export const Fired = renderEntry(
           </header>
           <Show when={sent()}>
             {(text) => (
-              <div class="min-w-0 px-3 py-2.5 text-[13px] leading-relaxed">
+              <div class="min-w-0 px-3 py-2.5 text-[0.8125rem] leading-relaxed">
                 <Markdown text={body(text())} />
               </div>
             )}

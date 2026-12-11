@@ -58,11 +58,11 @@ export function EmptyState() {
   ]
   return (
     <div class="flex size-full min-h-[55vh] flex-col items-center justify-center gap-3 p-8 text-center">
-      <div class="w-full max-w-md font-mono text-[12px]" data-ui="empty-state">
-        <div class="text-[13px] font-semibold tracking-[0.3em] text-brand" data-ui="wordmark">
+      <div class="w-full max-w-md font-mono text-[0.75rem]" data-ui="empty-state">
+        <div class="text-[0.8125rem] font-semibold tracking-[0.3em] text-brand" data-ui="wordmark">
           ULTIMATE
         </div>
-        <div class="mt-1 font-sans text-[13px] text-muted-foreground">
+        <div class="mt-1 font-sans text-[0.8125rem] text-muted-foreground">
           {!system() || system()!.project.root === system()!.code.ultimateRoot
             ? 'A coding agent that edits this repository, itself included.'
             : `A coding agent that edits ${system()!.project.name}, and can change itself too.`}

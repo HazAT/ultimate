@@ -39,7 +39,7 @@ function InboxRow(props: {
       size={null}
       variant={null}
     >
-      <span class="flex min-w-0 items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
+      <span class="flex min-w-0 items-center gap-1.5 font-mono text-[0.6563rem] text-muted-foreground">
         <LookIcon class="size-3" look={props.row.look} />
         <Show when={props.row.conversation ?? props.row.from}>
           <Show
@@ -55,7 +55,7 @@ function InboxRow(props: {
         <span class="shrink-0">{props.row.tag}</span>
         <time
           class={cn(
-            'ml-auto shrink-0 pl-2 text-[11px] tabular-nums',
+            'ml-auto shrink-0 pl-2 text-[0.6875rem] tabular-nums',
             late(props.row.look, props.row.at, props.now) && amber,
           )}
           datetime={new Date(props.row.at).toISOString()}
@@ -64,14 +64,14 @@ function InboxRow(props: {
           {formatAgo(props.row.at, props.now)}
         </time>
       </span>
-      <span class="line-clamp-2 text-[13px] leading-5 font-medium break-words whitespace-normal text-foreground">
+      <span class="line-clamp-2 text-[0.8125rem] leading-5 font-medium break-words whitespace-normal text-foreground">
         {props.row.title}
       </span>
       <Show when={props.row.gist}>
-        <span class="truncate text-[12px] font-normal text-muted-foreground">
+        <span class="truncate text-[0.75rem] font-normal text-muted-foreground">
           {props.row.gist}
           <Show when={props.row.more}>
-            <span class="font-mono text-[11px]"> +{props.row.more}</span>
+            <span class="font-mono text-[0.6875rem]"> +{props.row.more}</span>
           </Show>
         </span>
       </Show>
@@ -79,7 +79,7 @@ function InboxRow(props: {
   )
 }
 
-const keyClass = 'h-4 min-w-4 rounded-[3px] px-1 font-mono text-[10px]'
+const keyClass = 'h-4 min-w-4 rounded-[3px] px-1 font-mono text-[0.625rem]'
 
 export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.Element }) {
   const now = useNow(60_000)
@@ -134,7 +134,7 @@ export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.El
         </For>
       </div>
       <Show when={!props.phone}>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/70 px-5 py-2 font-mono text-[11px] text-muted-foreground">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/70 px-5 py-2 font-mono text-[0.6875rem] text-muted-foreground">
           <span class="flex items-center gap-1">
             <Kbd class={keyClass}>j</Kbd>
             <Kbd class={keyClass}>k</Kbd> next

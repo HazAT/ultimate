@@ -5,7 +5,7 @@ export function Rows(props: { children: JSX.Element; class?: string }) {
   return (
     <dl
       class={cn(
-        'grid grid-cols-[5.25rem_minmax(0,1fr)] gap-x-3 gap-y-[3px] font-mono text-[11.5px] leading-[1.5]',
+        'grid grid-cols-[5.25rem_minmax(0,1fr)] gap-x-3 gap-y-[3px] font-mono text-[0.7188rem] leading-[1.5]',
         props.class,
       )}
     >

@@ -19,7 +19,10 @@ export function useAccentOf(id: () => ConversationId | 'user' | 'remote') {
 
 export function Body(props: { text: string; pending?: string; class?: string }) {
   return (
-    <div class={cn('min-w-0 px-3 py-3 text-[13px] leading-relaxed', props.class)} data-message-body>
+    <div
+      class={cn('min-w-0 px-3 py-3 text-[0.8125rem] leading-relaxed', props.class)}
+      data-message-body
+    >
       <Show fallback={<Markdown text={props.text} />} when={!props.text && props.pending}>
         {(pending) => <Shimmer as="p">{pending()}</Shimmer>}
       </Show>

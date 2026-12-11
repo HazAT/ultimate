@@ -9,7 +9,7 @@ import { useFamilies } from '../models/ui.solid.tsx'
 import { useAccentOf } from './card-parts.solid.tsx'
 import { useStandingName } from './standing-name.solid.tsx'
 
-const titleClass = 'font-sans text-[13px] font-semibold tracking-[-0.005em]'
+const titleClass = 'font-sans text-[0.8125rem] font-semibold tracking-[-0.005em]'
 
 export function Speaker(props: { entry: EntryRecord; core: JSX.Element }) {
   const agent = useStandingName(() => props.entry.conversationId)
@@ -62,7 +62,7 @@ function SpeakerBadge(props: { name: string; title: string; color?: string; role
     <span class="flex min-w-0 items-center gap-2" data-speaker={props.name}>
       <span
         aria-hidden="true"
-        class="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] font-sans text-[9.5px] leading-none font-semibold ring-1 ring-inset"
+        class="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] font-sans text-[0.5938rem] leading-none font-semibold ring-1 ring-inset"
         style={{
           color: color(),
           'background-color': `color-mix(in srgb, ${color()} 12%, transparent)`,

@@ -102,7 +102,7 @@ function Posted(props: {
         data-selected={shown() ? 'true' : undefined}
         ref={(element) => (card = element)}
       >
-        <div class="flex min-w-0 max-w-full flex-col gap-2 px-3.5 py-2.5 text-[14px] leading-relaxed">
+        <div class="flex min-w-0 max-w-full flex-col gap-2 px-3.5 py-2.5 text-[0.875rem] leading-relaxed">
           <Show when={props.message.text}>
             {(text) => <UserText at={timestamp()} text={text()} />}
           </Show>
@@ -125,7 +125,7 @@ function Posted(props: {
         >
           <Button
             aria-label={`Open thread #${props.thread}: ${label()}`}
-            class="flex h-auto min-w-0 flex-1 items-center justify-start gap-2 rounded-sm font-mono text-[11px] font-normal text-muted-foreground"
+            class="flex h-auto min-w-0 flex-1 items-center justify-start gap-2 rounded-sm font-mono text-[0.6875rem] font-normal text-muted-foreground"
             data-selected={shown() ? 'true' : undefined}
             data-thread={props.thread}
             data-ui="transcript-meta"
@@ -211,7 +211,7 @@ function NoteLine(props: { entry: EntryRecord & { data: ThreadNote } }) {
   return (
     <Button
       aria-label={`Open #${target()} (thread note at entry ${props.entry.id})`}
-      class="flex w-full min-w-0 items-center gap-3 font-mono text-[11px] font-normal text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70 hover:text-foreground"
+      class="flex w-full min-w-0 items-center gap-3 font-mono text-[0.6875rem] font-normal text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70 hover:text-foreground"
       data-thread-note={note().event}
       data-ui="transcript-meta"
       onClick={() => {

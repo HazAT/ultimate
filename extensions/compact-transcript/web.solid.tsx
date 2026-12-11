@@ -160,8 +160,8 @@ function Settings() {
     <div class="flex max-w-xl flex-col gap-3 px-3">
       <label class="flex items-start justify-between gap-4">
         <span class="flex flex-col gap-0.5">
-          <span class="text-[12.5px]">Fold work</span>
-          <span class="text-[11.5px] leading-snug text-muted-foreground/80">
+          <span class="text-[0.7813rem]">Fold work</span>
+          <span class="text-[0.7188rem] leading-snug text-muted-foreground/80">
             Tool calls and thinking fold into one line above each answer, in every conversation.
           </span>
         </span>
@@ -169,8 +169,8 @@ function Settings() {
       </label>
       <label class={cn('flex items-start justify-between gap-4', !enabled[0]() && 'opacity-50')}>
         <span class="flex flex-col gap-0.5">
-          <span class="text-[12.5px]">Live work summary</span>
-          <span class="text-[11.5px] leading-snug text-muted-foreground/80">
+          <span class="text-[0.7813rem]">Live work summary</span>
+          <span class="text-[0.7188rem] leading-snug text-muted-foreground/80">
             A small model writes one line about what the agent is doing while it works.
           </span>
         </span>

@@ -98,7 +98,7 @@ function SummaryRun(props: { entry: EntryRecord; run: ReturnType<typeof firstSum
           <For each={props.run} keyed={(row) => row.id}>
             {(row) => (
               <div
-                class="flex items-baseline gap-2 font-mono text-[11px] text-muted-foreground"
+                class="flex items-baseline gap-2 font-mono text-[0.6875rem] text-muted-foreground"
                 data-ui="transcript-meta"
               >
                 <Pencil aria-hidden="true" class="size-3 shrink-0 self-center" />

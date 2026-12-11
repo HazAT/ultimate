@@ -86,7 +86,7 @@ export function EditorSection() {
         />
         <Button
           aria-label="Save the editor URL"
-          class="h-7 px-2 font-mono text-[11.5px]"
+          class="h-7 px-2 font-mono text-[0.7188rem]"
           disabled={draft() === undefined}
           onClick={save}
           size="sm"
@@ -96,9 +96,9 @@ export function EditorSection() {
         </Button>
       </div>
       <Show when={error()}>
-        <p class="font-mono text-[11px] leading-snug text-error">{error()}</p>
+        <p class="font-mono text-[0.6875rem] leading-snug text-error">{error()}</p>
       </Show>
-      <p class="text-[11.5px] leading-snug text-muted-foreground/80">
+      <p class="text-[0.7188rem] leading-snug text-muted-foreground/80">
         Edited files and diffs link here. <span class="font-mono">{'{path}'}</span> is absolute,{' '}
         <span class="font-mono">{'{line}'}</span> and <span class="font-mono">{'{column}'}</span>{' '}
         start at 1. Zed: <span class="font-mono">{'zed://file{path}:{line}:{column}'}</span>, VS

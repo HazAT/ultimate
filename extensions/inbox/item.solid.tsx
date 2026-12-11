@@ -122,7 +122,7 @@ export function ItemActions(props: { item: Item; children?: JSX.Element }) {
       </Show>
       <span class="ml-auto empty:hidden">{props.children}</span>
       <Show when={error()}>
-        <p role="alert" class="w-full font-mono text-[11px] text-error">
+        <p role="alert" class="w-full font-mono text-[0.6875rem] text-error">
           {error()}
         </p>
       </Show>

@@ -76,7 +76,7 @@ export function ThreadAnchor(props: { source: ConversationId; id: EntryId; featu
       <Errored fallback={() => <Missing id={props.id} source={props.source} />}>
         <Loading
           fallback={
-            <Shimmer as="p" class="font-mono text-[11px]">
+            <Shimmer as="p" class="font-mono text-[0.6875rem]">
               {`loading message #${props.id}…`}
             </Shimmer>
           }
@@ -118,14 +118,14 @@ export function ThreadAnchor(props: { source: ConversationId; id: EntryId; featu
 function Missing(props: { source: ConversationId; id: EntryId }) {
   return (
     <p
-      class="flex min-w-0 items-center gap-2 rounded-lg border border-dashed border-border/70 px-3 py-2.5 font-mono text-[11px] text-muted-foreground"
+      class="flex min-w-0 items-center gap-2 rounded-lg border border-dashed border-border/70 px-3 py-2.5 font-mono text-[0.6875rem] text-muted-foreground"
       data-thread-anchor-missing
     >
       <MessageSquareDashed aria-hidden="true" class="size-3.5 shrink-0" />
       <span class="min-w-0 truncate">Message #{props.id} could not be shown here</span>
       <Button
         aria-label={`Open message #${props.id} in #${props.source}`}
-        class="ml-auto h-auto shrink-0 p-0 font-mono text-[11px] font-normal text-foreground/80 hover:text-foreground"
+        class="ml-auto h-auto shrink-0 p-0 font-mono text-[0.6875rem] font-normal text-foreground/80 hover:text-foreground"
         onClick={() => {
           events.emit('messages:open', {
             conversation: props.source,
@@ -147,7 +147,7 @@ export function RepliesDivider(props: { count: number; feature?: string }) {
   const accent = () => (props.feature ? featureAccent(props.feature) : undefined)
   return (
     <div
-      class="flex min-w-0 items-center gap-3 font-mono text-[11px] text-muted-foreground"
+      class="flex min-w-0 items-center gap-3 font-mono text-[0.6875rem] text-muted-foreground"
       data-feature={props.feature}
       data-thread-replies-divider={props.count}
       data-ui="transcript-meta"

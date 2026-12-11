@@ -336,7 +336,7 @@
 
 /* A section or group heading in the chrome (panels, sidebar sections, picker groups): quiet sentence-case mono. */
 @utility section-label {
-  @apply font-mono text-[11px] font-normal tracking-normal text-muted-foreground normal-case;
+  @apply font-mono text-[0.6875rem] font-normal tracking-normal text-muted-foreground normal-case;
 }
 
 @layer base {
@@ -398,7 +398,7 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
-    font-size: 14px;
+    font-size: 0.875rem;
     font-feature-settings: 'cv11', 'ss03';
   }
   ::selection {
@@ -511,13 +511,13 @@
     @apply mb-0;
   }
   & h1 {
-    @apply mt-5 mb-2 text-[17px] leading-[1.2] font-semibold tracking-tight;
+    @apply mt-5 mb-2 text-[1.0625rem] leading-[1.2] font-semibold tracking-tight;
   }
   & h2 {
-    @apply mt-5 mb-2 text-[15.5px] leading-[1.333] font-semibold tracking-tight;
+    @apply mt-5 mb-2 text-[0.9688rem] leading-[1.333] font-semibold tracking-tight;
   }
   & :is(h3, h4, h5, h6) {
-    @apply mt-4 mb-1.5 text-[14px] leading-[1.4] font-semibold;
+    @apply mt-4 mb-1.5 text-[0.875rem] leading-[1.4] font-semibold;
   }
   & :is(p, ul, ol, blockquote) {
     @apply my-2.5;
@@ -570,7 +570,7 @@
     contain-intrinsic-size: auto 200px;
   }
   & .code-block-header {
-    @apply flex h-7 items-center px-3 text-[11px] leading-[1.333] text-muted-foreground;
+    @apply flex h-7 items-center px-3 text-[0.6875rem] leading-[1.333] text-muted-foreground;
     & > span {
       @apply ml-1 font-mono lowercase;
     }
@@ -579,7 +579,7 @@
     }
   }
   & .code-block pre {
-    @apply max-h-[400px] overflow-auto px-3 pt-0 pb-2.5 font-mono text-[12px] leading-[1.6];
+    @apply max-h-[400px] overflow-auto px-3 pt-0 pb-2.5 font-mono text-[0.75rem] leading-[1.6];
   }
   & .table {
     @apply my-3 flex flex-col rounded-md border border-border/80;
@@ -596,7 +596,7 @@
       @apply divide-y divide-border;
     }
     & :is(th, td) {
-      @apply px-3 py-1.5 text-[13px] leading-[1.43];
+      @apply px-3 py-1.5 text-[0.8125rem] leading-[1.43];
     }
     & th {
       @apply text-left font-semibold whitespace-nowrap;
@@ -612,7 +612,7 @@
  * spacing, across the full card width. Tool output keeps the dense `.markdown` above.
  */
 [role='log'] .markdown:not(.group\/tool .markdown) {
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.6;
   letter-spacing: -0.003em;
   font-optical-sizing: auto;
@@ -648,22 +648,22 @@
     letter-spacing: 0;
   }
   & .code-block pre {
-    font-size: 12.5px;
+    font-size: 0.7813rem;
   }
   & .table :is(th, td) {
-    font-size: 13.5px;
+    font-size: 0.8438rem;
     letter-spacing: 0;
   }
 }
 
 /* Thinking stays a quieter aside, a step below the prose. */
 [role='log'] .group\/reasoning .markdown {
-  font-size: 13.5px;
+  font-size: 0.8438rem;
 }
 
 /* The user's own turns read at the same size. */
 [role='log'] .is-user > div > p {
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.6;
   letter-spacing: -0.003em;
   font-feature-settings: normal;

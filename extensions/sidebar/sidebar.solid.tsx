@@ -314,14 +314,14 @@ function Tree() {
           >
             <p class="text-xs leading-relaxed break-words text-muted-foreground">{row().summary}</p>
             <Show when={row().summaryStatus === 'pending' || row().assessmentStatus === 'pending'}>
-              <output class="mt-1 block text-[10.5px]">
+              <output class="mt-1 block text-[0.6563rem]">
                 <Shimmer>
                   {row().summaryStatus === 'pending' ? 'Updating summary…' : 'Assessing reply…'}
                 </Shimmer>
               </output>
             </Show>
             <Show when={row().summaryStatus === 'error' || row().assessmentStatus === 'error'}>
-              <output class="mt-1 block text-[10.5px] text-muted-foreground/70">
+              <output class="mt-1 block text-[0.6563rem] text-muted-foreground/70">
                 {row().summaryStatus === 'error' ? 'Summary unavailable' : 'Assessment unavailable'}{' '}
                 · retries after next reply
               </output>
@@ -372,12 +372,16 @@ function ConcludeDialog(props: {
     >
       <DialogContent class="gap-0 overflow-hidden p-0 sm:max-w-md" showCloseButton={false}>
         <div class="px-5 pt-5 pb-4">
-          <DialogTitle class="text-[14px] font-medium">Conclude #{props.warning?.id}?</DialogTitle>
-          <DialogDescription class="mt-2 text-[13px] leading-relaxed break-words">
+          <DialogTitle class="text-[0.875rem] font-medium">
+            Conclude #{props.warning?.id}?
+          </DialogTitle>
+          <DialogDescription class="mt-2 text-[0.8125rem] leading-relaxed break-words">
             {description()}
           </DialogDescription>
           <Show when={props.error}>
-            {(error) => <p class="mt-3 font-mono text-[12px] break-words text-error">{error()}</p>}
+            {(error) => (
+              <p class="mt-3 font-mono text-[0.75rem] break-words text-error">{error()}</p>
+            )}
           </Show>
         </div>
         <div class="flex justify-end gap-2 border-t border-border/70 bg-sidebar px-5 py-3">
@@ -443,7 +447,7 @@ function ConcludedRows(props: {
       <Show when={remaining() > 0}>
         <div class="flex min-h-7 items-center px-4 pt-1.5 font-mono">
           <Button
-            class="-ml-1.5 px-1.5 py-0.5 text-[10.5px] font-normal text-muted-foreground hover:bg-accent/60 hover:text-foreground max-md:min-h-11"
+            class="-ml-1.5 px-1.5 py-0.5 text-[0.6563rem] font-normal text-muted-foreground hover:bg-accent/60 hover:text-foreground max-md:min-h-11"
             onClick={() => setLimit((count) => count + concludedBatchSize)}
             size={null}
             variant={null}
@@ -505,7 +509,7 @@ function ConversationTree(props: TreeProps) {
         >
           <CollapsibleTrigger
             aria-label={`Sub-agents of conversation ${props.id}`}
-            class="group/agents ml-5 flex items-center gap-1 py-1 text-[10.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            class="group/agents ml-5 flex items-center gap-1 py-1 text-[0.6563rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
           >
             <ChevronRight class="size-3 transition-transform group-data-open/agents:rotate-90" />
             Sub-agents · {children()?.length}
@@ -640,21 +644,23 @@ function StandingRow(props: { id?: ConversationId }) {
             <Show
               when={title().brand}
               fallback={
-                <span class="truncate text-[13px] leading-5 font-semibold text-foreground">
+                <span class="truncate text-[0.8125rem] leading-5 font-semibold text-foreground">
                   {title().title}
                 </span>
               }
             >
               <span
-                class="truncate font-sans text-[11.5px] leading-5 font-semibold tracking-[0.28em] text-brand"
+                class="truncate font-sans text-[0.7188rem] leading-5 font-semibold tracking-[0.28em] text-brand"
                 data-ui="wordmark"
               >
                 ULTIMATE
               </span>
             </Show>
-            <span class="shrink-0 font-mono text-[10px] text-muted-foreground/70">@{name()}</span>
+            <span class="shrink-0 font-mono text-[0.625rem] text-muted-foreground/70">
+              @{name()}
+            </span>
           </span>
-          <span class="flex w-full min-w-0 items-center gap-2 pr-5 font-mono text-[10px] leading-4 text-muted-foreground">
+          <span class="flex w-full min-w-0 items-center gap-2 pr-5 font-mono text-[0.625rem] leading-4 text-muted-foreground">
             <Show
               when={lander() && props.id}
               fallback={

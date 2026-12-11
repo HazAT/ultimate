@@ -35,7 +35,7 @@ export function CodeBlock(props: {
       data-language={props.language}
       ref={scroller}
     >
-      <pre class="shiki m-0 overflow-auto px-3 py-2 font-mono text-[12px] leading-[1.6]">
+      <pre class="shiki m-0 overflow-auto px-3 py-2 font-mono text-[0.75rem] leading-[1.6]">
         <code class="grid">
           <For each={lines()} keyed={false}>
             {(line, index) => {

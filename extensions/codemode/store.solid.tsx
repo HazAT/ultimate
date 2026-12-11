@@ -8,7 +8,7 @@ export function StoreDocument(props: DocumentProps) {
     <Show
       when={Object.keys(values()).length > 0}
       fallback={
-        <p class="px-3 font-sans text-[12px] leading-relaxed text-muted-foreground/70">
+        <p class="px-3 font-sans text-[0.75rem] leading-relaxed text-muted-foreground/70">
           Empty. Codemode scripts keep values across runs with{' '}
           <code class="font-mono">store(key, value)</code> and read them with{' '}
           <code class="font-mono">load(key)</code>; they live with this conversation.

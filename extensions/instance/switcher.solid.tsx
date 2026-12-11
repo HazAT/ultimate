@@ -49,7 +49,7 @@ export function Switcher() {
         <DropdownMenuTrigger
           aria-label="Switch to a preview"
           class={cn(
-            'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 font-mono text-[11.5px] text-muted-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring data-open:bg-accent',
+            'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 font-mono text-[0.7188rem] text-muted-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring data-open:bg-accent',
             current() && 'bg-brand/10',
           )}
         >
@@ -74,8 +74,12 @@ export function Switcher() {
           <DropdownMenuGroup>
             <DropdownMenuLabel class="px-2 pt-1 pb-1.5 section-label">Instances</DropdownMenuLabel>
             <DropdownMenuItem class="gap-2 py-1.5" value="project">
-              <span class={cn('flex-1 text-[13px]', !current() && 'text-brand')}>This project</span>
-              <span class="font-mono text-[11px] text-muted-foreground">{port(location.href)}</span>
+              <span class={cn('flex-1 text-[0.8125rem]', !current() && 'text-brand')}>
+                This project
+              </span>
+              <span class="font-mono text-[0.6875rem] text-muted-foreground">
+                {port(location.href)}
+              </span>
             </DropdownMenuItem>
             <For each={running()} keyed={({ preview }) => preview.id}>
               {(item) => (
@@ -87,7 +91,7 @@ export function Switcher() {
                 >
                   <span
                     class={cn(
-                      'min-w-0 flex-1 truncate text-[13px]',
+                      'min-w-0 flex-1 truncate text-[0.8125rem]',
                       current()?.preview.id === item().preview.id && 'text-brand',
                     )}
                   >
@@ -96,7 +100,7 @@ export function Switcher() {
                       {(name) => <span class="text-muted-foreground"> {name()}</span>}
                     </Show>
                   </span>
-                  <span class="shrink-0 font-mono text-[11px] text-muted-foreground">
+                  <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">
                     {port(item().url)}
                   </span>
                 </DropdownMenuItem>

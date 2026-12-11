@@ -22,7 +22,7 @@ import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { DiskAction, InfoAction, StatsAction, WorkspacesDoc } from './refs.ts'
 import type { QueueEntry, Workspace, WorkspaceIndex } from './types.ts'
 
-const heading = 'mb-1 font-mono text-[10.5px] text-muted-foreground/70'
+const heading = 'mb-1 font-mono text-[0.6563rem] text-muted-foreground/70'
 const stateLabels = {
   preparing: 'Setting up…',
   ready: 'Ready',
@@ -61,7 +61,7 @@ export function Workspaces() {
         keyed
         when={workspace() && shown()?.id}
         fallback={
-          <p class="font-mono text-[11px] text-muted-foreground/60">
+          <p class="font-mono text-[0.6875rem] text-muted-foreground/60">
             shown conversation works in the shared checkout
           </p>
         }
@@ -158,7 +158,7 @@ function Checkout(props: {
       </Rows>
       <Show when={error()}>
         <p
-          class="mt-1.5 font-mono text-[11px] break-words whitespace-pre-wrap text-error"
+          class="mt-1.5 font-mono text-[0.6875rem] break-words whitespace-pre-wrap text-error"
           role="alert"
         >
           {error()}
@@ -173,7 +173,7 @@ function LanderQueue(props: { queue: QueueEntry[] }) {
     <Show when={props.queue.length}>
       <section aria-label="Lander queue">
         <h3 class={heading}>lander queue</h3>
-        <ol class="flex flex-col gap-0.5 font-mono text-[11.5px]">
+        <ol class="flex flex-col gap-0.5 font-mono text-[0.7188rem]">
           <For each={props.queue} keyed={(item) => item.id}>
             {(item) => (
               <li class="flex min-w-0 items-center gap-2">
@@ -212,7 +212,7 @@ function Stats(props: { records?: WorkspaceIndex['items'] }) {
   return (
     <Show
       when={!stats.error()}
-      fallback={<p class="font-mono text-[11px] text-error">{stats.error()?.message}</p>}
+      fallback={<p class="font-mono text-[0.6875rem] text-error">{stats.error()?.message}</p>}
     >
       <Show when={stats.data()}>
         {(data) => (

@@ -31,12 +31,12 @@ export function Logins() {
   return (
     <div class="flex flex-col gap-2">
       <div class="flex items-center gap-2 px-3">
-        <p class="min-w-0 flex-1 text-[12.5px] leading-snug text-muted-foreground">
+        <p class="min-w-0 flex-1 text-[0.7813rem] leading-snug text-muted-foreground">
           Subscriptions and API keys, shared with pi in{' '}
           <span class="font-mono">~/.pi/agent/auth.json</span>.
         </p>
         <Button
-          class="h-7 gap-1.5 px-2 font-mono text-[11.5px]"
+          class="h-7 gap-1.5 px-2 font-mono text-[0.7188rem]"
           onClick={() => open()}
           size="sm"
           variant="outline"
@@ -50,18 +50,18 @@ export function Logins() {
             {(provider) => (
               <li class="flex items-center gap-3 px-3 py-2">
                 <span class="size-1.5 shrink-0 rounded-full bg-success" />
-                <span class="min-w-0 flex-1 truncate text-[13px] text-foreground">
+                <span class="min-w-0 flex-1 truncate text-[0.8125rem] text-foreground">
                   {provider().name}
-                  <span class="ml-1.5 font-mono text-[10.5px] text-muted-foreground/60">
+                  <span class="ml-1.5 font-mono text-[0.6563rem] text-muted-foreground/60">
                     {provider().id}
                   </span>
                 </span>
-                <span class="shrink-0 font-mono text-[11px] text-muted-foreground">
+                <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">
                   {authLabel(provider())}
                 </span>
                 <Button
                   aria-label={`Manage ${provider().name} login`}
-                  class="h-6 px-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+                  class="h-6 px-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
                   onClick={() => open(provider().id)}
                   size="sm"
                   variant="ghost"

@@ -38,7 +38,7 @@ import type { Channel, Layers, RemoteMachineUpdate, UpdateResult, UpdateState } 
 const short = (root: string) => root.replace(/^\/(?:home|Users)\/[^/]+/, '~')
 const layerLabels = { live: 'extensions, web', core: 'server', lockfile: 'lockfile', bin: 'bin' }
 const layerKeys = ['live', 'core', 'lockfile', 'bin'] as const
-const actionClass = 'h-7 font-sans text-[12px]'
+const actionClass = 'h-7 font-sans text-[0.75rem]'
 const spinner = () => <LoaderCircle class="size-3 animate-spin" />
 const versionOf = (version?: string) => (version ? `v${version.replace(/^v/, '')}` : undefined)
 const behindLabelOf = (state: UpdateState) =>
@@ -162,7 +162,7 @@ function ChannelSwitch(props: { state: UpdateState; controls: UpdateControls }) 
       when={!props.state.devCheckout}
       fallback={
         <span
-          class="rounded border border-border/70 px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground"
+          class="rounded border border-border/70 px-1.5 py-0.5 font-mono text-[0.6563rem] text-muted-foreground"
           data-update-dev
           title={`Dev checkout tracks origin/${props.state.branch ?? 'main'}`}
         >
@@ -181,10 +181,10 @@ function ChannelSwitch(props: { state: UpdateState; controls: UpdateControls }) 
         }}
         value={props.state.channel}
       >
-        <SegmentedControlItem class="h-5 px-2 text-[11px]" value="stable">
+        <SegmentedControlItem class="h-5 px-2 text-[0.6875rem]" value="stable">
           Stable
         </SegmentedControlItem>
-        <SegmentedControlItem class="h-5 px-2 text-[11px]" value="nightly">
+        <SegmentedControlItem class="h-5 px-2 text-[0.6875rem]" value="nightly">
           Nightly
         </SegmentedControlItem>
       </SegmentedControl>
@@ -295,7 +295,7 @@ function RemoteRow(props: { remote: RemoteMachineUpdate; refetch: () => Promise<
             <Match when={(remote().behind ?? 0) > 0}>
               <Button
                 aria-label={`Update ${remote().machine}`}
-                class="h-6 px-2 font-sans text-[11.5px]"
+                class="h-6 px-2 font-sans text-[0.7188rem]"
                 data-agent-confirm={`Updates Ultimate on ${remote().machine} without approving any migrations.`}
                 disabled={busy()}
                 onClick={updateRemote}
@@ -323,7 +323,7 @@ function OtherMachines() {
   return (
     <Show when={data()?.length || error()}>
       <div
-        class="space-y-1.5 border-t border-border/70 px-3 py-2 text-[11.5px]"
+        class="space-y-1.5 border-t border-border/70 px-3 py-2 text-[0.7188rem]"
         data-update-remotes
       >
         <div class="section-label">Other machines</div>
@@ -357,7 +357,7 @@ function AutoRestartSetting(props: { state: UpdateState; refetch: () => Promise<
   }
   return (
     <div
-      class="space-y-0.5 border-t border-border/70 px-3 py-2 text-[11.5px]"
+      class="space-y-0.5 border-t border-border/70 px-3 py-2 text-[0.7188rem]"
       data-update-auto-restart
     >
       <div class="flex items-center justify-between gap-3">
@@ -389,7 +389,7 @@ function Popup(props: { state: UpdateState; controls: UpdateControls; showRemote
   const targetVersion = () => versionOf(state().targetVersion)
   return (
     <>
-      <div class="border-b border-border/70 px-3 py-2 text-[11.5px]">
+      <div class="border-b border-border/70 px-3 py-2 text-[0.7188rem]">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-1.5">
             <span class="section-label">Ultimate update</span>
@@ -408,7 +408,7 @@ function Popup(props: { state: UpdateState; controls: UpdateControls; showRemote
           </Show>
         </div>
       </div>
-      <div class="space-y-2 px-3 py-2 text-[11.5px] leading-[1.55]">
+      <div class="space-y-2 px-3 py-2 text-[0.7188rem] leading-[1.55]">
         <Switch
           fallback={
             <>
@@ -446,7 +446,7 @@ function Popup(props: { state: UpdateState; controls: UpdateControls; showRemote
               </Show>
               <Show when={state().summary}>
                 {(summary) => (
-                  <ul class="space-y-0.5 font-sans text-[12.5px] text-foreground">
+                  <ul class="space-y-0.5 font-sans text-[0.7813rem] text-foreground">
                     <For each={summary()}>
                       {(line) => (
                         <li class="flex gap-1.5">
@@ -586,7 +586,7 @@ function Popup(props: { state: UpdateState; controls: UpdateControls; showRemote
         </Show>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 px-3 py-1.5">
-        <span class="text-[10.5px] text-muted-foreground">
+        <span class="text-[0.6563rem] text-muted-foreground">
           {state().fetchedAt !== undefined && !(state().refused && !state().merge && !updated())
             ? `checked ${formatAgo(state().fetchedAt!, Date.now(), { ago: true })}`
             : ''}
@@ -739,13 +739,13 @@ export function UpdateSection() {
     <div class="px-3">
       <Show
         when={data()}
-        fallback={<p class="font-mono text-[11.5px] text-muted-foreground">Loading…</p>}
+        fallback={<p class="font-mono text-[0.7188rem] text-muted-foreground">Loading…</p>}
       >
         {(state) => (
           <Show
             when={!state().preview}
             fallback={
-              <p class="font-mono text-[11.5px] text-muted-foreground">
+              <p class="font-mono text-[0.7188rem] text-muted-foreground">
                 Previews never check or update the clone they run from.
               </p>
             }
@@ -754,7 +754,7 @@ export function UpdateSection() {
               <Popup controls={controls} showRemotes state={state()} />
               <AutoRestartSetting refetch={refetch} state={state()} />
             </div>
-            <p class="mt-2 max-w-md text-[11.5px] leading-snug text-muted-foreground/80">
+            <p class="mt-2 max-w-md text-[0.7188rem] leading-snug text-muted-foreground/80">
               Channel preference is saved in{' '}
               <span class="font-mono">~/.ultimate/settings.json</span> and shared by projects
               running from this clone.

@@ -55,7 +55,7 @@ function Capture(props: { call: ToolCallView; parsed: Parsed }) {
               <ToolImage alt={title() ?? 'Screenshot'} class="shrink-0" image={image()} />
             )}
           </Show>
-          <div class="flex min-w-0 flex-col gap-0.5 text-[11.5px]">
+          <div class="flex min-w-0 flex-col gap-0.5 text-[0.7188rem]">
             <Show when={title() !== undefined}>
               <span class="truncate text-foreground/90" title={title()}>
                 {title() || 'untitled'}
@@ -110,7 +110,7 @@ export function Screenshot(props: SolidToolProps) {
       <ToolContent>
         <Show when={props.call.status === 'running'}>
           <ToolSection>
-            <Shimmer class="text-[12px]">loading the page…</Shimmer>
+            <Shimmer class="text-[0.75rem]">loading the page…</Shimmer>
           </ToolSection>
         </Show>
         <Show

@@ -118,14 +118,14 @@ function ModeToggle() {
       <Toggle
         aria-label="Start conversations in a thread"
         bind={[thread, set]}
-        class="ml-auto h-5 min-w-0 max-w-full shrink-[0.01] gap-1.5 rounded-full px-2 font-mono text-[10.5px] font-normal text-muted-foreground hover:text-foreground data-pressed:bg-brand/15 data-pressed:text-brand"
+        class="ml-auto h-5 min-w-0 max-w-full shrink-[0.01] gap-1.5 rounded-full px-2 font-mono text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground data-pressed:bg-brand/15 data-pressed:text-brand"
         size={null}
         title="While on, messages sent here start new threads beside this conversation, which carries on. Tab in the prompt box switches it (plain Tab only, not inside a menu)."
         variant="ghost"
       >
         <MessagesSquare aria-hidden="true" class="size-3 shrink-0" />
         <span class="truncate">Start conversations in a thread</span>
-        <Kbd class="h-4 bg-transparent px-0 font-mono text-[10px] text-muted-foreground/70 max-sm:hidden! pointer-coarse:hidden!">
+        <Kbd class="h-4 bg-transparent px-0 font-mono text-[0.625rem] text-muted-foreground/70 max-sm:hidden! pointer-coarse:hidden!">
           ⇥ Tab
         </Kbd>
       </Toggle>
@@ -176,7 +176,7 @@ function ThreadPanel() {
         when={current()}
         keyed
         fallback={
-          <p class="p-4 text-[13px] text-muted-foreground">
+          <p class="p-4 text-[0.8125rem] text-muted-foreground">
             No thread open. Switch on Start conversations in a thread and send, or use Thread on any
             message.
           </p>
@@ -248,12 +248,12 @@ function PanelHeader(props: {
           />
         )}
       </Show>
-      <span class="min-w-0 truncate text-[13px] font-semibold" data-thread-title>
+      <span class="min-w-0 truncate text-[0.8125rem] font-semibold" data-thread-title>
         {props.title}
       </span>
       <Button
         aria-label={`Open source conversation #${props.source}`}
-        class="h-auto shrink-0 p-0 font-mono text-[11px] font-normal text-muted-foreground hover:text-foreground"
+        class="h-auto shrink-0 p-0 font-mono text-[0.6875rem] font-normal text-muted-foreground hover:text-foreground"
         onClick={() => {
           showSurface('agent')
           switchConversation(props.source)
@@ -313,7 +313,7 @@ function DraftThread(props: {
           <ThreadAnchor id={props.at} source={props.source} />
           <RepliesDivider count={0} />
           <p
-            class="font-mono text-[11px] text-muted-foreground/70"
+            class="font-mono text-[0.6875rem] text-muted-foreground/70"
             data-thread-draft-status
             title={`Forks #${props.source} after message #${props.at}`}
           >

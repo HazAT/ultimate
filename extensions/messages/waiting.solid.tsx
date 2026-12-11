@@ -192,7 +192,7 @@ function Mark(props: {
     <Button
       aria-label={label()}
       class={cn(
-        'pointer-events-auto absolute h-7 animate-fade-in rounded-full bg-background font-mono text-[11px] font-normal shadow-sm',
+        'pointer-events-auto absolute h-7 animate-fade-in rounded-full bg-background font-mono text-[0.6875rem] font-normal shadow-sm',
         props.wide ? 'right-full mr-3' : 'left-1/2 -translate-x-1/2',
       )}
       onClick={props.onClick}

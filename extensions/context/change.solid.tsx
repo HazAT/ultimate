@@ -91,7 +91,7 @@ function Names(props: { label: string; changes: Changes }) {
 
 export function PromptChangeView(props: { change: PromptChange }) {
   return (
-    <div class="flex min-w-0 flex-col py-1 font-mono text-[11.5px]" data-prompt-change>
+    <div class="flex min-w-0 flex-col py-1 font-mono text-[0.7188rem]" data-prompt-change>
       <For each={props.change.sections} keyed={(section) => section.name}>
         {(section) => (
           <Collapsible class="group/section min-w-0">
@@ -160,7 +160,7 @@ function ChangeBody(props: { entry: number }) {
     <Show
       when={change.data()}
       fallback={
-        <p class="px-3 py-2 font-mono text-[11.5px] text-muted-foreground/70">
+        <p class="px-3 py-2 font-mono text-[0.7188rem] text-muted-foreground/70">
           {change.error() ? 'Could not read the change' : 'Reading the change…'}
         </p>
       }
@@ -192,7 +192,7 @@ export function SystemChange(props: SolidEntryProps) {
       <Collapsible class="group/system min-w-0" data-system-change={props.entry.id}>
         <CollapsibleTrigger
           aria-label={`System prompt change #${props.entry.id}`}
-          class="w-full font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground"
+          class="w-full font-mono text-[0.6875rem] text-muted-foreground/70 hover:text-muted-foreground"
           data-ui="transcript-meta"
         >
           <Rule>
@@ -263,7 +263,7 @@ export function CompactionCard(props: SolidEntryProps) {
   const rebuilt = () => change.data()?.system
   return (
     <section
-      class="min-w-0 rounded-md border border-brand/40 bg-brand/5 font-mono text-[11.5px] shadow-[0_0_0_4px_color-mix(in_oklab,var(--brand)_6%,transparent)]"
+      class="min-w-0 rounded-md border border-brand/40 bg-brand/5 font-mono text-[0.7188rem] shadow-[0_0_0_4px_color-mix(in_oklab,var(--brand)_6%,transparent)]"
       data-compaction={reason() ?? 'unknown'}
     >
       <header class="flex min-w-0 items-center gap-2 border-b border-brand/20 px-3 py-2 text-foreground">
@@ -271,7 +271,7 @@ export function CompactionCard(props: SolidEntryProps) {
         <span class="shrink-0 font-medium">Context compacted</span>
         <Show when={reason()}>
           {(shown) => (
-            <span class="shrink-0 rounded-sm bg-brand/15 px-1.5 text-[10.5px] text-brand">
+            <span class="shrink-0 rounded-sm bg-brand/15 px-1.5 text-[0.6563rem] text-brand">
               {shown()}
             </span>
           )}
@@ -295,7 +295,7 @@ export function CompactionCard(props: SolidEntryProps) {
         >
           {(sizes) => (
             <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-              <span class="flex items-center gap-2 text-[13px] text-foreground">
+              <span class="flex items-center gap-2 text-[0.8125rem] text-foreground">
                 <Show when={sizes().before !== undefined} fallback={<span>?</span>}>
                   <span class="text-muted-foreground line-through decoration-muted-foreground/40">
                     {formatTokens(sizes().before!)}
@@ -306,7 +306,7 @@ export function CompactionCard(props: SolidEntryProps) {
                   {sizes().estimated ? '~' : ''}
                   {formatTokens(sizes().after)}
                 </span>
-                <span class="text-[11px] text-muted-foreground">tokens</span>
+                <span class="text-[0.6875rem] text-muted-foreground">tokens</span>
               </span>
               <Show when={sizes().window}>
                 {(window) => (
@@ -357,7 +357,7 @@ export function CompactionCard(props: SolidEntryProps) {
             </span>
           </CollapsibleTrigger>
           <Button
-            class="h-6 shrink-0 px-2 font-mono text-[11px] text-muted-foreground"
+            class="h-6 shrink-0 px-2 font-mono text-[0.6875rem] text-muted-foreground"
             onClick={() => events.emit(OPEN_BREAKDOWN, null)}
             size="sm"
             title="Open the context breakdown as of now"
@@ -381,7 +381,7 @@ export function CompactionCard(props: SolidEntryProps) {
             · {plural(summaryOf(props.entry).split(/\s+/).filter(Boolean).length, 'word')}
           </span>
         </CollapsibleTrigger>
-        <CollapsibleContent class="border-t border-brand/10 px-3.5 py-2.5 font-sans text-[13px]">
+        <CollapsibleContent class="border-t border-brand/10 px-3.5 py-2.5 font-sans text-[0.8125rem]">
           <Markdown text={summaryOf(props.entry)} />
         </CollapsibleContent>
       </Collapsible>
@@ -454,7 +454,7 @@ function Compacting(props: { id: ConversationId; task: TaskGraphNode }) {
   const until = () => (props.task.state.status === 'sleeping' ? props.task.state.until : undefined)
   return (
     <section
-      class="min-w-0 rounded-md border border-dashed border-brand/40 bg-brand/5 font-mono text-[11.5px]"
+      class="min-w-0 rounded-md border border-dashed border-brand/40 bg-brand/5 font-mono text-[0.7188rem]"
       data-compacting={stage()}
     >
       <header class="flex min-w-0 items-center gap-2 px-3 pt-2 text-foreground">
@@ -467,7 +467,7 @@ function Compacting(props: { id: ConversationId; task: TaskGraphNode }) {
         </Show>
         <Show when={pill()}>
           {(shown) => (
-            <span class="shrink-0 rounded-sm bg-brand/15 px-1.5 text-[10.5px] text-brand">
+            <span class="shrink-0 rounded-sm bg-brand/15 px-1.5 text-[0.6563rem] text-brand">
               {shown()}
             </span>
           )}

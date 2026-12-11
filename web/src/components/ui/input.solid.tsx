@@ -12,7 +12,7 @@ import type { ComponentProps } from 'solid-js'
 import { writingAs } from '../../sdk/hooks.ts'
 
 const field =
-  'h-7 w-full min-w-0 rounded-md border border-input bg-background px-2 font-mono text-[12px] outline-none placeholder:text-muted-foreground/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 aria-invalid:border-error data-disabled:opacity-60'
+  'h-7 w-full min-w-0 rounded-md border border-input bg-background px-2 font-mono text-[0.75rem] outline-none placeholder:text-muted-foreground/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 aria-invalid:border-error data-disabled:opacity-60'
 
 type InputProps = ComponentProps<typeof InputRoot> & { class?: string }
 
@@ -45,7 +45,11 @@ function Textarea(props: TextareaProps) {
     <TextareaRoot
       {...rest}
       onSubmit={(_, details) => pressSubmit(details.event)}
-      class={cn(field, 'h-auto resize-y py-2 font-sans text-[13px] leading-relaxed', props.class)}
+      class={cn(
+        field,
+        'h-auto resize-y py-2 font-sans text-[0.8125rem] leading-relaxed',
+        props.class,
+      )}
       onValueChange={(value, details) => {
         const change = props.onValueChange
         writingAs(details.source, () => change?.(value, details))

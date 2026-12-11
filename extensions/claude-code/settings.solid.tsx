@@ -30,7 +30,7 @@ export function ClaudeCode() {
   const answer = createMemo(status.data)
   createEffect(answer, (data) => void (data && refreshModels()))
   return (
-    <div class="space-y-5 px-3 text-[13px]">
+    <div class="space-y-5 px-3 text-[0.8125rem]">
       <p class="text-muted-foreground">
         An experimental provider: Claude owns the login, Ultimate owns the conversation and tool
         execution.

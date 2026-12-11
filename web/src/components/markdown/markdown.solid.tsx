@@ -68,7 +68,7 @@ function ContributionError(props: { extension: string; error: unknown; inner: JS
   return (
     <>
       <span
-        class="inline-flex max-w-72 items-center gap-1 rounded-sm bg-error/12 px-1.5 font-mono text-[11px] text-error"
+        class="inline-flex max-w-72 items-center gap-1 rounded-sm bg-error/12 px-1.5 font-mono text-[0.6875rem] text-error"
         data-extension-error={props.extension}
         title={errorMessage(props.error)}
       >

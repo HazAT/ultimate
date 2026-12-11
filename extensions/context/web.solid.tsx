@@ -42,7 +42,7 @@ function Row(props: { group: string; part: Part }) {
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <pre class="mx-3 my-1 max-h-80 overflow-auto rounded-sm bg-muted/40 p-2 text-[11px] leading-4 whitespace-pre-wrap text-foreground/80">
+        <pre class="mx-3 my-1 max-h-80 overflow-auto rounded-sm bg-muted/40 p-2 text-[0.6875rem] leading-4 whitespace-pre-wrap text-foreground/80">
           {props.part.text}
         </pre>
       </CollapsibleContent>
@@ -141,7 +141,7 @@ function Breakdown() {
         >
           {(shown) => <Parts prompt={shown()} />}
         </Show>
-        <p class="px-3 pt-2 font-sans text-[11.5px] text-muted-foreground/70">
+        <p class="px-3 pt-2 font-sans text-[0.7188rem] text-muted-foreground/70">
           The current context, estimated at 3.5 characters per token.
         </p>
       </div>
@@ -160,7 +160,7 @@ function AgentContext() {
         <Popover onOpenChange={setOpen} open={open()}>
           <StatusPopoverTrigger
             aria-label="Agent context"
-            class="mx-0 h-7 px-2 font-mono text-[11.5px] text-muted-foreground"
+            class="mx-0 h-7 px-2 font-mono text-[0.7188rem] text-muted-foreground"
           >
             <Show when={family()}>
               {(shown) => (
@@ -185,7 +185,7 @@ function AgentContext() {
           </StatusPopoverTrigger>
           <PopoverContent
             align="end"
-            class="w-[34rem] max-w-[calc(100vw-1rem)] p-0 font-mono text-[11.5px]"
+            class="w-[34rem] max-w-[calc(100vw-1rem)] p-0 font-mono text-[0.7188rem]"
           >
             <Breakdown />
           </PopoverContent>

@@ -64,7 +64,7 @@ function Running(props: { child: ConversationSummary; parent: ConversationId }) 
       class="min-w-0 rounded-md border border-border/80 bg-card/50"
       data-running-subagent={props.child.id}
     >
-      <header class="flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 font-mono text-[11px] text-muted-foreground">
+      <header class="flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 font-mono text-[0.6875rem] text-muted-foreground">
         <span class="living-breathe inline-flex">
           <AgentMark name={name()} presence="working" size="xs" />
         </span>
@@ -76,7 +76,7 @@ function Running(props: { child: ConversationSummary; parent: ConversationId }) 
         </span>
         <Button
           aria-label={`Open conversation #${props.child.id}`}
-          class="flex h-6 shrink-0 items-center gap-1.5 rounded px-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+          class="flex h-6 shrink-0 items-center gap-1.5 rounded px-2 text-[0.6875rem] text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={() =>
             openAgentSource(
               switchConversation,

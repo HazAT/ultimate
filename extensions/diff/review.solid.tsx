@@ -52,7 +52,7 @@ const sideName = (side: Line['side']) => (side === 'old' ? 'removed' : 'new')
 function Place(props: { line: Line }) {
   return (
     <span
-      class="min-w-0 truncate font-mono text-[11px] text-muted-foreground"
+      class="min-w-0 truncate font-mono text-[0.6875rem] text-muted-foreground"
       title={location(props.line)}
     >
       line {props.line.line}
@@ -82,7 +82,7 @@ export function CommentBox(props: {
         aria-label={`Comment on ${location(props.line)}`}
         autofocus
         autoResize
-        class="max-h-48 min-h-14 text-[12.5px]"
+        class="max-h-48 min-h-14 text-[0.7813rem]"
         onKeyDown={(event: KeyboardEvent) => {
           if (event.key !== 'Escape') return
           event.preventDefault()
@@ -95,7 +95,7 @@ export function CommentBox(props: {
       />
       <div class="flex items-center gap-2 pt-1">
         <Show when={refused()}>
-          <p class="min-w-0 font-mono text-[10.5px] text-error" role="alert">
+          <p class="min-w-0 font-mono text-[0.6563rem] text-error" role="alert">
             {refused()}
           </p>
         </Show>
@@ -141,7 +141,7 @@ export function DraftCard(props: { draft: Draft; onEdit: () => void; onDelete: (
           </Button>
         </span>
       </div>
-      <p class="-mt-0.5 px-3 pb-2 text-[13px] leading-relaxed break-words whitespace-pre-wrap text-foreground/90">
+      <p class="-mt-0.5 px-3 pb-2 text-[0.8125rem] leading-relaxed break-words whitespace-pre-wrap text-foreground/90">
         {props.draft.text}
       </p>
     </div>
@@ -164,7 +164,7 @@ function CommentPath(props: {
 }) {
   const slash = () => props.comment.path.lastIndexOf('/') + 1
   return (
-    <div class="flex h-5 min-w-0 items-center gap-1 font-mono text-[11px]">
+    <div class="flex h-5 min-w-0 items-center gap-1 font-mono text-[0.6875rem]">
       <span
         class="flex min-w-0"
         title={`${location(props.comment)} (${sideName(props.comment.side)} line)`}
@@ -190,7 +190,8 @@ function CommentPath(props: {
 }
 
 const bubble = 'min-w-0 overflow-hidden rounded-lg border border-border/70 bg-secondary/60'
-const heading = 'flex h-5 min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground'
+const heading =
+  'flex h-5 min-w-0 items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground'
 const section = 'space-y-2 px-3.5 py-2.5'
 const divided = 'divide-y divide-border/60'
 
@@ -280,7 +281,7 @@ export function PreparedReview(props: {
                 aria-label={`Comment on ${location(draft())}`}
                 autoResize
                 disabled={props.sending}
-                class="-mx-2 block max-h-40 w-[calc(100%+1rem)] resize-none border-transparent bg-transparent py-1 text-[13px] hover:border-input focus-visible:bg-background"
+                class="-mx-2 block max-h-40 w-[calc(100%+1rem)] resize-none border-transparent bg-transparent py-1 text-[0.8125rem] hover:border-input focus-visible:bg-background"
                 onValueChange={(text: string) => setComment(draft().id, text)}
                 rows={1}
                 value={draft().text}
@@ -293,7 +294,7 @@ export function PreparedReview(props: {
         <Textarea
           aria-label="Overall note"
           autoResize
-          class="block max-h-32 resize-none text-[13px]"
+          class="block max-h-32 resize-none text-[0.8125rem]"
           disabled={props.sending}
           onValueChange={(note: string) => props.update((all) => ({ ...all, note }))}
           placeholder="Add an overall note (optional)"
@@ -301,7 +302,7 @@ export function PreparedReview(props: {
           value={props.drafts.note}
         />
         <Show when={failure()}>
-          <p class="font-mono text-[11px] break-words text-error" role="alert">
+          <p class="font-mono text-[0.6875rem] break-words text-error" role="alert">
             Not sent: {failure()}
           </p>
         </Show>
@@ -362,7 +363,7 @@ export function SentReview(props: SolidEntryProps) {
                 <ChevronRight class="ml-auto size-3 shrink-0 transition-transform group-data-open/fold:rotate-90" />
               </CollapsibleTrigger>
               <Show when={review().note}>
-                <p class="text-[15px] leading-relaxed break-words whitespace-pre-wrap">
+                <p class="text-[0.9375rem] leading-relaxed break-words whitespace-pre-wrap">
                   {review().note}
                 </p>
               </Show>
@@ -373,7 +374,7 @@ export function SentReview(props: SolidEntryProps) {
                   <div class={section}>
                     <CommentPath comment={comment} href={href} />
                     <Quote comment={comment} />
-                    <p class="text-[14px] leading-relaxed break-words whitespace-pre-wrap">
+                    <p class="text-[0.875rem] leading-relaxed break-words whitespace-pre-wrap">
                       {comment.text}
                     </p>
                   </div>

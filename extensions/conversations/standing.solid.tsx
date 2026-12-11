@@ -17,10 +17,10 @@ export function StandingEmpty(props: { conversation: ConversationId; core: JSX.E
         <div class="flex size-full min-h-[55vh] flex-col items-center justify-center gap-3 p-8 text-center">
           <div class="flex flex-col items-center gap-2" data-ui="empty-state">
             <AgentMark name={name()} size="lg" />
-            <div class="mt-1 text-[15px] font-semibold text-foreground">
+            <div class="mt-1 text-[0.9375rem] font-semibold text-foreground">
               <AgentTitle name={name()} />
             </div>
-            <div class="font-mono text-[11px] text-muted-foreground/70">@{name()}</div>
+            <div class="font-mono text-[0.6875rem] text-muted-foreground/70">@{name()}</div>
           </div>
         </div>
       )}

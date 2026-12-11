@@ -55,7 +55,7 @@ const modes: { value: StartMode; label: string; more: string }[] = [
   { value: 'new', label: 'New', more: 'folder' },
   { value: 'clone', label: 'Clone', more: 'repo' },
 ]
-const fieldLabel = 'font-mono text-[11px] text-muted-foreground'
+const fieldLabel = 'font-mono text-[0.6875rem] text-muted-foreground'
 
 export function LaunchDialog() {
   const [open, setOpen] = useDialog(launchDialog)
@@ -143,8 +143,8 @@ function Launch(props: { close: () => void }) {
         <fieldset class="contents" disabled={starting()}>
           <div class="space-y-4 px-5 pt-5 pb-4">
             <div class="space-y-1">
-              <DialogTitle class="text-[15px]">New project</DialogTitle>
-              <DialogDescription class="text-[12.5px] leading-relaxed">
+              <DialogTitle class="text-[0.9375rem]">New project</DialogTitle>
+              <DialogDescription class="text-[0.7813rem] leading-relaxed">
                 Start an Ultimate for a folder, open it in this tab.
               </DialogDescription>
             </div>
@@ -248,10 +248,10 @@ function Launch(props: { close: () => void }) {
                   disabled={starting()}
                 />
                 <span class="space-y-0.5">
-                  <span class="block text-[12.5px]">
-                    Trust <span class="font-mono text-[11.5px]">.ultimate/</span> in this folder
+                  <span class="block text-[0.7813rem]">
+                    Trust <span class="font-mono text-[0.7188rem]">.ultimate/</span> in this folder
                   </span>
-                  <span class="block text-[11.5px] leading-snug text-muted-foreground">
+                  <span class="block text-[0.7188rem] leading-snug text-muted-foreground">
                     {mode() === 'clone'
                       ? 'Off for clones: their extensions run code you haven’t read.'
                       : 'Loads its extensions and settings without asking.'}
@@ -259,7 +259,7 @@ function Launch(props: { close: () => void }) {
                 </span>
               </label>
               <Collapsible>
-                <CollapsibleTrigger class="group/prompt flex items-center gap-1 rounded-sm text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                <CollapsibleTrigger class="group/prompt flex items-center gap-1 rounded-sm text-[0.75rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
                   <ChevronRight class="size-3 transition-transform group-data-open/prompt:rotate-90" />
                   Initial prompt for @ultimate
                   <span class="text-muted-foreground/60">(optional)</span>
@@ -268,7 +268,7 @@ function Launch(props: { close: () => void }) {
                   <Textarea
                     aria-label="Initial prompt for @ultimate"
                     autoResize
-                    class="max-h-40 min-h-16 text-[12.5px]"
+                    class="max-h-40 min-h-16 text-[0.7813rem]"
                     disabled={starting()}
                     onValueChange={setPrompt}
                     placeholder="Read the README and set up the dev server."
@@ -282,7 +282,7 @@ function Launch(props: { close: () => void }) {
           <footer class="space-y-2.5 border-t border-border/60 bg-muted/30 px-5 py-3">
             <Show when={failure()}>
               {(message) => (
-                <p class="text-[12px] break-words whitespace-pre-line text-error" role="alert">
+                <p class="text-[0.75rem] break-words whitespace-pre-line text-error" role="alert">
                   {message()}
                 </p>
               )}
@@ -324,7 +324,7 @@ function Field(props: { label: string; hint?: string; children: JSX.Element }) {
       <span class={fieldLabel}>{props.label}</span>
       {props.children}
       <Show when={props.hint}>
-        <span class="font-mono text-[10.5px] text-muted-foreground/70">{props.hint}</span>
+        <span class="font-mono text-[0.6563rem] text-muted-foreground/70">{props.hint}</span>
       </Show>
     </div>
   )
@@ -336,18 +336,18 @@ function Started(props: { result: LaunchedInstance; close: () => void }) {
   return (
     <div data-launcher-started>
       <div class="space-y-3 px-5 pt-5 pb-4">
-        <DialogTitle class="text-[15px]">{title()} is running</DialogTitle>
-        <DialogDescription class="font-mono text-[11px] break-all">
+        <DialogTitle class="text-[0.9375rem]">{title()} is running</DialogTitle>
+        <DialogDescription class="font-mono text-[0.6875rem] break-all">
           {props.result.url}
         </DialogDescription>
         <Show when={props.result.promptSent === false}>
-          <p class="text-[12.5px] leading-relaxed break-words text-error" role="alert">
+          <p class="text-[0.7813rem] leading-relaxed break-words text-error" role="alert">
             The initial prompt didn’t reach @ultimate
             {props.result.promptError ? `: ${props.result.promptError}` : '.'} Send it again there.
           </p>
         </Show>
         <Show when={!href()}>
-          <p class="text-[12.5px] leading-relaxed text-warning">{unreachable(props.result)}</p>
+          <p class="text-[0.7813rem] leading-relaxed text-warning">{unreachable(props.result)}</p>
         </Show>
       </div>
       <footer class="flex items-center justify-end gap-2 border-t border-border/60 bg-muted/30 px-5 py-3">

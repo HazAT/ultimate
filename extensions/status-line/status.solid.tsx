@@ -43,7 +43,10 @@ function Item(props: { name: string; tip: JSX.Element; class?: string; children:
       >
         {props.children}
       </TooltipTrigger>
-      <TooltipContent class="max-w-[min(28rem,calc(100vw-2rem))] font-mono text-[11px]" side="top">
+      <TooltipContent
+        class="max-w-[min(28rem,calc(100vw-2rem))] font-mono text-[0.6875rem]"
+        side="top"
+      >
         {props.tip}
       </TooltipContent>
     </Tooltip>

@@ -106,7 +106,7 @@ function Trail() {
           <>
             <Button
               aria-label={`Show ${nameOf(conversation())} (#${conversation().id})`}
-              class="h-auto shrink-0 rounded-sm px-1 font-mono text-[12px] font-normal text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-md:hidden"
+              class="h-auto shrink-0 rounded-sm px-1 font-mono text-[0.75rem] font-normal text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-md:hidden"
               onClick={() => switchConversation(conversation().id)}
               size={null}
               title={conversation().id === ROOT ? 'The main conversation' : conversation().title}
@@ -123,13 +123,13 @@ function Trail() {
       </Show>
       <Show
         when={id() !== ROOT}
-        fallback={<span class="font-mono text-[12px] text-foreground/85">main</span>}
+        fallback={<span class="font-mono text-[0.75rem] text-foreground/85">main</span>}
       >
-        <span class="truncate text-[13px] font-medium" title={title()}>
+        <span class="truncate text-[0.8125rem] font-medium" title={title()}>
           {title()}
         </span>
         <Show when={id() !== undefined}>
-          <span class="shrink-0 font-mono text-[11px] text-muted-foreground/70">#{id()}</span>
+          <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground/70">#{id()}</span>
         </Show>
       </Show>
     </>
@@ -148,7 +148,7 @@ const headers = cell(0)
 export const useHeaderShown = () => useExternal(() => headers.get() > 0, headers.subscribe)
 
 export const wordmark =
-  'flex shrink-0 items-center gap-2 rounded-sm px-1 font-sans text-[11px] font-semibold tracking-[0.28em] text-brand'
+  'flex shrink-0 items-center gap-2 rounded-sm px-1 font-sans text-[0.6875rem] font-semibold tracking-[0.28em] text-brand'
 
 export function SurfaceMenu(props: {
   label: string
@@ -187,11 +187,11 @@ export function SurfaceMenu(props: {
                     icon={surface().icon}
                   />
                   <span class="min-w-0 flex-1">
-                    <span class={cn('block text-[13px]', active() && 'text-brand')}>
+                    <span class={cn('block text-[0.8125rem]', active() && 'text-brand')}>
                       {surface().title}
                     </span>
                     <Show when={surface().description}>
-                      <span class="block truncate text-[12px] text-muted-foreground">
+                      <span class="block truncate text-[0.75rem] text-muted-foreground">
                         {surface().description}
                       </span>
                     </Show>
@@ -230,7 +230,7 @@ function PhoneMore(props: { panels: boolean }) {
   const system = useSystem()
   const panelOpen = useRegionOpen('panels')
   const row =
-    'h-9 w-full justify-start gap-2.5 rounded-md px-2 font-mono text-[12px] font-normal text-muted-foreground hover:bg-accent hover:text-foreground'
+    'h-9 w-full justify-start gap-2.5 rounded-md px-2 font-mono text-[0.75rem] font-normal text-muted-foreground hover:bg-accent hover:text-foreground'
   const run = (action: () => void) => () => {
     setOpen(false)
     action()
@@ -242,7 +242,7 @@ function PhoneMore(props: { panels: boolean }) {
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        class="flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-0.5 p-1.5 font-mono text-[12px]"
+        class="flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-0.5 p-1.5 font-mono text-[0.75rem]"
       >
         <Show when={projectTitle(system())}>
           {(name) => (
