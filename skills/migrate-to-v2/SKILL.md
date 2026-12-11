@@ -1,0 +1,104 @@
+---
+name: migrate-to-v2
+description: Finish migrating an existing Ultimate instance from main to v2 after the automatic startup migration has run. Use when an Inbox to-do says "v2 migration: … follow the migrate-to-v2 skill", or when upgrading a project home or user config from main to v2.
+---
+
+# Migrate an instance from main to v2
+
+Ultimate v2 runs the mechanical storage migration automatically on first start before SQLite opens. This skill covers
+the judgment calls that need an agent (and, where unclear, the user).
+
+## What startup already handled automatically
+
+- **Chapters flattened:** when `chapters.json` existed, startup created a full backup under
+  `<home>/backups/pre-v2-<timestamp>/` (with `manifest.json`), promoted the active chapter's `state.sqlite` and
+  `trace.sqlite` into `<home>/`, and removed `chapters.json` and `chapters/`.
+- **Inbox upgraded:** the `todos` document converted from v1 to v2.
+- **Automations cleaned:** in-flight v1 `ultimate.automation-delivery` tasks migrated; scripts, prompt runs, `idleFor`
+  conditions, `automations.escalated`, `health.changed`, and `dream:`/`goal.reminder:` records were dropped (a notice
+  lists every dropped record); legacy `Cleanup` moved to key `cleanup`; retired fields were stripped.
+- **Orphan tasks aborted:** non-terminal tasks of deleted `main` task kinds were settled as orphaned.
+- **Migration summary saved:** the full structured record lives in document `v2.migration` on conversation `#1`.
+
+## Step-by-step checklist
+
+1. **Read the migration record.** In codemode:
+
+   ```js
+   return await ultimate.doc('v2.migration', 1)
+   ```
+
+   Note `chapters` (promoted chapter name and backup folder), `droppedAutomations`, `abortedTasks`, and `openPlans`.
+   Also check recent notices in `ultimate.trace()` or the Inbox if any dropped automations were listed there.
+
+2. **Review dropped automations.** v2 automations only wake conversations on three triggers: `schedule`, `event`, or
+   `condition` (`context`). Scripts, prompt runs, `idleFor` waits, `automations.escalated`, `health.changed`, `dream:*`,
+   and `goal.reminder:*` are gone.
+   - For each item in `droppedAutomations`, check whether the user still wants a wake-based replacement (inspect the
+     backup's `state.sqlite` read-only if you need its old schedule or prompt text).
+   - Recreate clear wake schedules/events with `automation create`, or ask the user when intent is ambiguous.
+   - If the project previously set a custom `compaction.nudge` percentage in settings, update the built-in
+     `compaction-nudge` automation with `automation update` (default is 40%).
+
+3. **Finish or convert open plans.** `plan` (`ultimate.plan`) was replaced by `goal`.
+   - Find conversations with open `ultimate.plan` documents via codemode `tools.sql`:
+     ```js
+     return await tools.sql({
+       query:
+         "SELECT d.owner_id AS conversation, r.content FROM documents d JOIN document_revisions r ON r.document_id = d.id WHERE d.kind = 'ultimate.plan' AND d.retired_at IS NULL AND r.seq = (SELECT MAX(seq) FROM document_revisions WHERE document_id = d.id)",
+     })
+     ```
+   - For each unfinished epic or task on an active branch, either finish it or open a `goal` carrying the remaining
+     criteria and tasks; conclude abandoned branches.
+
+4. **Clean leftover worktrees.** Earlier chapters may have left checkouts under `<home>/worktrees/` that the active
+   chapter's workspace index no longer knows about.
+   - Compare directories in `<home>/worktrees/` with `await ultimate.doc('ultimate.workspaces', 1)`.
+   - Before removing an unreferenced worktree, check `git -C <path> status --short` and unmerged commits. Remove clean,
+     obsolete worktrees with `git worktree remove`; ask the user before deleting any directory with uncommitted work.
+
+5. **Clean deleted extension names and retired settings.**
+   - Inspect `<project>/.ultimate/settings.json` and `~/.ultimate/settings.json` (if `~/.ultimate/settings.json` is a
+     symlink into a separate dotfiles or config repository, report what needs changing instead of editing through it).
+   - Remove deleted extension names from `extensions.enable` and `extensions.disable` so startup stops emitting
+     "Unknown extension" notices: `acp`, `antigravity`, `debug`, `dream`, `health`, `info`, `keep-warm`, `notices`,
+     `page-agent`, `phase`, `plan`, `presence`, `questions`, `reel`, `review`, `screen-recorder`, `sender`, `share`,
+     `side-chat`, `splash`, `todos`, `video`, `viewers`.
+   - Remove retired `compaction.nudge` (now managed by the `compaction-nudge` automation). Keep personal
+     `modelFamilies.families` overrides in `~/.ultimate/settings.json` rather than project settings.
+
+6. **Audit project and user agent overlays and prompts.**
+   - Search `<project>/.ultimate/agents/`, `~/.ultimate/agents/`, and project skills/instructions for removed tool or
+     concept names:
+     - `tell`, `ultimate.tell`, `note`, `notify` → replace with `message` (`wake: false` for notes; `conversations.answered`
+       event automation for waits).
+     - `plan`, `ultimate.plan` → replace with `goal`.
+     - `chapter`, `dream`, `continue`, `side-chat` → remove or replace with `threads` where relevant.
+     - `antigravity`, `acp`, `page-agent`, old `review` team → remove (use the shipped `reviewer` definition).
+   - Again, do not edit symlinked dotfiles; list needed edits for the user.
+
+7. **Verify health and keep or retire the backup.**
+   - Confirm key conversations, Inbox items, and automations look intact.
+   - **Rollback:** older `main` builds cannot open a store once `todos` has upgraded to v2. To roll back, stop
+     Ultimate and restore `chapters.json`, `chapters/`, and root `state.sqlite*`/`trace.sqlite*` from
+     `<home>/backups/pre-v2-<timestamp>/` (see its `manifest.json`).
+   - Keep `<home>/backups/pre-v2-<timestamp>/` until the user confirms the upgrade is good; ask before deleting it.
+
+8. **Close the loop.** Mark the `v2 migration: …` Inbox to-do `done` once the steps above are finished (or summarize
+   anything waiting on the user).
+
+## Reference table: main → v2 changes
+
+| Change                            | What `main` held                                                                                                                                                                                                          | Handled automatically                                                                                                                 | What needs judgment                                                              | How to detect                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Chapters removed                  | `chapters.json`, `chapters/<name>/state.sqlite` + `trace.sqlite`                                                                                                                                                          | Backed up to `<home>/backups/pre-v2-<timestamp>/`, active chapter promoted to `<home>/`, old layout retired                           | Verify right chapter is live; delete backup later after confirming               | `v2.migration` doc (`chapters`), `<home>/backups/pre-v2-*`     |
+| Inbox upgraded                    | `todos` doc at version 1                                                                                                                                                                                                  | Migrated in place to v2 (`kind: 'todo'`)                                                                                              | None                                                                             | `v2.migration` doc (`todosMigrated`)                           |
+| Automations simplified            | Scripts, prompt runs, `idleFor`, `automations.escalated`, `health.changed`, `dream:*`, `goal.reminder:*`, retired fields                                                                                                  | Removed with a notice listing every dropped item; legacy `Cleanup` moved to key `cleanup`; v1 `ultimate.automation-delivery` migrated | Decide which dropped automations to recreate with `schedule`/`event`/`condition` | `v2.migration` doc (`droppedAutomations`), Inbox/event notices |
+| Deleted task kinds                | Non-terminal `acp.*`, `antigravity.run`, `goal.reminder`, `keep-warm.ping`, `lineage.notify`, `lineage.rewind`, `phase.classify`, `side-chat.*`, `task`, `ultimate.automation-idle`, `ultimate.automation-run`, `video.*` | Aborted and settled as orphaned on open                                                                                               | Confirm no lost pending notifications (e.g. old `lineage.notify`)                | `v2.migration` doc (`abortedTasks`)                            |
+| `plan` → `goal`                   | Open `ultimate.plan` docs on branches                                                                                                                                                                                     | Counted in `v2.migration` (`openPlans`)                                                                                               | Finish active plans or convert remaining tasks into a `goal`                     | SQL query on `documents` where `kind = 'ultimate.plan'`        |
+| Deleted extensions in settings    | Old names in `extensions.enable` / `disable`                                                                                                                                                                              | Harmless "Unknown extension" notice                                                                                                   | Remove deleted names from project/user `settings.json`                           | Settings → Extensions notices or inspecting `settings.json`    |
+| `compaction.nudge` setting        | Custom percent or `false` in `settings.json`                                                                                                                                                                              | Built-in `compaction-nudge` defaults to 40%                                                                                           | Update or pause `compaction-nudge` automation; remove old key                    | Check `compaction.nudge` in `settings.json`                    |
+| Tool & concept renames in prompts | `tell`, `note`, `notify`, `plan`, `chapter`, `dream`, `antigravity`, `acp`, `side-chat`, `page-agent`                                                                                                                     | None                                                                                                                                  | Rewrite custom agent overlays/skills to `message`, `goal`, `threads`, `reviewer` | Search `.ultimate/agents/` and `~/.ultimate/agents/`           |
+| Cross-chapter worktrees           | `<home>/worktrees/*` not in `ultimate.workspaces`                                                                                                                                                                         | None                                                                                                                                  | Inspect for uncommitted work, remove obsolete checkouts                          | Compare `<home>/worktrees/` against `ultimate.workspaces`      |
+| Retired entry kinds & dead docs   | `board.reply`, `lineage.finished`, `lineage.abstract`, `dream.*`, `side-chat.*`, `review.comments`, `lineage.roots`, `keep-warm.state`                                                                                    | Safe; ignored or shown as plain entries in old transcripts                                                                            | None required                                                                    | Historical entries/documents only                              |
+| Cloud backup keys                 | Older chapter backups under `<key>@<chapter>`                                                                                                                                                                             | v2 backs up under the plain key `<key>`                                                                                               | Optional cleanup of old remote chapter snapshots if using `cloud`                | Remote backup listing (when `cloud` is enabled)                |

@@ -63,6 +63,14 @@ it('ticks an item, keeping only the newest done ones', async () => {
   await expect(mark(tx, 999)).rejects.toThrow('No inbox item 999')
 })
 
+it('reads a stored v1 to-do list as v2 inbox items', () => {
+  const stored = { next: 3, items: [{ id: 2, text: 'Rotate the key', owner: 'user', at: 1 }] }
+  expect(Inbox.definition.migrate!(stored, 1)).toEqual({
+    next: 3,
+    items: [{ id: 2, kind: 'todo', text: 'Rotate the key', owner: 'user', at: 1 }],
+  })
+})
+
 it('keeps one open notice per text, and leaves notices and failures out of the to-do note', async () => {
   const { tx } = fakeTx()
   await notice(tx, 'Missing KEY')
@@ -120,6 +128,7 @@ it("keeps the todo tool to @ultimate and the note to @ultimate's inputs", async 
     createTestExtensionHost({
       doc: () => undefined,
       implement: () => {},
+      onOpen: () => {},
       react: () => {},
     }),
   )
@@ -157,6 +166,7 @@ it('keeps each reported failed run as a failure item', async () => {
   const reactors: { handler: (tx: Tx, event: { data: unknown }) => Promise<void> }[] = []
   inboxExtension(
     createTestExtensionHost({
+      onOpen: () => {},
       react: (_name: string, events: readonly unknown[], handler: never) => {
         if (events.includes(RunFailed)) reactors.push({ handler })
       },

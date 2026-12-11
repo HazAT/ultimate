@@ -9,9 +9,15 @@ import {
   hook,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
+import {
+  clearV2MigrationMarker,
+  formatV2MigrationTodo,
+  V2_MIGRATION_DOC_KIND,
+  type V2MigrationSummary,
+} from '../../lib/v2-migration.ts'
 import { NoticeEvent } from '../../shared/events.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing } from '../subagents/api.ts'
@@ -31,6 +37,22 @@ export const Inbox = defineDoc<{ next: number; items: Item[] }>({
   history: 'latest',
   fork: 'initial',
   initial: () => ({ next: 1, items: [] }),
+  migrate: (value) => ({
+    next: value.next as number,
+    items: (value.items as JsonObject[]).map((item) => ({ kind: 'todo', ...item }) as Item),
+  }),
+})
+export const V2MigrationRecorded = defineDoc<{
+  recorded?: true
+  summary?: V2MigrationSummary
+}>({
+  kind: V2_MIGRATION_DOC_KIND,
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({}),
 })
 const LastOpenListCommittedWithInput = defineDoc<{ key?: string }>({
   kind: 'todos.seen',
@@ -41,7 +63,7 @@ const LastOpenListCommittedWithInput = defineDoc<{ key?: string }>({
   fork: 'initial',
   initial: () => ({}),
 })
-export const docs = [Inbox]
+export const docs = [Inbox, V2MigrationRecorded]
 
 const OWNERS = ['user', 'ultimate'] as const
 
@@ -162,6 +184,18 @@ const callerIsUltimate = async (tx: Tx, id: ConversationId) =>
   ((await tx.doc(Thread, id)).root ?? id)
 
 export default function inboxExtension(host: ExtensionHost) {
+  host.onOpen(async () => {
+    const summary = host.v2Migration()
+    if (!summary) return
+    await host.harness().commit(async (tx) => {
+      const state = await tx.doc(V2MigrationRecorded, ROOT_CONVERSATION_ID)
+      if (state.recorded) return
+      await add(tx, formatV2MigrationTodo(summary), 'ultimate')
+      state.recorded = true
+      state.summary = summary
+    }, context)
+    await clearV2MigrationMarker(host.home)
+  })
   host.react('notices', [NoticeEvent], (tx, { data }) => notice(tx, data.message), {
     from: 'now',
   })

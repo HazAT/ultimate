@@ -49,6 +49,8 @@ import { constants, DatabaseSync } from 'node:sqlite'
 import type { SQLInputValue } from 'node:sqlite'
 import { createBuild } from './build.ts'
 import { backUpBeforeSwap } from './swap-backup.ts'
+import { inspectAndMigrateStoreOnOpen, migrateChaptersBeforeOpen } from './migrate-v2.ts'
+import type { V2MigrationSummary } from '../lib/v2-migration.ts'
 import { spawn } from '../lib/spawn.ts'
 import { delegatedCore, isolateWork, workMemoryMax, workSpawn } from '../lib/cgroup.ts'
 import { applyHttpProxySettings, configureHttpDispatcher } from './http.ts'
@@ -224,6 +226,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
         raw: DatabaseSync
       }
     | undefined
+  let migrationSummary: V2MigrationSummary | undefined
   const holds = new Set<string>()
   const hold = (reason: string) => {
     holds.add(reason)
@@ -288,6 +291,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     skills: (cwd: string) => projectSkills({ ultimateRoot, projectRoot, userHome }, cwd).skills,
     hold,
     release,
+    v2Migration: () => migrationSummary,
     draining: drainer.current,
     restart: drainer.restart,
     images: await createNodePhotonImages(),
@@ -334,6 +338,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
           projectRoot,
           projectName(projectRoot, await projectSettings(projectRoot, userHome)),
         )
+        await migrateChaptersBeforeOpen(home)
         if (swappedIn) await backUpBeforeSwap(home, database)
         raw = new DatabaseSync(database, { timeout: 5000 })
         db = new NodeSqliteDatabase(raw)
@@ -392,6 +397,13 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
           } else await tx.doc(UiState, root.id)
           Object.assign(await tx.doc(AgentDoc, root.id), currentDefaultRootAgent)
         }, context)
+        migrationSummary = await inspectAndMigrateStoreOnOpen(
+          home,
+          storage,
+          harness,
+          root.id,
+          context,
+        )
         active = { harness, root, storage, db, raw }
         const openedHarness = harness
         if (holds.size > 0) openedHarness.hold()
@@ -401,6 +413,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
           root,
           async close() {
             active = undefined
+            migrationSummary = undefined
             await openedHarness.close(context)
             for (const execution of envs.values()) await execution.cleanup(context)
             envs.clear()
@@ -409,6 +422,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
         }
       } catch (error) {
         active = undefined
+        migrationSummary = undefined
         try {
           if (harness) await harness.close(context)
           else if (storage) await storage.close(context)
