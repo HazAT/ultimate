@@ -1,4 +1,4 @@
-import type { ConversationId, ToolSlot } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryRecord, LiveState, ToolSlot } from '@earendil-works/pi-durable'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { ChevronRight } from '@lucide/solid'
 import { cn } from 'cn'
@@ -12,14 +12,26 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
 import { deadline } from '../../../lib/timers.shared.ts'
-import { formatDuration, toolLine, useExtensions, useNow, WorkNarrator } from '../sdk/hooks.ts'
+import {
+  formatDuration,
+  ParkedRuns,
+  toolLine,
+  useCompact,
+  useConversation,
+  useExtensions,
+  useNow,
+  WorkNarrator,
+} from '../sdk/hooks.ts'
 import { Contribution, useProvided } from '../sdk/contribution.solid.tsx'
-import { partKey, partsOf, summarizeWorkRun } from './compact.ts'
+import { compactRows, partialIsWorkOnly, partKey, partsOf, summarizeWorkRun } from './compact.ts'
 import type { ActiveStep, CompactPart, WorkRun } from './compact.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { AssistantView, EntryView } from './entry.solid.tsx'
+import { LiveStatus, partialHasVisibleContent } from './live-status.solid.tsx'
+import { indexTools, partialOf, slotsOf, toolCallId } from './model.ts'
 import type { ToolResult } from './model.ts'
 import { reducedMotion } from './transcript-scroll.ts'
+import { textOf } from './user-text.ts'
 
 export type Row = CompactPart | (WorkRun & { key: string; prompt?: string })
 export type Item = Row
@@ -103,6 +115,7 @@ export function WorkRow(props: {
   results: Map<string, ToolResult>
   slots: Map<string, ToolSlot>
   busy: boolean
+  label?: string
 }) {
   const summary = createMemo(() =>
     summarizeWorkRun(
@@ -165,7 +178,7 @@ export function WorkRow(props: {
       open={props.open}
     >
       <CollapsibleTrigger
-        aria-label={`${props.open ? 'Hide' : 'Show'} work ${where()}`}
+        aria-label={`${props.open ? 'Hide' : 'Show'} work ${props.label ?? where()}`}
         class="group/meta flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm text-left font-mono text-[11px] text-muted-foreground/70 transition-colors hover:text-muted-foreground focus-visible:text-muted-foreground"
         data-ui="transcript-meta"
       >
@@ -304,5 +317,161 @@ export function WorkRow(props: {
         </div>
       </Show>
     </Collapsible>
+  )
+}
+
+const neverKeep = () => false
+const hasReplyText = (message: AssistantMessage | undefined) =>
+  !!message?.content.some((block) => block.type === 'text' && !!block.text.trim())
+
+export function useWorkRows(options: {
+  id: () => ConversationId | undefined
+  entries: () => readonly EntryRecord[]
+  busy: () => boolean
+  live: () => LiveState
+  always?: boolean
+}) {
+  const indexed = createMemo(() => indexTools(options.entries()))
+  const tools = createMemo(() => options.live().tools)
+  const slots = createMemo(() => slotsOf(tools()))
+  const partial = createMemo(() => partialOf(options.live()))
+  const visible = createMemo(() => {
+    const id = options.id()
+    const calls = indexed().calls
+    return options
+      .entries()
+      .filter(
+        (entry) =>
+          entry.conversationId === id &&
+          !(entry.kind === 'pi.tool-result' && calls.has(toolCallId(entry) ?? '')),
+      )
+  })
+  const compact = useCompact(options.always ? { always: true } : undefined)
+  const keeps = () => (options.always ? neverKeep : compact()?.keeps)
+  const workOnly = createMemo(() => {
+    const keep = keeps()
+    return !!keep && partialIsWorkOnly(partial(), keep)
+  })
+  const parked = useProvided(ParkedRuns, () => null)
+  const running = createMemo(
+    () =>
+      options.busy() &&
+      !(options.id() !== undefined && parked()?.has(options.id()!)) &&
+      !options.live().generation?.retry &&
+      !options.live().generation?.deferred,
+  )
+  const parts = createMemo(() => {
+    const keep = keeps()
+    if (!keep) return visible().map((entry) => ({ entry }))
+    const folding = compact()
+    const all = options.entries()
+    return compactRows(
+      visible(),
+      keep,
+      workOnly(),
+      folding?.quiet,
+      folding ? (entry) => folding.work(entry, all) : undefined,
+    )
+  })
+  const [unanchoredStart, setUnanchoredStart] = createSignal(false)
+  createEffect(
+    () => {
+      const first = parts()[0]
+      return !!first && 'work' in first && first.work.length === 0
+    },
+    (leading) => {
+      if (leading) setUnanchoredStart(true)
+    },
+  )
+  const rows = createMemo((): Row[] => {
+    const folded: Row[] = []
+    let prompt: string | undefined
+    for (const row of parts()) {
+      if ('work' in row) {
+        const previous = folded.at(-1)
+        const after = previous
+          ? itemKey(previous)
+          : row.work[0] && !unanchoredStart()
+            ? partKey(row.work[0])
+            : 'start'
+        folded.push({ ...row, prompt, key: `work-after:${after}` })
+      } else {
+        const message = row.entry.model?.[0]
+        if (message?.role === 'user') prompt = textOf(message.content)
+        folded.push(row)
+      }
+    }
+    return folded
+  })
+  return { results: () => indexed().results, slots, partial, visible, workOnly, running, rows }
+}
+
+export function LiveWork(props: { class?: string }) {
+  const conversation = useConversation()
+  const id = createMemo(() => conversation().id)
+  const busy = createMemo(() => conversation().busy)
+  const live = createMemo(() => conversation().live)
+  const entries = createMemo(() => conversation().entries)
+  const work = useWorkRows({ id, entries, busy, live, always: true })
+  const latest = createMemo(() => {
+    const tail = work.rows().at(-1)
+    return tail && 'work' in tail ? tail : undefined
+  })
+  const [open, setOpen] = createSignal(false)
+  const writing = () => work.running() && hasReplyText(work.partial()) && !work.workOnly()
+  const active = () =>
+    work.running() &&
+    !!latest() &&
+    (!work.partial() || work.workOnly() || !partialHasVisibleContent(work.partial()))
+  const run = () => (conversation().loading ? undefined : latest())
+  const status = () =>
+    conversation().loading
+      ? 'Starting…'
+      : writing()
+        ? 'Writing reply…'
+        : !run() && !busy()
+          ? 'Working…'
+          : undefined
+  return (
+    <div class={cn('flex min-w-0 flex-col gap-1.5', props.class)} data-ui="live-work-inlay">
+      <Show when={run()}>
+        {(current) => (
+          <WorkRow
+            busy={busy()}
+            conversationId={id()}
+            label={id() !== undefined ? `of #${id()}` : undefined}
+            onOpenChange={setOpen}
+            open={open()}
+            partial={work.workOnly() ? work.partial() : undefined}
+            prompt={current().prompt}
+            results={work.results()}
+            run={current()}
+            runKey={current().key}
+            slots={work.slots()}
+            working={active()}
+          />
+        )}
+      </Show>
+      <Show when={status()}>
+        {(label) => (
+          <span
+            class="flex items-center gap-2 font-mono text-[11px] text-muted-foreground/70"
+            data-ui="live-work-status"
+          >
+            <span class="size-1.5 shrink-0 animate-pulse-dot rounded-full bg-brand" />
+            <Shimmer class="leading-none">{label()}</Shimmer>
+          </span>
+        )}
+      </Show>
+      <Show when={!conversation().loading && busy() && !writing() && (!run() || !work.running())}>
+        <LiveStatus
+          busy={busy()}
+          id={id()}
+          live={live()}
+          partial={run() ? work.partial() : undefined}
+          suppressWorking={!!run()}
+        />
+      </Show>
+    </div>
   )
 }
