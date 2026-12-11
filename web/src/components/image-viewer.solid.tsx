@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog.solid.tsx'
 import { Slider } from '@/components/ui/slider.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
+import { ExternalLinkDialog } from './external-link-dialog.solid.tsx'
 import { deadline } from '../../../lib/timers.shared.ts'
 import { errorMessage, formatBytes, notify } from '../sdk/hooks.ts'
 import {
@@ -61,11 +62,13 @@ export function ZoomImage(props: {
 }) {
   const [shown, setShown] = createSignal<Shown>()
   const [open, setOpen] = createSignal(false)
+  const [confirming, setConfirming] = createSignal<string>()
   let trigger: HTMLElement | undefined
   return (
     <Dialog
       onOpenChange={(next) => {
         if (next && trigger) setShown(shownFrom(trigger))
+        setConfirming(undefined)
         setOpen(next)
       }}
       open={open()}
@@ -87,7 +90,19 @@ export function ZoomImage(props: {
       >
         <Show when={shown()}>
           {(current) => (
-            <ImageViewer onClose={() => setOpen(false)} onStep={setShown} shown={current()} />
+            <ImageViewer
+              confirming={confirming()}
+              onClose={() => {
+                setConfirming(undefined)
+                setOpen(false)
+              }}
+              onConfirm={setConfirming}
+              onStep={(next) => {
+                setConfirming(undefined)
+                setShown(next)
+              }}
+              shown={current()}
+            />
           )}
         </Show>
       </DialogContent>
@@ -95,7 +110,13 @@ export function ZoomImage(props: {
   )
 }
 
-function ImageViewer(props: { shown: Shown; onStep: (shown: Shown) => void; onClose: () => void }) {
+function ImageViewer(props: {
+  shown: Shown
+  confirming: string | undefined
+  onConfirm: (href: string | undefined) => void
+  onStep: (shown: Shown) => void
+  onClose: () => void
+}) {
   const [zoom, setZoom] = createSignal<'fit' | number>('fit')
   const [loaded, setLoaded] = createSignal<Size & { src: string }>()
   const [broken, setBroken] = createSignal<string>()
@@ -186,7 +207,14 @@ function ImageViewer(props: { shown: Shown; onStep: (shown: Shown) => void; onCl
       'keydown',
       (event) => {
         const key = keys[event.key]
-        if (!key || event.metaKey || event.ctrlKey || event.altKey) return
+        if (
+          !key ||
+          props.confirming !== undefined ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.altKey
+        )
+          return
         if (
           event.key.startsWith('Arrow') &&
           event.target instanceof Element &&
@@ -226,7 +254,8 @@ function ImageViewer(props: { shown: Shown; onStep: (shown: Shown) => void; onCl
     if (!src) return
     const url = new URL(src, location.href)
     if (url.protocol === 'http:' || url.protocol === 'https:') {
-      window.open(url.href, '_blank', 'noopener,noreferrer')
+      if (url.origin === location.origin) window.open(url.href, '_blank', 'noopener,noreferrer')
+      else props.onConfirm(url.href)
       return
     }
     try {
@@ -315,6 +344,7 @@ function ImageViewer(props: { shown: Shown; onStep: (shown: Shown) => void; onCl
   return (
     <>
       <DialogTitle class="sr-only">{caption() || 'Image'}</DialogTitle>
+      <ExternalLinkDialog href={props.confirming} onClose={() => props.onConfirm(undefined)} />
       <div class="flex h-11 shrink-0 items-center gap-1 border-b border-border/60 pr-1.5 pl-3 font-mono text-[12px] text-muted-foreground">
         <Show when={count() > 1}>
           <span class="shrink-0 text-foreground/90">
