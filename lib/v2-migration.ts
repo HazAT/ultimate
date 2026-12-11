@@ -62,6 +62,7 @@ export type V2MigrationSummary = {
   deliveryTasksMigrated?: number
   abortedTasks: AbortedLegacyTask[]
   openPlans: number
+  openPlanConversations?: number[]
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`

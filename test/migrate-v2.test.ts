@@ -478,7 +478,31 @@ describe('main -> v2 migration', () => {
     await expect(migrateChaptersBeforeOpen(pending)).rejects.toThrow(/pending-chapter\.json/)
     expect(existsSync(join(pending, PENDING_CHAPTER_FILE))).toBe(true)
 
-    // 7. Crash recovery: chapters.json already deleted after backup+marker completed, leftover chapters/ is cleaned up.
+    // 7. Interior SQLite corruption (schema page intact, data page damaged, active === the-beginning)
+    const damagedPage = await temp('ultimate-damaged-page-')
+    const damagedDb = join(damagedPage, 'state.sqlite')
+    await createMinimalUltimateDb(damagedDb, 'x'.repeat(20_000))
+    const bytes = await readFile(damagedDb)
+    expect(bytes.length).toBeGreaterThan(8192)
+    // Corrupt the last data page while keeping page 1 (SQLite header + sqlite_master schema) intact.
+    bytes.fill(0xff, bytes.length - 4096)
+    await writeFile(damagedDb, bytes)
+    await mkdir(join(damagedPage, CHAPTERS_DIR, 'other'), { recursive: true })
+    await writeFile(
+      join(damagedPage, CHAPTERS_FILE),
+      JSON.stringify({
+        active: 'the-beginning',
+        chapters: [{ name: 'the-beginning' }, { name: 'other' }],
+      }),
+    )
+    await expect(migrateChaptersBeforeOpen(damagedPage)).rejects.toThrow(
+      /failed SQLite integrity check|not readable as SQLite/,
+    )
+    expect(existsSync(join(damagedPage, CHAPTERS_FILE))).toBe(true)
+    expect(existsSync(join(damagedPage, CHAPTERS_DIR, 'other'))).toBe(true)
+    expect(existsSync(join(damagedPage, 'backups'))).toBe(false)
+
+    // 8. Crash recovery: chapters.json already deleted after backup+marker completed, leftover chapters/ is cleaned up.
     const crashed = await temp('ultimate-crashed-cleanup-')
     await mkdir(join(crashed, CHAPTERS_DIR, 'old-chapter'), { recursive: true })
     await mkdir(join(crashed, 'backups', 'pre-v2-done'), { recursive: true })
@@ -515,6 +539,8 @@ describe('main -> v2 migration', () => {
     let keepWarmId!: TaskId
     let acpAnchorId!: TaskId
     let acpTurnId!: TaskId
+    let mixedDeletedOwnerId!: TaskId
+    let survivingOwnedChildId!: TaskId
     let customTaskId!: TaskId
     let firedDeliveryId!: TaskId
     let retiredDeliveryId!: TaskId
@@ -608,6 +634,23 @@ describe('main -> v2 migration', () => {
         {},
         { ownership: { kind: 'task', taskId: acpAnchorId }, conversationId: ROOT_CONVERSATION_ID },
       )
+      mixedDeletedOwnerId = await tx.createTask(
+        legacyTask('acp.anchor'),
+        {},
+        {
+          ownership: { kind: 'conversation' },
+          conversationId: ROOT_CONVERSATION_ID,
+          background: true,
+        },
+      )
+      survivingOwnedChildId = await tx.createTask(
+        legacyTask('custom.surviving-child'),
+        {},
+        {
+          ownership: { kind: 'task', taskId: mixedDeletedOwnerId },
+          conversationId: ROOT_CONVERSATION_ID,
+        },
+      )
       customTaskId = await tx.createTask(
         legacyTask('custom.user-extension-task'),
         {},
@@ -700,12 +743,14 @@ describe('main -> v2 migration', () => {
     // No backups created for single-chapter home.
     expect(existsSync(join(home, 'backups'))).toBe(false)
 
-    // Deleted-kind tasks orphaned; custom task untouched!
+    // Deleted-kind tasks orphaned; custom task AND mixed-kind deleted owner with surviving child stay untouched!
     const states = await run.opened.harness.commit(
       async (tx) => ({
         keepWarm: (await tx.task(keepWarmId))?.state,
         acpAnchor: (await tx.task(acpAnchorId))?.state,
         acpTurn: (await tx.task(acpTurnId))?.state,
+        mixedOwner: (await tx.task(mixedDeletedOwnerId))?.state,
+        survivingChild: (await tx.task(survivingOwnedChildId))?.state,
         custom: (await tx.task(customTaskId))?.state,
       }),
       context,
@@ -722,6 +767,8 @@ describe('main -> v2 migration', () => {
       status: 'terminal',
       outcome: { status: 'orphaned', reason: 'missing_task' },
     })
+    expect(states.mixedOwner?.status).not.toBe('terminal')
+    expect(states.survivingChild?.status).not.toBe('terminal')
     expect(states.custom?.status).not.toBe('terminal')
 
     // Deliver v1 tasks migrated and completed without faulting: 'fired' schedule delivers; 'escalated' and script retire.
@@ -806,6 +853,13 @@ describe('main -> v2 migration', () => {
     expect(inbox?.items[1].text).toContain('1 open plan')
     expect(inbox?.items[1].text).toContain('migrate-to-v2')
 
+    const recorded = await run.opened.harness.snapshot(
+      V2MigrationRecorded,
+      ROOT_CONVERSATION_ID,
+      context,
+    )
+    expect(recorded?.summary?.openPlanConversations).toEqual([targetConversation])
+
     // Restart is a pure no-op: no second notice, no duplicate to-do.
     await run.stop()
     await run.start()
@@ -850,5 +904,54 @@ describe('main -> v2 migration', () => {
     expect(
       (await run.opened.harness.snapshot(Inbox, ROOT_CONVERSATION_ID, context))?.items,
     ).toHaveLength(1)
+  })
+
+  it('persists the migration marker before aborting orphan tasks so a crash before inbox opens still records the to-do', async () => {
+    const home = await temp('ultimate-crash-before-inbox-')
+    const scratch = await temp('ultimate-crash-seed-')
+    const seeder = await prepareHarness({
+      ultimateRoot: scratch,
+      userHome: scratch,
+      home,
+      faux: fauxProvider(),
+    })
+    const seeded = await seeder.open(false)
+    let keepWarmId!: TaskId
+    await seeded.harness.commit(async (tx) => {
+      keepWarmId = await tx.createTask(
+        legacyTask('keep-warm.ping'),
+        {},
+        {
+          ownership: { kind: 'conversation' },
+          conversationId: ROOT_CONVERSATION_ID,
+          background: true,
+        },
+      )
+    }, context)
+    await seeded.close()
+
+    // First boot opens the harness (aborting the orphan task) and closes BEFORE inbox.onOpen runs (simulating crash).
+    const firstBoot = await prepareHarness({
+      ultimateRoot: scratch,
+      userHome: scratch,
+      home,
+      faux: fauxProvider(),
+    })
+    const crashed = await firstBoot.open(false)
+    expect(existsSync(join(home, V2_MIGRATION_MARKER))).toBe(true)
+    const orphanAfterFirst = await crashed.harness.commit((tx) => tx.task(keepWarmId), context)
+    expect(orphanAfterFirst?.state).toEqual({
+      status: 'terminal',
+      outcome: { status: 'orphaned', reason: 'missing_task' },
+    })
+    await crashed.close()
+
+    // Next boot with inbox loaded recovers the marker and writes the single migration to-do even though 0 orphans remain.
+    const run = await openWithExtensions(home)
+    const inbox = await run.opened.harness.snapshot(Inbox, ROOT_CONVERSATION_ID, context)
+    expect(inbox?.items).toHaveLength(1)
+    expect(inbox?.items[0].text).toContain('1 orphan task aborted')
+    expect(inbox?.items[0].text).toContain('migrate-to-v2')
+    expect(existsSync(join(home, V2_MIGRATION_MARKER))).toBe(false)
   })
 })

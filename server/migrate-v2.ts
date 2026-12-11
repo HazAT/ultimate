@@ -9,6 +9,7 @@ import type {
   Harness,
   JsonObject,
   Storage,
+  TaskId,
   TaskRecord,
 } from '@earendil-works/pi-durable'
 import type { JsonValue } from '@earendil-works/chord/json'
@@ -100,11 +101,13 @@ function verifyUltimateDatabase(file: string, label: string) {
       `Cannot migrate chapters: ${label} (${file}) is empty. Refusing to fall back to chapter 1; restore from backup before starting Ultimate.`,
     )
   let hasConversations: unknown
+  let integrity: Record<string, unknown>[]
   try {
     using db = new DatabaseSync(file, { readOnly: true })
     hasConversations = db
       .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'conversations'")
       .get()
+    integrity = db.prepare('PRAGMA quick_check').all()
   } catch (error) {
     throw new Error(
       `Cannot migrate chapters: ${label} (${file}) is not readable as SQLite (${error instanceof Error ? error.message : String(error)}). Original files were left untouched.`,
@@ -114,6 +117,10 @@ function verifyUltimateDatabase(file: string, label: string) {
   if (!hasConversations)
     throw new Error(
       `Cannot migrate chapters: ${label} (${file}) is missing the conversations table. Refusing to migrate; original files were left untouched.`,
+    )
+  if (integrity.length !== 1 || integrity[0]?.quick_check !== 'ok')
+    throw new Error(
+      `Cannot migrate chapters: ${label} (${file}) failed SQLite integrity check (${integrity.map((row) => (typeof row.quick_check === 'string' ? row.quick_check : 'error')).join('; ')}). Refusing to migrate; original files were left untouched.`,
     )
 }
 
@@ -273,11 +280,11 @@ function hasOpenPlanEpic(value: JsonObject): boolean {
   })
 }
 
-async function countOpenPlans(
+async function findOpenPlanConversations(
   storage: Pick<Storage, 'scanConversations' | 'findDocument' | 'document'>,
   context: Context,
-) {
-  let open = 0
+): Promise<number[]> {
+  const open: number[] = []
   let cursor: Cursor | undefined
   do {
     const page = await storage.scanConversations({}, 256, cursor, context)
@@ -292,7 +299,7 @@ async function countOpenPlans(
       )
       if (!record) continue
       const stored = await storage.document(record.id, 'current', context)
-      if (stored && hasOpenPlanEpic(stored.value)) open++
+      if (stored && hasOpenPlanEpic(stored.value)) open.push(Number(conversation.id))
     }
     cursor = page.next
   } while (cursor)
@@ -315,6 +322,38 @@ async function scanNonTerminalTasks(
   return tasks
 }
 
+async function ownersOfSurvivingTasks(
+  liveTasks: readonly TaskRecord<JsonValue, JsonValue, JsonValue>[],
+  storage: Pick<Storage, 'conversation'>,
+  context: Context,
+): Promise<Set<number>> {
+  const byId = new Map(liveTasks.map((task) => [Number(task.id), task]))
+  const conversationOwners = new Map<ConversationId, TaskId | undefined>()
+  const parentOf = async (
+    task: TaskRecord<JsonValue, JsonValue, JsonValue>,
+  ): Promise<TaskId | undefined> => {
+    if (task.owner !== undefined) return task.owner
+    if (task.background) return undefined
+    if (!conversationOwners.has(task.conversationId)) {
+      const conversation = await storage.conversation(task.conversationId, context)
+      conversationOwners.set(task.conversationId, conversation?.owner?.taskId)
+    }
+    return conversationOwners.get(task.conversationId)
+  }
+  const protectedOwners = new Set<number>()
+  for (const task of liveTasks) {
+    if (DELETED_MAIN_TASK_KINDS.has(task.kind)) continue
+    let current: TaskRecord<JsonValue, JsonValue, JsonValue> | undefined = task
+    while (current) {
+      const ownerId = await parentOf(current)
+      if (ownerId === undefined || protectedOwners.has(Number(ownerId))) break
+      protectedOwners.add(Number(ownerId))
+      current = byId.get(Number(ownerId))
+    }
+  }
+  return protectedOwners
+}
+
 function dedupeAbortedTasks(tasks: AbortedLegacyTask[]): AbortedLegacyTask[] {
   const seen = new Map<number, AbortedLegacyTask>()
   for (const task of tasks) seen.set(task.id, task)
@@ -323,7 +362,10 @@ function dedupeAbortedTasks(tasks: AbortedLegacyTask[]): AbortedLegacyTask[] {
 
 export async function inspectAndMigrateStoreOnOpen(
   home: string,
-  storage: Pick<Storage, 'findDocument' | 'document' | 'scanTasks' | 'scanConversations'>,
+  storage: Pick<
+    Storage,
+    'findDocument' | 'document' | 'scanTasks' | 'scanConversations' | 'conversation'
+  >,
   harness: Pick<Harness, 'abortTask'>,
   rootId: ConversationId,
   context: Context,
@@ -378,20 +420,25 @@ export async function inspectAndMigrateStoreOnOpen(
   const deliveryTasksMigrated = liveTasks.filter(
     (task) => task.kind === 'ultimate.automation-delivery' && task.version === 1,
   ).length
+  const protectedOwners = await ownersOfSurvivingTasks(liveTasks, storage, context)
   const orphanTasks = liveTasks
-    .filter((task) => DELETED_MAIN_TASK_KINDS.has(task.kind))
+    .filter(
+      (task) => DELETED_MAIN_TASK_KINDS.has(task.kind) && !protectedOwners.has(Number(task.id)),
+    )
     .toSorted((a, b) => Number(b.id) - Number(a.id))
-  const abortedTasks: AbortedLegacyTask[] = []
-  for (const task of orphanTasks) {
-    await harness.abortTask(task.id, context)
-    abortedTasks.push({ id: Number(task.id), kind: task.kind })
-  }
+  const plannedAbortedTasks: AbortedLegacyTask[] = orphanTasks.map((task) => ({
+    id: Number(task.id),
+    kind: task.kind,
+  }))
 
   const chapters = marker?.chapters
   const mergedTodosMigrated = Boolean(todosMigrated || marker?.todosMigrated)
   const mergedDropped = [...new Set([...(marker?.droppedAutomations ?? []), ...droppedAutomations])]
   const mergedDelivery = Math.max(deliveryTasksMigrated, marker?.deliveryTasksMigrated ?? 0)
-  const mergedAborted = dedupeAbortedTasks([...(marker?.abortedTasks ?? []), ...abortedTasks])
+  const mergedAborted = dedupeAbortedTasks([
+    ...(marker?.abortedTasks ?? []),
+    ...plannedAbortedTasks,
+  ])
 
   const migrated = Boolean(
     chapters ||
@@ -402,15 +449,17 @@ export async function inspectAndMigrateStoreOnOpen(
   )
   if (!migrated) return undefined
 
-  const openPlans = await countOpenPlans(storage, context)
+  const openPlanConversations = await findOpenPlanConversations(storage, context)
   const summary: V2MigrationSummary = {
     ...(chapters ? { chapters } : {}),
     ...(mergedTodosMigrated ? { todosMigrated: true } : {}),
     droppedAutomations: mergedDropped,
     ...(mergedDelivery > 0 ? { deliveryTasksMigrated: mergedDelivery } : {}),
     abortedTasks: mergedAborted,
-    openPlans,
+    openPlans: openPlanConversations.length,
+    ...(openPlanConversations.length > 0 ? { openPlanConversations } : {}),
   }
   await writeJson(markerFile, summary)
+  for (const task of orphanTasks) await harness.abortTask(task.id, context)
   return summary
 }
