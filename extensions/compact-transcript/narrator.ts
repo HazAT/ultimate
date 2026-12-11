@@ -26,7 +26,7 @@ export function buildNarratorPrompt(request: NarrateRequest): string {
         )
         .join('\n')}`
     : ''
-  return context + recent.slice(0, 1800 - context.length - latest.length) + latest
+  return context + recent.slice(0, Math.max(0, 1800 - context.length - latest.length)) + latest
 }
 
 export function cleanNarratorLine(raw: string): string | undefined {
@@ -140,6 +140,7 @@ export function createNarrator({
         if (!answer.ok) return fail(answer.reason)
         const line = cleanNarratorLine(answer.text)
         if (!line) return fail('error')
+        cache.delete(key)
         cache.set(key, { line, fingerprint })
         if (cache.size > maxCacheEntries) cache.delete(cache.keys().next().value!)
         return { ok: true, line }
