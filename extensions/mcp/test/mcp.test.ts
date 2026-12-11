@@ -1,7 +1,8 @@
 import { createServer } from 'node:http'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { McpClient, McpTimeoutError } from '@earendil-works/pi-mcp'
 import mcp, { actions, secrets } from '../server.ts'
 import { actions as secretActions } from '../../secrets/server.ts'
 import { writeSecret } from '../../secrets/store.ts'
@@ -327,4 +328,62 @@ it('declares each ${NAME} of the configured servers as a secret, missing until i
 
   await writeSecret(root, 'CF_ACCESS_CLIENT_ID', 'id')
   expect(await list()).toMatchObject([{ name: 'CF_ACCESS_CLIENT_ID', set: true }])
+})
+
+it('restarts a stdio server whose call timed out, so a hung process does not keep failing', async () => {
+  const root = await temp()
+  cleanup.push(() => removeTemp(root))
+  const script = join(root, 'server.mjs')
+  // A minimal stdio server that appends a line to starts.log each time it is spawned.
+  await writeFile(
+    script,
+    `import { appendFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+appendFileSync(${JSON.stringify(join(root, 'starts.log'))}, 'start\\n')
+const results = {
+  initialize: (p) => ({ protocolVersion: p.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'hang', version: '1' } }),
+  'tools/list': () => ({ tools: [{ name: 'echo', inputSchema: { type: 'object' } }] }),
+}
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const message = JSON.parse(line)
+  if (message.id === undefined || !results[message.method]) return
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: results[message.method](message.params) }) + '\\n')
+})
+`,
+  )
+  await mkdir(join(root, '.ultimate'), { recursive: true })
+  await writeFile(
+    join(root, '.ultimate/settings.json'),
+    JSON.stringify({ mcpServers: { hang: { command: process.execPath, args: [script] } } }),
+  )
+  const closers: (() => Promise<void>)[] = []
+  const host = createTestExtensionHost({
+    userHome: root,
+    projectRoot: root,
+    projectSettings: async () => ({}),
+    onOpen: (callback: () => Promise<void>) => void callback(),
+    onClose: (callback: () => Promise<void>) => closers.push(callback),
+  })
+  const [tool] = (await mcp(host)).tools!
+  cleanup.push(async () => {
+    for (const close of closers) await close()
+  })
+  const status = () => actions.status(null, { host } as never) as unknown as McpServerStatus[]
+  const starts = async () =>
+    (await readFile(join(root, 'starts.log'), 'utf8')).split('\n').length - 1
+  await until(() => status()[0]?.state === 'connected')
+  expect(await starts()).toBe(1)
+
+  // The real limit is 10 minutes without progress; the server never answers tools/call, so time it out at once.
+  const timedOut = vi
+    .spyOn(McpClient.prototype, 'callTool')
+    .mockRejectedValueOnce(new McpTimeoutError(600_000))
+  const result = await tool.execute(
+    { server: 'hang', tool: 'echo', args: {} },
+    {} as never,
+    { abortSignal: new AbortController().signal } as never,
+  )
+  timedOut.mockRestore()
+  expect(JSON.stringify(result)).toContain('MCP hang/echo failed')
+  await until(async () => (await starts()) === 2 && status()[0]?.state === 'connected')
 })

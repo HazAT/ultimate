@@ -444,7 +444,8 @@ export default async function mcp(host: ExtensionHost) {
                   error instanceof McpTimeoutError ||
                   error instanceof McpAbortError
                 )
-                if (brokenConnectionNoResend && server.client === client)
+                const hungProcess = error instanceof McpTimeoutError && server.transport === 'stdio'
+                if ((brokenConnectionNoResend || hungProcess) && server.client === client)
                   rebuiltOnOpen('open reconnects every configured MCP server', restart(server))
                 const message = redact(server, error)
                 const hint =
