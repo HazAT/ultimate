@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -223,6 +224,8 @@ it('enforces dirty tree, branch, sync, duplicate tag, empty range, and check gat
 
   const other = await secondClone()
   await commitAndPush(other, { 'upstream.txt': 'new\n' }, 'feat: upstream change')
+  await expect(planRelease(clone)).rejects.toThrow(/behind origin\/main/)
+  await git(clone, 'fetch', '-q', 'origin')
   await expect(planRelease(clone)).rejects.toThrow(/1 commit behind origin\/main/)
   await git(clone, 'pull', '--ff-only', '-q')
 
@@ -290,4 +293,66 @@ it('rolls back local commit and tag when atomic push loses a race with origin', 
     version: string
   }
   expect(pkg.version).toBe('2026.12.0')
+})
+
+it('keeps planRelease read-only, rejects HEAD/branch movement during checks, and excludes merge commits from notes', async () => {
+  const { remote, clone, commitAndPush, secondClone } = await setupRepo()
+
+  expect(existsSync(join(clone, '.git/FETCH_HEAD'))).toBe(false)
+  const firstPlan = await planRelease(clone, { now: new Date('2026-12-11T12:00:00Z') })
+  expect(firstPlan.tag).toBe('v2026.12.0')
+  expect(existsSync(join(clone, '.git/FETCH_HEAD'))).toBe(false)
+
+  const other = await secondClone()
+  const otherFirst = await planRelease(other, { now: new Date('2026-12-11T12:00:00Z') })
+  await applyRelease(otherFirst, { runChecks: okChecks })
+
+  await commitAndPush(clone, { 'feature.txt': 'one\n' }, 'feat: one')
+  expect(await git(clone, 'tag', '-l')).toBe('')
+  const nextPlan = await planRelease(clone, { now: new Date('2026-12-11T12:00:00Z') })
+  expect(nextPlan.latestTag).toBe('v2026.12.0')
+  expect(nextPlan.tag).toBe('v2026.12.1')
+  expect(await git(clone, 'tag', '-l')).toBe('')
+  expect(existsSync(join(clone, '.git/FETCH_HEAD'))).toBe(false)
+
+  await expect(
+    applyRelease(nextPlan, {
+      runChecks: async () => {
+        await writeFile(join(clone, 'moved.txt'), 'moved\n')
+        await git(clone, 'add', 'moved.txt')
+        await git(clone, 'commit', '-q', '-m', 'chore: concurrent commit')
+      },
+    }),
+  ).rejects.toThrow(/Repository moved before release/)
+  expect(await git(clone, 'tag', '-l', 'v2026.12.1')).toBe('')
+  expect(await git(remote, 'tag', '-l', 'v2026.12.1')).toBe('')
+  await git(clone, 'reset', '--hard', '-q', nextPlan.head)
+
+  await expect(
+    applyRelease(nextPlan, {
+      runChecks: async () => {
+        await git(clone, 'checkout', '-q', '-b', 'side')
+      },
+    }),
+  ).rejects.toThrow(/Repository moved before release/)
+  expect(await git(clone, 'symbolic-ref', '--short', 'HEAD')).toBe('side')
+  await git(clone, 'checkout', '-q', 'main')
+
+  await applyRelease(nextPlan, { runChecks: okChecks })
+  const mergeOnly = await git(
+    clone,
+    'commit-tree',
+    '-p',
+    'HEAD',
+    '-p',
+    'HEAD~1',
+    '-m',
+    'Merge empty-branch',
+    'HEAD^{tree}',
+  )
+  await git(clone, 'reset', '--hard', '-q', mergeOnly)
+  await git(clone, 'push', '-q', 'origin', 'main')
+  const mergeOnlyPlan = await planRelease(clone, { now: new Date('2026-12-11T12:00:00Z') })
+  expect(mergeOnlyPlan.commits).toEqual([])
+  expect(mergeOnlyPlan.notes).not.toContain('Merge empty-branch')
 })

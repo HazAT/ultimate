@@ -7,12 +7,11 @@ import {
   compareVersion,
   nextCalVer,
   parseVersion,
-  pickLatestReleaseTag,
+  RELEASE_TAG_RE,
   RELEASE_VERSION_RE,
 } from '../lib/calver.ts'
 import { ignoring, isExitCode, meansNone } from '../lib/errors.shared.ts'
 import { exec } from '../lib/exec.ts'
-import { defaultRemote, fetchOrigin } from '../lib/fast-forward.ts'
 import type { Git } from '../lib/fast-forward.ts'
 import { writeJson } from '../lib/json-file.ts'
 
@@ -164,28 +163,18 @@ async function commitsForRelease(
 ): Promise<{ commits: ReleaseCommit[]; totalCommits: number }> {
   const range = latestCommit ? `${latestCommit}..HEAD` : 'HEAD'
   const fetchCap = MAX_RELEASE_NOTES_COMMITS + 20
-  const [nonMergeCountRaw, nonMergeLog] = await Promise.all([
+  const [countRaw, log] = await Promise.all([
     runGit('rev-list', '--count', '--no-merges', range),
     runGit('log', '--no-merges', `--max-count=${fetchCap}`, '--format=%H%x09%h%x09%s', range),
   ])
-  const parsedNonMerge = parseLogLines(nonMergeLog)
-  const filteredNonMerge = parsedNonMerge.filter(
-    (commit) => !commit.subject.startsWith('release: v'),
-  )
-  if (filteredNonMerge.length) {
-    const skipped = parsedNonMerge.length - filteredNonMerge.length
-    const totalCommits = Math.max(filteredNonMerge.length, Number(nonMergeCountRaw) - skipped)
-    return {
-      commits: filteredNonMerge.slice(0, MAX_RELEASE_NOTES_COMMITS),
-      totalCommits,
-    }
+  const parsed = parseLogLines(log)
+  const filtered = parsed.filter((commit) => !commit.subject.startsWith('release: v'))
+  const skipped = parsed.length - filtered.length
+  const totalCommits = Math.max(filtered.length, Number(countRaw) - skipped)
+  return {
+    commits: filtered.slice(0, MAX_RELEASE_NOTES_COMMITS),
+    totalCommits,
   }
-  const [allCountRaw, allLog] = await Promise.all([
-    runGit('rev-list', '--count', range),
-    runGit('log', `--max-count=${MAX_RELEASE_NOTES_COMMITS}`, '--format=%H%x09%h%x09%s', range),
-  ])
-  const commits = parseLogLines(allLog)
-  return { commits, totalCommits: Math.max(commits.length, Number(allCountRaw)) }
 }
 
 async function migrationsForRelease(
@@ -209,6 +198,91 @@ async function migrationsForRelease(
     .toSorted()
 }
 
+async function readOriginState(runGit: Git) {
+  const output = await runGit('ls-remote', '--symref', 'origin', 'HEAD', 'refs/tags/*')
+  let branch: string | undefined
+  let remoteHead: string | undefined
+  const rawTags = new Map<string, string>()
+  const peeledTags = new Map<string, string>()
+  for (const line of output.split('\n')) {
+    if (!line) continue
+    const symref = /^ref: refs\/heads\/(\S+)\tHEAD$/.exec(line)
+    if (symref) {
+      branch = symref[1]
+      continue
+    }
+    const [sha, ref] = line.split('\t')
+    if (!sha || !ref) continue
+    if (ref === 'HEAD') remoteHead = sha
+    else if (ref.startsWith('refs/tags/')) {
+      const name = ref.slice('refs/tags/'.length)
+      if (name.endsWith('^{}')) peeledTags.set(name.slice(0, -3), sha)
+      else rawTags.set(name, sha)
+    }
+  }
+  if (!branch || !remoteHead)
+    throw new Error('origin has no default branch HEAD; check git remote origin')
+  const remoteTags = new Map<string, string>()
+  for (const [name, sha] of rawTags) remoteTags.set(name, peeledTags.get(name) ?? sha)
+  return { branch, remoteHead, remoteTags }
+}
+
+async function isAncestor(runGit: Git, ancestor: string, descendant: string): Promise<boolean> {
+  return runGit('merge-base', '--is-ancestor', ancestor, descendant).then(
+    () => true,
+    (error: unknown) => {
+      if (isExitCode(1)(error) || isExitCode(128)(error)) return false
+      throw error
+    },
+  )
+}
+
+async function latestPublishedRelease(runGit: Git, remoteTags: ReadonlyMap<string, string>) {
+  const candidates = [...remoteTags.entries()]
+    .filter(([name]) => RELEASE_TAG_RE.test(name))
+    .map(([tag, commit]) => ({ tag, commit, version: parseVersion(tag)! }))
+    .toSorted((a, b) => compareVersion(b.version, a.version))
+  for (const candidate of candidates) {
+    if (await isAncestor(runGit, candidate.commit, 'HEAD'))
+      return { tag: candidate.tag, commit: candidate.commit }
+  }
+  return undefined
+}
+
+async function ensureSyncedWithOrigin(
+  runGit: Git,
+  branch: string,
+  head: string,
+  remoteHead: string,
+) {
+  if (head === remoteHead) return
+  const hasRemoteCommit = await runGit('cat-file', '-e', `${remoteHead}^{commit}`).then(
+    () => true,
+    ignoring(isExitCode(1), isExitCode(128)),
+  )
+  if (!hasRemoteCommit)
+    throw new Error(
+      `${branch} is behind origin/${branch} (${remoteHead.slice(0, 7)}); pull before releasing`,
+    )
+  const [ahead = 0, behind = 0] = (
+    await runGit('rev-list', '--left-right', '--count', `HEAD...${remoteHead}`)
+  )
+    .split(/\s+/)
+    .map(Number)
+  if (behind > 0 && ahead > 0)
+    throw new Error(
+      `${branch} has diverged from origin/${branch} (${ahead} ahead, ${behind} behind); sync before releasing`,
+    )
+  if (behind > 0)
+    throw new Error(
+      `${branch} is ${behind} ${behind === 1 ? 'commit' : 'commits'} behind origin/${branch}; pull before releasing`,
+    )
+  if (ahead > 0)
+    throw new Error(
+      `${branch} has ${ahead} unpushed ${ahead === 1 ? 'commit' : 'commits'} ahead of origin/${branch}; push or land them before releasing`,
+    )
+}
+
 export async function planRelease(
   dir: string,
   options: { version?: string; notes?: string; now?: Date } = {},
@@ -217,8 +291,10 @@ export async function planRelease(
   const runGit = gitIn(root)
   if (await runGit('status', '--porcelain'))
     throw new Error('Working tree is not clean; commit or remove changes before releasing')
-  await fetchOrigin(runGit)
-  const { remote: originDefault, branch } = await defaultRemote(runGit)
+  if ((await runGit('rev-parse', '--is-shallow-repository')) === 'true')
+    throw new Error('Cannot release from a shallow clone; run git fetch --unshallow first')
+  const { branch, remoteHead, remoteTags } = await readOriginState(runGit)
+  const originDefault = `origin/${branch}`
   const current = await runGit('symbolic-ref', '--quiet', '--short', 'HEAD').catch(
     ignoring(isExitCode(1)),
   )
@@ -226,43 +302,12 @@ export async function planRelease(
     throw new Error(
       `Releases run only from the default branch (${branch}), not ${current || 'a detached HEAD'}`,
     )
-  const [ahead = 0, behind = 0] = (
-    await runGit('rev-list', '--left-right', '--count', `HEAD...${originDefault}`)
-  )
-    .split(/\s+/)
-    .map(Number)
-  if (behind > 0)
-    throw new Error(
-      `${branch} is ${behind} ${behind === 1 ? 'commit' : 'commits'} behind ${originDefault}; pull before releasing`,
-    )
-  if (ahead > 0)
-    throw new Error(
-      `${branch} has ${ahead} unpushed ${ahead === 1 ? 'commit' : 'commits'} ahead of ${originDefault}; push or land them before releasing`,
-    )
   const head = await runGit('rev-parse', 'HEAD')
-  const remoteTags = new Set(
-    (await runGit('ls-remote', '--tags', 'origin'))
-      .split('\n')
-      .filter(Boolean)
-      .map((line) =>
-        line
-          .split('\t')[1]
-          ?.replace(/^refs\/tags\//, '')
-          .replace(/\^\{\}$/, ''),
-      )
-      .filter((name): name is string => Boolean(name)),
-  )
-  const mergedPublishedTags = (await runGit('tag', '--merged', originDefault, '-l', 'v*'))
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((name) => Boolean(name) && remoteTags.has(name))
-  const latestTag = pickLatestReleaseTag(mergedPublishedTags)
-  const latestCommit = latestTag
-    ? await runGit('rev-parse', `refs/tags/${latestTag}^{commit}`)
-    : undefined
-  if (latestCommit && latestCommit === head)
-    throw new Error(`Nothing new to release: HEAD is already tagged ${latestTag}`)
-  const version = resolveVersion(latestTag, options.version, options.now)
+  await ensureSyncedWithOrigin(runGit, branch, head, remoteHead)
+  const latest = await latestPublishedRelease(runGit, remoteTags)
+  if (latest && latest.commit === head)
+    throw new Error(`Nothing new to release: HEAD is already tagged ${latest.tag}`)
+  const version = resolveVersion(latest?.tag, options.version, options.now)
   const tag = `v${version}`
   if (remoteTags.has(tag))
     throw new Error(
@@ -279,13 +324,13 @@ export async function planRelease(
   const remoteUrl = await runGit('remote', 'get-url', 'origin').catch(meansNone)
   const repo = remoteUrl ? githubOwnerRepo(remoteUrl) : undefined
   const [{ commits, totalCommits }, migrations] = await Promise.all([
-    commitsForRelease(runGit, latestCommit),
-    migrationsForRelease(runGit, latestCommit),
+    commitsForRelease(runGit, latest?.commit),
+    migrationsForRelease(runGit, latest?.commit),
   ])
   const warnings = migrationWarnings(migrations, version)
   const notes = formatReleaseNotes({
     tag,
-    latestTag,
+    latestTag: latest?.tag,
     repo,
     commits,
     totalCommits,
@@ -298,8 +343,8 @@ export async function planRelease(
     originDefault,
     head,
     currentVersion,
-    latestTag,
-    latestCommit,
+    latestTag: latest?.tag,
+    latestCommit: latest?.commit,
     version,
     tag,
     needsVersionCommit: currentVersion !== version,
@@ -328,16 +373,29 @@ function runPnpmCheck(root: string): Promise<void> {
   })
 }
 
+async function verifyUnchangedSincePlan(runGit: Git, plan: ReleasePlan) {
+  if (await runGit('status', '--porcelain'))
+    throw new Error('Working tree changed before release; aborting')
+  const currentBranch = await runGit('symbolic-ref', '--quiet', '--short', 'HEAD').catch(
+    ignoring(isExitCode(1)),
+  )
+  const currentHead = await runGit('rev-parse', 'HEAD')
+  if (currentBranch !== plan.branch || currentHead !== plan.head)
+    throw new Error(
+      `Repository moved before release (expected ${plan.branch} @ ${plan.head.slice(0, 7)}, got ${currentBranch || 'detached HEAD'} @ ${currentHead.slice(0, 7)}); re-run pnpm release`,
+    )
+}
+
 export async function applyRelease(
   plan: ReleasePlan,
   options: { runChecks?: (root: string) => Promise<void> } = {},
 ): Promise<{ tag: string; commit: string; committed: boolean }> {
   const runGit = gitIn(plan.root)
+  await verifyUnchangedSincePlan(runGit, plan)
   await (options.runChecks ?? runPnpmCheck)(plan.root)
-  if (await runGit('status', '--porcelain'))
-    throw new Error('Working tree changed during checks; aborting release')
+  await verifyUnchangedSincePlan(runGit, plan)
   let wrotePackageJson = false
-  let committed = false
+  let bumpCommit: string | undefined
   let tagged = false
   try {
     if (plan.needsVersionCommit) {
@@ -346,9 +404,9 @@ export async function applyRelease(
       wrotePackageJson = true
       await runGit('add', 'package.json')
       await runGit('commit', '-m', `release: ${plan.tag}`)
-      committed = true
+      bumpCommit = await runGit('rev-parse', 'HEAD')
     }
-    const commit = await runGit('rev-parse', 'HEAD')
+    const commit = bumpCommit ?? plan.head
     await runGit('tag', '-a', '--cleanup=verbatim', plan.tag, '-m', plan.notes)
     tagged = true
     await runGit(
@@ -358,24 +416,34 @@ export async function applyRelease(
       `refs/heads/${plan.branch}:refs/heads/${plan.branch}`,
       `refs/tags/${plan.tag}`,
     )
-    return { tag: plan.tag, commit, committed }
+    return { tag: plan.tag, commit, committed: Boolean(bumpCommit) }
   } catch (error) {
     const rollbackErrors: string[] = []
     if (tagged)
       await runGit('tag', '-d', plan.tag).catch((rollbackError: unknown) =>
         rollbackErrors.push(`delete tag ${plan.tag}: ${errorText(rollbackError)}`),
       )
-    if (committed)
-      await runGit('reset', '--hard', plan.head).catch((rollbackError: unknown) =>
-        rollbackErrors.push(`reset ${plan.branch} to ${plan.head}: ${errorText(rollbackError)}`),
+    if (bumpCommit) {
+      const currentBranch = await runGit('symbolic-ref', '--quiet', '--short', 'HEAD').catch(
+        ignoring(isExitCode(1)),
       )
-    else if (wrotePackageJson)
+      const currentHead = await runGit('rev-parse', 'HEAD').catch(meansNone)
+      if (currentBranch === plan.branch && currentHead === bumpCommit)
+        await runGit('reset', '--hard', plan.head).catch((rollbackError: unknown) =>
+          rollbackErrors.push(`reset ${plan.branch} to ${plan.head}: ${errorText(rollbackError)}`),
+        )
+      else
+        rollbackErrors.push(
+          `skipped reset because checkout moved to ${currentBranch || 'detached HEAD'} @ ${currentHead?.slice(0, 7) ?? 'unknown'}`,
+        )
+    } else if (wrotePackageJson) {
       await runGit('checkout', '--', 'package.json').catch((rollbackError: unknown) =>
         rollbackErrors.push(`restore package.json: ${errorText(rollbackError)}`),
       )
+    }
     if (rollbackErrors.length)
       throw new Error(
-        `${errorText(error)}\nRollback also failed (${rollbackErrors.join('; ')}); inspect git status and tags manually.`,
+        `${errorText(error)}\nRollback incomplete (${rollbackErrors.join('; ')}); inspect git status and tags manually.`,
         { cause: error },
       )
     throw error
