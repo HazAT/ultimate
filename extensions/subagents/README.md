@@ -90,10 +90,12 @@ Fields (others are errors):
 - `model`: a pin, `provider/id`, a fuzzy id or name, optionally with `:thinking` (Pi's `resolveCliModel`; custom models
   go in Pi's `models.json`). Unknown models are errors; a pin whose provider has no login here is skipped.
 - `thinking`: a Pi thinking level; overrides a model suffix.
-- `tools`: a YAML list, a subset of the parent's. Omitted: the parent's tools minus `subagent`. `[read, bash,
-  subagent]` opts into bounded delegation. A deferred tool named here is loaded for that conversation. A list with `message`
-  also gets `ask`, so an agent that can message can ask the user a decision; `denyTools: [ask]` removes it. Tool lists
-  select tools; they are not a shell sandbox.
+- `tools`: a YAML list selecting from the host's registered tools (not bounded by the parent's tools); tools not
+  currently registered on the host (for example, from a disabled optional extension) are silently skipped. Omitted: the
+  host's tools minus `subagent`. `[read, bash, subagent]` opts into bounded delegation. A deferred tool named here is
+  loaded for that conversation. A list with `message` also gets `ask`, so an agent that can message can ask the user a
+  decision; `denyTools: [ask]` removes it. Tool lists select tools; they are not a shell sandbox. (Ad-hoc subagents
+  started without `agent` remain bounded by their parent's tools.)
 - `denyTools`: tool names removed from `tools` or the inherited ones; unknown names are ignored.
 - `skills`: a YAML list of the skill names its system prompt lists; omitted, every project skill, `[]` none. An overlay
   replaces the list. `/skill:name` still runs any skill. The Agent card and the form flag names no skill provides.

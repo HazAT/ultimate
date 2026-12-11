@@ -395,10 +395,10 @@ it('runs root -> forked review lead -> parallel leaves -> lead -> root with scop
       return undefined
     },
   )
-  for (const name of ['lead', 'astra', 'sol', 'omitted', 'invalid'])
+  for (const name of ['lead', 'astra', 'sol', 'omitted'])
     await writeFile(
       join(f.ultimateRoot, `agents/${name}.md`),
-      `---\nname: ${name}\ndescription: ${name}\n${name === 'omitted' ? '' : `tools: [read, bash${name === 'lead' ? ', subagent' : name === 'invalid' ? ', missing' : ''}]\n`}---\nAssigned ${name} role\n`,
+      `---\nname: ${name}\ndescription: ${name}\n${name === 'omitted' ? '' : `tools: [read, bash${name === 'lead' ? ', subagent' : ''}]\n`}---\nAssigned ${name} role\n`,
     )
   await call(f.opened, { action: 'start', agent: 'scout', task: 'prior child' })
   const result = await call(f.opened, { action: 'start', agent: 'lead', task: 'TEAM', fork: true })
@@ -442,8 +442,6 @@ it('runs root -> forked review lead -> parallel leaves -> lead -> root with scop
     transcript.messages.some((message) => message.role === 'user' && message.content === 'TEAM'),
   )!
   expect(JSON.stringify(leadTranscript.messages)).toContain('Available definitions')
-  const invalid = await call(f.opened, { action: 'start', agent: 'invalid', task: 'reject' })
-  expect(invalid.text).toContain('invalid needs missing, which this agent lacks')
   await call(f.opened, { action: 'start', agent: 'omitted', task: 'no delegation' })
   const omittedId = (await children(f.opened)).at(-1)!.conversationId
   const omitted = (await f.opened.harness.conversation(omittedId, context))!
@@ -500,35 +498,108 @@ it('starts a definition with a named deferred tool loaded', async () => {
   expect((await child.agent(context)).tools.map(({ name }) => name)).toContain(tool.name)
 })
 
-// receptionist #12228: its review lead (read, bash, subagent) could never start a reviewer listing web_search.
-it('starts a team member that lists a tool its lead lacks once an overlay adds it to the lead, as the refusal says', async () => {
-  const tool = defineTool({
+// Named definitions resolve against the host's registered tools, not their parent's subset.
+it('gives a named definition host tools its parent lacks, including deferred ones, while keeping parent model and cwd', async () => {
+  const lookup = defineTool({
     name: 'web_lookup',
     description: 'Look something up',
     parameters: obj({}),
     execute: async () => ({ output: [] }),
   })
-  const f = await fixture(defineExtension({ name: 'fixture', tools: [tool] }))
+  const scan = defineTool({
+    name: 'diff_scan',
+    description: 'Scan a diff',
+    deferred: true,
+    parameters: obj({}),
+    execute: async () => ({ output: [] }),
+  })
+  const f = await fixture(defineExtension({ name: 'fixture', tools: [lookup, scan] }))
   await writeFile(
     join(f.ultimateRoot, 'agents/lead.md'),
     '---\nname: lead\ndescription: lead\ntools: [read, bash, subagent]\n---\nLead.\n',
   )
   await writeFile(
     join(f.ultimateRoot, 'agents/member.md'),
-    '---\nname: member\ndescription: member\ntools: [read, web_lookup]\n---\nReview.\n',
+    '---\nname: member\ndescription: member\ntools: [read, web_lookup, diff_scan]\n---\nReview.\n',
   )
   const team = `CALL ${JSON.stringify({ action: 'start', agent: 'member', task: 'Review' })}`
-  const refused = await call(f.opened, { action: 'start', agent: 'lead', task: team })
-  expect(refused.text).toContain(
-    "member needs web_lookup, which this agent lacks; a child gets only its parent's tools. Add them to lead: an overlay .ultimate/agents/lead.md with `addTools: [web_lookup]`",
-  )
-  await mkdir(join(f.userHome, '.ultimate/agents'), { recursive: true })
-  await writeFile(
-    join(f.userHome, '.ultimate/agents/lead.md'),
-    '---\nname: lead\naddTools: [web_lookup]\n---\n',
-  )
   const started = await call(f.opened, { action: 'start', agent: 'lead', task: team })
   expect(started.text).toContain('Child: Review')
+  const [{ conversationId: leadId }] = await children(f.opened)
+  const lead = await (await f.opened.harness.conversation(leadId, context))!.agent(context)
+  expect(lead.tools.map((tool) => tool.name)).toEqual(['read', 'bash', 'subagent'])
+  const leadIndex = (await f.opened.harness.snapshot(Subagents, leadId, context))!
+  const [{ conversationId: memberId }] = Object.values(leadIndex.agents)
+  const member = await (await f.opened.harness.conversation(memberId, context))!.agent(context)
+  expect(member.tools.map((tool) => tool.name).toSorted()).toEqual([
+    'diff_scan',
+    'read',
+    'web_lookup',
+  ])
+  expect(member.model).toEqual(lead.model)
+  expect(member.cwd).toBe(lead.cwd)
+})
+
+it('silently skips unregistered tools listed by a named definition', async () => {
+  const f = await fixture()
+  await writeFile(
+    join(f.ultimateRoot, 'agents/reviewer.md'),
+    '---\nname: reviewer\ndescription: reviewer\ntools: [read, bash, disabled_ext_tool]\n---\nReview.\n',
+  )
+  const started = await call(f.opened, { action: 'start', agent: 'reviewer', task: 'Check diff' })
+  expect(started.text).toContain('Child: Check diff')
+  const [{ conversationId }] = await children(f.opened)
+  const reviewer = await (await f.opened.harness.conversation(conversationId, context))!.agent(
+    context,
+  )
+  expect(reviewer.tools.map((tool) => tool.name)).toEqual(['read', 'bash'])
+})
+
+it('still bounds ad-hoc subagents by their parent tools', async () => {
+  const lookup = defineTool({
+    name: 'web_lookup',
+    description: 'Look something up',
+    parameters: obj({}),
+    execute: async () => ({ output: [] }),
+  })
+  const f = await fixture(defineExtension({ name: 'fixture', tools: [lookup] }))
+  await writeFile(
+    join(f.ultimateRoot, 'agents/lead.md'),
+    '---\nname: lead\ndescription: lead\ntools: [read, bash, subagent]\n---\nLead.\n',
+  )
+  const missing = await call(f.opened, {
+    action: 'start',
+    label: 'unknown-tool',
+    tools: ['read', 'missing'],
+    task: 'Check',
+  })
+  expect(missing.text).toContain(
+    "unknown-tool requested missing, which this agent lacks; an ad-hoc subagent gets only its parent's tools",
+  )
+  expect(await children(f.opened)).toHaveLength(0)
+
+  const escalate = `CALL ${JSON.stringify({ action: 'start', label: 'escalate', tools: ['read', 'web_lookup'], task: 'Lookup' })}`
+  const refused = await call(f.opened, { action: 'start', agent: 'lead', task: escalate })
+  expect(refused.text).toContain(
+    "escalate requested web_lookup, which this agent lacks; an ad-hoc subagent gets only its parent's tools",
+  )
+  const [{ conversationId: leadId }] = await children(f.opened)
+  expect(await f.opened.harness.snapshot(Subagents, leadId, context)).toEqual({
+    agents: {},
+    actions: {},
+  })
+
+  const inherited = `CALL ${JSON.stringify({ action: 'start', label: 'narrow', isolate: 'none', task: 'Inspect' })}`
+  const narrowed = await call(f.opened, {
+    action: 'message',
+    id: leadId,
+    text: inherited,
+  })
+  expect(narrowed.text).toContain('Child: Inspect')
+  const leadIndex = (await f.opened.harness.snapshot(Subagents, leadId, context))!
+  const [{ conversationId: adhocId }] = Object.values(leadIndex.agents)
+  const adhoc = await (await f.opened.harness.conversation(adhocId, context))!.agent(context)
+  expect(adhoc.tools.map((tool) => tool.name)).toEqual(['read', 'bash'])
 })
 
 it('makes an agent on the fly from the call, read-only without a worktree, and refuses a model without a login', async () => {
