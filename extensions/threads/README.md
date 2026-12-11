@@ -33,7 +33,8 @@ divider, and the composer (`ComposerRedirect` with its own draft key); sending s
 already has a thread it opens that one. A thread forked from an entry (`threads.start` with `replyTo`) starts with the
 collapsed "Thread context" strip (`ThreadStartCard` in messages: the summary of the source before the fork, the system
 prompt, project memory and the context at start, with a Source button), then the same anchor, then a live "N replies"
-divider above its first message, an ordinary user turn. A thread started from the composer
-(`posted`) shows only the strip above its first message. Threads get no fork line. The sidebar lists open threads under their source's row (`UnderRow`);
+divider above its first message, an ordinary user turn. A thread started from the composer (without `replyTo`) shows
+only the strip above its first message. Threads get no fork line. The sidebar lists open threads under their source's
+row (`UnderRow`);
 a closed thread leaves it. `threads.note` entries render as one quiet line each in the source. Which thread or draft
 is open is kept per source in UI state (`ext.threads.open`, `ext.threads.draft`).

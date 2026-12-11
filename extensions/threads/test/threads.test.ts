@@ -84,7 +84,7 @@ it('forks with the same agent and full history, answers in the thread, and leave
     root: ultimate,
   })
   const startEntry = (await entries(thread)).find((e) => e.kind === 'threads.start')!
-  expect(startEntry.data).toMatchObject({ source: ultimate, posted: true })
+  expect(startEntry.data).toMatchObject({ source: ultimate })
   expect(startEntry.data).not.toHaveProperty('replyTo')
 
   const threadRequest = requests.at(-1)!.messages
@@ -162,7 +162,7 @@ it("routes a thread's branch report to the thread, then to the source once the t
   expect((placed?.data as { delivery?: string } | undefined)?.delivery).toBe('note')
 })
 
-it('records replyTo (and omits posted/note message) when forked from a specific entry', async () => {
+it('records replyTo (and omits note message) when forked from a specific entry', async () => {
   const { server, entries, ultimate, start } = await fixture()
   await post(server, `/api/conversations/${ultimate}/submit`, { text: 'first turn' })
   await server.harness.waitForIdle(context)
@@ -178,7 +178,6 @@ it('records replyTo (and omits posted/note message) when forked from a specific 
     at: answer.id,
     replyTo: answer.id,
   })
-  expect(startEntry.data).not.toHaveProperty('posted')
   const note = (await entries(ultimate)).find((e) => e.kind === 'threads.note')!
   expect(note.data).toMatchObject({ thread, event: 'started', title: 'follow up on this' })
   expect(note.data).not.toHaveProperty('message')

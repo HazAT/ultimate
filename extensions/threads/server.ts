@@ -86,7 +86,7 @@ export const actions = {
           data: {
             source: input.source,
             at,
-            ...(input.at === undefined ? { posted: true as const } : { replyTo: input.at }),
+            ...(input.at === undefined ? {} : { replyTo: input.at }),
           },
           model: [{ role: 'user', content: startText(input.source), timestamp: Date.now() }],
         },

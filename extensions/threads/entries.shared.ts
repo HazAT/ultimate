@@ -6,7 +6,6 @@ export type ThreadStart = {
   source: ConversationId
   at: EntryId
   replyTo?: EntryId
-  posted?: true
 }
 
 export const StartEntry = defineEntry<ThreadStart>('threads.start')

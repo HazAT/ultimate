@@ -185,7 +185,7 @@ beforeEach(async () => {
   store.start()
   harness.sources.at(-1)!.open()
   harness.sources.at(-1)!.send('conversations', [
-    { id: source, busy: false, title: 'Main' },
+    { id: source, busy: false, label: 'agent', title: 'Main' },
     {
       id: forked,
       busy: false,
@@ -327,18 +327,18 @@ it('opens an entry-forked thread with its anchor, a live reply count, the collap
   ).not.toBeNull()
 })
 
-it('shows a composer-started thread with only the context strip above its first message', async () => {
-  const head = start(300, posted, { posted: true })
+it('shows a composer-started or legacy thread without replyTo with only the context strip, including full-page', async () => {
+  const head = start(300, posted, {})
   const first = user(301, posted, 'Started from the composer')
   const { frame } = createTranscriptFrame(() => [...sourceEntries, head, first])
   const ThreadStartRow = threadStart
+  store.show(posted)
+  flush()
   const view = renderSolid(() => (
     <ExtensionName value="threads">
-      <ConversationScope value={posted}>
-        <Transcript value={frame}>
-          <ThreadStartRow core={null} entry={head} />
-        </Transcript>
-      </ConversationScope>
+      <Transcript value={frame}>
+        <ThreadStartRow core={null} entry={head} />
+      </Transcript>
     </ExtensionName>
   ))
   await settle()

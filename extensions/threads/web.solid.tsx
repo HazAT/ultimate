@@ -1,7 +1,6 @@
 import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
 import { MessagesSquare, X } from '@lucide/solid'
-import { createContext, createMemo, Show, useContext } from 'solid-js'
-import type { Accessor } from 'solid-js'
+import { createMemo, Show, useContext } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   api,
@@ -47,7 +46,6 @@ import { RepliesMark, SidebarThreads, ThreadedMessage } from './rows.solid.tsx'
 import {
   PANEL,
   threadIds,
-  useComposerStarts,
   useInlineThreadHosts,
   useThreadsByEntry,
   useOpenThread,
@@ -168,59 +166,54 @@ function ThreadAction(props: { entry: EntryRecord; text: string }) {
   )
 }
 
-const PostedThreads = createContext<Accessor<ReadonlySet<ConversationId>> | null>(null)
-
 function ThreadPanel() {
   const { shown, current, open, close } = useOpenThread()
-  const posted = useComposerStarts()
   const conclude = async (id: ConversationId) => {
     await api.action(ConcludeAction, { ids: [id] })
     close(shown()!)
     closePanel()
   }
   return (
-    <PostedThreads value={posted}>
-      <section aria-label="Thread" class="flex h-full min-h-0 flex-col bg-background">
-        <Show
-          when={current()}
-          keyed
-          fallback={
-            <p class="p-4 text-[13px] text-muted-foreground">
-              No thread open. Switch the prompt box to new thread and send, or use Thread on any
-              message.
-            </p>
-          }
-        >
-          {(item) => (
-            <Show
-              when={'thread' in item ? item.thread : undefined}
-              keyed
-              fallback={
-                <DraftThread
-                  at={(item as { at: EntryId }).at}
-                  onCancel={() => close(shown()!)}
-                  onStarted={(id) => open(shown()!, { thread: id })}
+    <section aria-label="Thread" class="flex h-full min-h-0 flex-col bg-background">
+      <Show
+        when={current()}
+        keyed
+        fallback={
+          <p class="p-4 text-[13px] text-muted-foreground">
+            No thread open. Switch the prompt box to new thread and send, or use Thread on any
+            message.
+          </p>
+        }
+      >
+        {(item) => (
+          <Show
+            when={'thread' in item ? item.thread : undefined}
+            keyed
+            fallback={
+              <DraftThread
+                at={(item as { at: EntryId }).at}
+                onCancel={() => close(shown()!)}
+                onStarted={(id) => open(shown()!, { thread: id })}
+                source={shown()!}
+              />
+            }
+          >
+            {(id) => (
+              <ScopedConversation id={id}>
+                <PanelHeader
+                  onClose={() => conclude(id)}
                   source={shown()!}
+                  thread={id}
+                  title={<ThreadTitle id={id} />}
                 />
-              }
-            >
-              {(id) => (
-                <ScopedConversation id={id}>
-                  <PanelHeader
-                    onClose={() => conclude(id)}
-                    source={shown()!}
-                    thread={id}
-                    title={<ThreadTitle id={id} />}
-                  />
-                  <ConversationTranscript dock />
-                  <Composer dock />
-                </ScopedConversation>
-              )}
-            </Show>
-          )}
-        </Show>
-      </section>
-    </PostedThreads>
+                <ConversationTranscript dock />
+                <Composer dock />
+              </ScopedConversation>
+            )}
+          </Show>
+        )}
+      </Show>
+    </section>
   )
 }
 
@@ -354,13 +347,7 @@ function useReplyCount(thread: () => ConversationId) {
 }
 
 const ThreadStart = renderEntry(StartEntry, function ThreadStartRow(props) {
-  const posted = useContext(PostedThreads)
-  const anchor = () => {
-    const data = props.entry.data
-    if (data.posted) return undefined
-    if (data.replyTo !== undefined) return data.replyTo
-    return posted?.().has(props.entry.conversationId) ? undefined : data.at
-  }
+  const anchor = () => props.entry.data.replyTo
   const start = useThreadStart(() => props.entry)
   const replies = useReplyCount(() => props.entry.conversationId)
   const context = () => (

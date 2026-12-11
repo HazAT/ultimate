@@ -99,7 +99,7 @@ export function useThreadsOf(source: Accessor<ConversationId | undefined>) {
   )
 }
 
-export function useComposerStarts() {
+function useComposerStarts() {
   const transcript = useTranscript()
   return createMemo(() => {
     const starts = new Set<ConversationId>()
