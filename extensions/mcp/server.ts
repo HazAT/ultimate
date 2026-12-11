@@ -161,7 +161,12 @@ const HARNESS_RESULT_LINES = 2000
 
 function listing(server: Server, match: string | undefined) {
   const pattern = match === undefined ? undefined : new RegExp(match.replace(/^\(\?i\)/, ''), 'i')
-  const tools = server.tools.filter((tool) => pattern?.test(tool.name) ?? true)
+  const tools = server.tools.filter(
+    (tool) =>
+      !pattern ||
+      [tool.name, tool.title, tool.description].some((text) => text && pattern.test(text)),
+  )
+  if (pattern && !tools.length) return noMatch(server, pattern)
   const head = `${server.name}: ${tools.length} tools${pattern ? ` match ${pattern}` : ''}. Call one with mcp {server, tool, args}.`
   const full = [
     head,
@@ -176,12 +181,24 @@ function listing(server: Server, match: string | undefined) {
   )
     return full
   return [
-    `${head} Their input schemas do not fit in one result: pass match, a regex on tool names, to list fewer with their schemas.`,
+    `${head} Their input schemas do not fit in one result: pass match, a regex on tool names and descriptions, to list fewer with their schemas.`,
     '',
     ...tools.map((tool) => tool.name),
   ].join('\n')
 }
 const schemaOf = (tool: Tool) => `${tool.name} input: ${JSON.stringify(tool.inputSchema)}`
+
+const SEARCH_TOOL = /search_?tools/i
+
+function noMatch(server: Server, pattern: RegExp) {
+  const search = server.tools.find((tool) => SEARCH_TOOL.test(tool.name))
+  return (
+    `${server.name}: none of its ${server.tools.length} tools has a name or description matching ${pattern}.` +
+    (search
+      ? ` To search them by purpose, call mcp {server: "${server.name}", tool: "${search.name}", args}; ${schemaOf(search)}`
+      : '')
+  )
+}
 
 const NAMES_IN_HINT = 30
 const wordsOf = (name: string) => name.toLowerCase().split(/[^a-z0-9]+/)
@@ -396,14 +413,15 @@ export default async function mcp(host: ExtensionHost) {
             description:
               `Use the tools of the configured MCP servers: ${names.join(', ')}. ` +
               "mcp {server} lists a server's tools with their input schemas, or only their names when the schemas are too large; " +
-              'match, a regex on tool names, lists only the tools it matches. mcp {server, tool, args} calls one. ' +
+              'match, a regex on tool names and descriptions, lists only the tools it matches. mcp {server, tool, args} calls one. ' +
               'In codemode, tools.mcp(...) runs many calls and filters their results.',
             parameters: obj({
               server: str({ description: `One of: ${names.join(', ')}` }),
               tool: opt(str({ description: "The tool to call; omit to list the server's tools" })),
               match: opt(
                 str({
-                  description: 'Without tool: list only the tools whose names match this regex',
+                  description:
+                    'Without tool: list only the tools whose name or description matches this regex (case-insensitive)',
                 }),
               ),
               args: opt(
