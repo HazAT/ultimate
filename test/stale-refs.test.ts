@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { git } from '../lib/git.ts'
 import {
   formatStaleRef,
@@ -69,4 +69,41 @@ it('lists only the files it checks, so a huge repository never overflows the lis
   const files = await projectFiles(root)
   expect(files.toSorted()).toEqual(['AGENTS.md', 'lib', 'skills', 'skills/adopt/SKILL.md', 'src'])
   expect(staleRefs(root, files).map(({ ref }) => ref)).toEqual(['lib/gone.ts'])
+})
+
+it('keeps a sparse index collapsed and scopes listings to a project subdirectory', async () => {
+  const { root: origin } = await project({
+    'AGENTS.md': 'See `docs/root-gone.md`.\n',
+    'docs/kept.md': '',
+    'extensions/outside/README.md': 'See `lib/missing.ts`.\n',
+    'packages/app/AGENTS.md': 'See `docs/kept.md` and `docs/gone.md`.\n',
+    'packages/app/docs/kept.md': '',
+    'packages/app/skills/demo/SKILL.md': 'Read `docs/kept.md`.\n',
+    'packages/other/AGENTS.md': 'See `docs/other-gone.md`.\n',
+  })
+  await git(origin, 'init', '-q', '-b', 'main')
+  await git(origin, 'add', '.')
+  await git(origin, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'init')
+
+  const sparse = await mkdtemp(join(tmpdir(), 'stale-refs-sparse-'))
+  await git(tmpdir(), 'clone', '-q', '--no-checkout', `file://${origin}`, sparse)
+  await git(sparse, 'sparse-checkout', 'init', '--cone', '--sparse-index')
+  await git(sparse, 'sparse-checkout', 'set', 'packages/app')
+  await git(sparse, 'checkout', '-q')
+
+  const trace = join(await mkdtemp(join(tmpdir(), 'stale-refs-trace-')), 'trace.jsonl')
+  vi.stubEnv('GIT_TRACE2_EVENT', trace)
+  try {
+    expect((await projectFiles(sparse)).toSorted()).toEqual(['AGENTS.md', 'packages'])
+    const app = join(sparse, 'packages/app')
+    const appFiles = await projectFiles(app)
+    expect(appFiles.toSorted()).toEqual(['AGENTS.md', 'docs', 'skills', 'skills/demo/SKILL.md'])
+    expect(staleRefs(app, appFiles).map(({ ref }) => ref)).toEqual(['docs/gone.md'])
+  } finally {
+    vi.unstubAllEnvs()
+  }
+  const expansions = (await readFile(trace, 'utf8'))
+    .split('\n')
+    .filter((line) => line.includes('"label":"ensure_full_index"'))
+  expect(expansions).toEqual([])
 })
