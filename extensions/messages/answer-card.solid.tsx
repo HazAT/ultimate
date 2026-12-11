@@ -1,6 +1,6 @@
 import { CardActions } from './points.web.ts'
 import { MessageCircleQuestion } from '@lucide/solid'
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Form } from '@/components/ui/form.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
@@ -13,6 +13,7 @@ import {
   formatKeys,
   registerShortcut,
   ROOT,
+  Transcript,
   useShortcut,
   useConversationId,
   useDocOf,
@@ -86,9 +87,10 @@ function AnswerCard(props: CardProps & { id: number }) {
     else write()
   }
   const shownIn = useConversationId()
+  const inTranscript = useContext(Transcript) !== null
   const answerRequest = () => {
     const id = props.id
-    const where = shownIn()
+    const where = inTranscript ? shownIn() : undefined
     return (
       props.answerWith ??
       ((reply: Reply, keepalive?: boolean) =>
