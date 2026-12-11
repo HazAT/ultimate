@@ -111,3 +111,64 @@ it('only the named page may claim a request, visible or not', async () => {
   expect((await claim('other', true)).data.result).toEqual({ claimed: false })
   expect((await claim('voice-page', false)).data.result).toEqual({ claimed: true })
 })
+
+it('validates ui arguments per operation before queueing a browser call', async () => {
+  const home = await temp('ultimate-page-agent-validate-')
+  const server = await fauxServer({ ultimateRoot, home, userHome: home })
+  servers.push(server)
+  const ui = server.host.registry
+    .snapshot()
+    .extension('page-agent')!
+    .tools!.find((tool) => tool.name === 'ui')!
+  const calls = () => server.harness.snapshot(Calls, ROOT_CONVERSATION_ID, context)
+  const run = (callId: string, args: Record<string, unknown>) =>
+    ui.execute(
+      args,
+      {
+        callId,
+        conversationId: ROOT_CONVERSATION_ID,
+        taskId: 1,
+        now: () => 1_000,
+        readSignal: async () => undefined,
+        commit: (change: never) => server.harness.commit(change, context),
+      } as never,
+      context,
+    )
+
+  await expect(run('bad-snap', { op: 'snapshot', text: 'Secrets' })).rejects.toThrow(
+    'ui op "snapshot" does not accept text',
+  )
+  await expect(run('bad-query', { op: 'query', steps: [] })).rejects.toThrow(
+    'ui op "query" does not accept steps',
+  )
+  await expect(run('missing-steps', { op: 'act' })).rejects.toThrow('ui op "act" requires steps')
+  await expect(
+    run('bad-act-extra', { op: 'act', steps: [], text: 'System', kind: 'button' }),
+  ).rejects.toThrow('ui op "act" does not accept text, kind')
+  expect((await calls())?.calls ?? []).toEqual([])
+
+  await expect(run('ok-snap', { op: 'snapshot' })).resolves.toMatchObject({ kind: 'sleep' })
+  await expect(
+    run('ok-query', { op: 'query', text: 'Secrets', within: 'Settings', kind: 'button' }),
+  ).resolves.toMatchObject({ kind: 'sleep' })
+  await expect(
+    run('ok-act', {
+      op: 'act',
+      steps: [{ ref: 'System', action: 'press', args: ['open'] }],
+    }),
+  ).resolves.toMatchObject({ kind: 'sleep' })
+
+  expect((await calls())!.calls.map(({ id, op, input }) => ({ id, op, input }))).toEqual([
+    { id: 'ok-snap', op: 'snapshot', input: {} },
+    {
+      id: 'ok-query',
+      op: 'query',
+      input: { text: 'Secrets', within: 'Settings', kind: 'button' },
+    },
+    {
+      id: 'ok-act',
+      op: 'act',
+      input: { steps: [{ ref: 'System', action: 'press', args: ['open'] }] },
+    },
+  ])
+})

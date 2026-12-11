@@ -10,6 +10,7 @@ import {
 } from '@earendil-works/pi-durable'
 import type { ConversationId, EntryId, Tx } from '@earendil-works/pi-durable'
 import { arr, lit, map, obj, opt, str, union, unknown, unsafe } from '@earendil-works/pi-schema'
+import type { Static } from '@earendil-works/pi-schema'
 import { agentDefinitions, hostDefault } from '../../lib/agents.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
@@ -93,8 +94,56 @@ const steps = arr(
     ),
     expect: opt(obj({ label: text(), is: opt(map(json())) })),
   }),
-  { minItems: 1 },
+  {
+    minItems: 1,
+    description: 'Walkthrough steps; required unless reporting { found: false, stuck }.',
+  },
 )
+
+const saveParameters = obj({
+  steps: opt(steps),
+  report: opt(
+    str({
+      minLength: 1,
+      description: 'Anything else that does not work; ends this recording with nothing shown.',
+    }),
+  ),
+  found: opt(
+    lit(false, {
+      description: 'Set to false with stuck when you cannot use the feature.',
+    }),
+  ),
+  stuck: opt(
+    str({
+      minLength: 1,
+      description: 'Required when found is false: why you cannot use the feature.',
+    }),
+  ),
+})
+
+function parseShowMeSave(result: Static<typeof saveParameters>): {
+  steps: ShowMeStep[] | undefined
+  report: string | undefined
+} {
+  if (result.found === false) {
+    if (result.stuck === undefined)
+      throw new Error(
+        'showme_save with found: false requires stuck describing why you cannot use the feature.',
+      )
+    if (result.report !== undefined)
+      throw new Error(
+        'showme_save does not accept report with found: false; put the reason in stuck.',
+      )
+    return { steps: result.steps, report: result.stuck }
+  }
+  if (result.stuck !== undefined)
+    throw new Error(
+      'showme_save requires found: false when stuck is set; pass { found: false, stuck } or omit stuck.',
+    )
+  if (result.steps === undefined)
+    throw new Error('showme_save requires steps unless reporting { found: false, stuck }.')
+  return { steps: result.steps, report: result.report }
+}
 
 function saveTool(host: ExtensionHost) {
   return defineTool({
@@ -106,12 +155,10 @@ function saveTool(host: ExtensionHost) {
     ),
     description:
       'Save a candidate walkthrough {steps:[{say,do?,expect?}], report?} by visible labels, then verify it with the browser call the result names; only a passing replay is shown. {found:false,stuck} reports to the branch that you cannot use the feature. report: anything else that does not work; it goes to the branch to fix and ends this recording with nothing shown.',
-    parameters: union([
-      obj({ steps, report: opt(text()) }),
-      obj({ found: lit(false), stuck: text(), steps: opt(steps) }),
-    ]),
+    parameters: saveParameters,
     async execute(result, api, ctx) {
-      for (const step of result.steps ?? []) {
+      const { steps: candidateSteps, report } = parseShowMeSave(result)
+      for (const step of candidateSteps ?? []) {
         const target = step.do && 'label' in step.do ? step.do : undefined
         if (
           [target?.label, target?.row, step.expect?.label].some((label) =>
@@ -123,7 +170,6 @@ function saveTool(host: ExtensionHost) {
           )
       }
       const verify = api.callId
-      const report = 'found' in result ? result.stuck : result.report
       const { conversation, message } = await api.commit(async (tx) => {
         const claim = await tx.doc(SaveTarget, api.conversationId)
         if (!claim.target) throw new Error('Only the active ShowMe recorder may save; stop here.')
@@ -139,7 +185,7 @@ function saveTool(host: ExtensionHost) {
           delete script.candidate
           delete script.verify
         } else {
-          script.candidate = result.steps
+          script.candidate = candidateSteps
           script.verify = verify
           delete script.failed
         }

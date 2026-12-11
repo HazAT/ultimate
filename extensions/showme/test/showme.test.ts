@@ -480,3 +480,67 @@ it('ends a recording as reported, never ready, once ShowMe reports a problem wit
     { to: `#${branch}`, text: expect.stringContaining('The sort menu throws an error.') },
   ])
 })
+
+it('validates showme_save argument combinations before recording a candidate or report', async () => {
+  const f = await fixture()
+  const branch = await f.branch()
+  f.previews.push({ url: previewUrl, conversationId: branch })
+  const route = [
+    { say: 'Open the filter.', do: { label: 'Filter', kind: 'button', action: 'press' } },
+  ]
+  const call = (args: Parameters<typeof fauxToolCall>[1]) =>
+    fauxAssistantMessage(fauxToolCall('showme_save', args), { stopReason: 'toolUse' })
+  f.faux.setResponses([
+    call({}),
+    ({ messages }) => {
+      expect(messages.at(-1)).toMatchObject({
+        role: 'toolResult',
+        isError: true,
+        content: [{ type: 'text', text: expect.stringContaining('requires steps') }],
+      })
+      return call({ found: false })
+    },
+    ({ messages }) => {
+      expect(messages.at(-1)).toMatchObject({
+        role: 'toolResult',
+        isError: true,
+        content: [{ type: 'text', text: expect.stringContaining('requires stuck') }],
+      })
+      return call({ stuck: 'The button is missing.' })
+    },
+    ({ messages }) => {
+      expect(messages.at(-1)).toMatchObject({
+        role: 'toolResult',
+        isError: true,
+        content: [{ type: 'text', text: expect.stringContaining('requires found: false') }],
+      })
+      return call({ found: false, stuck: 'Blocked.', report: 'Another error.' })
+    },
+    ({ messages }) => {
+      expect(messages.at(-1)).toMatchObject({
+        role: 'toolResult',
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: expect.stringContaining('does not accept report with found: false'),
+          },
+        ],
+      })
+      return call({ found: false, stuck: 'Blocked after opening.', steps: route })
+    },
+    async () => fauxAssistantMessage(fauxText('Reported.')),
+  ])
+  await f.ask(branch, 1)
+  await until(async () => (await f.script(branch, 1))?.status === 'reported')
+  expect(await f.script(branch, 1)).toEqual({
+    status: 'reported',
+    previewUrl,
+    reported: 'Blocked after opening.',
+  })
+  expect(f.sent).toHaveLength(1)
+  expect(f.sent[0]).toMatchObject({
+    to: `#${branch}`,
+    text: expect.stringContaining('Blocked after opening.'),
+  })
+})
