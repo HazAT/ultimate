@@ -27,6 +27,7 @@ export const projectFiles = async (root: string) => {
     ...(await list(
       'ls-files',
       '-z',
+      '--sparse',
       '--cached',
       '--others',
       '--exclude-standard',
@@ -34,11 +35,13 @@ export const projectFiles = async (root: string) => {
       ...scopeRoots,
     )),
     ...(await list('ls-tree', '-z', '--name-only', 'HEAD')),
-    ...(await list('ls-files', '-z', '--others', '--exclude-standard', '--directory')).map(
-      (path) => path.split('/')[0],
-    ),
+    ...(
+      await list('ls-files', '-z', '--sparse', '--others', '--exclude-standard', '--directory')
+    ).map((path) => path.split('/')[0]),
   ]
-  return [...new Set(files)].filter((file) => file && existsSync(join(root, file)))
+  return [...new Set(files)].filter(
+    (file) => file && !file.endsWith('/') && existsSync(join(root, file)),
+  )
 }
 
 export function staleRefs(root: string, files: string[]): StaleRef[] {
