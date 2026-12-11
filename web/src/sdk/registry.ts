@@ -579,6 +579,7 @@ export function compactTools(
     }
   })
   if (!matching.length) return undefined
+  const threaders = matching.filter(({ compact }) => compact.thread)
 
   const asks = (kind: 'entries' | 'tools') =>
     new Set(
@@ -613,24 +614,25 @@ export function compactTools(
           return false
         }
       }),
-    thread: matching.some(({ compact }) => compact.thread)
-      ? (row, docs) => {
-          if (rowRequiresAttentionAndCannotFold(row)) return true
-          const verdicts = matching.map(({ name, compact }) => {
-            try {
-              return compact.thread?.(row, docs) ?? false
-            } catch (error) {
-              report(name, error)
+    thread:
+      threaders.length > 0
+        ? (row, docs) => {
+            if (rowRequiresAttentionAndCannotFold(row)) return true
+            const verdicts = threaders.map(({ name, compact }) => {
+              try {
+                return compact.thread?.(row, docs) ?? false
+              } catch (error) {
+                report(name, error)
 
-              const keepRowReadableOnPredicateFailure = true
-              return keepRowReadableOnPredicateFailure
-            }
-          })
-          if (verdicts.includes(true)) return true
-          const everyFacetHidesRow = verdicts.every((v) => v === 'hidden')
-          return everyFacetHidesRow ? 'hidden' : false
-        }
-      : undefined,
+                const keepRowReadableOnPredicateFailure = true
+                return keepRowReadableOnPredicateFailure
+              }
+            })
+            if (verdicts.includes(true)) return true
+            const everyFacetHidesRow = verdicts.every((v) => v === 'hidden')
+            return everyFacetHidesRow ? 'hidden' : false
+          }
+        : undefined,
     summary: matching.flatMap(({ name, version, compact }) =>
       compact.summary ? [{ extension: name, version, component: compact.summary }] : [],
     )[0],

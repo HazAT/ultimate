@@ -1,21 +1,41 @@
 import type { ConversationId, EntryRecord } from '@earendil-works/pi-durable'
 import { settle } from '@ui-sdk/core/testing'
-import { flush, For } from 'solid-js'
+import { createSignal, flush, For, Show } from 'solid-js'
+import type { Accessor } from 'solid-js'
 import { expect, it, vi } from 'vitest'
-import { ConversationScope, runCommand, useCompact, writingAs } from '@/sdk/solid'
+import {
+  ConversationScope,
+  runCommand,
+  useCompact,
+  useProvided,
+  WorkNarrator,
+  writingAs,
+} from '@/sdk/solid'
+import type { WorkNarratorInput } from '@/sdk/solid'
 import { registry, store, uiState } from '@/sdk/client.ts'
 import type { UiWrite } from '@/sdk/ui-state.ts'
 import { Transcript } from '@/app/transcript.solid.tsx'
+import { UI_REVISION } from '../../../../shared/protocol.ts'
 import type { StreamedView } from '../../../../shared/protocol.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import type { FakeSource, FakeSubscription } from '../../../../test/web/fake-source.ts'
 import { CompactAnswer } from '../../../messages/compact-answer.solid.tsx'
 import { Settings } from '../../../settings/surface.solid.tsx'
+import { NarrateAction } from '../../refs.ts'
+import type { NarrateRequest, NarrateResponse } from '../../refs.ts'
 import compactTranscript from '../../web.solid.tsx'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
   write: vi.fn<UiWrite>(),
+  action:
+    vi.fn<
+      (
+        ref: typeof NarrateAction,
+        request: NarrateRequest,
+        options: { conversationId: ConversationId; signal: AbortSignal },
+      ) => Promise<NarrateResponse>
+    >(),
   view: undefined as (() => FakeSubscription | undefined) | undefined,
 }))
 
@@ -38,12 +58,13 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     store: page,
     registry: createRegistry(),
     uiState: createUiState(harness.write),
-    api: {},
+    api: { action: harness.action },
     reportWhen: vi.fn<(kind: string, extension: string, error: unknown) => void>(),
   }
 })
 
 const enabledKey = 'ext.compact-transcript.enabled'
+const narratorKey = 'ext.compact-transcript.narrator'
 const conversations = ['ultimate', 'thread', 'branch', 'coordinator', 'worker', 'scout'].map(
   (label, i) => ({ id: (i + 1) as ConversationId, label, title: label }),
 )
@@ -120,10 +141,27 @@ it('folds every conversation by default and follows attributed Settings and pale
   expect(page.querySelector('[data-lane="ultimate"] [data-ui="message-card"]')).not.toBeNull()
   expect(page.querySelectorAll('[data-plain]')).toHaveLength(5)
 
+  const narrator = () =>
+    page.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Live work summary"]')!
+  expect(narrator().getAttribute('aria-checked')).toBe('true')
+  narrator().click()
+  await uiState.flush()
+  flush()
+  expect(narrator().getAttribute('aria-checked')).toBe('false')
+  expect(page.textContent).toContain('On · narrator off')
+  expect(harness.write).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      ops: [expect.objectContaining({ key: narratorKey, value: false, who: 'person' })],
+    }),
+    'person',
+    undefined,
+  )
+
   control().click()
   await uiState.flush()
   flush()
   expect(control().getAttribute('aria-checked')).toBe('false')
+  expect(narrator().disabled).toBe(true)
   expect(page.querySelectorAll('[data-folded="no"]')).toHaveLength(6)
   expect(page.querySelectorAll('[data-plain]')).toHaveLength(6)
   expect(harness.write).toHaveBeenLastCalledWith(
@@ -248,4 +286,149 @@ it('retains the live work row from streaming thought through commit and the fina
   expect(header()).toBe(original)
   expect(original?.closest('[data-run-last]')?.getAttribute('data-run-last')).toBe('22')
   expect(original?.textContent).toContain('Worked')
+})
+
+function Narration(props: { input: Accessor<WorkNarratorInput> }) {
+  const narrative = useProvided(WorkNarrator, () => props.input())
+  return <span data-narration>{narrative()?.line}</span>
+}
+
+async function narratorHarness(runKey: string, onFinished: (cleanup: () => void) => void) {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  onFinished(() => vi.useRealTimers())
+  harness.action.mockReset()
+  await registry.setLoaders({
+    'extensions/compact-transcript/web.solid.tsx': async () => ({ default: compactTranscript }),
+  })
+  uiState.receive({ [UI_REVISION]: 1, [enabledKey]: true, [narratorKey]: true })
+  const [shown, show] = createSignal(true)
+  const [input, setInput] = createSignal<WorkNarratorInput>({
+    conversationId: 10 as ConversationId,
+    working: false,
+    runKey,
+    phase: 'Reading',
+    steps: [],
+    prompt: 'Read the file with Bearer sample-password',
+  })
+  const page = renderSolid(() => (
+    <Show when={shown()}>
+      <Narration input={input} />
+    </Show>
+  ))
+  const update = (patch: Partial<WorkNarratorInput>) => {
+    setInput((value) => ({ ...value, ...patch }))
+    flush()
+  }
+  const advance = async (ms: number) => {
+    await vi.advanceTimersByTimeAsync(ms)
+    flush()
+  }
+  const result = () => page.querySelector('[data-narration]')?.textContent
+  return { advance, result, show, update }
+}
+
+const readStep = {
+  kind: 'tool',
+  name: 'read',
+  status: 'running',
+  summary: 'password=sample-secret',
+} as const
+const liveLine = 'Reading the file'
+
+it('narrates meaningful live work only, sends a scrubbed digest, and keeps the settled line across remounts', async ({
+  onTestFinished,
+}) => {
+  const { advance, result, show, update } = await narratorHarness('work-after:71', onTestFinished)
+  harness.action.mockResolvedValue({ ok: true, line: liveLine })
+  await advance(1000)
+  expect(harness.action).not.toHaveBeenCalled()
+  update({ working: true, thinking: 'Brief thought' })
+  await advance(1000)
+  expect(harness.action).not.toHaveBeenCalled()
+  update({ steps: [readStep] })
+  await advance(599)
+  expect(harness.action).not.toHaveBeenCalled()
+  await advance(1)
+  expect(harness.action).toHaveBeenCalledExactlyOnceWith(
+    NarrateAction,
+    expect.objectContaining({
+      prompt: 'Read the file with [redacted]',
+      steps: [expect.objectContaining({ summary: '[redacted]' })],
+    }),
+    expect.objectContaining({ conversationId: 10, signal: expect.any(AbortSignal) }),
+  )
+  expect(result()).toBe(liveLine)
+  update({ thinking: 'More tokens in the same bucket' })
+  await advance(3000)
+  expect(harness.action).toHaveBeenCalledTimes(1)
+  update({ steps: [{ ...readStep, status: 'done' }] })
+  await advance(1499)
+  expect(harness.action).toHaveBeenCalledTimes(1)
+  await advance(1)
+  expect(harness.action).toHaveBeenCalledTimes(2)
+  update({ working: false })
+  show(false)
+  flush()
+  show(true)
+  flush()
+  await advance(5000)
+  expect(result()).toBe(liveLine)
+  expect(harness.action).toHaveBeenCalledTimes(2)
+})
+
+it('aborts in-flight work on settle, run change, disable and unmount', async ({
+  onTestFinished,
+}) => {
+  const { advance, result, show, update } = await narratorHarness('work-after:72', onTestFinished)
+  const replies: Array<ReturnType<typeof Promise.withResolvers<NarrateResponse>>> = []
+  harness.action.mockImplementation(() => {
+    const reply = Promise.withResolvers<NarrateResponse>()
+    replies.push(reply)
+    return reply.promise
+  })
+  const lastSignal = () => harness.action.mock.lastCall![2].signal
+  update({ working: true, steps: [readStep] })
+  await advance(600)
+  const beforeSettle = lastSignal()
+  update({ working: false })
+  expect(beforeSettle.aborted).toBe(true)
+  replies[0].resolve({ ok: true, line: 'Ignoring a late reply' })
+  await advance(0)
+  expect(result()).toBe('')
+  update({ working: true })
+  await advance(600)
+  const beforeRunChange = lastSignal()
+  update({ runKey: 'work-after:73' })
+  expect(beforeRunChange.aborted).toBe(true)
+  await advance(600)
+  const beforeDisable = lastSignal()
+  uiState.receive({ [UI_REVISION]: 1, [narratorKey]: false })
+  flush()
+  expect(beforeDisable.aborted).toBe(true)
+  await advance(5000)
+  expect(harness.action).toHaveBeenCalledTimes(3)
+  uiState.receive({ [UI_REVISION]: 1, [narratorKey]: true })
+  flush()
+  await advance(600)
+  const beforeUnmount = lastSignal()
+  show(false)
+  flush()
+  expect(beforeUnmount.aborted).toBe(true)
+  expect(harness.action).toHaveBeenCalledTimes(4)
+})
+
+it('stops asking after no-model until the next run', async ({ onTestFinished }) => {
+  const { advance, result, update } = await narratorHarness('work-after:74', onTestFinished)
+  harness.action.mockResolvedValueOnce({ ok: false, reason: 'no-model' })
+  harness.action.mockResolvedValue({ ok: true, line: liveLine })
+  update({ working: true, steps: [readStep] })
+  await advance(600)
+  expect(harness.action).toHaveBeenCalledTimes(1)
+  update({ steps: [{ ...readStep, status: 'done' }] })
+  await advance(5000)
+  expect(harness.action).toHaveBeenCalledTimes(1)
+  update({ runKey: 'work-after:75' })
+  await advance(600)
+  expect(harness.action).toHaveBeenCalledTimes(2)
+  expect(result()).toBe(liveLine)
 })

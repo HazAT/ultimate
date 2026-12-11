@@ -757,22 +757,7 @@ export function useCompact() {
     const compact = compactTools(records(), conversation(), docs(), report)
     if (!compact) return undefined
     const rootDocs = docs()
-    const thread =
-      preference === true && compact.thread
-        ? compactTools(
-            records().map((record) => {
-              const facet = record.extension
-              return facet?.compact &&
-                !facet.compact.thread &&
-                providers().some((provider) => provider.extension === record.name)
-                ? { ...record, extension: { ...facet, compact: undefined } }
-                : record
-            }),
-            conversation(),
-            rootDocs,
-            report,
-          )?.thread
-        : compact.thread
+    const { thread } = compact
     return {
       keeps: (call: ToolCall) => compact.keeps(call, rootDocs),
       thread: thread && ((row: CompactRow) => thread(row, rootDocs)),
