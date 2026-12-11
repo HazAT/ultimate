@@ -7,7 +7,7 @@ import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { formatDuration, ParkedRuns, RunStart, useNow } from '../sdk/hooks.ts'
 import { useProvided } from '../sdk/contribution.solid.tsx'
 
-function partialHasVisibleContent(message: AssistantMessage | undefined) {
+export function partialHasVisibleContent(message: AssistantMessage | undefined) {
   return !!message?.content.some((block) =>
     block.type === 'toolCall'
       ? true

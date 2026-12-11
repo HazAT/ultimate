@@ -558,7 +558,7 @@ export function compactTools(
   | {
       keeps: CompactCallTest
       quiet: (entry: EntryRecord) => boolean
-      work: (entry: EntryRecord) => boolean
+      work: (entry: EntryRecord, entries: readonly EntryRecord[]) => boolean
     }
   | undefined {
   if (!conversation) return undefined
@@ -614,12 +614,12 @@ export function compactTools(
         }
       }),
     quiet: (entry) => quietKinds.has(entry.kind),
-    work: (entry) =>
+    work: (entry, entries) =>
       !askingKinds.has(entry.kind) &&
       workEntries.some(({ name, test }) => {
         if (typeof test === 'string') return test === entry.kind
         try {
-          return test(entry)
+          return test(entry, entries)
         } catch (error) {
           report(name, error)
           return false

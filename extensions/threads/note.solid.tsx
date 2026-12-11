@@ -15,10 +15,11 @@ import {
   useNow,
   UserText,
 } from '@/sdk/solid'
-import { ConversationRef, useConcluded } from '../conversations/ui.solid.tsx'
+import { featureAccent } from '../../lib/conversation-ref.web.ts'
+import { ConversationRef, FeatureTag, useConcluded } from '../conversations/ui.solid.tsx'
 import { NoteEntry } from './entries.shared.ts'
 import type { ThreadNote } from './refs.ts'
-import { useOpenThread, useReplies } from './state.solid.tsx'
+import { useOpenThread, useReplies, useThreadFeature } from './state.solid.tsx'
 
 const INTERACTIVE =
   'a, button, input, textarea, select, label, summary, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="slider"], [data-zoom-image], [data-message-actions], [data-ui="tool"], [data-questions-card]'
@@ -65,6 +66,9 @@ function Posted(props: {
   const replies = useReplies(list)
   const concluded = useConcluded()
   const { open, viewing } = useOpenThread()
+  const featureOf = useThreadFeature()
+  const feature = () => featureOf(props.thread)
+  const accent = () => (feature() ? featureAccent(feature()!) : undefined)
   const now = useNow(60_000)
   const timestamp = () => props.entry.model?.[0]?.timestamp ?? 0
   const count = () => replies(props.thread)
@@ -90,9 +94,11 @@ function Posted(props: {
     <div class="group/message mt-3 first:mt-0" data-from="user" data-thread-posted={props.entry.id}>
       <div
         class={cn(
-          'group/thread-card flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border border-border/70 bg-secondary/60 transition-colors hover:border-brand/40 hover:bg-secondary/80',
-          shown() && 'border-brand/45 bg-secondary/80',
+          'group/thread-card flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border bg-secondary/60 transition-colors hover:bg-secondary/80 data-[selected=true]:bg-secondary/80',
+          accent()?.card ??
+            'border-border/70 hover:border-brand/40 data-[selected=true]:border-brand/45',
         )}
+        data-feature={feature()}
         data-selected={shown() ? 'true' : undefined}
         ref={(element) => (card = element)}
       >
@@ -128,10 +134,26 @@ function Posted(props: {
             title={closed() ? 'Open the closed thread' : 'Open the thread beside this one'}
             variant={null}
           >
-            <MessagesSquare aria-hidden="true" class="size-3 shrink-0 text-brand" />
+            <MessagesSquare
+              aria-hidden="true"
+              class={cn('size-3 shrink-0', accent()?.text ?? 'text-brand')}
+            />
+            <Show when={feature()}>
+              {(tag) => (
+                <FeatureTag
+                  class={cn('max-w-[55%] shrink-0', closed() && 'opacity-60')}
+                  feature={tag()}
+                />
+              )}
+            </Show>
             <Show when={count()}>
               {(n) => (
-                <span class="shrink-0 font-medium text-brand group-hover/thread-card:underline">
+                <span
+                  class={cn(
+                    'shrink-0 font-medium group-hover/thread-card:underline',
+                    accent()?.text ?? 'text-brand',
+                  )}
+                >
                   {n() === 1 ? '1 reply' : `${n()} replies`}
                 </span>
               )}
@@ -140,7 +162,12 @@ function Posted(props: {
               <Shimmer class="shrink-0">replying…</Shimmer>
             </Show>
             <Show when={!count() && !summary()?.busy}>
-              <span class="shrink-0 font-medium text-brand group-hover/thread-card:underline">
+              <span
+                class={cn(
+                  'shrink-0 font-medium group-hover/thread-card:underline',
+                  accent()?.text ?? 'text-brand',
+                )}
+              >
                 Open thread
               </span>
             </Show>

@@ -40,6 +40,7 @@ export function EntryView(props: {
   results?: Map<string, ToolResult>
   slots?: Map<string, ToolSlot>
   busy?: boolean
+  actions?: boolean
 }) {
   const extensions = useExtensions()
   const transcript = useTranscript()
@@ -51,6 +52,7 @@ export function EntryView(props: {
     <Contributed
       core={() => (
         <CoreEntry
+          actions={props.actions}
           blocks={props.blocks}
           busy={props.busy ?? false}
           entry={props.entry}
@@ -82,6 +84,7 @@ function CoreEntry(props: {
   results: Map<string, ToolResult>
   slots: Map<string, ToolSlot>
   busy: boolean
+  actions?: boolean
 }) {
   const message = () => props.entry.model?.[0]
   return (
@@ -100,6 +103,7 @@ function CoreEntry(props: {
         <Show when={message()?.role === 'assistant' ? (message() as AssistantMessage) : undefined}>
           {(assistant) => (
             <AssistantView
+              actions={props.actions}
               blocks={props.blocks}
               busy={props.busy}
               entry={props.entry}
@@ -161,6 +165,7 @@ export function AssistantView(props: {
   slots: Map<string, ToolSlot>
   busy: boolean
   streaming?: boolean
+  actions?: boolean
 }) {
   const extensions = useExtensions()
   const labels = createMemo(() => messageItems(extensions(), 'answerLabels'))
@@ -313,7 +318,13 @@ export function AssistantView(props: {
       >
         <AssistantNotice message={props.message} />
       </Show>
-      <Show when={ownsNoticeAndActions() && (text() || ended()) ? props.entry : undefined}>
+      <Show
+        when={
+          props.actions !== false && ownsNoticeAndActions() && (text() || ended())
+            ? props.entry
+            : undefined
+        }
+      >
         {(entry) => (
           <MessageActions entry={entry()} text={text()} timestamp={props.message.timestamp} />
         )}

@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate CalVer release tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Tag '$TAG' is not a valid CalVer release tag (expected vYYYY.M.PATCH with no leading zeros)."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify tag is reachable from default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch --no-tags origin "refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          TAG_COMMIT=$(git rev-parse "refs/tags/$TAG^{commit}")
+          if ! git merge-base --is-ancestor "$TAG_COMMIT" "origin/$DEFAULT_BRANCH"; then
+            echo "::error::Tag '$TAG' ($TAG_COMMIT) is not reachable from origin/$DEFAULT_BRANCH."
+            exit 1
+          fi
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          TAG_TYPE=$(git cat-file -t "refs/tags/$TAG")
+          TAG_BODY=$(git tag -l --format='%(contents)' "$TAG")
+          if [[ "$TAG_TYPE" == "tag" && -n "${TAG_BODY//[[:space:]]/}" && "$TAG_BODY" != "$TAG" ]]; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-from-tag
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          fi

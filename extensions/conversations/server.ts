@@ -18,7 +18,9 @@ import { UiState } from '../../shared/ui-state.ts'
 import {
   accountResponse,
   askSummaryModel,
+  featureIn,
   setAutomaticSummaries,
+  setFeature,
   Summaries,
   summaryBehavior,
   summaryHistory,
@@ -351,6 +353,8 @@ export default (host: ExtensionHost) => {
     summaryModel: () => summaryModel(host),
     summaryModelStatus: () => summaryModelStatus(host),
     setAutomaticSummaries,
+    featureIn,
+    setFeature,
     setStanding,
     submitAfter,
     askSummaryModel,

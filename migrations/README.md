@@ -36,3 +36,11 @@ Keep guides short, concrete, and directly actionable by `@ultimate`:
    same machine (those instances show `updated · restart`).
 3. **Before switching** — what running `@ultimate` should inspect, back up, edit, or confirm before applying the update.
 4. **After restart** — what resumed `@ultimate` should verify or finish on the new version.
+
+## Cutting a release
+
+Run `pnpm release --dry-run` on a clean checkout of the default branch to preview the next CalVer version
+(`YYYY.M.PATCH` in UTC), release notes, and any detected `migrations/*.md` guides (a filename whose version prefix
+differs from the target release triggers a non-blocking warning and is never auto-renamed). Run `pnpm release` to run
+`pnpm check`, bump `package.json` when needed, create the annotated `vYYYY.M.PATCH` tag, and push atomically;
+`.github/workflows/release.yml` then creates the GitHub Release from the tag.

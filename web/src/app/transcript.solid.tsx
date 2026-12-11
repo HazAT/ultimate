@@ -8,26 +8,16 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import {
   createTranscriptFrame,
   EmptyTranscript,
-  ParkedRuns,
   Transcript as TranscriptScope,
   TranscriptMark,
   TranscriptMarks,
-  useCompact,
   useConversation,
   useEvent,
   useStore,
 } from '../sdk/hooks.ts'
-import { RenderedPoint, Slot, useAllProvided, useProvided } from '../sdk/contribution.solid.tsx'
+import { RenderedPoint, Slot, useAllProvided } from '../sdk/contribution.solid.tsx'
 import { Provided } from '../sdk/parts.solid.tsx'
-import {
-  compactRows,
-  isOpenIn,
-  openIn,
-  partialIsWorkOnly,
-  partKey,
-  placeMarks,
-  runOf,
-} from './compact.ts'
+import { isOpenIn, openIn, placeMarks, runOf } from './compact.ts'
 import type { CompactPart, WorkRun } from './compact.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { EmptyState } from './empty-state.solid.tsx'
@@ -36,11 +26,9 @@ import { reportedFailure } from './error-stack.solid.tsx'
 import { createHistory } from './history.solid.tsx'
 import { column } from './layout.ts'
 import { LiveStatus } from './live-status.solid.tsx'
-import { indexTools, partialOf, slotsOf, toolCallId } from './model.ts'
-import { itemKey, itemParts, WorkRow } from './transcript-folds.solid.tsx'
+import { itemKey, itemParts, useWorkRows, WorkRow } from './transcript-folds.solid.tsx'
 import type { Row } from './transcript-folds.solid.tsx'
 import { createScrollKeeper, reducedMotion } from './transcript-scroll.ts'
-import { textOf } from './user-text.ts'
 import { TranscriptSkeleton } from './transcript-skeleton.solid.tsx'
 
 export function Transcript(props: { dock?: boolean }) {
@@ -127,68 +115,11 @@ function TranscriptView(props: {
     transcript,
   })
   const hasRows = () => history.entries().length > 0
-
-  const indexed = createMemo(() => indexTools(history.entries()))
-  const results = () => indexed().results
-  const tools = createMemo(() => live().tools)
-  const slots = createMemo(() => slotsOf(tools()))
-  const partial = createMemo(() => partialOf(live()))
-  const visible = createMemo(() =>
-    history
-      .entries()
-      .filter(
-        (entry) =>
-          entry.conversationId === id &&
-          !(entry.kind === 'pi.tool-result' && indexed().calls.has(toolCallId(entry) ?? '')),
-      ),
-  )
-  const compact = useCompact()
-  const workOnly = createMemo(() => {
-    const folding = compact()
-    return !!folding && partialIsWorkOnly(partial(), folding.keeps)
-  })
-  const parked = useProvided(ParkedRuns, () => null)
-  const running = createMemo(
-    () =>
-      busy() &&
-      !(id !== undefined && parked()?.has(id)) &&
-      !live().generation?.retry &&
-      !live().generation?.deferred,
-  )
-  const parts = createMemo(() => {
-    const entries = visible()
-    const folding = compact()
-    return folding
-      ? compactRows(entries, folding.keeps, workOnly(), folding.quiet, folding.work)
-      : entries.map((entry) => ({ entry }))
-  })
-  const leadingLiveWork = createMemo(() => {
-    const first = parts()[0]
-    return first && 'work' in first && first.work.length === 0
-  })
-  const [unanchoredStart, setUnanchoredStart] = createSignal(false)
-  createEffect(leadingLiveWork, (leading) => {
-    if (leading) setUnanchoredStart(true)
-  })
-  const rows = createMemo((): Row[] => {
-    const folded: Row[] = []
-    let prompt: string | undefined
-    for (const row of parts()) {
-      if ('work' in row) {
-        const previous = folded.at(-1)
-        const after = previous
-          ? itemKey(previous)
-          : row.work[0] && !unanchoredStart()
-            ? partKey(row.work[0])
-            : 'start'
-        folded.push({ ...row, prompt, key: `work-after:${after}` })
-      } else {
-        const message = row.entry.model?.[0]
-        if (message?.role === 'user') prompt = textOf(message.content)
-        folded.push(row)
-      }
-    }
-    return folded
+  const { results, slots, partial, visible, workOnly, running, rows } = useWorkRows({
+    id: () => id,
+    entries: history.entries,
+    busy,
+    live,
   })
   const hasLiveWorkSection = () => {
     const last = rows().at(-1)

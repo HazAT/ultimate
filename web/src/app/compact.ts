@@ -26,7 +26,7 @@ export function compactRows(
   visible: (call: ToolCall) => boolean,
   trailingWork = false,
   quietEntry?: (entry: EntryRecord) => boolean,
-  workEntry?: (entry: EntryRecord) => boolean,
+  workEntry?: (entry: EntryRecord, entries: readonly EntryRecord[]) => boolean,
 ): (CompactPart | WorkRun)[] {
   const rows: (CompactPart | WorkRun)[] = []
   let run: CompactPart[] = []
@@ -47,7 +47,7 @@ export function compactRows(
       run.push({ entry })
       continue
     }
-    if (workEntry?.(entry)) {
+    if (workEntry?.(entry, entries)) {
       run.push({ entry, background: true })
       steps++
       continue

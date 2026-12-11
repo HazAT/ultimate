@@ -235,6 +235,18 @@ function parseJsonResponse(text: string): unknown {
   return JSON.parse(trimmed.slice(trimmed.indexOf('\n') + 1, -3))
 }
 
+export function normalizeFeature(value: string) {
+  const normalized = value
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .slice(0, 3)
+    .join(' ')
+    .slice(0, 32)
+    .trim()
+  return normalized || undefined
+}
+
 export async function generateSummary(
   models: Models,
   input: string,
@@ -290,14 +302,7 @@ export async function generateSummary(
   const summary = parsed.summary.replace(/\s+/g, ' ').trim().slice(0, 420)
   const feature =
     'feature' in parsed && typeof parsed.feature === 'string'
-      ? parsed.feature
-          .replace(/\s+/g, ' ')
-          .trim()
-          .split(' ')
-          .slice(0, 3)
-          .join(' ')
-          .slice(0, 32)
-          .trim()
+      ? normalizeFeature(parsed.feature)
       : undefined
   return { ...result, title, summary, ...(feature ? { feature } : {}) }
 }
@@ -389,6 +394,16 @@ export async function setAutomaticSummaries(tx: Tx, id: ConversationId, enabled:
   const state = await tx.doc(Summaries, id)
   if (enabled) delete state.automatic
   else state.automatic = false
+}
+
+export async function featureIn(tx: Tx, id: ConversationId) {
+  return (await tx.doc(Summaries, id)).feature
+}
+
+export async function setFeature(tx: Tx, id: ConversationId, feature: string) {
+  const normalized = normalizeFeature(feature)
+  if (!normalized) return
+  ;(await tx.doc(Summaries, id)).feature = normalized
 }
 
 const automaticTriggersEnabled = async (tx: Tx, id: ConversationId) =>

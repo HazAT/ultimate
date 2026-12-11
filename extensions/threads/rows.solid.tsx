@@ -14,7 +14,8 @@ import {
   useNow,
 } from '@/sdk/solid'
 import type { ConversationSummary } from '@/sdk/solid'
-import { useConcluded } from '../conversations/ui.solid.tsx'
+import { featureAccent } from '../../lib/conversation-ref.web.ts'
+import { FeatureTag, useConcluded } from '../conversations/ui.solid.tsx'
 import { AnchorScope } from './anchor.solid.tsx'
 import { opensThread } from './note.solid.tsx'
 import {
@@ -23,6 +24,7 @@ import {
   useOpenThread,
   useOpenThreads,
   useReplies,
+  useThreadFeature,
 } from './state.solid.tsx'
 
 function ownsHostBlock(
@@ -50,6 +52,7 @@ function ReplyRows(props: {
   const replies = useReplies(() => props.threads)
   const concluded = useConcluded()
   const { open, viewing } = useOpenThread()
+  const featureOf = useThreadFeature()
   const now = useNow(60_000)
   return (
     <For each={props.threads} keyed={(thread) => thread.id}>
@@ -58,6 +61,8 @@ function ReplyRows(props: {
         const closed = () => concluded().includes(thread().id)
         const shown = () => viewing(thread().id)
         const last = () => thread().answerAt ?? thread().inputAt
+        const feature = () => featureOf(thread().id)
+        const accent = () => (feature() ? featureAccent(feature()!) : undefined)
         return (
           <Button
             aria-label={`Open thread #${thread().id}: ${thread().title ?? 'Thread'}`}
@@ -68,6 +73,7 @@ function ReplyRows(props: {
                 : 'group/replies -mx-2 flex h-7 w-[calc(100%+1rem)] min-w-0 items-center justify-start gap-2 rounded-md px-2 font-mono text-[11px] font-normal text-muted-foreground hover:bg-muted/50',
               !props.inline && shown() && 'bg-muted/50',
             )}
+            data-feature={feature()}
             data-thread={thread().id}
             data-ui="transcript-meta"
             onClick={() => open(props.conversation, { thread: thread().id })}
@@ -75,12 +81,24 @@ function ReplyRows(props: {
             title={closed() ? 'Open the closed thread' : 'Open the thread beside this one'}
             variant={null}
           >
-            <MessagesSquare aria-hidden="true" class="size-3 shrink-0 text-brand" />
+            <MessagesSquare
+              aria-hidden="true"
+              class={cn('size-3 shrink-0', accent()?.text ?? 'text-brand')}
+            />
+            <Show when={feature()}>
+              {(tag) => (
+                <FeatureTag
+                  class={cn('max-w-[55%] shrink-0', closed() && 'opacity-60')}
+                  feature={tag()}
+                />
+              )}
+            </Show>
             <Show when={count()}>
               {(n) => (
                 <span
                   class={cn(
-                    'shrink-0 font-medium text-brand',
+                    'shrink-0 font-medium',
+                    accent()?.text ?? 'text-brand',
                     props.inline
                       ? 'group-hover/thread-card:underline group-hover/replies:underline'
                       : 'group-hover/replies:underline',
@@ -138,9 +156,14 @@ function ThreadedCard(props: {
   core: JSX.Element
 }) {
   const { open, viewing } = useOpenThread()
+  const featureOf = useThreadFeature()
   const isUser = () => props.entry.kind === 'pi.user'
   const active = () => props.threads.find((thread) => viewing(thread.id))
   const shown = () => active() !== undefined
+  const feature = () => {
+    const target = active() ?? props.threads[0]
+    return target ? featureOf(target.id) : undefined
+  }
   let card: HTMLDivElement | undefined
   onSettled(() => {
     const element = card
@@ -158,10 +181,13 @@ function ThreadedCard(props: {
       class={cn(
         'group/thread-card flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border transition-colors',
         isUser()
-          ? 'mt-3 first:mt-0 border-border/70 bg-secondary/60 hover:border-brand/40 hover:bg-secondary/80'
-          : 'mt-2 border-border/60 hover:border-brand/40 hover:bg-muted/20',
-        shown() && (isUser() ? 'border-brand/45 bg-secondary/80' : 'border-brand/45 bg-muted/20'),
+          ? 'mt-3 first:mt-0 bg-secondary/60 hover:bg-secondary/80 data-[selected=true]:bg-secondary/80'
+          : 'mt-2 hover:bg-muted/20 data-[selected=true]:bg-muted/20',
+        feature()
+          ? featureAccent(feature()!).card
+          : 'border-border/70 hover:border-brand/40 data-[selected=true]:border-brand/45',
       )}
+      data-feature={feature()}
       data-selected={shown() ? 'true' : undefined}
       data-thread-host={props.entry.id}
       ref={(element) => (card = element)}
@@ -212,6 +238,7 @@ export function SidebarThreads(props: { conversation: ConversationId }) {
   const open = useOpenThreads(() => props.conversation)
   const shown = useConversationId()
   const { openThread } = useOpenThread()
+  const featureOf = useThreadFeature()
   const [expanded, setExpanded] = createSignal(false)
   const threads = createMemo(() =>
     open().toSorted((a, b) => activityOf(b) - activityOf(a) || b.id - a.id),
@@ -229,7 +256,13 @@ export function SidebarThreads(props: { conversation: ConversationId }) {
     <Show when={threads().length > 0}>
       <ul class="flex flex-col pr-2 pb-0.5 pl-[30px]" data-sidebar-threads={props.conversation}>
         <For each={listed()} keyed={(thread) => thread.id}>
-          {(thread) => <SidebarThread source={props.conversation} thread={thread()} />}
+          {(thread) => (
+            <SidebarThread
+              feature={featureOf(thread().id)}
+              source={props.conversation}
+              thread={thread()}
+            />
+          )}
         </For>
         <Show when={hidden() > 0}>
           <li>
@@ -249,7 +282,11 @@ export function SidebarThreads(props: { conversation: ConversationId }) {
   )
 }
 
-function SidebarThread(props: { source: ConversationId; thread: ConversationSummary }) {
+function SidebarThread(props: {
+  source: ConversationId
+  thread: ConversationSummary
+  feature?: string
+}) {
   const shown = useConversationId()
   const { open, current } = useOpenThread()
   const active = () => {
@@ -270,6 +307,7 @@ function SidebarThread(props: { source: ConversationId; thread: ConversationSumm
           'flex h-5 w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-[10.5px] leading-4 font-normal text-muted-foreground/80 hover:text-foreground',
           active() && 'text-foreground',
         )}
+        data-feature={props.feature}
         data-sidebar-thread={props.thread.id}
         onClick={() => {
           showSurface('agent')
@@ -283,9 +321,17 @@ function SidebarThread(props: { source: ConversationId; thread: ConversationSumm
         <MessagesSquare
           class={cn(
             'size-3 shrink-0',
-            props.thread.busy ? 'animate-pulse text-brand' : 'text-brand/70',
+            props.thread.busy && 'animate-pulse',
+            props.feature
+              ? featureAccent(props.feature).text
+              : props.thread.busy
+                ? 'text-brand'
+                : 'text-brand/70',
           )}
         />
+        <Show when={props.feature}>
+          {(tag) => <FeatureTag class="max-w-[45%] shrink-0" feature={tag()} />}
+        </Show>
         <span class="min-w-0 flex-1 truncate text-left">{props.thread.title ?? 'Thread'}</span>
         <span class="shrink-0 text-muted-foreground/50">#{props.thread.id}</span>
       </Button>

@@ -93,6 +93,7 @@ export default defineConfig({
       {
         files: [
           'bin/**',
+          'cli/**',
           'extensions/**',
           'lib/**',
           'scripts/**',
