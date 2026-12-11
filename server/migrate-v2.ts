@@ -13,7 +13,7 @@ import type {
   TaskRecord,
 } from '@earendil-works/pi-durable'
 import type { JsonValue } from '@earendil-works/chord/json'
-import { copyCheckpointed, vacuum } from '../lib/database-files.ts'
+import { copyCheckpointed, moveDatabase, vacuum } from '../lib/database-files.ts'
 import { readJson, writeJson } from '../lib/json-file.ts'
 import { UiState } from '../shared/ui-state.ts'
 import {
@@ -147,12 +147,6 @@ async function stageCleanDatabase(from: string, staging: string) {
   if (!(await copyCheckpointed(from, staging))) await vacuum(from, staging)
 }
 
-async function installStagedDatabase(staging: string, target: string) {
-  await rm(target + '-wal', { force: true })
-  await rm(target + '-shm', { force: true })
-  await rename(staging, target)
-}
-
 async function removeDatabaseFiles(target: string) {
   for (const suffix of DB_SUFFIXES) await rm(target + suffix, { force: true })
 }
@@ -205,8 +199,8 @@ export async function migrateChaptersBeforeOpen(
 
   const stagedState = join(home, 'state.sqlite.v2-migrating')
   const stagedTrace = join(home, 'trace.sqlite.v2-migrating')
-  await rm(stagedState, { force: true })
-  await rm(stagedTrace, { force: true })
+  await removeDatabaseFiles(stagedState)
+  await removeDatabaseFiles(stagedTrace)
 
   const backupsRoot = join(home, 'backups')
   await mkdir(backupsRoot, { recursive: true })
@@ -244,12 +238,12 @@ export async function migrateChaptersBeforeOpen(
       await stageCleanDatabase(activeDb, stagedState)
       verifyUltimateDatabase(stagedState, `Staged active chapter "${active}" database`)
       if (hasActiveTrace) await stageCleanDatabase(activeTrace, stagedTrace)
-      await installStagedDatabase(stagedState, join(home, 'state.sqlite'))
-      if (hasActiveTrace) await installStagedDatabase(stagedTrace, join(home, 'trace.sqlite'))
+      await moveDatabase(stagedState, join(home, 'state.sqlite'))
+      if (hasActiveTrace) await moveDatabase(stagedTrace, join(home, 'trace.sqlite'))
       else await removeDatabaseFiles(join(home, 'trace.sqlite'))
     } catch (error) {
-      await rm(stagedState, { force: true })
-      await rm(stagedTrace, { force: true })
+      await removeDatabaseFiles(stagedState)
+      await removeDatabaseFiles(stagedTrace)
       throw error
     }
   }

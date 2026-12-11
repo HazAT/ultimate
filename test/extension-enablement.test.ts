@@ -2,7 +2,11 @@ import { removeTemp } from './helpers.ts'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { attach, fauxServer, notices, sourceCopy, temp, until } from './helpers.ts'
+import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { attach, eventHost, fauxServer, notices, sourceCopy, temp, until } from './helpers.ts'
+import { Inbox } from '../extensions/inbox/server.ts'
+import { EventLog } from '../server/events.ts'
+import { NoticeEvent } from '../shared/events.ts'
 import { context } from '../server/harness.ts'
 import { compareExtensions, discoverExtensions } from '../lib/discovery.ts'
 import { defaultOff } from '../shared/extension-api.ts'
@@ -459,4 +463,21 @@ it('turns the updater on by default, and keeps it off for a user who disabled it
     JSON.stringify({ extensions: { disable: ['update'] } }),
   )
   expect(await enabled()).toBe(false)
+})
+
+it('puts a startup notice for an unknown extension in the Inbox on the first boot of a fresh home', async () => {
+  const { server } = await fixture(JSON.stringify({ extensions: { enable: ['health'] } }))
+  const noticeEvent = async () =>
+    (await eventHost(() => server.harness, 'test').eventLog.recent({ events: [NoticeEvent] })).find(
+      (event) => event.data.message === 'Unknown extension: health',
+    )
+  await until(async () => (await noticeEvent()) !== undefined)
+  const { id } = (await noticeEvent())!
+  await until(async () => {
+    const cursor = (await server.harness.snapshot(EventLog, ROOT_CONVERSATION_ID, context))
+      ?.cursors['inbox/notices']
+    return cursor !== undefined && cursor >= id
+  })
+  const inbox = await server.harness.snapshot(Inbox, ROOT_CONVERSATION_ID, context)
+  expect(inbox?.items.map((item) => item.text)).toContain('Unknown extension: health')
 })
