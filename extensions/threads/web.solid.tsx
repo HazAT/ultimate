@@ -32,7 +32,7 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import type { ComposerTarget, SolidComposerProps } from '@/sdk/solid'
-import { RepliesDivider, ThreadAnchor } from './anchor.solid.tsx'
+import { AnchorScope, RepliesDivider, ThreadAnchor } from './anchor.solid.tsx'
 import { StartEntry } from './entries.shared.ts'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
@@ -145,7 +145,7 @@ function ThreadAction(props: { entry: EntryRecord; text: string }) {
   const { open } = useOpenThread()
   const byEntry = useThreadsByEntry(() => props.entry.conversationId)
   const existing = () => byEntry().get(props.entry.id)?.[0]
-  const docked = useContext(ConversationScope) !== null
+  const docked = useContext(ConversationScope) !== null || useContext(AnchorScope) !== null
   return (
     <Show when={!docked && props.entry.kind !== 'threads.note'}>
       <Button
@@ -386,8 +386,8 @@ const ThreadStart = renderEntry(StartEntry, function ThreadStartRow(props) {
       {(id) => (
         <div class="flex min-w-0 flex-col gap-3" data-thread-head={props.entry.conversationId}>
           <ThreadAnchor id={id()} source={props.entry.data.source} />
-          <RepliesDivider count={replies()} />
           {context()}
+          <RepliesDivider count={replies()} />
         </div>
       )}
     </Show>

@@ -100,7 +100,7 @@ export function ForkMarker() {
     })
   }
   return (
-    <Show when={thread()?.source === undefined && start()}>
+    <Show when={summary()?.label !== 'thread' && thread()?.source === undefined && start()}>
       {(point) => (
         <ForkLine
           at={point().at}

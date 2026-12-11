@@ -58,6 +58,7 @@ import { ThreadAnchor } from '../../anchor.solid.tsx'
 import { StartEntry } from '../../entries.shared.ts'
 import { useOpenThread } from '../../state.solid.tsx'
 import threads from '../../web.solid.tsx'
+import { ForkMarker } from '../../../lineage/fork.solid.tsx'
 
 const agent = createAgent()
 const server = fakeSubscriptions(harness.sources)
@@ -65,6 +66,7 @@ harness.server = server
 const source = parseConversationId(10)
 const forked = parseConversationId(11)
 const posted = parseConversationId(12)
+const plainFork = parseConversationId(13)
 const answerId = parseEntryId(100)
 const userId = parseEntryId(101)
 const callId = parseEntryId(102)
@@ -189,6 +191,12 @@ beforeEach(async () => {
       busy: false,
       label: 'thread',
       title: 'Follow-up',
+      forkOf: { conversationId: source, at: answerId },
+    },
+    {
+      id: plainFork,
+      busy: false,
+      title: 'Plain fork',
       forkOf: { conversationId: source, at: answerId },
     },
   ])
@@ -427,4 +435,28 @@ it('opens a draft from the Thread action with the writer attributed, and a refus
   flush()
   expect(mounts).toBe(0)
   expect(view.querySelector('[data-shown]')?.getAttribute('data-shown')).toBe(String(userId))
+})
+
+it('keeps the fork line on ordinary forks and leaves it off threads', async () => {
+  const { frame } = createTranscriptFrame(() => sourceEntries)
+  const view = renderSolid(() => (
+    <ExtensionName value="lineage">
+      <Transcript value={frame}>
+        <div data-plain>
+          <ConversationScope value={plainFork}>
+            <ForkMarker />
+          </ConversationScope>
+        </div>
+        <div data-thread>
+          <ConversationScope value={forked}>
+            <ForkMarker />
+          </ConversationScope>
+        </div>
+      </Transcript>
+    </ExtensionName>
+  ))
+  await settle()
+  flush()
+  expect(view.querySelector(`[data-plain] [data-fork-marker="${source}"]`)).not.toBeNull()
+  expect(view.querySelector('[data-thread] [data-fork-marker]')).toBeNull()
 })

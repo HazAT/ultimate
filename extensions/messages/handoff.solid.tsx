@@ -135,7 +135,7 @@ export function ThreadStartCard(props: {
       data-thread-start={String(props.handoff.brief.id)}
       data-ui="message-card"
     >
-      <div class="flex min-w-0 items-center gap-2 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
+      <div class="@container flex min-w-0 items-center gap-2 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
         <CollapsibleTrigger
           aria-label={`Thread context of #${props.source}`}
           class="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-foreground"
@@ -143,13 +143,12 @@ export function ThreadStartCard(props: {
           <ChevronRight class="size-3 shrink-0 transition-transform group-data-open/thread-start:rotate-90" />
           <MessagesSquare class="size-3 shrink-0 text-brand" />
           <span class="shrink-0 text-foreground/85">Thread context</span>
-          <span class="min-w-0 truncate">
-            · knows #{props.source} up to the fork
-            <Show when={first(props.handoff.brief)?.timestamp}>
-              {(time) => <span class="max-sm:hidden"> · {formatTime(time())}</span>}
-            </Show>
-          </span>
-          <span class="ml-auto shrink-0 tabular-nums max-sm:hidden">
+          <Show when={first(props.handoff.brief)?.timestamp}>
+            {(time) => (
+              <span class="min-w-0 truncate @max-sm:hidden">· forked {formatTime(time())}</span>
+            )}
+          </Show>
+          <span class="ml-auto shrink-0 tabular-nums">
             {context.measured() === undefined ? '~' : ''}
             {formatTokens(context.atStart())}
           </span>

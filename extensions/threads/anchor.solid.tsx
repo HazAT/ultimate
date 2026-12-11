@@ -56,10 +56,10 @@ function shownBlocks(entry: EntryRecord, compact: ReturnType<ReturnType<typeof u
 export function ThreadAnchor(props: { source: ConversationId; id: EntryId }) {
   const transcript = useTranscript()
   const compact = useCompact()
+  const loaded = createMemo(() => resolve(transcript(), props.id))
   const anchor = createMemo((): Anchor | null | Promise<Anchor | null> => {
     const { source, id } = props
-    const loaded = resolve(transcript(), id)
-    if (loaded) return loaded
+    if (loaded()) return loaded()!
     const controller = new AbortController()
     onCleanup(() => controller.abort())
     return api
