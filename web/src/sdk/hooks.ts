@@ -749,10 +749,7 @@ export function useCompact(options?: { always?: boolean }) {
       : state().conversations.find((summary) => summary.id === shown)
   })
   return createMemo(() => {
-    if (!options?.always) {
-      const preference = enabled().at(-1)?.()
-      if (preference === false) return undefined
-    }
+    if (!options?.always && enabled().at(-1)?.() === false) return undefined
     const report = (extension: string, error: unknown) => reportWhen('compact', extension, error)
     const compact = compactTools(records(), conversation(), docs(), report)
     if (!compact) return undefined
