@@ -53,7 +53,7 @@ import { Standing, Subagents } from '../../subagents/api.ts'
 import { BackgroundGroups, PendingWork } from '../../coding-tools/api.ts'
 import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
 import { concludedIn, concludedOnceIn, ownerIn } from '../../conversations/projection.ts'
-import { Concluded } from '../../conversations/api.ts'
+import { Concluded, Thread } from '../../conversations/api.ts'
 import { UiState } from '../../../shared/ui-state.ts'
 
 const homes: string[] = []
@@ -1615,6 +1615,36 @@ it('points a branch question and its answer at the standing agent that started t
   expect(await kinds(triage.id)).toContain('board.asked')
   expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.asked')
   expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.answered')
+})
+it('sends an answer given inside a thread of @ultimate to that thread and wakes it, not main', async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const thread = f.recipient
+  await f.opened.harness.commit(async (tx) => {
+    Object.assign(await tx.doc(Thread, thread.id), {
+      source: ROOT_CONVERSATION_ID,
+      root: ROOT_CONVERSATION_ID,
+    })
+  }, context)
+  const entries = async (id: ConversationId) =>
+    (await (await f.opened.harness.conversation(id, context))!.context(context)).entries
+  await b.later(
+    'SEND ' +
+      JSON.stringify({
+        to: 'user',
+        text: 'Pick one',
+        questions: [{ text: 'A?', kind: 'confirm' }],
+      }),
+  )
+  const question = (await f.log())!.messages.find((m) => m.from === b.id && m.to === 'user')!
+  await actions.answer({ messageId: question.id, text: 'Yes', in: thread.id }, f.action())
+  await until(async () => (await entries(thread.id)).some((entry) => entry.kind === 'pi.assistant'))
+  const answered = (await entries(thread.id)).find((entry) => entry.kind === 'board.answered')!
+  expect(answered.data).toMatchObject({ message: question.id, from: b.id })
+  expect(answered.input).toBe(true)
+  expect((await entries(ROOT_CONVERSATION_ID)).map((entry) => entry.kind)).not.toContain(
+    'board.answered',
+  )
 })
 it('keeps one open card per branch: a new ask replaces the old one, still answerable, and conclusion closes both', async () => {
   const f = await fixture()

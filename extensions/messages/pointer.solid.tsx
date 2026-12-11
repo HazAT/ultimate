@@ -37,7 +37,7 @@ function Pointer(props: { asked: QuestionNotice }) {
     const result = outcome()
     if (!result) {
       const asked = message()
-      return asked && closedWord(asked)
+      return asked && (closedWord(asked) ?? (asked.state === 'answered' ? 'answered' : undefined))
     }
     return `${result.dismissed ? 'dismissed' : 'answered'}${result.via ? ' for you' : ''}`
   }

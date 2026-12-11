@@ -98,6 +98,7 @@ async function answer(
     device?: Device
     via?: { via: Via; primary: number }
     call?: { taskId: TaskId; callId: string }
+    answeredIn?: ConversationId
   } = {},
 ) {
   if (options.call) {
@@ -124,6 +125,7 @@ async function answer(
       ...(settledOwnQuestionWithoutWake ? { note: true } : {}),
       device: options.device,
       ...(options.via ? { via: options.via.via } : {}),
+      answeredIn: options.answeredIn,
     },
   )
 }
@@ -220,13 +222,20 @@ export const actions = {
     }
   }),
   answer: implementAction(AnswerAction, async (args, { host, signal, device, writer }) => {
-    const data = args as Reply & { messageId: number }
+    const data = args as Reply & { messageId: number; in?: number }
     if (!data || !Number.isSafeInteger(data.messageId)) throw new Error('Invalid answers')
+    if (data.in !== undefined && !Number.isSafeInteger(data.in))
+      throw new Error('in names the conversation the card was answered in, a number')
     checkReply(data)
     const ctx = withAbortSignal(signal, BACKGROUND_CONTEXT)
     const message = await openMessage(host, data.messageId, ctx, answerable)
     const text = replyText(data, message.questions ?? [])
-    return { id: await answer(host, data.messageId, text, ctx, { device: writer && device }) }
+    return {
+      id: await answer(host, data.messageId, text, ctx, {
+        device: writer && device,
+        ...(data.in === undefined ? {} : { answeredIn: parseConversationId(data.in) }),
+      }),
+    }
   }),
   dismiss: implementAction(DismissAction, async (args, { host, signal, device, writer }) => {
     const data = args as { messageId: number }

@@ -13,7 +13,7 @@ import type { Device } from '../../shared/events.ts'
 import { resolveImages } from '../../lib/images.ts'
 import type { ImagesRef } from '../../lib/images.ts'
 import { append, ConversationRequestReceipts } from './log.ts'
-import { ownerOf, parentOf, resolveRecipient, senderName, starterOf } from './addresses.ts'
+import { actsFor, ownerOf, parentOf, resolveRecipient, senderName, starterOf } from './addresses.ts'
 import { delivery } from './delivery.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -63,6 +63,7 @@ export async function send(
     note?: boolean
     device?: Device
     via?: Via
+    answeredIn?: ConversationId
     report?: boolean
     routed?: EntryId
     stillReports?: (tx: Tx) => Promise<boolean>
@@ -114,8 +115,13 @@ export async function send(
     branchStarter !== undefined && Object.values(standing ?? {}).includes(branchStarter)
       ? branchStarter
       : primaryId
-  const watcher =
-    watcherId === undefined ? undefined : await host.harness().conversation(watcherId, ctx)
+  const inThread =
+    options.answeredIn !== undefined &&
+    options.answeredIn !== watcherId &&
+    (await ownerOf(host, options.answeredIn, ctx)) === options.answeredIn &&
+    (await actsFor(host, options.answeredIn, ctx)) === watcherId
+  const noteTo = inThread ? options.answeredIn : watcherId
+  const watcher = noteTo === undefined ? undefined : await host.harness().conversation(noteTo, ctx)
   return host.harness().commit(async (tx) => {
     const receipt =
       taskId === undefined ? undefined : await tx.doc(AtomicallyCommittedCallReceipts, taskId)
@@ -189,7 +195,7 @@ export async function send(
     if (watcherId !== undefined) {
       const asked = to === 'user' && message.reply && from !== watcherId && typeof from === 'number'
       const answered =
-        from === 'user' && answerId !== undefined && typeof to === 'number' && to !== watcherId
+        from === 'user' && answerId !== undefined && typeof to === 'number' && to !== noteTo
       const notification = asked
         ? {
             kind: 'board.asked' as const,
@@ -225,11 +231,23 @@ export async function send(
           : undefined
       if (notification && watcher) {
         const { kind, data, content } = notification
-        await watcher.admit(tx, {
-          type: 'write',
-          requestId: `${kind}:${data.message}`,
-          entry: { kind, data, model: [{ role: 'user', content, timestamp: Date.now() }] },
-        })
+        const placement = `${kind}:${data.message}`
+        await watcher.admit(
+          tx,
+          inThread && answered
+            ? {
+                type: 'input',
+                requestId: placement,
+                whenBusy: 'followUp',
+                entry: { kind, data },
+                content,
+              }
+            : {
+                type: 'write',
+                requestId: placement,
+                entry: { kind, data, model: [{ role: 'user', content, timestamp: Date.now() }] },
+              },
+        )
       }
     }
     await host.emit(tx, MessageSent, {

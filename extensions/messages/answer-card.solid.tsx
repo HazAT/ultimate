@@ -85,12 +85,18 @@ function AnswerCard(props: CardProps & { id: number }) {
     if (unrecorded) writingAs('app', write)
     else write()
   }
+  const shownIn = useConversationId()
   const answerRequest = () => {
     const id = props.id
+    const where = shownIn()
     return (
       props.answerWith ??
       ((reply: Reply, keepalive?: boolean) =>
-        api.action(AnswerAction, { messageId: id, ...reply }, { keepalive }))
+        api.action(
+          AnswerAction,
+          { messageId: id, ...reply, ...(where === undefined ? {} : { in: where }) },
+          { keepalive },
+        ))
     )
   }
   const [busy, setBusy] = createSignal(false)
@@ -136,7 +142,7 @@ function AnswerCard(props: CardProps & { id: number }) {
     </Show>
   )
   const frame = () => props.class ?? 'border-t border-border/60'
-  const conversation = useConversationId()
+  const conversation = shownIn
   const messages = useDocOf(() => ROOT, MessagesDoc)
   const viewport = useViewport()
   const hints = createMemo(
