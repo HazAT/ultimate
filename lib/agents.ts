@@ -1,4 +1,4 @@
-import { readdir, readFile, rm } from 'node:fs/promises'
+import { readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { clampThinkingLevel } from '@earendil-works/pi-ai'
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
@@ -433,7 +433,9 @@ export async function agentRoots(ultimateRoot: string, projectRoot: string, user
       .filter((extension) => extension.files.includes('agents'))
       .map((extension) => ({ source: 'builtin' as const, path: join(extension.path, 'agents') })),
     { source: 'user' as const, path: join(userHome, '.ultimate/agents') },
-    ...(trust.decision === true ? [{ source: 'project' as const, path: projectAgents }] : []),
+    ...(trust.decision === true && !(await sharesUserAgents(projectRoot, userHome))
+      ? [{ source: 'project' as const, path: projectAgents }]
+      : []),
   ]
   return Object.assign(roots, { errors })
 }
@@ -637,10 +639,25 @@ export function serializeDefinition(
   return `---\n${lines.join('\n')}\n---\n\n${instructions.trim()}\n`
 }
 
-function scopeRoot(scope: 'user' | 'project', projectRoot: string, userHome: string) {
+export async function sharesUserAgents(projectRoot: string, userHome: string) {
+  for (const suffix of ['.ultimate/agents', '.ultimate', '']) {
+    try {
+      return (
+        (await realpath(join(projectRoot, suffix))) === (await realpath(join(userHome, suffix)))
+      )
+    } catch (error) {
+      if (!isMissing(error)) throw error
+    }
+  }
+  return false
+}
+
+async function scopeRoot(scope: 'user' | 'project', projectRoot: string, userHome: string) {
   if (scope === 'user') return join(userHome, '.ultimate/agents')
   if (!useProjectSetup(projectRoot, userHome))
     throw new Error("Choose this project's local setup before saving project definitions")
+  if (await sharesUserAgents(projectRoot, userHome))
+    throw new Error("This project's .ultimate/agents is ~/.ultimate/agents: save to user")
   return join(projectRoot, '.ultimate/agents')
 }
 
@@ -652,7 +669,7 @@ export async function saveDefinition(
   frontmatter: DefinitionFields,
   instructions: string,
 ) {
-  const directory = scopeRoot(scope, roots.projectRoot, roots.userHome)
+  const directory = await scopeRoot(scope, roots.projectRoot, roots.userHome)
   const text = serializeDefinition(name, frontmatter, instructions)
   const validatedBeforePathWrite = readDefinition(text, join(directory, `${name}.md`), modelRuntime)
   await writeTextAtomically(validatedBeforePathWrite.path, text)
@@ -669,7 +686,7 @@ export async function saveOverlay(
 ) {
   if (!/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error('name must be a nonempty identifier')
   const { ultimateRoot, projectRoot, userHome } = roots
-  const directory = scopeRoot(scope, projectRoot, userHome)
+  const directory = await scopeRoot(scope, projectRoot, userHome)
   const current = (
     await discoverAgents(ultimateRoot, projectRoot, userHome, modelRuntime)
   ).definitions.find((definition) => definition.name === name)
@@ -767,7 +784,7 @@ export async function deleteDefinition(
   name: string,
 ) {
   if (!/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error('name must be a nonempty identifier')
-  const path = join(scopeRoot(scope, roots.projectRoot, roots.userHome), `${name}.md`)
+  const path = join(await scopeRoot(scope, roots.projectRoot, roots.userHome), `${name}.md`)
   try {
     await rm(path)
   } catch (error) {
