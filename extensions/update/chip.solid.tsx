@@ -256,12 +256,21 @@ function RemoteRow(props: { remote: RemoteMachineUpdate; refetch: () => Promise<
     }
   }
   return (
-    <li class="space-y-0.5">
-      <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+    <li class="space-y-0.5" data-update-remote={remote().machine}>
+      <div class="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
         <div class="min-w-0 break-words">
           <span class="text-foreground">{remote().machine}</span>
           <span class="text-muted-foreground">
-            {versionOf(remote().version) ? ` · ${versionOf(remote().version)}` : ''} · {status()}
+            {versionOf(remote().version) ? ` · ${versionOf(remote().version)}` : ''} ·{' '}
+          </span>
+          <span
+            class={cn(
+              'text-muted-foreground',
+              (upgrade() || remote().behind) && !remote().offline && 'text-brand',
+              (remote().refused || remote().install || remote().restart) && 'text-warning',
+            )}
+          >
+            {status()}
           </span>
         </div>
         <Show when={!remote().offline}>
@@ -270,7 +279,7 @@ function RemoteRow(props: { remote: RemoteMachineUpdate; refetch: () => Promise<
               <Show when={href()}>
                 {(url) => (
                   <Button
-                    class="h-auto text-muted-foreground hover:text-brand"
+                    class="h-auto font-normal text-muted-foreground hover:text-brand"
                     render={(link) => (
                       <a {...link} href={url()} rel="noreferrer" target="_blank">
                         {upgrade() ? `Upgrade on ${remote().machine} ↗` : 'Open ↗'}
@@ -286,7 +295,7 @@ function RemoteRow(props: { remote: RemoteMachineUpdate; refetch: () => Promise<
             <Match when={(remote().behind ?? 0) > 0}>
               <Button
                 aria-label={`Update ${remote().machine}`}
-                class={actionClass}
+                class="h-6 px-2 font-sans text-[11.5px]"
                 data-agent-confirm={`Updates Ultimate on ${remote().machine} without approving any migrations.`}
                 disabled={busy()}
                 onClick={updateRemote}
@@ -307,19 +316,19 @@ function RemoteRow(props: { remote: RemoteMachineUpdate; refetch: () => Promise<
 }
 
 function OtherMachines() {
-  const { data, error, loading, refetch } = useAction(RemotesAction, null, {
+  const { data, error, refetch } = useAction(RemotesAction, null, {
     conversation: ROOT,
     onError: keepLast,
   })
   return (
-    <Show when={data()?.length || loading() || error()}>
-      <div class="space-y-1.5 border-t border-border/70 px-3 py-2 text-[11.5px]">
+    <Show when={data()?.length || error()}>
+      <div
+        class="space-y-1.5 border-t border-border/70 px-3 py-2 text-[11.5px]"
+        data-update-remotes
+      >
         <div class="section-label">Other machines</div>
-        <Show when={loading() && !data()}>
-          <div class="text-muted-foreground">Checking…</div>
-        </Show>
         <Show when={error()}>
-          {(failure) => <div class="text-error">{errorMessage(failure())}</div>}
+          {(failure) => <div class="break-words text-error">{errorMessage(failure())}</div>}
         </Show>
         <ul class="space-y-1.5">
           <For each={data()} keyed={(remote) => remote.machine}>
@@ -347,9 +356,12 @@ function AutoRestartSetting(props: { state: UpdateState; refetch: () => Promise<
     }
   }
   return (
-    <div class="mt-3 max-w-md space-y-1.5 rounded-md border border-border/70 px-3 py-2">
-      <div class="flex items-center justify-between gap-2 text-[12px]">
-        <span>Auto-restart when idle</span>
+    <div
+      class="space-y-0.5 border-t border-border/70 px-3 py-2 text-[11.5px]"
+      data-update-auto-restart
+    >
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-foreground">Auto-restart when idle</span>
         <SettingSwitch
           aria-label="Auto-restart when idle"
           bind={[() => props.state.autoRestartWhenIdle, (on) => void toggle(on)]}
@@ -357,12 +369,12 @@ function AutoRestartSetting(props: { state: UpdateState; refetch: () => Promise<
           disabled={saving() || props.state.devCheckout}
         />
       </div>
-      <p class="text-[11.5px] text-muted-foreground">
+      <p class="leading-snug text-muted-foreground">
         {props.state.devCheckout
           ? 'Not available in a dev checkout.'
-          : 'Restarts idle instances automatically when the shared clone’s server code or installed packages change.'}
+          : 'When server code or packages change, restart instances running from this clone once nothing is running.'}
       </p>
-      <Show when={error()}>{(message) => <p class="text-[11.5px] text-error">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="break-words text-error">{message()}</p>}</Show>
     </div>
   )
 }
@@ -740,8 +752,8 @@ export function UpdateSection() {
           >
             <div class="w-full max-w-md rounded-md border border-border/70 font-mono">
               <Popup controls={controls} showRemotes state={state()} />
+              <AutoRestartSetting refetch={refetch} state={state()} />
             </div>
-            <AutoRestartSetting refetch={refetch} state={state()} />
             <p class="mt-2 max-w-md text-[11.5px] leading-snug text-muted-foreground/80">
               Channel preference is saved in{' '}
               <span class="font-mono">~/.ultimate/settings.json</span> and shared by projects

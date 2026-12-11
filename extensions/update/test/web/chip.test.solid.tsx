@@ -4,13 +4,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import type { Channel, UpdateState } from '../../refs.ts'
+import type { Channel, RemoteMachineUpdate, UpdateResult, UpdateState } from '../../refs.ts'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
   actions: [] as { name: string; args: unknown; source: string | null }[],
   requests: [] as { path: string; source: string | null }[],
   failAction: undefined as { name: string; error: string } | undefined,
+  remotes: [] as RemoteMachineUpdate[],
+  remoteResult: { ok: true } as Partial<UpdateResult>,
   state: {
     root: '/home/user/ultimate',
     branch: 'main',
@@ -21,6 +23,7 @@ const harness = vi.hoisted(() => ({
     layers: { live: true, core: false, lockfile: false, bin: false },
     install: false,
     restart: false,
+    autoRestartWhenIdle: false,
   } as UpdateState,
 }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
@@ -43,6 +46,13 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     harness.actions.push({ name: action[1], args, source })
     if (harness.failAction?.name === action[1]) {
       return Response.json({ error: harness.failAction.error }, { status: 500 })
+    }
+    if (action[1] === 'remotes') return Response.json({ result: harness.remotes })
+    if (action[1] === 'update-remote') return Response.json({ result: harness.remoteResult })
+    if (action[1] === 'set-auto-restart') {
+      const enabled = (args as { enabled: boolean }).enabled
+      harness.state = { ...harness.state, autoRestartWhenIdle: enabled }
+      return Response.json({ result: harness.state })
     }
     if (action[1] === 'merge' || action[1] === 'upgrade')
       return Response.json({ result: { id: 9 } })
@@ -99,6 +109,8 @@ beforeEach(() => {
   harness.actions.length = 0
   harness.sources.length = 0
   harness.failAction = undefined
+  harness.remotes = []
+  harness.remoteResult = { ok: true }
   approved = false
   store.start()
   harness.sources[0].open()
@@ -257,4 +269,122 @@ it('renders dev checkouts, waiting-for-release status, and the Settings section 
   expect(waiting.textContent).toContain('v2026.12.0 · dev')
   expect(waiting.querySelector('[data-update-channel]')).toBeNull()
   expect(waiting.querySelector('[data-update-dev]')?.textContent).toBe('dev')
+})
+
+const calls = (name: string) => harness.actions.filter((call) => call.name === name)
+
+async function mountSection(state: Partial<UpdateState> = {}) {
+  await seed(state)
+  const container = renderSolid(() => <UpdateSection />)
+  await vi.advanceTimersByTimeAsync(10)
+  flush()
+  return container
+}
+
+const autoRestart = (container: HTMLElement) =>
+  container.querySelector<HTMLButtonElement>('[aria-label="Auto-restart when idle"]')!
+
+it('toggles auto-restart when idle for a person, gates an agent, and keeps the stored value when a write fails', async () => {
+  const container = await mountSection({ behind: 0, commits: [], autoRestartWhenIdle: false })
+  expect(autoRestart(container).getAttribute('aria-checked')).toBe('false')
+
+  expect(
+    await act({ ref: 'Auto-restart when idle', action: 'setChecked', args: [true] }),
+  ).toMatchObject({ ok: false })
+  expect(calls('set-auto-restart')).toEqual([])
+
+  harness.failAction = { name: 'set-auto-restart', error: 'settings.json is read-only' }
+  autoRestart(container).click()
+  await vi.advanceTimersByTimeAsync(50)
+  flush()
+  expect(calls('set-auto-restart')).toEqual([
+    { name: 'set-auto-restart', args: { enabled: true }, source: 'person' },
+  ])
+  expect(container.textContent).toContain('settings.json is read-only')
+  expect(autoRestart(container).getAttribute('aria-checked')).toBe('false')
+  expect(autoRestart(container).disabled).toBe(false)
+
+  harness.failAction = undefined
+  approved = true
+  expect(
+    await act({ ref: 'Auto-restart when idle', action: 'setChecked', args: [true] }),
+  ).toMatchObject({ ok: true })
+  await vi.advanceTimersByTimeAsync(50)
+  flush()
+  expect(calls('set-auto-restart').at(-1)).toEqual({
+    name: 'set-auto-restart',
+    args: { enabled: true },
+    source: 'agent',
+  })
+  expect(autoRestart(container).getAttribute('aria-checked')).toBe('true')
+  expect(container.textContent).not.toContain('settings.json is read-only')
+})
+
+it('keeps auto-restart off and disabled in a dev checkout', async () => {
+  const container = await mountSection({ behind: 0, commits: [], devCheckout: true })
+  expect(autoRestart(container).disabled).toBe(true)
+  expect(container.textContent).toContain('Not available in a dev checkout.')
+})
+
+it('asks other machines only while the popover is open and shows nothing without remotes', async () => {
+  await seed()
+  const container = renderSolid(() => <Chip />)
+  await vi.advanceTimersByTimeAsync(10)
+  flush()
+  expect(calls('remotes')).toEqual([])
+  expect(
+    await act({ ref: 'Updates to the Ultimate clone', action: 'setOpen', args: [true] }),
+  ).toMatchObject({ ok: true })
+  expect(calls('remotes')).toHaveLength(1)
+  expect(document.body.querySelector('[data-update-remotes]')).toBeNull()
+  expect(document.body.textContent).not.toContain('Other machines')
+  expect(container.querySelector('[data-update]')).not.toBeNull()
+})
+
+it('updates a fast-forwardable machine, links one with migrations, and recovers from refused or failed updates', async () => {
+  harness.remotes = [
+    {
+      machine: 'laptop',
+      url: 'https://laptop.example.ts.net:4747',
+      version: '2026.12.0',
+      behind: 2,
+    },
+    {
+      machine: 'tower',
+      url: 'https://tower.example.ts.net:4747',
+      behind: 3,
+      migrations: ['migrations/2026.12.1-change.md'],
+    },
+  ]
+  await mountChip({ behind: 0, commits: [] })
+  const laptop = () => document.body.querySelector('[data-update-remote="laptop"]')!
+  const tower = () => document.body.querySelector('[data-update-remote="tower"]')!
+  expect(laptop().textContent).toContain('laptop · v2026.12.0 · 2 behind')
+  const upgrade = tower().querySelector('a')!
+  expect(upgrade.textContent).toBe('Upgrade on tower ↗')
+  expect(upgrade.getAttribute('href')).toBe('https://tower.example.ts.net:4747/')
+  expect(tower().querySelector('button')).toBeNull()
+
+  const path = '/api/extensions/update/actions/update-remote'
+  expect(await expectApproval('Update laptop', path)).toEqual([{ path, source: 'agent' }])
+  expect(calls('update-remote')).toEqual([
+    { name: 'update-remote', args: { machine: 'laptop' }, source: 'agent' },
+  ])
+
+  harness.remoteResult = { ok: false, refused: 'uncommitted changes' }
+  laptop().querySelector('button')!.click()
+  await vi.advanceTimersByTimeAsync(50)
+  flush()
+  expect(calls('update-remote').at(-1)?.source).toBe('person')
+  expect(laptop().textContent).toContain('uncommitted changes')
+  expect(laptop().querySelector('button')!.disabled).toBe(false)
+
+  harness.failAction = { name: 'update-remote', error: 'laptop did not answer' }
+  laptop().querySelector('button')!.click()
+  await vi.advanceTimersByTimeAsync(50)
+  flush()
+  expect(laptop().textContent).toContain('laptop did not answer')
+  expect(laptop().textContent).not.toContain('uncommitted changes')
+  expect(laptop().querySelector('button')!.disabled).toBe(false)
+  expect(laptop().querySelector('button')!.textContent).toBe('Update')
 })

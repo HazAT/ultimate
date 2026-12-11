@@ -1,14 +1,5 @@
 import { Pin, PinOff } from '@lucide/solid'
-import {
-  action,
-  createMemo,
-  createOptimistic,
-  createRoot,
-  createSignal,
-  For,
-  onSettled,
-  Show,
-} from 'solid-js'
+import { action, createMemo, createOptimistic, createSignal, For, onSettled, Show } from 'solid-js'
 import type { ComponentProps } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
@@ -19,21 +10,25 @@ import {
   cn,
   keepLast,
   prettyName,
+  Provided,
   useAction,
   useExtensions,
   usePageVisible,
+  useProvided,
   useViewport,
 } from '@/sdk/solid'
-import { deadline, debounce } from '../../lib/timers.shared.ts'
+import { debounce } from '../../lib/timers.shared.ts'
 import { ProjectSwatch, RepoLabel, stemOf } from '../sidebar/ui.solid.tsx'
 import { shownPort, target } from './links.web.ts'
 import { calmLine, problemLine } from './stats.web.ts'
 import { ListAction, PinAction } from './refs.ts'
 import type { RunningProject } from './refs.ts'
+import { opening, openProject as open, RailEnd, RailKeepOpen, RowActions } from './ui.solid.tsx'
+
+export { open }
 
 const VISIBLE_PROJECTS_POLL_MS = 4_000
 const SHARED_PIN_POLL_MS = 30_000
-const NAVIGATION_EXPIRY_MS = 15_000
 const HOVER_DELAY_MS = 150
 const STATS_DELAY_MS = 400
 const waitingClass =
@@ -43,14 +38,6 @@ const workingClass =
 const titleBarAlignedHeader = 'flex h-9 shrink-0 items-center border-b border-border/70'
 const statusLineAlignedFooter =
   'flex h-7 shrink-0 items-center border-t border-border/70 font-mono text-[10px] text-muted-foreground/70 md:pointer-coarse:box-content md:pointer-coarse:pb-3'
-
-const [opening, setOpening] = createRoot(() => createSignal<string>())
-let cancelOpening: (() => void) | undefined
-export const open = (url: string | undefined) => {
-  cancelOpening?.()
-  setOpening(url)
-  if (url) cancelOpening = deadline(NAVIGATION_EXPIRY_MS, () => setOpening())
-}
 
 export function OpeningBar() {
   onSettled(() => {
@@ -68,6 +55,9 @@ export function OpeningBar() {
   )
 }
 
+const holdsPopup = (rail: HTMLElement) =>
+  !!rail.querySelector('[aria-haspopup][aria-expanded="true"]')
+
 export function useAnotherRail() {
   const extensions = useExtensions()
   return createMemo(() =>
@@ -75,6 +65,11 @@ export function useAnotherRail() {
       (record) => record.name !== 'projects' && record.extension?.slots?.['shell.rail'],
     ),
   )
+}
+
+export function useKeepOpen() {
+  const keep = useProvided(RailKeepOpen, () => null)
+  return () => keep() === true
 }
 
 export function Rail() {
@@ -152,6 +147,7 @@ function ProjectsRail() {
   }
   onSettled(() => enter.cancel)
 
+  const keepOpen = useKeepOpen()
   const projects = () => list.data() ?? []
   const loading = () => !list.data() && !list.error()
   const wide = () => hover() || pinned()
@@ -171,14 +167,20 @@ function ProjectsRail() {
   const working = createMemo(() => projects().filter((project) => (project.busy ?? 0) > 0).length)
 
   return (
-    <Show when={loading() || projects().length >= 2}>
+    <Show when={loading() || projects().length >= 2 || keepOpen()}>
       <div
         class={cn('relative shrink-0', pinned() ? 'w-68' : 'w-14')}
         onMouseEnter={enter}
-        onMouseLeave={leave}
+        onMouseLeave={(event) => {
+          if (!holdsPopup(event.currentTarget)) leave()
+        }}
         onFocusIn={() => setHover(true)}
         onFocusOut={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHover(false)
+          if (
+            !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+            !holdsPopup(event.currentTarget)
+          )
+            setHover(false)
         }}
       >
         <nav
@@ -255,6 +257,9 @@ function ProjectsRail() {
                   </div>
                 )}
               </For>
+              <Show when={!loading()}>
+                <Provided point={RailEnd} input={{ wide: wide() }} />
+              </Show>
             </div>
           </div>
           <div class={statusLineAlignedFooter}>
@@ -510,7 +515,7 @@ function Row(props: {
   )
   return (
     <div
-      class={cn(props.first && props.gap && 'mt-2')}
+      class={cn('group/row relative', props.first && props.gap && 'mt-2')}
       onPointerLeave={() => props.leaveRow(props.project.url)}
       title={tooltip()}
     >
@@ -522,6 +527,9 @@ function Row(props: {
             </a>
           ))
         }
+      </Show>
+      <Show when={props.wide}>
+        <Provided point={RowActions} input={{ project: props.project }} />
       </Show>
     </div>
   )
