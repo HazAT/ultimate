@@ -94,13 +94,15 @@ Then:
    what is missing and how to install it on my system; ask before installing anything system-wide.
 2. Clone the repository unless I'm already in it, run `pnpm install`, then `pnpm add -g "$PWD"` so I get the
    `ultimate` command; if pnpm's global bin is not on my PATH yet, `pnpm setup` adds it.
-3. Model login, per "Recommended models": for Claude Code, install the CLI and let me run `claude auth login`
+3. Model login, per "Recommended models": if `claude auth status` shows I'm logged in to Claude Code, Ultimate
+   uses that login and this step is done. For Claude Code, install the CLI and let me run `claude auth login`
    myself; otherwise I log in from Ultimate's command palette (Ctrl+K, ⌘K on macOS) → "Log in to a provider".
    Never read, copy or handle my credentials.
 4. Start it: give me the command to run in my own terminal, `pnpm start` for Ultimate on its own repository or
    `ultimate` inside one of my projects; don't keep it running as your background task, since your shell may kill
    it and the page stops answering. It opens a window and prints its URL (the first free port from 4747, so not
-   always 4747), where Get ready asks for a login and a model the first time.
+   always 4747), where Get ready asks for a login and a model the first time. Branches and landing need my
+   project to be a Git repository with a first commit; if it isn't one yet, offer `git init` and a first commit.
 5. In a few sentences, using README "How work is organised", explain what I'll see: @ultimate in the first
    sidebar row, the command palette, and branches doing the work. Then suggest a first prompt, such as "How do you
    work?" or a small real task in my project.

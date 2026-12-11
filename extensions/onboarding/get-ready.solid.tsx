@@ -33,6 +33,11 @@ import {
 } from '../models/ui.solid.tsx'
 import { FirstRunDoneAction } from './refs.ts'
 
+const plan = (label: string) => {
+  const name = label.replace(/^Claude Code\s*/, '')
+  return name && name !== 'CLI' ? `, ${name[0].toUpperCase()}${name.slice(1)} plan` : ''
+}
+
 export function FirstRun(props: {
   open: boolean
   onDone: (skipped: boolean) => void | Promise<void>
@@ -68,6 +73,8 @@ export function FirstRun(props: {
   const connected = () => models()?.providers.some((p) => p.status.configured)
   const opus = () =>
     models()?.models.find((m) => m.provider === 'claude-code' && m.id === 'claude-opus-5-5')
+  const claudeCode = () =>
+    models()?.providers.find((p) => p.id === 'claude-code' && p.status.configured)?.status.label
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string>()
   let body: HTMLDivElement | undefined
@@ -157,7 +164,17 @@ export function FirstRun(props: {
             <Show when={connected()} fallback={<CircleIcon class="size-4 text-muted-foreground" />}>
               <CheckIcon class="size-4 text-success" />
             </Show>
-            <span class="flex-1 text-sm">Connect a model provider</span>
+            <span class="min-w-0 flex-1 text-sm">
+              Connect a model provider
+              <Show when={claudeCode()}>
+                {(label) => (
+                  <span class="mt-1 block text-xs text-muted-foreground">
+                    Found your Claude Code login{plan(label())}. Ultimate uses it, nothing to set
+                    up.
+                  </span>
+                )}
+              </Show>
+            </span>
             <Show when={has('auth.login')}>
               <Button
                 size="sm"
