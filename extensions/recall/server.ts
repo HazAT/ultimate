@@ -169,7 +169,9 @@ export default function recall(host: ExtensionHost) {
             (await classify.paused(signal))
           ) {
             await host.harness().commit(async (tx) => {
-              ;(await tx.doc(Recall, id)).last = input.id
+              const doc = await tx.doc(Recall, id)
+              delete doc.pending
+              doc.last = input.id
             }, ctx)
             return undefined
           }
