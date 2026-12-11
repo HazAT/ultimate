@@ -79,5 +79,6 @@ A question's key is `message:<id>`, an inbox item's `<kind>:<id>`. A link to a q
 
 ## Actions
 
-- `add { text, owner }` → the new to-do.
+- `add { text, owner, key? }` → the new to-do. A `key` (at most 200 characters) seen among the newest 500 returns the
+  to-do it first filed instead of adding a second, so a retry after a timeout files once.
 - `done { id }` → the item, ticked (a to-do) or dismissed (a notice or failure).

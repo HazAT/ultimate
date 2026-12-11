@@ -6,6 +6,7 @@ import inboxExtension, {
   append,
   Inbox,
   DONE_LIMIT,
+  KEY_LIMIT,
   mark,
   notice,
   noteFor,
@@ -49,6 +50,29 @@ it('adds to-dos by owner and refuses empty text or an unknown owner', async () =
   await expect(add(tx, ' ', 'user')).rejects.toThrow('nonempty')
   await expect(add(tx, 'x', 'lander')).rejects.toThrow('owner')
   expect((await list(tx)).map((todo) => todo.id)).toEqual([1, 2])
+})
+
+it('files a keyed to-do once, remembering the newest keys', async () => {
+  const { tx } = fakeTx()
+  const first = await add(tx, 'Capture 1', 'user', 'cap-1')
+  expect(await add(tx, 'Capture 1 retried', 'user', 'cap-1')).toMatchObject({
+    id: first.id,
+    text: 'Capture 1',
+  })
+  await add(tx, 'Capture 2', 'user', 'cap-2')
+  await add(tx, 'Plain', 'user')
+  await add(tx, 'Plain', 'user')
+  expect((await list(tx)).map((item) => item.text)).toEqual([
+    'Capture 1',
+    'Capture 2',
+    'Plain',
+    'Plain',
+  ])
+  for (let i = 3; i <= KEY_LIMIT + 1; i++) await add(tx, `c${i}`, 'user', `cap-${i}`)
+  expect((await add(tx, 'Capture 2 again', 'user', 'cap-2')).text).toBe('Capture 2')
+  expect((await add(tx, 'Capture 1 again', 'user', 'cap-1')).text).toBe('Capture 1 again')
+  await expect(add(tx, 'x', 'user', '')).rejects.toThrow('key must be a nonempty string')
+  await expect(add(tx, 'x', 'user', 'k'.repeat(201))).rejects.toThrow('at most 200')
 })
 
 it('ticks an item, keeping only the newest done ones', async () => {

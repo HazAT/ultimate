@@ -20,8 +20,14 @@ export type Item = {
 /** `{ next, items }` on conversation 1: every open item and the last 50 done ones, oldest first. */
 export const InboxDoc = docRef<{ next: number; items: Item[] }>('todos')
 
-/** `{ text, owner }` → the new to-do. @ultimate uses its `todo` tool, server code `append`. */
-export const AddAction = actionRef<{ text: string; owner: Item['owner'] }, Item>('inbox', 'add')
+/**
+ * `{ text, owner, key? }` → the new to-do. @ultimate uses its `todo` tool, server code `append`. `key` makes a retry
+ * safe: a key among the newest 500 returns the to-do it first filed instead of adding another.
+ */
+export const AddAction = actionRef<{ text: string; owner: Item['owner']; key?: string }, Item>(
+  'inbox',
+  'add',
+)
 /** `{ id }` → the item, ticked or dismissed. */
 export const DoneAction = actionRef<{ id: number }, Item>('inbox', 'done')
 

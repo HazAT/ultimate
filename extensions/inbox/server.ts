@@ -28,6 +28,8 @@ import { checkpointEvery } from '../../shared/checkpoint.ts'
 
 export const DONE_LIMIT = 50
 const TEXT_CHARS = 300
+const KEY_CHARS = 200
+export const KEY_LIMIT = 500
 
 export const Inbox = defineDoc<{ next: number; items: Item[] }>({
   kind: InboxDoc.kind,
@@ -63,7 +65,16 @@ const LastOpenListCommittedWithInput = defineDoc<{ key?: string }>({
   fork: 'initial',
   initial: () => ({}),
 })
-export const docs = [Inbox, V2MigrationRecorded]
+const OldestFirstIdempotencyReceipts = defineDoc<{ keys: { key: string; item: Item }[] }>({
+  kind: 'inbox.keys',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({ keys: [] }),
+})
+export const docs = [Inbox, V2MigrationRecorded, OldestFirstIdempotencyReceipts]
 
 const OWNERS = ['user', 'ultimate'] as const
 
@@ -74,7 +85,23 @@ const checkedText = (text: unknown): string => {
   return text.trim()
 }
 
-export async function add(tx: Tx, text: unknown, owner: unknown): Promise<Item> {
+export async function add(tx: Tx, text: unknown, owner: unknown, key?: unknown): Promise<Item> {
+  if (key !== undefined && key !== null) {
+    if (typeof key !== 'string' || !key || key.length > KEY_CHARS)
+      throw new Error(`key must be a nonempty string of at most ${KEY_CHARS} characters`)
+    const receipts = await tx.doc(OldestFirstIdempotencyReceipts, ROOT_CONVERSATION_ID)
+    const known = receipts.keys.find((receipt) => receipt.key === key)
+    if (known) {
+      const current = (await tx.doc(Inbox, ROOT_CONVERSATION_ID)).items.find(
+        (item) => item.id === known.item.id,
+      )
+      return copyBeyondTransaction(current ?? known.item)
+    }
+    const item = await add(tx, text, owner)
+    receipts.keys.push({ key, item: copyBeyondTransaction(item) })
+    receipts.keys.splice(0, receipts.keys.length - KEY_LIMIT)
+    return item
+  }
   const trimmed = checkedText(text)
   if (!OWNERS.includes(owner as Item['owner']))
     throw new Error("owner must be 'user' or 'ultimate'")
@@ -172,7 +199,12 @@ const field = (args: unknown, name: string) =>
 
 export const actions = {
   add: implementAction(AddAction, (args, { host }) =>
-    host.harness().commit((tx) => add(tx, field(args, 'text'), field(args, 'owner')), context),
+    host
+      .harness()
+      .commit(
+        (tx) => add(tx, field(args, 'text'), field(args, 'owner'), field(args, 'key')),
+        context,
+      ),
   ),
   done: implementAction(DoneAction, (args, { host }) =>
     host.harness().commit((tx) => mark(tx, field(args, 'id')), context),
