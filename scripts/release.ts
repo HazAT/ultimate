@@ -428,16 +428,21 @@ export async function applyRelease(
         ignoring(isExitCode(1)),
       )
       const currentHead = await runGit('rev-parse', 'HEAD').catch(meansNone)
-      if (currentBranch === plan.branch && currentHead === bumpCommit)
+      const status = await runGit('status', '--porcelain').catch(meansNone)
+      if (currentBranch === plan.branch && currentHead === bumpCommit && status === '')
         await runGit('reset', '--hard', plan.head).catch((rollbackError: unknown) =>
           rollbackErrors.push(`reset ${plan.branch} to ${plan.head}: ${errorText(rollbackError)}`),
         )
-      else
+      else if (currentBranch !== plan.branch || currentHead !== bumpCommit)
         rollbackErrors.push(
           `skipped reset because checkout moved to ${currentBranch || 'detached HEAD'} @ ${currentHead?.slice(0, 7) ?? 'unknown'}`,
         )
+      else
+        rollbackErrors.push(
+          'skipped reset because working tree or index changed during push; reset manually once reviewed',
+        )
     } else if (wrotePackageJson) {
-      await runGit('checkout', '--', 'package.json').catch((rollbackError: unknown) =>
+      await runGit('checkout', plan.head, '--', 'package.json').catch((rollbackError: unknown) =>
         rollbackErrors.push(`restore package.json: ${errorText(rollbackError)}`),
       )
     }

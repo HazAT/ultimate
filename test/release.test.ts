@@ -293,6 +293,17 @@ it('rolls back local commit and tag when atomic push loses a race with origin', 
     version: string
   }
   expect(pkg.version).toBe('2026.12.0')
+
+  await git(clone, 'config', 'commit.gpgsign', 'true')
+  await git(clone, 'config', 'gpg.program', 'false')
+  await expect(applyRelease(secondPlan, { runChecks: okChecks })).rejects.toThrow(
+    /git commit failed/,
+  )
+  expect(await git(clone, 'status', '--porcelain')).toBe('')
+  const restoredPkg = JSON.parse(await readFile(join(clone, 'package.json'), 'utf8')) as {
+    version: string
+  }
+  expect(restoredPkg.version).toBe('2026.12.0')
 })
 
 it('keeps planRelease read-only, rejects HEAD/branch movement during checks, and excludes merge commits from notes', async () => {
