@@ -470,6 +470,9 @@
   [data-ui='composer'] {
     padding: 0;
     max-width: none;
+    & [data-ui='composer-top'] {
+      padding-inline: 0.75rem;
+    }
     & form {
       border-width: 1px 0 0;
       border-radius: 1rem 1rem 0 0;
