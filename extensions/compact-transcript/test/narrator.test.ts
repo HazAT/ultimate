@@ -95,7 +95,13 @@ it('cleans the first meaningful line and caps words and characters', () => {
     cleanNarratorLine(
       'Checking complex assorted overlapping patterns across unrelated rendering components.',
     ),
-  ).toHaveLength(80)
+  ).toBe('Checking complex assorted overlapping patterns across unrelated rendering')
+  expect(cleanNarratorLine('word,'.repeat(20))).toHaveLength(80)
+  expect(
+    cleanNarratorLine(
+      'Tracing v2 migrations and legacy automation-event handling\nTracing v2 migrations and legacy automation-event handling',
+    ),
+  ).toBe('Tracing v2 migrations and legacy automation-event handling')
 })
 
 describe('live narrator', () => {

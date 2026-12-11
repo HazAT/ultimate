@@ -132,15 +132,18 @@ function useToolOwners() {
 function isInlineHost(entry: EntryRecord, compact: ReturnType<ReturnType<typeof useCompact>>) {
   if (entry.kind === 'pi.user') return true
   if (entry.kind !== 'pi.assistant') return false
-  if (!compact?.thread) return true
+  if (!compact) return true
   const message = entry.model?.[0]
-  const calls =
-    message?.role === 'assistant'
-      ? message.content.filter(
-          (part): part is ToolCall => part.type === 'toolCall' && compact.keeps(part),
-        )
-      : []
-  return compact.thread({ entry, calls }) === true
+  if (message?.role !== 'assistant' || message.stopReason !== 'toolUse') return true
+  const hasStep = message.content.some(
+    (block) =>
+      block.type === 'toolCall' ||
+      (block.type === 'thinking' && (!!block.thinking || !!block.redacted)),
+  )
+  if (!hasStep) return true
+  return message.content.some(
+    (block): block is ToolCall => block.type === 'toolCall' && compact.keeps(block),
+  )
 }
 
 export function useInlineThreadHosts() {

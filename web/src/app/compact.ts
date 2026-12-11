@@ -7,6 +7,7 @@ import type { ToolResult } from './model.ts'
 export interface CompactPart {
   entry: EntryRecord
   blocks?: readonly number[]
+  background?: true
 }
 export interface WorkRun {
   work: readonly CompactPart[]
@@ -25,6 +26,7 @@ export function compactRows(
   visible: (call: ToolCall) => boolean,
   trailingWork = false,
   quietEntry?: (entry: EntryRecord) => boolean,
+  workEntry?: (entry: EntryRecord) => boolean,
 ): (CompactPart | WorkRun)[] {
   const rows: (CompactPart | WorkRun)[] = []
   let run: CompactPart[] = []
@@ -43,6 +45,11 @@ export function compactRows(
     const message = entry.model?.[0]
     if (entry.kind === 'pi.system' || quietEntry?.(entry)) {
       run.push({ entry })
+      continue
+    }
+    if (workEntry?.(entry)) {
+      run.push({ entry, background: true })
+      steps++
       continue
     }
     if (entry.kind === 'pi.tool-result') {
@@ -110,37 +117,6 @@ export function anchorSelector(anchor: { entryId: EntryId; last?: number; inner?
 export const partsOf = (row: CompactPart | WorkRun): readonly CompactPart[] =>
   'work' in row ? row.work : [row]
 
-export interface BetweenGroup<Row> {
-  between: readonly Row[]
-}
-
-export function groupBetween<Row extends object>(
-  rows: readonly Row[],
-  thread: (row: Row) => boolean | 'hidden',
-): (Row | BetweenGroup<Row>)[] {
-  const grouped: (Row | BetweenGroup<Row>)[] = []
-  let stretch: Row[] = []
-  let stretchHasVisibleRow = false
-  const flush = () => {
-    if (stretchHasVisibleRow) grouped.push({ between: stretch })
-    else grouped.push(...stretch)
-    stretch = []
-    stretchHasVisibleRow = false
-  }
-  for (const row of rows) {
-    const verdict = thread(row)
-    if (verdict === true) {
-      flush()
-      grouped.push(row)
-    } else {
-      stretch.push(row)
-      if (verdict === false) stretchHasVisibleRow = true
-    }
-  }
-  flush()
-  return grouped
-}
-
 export function placeMarks<Row>(
   rows: readonly Row[],
   entriesOf: (row: Row) => readonly number[],
@@ -170,6 +146,9 @@ const workPhases = {
   agent: 'Delegating',
   script: 'Scripting',
   check: 'Checking',
+  update: 'Updating',
+  landed: 'Working',
+  reload: 'Working',
   tool: 'Working',
 } as const
 
@@ -185,6 +164,8 @@ const toolCategories = new Map<string, WorkCategory>([
   ['write', 'edit'],
   ['test', 'test'],
   ['subagent', 'agent'],
+  ['branch', 'agent'],
+  ['message', 'update'],
   ['codemode', 'script'],
   ['browser', 'check'],
   ['screenshot', 'check'],
@@ -263,8 +244,20 @@ const stepNames: Record<WorkCategory, string> = {
   agent: 'delegation',
   script: 'script',
   check: 'check',
+  update: 'update',
+  landed: 'landed',
+  reload: 'reload',
   tool: 'call',
 }
+
+const backgroundLabels = new Map([
+  ['subagents.report', 'agent report'],
+  ['lineage.note', 'branch report'],
+  ['board.message', 'agent message'],
+  ['automations.fired', 'automation'],
+  ['threads.note', 'thread update'],
+  ['prompt.build', 'reloaded instructions'],
+])
 
 const oneLine = (text: string, length: number) => text.trim().replace(/\s+/g, ' ').slice(0, length)
 
@@ -369,12 +362,24 @@ export function summarizeWorkRun(
     }
   }
   for (const part of run?.work ?? []) {
-    const message = part.entry.model?.[0]
-    if (message?.role === 'assistant') addMessage(message, String(part.entry.id), part.blocks)
-    if (message?.role === 'toolResult') {
+    const { entry } = part
+    const message = entry.model?.[0]
+    if (message?.role === 'assistant') addMessage(message, String(entry.id), part.blocks)
+    else if (message?.role === 'toolResult') {
       includeTime(message.timestamp - (message.durationMs ?? 0), message.timestamp)
       if (!stepCategories.has(message.toolCallId))
         recordStep(message.toolCallId, classifyToolStep(message.toolName, undefined).category)
+    } else if (part.background) {
+      const landed =
+        entry.kind === 'workspaces.lander-report' &&
+        (entry.data as { outcome?: { outcome?: unknown } })?.outcome?.outcome === 'landed'
+      const id = `entry:${entry.id}`
+      recordStep(id, landed ? 'landed' : entry.kind === 'prompt.build' ? 'reload' : 'update')
+      narratorSteps.set(id, {
+        kind: 'tool',
+        name: landed ? 'lander' : entry.kind,
+        summary: landed ? 'landed' : (backgroundLabels.get(entry.kind) ?? 'update'),
+      })
     }
   }
   if (partial) addMessage(partial, 'live', undefined, true)
@@ -387,7 +392,7 @@ export function summarizeWorkRun(
     .map(([category, count]) => ({
       category,
       count,
-      label: `${count} ${stepNames[category]}${count === 1 ? '' : category === 'search' ? 'es' : 's'}`,
+      label: `${count} ${stepNames[category]}${count === 1 || category === 'landed' ? '' : category === 'search' ? 'es' : 's'}`,
     }))
   const activeStep = activeTool ?? activeThought
   const latest = [...stepCategories.values()].at(-1)

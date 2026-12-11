@@ -369,3 +369,23 @@ it.each(['answers', 'fails'] as const)(
     await expected()
   },
 )
+
+it('separates multiple assistant text blocks with newlines in askSummaryModel instead of gluing words together', async () => {
+  const f = await launch(false, true)
+  f.server.host.faux!.setResponses([
+    fauxAssistantMessage([
+      { type: 'text', text: 'Tracing v2 migrations and legacy automation-event handling' },
+      { type: 'text', text: 'Tracing v2 migrations and legacy automation-event handling' },
+    ]),
+  ])
+  const response = await askSummaryModel(
+    f.server.host.modelRuntime,
+    'Summarize.',
+    'Some text.',
+    AbortSignal.timeout(10_000),
+    { model: { provider: 'faux', id: 'faux-1', thinking: 'off' } },
+  )
+  expect(response.text).toBe(
+    'Tracing v2 migrations and legacy automation-event handling\nTracing v2 migrations and legacy automation-event handling',
+  )
+})

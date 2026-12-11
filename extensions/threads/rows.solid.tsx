@@ -1,4 +1,3 @@
-import type { ToolCall } from '@earendil-works/pi-ai'
 import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
 import { MessagesSquare } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
@@ -35,10 +34,7 @@ function ownsHostBlock(
   if (message?.role !== 'assistant' || message.content.length === 0) return true
   if (compact) {
     const visible = message.content.findLastIndex(
-      (part): part is ToolCall =>
-        part.type === 'toolCall' &&
-        compact.keeps(part) &&
-        (!compact.thread || compact.thread({ entry, calls: [part] }) === true),
+      (part) => part.type === 'toolCall' && compact.keeps(part),
     )
     if (visible >= 0) return blocks.includes(visible)
   }

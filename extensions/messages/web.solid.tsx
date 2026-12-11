@@ -1,17 +1,15 @@
 import { AnswerSpeaker, AnswerText, attention, defineWebExtension, provide } from '@/sdk/solid'
 import { CompactAnswer, MessageAnswerLabel, HiddenEntry } from './compact-answer.solid.tsx'
-import { scriptMessaged, threadRow, ultimateCompact } from './data.web.ts'
+import { scriptMessaged } from './data.web.ts'
 import { MessageInput } from './message-input.solid.tsx'
 import { ReportText } from './report.solid.tsx'
 import { Speaker } from './speaker.solid.tsx'
-import { StretchSummary } from './stretch-summary.solid.tsx'
 import { BranchCall, MessageCall } from './tool-cards.solid.tsx'
 import { MessageNavigation } from './navigation.solid.tsx'
 import { OpenMessages } from './open.solid.tsx'
 import { QuestionPointer } from './pointer.solid.tsx'
 import { OffscreenQuestions } from './waiting.solid.tsx'
 import { CrossSurfaceDraftSweep } from './sweep.solid.tsx'
-import { StandingDoc } from '../subagents/refs.ts'
 import type { MessagesData } from './refs.ts'
 
 const input = MessageInput
@@ -33,18 +31,18 @@ export default defineWebExtension({
   },
   tools: { message: MessageCall, ask: MessageCall, branch: BranchCall },
   compact: {
-    when: (conversation, docs) => ultimateCompact(conversation, docs[StandingDoc.kind]),
     tools: [
-      'message',
       'ask',
-      'branch',
       'workspace',
-
+      (call) => call.name === 'message' && call.arguments?.to === 'user',
       (call, docs) => scriptMessaged(call, docs.board as MessagesData | null | undefined),
     ],
-    docs: ['board', StandingDoc.kind],
-    thread: (row, docs) => threadRow(row, docs.board as MessagesData | null | undefined),
-    summary: StretchSummary,
+    docs: ['board'],
+    workEntries: [
+      (entry) =>
+        entry.kind === 'board.message' &&
+        (entry.data as { from?: unknown } | undefined)?.from !== 'user',
+    ],
   },
   answerLabels: [MessageAnswerLabel],
   provides: [provide(AnswerSpeaker, Speaker), provide(AnswerText, ReportText)],

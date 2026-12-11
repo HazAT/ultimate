@@ -67,7 +67,7 @@ import {
 import { NoteEntry } from '../../entries.shared.ts'
 import { NoteRow } from '../../note.solid.tsx'
 import { RepliesMark, ThreadedMessage } from '../../rows.solid.tsx'
-import { useOpenThread } from '../../state.solid.tsx'
+import { useInlineThreadHosts, useOpenThread } from '../../state.solid.tsx'
 
 const agent = createAgent()
 const server = fakeSubscriptions(harness.sources)
@@ -411,7 +411,6 @@ it('places the unified thread card on the visible compact fragment when trailing
         compact: {
           when: () => true,
           tools: ['ask'],
-          thread: (row) => row.calls.some((call) => call.name === 'ask'),
         },
       }),
     }),
@@ -491,6 +490,95 @@ it('places the unified thread card on the visible compact fragment when trailing
     view.querySelector(`[data-collapsed-part] [data-thread-host="${assistantEntryId}"]`),
   ).toBeNull()
   expect(view.querySelectorAll(`[data-thread-replies="${assistantEntryId}"]`)).toHaveLength(1)
+})
+
+it('keeps reply markers outside collapsed work when a thread forks on a fully folded tool call or its result', async () => {
+  await registry.setLoaders({
+    'extensions/compact/web.solid.tsx': async () => ({
+      default: defineWebExtension({
+        compact: {
+          when: () => true,
+          tools: ['ask'],
+        },
+      }),
+    }),
+    'extensions/threads/web.solid.tsx': async () => ({
+      default: defineWebExtension({
+        panels: [{ id: 'threads', title: 'Thread', tab: false, component: () => null }],
+      }),
+    }),
+  })
+  const foldedEntry: EntryRecord = {
+    id: assistantEntryId,
+    conversationId: source,
+    kind: 'pi.assistant',
+    data: {},
+    model: [
+      {
+        role: 'assistant',
+        content: [{ type: 'toolCall', id: 'call-read', name: 'read', arguments: {} }],
+        api: 'responses',
+        provider: 'faux',
+        model: 'faux-1',
+        usage: {
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 0,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+        stopReason: 'toolUse',
+        timestamp: 1_700_000_000_000,
+      },
+    ],
+  }
+  const toolResultEntry: EntryRecord = {
+    id: toolResultEntryId,
+    conversationId: source,
+    kind: 'pi.tool-result',
+    data: {},
+    model: [
+      {
+        role: 'toolResult',
+        toolCallId: 'call-read',
+        toolName: 'read',
+        content: [{ type: 'text', text: 'ok' }],
+        isError: false,
+        timestamp: 1_700_000_001_000,
+      },
+    ],
+  }
+  const { frame } = createTranscriptFrame(() => [foldedEntry, toolResultEntry])
+  function HostsProbe() {
+    const hosts = useInlineThreadHosts()
+    return <span data-inline-hosts={[...hosts()].join(',')} />
+  }
+  const view = renderSolid(() => (
+    <ExtensionName value="threads">
+      <ConversationScope value={source}>
+        <Transcript value={frame}>
+          <HostsProbe />
+          <div data-inside-fold>
+            <ThreadedMessage core={<p>Folded read call</p>} entry={foldedEntry} />
+          </div>
+          <div data-outside-mark>
+            <RepliesMark conversation={source} entry={assistantEntryId} />
+          </div>
+        </Transcript>
+      </ConversationScope>
+    </ExtensionName>
+  ))
+  await settle()
+  flush()
+
+  expect(view.querySelector('[data-inline-hosts]')?.getAttribute('data-inline-hosts')).toBe('')
+  expect(
+    view.querySelector(`[data-inside-fold] [data-thread-host="${assistantEntryId}"]`),
+  ).toBeNull()
+  expect(
+    view.querySelector(`[data-outside-mark] [data-thread-replies="${assistantEntryId}"]`),
+  ).not.toBeNull()
 })
 
 it('keeps the open thread panel mounted across uiState server confirmations', async () => {

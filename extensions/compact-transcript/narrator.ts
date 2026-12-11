@@ -30,23 +30,25 @@ export function buildNarratorPrompt(request: NarrateRequest): string {
 }
 
 export function cleanNarratorLine(raw: string): string | undefined {
-  return (
-    scrubText(raw)
-      .split(/\r?\n/)
-      .filter((line) => !/^\s*`{3,}[\w-]*\s*$/.test(line))
-      .map((line) =>
-        line
-          .trim()
-          .replace(/^(?:["'`“‘*•\-#>]+\s*|\d+[.)]\s+)+/, '')
-          .replace(/["'`”’.\s]+$/, ''),
-      )
-      .find(Boolean)
-      ?.split(/\s+/)
-      .slice(0, 10)
-      .join(' ')
-      .slice(0, 80)
-      .replace(/[.\s]+$/, '') || undefined
-  )
+  const first = scrubText(raw)
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*`{3,}[\w-]*\s*$/.test(line))
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^(?:["'`“‘*•\-#>]+\s*|\d+[.)]\s+)+/, '')
+        .replace(/["'`”’.\s]+$/, ''),
+    )
+    .find(Boolean)
+  if (!first) return undefined
+  const words = first.split(/\s+/).slice(0, 10)
+  let capped = ''
+  for (const word of words) {
+    const candidate = capped ? `${capped} ${word}` : word
+    if (candidate.length > 80) break
+    capped = candidate
+  }
+  return (capped || words[0].slice(0, 80)).replace(/[.\s]+$/, '') || undefined
 }
 
 export function digestFingerprint(request: NarrateRequest): string {

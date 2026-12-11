@@ -22,31 +22,18 @@ const triggerClass =
 
 export function CompactAnswer(props: AnswerProps) {
   const compact = useCompact()
-  const message = () => {
-    const item = props.entry.model?.[0]
-    return compact()?.thread && item?.role === 'assistant' ? item : undefined
-  }
-  const text = () =>
-    message()
-      ?.content.flatMap((block) => (block.type === 'text' && block.text.trim() ? [block.text] : []))
-      .join('\n\n') ?? ''
   const tools = createMemo(() => {
-    const content = message()?.content ?? []
+    const item = props.entry.model?.[0]
+    if (!compact() || item?.role !== 'assistant' || item.stopReason === 'stop') return []
+    const { content } = item
     return (props.blocks ?? content.map((_, index) => index)).flatMap((index) => {
       const block = content[index]
       return block?.type === 'toolCall' ? [block] : []
     })
   })
   return (
-    <Show fallback={props.core} when={message()}>
-      {(item) => (
-        <Show
-          when={item().stopReason === 'stop'}
-          fallback={<ScriptMessages core={props.core} entry={props.entry} shown={tools()} />}
-        >
-          <Answer at={item().timestamp} core={props.core} entry={props.entry} text={text()} />
-        </Show>
-      )}
+    <Show fallback={props.core} when={tools().some((tool) => tool.name === 'codemode')}>
+      <ScriptMessages core={props.core} entry={props.entry} shown={tools()} />
     </Show>
   )
 }
@@ -91,20 +78,6 @@ function ScriptMessages(props: {
           )}
         </For>
       </div>
-    </Show>
-  )
-}
-
-function Answer(props: AnswerProps & { text: string; at: number }) {
-  return (
-    <Show fallback={props.core} when={props.text}>
-      <Bubble
-        at={props.at}
-        entry={props.entry}
-        from={props.entry.conversationId}
-        running={false}
-        text={props.text}
-      />
     </Show>
   )
 }

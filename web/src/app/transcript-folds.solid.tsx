@@ -1,12 +1,11 @@
 import type { ConversationId, ToolSlot } from '@earendil-works/pi-durable'
-import type { AssistantMessage, ToolCall } from '@earendil-works/pi-ai'
+import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { ChevronRight } from '@lucide/solid'
 import { cn } from 'cn'
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { ToolStatusIcon } from '@/components/ai/tool.solid.tsx'
-import { Button } from '@/components/ui/button.solid.tsx'
 import {
   Collapsible,
   CollapsibleContent,
@@ -16,112 +15,16 @@ import { deadline } from '../../../lib/timers.shared.ts'
 import { formatDuration, toolLine, useExtensions, useNow, WorkNarrator } from '../sdk/hooks.ts'
 import { Contribution, useProvided } from '../sdk/contribution.solid.tsx'
 import { partKey, partsOf, summarizeWorkRun } from './compact.ts'
-import type { ActiveStep, BetweenGroup, CompactPart, WorkRun } from './compact.ts'
+import type { ActiveStep, CompactPart, WorkRun } from './compact.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { AssistantView, EntryView } from './entry.solid.tsx'
-import { foldKey, readFold, writeFold } from './fold-state.ts'
 import type { ToolResult } from './model.ts'
 import { reducedMotion } from './transcript-scroll.ts'
 
 export type Row = CompactPart | (WorkRun & { key: string; prompt?: string })
 export type Item = Row
-export type Shown = Item | BetweenGroup<Item>
-
-export const recedeRow =
-  '-mt-1.5 opacity-45 transition-opacity duration-200 hover:opacity-100 focus-within:opacity-100'
-
 export const itemParts = (item: Item) => partsOf(item)
 export const itemKey = (item: Item) => ('work' in item ? item.key : partKey(item))
-export const shownKey = (item: Shown) =>
-  'between' in item ? `between:${itemKey(item.between[0])}` : itemKey(item)
-
-const betweenEndpointKeys = (id: ConversationId | undefined, group: BetweenGroup<Item>) => {
-  const parts = group.between.flatMap(itemParts)
-  return parts.length
-    ? [parts[0], parts.at(-1)!].map((part) => foldKey(id, `between:${partKey(part)}`))
-    : [foldKey(id, shownKey(group))]
-}
-export const readBetween = (id: ConversationId | undefined, group: BetweenGroup<Item>) =>
-  betweenEndpointKeys(id, group).some(readFold)
-export const writeBetween = (
-  id: ConversationId | undefined,
-  group: BetweenGroup<Item>,
-  open: boolean,
-) => {
-  for (const key of betweenEndpointKeys(id, group)) writeFold(key, open)
-}
-
-export function BetweenLine(props: {
-  group: BetweenGroup<Item>
-  open: boolean
-  onOpen: () => void
-  working: boolean
-  summary: { extension: string; version: number; component: unknown } | undefined
-}) {
-  const flat = () => props.group.between
-  const rows = createMemo(() =>
-    flat().flatMap((row) => ('work' in row ? [] : [{ entry: row.entry, calls: shownCalls(row) }])),
-  )
-  const steps = () =>
-    props.group.between.reduce((sum, row) => sum + ('work' in row ? row.steps : 0), 0)
-  const entries = createMemo(() =>
-    flat()
-      .flatMap((row) => ('work' in row ? row.work : [row]))
-      .map((part) => part.entry),
-  )
-  const fallback = () => <>{rows().length} updates</>
-  return (
-    <Button
-      aria-expanded={props.open ? 'true' : 'false'}
-      class="my-1 flex h-auto w-full min-w-0 justify-start gap-3 rounded-none p-0 font-mono text-[11px] font-normal text-muted-foreground/60 before:h-px before:w-6 before:shrink-0 before:bg-border/60 after:h-px after:flex-1 after:bg-border/60 hover:text-muted-foreground"
-      data-between={rows().length}
-      onClick={() => props.onOpen()}
-      size={null}
-      variant={null}
-    >
-      <span class="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
-        <Show when={props.summary} fallback={fallback()}>
-          {(summary) => (
-            <Contribution
-              fallback={(extension, error) => (
-                <ContributionError error={error} extension={extension} inline>
-                  {fallback()}
-                </ContributionError>
-              )}
-              item={summary()}
-              props={{
-                get entries() {
-                  return entries()
-                },
-                get rows() {
-                  return rows()
-                },
-                get steps() {
-                  return steps()
-                },
-                get working() {
-                  return props.working
-                },
-              }}
-            />
-          )}
-        </Show>
-        <ChevronRight
-          aria-hidden="true"
-          class={cn('size-3 shrink-0 transition-transform', props.open && 'rotate-90')}
-        />
-      </span>
-    </Button>
-  )
-}
-
-export function shownCalls({ entry, blocks }: CompactPart): ToolCall[] {
-  const message = entry.model?.[0]
-  if (message?.role !== 'assistant') return []
-  return message.content.flatMap((block, index) =>
-    block.type === 'toolCall' && (!blocks || blocks.includes(index)) ? [block] : [],
-  )
-}
 
 const noSlots = new Map<string, ToolSlot>()
 const tuckMs = 220
@@ -137,12 +40,12 @@ function StepLine(props: { step?: ActiveStep; done?: boolean }) {
   })
   const plain = () => (
     <>
-      <span class="text-foreground/80">{props.step?.label}</span>
+      <span class="text-muted-foreground">{props.step?.label}</span>
       <Show when={props.step?.detail !== props.step?.label}> {props.step?.detail}</Show>
     </>
   )
   return (
-    <Show when={props.step} fallback={<Shimmer class="leading-none">thinking…</Shimmer>}>
+    <Show when={props.step} fallback={<Shimmer class="leading-none">starting…</Shimmer>}>
       {(step) => (
         <>
           <ToolStatusIcon
@@ -153,14 +56,9 @@ function StepLine(props: { step?: ActiveStep; done?: boolean }) {
           <Show
             when={step().kind === 'tool'}
             fallback={
-              <>
-                <Show when={!props.done} fallback={<span class="shrink-0">thought</span>}>
-                  <Shimmer class="shrink-0 leading-none">thinking</Shimmer>
-                </Show>
-                <span class="min-w-0 truncate text-muted-foreground/60 italic">
-                  {step().detail}
-                </span>
-              </>
+              <span class="min-w-0 truncate italic">
+                {step().detail || (props.done ? 'reasoned' : 'reasoning…')}
+              </span>
             }
           >
             <span class="min-w-0 truncate">
@@ -235,7 +133,11 @@ export function WorkRow(props: {
     if (!step && previous?.step) return { ...previous, done: true }
     const key = step?.id ?? 'idle'
     if (previous?.key === key) return { key, step, previous: previous.previous }
-    return { key, step, previous: previous && { ...previous, previous: undefined } }
+    return {
+      key,
+      step,
+      previous: previous && { ...previous, previous: undefined },
+    }
   })
   const phase = createMemo<string>((previous) =>
     props.working ? (summary().activeStep?.phase ?? 'Thinking') : (previous ?? summary().phase),
@@ -279,7 +181,7 @@ export function WorkRow(props: {
             )}
           />
         </span>
-        <span class="flex min-w-0 shrink items-center gap-1.5">
+        <span class="flex max-w-[calc(100%-18px)] min-w-0 shrink items-center gap-1.5">
           <Show when={props.working} fallback={<span class="shrink-0">Worked</span>}>
             <Shimmer class="shrink-0 leading-none">Working</Shimmer>
           </Show>
@@ -313,7 +215,7 @@ export function WorkRow(props: {
         </span>
         <Show when={!live() && narrative()?.line}>
           {(line) => (
-            <span class="min-w-0 basis-full truncate pl-[18px] text-muted-foreground/50 @lg:flex-1 @lg:basis-0 @lg:pl-1.5">
+            <span class="min-w-0 basis-full truncate pl-[18px] font-sans text-[12.5px] text-foreground/75 transition-colors group-hover/meta:text-foreground/90 @lg:flex-1 @lg:basis-0 @lg:pl-2">
               {line()}
             </span>
           )}
@@ -356,41 +258,43 @@ export function WorkRow(props: {
         >
           <div
             class={cn(
-              'ml-[5px] flex min-h-0 flex-col overflow-hidden border-l border-border/70 pl-3 font-mono text-[11px] leading-[18px] text-muted-foreground',
+              'ml-[5px] flex min-h-0 flex-col overflow-hidden',
               props.open ? 'mt-2' : 'mt-1',
             )}
           >
             <Show when={!props.open}>
-              <div class="relative h-[18px] overflow-hidden">
-                <Show when={slot().previous} keyed>
-                  {(previous) => (
-                    <div
-                      aria-hidden="true"
-                      class="absolute inset-0 flex min-w-0 animate-step-out items-center gap-1.5 motion-reduce:hidden"
-                    >
-                      <StepLine done step={previous.step} />
-                    </div>
-                  )}
-                </Show>
-                <Show when={slot().key} keyed>
-                  {(key) => (
-                    <div
-                      class="absolute inset-0 flex min-w-0 animate-step-in items-center gap-1.5"
-                      data-step={key}
-                    >
-                      <StepLine done={slot().done} step={slot().step} />
-                    </div>
-                  )}
-                </Show>
+              <div class="border-l border-border/70 pl-3 font-mono text-[11px] leading-[18px] text-muted-foreground/65">
+                <div class="relative h-[18px] overflow-hidden">
+                  <Show when={slot().previous} keyed>
+                    {(previous) => (
+                      <div
+                        aria-hidden="true"
+                        class="absolute inset-0 flex min-w-0 animate-step-out items-center gap-1.5 motion-reduce:hidden"
+                      >
+                        <StepLine done step={previous.step} />
+                      </div>
+                    )}
+                  </Show>
+                  <Show when={slot().key} keyed>
+                    {(key) => (
+                      <div
+                        class="absolute inset-0 flex min-w-0 animate-step-in items-center gap-1.5"
+                        data-step={key}
+                      >
+                        <StepLine done={slot().done} step={slot().step} />
+                      </div>
+                    )}
+                  </Show>
+                </div>
               </div>
             </Show>
-            <div class="flex h-[18px] min-w-0 items-center gap-2">
-              <span class="shrink-0 rounded-sm bg-muted px-1 text-[10.5px] leading-[15px] text-foreground/70">
+            <div class="flex h-6 min-w-0 items-center gap-2 border-l border-brand/50 pl-3">
+              <span class="shrink-0 rounded-full bg-brand/12 px-1.5 text-[10.5px] leading-4 font-medium text-brand">
                 {phase()}
               </span>
               <Show when={narrative()?.line} keyed>
                 {(line) => (
-                  <span class="min-w-0 animate-fade-in truncate text-muted-foreground/80">
+                  <span class="min-w-0 animate-fade-in truncate text-[13px] text-foreground/90">
                     {line}
                   </span>
                 )}

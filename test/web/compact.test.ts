@@ -1,11 +1,10 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import type { EntryRecord, EntryId } from '@earendil-works/pi-durable'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   anchorSelector,
   classifyToolStep,
   compactRows,
-  groupBetween,
   isOpenIn,
   openIn,
   partsOf,
@@ -15,17 +14,6 @@ import {
   summarizeWorkRun,
 } from '../../web/src/app/compact.ts'
 import type { CompactPart, WorkRun } from '../../web/src/app/compact.ts'
-import { threadRow } from '../../extensions/messages/data.web.ts'
-
-vi.mock('../../extensions/lineage/ui.tsx', async () => import('../../extensions/lineage/refs.ts'))
-vi.mock(
-  '../../extensions/workspaces/ui.tsx',
-  async () => import('../../extensions/workspaces/refs.ts'),
-)
-vi.mock(
-  '../../extensions/subagents/ui.tsx',
-  async () => import('../../extensions/subagents/refs.ts'),
-)
 
 let nextId = 1
 const entry = (kind: string, message?: object, data?: object) =>
@@ -97,6 +85,43 @@ describe('compact rows', () => {
       visible,
     )
     expect(shape(rows)).toEqual(['1', '[2 3] ×2', '4', '[5] ×1', '6'])
+  })
+
+  it('counts coordination beside agent calls in one run, without folding user-facing calls or failed landings', () => {
+    nextId = 1
+    const rows = compactRows(
+      [
+        user('Coordinate the change'),
+        assistant('toolUse', call('branch'), { ...call('message'), arguments: { to: '#7' } }),
+        entry('subagents.report'),
+        entry('lineage.note'),
+        entry('board.message', { role: 'user', content: 'Agent update' }, { from: 7 }),
+        entry('prompt.build'),
+        entry('workspaces.lander-report', undefined, { outcome: { outcome: 'landed' } }),
+        entry('board.wake'),
+        assistant('toolUse', call('ask'), { ...call('message'), arguments: { to: 'user' } }),
+        entry('workspaces.lander-report', undefined, { outcome: { outcome: 'failed' } }),
+        assistant('stop', text('Done')),
+      ],
+      (block) =>
+        block.name === 'ask' || (block.name === 'message' && block.arguments?.to === 'user'),
+      false,
+      (item) => item.kind === 'board.wake',
+      (item) =>
+        ['subagents.report', 'lineage.note', 'board.message', 'prompt.build'].includes(item.kind) ||
+        (item.kind === 'workspaces.lander-report' &&
+          (item.data as { outcome: { outcome: string } }).outcome.outcome === 'landed'),
+    )
+    expect(shape(rows)).toEqual(['1', '[2 3 4 5 6 7 8] ×7', '9', '10', '11'])
+    const summary = summarizeWorkRun(rows[1] as WorkRun, undefined, new Map(), new Map(), false)
+    expect(summary.totalSteps).toBe(7)
+    expect(summary.counts.map(({ label }) => label)).toEqual([
+      '1 delegation',
+      '4 updates',
+      '1 reload',
+      '1 landed',
+    ])
+    expect(summary.steps.at(-1)).toEqual({ kind: 'tool', name: 'lander', summary: 'landed' })
   })
 
   it('shows a run without steps as it is, and errors whole', () => {
@@ -188,34 +213,6 @@ describe('folded groups', () => {
     )
     expect(anchorSelector({ entryId: 3 as EntryId, inner: false })).toBe('[data-entry-id="3"]')
   })
-
-  it('folds everything between two thread rows into one stretch', () => {
-    const ids = groupBetween(
-      [1, 2, 3, 4, 5, 6].map((id) => ({ id })),
-      ({ id }) => id === 2 || id === 5,
-    )
-    expect(ids.map((row) => ('between' in row ? row.between.map(({ id }) => id) : row.id))).toEqual(
-      [[1], 2, [3, 4], 5, [6]],
-    )
-  })
-
-  it("folds no stretch made only of rows that render nothing, such as the user's hidden answers", () => {
-    // @ultimate's answer, the hidden note carrying the user's answers, then the user's next input: no empty line between.
-    nextId = 1
-    const rows = [
-      assistant('stop', text('I can ask you directly.')),
-      entry('board.answered'),
-      user('next'),
-    ].map((value) => ({ entry: value }))
-    const thread = (row: CompactPart) => threadRow({ entry: row.entry, calls: [] }, undefined)
-    expect(groupBetween(rows, thread).some((row) => 'between' in row)).toBe(false)
-    // Nor of a system prompt change alone, which a stretch's line does not count either.
-    const prompt = [rows[2], { entry: system() }, { entry: assistant('stop', text('pong')) }]
-    expect(groupBetween(prompt, thread).some((row) => 'between' in row)).toBe(false)
-    // With a row that shows, the stretch folds with the hidden one inside it.
-    const shown = [rows[0], rows[1], { entry: entry('lineage.note') }, rows[2]]
-    expect(groupBetween(shown, thread).filter((row) => 'between' in row)).toHaveLength(1)
-  })
 })
 
 it('places each transcript mark after the row that holds the newest shown entry up to it', () => {
@@ -239,6 +236,8 @@ it.each([
   ['web_search', {}, 'search', 'Searching'],
   ['edit', {}, 'edit', 'Editing'],
   ['subagent', {}, 'agent', 'Delegating'],
+  ['branch', {}, 'agent', 'Delegating'],
+  ['message', { to: '#7' }, 'update', 'Updating'],
   ['unknown', {}, 'tool', 'Working'],
 ])('classifies %s %j as %s', (name, args, category, phase) => {
   expect(classifyToolStep(name, args)).toEqual({ category, phase })

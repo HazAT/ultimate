@@ -257,8 +257,8 @@ export type ShortcutMap = Readonly<Record<string, string | null>>
  * into one "worked · N steps" row that expands to the usual rendering.
  */
 export interface CompactContribution {
-  /** Whether a conversation uses compact mode, from its summary and the root documents of `docs`. */
-  when: (conversation: ConversationSummary, docs: RootDocs) => boolean
+  /** Activates compact mode from the conversation summary and root documents. Omit to contribute only when active. */
+  when?: (conversation: ConversationSummary, docs: RootDocs) => boolean
   /**
    * Calls that stay visible between folded runs, such as the messages it sends: a tool name, or a test of a call, such
    * as a script whose nested calls sent a message.
@@ -266,31 +266,10 @@ export interface CompactContribution {
   tools?: readonly (string | CompactCallTest)[]
   /** Entry kinds that render nothing in compact mode and should not split an active work run when they arrive mid-turn. */
   quietEntries?: readonly string[]
+  /** Visible background entries that count as work steps, unless an attention renderer keeps them visible. */
+  workEntries?: readonly (string | ((entry: EntryRecord) => boolean))[]
   /** Kinds of the root conversation's documents `when` and the tests read; the transcript follows them and passes them in. */
   docs?: readonly string[]
-  /**
-   * Rows that are the conversation the reader follows, such as @ultimate's messages to the user: everything between two of
-   * them recedes into one faded stretch. A row is a stored entry with the visible calls it shows; `hidden` marks one that
-   * renders nothing, so a stretch of only those shows no line.
-   */
-  thread?: (row: CompactRow, docs: RootDocs) => boolean | 'hidden'
-  /** The line a receded stretch shows; the first matching facet's wins, an update count otherwise. */
-  summary?: Component<CompactSummaryProps>
-}
-/** A compact transcript row: an entry, and the visible tool calls it shows when it shows only some of its blocks. */
-export interface CompactRow {
-  entry: EntryRecord
-  calls: readonly ToolCall[]
-}
-export interface CompactSummaryProps {
-  /** The stretch's rows that are no runs of work. */
-  rows: readonly CompactRow[]
-  /** Steps in its runs of work. */
-  steps: number
-  /** Every entry in it, those in its runs of work included. */
-  entries: readonly EntryRecord[]
-  /** Whether the agent still works in it. */
-  working: boolean
 }
 /** The root conversation's documents of a contribution's `docs` kinds, by kind, as `useDocOf(1, kind)` reads them. */
 export type RootDocs = Readonly<Record<string, Readonly<JsonObject> | null | undefined>>

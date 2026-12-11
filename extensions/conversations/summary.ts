@@ -206,8 +206,8 @@ export async function askSummaryModel(
   )
   const persistResponseBeforeUse = async (answer: AssistantMessage) => {
     const text = answer.content
-      .flatMap((part) => (part.type === 'text' ? [part.text] : []))
-      .join('')
+      .flatMap((part) => (part.type === 'text' && part.text ? [part.text] : []))
+      .join('\n')
     const received = copyJson(
       {
         provider: answer.provider,

@@ -190,11 +190,10 @@ export default defineWebExtension({
     when: () => true,
     tools: [
       'ask',
-      'message',
-      'branch',
       'workspace',
       'restart',
       'shell',
+      (call) => call.name === 'message' && call.arguments?.to === 'user',
       (call) =>
         call.name === 'goal' && (call.arguments as { action?: unknown })?.action === 'propose',
     ],
@@ -215,6 +214,17 @@ export default defineWebExtension({
       'lineage.woken',
       'setup.note',
       'todos.note',
+      'prompt.build',
+    ],
+    workEntries: [
+      'subagents.report',
+      'lineage.note',
+      'automations.fired',
+      (entry) =>
+        entry.kind === 'workspaces.lander-report' &&
+        (entry.data as { outcome?: { outcome?: unknown } })?.outcome?.outcome === 'landed',
+      (entry) =>
+        entry.kind === 'threads.note' && (entry.data as { event?: unknown })?.event !== 'started',
     ],
   },
   provides: [
