@@ -296,7 +296,7 @@ it('gates forwarded calls on the destination and rewrites a configured remote la
   await configure({ remotes: { 'other-machine': { relay: 'https://other.example.test:4750' } } })
   const fetch = vi
     .fn<typeof globalThis.fetch>()
-    .mockResolvedValue(
+    .mockImplementation(async () =>
       Response.json({ result: { name: 'remote', root: '/remote', url, tailnetPort: 4800 } }),
     )
   vi.stubGlobal('fetch', fetch)
@@ -309,5 +309,29 @@ it('gates forwarded calls on the destination and rewrites a configured remote la
   )
   expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({
     args: { root: '/remote', remote: true },
+  })
+  expect(new Headers(fetch.mock.calls[0][1]?.headers).get('x-ultimate-source')).toBe('agent')
+  const personCtx = { ...ctx, by: { source: 'person' as const } }
+  await actions.start(
+    { mode: 'new', name: 'remote-app', prompt: 'hello', machine: 'other-machine' },
+    personCtx,
+  )
+  expect(new Headers(fetch.mock.calls[1][1]?.headers).get('x-ultimate-source')).toBe('person')
+})
+
+it('refuses new and clone when projectsDir points inside ~/.ultimate directly or via symlink', async () => {
+  await configure({ launcher: { projectsDir: join(userHome, '.ultimate', 'nested') } })
+  await expect(actions.start({ mode: 'new', name: 'escape' }, ctx)).rejects.toThrow('~/.ultimate')
+  await expect(stat(join(userHome, '.ultimate', 'nested'))).rejects.toMatchObject({
+    code: 'ENOENT',
+  })
+  const link = join(userHome, 'private-link')
+  await symlink(join(userHome, '.ultimate'), link)
+  await configure({ launcher: { projectsDir: link } })
+  await expect(
+    actions.start({ mode: 'clone', url: 'https://example.test/org/escape.git' }, ctx),
+  ).rejects.toThrow('~/.ultimate')
+  await expect(stat(join(userHome, '.ultimate', 'escape'))).rejects.toMatchObject({
+    code: 'ENOENT',
   })
 })

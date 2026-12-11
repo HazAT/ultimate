@@ -8,6 +8,7 @@ import { userSettingsPath } from '../../../lib/settings.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
 import { removeTemp, temp } from '../../../test/helpers.ts'
+import { AutomationsApi } from '../../automations/api.ts'
 import { BackgroundGroups, PendingWork } from '../../coding-tools/api.ts'
 import { Answered, Overview } from '../../conversations/api.ts'
 import { InstanceApi } from '../../instance/api.ts'
@@ -46,12 +47,14 @@ async function fixture() {
   await writeJson(settings, { update: { channel: 'nightly' } })
   const activity = {
     paused: false,
-    conversations: [] as { busy: boolean }[],
+    conversations: [] as { busy: boolean; inputAt?: number; answerAt?: number }[],
     previews: [] as object[],
   }
   const clone = { head: 'head', stale: true }
   const docs = new Map<unknown, unknown>()
   const resources = new Map<string, unknown>()
+  const commitObservers = new Set<(publication: { seq: number; changes: unknown[] }) => void>()
+  const opens: Promise<void>[] = []
   const react =
     vi.fn<
       (
@@ -63,6 +66,7 @@ async function fixture() {
     >()
   const closers: (() => Promise<void>)[] = []
   const close = async () => {
+    await Promise.all(opens.splice(0))
     for (const closer of closers.splice(0)) await closer()
   }
   cleanups.push(async () => {
@@ -87,7 +91,11 @@ async function fixture() {
     userHome: root,
     ultimateRoot: root,
     projectRoot: project,
-    need: (api: unknown) => (api === WorkspacesApi ? { doc: workspaces } : {}),
+    need: (api: unknown) => {
+      if (api === WorkspacesApi) return { doc: workspaces }
+      if (api === AutomationsApi) return { trigger: () => () => {}, matched: async () => {} }
+      return {}
+    },
     want: (api: unknown) => {
       if (api === PauseApi) return { paused: () => activity.paused }
       if (api === InstanceApi) return { running: async () => activity.previews }
@@ -103,11 +111,27 @@ async function fixture() {
         expect(id).toBe(ROOT_CONVERSATION_ID)
         return docs.get(doc)
       },
+      observeCommits: (observer: {
+        advance: (publication: { seq: number; changes: unknown[] }) => void
+      }) => {
+        commitObservers.add(observer.advance)
+        return { detach: () => commitObservers.delete(observer.advance) }
+      },
     }),
     conversations: () => activity.conversations,
     coreChanged: () => clone.stale,
     system: () => ({ process: { startedAt: new Date().toISOString() } }),
-    onOpen: () => {},
+    onOpen: (open: (opened: { defer: (stop: () => void) => void }) => Promise<void>) => {
+      opens.push(
+        open({
+          defer: (stop) => {
+            closers.push(async () => {
+              stop()
+            })
+          },
+        }),
+      )
+    },
     onBeforeLoad: () => {},
     onLoadError: () => {},
     onClose: (closer: () => Promise<void>) => closers.push(closer),
@@ -133,6 +157,11 @@ async function fixture() {
     restart,
     notice,
     close,
+    open: () => Promise.all(opens.splice(0)),
+    commit: async (changes: unknown[]) => {
+      for (const advance of commitObservers) advance({ seq: 1, changes })
+      await (resources.get('update.state') as { arming?: Promise<void> }).arming
+    },
     state: () =>
       fakeHost.resource('update.state', () => {
         throw new Error('Missing update state')
@@ -307,4 +336,25 @@ it('checks again at the end of the tick’s quiet window and cancels pending che
   await f.answer()
   await f.close()
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('starts a full 30-second quiet window only after background work clears and resets on recent activity', async () => {
+  const f = await fixture()
+  await writeJson(f.settings, { update: { channel: 'nightly', autoRestartWhenIdle: true } })
+  f.docs.set(BackgroundGroups, { started: { '1': ['bg-1'] } })
+  vi.useFakeTimers()
+  update(f.host)
+  await f.open()
+  await f.advance(30_000)
+  await f.advance(IDLE_RESTART_QUIET_MS - 1_000)
+  f.docs.set(BackgroundGroups, { started: {} })
+  await f.commit([
+    { type: 'document', kind: 'change', record: { kind: BackgroundGroups.definition.kind } },
+  ])
+  await f.advance(1_000)
+  expect(f.restart).not.toHaveBeenCalled()
+  await f.advance(IDLE_RESTART_QUIET_MS - 1_001)
+  expect(f.restart).not.toHaveBeenCalled()
+  await f.advance(1)
+  expect(f.restart).toHaveBeenCalledTimes(1)
 })

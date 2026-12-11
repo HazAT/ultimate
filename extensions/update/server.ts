@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { CommitPublication } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { EventToken } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
+import { onCommit } from '../../lib/commits.ts'
 import { ignoring, isMissing, meansNone, rebuiltOnOpen, settled } from '../../lib/errors.shared.ts'
 import { deadline, every, pace } from '../../lib/timers.shared.ts'
 import type { Cancel } from '../../lib/timers.shared.ts'
@@ -262,9 +264,17 @@ export default function update(host: ExtensionHost) {
   let closed = false
   const enabledAndStale = async () =>
     (await readUpdateSettings(host)).autoRestartWhenIdle && (await stale())
-  const armIdleCheck = async (requireIdle = false) => {
-    if (!(await enabledAndStale()) || (requireIdle && !(await isIdle(host))) || closed) return
+  const clearIdleCheck = () => {
     cancelIdleCheck?.()
+    cancelIdleCheck = undefined
+  }
+  const armIdleCheck = async () => {
+    if (closed || !(await enabledAndStale()) || !(await isIdle(host))) {
+      clearIdleCheck()
+      return
+    }
+    clearIdleCheck()
+    const quietSince = Date.now()
     const check = () => {
       if (pending.current) return
       const attemptIsCurrent = () => !closed && cancelIdleCheck === cancel
@@ -279,6 +289,13 @@ export default function update(host: ExtensionHost) {
         ])
         const key = `${head}:${lock?.mtimeMs ?? 0}`
         if (last?.key === key || !(await isIdle(host)) || !attemptIsCurrent()) return
+        const recentConversationActivity = host
+          .conversations()
+          .some((c) => (c.inputAt ?? 0) > quietSince || (c.answerAt ?? 0) > quietSince)
+        if (recentConversationActivity) {
+          await armIdleCheck()
+          return
+        }
         await writeJson(lastFile, { at: Date.now(), key })
         if (!attemptIsCurrent()) return
         const error = await host.restart(async () => {})
@@ -296,6 +313,38 @@ export default function update(host: ExtensionHost) {
     const cancel = deadline(IDLE_RESTART_QUIET_MS, check)
     cancelIdleCheck = cancel
   }
+  const workspacesDoc = host.need(WorkspacesApi).doc
+  const activityDocs = new Set([
+    Overview.definition.kind,
+    workspacesDoc.definition?.kind,
+    BackgroundGroups.definition.kind,
+    PendingWork.definition.kind,
+  ])
+  const touchesActivity = (publication: CommitPublication) =>
+    publication.changes.some(
+      (change) =>
+        change.type === 'task' ||
+        change.type === 'submission' ||
+        (change.type === 'document' && activityDocs.has(change.record.kind)),
+    )
+  host.onOpen(async (opened) => {
+    const harness = host.harness()
+    if (typeof harness.observeCommits !== 'function') return
+    opened.defer(
+      onCommit(harness, (publication) => {
+        if (!touchesActivity(publication)) return
+        clearIdleCheck()
+        const arming = armIdleCheck().catch((error: unknown) =>
+          host.notice(`Idle restart check: ${String(error)}`),
+        )
+        shared.arming = arming
+        rebuiltOnOpen(
+          'the next activity or update tick checks whether the running core is stale',
+          arming,
+        )
+      }),
+    )
+  })
   shared.armIdleCheck = armIdleCheck
   host.react('idle-restart', [Answered], () => armIdleCheck(), { from: 'now' })
   host.onLoadError(onLoadError)
@@ -320,6 +369,7 @@ export default function update(host: ExtensionHost) {
     cancelStart()
     stopTicking()
     await shared.ticking
+    await shared.arming
     if (shared.installing) await settled(shared.installing)
   })
   return defineExtension({ name: 'update' })
@@ -332,7 +382,8 @@ type Shared = {
   installing: Promise<void> | undefined
   failed: { lockfile: string | undefined; error: string } | undefined
   recover: (() => void) | undefined
-  armIdleCheck?: (requireIdle?: boolean) => Promise<void>
+  armIdleCheck?: () => Promise<void>
+  arming?: Promise<void>
   latest: UpdateState | undefined
   latestSeq: number
   refreshSeq: number
@@ -760,7 +811,7 @@ export const actions = {
     })
     await refresh(host, false)
     const shared = reloadSharedState(host)
-    if (enabled) await shared.armIdleCheck?.(true)
+    if (enabled) await shared.armIdleCheck?.()
     return shared.latest!
   }),
   remotes: implementAction(RemotesAction, async (_args, { host, signal }) =>

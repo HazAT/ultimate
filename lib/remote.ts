@@ -129,11 +129,16 @@ export async function postAction(
   action: string,
   args: JsonValue,
   signal?: AbortSignal,
+  options?: { source?: 'agent' | 'person' },
 ): Promise<unknown> {
   const admittedOrigin = new URL(target.url).origin
   const response = await fetch(`${target.url}/api/extensions/${extension}/actions/${action}`, {
     method: 'POST',
-    headers: { Origin: admittedOrigin, 'Content-Type': 'application/json' },
+    headers: {
+      Origin: admittedOrigin,
+      'Content-Type': 'application/json',
+      ...(options?.source ? { 'X-Ultimate-Source': options.source } : {}),
+    },
     body: JSON.stringify({ args }),
     signal: AbortSignal.any([AbortSignal.timeout(30000), ...(signal ? [signal] : [])]),
   }).catch((error: unknown) => {

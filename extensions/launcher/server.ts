@@ -1,5 +1,5 @@
 import { lstat, mkdir, realpath, rm, stat } from 'node:fs/promises'
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ProjectTrustStore } from '@earendil-works/pi-coding-agent'
 import { defineExtension } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
@@ -73,20 +73,40 @@ async function canonicalIfExisting(path: string) {
   return (await realpath(path).catch(ignoring(isMissing))) ?? path
 }
 
+async function resolveThroughAncestor(path: string) {
+  const tail: string[] = []
+  let current = resolve(path)
+  for (;;) {
+    const resolved = await realpath(current).catch(ignoring(isMissing))
+    if (resolved) return join(resolved, ...tail.toReversed())
+    const parent = dirname(current)
+    if (parent === current) return join(current, ...tail.toReversed())
+    tail.push(basename(current))
+    current = parent
+  }
+}
+
+async function isForbiddenTarget(target: string, userHome: string) {
+  const home = await realpath(userHome)
+  const privateDir = join(home, '.ultimate')
+  const privateRoot = await canonicalIfExisting(privateDir)
+  return (
+    target === resolve('/') ||
+    [privateDir, privateRoot].some((dir) => target === dir || pathInside(dir, target))
+  )
+}
+
 async function existingRoot(path: string, host: ExtensionHost, settings: Settings) {
   const root = await realpath(expand(path, host.userHome)).catch(ignoring(isMissing))
   if (!root || !(await stat(root)).isDirectory())
     throw new Error(`Not an existing project directory: ${path}; choose an existing folder`)
   const home = await realpath(host.userHome)
-  const privateDir = join(home, '.ultimate')
-  const privateRoot = await canonicalIfExisting(privateDir)
   const allowed = await Promise.all(
     settings.allowedRoots.map((dir) => canonicalIfExisting(expand(dir, host.userHome))),
   )
   if (
-    root === resolve('/') ||
     root === home ||
-    [privateDir, privateRoot].some((dir) => root === dir || pathInside(dir, root)) ||
+    (await isForbiddenTarget(root, host.userHome)) ||
     !allowed.some((dir) => pathInside(dir, root))
   ) {
     throw new Error(
@@ -143,11 +163,20 @@ async function prepare(
   const repository = args.mode === 'clone' ? gitPath(args.url) : undefined
   const name = folderName(args.name ?? (repository && basename(repository).replace(/\.git$/, '')))
   const dir = settings.projectsDir
+  const resolvedDir = await resolveThroughAncestor(dir)
+  if (
+    (await isForbiddenTarget(resolvedDir, host.userHome)) ||
+    (await isForbiddenTarget(join(resolvedDir, name), host.userHome))
+  )
+    throw new Error(
+      `Cannot create projects inside ${resolvedDir}; set launcher.projectsDir outside ~/.ultimate`,
+    )
   if (!pathInside(dir, resolve(dir, name))) throw new Error(`Choose a folder name inside ${dir}`)
   await mkdir(dir, { recursive: true })
   const parent = await realpath(dir)
   const target = join(parent, name)
-  if (!pathInside(parent, target)) throw new Error(`Choose a folder name inside ${parent}`)
+  if (!pathInside(parent, target) || (await isForbiddenTarget(target, host.userHome)))
+    throw new Error(`Choose a folder name inside ${parent} and outside ~/.ultimate`)
   if (await lstat(target).catch(ignoring(isMissing)))
     throw new Error(
       `${target} already exists; choose a different name or start the existing folder`,
@@ -228,6 +257,7 @@ async function forward(
   entries: NonNullable<Awaited<ReturnType<typeof remoteScope>>>,
   { machine, ...args }: StartArgs | WakeArgs | StopArgs | RestartArgs,
   signal: AbortSignal,
+  source: 'agent' | 'person',
 ) {
   let last: unknown
   for (const entry of entries) {
@@ -239,6 +269,7 @@ async function forward(
         action,
         { ...args, remote: true },
         signal,
+        { source },
       )
       if (action !== 'start' && action !== 'wake') return answer
       const result = answer as LaunchedInstance
@@ -466,7 +497,8 @@ export const actions = {
     } satisfies StartArgs
     const settings = await settingsFor(host)
     const remote = await remoteScope(host, args, settings)
-    if (remote) return (await forward('start', remote, args, signal)) as LaunchedInstance
+    const source = ctx.by.source === 'agent' ? 'agent' : 'person'
+    if (remote) return (await forward('start', remote, args, signal, source)) as LaunchedInstance
     const root = await prepare(args, host, settings, signal)
     if (args.preTrust ?? mode !== 'clone')
       new ProjectTrustStore(join(host.userHome, '.ultimate')).set(decisionRoot(root), true)
@@ -481,18 +513,20 @@ export const actions = {
     const args = { ...routing(fields), root }
     const settings = await settingsFor(host)
     const remote = await remoteScope(host, args, settings)
-    if (remote) return (await forward('wake', remote, args, signal)) as LaunchedInstance
+    const source = ctx.by.source === 'agent' ? 'agent' : 'person'
+    if (remote) return (await forward('wake', remote, args, signal, source)) as LaunchedInstance
     const project = await findProject(host, args)
     const canonical = await realpath(project.root)
     if (!(await stat(canonical)).isDirectory())
       throw new Error(`${canonical} is not a project directory; choose an existing project`)
     return launch(ctx, canonical, project)
   }),
-  stop: implementAction(StopAction, async (input, { host, signal }) => {
+  stop: implementAction(StopAction, async (input, { host, signal, by }) => {
     const fields = object(input)
     const args = { ...targetArgs(fields), self: bool(fields.self, 'self') }
     const remote = await remoteScope(host, args, await settingsFor(host))
-    if (remote) return (await forward('stop', remote, args, signal)) as StopResult
+    const source = by.source === 'agent' ? 'agent' : 'person'
+    if (remote) return (await forward('stop', remote, args, signal, source)) as StopResult
     const project = await findProject(host, args, true)
     const { root, home, current, running, name } = project
     if (current && !args.self)
@@ -502,11 +536,12 @@ export const actions = {
     else await stop()
     return { stopped: true, name }
   }),
-  restart: implementAction(RestartAction, async (input, { host, signal }) => {
+  restart: implementAction(RestartAction, async (input, { host, signal, by }) => {
     const fields = object(input)
     const args = { ...targetArgs(fields), hard: bool(fields.hard, 'hard') }
     const remote = await remoteScope(host, args, await settingsFor(host))
-    if (remote) return (await forward('restart', remote, args, signal)) as RestartResult
+    const source = by.source === 'agent' ? 'agent' : 'person'
+    if (remote) return (await forward('restart', remote, args, signal, source)) as RestartResult
     const { root, home, current, running, name } = await findProject(host, args, true)
     if (!args.hard) {
       if (current)
