@@ -866,6 +866,18 @@ it('searches compactly by default, filters kinds, and returns whole entries with
   expect(JSON.stringify(value.full[0])).toContain('padding '.repeat(500))
 })
 
+// #375: on Pi 1.7 the script ran as `(async (tools, console) => …)`, so declaring either failed with a bare
+// "invalid redefinition of parameter name"; Pi 1.8 makes them globals the script may shadow.
+it('lets a script declare its own tools and console', async () => {
+  const { server } = await fixture()
+  const declared = await run(
+    server,
+    `const tools = ['a']; const console = 2; return [tools, console];`,
+  )
+  expect(declared.data.isError).not.toBe(true)
+  expect(declared.value).toEqual([['a'], 2])
+})
+
 it('persists store over two calls and harness close/reopen; discards failed writes', async () => {
   const { server, options } = await fixture()
   const values = async (harness = server.harness) =>
