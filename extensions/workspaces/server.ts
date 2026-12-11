@@ -22,6 +22,7 @@ import { git, isolatable } from '../../lib/git.ts'
 import { installedSince, installOwed } from '../../lib/packages.ts'
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { DEFAULT_DRAIN_TIMEOUT_MS } from '../../shared/protocol.ts'
 import { ConversationsApi, Release } from '../conversations/api.ts'
 import { Branches, CheckCache, WorkspacesApi } from './api.ts'
 import {
@@ -147,7 +148,9 @@ export async function restartAfterLanding(
     host.coreChanged() ||
     (await installedSince(host.ultimateRoot, Date.parse(host.system().process.startedAt)))
   if (!stale) return
-  const error = await host.restart(async () => {})
+  const error = await host.restart(async () => {}, {
+    drain: { timeoutMs: DEFAULT_DRAIN_TIMEOUT_MS, reason: 'Restarting for landed core changes' },
+  })
   if (!error.startsWith('A core swap is already in progress'))
     host.notice(`Restart after landing failed: ${error}`)
 }

@@ -3,11 +3,14 @@ import { activeTasks } from '../lib/active-tasks.ts'
 import { inProcess, settled } from '../lib/errors.shared.ts'
 import { deadline } from '../lib/timers.shared.ts'
 import type { ActiveTask, ConversationSummary, DrainingInfo } from '../shared/protocol.ts'
+import {
+  DEFAULT_DRAIN_TIMEOUT_MS,
+  DRAIN_TIMED_OUT,
+  RESTART_ABORTED,
+  SWAP_IN_PROGRESS,
+} from '../shared/protocol.ts'
 
-export const DEFAULT_DRAIN_TIMEOUT_MS = 90_000
-export const DRAIN_TIMED_OUT = 'Restart drain timed out.'
-export const SWAP_IN_PROGRESS = 'A core swap is already in progress.'
-export const RESTART_ABORTED = 'Restart aborted.'
+export { DEFAULT_DRAIN_TIMEOUT_MS, DRAIN_TIMED_OUT, RESTART_ABORTED, SWAP_IN_PROGRESS }
 
 export interface DrainOptions {
   timeoutMs?: number

@@ -34,7 +34,7 @@ While the clone is behind, the status line shows `↓ v2026.12.1 · update` on `
 
 **Update now** runs the update. After an update that needs a restart, the item reads `updated · restart`, and the popover offers **Restart now** (the core swap, as `core changed · restart` does). Every Ultimate on the clone shows it once packages were installed after it started, or once `server/` or `shared/` on disk differ from what its core booted with (`host.coreChanged()`, the test that also holds reloads: a landing, another Ultimate's update or an edit), also when another one updated. While `pnpm-lock.yaml` differs from the installed packages, the item reads `install owed` and offers **Retry pnpm install**.
 
-One case restarts by itself: an extension's server facet that fails to load (`host.onLoadError`) while the running core is stale by the same test (core changed or packages installed since boot). It most likely needs the new core, so the host restarts at once through the core swap, busy agents included, and their work resumes in the new process. Facets failing in one reload cause one restart, and none starts within 10 minutes of the last automatic one (`update-auto-restart.json` in the home), so a restart that does not help never loops. A facet that fails while the core is current is a bug and stays a load error.
+One case restarts by itself: an extension's server facet that fails to load (`host.onLoadError`) while the running core is stale by the same test (core changed or packages installed since boot). It most likely needs the new core, so the host restarts at once through the core swap without draining, busy agents included, and their work resumes in the new process. Facets failing in one reload cause one restart, and none starts within 10 minutes of the last automatic one (`update-auto-restart.json` in the home), so a restart that does not help never loops. A facet that fails while the core is current is a bug and stays a load error.
 
 ## Updating
 
@@ -93,16 +93,21 @@ Each update records a durable event, emitted in its own commit right after the c
 - `update.applied`: `{ root, from, to, commits, layers, install }`, for an update that moved the clone.
 - `update.refused`: `{ root, reason }`.
 
-## Idle restarts and other machines
+## Automatic restarts and other machines
 
-**Auto-restart when idle** in Settings → Update (`set-auto-restart { enabled }`) saves
-`update.autoRestartWhenIdle` in `~/.ultimate/settings.json`. It is off by default. When server code or
-installed packages change on the shared clone, an opted-in instance waits 30 seconds after a check or an agent
-answer, then swaps only if it is still stale, unpaused, and idle. Active or queued conversations, landings,
-background commands, pending tests, previews, and updates or owed installs block the swap. This does not run
-on previews or self-hosted dev checkouts. An attempt is saved in `update-auto-restart.json` before the swap:
-a failed idle swap won't retry the same HEAD and installed lockfile mtime, and automatic attempts are spaced at
-least 10 minutes apart.
+The peer auto-restart opt-in in Settings → Update (`set-auto-restart { enabled }`) saves
+`update.autoRestartWhenIdle` in `~/.ultimate/settings.json`. It is off by default. When server code or installed
+packages change on the shared clone, an opted-in instance starts a 30-second settle window on an update check,
+an agent answer, or when background work clears. Ordinary conversation activity does not reset that window. The
+swap holds scheduling while active tasks finish their current steps, so busy or queued conversations, landings,
+and tests can resume safely in the new core. The drain gives tasks up to 60 seconds; if they are still running, it
+releases the hold and retries on a later check or answer without recording a failed attempt or showing a notice.
+
+Auto-restart skips hosts that are paused, updating or installing (including owed or failed installs), or have live
+background commands or previews. It does not run on previews themselves or self-hosted dev checkouts. An attempt
+is saved in `update-auto-restart.json` before the swap; a failed swap won't retry the same HEAD and installed
+lockfile mtime, and recorded attempts are spaced at least 10 minutes apart. Stale extension load errors still
+trigger immediate recovery without a drain (see Status line).
 
 **Other machines** reads live update status (`remotes`, no arguments) from one responding project per machine in
 user settings' `remotes`, excluding this machine. It reads only while the popover or Settings → Update is open.

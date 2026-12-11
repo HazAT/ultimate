@@ -9,6 +9,7 @@ import {
   section,
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { DEFAULT_DRAIN_TIMEOUT_MS } from '../../shared/protocol.ts'
 import { NoticeEvent } from '../../shared/events.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { ConversationsApi } from '../conversations/api.ts'
@@ -125,17 +126,27 @@ export default function self(host: ExtensionHost) {
               ],
             }
           const error = await awaitWithContext(
-            host.restart(async (generation) => {
-              await api.memo(
-                key,
-                {
-                  generation,
-                  fromGeneration: Number(process.env.ULTIMATE_GENERATION ?? 1),
-                  build: host.build().id,
+            host.restart(
+              async (generation) => {
+                await api.memo(
+                  key,
+                  {
+                    generation,
+                    fromGeneration: Number(process.env.ULTIMATE_GENERATION ?? 1),
+                    build: host.build().id,
+                  },
+                  context,
+                )
+              },
+              {
+                drain: {
+                  timeoutMs: DEFAULT_DRAIN_TIMEOUT_MS,
+                  reason: 'Restart tool',
+                  excludeTaskId: api.taskId,
                 },
-                context,
-              )
-            }),
+                signal: context.abortSignal,
+              },
+            ),
             context,
           )
           return {

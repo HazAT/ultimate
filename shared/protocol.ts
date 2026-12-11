@@ -129,6 +129,10 @@ export interface DrainingInfo {
   reason?: string
   tasks: ActiveTask[]
 }
+export const DEFAULT_DRAIN_TIMEOUT_MS = 90_000
+export const DRAIN_TIMED_OUT = 'Restart drain timed out.'
+export const SWAP_IN_PROGRESS = 'A core swap is already in progress.'
+export const RESTART_ABORTED = 'Restart aborted.'
 export interface RestartRequest {
   force?: boolean
 }

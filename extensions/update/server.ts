@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { defineExtension, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import type { CommitPublication } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { DRAIN_TIMED_OUT } from '../../shared/protocol.ts'
 import type { EventToken } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { onCommit } from '../../lib/commits.ts'
@@ -26,8 +26,8 @@ import { fastForward, Refusal } from '../../lib/fast-forward.ts'
 import type { Git, Standing } from '../../lib/fast-forward.ts'
 import { githubRepo } from '../../lib/project-identity.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
-import { BackgroundGroups, PendingWork } from '../coding-tools/api.ts'
-import { Answered, ConversationsApi, Overview } from '../conversations/api.ts'
+import { BackgroundGroups } from '../coding-tools/api.ts'
+import { Answered, ConversationsApi } from '../conversations/api.ts'
 import { SubagentsApi } from '../subagents/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { InstanceApi } from '../instance/api.ts'
@@ -88,7 +88,8 @@ const swapAlreadyRunning = (error: string) => error.startsWith('A core swap is a
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
-export const IDLE_RESTART_QUIET_MS = 30_000
+export const AUTO_RESTART_SETTLE_MS = 30_000
+export const AUTO_RESTART_DRAIN_MS = 60_000
 export const AUTO_RESTART_PAUSE = 10 * 60_000
 
 export function restartOnStaleLoad(options: {
@@ -191,32 +192,19 @@ const previewState = (root: string, channel: Channel = DEFAULT_CHANNEL): UpdateS
   preview: true,
 })
 
-export async function isIdle(host: ExtensionHost): Promise<boolean> {
+export async function canAutoRestart(host: ExtensionHost): Promise<boolean> {
   if (sharesHostCloneAsPreview() || (await isSelfHostedClone(host))) return false
   const shared = reloadSharedState(host)
-  const active = () =>
-    host.want(PauseApi)?.paused() ||
-    shared.failed ||
-    shared.updating ||
-    shared.installing ||
-    host.conversations().some((conversation) => conversation.busy)
-  if (active() || (await installOwed(host.ultimateRoot))) return false
-  const harness = host.harness()
-  const [overview, workspaces, groups, work, previews] = await Promise.all([
-    harness.snapshot(Overview, ROOT_CONVERSATION_ID, context),
-    harness.snapshot(host.need(WorkspacesApi).doc, ROOT_CONVERSATION_ID, context),
-    harness.snapshot(BackgroundGroups, ROOT_CONVERSATION_ID, context),
-    harness.snapshot(PendingWork, ROOT_CONVERSATION_ID, context),
+  const blocked = () =>
+    host.want(PauseApi)?.paused() || shared.failed || shared.updating || shared.installing
+  if (blocked() || (await installOwed(host.ultimateRoot))) return false
+  const [groups, previews] = await Promise.all([
+    host.harness().snapshot(BackgroundGroups, ROOT_CONVERSATION_ID, context),
     host.want(InstanceApi)?.running(),
   ])
   return (
-    !active() &&
-    !Object.values(overview?.conversations ?? {}).some(
-      ({ runState }) => runState === 'working' || runState === 'queued',
-    ) &&
-    !workspaces?.queue.some(({ state }) => state === 'landing') &&
+    !blocked() &&
     !Object.values(groups?.started ?? {}).some((ids) => ids.length > 0) &&
-    !Object.values(work?.pending ?? {}).some((entries) => Object.keys(entries).length > 0) &&
     !previews?.length
   )
 }
@@ -252,7 +240,7 @@ export default function update(host: ExtensionHost) {
     (await installedSince(host.ultimateRoot, Date.parse(host.system().process.startedAt)))
   const onLoadError = restartOnStaleLoad({
     stale,
-    restart: () => host.restart(async () => {}),
+    restart: () => host.restart(async () => {}, { force: true, drain: false }),
     notice: (message) => host.notice(message),
     last: {
       read: async () => (await readAttempt())?.at,
@@ -260,24 +248,25 @@ export default function update(host: ExtensionHost) {
     },
     pending,
   })
-  let cancelIdleCheck: Cancel | undefined
+  let cancelAutoRestart: Cancel | undefined
   let closed = false
   const enabledAndStale = async () =>
     (await readUpdateSettings(host)).autoRestartWhenIdle && (await stale())
-  const clearIdleCheck = () => {
-    cancelIdleCheck?.()
-    cancelIdleCheck = undefined
+  const clearAutoRestart = () => {
+    cancelAutoRestart?.()
+    cancelAutoRestart = undefined
   }
-  const armIdleCheck = async () => {
-    if (closed || !(await enabledAndStale()) || !(await isIdle(host))) {
-      clearIdleCheck()
+  const armAutoRestart = async () => {
+    if (closed || !(await enabledAndStale()) || !(await canAutoRestart(host))) {
+      clearAutoRestart()
       return
     }
-    clearIdleCheck()
-    const quietSince = Date.now()
+    if (closed || cancelAutoRestart) return
     const check = () => {
-      if (pending.current) return
-      const attemptIsCurrent = () => !closed && cancelIdleCheck === cancel
+      if (pending.current) {
+        clearAutoRestart()
+        return
+      }
       pending.current = (async () => {
         if (!(await enabledAndStale())) return
         const last = await readAttempt()
@@ -288,23 +277,28 @@ export default function update(host: ExtensionHost) {
           stat(join(root, 'node_modules/.pnpm/lock.yaml')).catch(ignoring(isMissing)),
         ])
         const key = `${head}:${lock?.mtimeMs ?? 0}`
-        if (last?.key === key || !(await isIdle(host)) || !attemptIsCurrent()) return
-        const recentConversationActivity = host
-          .conversations()
-          .some((c) => (c.inputAt ?? 0) > quietSince || (c.answerAt ?? 0) > quietSince)
-        if (recentConversationActivity) {
-          await armIdleCheck()
+        if (
+          last?.key === key ||
+          !(await canAutoRestart(host)) ||
+          closed ||
+          cancelAutoRestart !== cancel
+        )
           return
-        }
         const recordAttempt = () => writeJson(lastFile, { at: Date.now(), key })
-        const error = await host.restart(recordAttempt)
-        if (!swapAlreadyRunning(error)) {
-          await recordAttempt()
-          host.notice(`Idle automatic restart failed: ${error}`)
-        }
+        const error = await host.restart(recordAttempt, {
+          drain: {
+            timeoutMs: AUTO_RESTART_DRAIN_MS,
+            reason: 'Updating Ultimate',
+            onTimeout: 'abort',
+          },
+        })
+        if (error === DRAIN_TIMED_OUT || swapAlreadyRunning(error)) return
+        await recordAttempt()
+        host.notice(`Automatic restart failed: ${error}`)
       })()
-        .catch((error: unknown) => host.notice(`Idle automatic restart failed: ${String(error)}`))
+        .catch((error: unknown) => host.notice(`Automatic restart failed: ${String(error)}`))
         .finally(() => {
+          if (cancelAutoRestart === cancel) clearAutoRestart()
           pending.current = undefined
         })
       rebuiltOnOpen(
@@ -312,43 +306,34 @@ export default function update(host: ExtensionHost) {
         pending.current,
       )
     }
-    const cancel = deadline(IDLE_RESTART_QUIET_MS, check)
-    cancelIdleCheck = cancel
+    const cancel = deadline(AUTO_RESTART_SETTLE_MS, check)
+    cancelAutoRestart = cancel
   }
   host.onOpen(async (opened) => {
     const harness = host.harness()
     if (typeof harness.observeCommits !== 'function') return
-    const workspacesDoc = host.need(WorkspacesApi).doc
-    const activityDocs = new Set([
-      Overview.definition.kind,
-      workspacesDoc.definition?.kind,
-      BackgroundGroups.definition.kind,
-      PendingWork.definition.kind,
-    ])
-    const touchesActivity = (publication: CommitPublication) =>
-      publication.changes.some(
-        (change) =>
-          change.type === 'task' ||
-          change.type === 'submission' ||
-          (change.type === 'document' && activityDocs.has(change.record.kind)),
-      )
     opened.defer(
       onCommit(harness, (publication) => {
-        if (!touchesActivity(publication)) return
-        clearIdleCheck()
-        const arming = armIdleCheck().catch((error: unknown) =>
-          host.notice(`Idle restart check: ${String(error)}`),
+        if (
+          !publication.changes.some(
+            (change) =>
+              change.type === 'document' && change.record.kind === BackgroundGroups.definition.kind,
+          )
+        )
+          return
+        const arming = armAutoRestart().catch((error: unknown) =>
+          host.notice(`Automatic restart check: ${String(error)}`),
         )
         shared.arming = arming
         rebuiltOnOpen(
-          'the next activity or update tick checks whether the running core is stale',
+          'the next background group change or update tick checks whether the running core is stale',
           arming,
         )
       }),
     )
   })
-  shared.armIdleCheck = armIdleCheck
-  host.react('idle-restart', [Answered], () => armIdleCheck(), { from: 'now' })
+  shared.armAutoRestart = armAutoRestart
+  host.react('idle-restart', [Answered], () => armAutoRestart(), { from: 'now' })
   host.onLoadError(onLoadError)
   shared.recover = onLoadError
   host.onBeforeLoad(() => loadable(host))
@@ -356,8 +341,8 @@ export default function update(host: ExtensionHost) {
     if (host.want(PauseApi)?.paused()) return
     shared.ticking ??= refresh(host, true)
       .catch((error: unknown) => host.notice(`Update check: ${String(error)}`))
-      .then(() => armIdleCheck())
-      .catch((error: unknown) => host.notice(`Idle restart check: ${String(error)}`))
+      .then(() => armAutoRestart())
+      .catch((error: unknown) => host.notice(`Automatic restart check: ${String(error)}`))
       .finally(() => {
         shared.ticking = undefined
       })
@@ -366,8 +351,8 @@ export default function update(host: ExtensionHost) {
   const stopTicking = every(TICK, tick)
   host.onClose(async () => {
     closed = true
-    cancelIdleCheck?.()
-    if (shared.armIdleCheck === armIdleCheck) shared.armIdleCheck = undefined
+    clearAutoRestart()
+    if (shared.armAutoRestart === armAutoRestart) shared.armAutoRestart = undefined
     cancelStart()
     stopTicking()
     await shared.ticking
@@ -384,7 +369,7 @@ type Shared = {
   installing: Promise<void> | undefined
   failed: { lockfile: string | undefined; error: string } | undefined
   recover: (() => void) | undefined
-  armIdleCheck?: () => Promise<void>
+  armAutoRestart?: () => Promise<void>
   arming?: Promise<void>
   latest: UpdateState | undefined
   latestSeq: number
@@ -813,7 +798,7 @@ export const actions = {
     })
     await refresh(host, false)
     const shared = reloadSharedState(host)
-    if (enabled) await shared.armIdleCheck?.()
+    if (enabled) await shared.armAutoRestart?.()
     return shared.latest!
   }),
   remotes: implementAction(RemotesAction, async (_args, { host, signal }) =>

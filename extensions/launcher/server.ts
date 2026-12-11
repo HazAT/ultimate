@@ -546,7 +546,9 @@ export const actions = {
     if (!args.hard) {
       if (current)
         afterResponse('the caller acknowledged the core swap before it starts', async () => {
-          const refusal = await host.restart(async () => {})
+          const refusal = await host.restart(async () => {}, {
+            drain: { reason: 'Restart requested' },
+          })
           if (refusal) host.notice(refusal)
         })
       else await post(running!.url, '/api/restart', signal)

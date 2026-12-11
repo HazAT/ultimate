@@ -55,6 +55,9 @@ it('restarts on coreChanged when update is disabled and surfaces non-swap errors
   const { host, restart, notice } = fakeHost(root, { coreChanged: true })
   await restartAfterLanding(host)
   expect(restart).toHaveBeenCalledOnce()
+  expect(restart).toHaveBeenCalledWith(expect.any(Function), {
+    drain: { timeoutMs: 90_000, reason: 'Restarting for landed core changes' },
+  })
   expect(notice).toHaveBeenCalledWith('Restart after landing failed: Restart refused in test')
 })
 
