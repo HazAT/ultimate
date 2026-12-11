@@ -373,7 +373,18 @@ export default defineWebExtension({
     'pi.assistant': ThreadedMessage,
   },
   panels: [
-    { id: PANEL, title: 'Thread', icon: MessagesSquare, component: ThreadPanel, tab: false },
+    {
+      id: PANEL,
+      title: 'Thread',
+      icon: MessagesSquare,
+      component: ThreadPanel,
+      tab: false,
+      when: (conversation) =>
+        isStandingAgent(conversation.label) ||
+        getState().conversations.some(
+          (item) => item.label === 'thread' && item.forkOf?.conversationId === conversation.id,
+        ),
+    },
   ],
   provides: [
     provide(Unlisted, threadIds),

@@ -61,7 +61,9 @@ import {
   createTranscriptFrame,
   defineWebExtension,
   ExtensionName,
+  openPanel,
   Transcript,
+  usePanels,
   writingAs,
 } from '@/sdk/solid'
 import type { ComposerTarget } from '@/sdk/solid'
@@ -132,11 +134,17 @@ beforeEach(async () => {
     removeEventListener: () => {},
   }))
   await registry.setLoaders({
-    'extensions/threads/web.solid.tsx': async () => ({
+    'extensions/diff/web.solid.tsx': async () => ({
       default: defineWebExtension({
-        panels: [{ id: 'threads', title: 'Thread', tab: false, component: () => null }],
+        panels: [{ id: 'diff', title: 'Diff', order: 0, component: () => null }],
       }),
     }),
+    'extensions/tasks/web.solid.tsx': async () => ({
+      default: defineWebExtension({
+        panels: [{ id: 'tasks', title: 'Tasks', order: 1, component: () => null }],
+      }),
+    }),
+    'extensions/threads/web.solid.tsx': async () => ({ default: threadsWeb }),
   })
   uiState.restarted()
   uiState.receive({ [UI_REVISION]: rev })
@@ -339,4 +347,63 @@ it('gates ModeToggle, ThreadComposer, Tab command, and ThreadAction strictly to 
       .querySelector('button[aria-label="Start conversations in a thread"]')
       ?.getAttribute('aria-pressed'),
   ).toBe('true')
+})
+
+it('falls back to the first tab when switching from @ultimate with Thread open to a coordinator, while keeping legacy threaded conversations openable', async () => {
+  const legacyCoordinator = parseConversationId(20)
+  const legacyThread = parseConversationId(21)
+  stream().send('conversations', [
+    { id: ultimate, busy: false, title: '@ultimate', label: 'agent' },
+    { id: coordinator, busy: false, title: 'Feature branch', label: 'coordinator' },
+    { id: legacyCoordinator, busy: false, title: 'Older branch', label: 'coordinator' },
+    {
+      id: legacyThread,
+      busy: false,
+      title: 'Existing thread',
+      label: 'thread',
+      forkOf: { conversationId: legacyCoordinator, at: parseEntryId(1) },
+    },
+  ])
+  flush()
+
+  function PanelProbe() {
+    const panels = usePanels()
+    return (
+      <div
+        data-active-panel={panels.active()?.id ?? ''}
+        data-panel-tabs={panels
+          .tabs()
+          .map((panel) => panel.id)
+          .join(',')}
+      />
+    )
+  }
+
+  const view = renderSolid(() => (
+    <ExtensionName value="threads">
+      <PanelProbe />
+    </ExtensionName>
+  ))
+  await settle()
+  flush()
+
+  writingAs('person', () => openPanel('threads'))
+  await uiState.flush()
+  flush()
+
+  const probe = () => view.querySelector('[data-active-panel]')!
+  expect(probe().getAttribute('data-active-panel')).toBe('threads')
+  expect(probe().getAttribute('data-panel-tabs')).toBe('diff,threads,tasks')
+
+  await show(coordinator)
+  expect(probe().getAttribute('data-active-panel')).toBe('diff')
+  expect(probe().getAttribute('data-panel-tabs')).toBe('diff,tasks')
+
+  await show(ultimate)
+  expect(probe().getAttribute('data-active-panel')).toBe('threads')
+  expect(probe().getAttribute('data-panel-tabs')).toBe('diff,threads,tasks')
+
+  await show(legacyCoordinator)
+  expect(probe().getAttribute('data-active-panel')).toBe('threads')
+  expect(probe().getAttribute('data-panel-tabs')).toBe('diff,threads,tasks')
 })
