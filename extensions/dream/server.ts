@@ -88,6 +88,9 @@ export async function branched(
 
 const LEARNED_LINES = 3
 const SCRIPT_ERROR = 'Script error:'
+const ERROR_CHARS = 160
+const ERRORS_PER_TOOL = 5
+const EXAMPLES = 2
 const LINE_CHARS = 200
 export const HANDOFF_CHARS = 12_000
 
@@ -112,6 +115,16 @@ export function prepare(args: unknown, now: number): Prepared {
   }
 }
 
+function errorLine(error: string) {
+  const at = error.indexOf(SCRIPT_ERROR)
+  const line =
+    (at < 0 ? error : error.slice(at + SCRIPT_ERROR.length))
+      .split('\n')
+      .map((part) => part.trim())
+      .find(Boolean) ?? ''
+  return (at < 0 ? line : `${SCRIPT_ERROR} ${line}`).slice(0, ERROR_CHARS)
+}
+
 export function toolStats(database: string, enabled: readonly string[]): ToolStats {
   if (!existsSync(database))
     return { calls: 0, tools: [], unused: [...enabled].toSorted(), errors: [] }
@@ -127,26 +140,39 @@ export function toolStats(database: string, enabled: readonly string[]): ToolSta
         )
         .all() as { name: string; calls: number; failed: number; avgMs: number }[]
     ).map((row) => ({ ...row, avgMs: Math.round(row.avgMs) }))
-    const failures = `SELECT name, conversation, entry, at, substr(error, max(instr(error, :script), 1), 160) AS error FROM calls WHERE kind = 'tool' AND ok = 0`
-    const groups = db
+    const failures = db
       .prepare(
-        `SELECT name, error, count(*) AS count FROM (${failures}) GROUP BY name, error ORDER BY count DESC, name LIMIT 20`,
+        "SELECT name, error, conversation, entry FROM calls WHERE kind = 'tool' AND ok = 0 ORDER BY at DESC",
       )
-      .all({ script: SCRIPT_ERROR }) as { name: string; error: string; count: number }[]
-    const sample = db.prepare(
-      `SELECT conversation, entry FROM (${failures}) WHERE name = :name AND error = :error ORDER BY at DESC LIMIT 2`,
-    )
-    const errors = groups.map((group) => ({
-      ...group,
-      examples: (
-        sample.all({ script: SCRIPT_ERROR, name: group.name, error: group.error }) as {
-          conversation: ConversationId | null
-          entry: number | null
-        }[]
-      ).map((row) => ({
-        at: `#${row.conversation ?? '?'}${row.entry === null ? '' : `/${row.entry}`}`,
-      })),
-    }))
+      .all() as {
+      name: string
+      error: string | null
+      conversation: ConversationId | null
+      entry: number | null
+    }[]
+    const groups = new Map<string, ToolStats['errors'][number]>()
+    for (const failure of failures) {
+      const error = errorLine(failure.error ?? '')
+      const key = JSON.stringify([failure.name, error])
+      const group = groups.get(key) ?? { name: failure.name, error, count: 0, examples: [] }
+      groups.set(key, group)
+      group.count++
+      if (group.examples.length < EXAMPLES)
+        group.examples.push({
+          at: `#${failure.conversation ?? '?'}${failure.entry === null ? '' : `/${failure.entry}`}`,
+        })
+    }
+    const shown = new Map<string, number>()
+    const errors = [...groups.values()]
+      .toSorted(
+        (a, b) =>
+          b.count - a.count || a.name.localeCompare(b.name) || a.error.localeCompare(b.error),
+      )
+      .filter((group) => {
+        const count = (shown.get(group.name) ?? 0) + 1
+        shown.set(group.name, count)
+        return count <= ERRORS_PER_TOOL
+      })
     const used = new Set(tools.map((tool) => tool.name))
     return {
       ...(window.since === null ? {} : { since: window.since }),

@@ -141,5 +141,6 @@ the new host opens the requested chapter.
 
 `refs.ts` holds the document and actions: `ready`, `dismiss`, `asleep`, `switch`, `later`, `skip` (user-only), `start`
 (@ultimate presses it only during a hands-off goal), `park`, `prepare`, `chapters`, and `stats`,
-which reads tool calls from `<home>/trace.sqlite` read-only: calls, failures and mean duration per tool, the 20 most
-frequent errors (each with its two newest calls as `#<conversation>/<entry>`), and enabled tools never called in the trace's window (7 days or 200k rows).
+which reads tool calls from `<home>/trace.sqlite` read-only: calls, failures and mean duration per tool, each tool's
+5 most frequent errors (grouped by first line, a codemode script's by its `Script error:` line, each with its two newest
+calls as `#<conversation>/<entry>`), and enabled tools never called in the trace's window (7 days or 200k rows).
