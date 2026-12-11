@@ -1,0 +1,31 @@
+{
+  "name": "ultimate",
+  "version": "1.0.0",
+  "description": "Bootstrap and run Ultimate, a local coding agent you specialize for your project.",
+  "homepage": "https://github.com/HazAT/ultimate#readme",
+  "bugs": {
+    "url": "https://github.com/HazAT/ultimate/issues"
+  },
+  "license": "MIT",
+  "author": "Daniel Griesser",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HazAT/ultimate.git",
+    "directory": "cli"
+  },
+  "bin": {
+    "ultimate": "./ultimate.mjs"
+  },
+  "files": [
+    "ultimate.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}
