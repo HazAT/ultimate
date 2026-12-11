@@ -4,13 +4,17 @@ import {
   answeredToday,
   inboxItems,
   keyOf,
+  late,
   lead,
   selectionAfterChange,
   shown,
+  since,
   toRow,
   UNLOADED,
+  WAIT_WARNING_AFTER_MS,
 } from '../../items.web.ts'
-import type { Anchor, Selection } from '../../items.web.ts'
+import type { Anchor, Entry, Selection } from '../../items.web.ts'
+import type { Item } from '../../refs.ts'
 import type { InboxItem } from '../../points.web.ts'
 import type { Message } from '../../../messages/refs.ts'
 
@@ -132,4 +136,57 @@ it('uses inline Markdown text for rows and answered labels, without link URLs or
       message: ask(2, 1, { text: `## Remove the \`throttle\` _now_: ${pr}\nBody` }),
     }).title,
   ).toBe('Remove the throttle now: PR 1784')
+})
+
+it('dates each kind by what happened, and warns only about questions left waiting', () => {
+  const own = (kind: Item['kind'], owner: Item['owner'] = 'user'): Entry => ({
+    key: `${kind}:1`,
+    at: 0,
+    own: { id: 1, kind, owner, text: 'Unknown extension: health', at: 0 },
+  })
+  const rows = [
+    toRow({ key: 'message:1', at: 0, message: ask(1, 0) }),
+    toRow({ key: 'message:2', at: 0, message: ask(2, 0, { text: 'See http://localhost:5173/' }) }),
+    toRow(own('notice')),
+    toRow(own('failure')),
+    toRow(own('todo')),
+    toRow(own('todo', 'ultimate')),
+    toRow({ key: 'shell:a', at: 0, item: item('shell:a', 0) }),
+  ]
+  expect(rows.map((row) => [row.look, row.tag])).toEqual([
+    ['question', 'question'],
+    ['preview', 'preview'],
+    ['notice', 'notice'],
+    ['failure', 'failure'],
+    ['todo', 'to-do'],
+    ['delegated', 'to-do · @ultimate'],
+    [undefined, 'shell'],
+  ])
+  expect(rows.map((row) => since(row.look, 0).split(' ')[0])).toEqual([
+    'Asked',
+    'Asked',
+    'Received',
+    'Failed',
+    'Added',
+    'Added',
+    'Waiting',
+  ])
+  const later = WAIT_WARNING_AFTER_MS + 1
+  expect(rows.map((row) => late(row.look, 0, later))).toEqual([
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    true,
+  ])
+  expect(late('question', 0, WAIT_WARNING_AFTER_MS)).toBe(false)
+})
+
+it('shows a question’s gist as plain text', () => {
+  const message = ask(1, 0, {
+    questions: [{ text: '**Pick a release window**', kind: 'text' }],
+  })
+  expect(toRow({ key: 'message:1', at: 0, message }).gist).toBe('Pick a release window')
 })
