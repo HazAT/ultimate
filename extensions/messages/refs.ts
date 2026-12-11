@@ -116,8 +116,8 @@ export type Reply = { answers?: Answer[]; note?: string; text?: string }
 /**
  * `{ messageId, answers?, note? }` or `{ messageId, text }` → `{ id }`: the user answers open message `messageId` with
  * a reply to its sender, from its questions (`note` goes after the answer lines) or as free text; `id` is the reply's
- * message id. `in`, the conversation whose transcript showed the card: when it is an open thread of the asker's
- * watcher, the answer's note goes to that thread and wakes it instead of the watcher. Fails when the message no longer
+ * message id. `in`, the conversation whose transcript showed the card: when it is a thread of the asker's watcher,
+ * the answer's note goes to that thread instead of the watcher, and to nobody when the thread asked. Fails when the message no longer
  * waits on the user.
  */
 export const AnswerAction = actionRef<

@@ -115,12 +115,10 @@ export async function send(
     branchStarter !== undefined && Object.values(standing ?? {}).includes(branchStarter)
       ? branchStarter
       : primaryId
-  const inThread =
-    options.answeredIn !== undefined &&
-    options.answeredIn !== watcherId &&
-    (await ownerOf(host, options.answeredIn, ctx)) === options.answeredIn &&
-    (await actsFor(host, options.answeredIn, ctx)) === watcherId
-  const noteTo = inThread ? options.answeredIn : watcherId
+  const noteTo =
+    options.answeredIn !== undefined && (await actsFor(host, options.answeredIn, ctx)) === watcherId
+      ? options.answeredIn
+      : watcherId
   const watcher = noteTo === undefined ? undefined : await host.harness().conversation(noteTo, ctx)
   return host.harness().commit(async (tx) => {
     const receipt =
@@ -231,23 +229,11 @@ export async function send(
           : undefined
       if (notification && watcher) {
         const { kind, data, content } = notification
-        const placement = `${kind}:${data.message}`
-        await watcher.admit(
-          tx,
-          inThread && answered
-            ? {
-                type: 'input',
-                requestId: placement,
-                whenBusy: 'followUp',
-                entry: { kind, data },
-                content,
-              }
-            : {
-                type: 'write',
-                requestId: placement,
-                entry: { kind, data, model: [{ role: 'user', content, timestamp: Date.now() }] },
-              },
-        )
+        await watcher.admit(tx, {
+          type: 'write',
+          requestId: `${kind}:${data.message}`,
+          entry: { kind, data, model: [{ role: 'user', content, timestamp: Date.now() }] },
+        })
       }
     }
     await host.emit(tx, MessageSent, {

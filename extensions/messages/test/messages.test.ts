@@ -1616,9 +1616,8 @@ it('points a branch question and its answer at the standing agent that started t
   expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.asked')
   expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.answered')
 })
-it('sends an answer given inside a thread of @ultimate to that thread and wakes it, not main', async () => {
+it("keeps a thread's question answered inside the thread out of main", async () => {
   const f = await fixture()
-  const b = await branched(f)
   const thread = f.recipient
   await f.opened.harness.commit(async (tx) => {
     Object.assign(await tx.doc(Thread, thread.id), {
@@ -1626,25 +1625,20 @@ it('sends an answer given inside a thread of @ultimate to that thread and wakes 
       root: ROOT_CONVERSATION_ID,
     })
   }, context)
-  const entries = async (id: ConversationId) =>
-    (await (await f.opened.harness.conversation(id, context))!.context(context)).entries
-  await b.later(
-    'SEND ' +
-      JSON.stringify({
-        to: 'user',
-        text: 'Pick one',
-        questions: [{ text: 'A?', kind: 'confirm' }],
-      }),
+  const kinds = async (id: ConversationId) =>
+    (await (await f.opened.harness.conversation(id, context))!.context(context)).entries.map(
+      (entry) => entry.kind,
+    )
+  const question = await sendMessage(
+    f.host,
+    thread.id,
+    { to: 'user', text: 'Pick one', questions: [{ text: 'A?', kind: 'confirm' }] },
+    context,
   )
-  const question = (await f.log())!.messages.find((m) => m.from === b.id && m.to === 'user')!
-  await actions.answer({ messageId: question.id, text: 'Yes', in: thread.id }, f.action())
-  await until(async () => (await entries(thread.id)).some((entry) => entry.kind === 'pi.assistant'))
-  const answered = (await entries(thread.id)).find((entry) => entry.kind === 'board.answered')!
-  expect(answered.data).toMatchObject({ message: question.id, from: b.id })
-  expect(answered.input).toBe(true)
-  expect((await entries(ROOT_CONVERSATION_ID)).map((entry) => entry.kind)).not.toContain(
-    'board.answered',
-  )
+  await actions.answer({ messageId: question, text: 'Yes', in: thread.id }, f.action())
+  await until(async () => (await kinds(thread.id)).includes('pi.assistant'))
+  expect(await kinds(thread.id)).toContain('board.message')
+  expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.answered')
 })
 it('keeps one open card per branch: a new ask replaces the old one, still answerable, and conclusion closes both', async () => {
   const f = await fixture()
