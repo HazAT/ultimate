@@ -214,11 +214,11 @@ export default defineWebExtension({
       'lineage.woken',
       'setup.note',
       'todos.note',
+      'prompt.build',
     ],
     workEntries: [
       'subagents.report',
       'lineage.note',
-      'prompt.build',
       'automations.fired',
       (entry) =>
         entry.kind === 'workspaces.lander-report' &&

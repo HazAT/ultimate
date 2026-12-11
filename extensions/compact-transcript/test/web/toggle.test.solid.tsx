@@ -319,7 +319,7 @@ it('retains the live work row from streaming thought through commit and the fina
   expect(header()).toBe(original)
   expect(original?.closest('[data-run-last]')?.getAttribute('data-run-last')).toBe('23')
   expect(original?.textContent).toContain('Worked')
-  expect(original?.textContent).toContain('1 reload')
+  expect(original?.textContent).toContain('1 read')
   expect(page.querySelector('[data-between]')).toBeNull()
   expect(page.querySelectorAll('[data-ui="transcript-meta"]')).toHaveLength(1)
   expect(page.querySelector('[data-ui="transcript-steps"] [data-entry-id="23"]')).toBeNull()
