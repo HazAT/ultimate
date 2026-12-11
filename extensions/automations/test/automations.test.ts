@@ -22,6 +22,7 @@ import type { SubagentsService } from '../../subagents/api.ts'
 import { createChild } from '../../subagents/children.ts'
 import { concludeIn } from '../../conversations/server.ts'
 import { concludedIn, concludedOnceIn } from '../../conversations/projection.ts'
+import { Rewound } from '../../lineage/api.ts'
 import { apis, eventHost, openers, temp, until as waitFor } from '../../../test/helpers.ts'
 
 // Advance scheduler time while the shared helper measures IO against a real deadline.
@@ -164,6 +165,7 @@ async function fixture() {
   const records = async () =>
     Object.values((await opened.harness.snapshot(Automations, context))?.automations ?? {})
   return {
+    host,
     prepared,
     provided,
     extension,
@@ -903,4 +905,136 @@ it('names the next fire in UTC and from now in the tool receipt and list', async
   expect(list[0]).toContain('next: 2026-11-20T13:00:00Z')
   expect(list[1]).not.toContain('next:')
   expect(list[2]).toContain('next: 2026-11-22T19:00:00Z')
+})
+
+type Fixture = Awaited<ReturnType<typeof fixture>>
+const conversationOf = (f: Fixture, id: ConversationId) =>
+  f.opened.harness.conversation(id, context).then((c) => c!)
+// The list notes in a conversation's context, oldest first.
+const listNotes = async (f: Fixture, id: ConversationId = f.opened.root.id) =>
+  (await (await conversationOf(f, id)).context(context)).entries.filter(
+    (entry) => entry.kind === 'automations-list.note',
+  )
+const noteTexts = async (f: Fixture, id?: ConversationId) =>
+  (await listNotes(f, id)).map((entry) => entry.model?.[0]?.content)
+// Send an input and wait for the answer to it.
+async function say(f: Fixture, content: string, id: ConversationId = f.opened.root.id) {
+  const conversation = await conversationOf(f, id)
+  const answers = async () =>
+    (await conversation.context(context)).entries.filter((entry) => entry.kind === 'pi.assistant')
+  const before = (await answers()).length
+  await conversation.submit({ type: 'input', content }, context)
+  await until(async () => (await answers()).length > before)
+}
+async function rewind(f: Fixture) {
+  const at = 1 as unknown as EntryId
+  await f.opened.harness.commit(
+    (tx) =>
+      f.host.emit(tx, Rewound, { conversation: f.opened.root.id, at, entry: at, dependents: [] }),
+    context,
+  )
+  await until(async () => await f.host.settled())
+}
+const DAILY = '<automations>\nA1 Daily: At 13:00 (UTC)\n</automations>'
+const NONE = '<automations>\nnone\n</automations>'
+const createDaily = (f: Fixture) =>
+  f.action('create', { name: 'Daily', prompt: 'Hi', schedule: 'cron "0 13 * * *" UTC' })
+
+it('shows the automations list as a note when it changed, not as a system section', async () => {
+  const f = await fixture()
+  await say(f, 'one')
+  expect(await noteTexts(f)).toEqual([])
+  await createDaily(f)
+  await say(f, 'two')
+  expect(await noteTexts(f)).toEqual([DAILY])
+  await say(f, 'three')
+  expect(await noteTexts(f)).toEqual([DAILY])
+  await f.action('delete', { id: 'A1' })
+  await say(f, 'four')
+  expect(await noteTexts(f)).toEqual([DAILY, NONE])
+  const transcript = await f.opened.root.context(context)
+  expect(
+    transcript.messages.flatMap((message) =>
+      message.role === 'system' && message.sections !== undefined
+        ? Object.keys(message.sections)
+        : [],
+    ),
+  ).not.toContain('automations')
+})
+
+it('tells a branch that a list its parent showed is now empty', async () => {
+  const f = await fixture()
+  const root = f.opened.root
+  await createDaily(f)
+  await say(f, 'one')
+  const at = (await root.context(context)).entries.findLast(
+    (entry) => entry.kind === 'pi.assistant',
+  )!.id
+  await f.action('delete', { id: 'A1' })
+  const child = await f.opened.harness.commit(
+    (tx) => tx.forkConversation(root.id, at, { ownership: { kind: 'ownerless' } }),
+    context,
+  )
+  await say(f, 'two', child.id)
+  expect(await noteTexts(f, child.id)).toEqual([DAILY, NONE])
+})
+
+it('shows the list again after a rewind, whatever the rewind dropped', async () => {
+  const f = await fixture()
+  await f.host.start()
+  await createDaily(f)
+  await say(f, 'one')
+  await say(f, 'two')
+  expect(await listNotes(f)).toHaveLength(1)
+  await rewind(f)
+  await say(f, 'three')
+  expect(await listNotes(f)).toHaveLength(2)
+  await say(f, 'four')
+  expect(await listNotes(f)).toHaveLength(2)
+  // An emptied list is shown as none once, and again after a rewind, since the rewind may have dropped that note.
+  await f.action('delete', { id: 'A1' })
+  await say(f, 'five')
+  expect((await noteTexts(f)).at(-1)).toBe(NONE)
+  await rewind(f)
+  await say(f, 'six')
+  expect(await listNotes(f)).toHaveLength(4)
+  await f.host.stop()
+})
+
+it('shows the list again once after a compaction or reset, and not when nothing was shown', async () => {
+  const f = await fixture()
+  const root = f.opened.root
+  // The newest note's entry id, 0 for none: a compaction drops older ones from the context.
+  const newest = async (id: ConversationId = root.id) => (await listNotes(f, id)).at(-1)?.id ?? 0
+  const moveHead = (kind: 'pi.compaction' | 'pi.reset') =>
+    f.opened.harness.commit((tx) => tx.appendEntry(root.id, { kind, head: 'self' }), context)
+  // Nothing was ever shown and the list is empty: a compaction adds no note.
+  await say(f, 'one')
+  await moveHead('pi.compaction')
+  await say(f, 'two')
+  expect(await newest()).toBe(0)
+  await createDaily(f)
+  await say(f, 'three')
+  const first = await newest()
+  expect(first).toBeGreaterThan(0)
+  await moveHead('pi.compaction')
+  await say(f, 'four')
+  const second = await newest()
+  expect(second).toBeGreaterThan(first)
+  await say(f, 'five')
+  expect(await newest()).toBe(second)
+  await moveHead('pi.reset')
+  await say(f, 'six')
+  expect(await newest()).toBeGreaterThan(second)
+  // A branch of an unchanged list sees no second note.
+  const at = (await root.context(context)).entries.findLast(
+    (entry) => entry.kind === 'pi.assistant',
+  )!.id
+  const child = await f.opened.harness.commit(
+    (tx) => tx.forkConversation(root.id, at, { ownership: { kind: 'ownerless' } }),
+    context,
+  )
+  const inherited = await newest(child.id)
+  await say(f, 'seven', child.id)
+  expect(await newest(child.id)).toBe(inherited)
 })

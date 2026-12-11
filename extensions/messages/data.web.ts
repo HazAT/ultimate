@@ -129,6 +129,7 @@ const hiddenUncountedCompactKinds = new Set([
   'subagents.note',
   'video.note',
   'plan.note',
+  'automations-list.note',
   'questions.asked',
   'questions.answers',
   'watchdog.left-out',
