@@ -56,6 +56,14 @@ type Listed = { provider: string; id: string }
 export const hasLogin = (available: readonly Listed[], ref: ModelRef | undefined) =>
   !!ref && available.some((model) => model.provider === ref.provider && model.id === ref.modelId)
 
+export function definitionFallback(definition: AgentDefinition, available: readonly Listed[]) {
+  const { family, runs } = definition
+  if (previewModel()) return undefined
+  if (family && runs?.via === 'family' && runs.family !== family) return `unknown family ${family}`
+  const model = runs?.model ?? definition.model
+  return model && !hasLogin(available, model) ? `${refName(model)} unavailable` : undefined
+}
+
 export function defaultModel(
   available: readonly Listed[],
   settings: Pick<SettingsManager, 'getDefaultProvider' | 'getDefaultModel'>,

@@ -46,6 +46,7 @@ import type { Source } from '../../lib/project-paths.ts'
 import {
   agentRoots,
   definitionAgent,
+  definitionFallback,
   deleteDefinition,
   agentDefinitions,
   hasLogin,
@@ -826,9 +827,11 @@ export default function subagents(
         )
         if (!usesDefinitions) return undefined
         const discovered = await agentDefinitions(host)
+        const available = host.modelRuntime.getAvailableSnapshot()
         const definitions = discovered.definitions
           .map((agent) => {
-            const runs = runsLabel(agent.runs)
+            const reason = definitionFallback(agent, available)
+            const runs = reason ? `${reason} → parent model` : runsLabel(agent.runs)
             return `${agent.name}${runs ? ` (${runs})` : ''}: ${agent.description}`
           })
           .join('\n')
@@ -1080,16 +1083,22 @@ export default function subagents(
               return createdAction
             }, context)
             const isolate = await workspaces.get(action.conversationId, context)
-            const isolateInfo = isolate
-              ? `\nIsolate: ${isolate.path}\nBranch: ${isolate.branch}${warning}`
-              : ''
+            const reason =
+              definition && definitionFallback(definition, host.modelRuntime.getAvailableSnapshot())
+            const fallback =
+              reason && parent.model
+                ? `\n${definition.name}: ${reason}, running on ${refName(parent.model)}`
+                : ''
+            const startInfo =
+              fallback +
+              (isolate ? `\nIsolate: ${isolate.path}\nBranch: ${isolate.branch}${warning}` : '')
             const background =
               args.background === true ||
               (index.agents[String(action.conversationId)]?.background ?? false)
             await api.details(details(action.conversationId, background), context)
             if (background)
               return finish(
-                `${args.action === 'message' ? 'Sent message to subagent' : 'Started subagent'} ${action.conversationId}. Its report wakes you when it answers.${isolateInfo}`,
+                `${args.action === 'message' ? 'Sent message to subagent' : 'Started subagent'} ${action.conversationId}. Its report wakes you when it answers.${startInfo}`,
                 details(action.conversationId, background),
               )
             if (
@@ -1102,7 +1111,7 @@ export default function subagents(
               ))
             )
               return finish(
-                `Wait yielded for subagent ${action.conversationId}; work continues. ${YIELDED}${isolateInfo}`,
+                `Wait yielded for subagent ${action.conversationId}; work continues. ${YIELDED}${startInfo}`,
                 details(action.conversationId, background, { yielded: true }),
               )
             const settled = (await api.snapshot(Subagents, api.conversationId, context))!.actions[
@@ -1123,7 +1132,7 @@ export default function subagents(
                   outcome: 'unanswered' as const,
                 }
             return finish(
-              result.text + isolateInfo,
+              result.text + startInfo,
               details(action.conversationId, background, {
                 ...(settled.answer === undefined ? {} : { answerId: settled.answer }),
                 outcome: result.outcome,
