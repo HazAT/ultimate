@@ -5,10 +5,23 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { ProjectTrustStore } from '@earendil-works/pi-coding-agent'
 import type { JsonObject } from '@earendil-works/pi-durable'
 import { errnoCode, isMissing } from './errors.shared.ts'
+import { projectHome } from './project-paths.ts'
 
 export function projectDiagnostics(projectRoot: string, userHome = homedir()) {
   const { error } = readDecision(projectRoot, userHome)
   return error ? [error] : []
+}
+
+async function readSettingsFile(path: string, report: (message: string) => void) {
+  try {
+    const value = JSON.parse(await readFile(path, 'utf8'))
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new Error('Project settings must be a JSON object')
+    return value as JsonObject
+  } catch (error) {
+    if (!isMissing(error)) report(`${path}: ${String(error)}`)
+    return {}
+  }
 }
 
 export async function projectSettings(
@@ -16,15 +29,21 @@ export async function projectSettings(
   userHome: string,
   report: (message: string) => void = () => {},
 ): Promise<JsonObject> {
-  if (!useProjectSetup(projectRoot, userHome)) return {}
-  try {
-    const value = JSON.parse(await readFile(join(projectRoot, '.ultimate/settings.json'), 'utf8'))
-    if (!value || typeof value !== 'object' || Array.isArray(value))
-      throw new Error('Project settings must be a JSON object')
-    return value
-  } catch (error) {
-    if (!isMissing(error)) report(String(error))
-    return {}
+  const committed = useProjectSetup(projectRoot, userHome)
+    ? await readSettingsFile(join(projectRoot, '.ultimate/settings.json'), report)
+    : {}
+  const personal = await readSettingsFile(
+    join(projectHome(decisionRoot(projectRoot), userHome), 'settings.json'),
+    report,
+  )
+  const servers = {
+    ...(committed.mcpServers as JsonObject),
+    ...(personal.mcpServers as JsonObject),
+  }
+  return {
+    ...committed,
+    ...personal,
+    ...(Object.keys(servers).length > 0 && { mcpServers: servers }),
   }
 }
 
