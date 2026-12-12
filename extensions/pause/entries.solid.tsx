@@ -14,11 +14,11 @@ import {
   type EntryRecord,
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { autoPlayMinutes } from './autoplay.shared.ts'
+import { autoPlayAt } from './autoplay.shared.ts'
 import { unwrappedProviderError } from './provider-error.web.ts'
 import { PauseDoc } from './refs.ts'
 import type { AutoPlayed, HeldNote, PauseNote, RateLimit } from './refs.ts'
-import { playConfirmation, playPausedWork } from './status.solid.tsx'
+import { PlaySchedule, playConfirmation, playPausedWork } from './status.solid.tsx'
 
 function Divider(props: { kind: 'note' | 'held' | 'autoplayed'; children: JSX.Element }) {
   return (
@@ -100,7 +100,6 @@ export function Limit(props: { entry: EntryRecord }) {
   const doc = useDocOf(() => ROOT, PauseDoc)
   const holding = createMemo(() => doc()?.paused === true && doc()?.limit?.at === limit().at)
   const now = useNow(1000, holding)
-  const autoPlay = () => (holding() && !doc()?.manual ? autoPlayMinutes(doc()!) : undefined)
   return (
     <Show when={limit().error !== undefined && limit().conversationId !== undefined}>
       <Card attention={holding()} class="border-l-warning/60" data-pause-limit>
@@ -120,15 +119,20 @@ export function Limit(props: { entry: EntryRecord }) {
               id={limit().conversationId!}
               label={`Open rate-limited run for entry #${props.entry.id}`}
             />
-            · no reset time given
           </p>
-          <p class="text-[0.75rem] text-muted-foreground">
-            {autoPlay()
-              ? `Plays by itself ${autoPlay()} min after the limit, or press Play`
-              : 'Nothing retries until you press Play'}
-            ; held runs then continue where they stopped. A model you switch meanwhile applies on
-            Play.
-          </p>
+          <Show when={holding() && doc()}>
+            {(active) => (
+              <p class="text-[0.75rem] text-muted-foreground">
+                <PlaySchedule
+                  at={autoPlayAt(active())}
+                  now={now()}
+                  provider={limit().provider!}
+                  window={active().nextPlay?.window}
+                />{' '}
+                Held runs continue where they stopped. A model you switch meanwhile applies on Play.
+              </p>
+            )}
+          </Show>
         </div>
         <footer class="flex items-center justify-between gap-2 border-t border-border/60 px-3 py-1.5 font-mono text-[0.6875rem] text-muted-foreground">
           <Show

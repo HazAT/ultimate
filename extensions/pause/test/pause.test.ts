@@ -33,6 +33,8 @@ import {
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Standing } from '../../subagents/api.ts'
+import { LimitsApi } from '../../limits/api.ts'
+import limitsExtension, { docs as limitsDocs } from '../../limits/server.ts'
 
 const hosts: OpenHost[] = []
 const homes: string[] = []
@@ -65,26 +67,22 @@ const streamTask = (released: Promise<void>) =>
 
 /** A faux harness with the pause extension and a `work` tool that runs until the test releases it, as bash would. */
 async function fixture(
-  home?: string,
-  retry: { maxRetries?: number } = {},
-  swap?: HostOptions['swap'],
+  options: { maxRetries?: number; swap?: HostOptions['swap']; claude?: true } = {},
 ) {
-  if (home === undefined) {
-    home = await temp('ultimate-pause-')
-    homes.push(home)
-  }
+  const home = await temp('ultimate-pause-')
+  homes.push(home)
   // Pi's retry backoff in 1 ms, so a retry the pause held runs at once after Play.
   await mkdir(join(home, '.pi'), { recursive: true })
   await writeFile(
     join(home, '.pi/settings.json'),
-    JSON.stringify({ retry: { baseDelayMs: 1, ...retry } }),
+    JSON.stringify({ retry: { baseDelayMs: 1, maxRetries: options.maxRetries } }),
   )
   const prepared = await prepareHarness({
     ultimateRoot: home,
     userHome: home,
     home,
-    faux: fauxProvider(),
-    swap,
+    faux: fauxProvider(options.claude ? { provider: 'claude-code' } : undefined),
+    swap: options.swap,
   })
   let finish: (() => void) | undefined
   let finished = 0
@@ -126,7 +124,9 @@ async function fixture(
     })(),
     onOpen: lifecycle.onOpen,
     conversations: () => [],
+    modelRuntime: prepared.modelRuntime,
   })
+  if (options.claude) prepared.registry.install(limitsExtension(host))
   prepared.registry.install(pauseExtension(host))
   /** Open as the server does: the openers settle first, then scheduling resumes. */
   const open = async () => {
@@ -223,7 +223,7 @@ it('lets a running tool finish, starts no generation after it while paused, and 
 
 it('clears the persisted pause on Play without releasing an active restart drain', async () => {
   const swap = vi.fn<NonNullable<HostOptions['swap']>>()
-  const f = await fixture(undefined, {}, swap)
+  const f = await fixture({ swap })
   const nextResponse = vi.fn<() => ReturnType<typeof fauxAssistantMessage>>(() =>
     fauxAssistantMessage([fauxText('done')]),
   )
@@ -521,7 +521,7 @@ it('keeps a manual pause when recording a rate limit fails', async () => {
 })
 
 it('does not pause again for the rate limit that ends its run: the failure reaches the watchdog without another Play', async () => {
-  const f = await fixture(undefined, { maxRetries: 1 })
+  const f = await fixture({ maxRetries: 1 })
   let responses = 0
   const limited = () => {
     responses++
@@ -680,10 +680,140 @@ it('plays a rate-limit pause by itself once, 30 minutes in, with no setting reco
     (entry) => entry.kind === 'pause.autoplay',
   )
   expect(played).toHaveLength(1)
-  expect(played[0].data).toMatchObject({ since, at: since! + 30 * 60_000, minutes: 30 })
+  expect(played[0].data).toMatchObject({ since, at: since! + 30 * 60_000 })
   const notes = (await root.context(context)).entries.filter((entry) => entry.kind === 'pause.note')
   expect(notes[0].data).toMatchObject({ auto: true })
   expect(notes[0].model?.[0]?.content).toMatch(/continued after Ultimate played by itself\.$/)
+})
+
+const limited = () => fauxAssistantMessage('', { stopReason: 'error', errorMessage: limit })
+
+it('waits for a fresh weekly reset after a 429 and keeps the same deadline on reopen', async () => {
+  const f = await fixture({ claude: true })
+  const resetsAt = Math.floor(Date.now() / 1000) + 75 * 60
+  const diagnostic = {
+    type: 'claude-code.rate-limit',
+    timestamp: Date.now(),
+    details: { unifiedWindows: { seven_day: { utilization: 0.99, resetsAt } } },
+  }
+  f.prepared.faux!.setResponses([
+    { ...fauxAssistantMessage('Ready'), diagnostics: [diagnostic] },
+    limited,
+    () => fauxAssistantMessage('Resumed'),
+  ])
+  const { root } = await f.open()
+  await (await root.submit({ type: 'input', content: 'warm up' }, context)).wait(context)
+  await until(async () => !!(await f.host.want(LimitsApi)?.reading('claude-code')))
+  const run = await root.submit({ type: 'input', content: 'go' }, context)
+  const at = (resetsAt + 60) * 1000
+  await until(async () => (await f.action('state')).paused)
+  expect(await f.action('state')).toMatchObject({ autoPlayAt: at, autoPlayWindow: 'seven_day' })
+  expect((await f.setAutoPlay(null)).autoPlayAt).toBeUndefined()
+  expect((await f.setAutoPlay(15)).autoPlayAt).toBe(at)
+  await f.close()
+  const { harness } = await f.open()
+  expect((await f.action('state')).autoPlayAt).toBe(at)
+  expect(await f.autoPlay(at - 1)).toBe(false)
+  expect(await f.autoPlay(at)).toBe(true)
+  const reopened = await harness.submission(run.id, context)
+  expect((await reopened!.wait(context)).status).toBe('done')
+})
+
+it.each(['stale', 'other provider', 'another Claude model'])(
+  'uses the base delay with no applicable reset (%s)',
+  async (reason) => {
+    const f = await fixture({ claude: true })
+    f.prepared.faux!.setResponses([limited, () => fauxAssistantMessage('Resumed')])
+    const { root, harness } = await f.open()
+    const now = Date.now()
+    await harness.commit(async (tx) => {
+      const doc = await tx.doc(limitsDocs[0], ROOT_CONVERSATION_ID)
+      doc.readings = {
+        [reason === 'other provider' ? 'openai-codex' : 'claude-code']: {
+          at: now - (reason === 'stale' ? 6 * 60_000 : 0),
+          windows: [
+            {
+              name: reason === 'another Claude model' ? 'seven_day_opus' : 'seven_day',
+              used: 100,
+              resetsAt: now + 80 * 60_000,
+            },
+          ],
+        },
+      }
+    }, context)
+    const run = await root.submit({ type: 'input', content: 'go' }, context)
+    await until(async () => (await f.action('state')).paused)
+    const state = await f.action('state')
+    expect(state.autoPlayAt).toBe(state.since! + 30 * 60_000)
+    expect(state.autoPlayWindow).toBeUndefined()
+    await f.action('play')
+    await run.wait(context)
+  },
+)
+
+it('backs off on consecutive 429s and returns to the base delay after a successful Play', async () => {
+  const f = await fixture({ maxRetries: 6 })
+  const delays = [60, 120, 240, 240]
+  f.prepared.faux!.setResponses([
+    limited,
+    ...delays.map(() => limited),
+    () => fauxAssistantMessage('Resumed'),
+    limited,
+    () => fauxAssistantMessage('Resumed again'),
+  ])
+  const { root } = await f.open()
+  const playAfter = async (minutes: number) => {
+    await until(async () => (await f.action('state')).paused)
+    const { since, autoPlayAt } = await f.action('state')
+    expect(autoPlayAt).toBe(since! + minutes * 60_000)
+    return autoPlayAt!
+  }
+  const first = await root.submit({ type: 'input', content: 'first' }, context)
+  const at = await playAfter(30)
+  await root.abort(context)
+  expect((await first.wait(context)).status).toBe('unanswered')
+  expect(await f.autoPlay(at)).toBe(true)
+  const second = await root.submit({ type: 'input', content: 'still limited' }, context)
+  for (const delay of delays) expect(await f.autoPlay(await playAfter(delay))).toBe(true)
+  expect((await second.wait(context)).status).toBe('done')
+  const third = await root.submit({ type: 'input', content: 'limited again' }, context)
+  expect(await f.autoPlay(await playAfter(30))).toBe(true)
+  expect((await third.wait(context)).status).toBe('done')
+})
+
+it('still plays after a repeated limit when the timer wakes just before its deadline', async () => {
+  const f = await fixture()
+  f.prepared.faux!.setResponses([limited, limited, () => fauxAssistantMessage([fauxText('done')])])
+  const { root } = await f.open()
+  const settlePauseQueue = () => f.autoPlay(0)
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  try {
+    await root.submit({ type: 'input', content: 'go' }, context)
+    await until(async () => (await f.action('state')).limit !== undefined)
+    await settlePauseQueue()
+    const first = (await f.action('state')).autoPlayAt!
+    await vi.advanceTimersByTimeAsync(first - Date.now())
+    await settlePauseQueue()
+    await until(
+      async () => ((await f.action('state')).autoPlayAt ?? 0) > first,
+      undefined,
+      () => vi.advanceTimersByTimeAsync(1),
+    )
+    await settlePauseQueue()
+    const second = (await f.action('state')).autoPlayAt!
+    const delay = second - Date.now()
+    vi.setSystemTime(Date.now() - 1)
+    await vi.advanceTimersByTimeAsync(delay)
+    await settlePauseQueue()
+    expect(Date.now()).toBe(second - 1)
+    expect(f.paused()).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(1)
+    await settlePauseQueue()
+    expect((await f.action('state')).paused).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('holds a rate-limit pause until Play once the user turned playing by itself off', async () => {
