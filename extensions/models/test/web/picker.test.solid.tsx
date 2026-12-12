@@ -219,6 +219,18 @@ it('lets an agent pick a model and a family by name, recording both writes as th
   ])
 })
 
+it('shows the active model when the recorded family points elsewhere', async () => {
+  const page = renderSolid(() => <ModelControl />)
+  await sync()
+  server.of()!.send('doc', { kind: 'models.family', value: { name: 'Review' } })
+  await sync()
+  const trigger = () => page.querySelector('[aria-label="Model and thinking"]')!.textContent
+  expect(trigger()).toContain('Review')
+  server.of()!.send('view', view(1, 'orion', 'high'))
+  await sync()
+  expect(trigger()).toContain('orion')
+})
+
 it('names a model its provider no longer lists and switches to its family’s model only on a click', async () => {
   // ultimate-v2, 2026-12-03: after a gateway rename the picker put a ✓ on the family while the conversation still held
   // the dead model, so nothing showed what to fix.
