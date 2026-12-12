@@ -384,7 +384,7 @@ export default (host: ExtensionHost) => {
     hooks: [
       ...summaries.hooks,
       announce,
-      // Pi upstream: @earendil-works/pi-durable@1.9.0 — patched transactional beforeInput hook. Drop when Pi ships input-placement hooks.
+      // Pi upstream: @earendil-works/pi-durable@1.10.0 — patched transactional beforeInput hook. Drop when Pi ships input-placement hooks.
       hook(GenerationTask, {
         beforeInput: async (_input, api) => {
           await resumeWithAncestorsIn(api.tx, [api.conversationId])

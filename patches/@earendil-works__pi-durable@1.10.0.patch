@@ -624,10 +624,10 @@ index b9de656..8c3985d 100644
      const input = { ...fields, type: "input", status: "placed", entry: entry.id };
      const { id } = await tx.createSubmission(input);
 diff --git a/dist/harness/tool.js b/dist/harness/tool.js
-index 83571ac..9c0bae0 100644
+index 9851ba7..c3f19d2 100644
 --- a/dist/harness/tool.js
 +++ b/dist/harness/tool.js
-@@ -72,7 +72,7 @@ export const ToolTask = defineTask({
+@@ -79,7 +79,7 @@ export const ToolTask = defineTask({
              let args = checked.args;
              let block;
              let sleep;
@@ -636,7 +636,7 @@ index 83571ac..9c0bae0 100644
                  if (block !== undefined || sleep !== undefined)
                      return;
                  try {
-@@ -87,7 +87,9 @@ export const ToolTask = defineTask({
+@@ -94,7 +94,9 @@ export const ToolTask = defineTask({
                  catch (error) {
                      if (runtime.signal.aborted)
                          throw error;
@@ -648,10 +648,10 @@ index 83571ac..9c0bae0 100644
              });
              if (block !== undefined) {
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index 62b1853..346665a 100644
+index 3f8cb4c..755eab1 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
-@@ -923,6 +923,9 @@ export interface Harness extends Session {
+@@ -949,6 +949,9 @@ export interface Harness extends Session {
       * never do.
       */
      resume(): void;
@@ -661,7 +661,7 @@ index 62b1853..346665a 100644
      /**
       * When this Session next needs a running process, from the scheduler's memory: `active` while some task can run now
       * or is running, `at` for the earliest sleep. Answers also while scheduling is paused. A host that wakes the
-@@ -1004,6 +1007,12 @@ export interface HookApi extends DocumentReader {
+@@ -1030,6 +1033,12 @@ export interface HookApi extends DocumentReader {
  export type HookResult<T> = T | undefined | Promise<T | undefined>;
  /** Hooks of the built-in generation task. */
  export interface GenerationHooks {

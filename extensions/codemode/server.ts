@@ -429,7 +429,7 @@ export default function codemode(host: ExtensionHost) {
   const reference = ultimateHelpers
     .map(({ name, summary }) => `- ultimate.${name}${summary}`)
     .join('\n')
-  // Pi upstream: @earendil-works/pi-durable@1.9.0 src/codemode/codemode.ts — CodemodeToolOptions.globals is @internal. Drop when Pi exports host globals for code mode.
+  // Pi upstream: @earendil-works/pi-durable@1.10.0 src/codemode/codemode.ts — CodemodeToolOptions.globals is @internal. Drop when Pi exports host globals for code mode.
   const pi = createCodemodeExtension({ sandbox, models: true, globals })
   const piSection = pi.sections![0]
   const actionTool = defineTool({

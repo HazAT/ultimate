@@ -246,7 +246,7 @@ export default function inboxExtension(host: ExtensionHost) {
     name: 'inbox',
     hooks: [
       hook(GenerationTask, {
-        // Pi upstream: @earendil-works/pi-durable@1.9.0 — patched transactional beforeInput hook.
+        // Pi upstream: @earendil-works/pi-durable@1.10.0 — patched transactional beforeInput hook.
         beforeInput: async function cachePreservingInputNote(_input, { tx, conversationId }) {
           return (await callerIsUltimate(tx, conversationId))
             ? noteFor(tx, conversationId, Date.now())

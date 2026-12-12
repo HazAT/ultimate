@@ -333,7 +333,7 @@ export async function historyBeforeCall(
   api: { conversationId: ConversationId; taskId: TaskId; getTask: ToolGetTask },
   ctx: Context,
 ) {
-  // Pi upstream: @earendil-works/pi-durable@1.9.0 src/harness/tool.ts — internal ToolTaskInput.assistant locates the calling assistant; a nested call (codemode) has it on its model-issued ancestor. Drop when ToolExecutionApi exposes the calling assistant entry ID.
+  // Pi upstream: @earendil-works/pi-durable@1.10.0 src/harness/tool.ts — internal ToolTaskInput.assistant locates the calling assistant; a nested call (codemode) has it on its model-issued ancestor. Drop when ToolExecutionApi exposes the calling assistant entry ID.
   let input = (await api.getTask(api.taskId, ctx))?.input as ToolTaskInput | undefined
   while (input?.kind === 'nested')
     input = (await api.getTask(input.parent, ctx))?.input as ToolTaskInput | undefined
