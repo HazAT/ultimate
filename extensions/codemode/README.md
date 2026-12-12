@@ -87,7 +87,12 @@ declare const ultimate: {
   /** The calls of one trace nested under their parents (`children`), in start order. */
   traceTree(traceId: string, options?: { project?: string; machine?: string }): Promise<unknown[]>
   /** All stored conversations: id, owner, and for listed ones title, label, cwd, busy, inputAt and concluded. Live rows also give `underway`: own work, owned subagents or queued background results at any depth. */
-  conversations(options?: { project?: string; machine?: string }): Promise<unknown[]>
+  conversations(options?: {
+    project?: string
+    machine?: string
+    after?: number
+    limit?: number
+  }): Promise<unknown[]>
   /** Newest-first fork-aware stored history, including before resets and compactions. before is an exclusive entry ID. Entries are compact: message text whole, tool results kept at start and end, args and data cut, no thinking; full returns stored entries. */
   entries(
     conversationId: number,
@@ -164,13 +169,17 @@ declare const ultimate: {
 - `ultimate.apis()` lists every enabled extension with an `api.ts` or `refs.ts`, summarised by the first sentence of
   its opening doc comment; `ultimate.api(name)` returns both files under `// <name>/<file>: …` headers. List first,
   read the one you need. Services in them are not callable from codemode; act through `tools.action`.
-- `ultimate.conversations()`, `entries(id, options)` and `search(text, options)`. Entries are compact (1000 raw entries
-  of a busy conversation were 7.5 MB, its text 30 KB): message text whole, long tool results kept at start and end
-  (where an exit code is), arguments and non-`pi.*` data cut, no thinking or usage; `full: true` returns stored
-  records. `entries` resolves to the array itself, newest first (filter it directly, no `.entries` field), and a
-  compact `data`, when present, is a JSON string cut at 500 characters: don't parse it; read with `full: true` to get
-  `data` as the stored object. `search` returns hits with about 200 characters around the match instead. Limits default to 100 and are
-  clamped to 1–1000; page `entries` with the oldest returned id as the exclusive `before`.
+- `ultimate.conversations(options?)` lists all conversations by default. `after` takes a nonnegative conversation ID
+  and keeps only higher IDs without changing the order. `limit` takes the newest matching rows by ID, newest first,
+  and is clamped to 1–1000.
+- `ultimate.entries(id, options)` and `search(text, options)`. Entries are compact (1000 raw entries of a busy
+  conversation were 7.5 MB, its text 30 KB): message text whole, long tool results kept at start and end (where an
+  exit code is), arguments and non-`pi.*` data cut, no thinking or usage; `full: true` returns stored records.
+  `entries` resolves to the array itself, newest first (filter it directly, no `.entries` field), and a compact
+  `data`, when present, is a JSON string cut at 500 characters: don't parse it; read with `full: true` to get
+  `data` as the stored object. `search` returns hits with about 200 characters around the match instead. Their
+  limits default to 100 and are clamped to 1–1000; page `entries` with the oldest returned id as the exclusive
+  `before`.
 - `ultimate.trace(query)` and `traceTree(id)`: recorded service, action, reactor, tool and model calls.
 - `ultimate.doc(kind, conversationId?, options?)`: an exported document or `pi.agent`/`pi.inbox`/`pi.live`/`pi.usage`.
 
