@@ -172,18 +172,29 @@ it('snapshots, queries and acts on ui-sdk controls from the first step, and the 
 
 it('sends a final keypress’s UI-state write, with its event, before it closes the page, without pagehide', async () => {
   const { drive, recorded, uiState } = await serve()
-  const value = await drive([
+  await drive([
     { ui: 'snapshot' },
     {
-      eval: "addEventListener('pagehide', (event) => event.stopImmediatePropagation(), { capture: true })",
+      eval: `(() => {
+        addEventListener('pagehide', (event) => event.stopImmediatePropagation(), { capture: true })
+        const { promise, resolve } = Promise.withResolvers()
+        const send = window.fetch
+        window.fetch = async (url, init) => {
+          if (String(url).endsWith('/api/ui')) await promise
+          return send(url, init)
+        }
+        const ui = window.ultimate.ui
+        const flush = ui.flush
+        ui.flush = () => {
+          resolve()
+          return flush()
+        }
+        document.querySelector('[aria-label="Weekly digest"]').focus()
+      })()`,
     },
-    { eval: 'document.querySelector(\'[aria-label="Weekly digest"]\').focus()' },
     { press: ' ' },
-    {
-      eval: "document.querySelector('[aria-label=\"Weekly digest\"]').getAttribute('aria-checked')",
-    },
+    { wait: '[aria-label="Weekly digest"][aria-checked="true"]' },
   ])
-  expect(value(5)).toBe('true')
   expect(await uiState()).toMatchObject({ 'ext.digest.digest': true })
   expect(await recorded()).toEqual([
     expect.objectContaining({
