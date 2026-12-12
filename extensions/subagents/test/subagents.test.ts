@@ -2860,44 +2860,14 @@ describe('subagents', () => {
     await resumed.root.waitForIdle(context)
   })
   it('delivers a background answer as a steer while the parent is in a tool round', async () => {
-    let releaseParent!: () => void
-    let releaseChild!: () => void
-    const parentGate = new Promise<void>((resolve) => {
-      releaseParent = resolve
-    })
-    const childGate = new Promise<void>((resolve) => {
-      releaseChild = resolve
-    })
-    let parentHolding = false
-    let childHolding = false
-    const { opened } = await fixture(
-      defineExtension({
-        name: 'hold',
-        tools: [
-          defineTool({
-            name: 'hold',
-            description: 'Hold the current tool round',
-            parameters: obj({}),
-            execute: async (_args, api) => {
-              if (api.conversationId === 1) {
-                parentHolding = true
-                await parentGate
-              } else {
-                childHolding = true
-                await childGate
-              }
-              return { output: [{ type: 'text', text: 'released' }] }
-            },
-          }),
-        ],
-      }),
-    )
+    const { opened, holding, parentGate, childGate } = await gatedFixture()
     try {
       await call(opened, { action: 'start', agent: 'scout', task: 'HOLD', background: true })
-      await until(async () => childHolding)
+      const [child] = await children(opened)
+      await until(async () => holding.has(child.conversationId))
       await opened.root.submit({ type: 'input', content: 'HOLD' }, context)
-      await until(async () => parentHolding)
-      releaseChild()
+      await until(async () => holding.has(opened.root.id))
+      childGate.release()
       await until(
         async () =>
           (await opened.harness.snapshot(InboxDoc, opened.root.id, context))?.items.some(
@@ -2907,53 +2877,22 @@ describe('subagents', () => {
               item.content.startsWith('[subagent'),
           ) === true,
       )
-      releaseParent()
+      parentGate.release()
       await opened.root.waitForIdle(context)
       expect(await reports(opened)).toHaveLength(1)
     } finally {
-      releaseChild()
-      releaseParent()
+      childGate.release()
+      parentGate.release()
     }
   })
   it('withdraws a queued background report when wait returns the same answer', async () => {
-    let releaseParent!: () => void
-    let releaseChild!: () => void
-    const parentGate = new Promise<void>((resolve) => {
-      releaseParent = resolve
-    })
-    const childGate = new Promise<void>((resolve) => {
-      releaseChild = resolve
-    })
-    let parentHolding = false
-    let childHolding = false
-    const { opened } = await fixture(
-      defineExtension({
-        name: 'hold',
-        tools: [
-          defineTool({
-            name: 'hold',
-            description: 'Hold the current tool round',
-            parameters: obj({}),
-            execute: async (_args, api) => {
-              if (api.conversationId === 1) {
-                parentHolding = true
-                await parentGate
-              } else {
-                childHolding = true
-                await childGate
-              }
-              return { output: [{ type: 'text', text: 'released' }] }
-            },
-          }),
-        ],
-      }),
-    )
+    const { opened, holding, parentGate, childGate } = await gatedFixture()
     try {
       await call(opened, { action: 'start', agent: 'scout', task: 'HOLD', background: true })
       const [child] = await children(opened)
-      await until(async () => childHolding)
+      await until(async () => holding.has(child.conversationId))
       await opened.root.submit({ type: 'input', content: 'HOLD' }, context)
-      await until(async () => parentHolding)
+      await until(async () => holding.has(opened.root.id))
       // One steer is placed per boundary, so the report stays queued while the parent waits.
       await opened.root.submit(
         {
@@ -2963,12 +2902,12 @@ describe('subagents', () => {
         },
         context,
       )
-      releaseChild()
+      childGate.release()
       await until(
         async () =>
           (await opened.harness.snapshot(InboxDoc, opened.root.id, context))?.items.length === 2,
       )
-      releaseParent()
+      parentGate.release()
       await opened.root.waitForIdle(context)
       const view = await opened.root.context(context)
       const results = view.entries.flatMap((entry) => {
@@ -2981,8 +2920,8 @@ describe('subagents', () => {
       expect(await reports(opened)).toHaveLength(0)
       expect((await opened.harness.snapshot(InboxDoc, opened.root.id, context))?.items).toEqual([])
     } finally {
-      releaseChild()
-      releaseParent()
+      childGate.release()
+      parentGate.release()
     }
   })
   it('replays an interrupted foreground wait using its existing independent child', async () => {
