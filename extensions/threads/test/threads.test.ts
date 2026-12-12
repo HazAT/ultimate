@@ -230,7 +230,9 @@ it('extracts summary and feature in threads.summary, persists feature to Overvie
     return overview?.conversations[thread]?.feature === 'Thread Cards Extra'
   })
   await server.harness.waitForIdle(context)
-  expect(summaryInputs[0]).toContain('add tag bubbles and hue borders to thread cards')
+  expect(summaryInputs[0]).toMatch(
+    /^The thread: its opening message.*\n.*add tag bubbles and hue borders to thread cards\n\nBackground, not the thread:/,
+  )
   expect(summaryInputs[0]).toContain('we should make thread cards easier to tell apart')
   expect(await server.harness.snapshot(Thread, thread, context)).toMatchObject({
     summary: 'We discussed thread card colors.',
