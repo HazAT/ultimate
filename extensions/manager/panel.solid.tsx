@@ -80,7 +80,7 @@ function Diagnostics(props: { messages: readonly string[] }) {
   )
 }
 
-function ProjectSetup(props: { system: SystemInfo }) {
+export function ProjectSetup(props: { system: SystemInfo }) {
   const project = () => props.system.project
   const [busy, setBusy] = createSignal<'local' | 'global' | 'adopt'>()
   const [error, setError] = createSignal<string>()
@@ -125,13 +125,21 @@ function ProjectSetup(props: { system: SystemInfo }) {
       <Segmented
         class="mt-2.5 flex w-full"
         label="Setup for this folder"
-        onChange={(value) =>
+        onChange={(value) => {
+          if (
+            value === 'global' &&
+            project().decision === true &&
+            !window.confirm(
+              `Switch ${project().name} to global setup? This disables the project's extensions, settings, agents and skills.`,
+            )
+          )
+            return
           void run(value, () => api.action(DecideAction, { local: value === 'local' }))
-        }
+        }}
         options={[
           {
             value: 'local',
-            label: "This project's setup",
+            label: 'Project setup',
             busy: busy() === 'local',
             disabled: busy() !== undefined,
           },
@@ -645,25 +653,25 @@ function ExtensionList(props: { system: SystemInfo }) {
       <ProjectSetup system={props.system} />
       <div class="sticky top-0 z-10 border-b border-border/60 bg-background/95 px-3 py-2 backdrop-blur-sm">
         <div class="flex items-center gap-2">
-          <Heading class="flex-1">Changes apply</Heading>
+          <Heading class="flex-1">Save changes to</Heading>
           <Segmented
             label="Where switches save"
             onChange={setChosen}
             options={[
               {
                 value: 'project',
-                label: 'this project',
+                label: 'Project',
                 disabled: !local(),
                 title: local()
                   ? "Save to this project's .ultimate/settings.json"
                   : "Choose this project's setup to change extensions for this folder only",
               },
-              { value: 'user', label: 'everywhere', title: 'Save to ~/.ultimate/settings.json' },
+              { value: 'user', label: 'Global', title: 'Save to ~/.ultimate/settings.json' },
             ]}
             value={scope()}
           />
         </div>
-        <p class="mt-1 truncate font-mono text-[0.6563rem] text-muted-foreground/70" title={file()}>
+        <p class="mt-1 break-all font-mono text-[0.6563rem] text-muted-foreground" title={file()}>
           saved in {file()}
         </p>
       </div>
