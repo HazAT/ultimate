@@ -95,7 +95,6 @@
 /* An unfolded foldable (755 px portrait) is a tablet, not a stretched phone: `md:` matches `tablet` in viewport.ts. */
 @theme {
   --breakpoint-md: 45rem;
-  /* Not inline, so every font rule reads these variables: setting them on `:root` changes every font. */
   --font-sans: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
   --font-mono:
     'JetBrains Mono', 'JetBrainsMono Nerd Font', 'JetBrainsMono NF', ui-monospace, 'SF Mono', Menlo,
