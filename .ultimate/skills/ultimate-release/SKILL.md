@@ -1,6 +1,6 @@
 ---
 name: ultimate-release
-description: Cut a release of Ultimate (a `vYYYY.M.PATCH` tag on main): pick the commit, write the notes, tag with `pnpm release`, then roll it out to the fleet, the website changelog and npm. Use when the user asks to release, tag or ship a version of Ultimate.
+description: "Cut a release of Ultimate (a `vYYYY.M.PATCH` tag on main): pick the commit, write the notes, tag with `pnpm release`, then roll it out to the fleet, the website changelog and npm. Use when the user asks to release, tag or ship a version of Ultimate."
 ---
 
 # Release Ultimate
