@@ -31,7 +31,8 @@ import { afterEach, expect, it } from 'vitest'
 import watchdog, { diagnose, RETRY_DELAYS_MS, WAKE_POLL_MS } from '../server.ts'
 import { createWake, SETTLE_MS, TICK_MS } from '../wake.ts'
 import { LEFT_OUT, REFUSAL_HINT } from '../refusal.ts'
-import { WatchdogApi } from '../api.ts'
+import { Recover, WatchdogApi } from '../api.ts'
+import type { RecoverService } from '../api.ts'
 import { Messages } from '../../messages/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
 import subagents from '../../subagents/server.ts'
@@ -72,6 +73,7 @@ async function fixture(
     promise: Promise<void>
     before?: boolean
   },
+  recover?: RecoverService['recover'],
 ) {
   let now = 1_000_000
   const registry = createRegistry()
@@ -92,6 +94,7 @@ async function fixture(
   const notices: string[] = []
   const services = apis()
   services.provided.set('conversations', { concludedIn })
+  if (recover) services.provided.set(Recover.name, { recover })
   services.provided.set('workspaces', { doc: Workspaces, get: async () => undefined })
   const events = eventHost(() => harness, 'test')
   const host = createTestExtensionHost({
@@ -537,6 +540,33 @@ it('waits 60 s, then continues once, and a reopen repeats nothing', async () => 
   await f.reopen()
   await f.harness.waitForIdle(context)
   expect(seen).toHaveLength(2)
+})
+
+it('continues at once, without a delay, when a recover provider says it recovered the run', async () => {
+  const seen: string[] = []
+  const asked: string[] = []
+  const f = await fixture(
+    (transcript) => {
+      const text = inputText(transcript)
+      seen.push(text)
+      return text === 'fail'
+        ? error('Weekly usage limit reached')
+        : fauxAssistantMessage('recovered')
+    },
+    true,
+    undefined,
+    async (_tx, _id, message) => {
+      asked.push(message)
+      return true
+    },
+  )
+  const branch = await f.conversation('Limit')
+  await (await f.submit(branch, 'fail')).wait(context)
+  await until(async () => seen.length === 2)
+  await f.harness.waitForIdle(context)
+  expect(asked).toEqual(['Weekly usage limit reached'])
+  expect(seen[1]).toContain('Your previous run')
+  expect(await f.entries()).toHaveLength(0)
 })
 
 it('backs off over four continuations, then reports once after all of them', async () => {
