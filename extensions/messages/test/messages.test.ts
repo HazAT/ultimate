@@ -1983,10 +1983,15 @@ it("keeps a landed branch open while an idle worker's test result is still owed"
     ;(await tx.doc(PendingWork, ROOT_CONVERSATION_ID)).pending[id] = { [String(task)]: 'test' }
     return task
   }, context)
-  expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBe(true)
+  const workerId = Object.keys(
+    (await f.opened.harness.snapshot(Subagents, b.id, context))!.agents,
+  )[0]
+  expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBe(
+    `subagent #${workerId}: it waits for a test result (task ${run})`,
+  )
   await f.opened.harness.abortTask(run, context)
   await f.opened.harness.waitForTask(run, context)
-  expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBe(false)
+  expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBeUndefined()
 })
 it("names the branch's starter in the card-answer footer and keeps non-branch footers unchanged", async () => {
   const f = await fixture()

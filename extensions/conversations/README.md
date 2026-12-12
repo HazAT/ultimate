@@ -62,7 +62,9 @@ Called from the browser with `api.action`, or from codemode with `tools.action({
   withdraws queued inputs, unless an agent concludes its own tree, since it would wait for itself. It then stops the
   tree's previews (`conversations.previews` point, instance provides it) and frees checkouts
   (`conversations.release`, workspaces provides it; unlanded or uncommitted work is kept). Returns
-  `{ concluded, skipped, stopped, previews, kept }`. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
+  `{ concluded, alreadyConcluded?, skipped, stopped, previews, kept }`; ids concluded already are listed in
+  `alreadyConcluded` and get no second `Concluded` event or new date, though their work is still stopped and their
+  checkouts freed. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
   action stops work: the automatic conclude of a landed branch or a closed thread calls `concludeIn` once the
   conversation is idle.
 - `resume {ids}`: removes the ids and their concluded ancestors from the list; returns `{ resumed }`. The next input

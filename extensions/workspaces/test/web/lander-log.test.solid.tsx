@@ -9,6 +9,8 @@ import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { registry, store } from '../../../../web/src/sdk/client.ts'
 import { WorkspaceCall } from '../../call.solid.tsx'
 import { LandingCard } from '../../landing.solid.tsx'
+import { LanderReport } from '../../log.solid.tsx'
+import { StillOpen } from '../../still-open.solid.tsx'
 import { WorkspacesDoc } from '../../refs.ts'
 import type { LanderStep, WorkspaceIndex } from '../../types.ts'
 
@@ -174,4 +176,59 @@ it('replaces running checks as results arrive, leaving their unfinished siblings
     advance,
   ])
   expect(running()).toEqual(['fast-forwarding'])
+})
+
+it('names what keeps a landed branch open on its landing card and on the still-open card', async ({
+  onTestFinished,
+}) => {
+  store.start()
+  harness.sources.at(-1)!.open()
+  onTestFinished(() => store.stop())
+  const why = 'it waits for user to answer message 12'
+  const container = renderSolid(() => (
+    <ConversationScope value={ROOT}>
+      <LanderReport
+        entry={
+          {
+            id: parseEntryId(90),
+            kind: 'workspaces.lander-report',
+            data: {
+              id: 'submit',
+              outcome: {
+                outcome: 'landed',
+                conversationId: branch,
+                sha: 'abcdef0123',
+                base: '0123abcdef',
+                commits: ['abcdef0 Fix the thing'],
+                paths: ['a.ts'],
+                flaky: [],
+                target: 'main',
+                tip: 'abcdef0123',
+                divergence: 'None',
+                steps: [],
+              },
+              underway: why,
+            },
+          } as never
+        }
+      />
+      <StillOpen
+        core={null}
+        entry={
+          {
+            id: parseEntryId(91),
+            kind: 'workspaces.still-open',
+            data: { id: branch, submission: 'submit', why },
+          } as never
+        }
+      />
+    </ConversationScope>
+  ))
+  await settle()
+  container
+    .querySelector<HTMLButtonElement>('button[aria-label="Toggle landing card #90"]')!
+    .click()
+  flush()
+  expect(container.querySelector('[data-lander-report]')?.textContent).toContain(`Still open${why}`)
+  expect(container.querySelector('[data-landed-still-open]')?.textContent).toContain(why)
 })

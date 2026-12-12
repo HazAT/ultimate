@@ -140,7 +140,8 @@ For each submission it:
      an open request from another project); a branch still under way is marked `landedOpen` instead. Next the starter gets the card cut to
      one line plus the divergence: a waking input when that commit concluded the branch, else a note. A `landedOpen`
      branch is concluded when a later run ends with nothing under way, or else its starter wakes once with
-     `workspaces.still-open`. A concluded branch's checkout is released. Roots and standing agents stay open; any later
+     `workspaces.still-open`. The report and that card name what holds the branch (`working` says it: a subagent and its
+     work, the message it waits on, the test run, the background command). A concluded branch's checkout is released. Roots and standing agents stay open; any later
      input resumes a concluded branch.
 
 Each attempt starts from a reset checkout and the integrated commit is memoized after the checks, so a crash resumes

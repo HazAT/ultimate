@@ -198,8 +198,8 @@ export function workspaces(host: Host) {
     'workspaces.disk',
     (): { last?: WorkspaceDisk; running?: Promise<WorkspaceDisk> } => ({}),
   )
-  const working = async (tx: Tx, id: ConversationId) =>
-    (await host.want(Branches)?.working(tx, id)) ?? false
+  const working = (tx: Tx, id: ConversationId) =>
+    host.want(Branches)?.working(tx, id) ?? Promise.resolve(undefined)
   const Lander = createLander(host, Workspaces, serializeSourceWrites, {
     starter: async (id, context) => host.want(Branches)?.starter(id, context),
     working,
@@ -228,14 +228,15 @@ export function workspaces(host: Host) {
       }
       if (!(await current(tx))) return false
       if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return false
-      if (await working(tx, id)) {
+      const why = await working(tx, id)
+      if (why) {
         if (open.escalated || !to) return false
         await to.admit(tx, {
           type: 'input',
           requestId: `landed-open:${open.submission}`,
           whenBusy: 'followUp',
-          entry: { kind: StillOpenEntry.kind, data: { id, submission: open.submission } },
-          content: `Landed branch #${id} is still open: its submission ${open.submission} landed, and its run ended with work still under way (a subagent, a reply it waits for or a background command). It concludes itself if a later run ends with nothing under way; conclude it now if that work no longer matters.`,
+          entry: { kind: StillOpenEntry.kind, data: { id, submission: open.submission, why } },
+          content: `Landed branch #${id} is still open: its submission ${open.submission} landed, and its run ended with work still under way: ${why}. It concludes itself if a later run ends with nothing under way; conclude it now if that work no longer matters.`,
         })
         open.escalated = true
         return false

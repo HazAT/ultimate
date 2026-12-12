@@ -810,7 +810,7 @@ it.concurrent('emits one landed event across a replayed report and a reopen', as
   const f = await lander({})
   const task = createLander(f.host, Workspaces, (_source, operation) => operation(), {
     starter: async () => undefined,
-    working: async () => false,
+    working: async () => undefined,
     conclude: async () => {},
     ownerIn: async (_tx, id) => id,
     release: async () => [],
@@ -1190,6 +1190,11 @@ it.concurrent('keeps a landed branch and its checkout while a reply is under way
   await submitted(f, id)
   await f.opened.root.waitForIdle(context)
   expect(await concludedIds(f)).not.toContain(id)
+  const message = (await f.opened.harness.snapshot(
+    Messages,
+    ROOT_CONVERSATION_ID,
+    context,
+  ))!.messages.at(-1)!.id
   const workspace = (await f.service.get(id, context))!
   expect(workspace.state).toBe('ready')
   await access(workspace.path)
@@ -1197,8 +1202,11 @@ it.concurrent('keeps a landed branch and its checkout while a reply is under way
     (entry) => entry.kind === 'workspaces.lander-report',
   )
   expect(reports).toHaveLength(1)
+  expect(reports[0].data).toMatchObject({
+    underway: `it waits for user to answer message ${message}`,
+  })
   expect(JSON.stringify(reports[0].model)).toContain(
-    `#${id} still has work under way; it reports when it stops and is concluded once a run ends with nothing under way.`,
+    `#${id} still has work under way (it waits for user to answer message ${message}); it reports when it stops and is concluded once a run ends with nothing under way.`,
   )
 })
 const routed = (f: Awaited<ReturnType<typeof fixture>>, id: ConversationId) =>
@@ -1299,7 +1307,7 @@ it.concurrent('leaves a branch open when a newer submission was queued before th
   await submitted(f, id)
 })
 it.concurrent('wakes the starter once when a landed branch ends a run still busy', async () => {
-  const { f, id, branchRuns } = await landedWhileBusy()
+  const { f, id, open, branchRuns } = await landedWhileBusy()
   await branchRuns()
   await branchRuns()
   expect(await concludedIds(f)).not.toContain(id)
@@ -1315,7 +1323,12 @@ it.concurrent('wakes the starter once when a landed branch ends a run still busy
       context,
     ),
   ).toMatchObject({ type: 'input' })
-  expect(JSON.stringify(escalations[0].model)).toContain(`Landed branch #${id} is still open`)
+  expect(JSON.stringify(escalations[0].model)).toContain(
+    `Landed branch #${id} is still open: its submission ${(escalations[0].data as { submission: string }).submission} landed, and its run ended with work still under way: it waits for #${ROOT_CONVERSATION_ID} to answer message ${open}.`,
+  )
+  expect(escalations[0].data).toMatchObject({
+    why: `it waits for #${ROOT_CONVERSATION_ID} to answer message ${open}`,
+  })
 })
 it.concurrent('keeps a landed branch open while its background command runs and concludes it after the exit run', async () => {
   const { f, id, open, branchRuns } = await landedWhileBusy()

@@ -615,12 +615,19 @@ it('conclude merges concurrent additions, deduplicates ids and returns kept chec
   const second = await create()
   const kept = [{ id: first, uncommitted: 2, unlanded: 1 }]
   const released: number[][] = []
+  const previewsStopped: number[][] = []
   const host = createTestExtensionHost({
     harness: () => server.harness,
     emit: async () => {},
     metadata: Metadata,
     want: (api: { name: string }) => {
-      if (api.name === Previews.name) return { stop: async () => [] }
+      if (api.name === Previews.name)
+        return {
+          stop: async (ids: number[]) => {
+            previewsStopped.push(ids)
+            return []
+          },
+        }
       if (api.name === Release.name)
         return {
           release: async (ids: number[]) => {
@@ -648,6 +655,17 @@ it('conclude merges concurrent additions, deduplicates ids and returns kept chec
     first,
     second,
   ])
+  const concludedAt = (await server.host.uiState(context))['ext.conversations.concludedAt']
+  expect(await conversationActions.conclude({ ids: [first] }, ctx)).toEqual({
+    concluded: [],
+    alreadyConcluded: [first],
+    skipped: [],
+    stopped: [],
+    previews: [],
+    kept,
+  })
+  expect((await server.host.uiState(context))['ext.conversations.concludedAt']).toEqual(concludedAt)
+  expect(previewsStopped.at(-1)).toEqual([first])
   const rejected = await create()
   expect(await action('conclude', { ids: [rejected, 999999] })).toMatchObject({
     status: 500,
