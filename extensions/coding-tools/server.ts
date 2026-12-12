@@ -43,8 +43,16 @@ import {
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { defineEffect } from '../../lib/effect.ts'
-import { BackgroundGroups, PendingWork } from './api.ts'
 import {
+  BackgroundGroups,
+  CodingTools,
+  PendingWork,
+  type BashEnvInput,
+  type BashEnvProvider,
+  type BashEnvValues,
+} from './api.ts'
+import {
+  applyBashEnv,
   dropHostNodeEnv,
   forgetCommand,
   forgetStarted,
@@ -165,11 +173,36 @@ const nonBlockingGitHooks = (conversation: ConversationId) => ({
   'post-rewrite': `while read -r old new rest; do printf 'rewrite\\t%s\\t\\t\\t%s\\t%s\\n' "$new" "$(git rev-parse --path-format=absolute --git-common-dir)" "$old"; done 2>/dev/null >> "$ULTIMATE_COMMIT_LOG" || true #`,
 })
 
+export async function resolveBashEnv(
+  providers: ReadonlyMap<string, BashEnvProvider>,
+  input: BashEnvInput,
+  signal: AbortSignal | undefined,
+  notice: (message: string) => void,
+): Promise<BashEnvValues | undefined> {
+  if (!providers.size) return undefined
+  let merged: BashEnvValues | undefined
+  for (const [key, provider] of providers) {
+    signal?.throwIfAborted()
+    try {
+      const values = await provider(input, signal)
+      if (!values) continue
+      merged ??= {}
+      Object.assign(merged, values)
+    } catch (error) {
+      if (signal?.aborted) throw error
+      notice(`coding-tools: bash env provider "${key}" failed: ${String(error)}`)
+    }
+  }
+  return merged
+}
+
 export async function prepareBash(
   execution: BashExecution,
   api: Pick<ToolExecutionApi, 'conversationId'>,
   log?: string,
+  extraEnv?: BashEnvValues,
 ) {
+  applyBashEnv(execution.env, extraEnv)
   if (!(await inWorkTree(execution.cwd))) return
   execution.env.ULTIMATE_COMMIT_WORKTREE = await git(execution.cwd, 'rev-parse', '--show-toplevel')
   let count = Number(process.env.GIT_CONFIG_COUNT ?? 0)
@@ -385,8 +418,20 @@ export default function codingTools(
     | 'onOpen'
     | 'react'
     | 'skills'
-  >,
+  > &
+    Partial<Pick<ExtensionHost, 'implement' | 'resource'>>,
 ) {
+  const bashEnvProviders =
+    host.resource?.('coding-tools/bash-env', () => new Map<string, BashEnvProvider>()) ??
+    new Map<string, BashEnvProvider>()
+  host.implement?.(CodingTools, {
+    registerBashEnv(key, provider) {
+      bashEnvProviders.set(key, provider)
+      return () => {
+        if (bashEnvProviders.get(key) === provider) bashEnvProviders.delete(key)
+      }
+    },
+  })
   const hints = skillHints(host.skills)
   const write = createWriteTool()
   const advisedWrite = defineTool({
@@ -525,12 +570,24 @@ export default function codingTools(
       if (refused) throw new Error(refused)
       if (background) {
         if (!api.env) throw new Error('No execution environment is configured')
+        const extraEnv = await resolveBashEnv(
+          bashEnvProviders,
+          {
+            conversationId: api.conversationId,
+            command: args.command,
+            cwd: api.env.cwd,
+            background: true,
+          },
+          context.abortSignal,
+          host.notice,
+        )
         const { pgid, log, started, stop, exited } = await startBackground(
           host,
           api.conversationId,
           api.env.cwd,
           args.command,
           context.abortSignal,
+          extraEnv,
         )
         const concluded = await api
           .commit(async (tx) => {
@@ -573,11 +630,24 @@ export default function codingTools(
           `An interruptible command must only wait, but this one changes things (${change}). Run the change in its own bash call, then wait in a separate interruptible one.`,
         )
       const invocationLog = join(tmpdir(), `ultimate-commits-${randomUUID()}.log`)
-      const call = createBashTool({
-        commandPrefix: dropHostNodeEnv,
-        prepare: (execution) => prepareBash(execution, api, invocationLog),
-      })
       const run = async (command: Context) => {
+        const call = createBashTool({
+          commandPrefix: dropHostNodeEnv,
+          prepare: async (execution) => {
+            const extraEnv = await resolveBashEnv(
+              bashEnvProviders,
+              {
+                conversationId: api.conversationId,
+                command: execution.command,
+                cwd: execution.cwd,
+                background: false,
+              },
+              command.abortSignal,
+              host.notice,
+            )
+            await prepareBash(execution, api, invocationLog, extraEnv)
+          },
+        })
         const result = await call.execute(args, api, command)
         if (!result.kind && !result.isError) await hints.bash(args.command, api, command)
         return result

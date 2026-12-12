@@ -72,4 +72,10 @@ Foreground and background commands start with `unset NODE_ENV`. The host's Vite 
 whenever it is unset, and every shell would inherit it: a project's tests would then run in development mode, unlike
 in the user's own terminal or CI.
 
+Extensions can inject per-conversation environment variables into foreground and background `bash` invocations through
+`CodingTools.registerBashEnv(key, provider)` (`api.ts`), without rewriting command strings (preserving wrappers that
+inspect the original command). Providers run in registration order before `coding-tools` installs its Git attribution
+hooks; a failing provider reports via `host.notice` and does not block execution. Call the returned disposer in
+`onClose` on extension reload.
+
 `server.ts` installs Pi Durable's read, write, edit, and bash tools (named `coding-tools`, like this folder). `web.solid.tsx` registers one renderer per tool name under `tools`; `diff.ts` turns the edit tool's `details.patch` (or Pi's display `details.diff`) into rows.
