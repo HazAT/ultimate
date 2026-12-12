@@ -59,7 +59,7 @@ import {
 } from './background.ts'
 import { logTail } from '../../lib/log-tail.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import { ignoring, inProcess, isMissing, settled } from '../../lib/errors.shared.ts'
+import { ignoring, inProcess, isMissing, meansNone, settled } from '../../lib/errors.shared.ts'
 import { getOrThrow } from '@earendil-works/pi-durable/env'
 import { bashRefusal, readRefusal, urlReadRefusal } from './refusals.ts'
 import { createsExtension, skillHints, SkillHints } from './skill-hints.ts'
@@ -165,13 +165,21 @@ const nonBlockingGitHooks = (conversation: ConversationId) => ({
   'post-rewrite': `while read -r old new rest; do printf 'rewrite\\t%s\\t\\t\\t%s\\t%s\\n' "$new" "$(git rev-parse --path-format=absolute --git-common-dir)" "$old"; done 2>/dev/null >> "$ULTIMATE_COMMIT_LOG" || true #`,
 })
 
+const worktreeProbeTimeoutMs = 2000
+
 export async function prepareBash(
   execution: BashExecution,
   api: Pick<ToolExecutionApi, 'conversationId'>,
   log?: string,
 ) {
   if (!(await inWorkTree(execution.cwd))) return
-  execution.env.ULTIMATE_COMMIT_WORKTREE = await git(execution.cwd, 'rev-parse', '--show-toplevel')
+  const worktree = await git(
+    { cwd: execution.cwd, timeout: worktreeProbeTimeoutMs },
+    'rev-parse',
+    '--show-toplevel',
+  ).catch(meansNone)
+  if (!worktree) return
+  execution.env.ULTIMATE_COMMIT_WORKTREE = worktree
   let count = Number(process.env.GIT_CONFIG_COUNT ?? 0)
   for (const [event, command] of Object.entries(nonBlockingGitHooks(api.conversationId))) {
     execution.env[`GIT_CONFIG_KEY_${count}`] = `hook.ultimate-${event}.event`
