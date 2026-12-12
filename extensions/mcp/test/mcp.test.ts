@@ -32,8 +32,10 @@ const echoTools = [
 
 /** A Streamable HTTP MCP server with `tools` (by default `echo` and `shout`), answering only requests that carry the
  * token. A call with `{text: 'busy'}` is refused with a 429, as a rate-limited gateway does; `shout` without `text` gets
- * invalid params. Like Tool Gateway, it refuses a tool it does not list with an error result. */
+ * invalid params. Like Tool Gateway, it refuses a tool it does not list with an error result. A call with
+ * `{text: 'slow'}` waits in `held` until the test answers it. */
 let initializes = 0
+const held: (() => void)[] = []
 async function serve(token: string, tools: object[] = echoTools) {
   const server = createServer((request, response) => {
     if (request.method !== 'POST') {
@@ -62,6 +64,18 @@ async function serve(token: string, tools: object[] = echoTools) {
             id: message.id,
             result: { content: [{ type: 'text', text: 'ratelimited' }], isError: true },
           }),
+        )
+        return
+      }
+      if (args.text === 'slow') {
+        held.push(() =>
+          response.writeHead(200, { 'content-type': 'application/json' }).end(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: message.id,
+              result: { content: [{ type: 'text', text: 'echo: slow' }] },
+            }),
+          ),
         )
         return
       }
@@ -236,6 +250,53 @@ it('lists a server too large for one tool result by name, and gives the schemas 
   const short = await text({ server: 'short' })
   expect(short).toContain('\nshort_699')
   expect(short).not.toContain('input:')
+})
+
+it('runs at most four calls at once per server, and an aborted wait never reaches it', async () => {
+  const root = await temp()
+  cleanup.push(() => removeTemp(root))
+  const headers = { Authorization: 'Bearer token' }
+  const url = await serve('token')
+  const otherUrl = await serve('token')
+  const closers: (() => Promise<void>)[] = []
+  const host = createTestExtensionHost({
+    userHome: root,
+    projectRoot: root,
+    projectSettings: async () => ({
+      mcpServers: { busy: { url, headers }, other: { url: otherUrl, headers } },
+    }),
+    onOpen: (callback: () => Promise<void>) => void callback(),
+    onClose: (callback: () => Promise<void>) => closers.push(callback),
+  })
+  const [tool] = (await mcp(host)).tools!
+  cleanup.push(async () => {
+    held.splice(0).forEach((answer) => answer())
+    for (const close of closers) await close()
+  })
+  const status = () => actions.status(null, { host } as never) as unknown as McpServerStatus[]
+  await until(() => status().every((server) => server.state === 'connected'))
+  const call = (server: string, text: string, abortSignal = new AbortController().signal) =>
+    tool.execute({ server, tool: 'echo', args: { text } }, {} as never, { abortSignal } as never)
+
+  const slow = Array.from({ length: 6 }, () => call('busy', 'slow'))
+  await until(() => held.length === 4)
+  const abort = new AbortController()
+  const aborted = call('busy', 'slow', abort.signal)
+  expect(await call('other', 'hi')).toMatchObject({ isError: false })
+  abort.abort()
+  expect(await aborted).toMatchObject({
+    isError: true,
+    output: [{ text: 'MCP busy/echo was aborted while waiting for a free call' }],
+  })
+  expect(held).toHaveLength(4)
+
+  held.shift()!()
+  await until(() => held.length === 4)
+  held.splice(0).forEach((answer) => answer())
+  await until(() => held.length === 1)
+  held.shift()!()
+  for (const result of await Promise.all(slow))
+    expect(result).toEqual({ output: [{ type: 'text', text: 'echo: slow' }], isError: false })
 })
 
 it("answers a guessed tool name with the server's real names", async () => {
