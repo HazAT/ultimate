@@ -25,7 +25,7 @@ import { AssistantView, EntryView } from './entry.solid.tsx'
 import { reportedFailure } from './error-stack.solid.tsx'
 import { createHistory } from './history.solid.tsx'
 import { column } from './layout.ts'
-import { LiveStatus } from './live-status.solid.tsx'
+import { LiveStatus, partialHasVisibleContent } from './live-status.solid.tsx'
 import { itemKey, itemParts, useWorkRows, WorkRow } from './transcript-folds.solid.tsx'
 import type { Row } from './transcript-folds.solid.tsx'
 import { createScrollKeeper, reducedMotion } from './transcript-scroll.ts'
@@ -123,7 +123,9 @@ function TranscriptView(props: {
   })
   const hasLiveWorkSection = () => {
     const last = rows().at(-1)
-    return running() && !!last && 'work' in last && (!partial() || workOnly())
+    return (
+      running() && !!last && 'work' in last && (!partialHasVisibleContent(partial()) || workOnly())
+    )
   }
   const markLists = useAllProvided(TranscriptMarks, () => id)
   const marks = createMemo(() =>

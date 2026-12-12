@@ -213,7 +213,7 @@ export function partialIsWorkOnly(
         work = tool = true
         break
       case 'thinking':
-        work ||= !!block.thinking.trim() || !!block.redacted
+        work = true
         break
       case 'text':
         text ||= !!block.text.trim()
