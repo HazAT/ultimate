@@ -291,6 +291,25 @@ it('retains the live work row from streaming thought through commit and the fina
   expect(page.querySelector('[data-ui="live-work"]')?.textContent).toContain('Reading')
   expect(page.textContent).not.toContain('working…')
 
+  stream.send('ops', [
+    [
+      's',
+      ['docs', 'pi.live', 'generation'],
+      { message: { ...think, content: [{ type: 'thinking', thinking: '' }] } },
+    ],
+  ])
+  flush()
+  expect(header()).toBe(original)
+  expect(header()?.textContent).toContain('Working')
+  expect(page.querySelector('[data-ui="live-work"]')).not.toBeNull()
+  expect(page.textContent).not.toContain('thinking…')
+  expect(header()?.className).toContain('after:inset-0')
+  header()!.click()
+  flush()
+  expect(page.querySelector('[aria-label="Hide work after #21"]')).not.toBeNull()
+  page.querySelector<HTMLButtonElement>('[aria-label="Hide work after #21"]')!.click()
+  flush()
+
   const answer = {
     role: 'assistant',
     timestamp: 130,

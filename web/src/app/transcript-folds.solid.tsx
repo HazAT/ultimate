@@ -174,13 +174,16 @@ export function WorkRow(props: {
       : `after #${props.runKey.slice('work-after:'.length)}`
   return (
     <Collapsible
-      class="group/work @container"
+      class="group/work relative isolate @container"
       onOpenChange={(open) => props.onOpenChange(open)}
       open={props.open}
     >
       <CollapsibleTrigger
         aria-label={`${props.open ? 'Hide' : 'Show'} work ${props.label ?? where()}`}
-        class="group/meta flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm text-left font-mono text-[0.6875rem] text-muted-foreground/70 transition-colors hover:text-muted-foreground focus-visible:text-muted-foreground"
+        class={cn(
+          'group/meta flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm text-left font-mono text-[0.6875rem] text-muted-foreground/70 transition-colors hover:text-muted-foreground focus-visible:text-muted-foreground',
+          !props.open && 'after:absolute after:inset-0 after:z-10',
+        )}
         data-ui="transcript-meta"
       >
         <span class="relative flex size-3 shrink-0 items-center justify-center">
