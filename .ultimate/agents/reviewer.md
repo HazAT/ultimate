@@ -1,6 +1,6 @@
 ---
 name: reviewer
-model: google-ai-ultra/gemini-4-neon
+model: claude-code/claude-opus-5-5
 addTools: [diff_scan]
 ---
 
