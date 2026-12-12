@@ -152,7 +152,7 @@ async function repo(home: string) {
   return root
 }
 
-it('starts on a project enable, takes the allowlist only from user settings and tears down on live settings reload', async () => {
+it('starts on a project enable, takes the allowlist only from user settings, keeps serving through settings writes and tears down when disabled', async () => {
   const f = await fixture()
   const root = await repo(f.home)
   const server = await createServer({
@@ -176,15 +176,24 @@ it('starts on a project enable, takes the allowlist only from user settings and 
     '{"tailscale":{"allow":["changed@example.com"]}}',
   )
   await until(async () => (await status()).allow.includes('changed@example.com'))
-  expect((await f.invocations()).filter((args) => args.includes('off'))).toHaveLength(1)
+  // Toggling an extension in Settings writes settings.json and reloads; that used to reinstall tailscale and cut the
+  // tailnet response of the toggle itself ("Failed to fetch").
+  await writeFile(
+    join(f.home, '.ultimate/settings.json'),
+    '{"tailscale":{"allow":["changed@example.com"]},"extensions":{"disable":["unrelated"]}}',
+  )
+  await until(async () =>
+    (await server.extensions.info.diagnostics()).includes('Unknown extension: unrelated'),
+  )
+  expect((await f.invocations()).filter((args) => args.includes('off'))).toHaveLength(0)
+  expect(server.system.current().access.origins).toHaveLength(1)
   await writeFile(join(root, '.ultimate/settings.json'), '{}')
   await until(
     () => server.extensions.info().find((entry) => entry.name === 'tailscale')?.enabled === false,
   )
   await until(
-    async () => (await f.invocations()).filter((args) => args.includes('off')).length === 2,
+    async () => (await f.invocations()).filter((args) => args.includes('off')).length === 1,
   )
-  expect((await f.invocations()).filter((args) => args.includes('off'))).toHaveLength(2)
   await until(() => server.system.current().access.origins.length === 0)
 })
 

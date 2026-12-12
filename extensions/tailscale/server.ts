@@ -35,8 +35,7 @@ function target(serve: Serve, dns: string, port: number) {
   return proxy && /^http:\/\/127\.0\.0\.1:\d+$/.test(proxy) ? proxy : undefined
 }
 type RetainedProjectOrTemporaryPortClaim = { port: number; owner: string; temporary?: true }
-export const reloadOnSettings = true
-const statuses = new WeakMap<ExtensionHost, Status>()
+const statuses = new WeakMap<ExtensionHost, () => Promise<Status>>()
 const retries = new WeakMap<ExtensionHost, () => Promise<void>>()
 export const traceSealed = true
 
@@ -44,11 +43,11 @@ export const actions: Record<string, ExtensionAction> = {
   status: implementAction(
     StatusAction,
     async (_args, { host }): Promise<Status> =>
-      statuses.get(host) ?? { state: 'disabled', allow: [] },
+      (await statuses.get(host)?.()) ?? { state: 'disabled', allow: [] },
   ),
   retry: implementAction(RetryAction, async (_args, { host }): Promise<Status> => {
     await retries.get(host)?.()
-    return statuses.get(host) ?? { state: 'disabled', allow: [] }
+    return (await statuses.get(host)?.()) ?? { state: 'disabled', allow: [] }
   }),
 }
 
@@ -70,8 +69,52 @@ export default function tailscale(host: ExtensionHost) {
   let ownerLogin: string | undefined
   const set = (next: Status) => {
     status = ownerLogin ? { ...next, owner: ownerLogin } : next
-    statuses.set(host, status)
   }
+  let ready: Status | undefined
+  let sharedOwnerLoginRead: ReturnType<typeof command> | undefined
+  async function configuredAllow() {
+    const settings = await readJson<{ tailscale?: { allow?: unknown } }>(
+      userSettingsPath(host.userHome),
+      {},
+    )
+    const allow = settings.tailscale?.allow
+    if (
+      allow !== undefined &&
+      (!Array.isArray(allow) || allow.some((login) => typeof login !== 'string' || !login))
+    )
+      throw new Error('tailscale.allow must be an array of login names')
+    return allow as string[] | undefined
+  }
+  async function currentAllow(readOwner: boolean) {
+    const configured = await configuredAllow()
+    if (readOwner && !ownerLogin) {
+      sharedOwnerLoginRead ??= command(['status', '--json']).finally(
+        () => (sharedOwnerLoginRead = undefined),
+      )
+      const read = await sharedOwnerLoginRead.catch((error: unknown) => {
+        if (!configured) throw error
+        return meansNone(error)
+      })
+      ownerLogin ??= read ? ownerOf(parsePreserving64BitUserIds(read.stdout))?.[0] : undefined
+    }
+    const allow = configured ?? (ownerLogin ? [ownerLogin] : undefined)
+    if (ready?.url) ready = readyAt(ready.url, allow)
+    if (ready && status.state === 'ready') set(ready)
+    return allow
+  }
+  const readyAt = (url: string, allow: string[] | undefined): Status =>
+    allow
+      ? { state: 'ready', url, allow }
+      : {
+          state: 'ready',
+          url,
+          allow: [],
+          hint: 'No one can open it yet: tailscale status --json does not list the owner login (Self.UserID in User). It is read again on the next tailnet request.',
+        }
+  statuses.set(host, async () => {
+    if (status.state === 'ready') await currentAllow(false)
+    return status
+  })
   const command = (args: string[]) => exec(cli, args, { timeout: 15000, maxBuffer: 1024 * 1024 })
   const parsePreserving64BitUserIds = (output: string) =>
     JSON.parse(output, (property: string, value: unknown, context?: { source?: string }) =>
@@ -132,8 +175,6 @@ export default function tailscale(host: ExtensionHost) {
       await lock.close()
     }
   }
-  let ready: Status | undefined
-  let sharedOwnerLoginRead: ReturnType<typeof command> | undefined
   const intact = () =>
     withRegistry(async (registry) => {
       const owner = registry.ports[key]?.owner
@@ -153,10 +194,7 @@ export default function tailscale(host: ExtensionHost) {
         remove?.()
         ownedPort = undefined
       }
-      const settings = await readJson<{ tailscale?: { allow?: string[] } }>(
-        userSettingsPath(host.userHome),
-        {},
-      )
+      const configured = await configuredAllow()
       set({ state: 'starting', allow: [] })
       let output: string
       try {
@@ -191,12 +229,7 @@ export default function tailscale(host: ExtensionHost) {
         return
       }
       ownerLogin = ownerOf(node)?.[0]
-      let allow = settings.tailscale?.allow ?? ownerOf(node)
-      if (
-        allow &&
-        (!Array.isArray(allow) || allow.some((login) => typeof login !== 'string' || !login))
-      )
-        throw new Error('tailscale.allow must be an array of login names')
+      const allow = configured ?? ownerOf(node)
       set({ state: 'starting', allow: allow ?? [] })
       if (!node.CertDomains?.includes(dns)) {
         fail('https-disabled', 'Enable HTTPS certificates in the Tailscale admin console.')
@@ -280,32 +313,10 @@ export default function tailscale(host: ExtensionHost) {
           verify: async ({ headers }) => {
             const login = headers['tailscale-user-login']
             if (typeof login !== 'string') return undefined
-            if (!allow || !ownerLogin) {
-              sharedOwnerLoginRead ??= command(['status', '--json']).finally(
-                () => (sharedOwnerLoginRead = undefined),
-              )
-              const explicitAllowNeedsNoOwner = allow
-              const read = await sharedOwnerLoginRead.catch((error: unknown) => {
-                if (!explicitAllowNeedsNoOwner) throw error
-                return meansNone(error)
-              })
-              const listed = read && ownerOf(parsePreserving64BitUserIds(read.stdout))
-              ownerLogin ??= listed?.[0]
-              allow ??= listed
-              if (allow) ready = { state: 'ready', url, allow }
-              if (ready && status.state === 'ready') set(ready)
-            }
-            return allow?.includes(login) ? { login } : undefined
+            return (await currentAllow(true))?.includes(login) ? { login } : undefined
           },
         })
-        ready = allow
-          ? { state: 'ready', url, allow }
-          : {
-              state: 'ready',
-              url,
-              allow: [],
-              hint: 'No one can open it yet: tailscale status --json does not list the owner login (Self.UserID in User). It is read again on the next tailnet request.',
-            }
+        ready = readyAt(url, allow)
         set(ready)
       })
     } catch (error) {
