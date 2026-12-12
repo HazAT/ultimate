@@ -28,7 +28,7 @@ export async function playwrightChromiums(
   platform = process.platform,
   arch = process.arch,
 ) {
-  const [cache, executables] =
+  const [cache, executables, shell] =
     platform === 'darwin'
       ? [
           join(home, 'Library/Caches/ms-playwright'),
@@ -36,12 +36,24 @@ export async function playwrightChromiums(
             `chrome-mac-${arch}/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`,
             'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
           ],
+          `chrome-headless-shell-mac-${arch}/chrome-headless-shell`,
         ]
-      : [join(home, '.cache/ms-playwright'), ['chrome-linux64/chrome']]
-  return ((await readdir(cache).catch(ignoring(isMissing))) ?? [])
-    .filter((name) => name.startsWith('chromium-'))
-    .toSorted((a, b) => b.localeCompare(a, 'en', { numeric: true }))
-    .flatMap((name) => executables.map((executable) => join(cache, name, executable)))
+      : [
+          join(home, '.cache/ms-playwright'),
+          ['chrome-linux64/chrome'],
+          `chrome-headless-shell-linux${arch === 'arm64' ? '-arm64' : '64'}/chrome-headless-shell`,
+        ]
+  const builds = ((await readdir(cache).catch(ignoring(isMissing))) ?? []).toSorted((a, b) =>
+    b.localeCompare(a, 'en', { numeric: true }),
+  )
+  return [
+    ...builds
+      .filter((name) => name.startsWith('chromium-'))
+      .flatMap((name) => executables.map((executable) => join(cache, name, executable))),
+    ...builds
+      .filter((name) => name.startsWith('chromium_headless_shell-'))
+      .map((name) => join(cache, name, shell)),
+  ]
 }
 
 export async function browserBinary() {
@@ -100,7 +112,10 @@ async function browserProcess(browser: Browser) {
 }
 
 type BrowserOwner = { pid: number; start: string }
-const owners = new WeakMap<Browser, Promise<BrowserOwner | undefined>>()
+const owners = new WeakMap<
+  Browser,
+  { owner: Promise<BrowserOwner | undefined>; executablePath: string }
+>()
 
 const gone = (error: unknown) => ['ESRCH', 'EPERM'].includes(errnoCode(error) ?? '')
 
@@ -118,7 +133,7 @@ async function closeBrowser(browser: Browser) {
   try {
     await within(closeTimeoutMs, browser.close())
   } catch (error) {
-    const owner = owners.get(browser) ?? Promise.resolve(undefined)
+    const owner = owners.get(browser)?.owner ?? Promise.resolve(undefined)
     killBrowserGroup(await within(closeTimeoutMs, owner).catch(meansNone))
     throw error
   }
@@ -513,6 +528,7 @@ export default function browserExtension(host: ExtensionHost) {
     >,
   ) {
     const outcomes: string[] = []
+    let activeBrowser: Browser | undefined
     let isolated: BrowserContext | undefined
     let page: Page | undefined
     const stepMs = args.timeoutMs ?? stepTimeoutMs
@@ -552,7 +568,7 @@ export default function browserExtension(host: ExtensionHost) {
             })
             if (state.launched === launched) state.browser = browser
             const owner = browserProcess(browser).catch(meansNone)
-            owners.set(browser, owner)
+            owners.set(browser, { owner, executablePath })
             browser.once('disconnected', () => {
               if (state.launched === launched) {
                 state.launched = undefined
@@ -579,11 +595,11 @@ export default function browserExtension(host: ExtensionHost) {
           })
         state.launched = launched
       }
-      const browser = await within(coldLaunchAndPageSetupMs, state.launched)
+      activeBrowser = await within(coldLaunchAndPageSetupMs, state.launched)
       context.abortSignal?.throwIfAborted()
       isolated = await within(
         coldLaunchAndPageSetupMs,
-        browser.newContext({
+        activeBrowser.newContext({
           viewport: { width: args.width ?? 1440, height: args.height ?? 900 },
           colorScheme: args.theme,
         }),
@@ -655,9 +671,10 @@ export default function browserExtension(host: ExtensionHost) {
       }
     } catch (error) {
       const notSent = page && !context.abortSignal?.aborted ? await sendUnsavedUiState(page) : []
+      const executable = activeBrowser && owners.get(activeBrowser)?.executablePath
       const dropped =
         !context.abortSignal?.aborted &&
-        isolated?.browser()?.isConnected() === false &&
+        activeBrowser?.isConnected() === false &&
         String(error).includes('Target page, context or browser has been closed')
       return {
         isError: true,
@@ -666,7 +683,7 @@ export default function browserExtension(host: ExtensionHost) {
             type: 'text' as const,
             text: [
               String(error),
-              ...(dropped ? [droppedBrowserHint] : []),
+              ...(dropped ? [`Browser: ${executable ?? 'Chromium'}`, droppedBrowserHint] : []),
               ...outcomes,
               ...notSent,
             ].join('\n'),
