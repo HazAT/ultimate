@@ -82,13 +82,23 @@ export function parseSchedule(input: string | Schedule, now = Date.now()): Sched
       expr: match[1],
       tz: match[2] ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     }
-  } else schedule = { kind: 'at', time: input.replace(/^at\s+/, '') }
+  } else {
+    const bare = /^([\d*,/-]+(?:\s+[\d*,/-]+){4})(?:\s+(\S+))?$/.exec(input.trim())
+    if (bare) {
+      const [, expr, tz] = bare
+      cron(expr, tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+      throw new Error(`Use cron "${expr}"${tz ? ` ${tz}` : ''}`)
+    }
+    schedule = { kind: 'at', time: input.replace(/^at\s+/, '') }
+  }
   if (schedule.kind === 'every') {
     if (!Number.isFinite(schedule.ms) || schedule.ms < 1000)
       throw new Error('Intervals must be at least 1s')
   } else if (schedule.kind === 'at') {
     if (!/^\d{4}-\d\d-\d\dT/.test(schedule.time) || !Number.isFinite(Date.parse(schedule.time)))
-      throw new Error('Use an ISO time')
+      throw new Error(
+        'Use an ISO time (2026-12-01T09:00:00Z), in 30m, every 15m, or cron "0 9 * * 1-5" Europe/Vienna',
+      )
     schedule.time = new Date(schedule.time).toISOString()
   } else {
     schedule.tz ||= Intl.DateTimeFormat().resolvedOptions().timeZone

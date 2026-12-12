@@ -5,6 +5,14 @@ const time = Date.parse('2026-01-05T08:00:00Z')
 const next = (expr: string, tz = 'UTC') =>
   new Date(nextAt(parseSchedule(`cron "${expr}" ${tz}`), time)).toISOString()
 describe('automation schedules', () => {
+  it('suggests the quoted cron form for bare fields, preserving the timezone', () => {
+    expect(() => parseSchedule('0 9 * * 1-5 America/New_York')).toThrow(
+      'Use cron "0 9 * * 1-5" America/New_York',
+    )
+    expect(() => parseSchedule('*/15 * * * *')).toThrow('Use cron "*/15 * * * *"')
+    expect(() => parseSchedule('99 9 * * 1-5')).toThrow('Invalid cron field')
+    expect(() => parseSchedule('tomorrow')).toThrow('Use an ISO time')
+  })
   it('matches fields, lists, ranges, steps, Sunday 7 and timezones', () => {
     expect(next('30 9 5 1 *')).toBe('2026-01-05T09:30:00.000Z')
     expect(next('5,10 8-10 * * 1-5')).toBe('2026-01-05T08:05:00.000Z')
