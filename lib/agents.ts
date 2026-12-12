@@ -208,6 +208,7 @@ export function definitionAgent(
 }
 
 export interface AgentDiscovery {
+  families: Families['families']
   definitions: (AgentDefinition & { source: Source })[]
   errors: { name: string; path: string; source: Source; error: string }[]
   replaced: { name: string; path: string; source: Source }[]
@@ -571,6 +572,7 @@ export async function discoverAgents(
   const decision = projectDecision(projectRoot, userHome)
   const families = await readFamilies(userHome, projectRoot)
   return {
+    families: families.families,
     definitions: [...definitions.values()].map((definition) => ({
       ...definition,
       runs: definitionRuns(definition, families),

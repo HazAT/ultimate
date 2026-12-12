@@ -4,6 +4,10 @@ export { AddFamily, FamilyPopover, moveFeature } from './family-editor.solid.tsx
 export { modelIdOf, runsOn } from './family-state.web.ts'
 export { ModelRow } from './model-row.solid.tsx'
 export { ModelSelect } from './model-select.solid.tsx'
+/** Fast mode below Thinking in the composer popover and the family editor. */
+export { FastMode } from './options.web.ts'
+/** `setFamilyFast` edits a family draft; without it the switch edits the whole model. */
+export type { FastModeProps } from './options.web.ts'
 export { FamilyDot, useFamilies } from './readers.solid.tsx'
 /** The family the shown conversation runs on, undefined when its model is no family's (a pick by id). */
 export { useConversationFamily } from './readers.solid.tsx'

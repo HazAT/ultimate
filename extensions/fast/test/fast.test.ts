@@ -10,6 +10,8 @@ import { expect, it } from 'vitest'
 import type { ActionContext } from '../../../server/actions.ts'
 import fastExtension, { actions, fastModels, fastStream } from '../server.ts'
 import { Metadata } from '../../../server/metadata.ts'
+import { writeFamilies } from '../../../lib/families-settings.ts'
+import { Family } from '../../models/api.ts'
 import { Profile } from '../../subagents/api.ts'
 import { context as hookContext } from '../../../server/harness.ts'
 import { temp } from '../../../test/helpers.ts'
@@ -110,7 +112,7 @@ it('toggles a model in the user settings and refuses while the project decides',
   expect(await actions.status(null, ctx)).toEqual({ models: [], project: true })
 })
 
-it('runs a definition with fast: true on the priority tier, and only on OpenAI models', async () => {
+it('applies definition and family Fast opt-ins independently on OpenAI requests', async () => {
   const userHome = await temp()
   const repo = await temp()
   await mkdir(join(repo, 'agents'), { recursive: true })
@@ -157,6 +159,7 @@ it('runs a definition with fast: true on the priority tier, and only on OpenAI m
       snapshot: async (token: unknown) => {
         const own = conversations[conversationId]
         if (token === Metadata) return { label: own.label }
+        if (token === Family) return { name: conversationId === 2 ? 'review' : 'default' }
         if (token === Profile) return own.definition ? { definition: own.definition } : undefined
         if (token === AgentDoc) return { model: { provider: own.provider, modelId: 'gpt-6.1-sol' } }
         return { sessionId: `s${conversationId}` }
@@ -184,4 +187,15 @@ it('runs a definition with fast: true on the priority tier, and only on OpenAI m
   await agent('worker')
   await request(1)
   expect(sessions.has('s1')).toBe(false)
+
+  // Same model, different recorded families. Only review opts in.
+  await writeFamilies(userHome, repo, { families: { review: { fast: true } } })
+  for (const id of [1, 2]) {
+    await request(id)
+    await stream(model('gpt-6.1-sol'), context, { sessionId: `s${id}` }).result()
+  }
+  expect(payloads.slice(-2)).toEqual([
+    { model: 'gpt-6.1-sol' },
+    { model: 'gpt-6.1-sol', service_tier: 'priority' },
+  ])
 })

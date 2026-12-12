@@ -2,7 +2,12 @@ import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 
 export type ModelRef = { provider: string; modelId: string }
 
-export type FamilySpec = { model?: string; thinking?: ModelThinkingLevel; color?: string }
+export type FamilySpec = {
+  model?: string
+  thinking?: ModelThinkingLevel
+  color?: string
+  fast?: boolean
+}
 
 export type Families = {
   families: Record<string, FamilySpec & { color: string }>
@@ -73,13 +78,15 @@ export function parseFamilies(value: unknown): {
     if (!isFamilyName(name))
       throw new Error(`modelFamilies.families.${name}: lowercase letters, digits and - only`)
     if (!isObject(spec)) throw new Error(`modelFamilies.families.${name} must be an object`)
-    const { model, thinking, color } = spec
+    const { model, thinking, color, fast } = spec
     if (model !== undefined && (typeof model !== 'string' || !isRef(model)))
       throw new Error(`modelFamilies.families.${name}.model must be "provider/id"`)
     if (thinking !== undefined && (typeof thinking !== 'string' || !levels.has(thinking)))
       throw new Error(
         `modelFamilies.families.${name}.thinking must be one of ${[...levels].join(', ')}`,
       )
+    if (fast !== undefined && typeof fast !== 'boolean')
+      throw new Error(`modelFamilies.families.${name}.fast must be a boolean`)
     if (color !== undefined && (typeof color !== 'string' || !Object.hasOwn(FAMILY_COLORS, color)))
       throw new Error(
         `modelFamilies.families.${name}.color must be one of ${Object.keys(FAMILY_COLORS).join(', ')}`,
@@ -88,6 +95,7 @@ export function parseFamilies(value: unknown): {
       ...(model ? { model } : {}),
       ...(thinking ? { thinking: thinking as ModelThinkingLevel } : {}),
       ...(color ? { color } : {}),
+      ...(fast !== undefined ? { fast } : {}),
     }
   }
   if (value.assign !== undefined && !isObject(value.assign))

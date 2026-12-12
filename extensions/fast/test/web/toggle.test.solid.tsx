@@ -22,7 +22,13 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
   const subscriptions = (harness.server = fakeSubscriptions(harness.sources))
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const match = /^\/api\/extensions\/fast\/actions\/(\w+)$/.exec(input as string)
+    if (input === '/api/models')
+      return Response.json({
+        models: [{ provider: 'openai-codex', id: 'gpt-test', available: true }],
+      })
+    if (input === '/api/extensions/models/actions/families')
+      return Response.json({ result: { families: [] } })
+    const match = /^\/api\/extensions\/(?:fast|models)\/actions\/(\w+)$/.exec(input as string)
     if (!match) return subscriptions.handle(input as string, init) ?? Response.json({ ok: true })
     const { args } = JSON.parse(init?.body as string) as {
       args: { model: string; on: boolean } | null
@@ -60,18 +66,21 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   }
 })
 
-import { store } from '../../../../web/src/sdk/client.ts'
+import { registry, store } from '../../../../web/src/sdk/client.ts'
+import { ModelControl } from '../../../models/toolbar.solid.tsx'
+import { FamilyPopover } from '../../../models/ui.solid.tsx'
+import fast from '../../web.solid.tsx'
 import { FastToggle } from '../../toggle.solid.tsx'
 
-const view = (provider: string, modelId = 'gpt-test') =>
+const conversation = () =>
   ({
     conversation: { id: 1 },
     entries: [],
-    docs: { 'pi.agent': { model: { provider, modelId } } },
+    docs: { 'pi.agent': { model: { provider: 'openai-codex', modelId: 'gpt-test' } } },
   }) as unknown as StreamedView
 
 const agent = createAgent()
-beforeEach(({ onTestFinished }) => {
+beforeEach(async ({ onTestFinished }) => {
   harness.sources.length = 0
   harness.requests.length = 0
   harness.models = []
@@ -80,103 +89,109 @@ beforeEach(({ onTestFinished }) => {
   store.start()
   onTestFinished(() => store.stop())
   harness.sources[0].open()
+  await registry.setLoaders({ 'extensions/fast/web.solid.tsx': async () => ({ default: fast }) })
+  await store.refreshModels()
+  harness.server!.of()!.send('view', conversation())
 })
 
-it('lets an agent turn fast mode on for the shown OpenAI model', async () => {
-  allowAgentNameCollisions('ui-sdk registers both TooltipTrigger and its Toggle', 'Fast mode')
-  harness.server!.of()!.send('view', view('openai-codex'))
-  const container = renderSolid(() => <FastToggle />)
-  await settle()
-  flush()
+const toggle = () =>
+  agent.snapshot().find((entry) => !entry.offPage && entry.label === 'Fast mode')!
+const turnOn = () =>
+  agent.act({ steps: [{ ref: toggle().ref, action: 'setChecked', args: [true] }] })
 
-  const toggle = agent.snapshot().find((item) => item.label === 'Fast mode')
-  expect(container.querySelector('[aria-label="Fast mode"]')?.getAttribute('aria-pressed')).toBe(
-    'false',
-  )
-  expect(toggle).toMatchObject({ component: 'toggle', pressed: false })
-  expect(
-    await agent.act({ steps: [{ ref: toggle!.ref, action: 'setPressed', args: [true] }] }),
-  ).toMatchObject({
-    ok: true,
-  })
+it('sets Fast for the shown model from the model popover as the agent', async () => {
+  renderSolid(() => <ModelControl />)
   await settle()
-  flush()
+  expect(toggle()).toBeUndefined()
+  expect(
+    (await agent.act({ steps: [{ ref: 'Model and thinking', action: 'setOpen', args: [true] }] }))
+      .ok,
+  ).toBe(true)
+  await settle()
+  expect(toggle()).toMatchObject({ component: 'switch', checked: false })
+  expect((await turnOn()).ok).toBe(true)
+  await settle()
   expect(harness.requests).toContainEqual({
     name: 'set',
     body: { model: 'openai-codex/gpt-test', on: true },
     source: 'agent',
   })
-  expect(container.querySelector('[aria-label="Fast mode"]')?.getAttribute('aria-pressed')).toBe(
-    'true',
-  )
+  expect(toggle().checked).toBe(true)
+})
+
+it('saves Fast with the family draft, without changing the model for everyone', async () => {
+  const family = { name: 'review', model: 'openai-codex/gpt-test', color: 'violet', builtin: true }
+  const view = { families: [family], assign: {}, users: [], errors: [], from: 'builtin' as const }
+  const page = renderSolid(() => (
+    <FamilyPopover family={family} view={view}>
+      Review
+    </FamilyPopover>
+  ))
+  await settle()
+  expect(
+    (await agent.act({ steps: [{ ref: 'Edit review model family', action: 'press' }] })).ok,
+  ).toBe(true)
+  await settle()
+  page.querySelector<HTMLButtonElement>('[aria-label="Fast mode for this family"]')!.click()
+  flush()
+  expect(harness.requests.every((request) => request.name === 'status')).toBe(true)
+  page.querySelector<HTMLButtonElement>('[aria-label="Save changes to review family"]')!.click()
+  await settle()
+  expect(harness.requests).toContainEqual({
+    name: 'saveFamilies',
+    source: 'person',
+    body: {
+      families: { review: { model: family.model, color: family.color, fast: true } },
+      assign: {},
+      unpin: [],
+    },
+  })
 })
 
 it('holds the stored Fast state while a write is pending and shows its rejection', async () => {
-  allowAgentNameCollisions('ui-sdk registers both TooltipTrigger and its Toggle', 'Fast mode')
   const pending = Promise.withResolvers<Response>()
   harness.write = pending.promise
-  harness.server!.of()!.send('view', view('openai-codex', 'gpt-pending'))
-  const page = renderSolid(() => <FastToggle />)
+  const page = renderSolid(() => <FastToggle model="openai-codex/gpt-other" disabled={false} />)
   await settle()
-  const toggle = () =>
-    agent
-      .snapshot()
-      .find(
-        (entry) => !entry.offPage && entry.component === 'toggle' && entry.label === 'Fast mode',
-      )!
-  const step = { ref: toggle().ref, action: 'setPressed', args: [true] }
-  expect((await agent.act({ steps: [step] })).ok).toBe(true)
+  expect((await turnOn()).ok).toBe(true)
   flush()
   const button = page.querySelector('[aria-label="Fast mode"]')!
   expect(button.hasAttribute('data-pending')).toBe(true)
-  expect(toggle()).toMatchObject({ pressed: false, disabled: true })
-  expect((await agent.act({ steps: [step] })).ok).toBe(false)
+  expect(toggle()).toMatchObject({ checked: false, disabled: true })
+  expect((await turnOn()).ok).toBe(false)
   expect(harness.requests.filter((call) => call.name === 'set')).toHaveLength(1)
   pending.resolve(Response.json({ error: 'Settings are read-only' }, { status: 500 }))
   await settle()
   flush()
   expect(button.hasAttribute('data-pending')).toBe(false)
-  expect(toggle().pressed).toBe(false)
+  expect(toggle().checked).toBe(false)
   expect(page.textContent).toContain('Settings are read-only')
 })
 
 it('blocks another Fast write until the saved status has been read back', async () => {
-  allowAgentNameCollisions(
-    'Both mounted copies exercise the shared read; ui-sdk registers each TooltipTrigger and its Toggle',
-    'Fast mode',
-  )
-  harness.server!.of()!.send('view', view('openai-codex', 'gpt-refresh'))
-  renderSolid(() => <FastToggle />)
+  allowAgentNameCollisions('Both mounted copies exercise the shared read', 'Fast mode')
+  renderSolid(() => <FastToggle model="openai-codex/gpt-other" disabled={false} />)
   await settle()
-  const toggle = () =>
-    agent
-      .snapshot()
-      .find(
-        (entry) => !entry.offPage && entry.component === 'toggle' && entry.label === 'Fast mode',
-      )!
-  expect(toggle().pressed).toBe(false)
+  expect(toggle().checked).toBe(false)
   const refresh = Promise.withResolvers<Response>()
   harness.refresh = refresh.promise
   const before = harness.requests.filter((call) => call.name === 'status').length
-  const step = { ref: toggle().ref, action: 'setPressed', args: [true] }
-  expect((await agent.act({ steps: [step] })).ok).toBe(true)
+  expect((await turnOn()).ok).toBe(true)
   flush()
   expect(harness.requests.filter((call) => call.name === 'status')).toHaveLength(before + 1)
-  expect(toggle()).toMatchObject({ pressed: false, disabled: true })
-  expect((await agent.act({ steps: [step] })).ok).toBe(false)
-  const second = renderSolid(() => <FastToggle />)
+  expect(toggle()).toMatchObject({ checked: false, disabled: true })
+  expect((await turnOn()).ok).toBe(false)
+  const second = renderSolid(() => <FastToggle model="openai-codex/gpt-other" disabled={false} />)
   await settle()
   flush()
-  expect(second.querySelector('[aria-label="Fast mode"]')?.getAttribute('aria-disabled')).toBe(
-    'true',
-  )
+  expect(second.querySelector('[aria-label="Fast mode"]')?.hasAttribute('data-disabled')).toBe(true)
   expect(harness.requests.filter((call) => call.name === 'set')).toHaveLength(1)
   refresh.resolve(Response.json({ result: { models: harness.models, project: false } }))
   await settle()
   flush()
-  expect(toggle().pressed).toBe(true)
+  expect(toggle().checked).toBe(true)
   expect(toggle().disabled).not.toBe(true)
-  expect(second.querySelector('[aria-label="Fast mode"]')?.hasAttribute('aria-disabled')).toBe(
+  expect(second.querySelector('[aria-label="Fast mode"]')?.hasAttribute('data-disabled')).toBe(
     false,
   )
 })
