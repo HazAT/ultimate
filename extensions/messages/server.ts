@@ -31,7 +31,7 @@ import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { append } from './log.ts'
 import { Messages, MessagesApi } from './api.ts'
 import type { Message } from './api.ts'
-import { answerable, canAnswer, canReopen } from '../../lib/message-state.shared.ts'
+import { canAnswer } from '../../lib/message-state.shared.ts'
 import {
   gist,
   openQuestion,
@@ -291,7 +291,7 @@ export default function messages(host: ExtensionHost) {
           typeof m.from === 'number' &&
           data.conversations.includes(m.from) &&
           m.at <= concludedAt &&
-          (answerable(m) || canReopen(m))
+          canAnswer(m, true)
         ) {
           m.state = 'dismissed'
           m.closed = { concluded: true }
