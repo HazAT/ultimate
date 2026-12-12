@@ -513,6 +513,16 @@ export default function browserExtension(host: ExtensionHost) {
     >,
   ) {
     const outcomes: string[] = []
+    const errors = new Map<string, number>()
+    let omitted = 0
+    const recordError = (line: string) => {
+      if (errors.size >= 10 && !errors.has(line)) omitted++
+      else errors.set(line, (errors.get(line) ?? 0) + 1)
+    }
+    const diagnostics = () => [
+      ...Array.from(errors, ([line, count]) => (count === 1 ? line : `${line} (×${count})`)),
+      ...(omitted ? [`${omitted} more error${omitted === 1 ? '' : 's'} omitted`] : []),
+    ]
     let isolated: BrowserContext | undefined
     let page: Page | undefined
     const stepMs = args.timeoutMs ?? stepTimeoutMs
@@ -595,9 +605,9 @@ export default function browserExtension(host: ExtensionHost) {
       page.setDefaultNavigationTimeout(stepMs)
       context.abortSignal?.throwIfAborted()
       page.on('console', (message) => {
-        if (message.type() === 'error') outcomes.push(`Console error: ${message.text()}`)
+        if (message.type() === 'error') recordError(`Console error: ${message.text()}`)
       })
-      page.on('pageerror', (error) => outcomes.push(`Page error: ${error.message}`))
+      page.on('pageerror', (error) => recordError(`Page error: ${error.message}`))
       const url = new URL(args.url ?? '', host.system().process.url).href
       await guard(
         page.addInitScript(() => {
@@ -619,14 +629,12 @@ export default function browserExtension(host: ExtensionHost) {
       const title = await guard(page.title())
       const maps = new Map()
       const readFromRedirectedOrigin = fetchAssets(new URL(page.url()).origin)
-      outcomes.splice(
-        0,
-        outcomes.length,
-        ...(await guard(
-          Promise.all(
-            outcomes.map((outcome) => sourceFrames(outcome, readFromRedirectedOrigin, maps)),
+      const results = await guard(
+        Promise.all(
+          [...outcomes, ...diagnostics()].map((outcome) =>
+            sourceFrames(outcome, readFromRedirectedOrigin, maps),
           ),
-        )),
+        ),
       )
       context.abortSignal?.throwIfAborted()
       return {
@@ -640,14 +648,14 @@ export default function browserExtension(host: ExtensionHost) {
                 file: result.file,
               }
             : {}),
-          outcomes,
+          outcomes: results,
         },
         output: [
           ...(result?.note ? [{ type: 'text' as const, text: result.note }] : []),
           ...(result?.image ? [result.image] : []),
           {
             type: 'text' as const,
-            text: [`Title: ${title}`, ...(result ? [`PNG: ${result.file}`] : []), ...outcomes].join(
+            text: [`Title: ${title}`, ...(result ? [`PNG: ${result.file}`] : []), ...results].join(
               '\n',
             ),
           },
@@ -669,6 +677,7 @@ export default function browserExtension(host: ExtensionHost) {
               ...(dropped ? [droppedBrowserHint] : []),
               ...outcomes,
               ...notSent,
+              ...diagnostics(),
             ].join('\n'),
           },
         ],

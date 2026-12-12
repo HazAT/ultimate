@@ -181,7 +181,7 @@ it('names the failure before the console errors', async () => {
   try {
     const result = await browser.execute(
       {
-        url: 'data:text/html,<script>console.error("noise")</script>',
+        url: 'data:text/html,<script>for(let i=0;i<30;i++)console.error("noise");for(let i=0;i<12;i++)console.error(i)</script>',
         steps: [{ eval: 'Promise.reject(new Error("boom"))' }],
         screenshot: false,
       },
@@ -191,7 +191,10 @@ it('names the failure before the console errors', async () => {
     expect(result.isError).toBe(true)
     const text = (result.output as { text: string }[])[0].text
     expect(text.split('\n')[0]).toContain('boom')
-    expect(text).toContain('Console error: noise')
+    expect(text.match(/Console error: noise/g)).toHaveLength(1)
+    expect(text).toContain('Console error: noise (×30)')
+    expect(text).toContain('3 more errors omitted')
+    expect(text).not.toContain('Console error: 9')
   } finally {
     for (const close of closers) await close()
     await removeTemp(directory)
