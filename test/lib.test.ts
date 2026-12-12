@@ -14,6 +14,7 @@ import { expect, it } from 'vitest'
 import { agentDefinitions, agentRoots, saveDefinition, saveOverlay } from '../lib/agents.ts'
 import { git, isolatable, noCommit, noRepository } from '../lib/git.ts'
 import { readJson, updateJson, writeJson } from '../lib/json-file.ts'
+import { decisionRoot, readDecision } from '../lib/project-setup.ts'
 import { readSettings, updateSettings } from '../lib/settings.ts'
 import { shortTitle } from '../lib/title.ts'
 import { temp } from './helpers.ts'
@@ -233,4 +234,14 @@ it('trims git output, reports a failed command with its stderr and explains why 
   await expect(git({ cwd: repo, timeout: 1 }, 'hold')).rejects.toThrow(
     `git hold timed out after 0.001 s in ${repo}`,
   )
+})
+
+it('owns the decision itself when its .git file is not a Git link', async () => {
+  const root = await realpath(await temp())
+  await writeFile(
+    join(root, '.git'),
+    'worldtree: /home/me/world/.worldtree/state/scoped/6/ws.sock\nworkspace: 6\n',
+  )
+  expect(decisionRoot(root)).toBe(root)
+  expect(readDecision(root, await temp())).toEqual({ decision: null })
 })

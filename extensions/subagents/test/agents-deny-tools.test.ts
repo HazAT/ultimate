@@ -131,7 +131,8 @@ it('reports a trust decision it cannot read as a discovery error, not as untrust
   const root = await temp('ultimate-deny-trust-')
   const project = join(root, 'project')
   await mkdir(join(project, '.ultimate/agents'), { recursive: true })
-  await writeFile(join(project, '.git'), 'not a gitdir link')
+  await mkdir(join(root, '.ultimate'), { recursive: true })
+  await writeFile(join(root, '.ultimate/trust.json'), '{ not json')
   await writeFile(
     join(project, '.ultimate/agents/restricted.md'),
     definition('denyTools: [instance]'),

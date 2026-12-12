@@ -38,7 +38,9 @@ export function decisionRoot(projectRoot: string) {
     if (folderOwnsDecision) return root
     throw error
   }
-  const gitdir = resolve(root, link.match(/^gitdir: (.+)$/m)![1])
+  const target = /^gitdir: (.+)$/m.exec(link)?.[1]
+  if (target === undefined) return root
+  const gitdir = resolve(root, target)
   const submoduleOwnsDecision = !existsSync(join(gitdir, 'commondir'))
   if (submoduleOwnsDecision) return root
   const common = resolve(gitdir, readFileSync(join(gitdir, 'commondir'), 'utf8').trim())
