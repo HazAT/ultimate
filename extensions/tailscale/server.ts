@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { randomUUID } from 'node:crypto'
 import { acquireLock, alive } from '../../lib/lock.ts'
 import { projectHome } from '../../lib/project-paths.ts'
@@ -326,7 +327,7 @@ export default function tailscale(host: ExtensionHost) {
         fail('not-operator', 'Grant operator rights: sudo tailscale set --operator=$USER')
       else if (/not running|logged out|failed to connect|needslogin/i.test(stderr))
         fail('not-running', 'Start Tailscale and log in (tailscale up).')
-      else fail('error', message.slice(0, 500))
+      else fail('error', sliceWhole(message, 500))
     }
   }
   function startOrJoinCurrentRepair() {

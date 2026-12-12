@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { arr, int, obj, opt, str, unknown } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -170,8 +171,8 @@ export default function parallel(host: ExtensionHost) {
             )
             validateResponse(response, true)
             const errors = response.errors.slice(0, 20).map((error) => ({
-              url: error.url.slice(0, 2048),
-              error_type: error.error_type.slice(0, 200),
+              url: sliceWhole(error.url, 2048),
+              error_type: sliceWhole(error.error_type, 200),
               http_status_code: error.http_status_code ?? null,
             }))
             const results = summarize(response.results)
@@ -180,7 +181,7 @@ export default function parallel(host: ExtensionHost) {
               const content = page.full_content || page.excerpts.join('\n\n')
               return {
                 ...result,
-                content: content.slice(0, 20000),
+                content: sliceWhole(content, 20000),
                 contentTruncated: content.length > 20000,
               }
             })
@@ -244,16 +245,16 @@ function failure(error: unknown) {
 }
 function summarize(results: ParallelResultItem[]) {
   return results.slice(0, 20).map((item) => ({
-    url: item.url.slice(0, 2048),
-    title: item.title?.slice(0, 500) ?? null,
-    publish_date: item.publish_date?.slice(0, 100) ?? null,
-    excerpts: item.excerpts.slice(0, 10).map((excerpt) => excerpt.slice(0, 2000)),
+    url: sliceWhole(item.url, 2048),
+    title: item.title == null ? null : sliceWhole(item.title, 500),
+    publish_date: item.publish_date == null ? null : sliceWhole(item.publish_date, 100),
+    excerpts: item.excerpts.slice(0, 10).map((excerpt) => sliceWhole(excerpt, 2000)),
   }))
 }
 function warnings(items?: ParallelWarning[] | null) {
   return (items ?? [])
     .slice(0, 50)
-    .map((item) => ({ type: item.type.slice(0, 100), message: item.message.slice(0, 1000) }))
+    .map((item) => ({ type: sliceWhole(item.type, 100), message: sliceWhole(item.message, 1000) }))
 }
 function warningText(items?: ParallelWarning[] | null) {
   const summary = warnings(items)

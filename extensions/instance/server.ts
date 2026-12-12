@@ -1,3 +1,4 @@
+import { sliceWholeEnd } from '../../lib/format.shared.ts'
 import type { ConversationId, ToolExecutionApi } from '@earendil-works/pi-durable'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import {
@@ -552,11 +553,10 @@ export default function instanceExtension(
       starts.pending--
       reserved = false
       const append = (chunk: Buffer) => {
-        item.output = (item.output + chunk.toString())
-          .split('\n')
-          .slice(-200)
-          .join('\n')
-          .slice(-100000)
+        item.output = sliceWholeEnd(
+          (item.output + chunk.toString()).split('\n').slice(-200).join('\n'),
+          100000,
+        )
       }
       const notReady = () => new Error(`Instance did not become ready:\n${item.output}`)
       const serving = new Promise<void>((resolve, reject) => {
@@ -565,7 +565,7 @@ export default function instanceExtension(
           append(chunk)
           stdout += chunk.toString()
           const lines = stdout.split('\n')
-          stdout = lines.pop()!.slice(-10000)
+          stdout = sliceWholeEnd(lines.pop()!, 10000)
           for (const line of lines) {
             const match = /^Ultimate: (http:\/\/127\.0\.0\.1:([1-9]\d*))\r?$/.exec(line)
             if (match) {

@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { Pin, PinOff } from '@lucide/solid'
 import { action, createMemo, createOptimistic, createSignal, For, onSettled, Show } from 'solid-js'
 import type { ComponentProps } from 'solid-js'
@@ -308,7 +309,7 @@ function RailSkeleton(props: { wide: boolean }) {
 const machineInitials = (name: string) => {
   const words = name.split(/[\s_.-]+/).filter((word) => /[a-z]/i.test(word))
   const last = words.at(-1) ?? name
-  return (name.length <= 4 ? name : last.length <= 4 ? last : name.slice(0, 3)).toUpperCase()
+  return (name.length <= 4 ? name : last.length <= 4 ? last : sliceWhole(name, 3)).toUpperCase()
 }
 
 function MachineLabel(props: { machine: string; offline: boolean; wide: boolean }) {

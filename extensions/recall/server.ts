@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import {
   defineDoc,
   defineExtension,
@@ -182,7 +183,7 @@ export default function recall(host: ExtensionHost) {
           try {
             const result = await classify.ask(
               {
-                state: { from: senderOf(message), message: textOf(message).slice(0, 4000) },
+                state: { from: senderOf(message), message: sliceWhole(textOf(message), 4000) },
                 questions: { memory: recallQuestion(memories) },
               },
               signal,

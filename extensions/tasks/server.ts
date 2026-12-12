@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { parseConversationId, parseTaskId } from '../../lib/ids.shared.ts'
 import type { EntryId, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
@@ -12,7 +13,7 @@ import type { RecentCall, TaskFacts } from './refs.ts'
 type Input = Record<string, unknown> | null | undefined
 const multilineGist = (text: string) => {
   const words = text.replace(/\s+/g, ' ').trim()
-  return words.length > 100 ? `${words.slice(0, 99)}…` : words
+  return words.length > 100 ? `${sliceWhole(words, 99)}…` : words
 }
 
 const conversationOf = (input: Input) => {

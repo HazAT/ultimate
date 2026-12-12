@@ -3,7 +3,7 @@ import { Thread } from '../conversations/api.ts'
 import { strEnum } from '../../lib/schema.ts'
 import { defineDoc, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
-import { formatAgo } from '../../lib/format.shared.ts'
+import { formatAgo, sliceWhole } from '../../lib/format.shared.ts'
 import { openQuestion } from '../../lib/message-state.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { Messages } from './api.ts'
@@ -110,7 +110,7 @@ export const gist = (message: Pick<Message, 'text' | 'questions'>) => {
         .map((line) => line.replace(/\*\*/g, '').trim())
         .filter(Boolean)
   const line = lines.find((candidate) => candidate.includes('?')) ?? lines[0] ?? ''
-  return line.length > 100 ? `${line.slice(0, 99)}…` : line
+  return line.length > 100 ? `${sliceWhole(line, 99)}…` : line
 }
 
 const DAY = 24 * 60 * 60_000

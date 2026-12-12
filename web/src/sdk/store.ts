@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../../lib/format.shared.ts'
 import { parseConversationId } from '../../../lib/ids.shared.ts'
 import type { JsonObject, TaskGraph, ConversationId } from '@earendil-works/pi-durable'
 import { applyImmutable } from '@earendil-works/chord/delta'
@@ -576,7 +577,7 @@ export function createStore(options: StoreOptions = {}) {
           docWatch.watch.refused.add(docWatch.target)
           handle('notice', {
             level: 'error',
-            message: `Subscription too large: ${key.slice(0, 120)}`,
+            message: `Subscription too large: ${sliceWhole(key, 120)}`,
           })
         }
       } else scheduleReconcile()

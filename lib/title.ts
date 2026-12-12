@@ -1,3 +1,4 @@
+import { sliceWhole } from './format.shared.ts'
 export function shortTitle(prompt: string, max = 60) {
   const lines = prompt
     .split('\n')
@@ -11,5 +12,5 @@ export function shortTitle(prompt: string, max = 60) {
     .filter(Boolean)
   const isTitleRatherThanSingleWordHeading = (line: string) => /\s/.test(line)
   const text = lines.find(isTitleRatherThanSingleWordHeading) ?? lines[0] ?? ''
-  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
+  return text.length > max ? `${sliceWhole(text, max - 1).trimEnd()}…` : text
 }

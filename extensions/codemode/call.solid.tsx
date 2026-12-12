@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { ChevronRight } from '@lucide/solid'
 import { createMemo, For, Show } from 'solid-js'
 import {
@@ -52,9 +53,10 @@ function useLiveCalls(call: () => ToolCallView) {
 }
 
 const argsPreview = (args: unknown) =>
-  (typeof args === 'string' ? args : (JSON.stringify(args) ?? ''))
-    .replace(/\s+/g, ' ')
-    .slice(0, 160)
+  sliceWhole(
+    (typeof args === 'string' ? args : (JSON.stringify(args) ?? '')).replace(/\s+/g, ' '),
+    160,
+  )
 
 const statuses = {
   ok: { icon: '✓', tone: 'text-success' },

@@ -1,3 +1,4 @@
+import { sliceWhole } from '../lib/format.shared.ts'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { inProcess } from '../lib/errors.shared.ts'
 import { retryAfter } from '../lib/timers.shared.ts'
@@ -23,7 +24,7 @@ export const readKey = ({ extension, action, args, conversation }: ReadSpec) =>
   JSON.stringify([extension, action, args ?? null, conversation ?? null])
 
 const failure = (error: unknown, status?: number) => ({
-  error: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+  error: sliceWhole(error instanceof Error ? error.message : String(error), 500),
   status: status ?? (error as { status?: number } | undefined)?.status ?? 500,
 })
 

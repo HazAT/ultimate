@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../../lib/format.shared.ts'
 export type FileKind = 'image' | 'audio' | 'video' | 'archive' | 'sheet' | 'code' | 'text' | 'file'
 
 export function fileKind(name: string, mimeType: string): FileKind {
@@ -25,7 +26,7 @@ export function fileKind(name: string, mimeType: string): FileKind {
 export function typeLabel(name: string, mimeType: string) {
   const extension = /\.([^.]{1,6})$/.exec(name)?.[1]
   if (extension) return extension.toUpperCase()
-  return (mimeType.split('/')[1] ?? 'file').toUpperCase().slice(0, 8)
+  return sliceWhole((mimeType.split('/')[1] ?? 'file').toUpperCase(), 8)
 }
 
 export const fileChipClass =

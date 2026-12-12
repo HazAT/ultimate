@@ -1246,6 +1246,21 @@ export const actions = {
     expect(await runs()).toBe(stopped)
     await third.close()
   })
+  it('returns whole characters when truncating action errors', async () => {
+    const { server } = await fixture(false, {
+      probe: `import { defineExtension } from '@earendil-works/pi-durable'
+export default defineExtension({ name: 'probe' })
+export const actions = { fail: async () => {
+  throw new DOMException('a'.repeat(497) + '😀😀', 'AbortError')
+} }`,
+    })
+    const response = await post(server, '/api/extensions/probe/actions/fail', { args: null })
+    expect(response).toEqual({
+      status: 500,
+      data: { error: `${'a'.repeat(497)}😀`, rev: expect.any(Number) },
+    })
+  })
+
   it('serves published titles and activity to clients and server facets without deriving entries', async () => {
     const { server } = await fixture(false, {
       summaries: `import { defineExtension } from '@earendil-works/pi-durable'

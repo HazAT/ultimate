@@ -1,3 +1,4 @@
+import { sliceWhole } from '../lib/format.shared.ts'
 import type {
   ConversationId,
   ConversationDocToken,
@@ -384,7 +385,7 @@ export async function loadExtensions(
       return `Extension ${name} is disabled${missing}: cannot call ${name}/${action}`
     }
     if (record.server?.error) {
-      const reason = record.server.error.slice(0, 300)
+      const reason = sliceWhole(record.server.error, 300)
       return `Extension ${name} failed to load: ${reason} (cannot call ${name}/${action})`
     }
     if (!record.facets.server)

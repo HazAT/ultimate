@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../../lib/format.shared.ts'
 // Pi upstream: @earendil-works/pi-coding-agent@1.10.0 src/modes/interactive/components/footer.ts — copied formatTokens helper, not exported. Drop when Pi exports formatTokens.
 /** Compact token counts, as Pi's footer prints them: 950, 1.2k, 18k, 1.4M. */
 export function formatTokens(count: number): string {
@@ -38,7 +39,8 @@ export function elidePath(path: string, max = 40): string {
     if (head.length + next.length + 2 > max) break
     tail = next
   }
-  if (head.length + tail.length + 2 > max) head = head.slice(0, Math.max(1, max - tail.length - 2))
+  if (head.length + tail.length + 2 > max)
+    head = sliceWhole(head, Math.max(1, max - tail.length - 2))
   return `${head}/…/${tail}`
 }
 

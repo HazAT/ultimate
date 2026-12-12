@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { conversationIdentity, parseConversationId } from '../../lib/ids.shared.ts'
 import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
 import { join } from 'node:path'
@@ -153,7 +154,7 @@ export const actions = {
     const id = await topLevelId(host, args)
     const title = (args as { title?: JsonValue }).title
     if (typeof title !== 'string') throw new Error('Expected a title')
-    const normalized = title.replace(/\s+/g, ' ').trim().slice(0, 160)
+    const normalized = sliceWhole(title.replace(/\s+/g, ' ').trim(), 160)
     await host.harness().commit(async (tx) => {
       const state = await tx.doc(Summaries, id)
       delete state.generatedTitle

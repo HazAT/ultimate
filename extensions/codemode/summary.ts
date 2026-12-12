@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import type { CallSummary } from './refs.ts'
 
 export type Call = { name: string; args: unknown; status: string }
@@ -45,7 +46,7 @@ const READS: Record<string, (args: unknown[]) => string> = {
   'ultimate.traceTree': () => 'Read a call trace tree',
   'ultimate.conversations': () => 'Listed the conversations',
   'ultimate.entries': ([id]) => `Read the history of #${str(id)}`,
-  'ultimate.search': ([text]) => `Searched history for “${str(text).slice(0, 40)}”`,
+  'ultimate.search': ([text]) => `Searched history for “${sliceWhole(str(text), 40)}”`,
   'ultimate.taskGraph': () => 'Looked up the task graph',
   'ultimate.models': () => 'Listed the models',
   'ultimate.agents': () => 'Listed the agent definitions',
@@ -71,7 +72,9 @@ export function fixedLine(
   const [call] = calls
   const reads = !call || call.name in READS || call.name in READ_TOOLS
   if (error !== undefined)
-    return reads ? { line: `Failed: ${scrub(error).split('\n').at(-1)!.slice(0, 80)}` } : undefined
+    return reads
+      ? { line: `Failed: ${sliceWhole(scrub(error).split('\n').at(-1)!, 80)}` }
+      : undefined
   if (!call) return { line: resumed ? 'Ran a script' : 'Ran a script without tool calls' }
   const read = READS[call.name]
   if (read) return { line: read(argsOf(call)) }
@@ -176,6 +179,6 @@ export function parseSummary(text: string): CallSummary {
   if (!json) throw new Error('No summary object')
   const parsed = JSON.parse(json[0]) as { line?: unknown; effect?: unknown }
   if (typeof parsed.line !== 'string' || !parsed.line.trim()) throw new Error('Missing line')
-  const line = parsed.line.trim().replace(/\s+/g, ' ').slice(0, 120)
+  const line = sliceWhole(parsed.line.trim().replace(/\s+/g, ' '), 120)
   return parsed.effect === true ? { line, effect: true } : { line }
 }
