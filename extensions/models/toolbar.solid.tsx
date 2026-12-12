@@ -4,12 +4,13 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
-import { cn, errorMessage, useDialog, useModels, writingAs } from '@/sdk/solid'
+import { cn, errorMessage, Provided, useDialog, useModels, writingAs } from '@/sdk/solid'
 import { DEFAULT_FAMILY, familyTitle } from '../../lib/families.shared.ts'
 import type { FamiliesView, FamilyView } from './refs.ts'
 import { familyOf, modelIdOf, runsOn, thinkingOf } from './family-state.web.ts'
 import { FamilyDot, PickContext, useCurrentModel, useFamilies } from './readers.solid.tsx'
-import { dialogs, pickerTarget } from './state.web.ts'
+import { FastMode } from './options.web.ts'
+import { dialogs, modelKey, pickerTarget } from './state.web.ts'
 import type { ModelInfo, ModelPick, ThinkingLevel } from './state.web.ts'
 
 const toolbarButton =
@@ -87,8 +88,11 @@ export function ModelControl() {
                 <Trigger
                   family={family()}
                   modelId={current.ref()?.modelId}
-                  model={current.model()}
-                  thinking={current.thinking() ?? 'off'}
+                  thinking={
+                    !current.byId && current.model()?.reasoning
+                      ? (current.thinking() ?? 'off')
+                      : undefined
+                  }
                 />
               </PopoverTrigger>
               <PopoverContent
@@ -140,8 +144,7 @@ export function ModelControl() {
 function Trigger(props: {
   family: FamilyView | undefined
   modelId: string | undefined
-  model: ModelInfo | undefined
-  thinking: ThinkingLevel
+  thinking: ThinkingLevel | undefined
 }) {
   return (
     <>
@@ -151,7 +154,7 @@ function Trigger(props: {
       <span class={cn('truncate', props.modelId ? 'text-foreground/85' : 'text-warning')}>
         {props.family ? familyTitle(props.family.name) : (props.modelId ?? 'no model')}
       </span>
-      <Show when={props.model?.reasoning}>
+      <Show when={props.thinking}>
         <span class="shrink-0 opacity-50">·</span>
         <span class="shrink-0">{props.thinking}</span>
       </Show>
@@ -309,6 +312,18 @@ function Options(props: {
               </SegmentedControl>
             </div>
           </>
+        )}
+      </Show>
+      <Show when={props.current.byId && props.model}>
+        {(model) => (
+          <Provided
+            point={FastMode}
+            input={{
+              model: modelKey(model()),
+              familyFast: shown().find((family) => family.name === props.current.recorded())?.fast,
+              disabled: pending() !== undefined,
+            }}
+          />
         )}
       </Show>
       <Show when={props.writes.error() || props.current.cycles}>

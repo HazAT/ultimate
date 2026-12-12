@@ -11,10 +11,12 @@ import {
 } from '@earendil-works/pi-durable'
 import type { JsonObject } from '@earendil-works/pi-durable'
 import { agentDefinitions, previewModel } from '../../lib/agents.ts'
+import { Family } from '../models/api.ts'
 import { Profile } from '../subagents/api.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
+import { FAST_PROVIDERS, fastProvider } from './providers.shared.ts'
 import { SetAction, StatusAction } from './refs.ts'
 
 type Overlay = Parameters<ExtensionHost['modelRuntime']['registerProvider']>[1]
@@ -22,11 +24,6 @@ type Stream = NonNullable<Overlay['streamSimple']>
 type FastHost = Pick<ExtensionHost, 'userHome' | 'projectSettings' | 'notice'>
 
 const reported = new Set<string>()
-
-export const FAST_PROVIDERS = ['openai-codex', 'openai'] as const
-
-const fastProvider = (model: string) =>
-  FAST_PROVIDERS.some((provider) => model.startsWith(`${provider}/`))
 
 const userFile = (host: Pick<ExtensionHost, 'userHome'>) => userSettingsPath(host.userHome)
 
@@ -93,13 +90,13 @@ export const actions = {
 export function fastStream(
   listed: () => Promise<Set<string>>,
   api: ProviderStreams,
-  definitionFastSessions: ReadonlySet<string> = new Set(),
+  fastSessions: ReadonlySet<string> = new Set(),
 ): Stream {
   return (model, context, options) =>
     lazyStream(model, async () => {
-      const definitionRequestsPriority =
-        options?.sessionId !== undefined && definitionFastSessions.has(options.sessionId)
-      if (!definitionRequestsPriority && !(await listed()).has(`${model.provider}/${model.id}`))
+      const sessionRequestsPriority =
+        options?.sessionId !== undefined && fastSessions.has(options.sessionId)
+      if (!sessionRequestsPriority && !(await listed()).has(`${model.provider}/${model.id}`))
         return api.streamSimple(model, context, options)
       // Pi upstream: @earendil-works/pi-ai@1.10.0 src/api/simple-options.ts — simple stream options drop serviceTier, so it goes into the payload. Drop when buildBaseOptions forwards serviceTier and Pi Durable stream settings accept it.
       return api.streamSimple(model, context, {
@@ -125,14 +122,14 @@ export default function fastExtension(host: ExtensionHost) {
       for (const provider of FAST_PROVIDERS) host.modelRuntime.unregisterProvider(provider)
   })
   const listed = () => fastModels(host)
-  const definitionFastSessions = host.resource('fast.sessions', () => new Set<string>())
+  const fastSessions = host.resource('fast.sessions', () => new Set<string>())
   host.modelRuntime.registerProvider('openai-codex', {
     api: 'openai-codex-responses',
-    streamSimple: fastStream(listed, openAICodexResponsesApi(), definitionFastSessions),
+    streamSimple: fastStream(listed, openAICodexResponsesApi(), fastSessions),
   })
   host.modelRuntime.registerProvider('openai', {
     api: 'openai-responses',
-    streamSimple: fastStream(listed, openAIResponsesApi(), definitionFastSessions),
+    streamSimple: fastStream(listed, openAIResponsesApi(), fastSessions),
   })
   return defineExtension({
     name: 'fast',
@@ -142,22 +139,24 @@ export default function fastExtension(host: ExtensionHost) {
           const provider = await api.snapshot(ProviderDoc, api.conversationId, context)
           if (!provider) return
           const model = (await api.snapshot(AgentDoc, api.conversationId, context))?.model
-          const profile = await api.snapshot(Profile, api.conversationId, context)
-          const nonAdhocDefinitionName =
-            model && fastProvider(`${model.provider}/`) && !profile?.adhoc
-              ? (profile?.definition ??
+          let priority = false
+          if (model && fastProvider(`${model.provider}/`)) {
+            const family = (await api.snapshot(Family, api.conversationId, context))?.name
+            const profile = await api.snapshot(Profile, api.conversationId, context)
+            const name = profile?.adhoc
+              ? undefined
+              : (profile?.definition ??
                 (await api.snapshot(host.metadata, api.conversationId, context))?.label)
-              : undefined
-          const definitionUsesPriority =
-            nonAdhocDefinitionName !== undefined &&
-            (await agentDefinitions(host)).definitions.some(
-              (definition) => definition.name === nonAdhocDefinitionName && definition.fast,
-            )
-          if (!definitionUsesPriority) definitionFastSessions.delete(provider.sessionId)
-          else if (!definitionFastSessions.has(provider.sessionId)) {
-            if (definitionFastSessions.size >= 10_000)
-              definitionFastSessions.delete(definitionFastSessions.values().next().value!)
-            definitionFastSessions.add(provider.sessionId)
+            const { definitions, families } = await agentDefinitions(host)
+            priority =
+              !!(family && families[family]?.fast) ||
+              definitions.some((definition) => definition.name === name && definition.fast)
+          }
+          if (!priority) fastSessions.delete(provider.sessionId)
+          else if (!fastSessions.has(provider.sessionId)) {
+            if (fastSessions.size >= 10_000)
+              fastSessions.delete(fastSessions.values().next().value!)
+            fastSessions.add(provider.sessionId)
           }
         },
       }),

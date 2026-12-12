@@ -388,8 +388,8 @@ function ComposerEditor(props: { dock?: boolean }) {
         draft={id()}
         hint={
           <Show when={busy() && !target()}>
-            <span class="pointer-coarse:hidden">
-              <Kbd>↵</Kbd> steer · <Kbd>{alt} ↵</Kbd> follow-up · <Kbd>esc</Kbd> stop
+            <span class="group-has-[:placeholder-shown]/keel:hidden pointer-coarse:hidden @max-md:hidden">
+              <Kbd>↵</Kbd> steer · <Kbd>{alt} ↵</Kbd> follow-up
             </span>
           </Show>
         }

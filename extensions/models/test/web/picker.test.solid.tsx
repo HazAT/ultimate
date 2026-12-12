@@ -265,9 +265,7 @@ it('targets the side chat from thinking controls and the picker, including after
     await sync()
     server.of(side, true)!.send('view', view(side, 'orion', 'low'))
     await sync()
-    expect(container.querySelector('[aria-label="Model and thinking"]')?.textContent).toContain(
-      'orion·low',
-    )
+    expect(container.querySelector('[aria-label="Model and thinking"]')?.textContent).toBe('orion')
     expect(await act('Model and thinking', 'setOpen', true)).toMatchObject({ ok: true })
     await expectDistinctAgentNames(agent)
     expect(await act('Thinking level', 'setValue', 'high')).toMatchObject({ ok: true })

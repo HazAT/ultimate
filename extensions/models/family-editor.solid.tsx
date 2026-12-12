@@ -13,7 +13,7 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
-import { api, errorMessage, useModels } from '@/sdk/solid'
+import { api, errorMessage, Provided, useModels } from '@/sdk/solid'
 import {
   BUILTIN_FAMILIES,
   DEFAULT_FAMILY,
@@ -26,6 +26,7 @@ import {
 import { refreshFamilies } from './families.solid.tsx'
 import { modelIdOf } from './family-state.web.ts'
 import { ModelSelect } from './model-select.solid.tsx'
+import { FastMode } from './options.web.ts'
 import { SaveFamiliesAction } from './refs.ts'
 import type { FamiliesView, FamilyView, SaveFamilies } from './refs.ts'
 
@@ -34,7 +35,12 @@ const control =
   'h-7 w-full min-w-0 rounded-md border border-border/80 bg-background px-2 font-mono text-[0.7188rem] outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40'
 
 type Spec = SaveFamilies['families'][string]
-const specOf = ({ model, thinking, color }: FamilyView): Spec => ({ model, thinking, color })
+const specOf = ({ model, thinking, color, fast }: FamilyView): Spec => ({
+  model,
+  thinking,
+  color,
+  fast,
+})
 const specsOf = (view: FamiliesView) =>
   Object.fromEntries(view.families.map((family) => [family.name, specOf(family)]))
 const assignmentsOf = (view: FamiliesView) =>
@@ -204,6 +210,19 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <Show when={model()}>
+        {(selected) => (
+          <Provided
+            point={FastMode}
+            input={{
+              model: selected(),
+              familyFast: draft().fast,
+              setFamilyFast: (fast) => set({ fast: fast === !!initial.fast ? initial.fast : fast }),
+              disabled: pending(),
+            }}
+          />
+        )}
+      </Show>
       <Show when={error()}>
         <p class="font-mono text-[0.6875rem] break-words text-error">{error()}</p>
       </Show>
