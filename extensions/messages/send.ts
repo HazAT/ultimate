@@ -7,7 +7,7 @@ import { Messages, MessageSent } from './api.ts'
 import type { Message, Question } from './api.ts'
 import type { Via } from './refs.ts'
 import { checkQuestions, gist, openQuestion } from './questions.ts'
-import { answerable, isOwed, replacedBy } from '../../lib/message-state.shared.ts'
+import { canAnswer, isOwed, replacedBy } from '../../lib/message-state.shared.ts'
 import { UserInputEvent, writerOf } from '../../shared/events.ts'
 import type { Device } from '../../shared/events.ts'
 import { resolveImages } from '../../lib/images.ts'
@@ -64,6 +64,8 @@ export async function send(
     device?: Device
     via?: Via
     answeredIn?: ConversationId
+    reopen?: boolean
+    response?: Message['response']
     report?: boolean
     routed?: EntryId
     stillReports?: (tx: Tx) => Promise<boolean>
@@ -130,7 +132,8 @@ export async function send(
     if (requestId !== undefined && requests?.ids[requestId] !== undefined)
       return requests.ids[requestId]
     if (callId !== undefined && receipt?.ids[callId] !== undefined) return receipt.ids[callId]
-    const stillTakes = (m: Message) => (input.dismiss ? openQuestion(m) : answerable(m))
+    const stillTakes = (m: Message) =>
+      input.dismiss ? openQuestion(m) : canAnswer(m, options.reopen)
     let answersReplaced: number | undefined
     if (answerId !== undefined) {
       const original = (await tx.doc(Messages, ROOT_CONVERSATION_ID)).messages.find(
@@ -177,6 +180,8 @@ export async function send(
       ...(report ? { report: true as const } : {}),
       ...(options.routed === undefined ? {} : { routed: options.routed }),
       ...(via ? { via } : {}),
+      ...(options.response ? { response: options.response } : {}),
+      ...(input.dismiss ? { dismissed: true as const } : {}),
       ...(from === 'user' && !via && device ? writerOf(device) : {}),
     })
     const askerKeepsOneCard =
@@ -231,7 +236,7 @@ export async function send(
         const { kind, data, content } = notification
         await watcher.admit(tx, {
           type: 'write',
-          requestId: `${kind}:${data.message}`,
+          requestId: `${kind}:${message.id}`,
           entry: { kind, data, model: [{ role: 'user', content, timestamp: Date.now() }] },
         })
       }

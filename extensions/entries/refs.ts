@@ -17,6 +17,17 @@ export type Remote = {
   /** The sender's random key for the message: the target delivers it once. */
   key: string
 }
+/** One answered question: its text and the chosen or typed answer, a multiple choice's as a list. */
+export type Answer = { question: string; answer: string | string[] }
+/** Where @ultimate settled a question for the user: its conversation and the user's input it read. */
+export type Via = { conversation: ConversationId; entry?: EntryId }
+/** The structured fields on the user's reply to a question card. */
+export type QuestionReply = {
+  response?: { answers: Answer[]; note?: string }
+  dismissed?: true
+  via?: Via
+}
+
 /** A message or reply delivered to a conversation; a user's answer or dismissal on a card carries who clicked it. */
 export type DeliveredMessage = {
   id: number
@@ -32,7 +43,8 @@ export type DeliveredMessage = {
   remote?: Remote
   failed?: boolean
   stopped?: boolean
-} & Partial<Writer>
+} & Partial<Writer> &
+  QuestionReply
 
 /** Message delivered as a conversation input. */
 export const MessageEntry = defineEntry<DeliveredMessage>('board.message')

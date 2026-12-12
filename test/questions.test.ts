@@ -10,7 +10,9 @@ import type { OpenHost } from '../server/harness.ts'
 import type { ActionContext } from '../server/actions.ts'
 import messagesExtension, { actions as messageActions } from '../extensions/messages/server.ts'
 import { Started } from '../extensions/messages/addresses.ts'
-import { Messages } from '../extensions/messages/api.ts'
+import { Messages, MessagesApi } from '../extensions/messages/api.ts'
+import { Concluded } from '../extensions/conversations/api.ts'
+import { MessageEntry } from '../extensions/entries/api.ts'
 import type { Message, Question } from '../extensions/messages/api.ts'
 import { checkQuestions, openQuestionsNote } from '../extensions/messages/questions.ts'
 import { answerText } from '../lib/question-answers.ts'
@@ -160,8 +162,15 @@ async function fixture() {
       message: (await log()).messages.findLast((m) => m.from === id && m.to === 'user'),
     }
   }
+  const writer = { device: 'test browser', login: 'test user' }
   const action = (conversationId?: number) =>
-    ({ host, conversationId, signal: new AbortController().signal }) as ActionContext
+    ({
+      host,
+      conversationId,
+      device: writer,
+      writer,
+      signal: new AbortController().signal,
+    }) as ActionContext
   const answer = (args: Parameters<typeof messageActions.answer>[0]) =>
     messageActions.answer(args, action())
   const dismiss = (messageId: number) => messageActions.dismiss({ messageId }, action())
@@ -207,6 +216,14 @@ async function fixture() {
     answer,
     dismiss,
     settle,
+    service: host.need(MessagesApi),
+    delivered: async (id: ConversationId) =>
+      (await entries(id)).findLast((entry) => MessageEntry.is(entry))?.data,
+    conclude: (id: ConversationId) =>
+      opened.harness.commit(async (tx) => {
+        await events.emit(tx, Concluded, { conversations: [id], by: 'user' })
+      }, context),
+    writer,
     log,
     entries,
     observed,
@@ -311,26 +328,32 @@ describe('questions on a message', () => {
     await expect(f.answer({ messageId: message!.id, answers: [] })).rejects.toThrow(
       'Invalid answers',
     )
-    const results = await Promise.allSettled([
-      f.answer({
-        messageId: message!.id,
-        answers: [
-          { question: 'Scope', answer: 'the format only' },
-          { question: 'Suites', answer: ['unit', 'lint'] },
-          { question: 'Land it?', answer: 'Yes' },
-          { question: 'How finished is it?', answer: '4' },
-          { question: 'Name', answer: 'Questions' },
-        ],
-        note: 'Also rename the tab.',
-      }),
-      f.answer({ messageId: message!.id, answers: [{ question: 'Scope', answer: 'all of it' }] }),
-    ])
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    const response = {
+      answers: [
+        { question: 'Scope', answer: 'the format only' },
+        { question: 'Suites', answer: ['unit', 'lint'] },
+        { question: 'Land it?', answer: 'Yes' },
+        { question: 'How finished is it?', answer: '4' },
+        { question: 'Name', answer: 'Questions' },
+      ],
+      note: 'Also rename the tab.',
+    }
+    const submit = {
+      messageId: message!.id,
+      answers: response.answers.map((answer) => ({ ...answer, extra: true })),
+      note: ` ${response.note} `,
+    }
+    const raced = await Promise.allSettled([f.answer(submit), f.answer(submit)])
+    expect(raced.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
     await f.settled()
     const reply = (await f.log()).messages.find((m) => m.re === message!.id)!
     expect(reply.text).toBe(
       '1b. Scope: the format only\n\n2a,c. Suites: unit, lint\n\n3: Yes\n\n4: 4\n\n5: Questions\n\nNote: Also rename the tab.',
     )
+    expect(reply.response).toEqual(response)
+    const delivered = await f.delivered(id)
+    expect(delivered).toMatchObject({ id: reply.id, text: reply.text, ...f.writer })
+    expect(delivered?.response).toEqual(response)
     expect((await f.log()).messages.find((m) => m.id === message!.id)?.state).toBe('answered')
     expect(f.observed.some((text) => text.includes('2a,c. Suites: unit, lint'))).toBe(true)
     await expect(
@@ -345,11 +368,12 @@ describe('questions on a message', () => {
     await expect(f.answer({ messageId: message!.id, answers: [], note: '  ' })).rejects.toThrow(
       'Invalid answers',
     )
-    await f.answer({ messageId: message!.id, answers: [], note: 'Later, after the demo.' })
+    const note = 'Later, after the demo.'
+    await f.answer({ messageId: message!.id, note })
     await f.settled()
-    expect((await f.log()).messages.find((m) => m.re === message!.id)?.text).toBe(
-      'Later, after the demo.',
-    )
+    const noteReply = { text: note, response: { answers: [], note } }
+    expect((await f.log()).messages.find((m) => m.re === message!.id)).toMatchObject(noteReply)
+    expect(await f.delivered(id)).toMatchObject(noteReply)
     const plain = await f.plain(id, 'What should the tab be called?')
     expect(plain.questions).toBeUndefined()
     await expect(f.answer({ messageId: plain.id, text: '  ' })).rejects.toThrow('Invalid answers')
@@ -357,11 +381,13 @@ describe('questions on a message', () => {
       'Invalid answers',
     )
     const { id: reply } = await f.answer({ messageId: plain.id, text: ' Questions ' })
-    expect((await f.log()).messages.find((m) => m.id === reply)).toMatchObject({
-      from: 'user',
-      re: plain.id,
-      text: 'Questions',
-    })
+    const freeText = (await f.log()).messages.find((m) => m.id === reply)
+    expect(freeText).toMatchObject({ from: 'user', re: plain.id, text: 'Questions' })
+    expect(freeText).not.toHaveProperty('response')
+    await f.settled()
+    const delivered = await f.delivered(id)
+    expect(delivered).toMatchObject({ id: reply, text: 'Questions' })
+    expect(delivered).not.toHaveProperty('response')
     await expect(f.answer({ messageId: plain.id, text: 'Again' })).rejects.toThrow(
       'These questions are no longer open',
     )
@@ -443,13 +469,17 @@ describe('questions on a message', () => {
     expect(await note(now + 24 * 60 * 60_000)).toBeDefined()
   })
 
-  it('dismisses one open question with a one-way note that starts no run, leaving the others open', async () => {
+  it('dismisses without waking the asker and only accepts an explicit reopen once', async () => {
     const f = await fixture()
-    const id = await f.ultimate()
+    const watcher = await f.ultimate()
+    const id = await f.branch(watcher)
     const first = (await f.ask(id, { text: 'Keep it running?', questions: [decisions[2]] }))
       .message!
     const second = (
-      await f.ask(id, { text: 'Which layout?', questions: [{ text: 'Layout?', kind: 'text' }] })
+      await f.ask(watcher, {
+        text: 'Which layout?',
+        questions: [{ text: 'Layout?', kind: 'text' }],
+      })
     ).message!
     const before = (await f.entries(id)).filter((entry) => entry.kind === 'pi.assistant').length
     const { id: note } = await f.dismiss(first.id)
@@ -463,19 +493,69 @@ describe('questions on a message', () => {
       re: first.id,
       reply: false,
       state: 'delivered',
+      dismissed: true,
       text: expect.stringContaining('(message ' + first.id + '): questions 3. Land it?'),
+      ...f.writer,
     })
-    expect(log.find((m) => m.id === note)?.text).toContain(
-      'A dismissal is final: do not ask it again, in any words.',
-    )
+    expect(log.find((m) => m.id === note)?.text).toContain('Do not ask it again, in any words.')
     const after = await f.entries(id)
-    expect(after.findLast((entry) => entry.kind === 'board.message')?.data).toMatchObject({
+    expect(after.findLast((entry) => MessageEntry.is(entry))?.data).toMatchObject({
       id: note,
       delivery: 'note',
+      dismissed: true,
+      ...f.writer,
     })
     expect(after.filter((entry) => entry.kind === 'pi.assistant')).toHaveLength(before)
-    await expect(f.dismiss(first.id)).rejects.toThrow('These questions are no longer open')
-    await expect(f.answer({ messageId: first.id, text: 'Yes' })).rejects.toThrow(
+    const closed = 'These questions are no longer open'
+    const answers = [{ question: 'Land it?', answer: 'Yes' }]
+    const stale = { messageId: first.id, answers }
+    await expect(f.dismiss(first.id)).rejects.toThrow(closed)
+    await expect(f.answer(stale)).rejects.toThrow(closed)
+    await expect(f.answer({ ...stale, reopen: 'true' })).rejects.toThrow(closed)
+    await expect(f.settle(watcher, { messageId: first.id, text: 'Yes' })).rejects.toThrow(closed)
+    await expect(f.service.answer(first.id, 'Yes', context)).rejects.toThrow(closed)
+
+    const reopen = { ...stale, reopen: true }
+    const raced = await Promise.allSettled([f.answer(reopen), f.answer(reopen)])
+    expect(raced).toContainEqual({
+      status: 'rejected',
+      reason: expect.objectContaining({ message: closed }),
+    })
+    await f.settled()
+    expect((await f.log()).messages.filter((m) => m.re === first.id)).toHaveLength(2)
+    expect((await f.log()).messages.find((m) => m.id === first.id)?.state).toBe('answered')
+    expect(await f.delivered(id)).toMatchObject({
+      re: first.id,
+      text: '3: Yes',
+      delivery: 'steer',
+      response: { answers },
+      ...f.writer,
+    })
+    expect(f.observed).toContainEqual(
+      expect.stringContaining(`Answer to message ${first.id}:\n3: Yes`),
+    )
+    expect(
+      (await f.entries(watcher))
+        .filter((entry) => entry.kind === 'board.answered')
+        .map((entry) => entry.data),
+    ).toEqual([
+      { message: first.id, from: id, dismissed: true },
+      { message: first.id, from: id, summary: '3' },
+    ])
+    await expect(f.answer(reopen)).rejects.toThrow(closed)
+  })
+
+  it('closes manually dismissed cards to further replies when the asker is concluded', async () => {
+    const f = await fixture()
+    const id = await f.ultimate()
+    const { message } = await f.ask(id, { text: 'Ship it?', questions: [decisions[2]] })
+    await f.dismiss(message!.id)
+    await f.conclude(id)
+    await f.settled()
+    expect((await f.log()).messages.find((m) => m.id === message!.id)?.closed).toEqual({
+      concluded: true,
+    })
+    await expect(f.answer({ messageId: message!.id, text: 'Yes', reopen: true })).rejects.toThrow(
       'These questions are no longer open',
     )
   })
@@ -512,6 +592,12 @@ describe('settling for the user', () => {
     expect(log.find((m) => m.re === message!.id)).toMatchObject({
       from: 'user',
       to: asker,
+      text: '3: Yes, ship it',
+      via: { conversation: id, entry: said.id },
+    })
+    expect(await f.delivered(asker)).toMatchObject({
+      from: 'user',
+      re: message!.id,
       text: '3: Yes, ship it',
       via: { conversation: id, entry: said.id },
     })

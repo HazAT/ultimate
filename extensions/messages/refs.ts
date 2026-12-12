@@ -6,10 +6,10 @@
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
-import type { Remote } from '../entries/refs.ts'
+import type { Answer, QuestionReply, Remote, Via } from '../entries/refs.ts'
 import type { Writer } from '../../shared/events.ts'
 
-export type { DeliveredMessage, Remote } from '../entries/refs.ts'
+export type { Answer, DeliveredMessage, Remote, Via } from '../entries/refs.ts'
 
 /**
  * One question an agent asks the user with a message, as the `message` tool's `questions` argument declares it: the
@@ -60,16 +60,13 @@ export type Message = {
   remote?: Remote
   /** The questions a reply-expected message to the user asks, answered on its card. */
   questions?: Question[]
-  /** A user answer or dismissal that @ultimate settled for the user, not their own click. */
-  via?: Via
   /**
    * Why a question to the user closed without the user: its asker replaced it with question `replacedBy` (the user
    * may still answer it), or its asker was concluded.
    */
   closed?: { replacedBy: number } | { concluded: true }
-} & Partial<Writer>
-/** Where @ultimate settled a question for the user: its conversation, and the user's input it read the answer from. */
-export type Via = { conversation: ConversationId; entry?: EntryId }
+} & Partial<Writer> &
+  QuestionReply
 export type MessagesData = { messages: Message[]; next: number }
 
 /** A branch's question pointer in @ultimate. */
@@ -108,8 +105,6 @@ export const SettleAction = actionRef<
   { id: number }
 >('messages', 'settle')
 
-/** One answered question: the question's text and the chosen or typed answer, a multiple choice's as a list. */
-export type Answer = { question: string; answer: string | string[] }
 /** What answers a message: answers to its questions with an optional note, or free text. */
 export type Reply = { answers?: Answer[]; note?: string; text?: string }
 
@@ -117,11 +112,11 @@ export type Reply = { answers?: Answer[]; note?: string; text?: string }
  * `{ messageId, answers?, note? }` or `{ messageId, text }` → `{ id }`: the user answers open message `messageId` with
  * a reply to its sender, from its questions (`note` goes after the answer lines) or as free text; `id` is the reply's
  * message id. `in`, the conversation whose transcript showed the card: when it is a thread of the asker's watcher,
- * the answer's note goes to that thread instead of the watcher, and to nobody when the thread asked. Fails when the message no longer
- * waits on the user.
+ * the answer's note goes to that thread instead of the watcher, and to nobody when the thread asked. Set
+ * `reopen: true` to answer a manually dismissed card. Fails when the message no longer accepts an answer.
  */
 export const AnswerAction = actionRef<
-  { messageId: number; answers?: Answer[]; note?: string; text?: string; in?: number },
+  Reply & { messageId: number; in?: number; reopen?: boolean },
   { id: number }
 >('messages', 'answer')
 

@@ -31,7 +31,7 @@ import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { append } from './log.ts'
 import { Messages, MessagesApi } from './api.ts'
 import type { Message } from './api.ts'
-import { answerable } from '../../lib/message-state.shared.ts'
+import { answerable, canAnswer, canReopen } from '../../lib/message-state.shared.ts'
 import {
   gist,
   openQuestion,
@@ -99,13 +99,15 @@ async function answer(
     via?: { via: Via; primary: number }
     call?: { taskId: TaskId; callId: string }
     answeredIn?: ConversationId
+    reopen?: boolean
+    response?: Message['response']
   } = {},
 ) {
   if (options.call) {
     const id = await receiptOf(host, options.call, ctx)
     if (id !== undefined) return id
   }
-  const message = await openMessage(host, messageId, ctx, answerable)
+  const message = await openMessage(host, messageId, ctx, (m) => canAnswer(m, options.reopen))
 
   const settledOwnQuestionWithoutWake =
     options.via !== undefined && message.from === options.via.primary
@@ -126,6 +128,8 @@ async function answer(
       device: options.device,
       ...(options.via ? { via: options.via.via } : {}),
       answeredIn: options.answeredIn,
+      reopen: options.reopen,
+      response: options.response,
     },
   )
 }
@@ -155,7 +159,7 @@ async function dismiss(
       to: `#${message.from}`,
       text: reason
         ? `Your question (message ${messageId}) is closed without an answer: ${reason}\nDo not ask it again unless that reason asks you to.`
-        : `The user dismissed your question (message ${messageId}): ${gist(message)}\nA dismissal is final: do not ask it again, in any words. Decide yourself and go on; send further updates one-way (reply: false).`,
+        : `The user dismissed your question (message ${messageId}): ${gist(message)}\nDo not ask it again, in any words. Decide yourself and go on; send further updates one-way (reply: false).`,
       reply: false,
       re: messageId,
       dismiss: true,
@@ -222,18 +226,29 @@ export const actions = {
     }
   }),
   answer: implementAction(AnswerAction, async (args, { host, signal, device, writer }) => {
-    const data = args as Reply & { messageId: number; in?: number }
+    const data = args as Reply & { messageId: number; in?: number; reopen?: boolean }
     if (!data || !Number.isSafeInteger(data.messageId)) throw new Error('Invalid answers')
     if (data.in !== undefined && !Number.isSafeInteger(data.in))
       throw new Error('in names the conversation the card was answered in, a number')
     checkReply(data)
     const ctx = withAbortSignal(signal, BACKGROUND_CONTEXT)
-    const message = await openMessage(host, data.messageId, ctx, answerable)
+    const reopen = data.reopen === true
+    const message = await openMessage(host, data.messageId, ctx, (m) => canAnswer(m, reopen))
     const text = replyText(data, message.questions ?? [])
+    const note = data.note?.trim()
+    const response =
+      data.text === undefined
+        ? {
+            answers: (data.answers ?? []).map((a) => ({ question: a.question, answer: a.answer })),
+            ...(note ? { note } : {}),
+          }
+        : undefined
     return {
       id: await answer(host, data.messageId, text, ctx, {
         device: writer && device,
         ...(data.in === undefined ? {} : { answeredIn: parseConversationId(data.in) }),
+        reopen,
+        response,
       }),
     }
   }),
@@ -276,7 +291,7 @@ export default function messages(host: ExtensionHost) {
           typeof m.from === 'number' &&
           data.conversations.includes(m.from) &&
           m.at <= concludedAt &&
-          answerable(m)
+          (answerable(m) || canReopen(m))
         ) {
           m.state = 'dismissed'
           m.closed = { concluded: true }
