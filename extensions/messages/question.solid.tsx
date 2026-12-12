@@ -246,7 +246,7 @@ export function QuestionItem(props: {
         disabled={props.disabled}
         onClick={() => props.onOpen()}
         class={cn(
-          'flex h-auto w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left font-normal whitespace-normal',
+          'flex h-auto w-full items-center justify-start gap-2.5 rounded-md px-2.5 py-2 text-left font-normal whitespace-normal',
           ring,
           props.current ? 'cursor-default' : 'hover:bg-muted/40',
         )}

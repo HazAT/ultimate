@@ -127,7 +127,7 @@ question texts or refs. The card renders exactly what was declared; nothing is e
 ### Answer card
 
 Under the outgoing `ask` card in the asker's transcript, and under the selected item in the Inbox. One question is open
-at a time; the others fold to a line with their answer (`1b drop them`) or "not answered". Kinds: `choice`, `multi`,
+at a time; the others fold to a line with their answer (`1b drop them`) when picked. Kinds: `choice`, `multi`,
 `confirm` (Yes/No), `scale` and `text`; options offer "Something else…", and an option's Markdown `preview` shows beside
 it. Recommended options say "my pick" and start chosen. A note field goes after the answer lines, or alone
 ("Send note"). Sending locks the card and turns Send into **Undo** for 3 s; holding Send for 1 s sends at once.

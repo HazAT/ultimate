@@ -24,7 +24,7 @@ import {
 } from '@/sdk/solid'
 import { deadline } from '../../lib/timers.shared.ts'
 import type { Cancel } from '../../lib/timers.shared.ts'
-import { canAnswer, canReopen, openQuestion } from '../../lib/message-state.shared.ts'
+import { answerable, canReopen, openQuestion } from '../../lib/message-state.shared.ts'
 import { QuestionItem } from './question.solid.tsx'
 import { AnswerAction, DismissAction, MessagesDoc } from './refs.ts'
 import type { Message, Reply } from './refs.ts'
@@ -61,7 +61,7 @@ type CardProps = {
 
 export function MessageQuestions(props: CardProps) {
   return (
-    <Show when={canAnswer(props.message, true) && props.message.id} keyed>
+    <Show when={answerable(props.message, true) && props.message.id} keyed>
       {(id) => <AnswerCard {...props} id={id} />}
     </Show>
   )

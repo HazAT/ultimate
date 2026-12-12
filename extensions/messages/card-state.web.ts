@@ -1,6 +1,6 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import type { Message as Stored, Question } from './refs.ts'
-import { canAnswer, openQuestion } from '../../lib/message-state.shared.ts'
+import { answerable, openQuestion } from '../../lib/message-state.shared.ts'
 import { cardKey, choices } from '../../lib/question-cards.shared.ts'
 import type { CardState, Draft } from '../../lib/question-cards.shared.ts'
 
@@ -31,7 +31,7 @@ export const keyCard = (conversation: ConversationId | undefined, messages: read
 
 export function forgetSettled(cards: Record<string, CardState>, messages: readonly Message[]) {
   const open = new Set(
-    messages.flatMap((message) => (canAnswer(message, true) ? [cardKey(message.id)] : [])),
+    messages.flatMap((message) => (answerable(message, true) ? [cardKey(message.id)] : [])),
   )
   const kept = Object.entries(cards).filter(([card]) => open.has(card))
   const keepStoreIdentityWhenNothingSettled = kept.length === Object.keys(cards).length

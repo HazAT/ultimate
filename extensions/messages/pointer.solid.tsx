@@ -69,7 +69,10 @@ function Pointer(props: { asked: QuestionNotice }) {
           variant={null}
         >
           <Show when={state()}>
-            <span class="shrink-0">{state()}</span>
+            <span class="shrink-0">
+              {state() === 'replaced' ? 'superseded' : state()}
+              {text() && ' ·'}
+            </span>
           </Show>
           <Show when={text()}>
             <span class="min-w-0 flex-1 truncate">{text()}</span>

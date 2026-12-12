@@ -42,7 +42,9 @@ export function MessageInput(props: { entry: EntryRecord }) {
             </Show>
           }
         >
-          <UserTurn entry={props.entry} message={message()} />
+          <Show when={!message().dismissed}>
+            <UserTurn entry={props.entry} message={message()} />
+          </Show>
         </Show>
       )}
     </Show>
@@ -154,8 +156,7 @@ function UserTurn(props: { entry: EntryRecord; message: DeliveredMessage }) {
     const item = props.entry.model?.[0]
     return item?.role === 'user' ? item : undefined
   }
-  const settled = () =>
-    message().dismissed || question()?.state === 'dismissed' ? 'dismissed' : 'answered'
+  const settled = () => (question()?.state === 'dismissed' ? 'dismissed' : 'answered')
   return (
     <Show
       when={caller()}

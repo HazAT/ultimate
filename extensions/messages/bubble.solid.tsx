@@ -1,4 +1,5 @@
 import type { ConversationId, EntryRecord } from '@earendil-works/pi-durable'
+import { For, Show, createMemo } from 'solid-js'
 import { ChevronRight, CornerDownRight } from '@lucide/solid'
 import {
   Collapsible,
@@ -7,9 +8,8 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { MessageEntry } from '../entries/refs.ts'
-import { canAnswer } from '../../lib/message-state.shared.ts'
+import { answerable } from '../../lib/message-state.shared.ts'
 import { choices, position } from './card-state.web.ts'
-import { For, Show, createMemo } from 'solid-js'
 import {
   MessageActions,
   UserText,
@@ -20,7 +20,7 @@ import {
   useNow,
   useTranscript,
 } from '@/sdk/solid'
-import { AgentMark, AgentTitle } from '../conversations/ui.solid.tsx'
+import { AgentMark, AgentTitle, useConcluded } from '../conversations/ui.solid.tsx'
 import { accentOf } from './accent.web.ts'
 import { Address } from './address.solid.tsx'
 import { Answers, Body, Navigate, openMessage, useAccentOf } from './card-parts.solid.tsx'
@@ -58,7 +58,9 @@ export function Bubble(props: {
       ? { ...entry.data, at: input.timestamp }
       : undefined
   })
-  const editable = () => props.message && canAnswer(props.message, true)
+  const concluded = useConcluded()
+  const editable = () =>
+    props.message && answerable(props.message, !concluded().includes(props.from))
   const folded = () =>
     props.message?.state === 'dismissed' || (props.archived && (!answer() || answer()?.dismissed))
   const label = () => {
@@ -66,10 +68,11 @@ export function Bubble(props: {
     if (answer()?.via) return 'Dismissed by @ultimate'
     return answer() || status() === 'dismissed' ? 'Dismissed' : 'Closed'
   }
+  const extra = () => (card()?.questions?.length ?? 0) - 1
   const body = () => (
     <>
       <div class="[&>div]:px-0 [&>div]:pt-1.5 [&>div]:pb-0">
-        <Show when={props.text !== undefined}>
+        <Show when={props.text !== undefined && props.text.trim() !== card()?.questions?.[0]?.text}>
           <Body
             pending={writing() ? 'Writing you a message…' : undefined}
             text={props.text ?? ''}
@@ -83,13 +86,15 @@ export function Bubble(props: {
         <Show when={props.message?.images}>
           {(images) => <MessageImages conversation={props.from} entry={images().entry} />}
         </Show>
-        <Show when={props.message}>{(item) => <Answers message={item()} />}</Show>
-        <Show when={!editable() && (answer() || folded())}>
+        <Show when={(!folded() || editable()) && props.message}>
+          {(item) => <Answers message={item()} />}
+        </Show>
+        <Show when={answer()?.via || (!editable() && (answer() || folded()))}>
           <History
-            questions={card()?.questions ?? []}
+            questions={editable() ? [] : (card()?.questions ?? [])}
             id={card()!.id}
             answer={answer()}
-            folded={!!folded()}
+            closed={!!folded()}
           />
         </Show>
         <Show when={status() === 'failed' || status() === 'stopped' || props.message?.error}>
@@ -119,13 +124,16 @@ export function Bubble(props: {
         <Collapsible class="mt-1.5">
           <CollapsibleTrigger
             aria-label={`Review ${label().toLowerCase()} question card ${card()?.id}`}
-            class="group flex min-h-9 w-full items-center gap-2 rounded-md border border-border/70 bg-card/60 px-3 py-2 text-left font-mono text-[0.6875rem] text-muted-foreground hover:bg-muted/40 aria-expanded:[&>svg]:rotate-90"
+            class="group flex min-h-9 w-full max-md:min-h-11 items-center gap-2 rounded-md border border-border/70 bg-card/60 px-3 py-2 text-left font-mono text-[0.6875rem] text-muted-foreground hover:bg-muted/40 aria-expanded:[&>svg]:rotate-90"
           >
             <ChevronRight class="size-3.5 shrink-0" />
             <span class="shrink-0">{label()}</span>
             <span class="truncate font-sans text-xs text-foreground/80">
               {card()?.questions?.[0]?.text ?? props.text}
             </span>
+            <Show when={extra() > 0}>
+              <span>+{extra()}</span>
+            </Show>
             <Show when={editable()}>
               <span class="ml-auto group-aria-expanded:hidden">Reopen</span>
             </Show>
@@ -212,17 +220,20 @@ function Time(props: { at: number; class: string }) {
 
 type Receipt = Pick<Message, 'id' | 'at' | 'via' | 'response' | 'text'>
 
-function History(props: { id: number; answer?: Receipt; questions: Question[]; folded: boolean }) {
+function History(props: { id: number; answer?: Receipt; questions: Question[]; closed: boolean }) {
   const via = () => props.answer?.via
   const response = () => props.answer?.response
+  const accent = accentOf('user')
   return (
     <div class="border-t border-border/60 px-3 py-2.5" data-compact-answer={props.answer?.id}>
-      <Show when={!props.folded && props.answer}>
+      <Show when={(!props.closed || via()) && props.answer}>
         {(reply) => (
           <div class="mb-1 flex items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
-            <CornerDownRight class={cn('size-3.5 shrink-0', accentOf('user').name)} />
-            <span class={cn('font-semibold', accentOf('user').name)}>
-              {via() ? '@ultimate answered for you' : 'You answered'}
+            <CornerDownRight class={cn('size-3.5 shrink-0', accent.name)} />
+            <span class={cn('font-semibold', accent.name)}>
+              {via()
+                ? `@ultimate ${props.closed ? 'dismissed it' : 'answered'} for you`
+                : 'You answered'}
             </span>
             <Show when={via()?.entry}>
               {(entry) => (
@@ -245,12 +256,13 @@ function History(props: { id: number; answer?: Receipt; questions: Question[]; f
           const selected = () =>
             response()?.answers.find((a) => a.question === question().text.trim())?.answer
           const values = () => [selected() ?? []].flat()
+          const scale = () => question().scale
           return (
             <div class="flex gap-2 py-1.5 text-[0.8125rem] leading-snug">
               <span class="min-w-4 pt-0.5 font-mono text-[0.6875rem] text-muted-foreground">
                 {number()}
               </span>
-              <div class="min-w-0 flex-1">
+              <div class="min-w-0 flex-1 break-words">
                 <Show when={question().kind !== 'text'} fallback={question().text}>
                   <Collapsible>
                     <CollapsibleTrigger
@@ -272,7 +284,14 @@ function History(props: { id: number; answer?: Receipt; questions: Question[]; f
                               {option.key && `${option.key}. `}
                               {option.label}
                             </span>
+                            {option.label === String(scale()?.min) &&
+                              scale()?.low &&
+                              ` · ${scale()?.low}`}
+                            {option.label === String(scale()?.max) &&
+                              scale()?.high &&
+                              ` · ${scale()?.high}`}
                             {option.detail && ` · ${option.detail}`}
+                            {option.recommended && ' · recommended'}
                             {option.preview && <Markdown text={option.preview} />}
                           </div>
                         )}
@@ -283,7 +302,9 @@ function History(props: { id: number; answer?: Receipt; questions: Question[]; f
                 <Show when={response()}>
                   <Show
                     when={selected()}
-                    fallback={<span class="text-xs text-muted-foreground">Skipped</span>}
+                    fallback={
+                      <span class="mt-0.5 block text-xs text-muted-foreground">Skipped</span>
+                    }
                   >
                     <UserText
                       at={props.answer?.at}
@@ -297,7 +318,7 @@ function History(props: { id: number; answer?: Receipt; questions: Question[]; f
           )
         }}
       </For>
-      <Show when={response() ? response()?.note : !props.folded && props.answer?.text}>
+      <Show when={response() ? response()?.note : (!props.closed || via()) && props.answer?.text}>
         {(text) => (
           <UserText
             at={props.answer?.at}

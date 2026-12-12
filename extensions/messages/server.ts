@@ -31,7 +31,7 @@ import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { append } from './log.ts'
 import { Messages, MessagesApi } from './api.ts'
 import type { Message } from './api.ts'
-import { canAnswer } from '../../lib/message-state.shared.ts'
+import { answerable } from '../../lib/message-state.shared.ts'
 import {
   gist,
   openQuestion,
@@ -92,7 +92,7 @@ async function openMessage(
 async function answer(
   host: ExtensionHost,
   messageId: number,
-  text: string,
+  reply: Reply,
   ctx: Context,
   options: {
     device?: Device
@@ -100,15 +100,22 @@ async function answer(
     call?: { taskId: TaskId; callId: string }
     answeredIn?: ConversationId
     reopen?: boolean
-    response?: Message['response']
   } = {},
 ) {
   if (options.call) {
     const id = await receiptOf(host, options.call, ctx)
     if (id !== undefined) return id
   }
-  const message = await openMessage(host, messageId, ctx, (m) => canAnswer(m, options.reopen))
+  const message = await openMessage(host, messageId, ctx, (m) => answerable(m, options.reopen))
 
+  const note = reply.note?.trim()
+  const response =
+    reply.text === undefined
+      ? {
+          answers: (reply.answers ?? []).map((a) => ({ question: a.question, answer: a.answer })),
+          ...(note ? { note } : {}),
+        }
+      : undefined
   const settledOwnQuestionWithoutWake =
     options.via !== undefined && message.from === options.via.primary
   return send(
@@ -116,7 +123,7 @@ async function answer(
     'user',
     {
       to: `#${message.from}`,
-      text,
+      text: replyText(reply, message.questions ?? []),
       re: messageId,
       ...(settledOwnQuestionWithoutWake ? { reply: false } : {}),
     },
@@ -129,7 +136,7 @@ async function answer(
       ...(options.via ? { via: options.via.via } : {}),
       answeredIn: options.answeredIn,
       reopen: options.reopen,
-      response: options.response,
+      response,
     },
   )
 }
@@ -222,7 +229,9 @@ export const actions = {
     return {
       id: closing
         ? await dismiss(host, messageId as number, ctx, { via, reason: text.trim() })
-        : await answer(host, messageId as number, text.trim(), ctx, { via: { via, primary } }),
+        : await answer(host, messageId as number, { text: text.trim() }, ctx, {
+            via: { via, primary },
+          }),
     }
   }),
   answer: implementAction(AnswerAction, async (args, { host, signal, device, writer }) => {
@@ -232,23 +241,11 @@ export const actions = {
       throw new Error('in names the conversation the card was answered in, a number')
     checkReply(data)
     const ctx = withAbortSignal(signal, BACKGROUND_CONTEXT)
-    const reopen = data.reopen === true
-    const message = await openMessage(host, data.messageId, ctx, (m) => canAnswer(m, reopen))
-    const text = replyText(data, message.questions ?? [])
-    const note = data.note?.trim()
-    const response =
-      data.text === undefined
-        ? {
-            answers: (data.answers ?? []).map((a) => ({ question: a.question, answer: a.answer })),
-            ...(note ? { note } : {}),
-          }
-        : undefined
     return {
-      id: await answer(host, data.messageId, text, ctx, {
+      id: await answer(host, data.messageId, data, ctx, {
         device: writer && device,
         ...(data.in === undefined ? {} : { answeredIn: parseConversationId(data.in) }),
-        reopen,
-        response,
+        reopen: data.reopen === true,
       }),
     }
   }),
@@ -291,7 +288,7 @@ export default function messages(host: ExtensionHost) {
           typeof m.from === 'number' &&
           data.conversations.includes(m.from) &&
           m.at <= concludedAt &&
-          canAnswer(m, true)
+          answerable(m, true)
         ) {
           m.state = 'dismissed'
           m.closed = { concluded: true }
@@ -340,7 +337,7 @@ export default function messages(host: ExtensionHost) {
   })
   host.implement(MessagesApi, {
     answer: (messageId, text, ctx, device, call) =>
-      answer(host, messageId, text, ctx, { device, call }),
+      answer(host, messageId, { text }, ctx, { device, call }),
     openQuestions: async (ctx) =>
       (
         (await host.harness().snapshot(Messages, ROOT_CONVERSATION_ID, ctx))?.messages ?? []

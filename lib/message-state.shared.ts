@@ -21,17 +21,16 @@ export const replacedBy = (message: Status) =>
     ? message.closed.replacedBy
     : undefined
 
-export const answerable = (message: Status) =>
-  openQuestion(message) || (message.to === 'user' && replacedBy(message) !== undefined)
-
 export const canReopen = (message: Status) =>
   message.to === 'user' &&
   message.reply &&
   message.state === 'dismissed' &&
   message.closed === undefined
 
-export const canAnswer = (message: Status, reopen?: boolean) =>
-  answerable(message) || (reopen === true && canReopen(message))
+export const answerable = (message: Status, reopen = false) =>
+  openQuestion(message) ||
+  (message.to === 'user' && replacedBy(message) !== undefined) ||
+  (reopen && canReopen(message))
 
 export const closedWord = (message: Status) =>
   message.state !== 'dismissed' || message.closed === undefined
