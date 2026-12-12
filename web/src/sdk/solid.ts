@@ -82,6 +82,7 @@ export {
   EmptyTranscript,
   entryRenderers,
   ErrorReport,
+  ExtensionDetails,
   ExtensionName,
   FileUpload,
   inboxRenderer,
