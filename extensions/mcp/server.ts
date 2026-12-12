@@ -422,9 +422,21 @@ export default async function mcp(host: ExtensionHost) {
                   `MCP server ${name} is ${server.state}: ${server.error ?? 'not connected'}`,
                 )
               if (!tool) return { output: [{ type: 'text', text: listing(server, match) }] }
+              const input = args ?? {}
+              const listed = server.tools.find((entry) => entry.name === tool)
+              const required = listed?.inputSchema.required
+              if (listed && Array.isArray(required)) {
+                const missing = required.filter(
+                  (key) => typeof key === 'string' && !Object.hasOwn(input, key),
+                )
+                if (missing.length)
+                  return failure(
+                    `Missing required arguments: ${missing.join(', ')}\n${schemaOf(listed)}`,
+                  )
+              }
               const client = server.client
               try {
-                const result = await client.callTool(tool, args ?? {}, {
+                const result = await client.callTool(tool, input, {
                   signal: context.abortSignal,
                   timeoutMs: PROGRESS_RENEWED_CALL_TIMEOUT_MS,
                   onProgress: renewTimeoutOnProgress,

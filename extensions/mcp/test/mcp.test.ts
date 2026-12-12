@@ -31,9 +31,10 @@ const echoTools = [
 ]
 
 /** A Streamable HTTP MCP server with `tools` (by default `echo` and `shout`), answering only requests that carry the
- * token. A call with `{text: 'busy'}` is refused with a 429, as a rate-limited gateway does; `shout` without `text` gets
+ * token. A call with `{text: 'busy'}` is refused with a 429, as a rate-limited gateway does; `shout` without string `text` gets
  * invalid params. Like Tool Gateway, it refuses a tool it does not list with an error result. */
 let initializes = 0
+let calls = 0
 async function serve(token: string, tools: object[] = echoTools) {
   const server = createServer((request, response) => {
     if (request.method !== 'POST') {
@@ -49,6 +50,7 @@ async function serve(token: string, tools: object[] = echoTools) {
     request.on('end', () => {
       const message = JSON.parse(text)
       if (message.method === 'initialize') initializes++
+      if (message.method === 'tools/call') calls++
       const params = message.params ?? {}
       const args = params.arguments ?? {}
       if (message.id === undefined) {
@@ -82,12 +84,12 @@ async function serve(token: string, tools: object[] = echoTools) {
         )
         return
       }
-      if (params.name === 'shout' && args.text === undefined) {
+      if (params.name === 'shout' && typeof args.text !== 'string') {
         response.writeHead(200, { 'content-type': 'application/json' }).end(
           JSON.stringify({
             jsonrpc: '2.0',
             id: message.id,
-            error: { code: -32602, message: 'text is required' },
+            error: { code: -32602, message: 'expected string text' },
           }),
         )
         return
@@ -164,9 +166,20 @@ it('connects configured servers, lists and calls their tools, and isolates a fai
   const refused = await run({ server: 'echo', tool: 'echo', args: {} })
   expect(refused).toMatchObject({ isError: true })
   expect(JSON.stringify(refused)).toContain('echo input: {\\"type\\":\\"object\\"')
-  const shout = await run({ server: 'echo', tool: 'shout', args: { loud: true } })
+  const before = calls
+  for (const args of [undefined, {}, { loud: true }]) {
+    const missing = await run({ server: 'echo', tool: 'shout', args })
+    expect(missing).toMatchObject({ isError: true })
+    expect(calls).toBe(before)
+    expect(JSON.stringify(missing)).toContain('Missing required arguments: text')
+    expect(JSON.stringify(missing)).toContain('shout input:')
+  }
+  expect(await run({ server: 'echo', tool: 'shout', args: { text: '' } })).toMatchObject({
+    isError: false,
+  })
+  const shout = await run({ server: 'echo', tool: 'shout', args: { text: 42 } })
   expect(shout).toMatchObject({ isError: true })
-  expect(JSON.stringify(shout)).toContain('text is required')
+  expect(JSON.stringify(shout)).toContain('expected string text')
   expect(JSON.stringify(shout)).toContain('\\"required\\":[\\"text\\"]')
   const connections = initializes
   expect(await run({ server: 'echo', tool: 'echo', args: { text: 'busy' } })).toMatchObject({
