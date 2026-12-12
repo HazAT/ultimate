@@ -92,10 +92,11 @@ and extensions/claude-code/README.md.
 Then:
 1. Check the prerequisites from README "Start": Node 26, pnpm, Git 2.54 or newer, and a Chromium for the screenshot tools. Tell me
    what is missing and how to install it on my system; ask before installing anything system-wide.
-2. Run `npm install -g ultimate` (or `npx ultimate` once) to get the `ultimate` command; on first run it clones
-   Ultimate at the latest release into ~/.ultimate/clone and installs it. To work on Ultimate itself instead,
-   clone the repository, run `pnpm install`, then `pnpm add -g "$PWD"` (`pnpm setup` first if pnpm's global bin is
-   not on my PATH).
+2. Get the `ultimate` command, either way (ask me which I prefer if I haven't said):
+   - `npm install -g ultimate` (or `npx ultimate` once): on first run it clones Ultimate at the latest
+     release into ~/.ultimate/clone and installs it;
+   - or clone https://github.com/HazAT/ultimate yourself, run `pnpm install`, then `pnpm add -g "$PWD"`
+     (`pnpm setup` first if pnpm's global bin is not on my PATH). It updates to each release the same way.
 3. Model login, per "Recommended models": if `claude auth status` shows I'm logged in to Claude Code, Ultimate
    uses that login and this step is done. For Claude Code, install the CLI and let me run `claude auth login`
    myself; otherwise I log in from Ultimate's command palette (Ctrl+K, ⌘K on macOS) → "Log in to a provider".
