@@ -22,6 +22,7 @@ const harness = vi.hoisted(() => ({
   failPinReads: false,
   release: [] as (() => void)[],
   wide: true,
+  coarse: false,
 }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
@@ -87,7 +88,9 @@ vi.stubGlobal(
   (query: string) =>
     ({
       get matches() {
-        return harness.wide && query.includes('min-width')
+        return query === '(pointer: coarse)'
+          ? harness.coarse
+          : harness.wide && query.includes('min-width')
       },
       addEventListener: (_: string, listener: () => void) => viewportChanges.add(listener),
       removeEventListener: (_: string, listener: () => void) => viewportChanges.delete(listener),
@@ -127,6 +130,7 @@ beforeEach(async () => {
   harness.slowWrites.length = 0
   harness.failPinReads = false
   resize(true)
+  harness.coarse = false
   harness.projects = [
     { name: 'ultimate', url: 'http://127.0.0.1:4747', current: true, busy: 1, waiting: 0 },
     {
@@ -470,6 +474,34 @@ it('opens the picker from the phone button with the rail’s projects grouped by
   expect(dialog.textContent).toContain('This machine')
   expect(dialog.textContent).toContain('toweroffline')
 })
+
+it.each([true, false])(
+  'opens the picker with touch keyboard = %s without changing tap-to-search',
+  async (coarse) => {
+    resize(false)
+    harness.coarse = coarse
+    const container = renderSolid(() => (
+      <>
+        <PhoneButton />
+        <Picker />
+      </>
+    ))
+    await advance(100)
+    container.querySelector<HTMLButtonElement>('[aria-label="Open project picker"]')!.click()
+    await advance(100)
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
+    const input = dialog.querySelector<HTMLInputElement>('[aria-label="Search projects"]')!
+    expect(document.activeElement).toBe(coarse ? dialog : input)
+
+    input.focus()
+    expect(document.activeElement).toBe(input)
+    input.setRangeText('my-app')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await advance(100)
+    expect(dialog.textContent).toContain('My App')
+    expect(dialog.textContent).not.toContain('Ultimate Eval')
+  },
+)
 
 it('unfolds a row’s stats only after resting 400 ms on its swatch, swaps them at once to the next swatch, and folds them on leaving', async () => {
   harness.pinned = true
