@@ -880,6 +880,7 @@ export async function loadExtensions(
           selected.add(name)
           if (directory && file === join(directory, name, 'server.ts')) servers.add(name)
         }
+        if (selected.size === 0) return
         await reload(selected, servers)
       } catch (error) {
         for (const record of records.values())
