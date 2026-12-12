@@ -54,6 +54,7 @@ The compaction nudge (an agent that can compact itself gets one line at N% conte
 automation `compaction-nudge`; change its percent or pause it in its dialog (`extensions/automations/README.md`).
 User config is independent of `ULTIMATE_HOME`. A project's `isolates.worktree` sets its checkouts' `setup` commands and, optionally, where they live (`path`) and
 how they are made and removed (`add`, `remove`); see `extensions/workspaces/README.md`.
+A person's own settings for one project live in `~/.ultimate/projects/<name>-<hash>/settings.json` (the project's home, found by `projectHome`). They apply over the project's committed `.ultimate/settings.json`, key by key, and `mcpServers` merges server by server, so a personal entry such as `{ "my-server": { "disabled": true } }` switches a committed server off for you alone without dropping the project's others. The file is read without the trust decision, because it is yours.
 This repository's `.ultimate/settings.json` holds its isolate setup,
 lander checks and preview model.
 
