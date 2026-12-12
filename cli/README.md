@@ -12,12 +12,11 @@ Thin bootstrapper CLI for [Ultimate](https://github.com/HazAT/ultimate), a local
 ## Usage
 
 ```bash
-npm install -g ultimate
 cd ~/Projects/my-app
-ultimate
+npx ultimate     # or: pnpx ultimate
 ```
 
-Or run once with `npx ultimate`.
+To keep an `ultimate` command instead, `npm install -g ultimate`.
 
 On first run, `ultimate` clones [HazAT/ultimate](https://github.com/HazAT/ultimate) into `~/.ultimate/clone` at the latest `vYYYY.M.PATCH` release tag, runs `pnpm install --frozen-lockfile`, and hands off to `~/.ultimate/clone/bin/ultimate.ts`.
 
