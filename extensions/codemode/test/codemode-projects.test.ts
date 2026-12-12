@@ -45,6 +45,28 @@ it('caps an answer at 1 MiB of encoded JSON, counting multibyte characters as by
   await expect(actions.read({ op: 'trace', args: [] }, ctx)).rejects.toThrow('larger than 1 MiB')
 })
 
+it('limits conversation listings before enforcing the 1 MiB response cap', async () => {
+  const items = Array.from({ length: 5000 }, (_, index) => ({ id: index + 1 }))
+  const cwd = `/workspace/${'x'.repeat(240)}`
+  const host = createTestExtensionHost({
+    conversations: () => items.map(({ id }) => ({ id, cwd, busy: false })),
+    uiState: async () => ({}),
+    harness: () => ({
+      watchTaskGraph: async () => ({ stop: async () => {}, value: { tasks: {} } }),
+      snapshot: async () => undefined,
+      commit: async (read: (tx: unknown) => unknown) =>
+        read({ scanConversations: () => ({ items }) }),
+    }),
+  })
+  const ctx = { host, signal: new AbortController().signal } as ActionContext
+  await expect(actions.read({ op: 'conversations', args: [] }, ctx)).rejects.toThrow(
+    'larger than 1 MiB',
+  )
+  expect(await actions.read({ op: 'conversations', args: [{ limit: 1 }] }, ctx)).toEqual([
+    expect.objectContaining({ id: 5000, cwd }),
+  ])
+})
+
 it("answers another project's read of an exported document, and refuses an unknown kind", async () => {
   const todos = { definition: { kind: 'todos', initial: () => ({ next: 1, items: [] }) } }
   const host = createTestExtensionHost({
