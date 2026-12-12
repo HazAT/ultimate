@@ -27,7 +27,7 @@ import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
 import { ChildFailures, Standing } from '../subagents/api.ts'
 import { RunFailed } from '../inbox/api.ts'
-import { WatchdogApi } from './api.ts'
+import { Recover, WatchdogApi } from './api.ts'
 import type { ReportedFailure } from './api.ts'
 import type { Failure } from './refs.ts'
 import { FailureEntry, LeftOutEntry, StandingFailureEntry } from './entries.shared.ts'
@@ -500,10 +500,14 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
       const cutOffBySleep =
         providerError &&
         wake.asleep(Math.max(task.startedAt ?? end, end - SLEEP_CUTS_OFF_WITHIN_MS), end)
-      const { retries, previous } = await continuedFrom(tx, recipient, runInputs)
-      const { hint, temporary }: { hint?: string; temporary: boolean } = cutOffBySleep
-        ? { temporary: true }
-        : (repeatedStall(error, previous) ?? diagnose(error, info.assistant))
+      const recovered = await host.want(Recover)?.recover(tx, child.id, error)
+      const { retries, previous } = recovered
+        ? { retries: 0, previous: undefined }
+        : await continuedFrom(tx, recipient, runInputs)
+      const { hint, temporary }: { hint?: string; temporary: boolean } =
+        recovered || cutOffBySleep
+          ? { temporary: true }
+          : (repeatedStall(error, previous) ?? diagnose(error, info.assistant))
       await tx.createTask(
         Watchdog,
         {
@@ -517,7 +521,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
           retried: retries > 0,
           retries,
           temporary,
-          until: end + retryDelay(retries),
+          until: recovered ? end : end + retryDelay(retries),
           ...(cutOffBySleep ? { cutOffBySleep: true as const } : {}),
         },
         { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },
