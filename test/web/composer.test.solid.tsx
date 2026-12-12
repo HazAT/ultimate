@@ -53,7 +53,7 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
   }
 })
 
-import { fillComposer, getDraft } from '../../web/src/app/drafts.ts'
+import { composerDraft, fillComposer, getDraft } from '../../web/src/app/drafts.ts'
 import { Composer } from '../../web/src/app/composer.solid.tsx'
 import { Dock, StatusLine } from '../../web/src/app/shell.solid.tsx'
 import { registry, store, uiState } from '../../web/src/sdk/client.ts'
@@ -604,4 +604,77 @@ it('a transcript that arrives after the box switched drafts lands in the draft i
   expect(getDraft('dictated-a').get().text).toBe('late words')
   expect(getDraft('dictated-b').get().text).toBe('')
   await registry.setLoaders({})
+})
+
+it('stands a marker in for a big paste and sends the full text, keeping the marker over a failed send', async () => {
+  await show(14)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  const editor = container.querySelector<HTMLTextAreaElement>('#composer-input')!
+  const log = Array.from({ length: 120 }, (_, at) => `frame ${at}`).join('\r\n')
+  const full = `why: ${log.replaceAll('\r\n', '\n')}`
+  const paste = async (text: string) => {
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { items: [], getData: (type: string) => (type === 'text/plain' ? text : '') },
+    })
+    editor.dispatchEvent(event)
+    await settle()
+    flush()
+    return event.defaultPrevented
+  }
+  await act([{ ref: 'Prompt for conversation #14', action: 'setValue', args: ['why: '] }])
+  editor.setSelectionRange(5, 5)
+  expect(await paste('short')).toBe(false)
+  expect(await paste(log)).toBe(true)
+  expect(editor.value).toBe('why: \u200b[paste\u00a0#1\u00a0+120\u00a0lines]')
+  expect(container.querySelector('[data-ui="prompt-pastes"]')?.textContent).toContain(
+    '#1 · 120 lines',
+  )
+  expect(localStorage.getItem('ultimate.draft.14')).toBe(full)
+  expect(composerDraft(14).text).toBe(full)
+  editor.setSelectionRange(editor.value.length, editor.value.length)
+  editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }))
+  await settle()
+  flush()
+  expect(editor.value).toBe('why: ')
+  editor.setSelectionRange(5, 5)
+  await paste(log)
+  harness.failSubmit = true
+  await act([{ ref: 'Send prompt to conversation #14', action: 'press' }])
+  expect(editor.value).toBe('why: \u200b[paste\u00a0#1\u00a0+120\u00a0lines]')
+  harness.failSubmit = false
+  await act([{ ref: 'Send prompt to conversation #14', action: 'press' }])
+  expect(submits().map(({ body }) => body)).toEqual([
+    { text: full, images: [] },
+    { text: full, images: [] },
+  ])
+  expect(getDraft(14).get()).toMatchObject({ text: '', pastes: [] })
+})
+
+it('sends what another tab left in place of a marker, never a paste of its own', async () => {
+  await show(15)
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  const editor = container.querySelector<HTMLTextAreaElement>('#composer-input')!
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', {
+    value: { items: [], getData: () => 'mine\n'.repeat(30) },
+  })
+  editor.dispatchEvent(event)
+  await settle()
+  flush()
+  expect(editor.value).toBe('\u200b[paste\u00a0#1\u00a0+31\u00a0lines]')
+  await show(16)
+  localStorage.setItem('ultimate.draft.15', 'the other tab’s words')
+  await show(15)
+  await settle()
+  flush()
+  expect(document.querySelector<HTMLTextAreaElement>('#composer-input')!.value).toBe(
+    'the other tab’s words',
+  )
+  await act([{ ref: 'Send prompt to conversation #15', action: 'press' }])
+  expect(submits().at(-1)?.body).toEqual({ text: 'the other tab’s words', images: [] })
 })

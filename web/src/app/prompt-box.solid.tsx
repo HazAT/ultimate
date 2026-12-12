@@ -35,10 +35,14 @@ import {
   createLocalDraft,
   getDraft,
   insertIntoDraft,
+  sendable,
   setDraftText,
   storedText,
 } from './drafts.ts'
 import type { Draft, DraftStore } from './drafts.ts'
+import { PasteMarks } from './paste-marks.solid.tsx'
+import { deletePasteAt, insertPaste, overLimit } from './text-paste.ts'
+import type { Paste } from './text-paste.ts'
 
 const androidImagePasteStyle: JSX.CSSProperties = {
   '-webkit-user-modify': 'read-write',
@@ -80,8 +84,8 @@ function createDraftState(props: PromptBoxProps) {
     const unsubscribe = current.subscribe(() => setChanges((n) => n + 1))
     if (!current.key) return unsubscribe
     const stored = storedText(current)
-    if (stored !== current.get().text)
-      current.set({ text: stored, revision: current.get().revision + 1 })
+    if (stored !== sendable(current.get()))
+      current.set({ text: stored, pastes: [], revision: current.get().revision + 1 })
     return unsubscribe
   })
   return { draft, value, bound }
@@ -148,7 +152,7 @@ export function PromptBox(props: PromptBoxProps) {
     const who = writerNow()
     current.set({ sending: true, error: undefined })
     const input = {
-      text: withAttachments(submitted.text.trim(), submitted.files),
+      text: withAttachments(sendable(submitted).trim(), submitted.files),
       images: submitted.images.map(({ data, mimeType }) => ({
         data,
         mimeType,
@@ -162,17 +166,54 @@ export function PromptBox(props: PromptBoxProps) {
       if (current.get().images === submitted.images) current.set({ images: [] })
       if (current.get().files === submitted.files) current.set({ files: [] })
     } catch (failure) {
-      if (current.key && current.get().revision === submitted.revision)
-        current.set({ text: localStorage.getItem(current.key) ?? '' })
+      const changedElsewhere = storedText(current) !== sendable(submitted)
+      if (current.key && current.get().revision === submitted.revision && changedElsewhere)
+        current.set({ text: storedText(current), pastes: [] })
       setError(errorMessage(failure))
     } finally {
       current.set({ sending: false })
     }
   }
 
+  function placePastes(
+    field: HTMLTextAreaElement,
+    next: { text: string; pastes: Paste[]; caret: number },
+  ) {
+    setDraftText(draft(), next.text, next.pastes)
+    requestAnimationFrame(() => field.setSelectionRange(next.caret, next.caret))
+  }
+
+  function onPaste(event: ClipboardEvent & { currentTarget: HTMLTextAreaElement }) {
+    void attach.paste(event)
+    const block = (event.clipboardData?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n')
+    if (event.defaultPrevented || props.onValue || !overLimit(block)) return
+    event.preventDefault()
+    const field = event.currentTarget
+    const { text: current, pastes } = draft().get()
+    placePastes(
+      field,
+      insertPaste(current, field.selectionStart, field.selectionEnd, block, pastes),
+    )
+  }
+
+  function deletesPaste(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
+    const field = event.currentTarget
+    const deleting = event.key === 'Backspace' || event.key === 'Delete'
+    const editable = !field.readOnly && !field.disabled && !props.onValue
+    if (!deleting || !editable || field.selectionStart !== field.selectionEnd) return false
+    const { text: current, pastes } = draft().get()
+    const direction = event.key === 'Backspace' ? 'backward' : 'forward'
+    const next = deletePasteAt(current, field.selectionStart, direction, pastes)
+    if (!next) return false
+    event.preventDefault()
+    placePastes(field, next)
+    return true
+  }
+
   function onKeyDown(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
     if (event.isComposing || (event.key === 'Escape' && escapeHeld())) return
     if (props.onKeyDown?.(event)) return
+    if (deletesPaste(event)) return
     if (event.key !== 'Enter' || event.shiftKey) return
     const touchReturnInsertsNewline =
       !props.minimal && touchKeyboard() && !event.metaKey && !event.ctrlKey
@@ -368,9 +409,23 @@ export function PromptBox(props: PromptBoxProps) {
     </Button>
   )
   const status = () => value().error ?? props.blocked ?? props.hint
+  const marked = () => !heard() && value().pastes.length > 0
   const editorWithHeard = () => (
     <div class={cn('grid', minimal() && 'min-w-48 flex-1')}>
       {textarea()}
+      <Show when={marked()}>
+        <PasteMarks
+          class={cn(
+            minimal()
+              ? 'max-h-60 px-3 py-1.5 text-[13px]'
+              : 'max-h-80 px-3.5 pt-3 pb-1 text-[14px]',
+            props.disabled && 'opacity-60',
+          )}
+          editor={() => editor}
+          pastes={value().pastes}
+          text={text()}
+        />
+      </Show>
       <Show when={heard()}>
         {(words) => (
           <div
@@ -414,7 +469,7 @@ export function PromptBox(props: PromptBoxProps) {
       autoResize
       class={cn(
         'block min-h-0 w-full resize-none rounded-none border-0 bg-transparent font-sans leading-relaxed outline-none [grid-area:1/1] focus-visible:border-0 focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-60',
-        heard() && 'text-transparent caret-foreground',
+        (heard() || marked()) && 'text-transparent caret-foreground',
         minimal()
           ? 'max-h-60 min-w-48 flex-1 px-3 py-1.5 text-[0.8125rem]'
           : 'max-h-80 px-3.5 pt-3 pb-1 text-[0.875rem]',
@@ -424,7 +479,7 @@ export function PromptBox(props: PromptBoxProps) {
       disabled={!!props.disabled}
       id={props.id}
       onKeyDown={onKeyDown}
-      onPaste={(event) => void attach.paste(event)}
+      onPaste={onPaste}
       onValueChange={(next, details) => {
         if (setDraftText(draft(), next)) return
         details.cancel()
