@@ -1,3 +1,4 @@
+import { sliceWhole, sliceWholeEnd } from '../../lib/format.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type {
   ConversationId,
@@ -41,23 +42,24 @@ export function searchHit(entry: EntryRecord, text: string, options: SearchOptio
   const at = json.indexOf(text)
   if (at < 0) return undefined
   if (options.full) return entry
-  const start = Math.max(0, at - 80)
-  const end = Math.min(json.length, at + text.length + 120)
+  const before = json.slice(0, at)
+  const after = json.slice(at)
+  const end = text.length + 120
   const time = entry.model?.[0]?.timestamp
   return {
     conversation: entry.conversationId,
     id: entry.id,
     kind: entry.kind,
     ...(typeof time === 'number' && { at: new Date(time).toISOString() }),
-    excerpt: `${start > 0 ? '…' : ''}${json.slice(start, end)}${end < json.length ? '…' : ''}`,
+    excerpt: `${before.length > 80 ? '…' : ''}${sliceWholeEnd(before, 80)}${sliceWhole(after, end)}${after.length > end ? '…' : ''}`,
   }
 }
 
 export type EntriesOptions = { kinds?: string[]; limit?: number; before?: EntryId; full?: boolean }
 
-const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text)
+const cut = (text: string, max: number) => (text.length > max ? `${sliceWhole(text, max)}…` : text)
 const toolResultHeadAndExitStatusTail = (text: string) =>
-  `${text.slice(0, 300)}\n…\n${text.slice(-700)}`
+  `${sliceWhole(text, 300)}\n…\n${sliceWholeEnd(text, 700)}`
 
 export function compactEntry(entry: EntryRecord) {
   const message = entry.model?.[0] as

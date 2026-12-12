@@ -1,3 +1,4 @@
+import { sliceWholeEnd } from '../../lib/format.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
 import { createHash } from 'node:crypto'
@@ -428,7 +429,10 @@ export function workspaces(host: Host) {
               String(task.input.id)
             ]
             saved.state = 'failed'
-            saved.error = (error instanceof Error ? error.message : String(error)).slice(-4000)
+            saved.error = sliceWholeEnd(
+              error instanceof Error ? error.message : String(error),
+              4000,
+            )
             return { status: 'terminal', outcome: { status: 'completed', result: null } }
           }, context)
         }

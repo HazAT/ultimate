@@ -1,3 +1,4 @@
+import { sliceWhole } from '../lib/format.shared.ts'
 import { appendFileSync } from 'node:fs'
 import { stripVTControlCharacters } from 'node:util'
 import { createLogUpdate } from 'log-update'
@@ -5,7 +6,7 @@ import type { CoreReport } from '../server/supervisor-protocol.ts'
 
 const terminalSafeText = (text: string) =>
   stripVTControlCharacters(text).replace(/(?![\t\n\u0080-\u009f])\p{Cc}/gu, '')
-const row = (text: string) => terminalSafeText(text).replaceAll('\n', ' ').slice(0, 240)
+const row = (text: string) => sliceWhole(terminalSafeText(text).replaceAll('\n', ' '), 240)
 
 export function dashboard(logPath: string, output: NodeJS.WriteStream = process.stdout) {
   const tty = output.isTTY

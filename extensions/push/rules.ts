@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import type { OverviewRow } from '../conversations/types.ts'
 import type { Message, Question } from '../messages/api.ts'
 import type { LandedData } from '../workspaces/api.ts'
@@ -20,7 +21,7 @@ const preview = (text: string) => {
       .split('\n')
       .find((each) => each.trim()) ?? ''
   ).trim()
-  return line.length > 180 ? `${line.slice(0, 179)}…` : line
+  return line.length > 180 ? `${sliceWhole(line, 179)}…` : line
 }
 
 function recommended(question: Question): Answer['answer'] | undefined {

@@ -8,6 +8,7 @@ import { readJson, writeJson } from '../../lib/json-file.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import { corePath, packagePath } from '../../lib/layers.ts'
 import { acquireLock } from '../../lib/lock.ts'
+import { sliceWhole } from '../../lib/format.shared.ts'
 import type { Channel, Layers, UpdateState } from './refs.ts'
 
 export { compareVersion, parseVersion, pickLatestReleaseTag }
@@ -275,7 +276,7 @@ export async function summaryFor(
   const cached = await readJson<{ range?: string; lines?: string[] }>(file, {})
   if (cached.range === range) return cached.lines?.length ? cached.lines : undefined
   if (!askWhenNotPolling) return undefined
-  const text = await askWhenNotPolling((await commitMessages()).slice(0, SUMMARY_INPUT_CAP)).catch(
+  const text = await askWhenNotPolling(sliceWhole(await commitMessages(), SUMMARY_INPUT_CAP)).catch(
     meansNone,
   )
   const attemptedSummaryLines = text === undefined ? [] : summaryLines(text)

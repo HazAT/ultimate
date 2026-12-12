@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { parseEntryId, parseTaskId } from '../../lib/ids.shared.ts'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { parseConversationId } from '../../lib/ids.shared.ts'
@@ -23,7 +24,7 @@ import { MessageSent } from '../messages/api.ts'
 import { Started } from '../subagents/api.ts'
 
 const SUMMARY = 200
-const cut = (text: string) => (text.length > SUMMARY ? `${text.slice(0, SUMMARY - 1)}…` : text)
+const cut = (text: string) => (text.length > SUMMARY ? `${sliceWhole(text, SUMMARY - 1)}…` : text)
 
 function eventRow(event: EventRecord): SystemRow {
   return {
