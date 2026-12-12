@@ -136,25 +136,15 @@ async function fixture() {
 
 it('fires a schedule into its subscriber and supports pause, run and delete', async () => {
   const f = await fixture()
-  const target = await f.opened.harness.commit(async (tx) => {
-    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
-    await configure(tx, child.id, {})
-    return child
-  }, context)
+  const target = await f.subscriber()
   const a = (await f.action('create', {
     name: 'Wake',
     schedule: 'every 2s',
-    subscribers: [target.id],
+    subscribers: [target],
   })) as Automation
-  const fired = async () => {
-    const conversation = (await f.opened.harness.conversation(target.id, context))!
-    return (await conversation.context(context)).entries.filter(
-      (e) => e.conversationId === target.id && e.kind === 'automations.fired',
-    )
-  }
-  await until(async () => (await fired()).length > 0)
+  await until(async () => (await f.fired(target)).length > 0)
   await f.action('pause', { id: a.id })
-  expect((await fired())[0].data).toEqual({ id: a.id, name: 'Wake', text: '' })
+  expect((await f.fired(target))[0].data).toEqual({ id: a.id, name: 'Wake', text: '' })
   const fires = (await f.records())[0].fires
   expect(fires).toBeGreaterThan(0)
   await vi.advanceTimersByTimeAsync(2200)
@@ -186,25 +176,15 @@ it("lists in each conversation's prompt only the automations that concern it", a
 it('wakes a promptless schedule fire without a dangling colon, naming the schedule', async () => {
   // The wake used to read `Automation A1 "Watch" fired: ` with an empty body.
   const f = await fixture()
-  const target = await f.opened.harness.commit(async (tx) => {
-    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
-    await configure(tx, child.id, {})
-    return child
-  }, context)
+  const target = await f.subscriber()
   const a = (await f.action('create', {
     name: 'Watch',
     schedule: 'every 30m',
-    subscribers: [target.id],
+    subscribers: [target],
   })) as Automation
   await f.action('run', { id: a.id })
-  const fired = async () => {
-    const conversation = (await f.opened.harness.conversation(target.id, context))!
-    return (await conversation.context(context)).entries.filter(
-      (e) => e.conversationId === target.id && e.kind === 'automations.fired',
-    )
-  }
-  await until(async () => (await fired()).length === 1)
-  expect((await fired())[0].model?.[0]?.content).toBe(
+  await until(async () => (await f.fired(target)).length === 1)
+  expect((await f.fired(target))[0].model?.[0]?.content).toBe(
     `Automation ${a.id} "Watch" fired (Every 30 minutes)`,
   )
 })
@@ -231,28 +211,18 @@ it('names who set it up in the fire and keeps the last fires with their recipien
 it('tells a woken branch that an empty answer sends nothing to its starter', async () => {
   // A monitor branch sent "No change." to its starter every 30 minutes for hours: nothing told it that ending with no text stays quiet.
   const f = await fixture()
-  const target = await f.opened.harness.commit(async (tx) => {
-    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
-    await configure(tx, child.id, {})
-    return child
-  }, context)
+  const target = await f.subscriber()
   f.provided.set('workspaces.branches', {
-    starter: async (id: ConversationId) => (id === target.id ? 34 : undefined),
+    starter: async (id: ConversationId) => (id === target ? 34 : undefined),
   })
   const a = (await f.action('create', {
     name: 'Watch',
     schedule: 'every 30m',
-    subscribers: [target.id],
+    subscribers: [target],
   })) as Automation
   await f.action('run', { id: a.id })
-  const fired = async () => {
-    const conversation = (await f.opened.harness.conversation(target.id, context))!
-    return (await conversation.context(context)).entries.filter(
-      (e) => e.conversationId === target.id && e.kind === 'automations.fired',
-    )
-  }
-  await until(async () => (await fired()).length === 1)
-  expect((await fired())[0].model?.[0]?.content).toBe(
+  await until(async () => (await f.fired(target)).length === 1)
+  expect((await f.fired(target))[0].model?.[0]?.content).toBe(
     `Automation ${a.id} "Watch" fired (Every 30 minutes)\nYour final answer reaches #34. When nothing needs its attention, end your turn with no text: an empty answer sends nothing.`,
   )
 })
@@ -275,15 +245,9 @@ it('skips the recorded lander conversation whatever its label says', async () =>
     schedule: 'every 2s',
     subscribers: [lander, other],
   })) as Automation
-  const fired = async (id: ConversationId) => {
-    const conversation = (await f.opened.harness.conversation(id, context))!
-    return (await conversation.context(context)).entries.filter(
-      (e) => e.conversationId === id && e.kind === 'automations.fired',
-    )
-  }
-  await until(async () => (await fired(other)).length > 0)
+  await until(async () => (await f.fired(other)).length > 0)
   await f.action('pause', { id: a.id })
-  expect(await fired(lander)).toEqual([])
+  expect(await f.fired(lander)).toEqual([])
   // History named the skipped lander as a recipient when it resolved them at fire time instead of at delivery.
   await until(async () =>
     (await f.records()).find((each) => each.id === a.id)!.history!.every((fire) => fire.to.length),

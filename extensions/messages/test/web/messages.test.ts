@@ -1,5 +1,5 @@
 import type { EntryRecord, EntryId, ConversationId } from '@earendil-works/pi-durable'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   answerTo,
   answeredMessages,
@@ -20,10 +20,6 @@ import {
 } from '../../data.web.ts'
 import type { Message } from '../../refs.ts'
 import { questionsOf } from '../../waiting.web.ts'
-
-vi.mock('../../../lineage/ui.tsx', async () => import('../../../lineage/refs.ts'))
-vi.mock('../../../workspaces/ui.tsx', async () => import('../../../workspaces/refs.ts'))
-vi.mock('../../../subagents/ui.tsx', async () => import('../../../subagents/refs.ts'))
 
 const response = (id: number, calls: string[]) =>
   ({
@@ -53,7 +49,7 @@ describe('offscreen', () => {
   })
 })
 
-it('keeps inherited branch questions out of a side chat, but still tracks its own questions', () => {
+it('keeps inherited questions out of a fork, but still tracks its own questions', () => {
   const branchQuestion: Message = {
     id: 1,
     from: 4 as ConversationId,

@@ -106,9 +106,12 @@ the judgment calls that need an agent (and, where unclear, the user).
    - Inspect `<project>/.ultimate/settings.json` and `~/.ultimate/settings.json` (if `~/.ultimate/settings.json` is a
      symlink into a separate dotfiles or config repository, report what needs changing instead of editing through it).
    - Remove deleted extension names from `extensions.enable` and `extensions.disable` so startup stops emitting
-     "Unknown extension" notices: `acp`, `antigravity`, `debug`, `dream`, `health`, `info`, `keep-warm`, `notices`,
-     `page-agent`, `phase`, `plan`, `presence`, `questions`, `reel`, `review`, `screen-recorder`, `sender`, `share`,
-     `side-chat`, `splash`, `todos`, `video`, `viewers`.
+     "Unknown extension" notices: `acp`, `antigravity`, `debug`, `dream`, `health`, `info`, `notices`, `page-agent`,
+     `phase`, `plan`, `presence`, `questions`, `reel`, `review`, `screen-recorder`, `sender`, `share`, `side-chat`,
+     `splash`, `todos`, `video`, `viewers`.
+   - Do not remove `keep-warm` from either list. Keep Warm is on by default, so removing it from `extensions.disable`
+     would turn pings back on and use the user's plan. The old `keep-warm.ping` task is retired; `keep-warm.ping`
+     is now an event, and the current task is `keep-warm.renew`.
    - Remove retired `compaction.nudge` (now managed by the `compaction-nudge` automation). Keep personal
      `modelFamilies.families` overrides in `~/.ultimate/settings.json` rather than project settings.
 

@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import type { Message } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
-import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
 import { defineTask } from '@earendil-works/pi-durable'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, beforeAll, expect } from 'vitest'
@@ -97,12 +96,6 @@ export const said = (messages: readonly Message[]) =>
     .filter((message) => message.role !== 'system')
     .map((message) => [message.role, textOf(message.content)])
 
-export const tallyTokens = async (server: Server, id: ConversationId) =>
-  (await (await server.harness.conversation(id, context))!.context(context)).messages.reduce(
-    (sum, message) => sum + estimateMessageTokens(message),
-    0,
-  )
-
 export const image = { type: 'image', data: 'aW1n', mimeType: 'image/png' } as const
 
 /** A second top-level conversation with the root's model. */
@@ -121,11 +114,6 @@ export const ask = async (server: Server, id: ConversationId, content: string) =
       context,
     )
   ).wait(context)
-
-export const kinds = async (server: Server, id: ConversationId) =>
-  (await (await server.harness.conversation(id, context))!.context(context)).entries.map(
-    (entry) => entry.kind,
-  )
 
 export const anchor = defineTask<null, { phase: 'done' }, null>({
   name: 'lineage-test.anchor',
