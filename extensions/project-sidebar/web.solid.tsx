@@ -85,23 +85,22 @@ function Sidebar() {
     }
   }
   function row(project: () => Project, section: () => string) {
-    const p = project
-    const name = () => prettyName(p().name)
-    const appearance = () => layout()?.appearance[p().id]
+    const name = () => prettyName(project().name)
+    const appearance = () => layout()?.appearance[project().id]
     const href = () =>
       local
-        ? p().url
-        : p().tailnetPort
-          ? `${location.protocol}//${location.hostname}:${p().tailnetPort}/`
+        ? project().url
+        : project().tailnetPort
+          ? `${location.protocol}//${location.hostname}:${project().tailnetPort}/`
           : undefined
     const label = () => (
       <span class="flex min-w-0 flex-1 flex-col text-left">
         <span class="truncate text-[0.8125rem] font-medium">{name()}</span>
         <Show
-          when={p().repo}
+          when={project().repo}
           fallback={
             <span class="truncate text-xs text-muted-foreground">
-              {p().url ? 'Running' : 'Stopped'}
+              {project().url ? 'Running' : 'Stopped'}
             </span>
           }
         >
@@ -111,20 +110,20 @@ function Sidebar() {
     )
     const customize = () => {
       setError()
-      setEdit({ project: p(), section: section() })
+      setEdit({ project: project(), section: section() })
     }
     return (
       <div
         class={cn(
           'group relative mx-1.5 flex h-11 items-center gap-2 rounded-lg px-2 hover:bg-sidebar-accent',
-          p().current && 'bg-sidebar-accent',
+          project().current && 'bg-sidebar-accent',
         )}
         onDragOver={(e) => {
           if (dragged) e.preventDefault()
         }}
         onDrop={(e) => {
           e.preventDefault()
-          drop(section(), p().id)
+          drop(section(), project().id)
         }}
       >
         <Button
@@ -139,7 +138,7 @@ function Sidebar() {
             fallback={
               <Show
                 when={appearance()?.color}
-                fallback={<ProjectSwatch folder={p().name} class="h-6 w-4 rounded-md" />}
+                fallback={<ProjectSwatch folder={project().name} class="h-6 w-4 rounded-md" />}
               >
                 {(color) => <span class="h-6 w-4 rounded-md" style={{ background: color() }} />}
               </Show>
@@ -152,16 +151,16 @@ function Sidebar() {
         </Button>
         <Show when={wide()}>
           <Show
-            when={!p().current && href()}
+            when={!project().current && href()}
             fallback={
-              <Show when={local && !p().url && !p().current} fallback={label()}>
+              <Show when={local && !project().url && !project().current} fallback={label()}>
                 <Button
                   size={null}
                   variant={null}
                   class="min-w-0 flex-1"
                   disabled={pending()}
                   aria-label={'Start ' + name()}
-                  onClick={() => void wake(p())}
+                  onClick={() => void wake(project())}
                 >
                   {label()}
                 </Button>
@@ -171,7 +170,7 @@ function Sidebar() {
             {(link) => (
               <a
                 href={link()}
-                title={p().id}
+                title={project().id}
                 class="min-w-0 flex-1 rounded outline-offset-2"
                 onClick={(e) => {
                   if (!e.metaKey && !e.ctrlKey) openProject(link())
@@ -181,9 +180,11 @@ function Sidebar() {
               </a>
             )}
           </Show>
-          <Show when={p().questions || p().busy}>
-            <span class={cn('text-xs', p().questions ? 'text-warning' : 'text-muted-foreground')}>
-              {p().questions ? p().questions + '?' : p().busy + ' active'}
+          <Show when={project().questions || project().busy}>
+            <span
+              class={cn('text-xs', project().questions ? 'text-warning' : 'text-muted-foreground')}
+            >
+              {project().questions ? project().questions + '?' : project().busy + ' active'}
             </span>
           </Show>
           <span
@@ -191,7 +192,7 @@ function Sidebar() {
             title="Drag to move"
             class="cursor-grab text-muted-foreground"
             onDragStart={(e) => {
-              dragged = p().id
+              dragged = project().id
               e.dataTransfer?.setData('text/plain', name())
             }}
             onDragEnd={() => {

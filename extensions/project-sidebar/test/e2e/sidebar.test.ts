@@ -42,6 +42,20 @@ it('organizes a project, keeps the layout on reload and opens Launcher', async (
     await button('Unpin sidebar').waitFor()
     expect(await work.getByRole('button', { name: /^Customize / }).count()).toBe(1)
     await work.locator('[style*="rgb(184, 121, 132)"]').waitFor()
+    await work.locator('[draggable="true"]').dragTo(rail.getByText('General', { exact: true }))
+    const general = rail.locator('section').filter({ hasText: 'General' })
+    await general.getByRole('button', { name: /^Customize / }).click()
+    await page.getByLabel('Upload icon').setInputFiles({
+      name: 'project.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aIh0AAAAASUVORK5CYII=',
+        'base64',
+      ),
+    })
+    await page.getByAltText('Project icon', { exact: true }).waitFor()
+    await button('Save').click()
+    await general.locator('img').waitFor()
     await rail.getByRole('button', { name: 'New project' }).click()
     await page.locator('[data-launcher-dialog]').waitFor()
   } finally {
