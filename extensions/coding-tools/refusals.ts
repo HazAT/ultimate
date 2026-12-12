@@ -27,7 +27,7 @@ const secretReaders = new Set([
   'python3',
   'node',
 ])
-const longestPoll = 30
+export const longestPoll = 30
 
 type Word = NonNullable<Command['name']>
 type WordPart = NonNullable<Word['parts']>[number]
@@ -168,11 +168,7 @@ function seconds(duration: string) {
   return Number(match[1]) * { '': 1, s: 1, m: 60, h: 3600, d: 86400 }[match[2]]!
 }
 
-function commandRefusal(
-  command: Command,
-  flags: { interruptible?: boolean; background?: boolean },
-  homes: readonly string[],
-): string | undefined {
+function commandRefusal(command: Command, homes: readonly string[]): string | undefined {
   const all = program(command)
   const [name = '', ...args] = all
   if (
@@ -182,11 +178,6 @@ function commandRefusal(
     return `\`${name}\` stops processes by name or port, which hits other conversations' servers or Ultimate itself. Stop a process you started with \`background: true\` by its process group: \`kill -- -<pgid>\`, with the pgid from that call's result (\`Started in the background as process group <pgid>\`); leave processes you did not start alone.`
   if (httpClients.has(name) && /^\/api\/restart\/?$/.test(onlyRequestUrl(args)?.pathname ?? ''))
     return 'Restarting the host through `/api/restart` skips the checks the `restart` tool makes. Call the `restart` tool instead, after the change has landed in the running clone.'
-  if (name === 'sleep' && !flags.interruptible && !flags.background) {
-    const total = args.reduce((sum, arg) => sum + (seconds(arg) ?? 0), 0)
-    if (total > longestPoll)
-      return `A sleep of ${total} s blocks steering for that long. To wait or poll, pass \`interruptible: true\` and sleep at most ${longestPoll} s per check; for a long-running process, start it with \`background: true\` and end your turn: its exit wakes you.`
-  }
   const words = command.args.slice(command.args.length - args.length)
   const operands = !secretReaders.has(name)
     ? []
@@ -201,14 +192,13 @@ function commandRefusal(
   return undefined
 }
 
-function nodeRefusal(
+function firstCommandMatch(
   node: PipelineNode | CompoundList | Statement,
-  flags: { interruptible?: boolean; background?: boolean },
-  homes: readonly string[],
+  visit: (command: Command) => string | undefined,
 ): string | undefined {
   const each = (nodes: readonly (PipelineNode | CompoundList | Statement)[]) => {
     for (const child of nodes) {
-      const found = nodeRefusal(child, flags, homes)
+      const found = firstCommandMatch(child, visit)
       if (found) return found
     }
     return undefined
@@ -217,17 +207,17 @@ function nodeRefusal(
     case 'Statement':
       return node.command.type === 'AndOr'
         ? each(node.command.commands)
-        : nodeRefusal(node.command, flags, homes)
+        : firstCommandMatch(node.command, visit)
     case 'CompoundList':
       return each(node.commands)
     case 'Command':
-      return commandRefusal(node, flags, homes)
+      return visit(node)
     case 'Pipeline':
       return each(node.commands)
     case 'Redirected':
     case 'Time':
     case 'Negation':
-      return node.command ? nodeRefusal(node.command, flags, homes) : undefined
+      return node.command ? firstCommandMatch(node.command, visit) : undefined
     case 'While':
       return each([node.clause, node.body])
     case 'Subshell':
@@ -235,16 +225,14 @@ function nodeRefusal(
     case 'For':
     case 'Select':
     case 'ArithmeticFor':
-      return nodeRefusal(node.body, flags, homes)
+      return firstCommandMatch(node.body, visit)
     case 'If':
       return each([node.clause, node.then, ...(node.else ? [node.else] : [])])
     case 'Case':
       return each(node.items.map((item) => item.body))
     case 'Function':
     case 'Coproc':
-      return node.body.type === 'Command'
-        ? commandRefusal(node.body, flags, homes)
-        : nodeRefusal(node.body, flags, homes)
+      return node.body.type === 'Command' ? visit(node.body) : firstCommandMatch(node.body, visit)
     case 'TestCommand':
     case 'ArithmeticCommand':
     default:
@@ -254,7 +242,7 @@ function nodeRefusal(
 
 export function bashRefusal(
   command: string,
-  flags: { interruptible?: boolean; background?: boolean },
+  flags: { background?: boolean },
   homes: readonly string[],
 ): string | undefined {
   const script = parse(command)
@@ -265,10 +253,22 @@ export function bashRefusal(
       ? 'With `background: true`, leave out the trailing `&`: the shell would exit at once, and its process group would be stopped with the command in it.'
       : 'A command ending in `&` leaves a process no one stops or hears from. Pass `background: true` instead: it starts the command in its own process group, returns its log and kill command, and wakes you when it ends.'
   for (const statement of script.commands) {
-    const found = nodeRefusal(statement, flags, homes)
+    const found = firstCommandMatch(statement, (node) => commandRefusal(node, homes))
     if (found) return found
   }
   return undefined
+}
+
+export function sleepsLong(command: string) {
+  const script = parse(command)
+  if (script.errors?.length) return false
+  const sleep = (node: Command) => {
+    const [name, ...args] = program(node)
+    if (name !== 'sleep') return undefined
+    const total = args.reduce((sum, arg) => sum + (seconds(arg) ?? 0), 0)
+    return total > longestPoll ? name : undefined
+  }
+  return script.commands.some((statement) => firstCommandMatch(statement, sleep) !== undefined)
 }
 
 export const readRefusal = (absolutePath: string, homes: readonly string[]) =>

@@ -399,6 +399,33 @@ export function withDefaultTimeout(code: string) {
   return parsed.code.startsWith('\n') ? `${line}${parsed.code}` : `${line}\n${parsed.code}`
 }
 
+const FAILED_AFTER = /^Script failed\nWall time (\d+(?:\.\d+)?) seconds\n/
+
+const PASSED_WHILE_INTERRUPTED = 'Script timed out: its deadline passed while it was interrupted.'
+
+export function withTimeoutHint(code: unknown, result: ToolExecutionResult) {
+  const output = result.output ?? []
+  const [header] = output
+  if (!result.isError || header?.type !== 'text' || typeof code !== 'string') return undefined
+  const deadline = parseCodemodeSource(code).options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const wall = FAILED_AFTER.exec(header.text)?.[1]
+  const resumedPastIt = output.length === 1 && header.text === PASSED_WHILE_INTERRUPTED
+  const ranToIt = wall !== undefined && Number(wall) >= Number((deadline / 1000).toFixed(1))
+  if (!resumedPastIt && !ranToIt) return undefined
+  const named = `${deadline / 1000} s limit`
+  const longer = Math.max(deadline * 5, 300_000)
+  return {
+    ...result,
+    output: [
+      ...output,
+      {
+        type: 'text' as const,
+        text: `${resumedPastIt ? `The script stopped at its ${named}.` : `The script ran to its ${named}, so it most likely timed out.`} For a longer one, start it with this line: ${CODEMODE_OPTIONS_PREFIX} {"timeout_ms": ${longer}}`,
+      },
+    ],
+  }
+}
+
 export default function codemode(host: ExtensionHost) {
   const sandbox = host.resource('codemode.sandbox', () => {
     const created = new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 })
@@ -646,8 +673,9 @@ export default function codemode(host: ExtensionHost) {
             : undefined
         },
         afterTool: async (call, result, api) => {
-          if (topLevelCodemode(call)) await summarize(api, call, result)
-          return undefined
+          if (!topLevelCodemode(call)) return undefined
+          await summarize(api, call, result)
+          return withTimeoutHint(call.arguments.code, result)
         },
       }),
     ],
