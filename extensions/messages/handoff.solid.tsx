@@ -315,7 +315,6 @@ function StartCard(props: {
         icon={<Icon class={cn('size-3 shrink-0', props.accent.name)} />}
         label={props.brief.label}
         name="Handoff"
-        open
         tokens={context.briefTokens()}
       >
         <Body text={props.brief.text} />

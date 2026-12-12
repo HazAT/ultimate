@@ -177,6 +177,7 @@ export function BranchCall(props: CallProps) {
   return (
     <Show fallback={props.core} when={readable(props.call)}>
       <Fold
+        always
         card={props.call.id}
         label={`Branch ${id() === undefined ? 'startup' : `#${id()}`} (call ${props.call.id})`}
         summary={
