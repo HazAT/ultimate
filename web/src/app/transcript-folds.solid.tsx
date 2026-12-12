@@ -174,7 +174,7 @@ export function WorkRow(props: {
       : `after #${props.runKey.slice('work-after:'.length)}`
   return (
     <Collapsible
-      class="group/work relative @container"
+      class="group/work relative isolate @container"
       onOpenChange={(open) => props.onOpenChange(open)}
       open={props.open}
     >
