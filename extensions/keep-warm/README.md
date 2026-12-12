@@ -17,7 +17,7 @@ instead of read (~$0.10).
 - The ping replays @ultimate's committed context as its next request would send it (with the `You are conversation
   #N.` identity), plus one line asking for `ok`, without a `sessionId`, so Claude Code runs it in a one-shot process.
   Nothing is written to the transcript; the usage is added to @ultimate's (`accountResponse`).
-- After a ping it sleeps another 54 minutes and checks again. A failed ping posts a notice and ends the task until
+- After a ping it sleeps another 54 minutes and checks again. Each ping is a line in Activity (cache tokens read and written); a failed one is a red line, and the task ends until
   @ultimate's next answer. A pause holds the scheduler, so nothing is sent while Ultimate is paused.
 
 On by default; turn it off in Settings → Extensions (`keep-warm`). Pings spend your plan, so that switch is yours.

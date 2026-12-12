@@ -294,7 +294,7 @@ it('retains live rows pushed out during a pending page and starts fresh after ei
   expect(page).toHaveBeenNthCalledWith(
     3,
     {
-      kinds: ['ultimate.notice', 'workspaces.check', 'cloud.backup'],
+      kinds: ['ultimate.notice', 'workspaces.check', 'cloud.backup', 'keep-warm.ping'],
       before: 101,
       since: expect.any(String),
       limit: 50,

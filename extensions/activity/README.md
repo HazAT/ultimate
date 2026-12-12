@@ -12,8 +12,10 @@ Each event is one quiet line with an icon for its kind, what happened and its ag
   stay out.
 - **Backup** (`cloud.backup`): a finished or failed backup, with the Worker's sentence for a refused one. Started
   backups stay out.
+- **Keep warm** (`keep-warm.ping`): each ping of @ultimate's prompt cache with the cache tokens read and written, or
+  why it failed.
 
-Errors (failed checks and backups, error notices) get a red edge and tint, warnings (warning notices) an amber one, and
+Errors (failed checks, backups and pings, error notices) get a red edge and tint, warnings (warning notices) an amber one, and
 the header counts them with a link to the Problems filter.
 
 Chips filter by kind (all, landed, branches, problems) and a range keeps the last 24h, 7d (default) or all; both are

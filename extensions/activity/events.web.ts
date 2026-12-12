@@ -1,6 +1,7 @@
 import { NoticeEvent } from '../../shared/events.ts'
 import type { EventRecord } from '../../shared/events.ts'
 import { BackupEvent } from '../cloud/refs.ts'
+import { PingEvent } from '../keep-warm/refs.ts'
 import type { Branched } from '../lineage/refs.ts'
 import type { CheckRan, SubmissionLanded } from '../workspaces/refs.ts'
 
@@ -10,7 +11,7 @@ export function activityRules(tokens: {
   check: typeof CheckRan
 }) {
   const branches = [tokens.branched] as const
-  const problems = [NoticeEvent, tokens.check, BackupEvent] as const
+  const problems = [NoticeEvent, tokens.check, BackupEvent, PingEvent] as const
   const filters = {
     all: [tokens.landed, ...branches, ...problems],
     landed: [tokens.landed],
@@ -30,6 +31,7 @@ export function activityRules(tokens: {
         : event.data.phase === 'started'
           ? 'quiet'
           : undefined
+    if (PingEvent.is(event)) return 'error' in event.data ? 'error' : undefined
     return undefined
   }
 

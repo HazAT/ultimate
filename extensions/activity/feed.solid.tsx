@@ -1,9 +1,9 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { CircleX, Cloud, GitFork, GitMerge, TriangleAlert } from '@lucide/solid'
+import { CircleX, Cloud, Flame, GitFork, GitMerge, TriangleAlert } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { For, Show, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { cn, events, formatAgo, showSurface, switchConversation } from '@/sdk/solid'
+import { cn, events, formatAgo, formatTokens, showSurface, switchConversation } from '@/sdk/solid'
 import { compareUrl } from '../../lib/compare.shared.ts'
 import { NoticeEvent } from '../../shared/events.ts'
 import type { EventData, EventRecord } from '../../shared/events.ts'
@@ -12,6 +12,7 @@ import { Branched } from '../lineage/refs.ts'
 import { CheckRan, SubmissionLanded } from '../workspaces/refs.ts'
 import { CommitCount, useGithubRepo } from '../workspaces/ui.solid.tsx'
 import { BackupEvent } from '../cloud/refs.ts'
+import { PingEvent } from '../keep-warm/refs.ts'
 import { activityRules } from './events.web.ts'
 
 export const { filters, shows, tone } = activityRules({
@@ -205,6 +206,25 @@ function Activity(props: { event: EventRecord; now: number }) {
           ) : (
             <span class={name}>Backed up</span>
           )}
+        </Row>
+      )
+    }
+    if (PingEvent.is(event)) {
+      const data = event.data
+      const text =
+        'error' in data
+          ? `pinging @ultimate's cache failed: ${data.error}; waits for its next answer`
+          : `kept @ultimate's cache warm: ${formatTokens(data.read)} read, ${formatTokens(data.written)} written`
+      return (
+        <Row
+          event={event}
+          icon={<Flame class={cn(icon, 'error' in data && 'text-error')} />}
+          now={props.now}
+          title={`Keep warm: ${text}`}
+        >
+          <Brief label="keep-warm" tone={'error' in data ? 'error' : undefined}>
+            {text}
+          </Brief>
         </Row>
       )
     }

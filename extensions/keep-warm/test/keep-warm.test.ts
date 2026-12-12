@@ -9,6 +9,7 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { afterEach, expect, it, vi } from 'vitest'
+import { EventFeed } from '../../../server/events.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { Answered } from '../../conversations/api.ts'
 import { accountResponse } from '../../conversations/summary.ts'
@@ -95,6 +96,10 @@ async function fixture(modelId: 'priced' | 'free') {
       await until(events.settled)
     },
     notices,
+    pings: async () =>
+      (await harness.snapshot(EventFeed, ROOT_CONVERSATION_ID, context))!.events
+        .filter((event) => event.name === 'keep-warm.ping')
+        .map((event) => event.data),
   }
 }
 
@@ -113,6 +118,10 @@ it('pings @ultimate 54 minutes after its answer and again after each ping, until
 
   await f.advance(54 * MINUTE)
   await until(async () => f.calls() === calls + 2)
+  expect(await f.pings()).toEqual([
+    { read: expect.any(Number), written: expect.any(Number) },
+    { read: expect.any(Number), written: expect.any(Number) },
+  ])
 
   for (let hour = 0; hour < 8; hour++) await f.advance(54 * MINUTE)
   await until(async () => (await f.tasks())[0].state.status === 'terminal')

@@ -14,6 +14,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { Answered, ConversationsApi } from '../conversations/api.ts'
 import type { ResponseReceipt } from '../conversations/summary.ts'
 import { Standing } from '../subagents/api.ts'
+import { PingEvent } from './refs.ts'
 
 const TTL = 60 * 60_000
 const DELAY = getCacheWarmingDelayMs(TTL)!
@@ -86,10 +87,6 @@ function warmer(host: ExtensionHost) {
           )
           .result()
         const failed = answer.stopReason === 'error' || answer.stopReason === 'aborted'
-        if (failed)
-          host.notice(
-            `Keep warm: pinging @ultimate's prompt cache failed (${answer.errorMessage ?? answer.stopReason}); it pings again after @ultimate's next answer.`,
-          )
         await runtime.commit(async (tx) => {
           await host.need(ConversationsApi).accountResponse(tx, task.input.conversation, {
             provider: answer.provider,
@@ -100,6 +97,13 @@ function warmer(host: ExtensionHost) {
             text: '',
             stopReason: answer.stopReason,
           })
+          await host.emit(
+            tx,
+            PingEvent,
+            failed
+              ? { error: answer.errorMessage ?? answer.stopReason }
+              : { read: answer.usage.cacheRead, written: answer.usage.cacheWrite },
+          )
           if (failed) return stop
           return {
             status: 'sleeping',
