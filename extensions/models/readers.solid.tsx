@@ -13,7 +13,7 @@ import {
 } from '@/sdk/solid'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { familyColor } from '../../lib/families.shared.ts'
-import { familiesCache, refresh, refreshFor, thinkingOf } from './family-state.web.ts'
+import { familiesCache, familyOf, refresh, refreshFor, thinkingOf } from './family-state.web.ts'
 import { FamiliesAction, FamilyDoc, SetFamilyAction } from './refs.ts'
 import type { FamilyView } from './refs.ts'
 import { notePick, thinkingDialog } from './state.web.ts'
@@ -60,6 +60,14 @@ export async function selectModel(
     api.action(SetFamilyAction, { family: family?.name ?? null }, { conversationId: id }),
   )
   notePick()
+}
+
+export function useConversationFamily() {
+  const current = conversationModel()
+  const families = useFamilies()
+  return createMemo(() =>
+    familyOf(families(), current.ref(), current.thinking(), current.recorded()),
+  )
 }
 
 export const PickContext = createContext<ModelPick | null>(null)

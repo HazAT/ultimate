@@ -6,12 +6,27 @@ import { useToolDuration, type ToolCallView } from '@/sdk/solid'
 import { ProposedGoal } from './propose.solid.tsx'
 
 const words = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
-const prose = 'font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90'
+const prose = 'font-sans text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground/90'
 
 function headline(args: ToolCallView['args']): [string, string?] {
   const n = typeof args.n === 'number' ? args.n : ''
   const count = Array.isArray(args.criteria) ? args.criteria.length : 0
   switch (words(args.action)) {
+    case 'start':
+      return ['Started a goal', words(args.text)]
+    case 'show':
+      return ['Read the goal']
+    case 'task':
+      return [
+        typeof args.n === 'number' ? `Task ${args.n}` : 'Added a task',
+        [
+          words(args.title),
+          words(args.status),
+          typeof args.child === 'number' ? `#${args.child}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      ]
     case 'criteria':
       return ['Set criteria', count ? `${count} to meet` : undefined]
     case 'decide':
@@ -55,6 +70,7 @@ function GoalTool(props: { call: ToolCallView }) {
     Array.isArray(args().criteria) ? (args().criteria as unknown[]).map(words) : [],
   )
   const reason = () => words(args().reason)
+  const verdict = () => words(args().verdict) || words(args().description)
   const summary = () => words(args().summary)
   const paused = () => args().action === 'pause'
   return (
@@ -82,6 +98,11 @@ function GoalTool(props: { call: ToolCallView }) {
                 {(item) => <li>{item()}</li>}
               </For>
             </ol>
+          </ToolSection>
+        </Show>
+        <Show when={verdict()}>
+          <ToolSection label={words(args().verdict) ? 'Verdict' : 'Task'}>
+            <p class={prose}>{verdict()}</p>
           </ToolSection>
         </Show>
         <Show when={reason() && !paused()}>

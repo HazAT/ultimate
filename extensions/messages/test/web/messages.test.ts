@@ -1,17 +1,11 @@
 import type { EntryRecord, EntryId, ConversationId } from '@earendil-works/pi-durable'
 import { describe, expect, it, vi } from 'vitest'
-import { accentOf } from '../../accent.web.ts'
-import { callerOf } from '../../caller.shared.ts'
 import {
   answerTo,
   answeredMessages,
-  backgroundRow,
   conversationState,
   conversationWait,
   waitLabel,
-  counterparts,
-  landed,
-  landedSha,
   stateWord,
   messageStatus,
   offscreen,
@@ -21,8 +15,6 @@ import {
   scriptMessaged,
   sentBy,
   sentStatus,
-  threadRow,
-  ultimateCompact,
   waitingOnUser,
   isOpen,
 } from '../../data.web.ts'
@@ -91,17 +83,6 @@ it('keeps inherited branch questions out of a side chat, but still tracks its ow
   ).toEqual([{ key: 'm2', entry: 11, card: '[data-message-outgoing="2"]' }])
 })
 
-describe('callerOf', () => {
-  const entries = [response(1, ['a']), response(2, ['b', 'c'])]
-  it('finds the response whose tool call sent a message, so go back returns there', () => {
-    expect(callerOf(entries, 'c')?.id).toBe(2)
-    expect(callerOf(entries, 'a')?.id).toBe(1)
-  })
-  it('finds nothing for a call outside the loaded entries', () => {
-    expect(callerOf(entries, 'z')).toBeUndefined()
-  })
-})
-
 describe('messages answer labels', () => {
   const request = {
     id: 1,
@@ -113,9 +94,6 @@ describe('messages answer labels', () => {
     state: 'answered' as const,
     answer: 10 as EntryId,
   }
-  it('selects a reply-enabled request for the answering entry', () => {
-    expect(answeredMessages([request], 2 as ConversationId, 10)).toEqual([request])
-  })
   it('includes one-way deliveries without requiring the answered state', () => {
     const oneWay = {
       ...request,
@@ -193,179 +171,27 @@ describe('compact messages', () => {
   })
 })
 
-describe('sender accents', () => {
-  it('gives the user the brand colour and conversations a palette colour, the same one every time', () => {
-    expect(accentOf('user')).toEqual({
-      fill: 'bg-brand/5',
-      edge: 'border-brand/20',
-      name: 'text-brand',
-    })
-    expect(accentOf(97078)).toBe(accentOf(97078))
-    const conversations = [2, 3, 4, 5, 6, 7].map(accentOf)
-    expect(new Set(conversations).size).toBe(6)
-    expect(conversations.map((accent) => accent.name)).not.toContain('text-brand')
-  })
-  it('gives @ultimate a fixed purple apart from the palette and the remote violet', () => {
-    const ultimate = accentOf('ultimate')
-    expect(ultimate.name).toBe('text-purple-700 dark:text-purple-300')
-    expect([2, 3, 4, 5, 6, 7].map(accentOf)).not.toContain(ultimate)
-    expect(accentOf('remote')).not.toBe(ultimate)
-  })
-})
-
-describe('@ultimate compact mode', () => {
-  const standing = { ultimate: 7, lander: 8 }
-  it("is @ultimate's conversation by the standing agents' index, whatever its title or label", () => {
-    expect(ultimateCompact({ id: 7 }, standing)).toBe(true)
-    // A rename or relabel changes nothing: the summary's title and label are not read.
-    expect(
-      ultimateCompact({ id: 7, title: 'Renamed', label: 'x' } as { id: number }, standing),
-    ).toBe(true)
-  })
-  it('excludes other standing agents and conversations titled @ultimate, and waits for the index', () => {
-    expect(ultimateCompact({ id: 8 }, standing)).toBe(false)
-    expect(
-      ultimateCompact({ id: 9, title: '@ultimate', label: 'agent' } as { id: number }, standing),
-    ).toBe(false)
-    expect(ultimateCompact({ id: 7 }, undefined)).toBe(false)
-  })
-})
-
-/** A compact row of @ultimate (#7): an entry of `kind` with its data, model message and shown calls. */
-const row = (kind: string, data?: object, model?: object, calls: object[] = []) => ({
-  entry: {
-    id: 30,
-    conversationId: 7,
-    kind,
-    ...(data ? { data } : {}),
-    ...(model ? { model: [model] } : {}),
-  } as unknown as EntryRecord,
-  calls: calls as { id: string; name: string; arguments: unknown }[],
-})
-const said = (stopReason: string) => ({ role: 'assistant', stopReason, content: [] })
-
-it.each([row('lineage.note').entry, row('workspaces.lander-report', { id: 'submission' }).entry])(
-  'does not mark $kind without landing data as landed',
-  (entry) => {
-    expect(landed(entry)).toBe(false)
-    expect(landedSha(entry)).toBeUndefined()
-  },
-)
-
-describe("background in @ultimate's compact transcript", () => {
-  const base = { text: 'Ship it?', at: 100, state: 'answered' as const }
-  const log: Message[] = [
-    {
-      ...base,
-      id: 1,
-      from: 4 as ConversationId,
-      to: 7 as ConversationId,
-      reply: true,
-      answer: 30 as EntryId,
-    },
-    { ...base, id: 2, from: 7 as ConversationId, to: 'user', reply: true, call: 'ask' },
-    { ...base, id: 3, from: 'user', to: 7 as ConversationId, reply: false, re: 2 },
-    {
-      ...base,
-      id: 4,
-      from: 7 as ConversationId,
-      to: 5 as ConversationId,
-      reply: true,
-      call: 'tell',
-    },
-  ]
-  const messagesLog = { messages: log, next: 5 }
-
-  it('is what agents say to each other, never what you and @ultimate say', () => {
-    expect(backgroundRow(row('board.message', { from: 4 }))).toBe(true)
-    expect(backgroundRow(row('board.reply', { from: 'remote' }))).toBe(true)
-    expect(backgroundRow(row('board.message', { from: 'user' }))).toBe(false)
-    expect(backgroundRow(row('lineage.note', { from: 4 }))).toBe(true)
-    expect(backgroundRow(row('pi.user'))).toBe(false)
-    expect(backgroundRow(row('some.new-kind'))).toBe(false)
-    expect(backgroundRow(row('board.wake'))).toBe('hidden')
-  })
-
-  it('keeps landings in the compact transcript, and a report of a failed landing in the background', () => {
-    expect(backgroundRow(row('lineage.note', { from: 4, source: 'lander' }))).toBe(false)
-    expect(backgroundRow(row('workspaces.lander-report', { outcome: { outcome: 'landed' } }))).toBe(
-      false,
-    )
-    expect(backgroundRow(row('workspaces.lander-report', { outcome: { outcome: 'failed' } }))).toBe(
-      true,
-    )
-    expect(backgroundRow(row('lineage.note', { from: 4, source: 'main' }))).toBe(true)
-  })
-
-  it('takes in branches and messages to agents, but never an ask or a final answer', () => {
-    const branch = { id: 'b', name: 'branch', arguments: {} }
-    const toAgent = { id: 'tell', name: 'message', arguments: { to: '#5' } }
-    const toUser = { id: 'ask', name: 'ask', arguments: {} }
-    expect(backgroundRow(row('pi.assistant', undefined, said('toolUse'), [branch, toAgent]))).toBe(
-      true,
-    )
-    expect(backgroundRow(row('pi.assistant', undefined, said('toolUse'), [toAgent, toUser]))).toBe(
-      false,
-    )
-    // A final answer is the user's, also when it went back to #4, which asked.
-    expect(backgroundRow(row('pi.assistant', undefined, said('stop')))).toBe(false)
-  })
-
-  it('reads as the thread only what you and @ultimate say to each other', () => {
-    const toUser = { id: 'ask', name: 'ask', arguments: {} }
-    const toAgent = { id: 'tell', name: 'message', arguments: { to: '#5' } }
-    const empty = { messages: [], next: 1 }
-    expect(threadRow(row('pi.user'), messagesLog)).toBe(true)
-    expect(threadRow(row('board.message', { from: 'user' }), messagesLog)).toBe(true)
-    expect(threadRow(row('pi.assistant', undefined, said('toolUse'), [toUser]), messagesLog)).toBe(
-      true,
-    )
-    expect(threadRow(row('pi.assistant', undefined, said('stop')), empty)).toBe(true)
-    // A landing report that also went back to the agent that woke the run stays in the thread.
-    expect(threadRow(row('pi.assistant', undefined, said('stop')), messagesLog)).toBe(true)
-    // A message to an agent, a landing, a reload.
-    expect(threadRow(row('pi.assistant', undefined, said('toolUse'), [toAgent]), messagesLog)).toBe(
-      false,
-    )
-    expect(threadRow(row('lineage.note', { source: 'lander' }), messagesLog)).toBe(false)
-    expect(threadRow(row('prompt.build'), messagesLog)).toBe(false)
-    expect(backgroundRow(row('plan.note'))).toBe('hidden')
-    expect(threadRow(row('plan.note'), messagesLog)).toBe('hidden')
-  })
-
-  it('names the other project when a final answer was sent as the result of its request', () => {
-    const result: Message = {
-      ...base,
-      id: 2,
-      from: 7 as ConversationId,
-      to: 'remote',
-      reply: false,
-      re: 1,
-      answer: 30 as EntryId,
-      routed: 30 as EntryId,
-      remote: { project: 'my-app', machine: 'local', key: 'test' },
-    }
-    const results = { messages: [result], next: 3 }
-    const answer = row('pi.assistant', undefined, said('stop'))
-    expect(threadRow(answer, results)).toBe(true)
-    expect(counterparts(answer, results)).toEqual(['remote'])
-  })
-
-  it('names who each row was with', () => {
-    const toAgent = { id: 'tell', name: 'message', arguments: { to: '#5' } }
-    expect(counterparts(row('board.reply', { from: 4 }), messagesLog)).toEqual([4])
-    expect(counterparts(row('lineage.note', { source: 'lander' }), messagesLog)).toEqual(['lander'])
-    expect(counterparts(row('workspaces.lander-report'), messagesLog)).toEqual(['lander'])
-    expect(
-      counterparts(row('pi.assistant', undefined, said('toolUse'), [toAgent]), messagesLog),
-    ).toEqual([5])
-    expect(counterparts(row('pi.assistant', undefined, said('stop')), messagesLog)).toEqual([4])
-  })
-
-  it('pairs a question with your answer', () => {
-    expect(answerTo(log, log[1])?.id).toBe(3)
-    expect(answerTo(log, log[3])).toBeUndefined()
-  })
+it('pairs a question with your answer', () => {
+  const question: Message = {
+    id: 2,
+    from: 7 as ConversationId,
+    to: 'user',
+    reply: true,
+    text: 'Ship it?',
+    at: 100,
+    state: 'answered',
+  }
+  const answer: Message = {
+    ...question,
+    id: 3,
+    from: 'user',
+    to: question.from,
+    reply: false,
+    re: 2,
+  }
+  const log = [question, answer]
+  expect(answerTo(log, question)).toBe(answer)
+  expect(answerTo(log, answer)).toBeUndefined()
 })
 
 const script = (id: string) => ({ id, name: 'codemode' })
@@ -475,14 +301,6 @@ describe('conversation state', () => {
     ).toBe('working')
   })
 
-  it('waits for the primary agent with an open question to the user', () => {
-    expect(conversationState({ ...primary, runState: 'answered' }, toUser)).toBe('waits')
-    expect(conversationState({ ...primary, runState: 'answered' }, messagesLog())).toBe('idle')
-    expect(
-      conversationState({ ...primary, runState: 'answered' }, messagesLog({ state: 'answered' })),
-    ).toBe('idle')
-  })
-
   it('waits for a non-subagent question of its own, never for a subagent or an unrelated conversation', () => {
     expect(conversationState({ id: 2, kind: 'other', runState: 'answered' }, toUser)).toBe('waits')
     expect(conversationState({ id: 2, kind: 'subagent', runState: 'answered' }, toUser)).not.toBe(
@@ -556,12 +374,6 @@ describe('conversation state', () => {
     expect(stateWord('idle')).toBe('idle')
   })
 
-  it('failed when its latest input ended without an answer', () => {
-    expect(conversationState({ id: 5, kind: 'other', runState: 'error' }, messagesLog())).toBe(
-      'failed',
-    )
-  })
-
   it('done for an answered subagent, idle for any other answered conversation', () => {
     expect(
       conversationState({ id: 5, kind: 'subagent', runState: 'answered' }, messagesLog()),
@@ -585,7 +397,12 @@ describe('reportOf', () => {
     routed: 30 as EntryId,
   }
   const answer = (stopReason: string, ...content: object[]) =>
-    row('pi.assistant', undefined, { role: 'assistant', stopReason, content }).entry
+    ({
+      id: report.routed,
+      conversationId: report.from,
+      kind: 'pi.assistant',
+      model: [{ role: 'assistant', stopReason, content }],
+    }) as unknown as EntryRecord
   const text = (words: string) => ({ type: 'text', text: words })
   const thinking = { type: 'thinking', thinking: 'hm' }
 

@@ -5,7 +5,7 @@ import { rebuiltOnOpen, meansNone } from '../../lib/errors.shared.ts'
 import { readJson, updateJson } from '../../lib/json-file.ts'
 import { githubRepo, readGithubRepo } from '../../lib/project-identity.ts'
 import type { GithubRepo } from '../../lib/project-identity.ts'
-import { machineName, postAction, userConfiguredRemotes } from '../../lib/remote.ts'
+import { postAction, remoteMachines } from '../../lib/remote.ts'
 import { within } from '../../lib/timers.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ListAction, PinAction } from './refs.ts'
@@ -21,7 +21,7 @@ const HOUR = 60 * 60_000
 
 type Stats = Pick<
   RunningProject,
-  'busy' | 'waiting' | 'idle' | 'failed' | 'failingProviders' | 'behind' | 'brokenExtensions'
+  'busy' | 'waiting' | 'idle' | 'failed' | 'behind' | 'brokenExtensions'
 >
 
 const count = (value: unknown) =>
@@ -33,7 +33,6 @@ function statsOf(answer: unknown): Stats {
     idle?: unknown
     waiting?: unknown
     failures?: unknown
-    providers?: unknown
     head?: { behind?: unknown }
     extensions?: unknown
   }
@@ -42,17 +41,11 @@ function statsOf(answer: unknown): Stats {
   if (busy === undefined) return {}
   const idle = count(status.idle)
   const behind = count(status.head?.behind)
-  const failingProviders = Array.isArray(status.providers)
-    ? (status.providers as ({ provider?: unknown; state?: unknown } | null)[]).flatMap((entry) =>
-        entry?.state === 'failing' && typeof entry.provider === 'string' ? [entry.provider] : [],
-      )
-    : undefined
   return {
     busy,
     ...(waiting !== undefined && { waiting }),
     ...(idle !== undefined && { idle }),
     ...(Array.isArray(status.failures) && { failed: status.failures.length }),
-    ...(failingProviders && { failingProviders }),
     ...(behind !== undefined && { behind }),
     ...(Array.isArray(status.extensions) && {
       brokenExtensions: (status.extensions as { error?: unknown }[]).filter(
@@ -105,12 +98,9 @@ function checkoutName(name: string, root: string | undefined) {
 
 async function tailnetPorts(host: ExtensionHost) {
   type Registry = { ports?: Record<string, { port?: unknown }> }
-  const registryOrNoPorts = await readJson<Registry>(
-    join(host.userHome, '.ultimate', 'tailscale.json'),
-    {},
-  ).catch((): Registry => ({}))
+  const registry = await readJson<Registry>(join(host.userHome, '.ultimate', 'tailscale.json'), {})
   const ports: Record<string, number> = {}
-  for (const [root, entry] of Object.entries(registryOrNoPorts.ports ?? {}))
+  for (const [root, entry] of Object.entries(registry.ports ?? {}))
     if (typeof entry?.port === 'number') ports[root] = entry.port
   return ports
 }
@@ -156,24 +146,11 @@ type Machine = { machine: string; entries: { name: string; url: string }[] }
 type MachineRead = { at: number; projects?: RunningProject[]; read?: Promise<void> }
 const machineReads = new Map<string, MachineRead>()
 
-const originOf = (url: string) => {
-  const parsed = URL.canParse(url) ? new URL(url) : undefined
-  return parsed?.protocol === 'https:' || parsed?.protocol === 'http:' ? parsed.origin : undefined
-}
-
 async function otherMachines(host: ExtensionHost) {
-  const remotes = (await userConfiguredRemotes(host)).flatMap((remote) => {
-    const url = originOf(remote.url)
-    return url ? [{ ...remote, url }] : []
-  })
-  if (remotes.length === 0) return []
-  const self = await machineName(host)
-  const machines = [
-    ...Map.groupBy(
-      remotes.filter((remote) => remote.machine !== self),
-      (remote) => remote.machine,
-    ),
-  ].map(([machine, entries]): Machine => ({ machine, entries }))
+  const machines = [...(await remoteMachines(host))].map(([machine, entries]): Machine => ({
+    machine,
+    entries,
+  }))
   const lists = await Promise.all(machines.map(machineProjects))
   return lists.flat()
 }
@@ -233,16 +210,12 @@ async function readMachine({ machine, entries }: Machine) {
 }
 
 function passedStats(project: Partial<RunningProject>): Stats {
-  const { busy, waiting, idle, failed, failingProviders, behind, brokenExtensions } = project
-  const providers =
-    Array.isArray(failingProviders) &&
-    failingProviders.every((provider) => typeof provider === 'string')
+  const { busy, waiting, idle, failed, behind, brokenExtensions } = project
   return {
     ...(count(busy) !== undefined && { busy }),
     ...(count(waiting) !== undefined && { waiting }),
     ...(count(idle) !== undefined && { idle }),
     ...(count(failed) !== undefined && { failed }),
-    ...(providers && { failingProviders }),
     ...(count(behind) !== undefined && { behind }),
     ...(count(brokenExtensions) !== undefined && { brokenExtensions }),
   }

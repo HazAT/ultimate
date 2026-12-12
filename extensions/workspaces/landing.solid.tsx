@@ -5,10 +5,9 @@ import type { JSX } from '@solidjs/web'
 import { createMemo, For, Show } from 'solid-js'
 import { MentionText } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { Fold, Provided, cn, switchConversation, useConversations } from '@/sdk/solid'
+import { Fold, cn, switchConversation, useConversations } from '@/sdk/solid'
 import type { ConversationSubject } from '../conversations/types.ts'
 import { FeatureTag } from '../conversations/ui.solid.tsx'
-import { LandedNote, LandingExtras } from './landing-points.web.ts'
 
 export function Open(props: { id: ConversationId; card: number; entry?: number }) {
   const conversations = useConversations()
@@ -17,7 +16,7 @@ export function Open(props: { id: ConversationId; card: number; entry?: number }
   return (
     <Button
       aria-label={`Open branch from landing row #${props.card}: ${target()}`}
-      class="h-5 shrink-0 gap-1 px-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+      class="h-5 shrink-0 gap-1 px-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
       onClick={() => switchConversation(props.id)}
       size="xs"
       title={`Show conversation #${props.id}`}
@@ -57,7 +56,7 @@ export function Subject(props: {
       </Show>
       <Button
         aria-label={`Show submitting conversation in ${props.context}: #${props.from}`}
-        class="block h-auto min-w-0 truncate rounded-none p-0 font-sans text-[12.5px] font-normal text-foreground hover:underline"
+        class="block h-auto min-w-0 truncate rounded-none p-0 font-sans text-[0.7813rem] font-normal text-foreground hover:underline"
         onClick={() => switchConversation(props.from)}
         size={null}
         title={`Open #${props.from}`}
@@ -144,7 +143,7 @@ export function LandingCard(props: {
     >
       <section
         class={cn(
-          'min-w-0 rounded-md border border-l-2 border-border bg-muted/20 font-mono text-[12px]',
+          'min-w-0 rounded-md border border-l-2 border-border bg-muted/20 font-mono text-[0.75rem]',
           tone().border,
         )}
         data-landing={props.tone}
@@ -163,7 +162,7 @@ export function LandingCard(props: {
             </Show>
           </div>
           <Show when={props.subject?.summary}>
-            <p class="pl-5.5 font-sans text-[12.5px] leading-relaxed text-muted-foreground">
+            <p class="pl-5.5 font-sans text-[0.7813rem] leading-relaxed text-muted-foreground">
               {props.subject?.summary}
             </p>
           </Show>
@@ -176,26 +175,14 @@ export function LandingCard(props: {
           <Show when={props.divergence}>
             {(text) => (
               <p class="flex items-baseline gap-2 text-muted-foreground">
-                <span class="shrink-0 text-[11px]">Diverged</span>
-                <span class="min-w-0 font-sans text-[12.5px] break-words">
+                <span class="shrink-0 text-[0.6875rem]">Diverged</span>
+                <span class="min-w-0 font-sans text-[0.7813rem] break-words">
                   <MentionText text={text()} />
                 </span>
               </p>
             )}
           </Show>
           {props.children}
-          <Show when={props.tone !== 'failed'}>
-            <Show when={props.submission}>
-              {(submission) => (
-                <Provided
-                  input={{ conversation: props.from, submission: submission() }}
-                  last
-                  point={LandedNote}
-                />
-              )}
-            </Show>
-            <Provided input={{ conversation: props.from }} point={LandingExtras} />
-          </Show>
         </div>
       </section>
     </Fold>

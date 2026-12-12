@@ -757,40 +757,6 @@ export default {
         }
       },
     },
-    'no-raw-timer': {
-      meta: { schema: [] },
-      create(context: Context) {
-        const message =
-          'A timer guesses when something has happened, so it is slow when it waits too long and wrong when it waits too little: react to the event, document, observer or AbortSignal that says so. When time itself is the reason, use the helper from lib/timers.shared.ts that names it (debounce, batch, deadline, within, retryAfter, every, pace, nextTurn).'
-        const imported = (node: Node) => {
-          if (/^(node:)?timers(\/promises)?$/.test(String(node.source?.value)))
-            context.report({ node, message })
-        }
-        return {
-          CallExpression(node: Node) {
-            if (isGlobal(node.callee, 'setTimeout') || isGlobal(node.callee, 'setInterval'))
-              context.report({ node, message })
-          },
-          ImportDeclaration: imported,
-          ImportExpression: imported,
-        }
-      },
-    },
-    'no-local-test-polling': {
-      meta: { schema: [] },
-      create(context: Context) {
-        return {
-          FunctionDeclaration(node: Node) {
-            if (['until', 'waitFor'].includes(node.id?.name ?? ''))
-              context.report({
-                node,
-                message:
-                  'One polling helper with a real deadline keeps waits in tests consistent: use until from test/helpers.ts instead of a local one.',
-              })
-          },
-        }
-      },
-    },
     'no-server-helpers-in-web-tests': {
       meta: { schema: [] },
       create(context: Context) {
@@ -833,27 +799,6 @@ export default {
                 node,
                 message:
                   'A raised timeout hides a slow or flaky test instead of fixing it: make the test fast and deterministic, or delete it.',
-              })
-          },
-        }
-      },
-    },
-    'replay-safe-by-name': {
-      meta: { schema: [] },
-      create(context: Context) {
-        return {
-          Property(node: Node & { value: Node }) {
-            if (
-              (node.computed
-                ? node.key?.value === 'replay'
-                : (node.key?.name ?? node.key?.value) === 'replay') &&
-              node.value.type === 'Literal' &&
-              node.value.value === 'safe'
-            )
-              context.report({
-                node,
-                message:
-                  'After a crash, replay runs a call again, so a call with effects would repeat them: spread ...readOnly for a tool that only reads, or ...safeToRerun(why a rerun does no harm), from lib/replay.ts.',
               })
           },
         }

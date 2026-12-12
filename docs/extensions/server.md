@@ -5,8 +5,8 @@ Part of the [extension guide](../../extensions/README.md).
 `server.ts` exports a Pi Durable extension, `defineExtension({ name })` with the folder's name, or a factory
 receiving the `ExtensionHost` below. See `prompt/` for prompt sections and `coding-tools/server.ts` for tools; the
 root `AGENTS.md` explains reloads and durability. Local imported modules reload with the facet; a failed load leaves
-the previous version installed. Besides the extension it may export `docs` ([documents](documents.md)), `actions`,
-`userActions` and `pollActions` ([actions](actions.md)), `traceSealed` (its calls keep no arguments, results or error
+the previous version installed. Besides the extension it may export `docs` ([documents](documents.md)), `actions`
+and `pollActions` ([actions](actions.md)), `traceSealed` (its calls keep no arguments, results or error
 messages in the [call trace](introspection.md)), `secrets` ([secrets](places.md#secrets)),
 `reloadOnSettings` (below) and `order`.
 
@@ -17,7 +17,7 @@ Server facets may `export const order = -100`: lower values come first, with the
 
 Prompt sections stay stable between turns: the same conversation renders the same text every time, so the prompt
 stays cached. Anything that changes while a conversation runs (a count, a list, a time) goes in a per-input note
-from a `beforeInput` hook instead. For example, `todos/server.ts` does not list open to-dos in a section; its
+from a `beforeInput` hook instead. For example, `inbox/server.ts` does not list open to-dos in a section; its
 `beforeInput` returns a note only when the list changed since the conversation last saw it.
 
 ## Extension host
@@ -31,7 +31,6 @@ Server factories receive exactly these `ExtensionHost` fields (import its type o
 - `skills(cwd)`: merged clone, user and project skills for a working directory, each with its `scope` and `overrides`.
 - `restart(approved)`: request a verified core swap; the async callback records the approved generation before activation.
 - `scanSubmissions(query, limit, cursor, caller)`: a page of committed submission records; it exists until Pi Durable exposes submission scans publicly.
-- `chapter`: the active chapter: its name, number, the newest chapter's name and its files.
 - `build()`, `system()`, `extensions()`: current build, system and extension inspection.
 - `conversations()`: every conversation's summary, as `useConversations()` gives the web; empty until the harness is open.
 - `projects()`: the user's central project homes read from their JSON manifests, never another project's SQLite; includes this home and live supervisor URLs.
@@ -40,7 +39,7 @@ Server factories receive exactly these `ExtensionHost` fields (import its type o
 - `projectExtensions()`: a read-only inventory of the project's extension folders, including replacements of active extensions.
 - `setProjectDecision(local)`: remember the local/global choice and apply it through the live settings reload.
 - `reloadExtensions()`: apply settings writes to the registry, browser facets and styles before returning.
-- `invoke(name, action, args, signal, conversationId?)`: call an installed extension action on behalf of a conversation; rejects user-only actions.
+- `invoke(name, action, args, signal, conversationId?)`: call an installed extension action on behalf of a conversation.
 - `harness()`, `uiState(context)`, `doc(kind)`: durable harness, root UI snapshot and exported conversation document token.
 - `implement(api, value)`, `need(api)`, `want(api)`, `catalogue()`: publish and use typed process-local services; see [contracts](contracts.md). Registrations are staged until installation succeeds, replaced on reload, and removed when the facet is disabled, removed or closed; a failed replacement keeps the old provider.
 - `metadata`: the core's `ultimate.metadata` conversation document, `{ title?, label? }`; the shell names a conversation
@@ -48,8 +47,7 @@ Server factories receive exactly these `ExtensionHost` fields (import its type o
 - `emit(tx, event, data)`, `react(name, events, handler)`, `eventLog`: durable events; see [events](events.md).
 - `trace`: the recorded calls (services, actions, reactor runs, tools); see [tracing](introspection.md#tracing).
 - `access.allow({ origin, verify })`: register an HTTP origin with an identity verifier; returns a disposer and is automatically removed when the facet unloads or reloads. HTTP, API, and websocket upgrades use the same admission rules.
-- `viewers.identify(viewerOf)`: name the person behind each page, `viewerOf(device)` returning a name (a login fits; others are hashed) or undefined for the shared view; each page then reads and writes its own copy of the per-viewer UI state keys (`shell.*` and those named with `perViewerUiState`, see [the SDK](sdk.md#reading-and-acting)). Open pages are told again when it registers or unloads; the newest registration wins. `viewers` names them by Tailscale login.
-- `notice(message, { untilSecretSet? })`: record a warning in the Activity panel (an `ultimate.notice` event, once per distinct message and facet load; never a toast) and retain it in this facet's system diagnostics, until unload/reload. With `untilSecretSet: 'NAME'` the diagnostic is gone as soon as that secret is stored.
+- `notice(message, { untilSecretSet? })`: record a warning (an `ultimate.notice` event, once per distinct message and facet load, which the Inbox keeps as a notice item until the user dismisses it; never a toast) and retain it in this facet's system diagnostics, until unload/reload. With `untilSecretSet: 'NAME'` the diagnostic is gone as soon as that secret is stored.
 - `resource(key, create)`, `onOpen(callback)`, `onClose(cleanup)`: shared reload-stable resources, async work each
   time the harness opens (at once if it is open; the server serves once it settles), and async cleanup at unload or shutdown. `onOpen(async (opened) => …)` gets an `AsyncDisposableStack`: `opened.defer(cleanup)` each thing the open starts (commit subscriptions, timers, background work) right after starting it. The stack is disposed, newest first, when that open ends (a core swap's release, a reload or unload of the facet, or shutdown) and at once if the open throws, so a half-done open leaves nothing running. Facet-level callbacks are removed on unload/reload, with cleanup run before the replacement opens. Callbacks registered inside a shared resource's creation belong to that reload-stable resource and survive until server shutdown.
   Keep only process state in a resource (running children, in-flight promises, flags); never capture document or task

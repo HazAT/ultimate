@@ -7,7 +7,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { icons } from '@lucide/solid'
 import { dynamic } from '@solidjs/web'
 import { Show, createMemo } from 'solid-js'
-import { ROOT, cn, useConversations, useDocOf, useUiState } from '@/sdk/solid'
+import { ROOT, cn, useConversationSummary, useDocOf, useUiState } from '@/sdk/solid'
 import {
   conversationRefParts,
   featureHue,
@@ -18,11 +18,7 @@ import { MarksDoc, OverviewDoc } from './refs.ts'
 
 /** A working conversation's phase `word` and whether it is only `waiting` on its subagents. */
 export { ConversationPhase } from './points.web.ts'
-/** The plan task a conversation works on. Use its `title` and render its chip through `ConversationTaskChip`. */
-export { ConversationTask } from './points.web.ts'
-/** The epic a coordinator works directly, with its status, progress and an action that opens it. */
-export { ConversationEpic } from './points.web.ts'
-export { ConversationTaskChip, Unsummarized } from './points.web.ts'
+export { Unsummarized } from './points.web.ts'
 export { hiddenConversationIds } from './visible.web.ts'
 export {
   Compacted,
@@ -65,10 +61,10 @@ export function AgentTitle(props: { name: string }) {
 }
 
 const markSize = {
-  lg: 'size-10 rounded-[8px] text-[18px]',
-  md: 'size-6 rounded-[5px] text-[12px]',
-  sm: 'size-4 rounded-[4px] text-[9.5px]',
-  xs: 'size-3.5 rounded-[3px] text-[8.5px]',
+  lg: 'size-10 rounded-[8px] text-[1.125rem]',
+  md: 'size-6 rounded-[5px] text-[0.75rem]',
+  sm: 'size-4 rounded-[4px] text-[0.5938rem]',
+  xs: 'size-3.5 rounded-[3px] text-[0.5313rem]',
 }
 const presenceClass: Record<Presence, string> = {
   working: 'animate-pulse-dot bg-brand',
@@ -136,9 +132,9 @@ export function FeatureTag(props: { feature: string; class?: string }) {
  */
 export function ConversationRef(props: { id: ConversationId; title?: string; class?: string }) {
   const overview = useDocOf(() => ROOT, OverviewDoc)
-  const conversations = useConversations()
+  const conversation = useConversationSummary(() => props.id)
   const parts = createMemo(() => {
-    const summary = conversations().find((row) => row.id === props.id)
+    const summary = conversation()
     return conversationRefParts({
       standing: summary?.label === 'agent' ? summary.title : undefined,
       title: props.title,

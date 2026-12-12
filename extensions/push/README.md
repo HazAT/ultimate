@@ -5,7 +5,7 @@ with `extensions.enable: ["push"]` in user or project settings.
 
 - **A question waiting on you:** any `ask` to the user, titled by the asking conversation, the
   question as its text. It has an inline **Reply** (Chrome's text action) and, when every question has a recommended
-  answer (or is a yes/no confirmation), **Approve**, which sends those answers. Both call `questions/answer` from the
+  answer (or is a yes/no confirmation), **Approve**, which sends those answers. Both call `messages/answer` from the
   service worker without opening the app; a failure replaces the notification with the reason. Answering on any card
   closes the notification on open devices.
 - **A landing** (`workspaces.landed`).
@@ -34,8 +34,8 @@ subscription; other failures become notices. Encryption (RFC 8291) and VAPID sig
 
 ## Service worker
 
-`web/public/sw.js`, registered by the always-on `share` extension, shows the pushes and handles the actions. After
-showing one it posts `ultimate:shown` to open pages, which close it again if it was answered or closed on its way. It caches
-nothing and handles no fetch but the share target's POST, so a reload still lands on the newest bundle.
+`web/public/sw.js`, registered by this extension, shows the pushes and handles the actions. After showing one it posts
+`ultimate:shown` to open pages, which close it again if it was answered or closed on its way. It caches nothing and
+handles no fetch, so a reload still lands on the newest bundle.
 
 Adapted from mjaverto/ultimate's notifications extension (MIT, https://github.com/mjaverto/ultimate).

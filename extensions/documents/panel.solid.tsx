@@ -26,7 +26,7 @@ function Json(props: { value: Readonly<JsonObject>; kind: string }) {
   return (
     <Show
       when={Object.keys(props.value).length}
-      fallback={<p class="px-3 font-mono text-[11.5px] text-muted-foreground/70">empty</p>}
+      fallback={<p class="px-3 font-mono text-[0.7188rem] text-muted-foreground/70">empty</p>}
     >
       <JsonTree class="px-2" name={props.kind} open={1} value={props.value} />
     </Show>
@@ -124,7 +124,7 @@ export function DocumentsPanel() {
         when={kinds().length > 0}
         fallback={
           system() && (
-            <p class="px-3 pt-3 font-sans text-[12px] leading-relaxed text-muted-foreground/70">
+            <p class="px-3 pt-3 font-sans text-[0.75rem] leading-relaxed text-muted-foreground/70">
               Documents are durable state that extensions keep with a conversation, such as the
               plan; they appear here when a server facet exports them as{' '}
               <code class="font-mono">docs</code>.

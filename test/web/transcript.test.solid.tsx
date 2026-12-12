@@ -3,16 +3,29 @@ import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import type { StreamedView } from '../../shared/protocol.ts'
 
+import type { FakeSource, fakeSubscriptions } from './fake-source.ts'
+
+const sources = vi.hoisted(() => [] as FakeSource[])
 vi.mock('../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../web/src/sdk/store.ts')
   const { createRegistry } = await import('../../web/src/sdk/registry.ts')
   const { createUiState } = await import('../../web/src/sdk/ui-state.ts')
+  const { FakeSource, fakeSubscriptions } = await import('./fake-source.ts')
+  const server = fakeSubscriptions(sources)
   return {
-    store: createStore(),
+    store: createStore({
+      fetch: async (input, init) => server.handle(input as string, init) ?? Response.json({}),
+      eventSource: (url) => {
+        const source = new FakeSource(url)
+        sources.push(source)
+        return source
+      },
+    }),
     registry: createRegistry(),
     uiState: createUiState(undefined),
     api: {},
-    reportCompact: () => {},
+    reportWhen: () => {},
+    server,
   }
 })
 vi.mock('../../web/src/sdk/resume.ts', () => ({
@@ -27,10 +40,14 @@ vi.stubGlobal('matchMedia', () => ({
 }))
 
 import { Transcript } from '../../web/src/app/transcript.solid.tsx'
-import { registry, store } from '../../web/src/sdk/client.ts'
-import { ConversationScope, useTranscript } from '../../web/src/sdk/solid.ts'
+import * as client from '../../web/src/sdk/client.ts'
+import { ConversationScope, defineWebExtension, useTranscript } from '../../web/src/sdk/solid.ts'
 import type { SolidEntryProps } from '../../web/src/sdk/solid.ts'
 import { renderSolid } from './solid-dom-setup.ts'
+
+const { registry, store, server } = client as typeof client & {
+  server: ReturnType<typeof fakeSubscriptions>
+}
 
 const view = (id: number, text: string): StreamedView =>
   ({
@@ -57,7 +74,9 @@ function ProbeNote(props: SolidEntryProps) {
   )
 }
 
-it('renders its scoped conversation with contributed entry renderers and a top slot', async () => {
+it('renders its scoped conversation with contributed entry renderers and a top slot', async ({
+  onTestFinished,
+}) => {
   await registry.setLoaders({
     'extensions/notes/web.solid.tsx': async () => ({
       default: {
@@ -66,11 +85,12 @@ it('renders its scoped conversation with contributed entry renderers and a top s
       },
     }),
   })
-  vi.spyOn(store, 'getState').mockReturnValue({
+  const spy = vi.spyOn(store, 'getState').mockReturnValue({
     ...store.getState(),
     view: view(1, 'shown'),
     viewsOf: { 7: view(7, 'scoped') },
   })
+  onTestFinished(() => spy.mockRestore())
   const container = renderSolid(() => (
     <ConversationScope value={7 as ConversationId}>
       <Transcript />
@@ -86,4 +106,57 @@ it('renders its scoped conversation with contributed entry renderers and a top s
   expect(transcript.querySelectorAll('[data-entry-id]')).toHaveLength(2)
   const top = transcript.querySelector('[data-top-overlay]')!
   expect(top.parentElement?.className).not.toContain('contents')
+})
+
+it('passes the full transcript entries array to compact workEntries predicates', async ({
+  onTestFinished,
+}) => {
+  let seenByWork: readonly unknown[] | undefined
+  let seenByRenderer: readonly unknown[] | undefined
+  const inherited = {
+    id: 50,
+    conversationId: 1,
+    kind: 'pi.user',
+    model: [{ role: 'user', content: 'from parent', timestamp: 0 }],
+  }
+  const own = [
+    { id: 70, conversationId: 7, kind: 'pi.reset' },
+    { id: 71, conversationId: 7, kind: 'probe.start', data: {} },
+  ]
+  store.start()
+  onTestFinished(() => store.stop())
+  const source = sources.at(-1)!
+  source.open()
+  await registry.setLoaders({
+    'extensions/notes/web.solid.tsx': async () => ({
+      default: defineWebExtension({
+        entries: {
+          'probe.start': () => {
+            seenByRenderer = useTranscript()()
+            return <span data-probe-start>start</span>
+          },
+        },
+        compact: {
+          when: () => true,
+          workEntries: [
+            (entry, entries) => {
+              if (entry.kind === 'probe.start') seenByWork = entries
+              return false
+            },
+          ],
+        },
+      }),
+    }),
+  })
+  source.send('conversations', [{ id: 7 as ConversationId, busy: false }] as never)
+  server.of()!.send('view', {
+    conversation: { id: 7 },
+    entries: [inherited, ...own],
+    docs: {},
+  } as unknown as StreamedView)
+  const container = renderSolid(() => <Transcript />)
+  flush()
+  expect(container.querySelector('[data-probe-start]')).not.toBeNull()
+  expect(seenByWork).toBe(seenByRenderer)
+  expect(seenByWork).toHaveLength(3)
 })

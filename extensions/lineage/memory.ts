@@ -1,6 +1,5 @@
-import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
-import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import { Memory, Roots } from './api.ts'
+import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import { Memory } from './api.ts'
 import type { MemoryItem } from './refs.ts'
 
 export const MEMORY_LIMIT = 150
@@ -12,7 +11,7 @@ export const ARCHIVE_BODY_CHARS = 10000
 const bodyLimit = (kind: MemoryItem['kind']) =>
   kind === 'archive' ? ARCHIVE_BODY_CHARS : BODY_CHARS
 
-export const MEMORY_RULES = `slug kebab-case, matching ${MEMORY_SLUG.source} (at most 48 characters); line a single line of at most ${LINE_CHARS} characters; body at most ${BODY_CHARS} characters, ${ARCHIVE_BODY_CHARS} for kind archive; at most ${MEMORY_LIMIT} memories per root`
+export const MEMORY_RULES = `slug kebab-case, matching ${MEMORY_SLUG.source} (at most 48 characters); line a single line of at most ${LINE_CHARS} characters; body at most ${BODY_CHARS} characters, ${ARCHIVE_BODY_CHARS} for kind archive; at most ${MEMORY_LIMIT} memories`
 
 export type MemoryOp =
   | {
@@ -78,15 +77,13 @@ function parseOp(value: unknown, index: number): MemoryOp {
 
 export async function applyMemoryOps(
   tx: Tx,
-  root: ConversationId,
+  owner: ConversationId,
   ops: readonly unknown[],
   now = Date.now(),
 ) {
-  if (!(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.includes(root))
-    throw new Error(`#${root} is not a listed root`)
   if (!Array.isArray(ops)) throw new Error('ops must be a list')
   const parsed = ops.map(parseOp)
-  const doc = await tx.doc(Memory, root)
+  const doc = await tx.doc(Memory, owner)
   const validatedBatchBeforeAnyWrite = new Map(Object.entries(doc.memories))
   const done: Record<MemoryOp['op'], string[]> = { add: [], update: [], delete: [] }
   for (const [index, op] of parsed.entries()) {
@@ -120,7 +117,7 @@ export async function applyMemoryOps(
     if (!validatedBatchBeforeAnyWrite.has(slug)) delete doc.memories[slug]
   for (const [slug, item] of validatedBatchBeforeAnyWrite)
     if (JSON.stringify(doc.memories[slug]) !== JSON.stringify(item)) doc.memories[slug] = item
-  return `${[...said('Added', done.add), ...said('updated', done.update), ...said('deleted', done.delete)].join('; ')} in #${root}'s memory.`
+  return `${[...said('Added', done.add), ...said('updated', done.update), ...said('deleted', done.delete)].join('; ')} in the project memory.`
 }
 
 const said = (verb: string, slugs: string[]) =>
@@ -144,38 +141,4 @@ export function memoryText(slug: string, item: MemoryItem) {
     '',
     item.body,
   ].join('\n')
-}
-
-async function recentLandingsBeforeTableWrites(tx: Tx, root: ConversationId, limit: number) {
-  const lines: string[] = []
-  let cursor: Cursor | undefined
-  do {
-    const page = await tx.scanEntries({ conversationId: root }, 100, cursor)
-    for (const entry of page.items) {
-      const data = (entry.data ?? {}) as Record<string, unknown>
-      if (entry.kind !== 'lineage.note' || data.source !== 'lander' || typeof data.sha !== 'string')
-        continue
-      const name = [data.feature, data.title].filter((part) => typeof part === 'string' && part)
-      lines.push(
-        `- ${data.sha.slice(0, 7)} ${name.join(': ') || 'landing'}${typeof data.from === 'number' ? ` (#${data.from})` : ''}`,
-      )
-      if (lines.length === limit) return lines
-    }
-    cursor = page.next
-  } while (cursor)
-  return lines
-}
-
-export async function memoryBrief(tx: Tx, root: ConversationId) {
-  const { memories } = await tx.doc(Memory, root)
-  if (!Object.keys(memories).length) return undefined
-  const landings = await recentLandingsBeforeTableWrites(tx, root, 10)
-  const text = [
-    `<project_memory root="#${root}">`,
-    ...memoryIndex(memories),
-    '</project_memory>',
-    ...(landings.length ? ['Recent landings (newest first):', ...landings] : []),
-    `The full project context (every branch, abstract and landing) is root #${root}: read it with codemode \`ultimate.entries(${root})\` or \`ultimate.search(text)\`; read a memory with \`memory {read: slug}\`; \`git log\` has the commits.`,
-  ].join('\n')
-  return { text }
 }

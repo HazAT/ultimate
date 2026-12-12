@@ -173,7 +173,7 @@ export function LaneTree(props: {
                       aria-label={`Finished lanes under #${row().parent}`}
                       size={null}
                       variant={null}
-                      class="flex h-8 items-center pl-2 font-mono text-[10.5px] font-normal text-muted-foreground/70 hover:text-foreground"
+                      class="flex h-8 items-center pl-2 font-mono text-[0.6563rem] font-normal text-muted-foreground/70 hover:text-foreground"
                       onClick={() => toggle(row().parent)}
                     >
                       +{row().count} finished

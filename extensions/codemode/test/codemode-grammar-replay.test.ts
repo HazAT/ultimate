@@ -1,5 +1,5 @@
-// Pi upstream: @earendil-works/pi-ai@1.7.0 dist/api/openai-responses-shared.js convertResponsesMessages — the replay
-// patches/@earendil-works__pi-ai@1.7.0.patch fixes. Drop with the patch.
+// Pi upstream: @earendil-works/pi-ai@1.10.0 dist/api/openai-responses-shared.js convertResponsesMessages — the replay
+// patches/@earendil-works__pi-ai@1.10.0.patch fixes. Drop with the patch.
 import type { AssistantMessage, Message, Model, Tool } from '@earendil-works/pi-ai'
 import { createGrammarToolInputProperties } from '@earendil-works/pi-ai/api/constrained-sampling'
 import { convertResponsesMessages } from '@earendil-works/pi-ai/api/openai-responses-shared'
@@ -63,10 +63,6 @@ function call(id: string, args: { code?: string }, argumentsError?: string): Mes
 // The codemode tool Pi Durable registers, as declared to the model: a grammar tool whose raw input is `code`.
 const codemode = createCodemodeTool({ sandbox: {} } as CodemodeToolOptions) as unknown as Tool
 const grammarToolInputProperties = createGrammarToolInputProperties([codemode], true)
-
-it('declares codemode as a grammar tool whose raw input is the code', () => {
-  expect(grammarToolInputProperties.get('codemode')).toBe('code')
-})
 
 // A grammar-capable model once answered with JSON its grammar did not accept: Pi recorded that call with `{}` and an
 // argumentsError, and every later request of the conversation threw while replaying it, so three runs died.

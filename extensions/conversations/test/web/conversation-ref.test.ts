@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { conversationRefParts } from '../../../../lib/conversation-ref.web.ts'
+import {
+  conversationRefParts,
+  featureAccent,
+  featureHue,
+} from '../../../../lib/conversation-ref.web.ts'
 
 it('names a conversation by its feature, then its live title, then by its id alone', () => {
   expect(conversationRefParts({ feature: 'Note Cards', live: 'Give Notes a Yellow Look' })).toEqual(
@@ -26,4 +30,14 @@ it('shows a given title after the feature, and instead of the live one', () => {
     tag: undefined,
     name: 'Title When It Finished',
   })
+})
+
+it('maps featureHue and featureAccent deterministically to the same hue', () => {
+  for (const feature of ['Thread Cards', 'Release Workflow', 'Compact Transcript', 'CLI']) {
+    const accent = featureAccent(feature)
+    expect(featureHue(feature)).toBe(accent.tag)
+    expect(accent.border).toContain('border-')
+    expect(accent.card).toContain('data-[selected=true]:border-')
+    expect(accent.text).toContain('text-')
+  }
 })

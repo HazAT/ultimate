@@ -3,17 +3,20 @@ import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { git } from '../../../../lib/git.ts'
-import { fastForward, Refusal } from '../../../../lib/fast-forward.ts'
+import { fastForward, Refusal, standing } from '../../../../lib/fast-forward.ts'
 import {
   cloneState,
-  updateMessages,
   fetchIfDue,
-  layersOf,
+  migrationsInRange,
+  readMigrationGuides,
+  resolveChannelTarget,
   SUMMARY_INPUT_CAP,
   summaryFor,
+  updateMessages,
   withLock,
 } from '../../clone.ts'
-import { gitIn, installOwed } from '../../server.ts'
+import { gitIn } from '../../server.ts'
+import { installOwed } from '../../../../lib/packages.ts'
 import { temp } from '../../../../test/helpers.ts'
 
 async function fixture() {
@@ -39,20 +42,8 @@ async function fixture() {
   await git(process.cwd(), 'clone', '-q', upstream, clone)
   await git(clone, 'config', 'user.email', 'test@example.com')
   await git(clone, 'config', 'user.name', 'Test')
-  return { clone, push }
+  return { upstream, clone, push }
 }
-
-it('names the layers a range touches', () => {
-  expect(layersOf(['extensions/a/web.tsx', 'web/src/x.ts'])).toEqual({
-    core: false,
-    bin: false,
-    lockfile: false,
-    live: true,
-  })
-  expect(
-    layersOf(['server/main.ts', 'shared/protocol.ts', 'bin/ultimate.ts', 'pnpm-lock.yaml']),
-  ).toEqual({ core: true, bin: true, lockfile: true, live: false })
-})
 
 it('fetches only when the last fetch is an hour old', async () => {
   const { clone, push } = await fixture()
@@ -62,12 +53,12 @@ it('fetches only when the last fetch is an hour old', async () => {
   await push({ 'extensions/a/web.tsx': 'x\n' })
   // That fetch just happened: not due, origin/main stays where it was.
   expect(await fetchIfDue(run, clone, Date.now())).toBeUndefined()
-  expect((await cloneState(run, clone)).behind).toBe(0)
+  expect((await cloneState(run, clone, { channel: 'nightly' })).behind).toBe(0)
   // Backdate FETCH_HEAD: due now.
   const old = new Date(Date.now() - 2 * 60 * 60_000)
   await utimes(join(clone, '.git/FETCH_HEAD'), old, old)
   expect(await fetchIfDue(run, clone, Date.now())).toBeUndefined()
-  const state = await cloneState(run, clone)
+  const state = await cloneState(run, clone, { channel: 'nightly' })
   expect(state).toMatchObject({
     branch: 'main',
     behind: 1,
@@ -84,7 +75,7 @@ it('Check now fetches although the last fetch is recent, once among simultaneous
   await push({ 'extensions/a/web.tsx': 'x\n' })
   // Not due by the hour, but forced: origin/main moves.
   expect(await fetchIfDue(run, clone, Date.now(), true)).toBeUndefined()
-  expect((await cloneState(run, clone)).behind).toBe(1)
+  expect((await cloneState(run, clone, { channel: 'nightly' })).behind).toBe(1)
 
   await push({ 'extensions/a/web.tsx': 'y\n' })
   const lock = join(clone, '.git/ultimate-update.lock')
@@ -102,7 +93,7 @@ it('Check now fetches although the last fetch is recent, once among simultaneous
   })
   expect(second).toBeUndefined()
   expect(fetches).toBe(1)
-  expect((await cloneState(run, clone)).behind).toBe(2)
+  expect((await cloneState(run, clone, { channel: 'nightly' })).behind).toBe(2)
 })
 
 it('fast-forwards a clone behind origin and reports the lockfile change', async () => {
@@ -118,6 +109,13 @@ it('fast-forwards a clone behind origin and reports the lockfile change', async 
   expect(result).toMatchObject({ behind: 1, lockfile: true, after: tip })
   expect(owed).toBe(true)
   expect(await git(clone, 'rev-parse', 'HEAD')).toBe(tip)
+})
+
+it('reports a detached HEAD as an update refusal, not a Git failure', async () => {
+  const { clone } = await fixture()
+  const run = gitIn(clone)
+  await run('checkout', '-q', '--detach')
+  expect((await standing(run)).refused).toBe('The checkout is on a detached HEAD, not main')
 })
 
 it('refuses a dirty, switched or diverged clone and leaves it alone', async () => {
@@ -152,7 +150,9 @@ it('refuses a dirty, switched or diverged clone and leaves it alone', async () =
   await expect(fastForward(run)).rejects.toThrow('main has diverged from origin/main')
   expect(local).not.toBe(head)
   expect(await git(clone, 'rev-parse', 'HEAD')).toBe(local)
-  expect((await cloneState(run, clone)).refused).toBe('main has diverged from origin/main')
+  expect((await cloneState(run, clone, { channel: 'nightly' })).refused).toBe(
+    'main has diverged from origin/main',
+  )
 })
 
 it('admits one holder of the clone lock among simultaneous ones, and recovers a stale sidecar', async () => {
@@ -189,7 +189,7 @@ it('summarizes a clone 1,500 commits and 1.5 MB of messages behind', async () =>
   execFileSync('git', ['fast-import', '--quiet'], { cwd: upstream, input: stream })
   const run = gitIn(clone)
   await git(clone, 'fetch', '-q')
-  expect((await cloneState(run, clone)).behind).toBe(1500)
+  expect((await cloneState(run, clone, { channel: 'nightly' })).behind).toBe(1500)
   const inputs: string[] = []
   const summary = await summaryFor(
     join(await temp('ultimate-update-summary-'), 'summary.json'),
@@ -208,4 +208,141 @@ it('owes an install while the lockfile differs from the installed one', async ()
   await mkdir(join(clone, 'node_modules/.pnpm'), { recursive: true })
   await writeFile(join(clone, 'node_modules/.pnpm/lock.yaml'), 'lockfileVersion: 9\n')
   expect(await installOwed(clone)).toBe(false)
+})
+
+it('tracks merged CalVer release tags on stable, peels annotated tags, guards nightly->stable downgrade, and reports noReleases', async () => {
+  const { upstream, clone, push } = await fixture()
+  const run = gitIn(clone)
+
+  // Before any release tag exists, stable reports noReleases quietly.
+  const noReleases = await cloneState(run, clone, { channel: 'stable' })
+  expect(noReleases).toMatchObject({
+    channel: 'stable',
+    behind: 0,
+    noReleases: true,
+  })
+  expect(noReleases.refused).toBeUndefined()
+
+  // Tag v2026.12.0 at base, then cut annotated v2026.12.1 + a prerelease + an unmerged side-branch v2099.1.0 + a nightly commit.
+  await git(upstream, 'tag', 'v2026.12.0')
+  const v2026121 = await push(
+    { 'package.json': '{"name":"ultimate","version":"2026.12.1"}\n' },
+    'release 2026.12.1',
+  )
+  await git(upstream, 'tag', '-a', 'v2026.12.1', '-m', 'Release 2026.12.1')
+  await push({ 'README.md': 'nightly-1\n' }, 'nightly 1')
+  await git(upstream, 'tag', 'v2027.1.0-rc.1')
+  await git(upstream, 'checkout', '-q', '-b', 'side', 'v2026.12.0')
+  await push({ 'side.txt': 'side\n' }, 'side commit')
+  await git(upstream, 'tag', 'v2099.1.0')
+  await git(upstream, 'checkout', '-q', 'main')
+
+  expect(await fetchIfDue(run, clone, Date.now(), true)).toBeUndefined()
+  const stableBehind = await cloneState(run, clone, { channel: 'stable' })
+  expect(stableBehind).toMatchObject({
+    channel: 'stable',
+    latestTag: 'v2026.12.1',
+    targetTag: 'v2026.12.1',
+    targetVersion: '2026.12.1',
+    remoteHead: v2026121,
+    behind: 1,
+  })
+
+  // Fast-forward to v2026.12.1 stays attached on main (never detached HEAD).
+  const moved = await fastForward(run, undefined, undefined, async (r, originDefault) => {
+    const resolved = await resolveChannelTarget(r, originDefault, 'stable')
+    expect(resolved.kind).toBe('ref')
+    return resolved.kind === 'ref' ? { ref: resolved.ref, label: resolved.label } : undefined
+  })
+  expect(moved.after).toBe(v2026121)
+  expect(await git(clone, 'symbolic-ref', '--short', 'HEAD')).toBe('main')
+
+  // Move forward on nightly past v2026.12.1, then switch back to stable: downgrade guard holds without rolling back.
+  await fastForward(run)
+  const waiting = await cloneState(run, clone, { channel: 'stable' })
+  expect(waiting).toMatchObject({
+    channel: 'stable',
+    latestTag: 'v2026.12.1',
+    behind: 0,
+    waitingForRelease: true,
+  })
+  expect(waiting.refused).toBeUndefined()
+
+  // A merged hotfix tag on a side branch (ahead > 0 and behind > 0 vs tag, but HEAD is on origin/main) still waits safely.
+  await git(upstream, 'checkout', '-q', '-b', 'hotfix', 'v2026.12.1')
+  await push({ 'hotfix.txt': 'fix\n' }, 'hotfix 2026.12.2')
+  await git(upstream, 'tag', 'v2026.12.2')
+  await git(upstream, 'checkout', '-q', 'main')
+  await git(upstream, 'merge', '-q', '--no-ff', 'hotfix', '-m', 'merge hotfix')
+  expect(await fetchIfDue(run, clone, Date.now(), true)).toBeUndefined()
+  const waitingHotfix = await cloneState(run, clone, { channel: 'stable' })
+  expect(waitingHotfix).toMatchObject({
+    channel: 'stable',
+    latestTag: 'v2026.12.2',
+    behind: 0,
+    waitingForRelease: true,
+  })
+  expect(waitingHotfix.refused).toBeUndefined()
+
+  // Once v2027.1.0 is tagged on origin/main ahead of HEAD, stable catches up cleanly.
+  const v202710 = await push(
+    { 'package.json': '{"name":"ultimate","version":"2027.1.0"}\n' },
+    'release 2027.1.0',
+  )
+  await git(upstream, 'tag', 'v2027.1.0')
+  expect(await fetchIfDue(run, clone, Date.now(), true)).toBeUndefined()
+  const caughtUp = await cloneState(run, clone, { channel: 'stable' })
+  expect(caughtUp).toMatchObject({
+    channel: 'stable',
+    latestTag: 'v2027.1.0',
+    targetTag: 'v2027.1.0',
+    remoteHead: v202710,
+    behind: 3,
+  })
+  expect(caughtUp.waitingForRelease).toBeUndefined()
+  expect(caughtUp.migrations).toBeUndefined()
+})
+
+it('detects newly added migrations/*.md (excluding README.md) pre-switch, and does not trigger on New Year version bumps', async () => {
+  const { clone, push } = await fixture()
+  const run = gitIn(clone)
+
+  await push(
+    {
+      'package.json': '{"name":"ultimate","version":"2026.12.0"}\n',
+      'migrations/README.md': '# Migrations\n',
+    },
+    'add readme only',
+  )
+  await fastForward(run)
+
+  // Editing README.md alone never triggers a migration.
+  await push({ 'migrations/README.md': '# Migrations updated\n' }, 'edit readme')
+  expect(await fetchIfDue(run, clone, Date.now(), true)).toBeUndefined()
+  expect((await cloneState(run, clone, { channel: 'nightly' })).migrations).toBeUndefined()
+
+  // Adding a real guide triggers migration and reads it pre-switch via git show.
+  const guideTip = await push(
+    { 'migrations/2026.12.1-flatten.md': '# Flatten\nBack up state first.\n' },
+    'add migration guide',
+  )
+  expect(await fetchIfDue(run, clone, Date.now(), true)).toBeUndefined()
+  const withGuide = await cloneState(run, clone, { channel: 'nightly' })
+  expect(withGuide.migrations).toEqual(['migrations/2026.12.1-flatten.md'])
+  const read = await readMigrationGuides(run, guideTip, withGuide.migrations!)
+  expect(read).toEqual({
+    guides: [{ path: 'migrations/2026.12.1-flatten.md', body: '# Flatten\nBack up state first.' }],
+    truncated: false,
+  })
+
+  // Once applied, modifying an existing migration guide does NOT re-trigger (--diff-filter=A).
+  await fastForward(run)
+  await push({ 'migrations/2026.12.1-flatten.md': '# Flatten\nTypo fix.\n' }, 'fix typo')
+  expect(await fetchIfDue(run, clone, Date.now(), true)).toBeUndefined()
+  expect(await migrationsInRange(run, 'origin/main')).toEqual([])
+
+  // Crossing a CalVer year boundary (2026 -> 2027) without a migration file does NOT trigger @ultimate.
+  await push({ 'package.json': '{"name":"ultimate","version":"2027.1.0"}\n' }, 'new year release')
+  expect(await fetchIfDue(run, clone, Date.now(), true)).toBeUndefined()
+  expect((await cloneState(run, clone, { channel: 'nightly' })).migrations).toBeUndefined()
 })

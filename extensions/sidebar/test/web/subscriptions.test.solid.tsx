@@ -7,9 +7,8 @@ import { provide } from '@/sdk/types.ts'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import { registry, store } from '../../../../web/src/sdk/client.ts'
+import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import { ActivityAction, OverviewDoc } from '../../../conversations/refs.ts'
-import { RootsDoc } from '../../../lineage/refs.ts'
 import { MessagesDoc, StartedDoc } from '../../../messages/refs.ts'
 import { StandingDoc } from '../../../subagents/refs.ts'
 import { ProgressAction, WorkspacesDoc } from '../../../workspaces/refs.ts'
@@ -45,9 +44,17 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 const server = fakeSubscriptions(harness.sources, () => Response.json({ result: null }))
 
+function resetUi() {
+  for (const key of Object.keys(uiState.snapshot())) uiState.delete(key)
+}
+
 function mount(onTestFinished: (cleanup: () => void) => void) {
+  resetUi()
   store.start()
-  onTestFinished(() => store.stop())
+  onTestFinished(() => {
+    store.stop()
+    resetUi()
+  })
   const stream = harness.sources.at(-1)!
   stream.open()
   const container = renderSolid(() => <Conversations />)
@@ -86,10 +93,12 @@ it('keeps the same work and activity subscriptions when in-flight branches reord
   const first = parseConversationId(3)
   const second = parseConversationId(12)
   const child = parseConversationId(10)
-  const branchOf = { conversationId: ROOT, at: parseEntryId(1) }
+  const ultimate = parseConversationId(2)
+  const branchOf = { conversationId: ultimate, at: parseEntryId(1) }
   const publish = (inputAt: number) =>
     stream.send('conversations', [
       { id: ROOT, busy: false },
+      { id: ultimate, title: '@ultimate', label: 'agent', busy: false },
       { id: first, branchOf, busy: false, inputAt },
       { id: second, branchOf, busy: false, inputAt: 2 },
       { id: child, parentConversationId: first, ownerTaskId: 4 as TaskId, busy: false },
@@ -97,7 +106,7 @@ it('keeps the same work and activity subscriptions when in-flight branches reord
   publish(1)
   await settle()
   const root = server.of(ROOT)!
-  root.send('doc', { kind: RootsDoc.kind, value: { roots: [ROOT] } })
+  root.send('doc', { kind: StandingDoc.kind, value: { ultimate } })
   root.send('doc', {
     kind: WorkspacesDoc.kind,
     value: {
@@ -141,7 +150,7 @@ it('nests branches a standing agent started under its row, folded, with an atten
   const own = parseConversationId(10)
   const asking = parseConversationId(11)
   const quiet = parseConversationId(12)
-  const branchOf = { conversationId: ROOT, at: parseEntryId(1) }
+  const branchOf = { conversationId: ultimate, at: parseEntryId(1) }
   stream.send('conversations', [
     { id: ROOT, busy: false },
     { id: ultimate, title: '@ultimate', label: 'agent', busy: false },
@@ -152,7 +161,6 @@ it('nests branches a standing agent started under its row, folded, with an atten
   ])
   await settle()
   const root = server.of(ROOT)!
-  root.send('doc', { kind: RootsDoc.kind, value: { roots: [ROOT] } })
   root.send('doc', { kind: StandingDoc.kind, value: { ultimate, triage } })
   root.send('doc', { kind: WorkspacesDoc.kind, value: { items: {}, queue: [], results: {} } })
   root.send('doc', {
@@ -213,11 +221,10 @@ it('keeps the branches of a standing agent an extension unlisted in flight', asy
     { id: ROOT, busy: false },
     { id: ultimate, title: '@ultimate', label: 'agent', busy: false },
     { id: triage, title: '@triage', label: 'agent', busy: false },
-    { id: branch, branchOf: { conversationId: ROOT, at: parseEntryId(1) }, busy: false },
+    { id: branch, branchOf: { conversationId: ultimate, at: parseEntryId(1) }, busy: false },
   ])
   await settle()
   const root = server.of(ROOT)!
-  root.send('doc', { kind: RootsDoc.kind, value: { roots: [ROOT] } })
   root.send('doc', { kind: StandingDoc.kind, value: { ultimate, triage } })
   root.send('doc', { kind: WorkspacesDoc.kind, value: { items: {}, queue: [], results: {} } })
   flush()
@@ -232,4 +239,188 @@ it('keeps the branches of a standing agent an extension unlisted in flight', asy
       ),
     ].map((row) => row.dataset.inFlight),
   ).toEqual(['10'])
+})
+
+it('shows a branch started from an unlisted thread of @ultimate in flight and keeps it there after the thread closes', async ({
+  onTestFinished,
+}) => {
+  const ultimate = parseConversationId(2)
+  const thread = parseConversationId(4)
+  const branch = parseConversationId(10)
+  await registry.setLoaders({
+    'extensions/sample/web.solid.tsx': async () => ({
+      default: { provides: [provide(Unlisted, () => () => new Set([thread]))] },
+    }),
+  })
+  onTestFinished(() => void registry.setLoaders({}))
+  const { stream, container } = mount(onTestFinished)
+  stream.send('conversations', [
+    { id: ROOT, busy: false },
+    { id: ultimate, title: '@ultimate', label: 'agent', busy: false },
+    {
+      id: thread,
+      title: 'A thread',
+      label: 'thread',
+      branchOf: { conversationId: ultimate, at: parseEntryId(1) },
+      busy: false,
+      inputAt: 1,
+    },
+    {
+      id: branch,
+      title: 'Thread branch',
+      label: 'coordinator',
+      branchOf: { conversationId: thread, at: parseEntryId(2) },
+      busy: false,
+      inputAt: 2,
+    },
+  ])
+  await settle()
+  const root = server.of(ROOT)!
+  root.send('doc', { kind: StandingDoc.kind, value: { ultimate } })
+  root.send('doc', { kind: WorkspacesDoc.kind, value: { items: {}, queue: [], results: {} } })
+  flush()
+  await settle()
+  server.of(branch)?.send('doc', { kind: StartedDoc.kind, value: { by: thread } })
+  flush()
+  const inFlightIds = () =>
+    [
+      ...container.querySelectorAll<HTMLElement>(
+        '[data-sidebar-section="in-flight"] [data-in-flight]',
+      ),
+    ].map((row) => row.dataset.inFlight)
+  expect(inFlightIds()).toEqual(['10'])
+  expect(container.querySelector('[aria-label="Earlier conversations"]')).toBeNull()
+  expect(container.querySelector(`[data-conversation="${thread}"]`)).toBeNull()
+  expect(container.querySelector(`[data-in-flight="${thread}"]`)).toBeNull()
+
+  uiState.set('ext.conversations.concluded', [thread])
+  flush()
+  expect(inFlightIds()).toEqual(['10'])
+  expect(container.querySelector('[aria-label="Earlier conversations"]')).toBeNull()
+  expect(container.querySelector('[aria-label="Concluded conversations"]')).toBeNull()
+})
+
+it('walks past unlisted threads for another standing agent and for sub-branches in earlier and concluded', async ({
+  onTestFinished,
+}) => {
+  const ultimate = parseConversationId(2)
+  const triage = parseConversationId(3)
+  const triageThread = parseConversationId(4)
+  const parentThread = parseConversationId(5)
+  const triageBranch = parseConversationId(10)
+  const landedParent = parseConversationId(11)
+  const landedChild = parseConversationId(12)
+  await registry.setLoaders({
+    'extensions/sample/web.solid.tsx': async () => ({
+      default: {
+        provides: [provide(Unlisted, () => () => new Set([triageThread, parentThread]))],
+      },
+    }),
+  })
+  onTestFinished(() => void registry.setLoaders({}))
+  const { stream, container } = mount(onTestFinished)
+  stream.send('conversations', [
+    { id: ROOT, busy: false },
+    { id: ultimate, title: '@ultimate', label: 'agent', busy: false },
+    { id: triage, title: '@triage', label: 'agent', busy: false },
+    {
+      id: triageThread,
+      title: 'Triage thread',
+      label: 'thread',
+      branchOf: { conversationId: triage, at: parseEntryId(1) },
+      busy: false,
+      inputAt: 1,
+    },
+    {
+      id: triageBranch,
+      title: 'Triage branch',
+      label: 'coordinator',
+      branchOf: { conversationId: triageThread, at: parseEntryId(2) },
+      busy: false,
+      inputAt: 4,
+    },
+    {
+      id: landedParent,
+      title: 'Landed parent',
+      label: 'coordinator',
+      branchOf: { conversationId: ultimate, at: parseEntryId(1) },
+      busy: false,
+      inputAt: 1,
+    },
+    {
+      id: parentThread,
+      title: 'Parent thread',
+      label: 'thread',
+      branchOf: { conversationId: landedParent, at: parseEntryId(2) },
+      busy: false,
+      inputAt: 2,
+    },
+    {
+      id: landedChild,
+      title: 'Landed child',
+      label: 'coordinator',
+      branchOf: { conversationId: parentThread, at: parseEntryId(3) },
+      busy: false,
+      inputAt: 3,
+    },
+  ])
+  await settle()
+  const root = server.of(ROOT)!
+  root.send('doc', { kind: StandingDoc.kind, value: { ultimate, triage } })
+  root.send('doc', {
+    kind: WorkspacesDoc.kind,
+    value: {
+      items: {},
+      queue: [],
+      results: {
+        a: { conversationId: landedParent, outcome: 'landed', at: 5, steps: [] },
+        b: { conversationId: landedChild, outcome: 'landed', at: 5, steps: [] },
+      },
+    },
+  })
+  flush()
+  await settle()
+  server.of(triageBranch)?.send('doc', { kind: StartedDoc.kind, value: { by: triageThread } })
+  flush()
+
+  const rows = (selector: string) =>
+    [...container.querySelectorAll<HTMLElement>(`${selector} [data-in-flight]`)].map(
+      (row) => row.dataset.inFlight,
+    )
+  const group = () => container.querySelector('[data-standing-flights="triage"]')
+  expect(rows('[data-sidebar-section="in-flight"]')).toEqual([])
+  expect(group()?.querySelector('[aria-label="Branches of @triage"]')?.textContent).toContain('1')
+  group()?.querySelector<HTMLElement>('[aria-label="Branches of @triage"]')?.click()
+  flush()
+  await settle()
+  expect(rows('[data-standing-flights="triage"]')).toEqual(['10'])
+
+  const earlierButton = container.querySelector<HTMLElement>('[aria-label="Earlier conversations"]')
+  expect(earlierButton?.textContent).toContain('Earlier · 1')
+  earlierButton?.click()
+  flush()
+  const earlierSection = container.querySelector('section[aria-label="Earlier conversations"]')
+  expect(
+    earlierSection?.querySelector(
+      `[data-branches-of="${landedParent}"] [data-conversation="${landedChild}"]`,
+    ),
+  ).not.toBeNull()
+  expect(earlierSection?.querySelector(`[data-conversation="${triageBranch}"]`)).toBeNull()
+
+  uiState.set('ext.conversations.concluded', [triageThread, landedParent])
+  flush()
+  expect(rows('[data-standing-flights="triage"]')).toEqual(['10'])
+  expect(container.querySelector('[aria-label="Earlier conversations"]')).toBeNull()
+  const concludedButton = container.querySelector<HTMLElement>(
+    '[aria-label="Concluded conversations"]',
+  )
+  expect(concludedButton?.textContent).toContain('Concluded · 2')
+  concludedButton?.click()
+  flush()
+  const concludedSection = container.querySelector('section[aria-label="Concluded conversations"]')
+  expect(
+    concludedSection?.querySelector(
+      `[data-branches-of="${landedParent}"] [data-conversation="${landedChild}"]`,
+    ),
+  ).not.toBeNull()
 })

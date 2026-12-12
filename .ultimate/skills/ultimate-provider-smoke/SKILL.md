@@ -66,7 +66,7 @@ sqlite3 -readonly <home>/trace.sqlite \
 # the conversation's model and its usage document (pi.agent, pi.usage)
 sqlite3 -readonly <home>/state.sqlite "select d.kind, r.content from documents d
   join document_revisions r on r.document_id = d.id
-  where d.owner_id = <id> and d.kind in ('\"pi.agent\"', '\"pi.usage\"') order by r.seq desc"
+  where d.owner_id = <id> and d.kind in ('pi.agent', 'pi.usage') order by r.seq desc"
 ```
 
 `pi.agent.model` is the model that actually ran. `pi.usage` has its tokens, cache reads and writes, and cost. The

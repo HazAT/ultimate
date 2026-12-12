@@ -13,7 +13,7 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
     registry: createRegistry(),
     uiState: createUiState(undefined),
     api: {},
-    reportCompact: () => {},
+    reportWhen: () => {},
   }
 })
 vi.mock('../../web/src/sdk/resume.ts', () => ({ covered: () => false, rendered: () => {} }))

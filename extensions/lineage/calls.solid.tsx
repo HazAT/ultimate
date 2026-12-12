@@ -1,4 +1,4 @@
-import { Bell, BookOpen, Brain } from '@lucide/solid'
+import { BookOpen, Brain } from '@lucide/solid'
 import { createMemo, For, Show } from 'solid-js'
 import {
   Tool,
@@ -6,18 +6,8 @@ import {
   ToolHeader,
   ToolOutput,
   ToolSection,
-  ToolStatusIcon,
 } from '@/components/ai/tool.solid.tsx'
-import { Button } from '@/components/ui/button.solid.tsx'
-import {
-  useToolDuration,
-  cn,
-  switchConversation,
-  type SolidToolProps,
-  type ToolCallView,
-} from '@/sdk/solid'
-import { parseConversationId } from '../../lib/ids.shared.ts'
-import { ConversationRef } from '../conversations/ui.solid.tsx'
+import { useToolDuration, cn, type SolidToolProps, type ToolCallView } from '@/sdk/solid'
 import { MemoryChip } from './ui.solid.tsx'
 
 const words = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
@@ -63,7 +53,7 @@ function rememberSummary(ops: readonly RememberOp[]) {
     .join(' · ')
 }
 
-const prose = 'font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90'
+const prose = 'font-sans text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground/90'
 
 export function RememberCall(props: SolidToolProps) {
   const duration = useToolDuration(() => props.call)
@@ -98,7 +88,7 @@ export function RememberCall(props: SolidToolProps) {
                   )}
                 </For>
                 <Show when={slugs().length > 2}>
-                  <span class="shrink-0 font-mono text-[10px] text-muted-foreground">
+                  <span class="shrink-0 font-mono text-[0.625rem] text-muted-foreground">
                     +{slugs().length - 2}
                   </span>
                 </Show>
@@ -147,7 +137,7 @@ export function RememberCall(props: SolidToolProps) {
                     <span class="shrink-0 text-muted-foreground">{op().kind}</span>
                   </Show>
                   <Show when={op().source}>
-                    <span class="ml-auto shrink-0 text-[11px] text-muted-foreground/70">
+                    <span class="ml-auto shrink-0 text-[0.6875rem] text-muted-foreground/70">
                       {op().source}
                     </span>
                   </Show>
@@ -211,42 +201,6 @@ export function MemoryCall(props: SolidToolProps) {
         <ToolContent>
           <ToolOutput output={props.call.output} />
         </ToolContent>
-      </Tool>
-    </Show>
-  )
-}
-
-export function NotifyCall(props: SolidToolProps) {
-  const id = () =>
-    typeof props.call.args.id === 'number' ? parseConversationId(props.call.args.id) : undefined
-  return (
-    <Show when={!failed(props.call)} fallback={props.core}>
-      <Tool>
-        <div class="flex h-8 min-w-0 items-center gap-2 px-2.5 text-muted-foreground">
-          <ToolStatusIcon icon={Bell} state={props.call.status} />
-          <span class="shrink-0 text-foreground">Notify when</span>
-          <Show when={id()}>
-            {(conversation) => (
-              <Button
-                aria-label={`Open #${conversation()} (notify call ${props.call.id})`}
-                class="min-w-0 shrink overflow-hidden font-mono text-[12px] font-normal text-foreground/85 hover:underline"
-                onClick={() => switchConversation(conversation())}
-                size={null}
-                title={`Open #${conversation()}`}
-                type="button"
-                variant={null}
-              >
-                <ConversationRef id={conversation()} />
-              </Button>
-            )}
-          </Show>
-          <span class="shrink-0">finishes</span>
-          <Show when={props.call.args.wake === false}>
-            <span class="ml-auto shrink-0 text-[11px]" title="Leaves a note instead of waking">
-              <span class="hidden sm:inline">as a note, </span>no wake-up
-            </span>
-          </Show>
-        </div>
       </Tool>
     </Show>
   )

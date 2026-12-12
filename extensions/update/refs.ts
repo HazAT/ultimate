@@ -1,7 +1,10 @@
-/** Update in the browser: whether the Ultimate clone is behind origin, and updating it. Browser-safe. */
+/** Update in the browser: whether the Ultimate clone is behind origin, release channels, and updating it. Browser-safe. */
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { actionRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
+
+/** Release channel: `stable` tracks the latest `vYYYY.M.PATCH` tag merged into `origin/<default>`; `nightly` tracks `origin/<default>`. */
+export type Channel = 'stable' | 'nightly'
 
 /** Which layers a range touches, by how they go live (AGENTS.md "Layers and how they reload"). */
 export type Layers = {
@@ -22,7 +25,25 @@ export type UpdateState = {
   branch?: string
   /** The clone's HEAD commit. Absent on a preview, which never reads the clone. */
   head?: string
-  /** Commits on `origin/<branch>` that the clone lacks, as of the last fetch. */
+  /** Running CalVer (`YYYY.M.PATCH`) version from `package.json` on disk, when present. */
+  version?: string
+  /** Incoming target's version from `package.json`, when behind and present. */
+  targetVersion?: string
+  /** Configured update channel from `~/.ultimate/settings.json` (`stable` by default). */
+  channel: Channel
+  /** Whether this instance can automatically restart when stale and idle. */
+  autoRestartWhenIdle: boolean
+  /** Latest `vYYYY.M.PATCH` release tag merged into `origin/<branch>`, when one exists. */
+  latestTag?: string
+  /** The release tag `stable` is targeting (when `channel === 'stable'` on a non-dev checkout). */
+  targetTag?: string
+  /** `true` when `channel === 'stable'` on a non-dev checkout and `HEAD` is on `origin/<branch>` ahead of `latestTag`. */
+  waitingForRelease?: true
+  /** `true` when `channel === 'stable'` on a non-dev checkout and `origin/<branch>` has no release tag yet. */
+  noReleases?: true
+  /** `true` when `projectRoot === ultimateRoot` (self-hosted dev checkout: tracks `origin/<branch>` regardless of `channel`). */
+  devCheckout?: true
+  /** Commits on the active target that the clone lacks, as of the last fetch. */
   behind: number
   /** Commits of the clone's own that origin lacks. */
   ahead?: number
@@ -32,6 +53,8 @@ export type UpdateState = {
   summary?: string[]
   /** What those commits touch. */
   layers?: Layers
+  /** Newly added `migrations/*.md` guides (excluding `migrations/README.md`) in the incoming range, requiring `@ultimate` before switching. */
+  migrations?: string[]
   /** DiffsHub's view of the range, for a GitHub origin. */
   compare?: string
   /** Why Update refuses: uncommitted changes, another branch, diverged, the lander landing. */
@@ -68,20 +91,63 @@ export type UpdateResult =
     }
   | { ok: false; refused: string }
 
+export type RemoteMachineUpdate = {
+  machine: string
+  url: string
+  root?: string
+  version?: string
+  targetVersion?: string
+  targetTag?: string
+  behind?: number
+  migrations?: string[]
+  refused?: string
+  merge?: true
+  restart?: boolean
+  install?: boolean
+  offline?: true
+  error?: string
+}
+
 /** No arguments → the clone's update state, from the last fetch (fetched hourly in the background). */
 export const StateAction = actionRef<null, UpdateState>('update', 'state')
 /** No arguments → fetch origin now (bypassing the hourly gate, under the clone's lock), then the refreshed state. */
 export const CheckAction = actionRef<null, UpdateState>('update', 'check')
+/** `{ channel }` → save `update.channel` in `~/.ultimate/settings.json` and return the refreshed state. */
+export const SetChannelAction = actionRef<{ channel: Channel }, UpdateState>(
+  'update',
+  'set-channel',
+)
+/** Save the idle restart preference in user settings and return the refreshed state. */
+export const SetAutoRestartAction = actionRef<{ enabled: boolean }, UpdateState>(
+  'update',
+  'set-auto-restart',
+)
+/** Read update status from the other machines configured in user settings. */
+export const RemotesAction = actionRef<null, RemoteMachineUpdate[]>('update', 'remotes')
+/** Request a normal update on a configured machine, without approving migrations. */
+export const UpdateRemoteAction = actionRef<{ machine: string }, UpdateResult>(
+  'update',
+  'update-remote',
+)
 /**
- * Fetch origin, fast-forward the clone's default branch and install when the lockfile changed. Refuses a
- * dirty, diverged or switched clone and while the lander lands into it; never stashes, rebases or resets.
+ * Fetch origin, fast-forward the clone's default branch to the channel's target and install when the lockfile changed.
+ * Refuses a dirty, diverged or switched clone, while the lander lands into it, and when incoming commits add a
+ * `migrations/*.md` guide unless `{ allowMigration: true }` is passed.
  */
-export const UpdateAction = actionRef<null, UpdateResult>('update', 'update')
+export const UpdateAction = actionRef<{ allowMigration?: boolean } | null, UpdateResult>(
+  'update',
+  'update',
+)
 /**
  * The user's alone: ask @ultimate to merge `origin/<branch>` into the diverged clone through a coordinator branch;
  * @ultimate's conversation id. Only while `merge` is offered.
  */
 export const MergeAction = actionRef<null, { id: ConversationId }>('update', 'merge')
+/**
+ * Read incoming `migrations/*.md` guides pre-switch via `git show` and hand the upgrade over to `@ultimate`; returns
+ * `@ultimate`'s conversation id. Only while `migrations` is present and the clone is otherwise updatable.
+ */
+export const UpgradeAction = actionRef<null, { id: ConversationId }>('update', 'upgrade')
 
 /**
  * The clone fast-forwarded `from..to` (`commits` commits) touching `layers`; `install` says whether packages were
@@ -95,5 +161,5 @@ export const Applied = defineEvent<{
   layers: Layers
   install: 'done' | 'failed' | 'skipped'
 }>('update.applied')
-/** Update was refused for `reason` (uncommitted changes, another branch, diverged, the lander landing). */
+/** Update was refused for `reason` (uncommitted changes, another branch, diverged, the lander landing, pending migration). */
 export const Refused = defineEvent<{ root: string; reason: string }>('update.refused')

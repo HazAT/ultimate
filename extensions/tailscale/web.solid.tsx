@@ -1,13 +1,17 @@
-import { defineWebExtension, events } from '@/sdk/solid'
-import { Chip } from './chip.solid.tsx'
+import { defineWebExtension } from '@/sdk/solid'
+import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
+import { Chip, Tailnet, TailnetSummary } from './chip.solid.tsx'
 
 export default defineWebExtension({
   slots: { 'statusline.right': [{ component: Chip, order: -0.5 }] },
-  commands: [
-    {
-      id: 'tailscale.panel',
-      title: 'Tailscale…',
-      run: () => events.emit('tailscale:open', undefined),
-    },
+  provides: [
+    settingsSection({
+      id: 'tailscale',
+      title: 'Tailscale',
+      order: 50,
+      summary: TailnetSummary,
+      body: Tailnet,
+    }),
   ],
+  commands: [{ id: 'tailscale.panel', title: 'Tailscale…', run: () => openSettings('tailscale') }],
 })

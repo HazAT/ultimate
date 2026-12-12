@@ -2,7 +2,11 @@ import { removeTemp } from './helpers.ts'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { attach, fauxServer, notices, sourceCopy, temp, until } from './helpers.ts'
+import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { attach, eventHost, fauxServer, notices, sourceCopy, temp, until } from './helpers.ts'
+import { Inbox } from '../extensions/inbox/server.ts'
+import { EventLog } from '../server/events.ts'
+import { NoticeEvent } from '../shared/events.ts'
 import { context } from '../server/harness.ts'
 import { compareExtensions, discoverExtensions } from '../lib/discovery.ts'
 import { defaultOff } from '../shared/extension-api.ts'
@@ -101,61 +105,15 @@ it('orders facets by source so a project bash tool and renderer win regardless o
   ).toEqual(['aaa-bash', 'coding-tools'])
 })
 
-const serviceFacet = (detail: string, fail = false) => `
+const serviceFacet = (detail: string) => `
 import { defineExtension } from '@earendil-works/pi-durable'
 const Api = { name: 'service-test' }
 export const actions = { lookup: async (_args, { host }) => ({ detail: host.want(Api)?.detail }) }
 export default (host) => {
   host.implement(Api, { detail: '${detail}' })
-  ${fail ? "throw new Error('failed service installation')" : ''}
   host.onOpen(async () => {})
   return defineExtension({ name: 'service-test' })
 }`
-it('keeps the provider on a failed reload, replaces it on reload and drops it on disable', async () => {
-  const { home, projectRoot, server } = await fixture()
-  const folder = join(projectRoot, '.ultimate/extensions/service-test')
-  await mkdir(folder, { recursive: true })
-  const file = join(folder, 'server.ts')
-  await writeFile(file, serviceFacet('first'))
-  await until(() => !!server.extensions.action('service-test', 'lookup'))
-  const lookup = () =>
-    server.extensions.invoke('service-test', 'lookup', {}, new AbortController().signal)
-  expect(await lookup()).toEqual({ detail: 'first' })
-  await writeFile(file, serviceFacet('failed', true))
-  server.vite.watcher.emit('change', file)
-  await until(
-    () =>
-      server.extensions
-        .info()
-        .find((e) => e.name === 'service-test')
-        ?.server?.error?.includes('failed service installation') === true,
-  )
-  expect(await lookup()).toEqual({ detail: 'first' })
-  await writeFile(file, serviceFacet('replacement'))
-  server.vite.watcher.emit('change', file)
-  await until(async () => ((await lookup()) as { detail?: string })?.detail === 'replacement')
-  const consumer = join(projectRoot, '.ultimate/extensions/service-consumer')
-  await mkdir(consumer, { recursive: true })
-  await writeFile(
-    join(consumer, 'server.ts'),
-    `
-    import { defineExtension } from '@earendil-works/pi-durable'
-    export const actions = { lookup: async (_args, { host }) => host.want({ name: 'service-test' })?.detail ?? null }
-    export default defineExtension({ name: 'service-consumer' })
-  `,
-  )
-  await until(() => !!server.extensions.action('service-consumer', 'lookup'))
-  await writeFile(
-    join(home, '.ultimate/settings.json'),
-    JSON.stringify({ extensions: { disable: ['service-test'] } }),
-  )
-  await until(
-    () => server.extensions.info().find((e) => e.name === 'service-test')?.enabled === false,
-  )
-  expect(
-    await server.extensions.invoke('service-consumer', 'lookup', {}, new AbortController().signal),
-  ).toBeNull()
-})
 
 it('keeps the replacement provider available while the old cleanup is pending', async () => {
   const { projectRoot, server } = await fixture()
@@ -270,10 +228,10 @@ it('layers settings live, installs and uninstalls tools and web facets, and noti
   await mkdir(join(home, '.ultimate'), { recursive: true })
   await writeFile(
     join(home, '.ultimate/settings.json'),
-    JSON.stringify({ extensions: { disable: ['info', 'browser'] } }),
+    JSON.stringify({ extensions: { disable: ['diagrams', 'browser'] } }),
   )
   await until(
-    () => server.extensions.info().find((entry) => entry.name === 'info')?.enabled === false,
+    () => server.extensions.info().find((entry) => entry.name === 'diagrams')?.enabled === false,
   )
   const connection = await attach(server)
   try {
@@ -291,7 +249,7 @@ it('layers settings live, installs and uninstalls tools and web facets, and noti
       server.host.registry
         .snapshot()
         .installed()
-        .some((entry) => entry.name === 'info' || entry.name === 'local'),
+        .some((entry) => entry.name === 'diagrams' || entry.name === 'local'),
     ).toBe(false)
     const unknown = async () =>
       (await notices(server)).filter((notice) => notice.message === 'Unknown extension: unknown')
@@ -318,12 +276,12 @@ it('retains valid enablement through invalid edits and delivers startup diagnost
     expect(connection.system().extensionDiagnostics).toEqual(['Unknown extension: unknown-startup'])
     expect(await tools(server)).not.toContain('browser')
     const build = server.host.build().id
-    const loadedAt = server.extensions.info().find((entry) => entry.name === 'plan')
+    const loadedAt = server.extensions.info().find((entry) => entry.name === 'goal')
       ?.server?.loadedAt
     for (const invalid of [
       '{"extensions":',
       '{"extensions":{"enable":"x"}}',
-      '{"extensions":{"enable":["plan"],"disable":"x"}}',
+      '{"extensions":{"enable":["goal"],"disable":"x"}}',
     ]) {
       await writeFile(settings, invalid)
       server.vite.watcher.emit('change', settings)
@@ -336,7 +294,7 @@ it('retains valid enablement through invalid edits and delivers startup diagnost
       expect((await web(server)).some((path) => path.includes('/browser/'))).toBe(false)
       expect(server.host.build().id).toBe(build)
       expect(
-        server.extensions.info().find((entry) => entry.name === 'plan')?.server?.loadedAt,
+        server.extensions.info().find((entry) => entry.name === 'goal')?.server?.loadedAt,
       ).toBe(loadedAt)
       await writeFile(settings, JSON.stringify(valid))
       server.vite.watcher.emit('change', settings)
@@ -351,11 +309,11 @@ it('retains valid enablement through invalid edits and delivers startup diagnost
     server.vite.watcher.emit('change', settings)
     await until(async () => (await unknown()) > before)
     expect(server.host.build().id).toBe(build)
-    await writeFile(settings, JSON.stringify({ extensions: { disable: ['plan'] } }))
+    await writeFile(settings, JSON.stringify({ extensions: { disable: ['goal'] } }))
     server.vite.watcher.emit('change', settings)
     await until(
       async () =>
-        (await tools(server)).includes('browser') && !(await tools(server)).includes('plan'),
+        (await tools(server)).includes('browser') && !(await tools(server)).includes('goal'),
     )
     // Registry changes happen before the refreshed system snapshot is published.
     await until(() => server.system.current().extensionDiagnostics.length === 0)
@@ -363,26 +321,6 @@ it('retains valid enablement through invalid edits and delivers startup diagnost
   } finally {
     await connection.close()
   }
-})
-
-it('keeps a core-tier extension enabled over extensions.disable, with a diagnostic', async () => {
-  const { home, server } = await fixture(
-    JSON.stringify({ extensions: { disable: ['subagents', 'browser'] } }),
-  )
-  const info = (name: string) => server.extensions.info().find((entry) => entry.name === name)
-  expect(info('subagents')).toMatchObject({ enabled: true, core: true })
-  expect(info('subagents')?.server?.error).toBeUndefined()
-  expect(await tools(server)).toContain('subagent')
-  expect(info('browser')).toMatchObject({ enabled: false })
-  expect(info('browser')?.core).toBeUndefined()
-  expect(server.system.current().extensionDiagnostics).toEqual([
-    'subagents is core and stays enabled; extensions.disable ignores it',
-  ])
-  const discovered = await discoverExtensions(resolve('.'), join(home, 'project'), home)
-  expect(discovered.find((entry) => entry.name === 'subagents')).toMatchObject({
-    enabled: true,
-    core: true,
-  })
 })
 
 /** Discovery with every claim disabled in the user's settings; each [source, name] folder declares the core tier. */
@@ -422,21 +360,6 @@ it('keeps a user or project replacement of a core built-in core, over extensions
   ])
   expect(find('subagents')).toMatchObject({ source: 'user', core: true, enabled: true })
   expect(find('lineage')).toMatchObject({ source: 'project', core: true, enabled: true })
-})
-
-it('keeps side-chat off with a diagnostic while dictation, which it requires, is off', async () => {
-  const { server } = await fixture(
-    JSON.stringify({ extensions: { enable: ['side-chat'], disable: ['dictation'] } }),
-  )
-  const info = (name: string) => server.extensions.info().find((entry) => entry.name === name)
-  expect(info('side-chat')).toMatchObject({
-    enabled: false,
-    requires: ['dictation', 'read-aloud', 'page-agent'],
-  })
-  expect(info('read-aloud')).toMatchObject({ enabled: true })
-  expect(server.system.current().extensionDiagnostics).toEqual([
-    'side-chat stays off: it requires dictation, which is off',
-  ])
 })
 
 it('keeps a chain of user extensions off behind a disabled requirement, and refuses a declaration it cannot read', async () => {
@@ -511,16 +434,16 @@ it('turns a default-off built-in on from user or project settings', async () => 
   )
   await writeFile(
     join(projectRoot, '.ultimate/settings.json'),
-    JSON.stringify({ extensions: { enable: ['health'] } }),
+    JSON.stringify({ extensions: { enable: ['tailscale'] } }),
   )
   new ProjectTrustStore(join(home, '.ultimate')).set(projectRoot, true)
   const discovered = await discoverExtensions(resolve('.'), projectRoot, home)
   const enabled = (name: string) => discovered.find((entry) => entry.name === name)?.enabled
   expect(enabled('sounds')).toBe(true)
-  expect(enabled('health')).toBe(true)
+  expect(enabled('tailscale')).toBe(true)
   expect(enabled('cloud')).toBe(false)
   expect(discovered.settings.layers.get('sounds')).toBe('user')
-  expect(discovered.settings.layers.get('health')).toBe('project')
+  expect(discovered.settings.layers.get('tailscale')).toBe('project')
 })
 
 it('turns the updater on by default, and keeps it off for a user who disabled it', async () => {
@@ -540,4 +463,21 @@ it('turns the updater on by default, and keeps it off for a user who disabled it
     JSON.stringify({ extensions: { disable: ['update'] } }),
   )
   expect(await enabled()).toBe(false)
+})
+
+it('puts a startup notice for an unknown extension in the Inbox on the first boot of a fresh home', async () => {
+  const { server } = await fixture(JSON.stringify({ extensions: { enable: ['health'] } }))
+  const noticeEvent = async () =>
+    (await eventHost(() => server.harness, 'test').eventLog.recent({ events: [NoticeEvent] })).find(
+      (event) => event.data.message === 'Unknown extension: health',
+    )
+  await until(async () => (await noticeEvent()) !== undefined)
+  const { id } = (await noticeEvent())!
+  await until(async () => {
+    const cursor = (await server.harness.snapshot(EventLog, ROOT_CONVERSATION_ID, context))
+      ?.cursors['inbox/notices']
+    return cursor !== undefined && cursor >= id
+  })
+  const inbox = await server.harness.snapshot(Inbox, ROOT_CONVERSATION_ID, context)
+  expect(inbox?.items.map((item) => item.text)).toContain('Unknown extension: health')
 })

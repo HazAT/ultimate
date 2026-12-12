@@ -3,7 +3,8 @@ import { readFile, readdir, writeFile, rename } from 'node:fs/promises'
 import type { ConversationSummary } from '../shared/protocol.ts'
 import { alive, readOwner } from '../lib/lock.ts'
 import { debounce } from '../lib/timers.shared.ts'
-import { rebuiltOnOpen, meansNone, settled } from '../lib/errors.shared.ts'
+import { ignoring, isMissing, rebuiltOnOpen, meansNone, settled } from '../lib/errors.shared.ts'
+import { readSettings, userSettingsPath } from '../lib/settings.ts'
 
 export type ProjectConversation = Pick<
   ConversationSummary,
@@ -36,12 +37,13 @@ async function readJson<T>(path: string): Promise<T | undefined> {
 }
 export async function projects(userHome: string, currentHome: string): Promise<ProjectInfo[]> {
   const directory = join(userHome, '.ultimate/projects')
-  const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
+  const entries =
+    (await readdir(directory, { withFileTypes: true }).catch(ignoring(isMissing))) ?? []
   const homes = entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => join(directory, entry.name))
   if (!homes.includes(currentHome)) homes.push(currentHome)
-  return Promise.all(
+  const listed = await Promise.all(
     homes.toSorted().map(async (home) => {
       const project = await readJson<{ root: string; name: string; openedAt: number }>(
         join(home, 'project.json'),
@@ -60,6 +62,21 @@ export async function projects(userHome: string, currentHome: string): Promise<P
       }
     }),
   )
+  const order = await projectOrder(userHome)
+  const rank = (project: ProjectInfo) => {
+    const index = order.indexOf(project.name)
+    return index === -1 ? order.length : index
+  }
+  return listed.toSorted((a, b) => rank(a) - rank(b))
+}
+
+async function projectOrder(userHome: string) {
+  const reportedInvalidSettingsMeanUnset = () => ({}) as Record<string, unknown>
+  const settings = await readSettings(userSettingsPath(userHome)).catch(
+    reportedInvalidSettingsMeanUnset,
+  )
+  const order = (settings.projects as { order?: unknown } | undefined)?.order
+  return Array.isArray(order) ? order.filter((name) => typeof name === 'string') : []
 }
 
 export function conversationIndex(home: string) {

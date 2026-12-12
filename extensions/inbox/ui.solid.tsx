@@ -1,27 +1,31 @@
-/** Inbox for Solid: the open questions and waiting items. */
+/** The inbox for Solid: everything that waits on the user, and the point where other extensions add to it. */
 import { createMemo } from 'solid-js'
 import { useAllProvided, ROOT, useDocOf } from '@/sdk/solid'
 import { MessagesDoc } from '../messages/refs.ts'
 import { emptyMessages } from '../messages/ui.solid.tsx'
-import { inboxItems } from './items.web.ts'
+import { inboxItems, waitsOnUser } from './items.web.ts'
 import { InboxItems } from './points.web.ts'
+import { InboxDoc } from './refs.ts'
 
 /**
- * Everything that waits on the user, oldest first: open questions and other extensions' items. `failures` holds the
- * inline error card of each provider that throws; `loaded` turns true once the open questions have arrived.
+ * The inbox, oldest first: open questions, other extensions' items and the inbox's own open items. `all` holds
+ * @ultimate's to-dos too, `entries` only what waits on the user; `failures` holds the inline error card of each
+ * provider that throws; `loaded` turns true once the open questions have arrived.
  */
 export function Waiting() {
   const log = useDocOf(() => ROOT, MessagesDoc)
+  const own = useDocOf(() => ROOT, InboxDoc)
   const failures = (<span class="contents" />) as HTMLElement
   const provided = useAllProvided(InboxItems, () => null, failures)
   const messages = () => (log() ?? emptyMessages).messages
-  const entries = createMemo(() => inboxItems(messages(), provided()))
+  const all = createMemo(() => inboxItems(messages(), provided(), own()?.items))
+  const entries = createMemo(() => all().filter(waitsOnUser))
   const loaded = () => log() !== undefined
-  return { entries, messages, failures, loaded }
+  return { all, entries, messages, failures, loaded }
 }
-/** Every provider's waiting items, merged in the Inbox and its counters in waiting order. */
+/** Every provider's waiting items, merged on the inbox and its counters in waiting order. */
 export { InboxItems } from './points.web.ts'
-/** A pane to show instead of the focused question, or undefined to keep the Inbox's own pane. */
+/** A pane to show instead of the focused question, or undefined to keep the inbox's own pane. */
 export { QuestionPane } from './points.web.ts'
 /**
  * A waiting item, whose unique key selects it from `?inbox=<key>` or `inbox:open { key }`; `at` is when it started

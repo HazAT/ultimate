@@ -18,9 +18,16 @@ vi.mock('@/sdk/solid', async (original) => ({
 
 const agent = createAgent()
 
-it('finds a question card mounted after its row and reveals its entry when pressed', async ({
-  onTestFinished,
-}) => {
+const asked = () => [
+  {
+    id: 44,
+    conversationId: conversation,
+    kind: 'board.asked',
+    data: { message: 12 },
+  } as unknown as EntryRecord,
+]
+
+function stubIntersectionObserver() {
   const observers = new Map<string | undefined, (isIntersecting: boolean) => void>()
   const observed = new Set<Element>()
   vi.stubGlobal(
@@ -48,17 +55,17 @@ it('finds a question card mounted after its row and reveals its entry when press
       }
     },
   )
+  return { observers, observed }
+}
+
+it('finds a question card mounted after its row and reveals its entry when pressed', async ({
+  onTestFinished,
+}) => {
+  const { observers, observed } = stubIntersectionObserver()
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
-  const transcript = createTranscriptFrame(() => [
-    {
-      id: 44,
-      conversationId: conversation,
-      kind: 'board.asked',
-      data: { message: 12 },
-    } as unknown as EntryRecord,
-  ])
+  const transcript = createTranscriptFrame(asked)
   let scroll!: HTMLDivElement
   const view = renderSolid(() => (
     <Transcript value={transcript.frame}>
@@ -95,4 +102,39 @@ it('finds a question card mounted after its row and reveals its entry when press
   viewport(true)
   flush()
   expect(view.querySelector('[data-ui="offscreen-questions"] button')).toBeNull()
+})
+
+it('shows a pointer when the transcript mounts after the questions are known', ({
+  onTestFinished,
+}) => {
+  const { observers, observed } = stubIntersectionObserver()
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const transcript = createTranscriptFrame(asked)
+  let scroll!: HTMLDivElement
+  let content!: HTMLDivElement
+  const view = renderSolid(() => (
+    <Transcript value={transcript.frame}>
+      <div ref={scroll}>
+        <div>
+          <OffscreenQuestions />
+        </div>
+        <div ref={content}>
+          <div data-entry-id="44" />
+        </div>
+      </div>
+    </Transcript>
+  ))
+  flush()
+  expect(observed.size).toBe(0)
+  transcript.mount({ scroll, content })
+  flush()
+  expect([...observed]).toEqual([view.querySelector('[data-entry-id="44"]')])
+  observers.get(undefined)!(false)
+  observers.get('0px 0px 1000000px 0px')!(false)
+  flush()
+  expect(
+    agent.snapshot().find((entry) => entry.label === 'A question awaits your reply above'),
+  ).toBeDefined()
 })

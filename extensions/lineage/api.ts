@@ -1,39 +1,16 @@
 /**
- * Lineage: the project's conversation trees. Roots keep a tally of what happened, branches fork from them for one
- * feature or fix, and notes carry news between conversations without waking them.
+ * Lineage: branches fork @ultimate's context for one feature or fix, and @ultimate keeps the project memory.
  */
-import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId, TaskId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
-import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { defineDoc } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
-import { MemoryDoc, RootsDoc, TallyDoc } from './refs.ts'
+import { MemoryDoc } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
-import type { BranchInput, leaveNote, rootOf, startBranch, TallyState } from './server.ts'
+import type { BranchInput, forkAt, startBranch } from './server.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
-/** The project's roots, each the top of one conversation tree; a fresh project's first conversation is its first. */
-export const Roots = defineDoc<{ roots: ConversationId[] }>({
-  kind: RootsDoc.kind,
-  checkpointWhen: checkpointEvery(100),
-  version: 1,
-  scope: 'conversation',
-  history: 'latest',
-  fork: 'initial',
-  initial: () => ({ roots: [ROOT_CONVERSATION_ID] }),
-})
-
-/** A root's tally bookkeeping (see `TallyDoc`); `since` is set once the root became a tally. */
-export const Tally = defineDoc<TallyState>({
-  kind: TallyDoc.kind,
-  checkpointWhen: checkpointEvery(100),
-  version: 1,
-  scope: 'conversation',
-  history: 'latest',
-  fork: 'initial',
-  initial: () => ({ abstracts: {}, tokens: 0 }),
-})
-
-/** A root's project memory by slug (see `MemoryDoc`). */
+/** The project memory by slug (see `MemoryDoc`), on conversation 1 beside the other project-wide documents. */
 export const Memory = defineDoc<{ memories: Record<string, MemoryItem> }>({
   kind: MemoryDoc.kind,
   checkpointWhen: checkpointEvery(100),
@@ -44,11 +21,10 @@ export const Memory = defineDoc<{ memories: Record<string, MemoryItem> }>({
   initial: () => ({ memories: {} }),
 })
 
-/** `brief`: the branch's context starts at its project's memory brief instead of the full tally. */
-export type BranchState = { from: ConversationId; at: EntryId; intent: string; brief?: true }
+export type BranchState = { from: ConversationId; at: EntryId; intent: string }
 /**
- * A branch's origin and prompt, written in its forking commit; absent on roots and on conversations made otherwise.
- * Read it to tell a lineage branch from other conversations, before its first run.
+ * A branch's origin and prompt, written in its forking commit; absent on conversations made otherwise. Read it to tell
+ * a lineage branch from other conversations, before its first run.
  */
 export const Branch = defineDoc<{ branch?: BranchState }>({
   kind: 'lineage.branch',
@@ -61,38 +37,31 @@ export const Branch = defineDoc<{ branch?: BranchState }>({
 })
 
 export type LineageService = {
-  /** Start a branch from conversation `input.from` with its prompt as first input; returns the new conversation id. */
+  /** Fork conversation `input.from` at entry `input.at` as a branch with its prompt as first input; returns its id. */
   branch: (input: BranchInput, ctx: Context) => ReturnType<typeof startBranch>
-  /** The root of the tree conversation `id` belongs to, or undefined outside any tree. */
-  rootOf: (id: ConversationId, ctx: Context) => ReturnType<typeof rootOf>
-  /** Leave `text` in conversation `to` (or the root of the source's tree) for its next turn, without waking it. */
-  leaveNote: (
-    to: ConversationId | 'root',
-    text: string,
-    source?: Parameters<typeof leaveNote>[3],
-  ) => ReturnType<typeof leaveNote>
-  /** Apply memory `ops` to root `root` in one atomic batch, written at `now`; returns what changed. */
-  remember: (
-    root: ConversationId,
-    ops: readonly unknown[],
-    ctx: Context,
-    now?: number,
-  ) => Promise<string>
   /**
-   * The memory brief a branch starts from (memory index and recent landings) of conversation `id`'s tree root, else
-   * of the project's only root; undefined without either or while it has no memories.
+   * Inside `tx`, fork conversation `from` at its entry `at` as an ownerless conversation with full history: the one fork
+   * path branches and threads share. Throws for an unknown conversation or an entry not in it.
    */
-  memoryBrief: (
-    id: ConversationId,
+  fork: typeof forkAt
+  /**
+   * The entry before the assistant message whose tool call `api` runs: where a fork of the caller's context ends,
+   * without the unanswered call.
+   */
+  historyBeforeCall: (
+    api: {
+      conversationId: ConversationId
+      taskId: TaskId
+      getTask: (id: TaskId, ctx: Context) => Promise<{ input: unknown } | undefined>
+    },
     ctx: Context,
-  ) => Promise<{ root: ConversationId; text: string; memories: number } | undefined>
-  /** The memories of conversation `id`'s tree root, else of the project's only root; undefined without either. */
-  memoriesOf: (
-    id: ConversationId,
-    ctx: Context,
-  ) => Promise<{ root: ConversationId; memories: Record<string, MemoryItem> } | undefined>
+  ) => Promise<EntryId>
+  /** Apply memory `ops` to the project memory in one atomic batch, written at `now`; returns what changed. */
+  remember: (ops: readonly unknown[], ctx: Context, now?: number) => Promise<string>
+  /** The project memory. */
+  memories: (ctx: Context) => Promise<Record<string, MemoryItem>>
 }
-export { Branched, Rewound, Rooted } from './refs.ts'
+export { Branched } from './refs.ts'
 
 export type MemorySearchService = {
   /** The slugs of `memories` that `query` is about, best first, at most five; throws when no search is possible. */
@@ -105,13 +74,6 @@ export type MemorySearchService = {
 /** The extension point the `memory` tool's `query` searches through; recall provides it with classify. */
 export const MemorySearch = defineApi<MemorySearchService>()('lineage.memory-search')
 
-export type RepliesService = {
-  /** The conversations other than itself that conversation `from` posted a message to after event-log entry `after`. */
-  messaged(from: ConversationId, after: EntryId): Promise<ConversationId[]>
-}
-/** The extension point through which going back finds the conversations a message built on; messages provides it. */
-export const Replies = defineApi<RepliesService>()('lineage.replies')
-
-/** Trees, branches and notes; core, so `need` it. */
+/** Branches and project memory; core, so `need` it. */
 export const LineageApi = defineApi<LineageService>()('lineage')
 export const tier = 'core'

@@ -1,6 +1,6 @@
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
-import { compactEntry } from '../chapters.ts'
+import { compactEntry } from '../history.ts'
 
 const entry = (fields: Record<string, unknown>) =>
   ({ id: 7, conversationId: 1, ...fields }) as unknown as EntryRecord

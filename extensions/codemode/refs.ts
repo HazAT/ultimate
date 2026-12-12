@@ -21,3 +21,6 @@ export const Summarized = defineEvent<{
   line: string
   effect: boolean
 }>('codemode.summarized')
+
+/** The codemode calls whose summary is still being written in this conversation. */
+export const PendingSummariesDoc = docRef<{ calls: string[] }>('codemode.summaries-pending')

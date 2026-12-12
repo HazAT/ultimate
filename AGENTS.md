@@ -6,7 +6,7 @@ tells you which change reloads how, so the conversation you are in keeps running
 
 ## How work is organised
 
-Roots, branches, coordinators, notes and landings: README.md "How work is organised" explains how the user works with
+@ultimate, branches, coordinators, notes and landings: README.md "How work is organised" explains how the user works with
 Ultimate; [extensions/lineage/README.md](extensions/lineage/README.md) has the mechanics.
 
 ## Layers and how they reload
@@ -21,6 +21,7 @@ Ultimate; [extensions/lineage/README.md](extensions/lineage/README.md) has the m
 | `agents/`                         | Subagent definitions (Markdown with frontmatter)                                                                                                                                                      | Read at each use.                                                                                                                                                                                                      |
 | `server/`, `shared/`              | Core plumbing: harness, storage, API, Vite hookup                                                                                                                                                     | Its landing restarts the host by itself. A new process boots and type-checks next to the old one; if it fails you get the error and the old process keeps running. If it succeeds, the run resumes in the new process. |
 | `bin/`                            | The supervisor                                                                                                                                                                                        | Only a human restart (`pnpm start`) applies it. Keep it tiny and change it rarely.                                                                                                                                     |
+| `cli/`                            | Standalone zero-dependency `ultimate` npm bootstrapper package (`cli/ultimate.mjs`), outside `pnpm-workspace.yaml`                                                                                    | Published manually (`cd cli && npm publish`) only when `cli/` changes.                                                                                                                                                 |
 
 Put behaviour in `extensions/` rather than `server/` whenever you can: it reloads without a restart.
 A surface is a full-screen app the user switches to (header, ⌘K, `mod+1…9`); the conversation itself is the built-in
@@ -32,10 +33,10 @@ New UI is a new extension folder, not a change to `web/`: follow the `write-exte
 
 - [Running the server](docs/running.md): before starting, debugging or testing a server or core swap.
 - [Worktrees and integration](docs/worktrees.md): before previewing an isolate, landing or recovering a rejected push.
-- [Discovery and settings](docs/settings.md): before changing configuration, trust, resources or `summaryModel` (titles, summaries, reply summaries and tree abstracts).
+- [Discovery and settings](docs/settings.md): before changing configuration, trust, resources or `summaryModel` (titles, summaries and reply summaries).
 - [Durability](docs/durability.md): before changing persistence, replay or durable UI state.
 - [Extension topics](extensions/README.md#topics): before wiring facets, contracts, documents, events or runtime inspection.
-- [Subagents](docs/subagents.md): before delegating, changing definitions or configuring the review team.
+- [Subagents](docs/subagents.md): before delegating or changing definitions.
 - [Borrowed from Pi](docs/pi-upstream.md): on Pi upgrades or changes to upstream couplings; includes upstream references.
 - [pi-harness skill](skills/pi-harness/SKILL.md): before working on the harness, tasks, replay or reload, or reading Pi internals.
 
@@ -58,8 +59,12 @@ see [integration details](docs/worktrees.md#standing-permission-to-push-this-rep
   relative imports end in `.ts`.
 - Core server/web contracts live in `shared/protocol.ts`; extension-local types live with their extension.
 - Pin `@earendil-works/*` packages to exact versions; Pi Durable is experimental.
-- `pnpm check` runs format, lint, types and `pnpm deps` (import boundaries, no extension cycles, the core tier depends
-  on no optional extension). It and the tests covering your change must pass before a commit.
+- `pnpm check` runs format, lint, types, `pnpm deps` (import boundaries, no extension cycles, the core tier depends
+  on no optional extension) and `pnpm grep` (pattern rules in `lint/ast-grep/`). It and the tests covering your change
+  must pass before a commit.
+- A pattern rule (no context beyond the file) is an ast-grep rule in `lint/ast-grep/rules/`, with its past mistake in
+  `lint/ast-grep/tests/`; a rule that resolves imports or knows our contracts stays in `lint/ultimate.ts`. A rule that
+  finishes a migration lists the files still on the old shape in `ignores`; fixing one deletes its line.
 - Tests live with what they test: `extensions/<name>/test/` (browser ones in `test/web/`, spawned processes in
   `test/e2e/`); core and cross-extension tests in the top-level `test/`, with shared helpers in `test/helpers.ts`. Run
   them with the `test` tool: `pnpm test extensions/<name>/`, `pnpm test:e2e extensions/<name>/`, or
@@ -89,22 +94,24 @@ table once its mistake can no longer happen.
 
 | Rule                                                                         | Enforced by                                                           |
 | ---------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Time is never a stand-in for an event; timers only through named helpers     | `ultimate/no-raw-timer`, `lib/timers.shared.ts`                       |
+| Time is never a stand-in for an event; timers only through named helpers     | `no-raw-timer` (ast-grep), `lib/timers.shared.ts`                     |
 | Extensions meet only at contracts; the core tier runs without the rest       | `ultimate/api-only-imports`, `ultimate/core-tier-deps`, `pnpm deps`   |
 | An optional extension declares the optional ones whose browser code it runs  | `ultimate/declared-requires`, discovery's `requires`                  |
 | Contract files hold only documented contracts, named for their owner         | `ultimate/api-file-shape`, `ultimate/api-naming`                      |
 | Extension UI reaches the server only through the SDK                         | `ultimate/no-raw-stream`                                              |
 | No swallowed errors                                                          | `ultimate/no-silent-catch`                                            |
-| A rare case that fails loudly needs no code; every error names its fix       | the review team                                                       |
+| An error never becomes an empty value that looks like an answer              | `no-empty-fallback` (ast-grep), `lib/errors.shared.ts`                |
+| A rare case that fails loudly needs no code; every error names its fix       | review                                                                |
 | Product code explains itself; comments only document contracts               | `ultimate/no-comments`                                                |
-| A call is replay-safe only when a rerun cannot do harm                       | `ultimate/replay-safe-by-name`, `lib/replay.ts`                       |
+| A call is replay-safe only when a rerun cannot do harm                       | `replay-safe-by-name` (ast-grep), `lib/replay.ts`                     |
 | Server work is a durable task, or says why a crash loses nothing             | `ultimate/no-unowned-work`, `lib/effect.ts`, `lib/errors.shared.ts`   |
 | Fast tests are in-process, deterministic and keep the default timeout        | `ultimate/no-real-wait-in-fast-tests`, `ultimate/no-test-timeout`     |
-| One polling helper in tests                                                  | `ultimate/no-local-test-polling`                                      |
+| One polling helper in tests                                                  | `no-local-test-polling` (ast-grep)                                    |
+| Store queries bind Pi's indexed strings as plain text                        | `no-json-encoded-sql` (ast-grep)                                      |
 | A switch over a union names every case                                       | `typescript/switch-exhaustiveness-check`                              |
 | Pi couplings are listed and marked                                           | `scripts/pi-upstream.ts`                                              |
-| Every agent is a definition the Agents panel shows; no prompts built in code | `ultimate/instructions-from-definitions`, `extensions/<name>/agents/` |
-| No dead code, shims, slop or tests that restate the implementation           | the review team (`reviewer-simplicity`)                               |
+| Every agent is a definition the Settings page lists; no prompt built in code | `ultimate/instructions-from-definitions`, `extensions/<name>/agents/` |
+| No dead code, shims, slop or tests that restate the implementation           | review                                                                |
 
 Reject slop and jargon: keep code and explanations direct, minimal, and grounded in evidence. No backward-compatibility
 shims or speculative fallbacks; move forward and update callers. Commit tests for a feature's core path and one

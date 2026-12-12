@@ -11,7 +11,7 @@ import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { store, uiState } from '../../../../web/src/sdk/client.ts'
 import type { FamiliesView } from '../../../models/refs.ts'
 import { DefinitionDialog } from '../../definitions.solid.tsx'
-import { AgentsPanel } from '../../overview.solid.tsx'
+import { Agents } from '../../overview.solid.tsx'
 import type { Discovery, Shown } from '../../refs.ts'
 
 const harness = vi.hoisted(() => ({
@@ -143,7 +143,7 @@ const writes = (action: string) =>
 async function openPanel() {
   const container = renderSolid(() => (
     <ExtensionName value="subagents">
-      <AgentsPanel />
+      <Agents />
       <DefinitionDialog />
     </ExtensionName>
   ))

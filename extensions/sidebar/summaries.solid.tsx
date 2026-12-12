@@ -52,7 +52,7 @@ export function SummaryHistory(props: {
         data-summary-history={props.id}
         side="right"
       >
-        <p class="border-b border-border/50 px-3 py-1.5 font-mono text-[10px] break-words text-muted-foreground">
+        <p class="border-b border-border/50 px-3 py-1.5 font-mono text-[0.625rem] break-words text-muted-foreground">
           {props.title} · #{props.id}
         </p>
         <Show when={open() && props.id} keyed>
@@ -79,12 +79,12 @@ function History(props: { id: ConversationId; list: (element: HTMLOListElement) 
   return (
     <Switch>
       <Match when={!data()}>
-        <p class="px-3 py-2 text-[11px] text-muted-foreground">
+        <p class="px-3 py-2 text-[0.6875rem] text-muted-foreground">
           {loading() ? 'Loading summaries…' : 'Summaries unavailable'}
         </p>
       </Match>
       <Match when={!data()?.length}>
-        <p class="px-3 py-2 text-[11px] text-muted-foreground">No summary yet</p>
+        <p class="px-3 py-2 text-[0.6875rem] text-muted-foreground">No summary yet</p>
       </Match>
       <Match when={data()}>
         <ol
@@ -95,7 +95,7 @@ function History(props: { id: ConversationId; list: (element: HTMLOListElement) 
           <For each={data()} keyed={(record) => `${record.at ?? 'now'}-${record.summary}`}>
             {(record, index) => (
               <li class="border-b border-border/50 px-3 py-1.5 last:border-b-0">
-                <div class="flex items-baseline gap-2 font-mono text-[10px] text-muted-foreground/80">
+                <div class="flex items-baseline gap-2 font-mono text-[0.625rem] text-muted-foreground/80">
                   <Show when={index() === 0}>
                     <span class="text-foreground/80">Latest</span>
                   </Show>

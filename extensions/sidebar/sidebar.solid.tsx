@@ -11,6 +11,7 @@ import {
   Show,
   Switch,
 } from 'solid-js'
+import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   Collapsible,
@@ -54,9 +55,9 @@ import { talkToUltimate } from '../subagents/ui.solid.tsx'
 import { PendingAction } from '../workspaces/refs.ts'
 import { Landed, useLandings } from './landed.solid.tsx'
 import { LanderState } from './lander.solid.tsx'
-import { RowEnd, UnderRow, UnderUltimate } from './points.web.ts'
+import { UnderRow, UnderUltimate } from './points.web.ts'
 import { Project } from './project.solid.tsx'
-import { InFlight, inFlight, MemoryRow, StandingFlights } from './root.solid.tsx'
+import { InFlight, inFlight, StandingFlights } from './root.solid.tsx'
 import { ChildRow, Row, RowMenu } from './rows.solid.tsx'
 import {
   shell,
@@ -87,17 +88,12 @@ function Tree() {
   const hidden = createMemo(() =>
     data.topLevel().filter((c) => !standingAgent(c) && data.hidden().has(c.id)),
   )
-  const rootIds = createMemo(() =>
-    listed()
-      .filter((c) => data.roots().has(c.id))
-      .map((c) => c.id),
-  )
-  const landings = useLandings(rootIds)
+  const landings = useLandings()
   const branches = createMemo(() => {
     const result = new Map<ConversationId, ConversationId[]>()
     for (const c of data.topLevel()) {
-      if (data.roots().has(c.id) || !c.branchOf) continue
-      const source = c.branchOf.conversationId
+      const source = data.listedAncestor(c.branchOf?.conversationId)
+      if (source === undefined || source === c.id) continue
       const group = result.get(source) ?? []
       group.push(c.id)
       result.set(source, group)
@@ -106,7 +102,10 @@ function Tree() {
   })
   const flights = createMemo(() => {
     const open = new Set<ConversationId>()
+    const visited = new Set<ConversationId>()
     const visit = (parent: ConversationId) => {
+      if (visited.has(parent)) return
+      visited.add(parent)
       for (const id of branches().get(parent) ?? []) {
         if (data.hidden().has(id)) continue
         if (
@@ -121,10 +120,10 @@ function Tree() {
         visit(id)
       }
     }
-    for (const id of rootIds()) visit(id)
+    for (const id of Object.values(data.standingIds() ?? {})) visit(id)
     return data
       .topLevel()
-      .filter((c) => open.has(c.id) || (c.label === 'acp' && !data.hidden().has(c.id)))
+      .filter((c) => open.has(c.id))
       .map((c) => c.id)
   })
   const starters = mapArray(flights, (id) => {
@@ -136,14 +135,22 @@ function Tree() {
     `#${id}`
   const flightIds = createMemo(() => new Set(flights()))
   const earlier = createMemo(() => {
-    const rest = listed().filter((c) => !data.roots().has(c.id) && !flightIds().has(c.id))
+    const rest = listed().filter((c) => !flightIds().has(c.id))
     const ids = new Set(rest.map((c) => c.id))
-    return rest.filter((c) => !c.branchOf || !ids.has(c.branchOf.conversationId)).map((c) => c.id)
+    return rest
+      .filter((c) => {
+        const source = data.listedAncestor(c.branchOf?.conversationId)
+        return source === undefined || !ids.has(source)
+      })
+      .map((c) => c.id)
   })
   const concluded = createMemo(() => {
     const ids = new Set(hidden().map((c) => c.id))
     return hidden()
-      .filter((c) => data.roots().has(c.id) || !c.branchOf || !ids.has(c.branchOf.conversationId))
+      .filter((c) => {
+        const source = data.listedAncestor(c.branchOf?.conversationId)
+        return source === undefined || !ids.has(source)
+      })
       .map((c) => c.id)
   })
   const ultimate = createMemo(() => data.topLevel().find((c) => c.id === data.ultimateId())?.id)
@@ -165,20 +172,16 @@ function Tree() {
     const result = new Map<ConversationId, ConversationId[]>()
     for (const starter of starters()) {
       const { id, by } = starter()
-      if (by === undefined || !shown.has(by)) continue
-      result.set(by, [...(result.get(by) ?? []), id])
+      const agent = data.listedAncestor(by)
+      if (agent === undefined || !shown.has(agent)) continue
+      result.set(agent, [...(result.get(agent) ?? []), id])
     }
     return result
   })
   const nested = createMemo(() => new Set([...standingFlights().values()].flat()))
   const summary = createMemo(() => {
     const id = data.shownTop()
-    if (
-      id === undefined ||
-      data.roots().has(id) ||
-      data.hidden().has(id) ||
-      standingAgent(data.byConversation(id))
-    )
+    if (id === undefined || data.hidden().has(id) || standingAgent(data.byConversation(id)))
       return undefined
     const row = data.row(id)
     if (
@@ -241,7 +244,7 @@ function Tree() {
     )
   }
   const ownBranches = (id: ConversationId, closed: boolean) =>
-    data.roots().has(id) && !closed
+    !closed && (id === data.ultimateId() || standingAgent(data.byConversation(id)))
       ? []
       : (branches().get(id) ?? []).filter(
           (branch) => data.hidden().has(branch) === closed && !flightIds().has(branch),
@@ -258,12 +261,7 @@ function Tree() {
         cancel={() => setWarning(undefined)}
         confirm={confirmConclude}
       />
-      <Project
-        root={rootIds()[0]}
-        shown={rootIds()[0] !== undefined && rootIds()[0] === data.shownTop()}
-      >
-        <For each={rootIds()}>{(id) => tree(id)}</For>
-      </Project>
+      <Project />
       <nav aria-label="Conversations" class="flex flex-col gap-0.5">
         <div class="mb-2 flex flex-col gap-0.5 border-b border-border/60 pb-2">
           <Show when={ultimate()} keyed fallback={<StandingRow />}>
@@ -316,12 +314,14 @@ function Tree() {
           >
             <p class="text-xs leading-relaxed break-words text-muted-foreground">{row().summary}</p>
             <Show when={row().summaryStatus === 'pending' || row().assessmentStatus === 'pending'}>
-              <output class="mt-1 block text-[10.5px] text-muted-foreground/70">
-                {row().summaryStatus === 'pending' ? 'Updating summary…' : 'Assessing reply…'}
+              <output class="mt-1 block text-[0.6563rem]">
+                <Shimmer>
+                  {row().summaryStatus === 'pending' ? 'Updating summary…' : 'Assessing reply…'}
+                </Shimmer>
               </output>
             </Show>
             <Show when={row().summaryStatus === 'error' || row().assessmentStatus === 'error'}>
-              <output class="mt-1 block text-[10.5px] text-muted-foreground/70">
+              <output class="mt-1 block text-[0.6563rem] text-muted-foreground/70">
                 {row().summaryStatus === 'error' ? 'Summary unavailable' : 'Assessment unavailable'}{' '}
                 · retries after next reply
               </output>
@@ -334,7 +334,7 @@ function Tree() {
           <For each={earlier()}>{(id) => tree(id)}</For>
         </HistoryGroup>
         <HistoryGroup label="Concluded" count={hidden().length}>
-          <For each={concluded()}>{(id) => tree(id, true)}</For>
+          <ConcludedRows families={concluded()} row={(id) => tree(id, true)} />
         </HistoryGroup>
       </div>
     </div>
@@ -372,12 +372,16 @@ function ConcludeDialog(props: {
     >
       <DialogContent class="gap-0 overflow-hidden p-0 sm:max-w-md" showCloseButton={false}>
         <div class="px-5 pt-5 pb-4">
-          <DialogTitle class="text-[14px] font-medium">Conclude #{props.warning?.id}?</DialogTitle>
-          <DialogDescription class="mt-2 text-[13px] leading-relaxed break-words">
+          <DialogTitle class="text-[0.875rem] font-medium">
+            Conclude #{props.warning?.id}?
+          </DialogTitle>
+          <DialogDescription class="mt-2 text-[0.8125rem] leading-relaxed break-words">
             {description()}
           </DialogDescription>
           <Show when={props.error}>
-            {(error) => <p class="mt-3 font-mono text-[12px] break-words text-error">{error()}</p>}
+            {(error) => (
+              <p class="mt-3 font-mono text-[0.75rem] break-words text-error">{error()}</p>
+            )}
           </Show>
         </div>
         <div class="flex justify-end gap-2 border-t border-border/70 bg-sidebar px-5 py-3">
@@ -428,6 +432,35 @@ function HistoryGroup(props: {
   )
 }
 
+const concludedBatchSize = 50
+
+function ConcludedRows(props: {
+  families: readonly ConversationId[]
+  row: (id: ConversationId) => JSX.Element
+}) {
+  const [limit, setLimit] = createSignal(concludedBatchSize)
+  const shown = createMemo(() => props.families.slice(0, limit()))
+  const remaining = () => props.families.length - shown().length
+  return (
+    <>
+      <For each={shown()}>{(id) => props.row(id)}</For>
+      <Show when={remaining() > 0}>
+        <div class="flex min-h-7 items-center px-4 pt-1.5 font-mono">
+          <Button
+            class="-ml-1.5 px-1.5 py-0.5 text-[0.6563rem] font-normal text-muted-foreground hover:bg-accent/60 hover:text-foreground max-md:min-h-11"
+            onClick={() => setLimit((count) => count + concludedBatchSize)}
+            size={null}
+            variant={null}
+          >
+            Show {Math.min(concludedBatchSize, remaining())} older
+            {remaining() > concludedBatchSize ? ` · ${remaining()} more` : ''}
+          </Button>
+        </div>
+      </Show>
+    </>
+  )
+}
+
 type TreeProps = {
   id: ConversationId
   closed: boolean
@@ -438,8 +471,7 @@ type TreeProps = {
 function ConversationTree(props: TreeProps) {
   const data = useData()
   const conversation = createMemo(() => data.byConversation(props.id))
-  const root = () => data.roots().has(props.id)
-  const children = () => (root() ? undefined : data.subagents().get(props.id))
+  const children = () => data.subagents().get(props.id)
   const branches = createMemo(() => (props.nested ? [] : props.branches(props.id, props.closed)))
   const expanded = () => data.expanded().includes(props.id)
   return (
@@ -457,9 +489,6 @@ function ConversationTree(props: TreeProps) {
         </Match>
         <Match when={standingAgent(conversation())}>
           <StandingRow id={props.id} />
-        </Match>
-        <Match when={root()}>
-          <MemoryRow id={props.id} working={data.busy(props.id)} />
         </Match>
       </Switch>
       <Show when={!props.nested}>
@@ -480,7 +509,7 @@ function ConversationTree(props: TreeProps) {
         >
           <CollapsibleTrigger
             aria-label={`Sub-agents of conversation ${props.id}`}
-            class="group/agents ml-5 flex items-center gap-1 py-1 text-[10.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            class="group/agents ml-5 flex items-center gap-1 py-1 text-[0.6563rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
           >
             <ChevronRight class="size-3 transition-transform group-data-open/agents:rotate-90" />
             Sub-agents · {children()?.length}
@@ -561,7 +590,11 @@ function StandingRow(props: { id?: ConversationId }) {
   const state = createMemo(() => {
     const current = facts()
     return current
-      ? conversationState(current, data.log(), data.timers())
+      ? conversationState(
+          current,
+          current.kind === 'primary' ? data.log() : data.logOf(current.id),
+          data.timers(),
+        )
       : waitingOnUser(data.log()) > 0
         ? 'waits'
         : 'idle'
@@ -611,28 +644,23 @@ function StandingRow(props: { id?: ConversationId }) {
             <Show
               when={title().brand}
               fallback={
-                <span class="truncate text-[13px] leading-5 font-semibold text-foreground">
+                <span class="truncate text-[0.8125rem] leading-5 font-semibold text-foreground">
                   {title().title}
                 </span>
               }
             >
               <span
-                class="truncate font-sans text-[11.5px] leading-5 font-semibold tracking-[0.28em] text-brand"
+                class="truncate font-sans text-[0.7188rem] leading-5 font-semibold tracking-[0.28em] text-brand"
                 data-ui="wordmark"
               >
                 ULTIMATE
               </span>
             </Show>
-            <span class="shrink-0 font-mono text-[10px] text-muted-foreground/70">@{name()}</span>
-            <Show when={props.id}>
-              {(id) => (
-                <span class="ml-auto self-center">
-                  <Provided point={RowEnd} input={{ conversation: id() }} />
-                </span>
-              )}
-            </Show>
+            <span class="shrink-0 font-mono text-[0.625rem] text-muted-foreground/70">
+              @{name()}
+            </span>
           </span>
-          <span class="flex w-full min-w-0 items-center gap-2 pr-5 font-mono text-[10px] leading-4 text-muted-foreground">
+          <span class="flex w-full min-w-0 items-center gap-2 pr-5 font-mono text-[0.625rem] leading-4 text-muted-foreground">
             <Show
               when={lander() && props.id}
               fallback={

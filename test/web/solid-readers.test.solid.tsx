@@ -9,6 +9,7 @@ const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
   server: undefined as ReturnType<typeof fakeSubscriptions> | undefined,
   restart: undefined as Response | Promise<Response> | undefined,
+  restartBodies: [] as unknown[],
 }))
 vi.mock('../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../web/src/sdk/store.ts')
@@ -18,7 +19,10 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
   const { createRegistry } = await import('../../web/src/sdk/registry.ts')
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = input as string
-    if (path === '/api/restart') return await harness.restart!
+    if (path === '/api/restart') {
+      harness.restartBodies.push(JSON.parse(init?.body as string))
+      return await harness.restart!
+    }
     return harness.server?.handle(path, init) ?? Response.json({ ok: true })
   }
   const store = createStore({
@@ -40,15 +44,17 @@ vi.mock('../../web/src/sdk/client.ts', async () => {
 })
 
 import { store } from '../../web/src/sdk/client.ts'
-import { events, useCopy, useEvent, useEvents, useRestart } from '../../web/src/sdk/solid.ts'
+import { useCopy, useEvents, useRestart } from '../../web/src/sdk/solid.ts'
 
-const system = (generation: number, booted = 0) =>
-  ({ process: { pid: 7, generation, booted } }) as unknown as SystemInfo
+const system = (generation: number, booted = 0, draining?: SystemInfo['draining']) =>
+  ({ process: { pid: 7, generation, booted }, draining }) as unknown as SystemInfo
+const drain = { since: 0, tasks: [] }
 
 harness.server = fakeSubscriptions(harness.sources)
 beforeEach(async () => {
   vi.useFakeTimers()
   harness.sources.length = 0
+  harness.restartBodies.length = 0
   store.start()
   harness.sources[0].open()
   harness.sources[0].send('system', system(1))
@@ -129,6 +135,46 @@ it('gives up when the new generation never serves', async () => {
   expect(restart.error()).toBe('Generation 2 did not start serving within 5 s.')
 })
 
+it('waits out a drain before the swap deadline starts', async () => {
+  harness.restart = Response.json({ generation: 2 })
+  harness.sources[0].send('system', system(1, 0, drain))
+  const restart = mountRestart()
+  restart.run()
+  await vi.advanceTimersByTimeAsync(60_000)
+  flush()
+  expect([restart.pending(), restart.error()]).toEqual([2, undefined])
+  harness.sources[0].send('system', system(1, 1))
+  await vi.advanceTimersByTimeAsync(4_000)
+  flush()
+  expect(restart.error()).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1_100)
+  flush()
+  expect(restart.error()).toBe('Generation 2 did not start serving within 5 s.')
+})
+
+it('forces a restart past the drain and ignores the request it superseded', async () => {
+  let answerRun!: (response: Response) => void
+  harness.restart = new Promise<Response>((resolve) => (answerRun = resolve))
+  harness.sources[0].send('system', system(1, 0, drain))
+  const restart = mountRestart()
+  restart.run()
+  await vi.advanceTimersByTimeAsync(10)
+  let answerForce!: (response: Response) => void
+  harness.restart = new Promise<Response>((resolve) => (answerForce = resolve))
+  const forced = restart.force()
+  await vi.advanceTimersByTimeAsync(10)
+  flush()
+  expect(harness.restartBodies).toEqual([{}, { force: true }])
+  expect(restart.forcing()).toBe(true)
+  answerForce(Response.json({ generation: 3 }))
+  await forced
+  flush()
+  answerRun(Response.json({ error: 'superseded' }, { status: 500 }))
+  await vi.advanceTimersByTimeAsync(10)
+  flush()
+  expect([restart.forcing(), restart.pending(), restart.error()]).toEqual([false, 3, undefined])
+})
+
 it('reads the newest events of the kinds asked for, newest first, following the options', async () => {
   const Wanted = defineEvent<{ n: number }>('test.wanted')
   const [limit, setLimit] = createSignal(2)
@@ -161,17 +207,6 @@ it('reads the newest events of the kinds asked for, newest first, following the 
   setLimit(3)
   flush()
   expect(latest()?.map((event) => event.data.n)).toEqual([4, 3, 1])
-})
-
-it('hears bus events while mounted', () => {
-  const heard: unknown[] = []
-  renderSolid(() => {
-    useEvent('test:ping', (data) => heard.push(data))
-    return null
-  })
-  flush()
-  events.emit('test:ping', 1)
-  expect(heard).toEqual([1])
 })
 
 it('marks a copy for a moment', async () => {

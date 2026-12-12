@@ -6,8 +6,6 @@ import { implementAction } from '../../lib/actions.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
-import { DreamApi } from '../dream/api.ts'
-import { HealthApi } from '../health/api.ts'
 import { Branch } from '../lineage/api.ts'
 import { MessagesApi } from '../messages/api.ts'
 import { Profile, Standing, SubagentsApi } from '../subagents/api.ts'
@@ -17,33 +15,6 @@ import { StatusAction } from './refs.ts'
 import type { Status } from './refs.ts'
 
 const DAY = 24 * 60 * 60_000
-
-async function projectProgress(host: ExtensionHost, signal: AbortSignal) {
-  for (const extension of host.extensions()) {
-    if (
-      extension.name === 'status' ||
-      !extension.enabled ||
-      !extension.actions.includes('projectProgress')
-    )
-      continue
-    const value = await host.invoke(extension.name, 'projectProgress', {}, signal).catch(meansNone)
-    if (!value || typeof value !== 'object' || Array.isArray(value)) continue
-    const { label, index, total } = value as Record<string, unknown>
-    if (
-      typeof label === 'string' &&
-      label.trim() &&
-      typeof index === 'number' &&
-      Number.isSafeInteger(index) &&
-      index >= 0 &&
-      typeof total === 'number' &&
-      Number.isSafeInteger(total) &&
-      total > 0 &&
-      index <= total
-    )
-      return { label, index, total }
-  }
-  return undefined
-}
 
 async function agentCounts(
   host: ExtensionHost,
@@ -88,81 +59,25 @@ async function agentCounts(
   }
 }
 
-export async function status(
-  host: ExtensionHost,
-  since: number,
-  now: number,
-  signal: AbortSignal,
-): Promise<Status> {
-  const update = host.want(UpdateApi)
-  const watchdog = host.want(WatchdogApi)
-  const health = host.want(HealthApi)
-  const dream = host.want(DreamApi)
-  const updateState = update?.state().catch(meansNone)
+export async function status(host: ExtensionHost, since: number, now: number): Promise<Status> {
   const conversations = host.conversations()
-  const [clone, failures, providers, open, dreamWaiting, progress, counts] = await Promise.all([
-    updateState,
-    watchdog?.failures(since),
-    health?.providers(),
+  const [clone, failures, open, counts] = await Promise.all([
+    host.want(UpdateApi)?.state().catch(meansNone),
+    host.want(WatchdogApi)?.failures(since),
     host.need(MessagesApi).openQuestions(context),
-    dream?.waiting(context) ?? 0,
-    projectProgress(host, signal),
     host
       .need(ConversationsApi)
       .concluded(context)
       .then((concluded) => agentCounts(host, conversations, concluded)),
   ])
-  const first = open[0]
   return {
     at: now,
-    generation: host.system().process.generation,
-    ...(progress ? { progress } : {}),
-    ...(clone?.head
-      ? {
-          head: {
-            sha: clone.head,
-            ...(clone.branch ? { branch: clone.branch } : {}),
-            behind: clone.behind,
-            ahead: clone.ahead ?? 0,
-            ...(clone.fetchedAt ? { fetchedAt: clone.fetchedAt } : {}),
-            ...(clone.error ? { error: clone.error } : {}),
-          },
-        }
-      : {}),
-    ...(failures
-      ? {
-          failures: failures.map(({ conversation, title, at, error, retried, retries }) => ({
-            conversation,
-            title,
-            at,
-            error,
-            retried,
-            ...(retries ? { retries } : {}),
-          })),
-        }
-      : {}),
-    ...(providers
-      ? {
-          providers: providers.map(({ provider, state, error }) => ({
-            provider,
-            state,
-            ...(state === 'failing' && error ? { error } : {}),
-          })),
-        }
-      : {}),
-    questions: {
-      count: open.length,
-      ...(first
-        ? {
-            first: { text: first.text, conversation: first.conversation, message: first.message },
-          }
-        : {}),
-    },
-    waiting: open.length + dreamWaiting,
+    ...(clone?.head ? { head: { behind: clone.behind } } : {}),
+    ...(failures ? { failures } : {}),
+    waiting: open.length,
     ...counts,
-    extensions: host.extensions().map(({ name, source, enabled, server }) => ({
+    extensions: host.extensions().map(({ name, enabled, server }) => ({
       name,
-      source,
       enabled,
       ...(server?.error ? { error: server.error } : {}),
     })),
@@ -175,19 +90,17 @@ export default function statusExtension(host: ExtensionHost) {
   host.need(SubagentsApi)
   host.want(UpdateApi)
   host.want(WatchdogApi)
-  host.want(HealthApi)
-  host.want(DreamApi)
   return defineExtension({ name: 'status' })
 }
 
 export const pollActions = ['status']
 
 export const actions = {
-  status: implementAction(StatusAction, (args, { host, signal }) => {
+  status: implementAction(StatusAction, (args, { host }) => {
     const since = args && typeof args === 'object' && !Array.isArray(args) ? args.since : undefined
     if (since !== undefined && (typeof since !== 'number' || !Number.isFinite(since)))
       throw new Error('since must be epoch milliseconds')
     const now = Date.now()
-    return status(host, since ?? now - DAY, now, signal)
+    return status(host, since ?? now - DAY, now)
   }),
 }

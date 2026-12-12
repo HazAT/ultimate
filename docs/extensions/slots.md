@@ -16,14 +16,14 @@ title bar the host shows above every surface.
 | Slot                   | Where                                                                                                                 |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `sidebar`              | Left column (`<Sidebar />`); it disappears while nothing is in it                                                     |
-| `sidebar.top`          | Agent sidebar, after the Agents group and before the roots: background work such as watches                           |
+| `sidebar.top`          | Agent sidebar, after the Agents group and before In flight: background work such as watches                           |
 | `titlebar.brand`       | Title bar, the wordmark beyond a phone; render your own Solid mark (the core's wordmark is not exported)              |
 | `titlebar.left`        | Title bar above every surface, after the project chip; monospace, one line                                            |
 | `titlebar.right`       | Title bar, right, before the palette button                                                                           |
 | `header.right`         | Right side of the header, before the panel toggle (`<Header>`)                                                        |
 | `statusline.left`      | Bottom status line, left; monospace, one line (`<StatusLine />`)                                                      |
 | `statusline.right`     | Bottom status line, right (`<StatusLine />`); on a phone only `phone: true` items stay, the rest go behind ⋯          |
-| `composer.top`         | One flex row above the composer box, beyond the side chat's; items are `h-5`, may shrink, `ml-auto` goes right        |
+| `composer.top`         | One flex row above the composer box; items are `h-5`, may shrink, `ml-auto` goes right                                |
 | `composer.toolbar`     | Left of the composer's footer; a size container, condense with `@max-md:` (`<Conversation />`)                        |
 | `composer.status`      | Line under the composer; conversation-specific, monospace, one line (`<Conversation />`)                              |
 | `conversation.overlay` | Over the transcript and the composer (`<Conversation />`, `[data-ui="conversation"]`); position it `absolute inset-0` |
@@ -47,7 +47,9 @@ panels: [{ id: 'info', title: 'Info', icon: InfoIcon, component: InfoPanel }]
 ```
 
 Open one from code with `openPanel('info')` from `@/sdk/solid`. A panel with `tab: false` stays out of the tab row until
-something opens it (a command, a sidebar row); give it a ⌘K command. Panels show on surfaces that render `<Panels />` (from
+something opens it (a command, a sidebar row); give it a ⌘K command. A panel with `when(conversation, docs)` is there only
+for the shown conversations it accepts, reading the root documents it names in `docs` (Diff shows on branches only). `badge` is a small component after the tab's title, kept when the tab shrinks to its
+icon (Diff's `+N −M`). Panels show on surfaces that render `<Panels />` (from
 `@/sdk/solid`), such as Agent.
 
 ## Surfaces (apps)

@@ -7,7 +7,8 @@ import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Provided, cn, events, showSurface, switchConversation } from '@/sdk/solid'
 import { accentOf } from './accent.web.ts'
-import { MessageAnswers, MessageExtras } from './points.web.ts'
+import { MessageQuestions } from './answer-card.solid.tsx'
+import { MessageExtras } from './points.web.ts'
 import type { Message } from './refs.ts'
 import { useStandingName } from './standing-name.solid.tsx'
 
@@ -18,7 +19,10 @@ export function useAccentOf(id: () => ConversationId | 'user' | 'remote') {
 
 export function Body(props: { text: string; pending?: string; class?: string }) {
   return (
-    <div class={cn('min-w-0 px-3 py-3 text-[13px] leading-relaxed', props.class)} data-message-body>
+    <div
+      class={cn('min-w-0 px-3 py-3 text-[0.8125rem] leading-relaxed', props.class)}
+      data-message-body
+    >
       <Show fallback={<Markdown text={props.text} />} when={!props.text && props.pending}>
         {(pending) => <Shimmer as="p">{pending()}</Shimmer>}
       </Show>
@@ -26,11 +30,11 @@ export function Body(props: { text: string; pending?: string; class?: string }) 
   )
 }
 
-export function Answers(props: { message: Message }) {
+export function Answers(props: { message: Message; keys?: boolean }) {
   return (
     <>
       <Provided input={{ message: props.message }} point={MessageExtras} />
-      <Provided input={{ message: props.message }} last point={MessageAnswers} />
+      <MessageQuestions message={props.message} keys={props.keys} />
     </>
   )
 }

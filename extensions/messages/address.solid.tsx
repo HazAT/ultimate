@@ -41,10 +41,12 @@ export function Address(props: {
           <AgentMark name="ultimate" />
           <Show
             when={ultimate().brand}
-            fallback={<span class="font-sans text-[12px] font-semibold">{ultimate().title}</span>}
+            fallback={
+              <span class="font-sans text-[0.75rem] font-semibold">{ultimate().title}</span>
+            }
           >
             <span
-              class="font-sans text-[10.5px] font-semibold tracking-[0.28em]"
+              class="font-sans text-[0.6563rem] font-semibold tracking-[0.28em]"
               data-ui="wordmark"
             >
               ULTIMATE

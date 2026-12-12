@@ -4,15 +4,15 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
-import { git } from '../lib/git.ts'
-import { meansNone } from '../lib/errors.shared.ts'
+import { git, inWorkTree } from '../lib/git.ts'
+import { ignoring, isExitCode, meansNone } from '../lib/errors.shared.ts'
 import { readJson, writeJson } from '../lib/json-file.ts'
 import { acquireLock, readOwner } from '../lib/lock.ts'
 import { projectHome } from '../lib/project-paths.ts'
 import type { BackupFile } from '../extensions/cloud/backup.ts'
 
 export const MOVES =
-  /^((state|trace|state\.stale-.+)\.sqlite(-wal|-shm)?|chapters|chapters\.json|pending-chapter\.json|conversations\.json|previews\.json|supervisor\.log)$/
+  /^((state|trace|state\.stale-.+)\.sqlite(-wal|-shm)?|conversations\.json|previews\.json|supervisor\.log)$/
 export const JOURNAL = 'reset.json'
 
 type ReplayableInstallation = { database: string; record: BackupFile }
@@ -133,23 +133,20 @@ async function unlanded(home: string, project: string) {
   const dirty: string[] = []
   const worktrees = join(home, 'worktrees')
   if (existsSync(worktrees))
-    for (const name of await readdir(worktrees)) {
-      const path = join(worktrees, name)
-      const status = await git(path, 'status', '--porcelain').catch(() => '')
+    for (const entry of await readdir(worktrees, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const path = join(worktrees, entry.name)
+      const status = await git(path, 'status', '--porcelain')
       if (status) dirty.push(path)
     }
-  const branches = (
-    await git(
-      project,
-      'branch',
-      '--no-merged',
-      'HEAD',
-      '--format=%(refname:short)',
-      'ultimate/*',
-    ).catch(() => '')
-  )
-    .split('\n')
-    .filter(Boolean)
+  const head = (await inWorkTree(project))
+    ? await git(project, 'rev-parse', '--verify', '--quiet', 'HEAD').catch(ignoring(isExitCode(1)))
+    : undefined
+  const branches = head
+    ? (await git(project, 'branch', '--no-merged', head, '--format=%(refname:short)', 'ultimate/*'))
+        .split('\n')
+        .filter(Boolean)
+    : []
   return { dirty, branches }
 }
 

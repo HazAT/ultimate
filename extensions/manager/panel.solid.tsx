@@ -22,7 +22,6 @@ import {
   shortenPath,
   ROOT,
   useAction,
-  useDialog,
   useEvent,
   useExtensionUiState,
   useExtensions,
@@ -32,7 +31,7 @@ import type { ExtensionInfo, SystemInfo } from '../../shared/protocol.ts'
 import { ListAction } from '../secrets/refs.ts'
 import type { Secret } from '../secrets/refs.ts'
 import { Heading, Line, Segmented, projectLists, sources, useDescribed } from './parts.solid.tsx'
-import { ExtensionDetails, projectHelpDialog } from './points.web.ts'
+import { ExtensionDetails } from './points.web.ts'
 import { switchScope } from './scope.web.ts'
 import { AdoptProjectSetupAction, DecideAction, DetailsAction, SetExtensionAction } from './refs.ts'
 
@@ -70,7 +69,7 @@ function Diagnostics(props: { messages: readonly string[] }) {
         <ul class="mt-1.5 flex flex-col gap-1">
           <For each={props.messages}>
             {(text) => (
-              <li class="font-mono text-[11px] leading-snug break-words text-foreground/85">
+              <li class="font-mono text-[0.6875rem] leading-snug break-words text-foreground/85">
                 {text}
               </li>
             )}
@@ -83,7 +82,6 @@ function Diagnostics(props: { messages: readonly string[] }) {
 
 function ProjectSetup(props: { system: SystemInfo }) {
   const project = () => props.system.project
-  const [, setProjectOpen] = useDialog(projectHelpDialog)
   const [busy, setBusy] = createSignal<'local' | 'global' | 'adopt'>()
   const [error, setError] = createSignal<string>()
   const [adopted, setAdopted] = createSignal(false)
@@ -123,20 +121,7 @@ function ProjectSetup(props: { system: SystemInfo }) {
   return (
     <section class="border-b border-border/60 px-3 pt-3 pb-3.5">
       <Heading meta={<span class="font-mono">{project().name}</span>}>Project</Heading>
-      <p class="mt-2 text-[12px] leading-snug text-muted-foreground">
-        {state()}
-        <Show when={project().config}>
-          {' '}
-          <Button
-            size={null}
-            variant={null}
-            class="inline text-[length:inherit] leading-[inherit] font-normal text-brand outline-none hover:underline focus-visible:underline"
-            onClick={() => setProjectOpen(true)}
-          >
-            About this setup
-          </Button>
-        </Show>
-      </p>
+      <p class="mt-2 text-[0.75rem] leading-snug text-muted-foreground">{state()}</p>
       <Segmented
         class="mt-2.5 flex w-full"
         label="Setup for this folder"
@@ -161,7 +146,7 @@ function ProjectSetup(props: { system: SystemInfo }) {
       />
       <Show when={project().config}>
         <Button
-          class="mt-2 h-7 w-full justify-start gap-1.5 px-2 font-mono text-[11px] text-muted-foreground"
+          class="mt-2 h-7 w-full justify-start gap-1.5 px-2 font-mono text-[0.6875rem] text-muted-foreground"
           disabled={busy() !== undefined || copies() === 0}
           onClick={() => run('adopt', () => api.action(AdoptProjectSetupAction))}
           size="sm"
@@ -179,10 +164,10 @@ function ProjectSetup(props: { system: SystemInfo }) {
         </Button>
       </Show>
       <Show when={error()}>
-        <p class="mt-2 font-mono text-[11px] leading-snug text-error">{error()}</p>
+        <p class="mt-2 font-mono text-[0.6875rem] leading-snug text-error">{error()}</p>
       </Show>
       <Show when={adopted()}>
-        <p class="mt-2 font-mono text-[11px] leading-snug text-success">
+        <p class="mt-2 font-mono text-[0.6875rem] leading-snug text-success">
           Copied {copies()} choices into ~/.ultimate/settings.json
         </p>
       </Show>
@@ -192,49 +177,13 @@ function ProjectSetup(props: { system: SystemInfo }) {
 
 const openSecrets = (name?: string) => events.emit('secrets:open', name ? { name } : {})
 
-function SecretsLine(props: { secrets?: readonly Secret[] }) {
-  const missing = () =>
-    props.secrets?.filter((secret) => !secret.set && !secret.via && secret.declaredBy.length > 0)
-      .length
-  return (
-    <Button
-      size={null}
-      variant={null}
-      aria-label="Open secrets panel"
-      class="group flex w-full items-center gap-2 rounded-none border-b border-border/60 px-3 py-2 text-left font-normal outline-none hover:bg-muted/40 focus-visible:bg-muted/40"
-      onClick={() => openSecrets()}
-    >
-      <Heading class="flex-1 group-hover:text-foreground">
-        <KeyRoundIcon class="size-3" />
-        Secrets
-      </Heading>
-      <Show
-        when={missing()}
-        fallback={
-          <Show when={props.secrets}>
-            <span class="font-mono text-[11px] text-muted-foreground/70">
-              {props.secrets?.length ? 'all set' : 'none needed'}
-            </span>
-          </Show>
-        }
-      >
-        <span class="flex items-center gap-1.5 font-mono text-[11px] text-warning">
-          <span class="size-1.5 rounded-full bg-warning" />
-          {missing()} missing
-        </span>
-      </Show>
-      <ChevronRightIcon class="size-3 text-muted-foreground/60 group-hover:text-foreground" />
-    </Button>
-  )
-}
-
 function RowSecrets(props: { secrets: readonly Secret[]; extension: string }) {
   return (
     <Show when={props.secrets.length > 0}>
       <ul class="mt-1 flex flex-col gap-0.5 pl-[18px]">
         <For each={props.secrets} keyed={(secret) => secret.name}>
           {(secret) => (
-            <li class="flex items-center gap-1.5 font-mono text-[11px]">
+            <li class="flex items-center gap-1.5 font-mono text-[0.6875rem]">
               <KeyRoundIcon class="size-3 shrink-0 text-muted-foreground/60" />
               <span class="min-w-0 truncate text-foreground/80" title={secret().description}>
                 {secret().name}
@@ -257,7 +206,7 @@ function RowSecrets(props: { secrets: readonly Secret[]; extension: string }) {
                 size={null}
                 variant={null}
                 aria-label={`${secret().set ? 'Replace' : 'Add'} secret ${secret().name} for ${props.extension}`}
-                class="ml-auto shrink-0 text-[11px] leading-[inherit] font-normal text-brand outline-none hover:underline focus-visible:underline"
+                class="ml-auto shrink-0 text-[0.6875rem] leading-[inherit] font-normal text-brand outline-none hover:underline focus-visible:underline"
                 onClick={() => openSecrets(secret().name)}
               >
                 {secret().set ? 'Replace' : 'Add'}
@@ -344,10 +293,10 @@ function Details(props: { extension: ExtensionInfo }) {
     ...(prompt() ? [] : ['prompt']),
   ]
   return (
-    <div class="mt-1.5 ml-4 flex flex-col gap-0.5 border-l border-border/60 pl-2.5 font-mono text-[11px] leading-snug">
+    <div class="mt-1.5 ml-4 flex flex-col gap-0.5 border-l border-border/60 pl-2.5 font-mono text-[0.6875rem] leading-snug">
       <Show when={data()?.summary}>
         {(summary) => (
-          <p class="mb-1 font-sans text-[12px] text-muted-foreground">
+          <p class="mb-1 font-sans text-[0.75rem] text-muted-foreground">
             <Line text={summary()} />
           </p>
         )}
@@ -365,7 +314,7 @@ function Details(props: { extension: ExtensionInfo }) {
                     <span class="text-foreground/90">{tool().name}</span>
                     <Show when={tool().description}>
                       <span
-                        class="line-clamp-2 font-sans text-[11.5px] text-muted-foreground"
+                        class="line-clamp-2 font-sans text-[0.7188rem] text-muted-foreground"
                         title={tool().description}
                       >
                         {tool().description}
@@ -407,7 +356,7 @@ function Details(props: { extension: ExtensionInfo }) {
       <Show when={data() && extension().enabled && empty().length > 0}>
         <p class="text-muted-foreground/50">no {empty().join(' · ')}</p>
       </Show>
-      <p class="mt-0.5 truncate text-[10.5px] text-muted-foreground/60" title={extension().path}>
+      <p class="mt-0.5 truncate text-[0.6563rem] text-muted-foreground/60" title={extension().path}>
         {extension().path}
       </p>
     </div>
@@ -455,7 +404,7 @@ function Row(props: {
           onClick={() => props.onOpen(!props.open)}
           title={props.open ? 'Hide details' : 'Show tools, contract and dependencies'}
         >
-          <span class="flex min-w-0 items-baseline gap-1.5 font-mono text-[11.5px]">
+          <span class="flex min-w-0 items-baseline gap-1.5 font-mono text-[0.7188rem]">
             <ChevronRightIcon
               class={cn(
                 'size-3 shrink-0 self-center text-muted-foreground/60 transition-transform group-hover:text-foreground group-focus-visible:text-foreground',
@@ -476,7 +425,7 @@ function Row(props: {
             </span>
             <span
               class={cn(
-                'truncate text-[10.5px]',
+                'truncate text-[0.6563rem]',
                 extension().source === 'builtin' ? 'text-muted-foreground/70' : 'text-brand',
               )}
               title={`${extension().path}\n${decision()[1]}`}
@@ -485,7 +434,7 @@ function Row(props: {
               <span class="text-muted-foreground/60"> · {decision()[0]}</span>
             </span>
             <Show when={props.secrets.some((secret) => !secret.set && !secret.via)}>
-              <span class="flex shrink-0 items-center gap-1 self-center text-[10.5px] text-warning">
+              <span class="flex shrink-0 items-center gap-1 self-center text-[0.6563rem] text-warning">
                 <TriangleAlertIcon class="size-3" />
                 secret missing
               </span>
@@ -493,14 +442,14 @@ function Row(props: {
           </span>
           <Line
             class={cn(
-              'mt-0.5 block pl-[18px] text-[12px] leading-snug text-muted-foreground',
+              'mt-0.5 block pl-[18px] text-[0.75rem] leading-snug text-muted-foreground',
               !props.open && 'line-clamp-2',
             )}
             text={props.line}
           />
           <Show when={props.replaces}>
             <span
-              class="mt-1 flex items-center gap-1.5 font-mono text-[10.5px] text-warning"
+              class="mt-1 flex items-center gap-1.5 font-mono text-[0.6563rem] text-warning"
               title={`This project's .ultimate/extensions/${extension().name} runs instead of the built-in ${extension().name}`}
             >
               <ReplaceIcon class="size-3 shrink-0" />
@@ -511,7 +460,7 @@ function Row(props: {
           </Show>
           <Show when={extension().offForMissing}>
             {(missing) => (
-              <span class="mt-1 flex items-center gap-1.5 font-mono text-[10.5px] text-warning">
+              <span class="mt-1 flex items-center gap-1.5 font-mono text-[0.6563rem] text-warning">
                 <TriangleAlertIcon class="size-3 shrink-0" />
                 off: requires {missing().join(' and ')}
               </span>
@@ -545,20 +494,42 @@ function Row(props: {
         <Details extension={extension()} />
       </Show>
       <Show when={failure()}>
-        <p class="mt-1 line-clamp-3 font-mono text-[11px] leading-snug break-words whitespace-pre-wrap text-error/85">
+        <p class="mt-1 line-clamp-3 font-mono text-[0.6875rem] leading-snug break-words whitespace-pre-wrap text-error/85">
           {failure()}
         </p>
       </Show>
       <Show when={props.error}>
-        <p class="mt-1 flex items-start gap-1.5 font-mono text-[11px] leading-snug text-error">
+        <p class="mt-1 flex items-start gap-1.5 font-mono text-[0.6875rem] leading-snug text-error">
           <CircleAlertIcon class="mt-px size-3 shrink-0" />
           {props.error}
         </p>
       </Show>
       <Show when={props.note}>
-        <p class="mt-1 font-mono text-[11px] leading-snug text-muted-foreground">{props.note}</p>
+        <p class="mt-1 font-mono text-[0.6875rem] leading-snug text-muted-foreground">
+          {props.note}
+        </p>
       </Show>
     </li>
+  )
+}
+
+export function ExtensionsSummary() {
+  const system = useSystem()
+  const counts = createMemo(() => {
+    const extensions = system()?.extensions ?? []
+    return {
+      on: extensions.filter((extension) => extension.enabled && !extension.core).length,
+      failing: extensions.filter((extension) => extension.enabled && extension.server?.error)
+        .length,
+    }
+  })
+  return (
+    <Show when={system()}>
+      {counts().on} on
+      <Show when={counts().failing}>
+        <span class="text-error"> · {counts().failing} failing</span>
+      </Show>
+    </Show>
   )
 }
 
@@ -567,7 +538,7 @@ export function ExtensionsPanel() {
   return (
     <Show
       when={system()}
-      fallback={<div class="p-3 font-mono text-[11.5px] text-muted-foreground">connecting…</div>}
+      fallback={<div class="p-3 font-mono text-[0.7188rem] text-muted-foreground">connecting…</div>}
     >
       {(current) => <ExtensionList system={current()} />}
     </Show>
@@ -672,8 +643,7 @@ function ExtensionList(props: { system: SystemInfo }) {
       </p>
       <Diagnostics messages={props.system.extensionDiagnostics} />
       <ProjectSetup system={props.system} />
-      <SecretsLine secrets={secrets.data()} />
-      <div class="sticky top-0 z-10 border-b border-border/60 bg-sidebar/95 px-3 py-2 backdrop-blur-sm">
+      <div class="sticky top-0 z-10 border-b border-border/60 bg-background/95 px-3 py-2 backdrop-blur-sm">
         <div class="flex items-center gap-2">
           <Heading class="flex-1">Changes apply</Heading>
           <Segmented
@@ -693,7 +663,7 @@ function ExtensionList(props: { system: SystemInfo }) {
             value={scope()}
           />
         </div>
-        <p class="mt-1 truncate font-mono text-[10.5px] text-muted-foreground/70" title={file()}>
+        <p class="mt-1 truncate font-mono text-[0.6563rem] text-muted-foreground/70" title={file()}>
           saved in {file()}
         </p>
       </div>
@@ -704,7 +674,7 @@ function ExtensionList(props: { system: SystemInfo }) {
               {group()[0]}
             </Heading>
             <Show when={group()[2]}>
-              <p class="px-3 pb-1 text-[12px] leading-snug text-muted-foreground/70">
+              <p class="px-3 pb-1 text-[0.75rem] leading-snug text-muted-foreground/70">
                 {group()[2]}
               </p>
             </Show>
@@ -747,7 +717,7 @@ function ExtensionList(props: { system: SystemInfo }) {
               </For>
             </ul>
             <Show when={group()[1].length === 0}>
-              <p class="px-3 py-1 text-[12px] text-muted-foreground/70">
+              <p class="px-3 py-1 text-[0.75rem] text-muted-foreground/70">
                 {group()[0] === 'On' ? 'Nothing is on.' : 'Everything is on.'}
               </p>
             </Show>

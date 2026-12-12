@@ -51,8 +51,6 @@ async function facts(host: ExtensionHost, tx: Tx, kind: string, input: Input): P
       const a = await host.need(AutomationsApi).read(tx, input?.id as string)
       return a ? { automation: a.name } : {}
     }
-    case 'ultimate.automation-run':
-      return { automation: (input!.automation as { name: string }).name }
     case 'ultimate.automation-delivery':
       return { automation: (input!.sub as { name: string }).name }
     case 'workspaces.lander':

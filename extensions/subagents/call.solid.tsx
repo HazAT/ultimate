@@ -27,7 +27,6 @@ import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { CollapsibleTrigger } from '@/components/ui/collapsible.solid.tsx'
 import {
-  Provided,
   ROOT,
   cn,
   events,
@@ -40,7 +39,7 @@ import {
   type SolidToolProps,
 } from '@/sdk/solid'
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import { AgentMark, ConversationTaskChip } from '../conversations/ui.solid.tsx'
+import { AgentMark } from '../conversations/ui.solid.tsx'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
 import type { LandResult } from '../workspaces/types.ts'
 import { RunsDoc } from './refs.ts'
@@ -92,7 +91,7 @@ const verbs: Record<string, LucideIcon> = {
 }
 
 const acknowledgement =
-  /^(Started subagent|Sent message to subagent) \d+\. Its report wakes you when it answers; no need to call notify\.(\n|$)/
+  /^(Started subagent|Sent message to subagent) \d+\. Its report wakes you when it answers\.(\n|$)/
 
 const resultLabels: Partial<Record<Phase, (agent: string) => string>> = {
   answered: (agent) => `${agent} answered`,
@@ -188,7 +187,7 @@ function PhasePill(props: { phase: Phase; id: string }) {
     <span
       id={props.id}
       class={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-current/25 px-1.5 text-[10.5px] leading-4',
+        'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-current/25 px-1.5 text-[0.6563rem] leading-4',
         look().tone,
       )}
     >
@@ -203,7 +202,7 @@ function AgentName(props: { view: View }) {
     <Show
       when={props.view.definition()}
       fallback={
-        <span class="max-w-[16ch] shrink-0 truncate font-sans text-[13px] font-medium text-foreground">
+        <span class="max-w-[16ch] shrink-0 truncate font-sans text-[0.8125rem] font-medium text-foreground">
           {props.view.agent()}
         </span>
       }
@@ -211,7 +210,7 @@ function AgentName(props: { view: View }) {
       {(name) => (
         <Button
           aria-label={`Open the ${name()} definition (#${props.view.childId() ?? '?'}, call ${props.view.label()})`}
-          class="pointer-events-auto block h-auto max-w-[16ch] shrink-0 truncate p-0 font-sans text-[13px] font-medium text-foreground underline decoration-muted-foreground/40 decoration-dotted underline-offset-[3px] hover:text-brand hover:decoration-brand focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+          class="pointer-events-auto block h-auto max-w-[16ch] shrink-0 truncate p-0 font-sans text-[0.8125rem] font-medium text-foreground underline decoration-muted-foreground/40 decoration-dotted underline-offset-[3px] hover:text-brand hover:decoration-brand focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
           onClick={() => events.emit('subagents:open-definition', { name: name() })}
           size={null}
           title={`Open the ${name()} definition`}
@@ -259,7 +258,7 @@ function LandSummary(props: { result?: LandResult; action: string }) {
       }
     >
       {(sha) => (
-        <span class="font-mono text-[11.5px]">
+        <span class="font-mono text-[0.7188rem]">
           {commits()
             ? `${sha().slice(0, 7)} · ${plural(commits(), 'commit')}`
             : 'nothing new to land'}
@@ -328,11 +327,11 @@ export function SubagentCall(props: SolidToolProps) {
           </span>
           <span class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="flex min-w-0 items-center gap-2">
-              <span class="flex h-[18px] min-w-0 flex-1 flex-wrap items-center gap-x-2 overflow-hidden">
+              <span class="flex min-h-[1.125rem] min-w-0 flex-1 flex-wrap items-center gap-x-2 overflow-hidden">
                 <AgentName view={view} />
                 <Show when={view.childId()}>
                   {(id) => (
-                    <span class="shrink-0 text-[11px] text-muted-foreground/60">#{id()}</span>
+                    <span class="shrink-0 text-[0.6875rem] text-muted-foreground/60">#{id()}</span>
                   )}
                 </Show>
                 <Show when={view.workspace()}>
@@ -347,25 +346,14 @@ export function SubagentCall(props: SolidToolProps) {
                 </Show>
                 <Show when={view.runsOn()}>
                   {(model) => (
-                    <span class="max-w-full min-w-[14ch] flex-1 basis-0 truncate text-left text-[11px] text-muted-foreground/80 [direction:rtl]">
+                    <span class="max-w-full min-w-[14ch] flex-1 basis-0 truncate text-left text-[0.6875rem] text-muted-foreground/80 [direction:rtl]">
                       <bdi>{model()}</bdi>
                     </span>
                   )}
                 </Show>
               </span>
-              <Show when={view.childId()}>
-                {(id) => (
-                  <span class="pointer-events-auto">
-                    <Provided
-                      input={{ conversation: id(), on: `call ${view.label()}` }}
-                      last
-                      point={ConversationTaskChip}
-                    />
-                  </span>
-                )}
-              </Show>
               <PhasePill id={status} phase={view.phase()} />
-              <span class="hidden shrink-0 text-[11px] text-muted-foreground/70 tabular-nums sm:inline">
+              <span class="hidden shrink-0 text-[0.6875rem] text-muted-foreground/70 tabular-nums sm:inline">
                 {duration()}
               </span>
               <ChevronRight
@@ -375,7 +363,7 @@ export function SubagentCall(props: SolidToolProps) {
             </span>
             <span class="flex min-w-0 items-start gap-1.5 text-muted-foreground">
               <Verb class="mt-[3px] size-3 shrink-0 text-muted-foreground/70" />
-              <span class="min-w-0 truncate font-sans text-[12.5px] group-data-open/tool:whitespace-pre-wrap group-data-open/tool:text-foreground/90">
+              <span class="min-w-0 truncate font-sans text-[0.7813rem] group-data-open/tool:whitespace-pre-wrap group-data-open/tool:text-foreground/90">
                 <Subtitle view={view} />
               </span>
             </span>
@@ -387,7 +375,7 @@ export function SubagentCall(props: SolidToolProps) {
       </div>
       <ToolContent>
         <Show when={view.runsOn() || view.workspace()}>
-          <ToolSection class="space-y-0.5 text-[11px] text-muted-foreground">
+          <ToolSection class="space-y-0.5 text-[0.6875rem] text-muted-foreground">
             <Show when={view.runsOn()}>
               {(model) => <p class="break-all">runs on {model()}</p>}
             </Show>
@@ -404,7 +392,7 @@ export function SubagentCall(props: SolidToolProps) {
           <Match when={view.call().status === 'error'}>
             <Show when={view.instruction().trim()}>
               <ToolSection label={view.action() === 'start' ? 'Task' : 'Message'}>
-                <p class="font-sans text-[12.5px] whitespace-pre-wrap break-words text-foreground/90">
+                <p class="font-sans text-[0.7813rem] whitespace-pre-wrap break-words text-foreground/90">
                   {view.instruction()}
                 </p>
               </ToolSection>
@@ -413,7 +401,7 @@ export function SubagentCall(props: SolidToolProps) {
           </Match>
           <Match when={view.phase() === 'sending'}>
             <ToolSection>
-              <Shimmer class="text-[12px]">{`starting ${view.agent()}…`}</Shimmer>
+              <Shimmer class="text-[0.75rem]">{`starting ${view.agent()}…`}</Shimmer>
             </ToolSection>
           </Match>
           <Match when={view.call().status !== 'done'}>{null}</Match>
@@ -432,7 +420,7 @@ export function SubagentCall(props: SolidToolProps) {
           <Match when={view.result()}>
             {(value) => (
               <ToolSection label={resultLabel(view)}>
-                <Message class="font-sans text-[13px]" from="assistant">
+                <Message class="font-sans text-[0.8125rem]" from="assistant">
                   <Markdown text={value()} />
                 </Message>
               </ToolSection>
@@ -550,7 +538,7 @@ function ChildList(props: { output: string }) {
             {(child) => (
               <Button
                 aria-label={`Visit listed child #${child().conversationId}`}
-                class="flex w-full items-center justify-start gap-2 rounded-sm px-1 py-0.5 text-left text-[12px] font-normal hover:bg-accent/50"
+                class="flex w-full items-center justify-start gap-2 rounded-sm px-1 py-0.5 text-left text-[0.75rem] font-normal hover:bg-accent/50"
                 onClick={() => switchConversation(child().conversationId)}
                 size={null}
                 variant={null}

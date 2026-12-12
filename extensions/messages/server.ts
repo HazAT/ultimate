@@ -6,7 +6,7 @@ import type {
   Tx,
   EntryId,
 } from '@earendil-works/pi-durable'
-import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context'
 import { bool, obj, opt, str } from '@earendil-works/pi-schema'
 import {
   defineExtension,
@@ -24,23 +24,31 @@ import {
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
-import { Standing, SubagentsApi } from '../subagents/api.ts'
-import { LineageApi, Replies } from '../lineage/api.ts'
+import { Standing, SubagentSettled, SubagentsApi } from '../subagents/api.ts'
+
+import { LineageApi } from '../lineage/api.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { append } from './log.ts'
-import { Messages, MessagesApi, MessageSent } from './api.ts'
+import { Messages, MessagesApi } from './api.ts'
 import type { Message } from './api.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
-import { gist, openQuestion, openQuestionsNote, questionsParameter } from './questions.ts'
+import {
+  gist,
+  openQuestion,
+  OpenQuestionsNoted,
+  openQuestionsNote,
+  questionsParameter,
+} from './questions.ts'
 import { callerOf } from './caller.shared.ts'
 import { AskAnswers, answerText } from './answer.ts'
 import { ASK } from './ask.shared.ts'
-import { CallerAction, SettleAction } from './refs.ts'
-import type { Via } from './refs.ts'
+import { AnswerAction, CallerAction, DismissAction, SettleAction } from './refs.ts'
+import type { Reply, Via } from './refs.ts'
+import { checkReply, replyText } from '../../lib/question-answers.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { imagesParameter, SCAN_PAGE } from '../../lib/images.ts'
-import { parentOf, Started, starterOf } from './addresses.ts'
-import { delivery } from './delivery.ts'
+import { actsFor, parentOf, Started, starterOf } from './addresses.ts'
+import { delivery, reportChild } from './delivery.ts'
 import { receiptOf, send } from './send.ts'
 import type { Device } from '../../shared/events.ts'
 import type { Context } from '@earendil-works/chord/context'
@@ -48,8 +56,6 @@ import { route, working } from './route.ts'
 import { projectsSection, remoteAction, tellTask, tell } from './remote.ts'
 import { branchTool } from './branch.ts'
 import { safeToRerun } from '../../lib/replay.ts'
-
-const EVENTS_PER_PAGE = 5000
 
 const EndRun = defineTask<null, { phase: 'end' }, { terminate: true }>({
   name: 'board.asked-ends-run',
@@ -68,8 +74,8 @@ const EndRun = defineTask<null, { phase: 'end' }, { terminate: true }>({
   abort: (_task, runtime, ctx) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
 })
-export { gist, openQuestionsNote } from './questions.ts'
-export const docs = [Messages, Started]
+export { openQuestionsNote } from './questions.ts'
+export const docs = [Messages, Started, OpenQuestionsNoted]
 
 async function openMessage(
   host: ExtensionHost,
@@ -92,6 +98,7 @@ async function answer(
     device?: Device
     via?: { via: Via; primary: number }
     call?: { taskId: TaskId; callId: string }
+    answeredIn?: ConversationId
   } = {},
 ) {
   if (options.call) {
@@ -118,6 +125,7 @@ async function answer(
       ...(settledOwnQuestionWithoutWake ? { note: true } : {}),
       device: options.device,
       ...(options.via ? { via: options.via.via } : {}),
+      answeredIn: options.answeredIn,
     },
   )
 }
@@ -201,8 +209,10 @@ export const actions = {
       throw new Error('dismiss must be a boolean')
     const ctx = BACKGROUND_CONTEXT
     const primary = (await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate
-    if (conversationId === undefined || conversationId !== primary)
-      throw new Error("Only @ultimate settles the user's questions")
+    if (conversationId === undefined || (await actsFor(host, conversationId, ctx)) !== primary)
+      throw new Error(
+        `Only @ultimate settles the user's questions; ask @ultimate to settle message ${messageId as number} (message, reply: false), with the user's answer or why it no longer matters.`,
+      )
     const entry = await userRunInput(host, conversationId, ctx)
     const via = { conversation: conversationId, ...(entry === undefined ? {} : { entry }) }
     return {
@@ -210,6 +220,28 @@ export const actions = {
         ? await dismiss(host, messageId as number, ctx, { via, reason: text.trim() })
         : await answer(host, messageId as number, text.trim(), ctx, { via: { via, primary } }),
     }
+  }),
+  answer: implementAction(AnswerAction, async (args, { host, signal, device, writer }) => {
+    const data = args as Reply & { messageId: number; in?: number }
+    if (!data || !Number.isSafeInteger(data.messageId)) throw new Error('Invalid answers')
+    if (data.in !== undefined && !Number.isSafeInteger(data.in))
+      throw new Error('in names the conversation the card was answered in, a number')
+    checkReply(data)
+    const ctx = withAbortSignal(signal, BACKGROUND_CONTEXT)
+    const message = await openMessage(host, data.messageId, ctx, answerable)
+    const text = replyText(data, message.questions ?? [])
+    return {
+      id: await answer(host, data.messageId, text, ctx, {
+        device: writer && device,
+        ...(data.in === undefined ? {} : { answeredIn: parseConversationId(data.in) }),
+      }),
+    }
+  }),
+  dismiss: implementAction(DismissAction, async (args, { host, signal, device, writer }) => {
+    const data = args as { messageId: number }
+    if (!data || !Number.isSafeInteger(data.messageId)) throw new Error('Invalid message')
+    const ctx = withAbortSignal(signal, BACKGROUND_CONTEXT)
+    return { id: await dismiss(host, data.messageId, ctx, { device: writer && device }) }
   }),
   remote: remoteAction,
   async addresses(_args: unknown, { host }: ActionContext) {
@@ -230,7 +262,6 @@ export const actions = {
   },
 }
 
-export const userActions = ['remote']
 export default function messages(host: ExtensionHost) {
   host.need(LineageApi)
   host.need(SubagentsApi)
@@ -253,7 +284,9 @@ export default function messages(host: ExtensionHost) {
       const concluded = await host.need(ConversationsApi).concludedIn(tx)
       const reports = []
       for (const id of data.conversations) {
-        const by = (await tx.doc(Started, id)).by
+        const started = (await tx.doc(Started, id)).by
+        const by =
+          started === undefined ? undefined : await host.need(ConversationsApi).ownerIn(tx, started)
         if (by !== undefined && ![by, id, 'landing'].includes(data.by) && !concluded.has(by))
           reports.push({ id, by })
       }
@@ -280,27 +313,15 @@ export default function messages(host: ExtensionHost) {
     },
     { from: 'now' },
   )
+  host.react('subagent-settled', [SubagentSettled], async (tx, { id, data }) => {
+    const input = data.submission === undefined ? undefined : await tx.submission(data.submission)
+    if (input) await reportChild(host, tx, data.child, { input })
+    else if (data.error !== undefined)
+      await reportChild(host, tx, data.child, { error: data.error, key: `error:${id}` })
+  })
   host.implement(Branches, {
     starter: (id, ctx) => starterOf(host, id, ctx),
     working: (tx, id) => working(tx, id),
-  })
-  host.implement(Replies, {
-    messaged: async (from, after) => {
-      const found = new Set<ConversationId>()
-      for (let since = after; ;) {
-        const page = await host.eventLog.recent({
-          events: [MessageSent],
-          since,
-          order: 'ascending',
-          limit: EVENTS_PER_PAGE,
-        })
-        for (const { data } of page)
-          if (data.from === from && typeof data.to === 'number' && data.to !== from)
-            found.add(data.to)
-        if (page.length < EVENTS_PER_PAGE) return [...found]
-        since = page.at(-1)!.id
-      }
-    },
   })
   host.implement(MessagesApi, {
     answer: (messageId, text, ctx, device, call) =>
@@ -315,12 +336,13 @@ export default function messages(host: ExtensionHost) {
       ),
     dismiss: (messageId, ctx, device, call) => dismiss(host, messageId, ctx, { device, call }),
     send: (from, input, requestId, ctx) => send(host, from, input, ctx, { requestId }),
-    tell: (from, input, ctx) => tell(host, from, input, ctx),
     answerText,
   })
   const observeRun = async (conversationId: ConversationId, generation: TaskId, ctx: Context) => {
     const harness = host.harness()
-    const by = (await harness.snapshot(Started, conversationId, ctx))?.by
+    const by =
+      (await harness.snapshot(Started, conversationId, ctx))?.by ??
+      (await parentOf(host, conversationId, ctx))
     if (by === undefined) return
     await harness.commit(async (tx) => {
       const started = await tx.doc(Started, conversationId)
@@ -350,7 +372,7 @@ export default function messages(host: ExtensionHost) {
     tasks: [delivery(host), route(host), tellTask(), EndRun],
     hooks: [
       hook(GenerationTask, {
-        // Pi upstream: @earendil-works/pi-durable@1.7.0 — patched transactional beforeInput hook.
+        // Pi upstream: @earendil-works/pi-durable@1.10.0 — patched transactional beforeInput hook.
         beforeInput: (_input, api) => openQuestionsNote(api.tx, api.conversationId, Date.now()),
         onYield: async (_answer, api, ctx) => {
           await observeRun(api.conversationId, api.taskId, ctx)
@@ -399,7 +421,7 @@ export default function messages(host: ExtensionHost) {
         const upward =
           starter === undefined
             ? ''
-            : ` #${starter} started you: when you stop with nothing under way (no subagent or landing pending), your final answer goes to it and wakes it; while work is under way it arrives as a note, and so do your messages to it.`
+            : ` #${starter} started you. For work #${starter} gave you or answers to your ask cards, your final answer reaches #${starter} automatically (waking it once nothing is under way — no subagent, test run or landing pending — otherwise as a note); never call message to repeat it. Direct chat the user types in your conversation stays between you and them (#${starter} gets a quiet note); your own messages to #${starter} arrive as notes too, so when it must act now (relaying the user's words to another branch, or blocked on it), send message with wake: true.`
         const asking = input.agent.tools.some((tool) => tool.name === ASK)
           ? ' Your final answer is what the user reads in your conversation; to ask them a decision, call ask, which is your final answer.'
           : ''
@@ -408,7 +430,8 @@ export default function messages(host: ExtensionHost) {
 
       section('projects', async (input, ctx) => {
         const standing = await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx)
-        if (standing?.ultimate === input.conversationId) return projectsSection(host)
+        if (standing?.ultimate === (await actsFor(host, input.conversationId, ctx)))
+          return projectsSection(host)
         if (!input.agent.tools.some((tool) => tool.name === 'message')) return undefined
         if ((await parentOf(host, input.conversationId, ctx)) !== undefined) return undefined
         return 'To reach another project, ask @ultimate to relay.'
@@ -419,12 +442,14 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: 'message',
         description:
-          'Send a one-way message to another agent, #id or @name: it steers or queues its work, and no answer comes back from it. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate and for your own subagents). images forwards screenshots or other images from your conversation. The user reads your final answer; ask them a decision with ask.',
+          "Send a one-way message to another agent, #id or @name: it steers or queues its work, and no answer comes back from it. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate and for your own subagents). wake: false leaves it as a note the recipient reads with its next input, without starting a run; a branch's messages to its starter are notes unless sent with wake: true. to: 'project:<name>' (@ultimate only) reaches another project's @ultimate, on machine when it runs on several; it answers, if it does, with a message of its own. images forwards screenshots or other images from your conversation. The user reads your final answer; ask them a decision with ask.",
         parameters: obj({
           to: str(),
           text: str({ minLength: 1 }),
           reply: opt(bool()),
           steer: opt(bool()),
+          wake: opt(bool()),
+          machine: opt(str({ minLength: 1 })),
           images: opt(imagesParameter),
         }),
         prepareArguments(args) {
@@ -442,6 +467,32 @@ export default function messages(host: ExtensionHost) {
             throw new Error(
               'Write to the user in your final answer. To ask them a decision, call ask.',
             )
+          const call = { taskId: api.taskId, callId: api.callId }
+          const project = /^project:(.+)$/.exec(input.to)?.[1]
+          if (project !== undefined) {
+            if (input.wake !== undefined || input.steer !== undefined || input.images !== undefined)
+              throw new Error(
+                "A message to another project carries only text: leave out wake, steer and images. It always reaches that project's @ultimate as a waking message.",
+              )
+            const { message, delivered } = await tell(
+              host,
+              api.conversationId,
+              { ...input, project },
+              call,
+              ctx,
+            )
+            return {
+              output: [
+                {
+                  type: 'text',
+                  text: `Message ${message} delivered to ${project} as its message ${delivered}.`,
+                },
+              ],
+            }
+          }
+          if (input.machine !== undefined)
+            throw new Error("machine goes only with to: 'project:<name>'")
+          const { wake, ...message } = input
           const id =
             (await api.memo<number>('message-id', ctx)) ??
             (await api.memo(
@@ -450,16 +501,23 @@ export default function messages(host: ExtensionHost) {
                 host,
                 api.conversationId,
                 {
-                  ...input,
+                  ...message,
                   images:
                     typeof input.images === 'number' ? parseEntryId(input.images) : input.images,
                 },
                 ctx,
-                { taskId: api.taskId, callId: api.callId },
+                { ...call, ...(wake === undefined ? {} : { note: !wake }) },
               ),
               ctx,
             ))
-          return { output: [{ type: 'text', text: `Message ${id} sent.` }] }
+          return {
+            output: [
+              {
+                type: 'text',
+                text: `Message ${id} ${wake === false ? 'left as a note' : 'sent'}.`,
+              },
+            ],
+          }
         },
       }),
       defineTool({

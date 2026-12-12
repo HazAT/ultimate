@@ -20,8 +20,6 @@ import {
 
 export default defineExtension({ name: 'manager' })
 
-export const userActions = ['decide', 'setExtension', 'adoptProjectSetup']
-
 export const actions: Record<string, ExtensionAction> = {
   decide: implementAction(DecideAction, async (args, { host }) => {
     if (!args || typeof args !== 'object' || Array.isArray(args) || typeof args.local !== 'boolean')

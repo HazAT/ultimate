@@ -31,18 +31,17 @@ must never replace the owner's backups, so on the satellite set, in user setting
 { "cloud": { "url": "wss://example.com", "machine": "my-laptop", "satellite": true } }
 ```
 
-Its backups then refuse before uploading anything, forced or not, for agents, Dream and the status line alike; the
+Its backups then refuse before uploading anything, forced or not, for agents and the status line alike; the
 status line shows `satellite · no backups` with no backup buttons. The satellite still reads the register, so it
-reaches the owner (its `tell`s included).
+reaches the owner (its cross-project messages included).
 
 A satellite never commits a backup, so the register holds no tailnet address for it. Machines that reach it name its
 address in the general `remotes` user setting ([Discovery and settings](../../docs/settings.md)), which is asked
 before the register.
 
 `api.ts` exposes optional `CloudApi`: `status()` returns `off`, `local`, `satellite` or `on`, and `backup()` performs the same
-non-forced backup of the active chapter as the user action; `lastBackup()` returns the chapter's last backup from
-`cloud-backup.json`, else from the Worker's register. Dream uses them for the final backup before falling asleep and
-the new chapter's first backup after it; missing, off, local-only or satellite cloud is skipped explicitly. Cloud still ships disabled by default.
+non-forced backup as the user action; `lastBackup()` returns the last backup from `cloud-backup.json`, else from the
+Worker's register. Cloud still ships disabled by default.
 
 ## Cloud backups
 
@@ -51,17 +50,15 @@ needs `Authorization: Bearer <ULTIMATE_CLOUD_TOKEN>`; `<p>` is the SHA-256 hex o
 
 - `PUT|GET /sync/snapshots/<p>/<id>/<name>`: the encrypted objects of one backup (`snapshot.ts`).
 - `POST /sync/backups/<p>/<id>`
-  `{ key, name, chapter: { name, number }, machine, parent, force?, createdAt, bytes, uploaded, tailnet? }`,
-  after the manifest is up: makes `<id>` the project's latest backup. `chapter` names the chapter the backup belongs
-  to (`the-beginning`, 1 for the first, whose key has no `@` suffix), so the fleet can group a project's chapters by
-  name and order. `200 { latest }`, or `409 { error, latest }` when
+  `{ key, name, machine, parent, force?, createdAt, bytes, uploaded, tailnet? }`,
+  after the manifest is up: makes `<id>` the project's latest backup. `200 { latest }`, or `409 { error, latest }` when
   `parent` is not the project's latest (`error` is a sentence for the user, `latest` the register's
   `{ id, machine, at, bytes, uploaded, parent, tailnet? }`).
 - `GET /sync/register`: `{ projects: [{ hash, key, name, latest }], machines: [{ machine, at, projects }] }`.
 
 **Back up now** (`backup { force? }`, also callable by agents) uploads an encrypted snapshot of the open database and the `ultimate/*`
 branches, then commits it with this home's **parent**: the backup it last uploaded or restored, kept in
-`<home>/cloud-backup.json` (`{ key, parent, last }`). The commit names the machine, the project's folder name, the key, the chapter's name and number,
+`<home>/cloud-backup.json` (`{ key, parent, last }`). The commit names the machine, the project's folder name, the key
 and the tailnet address (from `tailscale`, when published). On 200 the new backup
 becomes the parent. On 409 another machine backed up after this home's parent: the parent stays, the uploaded chunks
 stay for the Worker's retention, and `state` reports `conflict { error, latest }`. Two 409s are this machine's own and
@@ -86,7 +83,7 @@ its machine and size, **Back up now** with the upload's progress, a refused back
 **Restore** on another machine, with Ultimate stopped in that checkout:
 
 ```sh
-pnpm restore [name|key] [--snapshot <id>] [--chapter <name>] [--dir <project dir>] [--yes] [--dry-run]
+pnpm restore [name|key] [--snapshot <id>] [--dir <project dir>] [--yes] [--dry-run]
 ```
 
 It reads the checkout's key (`--dir`, else the current directory) and finds the project in the register (by name or
@@ -101,13 +98,6 @@ worktrees name absolute paths (backups without `root` restore with a warning). T
 the journal. While the journal exists no Ultimate opens the home; `pnpm restore` again finishes the interrupted restore
 into the same backup folder from the download it kept. It prints the backup folder and the `mv` that undoes it.
 `ULTIMATE_HOME` selects the home like `pnpm reset`.
-
-Restore defaults to the home's active chapter (`the-beginning` if there is no `chapters.json`). `--chapter <name>`
-selects another; an explicit `<key>@<name>` also selects that chapter. Later chapters use the cloud key `<key>@<name>`
-(including with `--snapshot`), install into `<home>/chapters/<name>/state.sqlite`, and keep `cloud-backup.json` there.
-Only that chapter's old state moves aside, into `~/.ultimate/backups/restore-<time>/<name>/`; the home-wide journal and
-locks still guard the restore. Restoring a later chapter registers it in `chapters.json` if needed and makes it active.
-The first chapter keeps the original key, paths and restore behaviour.
 
 **Join** (⌘K → **Join cloud backups**, or **Join** on the setup row) asks for the cloud URL, machine name and both
 secrets, checks `GET /sync/register` with the token (401: "The cloud refused the token"; anything else but 200:

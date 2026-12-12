@@ -1,29 +1,19 @@
+import type { AssistantMessage } from '@earendil-works/pi-ai'
 import type { EntryRecord, EntryId } from '@earendil-works/pi-durable'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   anchorSelector,
+  classifyToolStep,
   compactRows,
-  groupAside,
-  groupBetween,
   isOpenIn,
   openIn,
   partsOf,
+  partialIsWorkOnly,
   placeMarks,
   runOf,
-  setAsideIds,
+  summarizeWorkRun,
 } from '../../web/src/app/compact.ts'
 import type { CompactPart, WorkRun } from '../../web/src/app/compact.ts'
-import { threadRow } from '../../extensions/messages/data.web.ts'
-
-vi.mock('../../extensions/lineage/ui.tsx', async () => import('../../extensions/lineage/refs.ts'))
-vi.mock(
-  '../../extensions/workspaces/ui.tsx',
-  async () => import('../../extensions/workspaces/refs.ts'),
-)
-vi.mock(
-  '../../extensions/subagents/ui.tsx',
-  async () => import('../../extensions/subagents/refs.ts'),
-)
 
 let nextId = 1
 const entry = (kind: string, message?: object, data?: object) =>
@@ -97,6 +87,66 @@ describe('compact rows', () => {
     expect(shape(rows)).toEqual(['1', '[2 3] ×2', '4', '[5] ×1', '6'])
   })
 
+  it('counts coordination beside agent calls in one run, without folding user-facing calls or failed landings', () => {
+    nextId = 1
+    const rows = compactRows(
+      [
+        user('Coordinate the change'),
+        assistant('toolUse', call('branch'), { ...call('message'), arguments: { to: '#7' } }),
+        entry('subagents.report'),
+        entry('lineage.note'),
+        entry('board.message', { role: 'user', content: 'Agent update' }, { from: 7 }),
+        entry('prompt.build'),
+        entry('workspaces.lander-report', undefined, { outcome: { outcome: 'landed' } }),
+        entry('board.wake'),
+        assistant('toolUse', call('ask'), { ...call('message'), arguments: { to: 'user' } }),
+        entry('workspaces.lander-report', undefined, { outcome: { outcome: 'failed' } }),
+        assistant('stop', text('Done')),
+      ],
+      (block) =>
+        block.name === 'ask' || (block.name === 'message' && block.arguments?.to === 'user'),
+      false,
+      (item) => item.kind === 'board.wake',
+      (item) =>
+        ['subagents.report', 'lineage.note', 'board.message', 'prompt.build'].includes(item.kind) ||
+        (item.kind === 'workspaces.lander-report' &&
+          (item.data as { outcome: { outcome: string } }).outcome.outcome === 'landed'),
+    )
+    expect(shape(rows)).toEqual(['1', '[2 3 4 5 6 7 8] ×7', '9', '10', '11'])
+    const summary = summarizeWorkRun(rows[1] as WorkRun, undefined, new Map(), new Map(), false)
+    expect(summary.totalSteps).toBe(7)
+    expect(summary.counts.map(({ label }) => label)).toEqual([
+      '1 delegation',
+      '4 updates',
+      '1 reload',
+      '1 landed',
+    ])
+    expect(summary.steps.at(-1)).toEqual({ kind: 'tool', name: 'lander', summary: 'landed' })
+  })
+
+  it('passes transcript entries to workEntry so a handoff brief stays outside WorkRow while later agent messages fold in', () => {
+    nextId = 1
+    const rows = compactRows(
+      [
+        entry('pi.reset'),
+        system(),
+        entry('board.message', { role: 'user', content: 'Handoff brief' }, { from: 47 }),
+        assistant('toolUse', call('read')),
+        entry('board.message', { role: 'user', content: 'Mid-run steer' }, { from: 47 }),
+        assistant('toolUse', call('edit')),
+        assistant('stop', text('Done.')),
+      ],
+      visible,
+      false,
+      undefined,
+      (item, entries) =>
+        item.kind === 'board.message' &&
+        (item.data as { from?: unknown } | undefined)?.from !== 'user' &&
+        entries.find((candidate) => candidate.kind === 'board.message')?.id !== item.id,
+    )
+    expect(shape(rows)).toEqual(['1', '2', '3', '[4 5 6] ×3', '7'])
+  })
+
   it('shows a run without steps as it is, and errors whole', () => {
     nextId = 1
     const rows = compactRows(
@@ -162,45 +212,6 @@ describe('revealing a compact entry', () => {
   })
 })
 
-describe('set-aside rows', () => {
-  const back = (point: number) => entry('lineage.rewound', undefined, { setAside: point })
-  it('sets aside what came after each go-back, and what a later go-back before it reaches', () => {
-    nextId = 1
-    // 1 2 3 | back to 1 (4) | 5 6 | back to 4 (7), the first note itself | 8
-    const entries = [
-      user('a'),
-      user('b'),
-      user('c'),
-      back(1),
-      user('d'),
-      user('e'),
-      back(4),
-      user('f'),
-    ]
-    // Going back to the first note keeps what it set aside (2, 3) aside, and sets aside 5 and 6.
-    expect([...setAsideIds(entries)].toSorted((a, b) => a - b)).toEqual([2, 3, 5, 6])
-    // Back before the first go-back: its note leaves too.
-    const again = [...entries, back(1)]
-    expect([...setAsideIds(again)].toSorted((a, b) => a - b)).toEqual([2, 3, 4, 5, 6, 7, 8])
-    expect(setAsideIds([user('x')]).size).toBe(0)
-  })
-  it('folds each stretch of set-aside rows into one group with its steps', () => {
-    nextId = 1
-    const entries = [user('a'), user('b'), system(), user('c'), back(1), user('d')]
-    const grouped = groupAside(
-      entries.map((value) => ({ entry: value })),
-      setAsideIds(entries),
-    )
-    expect(
-      grouped.map((row) =>
-        'aside' in row
-          ? `aside ${row.aside.length} ×${row.steps}`
-          : String((row as CompactPart).entry.id),
-      ),
-    ).toEqual(['1', 'aside 3 ×2', '5', '6'])
-  })
-})
-
 describe('folded groups', () => {
   it('keeps an open run open when a page of earlier history extends it', () => {
     nextId = 1
@@ -225,34 +236,6 @@ describe('folded groups', () => {
     )
     expect(anchorSelector({ entryId: 3 as EntryId, inner: false })).toBe('[data-entry-id="3"]')
   })
-
-  it('folds everything between two thread rows into one stretch', () => {
-    const ids = groupBetween(
-      [1, 2, 3, 4, 5, 6].map((id) => ({ id })),
-      ({ id }) => id === 2 || id === 5,
-    )
-    expect(ids.map((row) => ('between' in row ? row.between.map(({ id }) => id) : row.id))).toEqual(
-      [[1], 2, [3, 4], 5, [6]],
-    )
-  })
-
-  it("folds no stretch made only of rows that render nothing, such as the user's hidden answers", () => {
-    // @ultimate's answer, the hidden note carrying the user's answers, then the user's next input: no empty line between.
-    nextId = 1
-    const rows = [
-      assistant('stop', text('I can ask you directly.')),
-      entry('board.answered'),
-      user('next'),
-    ].map((value) => ({ entry: value }))
-    const thread = (row: CompactPart) => threadRow({ entry: row.entry, calls: [] }, undefined)
-    expect(groupBetween(rows, thread).some((row) => 'between' in row)).toBe(false)
-    // Nor of a system prompt change alone, which a stretch's line does not count either.
-    const prompt = [rows[2], { entry: system() }, { entry: assistant('stop', text('pong')) }]
-    expect(groupBetween(prompt, thread).some((row) => 'between' in row)).toBe(false)
-    // With a row that shows, the stretch folds with the hidden one inside it.
-    const shown = [rows[0], rows[1], { entry: entry('lineage.note') }, rows[2]]
-    expect(groupBetween(shown, thread).filter((row) => 'between' in row)).toHaveLength(1)
-  })
 })
 
 it('places each transcript mark after the row that holds the newest shown entry up to it', () => {
@@ -263,4 +246,159 @@ it('places each transcript mark after the row that holds the newest shown entry 
     [20, [25]],
     [30, [40]],
   ])
+})
+
+const liveMessage = (content: object[], timestamp = 1000, durationMs?: number) =>
+  ({ role: 'assistant', timestamp, content, durationMs, stopReason: 'toolUse' }) as AssistantMessage
+
+it.each([
+  ['bash', { command: 'cd web && rg render' }, 'search', 'Searching'],
+  ['bash', { command: 'cd web && pnpm check' }, 'test', 'Testing'],
+  ['bash', { command: 'git diff --stat' }, 'read', 'Reading'],
+  ['bash', { command: 'echo pytest' }, 'command', 'Running'],
+  ['web_search', {}, 'search', 'Searching'],
+  ['edit', {}, 'edit', 'Editing'],
+  ['subagent', {}, 'agent', 'Delegating'],
+  ['branch', {}, 'agent', 'Delegating'],
+  ['message', { to: '#7' }, 'update', 'Updating'],
+  ['unknown', {}, 'tool', 'Working'],
+])('classifies %s %j as %s', (name, args, category, phase) => {
+  expect(classifyToolStep(name, args)).toEqual({ category, phase })
+})
+
+it('folds work-only streaming content but never a kept call or a growing final answer', () => {
+  expect(partialIsWorkOnly(liveMessage([thinking(), text(' ')]), visible)).toBe(true)
+  expect(
+    partialIsWorkOnly(liveMessage([{ type: 'thinking', thinking: '', redacted: true }]), visible),
+  ).toBe(true)
+  expect(partialIsWorkOnly(liveMessage([thinking(), text('Final answer')]), visible)).toBe(false)
+  expect(partialIsWorkOnly(liveMessage([text('Before the tool'), call('read')]), visible)).toBe(
+    true,
+  )
+  expect(partialIsWorkOnly(liveMessage([call('read'), call('message')]), visible)).toBe(false)
+  expect(partialIsWorkOnly(undefined, visible)).toBe(false)
+})
+
+it('takes the pending tail into the work run before its first entry commits', () => {
+  const input = user('live')
+  const context = system()
+  const pending = compactRows([input, context], visible, true)
+  const committed = compactRows([input, context, assistant('toolUse', call('read'))], visible)
+  expect(pending[0]).toEqual(committed[0])
+  expect(partsOf(pending[1])).toEqual([{ entry: context }])
+  expect(partsOf(committed[1])[0]).toEqual({ entry: context })
+})
+
+it('summarizes live and settled work, including elapsed time, latest thought and tool status', () => {
+  const checked = { ...call('read'), arguments: { path: 'src/part.ts' } }
+  const search = { ...call('bash'), arguments: { command: 'rg part' } }
+  const run = {
+    work: [{ entry: entry('pi.assistant', liveMessage([thinking(), checked], 1000, 100)) }],
+    steps: 2,
+  }
+  const results = new Map([
+    [
+      checked.id,
+      {
+        message: {
+          role: 'toolResult' as const,
+          toolName: checked.name,
+          toolCallId: checked.id,
+          timestamp: 1550,
+          content: [{ type: 'text' as const, text: 'one\ntwo' }],
+          isError: false,
+          durationMs: 450,
+        },
+        diagnostics: [],
+      },
+    ],
+  ])
+  const partial = liveMessage([thinking('Plan\nCheck the references'), search], 1700)
+  const live = summarizeWorkRun(run, partial, results, new Map(), true, 2500, 900)
+  expect(live).toMatchObject({
+    counts: [
+      { category: 'read', count: 1, label: '1 read' },
+      { category: 'search', count: 1, label: '1 search' },
+    ],
+    totalSteps: 4,
+    startedAt: 900,
+    elapsedMs: 1600,
+    phase: 'Searching',
+    activeStep: { id: search.id, status: 'streaming', kind: 'tool', detail: 'rg part' },
+    thinking: 'Plan\nCheck the references',
+    steps: [
+      { name: 'read', summary: 'src/part.ts', result: 'one\ntwo', status: 'done' },
+      { name: 'bash', summary: 'rg part' },
+    ],
+  })
+  const longThinking = `prefix password=demo-password ${'x'.repeat(420)}`
+  const longOutput = `${'y'.repeat(95)} password=output-secret ${'z'.repeat(40)}`
+  const longCommand = `${'echo hi && '.repeat(20)}--user admin:cmd-secret`
+  const longCall = { ...call('bash'), arguments: { command: longCommand } }
+  const longResults = new Map([
+    [
+      longCall.id,
+      {
+        message: {
+          role: 'toolResult' as const,
+          toolName: longCall.name,
+          toolCallId: longCall.id,
+          timestamp: 1900,
+          content: [{ type: 'text' as const, text: longOutput }],
+          isError: false,
+          durationMs: 100,
+        },
+        diagnostics: [],
+      },
+    ],
+  ])
+  const unclipped = summarizeWorkRun(
+    {
+      work: [
+        { entry: entry('pi.assistant', liveMessage([thinking(longThinking), longCall], 1700)) },
+      ],
+      steps: 2,
+    },
+    undefined,
+    longResults,
+    new Map(),
+    true,
+    2000,
+  )
+  expect(unclipped.thinking).toBe(longThinking)
+  expect(unclipped.steps[0]).toMatchObject({ summary: longCommand, result: longOutput })
+  expect(
+    summarizeWorkRun(run, liveMessage([thinking('first\nLatest')]), results, new Map(), true),
+  ).toMatchObject({
+    phase: 'Thinking',
+    activeStep: { kind: 'thinking', detail: 'Latest' },
+  })
+  expect(summarizeWorkRun(run, undefined, results, new Map(), false, 2500)).toMatchObject({
+    startedAt: 1000,
+    elapsedMs: 550,
+    phase: 'Reading',
+    activeStep: undefined,
+    counts: [{ category: 'read' }, { category: 'thought' }],
+  })
+})
+
+it('absorbs quiet entries mid-turn without splitting a work run, and passes them through outside work', () => {
+  nextId = 1
+  const quiet = (item: EntryRecord) =>
+    item.kind === 'conversations.title-changed' || item.kind === 'conversations.intent-summarized'
+  const rows = compactRows(
+    [
+      user('inspect files'),
+      assistant('toolUse', call('read')),
+      entry('conversations.title-changed', undefined, { title: 'Inspect files', at: 1 }),
+      entry('conversations.intent-summarized', undefined, { summary: 'Inspecting', at: 2 }),
+      assistant('toolUse', call('read'), call('read')),
+      assistant('stop', text('Done.')),
+      entry('conversations.title-changed', undefined, { title: 'Final', at: 3 }),
+    ],
+    visible,
+    false,
+    quiet,
+  )
+  expect(shape(rows)).toEqual(['1', '[2 3 4 5] ×3', '6', '7'])
 })

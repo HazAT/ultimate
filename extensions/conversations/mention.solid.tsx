@@ -1,16 +1,12 @@
 import { createMemo, Show } from 'solid-js'
 import { parseMention } from '@/components/ai/mentions'
 import type { LinkRenderer } from '@/sdk/solid'
-import { events, showSurface, switchConversation, useConversations } from '@/sdk/solid'
+import { events, showSurface, switchConversation, useConversationSummary } from '@/sdk/solid'
 import { ConversationRef } from './ui.solid.tsx'
 
 export const MentionLink: LinkRenderer = (props) => {
-  const conversations = useConversations()
   const mention = createMemo(() => parseMention(props.href))
-  const conversation = createMemo(() => {
-    const id = mention()?.conversation
-    return id === undefined ? undefined : conversations().find((row) => row.id === id)
-  })
+  const conversation = useConversationSummary(() => mention()?.conversation)
   const entry = () => mention()?.entry
   const open = (event: MouseEvent) => {
     const target = mention()
@@ -26,7 +22,7 @@ export const MentionLink: LinkRenderer = (props) => {
     <Show when={conversation()} fallback={props.core}>
       {(row) => (
         <a
-          class="inline-flex max-w-[min(100%,26rem)] min-w-0 items-center rounded-sm px-0.5 align-bottom font-mono text-[11.5px] leading-5 text-foreground no-underline transition-colors hover:bg-accent"
+          class="inline-flex max-w-[min(100%,26rem)] min-w-0 items-center rounded-sm px-0.5 align-bottom font-mono text-[0.7188rem] leading-5 text-foreground no-underline transition-colors hover:bg-accent"
           data-conversation-mention={row().id}
           href={`?conversation=${row().id}`}
           onClick={open}

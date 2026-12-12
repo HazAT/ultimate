@@ -1,4 +1,4 @@
-Claude Code is an experimental provider that uses the external CLI login, with a setup panel and no in-app OAuth flow.
+Claude Code is an experimental provider that uses the external CLI login, with a setup section in Settings and no in-app OAuth flow.
 
 It is on by default; turn it off with `claude-code` in `extensions.disable`. Existing Anthropic models and the default
 model are unchanged.

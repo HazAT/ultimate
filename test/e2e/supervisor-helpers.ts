@@ -16,6 +16,17 @@ import type { Answer, Turn } from './scripted-model.ts'
 function answer(last: Turn): Answer {
   if (last.role === 'user' && last.text === 'restart yourself')
     return { tool: { name: 'restart', args: {} } }
+  if (last.role === 'user' && last.text.startsWith('wait-file ')) {
+    const file = last.text.slice('wait-file '.length)
+    return {
+      tool: {
+        name: 'bash',
+        args: {
+          command: `printf 'before\\n' > scratch.txt; while [ ! -f ${JSON.stringify(file)} ]; do sleep 0.05; done; echo finished`,
+        },
+      },
+    }
+  }
   if (last.role === 'user' && last.text === 'demo')
     return {
       text: 'I will demonstrate a slow shell command and a file edit.',

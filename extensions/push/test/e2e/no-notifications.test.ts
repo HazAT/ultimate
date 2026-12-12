@@ -13,7 +13,7 @@ import { browserBinary } from '../../../browser/server.ts'
 import { Started } from '../../../messages/addresses.ts'
 import { Messages } from '../../../messages/api.ts'
 import { context } from '../../../../server/harness.ts'
-import { fauxServer, post, removeTemp, temp, until } from '../../../../test/helpers.ts'
+import { fauxServer, post, removeTemp, temp } from '../../../../test/helpers.ts'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -63,7 +63,7 @@ it('runs through an answered question without an error where the Notifications a
   ).wait(context)
   const log = await server.harness.snapshot(Messages, ROOT_CONVERSATION_ID, context)
   const asked = log!.messages.find((message) => message.to === 'user')!
-  await post(server, '/api/extensions/questions/actions/answer', {
+  await post(server, '/api/extensions/messages/actions/answer', {
     args: { messageId: asked.id, text: 'yes' },
   })
 
@@ -86,8 +86,6 @@ it('runs through an answered question without an error where the Notifications a
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(server.url)
-  // The service worker's registration is what the closing step waits for.
-  await until(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())))
   await page.locator('button[aria-label="Notifications"]').waitFor()
   expect(await page.getByText('extension push failed').count()).toBe(0)
   expect(errors).toEqual([])

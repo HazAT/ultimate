@@ -2,8 +2,9 @@ import { request } from 'node:http'
 import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { defineExtension } from '@earendil-works/pi-durable'
+import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import { describe, expect, it } from 'vitest'
-import { notices, prepareFauxServer as prepareServer, until, post, attach } from './helpers.ts'
+import { prepareFauxServer as prepareServer, until, post, attach } from './helpers.ts'
 import { context } from '../server/harness.ts'
 import type { ServerEvents } from '../shared/protocol.ts'
 import { fixture, orderedSource } from './server-fixture.ts'
@@ -73,6 +74,43 @@ describe('server reload', () => {
     ])
     await stream.close()
   })
+  it('notes a build change during a running run once, before its next request', async () => {
+    const { server, options } = await fixture(true)
+    await post(server, '/api/conversations/1/submit', { text: 'before' })
+    await server.harness.waitForIdle(context)
+    const first = server.host.build()
+    const requests: string[][] = []
+    const seen = (messages: { role: string; content: unknown }[]) =>
+      requests.push(messages.filter((m) => m.role === 'user').map((m) => JSON.stringify(m.content)))
+    server.host.faux!.setResponses([
+      async () => {
+        await writeFile(
+          join(options.ultimateRoot, 'extensions/counter/value.ts'),
+          "export const value = 'mid-run'",
+        )
+        await until(() => server.host.build().id !== first.id)
+        return fauxAssistantMessage([fauxToolCall('increment', {})], { stopReason: 'toolUse' })
+      },
+      (ctx) => {
+        seen(ctx.messages)
+        return fauxAssistantMessage([fauxToolCall('increment', {})], { stopReason: 'toolUse' })
+      },
+      (ctx) => {
+        seen(ctx.messages)
+        return fauxAssistantMessage('done')
+      },
+    ])
+    await post(server, '/api/conversations/1/submit', { text: 'work' })
+    await server.harness.waitForIdle(context)
+    const second = server.host.build()
+    const notes = (await server.root.context(context)).entries.filter(
+      (entry) => entry.kind === 'prompt.build',
+    )
+    expect(notes.map((entry) => entry.data)).toEqual([{ from: first.id, to: second.id }])
+    const note = JSON.stringify(notes[0].model![0].content)
+    expect(requests.map((users) => users.filter((text) => text === note).length)).toEqual([1, 1])
+    expect(requests[0].at(-1)).toBe(note)
+  })
   it('rejects foreign Hosts on API and Vite and accepts localhost Origin', async () => {
     const { server } = await fixture()
     for (const path of ['/api/events', '/']) {
@@ -102,37 +140,6 @@ describe('server reload', () => {
         })
       ).status,
     ).toBe(200)
-  })
-  it('hot reloads a transitive local import and retains the old extension on a syntax error', async () => {
-    const { server } = await fixture(true)
-    const entry = () => server.extensions.info().find((extension) => extension.name === 'counter')!
-    const loaded = entry().server!.loadedAt
-    const promptLoaded = server.extensions.info().find((extension) => extension.name === 'prompt')!
-      .server!.loadedAt
-    await writeFile(
-      join(server.host.ultimateRoot, 'extensions/counter/value.ts'),
-      "export const value = 'two'",
-    )
-    await until(() => entry().server!.loadedAt !== loaded)
-    const installed = server.host.registry.snapshot().extension('counter')!
-    const section = installed.sections![0]
-    expect(await section.render({} as Parameters<typeof section.render>[0], context)).toBe('two')
-    expect(
-      server.extensions.info().find((extension) => extension.name === 'prompt')!.server!.loadedAt,
-    ).toBe(promptLoaded)
-    const successful = entry().server!.loadedAt
-    await writeFile(
-      join(server.host.ultimateRoot, 'extensions/counter/value.ts'),
-      'this is not valid TS !!!',
-    )
-    // Chokidar can coalesce consecutive writes to the same path; deliver this change explicitly.
-    server.vite.watcher.emit(
-      'change',
-      join(server.host.ultimateRoot, 'extensions/counter/value.ts'),
-    )
-    await until(() => !!entry().server!.error)
-    expect(entry().server!.loadedAt).toBe(successful)
-    expect(server.host.registry.snapshot().extension('counter')).toBe(installed)
   })
   it('closes the rejected resource and runs the corrected shared opener once', async () => {
     const source = (version: string, invalid = false) => `
@@ -290,7 +297,12 @@ export const actions = {
   // Landing e58fea8 changed shared/ui-state.ts with extensions that read it: they hot-reloaded into the old core with the
   // new document definition, every read of the stored document threw, and a lander and a subagent reporter faulted.
   it('holds extension reloads once the core changed on disk, until the new core loads them', async () => {
-    const { server, options } = await fixture(true)
+    const { server, options } = await fixture(true, {
+      probe: `import { defineExtension } from '@earendil-works/pi-durable'
+import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
+export default host => { globalThis.probeHost = host; return defineExtension({ name: 'probe' }) }`,
+    })
+    const probe = (globalThis as { probeHost?: { reloadExtensions(): Promise<void> } }).probeHost!
     const loaded = server.host.build().extensions.counter
     const landed = join(options.ultimateRoot, 'shared/landed.ts')
     await writeFile(landed, 'export const landed = 1\n')
@@ -298,8 +310,8 @@ export const actions = {
       join(options.ultimateRoot, 'extensions/counter/value.ts'),
       "export const value = 'new'",
     )
-    await until(async () =>
-      (await notices(server)).some((notice) => notice.message.includes('reloads wait')),
+    await expect(probe.reloadExtensions()).rejects.toThrow(
+      'Saved; it takes effect after the restart to the new core',
     )
     expect(server.host.build().extensions.counter).toBe(loaded)
     // Removing the file before the watcher tracks it raises no unlink event, leaving the held reload stuck.
@@ -317,6 +329,7 @@ export const actions = {
     ;(globalThis as { testInstall?: typeof install }).testInstall = install
     const { server } = await fixture(false, {
       gate: `import { defineExtension } from '@earendil-works/pi-durable'
+import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 export default host => {
   const install = globalThis.testInstall
   host.onBeforeLoad(async () => {
@@ -327,6 +340,7 @@ export default host => {
   return defineExtension({ name: 'gate' })
 }`,
       user: `import { defineExtension } from '@earendil-works/pi-durable'
+import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 if (!globalThis.testInstall.installed) throw new Error('useExchangeTap is not a function')
 export default defineExtension({ name: 'user' })`,
     })

@@ -16,6 +16,7 @@ import {
   defineExtension,
   defineTask,
   GenerationTask,
+  hook,
   LiveDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
@@ -25,17 +26,15 @@ import { expiredCredential } from '../../lib/expired-credential.ts'
 import { Messages } from '../messages/api.ts'
 import type { Message } from '../messages/api.ts'
 import { ChildFailures, Standing } from '../subagents/api.ts'
-import { Roots, Tally } from '../lineage/api.ts'
+import { RunFailed } from '../inbox/api.ts'
 import { WatchdogApi } from './api.ts'
 import type { ReportedFailure } from './api.ts'
 import type { Failure } from './refs.ts'
-import { FailureEntry, StandingFailureEntry } from './entries.shared.ts'
+import { FailureEntry, LeftOutEntry, StandingFailureEntry } from './entries.shared.ts'
+import { isRefusal, leaveOutSinceLastAnswer, REFUSAL_HINT } from './refusal.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-
-async function isTally(tx: Tx, id: ConversationId) {
-  if (!(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.includes(id)) return false
-  return (await tx.doc(Tally, id)).since !== undefined
-}
+import { createWake } from './wake.ts'
+import type { Wake } from './wake.ts'
 
 export const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000]
 export const FAILURE_LIMIT = 20
@@ -121,6 +120,7 @@ async function lastErrorBeforeNextGeneration(tx: Tx, task: Generation, next?: Ge
 }
 
 export function diagnose(error: string, assistant?: AssistantMessage) {
+  if (assistant && isRefusal(assistant)) return { hint: REFUSAL_HINT, temporary: false }
   if (rateLimited(error))
     return {
       hint: 'Still rate limited after Pi’s retries; once the limit resets (or the agent has another model), resume this conversation with a message',
@@ -193,7 +193,9 @@ async function continuedFrom(
     )
     if (previous) {
       const input = previous.input as WatchdogInput
-      return { retries: retriesOf(input) + 1, previous: input.error }
+      return input.cutOffBySleep
+        ? { retries: retriesOf(input) }
+        : { retries: retriesOf(input) + 1, previous: input.error }
     }
     cursor = page.next
   } while (cursor)
@@ -288,9 +290,13 @@ type WatchdogInput = Failure & {
   temporary: boolean
   until: number
   delivery?: true
+  cutOffBySleep?: true
 }
 
-export default function watchdog(host: ExtensionHost) {
+export const WAKE_POLL_MS = 60_000
+export const SLEEP_CUTS_OFF_WITHIN_MS = 10 * 60_000
+
+export default function watchdog(host: ExtensionHost, wake: Wake = createWake()) {
   const Watchdog = defineTask<
     WatchdogInput,
     { phase: 'wait' } | { phase: 'retry' } | { phase: 'report' },
@@ -299,7 +305,10 @@ export default function watchdog(host: ExtensionHost) {
     name: 'watchdog.failure',
     version: 1,
     initial: (input) => ({
-      phase: input.temporary && retriesOf(input) < RETRY_DELAYS_MS.length ? 'wait' : 'report',
+      phase:
+        input.cutOffBySleep || (input.temporary && retriesOf(input) < RETRY_DELAYS_MS.length)
+          ? 'wait'
+          : 'report',
     }),
     phases: {
       wait: (task, runtime, ctx) => runtime.sleepUntil(task.input.until, { phase: 'retry' }, ctx),
@@ -325,7 +334,10 @@ export default function watchdog(host: ExtensionHost) {
             (await tx.doc(LiveDoc, child.id)).run !== undefined ||
             (newest !== undefined && newest.id > failedTask)
         }, ctx)
-        if (!retryAlreadySubmitted && !movedOn)
+        if (!retryAlreadySubmitted && !movedOn) {
+          const now = runtime.now()
+          if (wake.asleep(now, now))
+            return runtime.sleepUntil(now + WAKE_POLL_MS, { phase: 'retry' }, ctx)
           await child.submit(
             {
               type: 'input',
@@ -335,6 +347,7 @@ export default function watchdog(host: ExtensionHost) {
             },
             ctx,
           )
+        }
         await runtime.commit(() => terminal, ctx)
       },
       report: async (task, runtime, ctx) => {
@@ -374,6 +387,11 @@ export default function watchdog(host: ExtensionHost) {
           )
         }
         await runtime.commit(async (tx) => {
+          await host.emit(tx, RunFailed, {
+            text: `#${conversation} "${title}" failed: ${error}`,
+            owner: recipient === conversation && !task.input.delivery ? 'user' : 'ultimate',
+            conversation,
+          })
           const reported = await tx.doc(Reported, ROOT_CONVERSATION_ID)
           reported.failures.push({
             ...data,
@@ -397,10 +415,7 @@ export default function watchdog(host: ExtensionHost) {
       if (task.state.status !== 'terminal' || task.state.outcome.status !== 'faulted') return
       const { message } = task.input as { message: Message }
       const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
-      const recipient =
-        typeof message.from === 'number' && !(await isTally(tx, message.from))
-          ? message.from
-          : ultimate
+      const recipient = typeof message.from === 'number' ? message.from : ultimate
       if (recipient === undefined)
         throw new Error('Watchdog needs @ultimate to report a faulted message delivery')
       const conversation = typeof message.to === 'number' ? message.to : recipient
@@ -473,13 +488,22 @@ export default function watchdog(host: ExtensionHost) {
       const child = (await tx.conversation(task.conversationId))!
       const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
       const owner = child.owner?.conversationId
-      const recipient = owner !== undefined && !(await isTally(tx, owner)) ? owner : ultimate
+      const recipient = owner ?? ultimate
       if (recipient === undefined)
         throw new Error('Watchdog needs @ultimate to report a failed run')
       if (task.state.status !== 'terminal' || task.state.outcome.status !== 'failed') return
       const error = task.state.outcome.error.message
+      const end = task.endedAt ?? Date.now()
+      const providerError =
+        (task.state.outcome.error.detail as { reason?: string } | undefined)?.reason ===
+        'model_error'
+      const cutOffBySleep =
+        providerError &&
+        wake.asleep(Math.max(task.startedAt ?? end, end - SLEEP_CUTS_OFF_WITHIN_MS), end)
       const { retries, previous } = await continuedFrom(tx, recipient, runInputs)
-      const { hint, temporary } = repeatedStall(error, previous) ?? diagnose(error, info.assistant)
+      const { hint, temporary }: { hint?: string; temporary: boolean } = cutOffBySleep
+        ? { temporary: true }
+        : (repeatedStall(error, previous) ?? diagnose(error, info.assistant))
       await tx.createTask(
         Watchdog,
         {
@@ -493,7 +517,8 @@ export default function watchdog(host: ExtensionHost) {
           retried: retries > 0,
           retries,
           temporary,
-          until: (task.endedAt ?? Date.now()) + retryDelay(retries),
+          until: end + retryDelay(retries),
+          ...(cutOffBySleep ? { cutOffBySleep: true as const } : {}),
         },
         { conversationId: recipient, ownership: { kind: 'conversation' }, background: true },
       )
@@ -546,8 +571,10 @@ export default function watchdog(host: ExtensionHost) {
           .catch((error: unknown) => host.notice(`Watchdog recovery failed: ${String(error)}`))
       }
     })
+    const stopWake = wake.start()
     opened.defer(async () => {
       unsubscribe()
+      stopWake()
       await recovery
     })
     const { scanned, rechecked } = await host.harness().commit(async (tx) => {
@@ -592,5 +619,26 @@ export default function watchdog(host: ExtensionHost) {
   return defineExtension({
     name: 'watchdog',
     tasks: [Watchdog],
+    hooks: [
+      hook(GenerationTask, {
+        async afterResponse(message, api, ctx) {
+          if (!isRefusal(message)) return
+          const once = `watchdog.left-out:${message.timestamp}`
+          if (await api.memo<boolean>(once, ctx)) return
+          const id = api.conversationId
+          const { entries } = await (await host.harness().conversation(id, ctx))!.context(ctx)
+          const edits = leaveOutSinceLastAnswer(entries)
+          if (edits.length)
+            await host.harness().commit(async (tx) => {
+              await tx.appendEntry(id, {
+                kind: LeftOutEntry.kind,
+                data: { entries: edits.map((edit) => edit.target) },
+                edits,
+              })
+            }, ctx)
+          await api.memo(once, true, ctx)
+        },
+      }),
+    ],
   })
 }

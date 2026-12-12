@@ -6,15 +6,14 @@ A [summary model](#summary-model) gives top-level conversations titles and sideb
 reply, without changing the main agent. `setAutomaticSummaries(tx, id, false)` on the service turns a conversation's
 automatic summaries off: no summary task is scheduled, one already admitted settles without writing, and its title
 stays as set. Explicit `askSummaryModel` calls are unaffected. Standing agents and landers are off (their `@name`
-titles stay fixed), side chats are off, and so is every conversation a definition with `summaries: false` configures
+titles stay fixed), threads are off, and so is every conversation a definition with `summaries: false` configures
 (see the [subagents README](../subagents/README.md)).
 
 ## Browser
 
 The sidebar lives in the [sidebar](../sidebar/README.md) extension, which reads this extension's overview, titles and
 actions. `points.web.ts` declares the points it renders for optional extensions: `conversations.phase` (a working
-conversation's phase), `conversations.task` and `conversations.task-chip` (the plan task a child works on),
-`conversations.epic` (the epic its coordinator works itself) and `conversations.unsummarized`.
+conversation's phase) and `conversations.unsummarized`.
 
 It provides the core's `ComposerPlaceholder` (an idle standing agent's composer reads "Message <title>…") and
 `EmptyTranscript` (before its first message, a standing agent's transcript shows its mark, title and `@name`), both in
@@ -41,7 +40,7 @@ It provides the core's `ComposerPlaceholder` (an idle standing agent's composer 
 - `conversations.agent-marks` (`MarksDoc`) on the root: each standing agent's `title`, `icon` and `tint` from its
   definition, which `AgentMark` draws.
 - `conversations.concluded` `{ conversations, by }` (`Concluded`): emitted in the commit that concludes conversations
-  (the Conclude action, a landing, a side chat ending), with their owned descendants and `by` the caller, `landing` or
+  (the Conclude action, a landing, a thread closing), with their owned descendants and `by` the caller, `landing` or
   `user`. It records the conclusion only: the Conclude action then stops sessions, tasks and previews and asks for
   checkouts to be released, which may keep some.
 
@@ -56,24 +55,23 @@ conclude and retitle.
 
 Called from the browser with `api.action`, or from codemode with `tools.action({extension: 'conversations', …})`.
 
-- `conclude {ids}`: refuses the whole call for unknown ids, subagents, listed roots and standing agents (marked by the
-  service's `setStanding`, never by label or title). It adds the ids to `ext.conversations.concluded` in one
-  transaction. Then, holding the tree's external harness sessions stopped (`conversations.external-sessions`) until
-  cleanup ends, it stops them: `abort({ background: true })` ends every task they own, subagents included, and
+- `conclude {ids}`: refuses the whole call for unknown ids, listed roots and standing agents (marked by the service's
+  `setStanding`, never by label or title). Subagents among the ids are returned in `skipped` as `{ id, owner }`
+  and left alone unless their owner is listed too, since they conclude with their owner. It adds the other ids to `ext.conversations.concluded` in one
+  transaction. Then it stops them: `abort({ background: true })` ends every task they own, subagents included, and
   withdraws queued inputs, unless an agent concludes its own tree, since it would wait for itself. It then stops the
   tree's previews (`conversations.previews` point, instance provides it) and frees checkouts
   (`conversations.release`, workspaces provides it; unlanded or uncommitted work is kept). Returns
-  `{ concluded, stopped, previews, kept }`. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
-  action stops work: the automatic conclude of a landed branch or an ended side chat calls `concludeIn` once the
-  conversation is idle, and a finished script automation concludes its watcher in the commit that records the
-  finish, even mid-turn.
+  `{ concluded, skipped, stopped, previews, kept }`. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
+  action stops work: the automatic conclude of a landed branch or a closed thread calls `concludeIn` once the
+  conversation is idle.
 - `resume {ids}`: removes the ids and their concluded ancestors from the list; returns `{ resumed }`. The next input
   recreates a released checkout.
 - `rename {id, title}`: collapses whitespace, trims and cuts to 160 characters. A nonblank title takes manual ownership;
   a blank one removes it, so automatic titles resume.
 - `activity {ids}` → `{ [id]: { turns, calls, cost, lastAt? } }` for the sidebar's in-flight rows: the conversation's
   own inputs and tool calls (not inherited history) and its spend from `pi.usage`.
-- `summaries {id}`: the summaries recorded by intent, spawn and reply entries, newest first, at most 50, led by the
+- `summaries {id}`: the summaries recorded by intent, reply and older refresh entries, newest first, at most 50, led by the
   current one when no entry recorded it.
 - `summaryModel` and `setSummaryModel`, below.
 
@@ -84,27 +82,21 @@ submit), `concluded(caller)`, `concludeIn(tx, ids, by)`, `setStanding`, `setAuto
 `askSummaryModel`, `generatedTitle(tx, id, title)` (marks an intent title as generated so a summary may replace it) and
 `submitAfter(tx, to, draft)`, which submits `draft` right after the commit, for commits that cannot `admit` it
 themselves: one that creates `to`, or a reactor's commit that holds no handle of `to`; the input keeps `to` busy until
-it is admitted. The extension points
-`conversations.trees` (`rootOf`, `branchOf`, `abstract`; lineage) and `conversations.release` (workspaces) keep this
-extension free of both.
+it is admitted. The extension point
+`conversations.release` (workspaces) keeps this extension free of it.
 
 ## Automatic summaries
 
-Four triggers ask the summary model through `requestSummary(tx, host, id, request)` (`summary.ts`):
+Two triggers ask the summary model through `requestSummary(tx, host, id, request)` (`summary.ts`):
 
 - **Intent:** `GenerationTask.beforeRequest`, on a top-level conversation's first input before any reply (own entries
   only, not inherited fork history), asks for a title and intent summary before the main request. A durable flag stops
   retries and recovery from asking again; established conversations are never backfilled. It describes the requested
   goal and may publish while the agent works. Accepted, it appends `conversations.intent-summarized`.
-- **Steer:** the same hook asks again when input from the user or another agent (`pi.user`, `board.message`) joined a
-  running run, describing the goal as the new instructions change it. A subagent report asks nothing.
-- **Spawn:** a successful subagent start refreshes the parent's title and summary in the creation transaction, from
-  recent text plus the agent and task. Failed starts, messages and waits do not.
 - **Reply:** `GenerationTask.onYield` schedules a background task that waits for generation to settle and counts an
   exchange only when an input submission completed with that answer. It describes the reply in one `activity` line
-  (subagents too) and, for top-level conversations, refreshes title and summary. For a top-level branch in a lineage
-  tree it also writes the abstract (Ask, Diverged, State, Areas, Open; at most 1200 characters) through
-  `conversations.trees`' `abstract`, in the same transaction.
+  (subagents too) and, for top-level conversations, refreshes title and summary. Steering and subagent starts ask
+  nothing; the title catches up at the next reply.
 
 The request reads the original request (kept even after compaction), recent user and assistant text and the previous
 summary and feature; not tools, images or thinking. It times out after 60 seconds. Newer input, a reset or a
@@ -138,7 +130,8 @@ input submission (done/unanswered) · pi.live · pi.inbox · pi.reset ───�
   model context: `conversations.assessed` `{ inputId, answerId, activity, summary?, model?, at }`,
   `conversations.summary-discarded` `{ reason: 'stale' | 'error', cause, model?, at }`,
   `conversations.title-changed`, `conversations.feature-changed` (not for the first tag),
-  `conversations.intent-summarized` and `conversations.summarized`, each `{ …, model?, at }`. The transcript shows
+  `conversations.intent-summarized` and `conversations.summarized` (written by the retired steer and spawn refreshes,
+  still shown in older transcripts), each `{ …, model?, at }`. The transcript shows
   the last four as one quiet line with the local time. `model` is the `provider/model` the response names.
 
 ### Open

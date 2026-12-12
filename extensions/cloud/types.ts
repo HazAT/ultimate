@@ -12,7 +12,6 @@ export interface LastBackup {
 export interface CloudState {
   status: 'off' | 'local' | 'satellite' | 'on'
   name: string
-  chapter?: { name: string; number: number }
   machine?: string
   lastBackup?: LastBackup
   backup?: { done: UncompressedBytes; total: UncompressedBytes; uploaded: EncryptedUploadBytes }

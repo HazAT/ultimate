@@ -73,6 +73,10 @@ export function pause() {
   harness.state.paused = true
   updateDoc()
 }
+export function rateLimit(limit: NonNullable<PauseState['limit']>) {
+  harness.state = { ...harness.state, limit, since: limit.at }
+  pause()
+}
 export const tick = async (ms = 10) => {
   await vi.advanceTimersByTimeAsync(ms)
   flush()

@@ -9,7 +9,7 @@ import { identify } from '../lib/process-group.ts'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { FauxProviderHandle } from '@earendil-works/pi-ai/providers/faux'
-import { startPiOtel } from './pi-otel.ts'
+import { startPiOpenTelemetry } from './pi-opentelemetry.ts'
 import { ModelRuntime, SettingsManager } from '@earendil-works/pi-coding-agent'
 import { AgentDoc, createRegistry, defineDoc, Harness } from '@earendil-works/pi-durable'
 import type { JsonValue } from '@earendil-works/chord/json'
@@ -24,7 +24,6 @@ import { writeProject } from './project.ts'
 import { projectName, projectSettings } from '../lib/project-setup.ts'
 import { requestSwap } from './supervisor-protocol.ts'
 import type { HoldWebForSwap } from './supervisor-protocol.ts'
-import { activeChapter, prepareChapterSwitch } from '../lib/chapters.ts'
 import { defaultAgent } from '../lib/agents.ts'
 import { secretsAuthContext } from '../lib/secrets.ts'
 import type {
@@ -43,15 +42,24 @@ import type {
 } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
-import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
+// Pi upstream: @earendil-works/pi-durable@1.10.0 src/storage/sqlite/node.ts — opens the connection as openNodeSqliteStorage does, keeping the DatabaseSync so ultimate.sql can check its statements. Drop when Pi exposes a statement authorizer.
+import { NodeSqliteDatabase } from '@earendil-works/pi-durable/storage/sqlite/node'
+import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite'
+import { constants, DatabaseSync } from 'node:sqlite'
+import type { SQLInputValue } from 'node:sqlite'
 import { createBuild } from './build.ts'
-import { backUpChaptersBeforeSwap } from './swap-backup.ts'
+import { backUpBeforeSwap } from './swap-backup.ts'
+import { inspectAndMigrateStoreOnOpen, migrateChaptersBeforeOpen } from './migrate-v2.ts'
+import type { V2MigrationSummary } from '../lib/v2-migration.ts'
 import { spawn } from '../lib/spawn.ts'
 import { delegatedCore, isolateWork, workMemoryMax, workSpawn } from '../lib/cgroup.ts'
 import { applyHttpProxySettings, configureHttpDispatcher } from './http.ts'
-import type { Notice } from '../shared/protocol.ts'
+import type { ConversationSummary, Notice } from '../shared/protocol.ts'
+import { createDrainer } from './drain.ts'
 
 export { context }
+export type { DrainOptions, RestartOptions } from './drain.ts'
+export { DRAIN_TIMED_OUT, DEFAULT_DRAIN_TIMEOUT_MS } from './drain.ts'
 
 const UiStateBeforeLatestHistory = defineDoc<Record<string, JsonValue>>({
   ...UiState.definition,
@@ -128,7 +136,34 @@ export interface HostOptions {
   home?: string
   faux?: FauxProviderHandle
   report?: (notice: Notice) => void
+  conversations?: () => readonly Pick<ConversationSummary, 'id' | 'label' | 'title'>[]
+  onDrainChange?: () => void
+  swap?: typeof requestSwap
 }
+const SQL_ROWS = 10_000
+
+const PRAGMA_READS = [
+  'table_info',
+  'table_xinfo',
+  'table_list',
+  'index_list',
+  'index_info',
+  'index_xinfo',
+  'foreign_key_list',
+]
+
+function keepsTransactionAndConnection(action: number, name: string | null) {
+  const pragmaOtherThanRead =
+    action === constants.SQLITE_PRAGMA && !PRAGMA_READS.includes(name?.toLowerCase() ?? '')
+  return action === constants.SQLITE_TRANSACTION ||
+    action === constants.SQLITE_SAVEPOINT ||
+    action === constants.SQLITE_ATTACH ||
+    action === constants.SQLITE_DETACH ||
+    pragmaOtherThanRead
+    ? constants.SQLITE_DENY
+    : constants.SQLITE_OK
+}
+
 export async function prepareHarness(options: HostOptions, holdWebForSwap?: HoldWebForSwap) {
   const { ultimateRoot } = options
   const projectRoot = await realpath(options.projectRoot ?? ultimateRoot)
@@ -137,21 +172,19 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
   const builds = createBuild(ultimateRoot)
   const home = options.home ?? process.env.ULTIMATE_HOME ?? projectHome(projectRoot, userHome)
   await mkdir(home, { recursive: true })
-  let chapter = await activeChapter(home)
+  const database = join(home, 'state.sqlite')
   const runtime = await ModelRuntime.create({
     authContext: secretsAuthContext(userHome),
     ...(startedOnOwnUserHome ? { modelsStorePath: privateModelsStore(userHome) } : {}),
   })
   const settings = SettingsManager.create(projectRoot)
-  const otel = await startPiOtel(settings.getGlobalSettings().packages ?? []).catch(
-    (error: unknown) => {
-      options.report?.({
-        level: 'error',
-        message: `OpenTelemetry export is off: ${error instanceof Error ? error.message : String(error)}`,
-      })
-      return undefined
-    },
-  )
+  const otel = await startPiOpenTelemetry(projectRoot).catch((error: unknown) => {
+    options.report?.({
+      level: 'error',
+      message: `OpenTelemetry export is off: ${error instanceof Error ? error.message : String(error)}`,
+    })
+    return undefined
+  })
   applyHttpProxySettings(settings.getGlobalSettings().httpProxy)
   configureHttpDispatcher(settings.getHttpIdleTimeoutMs())
   const registry = createRegistry()
@@ -166,7 +199,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     }
     return found
   }
-  const trace = callTrace(() => chapter.trace)
+  const trace = callTrace(join(home, 'trace.sqlite'))
   const modelCalls = modelTrace(trace)
   registry.install(modelCalls.extension)
   const guardedRuntime = guardToolArguments(runtime, modelCalls)
@@ -188,9 +221,30 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     | {
         harness: Harness
         root: { id: ConversationId }
-        storage: Awaited<ReturnType<typeof openNodeSqliteStorage>>
+        storage: SqliteStorage
+        db: NodeSqliteDatabase
+        raw: DatabaseSync
       }
     | undefined
+  let migrationSummary: V2MigrationSummary | undefined
+  const holds = new Set<string>()
+  const hold = (reason: string) => {
+    holds.add(reason)
+    active?.harness.hold()
+  }
+  const release = (reason: string) => {
+    if (!holds.delete(reason)) return
+    if (holds.size === 0) active?.harness.release()
+  }
+  const drainer = createDrainer({
+    harness: () => active?.harness,
+    conversations: options.conversations ?? (() => []),
+    canSwap: () => options.swap !== undefined || process.send !== undefined,
+    swap: (approved) => (options.swap ?? requestSwap)(approved, builds.current(), holdWebForSwap),
+    onChange: options.onDrainChange,
+    hold,
+    release,
+  })
   return {
     async uiState(caller: Context) {
       if (!active) throw new Error('Harness is not open')
@@ -205,6 +259,29 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
       if (!active) throw new Error('Harness is not open')
       return active.storage.scanSubmissions(query, limit, cursor, caller)
     },
+    sql(statements: [string, SQLInputValue[]][]) {
+      if (!active) throw new Error('Harness is not open')
+      const { raw } = active
+      return active.db.transaction(async () => {
+        raw.setAuthorizer(keepsTransactionAndConnection)
+        try {
+          return statements.map(([query, params]) => {
+            const statement = raw.prepare(query)
+            if (query.slice(statement.sourceSQL.length).trim())
+              throw new Error('One statement per query; pass [[query, params], …] for several')
+            const rows = []
+            for (const row of statement.iterate(...params)) {
+              if (rows.length === SQL_ROWS)
+                throw new Error(`More than ${SQL_ROWS} rows; add a LIMIT`)
+              rows.push(row)
+            }
+            return rows
+          })
+        } finally {
+          raw.setAuthorizer(null)
+        }
+      })
+    },
     eventStorage(): Pick<Storage, 'findDocument' | 'document' | 'scanEntries'> {
       if (!active) throw new Error('Harness is not open')
       return active.storage
@@ -212,8 +289,11 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     models: async () => (await listModels(guardedRuntime)).models,
     model: (ref: ModelRef) => guardedRuntime.getModel(ref.provider, ref.modelId),
     skills: (cwd: string) => projectSkills({ ultimateRoot, projectRoot, userHome }, cwd).skills,
-    restart: (approved: (generation: number) => Promise<void>) =>
-      requestSwap(approved, builds.current(), holdWebForSwap),
+    hold,
+    release,
+    v2Migration: () => migrationSummary,
+    draining: drainer.current,
+    restart: drainer.restart,
     images: await createNodePhotonImages(),
     ultimateRoot,
     projectRoot,
@@ -221,12 +301,7 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     builds,
     build: builds.current,
     home,
-    get database() {
-      return chapter.database
-    },
-    get chapter() {
-      return chapter
-    },
+    database,
     callTrace: trace,
     closeTelemetry: async () => {
       await otel?.close()
@@ -249,7 +324,9 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
         process.env.ULTIMATE_SUPERVISED === '1' ? 10000 : 0,
       )
       let harness: Harness | undefined
-      let storage: Awaited<ReturnType<typeof openNodeSqliteStorage>> | undefined
+      let storage: SqliteStorage | undefined
+      let db: NodeSqliteDatabase | undefined
+      let raw: DatabaseSync | undefined
       try {
         const resetOrRestoreIncomplete = existsSync(join(home, 'reset.json'))
         if (resetOrRestoreIncomplete)
@@ -261,13 +338,12 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
           projectRoot,
           projectName(projectRoot, await projectSettings(projectRoot, userHome)),
         )
-        if (swappedIn) await backUpChaptersBeforeSwap(home)
-        const chapterSwitch = await prepareChapterSwitch(home, async (file) => {
-          const created = await openNodeSqliteStorage(file)
-          await created.close(context)
-        })
-        chapter = chapterSwitch?.chapter ?? (await activeChapter(home))
-        storage = await openNodeSqliteStorage(chapter.database)
+        await migrateChaptersBeforeOpen(home)
+        if (swappedIn) await backUpBeforeSwap(home, database)
+        raw = new DatabaseSync(database, { timeout: 5000 })
+        db = new NodeSqliteDatabase(raw)
+        await db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL')
+        storage = await SqliteStorage.open(db)
         harness = await Harness.open(
           storage,
           {
@@ -321,15 +397,23 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
           } else await tx.doc(UiState, root.id)
           Object.assign(await tx.doc(AgentDoc, root.id), currentDefaultRootAgent)
         }, context)
-        await chapterSwitch?.finish()
-        active = { harness, root, storage }
+        migrationSummary = await inspectAndMigrateStoreOnOpen(
+          home,
+          storage,
+          harness,
+          root.id,
+          context,
+        )
+        active = { harness, root, storage, db, raw }
         const openedHarness = harness
+        if (holds.size > 0) openedHarness.hold()
         if (resume) openedHarness.resume()
         return {
           harness: openedHarness,
           root,
           async close() {
             active = undefined
+            migrationSummary = undefined
             await openedHarness.close(context)
             for (const execution of envs.values()) await execution.cleanup(context)
             envs.clear()
@@ -338,9 +422,14 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
         }
       } catch (error) {
         active = undefined
-        if (harness) await harness.close(context)
-        else await storage?.close(context)
-        await owner.close()
+        migrationSummary = undefined
+        try {
+          if (harness) await harness.close(context)
+          else if (storage) await storage.close(context)
+          else if (raw?.isOpen) raw.close()
+        } finally {
+          await owner.close()
+        }
         throw error
       }
     },

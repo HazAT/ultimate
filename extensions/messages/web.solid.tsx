@@ -1,38 +1,29 @@
-import {
-  AnswerSpeaker,
-  AnswerText,
-  attention,
-  ConversationKind,
-  defineWebExtension,
-  provide,
-} from '@/sdk/solid'
+import { AnswerSpeaker, AnswerText, attention, defineWebExtension, provide } from '@/sdk/solid'
+import { handoffOf } from '../lineage/ui.solid.tsx'
 import { CompactAnswer, MessageAnswerLabel, HiddenEntry } from './compact-answer.solid.tsx'
-import { scriptMessaged, threadRow, ultimateCompact } from './data.web.ts'
+import { scriptMessaged } from './data.web.ts'
 import { MessageInput } from './message-input.solid.tsx'
 import { ReportText } from './report.solid.tsx'
 import { Speaker } from './speaker.solid.tsx'
-import { StretchSummary } from './stretch-summary.solid.tsx'
 import { BranchCall, MessageCall } from './tool-cards.solid.tsx'
 import { MessageNavigation } from './navigation.solid.tsx'
 import { OpenMessages } from './open.solid.tsx'
 import { QuestionPointer } from './pointer.solid.tsx'
 import { OffscreenQuestions } from './waiting.solid.tsx'
-import { StandingDoc } from '../subagents/refs.ts'
+import { CrossSurfaceDraftSweep } from './sweep.solid.tsx'
 import type { MessagesData } from './refs.ts'
 
-const afterPinnedPromptOrder = 1
 const input = MessageInput
 const hidden = HiddenEntry
 
 export default defineWebExtension({
   slots: {
-    overlay: [MessageNavigation],
+    overlay: [MessageNavigation, CrossSurfaceDraftSweep],
     'composer.status': [OpenMessages],
-    'transcript.top': [{ component: OffscreenQuestions, order: afterPinnedPromptOrder }],
+    'transcript.top': [OffscreenQuestions],
   },
   entries: {
     'board.message': input,
-    'board.reply': input,
     'board.asked': attention(QuestionPointer),
     'board.answered': hidden,
     'board.wake': hidden,
@@ -41,27 +32,20 @@ export default defineWebExtension({
   },
   tools: { message: MessageCall, ask: MessageCall, branch: BranchCall },
   compact: {
-    when: (conversation, docs) => ultimateCompact(conversation, docs[StandingDoc.kind]),
     tools: [
-      'message',
       'ask',
-      'branch',
       'workspace',
-
+      (call) => call.name === 'message' && call.arguments?.to === 'user',
       (call, docs) => scriptMessaged(call, docs.board as MessagesData | null | undefined),
     ],
-    docs: ['board', StandingDoc.kind],
-    thread: (row, docs) => threadRow(row, docs.board as MessagesData | null | undefined),
-    summary: StretchSummary,
+    docs: ['board'],
+    workEntries: [
+      (entry, entries) =>
+        entry.kind === 'board.message' &&
+        (entry.data as { from?: unknown } | undefined)?.from !== 'user' &&
+        handoffOf(entries, entry.conversationId)?.brief.id !== entry.id,
+    ],
   },
   answerLabels: [MessageAnswerLabel],
-  provides: [
-    provide(AnswerSpeaker, Speaker),
-    provide(AnswerText, ReportText),
-    provide(
-      ConversationKind,
-      (conversation) => () =>
-        conversation()?.label === 'coordinator' ? 'branch · coordinator' : undefined,
-    ),
-  ],
+  provides: [provide(AnswerSpeaker, Speaker), provide(AnswerText, ReportText)],
 })

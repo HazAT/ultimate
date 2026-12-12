@@ -98,7 +98,7 @@ function Node(props: { path: string; name?: string; value: Json; depth: number; 
 
 export function JsonTree(props: { value: unknown; name: string; open?: number; class?: string }) {
   return (
-    <div class={cn('font-mono text-[11.5px] leading-[1.6]', props.class)}>
+    <div class={cn('font-mono text-[0.7188rem] leading-[1.6]', props.class)}>
       <Node depth={0} open={props.open ?? 2} path={props.name} value={props.value as Json} />
     </div>
   )

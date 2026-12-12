@@ -7,6 +7,7 @@ import {
   ToolImages,
   ToolSection,
 } from '@/components/ai/tool.solid.tsx'
+import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { HighlightedCode } from '@/components/markdown/markdown.solid.tsx'
 import {
   Collapsible,
@@ -22,7 +23,7 @@ import {
   type SolidToolProps,
   type ToolCallView,
 } from '@/sdk/solid'
-import { SummariesDoc } from './refs.ts'
+import { PendingSummariesDoc, SummariesDoc } from './refs.ts'
 import type { CallSummary } from './refs.ts'
 
 interface NestedCall {
@@ -78,7 +79,7 @@ function NestedCallRow(props: { call: NestedCall }) {
         {args()}
       </span>
       <Show when={props.call.durationMs !== undefined}>
-        <span class="shrink-0 text-[11px] text-muted-foreground/70 tabular-nums">
+        <span class="shrink-0 text-[0.6875rem] text-muted-foreground/70 tabular-nums">
           {props.call.durationMs}ms
         </span>
       </Show>
@@ -137,12 +138,21 @@ function SummaryText(props: { summary: CallSummary }) {
 
 export function CodemodeLine(props: { call: ToolCallView }) {
   const summaries = useDoc(SummariesDoc)
+  const pending = useDoc(PendingSummariesDoc)
   return (
     <Show
       when={summaries()?.calls[props.call.id]}
       fallback={
         <>
-          <span class="text-foreground/80">codemode</span> {firstLine(codeOf(props.call))}
+          <span class="text-foreground/80">codemode</span>{' '}
+          <Show
+            when={pending()?.calls.includes(props.call.id)}
+            fallback={firstLine(codeOf(props.call))}
+          >
+            <Shimmer class="max-w-full truncate align-bottom">
+              {firstLine(codeOf(props.call))}
+            </Shimmer>
+          </Show>
         </>
       }
     >
@@ -171,7 +181,7 @@ function Script(props: { code: string; id: string }) {
           class="group relative max-h-80 w-full overflow-auto rounded-none border-none bg-terminal"
           data-language="js"
         >
-          <pre class="shiki m-0 overflow-auto px-3 py-2 font-mono text-[12px] leading-[1.6]">
+          <pre class="shiki m-0 overflow-auto px-3 py-2 font-mono text-[0.75rem] leading-[1.6]">
             <HighlightedCode code={props.code} language="js" lineNumbers />
           </pre>
         </div>
@@ -184,6 +194,8 @@ export function CodemodeCall(props: SolidToolProps) {
   const duration = useToolDuration(() => props.call)
   const summaries = useDoc(SummariesDoc)
   const summary = () => summaries()?.calls[props.call.id]
+  const pending = useDoc(PendingSummariesDoc)
+  const summarizing = () => pending()?.calls.includes(props.call.id) === true
   const code = () => codeOf(props.call)
   const details = () => props.call.details as Details | undefined
   const live = useLiveCalls(() => props.call)
@@ -215,11 +227,18 @@ export function CodemodeCall(props: SolidToolProps) {
         tool="codemode"
         state={props.call.status}
         title={
-          <Show when={summary()} fallback={firstLine(code())}>
+          <Show
+            when={summary()}
+            fallback={
+              <Show when={summarizing()} fallback={firstLine(code())}>
+                <Shimmer class="max-w-full truncate align-bottom">{firstLine(code())}</Shimmer>
+              </Show>
+            }
+          >
             {(current) => (
               <>
                 <SummaryText summary={current()} />
-                <span class="pl-2 text-[11px] text-muted-foreground/60">codemode</span>
+                <span class="pl-2 text-[0.6875rem] text-muted-foreground/60">codemode</span>
               </>
             )}
           </Show>

@@ -1,14 +1,5 @@
 import { Pin, PinOff } from '@lucide/solid'
-import {
-  action,
-  createMemo,
-  createOptimistic,
-  createRoot,
-  createSignal,
-  For,
-  onSettled,
-  Show,
-} from 'solid-js'
+import { action, createMemo, createOptimistic, createSignal, For, onSettled, Show } from 'solid-js'
 import type { ComponentProps } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
@@ -19,21 +10,25 @@ import {
   cn,
   keepLast,
   prettyName,
+  Provided,
   useAction,
   useExtensions,
   usePageVisible,
+  useProvided,
   useViewport,
 } from '@/sdk/solid'
-import { deadline, debounce } from '../../lib/timers.shared.ts'
+import { debounce } from '../../lib/timers.shared.ts'
 import { ProjectSwatch, RepoLabel, stemOf } from '../sidebar/ui.solid.tsx'
 import { shownPort, target } from './links.web.ts'
 import { calmLine, problemLine } from './stats.web.ts'
 import { ListAction, PinAction } from './refs.ts'
 import type { RunningProject } from './refs.ts'
+import { opening, openProject as open, RailEnd, RailKeepOpen, RowActions } from './ui.solid.tsx'
+
+export { open }
 
 const VISIBLE_PROJECTS_POLL_MS = 4_000
 const SHARED_PIN_POLL_MS = 30_000
-const NAVIGATION_EXPIRY_MS = 15_000
 const HOVER_DELAY_MS = 150
 const STATS_DELAY_MS = 400
 const waitingClass =
@@ -42,15 +37,7 @@ const workingClass =
   'animate-glow opacity-100 shadow-[0_0_6px_1px_var(--glow)] [--glow:oklch(0.78_0.14_var(--swatch-h)/0.75)]'
 const titleBarAlignedHeader = 'flex h-9 shrink-0 items-center border-b border-border/70'
 const statusLineAlignedFooter =
-  'flex h-7 shrink-0 items-center border-t border-border/70 font-mono text-[10px] text-muted-foreground/70 md:pointer-coarse:box-content md:pointer-coarse:pb-3'
-
-const [opening, setOpening] = createRoot(() => createSignal<string>())
-let cancelOpening: (() => void) | undefined
-export const open = (url: string | undefined) => {
-  cancelOpening?.()
-  setOpening(url)
-  if (url) cancelOpening = deadline(NAVIGATION_EXPIRY_MS, () => setOpening())
-}
+  'flex h-7 shrink-0 items-center border-t border-border/70 font-mono text-[0.625rem] text-muted-foreground/70 md:pointer-coarse:box-content md:pointer-coarse:pb-3'
 
 export function OpeningBar() {
   onSettled(() => {
@@ -68,6 +55,9 @@ export function OpeningBar() {
   )
 }
 
+const holdsPopup = (rail: HTMLElement) =>
+  !!rail.querySelector('[aria-haspopup][aria-expanded="true"]')
+
 export function useAnotherRail() {
   const extensions = useExtensions()
   return createMemo(() =>
@@ -75,6 +65,11 @@ export function useAnotherRail() {
       (record) => record.name !== 'projects' && record.extension?.slots?.['shell.rail'],
     ),
   )
+}
+
+export function useKeepOpen() {
+  const keep = useProvided(RailKeepOpen, () => null)
+  return () => keep() === true
 }
 
 export function Rail() {
@@ -152,6 +147,7 @@ function ProjectsRail() {
   }
   onSettled(() => enter.cancel)
 
+  const keepOpen = useKeepOpen()
   const projects = () => list.data() ?? []
   const loading = () => !list.data() && !list.error()
   const wide = () => hover() || pinned()
@@ -171,14 +167,20 @@ function ProjectsRail() {
   const working = createMemo(() => projects().filter((project) => (project.busy ?? 0) > 0).length)
 
   return (
-    <Show when={loading() || projects().length >= 2}>
+    <Show when={loading() || projects().length >= 2 || keepOpen()}>
       <div
         class={cn('relative shrink-0', pinned() ? 'w-68' : 'w-14')}
         onMouseEnter={enter}
-        onMouseLeave={leave}
+        onMouseLeave={(event) => {
+          if (!holdsPopup(event.currentTarget)) leave()
+        }}
         onFocusIn={() => setHover(true)}
         onFocusOut={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHover(false)
+          if (
+            !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+            !holdsPopup(event.currentTarget)
+          )
+            setHover(false)
         }}
       >
         <nav
@@ -191,12 +193,12 @@ function ProjectsRail() {
           data-wide={wide() ? '' : undefined}
         >
           <div class={titleBarAlignedHeader}>
-            <span class="flex w-14 shrink-0 justify-center font-mono text-[9px] tracking-[0.2em] text-brand">
+            <span class="flex w-14 shrink-0 justify-center font-mono text-[0.5625rem] tracking-[0.2em] text-brand">
               U
             </span>
             <Show when={wide()}>
               <span class="section-label">Projects</span>
-              <span class="ml-1.5 font-mono text-[11px] text-muted-foreground/60 tabular-nums">
+              <span class="ml-1.5 font-mono text-[0.6875rem] text-muted-foreground/60 tabular-nums">
                 {projects().length || ''}
               </span>
               <Toggle
@@ -255,6 +257,9 @@ function ProjectsRail() {
                   </div>
                 )}
               </For>
+              <Show when={!loading()}>
+                <Provided point={RailEnd} input={{ wide: wide() }} />
+              </Show>
             </div>
           </div>
           <div class={statusLineAlignedFooter}>
@@ -310,7 +315,7 @@ function MachineLabel(props: { machine: string; offline: boolean; wide: boolean 
   return (
     <div
       class={cn(
-        'mx-1.5 mt-2 flex h-7 items-end pb-1.5 font-mono text-[9px] leading-none tracking-wider text-muted-foreground/60 uppercase',
+        'mx-1.5 mt-2 flex h-7 items-end pb-1.5 font-mono text-[0.5625rem] leading-none tracking-wider text-muted-foreground/60 uppercase',
         props.offline && 'text-muted-foreground/40',
       )}
       title={props.offline ? `${props.machine} · offline` : props.machine}
@@ -319,7 +324,7 @@ function MachineLabel(props: { machine: string; offline: boolean; wide: boolean 
         <Show when={!props.wide}>{machineInitials(props.machine)}</Show>
       </span>
       <Show when={props.wide}>
-        <span class="flex min-w-0 flex-1 items-center gap-1.5 pr-2.5 pl-1.5 text-[10px]">
+        <span class="flex min-w-0 flex-1 items-center gap-1.5 pr-2.5 pl-1.5 text-[0.625rem]">
           <span
             class={cn(
               'size-1.5 shrink-0 rounded-full',
@@ -447,20 +452,20 @@ function Row(props: {
           <span class="flex min-w-0 flex-1 flex-col">
             <span
               class={cn(
-                'truncate text-[13px] leading-5',
+                'truncate text-[0.8125rem] leading-5',
                 here() ? 'font-semibold text-foreground' : 'text-foreground/85',
               )}
             >
               {prettyName(props.project.name)}
               <Show when={props.shownMachine && props.project.machine}>
                 {(machine) => (
-                  <span class="ml-1.5 font-mono text-[10px] text-muted-foreground/60">
+                  <span class="ml-1.5 font-mono text-[0.625rem] text-muted-foreground/60">
                     {machine()}
                   </span>
                 )}
               </Show>
             </span>
-            <span class="flex min-w-0 items-center gap-1.5 font-mono text-[10px] leading-4 text-muted-foreground/80">
+            <span class="flex min-w-0 items-center gap-1.5 font-mono text-[0.625rem] leading-4 text-muted-foreground/80">
               <Show when={!pending()} fallback={<span class="text-brand">opening…</span>}>
                 <Show when={props.project.repo}>
                   {(repo) => <RepoLabel class="min-w-0" repo={repo()} />}
@@ -472,7 +477,7 @@ function Row(props: {
             </span>
           </span>
           <Show when={waiting() > 0}>
-            <span class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-amber-400/15 px-1.5 font-mono text-[10px] font-semibold text-amber-700 tabular-nums ring-1 ring-amber-500/30 ring-inset dark:text-amber-300">
+            <span class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-amber-400/15 px-1.5 font-mono text-[0.625rem] font-semibold text-amber-700 tabular-nums ring-1 ring-amber-500/30 ring-inset dark:text-amber-300">
               {waiting()}
             </span>
           </Show>
@@ -495,11 +500,11 @@ function Row(props: {
             folder={props.project.name}
           />
           <span class="relative flex h-full min-w-0 flex-col justify-center px-2.5 text-white">
-            <span class="truncate text-[12px] leading-4 font-medium tabular-nums">
+            <span class="truncate text-[0.75rem] leading-4 font-medium tabular-nums">
               {calm() ?? 'no status'}
             </span>
             <Show when={problem()}>
-              <span class="truncate font-mono text-[10px] leading-4 text-amber-200 tabular-nums">
+              <span class="truncate font-mono text-[0.625rem] leading-4 text-amber-200 tabular-nums">
                 {problem()}
               </span>
             </Show>
@@ -510,7 +515,7 @@ function Row(props: {
   )
   return (
     <div
-      class={cn(props.first && props.gap && 'mt-2')}
+      class={cn('group/row relative', props.first && props.gap && 'mt-2')}
       onPointerLeave={() => props.leaveRow(props.project.url)}
       title={tooltip()}
     >
@@ -522,6 +527,9 @@ function Row(props: {
             </a>
           ))
         }
+      </Show>
+      <Show when={props.wide}>
+        <Provided point={RowActions} input={{ project: props.project }} />
       </Show>
     </div>
   )

@@ -15,7 +15,7 @@ import { typeLabel } from '@/components/file-kind.ts'
 import { Markdown, MentionText } from '@/components/markdown/markdown.solid.tsx'
 import { FileUpload, formatAgo, messageItems, useExtensions } from '../sdk/hooks.ts'
 import { Contribution, useAllProvided } from '../sdk/contribution.solid.tsx'
-import { splitAttachments, uploadedAt, uploadFor } from './attachments.ts'
+import { splitAttachments, uploadedAt } from './attachments.ts'
 import type { AttachedFile } from './attachments.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { MessageActions } from './message-actions.solid.tsx'
@@ -39,7 +39,7 @@ function SkillRun(props: { name: string; location: string; body: string }) {
       />
       <ToolContent>
         <ToolSection>
-          <Markdown class="text-[13px]" text={props.body} />
+          <Markdown class="text-[0.8125rem]" text={props.body} />
         </ToolSection>
       </ToolContent>
     </Tool>
@@ -48,15 +48,7 @@ function SkillRun(props: { name: string; location: string; body: string }) {
 
 function SentFile(props: { file: AttachedFile; at?: number }) {
   const uploads = useAllProvided(FileUpload, () => null)
-  const upload = () =>
-    uploadFor(
-      uploads().filter((value) => value !== undefined),
-      props.file.mimeType,
-    )
-  const preview = createMemo(() => {
-    const line = props.file.line
-    return line ? upload()?.preview?.(line) : undefined
-  })
+  const upload = () => uploads().findLast((value) => value !== undefined)
   const uploaded = () => uploadedAt(props.file.path) ?? props.at
   const gone = () => {
     const kept = upload()?.keptMs
@@ -66,7 +58,6 @@ function SentFile(props: { file: AttachedFile; at?: number }) {
   return (
     <FileChip
       gone={gone()}
-      image={gone() ? undefined : preview()?.()}
       mimeType={props.file.mimeType}
       name={props.file.name}
       note={

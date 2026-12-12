@@ -11,7 +11,7 @@ Turn it on with `extensions.enable` like any extension, in user or project setti
 }
 ```
 
-Omit `tailscale.allow` to allow only the machine owner's login (`Self.UserID` → `User.LoginName` in `tailscale status --json`); when status lacks it at start, as right after a boot, it is ready with no one allowed and a hint saying so, and a request from the tailnet reads status again until it lists the owner. Project settings never change the allowlist. While it is off, previews have no tailnet address, setup reports no Tailscale area, and the status line shows nothing. A preview started by another Ultimate's `instance` tool, or a scratch server on its own `ULTIMATE_HOME`, publishes on a port of its own (below), so the user can open it from their phone, and frees that port when it stops. `TAILSCALE_COMMAND` names another CLI; tests point it at a missing one, so test servers stay off the tailnet. Without Tailscale installed the panel shows how to install it, without a notice. Install Tailscale, log in, enable HTTPS certificates in the admin console, and grant operator rights if needed with `sudo tailscale set --operator=$USER`.
+Omit `tailscale.allow` to allow only the machine owner's login (`Self.UserID` → `User.LoginName` in `tailscale status --json`); when status lacks it at start, as right after a boot, it is ready with no one allowed and a hint saying so, and a request from the tailnet reads status again until it lists the owner. Project settings never change the allowlist. While it is off, previews have no tailnet address, setup reports no Tailscale area, and the status line shows nothing. A preview started by another Ultimate's `instance` tool, or a scratch server on its own `ULTIMATE_HOME`, publishes on a port of its own (below), so the user can open it from their phone, and frees that port when it stops. `TAILSCALE_COMMAND` names another CLI; tests point it at a missing one, so test servers stay off the tailnet. Without Tailscale installed its section in Settings (⌘K "Tailscale…") and the status-line popover show how to install it, without a notice. Install Tailscale, log in, enable HTTPS certificates in the admin console, and grant operator rights if needed with `sudo tailscale set --operator=$USER`.
 
 ## UI
 
@@ -50,7 +50,7 @@ Requests with forwarding headers are never treated as local, even if a client su
 
 ## Status action
 
-`POST /api/extensions/tailscale/actions/status` with `{ "args": null }` returns `{ result: { state, url?: string, allow: string[], owner?: string, hint?: string } }`; `owner` is the machine owner's login once status lists it (`viewers` shares the owner's view with this machine's own browser).
+`POST /api/extensions/tailscale/actions/status` with `{ "args": null }` returns `{ result: { state, url?: string, allow: string[], owner?: string, hint?: string } }`; `owner` is the machine owner's login once status lists it.
 
 `POST /api/extensions/tailscale/actions/retry` starts again unless shutting down and returns the status it reached; a retry during a start waits for that start instead of running a second. Once ready it checks the mapping: while this server's token owns the registration and Serve targets its local URL (or a live successor took over), it does nothing; otherwise it claims the port again.
 

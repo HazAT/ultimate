@@ -5,10 +5,9 @@ below, is the only way from a checkout to the project's target branch.
 ## Isolation
 
 Isolation needs a Git repository with a checked-out branch and a first commit. Until a project has them, `isolation`
-returns `{ reason, empty }`, an isolated start fails with that reason, and the project has no lander; once it can be
-isolated, `isolation` stands the lander, so a first commit brings it without a restart. `setupGit` (user-only) makes an
-empty folder isolatable (`git init` where needed, then an empty first commit) and refuses a folder with files, whose
-first commit is a judgement for an agent; onboarding's Git card offers both.
+returns `{ reason }`, an isolated start fails with that reason, and the project has no lander; once it can be
+isolated, `isolation` stands the lander, so a first commit brings it without a restart. @ultimate
+makes the first commit (its definition says so).
 
 Each conversation has one record in the root `ultimate.workspaces` document. Its checkout is
 `<home>/worktrees/<conversationId>` on a branch named with the home hash and conversation id; a conversation started in
@@ -40,7 +39,7 @@ made in the project's settings; all three keys are optional:
 
 `add` and `remove` get five minutes each. Preparation then runs each `isolates.worktree.setup` command (two minutes
 each) with `ULTIMATE_SOURCE` set to the source checkout; setup must be safe to repeat. What a project's setup should do (dependencies, `.env`, a copy-on-write
-database, a dev port per worktree) is the "Worktree setup" step of the `integrate-ultimate` skill.
+database, a dev port per worktree) is @ultimate's to write into the project's `.ultimate/settings.json`.
 
 The first model request waits for preparation, and every tool call needs a ready, registered checkout; otherwise the
 tool except `message` and `ask` is blocked with the reason, so the model can still explain and ask. Failed setup keeps its output tail; the next tool
@@ -63,14 +62,14 @@ never races its own removal; recovery finishes interrupted removals and returns 
 `ready`.
 
 On open, a background pass releases concluded conversations' checkouts, then `sweep` removes clean checkouts in
-`<home>/worktrees` that no record knows (an earlier chapter made them), naming the others in a notice.
+`<home>/worktrees` that no record knows, naming the others in a notice.
 
 ## Tool, actions and service
 
 `workspace status` returns `{ conversationId, workspace }` (the record and tips); `workspace submit` is the lander's,
 below.
 
-- `isolation`, `setupGit`: above.
+- `isolation`: above.
 - `info {id}`: the record and current tips. `create {cwd?, title?}` → `{ id }` of a new isolated conversation.
 - `github` → `github.com/<owner>/<repo>` of `origin`, or null. `repo` → `{ key, name, url, visibility? }` for
   the sidebar's project header, from one `gh repo view` per process; without `gh` it is the key's `owner/repo`.
@@ -85,10 +84,7 @@ below.
 fast-forwards a worker's source to its clean tip for `subagent land`; it refuses moved or diverged targets and never
 rebases or pushes. When the project's lander runs checks or pushes, it also refuses the project's own checkout, which
 takes code only through `workspace submit`; a coordinator's worktree still takes its children's tips. Workspaces provides `conversations.release` and wants `workspaces.branches` (messages provides it):
-`starter` and `working`, for the starter's landing wake.
-
-Browser points (`landing-points.web.ts`): `workspaces.review` (opens a range in Review), `workspaces.landed-note` and
-`workspaces.landing-extras` (additions to a landing card).
+`starter` and `working`, for the starter's landing wake, and `workspaces.check-cache` (tester provides it): `lookup` and `record`, for reusing and populating cached passing checks.
 
 Info's Workspace section (`Workspaces`, `panel.solid.tsx`) shows the lander queue, the shown conversation's checkout
 and statistics, read-only: landing goes through agents.
@@ -114,23 +110,34 @@ For each submission it:
    the remote branch and merges it when ahead.
 2. Merges the submitted tip; a conflict reports the conflicting paths. Setup then runs on the merged revision.
 3. Runs `lander.checks` in order. An entry is a check or an array of checks run concurrently; a check is a command or
-   `{ "command": "pnpm test", "timeout": 180 }`. A watchdog kills the process group after 2 minutes without output or 10
-   minutes in total (or the check's own `timeout`, which also caps the silence limit), naming the limit, the failed test
-   lines seen so far and the output tail. A failing check reruns once: passing then is flaky, with a note naming what
-   failed first. A passed check records its last output line as `summary`; a failed run keeps its output tail in the
-   log, so a flaky one can still be diagnosed.
+   `{ "command": "pnpm test", "timeout": 180 }`. When `workspaces.check-cache` is provided (by `tester`), each check on a
+   clean integration checkout first looks up a cached pass matching the exact tree (`HEAD^{tree}`), command and Node
+   version whose snapshot descends from the landing's `base` (rejecting pre-`base` commits that happen to share a tree
+   SHA on reverts); a hit skips `checking:` and logs `checked: <command>` with a `cached (<age>)` summary. Otherwise a
+   watchdog kills the process group after 2 minutes without output or 10 minutes in total (or the check's own `timeout`,
+   which also caps the silence limit), naming the limit, the failed test lines seen so far and the output tail. Time
+   spent queued behind another whole test run does not count toward the total: from a line starting with `Waiting for
+   the whole test run` (`test/whole-suite-lock.ts` prints one at once and every 30 s while it waits) until the next
+   other line, `Took the whole test run lock.` once it has it. A passed check records its last output line as `summary`
+   and writes the pass back to `workspaces.check-cache` once the checkout is verified clean and unchanged; a failed run
+   keeps its output tail in the log.
    Then it looks for stale references (below) and keeps those the landing touched as warnings.
 4. Fast-forwards the target in the source checkout. If the target moved meanwhile it starts again, at most three
    attempts.
-5. With `lander.push`, pushes (never forced); a rejection integrates again once, then is reported.
-6. Records the outcome and reports to the submitter: commits, flaky checks, whether it pushed, and "Restarts the host"
+5. With `lander.push`, pushes (never forced); a rejection integrates again once, then is reported. Landing into the
+   running clone with a lockfile that differs from the installed one, it runs `pnpm install --frozen-lockfile` there
+   (`lib/packages.ts`, under the clone-wide update lock), so a restart boots the landed packages whether or not the
+   `update` extension is on; a failed install lands anyway and its card names the fix.
+6. Records the outcome and reports to the submitter: commits, whether it pushed, and "Restarts the host"
    when the landing touches `server/`, `shared/`, `patches/` or `pnpm-lock.yaml` of the running clone
-   (`needsRestart`, `lib/layers.ts`); the host restarts itself when the `update` extension is on and this is not a
-   preview instance. Every write carries the request id `lander:<submission>`, so a replay writes once.
+   (`needsRestart`, `lib/layers.ts`) and neither failed its package install nor runs in a preview instance. A
+   `restart-landed` reactor on `workspaces.landed` triggers the core swap automatically whenever the host clone has no
+   install owed and its core changed or packages were installed since boot (whether or not `update` is enabled;
+   previews skip it). Every write carries the request id `lander:<submission>`, so a replay writes once.
    - A failure wakes the submitter (`workspaces.lander-report`), which fixes the cause and submits again.
    - A landing ends the branch's work. The report is a note in the submitter. A later commit concludes the branch
      unless work remains: a running background command, or messages' `working` (a run, queued input, a busy subagent,
-     an open request from another project, a pending notify); a branch still under way is marked `landedOpen` instead. Next the starter gets the card cut to
+     an open request from another project); a branch still under way is marked `landedOpen` instead. Next the starter gets the card cut to
      one line plus the divergence: a waking input when that commit concluded the branch, else a note. A `landedOpen`
      branch is concluded when a later run ends with nothing under way, or else its starter wakes once with
      `workspaces.still-open`. A concluded branch's checkout is released. Roots and standing agents stay open; any later
@@ -163,14 +170,11 @@ Anything that must follow every landing (a deploy, a notification) is an automat
 
 - `workspaces.landed` (`SubmissionLanded`): emitted in the commit that records a landing, also when only its push
   failed: submission, submitter and `at`, `sha`, `base`, `target`, lander, divergence, the submit-time subject, the
-  first ten commits with `commitCount`, the first eight paths and `pushed`. Lineage reacts with one landing note in the
-  submitter's tree root (unless the submitter is that root or has none); the lander calls no lineage service. The
-  note's model text cites `#<from>/<at>` and always says `Diverged: …`, but leaves out the submit-time summary, which
-  is often stale; it freezes the submitter's abstract instead (see the lineage README).
+  first ten commits with `commitCount`, the first eight paths and `pushed`. `landings { limit? }` returns the newest,
+  for the sidebar's Landed section.
 - `workspaces.landing-failed` (`SubmissionFailed`): submission, submitter, target and `reason`. It `fails`
-  `workspaces.landed`, so a wait on a landing ends with it. Failed submissions leave no root note.
-- `workspaces.check` (`CheckRan`): submission, command, `passed`, `failed`, `flaky` or `timeout`, and `ms`, once per
-  run, reruns included.
+  `workspaces.landed`, so a wait on a landing ends with it.
+- `workspaces.check` (`CheckRan`): submission, command, `passed`, `failed` or `timeout`, and `ms`, once per run.
 
 ### Cards
 

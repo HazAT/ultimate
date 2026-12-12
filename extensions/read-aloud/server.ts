@@ -32,8 +32,6 @@ Only change what does not work when heard:
 
 Return only the text to speak, as plain prose with paragraphs, no Markdown.`
 
-export const userActions = ['speak']
-
 function sectionCache(host: ExtensionHost) {
   return host.resource('read-aloud.prepared-sections', () => new Map<string, string>())
 }

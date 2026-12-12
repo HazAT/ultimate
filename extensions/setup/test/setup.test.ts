@@ -8,8 +8,6 @@ import type { SetupIssue } from '../refs.ts'
 import { git } from '../../../lib/git.ts'
 import { writeSecret } from '../../secrets/store.ts'
 import { removeTemps, temp } from '../../../test/helpers.ts'
-import { HealthApi } from '../../health/api.ts'
-import { sanitize } from '../../health/store.ts'
 
 afterEach(removeTemps)
 
@@ -279,56 +277,6 @@ it('warns when a modelFamilies setting is invalid, since its families then fall 
   ])
 })
 
-it('names a stalled model without blaming the login', async () => {
-  const host = await checkHost({ logins: ['openrouter', 'openai-codex'] })
-  const providers = async () => [
-    {
-      provider: 'anthropic',
-      state: 'failing',
-      cause: 'transient',
-      error: sanitize(
-        'Model stream stalled: anthropic/claude-opus-5-5 sent nothing for 300 s',
-        'anthropic/claude-opus-5-5',
-      ),
-    },
-  ]
-  const issues = await check({
-    ...host,
-    want: ((api: unknown) => (api === HealthApi ? { providers } : undefined)) as never,
-  })
-  const issue = issues.find((candidate) => candidate.area === 'Providers')!
-  expect(issue).toMatchObject({
-    status: 'warn',
-    summary: 'anthropic ✗ stalled anthropic/claude-opus-5-5',
-    impact: expect.stringContaining('with no login error'),
-  })
-  expect(issue.fix).toBeUndefined()
-})
-
-it('says where to renew an expired credential instead of asking for a login', async () => {
-  const host = await checkHost({ logins: ['openrouter', 'openai-codex'] })
-  const providers = async () => [
-    {
-      provider: 'anthropic',
-      state: 'failing',
-      cause: 'auth',
-      error: '401 authentication_error expired token_expired',
-      renew: 'https://gateway.example.com',
-    },
-  ]
-  const issues = await check({
-    ...host,
-    want: ((api: unknown) => (api === HealthApi ? { providers } : undefined)) as never,
-  })
-  const issue = issues.find((candidate) => candidate.area === 'Providers')!
-  expect(issue).toMatchObject({
-    status: 'warn',
-    impact:
-      'Its credential expired. Generate a new one at https://gateway.example.com, then resume the failed conversations with a message.',
-  })
-  expect(issue.fix).toBeUndefined()
-})
-
 it('has no agent warning once the pinned provider has a login', async () => {
   const issues = await check(await checkHost({ logins: ['openrouter', 'openai-codex'] }))
   expect(issues.find((issue) => issue.area === 'Agent models')?.status).toBe('ok')
@@ -400,31 +348,6 @@ it('warns while the project setup is undecided, without judging the settings it 
     expect.objectContaining({ area: 'Lander checks', status: 'ok' }),
   ])
   expect((await areas(false)).map((issue) => issue.area)).toEqual(['Lander checks'])
-})
-
-it('warns about a listed root without memories until it has one', async () => {
-  const host = await checkHost({ logins: ['openrouter', 'openai-codex'] })
-  const docs: Record<string, Record<number, JsonObject>> = {
-    'lineage.roots': { 1: { roots: [1] } },
-    'lineage.memory': { 1: { memories: {} } },
-    'lineage.tally': { 1: { tokens: 0 } },
-  }
-  const row = async () =>
-    (await check(host, async (doc, id) => docs[doc.definition.kind][id] as never)).find(
-      (issue) => issue.area === 'Project memory',
-    )
-  // A root that never branched (a fresh project) has nothing to warn about yet.
-  expect(await row()).toBeUndefined()
-  docs['lineage.tally'][1] = { tokens: 0, since: 3 }
-  expect(await row()).toMatchObject({
-    status: 'warn',
-    summary: 'none in root #1',
-    impact: expect.stringContaining('full project context'),
-  })
-  docs['lineage.memory'][1] = {
-    memories: { stack: { kind: 'fact', line: 'TypeScript', body: 'TypeScript.', updated: 0 } },
-  }
-  expect(await row()).toBeUndefined()
 })
 
 it('notes the primary agent only when its warnings change, and once when they clear', async () => {

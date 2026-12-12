@@ -118,6 +118,7 @@ export async function createSystem(
       notice(message)
     })
     value = {
+      draining: host.draining(),
       build: host.build(),
       project: {
         root: host.projectRoot,
@@ -209,10 +210,14 @@ export async function createSystem(
     ]
     const secretsClearMissingSecretNotices = secrets
     watcher.add([...sourceRootsExcludingStorageHome, secretsClearMissingSecretNotices])
-    const stopRoots = watchRoots([join(host.projectRoot, '.ultimate')], (root) => {
-      watcher.add(root)
-      schedule()
-    })
+    const stopRoots = watchRoots(
+      [join(host.projectRoot, '.ultimate')],
+      (root) => {
+        watcher.add(root)
+        schedule()
+      },
+      notice,
+    )
     watcher.on('all', schedule)
     return () => {
       stopRoots()
@@ -228,6 +233,7 @@ export async function createSystem(
           if (name?.startsWith('HEAD')) schedule()
         }),
         gitDir,
+        notice,
       )
     : undefined
   await refresh(true)

@@ -48,7 +48,7 @@ export function Fold(props: {
         <CollapsibleTrigger
           aria-controls={fold.open() ? body : undefined}
           aria-label={props.label}
-          class="group/fold flex h-auto w-fit max-w-full min-w-0 shrink-0 items-center justify-start gap-1.5 overflow-hidden rounded-none p-0 font-mono text-[11px] font-normal whitespace-nowrap text-muted-foreground/70 transition-colors outline-none hover:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          class="group/fold flex h-auto w-fit max-w-full min-w-0 shrink-0 items-center justify-start gap-1.5 overflow-hidden rounded-none p-0 font-mono text-[0.6875rem] font-normal whitespace-nowrap text-muted-foreground/70 transition-colors outline-none hover:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           {props.summary}
           <ChevronRight class="size-3 shrink-0 transition-transform group-data-open/fold:rotate-90" />

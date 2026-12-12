@@ -1,12 +1,11 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
-import { inputToUnknown } from '../../lib/chapters.ts'
 import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing, Subagents, SubagentsApi } from '../subagents/api.ts'
+import { ConversationsApi, Thread } from '../conversations/api.ts'
 import type { Remote } from './refs.ts'
-import { Roots, Tally } from '../lineage/api.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
 export const Started = defineDoc<{
@@ -25,7 +24,19 @@ export const Started = defineDoc<{
 
 export async function starterOf(host: ExtensionHost, id: ConversationId | 'user', ctx: Context) {
   if (typeof id !== 'number') return undefined
-  return (await host.harness().snapshot(Started, id, ctx))?.by
+  const by = (await host.harness().snapshot(Started, id, ctx))?.by
+  return by === undefined ? undefined : ownerOf(host, by, ctx)
+}
+
+export const ownerOf = (host: ExtensionHost, id: ConversationId, ctx: Context) =>
+  host.harness().commit((tx) => host.need(ConversationsApi).ownerIn(tx, id), ctx)
+
+export async function actsFor(
+  host: Pick<ExtensionHost, 'harness'>,
+  id: ConversationId,
+  ctx: Context,
+) {
+  return (await host.harness().snapshot(Thread, id, ctx))?.root ?? id
 }
 
 export async function parentOf(host: ExtensionHost, id: ConversationId, ctx: Context) {
@@ -66,13 +77,8 @@ export async function resolveRecipient(
   } else if (/^#?\d+$/.test(to)) id = parseConversationId(Number(to.replace('#', '')))
   if (id === undefined) throw new Error(`No recipient for ${to}`)
   if (id === from) throw new Error('You cannot message yourself')
-  await host.harness().commit(async (tx) => {
-    if (!(await tx.conversation(id)))
-      throw await inputToUnknown(host, id, `Unknown conversation #${id}`)
-    const { roots } = await tx.doc(Roots, ROOT_CONVERSATION_ID)
-    if (roots.includes(id) && (await tx.doc(Tally, id)).since !== undefined)
-      throw new Error(`#${id} is a tally and takes no inputs; use note instead`)
-  }, ctx)
+  if (!(await host.harness().commit((tx) => tx.conversation(id), ctx)))
+    throw new Error(`Unknown conversation #${id}`)
   return id
 }
 

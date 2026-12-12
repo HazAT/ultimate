@@ -1,11 +1,11 @@
 import type {
   ConversationId,
-  EntryId,
   EntryRecord,
   Task,
   ToolExecutionApi,
 } from '@earendil-works/pi-durable'
-import { apis, openers, until, createTestExtensionHost } from '../../../test/helpers.ts'
+import { apis, eventHost, openers, until, createTestExtensionHost } from '../../../test/helpers.ts'
+import { RunFailed } from '../../inbox/api.ts'
 import { BACKGROUND_CONTEXT as context, awaitWithContext } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { obj } from '@earendil-works/pi-schema'
@@ -28,11 +28,12 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { afterEach, expect, it } from 'vitest'
-import watchdog, { diagnose, RETRY_DELAYS_MS } from '../server.ts'
+import watchdog, { diagnose, RETRY_DELAYS_MS, WAKE_POLL_MS } from '../server.ts'
+import { createWake, SETTLE_MS, TICK_MS } from '../wake.ts'
+import { LEFT_OUT, REFUSAL_HINT } from '../refusal.ts'
 import { WatchdogApi } from '../api.ts'
 import { Messages } from '../../messages/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
-import { Roots, Tally } from '../../lineage/api.ts'
 import subagents from '../../subagents/server.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
 import { concludedIn } from '../../conversations/projection.ts'
@@ -92,8 +93,10 @@ async function fixture(
   const services = apis()
   services.provided.set('conversations', { concludedIn })
   services.provided.set('workspaces', { doc: Workspaces, get: async () => undefined })
+  const events = eventHost(() => harness, 'test')
   const host = createTestExtensionHost({
     ...services,
+    emit: events.emit,
     harness: () => harness,
     metadata: Metadata,
     notice: (text: string) => notices.push(text),
@@ -107,7 +110,15 @@ async function fixture(
     onClose: () => {},
   } as unknown as Parameters<typeof subagents>[0]
   const backendForStop = subagents(subagentsHost)
-  const original = watchdog(host)
+  let tick = () => {}
+  const wake = createWake({
+    now: () => now,
+    every: (next) => {
+      tick = next
+      return () => {}
+    },
+  })
+  const original = watchdog(host, wake)
   const backend = {
     ...original,
     tasks: original.tasks!.map((registered) => {
@@ -285,10 +296,22 @@ async function fixture(
       harness = await Harness.open(storage, options, context)
       await open()
     },
+    /** Time passes while the host is awake: the wake ticker keeps ticking. */
     advance: (ms: number) => {
+      const end = now + ms
+      while (now < end) {
+        now = Math.min(end, now + TICK_MS)
+        tick()
+      }
+      harness.resume()
+    },
+    /** The host is suspended for `ms`: on resume, due timers fire before the wake ticker catches up. */
+    suspend: (ms: number) => {
       now += ms
       harness.resume()
     },
+    /** The wake ticker's first tick after a suspension. */
+    tick: () => tick(),
     now: () => now,
     sleeping: async () => {
       await until(async () => (await tasks()).some((task) => task.state.status === 'sleeping'))
@@ -342,6 +365,14 @@ it('reports a branch failure once, with its title, error and last tool step; rep
     },
   ])
   expect(await f.failures(1_000_001)).toEqual([])
+  const failed = await eventHost(() => f.harness, 'test').eventLog.recent({ events: [RunFailed] })
+  expect(failed.map((event) => event.data)).toEqual([
+    {
+      conversation: branch,
+      text: `#${branch} "Fix the build" failed: invalid model configuration`,
+      owner: 'ultimate',
+    },
+  ])
 })
 
 it('routes an owned child failure only to its parent', async () => {
@@ -354,27 +385,6 @@ it('routes an owned child failure only to its parent', async () => {
   await until(async () => (await f.entries(parent)).length === 1)
   expect(await f.entries()).toHaveLength(0)
   expect(await f.entries(parent, 'subagents.report')).toHaveLength(0)
-})
-
-it('routes a failure owned by a tally, such as a scheduled run, to @ultimate', async () => {
-  const f = await fixture((transcript) =>
-    inputText(transcript) === 'fail' ? error() : fauxAssistantMessage('ok'),
-  )
-  const tally = await f.conversation('Project')
-  await f.harness.commit(async (tx) => {
-    ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.push(tally)
-    ;(await tx.doc(Tally, tally)).since = 1 as EntryId
-  }, context)
-  const run = await f.conversation('Chief of staff: planning', tally)
-  await (await f.submit(run, 'fail')).wait(context)
-  await until(async () => (await f.entries()).length === 1)
-  expect((await f.entries())[0].data).toMatchObject({
-    conversation: run,
-    title: 'Chief of staff: planning',
-  })
-  expect(await f.entries(tally)).toHaveLength(0)
-  await f.harness.waitForIdle(context)
-  expect((await f.tasks()).map((task) => task.state.status)).not.toContain('faulted')
 })
 
 it('reports a run that a crash interrupted at once, without a retry', async () => {
@@ -978,6 +988,35 @@ it('reports a broken login at once, with a hint to log in again and no retry', a
   expect(inputs.some((input) => input.requestId?.startsWith('watchdog-retry:'))).toBe(false)
 })
 
+it('leaves a refused message out of later requests, so the next unrelated turn is answered', async () => {
+  const sent: string[][] = []
+  const f = await fixture((transcript) => {
+    const texts = transcript.messages.flatMap((message) =>
+      message.role === 'user' && typeof message.content === 'string' ? [message.content] : [],
+    )
+    if (texts.some((text) => text.includes('[run failed]'))) return fauxAssistantMessage('ok')
+    sent.push(texts)
+    return texts.some((text) => text.includes('flagged'))
+      ? {
+          ...fauxAssistantMessage('', {
+            stopReason: 'error',
+            errorMessage: 'Cyber safeguards flagged this message.',
+          }),
+          rawStopReason: 'refusal',
+        }
+      : fauxAssistantMessage('ok')
+  })
+  const branch = await f.conversation('Refused')
+  await (await f.submit(branch, 'a flagged question')).wait(context)
+  await until(async () => (await f.entries()).length === 1)
+  expect((await f.entries())[0].data).toMatchObject({ retried: false, hint: REFUSAL_HINT })
+  expect(await f.entries(branch, 'watchdog.left-out')).toHaveLength(1)
+  await (await f.submit(branch, 'an unrelated question')).wait(context)
+  expect(sent.at(-1)).toContain('an unrelated question')
+  expect(sent.at(-1)).toContain(LEFT_OUT)
+  expect(sent.at(-1)!.some((text) => text.includes('flagged'))).toBe(false)
+})
+
 // Real errors from failed runs, and what the card's next step is.
 it.each([
   [
@@ -1179,4 +1218,179 @@ it('reports a held task that fails after a reopen exactly once', async () => {
   expect(await f.entries()).toHaveLength(1)
   expect((await readReceipts())!.pending).toEqual({})
   expect(f.notices).toEqual([])
+})
+
+const continuations = async (f: Awaited<ReturnType<typeof fixture>>, id: ConversationId) =>
+  (await f.host.scanSubmissions({ conversationId: id }, 100, undefined, context)).items.filter(
+    (input) => input.requestId?.startsWith('watchdog-retry:'),
+  )
+const HOURS = 60 * 60_000
+
+it('holds a continuation that falls due while the host sleeps until it woke and settled, then sends it once', async () => {
+  const seen: string[] = []
+  const f = await fixture((transcript) => {
+    const text = inputText(transcript)
+    seen.push(text)
+    return text === 'fail' ? error(overloaded) : fauxAssistantMessage('recovered')
+  })
+  const branch = await f.conversation('Lid closed')
+  await (await f.submit(branch, 'fail')).wait(context)
+  await f.sleeping()
+  f.suspend(2 * HOURS)
+  await until(async () =>
+    (await f.tasks()).some(
+      (task) => task.state.status === 'sleeping' && task.state.until === f.now() + WAKE_POLL_MS,
+    ),
+  )
+  await f.harness.waitForIdle(context)
+  expect(seen).toEqual(['fail'])
+  f.tick()
+  f.advance(SETTLE_MS)
+  await f.harness.waitForIdle(context)
+  expect(seen).toEqual(['fail'])
+  f.advance(WAKE_POLL_MS)
+  await until(async () => seen.length === 2)
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  expect(seen[1]).toContain('Your previous run stopped with a provider error')
+  expect(await continuations(f, branch)).toHaveLength(1)
+  expect(await f.entries()).toHaveLength(0)
+})
+
+it('continues a run that failed while the host slept without counting it, and a repeated stall across the sleep does not stop it', async () => {
+  const stall = 'Model stream stalled: anthropic/claude-opus-5-5 sent nothing for 300 s'
+  const seen: string[] = []
+  const f = await fixture((transcript) => {
+    const text = inputText(transcript)
+    seen.push(text)
+    if (text === 'fail' || seen.length === 2) return error(stall)
+    return fauxAssistantMessage('recovered')
+  })
+  const branch = await f.conversation('Stalled in the dark')
+  f.suspend(3 * HOURS)
+  await (await f.submit(branch, 'fail')).wait(context)
+  await until(async () => (await f.tasks()).length === 1)
+  expect((await f.tasks())[0].input).toMatchObject({
+    retries: 0,
+    temporary: true,
+    cutOffBySleep: true,
+    error: stall,
+  })
+  expect((await f.tasks())[0].input).not.toHaveProperty('hint')
+  f.tick()
+  f.advance(SETTLE_MS)
+  f.advance(WAKE_POLL_MS)
+  await until(async () => seen.length === 2)
+  await until(async () => (await f.tasks()).length === 2)
+  const second = (await f.tasks()).find((task) => task.state.status !== 'terminal')!
+  expect(second.input).toMatchObject({ retries: 0, temporary: true, error: stall })
+  expect(second.input).not.toHaveProperty('cutOffBySleep')
+  f.advance(RETRY_DELAYS_MS[0])
+  await until(async () => seen.length === 3)
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  expect(await f.entries()).toHaveLength(0)
+  expect(await continuations(f, branch)).toHaveLength(2)
+})
+
+it('wakes a conversation whose report arrived while the host slept, once it woke', async () => {
+  const report = '[subagent 7 (scout) answered] The answer is 42.'
+  const transcripts: string[][] = []
+  const f = await fixture((transcript) => {
+    const texts = transcript.messages.flatMap((message) =>
+      message.role === 'user' && typeof message.content === 'string' ? [message.content] : [],
+    )
+    transcripts.push(texts)
+    return texts.at(-1) === report
+      ? error('Connection error.: getaddrinfo ENOTFOUND proxy.shopify.ai')
+      : fauxAssistantMessage('read the report')
+  })
+  const parent = await f.conversation('Coordinator')
+  f.suspend(HOURS)
+  await (await f.submit(parent, report)).wait(context)
+  await until(async () => (await f.tasks()).length === 1)
+  expect((await f.tasks())[0].input).toMatchObject({ cutOffBySleep: true })
+  // The next dark wake passes the continuation's deadline: still asleep, so nothing is sent.
+  f.suspend(30 * 60_000)
+  await until(async () =>
+    (await f.tasks()).some(
+      (task) => task.state.status === 'sleeping' && task.state.until === f.now() + WAKE_POLL_MS,
+    ),
+  )
+  expect(transcripts).toHaveLength(1)
+  f.tick()
+  f.advance(2 * WAKE_POLL_MS)
+  await until(async () => transcripts.length === 2)
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  expect(transcripts[1]).toContain(report)
+  expect(transcripts[1].at(-1)).toContain('Your previous run stopped with a provider error')
+  expect(await f.entries()).toHaveLength(0)
+})
+
+it('sends no continuation when the conversation ran again while the host slept', async () => {
+  const seen: string[] = []
+  const f = await fixture((transcript) => {
+    const text = inputText(transcript)
+    seen.push(text)
+    return text === 'fail' ? error(overloaded) : fauxAssistantMessage('ok')
+  })
+  const branch = await f.conversation('Resumed by hand')
+  await (await f.submit(branch, 'fail')).wait(context)
+  await f.sleeping()
+  f.suspend(2 * HOURS)
+  await until(async () =>
+    (await f.tasks()).some(
+      (task) => task.state.status === 'sleeping' && task.state.until === f.now() + WAKE_POLL_MS,
+    ),
+  )
+  f.tick()
+  await (await f.submit(branch, 'carry on')).wait(context)
+  f.advance(SETTLE_MS + WAKE_POLL_MS)
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  await f.harness.waitForIdle(context)
+  expect(seen).toEqual(['fail', 'carry on'])
+  expect(await continuations(f, branch)).toHaveLength(0)
+})
+
+it('subagent Stop cancels a continuation that waits for the host to wake', async () => {
+  const seen: string[] = []
+  const f = await fixture((transcript) => {
+    const text = inputText(transcript)
+    seen.push(text)
+    return text === 'fail' ? error(overloaded) : fauxAssistantMessage('ok')
+  })
+  const parent = await f.conversation('Coordinator')
+  const child = await f.conversation('Scout', parent)
+  await (await f.submit(child, 'fail')).wait(context)
+  await f.sleeping()
+  f.suspend(2 * HOURS)
+  await until(async () =>
+    (await f.tasks()).some(
+      (task) => task.state.status === 'sleeping' && task.state.until === f.now() + WAKE_POLL_MS,
+    ),
+  )
+  await f.stop(child, parent)
+  f.tick()
+  f.advance(SETTLE_MS + WAKE_POLL_MS)
+  await until(async () => (await f.tasks()).every((task) => task.state.status === 'terminal'))
+  await f.harness.waitForIdle(context)
+  expect(seen).toEqual(['fail'])
+  expect(await continuations(f, child)).toHaveLength(0)
+  expect(await f.entries(parent)).toHaveLength(0)
+})
+
+it('still reports a run with no model at once when it fails while the host sleeps', async () => {
+  const f = await fixture()
+  const branch = await f.conversation('No model in the dark')
+  await f.harness.commit(
+    (tx) => configure(tx, branch, { model: { provider: 'missing', modelId: 'missing' } }),
+    context,
+  )
+  f.suspend(HOURS)
+  await (await f.submit(branch, 'hello')).wait(context)
+  await until(async () => (await f.entries()).length === 1)
+  expect((await f.entries())[0].data).toMatchObject({
+    conversation: branch,
+    error: 'Model missing/missing is not available',
+    retried: false,
+  })
+  expect((await f.tasks())[0].input).not.toHaveProperty('cutOffBySleep')
 })

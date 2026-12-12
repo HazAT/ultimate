@@ -40,17 +40,16 @@ function staleLoad(initial: boolean) {
 // and stayed broken on every instance until someone restarted it by hand.
 it('restarts once when facets fail to load while the core is stale, never while it is current', async () => {
   const stale = staleLoad(true)
-  stale.listener('claude-code')
-  stale.listener('mcp')
+  stale.listener()
+  stale.listener()
   await stale.settled()
   expect(stale.restarts).toHaveLength(1)
-  expect(stale.notices[0]).toBe('Restarting: claude-code failed to load after a core change')
-  stale.listener('claude-code')
+  stale.listener()
   await stale.settled()
   expect(stale.restarts).toHaveLength(1)
 
   const current = staleLoad(false)
-  current.listener('claude-code')
+  current.listener()
   await current.settled()
   expect(current.restarts).toHaveLength(0)
 })

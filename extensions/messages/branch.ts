@@ -1,5 +1,5 @@
 import { parseEntryId, parseConversationId } from '../../lib/ids.shared.ts'
-import { bool, num, obj, opt, str } from '@earendil-works/pi-schema'
+import { bool, obj, opt, str } from '@earendil-works/pi-schema'
 import { configure, defineTool, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import {
@@ -11,23 +11,23 @@ import {
 } from '../../lib/agents.ts'
 import { Family } from '../models/api.ts'
 import { readFamilies } from '../../lib/families-settings.ts'
-import { LineageApi, Roots } from '../lineage/api.ts'
+import { LineageApi } from '../lineage/api.ts'
 import { imagesParameter, resolveImages } from '../../lib/images.ts'
 import type { ImagesRef } from '../../lib/images.ts'
 import { send } from './send.ts'
 import { parentOf, Started } from './addresses.ts'
 import { safeToRerun } from '../../lib/replay.ts'
+import { inWorkTree } from '../../lib/git.ts'
 
 export const branchTool = (host: ExtensionHost) =>
   defineTool({
     name: 'branch',
     deferred: true,
     description:
-      "Start a lineage branch. Its answer reaches you as its report when it stops. Give it a title: one short line naming the work (at most 60 characters), shown in the sidebar and the tally until its summary renames it; without one, the prompt's first 80 characters name it. family names a model family the coordinator runs on instead of its own.",
+      "Start a coordinator branch from a handoff: prompt is all it starts with (the user's words, decisions, constraints and the task), so make it self-contained. It forks your conversation at this call, so it can read your history with codemode, but your context does not carry over. Its answer reaches you as its report when it stops. Give it a title: one short line naming the work (at most 60 characters), shown in the sidebar and kept like a rename; without one, the prompt's first 80 characters name it until its summary does. family names a model family the coordinator runs on instead of its own. Without isolated, it gets its own worktree when the project folder is in a Git repository.",
     parameters: obj({
       prompt: str({ minLength: 1 }),
       title: opt(str({ minLength: 1, maxLength: 60 })),
-      root: opt(num()),
       family: opt(str({ minLength: 1 })),
       isolated: opt(bool()),
       images: opt(imagesParameter),
@@ -52,15 +52,7 @@ export const branchTool = (host: ExtensionHost) =>
             await host.harness().commit((tx) => resolveImages(tx, api.conversationId, ref), ctx)
           ).entry
         const lineage = host.need(LineageApi)
-        const roots = (await host.harness().snapshot(Roots, ROOT_CONVERSATION_ID, ctx))?.roots ?? []
-        const root =
-          (input.root === undefined ? undefined : parseConversationId(input.root)) ??
-          (await lineage.rootOf(api.conversationId, ctx)) ??
-          (roots.length === 1 ? roots[0] : undefined)
-        if (root === undefined || !roots.includes(root))
-          throw new Error(
-            `Choose a root. Roots: ${roots.map((candidate) => `#${candidate}`).join(', ') || '(none)'}`,
-          )
+        const at = await lineage.historyBeforeCall(api, ctx)
         const { definitions } = await agentDefinitions(host)
         const definition = definitions.find((candidate) => candidate.name === 'coordinator')
         if (!definition) throw new Error('Missing coordinator definition')
@@ -74,21 +66,23 @@ export const branchTool = (host: ExtensionHost) =>
                 host.modelRuntime.getAvailableSnapshot(),
               )
 
-        const inheritedRootAgent = await (await host.harness().conversation(root, ctx))!.agent(ctx)
+        const hostAgent = await (await host
+          .harness()
+          .conversation(ROOT_CONVERSATION_ID, ctx))!.agent(ctx)
         const authenticatedOrDefaultAgent = definitionAgent(
           coordinator,
-          { ...inheritedRootAgent, ...(await hostDefault(host)) },
+          { ...hostAgent, ...(await hostDefault(host)) },
           host.modelRuntime,
         )
         const { model, thinkingLevel, modelTools, tools } = authenticatedOrDefaultAgent
         const branch = await lineage.branch(
           {
-            from: root,
+            from,
+            at,
             prompt: input.prompt,
             ...(input.title ? { title: input.title } : {}),
-            isolated: input.isolated ?? true,
+            isolated: input.isolated ?? (await inWorkTree(host.projectRoot)),
             deliver: false,
-            by: from,
             receipt: { taskId: api.taskId, callId: api.callId },
             ...(model ? { model } : {}),
             ...(thinkingLevel ? { thinkingLevel } : {}),

@@ -1,24 +1,17 @@
-import { KeyRoundIcon } from '@lucide/solid'
 import { defineWebExtension } from '@/sdk/solid'
-import { Opener, SecretsPanel } from './panel.solid.tsx'
+import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
+import { Opener, Secrets, SecretsSummary } from './settings.solid.tsx'
 
 export default defineWebExtension({
   slots: { overlay: [Opener] },
-  panels: [
-    {
+  provides: [
+    settingsSection({
       id: 'secrets',
       title: 'Secrets',
-      icon: KeyRoundIcon,
-      component: SecretsPanel,
-      order: 9,
-      tab: false,
-    },
+      order: 40,
+      summary: SecretsSummary,
+      body: Secrets,
+    }),
   ],
-  commands: [
-    {
-      id: 'secrets.panel',
-      title: 'Secrets…',
-      run: (context) => context.openPanel('secrets'),
-    },
-  ],
+  commands: [{ id: 'secrets.panel', title: 'Secrets…', run: () => openSettings('secrets') }],
 })

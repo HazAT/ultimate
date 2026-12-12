@@ -1,4 +1,5 @@
-/** The Inbox's contract: what it is built from. Its points and readers are in ui.solid.tsx. */
+/** The inbox: one list of what waits on the user, open questions indexed from Messages beside its own items. */
 
-/** The Inbox answers questions with the questions extension's cards: without questions it stays off. */
-export const requires = ['questions']
+export { RunFailed } from './refs.ts'
+
+export const tier = 'core'

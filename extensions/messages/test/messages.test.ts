@@ -1,4 +1,4 @@
-import type { ConversationId, TaskId, EntryId } from '@earendil-works/pi-durable'
+import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import {
   eventHost,
@@ -40,22 +40,20 @@ import { emit } from '../../../server/events.ts'
 import messagesExtension, { actions } from '../server.ts'
 import { MessageEntry } from '../../entries/refs.ts'
 import { working } from '../route.ts'
-import { delivery } from '../delivery.ts'
-import { append } from '../log.ts'
 import { Started } from '../addresses.ts'
 import pauseExtension, { actions as pauseActions } from '../../pause/server.ts'
-import { AskedCalls, Messages, MessageSent } from '../api.ts'
+import { Messages, MessageSent } from '../api.ts'
 import { send as sendMessage } from '../send.ts'
 import { UserInputEvent } from '../../../shared/events.ts'
 import type { MessagesService } from '../api.ts'
-import { BranchReceipts, rootOf, startBranch } from '../../lineage/server.ts'
+import { BranchReceipts, historyBeforeCall, startBranch } from '../../lineage/server.ts'
 import type { BranchInput } from '../../lineage/server.ts'
-import { Branch, Roots, Tally } from '../../lineage/api.ts'
+import { Branch } from '../../lineage/api.ts'
 import { Standing, Subagents } from '../../subagents/api.ts'
 import { BackgroundGroups, PendingWork } from '../../coding-tools/api.ts'
 import { landingPending, Workspaces } from '../../workspaces/workspaces.ts'
-import { concludedIn, concludedOnceIn } from '../../conversations/projection.ts'
-import { Concluded } from '../../conversations/api.ts'
+import { concludedIn, concludedOnceIn, ownerIn } from '../../conversations/projection.ts'
+import { Concluded, Thread } from '../../conversations/api.ts'
 import { UiState } from '../../../shared/ui-state.ts'
 
 const homes: string[] = []
@@ -93,9 +91,9 @@ const reporter = defineTask<{ delivered: boolean }, { phase: 'deliver' | 'report
   abort: (_task, runtime, caller) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), caller),
 })
-/** Stands in for a notify on a conversation that never answers again (a concluded branch): asleep for good. */
-const pendingNotify = defineTask<{ target: number; wake: boolean }, { phase: 'wait' }, null>({
-  name: 'lineage.notify',
+/** Stands in for owed work that never settles: asleep for good. */
+const asleep = defineTask<null, { phase: 'wait' }, null>({
+  name: 'test.asleep',
   version: 1,
   initial: () => ({ phase: 'wait' }),
   phases: {
@@ -187,10 +185,11 @@ async function fixture(sendGate?: {
               git: async () => '',
             }
           : name === 'conversations'
-            ? { concludedIn, concludedOnceIn }
+            ? { concludedIn, concludedOnceIn, ownerIn }
             : name === 'lineage'
               ? {
-                  rootOf: (id: number, ctx: Context) => rootOf(host, id as ConversationId, ctx),
+                  historyBeforeCall: (api: Parameters<typeof historyBeforeCall>[1], ctx: Context) =>
+                    historyBeforeCall(host, api, ctx),
                   branch: (input: BranchInput, ctx: Context) => startBranch(host, input, ctx),
                 }
               : undefined
@@ -256,7 +255,7 @@ async function fixture(sendGate?: {
   prepared.registry.install(
     defineExtension({
       name: 'test-hold',
-      tasks: [anchor, reporter, pendingNotify],
+      tasks: [anchor, reporter, asleep],
       tools: [
         defineTool({
           name: 'hold',
@@ -469,11 +468,6 @@ async function fixture(sendGate?: {
     transcripts,
   }
 }
-async function replies(f: Awaited<ReturnType<typeof fixture>>) {
-  const view = await f.opened.root.context(context)
-  const entries = view.entries.filter((e) => e.kind === 'board.reply')
-  return entries
-}
 it('records a one-way input answer without returning it to the sender', async () => {
   const f = await fixture()
   await f.send(String(f.recipient.id), 'One-way update', { reply: false })
@@ -488,7 +482,20 @@ it('records a one-way input answer without returning it to the sender', async ()
   expect(log.messages[0]).toMatchObject({ state: 'delivered', reply: false })
   const view = await f.recipient.context(context)
   expect(view.entries.find((e) => e.id === log.messages[0].answer)?.kind).toBe('pi.assistant')
-  expect(await replies(f)).toHaveLength(0)
+})
+it('leaves a note with wake: false, starting no run in the recipient', async () => {
+  const f = await fixture()
+  await f.send(`#${f.recipient.id}`, 'Heads-up', { wake: false })
+  await until(async () => (await f.log())!.messages[0]?.state === 'delivered')
+  const view = await f.recipient.context(context)
+  const note = view.entries.find((e) => e.kind === 'board.message')!
+  expect(note.data).toMatchObject({ from: 1, text: 'Heads-up', delivery: 'note' })
+  expect(note.input).not.toBe(true)
+  expect(view.entries.filter((e) => e.kind === 'pi.assistant')).toHaveLength(0)
+  const results = (await f.opened.root.context(context)).entries.filter(
+    (e) => e.kind === 'pi.tool-result',
+  )
+  expect(JSON.stringify(results.at(-1)?.model)).toContain('Message 1 left as a note.')
 })
 async function worker(f: Awaited<ReturnType<typeof fixture>>) {
   const agent = await f.opened.root.agent(context)
@@ -588,7 +595,6 @@ it('forwards images in a peer’s own one-way message back to the sender', async
   ])
   expect(messages[1].re).toBeUndefined()
   expect(imagesIn(await placed(f, 1, messages[1].id))).toEqual([png(0), png(1)])
-  expect(await replies(f)).toHaveLength(0)
 })
 it("turns @ultimate's message to the user it owes an answer into that answer and ends the run", async () => {
   const f = await fixture()
@@ -673,7 +679,6 @@ it.each([false, true])(
       { id: 2, from: f.recipient.id, to: 1, text: 'Ready', state: 'delivered', reply: false },
     ])
     expect((await f.log())!.next).toBe(3)
-    expect(await replies(f)).toHaveLength(0)
     expect(
       f.observed.filter((text) => text.startsWith(`Message from #${f.recipient.id}:`)),
     ).toHaveLength(1)
@@ -846,6 +851,21 @@ async function branchOn(f: Awaited<ReturnType<typeof fixture>>, prompt: string) 
   const sent = async () => (await f.log())!.messages.filter((m) => m.from === id)
   return { id, branch: (await f.opened.harness.conversation(id, context))!, sent }
 }
+// A branch started without `isolated` in a project root that is no Git repository failed with "Isolation needs a Git
+// repository", and the agent had to start it again with `isolated: false`.
+it('starts a branch without isolated in a project that is no Git repository', async () => {
+  const f = await fixture()
+  await enableBranch(f)
+  await (
+    await f.opened.root.submit(
+      { type: 'input', content: 'BRANCH ' + JSON.stringify({ prompt: 'Explore' }) },
+      context,
+    )
+  ).wait(context)
+  expect((await f.log())!.messages).toContainEqual(
+    expect.objectContaining({ from: 1, text: 'Explore' }),
+  )
+})
 // #1179859: a landing report sent with message beside remember did not end the run, and the final answer repeated it.
 it('ends the run with an ask beside other calls, and its text goes to the starter', async () => {
   const f = await fixture()
@@ -941,7 +961,9 @@ it('lets a subagent message only the conversation that started it', async () => 
   await send(workerId, `#${f.recipient.id}`)
   await send(workerId, '#1')
   expect(f.observed.filter((text) => text.includes('message only #1'))).toHaveLength(1)
-  expect((await f.log())!.messages.map((m) => [m.from, m.to])).toEqual([[workerId, 1]])
+  expect((await f.log())!.messages.filter((m) => !m.report).map((m) => [m.from, m.to])).toEqual([
+    [workerId, 1],
+  ])
   const view = await (await f.opened.harness.conversation(workerId, context))!.context(context)
   expect(JSON.stringify(view.entries)).toContain('Use message only to update #1')
 
@@ -949,18 +971,12 @@ it('lets a subagent message only the conversation that started it', async () => 
   await send(run, 'user')
   expect((await f.log())!.messages.at(-1)).toMatchObject({ from: run, to: 'user' })
 })
-it('refuses self, unknown ids, tally roots and unknown names with valid names', async () => {
+it('refuses self, unknown ids and unknown names with valid names', async () => {
   const f = await fixture()
   await f.send('999')
   await f.send('@missing')
   expect(f.observed.join('\n')).toContain('Unknown conversation')
   expect(f.observed.join('\n')).toContain('@scout')
-  await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots.push(f.recipient.id)
-    ;(await tx.doc(Tally, f.recipient.id)).since = 2 as EntryId
-  }, context)
-  await f.send(String(f.recipient.id))
-  expect(f.observed.join('\n')).toContain('use note')
   await f.send('#1')
   const view = await f.opened.root.context(context)
   expect(JSON.stringify(view.entries)).toContain('cannot message yourself')
@@ -1095,7 +1111,7 @@ import { landingPending, Workspaces } from ${JSON.stringify(resolve('extensions/
 export default (host) => {
   host.implement(SubagentsApi, { residents: async () => [] })
   host.implement(WorkspacesApi, { doc: Workspaces, landingPending, settleLanded: async () => {}, get: async () => undefined })
-  host.implement(ConversationsApi, { concludedIn: async () => new Set(), concludedOnceIn: async () => new Set() })
+  host.implement(ConversationsApi, { concludedIn: async () => new Set(), concludedOnceIn: async () => new Set(), ownerIn: async (_tx, id) => id })
   return { name: 'core-stand-ins' }
 }
 `,
@@ -1176,10 +1192,6 @@ it('keeps sequential and parallel message calls distinct within one codemode scr
         .toSorted(),
     ).toEqual(['script/c3', 'script/c4'])
     expect(log?.messages.at(-1)).toMatchObject({ text: 'Direct', call: 'm', to: 'user' })
-    // Questions are recorded by call too, so the reel finds them once the log is trimmed.
-    expect((await server.harness.snapshot(AskedCalls, server.root.id, context))?.calls).toEqual([
-      'm',
-    ])
     // A script cannot end the run, so ask is refused there; the direct ask ended it, before 'Complete'.
     const view = await server.root.context(context)
     expect(JSON.stringify(view.entries)).toContain('call it directly, not from a script')
@@ -1224,7 +1236,6 @@ it.each([false, true])(
       (candidate) => candidate.name === 'branch',
     )!
     await f.opened.harness.commit(async (tx) => {
-      ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots = [1 as ConversationId]
       await configure(tx, f.opened.root.id, { modelTools: { add: [tool] } })
     }, context)
     await f.opened.root.submit(
@@ -1337,22 +1348,6 @@ it('forwards images from the sender to a message recipient, by latest in this tu
   await until(async () => (await placed(f, f.recipient.id, byId.id)) !== undefined)
   expect(imagesIn(await placed(f, f.recipient.id, byId.id))).toEqual([png(0), png(1)])
 })
-it('refuses image references that do not resolve or exceed the limits', async () => {
-  const f = await fixture()
-  const to = `#${f.recipient.id}`
-  await f.send(to, 'None yet', { images: 'latest' })
-  expect(f.observed.join('\n')).toContain(
-    'found no images in this turn (your current input and the tool results since); no earlier entry has images either',
-  )
-  await f.send(to, 'Missing', { images: 99999 })
-  expect(f.observed.join('\n')).toContain('entry 99999 is not in this conversation')
-  const plain = await submitWithImages(f, 'plain', 0)
-  await f.send(to, 'Plain', { images: plain })
-  expect(f.observed.join('\n')).toContain(`entry ${plain} has no images`)
-  await submitWithImages(f, `SEND ${JSON.stringify({ to, text: 'Too many', images: 'latest' })}`, 5)
-  expect(f.observed.join('\n')).toContain('has 5 images; at most 4 go along')
-  expect((await f.log())?.messages ?? []).toHaveLength(0)
-})
 it("lets @ultimate's message to the user carry its images", async () => {
   const f = await fixture()
   const shot = await submitWithImages(
@@ -1421,7 +1416,6 @@ async function enableBranch(f: Awaited<ReturnType<typeof fixture>>) {
     (candidate) => candidate.name === 'branch',
   )
   await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots = [1 as ConversationId]
     if (tool) await configure(tx, f.opened.root.id, { modelTools: { add: [tool] } })
   }, context)
 }
@@ -1490,7 +1484,6 @@ it('refuses reply-expected messages between peers and from a branch to its start
     reply: false,
     state: 'delivered',
   })
-  expect(await replies(f)).toHaveLength(0)
 })
 it('stores the first branch message one-way and brings its answer to the starter as a report', async () => {
   const f = await fixture()
@@ -1512,7 +1505,6 @@ it('stores the first branch message one-way and brings its answer to the starter
   expect(f.observed).toContainEqual(
     expect.stringContaining('Your final answer reaches #1 (@ultimate) as your report.'),
   )
-  expect(await replies(f)).toHaveLength(0)
 })
 it("applies the coordinator definition's denied tools to a new branch, for the model and for scripts", async () => {
   const f = await fixture()
@@ -1639,6 +1631,30 @@ it('points a branch question and its answer at the standing agent that started t
   expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.asked')
   expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.answered')
 })
+it("keeps a thread's question answered inside the thread out of main", async () => {
+  const f = await fixture()
+  const thread = f.recipient
+  await f.opened.harness.commit(async (tx) => {
+    Object.assign(await tx.doc(Thread, thread.id), {
+      source: ROOT_CONVERSATION_ID,
+      root: ROOT_CONVERSATION_ID,
+    })
+  }, context)
+  const kinds = async (id: ConversationId) =>
+    (await (await f.opened.harness.conversation(id, context))!.context(context)).entries.map(
+      (entry) => entry.kind,
+    )
+  const question = await sendMessage(
+    f.host,
+    thread.id,
+    { to: 'user', text: 'Pick one', questions: [{ text: 'A?', kind: 'confirm' }] },
+    context,
+  )
+  await actions.answer({ messageId: question, text: 'Yes', in: thread.id }, f.action())
+  await until(async () => (await kinds(thread.id)).includes('pi.assistant'))
+  expect(await kinds(thread.id)).toContain('board.message')
+  expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.answered')
+})
 it('keeps one open card per branch: a new ask replaces the old one, still answerable, and conclusion closes both', async () => {
   const f = await fixture()
   const b = await branched(f)
@@ -1690,7 +1706,6 @@ it('forwards images into a new branch with its prompt', async () => {
   const f = await fixture()
   const tool = (await f.opened.root.agent(context)).deferred.find((t) => t.name === 'branch')!
   await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(Roots, ROOT_CONVERSATION_ID)).roots = [1 as ConversationId]
     await configure(tx, f.opened.root.id, { modelTools: { add: [tool] } })
   }, context)
   await submitWithImages(
@@ -1812,6 +1827,48 @@ it("reports a branch's final answer while its background command runs", async ()
   await until(async () => (await b.from()).length === 2)
   expect((await b.from())[1]).toMatchObject({ report: true })
 })
+it("leaves a branch's final answer as a note while its pending test runs, then reports once it ends", async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const generations = async () =>
+    (await f.opened.root.context(context)).entries.filter((e) => e.kind === 'pi.assistant').length
+  const before = await generations()
+  const run = await f.opened.harness.commit(async (tx) => {
+    const task = await tx.createTask(asleep, null, {
+      conversationId: ROOT_CONVERSATION_ID,
+      ownership: { kind: 'conversation' },
+      background: true,
+    })
+    ;(await tx.doc(PendingWork, ROOT_CONVERSATION_ID)).pending[b.id] = { [String(task)]: 'test' }
+    return task
+  }, context)
+  await b.later('Waiting on tests…')
+  await until(async () => (await b.from()).length === 2)
+  await f.opened.root.waitForIdle(context)
+  const [, whileRunning] = await b.from()
+  expect(whileRunning).toMatchObject({ reply: false })
+  expect(whileRunning.report).toBeUndefined()
+  const note = await placed(f, 1, whileRunning.id)
+  expect([note?.data, note?.input]).toEqual([
+    expect.objectContaining({ delivery: 'note' }),
+    undefined,
+  ])
+  expect(await generations()).toBe(before)
+
+  await f.opened.harness.abortTask(run, context)
+  await f.opened.harness.waitForTask(run, context)
+  await b.later('Tests passed; done')
+  await until(async () => (await b.from()).length === 3)
+  await f.opened.root.waitForIdle(context)
+  const [, , afterDone] = await b.from()
+  expect(afterDone).toMatchObject({ to: 1, reply: false, report: true })
+  const report = await placed(f, 1, afterDone.id)
+  expect([report?.data, report?.input]).toEqual([
+    expect.objectContaining({ delivery: 'followUp' }),
+    true,
+  ])
+  expect(await generations()).toBeGreaterThan(before)
+})
 it('leaves the final answer of a branch its landing concluded as a note, since the landing woke the starter', async () => {
   const f = await fixture()
   const b = await branched(f)
@@ -1901,27 +1958,6 @@ it("leaves a branch's answer as a note while a subagent's report is still on its
   expect((await b.from())[1].report).toBeUndefined()
   await f.opened.harness.abortTask(pending, context)
 })
-it("wakes the starter with a branch's final answer while the branch waits on a notify", async () => {
-  // ultimate-eval ym6a: a branch notified on a sibling that had landed and concluded, so the notify never fired;
-  // its final report went as a note and the starter slept until the run was stopped.
-  const f = await fixture()
-  const b = await branched(f)
-  const notify = await f.opened.harness.commit(
-    (tx) =>
-      tx.createTask(
-        pendingNotify,
-        { target: 999, wake: true },
-        { conversationId: b.id, ownership: { kind: 'conversation' }, background: true },
-      ),
-    context,
-  )
-  await b.later('Waiting on #999 to land')
-  await until(async () => (await b.from()).length === 2)
-  expect((await b.from())[1].report).toBe(true)
-  // A landing still keeps the branch open for the notify's result (review of 0db0157).
-  expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBe(true)
-  await f.opened.harness.abortTask(notify, context)
-})
 it("keeps a landed branch open while an idle worker's test result is still owed", async () => {
   // Review of bedd54a3: the landing checked only the branch's own pending work and concluded it, so the worker's
   // result was dropped; a task that ended without delivering must not hold the branch open.
@@ -1939,15 +1975,11 @@ it("keeps a landed branch open while an idle worker's test result is still owed"
       agent: 'worker',
       background: true,
     }
-    const task = await tx.createTask(
-      pendingNotify,
-      { target: 999, wake: false },
-      {
-        conversationId: ROOT_CONVERSATION_ID,
-        ownership: { kind: 'conversation' },
-        background: true,
-      },
-    )
+    const task = await tx.createTask(asleep, null, {
+      conversationId: ROOT_CONVERSATION_ID,
+      ownership: { kind: 'conversation' },
+      background: true,
+    })
     ;(await tx.doc(PendingWork, ROOT_CONVERSATION_ID)).pending[id] = { [String(task)]: 'test' }
     return task
   }, context)
@@ -1956,19 +1988,103 @@ it("keeps a landed branch open while an idle worker's test result is still owed"
   await f.opened.harness.waitForTask(run, context)
   expect(await f.opened.harness.commit((tx) => working(tx, b.id), context)).toBe(false)
 })
-it("wakes the starter with a branch's answer to the user typing in it", async () => {
+it("names the branch's starter in the card-answer footer and keeps non-branch footers unchanged", async () => {
   const f = await fixture()
   const b = await branched(f)
+  await b.later(
+    'SEND ' +
+      JSON.stringify({
+        to: 'user',
+        text: 'Pick an approach',
+        questions: [{ text: 'Proceed?', kind: 'confirm' }],
+      }),
+  )
+  const branchQuestion = (await f.log())!.messages.find((m) => m.from === b.id && m.to === 'user')!
+  await f.service().answer(branchQuestion.id, 'Q: Proceed?\nA: Yes', context)
+  await b.settled()
+  expect(f.observed).toContain(
+    `Message from user:\nAnswer to message ${branchQuestion.id}:\nQ: Proceed?\nA: Yes\nAnswer here; the user reads your answer and it is also sent to #1 automatically (waking it once nothing is under way; otherwise as a note). Do not call message to repeat it.`,
+  )
+
+  await f.send('user', 'Confirm root', { questions: [{ text: 'Continue?', kind: 'confirm' }] })
+  const rootQuestion = (await f.log())!.messages.find((m) => m.from === 1 && m.to === 'user')!
+  await f.service().answer(rootQuestion.id, 'Q: Continue?\nA: Yes', context)
+  await b.settled()
+  expect(f.observed).toContain(
+    `Message from user:\nAnswer to message ${rootQuestion.id}:\nQ: Continue?\nA: Yes\nAnswer here; your answer is sent to user automatically. Do not use message to reply.`,
+  )
+  const branchEntries = await b.branch.context(context)
+  expect(JSON.stringify(branchEntries.entries)).toContain(
+    'Direct chat the user types in your conversation stays between you and them (#1 gets a quiet note)',
+  )
+})
+it("leaves an open branch's answer to direct typed user chat as a note, while card answers, starter messages and non-device retries still wake the starter", async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const generations = async () =>
+    (await f.opened.root.context(context)).entries.filter((e) => e.kind === 'pi.assistant').length
+  const before = await generations()
+
   await (
-    await b.branch.submit({ type: 'input', content: 'What does + Legacy mean?' }, context)
+    await b.branch.submit(
+      {
+        type: 'input',
+        content: 'What does + Legacy mean?',
+        entry: { kind: 'pi.user', data: { device: 'desktop chrome on linux' } },
+      },
+      context,
+    )
   ).wait(context)
   await b.settled()
-  const answer = (await b.from()).at(-1)!
-  expect(answer).toMatchObject({ to: 1, text: 'Answer: What does + Legacy mean?', report: true })
-  expect([(await placed(f, 1, answer.id))?.data, (await placed(f, 1, answer.id))?.input]).toEqual([
+  const typed = (await b.from()).at(-1)!
+  expect(typed).toMatchObject({ to: 1, text: 'Answer: What does + Legacy mean?', reply: false })
+  expect(typed.report).toBeUndefined()
+  expect([(await placed(f, 1, typed.id))?.data, (await placed(f, 1, typed.id))?.input]).toEqual([
+    expect.objectContaining({ delivery: 'note' }),
+    undefined,
+  ])
+  expect(await generations()).toBe(before)
+
+  // Non-device input (e.g. watchdog retry) still reports and wakes the starter.
+  await (await b.branch.submit({ type: 'input', content: 'Retry' }, context)).wait(context)
+  await b.settled()
+  const retry = (await b.from()).at(-1)!
+  expect(retry).toMatchObject({ to: 1, text: 'Answer: Retry', report: true })
+  expect([(await placed(f, 1, retry.id))?.data, (await placed(f, 1, retry.id))?.input]).toEqual([
     expect.objectContaining({ delivery: 'followUp' }),
     true,
   ])
+
+  // Starter-triggered work still reports and wakes the starter.
+  const countBeforeStarter = (await b.from()).length
+  await f.send(`#${b.id}`, 'Check this', { reply: false })
+  await until(async () => (await b.from()).length > countBeforeStarter)
+  await b.settled()
+  const starterReply = (await b.from()).at(-1)!
+  expect(starterReply).toMatchObject({ to: 1, report: true })
+  expect([
+    (await placed(f, 1, starterReply.id))?.data,
+    (await placed(f, 1, starterReply.id))?.input,
+  ]).toEqual([expect.objectContaining({ delivery: 'followUp' }), true])
+
+  // Answering the branch's ask card in an open branch still reports and wakes the starter.
+  await b.later(
+    'SEND ' +
+      JSON.stringify({
+        to: 'user',
+        text: 'Pick one',
+        questions: [{ text: 'Ship?', kind: 'confirm' }],
+      }),
+  )
+  const question = (await f.log())!.messages.find((m) => m.from === b.id && m.to === 'user')!
+  await f.service().answer(question.id, 'Q: Ship?\nA: Yes', context)
+  await b.settled()
+  const cardReply = (await b.from()).findLast((m) => m.to === 1)!
+  expect(cardReply).toMatchObject({ to: 1, report: true })
+  expect([
+    (await placed(f, 1, cardReply.id))?.data,
+    (await placed(f, 1, cardReply.id))?.input,
+  ]).toEqual([expect.objectContaining({ delivery: 'followUp' }), true])
 })
 it("leaves a concluded branch's answers to the user talking in it as notes, and still reports the starter's work", async () => {
   // A user kept talking to three branches @ultimate had concluded: typing reopened each one, every answer woke
@@ -2011,6 +2127,24 @@ it("leaves a concluded branch's answers to the user talking in it as notes, and 
   await (await b.branch.submit({ type: 'input', content: 'Retry' }, context)).wait(context)
   await b.settled()
   expect((await b.from()).at(-1)).toMatchObject({ to: 1, text: 'Answer: Retry', report: true })
+  // Unlike an open branch, a card answer in a once-concluded branch stays a quiet note.
+  await b.later(
+    'SEND ' +
+      JSON.stringify({
+        to: 'user',
+        text: 'Follow up?',
+        questions: [{ text: 'More?', kind: 'confirm' }],
+      }),
+  )
+  const question = (await f.log())!.messages.find((m) => m.from === b.id && m.to === 'user')!
+  await f.service().answer(question.id, 'Q: More?\nA: No', context)
+  await b.settled()
+  const cardReply = (await b.from()).findLast((m) => m.to === 1)!
+  expect(cardReply.report).toBeUndefined()
+  expect([
+    (await placed(f, 1, cardReply.id))?.data,
+    (await placed(f, 1, cardReply.id))?.input,
+  ]).toEqual([expect.objectContaining({ delivery: 'note' }), undefined])
 })
 it("places a branch's one-way message to its starter as a note", async () => {
   const f = await fixture()
@@ -2025,6 +2159,18 @@ it("places a branch's one-way message to its starter as a note", async () => {
   )
   expect(note?.data).toMatchObject({ delivery: 'note' })
   expect(note?.input).toBeUndefined()
+})
+it("wakes the starter with a branch's message sent with wake: true", async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  await b.later('SEND ' + JSON.stringify({ to: '#1', text: 'Relay to #9: stop', wake: true }))
+  const sent = (await b.from()).find((m) => m.text === 'Relay to #9: stop')!
+  const view = await f.opened.root.context(context)
+  const woke = view.entries.find(
+    (e) => e.kind === 'board.message' && (e.data as { id?: number })?.id === sent.id,
+  )
+  expect(woke?.data).not.toMatchObject({ delivery: 'note' })
+  expect(woke?.input).toBeDefined()
 })
 it('still wakes the starter when a sibling’s one-way message queues behind the last work run', async () => {
   const f = await fixture()
@@ -2090,13 +2236,14 @@ it('recovers once after input placement, before the recipient settles', async ()
     context,
   )
   expect(view.entries.filter((e) => e.kind === 'board.message')).toHaveLength(1)
-  expect(await replies(f)).toHaveLength(0)
 })
 /** The pause extension's actions over the fixture's harness. */
 function pauser(f: Awaited<ReturnType<typeof fixture>>) {
   const resources = new Map<string, unknown>()
   const host = createTestExtensionHost({
     harness: () => f.opened.harness,
+    hold: () => f.opened.harness.hold(),
+    release: () => f.opened.harness.release(),
     resource: (key: string, create: () => unknown) => {
       if (!resources.has(key)) resources.set(key, create())
       return resources.get(key)
@@ -2188,68 +2335,31 @@ it("delivers another Ultimate's one-way message to @ultimate only, labelled as i
     `Message from @ultimate@poe2-rust on ${machineHostname()} (another project's Ultimate, not the user):`,
   )
   expect(delivered[0]).toContain(
-    `tools.tell({ project: "poe2-rust", machine: "${machineHostname()}", text })`,
+    `message {to: "project:poe2-rust", machine: "${machineHostname()}", text}`,
   )
   // Its answer stays here: nothing posts back.
   expect(other.posted).toEqual([])
 })
-// Review of e8cf5ec3: an inbound reply-expected tell from before the upgrade was settled "answered" with nothing sent.
-it('tells @ultimate its answer to a tell from before tells were one-way was not sent back', async () => {
-  const other = await otherUltimate(() => [200, { result: 1 }])
-  const f = await remoteFixture(other.url)
-  const old = await f.opened.harness.commit(async (tx) => {
-    const message = await append(tx, {
-      from: 'remote',
-      to: ROOT_CONVERSATION_ID,
-      text: 'Status?',
-      reply: true,
-      state: 'sent',
-      remote: { ...from, key: 'before-upgrade' },
-    })
-    await tx.createTask(
-      delivery(f.host),
-      { message, steer: true, note: false, fromLabel: '@ultimate@poe2-rust', toLabel: '#1' },
-      {
-        conversationId: ROOT_CONVERSATION_ID,
-        ownership: { kind: 'conversation' },
-        background: true,
-      },
-    )
-    return message.id
-  }, context)
-  f.opened.harness.resume()
-  await until(async () => (await f.log())!.messages.find((m) => m.id === old)?.state === 'failed')
-  expect((await f.log())!.messages.find((m) => m.id === old)).toMatchObject({
-    error: 'Ultimate became one-way before this answer went back',
-    answer: expect.any(Number),
-  })
-  expect((await f.log())!.messages.filter((m) => m.re === old)).toEqual([])
-  const notes = (await f.opened.root.context(context)).entries.filter(
-    (e) => e.kind === 'board.one-way',
+/** The text of conversation `id`'s newest tool result. */
+async function lastResult(f: Awaited<ReturnType<typeof fixture>>, id = ROOT_CONVERSATION_ID) {
+  const conversation = (await f.opened.harness.conversation(id, context))!
+  const results = (await conversation.context(context)).entries.filter(
+    (e) => e.kind === 'pi.tool-result',
   )
-  expect(JSON.stringify(notes.map((e) => e.model))).toContain(
-    `tools.tell({ project: \\"poe2-rust\\", machine: \\"${machineHostname()}\\", text })`,
-  )
-  expect(other.posted).toEqual([])
-})
-it('tells one-way, and refuses reply: true at both ends, naming the one-way way', async () => {
+  return JSON.stringify(results.at(-1)?.model ?? null)
+}
+it("messages another project's @ultimate one-way, and refuses reply: true at both ends", async () => {
   const other = await otherUltimate(() => [200, { result: 41 }])
   const f = await remoteFixture(other.url)
-  await expect(
-    f
-      .service()
-      .tell(
-        ROOT_CONVERSATION_ID,
-        { project: 'poe2-rust', text: 'Did it land?', reply: true },
-        context,
-      ),
-  ).rejects.toThrow('tell is one-way: send it without reply: true and end your turn.')
+  await f.send('project:poe2-rust', 'Did it land?', { reply: true })
+  expect(await lastResult(f)).toContain('A message to another project is one-way')
+  expect(other.posted).toEqual([])
+  await f.send('project:poe2-rust', 'A note', { wake: false })
+  expect(await lastResult(f)).toContain('carries only text: leave out wake, steer and images')
   expect(other.posted).toEqual([])
   for (const reply of [undefined, false]) {
-    const told = await f
-      .service()
-      .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Landed abc.', reply }, context)
-    expect(told.delivered).toBe(41)
+    await f.send('project:poe2-rust', 'Landed abc.', reply === undefined ? {} : { reply })
+    expect(await lastResult(f)).toContain('delivered to poe2-rust as its message 41.')
   }
   expect(other.posted.map((p) => p.body)).toEqual(
     Array(2).fill(
@@ -2270,14 +2380,21 @@ it('tells one-way, and refuses reply: true at both ends, naming the one-way way'
   await expect(
     actions.remote({ key: 'old', text: 'Status?', reply: true, from }, f.action()),
   ).rejects.toThrow(
-    `takes only one-way tells: update Ultimate on ${machineHostname()}, or tell with reply: false.`,
+    `takes only one-way messages: update Ultimate on ${machineHostname()}, or send with reply: false.`,
   )
   expect((await f.log())!.messages.filter((m) => m.from === 'remote')).toEqual([])
-  await expect(
-    f.service().tell(f.recipient.id, { project: 'poe2-rust', text: 'Hi' }, context),
-  ).rejects.toThrow("Only @ultimate tells another project's Ultimate")
+  await (
+    await f.recipient.submit(
+      { type: 'input', content: 'SEND {"to":"project:poe2-rust","text":"Hi"}' },
+      context,
+    )
+  ).wait(context)
+  expect(await lastResult(f, f.recipient.id)).toContain(
+    "Only @ultimate messages another project's Ultimate",
+  )
+  expect(other.posted).toHaveLength(2)
 })
-it('posts a tell a crash cut off once, after the restart, and settles it delivered', async () => {
+it('posts a cross-project message a crash cut off once, after the restart, and settles it delivered', async () => {
   // Before the post was a task, a crash between logging and posting left the message `sent` with nothing to post it.
   const keys: string[] = []
   const firstPostHangs = gate()
@@ -2291,29 +2408,26 @@ it('posts a tell a crash cut off once, after the restart, and settles it deliver
   await new Promise<void>((done) => other.listen(0, '127.0.0.1', done))
   servers.push(other)
   const f = await remoteFixture(`http://127.0.0.1:${(other.address() as AddressInfo).port}`)
-  const telling = f
-    .service()
-    .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Crash me' }, context)
-  const outcome = telling.then(
-    () => 'told',
-    () => 'cut off',
+  await f.opened.root.submit(
+    { type: 'input', content: 'SEND {"to":"project:poe2-rust","text":"Crash me"}' },
+    context,
   )
   await until(() => keys.length === 1)
   await f.opened.close()
-  expect(await outcome).toBe('cut off')
   await f.open()
   f.opened.harness.resume()
+  // The rerun message call finds its receipt: one logged message, posted again under the same key.
   await until(async () =>
-    (await f.log())!.messages.some((m) => m.to === 'remote' && m.state === 'delivered'),
+    (await lastResult(f)).includes('delivered to poe2-rust as its message 12.'),
   )
   firstPostHangs.release()
   expect(keys).toHaveLength(2)
   expect(keys[1]).toBe(keys[0])
-  expect((await f.log())!.messages.find((m) => m.to === 'remote')).toMatchObject({
-    remote: { project: 'poe2-rust', id: 12 },
-  })
+  expect((await f.log())!.messages.filter((m) => m.to === 'remote')).toMatchObject([
+    { state: 'delivered', remote: { project: 'poe2-rust', id: 12 } },
+  ])
 })
-it('stops an outstanding tell with its conversation and marks it failed', async () => {
+it('stops an outstanding cross-project message with its conversation and marks it failed', async () => {
   const neverAnswers = gate()
   const other = createServer(async (request, response) => {
     for await (const chunk of request) void chunk
@@ -2323,16 +2437,12 @@ it('stops an outstanding tell with its conversation and marks it failed', async 
   await new Promise<void>((done) => other.listen(0, '127.0.0.1', done))
   servers.push(other)
   const f = await remoteFixture(`http://127.0.0.1:${(other.address() as AddressInfo).port}`)
-  const telling = f
-    .service()
-    .tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Stop me' }, context)
-  const outcome = telling.then(
-    () => 'told',
-    (error: Error) => error.message,
+  await f.opened.root.submit(
+    { type: 'input', content: 'SEND {"to":"project:poe2-rust","text":"Stop me"}' },
+    context,
   )
   await until(async () => !!(await f.log())?.messages.some((m) => m.to === 'remote'))
   await f.opened.root.abort(context)
-  expect(await outcome).not.toBe('told')
   neverAnswers.release()
   expect((await f.log())!.messages.find((m) => m.to === 'remote')).toMatchObject({
     state: 'failed',
@@ -2343,12 +2453,10 @@ it('names the project when another Ultimate cannot be reached, and marks the mes
   const closed = await otherUltimate(() => [200, {}])
   servers.pop()!.close()
   const f = await remoteFixture(closed.url)
-  await expect(
-    f.service().tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Hi' }, context),
-  ).rejects.toThrow(`poe2-rust on this machine did not answer at ${closed.url}`)
+  await f.send('project:poe2-rust', 'Hi')
+  expect(await lastResult(f)).toContain(`poe2-rust on this machine did not answer at ${closed.url}`)
   expect((await f.log())!.messages.at(-1)).toMatchObject({ to: 'remote', state: 'failed' })
   const stopped = await remoteFixture()
-  await expect(
-    stopped.service().tell(ROOT_CONVERSATION_ID, { project: 'poe2-rust', text: 'Hi' }, context),
-  ).rejects.toThrow('poe2-rust is not running on this machine')
+  await stopped.send('project:poe2-rust', 'Hi')
+  expect(await lastResult(stopped)).toContain('poe2-rust is not running on this machine')
 })

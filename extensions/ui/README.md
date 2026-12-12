@@ -5,7 +5,7 @@ The UI change log on the System surface: every change to stored UI state, who ma
 The server records it, in the commit that writes it (`ChangedEvent` in `shared/events.ts`, emitted by the core):
 
 - a `/api/ui` post sets or deletes a key (every `useUiState`/`useExtensionUiState` write): one `ui.changed` per key whose stored value changed, except `shell.*` keys, the user's own navigation, which `ui.navigated` already covers;
-- an action's own write, when the action records it with `ctx.uiChanged(tx, { key, value, previous })` (keep-warm's `set` records `keep-warm.on`).
+- an action's own write, when the action records it with `ctx.uiChanged(tx, { key, value, previous })`.
 
 Opening and closing a popover, hover and focus change nothing stored, so they are never recorded. Nothing in the browser observes or batches changes: a write and its event cannot be lost apart.
 

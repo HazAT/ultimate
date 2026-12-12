@@ -13,7 +13,7 @@ import { dialogs, pickerTarget } from './state.web.ts'
 import type { ModelInfo, ModelPick, ThinkingLevel } from './state.web.ts'
 
 const toolbarButton =
-  'flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-md px-2 font-mono text-[11.5px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-open:bg-accent data-open:text-foreground'
+  'flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-md px-2 font-mono text-[0.7188rem] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-open:bg-accent data-open:text-foreground'
 const Down = () => <ChevronDown class="size-3 shrink-0 opacity-60 @max-md:hidden" />
 
 export function PickControl(props: { pick: ModelPick }) {
@@ -233,7 +233,7 @@ function Options(props: {
             <Button
               aria-current={family().name === props.family ? 'true' : undefined}
               aria-label={`${family().name} family`}
-              class="flex h-7 w-full items-center justify-start gap-2 rounded-sm px-2 text-left text-[12px] font-normal"
+              class="flex h-7 w-full items-center justify-start gap-2 rounded-sm px-2 text-left text-[0.75rem] font-normal"
               data-pending={pending() === `family/${family().name}` ? '' : undefined}
               disabled={pending() !== undefined}
               onClick={(_, details) => chooseFamily(family(), details.source)}
@@ -249,7 +249,7 @@ function Options(props: {
               />
               <FamilyDot color={family().color} />
               <span class="shrink-0 font-sans text-foreground">{familyTitle(family().name)}</span>
-              <span class="ml-auto truncate pl-3 text-[11px] text-muted-foreground">
+              <span class="ml-auto truncate pl-3 text-[0.6875rem] text-muted-foreground">
                 {[modelIdOf(runsOn(family())!), thinkingOf(family())].filter(Boolean).join(' · ')}
               </span>
             </Button>
@@ -259,7 +259,7 @@ function Options(props: {
       <Show when={props.current.byId}>
         <Button
           aria-label="Pick another model"
-          class="flex h-7 w-full items-center justify-start gap-2 rounded-sm px-2 text-left text-[12px] font-normal text-muted-foreground"
+          class="flex h-7 w-full items-center justify-start gap-2 rounded-sm px-2 text-left text-[0.75rem] font-normal text-muted-foreground"
           disabled={pending() !== undefined}
           onClick={(_, details) => openPicker(details.source)}
           size={null}
@@ -273,7 +273,7 @@ function Options(props: {
           </Show>
           <span class="shrink-0">Other model…</span>
           <Show when={!props.family && props.modelId}>
-            <span class="ml-auto truncate pl-3 text-[11px] text-brand">{props.modelId}</span>
+            <span class="ml-auto truncate pl-3 text-[0.6875rem] text-brand">{props.modelId}</span>
           </Show>
         </Button>
       </Show>
@@ -312,7 +312,7 @@ function Options(props: {
         )}
       </Show>
       <Show when={props.writes.error() || props.current.cycles}>
-        <div class="mt-1 flex items-center gap-1.5 border-t border-border/70 px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">
+        <div class="mt-1 flex items-center gap-1.5 border-t border-border/70 px-2 pt-1.5 pb-1 text-[0.6875rem] text-muted-foreground">
           <Show
             when={props.writes.error()}
             fallback={

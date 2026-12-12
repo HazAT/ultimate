@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink } from '@lucide/solid'
+import { Check, Copy } from '@lucide/solid'
 import { dynamic } from '@solidjs/web'
 import type { JSX } from '@solidjs/web'
 import { cn } from 'cn'
@@ -15,12 +15,6 @@ import {
 } from 'solid-js'
 import type { Component } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/dialog.solid.tsx'
 import {
   codeBlockRenderers,
   errorMessage,
@@ -41,6 +35,8 @@ import {
 } from './parse.ts'
 import type { Element, ElementContent } from './parse.ts'
 import { isMentionHref, splitMentions } from '../ai/mentions.ts'
+import { ExternalLinkDialog } from '../external-link-dialog.solid.tsx'
+import { ZoomImage } from '../image-viewer.solid.tsx'
 
 type Rendered = { extension: string; version: number; component: Component<never> }
 
@@ -72,7 +68,7 @@ function ContributionError(props: { extension: string; error: unknown; inner: JS
   return (
     <>
       <span
-        class="inline-flex max-w-72 items-center gap-1 rounded-sm bg-error/12 px-1.5 font-mono text-[11px] text-error"
+        class="inline-flex max-w-72 items-center gap-1 rounded-sm bg-error/12 px-1.5 font-mono text-[0.6875rem] text-error"
         data-extension-error={props.extension}
         title={errorMessage(props.error)}
       >
@@ -125,7 +121,6 @@ function ConfirmedLink(props: {
   attributes: Record<string, unknown>
 }) {
   const [open, setOpen] = createSignal(false)
-  const { copied, copy } = useCopy()
   return (
     <Show
       when={!props.href.startsWith('#')}
@@ -146,36 +141,7 @@ function ConfirmedLink(props: {
       >
         {props.children}
       </Button>
-      <Dialog onOpenChange={setOpen} open={open()}>
-        <DialogContent class="gap-0 overflow-hidden p-0 sm:max-w-md">
-          <div class="px-4 pt-4 pb-3">
-            <DialogTitle class="flex items-center gap-2 text-[14px] font-medium">
-              <ExternalLink aria-hidden="true" class="size-4" />
-              Open external link?
-            </DialogTitle>
-            <DialogDescription class="mt-1 text-[13px]">
-              You're about to visit an external website.
-            </DialogDescription>
-            <div class="mt-2 max-h-32 overflow-y-auto rounded-md bg-muted px-2.5 py-1.5 font-mono text-[12px] break-all">
-              {props.href}
-            </div>
-          </div>
-          <div class="flex justify-end gap-2 border-t border-border/70 bg-sidebar px-4 py-2">
-            <Button onClick={() => copy(props.href)} size="sm" variant="ghost">
-              {copied() ? 'Copied' : 'Copy link'}
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                window.open(props.href, '_blank', 'noreferrer')
-                setOpen(false)
-              }}
-            >
-              Open link
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ExternalLinkDialog href={open() ? props.href : undefined} onClose={() => setOpen(false)} />
     </Show>
   )
 }
@@ -355,6 +321,12 @@ const hrefOf = (node: Element) => {
   return typeof href === 'string' ? href : ''
 }
 
+const imageOf = (node: Element) => {
+  const { src, alt } = node.properties
+  if (typeof src !== 'string' || !src) return undefined
+  return { src, name: (typeof alt === 'string' && alt) || 'image' }
+}
+
 const onlyImage = (node: Element) =>
   node.tagName === 'p' &&
   node.children.length === 1 &&
@@ -415,7 +387,16 @@ function ElementNode(props: { node: Element; context: Context }): JSX.Element {
       </Match>
       <Match when={props.node.tagName === 'img'}>
         <span class="image">
-          <img alt="" {...attributes()} />
+          <Show
+            when={!props.context.inLink && imageOf(props.node)}
+            fallback={<img alt="" {...attributes()} />}
+          >
+            {(image) => (
+              <ZoomImage image={image()} label={`Zoom ${image().name} (${props.context.place})`}>
+                <img alt="" {...attributes()} />
+              </ZoomImage>
+            )}
+          </Show>
         </span>
       </Match>
       <Match when={onlyImage(props.node)}>{children()}</Match>

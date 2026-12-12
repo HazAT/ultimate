@@ -69,13 +69,13 @@ function Section(props: { provider: (typeof PROVIDERS)[number]; reading: Reading
     props.reading.windows.toSorted((a, b) => rank(a.name) - rank(b.name) || b.used - a.used)
   return (
     <section class="space-y-2 px-2 py-2" aria-label={`${props.provider.name} limits`}>
-      <header class="flex items-center gap-1.5 text-[12px] text-foreground">
+      <header class="flex items-center gap-1.5 text-[0.75rem] text-foreground">
         {props.provider.Mark({ class: 'size-3.5' })}
         <span>{props.provider.name}</span>
         <Show when={props.reading.plan}>
           {(plan) => <span class="text-muted-foreground capitalize">{plan()}</span>}
         </Show>
-        <span class="ml-auto text-[11px] text-muted-foreground/70">
+        <span class="ml-auto text-[0.6875rem] text-muted-foreground/70">
           {formatAgo(props.reading.at, props.now, { ago: true })}
         </span>
       </header>
@@ -83,7 +83,7 @@ function Section(props: { provider: (typeof PROVIDERS)[number]; reading: Reading
         {(window) => {
           const reset = () => hasReset(window(), props.now)
           return (
-            <div class="space-y-1 text-[11px]">
+            <div class="space-y-1 text-[0.6875rem]">
               <div class="flex items-baseline justify-between">
                 <span class="text-muted-foreground">{label(window().name)}</span>
                 <span
@@ -107,7 +107,7 @@ function Section(props: { provider: (typeof PROVIDERS)[number]; reading: Reading
       </For>
       <Show when={props.reading.error}>
         {(error) => (
-          <div class="text-[11px] text-muted-foreground/70">
+          <div class="text-[0.6875rem] text-muted-foreground/70">
             {props.reading.windows.length ? 'Last refresh failed' : 'Limits unavailable'}: {error()}
           </div>
         )}

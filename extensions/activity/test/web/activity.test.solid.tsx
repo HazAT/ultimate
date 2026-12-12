@@ -55,9 +55,6 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import { ExtensionName, ROOT, events } from '../../../../web/src/sdk/solid.ts'
-import { writerNow } from '../../../../web/src/sdk/writer.ts'
-import { provide } from '../../../../web/src/sdk/types.ts'
-import { Review } from '../../../workspaces/landing-points.web.ts'
 import { ActivityPanel } from '../../panel.solid.tsx'
 
 const agent = createAgent()
@@ -137,11 +134,10 @@ function rows(container: HTMLElement) {
   }))
 }
 
-it('renders the live rows and opens the landing at its entry, with Review using the same compare range', async ({
+it('renders the live rows and opens the landing at its entry and links its range on DiffsHub', async ({
   onTestFinished,
 }) => {
   const container = await mount([
-    event(1, 'lineage.rooted', 60 * 30, { id: 1, intent: 'Project context' }),
     event(2, 'lineage.branched', 90, { id: 12, from: 1, at: 7, intent: 'Build it' }),
     event(3, 'workspaces.landed', 5, {
       conversationId: 12,
@@ -175,31 +171,11 @@ it('renders the live rows and opens the landing at its entry, with Review using 
       text: expect.stringMatching(/#12.*from #1/),
       age: '1h',
     },
-    {
-      kind: 'lineage.rooted',
-      tone: null,
-      text: expect.stringMatching(/new root.*Project context.*#1/),
-      age: '1d',
-    },
   ])
   const compare = 'https://diffshub.com/example/ultimate/compare/9057c43...45a315f0'
   expect(
     container.querySelector('li[data-activity="workspaces.landed"] a')?.getAttribute('href'),
   ).toBe(compare)
-
-  const review = vi.fn<(spec: string, who: string) => void>()
-  await registry.setLoaders({
-    '/extensions/review/web.solid.tsx': async () => ({
-      default: {
-        provides: [provide(Review, (spec) => () => () => review(spec(), writerNow()))],
-      },
-    }),
-  })
-  flush()
-  const landing = container.querySelector('li[data-activity="workspaces.landed"]')!
-  await act('Review 9057c43...45a315f0', 'press')
-  expect(review).toHaveBeenCalledWith('9057c43...45a315f0', 'agent')
-  expect(landing.querySelector('a')?.getAttribute('href')).toBe(compare)
 
   const open = vi.fn<(value: unknown) => void>()
   onTestFinished(events.on('messages:open', open))
@@ -207,8 +183,8 @@ it('renders the live rows and opens the landing at its entry, with Review using 
   expect(open).toHaveBeenCalledExactlyOnceWith({ conversation: 12, entry: 40 })
   expect(uiState.get('shell.surface')).toBe('agent')
   expect(uiState.get('shell.conversation')).toBe(12)
-  await act('Open activity event 1:', 'press')
-  expect(uiState.get('shell.conversation')).toBe(1)
+  await act('Open activity event 2:', 'press')
+  expect(uiState.get('shell.conversation')).toBe(12)
   expect(open).toHaveBeenCalledTimes(1)
 })
 
@@ -219,11 +195,9 @@ it('filters problems and time through durable state, and offers System only when
     backup(3, 'started'),
     backup(4, 'done'),
     backup(5, 'failed'),
-    event(6, 'workspaces.check', 1, { command: 'pnpm check', result: 'flaky', ms: 1800 }),
-    event(7, 'automations.escalated', 1, { id: 'maintenance', reason: 'Needs attention' }),
+    event(6, 'workspaces.check', 1, { command: 'pnpm check', result: 'failed', ms: 1800 }),
   ])
   expect(rows(container).map(({ kind }) => kind)).toEqual([
-    'automations.escalated',
     'workspaces.check',
     'cloud.backup',
     'cloud.backup',
@@ -239,16 +213,16 @@ it('filters problems and time through durable state, and offers System only when
     expect.arrayContaining([
       'Activity filter',
       'Activity time range',
-      '4 problems: Show only problems',
+      '3 problems: Show only problems',
       'Load older activity',
     ]),
   )
 
-  await act('4 problems: Show only problems', 'press')
-  expect(rows(container).map(({ tone }) => tone)).toEqual(['error', 'warning', 'error', 'warning'])
-  expect(control('4 problems: Show only problems')).toBeUndefined()
+  await act('3 problems: Show only problems', 'press')
+  expect(rows(container).map(({ tone }) => tone)).toEqual(['error', 'error', 'warning'])
+  expect(control('3 problems: Show only problems')).toBeUndefined()
   await act('Activity time range', 'setValue', '24h')
-  expect(rows(container).map(({ tone }) => tone)).toEqual(['error', 'warning', 'error'])
+  expect(rows(container).map(({ tone }) => tone)).toEqual(['error', 'error'])
   await uiState.flush()
   const changes = write.mock.calls.flatMap(([request]) =>
     request.ops.map(({ key, value, who }) => ({ key, value, who })),
@@ -320,7 +294,7 @@ it('retains live rows pushed out during a pending page and starts fresh after ei
   expect(page).toHaveBeenNthCalledWith(
     3,
     {
-      kinds: ['ultimate.notice', 'workspaces.check', 'cloud.backup', 'automations.escalated'],
+      kinds: ['ultimate.notice', 'workspaces.check', 'cloud.backup'],
       before: 101,
       since: expect.any(String),
       limit: 50,

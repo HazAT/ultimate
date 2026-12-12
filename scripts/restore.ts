@@ -11,16 +11,7 @@ import { projectIdentity } from '../lib/project-identity.ts'
 import { readSecret } from '../lib/secrets.ts'
 import { projectHome } from '../lib/project-paths.ts'
 import { writeJson } from '../lib/json-file.ts'
-import { chapterKey, writeBackup as recordInstallation } from '../extensions/cloud/backup.ts'
-import {
-  chapterFiles,
-  chapterName,
-  CHAPTERS_FILE,
-  continueChapterIds,
-  FIRST_CHAPTER,
-  PENDING_CHAPTER,
-  readChapters,
-} from '../lib/chapters.ts'
+import { writeBackup as recordInstallation } from '../extensions/cloud/backup.ts'
 import { downloadSnapshot } from '../extensions/cloud/snapshot.ts'
 import type { Journal } from './reset.ts'
 import {
@@ -37,24 +28,17 @@ import {
 
 const SNAPSHOT_KEY = 'ULTIMATE_CLOUD_SNAPSHOT_KEY'
 const USAGE =
-  'Usage: pnpm restore [name|key] [--snapshot <id>] [--chapter <name>] [--dir <project dir>] [--yes] [--dry-run]'
+  'Usage: pnpm restore [name|key] [--snapshot <id>] [--dir <project dir>] [--yes] [--dry-run]'
 
 export function findProject(
   register: Register,
   query: string | undefined,
   key: string | undefined,
-  chapter = FIRST_CHAPTER,
 ) {
   const wanted = (query ?? key)?.toLowerCase()
-  const suffix = chapter === FIRST_CHAPTER ? '' : `@${chapter}`
-  const matches = register.projects.filter((project) => {
-    if (suffix ? !project.key.endsWith(suffix) : project.key.includes('@')) return false
-    return [
-      project.name,
-      suffix ? project.key.slice(0, -suffix.length) : project.key,
-      project.key,
-    ].some((value) => value.toLowerCase() === wanted)
-  })
+  const matches = register.projects.filter((project) =>
+    [project.name, project.key].some((value) => value.toLowerCase() === wanted),
+  )
   if (matches.length > 1)
     throw new Error(
       `${query} names ${matches.length} projects in the cloud: ${matches.map((project) => project.key).join(', ')}; use its key`,
@@ -73,18 +57,10 @@ export interface RestoreOptions {
   key: string
   id: string
   home: string
-  chapter?: string
   projectRoot: string
   backups: string
   now?: Date
 }
-
-const stateFilesExcludingOtherChapters = async (dir: string) =>
-  (await movable(dir)).filter(
-    (name) => !/^(chapters|chapters\.json|pending-chapter\.json)$/.test(name),
-  )
-
-type RestoreJournal = Journal & { chapter?: string }
 
 async function locked<T>(home: string, step: () => Promise<T>) {
   const lock = await lockHome(home, 'pnpm restore')
@@ -95,7 +71,7 @@ async function locked<T>(home: string, step: () => Promise<T>) {
   }
 }
 
-const journalBeforeMoves = (home: string, journal: RestoreJournal) =>
+const journalBeforeMoves = (home: string, journal: Journal) =>
   writeJson(join(home, JOURNAL), journal)
 const removeJournalLast = (home: string) => rm(join(home, JOURNAL))
 
@@ -109,13 +85,6 @@ export async function restore(o: RestoreOptions) {
           ? `A restore into ${o.home} was interrupted; run pnpm restore again to finish it`
           : `A reset of ${o.home} was interrupted; finish it with pnpm reset first`,
       )
-    if (existsSync(join(o.home, PENDING_CHAPTER)))
-      throw new Error(
-        `A chapter switch is pending in ${o.home}; start Ultimate once to finish it, then restore`,
-      )
-    const chapter = chapterName(o.chapter ?? (await readChapters(o.home)).active)
-    const files = chapterFiles(o.home, chapter)
-    await mkdir(files.dir, { recursive: true })
     const {
       database: verifiedDownload,
       manifest,
@@ -126,13 +95,12 @@ export async function restore(o: RestoreOptions) {
       secret: o.secret,
       key: o.key,
       id: o.id,
-      dir: files.dir,
+      dir: o.home,
       repo: o.projectRoot,
       root: o.projectRoot,
     })
-    const journal: RestoreJournal = {
-      ...(chapter !== FIRST_CHAPTER && { chapter }),
-      backup: backupFolder(o.backups, 'restore', files.dir, o.now),
+    const journal: Journal = {
+      backup: backupFolder(o.backups, 'restore', o.home, o.now),
       restore: {
         database: verifiedDownload,
         record: {
@@ -158,15 +126,15 @@ export async function restore(o: RestoreOptions) {
   })
 }
 
-async function replayRestoreSteps(home: string, journal: RestoreJournal) {
+async function replayRestoreSteps(home: string, journal: Journal) {
   const { backup, restore: replayableInstall } = journal
-  const chapter = journal.chapter ?? FIRST_CHAPTER
-  const { dir, database } = chapterFiles(home, chapter)
+  const dir = home
+  const database = join(home, 'state.sqlite')
   if (!replayableInstall)
     throw new Error(`${join(home, JOURNAL)} is a reset's; finish it with pnpm reset`)
   const moves: string[] = []
   if (existsSync(replayableInstall.database)) {
-    moves.push(...(await stateFilesExcludingOtherChapters(dir)))
+    moves.push(...(await movable(dir)))
     if (existsSync(join(dir, 'cloud-backup.json'))) moves.push('cloud-backup.json')
     await backUpBeforeInstall(dir, backup, moves)
     await installDownloadedDatabase(replayableInstall.database, database)
@@ -175,22 +143,13 @@ async function replayRestoreSteps(home: string, journal: RestoreJournal) {
       `${replayableInstall.database} is gone and ${dir} has no state.sqlite; the restore cannot finish`,
     )
   await recordInstallation(dir, replayableInstall.record)
-  const chapterRecordNeeded = chapter !== FIRST_CHAPTER || existsSync(join(home, CHAPTERS_FILE))
-  if (chapterRecordNeeded) {
-    const chapters = await readChapters(home)
-    if (!chapters.chapters.some(({ name }) => name === chapter))
-      chapters.chapters.push({ name: chapter, createdAt: Date.now() })
-    chapters.active = chapter
-    await writeJson(join(home, CHAPTERS_FILE), chapters)
-  }
-  await continueChapterIds(home, chapter)
   await removeJournalLast(home)
   return { backup, moves, dir, database }
 }
 
 export const finishRestore = (home: string) =>
   locked(home, async () => {
-    const journal: RestoreJournal | undefined = await readJournal(home)
+    const journal: Journal | undefined = await readJournal(home)
     if (!journal?.restore) throw new Error(`No interrupted restore in ${home}`)
     return { ...(await replayRestoreSteps(home, journal)), record: journal.restore.record }
   })
@@ -199,7 +158,6 @@ export async function main(args = process.argv.slice(2)) {
   const { values, positionals } = parseArgs({
     options: {
       snapshot: { type: 'string' },
-      chapter: { type: 'string' },
       dir: { type: 'string' },
       'dry-run': { type: 'boolean' },
       yes: { type: 'boolean' },
@@ -234,17 +192,10 @@ export async function main(args = process.argv.slice(2)) {
   const secret = process.env[SNAPSHOT_KEY] ?? (await readSecret(user, SNAPSHOT_KEY))
   if (!secret)
     throw new Error(`Missing ${SNAPSHOT_KEY}. Add it in the Secrets panel (⌘K → Secrets).`)
-  const chapter = chapterName(
-    values.chapter ??
-      (query?.includes('@')
-        ? query.slice(query.lastIndexOf('@') + 1)
-        : (await readChapters(home)).active),
-  )
-  const files = chapterFiles(home, chapter)
-  const key = chapterKey(identity.key, chapter, chapter === FIRST_CHAPTER)
+  const key = identity.key
   const project = values.snapshot
     ? { key, name: basename(dir), latest: undefined }
-    : findProject(await fetchRegister(cloud), query, identity.key, chapter)
+    : findProject(await fetchRegister(cloud), query, identity.key)
   if (
     values.snapshot &&
     query &&
@@ -264,8 +215,8 @@ export async function main(args = process.argv.slice(2)) {
         : '') +
       '\n',
   )
-  const moves = existsSync(files.dir) ? await stateFilesExcludingOtherChapters(files.dir) : []
-  for (const name of moves) console.log(`  move ${name} (${await size(join(files.dir, name))})`)
+  const moves = existsSync(home) ? await movable(home) : []
+  for (const name of moves) console.log(`  move ${name} (${await size(join(home, name))})`)
   if (!moves.length) console.log('  nothing to move: the home holds no state yet')
   const { running } = existsSync(home) ? await holder(home) : {}
   if (running) {
@@ -285,7 +236,6 @@ export async function main(args = process.argv.slice(2)) {
     key: project.key,
     id,
     home,
-    chapter,
     projectRoot: dir,
     backups,
   })

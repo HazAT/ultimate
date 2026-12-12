@@ -13,9 +13,6 @@ export interface BackupFile {
 }
 export const backupPath = (dir: string) => join(dir, 'cloud-backup.json')
 
-export const chapterKey = (key: string, chapter: string, first: boolean) =>
-  first ? key : `${key}@${chapter}`
-
 export async function readBackup(dir: string, key: string) {
   const file = await readJson<Partial<BackupFile> | undefined>(backupPath(dir), undefined).catch(
     meansNone,
@@ -40,7 +37,6 @@ export interface BackupOptions {
   secret: string
   machine: string
   key: string
-  chapter: { name: string; number: number }
   dir: string
   projectRoot: string
   force?: boolean
@@ -79,7 +75,6 @@ export async function backUp(o: BackupOptions): Promise<LastBackup> {
       body: JSON.stringify({
         key: o.key,
         name: basename(o.projectRoot),
-        chapter: { name: o.chapter.name, number: o.chapter.number },
         machine: o.machine,
         parent,
         ...(o.force ? { force: true } : {}),
@@ -93,11 +88,10 @@ export async function backUp(o: BackupOptions): Promise<LastBackup> {
   let parent = record?.parent ?? null
   let response = await commit(parent)
   for (let adoptedLostReplyOnce = false; response.status === 409; adoptedLostReplyOnce = true) {
-    const body = (await response.json().catch(() => ({}))) as {
-      error?: unknown
-      latest?: (Partial<LastBackup> & { parent?: string | null }) | null
-    }
-    const latest = body.latest ?? {}
+    const body = (await response.json().catch(meansNone)) as
+      | { error?: unknown; latest?: (Partial<LastBackup> & { parent?: string | null }) | null }
+      | undefined
+    const latest = body?.latest ?? {}
     const { id, machine, at } = latest
     const commitAlreadyRegistered = id === done.id
     if (commitAlreadyRegistered) {
@@ -121,7 +115,11 @@ export async function backUp(o: BackupOptions): Promise<LastBackup> {
       continue
     }
     throw new Conflict(
-      typeof body.error === 'string' ? body.error : 'Another machine backed up this project first',
+      typeof body?.error === 'string'
+        ? body.error
+        : body
+          ? 'Another machine backed up this project first'
+          : `HTTP ${response.status}`,
       typeof id === 'string' && typeof machine === 'string' && typeof at === 'number'
         ? { id, machine, at }
         : undefined,

@@ -61,7 +61,7 @@ import { Chip } from '../../chip.solid.tsx'
 
 const agent = createAgent()
 
-it('lets an agent open setup issues and ask the Secrets panel for the missing key', async ({
+it('lets an agent open setup issues and ask Settings for the missing secret', async ({
   onTestFinished,
 }) => {
   store.start()

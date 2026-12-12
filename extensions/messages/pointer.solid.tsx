@@ -37,7 +37,7 @@ function Pointer(props: { asked: QuestionNotice }) {
     const result = outcome()
     if (!result) {
       const asked = message()
-      return asked && closedWord(asked)
+      return asked && (closedWord(asked) ?? (asked.state === 'answered' ? 'answered' : undefined))
     }
     return `${result.dismissed ? 'dismissed' : 'answered'}${result.via ? ' for you' : ''}`
   }
@@ -45,7 +45,7 @@ function Pointer(props: { asked: QuestionNotice }) {
     outcome() ? (outcome()?.dismissed ? undefined : outcome()?.summary) : props.asked.summary
   return (
     <Card attention={open()} data-message-pointer={props.asked.message}>
-      <header class="flex min-w-0 items-center gap-2 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex min-w-0 items-center gap-2 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <MessageCircleQuestion
           class={cn(
             'size-3.5 shrink-0',
@@ -59,7 +59,7 @@ function Pointer(props: { asked: QuestionNotice }) {
         </span>
         <Button
           aria-label={`Open question ${props.asked.message} from #${props.asked.from}`}
-          class="h-auto min-w-0 flex-1 justify-start gap-2 p-0 text-left text-[11px] font-normal hover:text-foreground"
+          class="h-auto min-w-0 flex-1 justify-start gap-2 p-0 text-left text-[0.6875rem] font-normal hover:text-foreground"
           onClick={() =>
             openMessage(props.asked.from, props.asked.call ? { call: props.asked.call } : undefined)
           }

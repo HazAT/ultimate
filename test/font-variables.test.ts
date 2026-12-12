@@ -19,7 +19,7 @@ async function builtCss() {
   return compiler.build(['font-sans', 'font-mono'])
 }
 
-it('reads every font family from --font-sans and --font-mono, so setting them on :root changes every font', async () => {
+it('font rules read --font-sans and --font-mono, not font names', async () => {
   const css = (await builtCss()).replace(/@font-face\s*\{[^}]*\}/g, '')
   const families = [...css.matchAll(/(?:font-family|--default(?:-mono)?-font-family):\s*([^;]+);/g)]
   const hardCoded = families.filter(([, value]) => !value.startsWith('var(--'))

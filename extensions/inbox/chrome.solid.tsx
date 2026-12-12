@@ -15,8 +15,23 @@ import {
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { StandingAction } from '../subagents/refs.ts'
-import { SELECTED, SURFACE, UNLOADED, amber, keyOf } from './items.web.ts'
-import type { Anchor, Answered, Selection } from './items.web.ts'
+import {
+  FILTER,
+  SELECTED,
+  SURFACE,
+  UNLOADED,
+  amber,
+  asFilter,
+  filterFor,
+  keyOf,
+} from './items.web.ts'
+import type { Anchor, Answered, Filter, Selection } from './items.web.ts'
+
+const emptyWords: Record<Filter, string> = {
+  all: 'Nothing waits on you',
+  question: 'No open questions',
+  todo: 'No open to-dos',
+}
 
 async function backToUltimate(source: string) {
   const id = await api.action(StandingAction, { name: 'ultimate' })
@@ -26,15 +41,17 @@ async function backToUltimate(source: string) {
   })
 }
 
-export function Zero(props: { today: readonly Answered[] }) {
+export function Zero(props: { filter: Filter; today: readonly Answered[] }) {
   return (
     <div class="flex min-h-0 flex-1 overflow-y-auto" data-inbox-zero>
       <div class="m-auto flex w-full max-w-md flex-col items-center px-6 py-12 text-center">
         <span class="flex size-10 items-center justify-center rounded-full bg-muted/60">
           <Check class="size-5 text-muted-foreground" />
         </span>
-        <h2 class="mt-4 text-[17px] font-semibold tracking-[-0.01em]">Nothing waits on you</h2>
-        <p class="mt-1 text-[14px] text-muted-foreground">Every branch has what it needs.</p>
+        <h2 class="mt-4 text-[1.0625rem] font-semibold tracking-[-0.01em]">
+          {emptyWords[props.filter]}
+        </h2>
+        <p class="mt-1 text-[0.875rem] text-muted-foreground">Every branch has what it needs.</p>
         <Button class="mt-6" onClick={(_, { source }) => backToUltimate(source)}>
           Back to @ultimate
         </Button>
@@ -48,20 +65,20 @@ export function Zero(props: { today: readonly Answered[] }) {
                   <span class="max-w-44 shrink-0">
                     <Show
                       when={row().conversation}
-                      fallback={<span class="font-mono text-[10.5px]">{row().from}</span>}
+                      fallback={<span class="font-mono text-[0.6563rem]">{row().from}</span>}
                     >
                       {(id) => (
                         <ConversationRef
-                          class="font-mono text-[10.5px] text-muted-foreground/70"
+                          class="font-mono text-[0.6563rem] text-muted-foreground/70"
                           id={id()}
                         />
                       )}
                     </Show>
                   </span>
-                  <span class="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
+                  <span class="min-w-0 flex-1 truncate text-[0.8125rem] text-muted-foreground">
                     {row().title}
                   </span>
-                  <span class="shrink-0 font-mono text-[11px] text-muted-foreground/70">
+                  <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground/70">
                     {formatTime(row().at)}
                   </span>
                 </div>
@@ -77,7 +94,7 @@ export function Zero(props: { today: readonly Answered[] }) {
 export function Badge(props: { count: number }) {
   return (
     <Show when={props.count > 0}>
-      <span class={cn('font-mono text-[11px]', amber)}>{props.count}</span>
+      <span class={cn('font-mono text-[0.6875rem]', amber)}>{props.count}</span>
     </Show>
   )
 }
@@ -93,7 +110,7 @@ export function SidebarRow(props: { count: number; oldest?: number; active: bool
   return (
     <Button
       aria-current={props.active ? 'true' : undefined}
-      aria-label="Show Inbox"
+      aria-label="Show the inbox"
       class={cn(
         'mx-2 flex w-[calc(100%-1rem)] items-center gap-1.5 py-1.5 pr-2 pl-9 text-left font-normal focus-visible:ring-1 hover:bg-sidebar-accent/50',
         props.active && 'bg-sidebar-accent',
@@ -106,14 +123,14 @@ export function SidebarRow(props: { count: number; oldest?: number; active: bool
       <Inbox class={cn('size-3 shrink-0', props.count > 0 ? amber : 'text-muted-foreground')} />
       <span
         class={cn(
-          'min-w-0 flex-1 truncate font-mono text-[10.5px]',
+          'min-w-0 flex-1 truncate font-mono text-[0.6563rem]',
           props.count > 0 ? amber : 'text-foreground/70',
         )}
       >
         Inbox{props.count > 0 ? ` · ${props.count}` : ''}
       </span>
       <Show when={props.oldest !== undefined}>
-        <span class="shrink-0 font-mono text-[10px] text-muted-foreground">
+        <span class="shrink-0 font-mono text-[0.625rem] text-muted-foreground">
           oldest {formatAgo(props.oldest!, now())}
         </span>
       </Show>
@@ -124,16 +141,19 @@ export function SidebarRow(props: { count: number; oldest?: number; active: bool
 
 export function LinkOverlay(props: { entries: readonly Anchor[] }) {
   const [, setSelected] = useUiState<Selection>(SELECTED, null)
+  const [, setFilter] = useUiState<Filter>(FILTER, 'all')
   const open = (key: string | undefined) => {
     if (key !== undefined) {
       const at = props.entries.find((entry) => entry.key === key)?.at ?? UNLOADED
+      setFilter(filterFor(key))
       setSelected({ key, at, open: true })
     }
     showSurface(SURFACE)
   }
 
   useEvent('inbox:open', (value) => {
-    const { key, message } = value as { key?: string; message?: number }
+    const { key, message, filter } = value as { key?: string; message?: number; filter?: string }
+    if (filter) setFilter(asFilter(filter))
     open(keyOf(key ?? message))
   })
   onSettled(() => {

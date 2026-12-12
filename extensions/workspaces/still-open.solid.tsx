@@ -6,7 +6,7 @@ import { StillOpenEntry } from './refs.ts'
 
 export const StillOpen = renderEntry(StillOpenEntry, (props) => (
   <Card attention data-landed-still-open={props.entry.data.id}>
-    <header class="flex min-w-0 items-center gap-2 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+    <header class="flex min-w-0 items-center gap-2 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
       <CircleDot class="size-3.5 shrink-0 text-warning" />
       <span class="shrink-0">landed, still open</span>
       <span class="min-w-0 truncate text-foreground">

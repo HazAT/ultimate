@@ -12,10 +12,21 @@ import { onCommit } from '../../lib/commits.ts'
 import { parseEntryId } from '../../lib/ids.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { UiState } from '../../shared/ui-state.ts'
+import { Thread } from './api.ts'
 
 export async function concludedIn(tx: Tx): Promise<Set<ConversationId>> {
   const ids = (await tx.doc(UiState, ROOT_CONVERSATION_ID))['ext.conversations.concluded']
   return new Set(Array.isArray(ids) ? (ids as ConversationId[]) : [])
+}
+
+export async function ownerIn(tx: Tx, id: ConversationId) {
+  const concluded = await concludedIn(tx)
+  let at = id
+  for (;;) {
+    const source = concluded.has(at) ? (await tx.doc(Thread, at)).source : undefined
+    if (source === undefined) return at
+    at = source
+  }
 }
 
 export async function concludedOnceIn(tx: Tx): Promise<Set<ConversationId>> {
@@ -109,10 +120,10 @@ export function projection(
       const trusted = markCoversOnlyTheFirstOpenOfAProcess.opened ? undefined : mark
       markCoversOnlyTheFirstOpenOfAProcess.opened = true
       const owners = new Map<ConversationId, ConversationId>()
-      const topOf = (id: ConversationId) => {
-        let top = id
-        while (owners.has(top)) top = owners.get(top)!
-        return top
+      const inConcludedTree = (id: ConversationId, concluded: Set<ConversationId>) => {
+        for (let at: ConversationId | undefined = id; at !== undefined; at = owners.get(at))
+          if (concluded.has(at)) return true
+        return false
       }
       const selected: ConversationId[] = []
       let cursor: Cursor | undefined
@@ -128,7 +139,7 @@ export function projection(
             if (newest !== undefined && newest > through) through = newest
             if (
               trusted === undefined ||
-              !concluded.has(topOf(id)) ||
+              !inConcludedTree(id, concluded) ||
               (newest !== undefined && newest > trusted) ||
               (await stale?.(tx, record))
             )

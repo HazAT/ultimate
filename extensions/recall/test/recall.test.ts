@@ -41,7 +41,7 @@ const memories = {
   },
 }
 
-async function launch(probabilities: Record<string, number>, percent = 40) {
+async function launch(probabilities: Record<string, number>, percent = 40, paused = false) {
   const models = createModels()
   const faux = fauxProvider({ tokensPerSecond: 100000 })
   models.setProvider(faux.provider)
@@ -61,13 +61,14 @@ async function launch(probabilities: Record<string, number>, percent = 40) {
     answers: { memory: { type: 'choice', choice: 'night-watch', confidence: 0.6, probabilities } },
     usage: { inputTokens: 0 },
   }))
-  const lineage = { memoriesOf: async () => ({ root: 1, memories }) } as unknown as LineageService
+  const lineage = { memories: async () => memories } as unknown as LineageService
   const registry = createRegistry()
   let harness: Harness
   registry.install(
     recall({
       harness: () => harness,
-      want: ((api: unknown) => (api === ClassifyApi ? { ask } : undefined)) as never,
+      want: ((api: unknown) =>
+        api === ClassifyApi ? { ask, paused: async () => paused } : undefined) as never,
       need: (() => lineage) as never,
       implement: () => {},
     } as never),
@@ -94,7 +95,18 @@ async function launch(probabilities: Record<string, number>, percent = 40) {
     expect((await submitted.wait(context)).status).toBe('done')
   }
   const entries = async () => (await root.context(context)).entries
-  return { run, ask, requests, entries, state: () => harness.snapshot(Recall, root.id, context) }
+  const seedPending = () =>
+    harness.commit(async (tx) => {
+      ;(await tx.doc(Recall, root.id)).pending = 1
+    }, context)
+  return {
+    run,
+    ask,
+    requests,
+    entries,
+    seedPending,
+    state: () => harness.snapshot(Recall, root.id, context),
+  }
 }
 
 const contentOf = (message: ModelContext['messages'][number]) =>
@@ -118,9 +130,19 @@ it('recalls a memory after the input, already in the first request and at the sa
   const input = entries.find((entry) => entry.kind === 'pi.user')!
   expect(entries.find((entry) => entry.kind === 'recall.memories')?.data).toEqual({
     input: input.id,
-    root: 1,
     memories: [{ slug: 'night-watch', line: memories['night-watch'].line, confidence: 0.84 }],
   })
+  expect(await f.state()).toEqual({ last: input.id })
+})
+
+it('recalls nothing and asks nothing while a billing or auth error paused classification', async () => {
+  const f = await launch({ 'night-watch': 0.84 }, 40, true)
+  await f.seedPending()
+  await f.run("I'm going to sleep now")
+  expect(f.ask).not.toHaveBeenCalled()
+  const entries = await f.entries()
+  expect(entries.some((entry) => entry.kind === 'recall.memories')).toBe(false)
+  const input = entries.find((entry) => entry.kind === 'pi.user')!
   expect(await f.state()).toEqual({ last: input.id })
 })
 

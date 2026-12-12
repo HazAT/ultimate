@@ -43,7 +43,7 @@ An action is `(args, ctx)`; `ctx` has:
 | `signal`                                    | Aborted when the UI stops waiting (a newer call, an unmount, a closed tab); `exec` honours it. Pass it on to your own `fetch`.                                                                                                                                                                                                                                                                                                                                                                                              |
 | `conversationId`                            | The conversation the UI showed when it called.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `by`                                        | UI attribution, including `source` (`person`, `agent` or `app`) and any device label. In-process agent calls always have source `agent`.                                                                                                                                                                                                                                                                                                                                                                                    |
-| `uiChanged(tx, { key, value?, previous? })` | For an action that changes stored state a control shows (a switch, a choice): records a `ui.changed` event in the commit `tx` that makes the write, as keep-warm's `set` does, by who made the call (an agent's call on the server is `agent`; a page's call carries its claimed `source` and device, a label and not a permission). Records nothing for an unchanged value or an `app` write; values other than a boolean, a number or null read `"[value]"`.                                                              |
+| `uiChanged(tx, { key, value?, previous? })` | For an action that changes stored state a control shows (a switch, a choice): records a `ui.changed` event in the commit `tx` that makes the write, by who made the call (an agent's call on the server is `agent`; a page's call carries its claimed `source` and device, a label and not a permission). Records nothing for an unchanged value or an `app` write; values other than a boolean, a number or null read `"[value]"`.                                                                                         |
 | `host`                                      | The extension host: `projectRoot`, `ultimateRoot`, `system()`, `uiState(context)`, `harness()`, and more (see `AGENTS.md`).                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 The `ActionContext` import is type-only. The path above is right for `.ultimate/extensions/<name>/` in Ultimate's clone
@@ -96,18 +96,9 @@ Agents call actions in codemode with `await tools.action({extension: 'todos', ac
 or throwing the action's error. Calls run in-process on behalf of the calling conversation, with the sandbox abort
 signal; omitted args become null. `ultimate.extensions()` lists actions; document their args in your README.
 
-A server facet may export `userActions: string[]` alongside `actions` to reserve named actions for the UI.
-Every name must refer to a registered action; invalid declarations fail facet installation. Use this for choices
-only the user should make, such as granting project trust, managing secrets, or logging in to providers:
-
-```ts
-export const userActions = ['decide']
-```
-
-Codemode rejects these calls with `<extension>/<action> is a user-only action`; the HTTP path still calls them.
-`userActions` restrict codemode and tools, not pages: a page an agent drives with the browser tool may press the
-control that calls one, by design. To have the UI ask a person, mark that control `data-agent-confirm="what it does"`:
-the browser tool's step on it fails with "Needs a person" (`skills/solid-ui/SKILL.md`).
+Every action the UI calls, agents can call too. To have the UI ask a person before a control an agent drives with
+the browser tool, mark that control `data-agent-confirm="what it does"`: the browser tool's step on it fails with
+"Needs a person" (`skills/solid-ui/SKILL.md`).
 
 Likewise `pollActions: string[]` names read-only actions a surface polls with changing arguments (cursors, windows):
 the call trace counts their successful calls in `host.trace.polls()` instead of writing them, with the plain action

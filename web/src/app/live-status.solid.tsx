@@ -1,13 +1,13 @@
 import type { ConversationId, LiveState } from '@earendil-works/pi-durable'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { Pause, RotateCw } from '@lucide/solid'
-import { createMemo, For, Show } from 'solid-js'
+import { createMemo, Show } from 'solid-js'
 
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { formatDuration, ParkedRuns, RunStart, useNow } from '../sdk/hooks.ts'
 import { useProvided } from '../sdk/contribution.solid.tsx'
 
-function partialHasVisibleContent(message: AssistantMessage | undefined) {
+export function partialHasVisibleContent(message: AssistantMessage | undefined) {
   return !!message?.content.some((block) =>
     block.type === 'toolCall'
       ? true
@@ -21,6 +21,7 @@ export function LiveStatus(props: {
   id: ConversationId | undefined
   live: LiveState
   busy: boolean
+  suppressWorking?: boolean
   partial: AssistantMessage | undefined
 }) {
   const parked = useProvided(ParkedRuns, () => null)
@@ -32,6 +33,7 @@ export function LiveStatus(props: {
       parked={props.id !== undefined && parked()?.has(props.id) === true}
       partial={props.partial}
       since={since()}
+      suppressWorking={props.suppressWorking}
     />
   )
 }
@@ -39,6 +41,7 @@ export function LiveStatus(props: {
 export function LiveLines(props: {
   live: LiveState
   busy: boolean
+  suppressWorking?: boolean
   partial: AssistantMessage | undefined
   parked: boolean
   since?: number
@@ -47,16 +50,20 @@ export function LiveLines(props: {
   const retry = () => (paused() ? undefined : props.live.generation?.retry)
   const running = () => (props.live.tools ?? []).some((slot) => slot.status !== 'done')
   const idle = () => props.busy && !partialHasVisibleContent(props.partial) && !running()
-  const ticking = createMemo(() => !paused() && (!!retry() || idle()))
-  const now = useNow(100, ticking)
   const compactions = () => props.live.compactions ?? []
   const working = () =>
-    idle() && !retry() && !props.live.generation?.deferred && compactions().length === 0
+    !props.suppressWorking &&
+    idle() &&
+    !retry() &&
+    !props.live.generation?.deferred &&
+    compactions().length === 0
+  const ticking = createMemo(() => !paused() && (!!retry() || working()))
+  const now = useNow(100, ticking)
   return (
     <Show
       when={!paused()}
       fallback={
-        <div class="flex flex-col gap-1 font-mono text-[12px] text-muted-foreground">
+        <div class="flex flex-col gap-1 font-mono text-[0.75rem] text-muted-foreground">
           <span class="flex items-center gap-2 text-warning" data-paused-run>
             <Pause aria-hidden="true" class="size-3" />
             paused · runs on Play
@@ -64,10 +71,8 @@ export function LiveLines(props: {
         </div>
       }
     >
-      <Show
-        when={retry() || props.live.generation?.deferred || compactions().length > 0 || working()}
-      >
-        <div class="flex flex-col gap-1 font-mono text-[12px] text-muted-foreground">
+      <Show when={retry() || props.live.generation?.deferred || working()}>
+        <div class="flex flex-col gap-1 font-mono text-[0.75rem] text-muted-foreground">
           <Show when={retry()}>
             {(pending) => (
               <span class="flex items-center gap-1.5 text-warning">
@@ -81,13 +86,6 @@ export function LiveLines(props: {
           <Show when={props.live.generation?.deferred}>
             <Shimmer>waiting for the provider…</Shimmer>
           </Show>
-          <For each={compactions()} keyed={(compaction) => compaction.taskId}>
-            {(compaction) => (
-              <Shimmer>
-                {`compacting context · ${compaction().trigger}${compaction().attempt > 1 ? ` · attempt ${compaction().attempt}` : ''}…`}
-              </Shimmer>
-            )}
-          </For>
           <Show when={working()}>
             <span class="flex items-center gap-2">
               <span class="size-1.5 animate-pulse-dot rounded-full bg-brand" />

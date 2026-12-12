@@ -10,6 +10,8 @@ import {
   entryRenderers,
   resolveSurface,
   shownPanels,
+  panelDocs,
+  panelsFor,
   slotItems,
   surfaceItems,
   toolRenderers,
@@ -28,7 +30,7 @@ import type {
   SurfaceItem,
 } from '../../web/src/sdk/registry.ts'
 import { attention } from '../../web/src/sdk/types.ts'
-import type { WebExtension } from '../../web/src/sdk/types.ts'
+import type { RootDocs, WebExtension } from '../../web/src/sdk/types.ts'
 
 const path = (name: string) => `../../extensions/${name}/web.solid.tsx`
 /** The shown panel's id and the tab row's ids. */
@@ -52,8 +54,7 @@ const reload = (registry: Registry, name: string, loaded: unknown) =>
       ]),
     ),
   )
-/** A compact row of an entry of `kind`. */
-const row = (kind: string) => ({ entry: { kind } as EntryRecord, calls: [] })
+const entry = (kind: string) => ({ kind }) as EntryRecord
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (error: unknown) => void
@@ -408,6 +409,7 @@ describe('web extension registry', () => {
             docs: ['index'],
           },
         }),
+      [path('extra')]: async () => module({ compact: { tools: ['ask'] } }),
       [path('c')]: async () =>
         module({
           compact: {
@@ -426,14 +428,14 @@ describe('web extension registry', () => {
         docs,
         report,
       )!
-      return ['message', 'branch', 'workspace', 'setup', 'bash'].filter((name) =>
+      return ['message', 'branch', 'workspace', 'setup', 'bash', 'ask'].filter((name) =>
         keeps({ type: 'toolCall', id: name, name, arguments: {} }, {}),
       )
     }
-    expect(kept({ id: 7, label: 'agent' })).toEqual(['message', 'branch', 'workspace'])
-    expect(kept({ id: 3, label: 'agent' })).toEqual(['message', 'branch'])
+    expect(kept({ id: 7, label: 'agent' })).toEqual(['message', 'branch', 'workspace', 'ask'])
+    expect(kept({ id: 3, label: 'agent' })).toEqual(['message', 'branch', 'ask'])
     // `when` reads the root documents passed in.
-    expect(kept({ id: 4 }, { index: { main: 4 } })).toEqual(['setup'])
+    expect(kept({ id: 4 }, { index: { main: 4 } })).toEqual(['setup', 'ask'])
     expect(
       compactTools(
         records,
@@ -447,41 +449,67 @@ describe('web extension registry', () => {
     ).toBeUndefined()
     expect(compactTools(records, undefined, {}, report)).toBeUndefined()
     expect(report).toHaveBeenCalledWith('c', new Error('broken'))
-    const shape = 'compact must be a { when, tools?, docs?, thread?, summary? } object'
-    await reload(registry, 'b', { default: { compact: { tools: ['workspace'] } } })
-    expect(registry.getSnapshot()[1]?.error).toBe(shape)
-    await reload(registry, 'b', { default: { compact: { when: () => true, docs: [1] } } })
-    expect(registry.getSnapshot()[1]?.error).toBe(shape)
-    await reload(registry, 'b', { default: { compact: { when: () => true, thread: true } } })
-    expect(registry.getSnapshot()[1]?.error).toBe(shape)
+    const shape = 'compact must be a { when?, tools?, quietEntries?, workEntries?, docs? } object'
+    for (const compact of [
+      { when: true },
+      { quietEntries: [1] },
+      { docs: [1] },
+      { workEntries: [1] },
+    ]) {
+      await reload(registry, 'b', { default: { compact } })
+      expect(registry.getSnapshot()[1]?.error).toBe(shape)
+    }
   })
 
-  it('never folds a row an attention renderer draws: thread, and its calls kept', async () => {
-    const Summary = component('summary')
+  it('folds background entries by kind or predicate but never an attention renderer', async () => {
     const registry = createRegistry()
+    const shouldFold = vi.fn<(item: EntryRecord, entries: readonly EntryRecord[]) => boolean>(
+      (item, entries) => item.kind === 'update' && entries[0]?.id !== item.id,
+    )
     await registry.setLoaders({
-      [path('a')]: async () =>
-        module({
-          compact: { when: () => true, thread: () => false, summary: Summary },
-        }),
+      [path('a')]: async () => module({ compact: { when: () => true } }),
       [path('b')]: async () =>
         module({
-          entries: { 'dream.prepared': attention(component('card')), other: component('other') },
+          entries: { 'my.card': attention(component('card')) },
           tools: { setup: attention(component('setup')) },
+          compact: {
+            quietEntries: ['my.card', 'quiet'],
+            workEntries: [
+              'my.card',
+              'reload',
+              shouldFold,
+              () => {
+                throw new Error('broken work test')
+              },
+            ],
+          },
         }),
     })
-    const { thread, keeps, summary } = compactTools(
+    const report = vi.fn<(extension: string, error: unknown) => void>()
+    const compact = compactTools(
       registry.getSnapshot(),
       { id: 1 as ConversationId, busy: false },
       {},
-      vi.fn(),
+      report,
     )!
-    const setup = { type: 'toolCall' as const, id: 's', name: 'setup', arguments: {} }
-    expect(thread!(row('dream.prepared'), {})).toBe(true)
-    expect(thread!(row('other'), {})).toBe(false)
-    expect(summary).toMatchObject({ extension: 'a', component: Summary })
-    expect(keeps(setup, {})).toBe(true)
-    expect(thread!({ entry: { kind: 'pi.assistant' } as EntryRecord, calls: [setup] }, {})).toBe(
+    const card = entry('my.card')
+    const reloadEntry = entry('reload')
+    const firstUpdate = { ...entry('update'), id: 1 } as EntryRecord
+    const laterUpdate = { ...entry('update'), id: 2 } as EntryRecord
+    const other = entry('other')
+    const transcript = [firstUpdate, laterUpdate]
+    expect(Object.keys(compact).toSorted()).toEqual(['keeps', 'quiet', 'work'])
+    expect(compact.work(card, transcript)).toBe(false)
+    expect(shouldFold).not.toHaveBeenCalled()
+    expect(compact.work(reloadEntry, transcript)).toBe(true)
+    expect(compact.work(firstUpdate, transcript)).toBe(false)
+    expect(compact.work(laterUpdate, transcript)).toBe(true)
+    expect(shouldFold).toHaveBeenCalledWith(laterUpdate, transcript)
+    expect(compact.work(other, transcript)).toBe(false)
+    expect(report).toHaveBeenCalledWith('b', new Error('broken work test'))
+    expect(compact.quiet(card)).toBe(false)
+    expect(compact.quiet(entry('quiet'))).toBe(true)
+    expect(compact.keeps({ type: 'toolCall', id: 's', name: 'setup', arguments: {} }, {})).toBe(
       true,
     )
   })
@@ -545,22 +573,6 @@ describe('web extension registry', () => {
       'messageActions must be an array of message action components',
     )
     expect(messageItems(registry.getSnapshot(), 'messageActions')).toHaveLength(3)
-  })
-
-  it('lists message details apart from message actions, validating their shape', async () => {
-    const Detail = component('detail')
-    const registry = createRegistry()
-    await registry.setLoaders({
-      [path('builtin-z')]: async () => module({ messageDetails: [Detail] }),
-    })
-    expect(messageItems(registry.getSnapshot(), 'messageDetails')).toEqual([
-      { key: 'builtin-z:0', extension: 'builtin-z', version: 1, component: Detail },
-    ])
-    expect(messageItems(registry.getSnapshot(), 'messageActions')).toEqual([])
-    await reload(registry, 'builtin-z', { default: { messageDetails: {} } })
-    expect(registry.getSnapshot()[0]?.error).toBe(
-      'messageDetails must be an array of message detail components',
-    )
   })
 
   it('lists surfaces with Agent first, then by order and title, a later facet winning an id', async () => {
@@ -674,6 +686,39 @@ describe('web extension registry', () => {
     expect(report).toHaveBeenCalledOnce()
     expect(report.mock.calls[0][0]).toMatchObject({ id: 'broken.cmd', extension: 'broken' })
     expect(String(report.mock.calls[0][1])).toContain('predicate failed')
+  })
+
+  it('shows a panel with a when only on the conversations it accepts, and none when it throws', () => {
+    const panel = (id: string, when?: PanelItem['when']): PanelItem => ({
+      id,
+      title: id,
+      component: component(id),
+      extension: id,
+      version: 1,
+      ...(when ? { when, docs: ['ultimate.workspaces'] } : {}),
+    })
+    const branch = (conversation: { id: number }, docs: RootDocs) =>
+      Boolean(
+        (docs['ultimate.workspaces'] as { items: Record<string, unknown> }).items[conversation.id],
+      )
+    const broken = () => {
+      throw new Error('broken')
+    }
+    const panels = [panel('tasks'), panel('diff', branch), panel('bad', broken)]
+    const report = vi.fn<(extension: string, error: unknown) => void>()
+    const docs = { 'ultimate.workspaces': { items: { 7: {} } } }
+    const shown = (id?: number) =>
+      panelsFor(
+        panels,
+        id === undefined ? undefined : { id: id as ConversationId, busy: false },
+        docs,
+        report,
+      ).map((item) => item.id)
+    expect(panelDocs(panels)).toEqual(['ultimate.workspaces'])
+    expect(shown(7)).toEqual(['tasks', 'diff'])
+    expect(shown(1)).toEqual(['tasks'])
+    expect(shown()).toEqual(['tasks'])
+    expect(report).toHaveBeenCalledWith('bad', new Error('broken'))
   })
 
   it('keeps a tabless panel out of the tab row until it is shown, and never shows it by default', () => {

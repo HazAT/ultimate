@@ -9,7 +9,9 @@ export function forksOf(
   return summaries
     .filter(
       (summary) =>
-        summary.forkOf?.conversationId === source && (at === undefined || summary.forkOf.at === at),
+        summary.forkOf?.conversationId === source &&
+        summary.label !== 'thread' &&
+        (at === undefined || summary.forkOf.at === at),
     )
     .toSorted((a, b) => a.id - b.id)
 }
@@ -38,7 +40,6 @@ export function forkStart(loaded: readonly EntryRecord[], id: number, at: number
   const caller = call === undefined ? undefined : inherited.find((entry) => callIn(entry, call))
   return {
     at: timeOf(inherited.find((entry) => timeOf(entry))) ?? timeOf(own[0]),
-    fresh: own[0]?.kind === 'pi.reset',
     reveal: caller && call ? { entry: caller.id, call } : { entry: at },
   }
 }

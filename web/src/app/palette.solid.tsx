@@ -100,11 +100,11 @@ export function CommandPalette() {
         <Command onAction={run}>
           <CommandInput
             aria-label="Search commands"
-            class="text-[13px]"
+            class="text-[0.8125rem]"
             placeholder="Run a command…"
           />
           <CommandList class="max-h-[50vh]" data-ui="palette">
-            <CommandEmpty class="py-6 text-center text-[12px] text-muted-foreground">
+            <CommandEmpty class="py-6 text-center text-[0.75rem] text-muted-foreground">
               No matching command.
             </CommandEmpty>
             <For each={groups()} keyed={([group]) => group}>
@@ -113,7 +113,7 @@ export function CommandPalette() {
                   <For each={group()[1]} keyed={(command) => command.id}>
                     {(command) => (
                       <CommandItem
-                        class="text-[12.5px]"
+                        class="text-[0.7813rem]"
                         keywords={[command().id, command().extension]}
                         label={command().title}
                         value={command().id}

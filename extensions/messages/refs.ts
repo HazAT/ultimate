@@ -98,7 +98,7 @@ export const CallerAction = actionRef<
 >('messages', 'caller')
 
 /**
- * `{ messageId, text, dismiss? }` → `{ id }`: @ultimate (or its side chat) settles the user's open question
+ * `{ messageId, text, dismiss? }` → `{ id }`: @ultimate (or one of its threads) settles the user's open question
  * `messageId` for them, from what they said in its chat: `text` is their answer, in their words or the picks read
  * from them, sent to the asker as the user's reply; with `dismiss`, `text` says why it no longer matters and the
  * asker gets a note. The answer records `via`, so the card shows @ultimate settled it. Refused from anyone else.
@@ -107,6 +107,29 @@ export const SettleAction = actionRef<
   { messageId: number; text: string; dismiss?: boolean },
   { id: number }
 >('messages', 'settle')
+
+/** One answered question: the question's text and the chosen or typed answer, a multiple choice's as a list. */
+export type Answer = { question: string; answer: string | string[] }
+/** What answers a message: answers to its questions with an optional note, or free text. */
+export type Reply = { answers?: Answer[]; note?: string; text?: string }
+
+/**
+ * `{ messageId, answers?, note? }` or `{ messageId, text }` → `{ id }`: the user answers open message `messageId` with
+ * a reply to its sender, from its questions (`note` goes after the answer lines) or as free text; `id` is the reply's
+ * message id. `in`, the conversation whose transcript showed the card: when it is a thread of the asker's watcher,
+ * the answer's note goes to that thread instead of the watcher, and to nobody when the thread asked. Fails when the message no longer
+ * waits on the user.
+ */
+export const AnswerAction = actionRef<
+  { messageId: number; answers?: Answer[]; note?: string; text?: string; in?: number },
+  { id: number }
+>('messages', 'answer')
+
+/**
+ * `{ messageId }` → `{ id }`: the user closes open message `messageId` without an answer; its sender gets a one-way
+ * note, `id`, that starts no run. Fails when the message no longer waits on the user.
+ */
+export const DismissAction = actionRef<{ messageId: number }, { id: number }>('messages', 'dismiss')
 
 /**
  * Message `message` was posted from `from` to `to`; `reply` whether it waits for an answer, `steer` whether it

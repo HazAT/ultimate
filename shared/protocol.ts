@@ -58,7 +58,6 @@ export interface ConversationSummary {
   forkOf?: { conversationId: ConversationId; at: EntryId }
   ownerTaskId?: TaskId
   label?: string
-  external?: string
   title?: string
   cwd?: string
   busy: boolean
@@ -118,7 +117,27 @@ export interface BuildInfo extends BuildEntry {
   extensions: Record<string, string>
   history: BuildEntry[]
 }
+export interface ActiveTask {
+  task: number
+  conversationId: ConversationId
+  title?: string
+  what: string
+  startedAt?: number
+}
+export interface DrainingInfo {
+  since: number
+  reason?: string
+  tasks: ActiveTask[]
+}
+export const DEFAULT_DRAIN_TIMEOUT_MS = 90_000
+export const DRAIN_TIMED_OUT = 'Restart drain timed out.'
+export const SWAP_IN_PROGRESS = 'A core swap is already in progress.'
+export const RESTART_ABORTED = 'Restart aborted.'
+export interface RestartRequest {
+  force?: boolean
+}
 export interface SystemInfo {
+  draining?: DrainingInfo
   build: BuildInfo
   machine: {
     hostname: string
@@ -208,12 +227,6 @@ export interface UiUpdateRequest {
   tab?: string
 }
 export const UI_REVISION = 'ui.rev'
-export const viewerUiKey = (viewer: string, key: string) => `viewer:${viewer}:${key}`
-export const parseViewerUiKey = (stored: string) => {
-  const match = /^viewer:([^:]+):(.+)$/.exec(stored)
-  return match ? { viewer: match[1], key: match[2] } : undefined
-}
-export const sharedUiKey = (stored: string) => parseViewerUiKey(stored)?.key ?? stored
 export const SOURCE_HEADER = 'x-ultimate-source'
 export const ZONE_HEADER = 'x-ultimate-zone'
 type CommittedUiRevision = number
@@ -240,17 +253,9 @@ export interface SubscriptionsAnswer {
   ok: true
   refused: Record<number, HttpStatusOfRefusedOpen>
 }
-export interface PresentPage {
-  viewer?: string
-  login?: string
-  device: string
-  visible: boolean
-}
 export const HEARTBEAT_MS = 15_000
 export interface ServerEvents {
   stream: StreamHandshakeBeforeSubscriptions
-  viewer: { viewer?: string }
-  pages: readonly PresentPage[]
   system: SystemInfo
   conversations: ConversationSummary[]
   view: StreamedView

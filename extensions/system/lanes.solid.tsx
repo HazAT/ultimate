@@ -42,7 +42,7 @@ const modelName = (model: string) => model.slice(model.indexOf('/') + 1)
 
 export function Axis(props: { window: WindowName }) {
   return (
-    <div class="relative h-5 font-mono text-[10px] text-muted-foreground/70 tabular-nums">
+    <div class="relative h-5 font-mono text-[0.625rem] text-muted-foreground/70 tabular-nums">
       <For each={ticks(props.window)} keyed={(tick) => tick.label}>
         {(tick) => (
           <span
@@ -124,14 +124,14 @@ function Block(props: {
             </For>
             <span
               class={cn(
-                'relative hidden truncate px-1.5 font-mono text-[10px] leading-[20px] @[2.75rem]:block',
+                'relative hidden truncate px-1.5 font-mono text-[0.625rem] leading-[1.25rem] @[2.75rem]:block',
                 props.tone === 'running' ? 'text-brand' : 'text-foreground/70',
               )}
             >
               {label(run().calls, run().more)}
             </span>
           </TooltipTrigger>
-          <TooltipContent class="font-mono text-[11px]" side="top">
+          <TooltipContent class="font-mono text-[0.6875rem]" side="top">
             {calls()} {calls() === 1 ? 'call' : 'calls'} ·{' '}
             {formatDuration(duration(run(), props.now))}
             {run().end === undefined && ' · running'}
@@ -147,7 +147,7 @@ function Calls(props: { run: LaneRun; conversation: number }) {
   return (
     <Accordion
       aria-label={`Calls in #${props.conversation} · run ${props.run.start}`}
-      class="my-1 max-h-72 overflow-y-auto rounded-md border border-border/70 bg-muted/20 py-1 font-mono text-[10.5px] leading-[18px] text-muted-foreground"
+      class="my-1 max-h-72 overflow-y-auto rounded-md border border-border/70 bg-muted/20 py-1 font-mono text-[0.6563rem] leading-[1.125rem] text-muted-foreground"
       render={(list) => <ul {...list} />}
     >
       <For each={props.run.calls} keyed={false}>
@@ -293,19 +293,19 @@ export function LaneRow(props: {
               <Show
                 when={standing()}
                 fallback={
-                  <ConversationRef class="text-[12.5px] leading-5 text-foreground" id={id()} />
+                  <ConversationRef class="text-[0.7813rem] leading-5 text-foreground" id={id()} />
                 }
               >
                 {(name) => (
-                  <span class="truncate text-[12.5px] leading-5 font-semibold text-foreground">
+                  <span class="truncate text-[0.7813rem] leading-5 font-semibold text-foreground">
                     <AgentTitle name={name()} />{' '}
-                    <span class="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground/70">
+                    <span class="ml-1.5 font-mono text-[0.625rem] font-normal text-muted-foreground/70">
                       #{id()}
                     </span>
                   </span>
                 )}
               </Show>
-              <span class="flex min-w-0 items-center gap-1.5 font-mono text-[10px] leading-4 text-muted-foreground">
+              <span class="flex min-w-0 items-center gap-1.5 font-mono text-[0.625rem] leading-4 text-muted-foreground">
                 <span
                   class={cn('max-w-full shrink-0 truncate', laneTone(props.state))}
                   title={props.waitLabel}

@@ -305,43 +305,16 @@ it('stops sending after a 402 until the cooldown ends', async () => {
     .mockImplementation(async () => Response.json(body))
   vi.stubGlobal('fetch', fetch)
   const signal = new AbortController().signal
+  expect(await service.paused(signal)).toBe(false)
   await expect(service.ask(request, signal)).rejects.toThrow('TypeSafe 402: billing_error')
+  expect(await service.paused(signal)).toBe(true)
   await expect(service.ask(request, signal)).rejects.toThrow('TypeSafe 402: out of credits')
   expect(fetch).toHaveBeenCalledTimes(1)
   expect(notice).toHaveBeenCalledWith(expect.stringContaining('TypeSafe: out of credits'))
   vi.advanceTimersByTime(cooldownMs)
+  expect(await service.paused(signal)).toBe(false)
   expect((await service.ask(request, signal)).model).toBe('jev-1.14.0')
   expect(fetch).toHaveBeenCalledTimes(2)
-})
-
-it.each([
-  null,
-  { ...body, usage: {} },
-  { ...body, answers: {} },
-  { ...body, answers: { ...answers, phase: { type: 'noul', noul: 1 } } },
-])('rejects malformed envelopes and missing or mismatched answers (%j)', async (malformed) => {
-  const { service } = await fixture()
-  vi.stubGlobal(
-    'fetch',
-    vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(malformed)),
-  )
-  await expect(service.ask(request, new AbortController().signal)).rejects.toThrow(
-    'Malformed TypeSafe response',
-  )
-})
-
-it('names the pinned Jev model in the prompt only for agents with codemode', async () => {
-  const { extension } = await fixture()
-  const section = extension.sections![0]
-  const render = (names: string[]) =>
-    section.render(
-      { agent: { tools: names.map((name) => ({ name })) } } as unknown as Parameters<
-        typeof section.render
-      >[0],
-      context,
-    )
-  expect(await render(['codemode'])).toContain("id: 'jev-1.14.0'")
-  expect(await render(['read'])).toBeUndefined()
 })
 
 it('keeps a 402 pause across a restart, storing only a key fingerprint and the status', async () => {

@@ -5,7 +5,6 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import {
   Card,
   PromptBox,
-  ROOT,
   api,
   errorMessage,
   formatTime,
@@ -13,19 +12,19 @@ import {
   writerNow,
   type ToolCallView,
 } from '@/sdk/solid'
-import { openUltimate, useOpenGoal } from './chip.solid.tsx'
+import { openUltimate, useUltimate } from './chip.solid.tsx'
 import { GoalDoc, StartAction } from './refs.ts'
 
 const words = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
 export function ProposedGoal(props: { call: ToolCallView }) {
-  const doc = useDocOf(() => ROOT, GoalDoc)
+  const doc = useDocOf(useUltimate(), GoalDoc)
   const started = () => doc()?.goals.find((goal) => goal.proposal === props.call.id)
-  const open = useOpenGoal()
+  const open = () => doc()?.goals.find((goal) => !goal.ended)
   const proposed = () => words(props.call.args.text)
   return (
     <Card data-goal-proposal={props.call.id}>
-      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <Flag class="size-3.5 text-brand" />
         <span class="text-foreground">Proposed hands-off goal</span>
         <Show when={started()}>
@@ -39,7 +38,7 @@ export function ProposedGoal(props: { call: ToolCallView }) {
       <Show
         when={doc() && !started() && props.call.status === 'done'}
         fallback={
-          <p class="px-4 py-3 text-[13px] leading-relaxed whitespace-pre-wrap text-foreground">
+          <p class="px-4 py-3 text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground">
             {started()?.text ?? proposed()}
           </p>
         }
@@ -94,20 +93,20 @@ function StartForm(props: { call: string; text: string; blocked?: number }) {
         </div>
       </div>
       <footer class="flex flex-wrap items-center gap-3 border-t border-border/60 px-4 py-2.5">
-        <span class="min-w-0 flex-1 text-[12px] leading-snug text-muted-foreground">
+        <span class="min-w-0 flex-1 text-[0.75rem] leading-snug text-muted-foreground">
           <Show
             when={props.blocked}
             fallback="Edit it if you like. Starting it hands decisions to @ultimate until it ends."
           >
             {(id) => (
               <span data-goal-blocked>
-                <span class="text-foreground">Goal {id()} is still open.</span> End it first.
+                <span class="text-foreground">Goal {id()} is still open.</span> It ends first.
               </span>
             )}
           </Show>
         </span>
         <Show when={failure()}>
-          <p class="w-full text-[12px] break-words text-error" role="alert">
+          <p class="w-full text-[0.75rem] break-words text-error" role="alert">
             {failure()}
           </p>
         </Show>

@@ -8,6 +8,7 @@ import {
   agent,
   approval,
   pause,
+  rateLimit,
   refetchState,
   server,
   tick,
@@ -76,17 +77,24 @@ it('lets an agent continue all work from the Play chip only with a person’s ap
   expect(container.querySelector('[data-pause-play]')).toBeNull()
 })
 
-it('continues paused work from the popover for an agent only once a person approves', async () => {
-  await mountStatus()
-  pause()
+it('names the provider, model and conversation a rate limit paused all work for', async () => {
+  const container = await mountStatus()
+  rateLimit({
+    provider: 'test',
+    model: 'test-model',
+    error: 'Rate limited',
+    at: 10,
+    conversationId: parseConversationId(42),
+  })
+  await refetchState()
   await tick()
+  const trigger = container.querySelector('[data-pause="paused"]')!
+  expect(trigger.textContent).toContain('Rate limited · test · test-model · #42')
+  expect(trigger.getAttribute('title')).toContain('test rate limited test-model, first in #42')
   await openPause()
-  approval.given = false
-  await act('Play: continue paused work', 'press', undefined, false)
-  expect(actions.filter((call) => call.name === 'play')).toEqual([])
-  approval.given = true
-  await act('Play: continue paused work', 'press')
-  expect(actions).toContainEqual({ name: 'play', args: null, source: 'agent' })
+  const detail = document.querySelector('[data-pause-limit-detail]')!
+  expect(detail.textContent).toContain('first hit in')
+  expect(detail.querySelector('[aria-label="Open rate-limited conversation #42"]')).not.toBeNull()
 })
 
 it('continues from the active rate-limit card when an agent presses Play', async () => {

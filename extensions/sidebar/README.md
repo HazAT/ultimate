@@ -1,4 +1,4 @@
-The Agent surface's sidebar and, on phones, the title bar's @ultimate button: talk to @ultimate, see each root's tree
+The Agent surface's sidebar and, on phones, the title bar's @ultimate button: talk to @ultimate, see its branches
 with what is in flight and what landed, and switch, rename, compact, conclude and resume conversations. It brings the
 core together, so it sits at the top of the core tier: it reads conversations, workspaces, subagents, lineage and
 messages, and shows what optional extensions provide through points. Its UI state keeps the `ext.conversations.*` keys
@@ -8,13 +8,12 @@ it had as part of conversations.
 
 Declared in `points.web.ts`, so optional extensions add to the sidebar without it importing them:
 
-- `sidebar.under-ultimate`: rows under @ultimate's (inbox fills it).
-- `sidebar.under-row`: rows under a conversation's row (side-chat shows its open side chats).
-- `sidebar.row-end`: small marks at the end of a conversation row's title line (presence shows who else is on it).
-- `sidebar.unlisted`: conversations left out of every list (side-chat names every side chat; `listed.web.ts`).
+- `sidebar.under-ultimate`: rows under @ultimate's (the Inbox fills it).
+- `sidebar.under-row`: rows under a conversation's row .
+- `sidebar.unlisted`: conversations left out of every list (threads names every thread; `listed.web.ts`).
 - `sidebar.preview-up`: whether a branch has a preview running (instance provides it), shown as `preview up`.
 
-It renders conversations' points (`conversations.phase`, `conversations.task`, `conversations.epic`) and the
+It renders conversations' points (`conversations.phase`) and the
 `sidebar.top` slot. Rows open conversations through `shell.switchConversation`, which brings the Agent surface back from
 another surface such as lineage's Memory.
 
@@ -25,9 +24,9 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
 
 - **Project** (`project.solid.tsx`): a bar of its colour (`ProjectSwatch`), its prettified folder name and its path
   from home (`#<worktree>` in a branch checkout, `preview · …` on a preview), and, when `origin` is on GitHub, its
-  `owner/repo` with `private` or `public` (workspaces' `repo`). The name opens the root's History. A chevron folds the
-  **Memory** row (`MemoryRow`, `root.solid.tsx`: the brief's size and the memories counted by kind, opening lineage's
-  Memory surface); folded, a brain and count beside the chevron open Memory instead.
+  `owner/repo` with `private` or `public` (workspaces' `repo`). A brain and the memory count (`useMemorySummary`,
+  `root.solid.tsx`, @ultimate's memories by kind in its title) open Settings → Memory. Conversation 1, which
+  holds the project's shared documents, is listed nowhere.
 - **@ultimate**: `working`, `idle` or amber `N waiting on you` (its open questions to you), and the age of its latest
   message. It opens @ultimate through `subagents.standing {name: 'ultimate'}`, also before its conversation exists.
 - **Agents**: the lander first, with its **Landed · N** section right under it, then other standing agents by id.
@@ -35,20 +34,20 @@ its fold state in `ext.conversations.closedSections` (or `openedSections` for th
   `working` or `idle`. Standing rows are never concluded or hidden, show no summary and only offer Compact context.
   A branch started by a standing agent other than @ultimate sits under that agent in a **Branches · N** section
   (`StandingFlights`), folded by default, with an amber count of those that wait on you or failed.
-- **Landed** (`landed.solid.tsx`): the latest 20 landings of every root (lineage's `recent`), newest first, one row per
-  feature: its tag, `×N`, the commits summed and the age. The count opens the range in Review when Review is
-  available, the group's landings follow each other on the target and the oldest has a base (`groupRange`,
-  `landings.web.ts`); otherwise a single landing with a compare URL links there as ↗, and else the count is plain. A row opens the
-  branch that landed it, else the root at its landing note. Five show; `+N more` unfolds the rest (`landedAll`).
-- The `sidebar.top` slot: background work optional extensions contribute, such as automations' **Scheduled**.
-- **In flight · N** (`InFlight`): every open branch of every tree, newest input first. A branch is open until it is
+- **Landed** (`landed.solid.tsx`): the latest 50 `workspaces.landed` events (workspaces' `landings`, read again when
+  the live event feed shows a new one), newest first, one row per
+  feature: its tag, `×N`, the commits summed and the age. A single landing on a GitHub `origin` links its compare URL
+  as ↗; otherwise the count is plain. A row opens the
+  conversation that landed it at its submit point. Five show; `+N more` unfolds the rest (`landedAll`).
+- The `sidebar.top` slot: background work optional extensions contribute.
+- **In flight · N** (`InFlight`): every open branch, newest input first. A branch is open until it is
   concluded or landed after its latest input. Each row shows its title, feature tag, state and age. A branch with a
-  worktree also shows `N commits` not yet on its target and `+ N edits`, each opening Review (workspaces' `progress`,
-  read again only when an agent commits, a worktree changes or a run starts or ends, never on a timer). A coordinator
-  working its epic itself shows `E1 · <title>` first (`EpicLine`); its subagents follow at any depth (`ChildRow`:
-  mark, plan chip, role, `#id`, state).
+  worktree also shows `N commits` not yet on its target and `+ N edits` (workspaces' `progress`,
+  read again only when an agent commits, a worktree changes or a run starts or ends, never on a timer). Its
+  subagents follow at any depth (`ChildRow`: mark, role, `#id`, state).
 - **Earlier · N**, then **Concluded · N**, both collapsed: landed branches and older conversations, nested under their
-  source (`branchOf`) with one indent per depth. Isolated rows carry a `#<id>` badge.
+  source (`branchOf`) with one indent per depth. Concluded starts with 50 families, adds older families 50 at a time
+  and keeps the full count in the heading. Isolated rows carry a `#<id>` badge.
 
 Standing agents' rows lead with conversations' `AgentMark`: a tinted tile with a glyph (`U` for @ultimate, a merge for
 the lander, a definition's `icon` and `tint`, else a bot) and a presence dot that pulses while it works and is amber
@@ -62,7 +61,7 @@ model's opinion of a reply:
 
 - **paused**: a parked run (pause).
 - **Working**: its own run, queued input or queued landing. **Subagents working**: a run or queued work in an owned
-  subagent at any depth. **Background running**: a background bash group, test or Antigravity run in this conversation
+  subagent at any depth. **Background running**: a background bash group or test in this conversation
   or any owned subagent, with no foreground work. A branch reads idle only when none of these are underway. The In
   flight list first shows `submitted` or `landing` while the lander has it.
 - **waits on you**: an open question to the user (`preview awaits you` while a preview is up).
@@ -77,14 +76,14 @@ A row's mark pulses while it or any subagent works and is solid when an answer a
 `ext.conversations.seenSince`, recorded once when seen tracking first loads, so a branch that answers without ever
 being opened still reads as unread; any other unrecorded conversation counts as seen. A conversation
 with owned children has an expandable Sub-agents group (`ext.conversations.expanded`) with each child's role, state
-and latest activity, or its plan task. A root shows none: it runs no turns.
+and latest activity.
 
 Hovering a branch's row opens its summary history (`summaries.solid.tsx`, the conversations `summaries` action, read
-only when it opens). Standing agents, roots and subagents have no summary; touch devices have no hover.
+only when it opens). Standing agents and subagents have no summary; touch devices have no hover.
 
 ## Row menu
 
-A row's `…` menu offers Workspace details (opens Info), Review changes, Rename (inline, also on double-click; Enter or
+A row's `…` menu offers Rename (inline, also on double-click; Enter or
 blur saves, Escape cancels), Compact context (disabled while it works) and Conclude or Resume. Before concluding, the UI
 calls workspaces' `pending {ids}`; when the tree holds uncommitted files or unlanded commits, a dialog names the work
 and says its checkout is kept until it lands or is discarded. Otherwise it concludes at once, releasing clean, landed

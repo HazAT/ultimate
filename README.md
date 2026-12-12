@@ -30,7 +30,7 @@ What Ultimate is and why it exists, in plain words: [danielgriesser.com/ultimate
 - **One familiar core everywhere.** The conversation, Pi's tools, the model and login, and the way it works are the same
   in every project; only the project's own pieces differ. Your personal additions live in `~/.ultimate/` and follow you
   to every project.
-- **Built-ins you switch on and off.** A fresh Ultimate is Pi's coding agent with its built-ins: subagents, plans,
+- **Built-ins you switch on and off.** A fresh Ultimate is Pi's coding agent with its built-ins: subagents, goals,
   documents, automations, remote access and the rest ship in the clone (see "Building blocks" below).
 - **A forest of conversation trees.** Talk to @ultimate in its conversation: it starts coordinator branches that do
   the work and report back (see "How work is organised" below).
@@ -39,29 +39,20 @@ What Ultimate is and why it exists, in plain words: [danielgriesser.com/ultimate
 - **Lean and malleable.** Like Pi and Pi Durable, the core stays as small as possible and everything else is
   replaceable, including Ultimate itself: it runs this repository and can change its own code while you talk.
 
-## How work is organised: a forest of conversation trees
+## How work is organised: @ultimate and its branches
 
-A project is a forest of conversation trees, like commit histories.
-
-- **Roots** run no turns. Each keeps a project memory (decisions, facts, lessons by slug); a branch starts from the
-  root's memory index and recent landings. The root's read-only tally stays the browsable project context: branch
-  intents, latest conversation abstracts and landings with divergence and `#conversation/entry` breadcrumbs. The UI
-  calls a tally **context** and shows it as the read-only **History** page (the sidebar's project path opens it), with **Open in Zed** and **Back to
-  @ultimate**; the sidebar's Memory row shows the memory's estimated tokens (what a branch starts from) and opens the
-  Memory surface.
-  Start a project with @ultimate: Continue on Get ready, or **Set up with @ultimate** on the Start here card that
-  @ultimate's conversation shows until onboarding has run. It walks the user through Ultimate, handles setup
-  cards, reads the project and writes its first memories with `remember`; the user's answer about the project
-  becomes instructions, kept verbatim as a memory. The tally then builds up from branches and landings. @ultimate maintains memory with
-  `remember` and the memory review (`extensions/lineage/README.md`); the user can compact a tally with ⌘K
-  Compact while it is shown. A project has one root: independent work goes into branches.
-  Roots and standing agents are never concluded or cleared, only compacted.
-- **A branch** is a feature, a fix, an experiment. @ultimate picks a root by reading its tally, then starts a
-  coordinator branch that starts from its memory brief (or, without memories, its tally) before its prompt. A branch is never a subagent.
+- **@ultimate is the project's context.** It is one ongoing conversation that compacts itself and keeps the project
+  memory (decisions, facts, lessons by slug), shown in Settings → Memory (the brain button in the sidebar's project
+  block). Start a project by talking to @ultimate: on its first input there it
+  reads the README, AGENTS.md and the repository, and writes what it learns into memory with `remember` and into
+  `.ultimate/`. @ultimate maintains memory with `remember` and the memory review
+  (`extensions/lineage/README.md`). Standing agents are never concluded or cleared, only compacted.
+- **A branch** is a feature, a fix, an experiment. @ultimate starts a coordinator branch: a fork of its own context
+  (its latest compaction summary and everything since) with the task as its first message. A branch is never a
+  subagent.
 - **Talk to @ultimate in its conversation.** The user's standing agent starts and steers branches there.
   The first sidebar row (on phones, the top-bar **@ultimate** button) opens it; its messages and questions to you appear in that transcript.
-  Conversations and roots are not created by hand.
-  Use [Side chat](extensions/side-chat/README.md) to type or talk through a tangent without taking over the main conversation.
+  Conversations are not created by hand.
 - **Branches ask you in their own conversation.** A coordinator sends its decisions to @ultimate, which weighs in
   (its picks, or deciding itself on a hands-off goal); the branch then asks you with a card there. The
   conversation of the standing agent that started the branch (usually @ultimate) shows a pointer to it, and your
@@ -69,11 +60,10 @@ A project is a forest of conversation trees, like commit histories.
 - **Coordinators carry the work.** A branch is the conversation; the coordinator is the agent that runs it, so the UI
   labels it `branch · coordinator`. A branch plans, decides and verifies; subagents are for bounded execution and
   reconnaissance, and the lander is the final gate on main.
-- **Zoom out when you need to.** Read any root or sibling with codemode `ultimate.entries(id)` and
+- **Zoom out when you need to.** Read @ultimate or any sibling with codemode `ultimate.entries(id)` and
   `ultimate.search()`; commits name the conversation that made them (`Ultimate-Conversation` trailer).
-- **Talk across the tree without waking anyone.** `note` leaves context in another conversation for its next turn;
-  `notify` tells you when another conversation finishes. Resuming a branch tells it which new target commits overlap
-  the files it changed; what its siblings did stays in the root's tally.
+- **One `message` tool.** It wakes or steers another conversation; with `wake: false` it leaves a note for its next
+  turn instead. An `automation` on `conversations.answered` tells you when another conversation finishes.
 - **State divergence.** Reports and `workspace submit` say how the result differs from the task as given: new
   agreements, a different approach or changed scope. Say "None" when it matches.
 - **Conclude** a conversation when its work is done; it stays readable and can be resumed. A branch whose submission
@@ -102,18 +92,23 @@ and extensions/claude-code/README.md.
 Then:
 1. Check the prerequisites from README "Start": Node 26, pnpm, Git 2.54 or newer, and a Chromium for the screenshot tools. Tell me
    what is missing and how to install it on my system; ask before installing anything system-wide.
-2. Clone the repository unless I'm already in it, run `pnpm install`, then `pnpm add -g "$PWD"` so I get the
-   `ultimate` command; if pnpm's global bin is not on my PATH yet, `pnpm setup` adds it.
-3. Model login, per "Recommended models": for Claude Code, install the CLI and let me run `claude auth login`
+2. Get the `ultimate` command, either way (ask me which I prefer if I haven't said):
+   - `npm install -g ultimate` (or `npx ultimate` once): on first run it clones Ultimate at the latest
+     release into ~/.ultimate/clone and installs it;
+   - or clone https://github.com/HazAT/ultimate yourself, run `pnpm install`, then `pnpm add -g "$PWD"`
+     (`pnpm setup` first if pnpm's global bin is not on my PATH). It updates to each release the same way.
+3. Model login, per "Recommended models": if `claude auth status` shows I'm logged in to Claude Code, Ultimate
+   uses that login and this step is done. For Claude Code, install the CLI and let me run `claude auth login`
    myself; otherwise I log in from Ultimate's command palette (Ctrl+K, ⌘K on macOS) → "Log in to a provider".
    Never read, copy or handle my credentials.
-4. Start it: give me the command to run in my own terminal, `pnpm start` for Ultimate on its own repository or
-   `ultimate` inside one of my projects; don't keep it running as your background task, since your shell may kill
+4. Start it: give me the command to run in my own terminal, `ultimate` inside one of my projects (or `pnpm start`
+   in a clone of Ultimate's own repository); don't keep it running as your background task, since your shell may kill
    it and the page stops answering. It opens a window and prints its URL (the first free port from 4747, so not
-   always 4747), where Get ready asks for a login and a model the first time.
+   always 4747), where Get ready asks for a login and a model the first time. Branches and landing need my
+   project to be a Git repository with a first commit; if it isn't one yet, offer `git init` and a first commit.
 5. In a few sentences, using README "How work is organised", explain what I'll see: @ultimate in the first
-   sidebar row, the command palette, and branches doing the work. Then suggest a first prompt, such as "Walk me through how you
-   work" or a small real task in my project.
+   sidebar row, the command palette, and branches doing the work. Then suggest a first prompt, such as "How do you
+   work?" or a small real task in my project.
 
 Stop and ask me whenever a step needs my password, a login or a decision.
 ```
@@ -130,21 +125,27 @@ screenshot and browser tools need a Chromium: `/usr/bin/chromium`, Google Chrome
 `ULTIMATE_CHROMIUM=<path>`.
 
 ```bash
+npm install -g ultimate        # or run it once with npx ultimate
+cd ~/Projects/app && ultimate  # first run clones the latest release into ~/.ultimate/clone; opens http://127.0.0.1:4747
+```
+
+To work on Ultimate itself, clone this repository instead:
+
+```bash
 pnpm install
 pnpm add -g "$PWD"  # once, in this clone, to get the `ultimate` command (`pnpm setup` first if pnpm's global bin is not on PATH)
 pnpm start          # Ultimate on its own repository; opens http://127.0.0.1:4747
-cd ~/Projects/app && ultimate  # or Ultimate on one of your projects
 ```
 
-- **First start** on a machine shows Get ready: log in to a provider and choose a model. Continue opens @ultimate,
-  which offers inline setup cards, reads the project and writes the root's first context.
+- **First start** on a machine shows Get ready: log in to a provider and choose a model. Continue opens @ultimate;
+  its first input has it read the project and write what it learns into memory.
 - **Logins** happen inside the UI: Get ready, or later the command palette (`Ctrl+K`, `⌘K` on macOS) → "Log in to a
   provider". Claude Code logs in with its own `claude auth login` (see "Recommended models"). Logins are shared with
   `pi`, and so is logging out; already logged in to `pi`, you skip this step. Log in on each machine; never copy
   `~/.pi/agent/auth.json` between machines, since a token refresh on one revokes the other's copy.
 - **A folder with its own `.ultimate/`** asks once: its setup or your global one. Its extensions, agents, and skills
-  stay off until you choose it; @ultimate asks with an inline setup card during onboarding.
-- **The Extensions panel** (right panel, or `Ctrl+K` → "Extensions…") lists every extension and turns it on or off
+  stay off until you choose it in Settings → Extensions; the status line's setup item points there.
+- **Settings → Extensions** (the Settings tab, or `Ctrl+K` → "Extensions…") lists every extension and turns it on or off
   live, for this project or everywhere, and can change the project choice.
 - On another machine: `ssh -L 4747:127.0.0.1:4747 <host>`, then open `http://127.0.0.1:4747`. Ultimate only listens on
   loopback.
@@ -165,7 +166,7 @@ other agents are your choice. Both run on the default family, and the model you 
 family's model with thinking high, so it is what @ultimate, new conversations and branches start on. Get ready
 pre-selects Opus 5.5 when Claude Code is logged in, otherwise `openai-codex/gpt-6-astra` with a ChatGPT login,
 otherwise the first model you are logged in for. Later, the model picker changes only the conversation it is opened
-in; the default family is changed in the Agents panel (⌘K → **Model families…**). (This repository puts its
+in; the default family is changed in Settings → Agents & model families (⌘K → **Model families…**). (This repository puts its
 coordinator on the `lead` family, set to Opus 5.5 with high thinking in `.ultimate/settings.json`.) To set Claude Code
 up, install the CLI (`npm install -g @anthropic-ai/claude-code`) and run `claude auth login`; ⌘K → **Claude Code
 setup…** shows the login status. The
@@ -218,9 +219,9 @@ The building blocks that make it possible:
   `{ "<machine>": { "<project>": "<url>" } }` ([Discovery and settings](docs/settings.md)).
 - **Reading:** codemode's `ultimate.conversations`, `entries`, `search`, `trace` and `doc` take `{ project }` and
   read another running instance read-only ([Codemode](extensions/codemode/README.md#other-projects)).
-- **Messaging:** `tools.tell({ project, text })` sends another project's @ultimate a one-way message; it answers,
-  if it does, with a `tell` of its own ([Messages](extensions/messages/README.md#other-projects-ultimates)).
-- **Watching:** the `status` action reports an instance's health, failures and extensions in one cheap call
+- **Messaging:** `message {to: 'project:<name>', text}` sends another project's @ultimate a one-way message; it
+  answers, if it does, with a message of its own ([Messages](extensions/messages/README.md#other-projects-ultimates)).
+- **Watching:** the `status` action reports an instance's busy and idle agents, failures and broken extensions in one cheap call
   ([Status](extensions/status/README.md)).
 - **Reaching other machines:** the [Tailscale](extensions/tailscale/README.md) extension serves each instance on
   your tailnet, to your own login only.
@@ -241,22 +242,24 @@ stays docked on every surface, and the choice is durable: reloads, other tabs, a
 
 ## What to try
 
-- Start a new project with **Set up with @ultimate** on the Start here card in @ultimate's conversation (or Continue on the first-run Get ready page).
-  Choose setup on the inline cards, steer its reading, then start your first coordinator branch from the project's context.
+- Start a new project by telling @ultimate what it is about: it reads the project first, then starts your first
+  coordinator branch.
 - Ask it anything about this repository; watch tool calls, diffs, and thinking stream in.
 - "Build a surface for …" — a whole app with its UI, server actions, and the agent docked beside it; switch to it while
   it is being built.
 - "Build a small extension that …" — it reads [extensions/README.md](extensions/README.md), writes
   `<project>/.ultimate/extensions/<name>/web.solid.tsx`, and the UI switches to it in front of you.
 - "Take a screenshot of yourself and tell me what looks off" — it can see and drive its own UI.
-- "Delegate to a worker: …" — subagents run as their own conversations (Agents tab, `open #id`).
+- "Delegate to a worker: …" — subagents run as their own conversations in the sidebar (`open #id`).
 - "Use codemode to check which of your extensions failed to load" — one sandboxed script over its own runtime.
 - Change something in `server/` and ask it to `restart`: a new process boots and type-checks next to the old one, and the
   conversation carries on in the new generation. A failed boot rolls back.
-- Press `Ctrl+Alt+B` for the right panel: To-dos, Tasks, Activity, Automations (schedules and watching scripts),
-  Agents, Documents (the plan, the codemode store, and every other extension document), Info (workspace, model,
-  build, machine, skills) and Extensions, each a tab; Secrets and Claude Code open from ⌘K.
-- Use @ultimate's row at the top of the sidebar (on phones, the top-bar **@ultimate** button) to ask for work, explore an idea, or start an independent line of work. Its messages and questions appear in its transcript, with answer cards beneath questions; open questions also wait at the top of the right panel's To-dos tab until you answer or dismiss them, and @ultimate's mark turns amber meanwhile.
+- Press `Ctrl+Alt+B` for the right panel: what concerns the shown conversation, such as Documents (the codemode
+  store, and every other extension document).
+- The **Settings** tab holds the configuration, one collapsible section each: models and logins, Claude Code, agents
+  and model families, extensions, secrets, Tailscale, automations and the compaction nudge. ⌘K commands such as
+  "Secrets…" open it at their section.
+- Use @ultimate's row at the top of the sidebar (on phones, the top-bar **@ultimate** button) to ask for work, explore an idea, or start an independent line of work. Its messages and questions appear in its transcript, with answer cards beneath questions; open questions also wait in the Inbox until you answer or dismiss them, and @ultimate's mark turns amber meanwhile.
 
 ## How it is put together
 

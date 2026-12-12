@@ -45,7 +45,7 @@ function StackedErrorCard(props: {
         extension={props.extension}
         stack={props.stack}
       />
-      <div class="flex items-center gap-1.5 px-2.5 pb-2 font-mono text-[10.5px] text-muted-foreground/80">
+      <div class="flex items-center gap-1.5 px-2.5 pb-2 font-mono text-[0.6563rem] text-muted-foreground/80">
         <Puzzle aria-hidden="true" class="size-3" />
         {extensionPath(system(), props.extension)} · {props.footer}
       </div>

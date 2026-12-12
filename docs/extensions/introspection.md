@@ -26,10 +26,10 @@ after a restart) stays unlinked, and an extension's call belongs to the call it 
 UI polls would otherwise fill the trace: a successful action or service call that starts its trace and repeats one
 written within the last minute (same name, same argument summary), or an action an extension lists in `pollActions`,
 is not written, nor the plain action and service calls it makes; it is counted instead, and `host.trace.polls()`
-lists the counts since the trace opened (`{ name, count, since }`, most first). Failures, model, tool and sealed calls
-are always written, and one written under a poll writes the chain above it too, so its tree stays whole. A poll that
-emits a durable event is written as well (`emit` calls the trace's `keep`): its reactors run later under the event's
-copy of its context and need it as their parent. Marks are kept by call id, so such copies match. On this host
+lists the counts since the trace opened (`{ name, count, since }`, most first), calls into `traceSealed` extensions
+included. Failures, model and tool calls are always written, and one written under a poll writes the chain above it
+too, so its tree stays whole. A poll that emits a durable event is written as well (`emit` calls the trace's `keep`):
+its reactors run later under the event's copy of its context and need it as their parent. Marks are kept by call id, so such copies match. On this host
 it cuts writes by ~89 %.
 
 Arguments and results are stored as JSON summaries of about 300 characters with values under keys matching
@@ -48,8 +48,8 @@ into one paged stream (`extensions/system/README.md`).
 
 ## Inspecting yourself
 
-Use `codemode` to compose dependent or parallel `tools.*` calls and filter results before they enter your context. Its `ultimate.*` API is the way to inspect yourself: system/build, extension facets and load errors, conversations, stored entries and search (including before compactions/resets), the extension API catalogue, the extension contracts (`ultimate.apis()` lists them, `ultimate.api(name)` returns an extension's `api.ts` and `refs.ts`), the call trace, task graph, models, and exported documents. @ultimate has the same reads as its `debug` tool (`extensions/debug/README.md`). `tools.action({ extension, action, args? })` is its one write: call an extension action on behalf of this conversation. Use ordinary tools for other writes and single simple calls. `store`/`load` persist conversation-scoped values; see `extensions/codemode/README.md` for interruption semantics.
+Use `codemode` to compose dependent or parallel `tools.*` calls and filter results before they enter your context. Its `ultimate.*` API is the way to inspect yourself: system/build, extension facets and load errors, conversations, stored entries and search (including before compactions/resets), the extension API catalogue, the extension contracts (`ultimate.apis()` lists them, `ultimate.api(name)` returns an extension's `api.ts` and `refs.ts`), the call trace, task graph, models, and exported documents. `tools.action({ extension, action, args? })` is its one write: call an extension action on behalf of this conversation. Use ordinary tools for other writes and single simple calls. `store`/`load` persist conversation-scoped values; see `extensions/codemode/README.md` for interruption semantics.
 
 In live `ultimate.conversations()` results, `busy` means the conversation itself has foreground work. `underway`
-also counts work in owned subagents at any depth, including running background bash groups, tests or Antigravity
-runs that still owe a result. Use `underway` to tell whether a conversation tree is still working.
+also counts work in owned subagents at any depth, including running background bash groups or tests that still owe a
+result. Use `underway` to tell whether a conversation tree is still working.

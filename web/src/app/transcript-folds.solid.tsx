@@ -1,286 +1,87 @@
-import type { ConversationId, ToolSlot } from '@earendil-works/pi-durable'
-import type { ToolCall } from '@earendil-works/pi-ai'
+import type { ConversationId, EntryRecord, LiveState, ToolSlot } from '@earendil-works/pi-durable'
+import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { ChevronRight } from '@lucide/solid'
-import type { JSX } from '@solidjs/web'
 import { cn } from 'cn'
-import { createMemo, For, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 
+import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { ToolStatusIcon } from '@/components/ai/tool.solid.tsx'
-import { Button } from '@/components/ui/button.solid.tsx'
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
-import { toolLine, useExtensions } from '../sdk/hooks.ts'
-import { Contribution } from '../sdk/contribution.solid.tsx'
-import { partKey, partsOf } from './compact.ts'
-import type { AsideGroup, BetweenGroup, CompactPart, WorkRun } from './compact.ts'
+import { deadline } from '../../../lib/timers.shared.ts'
+import {
+  formatDuration,
+  ParkedRuns,
+  toolLine,
+  useCompact,
+  useConversation,
+  useExtensions,
+  useNow,
+  WorkNarrator,
+} from '../sdk/hooks.ts'
+import { Contribution, useProvided } from '../sdk/contribution.solid.tsx'
+import { compactRows, partialIsWorkOnly, partKey, partsOf, summarizeWorkRun } from './compact.ts'
+import type { ActiveStep, CompactPart, WorkRun } from './compact.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
-import { EntryView } from './entry.solid.tsx'
-import { foldKey, readFold, writeFold } from './fold-state.ts'
-import { callsStart, toolCallView } from './model.ts'
+import { AssistantView, EntryView } from './entry.solid.tsx'
+import { LiveStatus, partialHasVisibleContent } from './live-status.solid.tsx'
+import { indexTools, partialOf, slotsOf, toolCallId } from './model.ts'
 import type { ToolResult } from './model.ts'
+import { reducedMotion } from './transcript-scroll.ts'
+import { textOf } from './user-text.ts'
 
-export type Row = CompactPart | WorkRun
-export type Item = Row | AsideGroup
-export type Shown = Item | BetweenGroup<Item>
+export type Row = CompactPart | (WorkRun & { key: string; prompt?: string })
+export type Item = Row
+export const itemParts = (item: Item) => partsOf(item)
+export const itemKey = (item: Item) => ('work' in item ? item.key : partKey(item))
 
-export const recedeRow =
-  '-mt-1.5 opacity-45 transition-opacity duration-200 hover:opacity-100 focus-within:opacity-100'
+const noSlots = new Map<string, ToolSlot>()
+const tuckMs = 220
 
-export const itemParts = (item: Item) =>
-  'aside' in item ? item.aside.flatMap(partsOf) : partsOf(item)
-const partKeyOf = (row: Row) => partKey(partsOf(row)[0])
-export const itemKey = (item: Item) =>
-  'aside' in item ? `aside:${asideFirstEntryKey(item)}` : partKeyOf(item)
-export const shownKey = (item: Shown) =>
-  'between' in item ? `between:${partKey(itemParts(item.between[0])[0])}` : itemKey(item)
+type SlotStep = { key: string; step?: ActiveStep; done?: boolean }
+type Slot = SlotStep & { previous?: SlotStep }
 
-const betweenEndpointKeys = (id: ConversationId | undefined, group: BetweenGroup<Item>) => {
-  const parts = group.between.flatMap(itemParts)
-  return [parts[0], parts.at(-1)!].map((part) => foldKey(id, `between:${partKey(part)}`))
-}
-export const readBetween = (id: ConversationId | undefined, group: BetweenGroup<Item>) =>
-  betweenEndpointKeys(id, group).some(readFold)
-export const writeBetween = (
-  id: ConversationId | undefined,
-  group: BetweenGroup<Item>,
-  open: boolean,
-) => {
-  for (const key of betweenEndpointKeys(id, group)) writeFold(key, open)
-}
-
-export function BetweenLine(props: {
-  group: BetweenGroup<Item>
-  open: boolean
-  onOpen: () => void
-  working: boolean
-  summary: { extension: string; version: number; component: unknown } | undefined
-}) {
-  const flat = () => props.group.between.flatMap((row) => ('aside' in row ? row.aside : [row]))
-  const rows = createMemo(() =>
-    flat().flatMap((row) => ('work' in row ? [] : [{ entry: row.entry, calls: shownCalls(row) }])),
-  )
-  const steps = () =>
-    props.group.between.reduce((sum, row) => sum + ('work' in row ? row.steps : 0), 0)
-  const entries = createMemo(() =>
-    flat()
-      .flatMap((row) => ('work' in row ? row.work : [row]))
-      .map((part) => part.entry),
-  )
-  const fallback = () => <>{rows().length} updates</>
-  return (
-    <Button
-      aria-expanded={props.open ? 'true' : 'false'}
-      class="my-1 flex h-auto w-full min-w-0 justify-start gap-3 rounded-none p-0 font-mono text-[11px] font-normal text-muted-foreground/60 before:h-px before:w-6 before:shrink-0 before:bg-border/60 after:h-px after:flex-1 after:bg-border/60 hover:text-muted-foreground"
-      data-between={rows().length}
-      onClick={() => props.onOpen()}
-      size={null}
-      variant={null}
-    >
-      <span class="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
-        <Show when={props.summary} fallback={fallback()}>
-          {(summary) => (
-            <Contribution
-              fallback={(extension, error) => (
-                <ContributionError error={error} extension={extension} inline>
-                  {fallback()}
-                </ContributionError>
-              )}
-              item={summary()}
-              props={{
-                get entries() {
-                  return entries()
-                },
-                get rows() {
-                  return rows()
-                },
-                get steps() {
-                  return steps()
-                },
-                get working() {
-                  return props.working
-                },
-              }}
-            />
-          )}
-        </Show>
-        <ChevronRight
-          aria-hidden="true"
-          class={cn('size-3 shrink-0 transition-transform', props.open && 'rotate-90')}
-        />
-      </span>
-    </Button>
-  )
-}
-
-export const asideFirstEntryKey = (group: AsideGroup) => partsOf(group.aside[0])[0].entry.id
-
-export function AsideFold(props: {
-  group: AsideGroup
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  faded?: string
-  Row: (props: { row: Row }) => JSX.Element
-}) {
-  return (
-    <Collapsible
-      class={cn('group/aside', props.faded)}
-      data-set-aside={props.group.steps}
-      onOpenChange={(open) => props.onOpenChange(open)}
-      open={props.open}
-    >
-      <CollapsibleTrigger
-        class="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground"
-        data-ui="transcript-meta"
-      >
-        {props.group.steps} step{props.group.steps === 1 ? '' : 's'} set aside ·{' '}
-        {props.open ? 'hide' : 'show'}
-        <ChevronRight
-          aria-hidden="true"
-          class="size-3 transition-transform group-data-open/aside:rotate-90"
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent
-        class="mt-3 flex flex-col gap-3 border-l border-dashed border-border/70 pl-3 opacity-70"
-        data-ui="transcript-steps"
-      >
-        <For each={props.group.aside} keyed={partKeyOf}>
-          {(inner) => <props.Row row={inner()} />}
-        </For>
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-export function shownCalls({ entry, blocks }: CompactPart): ToolCall[] {
-  const message = entry.model?.[0]
-  if (message?.role !== 'assistant') return []
-  return message.content.flatMap((block, index) =>
-    block.type === 'toolCall' && (!blocks || blocks.includes(index)) ? [block] : [],
-  )
-}
-
-export function WorkRow(props: {
-  run: WorkRun
-  working: boolean
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  results: Map<string, ToolResult>
-  slots: Map<string, ToolSlot>
-  busy: boolean
-}) {
-  return (
-    <Collapsible
-      class="group/work"
-      onOpenChange={(open) => props.onOpenChange(open)}
-      open={props.open}
-    >
-      <CollapsibleTrigger
-        class="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground/70 hover:text-muted-foreground"
-        data-ui="transcript-meta"
-      >
-        {props.working ? 'working' : 'worked'} · {props.run.steps} step
-        {props.run.steps === 1 ? '' : 's'}
-        <ChevronRight
-          aria-hidden="true"
-          class="size-3 transition-transform group-data-open/work:rotate-90"
-        />
-      </CollapsibleTrigger>
-      <Show when={!props.open}>
-        <StepLines
-          busy={props.busy}
-          onOpen={() => props.onOpenChange(true)}
-          results={props.results}
-          run={props.run}
-          slots={props.slots}
-        />
-      </Show>
-      <CollapsibleContent
-        class="mt-3 flex flex-col gap-3 border-l border-border/70 pl-3"
-        data-ui="transcript-steps"
-      >
-        <For each={props.run.work} keyed={partKey}>
-          {(part) => (
-            <div class="empty-row" data-entry-id={part().entry.id}>
-              <EntryView
-                blocks={part().blocks}
-                busy={props.busy}
-                entry={part().entry}
-                results={props.results}
-                slots={props.slots}
-              />
-            </div>
-          )}
-        </For>
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-function runCalls(run: WorkRun): { block: ToolCall; startedAt: number }[] {
-  return run.work.flatMap(({ entry, blocks }) => {
-    const message = entry.model?.[0]
-    if (message?.role !== 'assistant') return []
-    const startedAt = callsStart(message)
-    return message.content.flatMap((block, index) =>
-      block.type === 'toolCall' && (!blocks || blocks.includes(index))
-        ? [{ block, startedAt }]
-        : [],
-    )
-  })
-}
-
-const NEWEST_STEP_LINE_LIMIT = 8
-
-function StepLines(props: {
-  run: WorkRun
-  results: Map<string, ToolResult>
-  slots: Map<string, ToolSlot>
-  busy: boolean
-  onOpen: () => void
-}) {
+function StepLine(props: { step?: ActiveStep; done?: boolean }) {
   const extensions = useExtensions()
-  const calls = createMemo(() => runCalls(props.run))
-  const shown = createMemo(() =>
-    calls()
-      .slice(-NEWEST_STEP_LINE_LIMIT)
-      .map(({ block, startedAt }) =>
-        toolCallView(block, {
-          result: props.results.get(block.id),
-          slot: props.slots.get(block.id),
-          streaming: false,
-          busy: props.busy,
-          startedAt,
-        }),
-      ),
+  const line = createMemo(() => {
+    const name = props.step?.toolCall?.name
+    return name ? toolLine(extensions(), name) : undefined
+  })
+  const plain = () => (
+    <>
+      <span class="text-muted-foreground">{props.step?.label}</span>
+      <Show when={props.step?.detail !== props.step?.label}> {props.step?.detail}</Show>
+    </>
   )
   return (
-    <Show when={calls().length > 0}>
-      <Button
-        aria-label={`Open ${calls().length} calls run #${props.run.work[0].entry.id}`}
-        class="mt-1.5 flex h-auto w-full min-w-0 flex-col items-stretch gap-0.5 rounded-none border-l border-border/70 py-0 pr-0 pl-3 text-left font-mono text-[11.5px] leading-[1.6] font-normal whitespace-normal text-muted-foreground hover:text-foreground/90"
-        onClick={() => props.onOpen()}
-        size={null}
-        variant={null}
-      >
-        <Show when={calls().length > shown().length}>
-          <span class="text-muted-foreground/60">+{calls().length - shown().length} earlier</span>
-        </Show>
-        <For each={shown()} keyed={(call) => call.id}>
-          {(call) => {
-            const line = createMemo(() => toolLine(extensions(), call().name))
-            return (
-              <span class="flex min-w-0 items-center gap-2">
-                <ToolStatusIcon class="size-3" state={call().status} />
-                <span class="min-w-0 flex-1 truncate">
-                  <Show when={line()} fallback={call().name}>
+    <Show when={props.step} fallback={<Shimmer class="leading-none">starting…</Shimmer>}>
+      {(step) => (
+        <>
+          <ToolStatusIcon
+            aria-hidden="true"
+            class="size-3"
+            state={props.done ? 'done' : step().status}
+          />
+          <Show
+            when={step().kind === 'tool'}
+            fallback={
+              <span class="min-w-0 truncate italic">
+                {step().detail || (props.done ? 'reasoned' : 'reasoning…')}
+              </span>
+            }
+          >
+            <span class="min-w-0 truncate">
+              <Show when={step().toolCall} fallback={plain()}>
+                {(call) => (
+                  <Show when={line()} fallback={plain()}>
                     {(item) => (
                       <Contribution
                         fallback={(extension, error) => (
                           <ContributionError error={error} extension={extension} inline>
-                            {call().name}
+                            {plain()}
                           </ContributionError>
                         )}
                         item={item()}
@@ -292,12 +93,391 @@ function StepLines(props: {
                       />
                     )}
                   </Show>
-                </span>
-              </span>
-            )
-          }}
-        </For>
-      </Button>
+                )}
+              </Show>
+            </span>
+          </Show>
+        </>
+      )}
     </Show>
+  )
+}
+
+export function WorkRow(props: {
+  run: WorkRun
+  runKey: string
+  conversationId: ConversationId | undefined
+  prompt?: string
+  partial?: AssistantMessage
+  working: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  results: Map<string, ToolResult>
+  slots: Map<string, ToolSlot>
+  busy: boolean
+  label?: string
+  actions?: boolean
+}) {
+  const summary = createMemo(() =>
+    summarizeWorkRun(
+      props.run,
+      props.partial,
+      props.results,
+      props.working ? props.slots : noSlots,
+      props.working,
+    ),
+  )
+  const now = useNow(1000, () => props.working)
+  const elapsed = () => {
+    const { startedAt, elapsedMs } = summary()
+    return props.working && startedAt !== undefined ? Math.max(0, now() - startedAt) : elapsedMs
+  }
+  const narrative = useProvided(WorkNarrator, () => ({
+    conversationId: props.conversationId!,
+    runKey: props.runKey,
+    working: props.conversationId !== undefined && props.working,
+    prompt: props.prompt,
+    steps: summary().steps,
+    thinking: summary().thinking,
+    phase: summary().phase,
+  }))
+  const slot = createMemo<Slot>((previous) => {
+    if (!props.working && previous) return previous
+    const step = summary().activeStep
+    if (!step && previous?.step) return { ...previous, done: true }
+    const key = step?.id ?? 'idle'
+    if (previous?.key === key) return { key, step, previous: previous.previous }
+    return {
+      key,
+      step,
+      previous: previous && { ...previous, previous: undefined },
+    }
+  })
+  const phase = createMemo<string>((previous) =>
+    props.working ? (summary().activeStep?.phase ?? 'Thinking') : (previous ?? summary().phase),
+  )
+  const [tucking, setTucking] = createSignal(false)
+  const working = createMemo(() => props.working)
+  createEffect(working, (still, was) => {
+    if (still) {
+      setTucking(false)
+      return undefined
+    }
+    if (!was || reducedMotion()) return undefined
+    setTucking(true)
+    return deadline(tuckMs, () => setTucking(false))
+  })
+  const live = () => props.working || tucking()
+  const where = () =>
+    props.runKey === 'work-after:start'
+      ? 'at start'
+      : `after #${props.runKey.slice('work-after:'.length)}`
+  return (
+    <Collapsible
+      class="group/work relative isolate @container"
+      onOpenChange={(open) => props.onOpenChange(open)}
+      open={props.open}
+    >
+      <CollapsibleTrigger
+        aria-label={`${props.open ? 'Hide' : 'Show'} work ${props.label ?? where()}`}
+        class={cn(
+          'group/meta flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm text-left font-mono text-[0.6875rem] text-muted-foreground/70 transition-colors hover:text-muted-foreground focus-visible:text-muted-foreground',
+          !props.open && 'after:absolute after:inset-0 after:z-10',
+        )}
+        data-ui="transcript-meta"
+      >
+        <span class="relative flex size-3 shrink-0 items-center justify-center">
+          <Show when={props.working && !props.open}>
+            <span class="size-1.5 animate-pulse-dot rounded-full bg-brand transition-opacity group-hover/meta:opacity-0" />
+          </Show>
+          <ChevronRight
+            aria-hidden="true"
+            class={cn(
+              'absolute size-3 transition-[transform,opacity] duration-200 group-data-open/work:rotate-90',
+              props.working && !props.open && 'opacity-0 group-hover/meta:opacity-100',
+            )}
+          />
+        </span>
+        <span class="flex max-w-[calc(100%-18px)] min-w-0 shrink items-center gap-1.5">
+          <Show when={props.working} fallback={<span class="shrink-0">Worked</span>}>
+            <Shimmer class="shrink-0 leading-none">Working</Shimmer>
+          </Show>
+          <span class="min-w-0 truncate">
+            <For each={summary().counts} keyed={(count) => count.category}>
+              {(count) => (
+                <>
+                  <span class="text-muted-foreground/40"> · </span>
+                  <Show when={count().count} keyed>
+                    {(n) => (
+                      <span
+                        class={cn('inline-block', props.working && 'animate-tick')}
+                        data-count={n}
+                      >
+                        {count().label}
+                      </span>
+                    )}
+                  </Show>
+                </>
+              )}
+            </For>
+            <Show when={summary().more}>
+              <span class="text-muted-foreground/40"> · </span>+{summary().more} more
+            </Show>
+          </span>
+          <Show when={elapsed() !== undefined}>
+            <span class="shrink-0 text-muted-foreground/50 tabular-nums">
+              {formatDuration(elapsed()!)}
+            </span>
+          </Show>
+        </span>
+        <Show when={!live() && narrative()?.line}>
+          {(line) => (
+            <span class="min-w-0 basis-full truncate pl-[18px] font-sans text-[0.7813rem] text-foreground/75 transition-colors group-hover/meta:text-foreground/90 @lg:flex-1 @lg:basis-0 @lg:pl-2">
+              {line()}
+            </span>
+          )}
+        </Show>
+      </CollapsibleTrigger>
+      <CollapsibleContent
+        class="mt-3 ml-[5px] flex flex-col gap-3 border-l border-border/70 pl-3"
+        data-ui="transcript-steps"
+      >
+        <For each={props.run.work} keyed={partKey}>
+          {(part) => (
+            <div class="empty-row" data-entry-id={part().entry.id}>
+              <EntryView
+                actions={props.actions}
+                blocks={part().blocks}
+                busy={props.busy}
+                entry={part().entry}
+                results={props.results}
+                slots={props.slots}
+              />
+            </div>
+          )}
+        </For>
+        <Show when={props.working && props.partial}>
+          {(message) => (
+            <AssistantView
+              busy
+              message={message()}
+              results={props.results}
+              slots={props.slots}
+              streaming
+            />
+          )}
+        </Show>
+      </CollapsibleContent>
+      <Show when={live()}>
+        <div
+          class={cn('grid grid-rows-[1fr]', tucking() && 'animate-tuck')}
+          data-tucking={tucking() ? '' : undefined}
+          data-ui="live-work"
+        >
+          <div
+            class={cn(
+              'ml-[5px] flex min-h-0 flex-col overflow-hidden',
+              props.open ? 'mt-2' : 'mt-1',
+            )}
+          >
+            <Show when={!props.open}>
+              <div class="border-l border-border/70 pl-3 font-mono text-[0.6875rem] leading-[1.125rem] text-muted-foreground/65">
+                <div class="relative h-[1.125rem] overflow-hidden">
+                  <Show when={slot().previous} keyed>
+                    {(previous) => (
+                      <div
+                        aria-hidden="true"
+                        class="absolute inset-0 flex min-w-0 animate-step-out items-center gap-1.5 motion-reduce:hidden"
+                      >
+                        <StepLine done step={previous.step} />
+                      </div>
+                    )}
+                  </Show>
+                  <Show when={slot().key} keyed>
+                    {(key) => (
+                      <div
+                        class="absolute inset-0 flex min-w-0 animate-step-in items-center gap-1.5"
+                        data-step={key}
+                      >
+                        <StepLine done={slot().done} step={slot().step} />
+                      </div>
+                    )}
+                  </Show>
+                </div>
+              </div>
+            </Show>
+            <div class="flex h-6 min-w-0 items-center gap-2 border-l border-brand/50 pl-3">
+              <span class="shrink-0 rounded-full bg-brand/12 px-1.5 text-[0.6563rem] leading-4 font-medium text-brand">
+                {phase()}
+              </span>
+              <Show when={narrative()?.line} keyed>
+                {(line) => (
+                  <span class="min-w-0 animate-fade-in truncate text-[0.8125rem] text-foreground/90">
+                    {line}
+                  </span>
+                )}
+              </Show>
+            </div>
+          </div>
+        </div>
+      </Show>
+    </Collapsible>
+  )
+}
+
+const neverKeep = () => false
+const hasReplyText = (message: AssistantMessage | undefined) =>
+  !!message?.content.some((block) => block.type === 'text' && !!block.text.trim())
+
+export function useWorkRows(options: {
+  id: () => ConversationId | undefined
+  entries: () => readonly EntryRecord[]
+  busy: () => boolean
+  live: () => LiveState
+  always?: boolean
+}) {
+  const indexed = createMemo(() => indexTools(options.entries()))
+  const tools = createMemo(() => options.live().tools)
+  const slots = createMemo(() => slotsOf(tools()))
+  const partial = createMemo(() => partialOf(options.live()))
+  const visible = createMemo(() => {
+    const id = options.id()
+    const calls = indexed().calls
+    return options
+      .entries()
+      .filter(
+        (entry) =>
+          entry.conversationId === id &&
+          !(entry.kind === 'pi.tool-result' && calls.has(toolCallId(entry) ?? '')),
+      )
+  })
+  const compact = useCompact(options.always ? { always: true } : undefined)
+  const keeps = () => (options.always ? neverKeep : compact()?.keeps)
+  const workOnly = createMemo(() => {
+    const keep = keeps()
+    return !!keep && partialIsWorkOnly(partial(), keep)
+  })
+  const parked = useProvided(ParkedRuns, () => null)
+  const running = createMemo(
+    () =>
+      options.busy() &&
+      !(options.id() !== undefined && parked()?.has(options.id()!)) &&
+      !options.live().generation?.retry &&
+      !options.live().generation?.deferred,
+  )
+  const parts = createMemo(() => {
+    const keep = keeps()
+    if (!keep) return visible().map((entry) => ({ entry }))
+    const folding = compact()
+    const all = options.entries()
+    return compactRows(
+      visible(),
+      keep,
+      workOnly(),
+      folding?.quiet,
+      folding ? (entry) => folding.work(entry, all) : undefined,
+    )
+  })
+  const [unanchoredStart, setUnanchoredStart] = createSignal(false)
+  createEffect(
+    () => {
+      const first = parts()[0]
+      return !!first && 'work' in first && first.work.length === 0
+    },
+    (leading) => {
+      if (leading) setUnanchoredStart(true)
+    },
+  )
+  const rows = createMemo((): Row[] => {
+    const folded: Row[] = []
+    let prompt: string | undefined
+    for (const row of parts()) {
+      if ('work' in row) {
+        const previous = folded.at(-1)
+        const after = previous
+          ? itemKey(previous)
+          : row.work[0] && !unanchoredStart()
+            ? partKey(row.work[0])
+            : 'start'
+        folded.push({ ...row, prompt, key: `work-after:${after}` })
+      } else {
+        const message = row.entry.model?.[0]
+        if (message?.role === 'user') prompt = textOf(message.content)
+        folded.push(row)
+      }
+    }
+    return folded
+  })
+  return { results: () => indexed().results, slots, partial, visible, workOnly, running, rows }
+}
+
+export function LiveWork(props: { class?: string }) {
+  const conversation = useConversation()
+  const id = createMemo(() => conversation().id)
+  const busy = createMemo(() => conversation().busy)
+  const live = createMemo(() => conversation().live)
+  const entries = createMemo(() => conversation().entries)
+  const work = useWorkRows({ id, entries, busy, live, always: true })
+  const latest = createMemo(() => {
+    const tail = work.rows().at(-1)
+    return tail && 'work' in tail ? tail : undefined
+  })
+  const [open, setOpen] = createSignal(false)
+  const writing = () => work.running() && hasReplyText(work.partial()) && !work.workOnly()
+  const active = () =>
+    work.running() &&
+    !!latest() &&
+    (!work.partial() || work.workOnly() || !partialHasVisibleContent(work.partial()))
+  const run = () => (conversation().loading ? undefined : latest())
+  const status = () =>
+    conversation().loading
+      ? 'Starting…'
+      : writing()
+        ? 'Writing reply…'
+        : !run() && !busy()
+          ? 'Working…'
+          : undefined
+  return (
+    <div class={cn('flex min-w-0 flex-col gap-1.5', props.class)} data-ui="live-work-inlay">
+      <Show when={run()}>
+        {(current) => (
+          <WorkRow
+            actions={false}
+            busy={busy()}
+            conversationId={id()}
+            label={id() !== undefined ? `of #${id()}` : undefined}
+            onOpenChange={setOpen}
+            open={open()}
+            partial={work.workOnly() ? work.partial() : undefined}
+            prompt={current().prompt}
+            results={work.results()}
+            run={current()}
+            runKey={current().key}
+            slots={work.slots()}
+            working={active()}
+          />
+        )}
+      </Show>
+      <Show when={status()}>
+        {(label) => (
+          <span
+            class="flex items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground/70"
+            data-ui="live-work-status"
+          >
+            <span class="size-1.5 shrink-0 animate-pulse-dot rounded-full bg-brand" />
+            <Shimmer class="leading-none">{label()}</Shimmer>
+          </span>
+        )}
+      </Show>
+      <Show when={!conversation().loading && busy() && !writing() && (!run() || !work.running())}>
+        <LiveStatus
+          busy={busy()}
+          id={id()}
+          live={live()}
+          partial={run() ? work.partial() : undefined}
+          suppressWorking={!!run()}
+        />
+      </Show>
+    </div>
   )
 }

@@ -2,12 +2,9 @@
 name: coordinator
 description: Coordinates one feature for @ultimate
 family: lead
-addTools: [antigravity]
+addTools: []
 skills:
-  - adopt-ultimate-setup
   - cross-project-e2e
-  - how-ultimate-works
-  - integrate-ultimate
   - pi-harness
   - preview-demo
   - solid-ui
@@ -22,11 +19,15 @@ skills:
 
 ## In Ultimate's repository
 
-For UI work, show two things before you send it to review, because reviews kept finding them missing: each write records the right writer (the person, an agent or the app), and one rejected or failed write leaves the UI correct.
+For UI work, show two things before you submit: each write records the right writer (the person, an agent or the app), and one rejected or failed write leaves the UI correct.
 
-When review findings keep coming from machinery the branch itself added, propose a smaller design to @ultimate before patching the next race: the two-mic dictation design, and streaming dictation, which moved to an overlay after four rounds, both shrank that way.
+Weigh what a change costs against what it gives. A small touch (reusing an animation, a label, a badge that exists elsewhere) costs a few lines; when getting its state to the component would take hundreds of lines or bend the architecture, stop and report to @ultimate before building, with a cheaper way when there is one.
 
-A finding about a rare case that already fails loudly with an error naming the fix gets no fix round and no test: list it in your report as a non-blocking note. Spend rounds only on data loss, security, silently wrong results, impossible states and quiet failures.
+When a second review round finds a race or ordering bug in machinery the branch itself added, stop patching and propose a smaller design to @ultimate. Renamed-model auto-switch (3 rounds, then dropped), ShowMe's skill-file filtering (7 rounds) and the agy acp bridge (4 rounds) all should have shrunk at round two; two-mic and streaming dictation shrank the same way.
+
+A change to crash recovery, replay or report delivery runs once on a supervised scratch server over a copy of a real old database (a `<home>/backups/pre-swap-*.sqlite` or a project's `state.sqlite`) and restarts it before you submit: 2b6b563 passed a live reload, then re-delivered 9 stale reports on anvil's first real restart.
+
+An assessment opens, after its verdict, with **No-code option:** (a prompt, setting or existing feature that already does it, or why none does) and **Deletes:** (what it lets you remove). The user wants core to shrink, not grow: secret transfer, a single database and Antigravity as a model family were each assessed and declined.
 
 Before a cutover that removes or narrows a contract, inventory and migrate its configured callers in every project on this machine first.
 

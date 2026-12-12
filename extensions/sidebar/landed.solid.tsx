@@ -1,37 +1,23 @@
-import type { ConversationId } from '@earendil-works/pi-durable'
-import { createMemo, For, mapArray, Show } from 'solid-js'
+import { createMemo, For, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { events, formatAgo, keepLast, ROOT, useAction, useDocOf } from '@/sdk/solid'
-import { RecentAction, TallyDoc } from '../lineage/refs.ts'
-import { CommitCount } from '../workspaces/ui.solid.tsx'
+import { events, formatAgo, keepLast, ROOT, useAction, useEvents } from '@/sdk/solid'
+import { CommitCount, useGithubRepo } from '../workspaces/ui.solid.tsx'
+import { LandingsAction, SubmissionLanded } from '../workspaces/refs.ts'
 import { FeatureTag } from '../conversations/ui.solid.tsx'
-import { groupLandings, groupRange } from './landings.web.ts'
+import { groupLandings, landingsOf } from './landings.web.ts'
 import type { Landing, LandingGroup } from './landings.web.ts'
 import { More, Section } from './section.solid.tsx'
 import { shell, useSidebarState } from './state.solid.tsx'
 
-export function useLandings(rootIds: () => readonly ConversationId[]) {
-  const reads = mapArray(rootIds, (root) => {
-    const tally = useDocOf(() => root, TallyDoc)
-    const recent = useAction(
-      RecentAction,
-      { id: root, types: ['landed'], limit: 20 },
-      {
-        conversation: ROOT,
-        onError: keepLast,
-        on: () => tally()?.tokens,
-      },
-    )
-    return () =>
-      (recent.data() ?? []).flatMap((event) =>
-        event.type === 'landed' ? [{ ...event, root }] : [],
-      )
-  })
-  return createMemo(() =>
-    reads()
-      .flatMap((read) => read())
-      .toSorted((a, b) => (b.at ?? 0) - (a.at ?? 0)),
+export function useLandings() {
+  const live = useEvents({ events: [SubmissionLanded], limit: 1 })
+  const github = useGithubRepo()
+  const landed = useAction(
+    LandingsAction,
+    { limit: 50 },
+    { conversation: ROOT, onError: keepLast, on: () => live()?.[0]?.id },
   )
+  return createMemo(() => landingsOf(landed.data() ?? [], github()))
 }
 
 const FIRST = 5
@@ -66,16 +52,14 @@ function LandedRow(props: { group: LandingGroup; now: number }) {
     props.group.landings.reduce((sum, landing) => sum + landing.commits, 0),
   )
   const single = () => props.group.landings.length === 1
-  const from = () => (latest().from !== latest().root ? latest().from : undefined)
   const open = () => {
     const landing = latest()
-    if (from() === undefined)
-      events.emit('messages:open', { conversation: landing.root, entry: landing.entry })
-    shell.switchConversation(from() ?? landing.root)
+    events.emit('messages:open', { conversation: landing.from, entry: landing.entry })
+    shell.switchConversation(landing.from)
   }
   return (
     <li
-      class="mx-2 flex h-7 min-w-0 items-center gap-1.5 rounded-md pr-2 pl-2.5 font-mono text-[10px] text-muted-foreground hover:bg-sidebar-accent/50"
+      class="mx-2 flex h-7 min-w-0 items-center gap-1.5 rounded-md pr-2 pl-2.5 font-mono text-[0.625rem] text-muted-foreground hover:bg-sidebar-accent/50"
       data-landed={latest().sha}
     >
       <Button
@@ -89,14 +73,14 @@ function LandedRow(props: { group: LandingGroup; now: number }) {
               (landing) => `${landing.sha.slice(0, 7)} ${landing.title ?? props.group.label}`,
             ),
           ),
-          from() !== undefined ? `Open #${from()}` : `Open #${latest().root}/${latest().entry}`,
+          `Open #${latest().from}/${latest().entry}`,
         ].join('\n')}
         variant={null}
       >
         <Show
           when={props.group.feature}
           fallback={
-            <span class="truncate font-sans text-[11.5px] text-foreground/80">
+            <span class="truncate font-sans text-[0.7188rem] text-foreground/80">
               {props.group.label}
             </span>
           }
@@ -113,18 +97,13 @@ function LandedRow(props: { group: LandingGroup; now: number }) {
         class="text-muted-foreground/80"
         count={commits()}
         href={single() ? latest().compare : undefined}
-        range={groupRange(props.group.landings)}
       />
-      <Show when={latest().at}>
-        {(at) => (
-          <span
-            class="w-6 shrink-0 text-right text-muted-foreground/60"
-            title={new Date(at()).toLocaleString()}
-          >
-            {formatAgo(at(), props.now)}
-          </span>
-        )}
-      </Show>
+      <span
+        class="w-6 shrink-0 text-right text-muted-foreground/60"
+        title={new Date(latest().at).toLocaleString()}
+      >
+        {formatAgo(latest().at, props.now)}
+      </span>
     </li>
   )
 }

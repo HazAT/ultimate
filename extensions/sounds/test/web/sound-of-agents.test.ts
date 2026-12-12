@@ -1,6 +1,6 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
-import { demo, demoPlayer, tracker } from '../../agents.web.ts'
+import { tracker } from '../../agents.web.ts'
 import type { Snapshot } from '../../agents.web.ts'
 
 const snapshot = (extra: Partial<Snapshot> = {}): Snapshot => ({
@@ -75,11 +75,4 @@ it('takes what a tab catches up on after a reconnect as heard', () => {
       events: [...away.events, { id: 6, kind: 'commit' }],
     }),
   ).toEqual([{ kind: 'commit' }])
-})
-
-it('plays the demo from first message to landing', () => {
-  const kinds = new Set(demo.map(demoPlayer()).map((happening) => happening?.kind))
-  expect([...kinds]).toEqual(
-    expect.arrayContaining(['start', 'tool', 'commit', 'failed', 'landed', 'stop']),
-  )
 })

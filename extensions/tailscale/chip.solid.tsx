@@ -12,17 +12,7 @@ import { encode } from 'uqr'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
-import {
-  ROOT,
-  api,
-  cn,
-  errorMessage,
-  keepLast,
-  useAction,
-  useCopy,
-  useEvent,
-  useSystem,
-} from '@/sdk/solid'
+import { ROOT, api, cn, errorMessage, keepLast, useAction, useCopy, useSystem } from '@/sdk/solid'
 import { RetryAction, StatusAction } from './refs.ts'
 import type { Status } from './refs.ts'
 
@@ -60,7 +50,7 @@ function CopyCommand(props: { value: string }) {
   return (
     <Button
       aria-label={`Copy ${props.value}`}
-      class="group mt-2 flex w-full justify-start gap-2 rounded-md border border-border/80 bg-background px-2 py-1.5 text-left font-mono text-[11.5px] font-normal whitespace-normal text-foreground/90 transition-colors outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
+      class="group mt-2 flex w-full justify-start gap-2 rounded-md border border-border/80 bg-background px-2 py-1.5 text-left font-mono text-[0.7188rem] font-normal whitespace-normal text-foreground/90 transition-colors outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => copy(props.value)}
       size={null}
       title="Copy"
@@ -88,14 +78,14 @@ function split(hint: string) {
 }
 
 const dot = (tone: string) => <span class={cn('size-1.5 rounded-full', tone)} />
-const actionClass = 'h-7 gap-1.5 px-2 font-mono text-[11.5px]'
+const actionClass = 'h-7 gap-1.5 px-2 font-mono text-[0.7188rem]'
 
 function Ready(props: { url: string; allow: string[]; hint?: string }) {
   const { copied, copy } = useCopy()
   return (
     <>
       <QrCode text={props.url} />
-      <p class="mt-2.5 rounded-md border border-border/80 bg-background px-2.5 py-2 font-mono text-[12.5px] leading-snug break-all text-foreground">
+      <p class="mt-2.5 rounded-md border border-border/80 bg-background px-2.5 py-2 font-mono text-[0.7813rem] leading-snug break-all text-foreground">
         {props.url}
       </p>
       <div class="mt-2 flex gap-1.5">
@@ -117,7 +107,7 @@ function Ready(props: { url: string; allow: string[]; hint?: string }) {
           variant="outline"
         />
       </div>
-      <p class="mt-3 flex items-start gap-1.5 text-[12px] leading-snug text-muted-foreground">
+      <p class="mt-3 flex items-start gap-1.5 text-[0.75rem] leading-snug text-muted-foreground">
         <ShieldCheck class="mt-px size-3.5 shrink-0 text-success" />
         <span class="min-w-0 break-words">
           <Show when={props.allow.length} fallback={props.hint}>
@@ -125,7 +115,7 @@ function Ready(props: { url: string; allow: string[]; hint?: string }) {
           </Show>
         </span>
       </p>
-      <p class="mt-1 pl-5 text-[12px] leading-snug text-muted-foreground/80">
+      <p class="mt-1 pl-5 text-[0.75rem] leading-snug text-muted-foreground/80">
         Tailnet only, never on the public internet.
       </p>
     </>
@@ -139,7 +129,7 @@ function Trouble(props: { state: Problem; hint?: string }) {
   )
   return (
     <>
-      <p class="mt-2.5 flex items-center gap-1.5 text-[13px] text-foreground">
+      <p class="mt-2.5 flex items-center gap-1.5 text-[0.8125rem] text-foreground">
         <TriangleAlert class="size-3.5 shrink-0 text-warning" />
         {problem().title}
       </p>
@@ -149,8 +139,8 @@ function Trouble(props: { state: Problem; hint?: string }) {
             class={cn(
               'mt-1 leading-snug break-words',
               props.state === 'error'
-                ? 'line-clamp-4 font-mono text-[11px] text-error/85'
-                : 'text-[12px] text-muted-foreground',
+                ? 'line-clamp-4 font-mono text-[0.6875rem] text-error/85'
+                : 'text-[0.75rem] text-muted-foreground',
             )}
             title={props.state === 'error' ? text() : undefined}
           >
@@ -162,7 +152,7 @@ function Trouble(props: { state: Problem; hint?: string }) {
       <Show when={problem().link}>
         {(link) => (
           <Button
-            class="mt-2 gap-1 rounded-none text-[12px] font-normal text-brand outline-none hover:underline focus-visible:ring-0 focus-visible:underline"
+            class="mt-2 gap-1 rounded-none text-[0.75rem] font-normal text-brand outline-none hover:underline focus-visible:ring-0 focus-visible:underline"
             render={(linkProps) => (
               <a {...linkProps} href={link().href} rel="noreferrer" target="_blank">
                 {link().label}
@@ -202,7 +192,9 @@ function Retry(props: { refresh: () => Promise<unknown> }) {
         Check again
       </Button>
       <Show when={error()}>
-        {(message) => <p class="mt-2 font-mono text-[11px] leading-snug text-error">{message()}</p>}
+        {(message) => (
+          <p class="mt-2 font-mono text-[0.6875rem] leading-snug text-error">{message()}</p>
+        )}
       </Show>
     </>
   )
@@ -240,7 +232,7 @@ function Details(props: { status: ReturnType<typeof useStatus>; problem?: Proble
       </div>
       <Show when={!data() && error()}>
         {(failure) => (
-          <p class="mt-2.5 font-mono text-[11px] leading-snug text-error">
+          <p class="mt-2.5 font-mono text-[0.6875rem] leading-snug text-error">
             {errorMessage(failure())}
           </p>
         )}
@@ -285,33 +277,55 @@ function QrCode(props: { text: string }) {
   )
 }
 
-export function Chip() {
-  const status = useStatus()
-  const [open, setOpen] = createSignal(false)
-  const [anchor, setAnchor] = createSignal<HTMLSpanElement>()
-  useEvent('tailscale:open', () => setOpen(true))
-  const state = () => status.data()?.state
-  const problem = createMemo(() => {
-    const current = state()
+function problemOf(status: ReturnType<typeof useStatus>) {
+  return createMemo(() => {
+    const current = status.data()?.state
     return current && current in problems ? (current as Problem) : undefined
   })
+}
+
+export function TailnetSummary() {
+  const status = useStatus()
+  const problem = problemOf(status)
+  return (
+    <Show when={status.data()}>
+      {(data) => (
+        <Show when={problem()} fallback={<>tailnet {data().state}</>}>
+          <span class="text-warning">tailnet needs a fix</span>
+        </Show>
+      )}
+    </Show>
+  )
+}
+
+export function Tailnet() {
+  const status = useStatus()
+  const problem = problemOf(status)
+  return (
+    <div class="max-w-sm">
+      <Details problem={problem()} status={status} />
+    </div>
+  )
+}
+
+export function Chip() {
+  const status = useStatus()
+  const problem = problemOf(status)
+  const state = () => status.data()?.state
   const shown = () => (state() === 'ready' && !!status.data()?.url) || !!problem()
   return (
-    <Show when={shown() || open()}>
-      <Popover onOpenChange={setOpen} open={open()}>
-        <Show when={shown()} fallback={<span aria-hidden="true" class="h-4 w-0" ref={setAnchor} />}>
-          <StatusPopoverTrigger
-            class={cn(problem() && 'text-warning')}
-            data-tailnet={state()}
-            title={problem() ? 'Tailnet needs a fix' : 'Reachable on your tailnet'}
-          >
-            {problem() ? dot('bg-warning') : dot('bg-success')}
-            tailnet
-          </StatusPopoverTrigger>
-        </Show>
+    <Show when={shown()}>
+      <Popover>
+        <StatusPopoverTrigger
+          class={cn(problem() && 'text-warning')}
+          data-tailnet={state()}
+          title={problem() ? 'Tailnet needs a fix' : 'Reachable on your tailnet'}
+        >
+          {problem() ? dot('bg-warning') : dot('bg-success')}
+          tailnet
+        </StatusPopoverTrigger>
         <PopoverContent
           align="end"
-          anchor={shown() ? undefined : anchor()}
           aria-label="Tailnet"
           class="w-80 max-w-[calc(100vw-1rem)] p-0"
           side="top"

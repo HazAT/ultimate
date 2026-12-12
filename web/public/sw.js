@@ -3,24 +3,25 @@ self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim(
 
 function pushData(event) {
   try {
-    return event.data?.json() ?? {}
-  } catch {
-    return {}
+    return event.data?.json()
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    return undefined
   }
 }
 
 self.addEventListener('push', (event) => {
   const data = pushData(event)
   const actions = []
-  if (typeof data.message === 'number') {
+  if (typeof data?.message === 'number') {
     if (Array.isArray(data.approve)) actions.push({ action: 'approve', title: 'Approve' })
     actions.push({ action: 'reply', type: 'text', title: 'Reply', placeholder: 'Reply…' })
   }
   event.waitUntil(
     self.registration
-      .showNotification(data.title || 'Ultimate', {
-        body: typeof data.body === 'string' ? data.body : undefined,
-        tag: typeof data.tag === 'string' ? data.tag : undefined,
+      .showNotification(data?.title || 'Ultimate', {
+        body: typeof data?.body === 'string' ? data.body : undefined,
+        tag: typeof data?.tag === 'string' ? data.tag : undefined,
         icon: '/icons/icon-192.png',
         actions,
         data,
@@ -55,13 +56,19 @@ self.addEventListener('notificationclick', (event) => {
 async function answerAndCloseOrReplaceNotification(notification, data, args) {
   let error
   try {
-    const response = await fetch('/api/extensions/questions/actions/answer', {
+    const response = await fetch('/api/extensions/messages/actions/answer', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ args: { messageId: data.message, ...args } }),
     })
-    if (!response.ok)
-      error = (await response.json().catch(() => ({}))).error ?? `HTTP ${response.status}`
+    if (!response.ok) {
+      const status = `HTTP ${response.status}`
+      try {
+        error = (await response.json())?.error ?? status
+      } catch {
+        error = status
+      }
+    }
   } catch (caught) {
     error = String(caught)
   }
@@ -87,35 +94,4 @@ async function focusExistingOrOpenWindow(path) {
   }
   await shown.focus()
   shown.postMessage({ type: 'ultimate:open', url })
-}
-
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url)
-  if (
-    event.request.method === 'POST' &&
-    url.origin === self.location.origin &&
-    url.pathname === '/share'
-  )
-    event.respondWith(cacheShareUntilPageConsumes(event.request))
-})
-
-async function cacheShareUntilPageConsumes(request) {
-  const form = await request.formData()
-  const id = crypto.randomUUID()
-  const cache = await caches.open('ultimate-share')
-  const files = form.getAll('files').filter((file) => file instanceof File && file.size > 0)
-  await Promise.all(
-    files.map((file, index) => cache.put(`/share/${id}/${index}`, new Response(file))),
-  )
-  const field = (name) => (typeof form.get(name) === 'string' ? form.get(name) : '')
-  await cache.put(
-    `/share/${id}`,
-    Response.json({
-      title: field('title'),
-      text: field('text'),
-      url: field('url'),
-      files: files.map((file) => ({ name: file.name, type: file.type })),
-    }),
-  )
-  return Response.redirect(`/?share=${id}`, 303)
 }

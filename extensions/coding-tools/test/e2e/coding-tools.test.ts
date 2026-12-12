@@ -78,6 +78,8 @@ it('stops default bash at the tripwire, kills its process, and preserves explici
           : 'Tripwire: bash ran past the 0.1 s default limit',
       )
       expect(JSON.stringify(result).includes('Tripwire:')).toBe(!explicit)
+      // Agents raised timeout and ran into it again instead of backgrounding a test suite or a server.
+      expect(JSON.stringify(result)).toContain('`background: true`')
       const pid = Number(await readFile(pidFile, 'utf8'))
       expect(() => process.kill(pid, 0)).toThrow('ESRCH')
     }

@@ -3,7 +3,7 @@
  * or read it.
  */
 import { defineDoc } from '@earendil-works/pi-durable'
-import { SummariesDoc } from './refs.ts'
+import { PendingSummariesDoc, SummariesDoc } from './refs.ts'
 import type { Summaries } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -22,7 +22,7 @@ export const SummaryDoc = defineDoc<Summaries>({
  * to the source conversation and settles there.
  */
 export const PendingDoc = defineDoc<{ calls: string[] }>({
-  kind: 'codemode.summaries-pending',
+  kind: PendingSummariesDoc.kind,
   checkpointWhen: checkpointEvery(100),
   version: 1,
   scope: 'conversation',

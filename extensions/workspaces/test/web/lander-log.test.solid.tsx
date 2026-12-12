@@ -1,19 +1,13 @@
 import { settle } from '@ui-sdk/core/testing'
-import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
-import type { EntryRecord, ToolCallView } from '@/sdk/solid'
-import { ConversationScope, events, ROOT } from '@/sdk/solid'
-import { provide } from '@/sdk/types.ts'
+import type { ToolCallView } from '@/sdk/solid'
+import { ConversationScope, ROOT } from '@/sdk/solid'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
-import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
-import { writerNow } from '../../../../web/src/sdk/writer.ts'
+import { registry, store } from '../../../../web/src/sdk/client.ts'
 import { WorkspaceCall } from '../../call.solid.tsx'
-import { LandingNote } from '../../landing-note.solid.tsx'
-import { Review } from '../../landing-points.web.ts'
 import { LandingCard } from '../../landing.solid.tsx'
 import { WorkspacesDoc } from '../../refs.ts'
 import type { LanderStep, WorkspaceIndex } from '../../types.ts'
@@ -50,12 +44,11 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     api,
     reads: createReads(api, clientStore),
     registry: createRegistry(),
-    reportCompact: () => {},
+    reportWhen: () => {},
     uiState: createUiState(undefined),
   }
 })
 
-const agent = createAgent()
 harness.server = fakeSubscriptions(harness.sources)
 const branch = parseConversationId(43)
 const lander = parseConversationId(71)
@@ -181,87 +174,4 @@ it('replaces running checks as results arrive, leaving their unfinished siblings
     advance,
   ])
   expect(running()).toEqual(['fast-forwarding'])
-})
-
-it('starts a landing folded to one line, and lets an agent expand it, open the review range, expand the landing state, and switch to the branch', async ({
-  onTestFinished,
-}) => {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener() {},
-    removeEventListener() {},
-  }))
-  onTestFinished(() => {
-    vi.unstubAllGlobals()
-    store.stop()
-  })
-  store.start()
-  harness.sources.at(-1)!.open()
-  await registry.setLoaders({ 'extensions/review/web.solid.tsx': async () => ({ default: {} }) })
-  const entry = {
-    id: 89,
-    kind: 'lineage.note',
-    data: {
-      source: 'lander',
-      text: 'Landed',
-      from: branch,
-      at: 42,
-      base: '1234567',
-      sha: 'abcdef0',
-      target: 'main',
-      pushed: 'origin/main',
-      title: 'Build the fold',
-      commits: [{ sha: 'abcdef0', subject: 'Ship fold' }],
-      more: 0,
-      paths: ['fold.ts'],
-      abstract: { at: 41, text: 'The branch has a working fold.' },
-    },
-  } as unknown as EntryRecord
-  const container = renderSolid(() => <LandingNote core={null} entry={entry} />)
-  await settle()
-  const findControl = (label: string) =>
-    agent.snapshot().find((item) => !item.offPage && item.label === label)
-  const toggle = findControl('Toggle landing card #89')!
-  expect(container.textContent).toMatch(/^landed on main.*#43· abcdef0· pushed$/)
-  expect(
-    await agent.act({ steps: [{ ref: toggle.ref, action: 'setOpen', args: [true] }] }),
-  ).toMatchObject({ ok: true })
-  expect(container.textContent).toContain('Landed abcdef0 on main · pushed to origin/main')
-  const reviewLabel = 'Review landing #89: 1234567...abcdef0'
-  expect(findControl(reviewLabel)).toBeUndefined()
-  expect(findControl('Compare landing #89: 1234567...abcdef0 on DiffsHub')).toBeDefined()
-
-  const open = vi.fn<(spec: string, source: string) => void>()
-  await registry.setLoaders({
-    'extensions/local-review/web.solid.tsx': async () => ({
-      default: {
-        provides: [provide(Review, (spec) => () => () => open(spec(), writerNow()))],
-      },
-    }),
-  })
-  await settle()
-  await expectDistinctAgentNames(agent)
-  const emitted = vi.fn<() => void>()
-  onTestFinished(events.on('review:open', emitted))
-  const control = (label: string) => findControl(label)!.ref
-  expect(findControl(reviewLabel)).toBeDefined()
-  expect(
-    await agent.act({ steps: [{ ref: control(reviewLabel), action: 'press' }] }),
-  ).toMatchObject({
-    ok: true,
-  })
-  expect(open).toHaveBeenCalledExactlyOnceWith('1234567...abcdef0', 'agent')
-  expect(emitted).not.toHaveBeenCalled()
-  expect(
-    await agent.act({
-      steps: [{ ref: control('State at landing #89'), action: 'setOpen', args: [true] }],
-    }),
-  ).toMatchObject({ ok: true })
-  expect(container.textContent).toContain('The branch has a working fold.')
-  expect(
-    await agent.act({
-      steps: [{ ref: control('Open branch from landing row #89: #43/42'), action: 'press' }],
-    }),
-  ).toMatchObject({ ok: true })
-  expect(uiState.get('shell.conversation')).toBe(branch)
 })

@@ -1,4 +1,4 @@
-import { CalendarClock, Radar, Timer, Zap } from '@lucide/solid'
+import { CalendarClock, Timer, Zap } from '@lucide/solid'
 import { Dynamic } from '@solidjs/web'
 import { createMemo, Show } from 'solid-js'
 import {
@@ -7,33 +7,10 @@ import {
   ToolDiagnostics,
   ToolHeader,
   ToolOutput,
-  ToolSection,
 } from '@/components/ai/tool.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
-import {
-  useToolDuration,
-  api,
-  openPanel,
-  showSurface,
-  switchConversation,
-  type SolidToolProps,
-} from '@/sdk/solid'
-import { openAutomation, openAutomationsPanel } from './navigation.web.ts'
-
-const shell = { openPanel, showSurface, switchConversation }
+import { openPanel, useToolDuration, type SolidToolProps } from '@/sdk/solid'
 const words = (value: unknown) => (typeof value === 'string' ? value : '')
-
-function TextSection(props: { label: string; text: string }) {
-  return (
-    <Show when={props.text}>
-      <ToolSection label={props.label}>
-        <p class="font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90">
-          {props.text}
-        </p>
-      </ToolSection>
-    </Show>
-  )
-}
 
 export function AutomationCall(props: SolidToolProps) {
   const duration = useToolDuration(() => props.call)
@@ -44,10 +21,7 @@ export function AutomationCall(props: SolidToolProps) {
   )
   const name = () => words(args().name)
   const schedule = () => words(args().schedule)
-  const ask = () => words(args().ask)
-  const kind = () =>
-    args().event || args().condition ? Zap : ask() ? Radar : schedule() ? CalendarClock : Timer
-  const destination = () => (id() ? `Show ${id()} in Automations` : 'Show Automations')
+  const kind = () => (args().event || args().condition ? Zap : schedule() ? CalendarClock : Timer)
   return (
     <Tool>
       <div class="flex items-center">
@@ -58,9 +32,6 @@ export function AutomationCall(props: SolidToolProps) {
             <>
               <Show when={schedule()}>
                 <span class="max-w-48 truncate">{schedule()}</span>
-              </Show>
-              <Show when={ask()}>
-                <span>{args().once === false ? 'watch' : 'watch once'}</span>
               </Show>
               <Show when={duration()}>
                 <span>{duration()}</span>
@@ -78,19 +49,15 @@ export function AutomationCall(props: SolidToolProps) {
               <Show when={name()}>
                 <span class="text-foreground/85"> {name()}</span>
               </Show>
-              {action() === 'abort' && words(args().runId) && ` run ${words(args().runId)}`}
-              {words(args().to) && ` → ${words(args().to)}`}
             </>
           }
         />
         <Button
-          aria-label={`${destination()} from call ${props.call.id}`}
-          class="mr-1 h-6 shrink-0 gap-1 px-1.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
-          onClick={() =>
-            id() ? openAutomation(id(), shell, api.action) : openAutomationsPanel(shell)
-          }
+          aria-label={`Show Automations from call ${props.call.id}`}
+          class="mr-1 h-6 shrink-0 gap-1 px-1.5 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
+          onClick={() => openPanel('automations')}
           size="sm"
-          title={destination()}
+          title="Show Automations"
           variant="ghost"
         >
           <Dynamic component={kind()} class="size-3" />
@@ -98,9 +65,6 @@ export function AutomationCall(props: SolidToolProps) {
         </Button>
       </div>
       <ToolContent>
-        <TextSection label="Watch for" text={ask()} />
-        <TextSection label="Prompt" text={words(args().prompt)} />
-        <TextSection label="Reason" text={words(args().reason)} />
         <ToolOutput isError={props.call.status === 'error'} output={props.call.output} />
         <ToolDiagnostics diagnostics={props.call.diagnostics} />
       </ToolContent>

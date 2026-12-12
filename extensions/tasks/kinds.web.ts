@@ -26,15 +26,12 @@ const chores: Record<string, string> = {
   'board.route': 'Routing the answer of',
   'conversations.summary': 'Summarising',
   'codemode.summary': 'Summarising a script in',
-  'phase.classify': 'Classifying the phase of',
   'pi.compaction': 'Compacting',
   'conversations.submit': 'Submitting to',
   'lineage.woken': 'Waking after compaction',
-  'lineage.rewind': 'Rewinding',
   'workspaces.prepare': 'Preparing a worktree for',
   'watchdog.failure': 'Reporting a failed run of',
-  'goal.reminder': 'Updating the goal reminder',
-  'side-chat.transcribe': 'Transcribing side chat audio in',
+  'threads.summary': 'Summarising the source of thread',
   'ultimate.automation-delivery': 'Delivering automation',
 }
 
@@ -68,13 +65,7 @@ export function meaning(
         : { group: 'waiting', text: 'Delivered to', who: m.to, by: m.from, detail }
     }
     case 'ultimate.subagent-reporter':
-      return phase === 'report'
-        ? { group: 'background', text: 'Reporting back from', who: facts?.conversation }
-        : { group: 'waiting', text: 'Waiting on subagent', who: facts?.conversation }
-    case 'lineage.notify':
-      return phase === 'wait'
-        ? { group: 'waiting', text: 'Watching until it finishes', who: facts?.conversation }
-        : { group: 'background', text: 'Telling that it finished', who: facts?.conversation }
+      return { group: 'waiting', text: 'Waiting on subagent', who: facts?.conversation }
     case 'workspaces.lander':
       return { group: 'landing', text: 'Landing', who: facts?.conversation, detail: phase }
     case 'ultimate.automation-scheduler':
@@ -83,17 +74,6 @@ export function meaning(
         text: facts?.automation ?? 'An automation',
         detail: sleeping === undefined ? 'automation · firing' : 'automation',
         until: sleeping,
-      }
-    case 'ultimate.automation-run':
-      return {
-        group: phase === 'settled' ? 'waiting' : 'running',
-        text: `Automation · ${facts?.automation ?? 'run'}`,
-      }
-    case 'side-chat.quiet':
-      return {
-        group: 'background',
-        text: phase === 'wait' ? 'Keeping a side chat open' : 'Closing a side chat',
-        who: facts?.conversation,
       }
     case 'watchdog.failure':
       if (phase === 'wait')

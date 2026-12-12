@@ -17,7 +17,7 @@ import {
   writerNow,
   writingAs,
 } from '@/sdk/solid'
-import { openUltimate, useOpenGoal } from './chip.solid.tsx'
+import { openUltimate, useUltimateGoal } from './chip.solid.tsx'
 import { StartAction } from './refs.ts'
 
 export const goalDialog = 'goal.start'
@@ -38,7 +38,7 @@ export function GoalDialog() {
 }
 
 function GoalForm(props: { close: () => void }) {
-  const active = useOpenGoal()
+  const active = useUltimateGoal()
   const [text, setText] = useUiState('ext.goal.draft', '')
   const [failure, setFailure] = createSignal<string>()
   const [starting, setStarting] = createSignal(false)
@@ -73,7 +73,7 @@ function GoalForm(props: { close: () => void }) {
             <Flag aria-hidden="true" class="size-4 text-brand" />
             Give @ultimate a goal
           </DialogTitle>
-          <DialogDescription class="text-[13px] leading-relaxed text-muted-foreground">
+          <DialogDescription class="text-[0.8125rem] leading-relaxed text-muted-foreground">
             Give me a goal and go. I write down what done means, then work toward it without you:
             whatever I would ask you, I decide myself, including approving UI previews, and note
             each decision with its reason. When every criterion is met, or every one left is stuck
@@ -97,7 +97,7 @@ function GoalForm(props: { close: () => void }) {
             value={text()}
           />
         </div>
-        <p class="text-[12px] leading-relaxed text-muted-foreground">
+        <p class="text-[0.75rem] leading-relaxed text-muted-foreground">
           Secrets, logins and force pushes stay yours. <span class="text-foreground">Pause</span> in
           the status line stops everything at once; End on the goal's card hands decisions back to
           you.
@@ -106,14 +106,14 @@ function GoalForm(props: { close: () => void }) {
       <footer class="space-y-3 border-t border-border/60 bg-muted/30 px-6 py-4">
         <Show when={active()}>
           {(goal) => (
-            <p class="text-[12px] leading-relaxed text-muted-foreground" data-goal-blocked>
-              <span class="text-foreground">Goal {goal().id} is still open.</span> End it from its
-              card in @ultimate's conversation first.
+            <p class="text-[0.75rem] leading-relaxed text-muted-foreground" data-goal-blocked>
+              <span class="text-foreground">Goal {goal().id} is still open.</span> @ultimate
+              finishes or ends it first.
             </p>
           )}
         </Show>
         <Show when={failure()}>
-          <p class="text-[12px] break-words text-error" role="alert">
+          <p class="text-[0.75rem] break-words text-error" role="alert">
             {failure()}
           </p>
         </Show>

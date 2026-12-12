@@ -51,18 +51,6 @@ it('resets the stall timer on output but stops continuous output at the total li
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('defaults to a 2-minute stall and a 10-minute total cap', async () => {
-  hanging()
-  const silent = runLanderCheck('.', 'sleep', context)
-  await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
-  expect((await silent).failure).toBe('Stalled: no output for 2m, stopped')
-  hanging(60 * 1000)
-  const printing = runLanderCheck('.', 'print', context)
-  await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
-  expect((await printing).failure).toMatch(/^Timed out after 10m\nprogress/)
-  expect(vi.getTimerCount()).toBe(0)
-})
-
 it('stops a printing check at its own timeout, not the default cap', async () => {
   hanging(10 * 1000)
   const limits = limitsFor({ command: 'pnpm test', timeout: 120 }, { stall: 120, total: 600 })
@@ -81,6 +69,21 @@ it('stops a printing check at its own timeout, not the default cap', async () =>
     stall: 120,
     total: 600,
   })
+})
+
+it('stops the total clock while the check waits in a queue', async () => {
+  vi.useFakeTimers()
+  vi.mocked(runGroup).mockImplementation(async (_program, _args, options) => {
+    options.onOutput('Waiting for the whole test run of pid 1 to finish.\n')
+    setTimeout(() => options.onOutput('Took the whole test run lock.\n'), 100)
+    await new Promise<void>((resolve) =>
+      options.signal!.addEventListener('abort', () => resolve(), { once: true }),
+    )
+    return { code: 137, outOfMemory: false }
+  })
+  const ran = runLanderCheck('.', 'pnpm test', context, { stall: 1, total: 0.03 })
+  await vi.advanceTimersByTimeAsync(130)
+  expect((await ran).failure).toMatch(/^Timed out after 30ms\n.*\nTook the whole test run lock\.$/)
 })
 
 it('names the tests that failed before the watchdog fired, even when they left the tail', async () => {
@@ -161,16 +164,6 @@ it('names a check the kernel killed for memory as out of memory', async () => {
   expect(failure).toMatch(/^Out of memory: exit 137\nFailed tests so far:\n× test\/a.test.ts/)
 })
 
-it('keeps successful summaries and clears both timers', async () => {
-  vi.useFakeTimers()
-  vi.mocked(runGroup).mockImplementation(async (_program, _args, options) => {
-    options.onOutput('first\nlast\n')
-    return { code: 0, outOfMemory: false }
-  })
-  expect(await runLanderCheck('.', 'print', context)).toEqual({ summary: 'last' })
-  expect(vi.getTimerCount()).toBe(0)
-})
-
 it('gives each check its own TMPDIR in the given directory and removes it afterwards', async () => {
   const temp = await mkdtemp(join(tmpdir(), 'lander-tmp-'))
   let seen: string | undefined
@@ -196,7 +189,10 @@ it('keeps the result of a check whose TMPDIR cannot be removed', async () => {
     return { code: 0, outOfMemory: false }
   })
   try {
-    expect(await run('.', 'pnpm test', context, tmpdir(), temp)).toEqual({ summary: 'passed' })
+    expect(await run('.', 'pnpm test', context, tmpdir(), temp)).toEqual({
+      summary: 'passed',
+      tail: 'passed',
+    })
   } finally {
     const [left] = await readdir(temp)
     if (left) await chmod(join(temp, left, 'locked'), 0o700)

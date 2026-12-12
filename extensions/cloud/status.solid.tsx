@@ -22,19 +22,16 @@ const mb = (bytes: number) => {
   const value = bytes / 1024 / 1024
   return value < 10 ? value.toFixed(1) : String(Math.round(value))
 }
-const smallButton = 'h-6 font-sans text-[12px]'
+const smallButton = 'h-6 font-sans text-[0.75rem]'
 
 function statusLabel(state: CloudState) {
-  const status = state.backup
+  return state.backup
     ? 'backing up…'
     : state.conflict
       ? 'backup refused'
       : state.lastBackup
         ? `backed up ${since(state.lastBackup.at)}`
         : 'no backup yet'
-  return state.chapter && state.chapter.number > 1
-    ? `Chapter ${state.chapter.number} · ${state.chapter.name} · ${status}`
-    : status
 }
 
 function backupDetails({ backup, lastBackup }: CloudState) {
@@ -55,11 +52,11 @@ function BackupRow(props: {
     <div class="space-y-1 px-3 py-2" data-cloud-backup>
       <div class="flex min-w-0 items-center gap-2">
         <span class="min-w-0 flex-1">
-          <span class="block truncate text-[12px] text-foreground/90">
+          <span class="block truncate text-[0.75rem] text-foreground/90">
             {props.state.backup ? 'Backing up…' : 'Backup'}
           </span>
           <span
-            class="block text-[11px] text-muted-foreground tabular-nums"
+            class="block text-[0.6875rem] text-muted-foreground tabular-nums"
             title={props.state.lastBackup && new Date(props.state.lastBackup.at).toLocaleString()}
           >
             {backupDetails(props.state)}
@@ -90,7 +87,7 @@ function BackupRow(props: {
         )}
       </Show>
       <Show when={props.error}>
-        <p class="font-sans text-[12px] text-error/90">{props.error}</p>
+        <p class="font-sans text-[0.75rem] text-error/90">{props.error}</p>
       </Show>
     </div>
   )
@@ -113,7 +110,7 @@ function ConflictRow(props: {
   const warning = () => replacementWarning(props.conflict.latest)
   return (
     <div class="space-y-1.5 border-t border-border/60 px-3 py-2" data-cloud-conflict>
-      <p class="font-sans text-[12px] leading-relaxed text-warning">{props.conflict.error}</p>
+      <p class="font-sans text-[0.75rem] leading-relaxed text-warning">{props.conflict.error}</p>
       <Show
         when={confirming()}
         fallback={
@@ -130,7 +127,7 @@ function ConflictRow(props: {
           </div>
         }
       >
-        <p class="font-sans text-[12px] leading-relaxed text-muted-foreground">{warning()}</p>
+        <p class="font-sans text-[0.75rem] leading-relaxed text-muted-foreground">{warning()}</p>
         <div class="flex justify-end gap-1.5">
           <Button
             aria-label="Cancel backup replacement"
@@ -158,7 +155,7 @@ function ConflictRow(props: {
         </div>
       </Show>
       <Show when={props.error}>
-        <p class="font-sans text-[12px] text-error">{props.error}</p>
+        <p class="font-sans text-[0.75rem] text-error">{props.error}</p>
       </Show>
     </div>
   )
@@ -221,7 +218,7 @@ function CloudPopover(props: { state: CloudState; refetch: () => Promise<unknown
             />
           )}
         </Show>
-        <div class="border-t border-border/60 px-3 py-2 text-[11px] text-muted-foreground">
+        <div class="border-t border-border/60 px-3 py-2 text-[0.6875rem] text-muted-foreground">
           Restore elsewhere with{' '}
           <code class="rounded-sm bg-muted px-1 py-0.5 text-foreground/85">
             pnpm restore {props.state.name}

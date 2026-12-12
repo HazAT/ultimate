@@ -78,7 +78,7 @@ export function LanderLogEntry(props: { entry: EntryRecord }) {
             <div data-lander-outcome={outcome().outcome}>
               <LandingCard
                 at={
-                  <time class="shrink-0 text-[11px] text-muted-foreground/60">
+                  <time class="shrink-0 text-[0.6875rem] text-muted-foreground/60">
                     {time(outcome().at)}
                   </time>
                 }
@@ -155,7 +155,7 @@ function LogStep(props: { data: LanderEntry; id: number }) {
             fallback={
               <Show fallback={line()} when={row().output}>
                 {(output) => (
-                  <div class="font-mono text-[11px]">
+                  <div class="font-mono text-[0.6875rem]">
                     {line()}
                     <div class="pl-9">
                       <OutputTail context={`lander step #${props.id}`} output={output()} />
@@ -167,7 +167,7 @@ function LogStep(props: { data: LanderEntry; id: number }) {
             when={row().step === 'started'}
           >
             <div class="space-y-0.5 border-t border-border/60 pt-3">
-              <div class="flex items-center gap-2 font-mono text-[12px]">
+              <div class="flex items-center gap-2 font-mono text-[0.75rem]">
                 <GitMerge class="size-3.5 shrink-0 text-brand" />
                 <Subject
                   context={`lander step #${props.id}`}

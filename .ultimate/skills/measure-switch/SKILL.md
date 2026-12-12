@@ -15,14 +15,13 @@ it when done.
 ## 1. Copy the database, paused
 
 ```bash
-SRC=~/.ultimate/projects/<project-home>/state.sqlite   # or chapters/<name>/state.sqlite for a later chapter
+SRC=~/.ultimate/projects/<project-home>/state.sqlite
 node .ultimate/skills/measure-switch/copy-paused.ts $SRC $HOME/switch-perf/home
 ```
 
 It reads the source with `VACUUM INTO` (never moves or writes it) and appends a manual pause to the copy's root
 `pause.state`, so queued inputs, interrupted runs and automations stay held instead of calling models. Run it from a
-checkout whose `pause` extension matches the source's version. Pick the chapter with the shape you need:
-`chapters.json` names them; the first chapter is `<home>/state.sqlite`.
+checkout whose `pause` extension matches the source's version.
 
 ## 2. Start a preview on it and confirm the pause
 

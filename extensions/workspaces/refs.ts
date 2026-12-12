@@ -6,6 +6,7 @@ import { defineEntry } from '@earendil-works/pi-durable'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
+import type { EventRecord } from '../../shared/events.ts'
 import type {
   GithubRepo,
   WorkspaceDisk,
@@ -15,8 +16,8 @@ import type {
 } from './types.ts'
 import type { KeptWork } from '../conversations/types.ts'
 
-/** Why the project cannot isolate conversations (`reason`, absent when it can), and whether its folder is empty. */
-export type Isolation = { reason?: string; empty?: boolean }
+/** Why the project cannot isolate conversations (`reason`, absent when it can). */
+export type Isolation = { reason?: string }
 
 /** The worktree index on the root conversation: each conversation's isolate, the lander queue and recent outcomes. */
 export const WorkspacesDoc = docRef<WorkspaceIndex>('ultimate.workspaces')
@@ -53,6 +54,11 @@ export const GithubAction = actionRef<null, string | null>('workspaces', 'github
 export type { GithubRepo }
 /** No arguments → the project's `origin` on GitHub with its visibility, or null off GitHub. */
 export const RepoAction = actionRef<null, GithubRepo | null>('workspaces', 'repo')
+/** `{ limit? }` → the newest `workspaces.landed` events, newest first; `limit` defaults to 20, at most 100. */
+export const LandingsAction = actionRef<{ limit?: number }, EventRecord<LandedData>[]>(
+  'workspaces',
+  'landings',
+)
 
 export type LandedData = {
   /** The submission's id in the lander's queue. */
@@ -94,14 +100,14 @@ export const SubmissionFailed = defineEvent<{
   reason: string
 }>('workspaces.landing-failed', { fails: 'workspaces.landed' })
 /**
- * The lander ran check `command` on submission `submission`: `passed`, `failed`, `flaky` (its rerun passed) or `timeout`
- * (a watchdog stopped it), taking `ms`. Once per run, the rerun too, in the commit that logs its result; a crash
- * before that commit runs the check again, as the lander log shows it.
+ * The lander ran check `command` on submission `submission`: `passed`, `failed` or `timeout` (a watchdog stopped it),
+ * taking `ms`. Emitted in the commit that logs its result; a crash before that commit runs the check again, as the
+ * lander log shows it.
  */
 export const CheckRan = defineEvent<{
   submission: string
   command: string
-  result: 'passed' | 'failed' | 'flaky' | 'timeout'
+  result: 'passed' | 'failed' | 'timeout'
   ms: number
 }>('workspaces.check')
 

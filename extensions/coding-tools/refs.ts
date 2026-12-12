@@ -8,15 +8,15 @@ import { actionRef, docRef } from '../../shared/extension-api.ts'
 export const BackgroundGroupsDoc = docRef<{ started: Record<string, string[]> }>(
   'coding-tools.background',
 )
-/** On the root: test and Antigravity task keys that still owe each conversation an input. */
-export const PendingWorkDoc = docRef<{ pending: Record<string, Record<string, 'test' | 'agy'>> }>(
+/** On the root: test task keys that still owe each conversation an input. */
+export const PendingWorkDoc = docRef<{ pending: Record<string, Record<string, 'test'>> }>(
   'coding-tools.pending',
 )
 
 /** Per conversation: the bash calls the user cancelled and are still running, by call id → when (ms). */
 export const CancelledDoc = docRef<{ calls: Record<string, number> }>('coding-tools.cancelled')
 /**
- * User-only: cancel the running bash call `callId` of the shown conversation. It kills the command and ends the call
+ * Cancel the running bash call `callId` of the shown conversation. It kills the command and ends the call
  * with the output so far and a notice, as an ordinary result; the run goes on. Throws when no such call runs.
  */
 export const CancelAction = actionRef<{ callId: string }, null>('coding-tools', 'cancel')
@@ -60,3 +60,11 @@ export const Committed = defineEvent<{
   subject: string
   rewrittenFrom?: string
 }>('coding-tools.committed')
+
+/** No arguments → the user's "Open in editor" URL template (`editor.openUrl` in `~/.ultimate/settings.json`), or null when off. */
+export const EditorUrlAction = actionRef<null, string | null>('coding-tools', 'editor-url')
+/** `{ url }` → the saved template; it needs `{path}` and may use `{line}` and `{column}`. An empty `url` turns links off. */
+export const SetEditorUrlAction = actionRef<{ url: string }, string | null>(
+  'coding-tools',
+  'set-editor-url',
+)

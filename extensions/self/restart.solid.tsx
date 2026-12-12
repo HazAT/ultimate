@@ -75,7 +75,7 @@ export function RestartCall(props: { call: ToolCallView }) {
       <ToolContent>
         <Show when={state() === 'running'}>
           <ToolSection>
-            <Shimmer class="text-[12px]">
+            <Shimmer class="text-[0.75rem]">
               blue/green swap: type-check, boot, hand over storage, resume this run…
             </Shimmer>
           </ToolSection>

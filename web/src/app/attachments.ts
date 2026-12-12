@@ -3,39 +3,21 @@ export type AttachedFile = {
   size: string
   mimeType: string
   path: string
-  line?: string
 }
-export type DraftFile = AttachedFile & {
-  id: string
-  note?: string
-  progress?: number
-  image?: string
-}
+export type DraftFile = AttachedFile & { id: string }
 export type PastedImage = { data: string; mimeType: string; note?: string }
 
 const plainTextAttachmentReference =
   /^Attached file: `([^`\n]+)` \(([^,\n]+), ([^)\n]+)\) at `([^`\n]+)`$/
-const videoReference =
-  /^Attached video: `([^`\n]+)` \(([^)\n]+)\), id `v_[a-f0-9]+`; ask about it with video_ask$/
 
 export const attachmentLine = (file: AttachedFile) =>
-  file.line ??
   `Attached file: \`${file.name}\` (${file.size}, ${file.mimeType || 'application/octet-stream'}) at \`${file.path}\``
 
-export const attached = (file: AttachedFile) => !!(file.path || file.line)
-
-export const uploadFor = <Upload extends { accepts?: string }>(
-  uploads: readonly Upload[],
-  mimeType: string,
-) =>
-  uploads.findLast((upload) => upload.accepts && mimeType.startsWith(upload.accepts)) ??
-  uploads.findLast((upload) => !upload.accepts)
+export const attached = (file: AttachedFile) => !!file.path
 
 function parsed(entry: string): AttachedFile | undefined {
   const file = plainTextAttachmentReference.exec(entry)
   if (file) return { name: file[1], size: file[2], mimeType: file[3], path: file[4] }
-  const video = videoReference.exec(entry)
-  if (video) return { name: video[1], size: video[2], mimeType: 'video/', path: '', line: entry }
   return undefined
 }
 

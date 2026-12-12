@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeSchedule, nextAt, parseSchedule } from '../schedule.ts'
+import { describeSchedule, nextAt, parseSchedule } from '../schedule.shared.ts'
 
 const time = Date.parse('2026-01-05T08:00:00Z')
 const next = (expr: string, tz = 'UTC') =>
@@ -47,20 +47,5 @@ describe('automation schedules', () => {
       'Europe/Vienna',
     )
     expect(parseSchedule('cron "* * * * *"').kind).toBe('cron')
-  })
-  it('rejects invalid input and impossible cron dates', () => {
-    for (const input of [
-      'every 0.5s',
-      'every nope',
-      'in nope',
-      'at nope',
-      'cron "60 * * * *"',
-      'cron "*/0 * * * *"',
-      'cron "0 9 * *"',
-      'cron "* * * * *" Mars',
-      'cron "0 9 * * 5-1"',
-    ])
-      expect(() => parseSchedule(input)).toThrow(/.+/)
-    expect(() => nextAt(parseSchedule('cron "0 9 31 2 *" UTC'), time)).toThrow('8 years')
   })
 })

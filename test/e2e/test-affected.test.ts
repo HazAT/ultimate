@@ -19,7 +19,6 @@ it('selects the full-app browser tests for a core-tier extension, and the skill 
     'skills/verify-ui/SKILL.md',
   ])
   expect(selected).toContain('test/e2e/phone-width.test.ts')
-  expect(selected).toContain('test/e2e/transcript-scroll.test.ts')
   expect(selected).toContain('test/skills.test.ts')
 })
 
@@ -27,8 +26,8 @@ it('selects the full-app browser tests for a core-tier extension, and the skill 
 it('selects nothing for an extension README, but an agent definition shipped in an extension still counts', async () => {
   const readme = ['extensions', 'messages', 'README.md'].join('/')
   expect(await selectByPath(process.cwd(), [readme])).toEqual([])
-  const agent = await selectByPath(process.cwd(), ['extensions/side-chat/agents/side-chat.md'])
-  expect(agent).toContain('extensions/side-chat/test/side-chat.test.ts')
+  const agent = await selectByPath(process.cwd(), ['extensions/showme/agents/showme.md'])
+  expect(agent).toContain('extensions/showme/test/showme.test.ts')
   expect(agent).toContain('test/e2e/disable-each.test.ts')
 })
 

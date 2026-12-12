@@ -1,14 +1,25 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { ToolExecutionApi } from '@earendil-works/pi-durable'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import type { ConversationId, ToolExecutionApi } from '@earendil-works/pi-durable'
+import { chromium } from 'playwright-core'
+import { afterAll, beforeAll, expect, it, onTestFinished } from 'vitest'
 import browserExtension from '../../server.ts'
-import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
+import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
+import { browserPages } from '../../../../test/e2e/browser-pages-helpers.ts'
+import { LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { context } from '../../../../server/harness.ts'
 import { EventFeed } from '../../../../server/events.ts'
 import { ChangedEvent } from '../../../../shared/events.ts'
 import { UiState } from '../../../../shared/ui-state.ts'
-import { fauxServer, removeTemp, temp, createTestExtensionHost } from '../../../../test/helpers.ts'
+import {
+  fauxServer,
+  post,
+  removeTemp,
+  temp,
+  until,
+  createTestExtensionHost,
+} from '../../../../test/helpers.ts'
 
 const cleanup: (() => Promise<void>)[] = []
 afterAll(async () => {
@@ -88,9 +99,9 @@ async function boot() {
   })
   const browser = browserExtension(host).tools!.find((tool) => tool.name === 'browser')!
   const api = { output() {}, watchDoc: async () => undefined } as unknown as ToolExecutionApi
-  const drive = async (steps: object[]) => {
+  const drive = async (id: ConversationId, steps: object[]) => {
     const result = await browser.execute(
-      { url: server.url, screenshot: false, steps: steps as never },
+      { url: `${server.url}/?conversation=${id}`, screenshot: false, steps: steps as never },
       api,
       context,
     )
@@ -117,6 +128,7 @@ let shared: Awaited<ReturnType<typeof boot>>
 beforeAll(async () => {
   shared = await boot()
 }, 60_000)
+const newPage = browserPages(chromium)
 
 /** The tests share one server and its one UI state: each starts from an unset digest and sees only its own changes. */
 async function serve() {
@@ -124,9 +136,10 @@ async function serve() {
   await server.harness.commit(async (tx) => {
     delete (await tx.doc(UiState, ROOT_CONVERSATION_ID))['ext.digest.digest']
   }, context)
+  const id = (await post(server, '/api/conversations', {})).data.id as ConversationId
   const seen = (await allChanges()).length
   const changes = async () => (await allChanges()).slice(seen)
-  return { drive, changes, recorded: changes, uiState }
+  return { drive: (steps: object[]) => drive(id, steps), changes, recorded: changes, uiState }
 }
 
 const digest = { component: 'switch', label: 'Weekly digest', checked: false }
@@ -228,7 +241,9 @@ it('acts on the one control with the exact label, also one an earlier step broug
   expect(value(2)).toBe('archive')
   expect(value(3)).toMatchObject({ ok: true, steps: [{ step: 0 }, { step: 1 }] })
   expect(value(4)).toBe('popover archive')
+  // The composer's controls come with the page; wait for them so `appeared` holds only what the steps brought.
   const closed = await drive([
+    { until: { ui: 'Context use' } },
     {
       ui: 'act',
       steps: [
@@ -237,8 +252,8 @@ it('acts on the one control with the exact label, also one an earlier step broug
       ],
     },
   ])
-  expect(closed(1)).toMatchObject({ ok: true, appeared: [] })
-  expect(closed(1)).not.toHaveProperty('open')
+  expect(closed(2)).toMatchObject({ ok: true, appeared: [] })
+  expect(closed(2)).not.toHaveProperty('open')
   const later = await drive([
     {
       ui: 'act',
@@ -346,4 +361,75 @@ it('records nothing from the agent when it opens and closes a popover', async ()
   expect(value(1)).toMatchObject({ ok: true })
   expect(value(2)).toMatchObject({ ok: true })
   expect(await changes()).toEqual([])
+})
+
+it('leaves the shared selection alone when a plain Playwright page opens another conversation', async () => {
+  const { server } = shared
+  const created = async () => (await post(server, '/api/conversations', {})).data.id as number
+  const [user, other] = [await created(), await created()]
+  const before = (await shared.uiState())['shell.conversation']
+  onTestFinished(async () => {
+    await server.harness.commit(async (tx) => {
+      const state = await tx.doc(UiState, ROOT_CONVERSATION_ID)
+      if (before === undefined) delete state['shell.conversation']
+      else state['shell.conversation'] = before
+    }, context)
+  })
+  await post(server, '/api/ui', { ops: [{ key: 'shell.conversation', value: user }] })
+  const selection = async () =>
+    (await server.harness.snapshot(UiState, ROOT_CONVERSATION_ID, context))?.['shell.conversation']
+  expect(await selection()).toBe(user)
+
+  const page = await newPage()
+  await page.goto(`${server.url}/?conversation=${other}`)
+  // The page shows its own conversation, and a later shell write would have been sent by now (150 ms coalescing).
+  await page.locator(`textarea[data-conversation="${other}"]`).waitFor()
+  await page.waitForTimeout(1000)
+  expect(await selection()).toBe(user)
+})
+
+// A branch's `until` held its run for 10 minutes; a steer could not reach it before the wait timed out (#531986).
+it('ends a browser until when a steer arrives, and lets the run go on', async () => {
+  const { server } = shared
+  const id = (await post(server, '/api/conversations', {})).data.id as ConversationId
+  const conversation = (await server.harness.conversation(id, context))!
+  const route: FauxResponseFactory = (transcript) => {
+    server.host.faux!.appendResponses([route])
+    const last = transcript.messages.at(-1)
+    return last?.role === 'user' && last.content === 'Wait'
+      ? fauxAssistantMessage(
+          [
+            fauxToolCall('browser', {
+              url: `${server.url}/?conversation=${id}`,
+              steps: [{ until: { event: 'workspaces.landed' }, timeoutMs: 120_000 }],
+              screenshot: false,
+            }),
+          ],
+          { stopReason: 'toolUse' },
+        )
+      : fauxAssistantMessage('Complete')
+  }
+  server.host.faux!.setResponses([route])
+  const begin = performance.now()
+  const first = await conversation.submit({ type: 'input', content: 'Wait' }, context)
+  await until(
+    async () =>
+      !!(await server.harness.snapshot(LiveDoc, conversation.id, context))?.tools?.some(
+        (slot) => slot.name === 'browser' && slot.status === 'running',
+      ),
+  )
+  const steer = await conversation.submit(
+    { type: 'input', content: 'a steer', whenBusy: 'steer' },
+    context,
+  )
+  await first.wait(context)
+  await steer.wait(context)
+  expect(performance.now() - begin).toBeLessThan(60_000)
+  const view = await conversation.context(context)
+  const result = JSON.stringify(
+    view.entries.filter((entry) => entry.kind === 'pi.tool-result').at(-1)?.model,
+  )
+  expect(result).toMatch(/Step 1: interrupted by a steering message after \d+s/)
+  expect(result).not.toContain('"isError":true')
+  expect(view.messages.filter((m) => m.role === 'user').at(-1)?.content).toBe('a steer')
 })

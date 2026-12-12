@@ -99,6 +99,26 @@ it('keeps stores local while exposing projects, conversations and live URLs thro
   expect(b.api.conversations().some((item) => item.title === 'A titled conversation')).toBe(false)
 })
 
+it('lists the projects named in user settings projects.order first, the rest by folder', async () => {
+  const userHome = await temp('ultimate-project-order-')
+  const home = (name: string) => join(userHome, '.ultimate/projects', name)
+  for (const name of ['alpha', 'beta', 'gamma', 'delta'])
+    await mkdir(home(name), { recursive: true })
+  await writeFile(
+    join(home('delta'), 'project.json'),
+    JSON.stringify({ root: '/delta', name: 'Delta App', openedAt: 1 }),
+  )
+  const names = async () => (await projects(userHome, home('alpha'))).map((item) => item.name)
+  expect(await names()).toEqual(['alpha', 'beta', 'Delta App', 'gamma'])
+  await writeFile(
+    join(userHome, '.ultimate/settings.json'),
+    JSON.stringify({ projects: { order: ['gamma', 'missing', 'Delta App'] } }),
+  )
+  expect(await names()).toEqual(['gamma', 'Delta App', 'alpha', 'beta'])
+  await writeFile(join(userHome, '.ultimate/settings.json'), '{invalid JSON')
+  expect(await names()).toEqual(['alpha', 'beta', 'Delta App', 'gamma'])
+})
+
 it('lists unknown homes and ignores dead locks; skips unchanged index writes and excludes children', async () => {
   const userHome = await temp('ultimate-project-index-')
   const home = join(userHome, '.ultimate/projects/old-home')

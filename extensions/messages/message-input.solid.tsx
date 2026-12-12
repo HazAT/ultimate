@@ -13,24 +13,34 @@ import {
   useDocOf,
   useTranscript,
 } from '@/sdk/solid'
-import { MessageEntry, ReplyEntry } from '../entries/refs.ts'
+import { MessageEntry } from '../entries/refs.ts'
 import type { DeliveredMessage } from '../entries/refs.ts'
 import { accentOf } from './accent.web.ts'
 import { callerOf } from './caller.shared.ts'
 import { Body, Navigate, useAccentOf } from './card-parts.solid.tsx'
 import { InputImages } from './message-images.solid.tsx'
+import { HandoffCard } from './handoff.solid.tsx'
+import { handoffOf } from '../lineage/ui.solid.tsx'
 import { MessagesDoc } from './refs.ts'
 import { Address } from './ui.solid.tsx'
 
 export function MessageInput(props: { entry: EntryRecord }) {
-  const origin = () =>
-    MessageEntry.is(props.entry) || ReplyEntry.is(props.entry) ? props.entry.data : undefined
+  const origin = () => (MessageEntry.is(props.entry) ? props.entry.data : undefined)
+  const transcript = useTranscript()
+  const handoff = createMemo(() => {
+    const found = handoffOf(transcript(), props.entry.conversationId)
+    return found?.brief.id === props.entry.id ? found : undefined
+  })
   return (
     <Show when={origin()}>
       {(message) => (
         <Show
           when={message().from === 'user'}
-          fallback={<Incoming entry={props.entry} message={message()} />}
+          fallback={
+            <Show when={handoff()} fallback={<Incoming entry={props.entry} message={message()} />}>
+              {(start) => <HandoffCard handoff={start()} message={message()} />}
+            </Show>
+          }
         >
           <UserTurn entry={props.entry} id={message().id} text={message().text} />
         </Show>
@@ -41,9 +51,7 @@ export function MessageInput(props: { entry: EntryRecord }) {
 
 function Incoming(props: { entry: EntryRecord; message: DeliveredMessage }) {
   const receiver = useConversationId()
-  const reply = () => props.entry.kind === 'board.reply'
   const accent = useAccentOf(() => props.message.from)
-  const label = () => (reply() ? 'Reply' : 'Message')
   const expectation = () => (props.message.reply ? 'expects reply' : 'one-way')
   const state = () =>
     props.message.stopped ? 'stopped by the user' : props.message.failed ? 'failed' : undefined
@@ -65,14 +73,14 @@ function Incoming(props: { entry: EntryRecord; message: DeliveredMessage }) {
   return (
     <Fold
       card={props.entry.id}
-      label={`${label()} from ${props.message.from === 'remote' ? 'remote agent' : `#${props.message.from}`} (entry ${props.entry.id})`}
+      label={`Message from ${props.message.from === 'remote' ? 'remote agent' : `#${props.message.from}`} (entry ${props.entry.id})`}
       summary={
         <>
           <Mail class={cn('size-3 shrink-0', accent().name)} />
           <span class={cn('flex min-w-0', accent().name)}>
             <Address id={props.message.from} remote={props.message.remote} />
           </span>
-          <span class="shrink-0">{reply() ? 'reply' : `message · ${expectation()}`}</span>
+          <span class="shrink-0">message · {expectation()}</span>
           <Show when={state()}>
             <span class={cn('shrink-0', failureClass())}>· {state()}</span>
           </Show>
@@ -88,18 +96,16 @@ function Incoming(props: { entry: EntryRecord; message: DeliveredMessage }) {
         data-sender={accent() === accentOf('ultimate') ? 'ultimate' : undefined}
         data-ui="message-card"
       >
-        <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+        <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
           <Mail class={cn('size-3.5 shrink-0', accent().name)} />
           <span class={cn('flex min-w-0 font-semibold', accent().name)}>
             <Address id={props.message.from} mark remote={props.message.remote} />
           </span>
-          <span>{label()}</span>
-          <Show when={!reply()}>
-            <span>
-              {expectation()}
-              {delivery() && ` · ${delivery()}`}
-            </span>
-          </Show>
+          <span>Message</span>
+          <span>
+            {expectation()}
+            {delivery() && ` · ${delivery()}`}
+          </span>
           <Show when={state()}>
             <span class={failureClass()}>{state()}</span>
           </Show>
@@ -147,7 +153,7 @@ function UserTurn(props: { entry: EntryRecord; id: number; text: string }) {
       {(source) => (
         <Button
           aria-label={`Show question and answer #${props.id}`}
-          class="ml-auto h-auto gap-1.5 p-0 font-mono text-[11px] font-normal text-muted-foreground/70 hover:text-muted-foreground"
+          class="ml-auto h-auto gap-1.5 p-0 font-mono text-[0.6875rem] font-normal text-muted-foreground/70 hover:text-muted-foreground"
           data-compact-answer-ref={props.id}
           onClick={() =>
             events.emit('ultimate:reveal-entry', {

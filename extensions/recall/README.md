@@ -6,11 +6,11 @@ Before the first request after a new input to @ultimate, from the user (`pi.user
 
 ## What it writes
 
-A `recall.memories` entry right after the input: one user-role message with the recalled memories in full, and `{ input, root, memories: [{ slug, line, confidence }] }` as data. The entry lands after the running request's cutoff, so the hook also appends the same message to that request; later requests read it from storage at the same position, which keeps the cached prompt prefix. The system prompt never changes. `recall.state` on @ultimate's conversation keeps the input being checked (`pending`), the last input checked (`last`) and the context tokens at which each memory was last recalled (`injected`).
+A `recall.memories` entry right after the input: one user-role message with the recalled memories in full, and `{ input, memories: [{ slug, line, confidence }] }` as data. The entry lands after the running request's cutoff, so the hook also appends the same message to that request; later requests read it from storage at the same position, which keeps the cached prompt prefix. The system prompt never changes. `recall.state` on @ultimate's conversation keeps the input being checked (`pending`), the last input checked (`last`) and the context tokens at which each memory was last recalled (`injected`).
 
 ## What the user sees
 
-While a message is checked, a band of light runs around its bubble's border (`userBubble` contribution), then fades. Recalled memories fly in under the bubble as chips; a chip opens the Memory surface on that memory. Nothing shows when no memory applies.
+While a message is checked, a band of light runs around its bubble's border (`userBubble` contribution), then fades. Recalled memories fly in under the bubble as chips; a chip opens Settings → Memory on that memory. Nothing shows when no memory applies.
 
 ## Memory search
 
@@ -18,4 +18,4 @@ Recall also provides `lineage.memory-search`, which the `memory` tool's `query` 
 
 ## Tuning
 
-The question and threshold were tuned once against 55 labelled messages from three chapters (the user's prompts, branch reports, casual lines such as "Good night!") and the project's live memories: precision 0.77, recall 0.62, quiet on 16 of 18 messages that called for no memory. Per-memory yes/no questions over-fired on habits that hold for every message; a single choice with `none` did not. Classify answers vary by up to 0.13 between calls, so borderline messages can flip; each input is asked once.
+The question and threshold were tuned once against 55 labelled messages (the user's prompts, branch reports, casual lines such as "Good night!") and the project's live memories: precision 0.77, recall 0.62, quiet on 16 of 18 messages that called for no memory. Per-memory yes/no questions over-fired on habits that hold for every message; a single choice with `none` did not. Classify answers vary by up to 0.13 between calls, so borderline messages can flip; each input is asked once.

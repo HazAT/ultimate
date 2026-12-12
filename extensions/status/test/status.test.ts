@@ -1,6 +1,6 @@
-import { expect, it, vi } from 'vitest'
-import { status } from '../server.ts'
+import { expect, it } from 'vitest'
 import type { ExtensionHost } from '../../../server/extensions.ts'
+import { status } from '../server.ts'
 import { createTestExtensionHost } from '../../../test/helpers.ts'
 import { Profile, Standing } from '../../subagents/api.ts'
 
@@ -24,12 +24,6 @@ const services: Record<string, unknown> = {
         { conversation: 7, title: 'Fix', at: 950, error: 'boom', step: 'bash', retried: true },
       ].filter((failure) => failure.at >= since),
   },
-  health: {
-    providers: async () => [
-      { provider: 'a', state: 'ok', lastOk: 1, error: 'old' },
-      { provider: 'b', state: 'failing', lastFail: 2, error: 'invalid_grant' },
-    ],
-  },
   conversations: { concluded: async () => new Set([4]) },
   subagents: { residents: async () => [{ name: 'designer3d', description: 'Designs' }] },
   messages: {
@@ -39,7 +33,6 @@ const services: Record<string, unknown> = {
     ],
   },
 }
-const signal = new AbortController().signal
 const snapshots =
   (
     branches: number[],
@@ -66,7 +59,6 @@ const host = (off: string[] = []) =>
       { id: 5, busy: false, parentConversationId: 2 },
     ],
     harness: () => ({ snapshot: snapshots([2, 3, 4]) }),
-    system: () => ({ process: { generation: 3 } }),
     extensions: () => [
       {
         name: 'status',
@@ -87,73 +79,34 @@ const host = (off: string[] = []) =>
     ],
   })
 const extensions = [
-  { name: 'status', source: 'builtin', enabled: true },
-  { name: 'cloud', source: 'builtin', enabled: false },
-  { name: 'deploys', source: 'user', enabled: true, error: 'SyntaxError' },
+  { name: 'status', enabled: true },
+  { name: 'cloud', enabled: false },
+  { name: 'deploys', enabled: true, error: 'SyntaxError' },
 ]
 
-it('summarizes the clone, failures, providers, questions, busy conversations and idle branches from their owners', async () => {
-  expect(await status(host(), 940, 1000, signal)).toEqual({
+it('summarizes the clone, failures, questions, busy conversations and idle branches from their owners', async () => {
+  expect(await status(host(), 940, 1000)).toEqual({
     at: 1000,
-    generation: 3,
-    head: { sha: 'abc123', branch: 'main', behind: 3, ahead: 1, fetchedAt: 900 },
-    failures: [{ conversation: 7, title: 'Fix', at: 950, error: 'boom', retried: true }],
-    providers: [
-      { provider: 'a', state: 'ok' },
-      { provider: 'b', state: 'failing', error: 'invalid_grant' },
+    head: { behind: 3 },
+    failures: [
+      { conversation: 7, title: 'Fix', at: 950, error: 'boom', step: 'bash', retried: true },
     ],
-    questions: { count: 2, first: { text: 'Ship it?', conversation: 9, message: 4 } },
     waiting: 2,
     busy: 2,
     idle: 1,
     extensions,
   })
-  expect((await status(host(), 960, 1000, signal)).failures).toEqual([])
+  expect((await status(host(), 960, 1000)).failures).toEqual([])
 })
 
 it('leaves out what an extension that is off owns', async () => {
-  expect(await status(host(['update', 'watchdog', 'health']), 0, 1000, signal)).toEqual({
+  expect(await status(host(['update', 'watchdog']), 0, 1000)).toEqual({
     at: 1000,
-    generation: 3,
-    questions: { count: 2, first: { text: 'Ship it?', conversation: 9, message: 4 } },
     waiting: 2,
     busy: 2,
     idle: 1,
     extensions,
   })
-})
-
-it("counts Dream's open ask as waiting, as the Inbox tab does", async () => {
-  const withAsk = host()
-  withAsk.want = ((api: { name: string }) =>
-    api.name === 'dream' ? { waiting: async () => 1 } : services[api.name]) as ExtensionHost['want']
-  const result = await status(withAsk, 0, 1000, signal)
-  expect(result.questions.count).toBe(2)
-  expect(result.waiting).toBe(3)
-})
-
-it('includes optional progress from a project extension and leaves it out otherwise', async () => {
-  const project = host()
-  const progress = { label: 'run', index: 2, total: 4 }
-  project.extensions = () => [
-    {
-      name: 'bench',
-      source: 'project',
-      layer: 'project',
-      enabled: true,
-      path: '/bench',
-      actions: ['projectProgress'],
-      events: [],
-      facets: { server: true, web: false },
-    },
-  ]
-  const invoke = vi.fn<ExtensionHost['invoke']>().mockResolvedValue(progress)
-  project.invoke = invoke
-  expect((await status(project, 0, 1000, signal)).progress).toEqual(progress)
-  expect(invoke).toHaveBeenCalledWith('bench', 'projectProgress', {}, signal)
-  expect(await status(host(), 0, 1000, signal)).not.toHaveProperty('progress')
-  invoke.mockResolvedValue(null)
-  expect(await status(project, 0, 1000, signal)).not.toHaveProperty('progress')
 })
 
 it('still answers when Update fails, as while origin has no default branch', async () => {
@@ -165,9 +118,9 @@ it('still answers when Update fails, as while origin has no default branch', asy
   }
   failing.want = ((api: { name: string }) =>
     api.name === 'update' ? update : services[api.name]) as ExtensionHost['want']
-  const result = await status(failing, 940, 1000, signal)
+  const result = await status(failing, 940, 1000)
   expect(result.head).toBeUndefined()
-  expect(result.questions.count).toBe(2)
+  expect(result.waiting).toBe(2)
 })
 
 it('counts as idle only open branches at rest, not standing agents, subagents or concluded branches', async () => {
@@ -175,13 +128,12 @@ it('counts as idle only open branches at rest, not standing agents, subagents or
   const counted = (conversations: { id: number; busy: boolean; parentConversationId?: number }[]) =>
     status(
       createTestExtensionHost({
-        ...host(['update', 'watchdog', 'health']),
+        ...host(['update', 'watchdog']),
         conversations: () => conversations,
         harness: () => ({ snapshot: snapshots([...branches]) }),
       }),
       0,
       1000,
-      signal,
     ).then(({ idle }) => idle)
   const standing = { id: 1, busy: false }
   const concludedBranch = { id: 4, busy: false }
@@ -202,13 +154,12 @@ it('counts as busy only branches and standing agents, not their subagents or sid
   ]
   const result = await status(
     createTestExtensionHost({
-      ...host(['update', 'watchdog', 'health']),
+      ...host(['update', 'watchdog']),
       conversations: () => conversations,
       harness: () => ({ snapshot: snapshots([2], { ultimate: 1, triage: 6 }) }),
     }),
     0,
     1000,
-    signal,
   )
   expect(result.busy).toBe(2)
 })
@@ -216,7 +167,7 @@ it('counts as busy only branches and standing agents, not their subagents or sid
 it('counts a branch at rest as busy while a conversation it owns runs, at any depth', async () => {
   const result = await status(
     createTestExtensionHost({
-      ...host(['update', 'watchdog', 'health']),
+      ...host(['update', 'watchdog']),
       conversations: () => [
         { id: 1, busy: false },
         { id: 2, busy: false },
@@ -228,7 +179,6 @@ it('counts a branch at rest as busy while a conversation it owns runs, at any de
     }),
     0,
     1000,
-    signal,
   )
   expect([result.busy, result.idle]).toEqual([1, 0])
 })
@@ -237,7 +187,7 @@ it('counts a running ownerless chat configured from a resident definition as bus
   const busy = (conversations: { id: number; busy: boolean; parentConversationId?: number }[]) =>
     status(
       createTestExtensionHost({
-        ...host(['update', 'watchdog', 'health']),
+        ...host(['update', 'watchdog']),
         conversations: () => conversations,
         harness: () => ({
           snapshot: snapshots(
@@ -249,7 +199,6 @@ it('counts a running ownerless chat configured from a resident definition as bus
       }),
       0,
       1000,
-      signal,
     ).then((result) => [result.busy, result.idle])
   expect(await busy([{ id: 7, busy: true }])).toEqual([1, 0])
   expect(await busy([{ id: 7, busy: false }])).toEqual([0, 0])

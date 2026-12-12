@@ -17,7 +17,9 @@ import {
   createRoot,
   createSignal,
   createStore,
+  flatten,
   getOwner,
+  mapArray,
   onSettled,
   reconcile,
   runWithOwner,
@@ -40,7 +42,7 @@ import {
 } from './actions.ts'
 import type { Region } from './actions.ts'
 import type { CommandItem, ExtensionRecord } from './registry.ts'
-import { HOME, panelItems, shownPanels } from './registry.ts'
+import { HOME, panelDocs, panelItems, panelsFor, shownPanels } from './registry.ts'
 import { ROOT } from './api.ts'
 import type { ActionArgs, ActionError } from './api.ts'
 import {
@@ -48,7 +50,7 @@ import {
   controlWaiter,
   reads,
   registry,
-  reportCompact,
+  reportWhen,
   store,
   uiAgent,
   uiState,
@@ -61,15 +63,16 @@ import type { ReadState, Reader } from './reads.ts'
 import { extensionUiKey, writeUiState } from './ui-state.ts'
 import type { UiUpdate, Widen } from './ui-state.ts'
 import type { State } from './store.ts'
-import { compactDocs, compactTools } from './registry.ts'
-import type { CompactDocs, CompactRow, ComposerTarget, ShortcutMap } from './types.ts'
-import type { ConversationSummary } from '../../../shared/protocol.ts'
+import { compactDocs, compactTools, provisionsOf } from './registry.ts'
+import { CompactEnabled } from './types.ts'
+import type { RootDocs, ComposerTarget, ShortcutMap } from './types.ts'
+import type { ConversationSummary, RestartRequest } from '../../../shared/protocol.ts'
 import type { ToolCall } from '@earendil-works/pi-ai'
 import type { TranscriptFrame } from './transcript-frame.ts'
 import { subscribeViewport, viewport } from './viewport.ts'
 import type { Viewport } from './viewport.ts'
 
-export { api, bundle, holdReload, switched } from './client.ts'
+export { api, bundle, switched } from './client.ts'
 /**
  * This page's ui-sdk agent bridge (`snapshot`, `query`, `act`) for running an agent's UI steps on the user's own page.
  * `until` waits for the mounted surface and its reads, then for a check to return a value as controls change.
@@ -137,10 +140,8 @@ export { attention, defineWebExtension, definePoint, provide } from './types.ts'
 /** Typed props of tool, entry, inbox and composer renderers. */
 export type {
   CommandContribution,
-  CompactRow,
   DocumentProps,
   CodeBlockRenderer,
-  CompactSummaryProps,
   InlineCodeRenderer,
   LinkRenderer,
   Point,
@@ -152,7 +153,6 @@ export type {
   DictationTake,
   PromptBoxProps,
   PromptInput,
-  UploadSource,
   SolidComposerProps,
   SolidInboxProps,
   SolidEntryProps,
@@ -169,8 +169,8 @@ export type { CommandItem } from './registry.ts'
 export {
   AnswerSpeaker,
   AnswerText,
+  CompactEnabled,
   ComposerPlaceholder,
-  ConversationKind,
   Dictation,
   DictationShortcut,
   EmptyTranscript,
@@ -178,11 +178,12 @@ export {
   FileUpload,
   MessageReference,
   ParkedRuns,
-  PromptRecorder,
   RunStart,
   TranscriptMark,
   TranscriptMarks,
+  WorkNarrator,
 } from './types.ts'
+export type { WorkNarratorInput, WorkNarratorStep, WorkNarratorValue } from './types.ts'
 /** Whether `region` overlays the page on `viewport` (a phone's sidebar, a phone's or tablet's panel) instead of docking. */
 export { overlays } from './viewport.ts'
 /** True while the previous page's picture still covers this one after a reload. */
@@ -199,7 +200,7 @@ export const ExtensionName = createContext<string | null>(null)
 /** The conversation live readers follow; null follows the conversation shown in the shell. */
 export const ConversationScope = createContext<ConversationId | null>(null)
 /**
- * Sends what the composer inside it submits somewhere else, such as a new side chat: `value` reads the target, or
+ * Sends what the composer inside it submits somewhere else, such as a new conversation: `value` reads the target, or
  * undefined to send to the conversation; a composer renderer provides it around its `core`.
  */
 export const ComposerRedirect = createContext<Accessor<ComposerTarget | undefined>>(() => undefined)
@@ -360,15 +361,6 @@ export function useExtensionUiState<T extends JsonValue>(key: string, initial: T
 }
 
 /**
- * Keeps each UI state key apart per person, like the shell's navigation: state of a view one person moves (a dock
- * opened, a row selected) that must not move another person's screen. Call it once at module level, before any
- * component reads the keys; `useUiState` then reads and writes the person's own copy.
- */
-export function perViewerUiState(...keys: string[]) {
-  for (const key of keys) uiState.perViewer(key)
-}
-
-/**
  * Options of `useAction`: `on` is an accessor that triggers another call when its value changes (compared as JSON), and
  * `conversation` the one to call it on instead of the scoped or shown one, such as `ROOT` for state that lives there.
  * `every` polls in ms: a number, or a function of the latest answer returning one (undefined stops polling).
@@ -475,15 +467,16 @@ export const useConnection = selected((state) => state.connection)
 /** Build identity, machine, process, persistence, code, extensions, skills, context files. */
 export const useSystem = selected((state) => state.system)
 /** Summaries of every conversation; an unchanged row keeps its identity. */
-export const useConversations = selected((state) => state.conversations)
+export const useConversations = once(selected((state) => state.conversations))
+/** Conversation summaries keyed by ID, shared by every reader on the page. */
+export const useConversationsById = once(() => {
+  const conversations = useConversations()
+  return createMemo<ReadonlyMap<ConversationId, ConversationSummary>>(
+    () => new Map(conversations().map((summary) => [summary.id, summary])),
+  )
+})
 /** The live task graph of every conversation. */
 export const useTasks = selected((state) => state.tasks)
-/**
- * The pages people have open on this server now, this one included, each with whose view it shows (absent for the
- * shared view) and whether its tab is visible. Pages an agent drives never count. Where a view is lives in its `shell.*`
- * keys of the raw UI document (`useStore((state) => state.shared)`), `viewer:<viewer>:shell.*` for a named viewer.
- */
-export const usePages = selected((state) => state.pages)
 
 const eventFeed = docRef<{ events: EventRecord[] }>(EVENT_FEED)
 
@@ -553,7 +546,7 @@ export const useViewport = once((): Accessor<Viewport> => {
 /** Shell actions for navigation, commands, panels and composer focus. */
 export const { switchConversation, showSurface, runCommand, openPanel, closePanel, focusComposer } =
   actions
-/** The composer input a person can type into now (the main one or a side chat's); `dataset.conversation` is its conversation. */
+/** The composer input a person can type into now (the main one or a thread's); `dataset.conversation` is its conversation. */
 export { uncoveredComposer } from './actions.ts'
 /**
  * `fillComposer(id, text)` replaces conversation `id`'s composer draft, `insertIntoComposer(id, text)` inserts at its
@@ -576,12 +569,10 @@ export function useConversationId(): Accessor<ConversationId | undefined> {
 export function useConversationSummary(
   id: Accessor<ConversationId | undefined>,
 ): Accessor<ConversationSummary | undefined> {
-  const { state } = shared()
+  const byId = useConversationsById()
   return createMemo(() => {
     const wanted = id()
-    return wanted === undefined
-      ? undefined
-      : state().conversations.find((summary) => summary.id === wanted)
+    return wanted === undefined ? undefined : byId().get(wanted)
   })
 }
 
@@ -628,7 +619,17 @@ export function usePanels() {
   const extensions = useExtensions()
   const open = useRegionOpen('panels')
   const [chosen] = useUiState<string | null>(shellKeys.panel, null)
-  const panels = createMemo(() => shownPanels(panelItems(extensions()), chosen()))
+  const items = createMemo(() => panelItems(extensions()))
+  const docs = useRootDocs(() => panelDocs(items()))
+  const conversation = useConversationSummary(useConversationId())
+  const panels = createMemo(() =>
+    shownPanels(
+      panelsFor(items(), conversation(), docs(), (extension, error) =>
+        reportWhen('panel', extension, error),
+      ),
+      chosen(),
+    ),
+  )
   return { open, active: () => panels().active, tabs: () => panels().tabs }
 }
 
@@ -696,6 +697,9 @@ export function getConversation(id?: ConversationId): ConversationState {
   return conversationState(id === undefined || id === view?.conversation.id ? view : viewsOf[id])
 }
 
+/** Reads durable UI state `key` outside a component (a command). */
+export const getUiState = (key: string) => uiState.get(key)
+
 /** Writes durable UI state `key` outside a component (a command), as `useUiState`'s setter does. */
 export const setUiState = (key: string, value: JsonValue) => uiState.set(key, value)
 
@@ -708,25 +712,36 @@ const noInbox: readonly InboxItem[] = []
  * `keeps(call)` for calls that stay visible, `thread` and `summary` for its receded stretches. It follows the root
  * documents the contributions read.
  */
-export function useCompact() {
+export function useCompact(options?: { always?: boolean }) {
   const records = useExtensions()
   const { state } = shared()
   const id = useConversationId()
-  const kinds = createMemo(() => compactDocs(records()).join(','))
-  createEffect(kinds, (joined) => {
-    const releases = joined ? joined.split(',').map((kind) => store.watchDocOf(ROOT, kind)) : []
-    return () => releases.forEach((release) => release())
+  const providers = createMemo(() => provisionsOf(records(), CompactEnabled.point), {
+    equals: (a, b) =>
+      a.length === b.length &&
+      a.every(
+        (provider, i) =>
+          provider.use === b[i].use &&
+          provider.extension === b[i].extension &&
+          provider.version === b[i].version,
+      ),
   })
-  const docs = createMemo(
-    (): CompactDocs =>
-      Object.fromEntries(
-        kinds()
-          .split(',')
-          .filter(Boolean)
-          .map((kind) => [kind, immutableDoc(state(), ROOT, kind)]),
-      ) as CompactDocs,
-    { equals: sameDocs },
-  )
+  const enabled = mapArray(providers, (provider) => {
+    let read: Accessor<boolean | undefined> | undefined
+    flatten(
+      ExtensionName({
+        value: provider.extension,
+        get children() {
+          read = (provider.use as (input: Accessor<null>) => Accessor<boolean | undefined>)(
+            () => null,
+          )
+          return undefined
+        },
+      }),
+    )
+    return () => read?.()
+  })
+  const docs = useRootDocs(() => compactDocs(records()))
   const conversation = createMemo(() => {
     const shown = id()
     return shown === undefined
@@ -734,18 +749,37 @@ export function useCompact() {
       : state().conversations.find((summary) => summary.id === shown)
   })
   return createMemo(() => {
-    const compact = compactTools(records(), conversation(), docs(), reportCompact)
+    if (!options?.always && enabled().at(-1)?.() === false) return undefined
+    const report = (extension: string, error: unknown) => reportWhen('compact', extension, error)
+    const compact = compactTools(records(), conversation(), docs(), report)
     if (!compact) return undefined
     const rootDocs = docs()
-    const thread = compact.thread
     return {
       keeps: (call: ToolCall) => compact.keeps(call, rootDocs),
-      thread: thread && ((row: CompactRow) => thread(row, rootDocs)),
-      summary: compact.summary,
+      quiet: compact.quiet,
+      work: compact.work,
     }
   })
 }
-const sameDocs = (a: CompactDocs, b: CompactDocs) =>
+function useRootDocs(names: Accessor<readonly string[]>) {
+  const { state } = shared()
+  const kinds = createMemo(() => names().join(','))
+  createEffect(kinds, (joined) => {
+    const releases = joined ? joined.split(',').map((kind) => store.watchDocOf(ROOT, kind)) : []
+    return () => releases.forEach((release) => release())
+  })
+  return createMemo(
+    (): RootDocs =>
+      Object.fromEntries(
+        kinds()
+          .split(',')
+          .filter(Boolean)
+          .map((kind) => [kind, immutableDoc(state(), ROOT, kind)]),
+      ) as RootDocs,
+    { equals: sameDocs },
+  )
+}
+const sameDocs = (a: RootDocs, b: RootDocs) =>
   Object.keys(a).length === Object.keys(b).length &&
   Object.keys(a).every((kind) => Object.hasOwn(b, kind) && a[kind] === b[kind])
 
@@ -775,11 +809,16 @@ export function useCopy() {
 /**
  * Calls `api.restart()` and tracks its outcome: `busy()` while asking or swapping,
  * `pending()` the generation it waits for, `error()` why the last restart did not take.
+ * The swap deadline waits while the host drains running steps. `force()` asks the host
+ * to stop draining and restart now; `forcing()` is true while that request is open.
+ * The newest of `run()` and `force()` owns the outcome.
  */
 export function useRestart(timeoutMs = 120_000) {
   const system = useSystem()
   const connection = useConnection()
   const [state, setState] = createSignal<RestartPhase>({ phase: 'idle' })
+  const [forcing, setForcing] = createSignal(false)
+  let latest = 0
   createEffect(
     () => ({
       current: state(),
@@ -795,25 +834,37 @@ export function useRestart(timeoutMs = 120_000) {
     const current = state()
     return current.phase === 'swapping' ? current.target : undefined
   })
-  createEffect(swapping, (target) =>
+  const armed = createMemo(() => (system()?.draining ? undefined : swapping()))
+  createEffect(armed, (target) =>
     target === undefined
       ? undefined
       : deadline(timeoutMs, () => setState(restartTimedOut(target, timeoutMs))),
   )
+  const request = (options?: RestartRequest) => {
+    const mine = ++latest
+    setState({ phase: 'asking' })
+    return client.restart(options).then(
+      (result) => {
+        if (mine === latest) setState(restartAccepted(result))
+      },
+      (failure: unknown) => {
+        if (mine === latest) setState({ phase: 'idle', error: errorMessage(failure) })
+      },
+    )
+  }
   return {
     busy: () => state().phase !== 'idle',
     pending: swapping,
+    forcing,
     error: () => {
       const value = state()
       return value.phase === 'idle' ? value.error : undefined
     },
     clear: () => setState({ phase: 'idle' }),
-    run: () => {
-      setState({ phase: 'asking' })
-      client.restart().then(
-        (result) => setState(restartAccepted(result)),
-        (failure: unknown) => setState({ phase: 'idle', error: errorMessage(failure) }),
-      )
+    run: () => void request(),
+    force: () => {
+      setForcing(true)
+      return request({ force: true }).finally(() => setForcing(false))
     },
   }
 }

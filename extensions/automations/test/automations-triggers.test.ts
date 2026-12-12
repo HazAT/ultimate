@@ -1,6 +1,10 @@
-import { join } from 'node:path'
 import { fauxProvider, fauxAssistantMessage, fauxText } from '@earendil-works/pi-ai/providers/faux'
-import { configure, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import {
+  AgentDoc,
+  configure,
+  defineExtension,
+  ROOT_CONVERSATION_ID,
+} from '@earendil-works/pi-durable'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -8,20 +12,18 @@ import { context, prepareHarness } from '../../../server/harness.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
 import type { ActionContext } from '../../../server/actions.ts'
-import { callTrace } from '../../../server/trace.ts'
 import { Metadata } from '../../../server/metadata.ts'
-import { defineEvent, UserInputEvent } from '../../../shared/events.ts'
+import { defineEvent } from '../../../shared/events.ts'
 import { ContextUsageDoc } from '../../conversations/api.ts'
 import { Standing } from '../../subagents/api.ts'
 import type { SubagentsService } from '../../subagents/api.ts'
 import { createChild } from '../../subagents/children.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
+import { answers, submitAfter, SubmitAfter } from '../../conversations/submit.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../types.shared.ts'
 import type { AutomationsService } from '../api.ts'
-import { Changed } from '../../health/refs.ts'
 import { Applied } from '../../update/refs.ts'
-import { IDLE_WAKER } from '../triggers.ts'
 import {
   temp,
   eventHost,
@@ -31,13 +33,15 @@ import {
   createTestExtensionHost,
 } from '../../../test/helpers.ts'
 
+const Changed = defineEvent<{ provider: string; state: string }>('health.changed')
+
 const closes: (() => Promise<void>)[] = []
 afterEach(async () => {
   for (const close of closes.splice(0)) await close()
   vi.useRealTimers()
 })
 
-async function fixture() {
+async function fixture({ nudge = false } = {}) {
   const root = await temp('ultimate-triggers-')
   const prepared = await prepareHarness({
     ultimateRoot: root,
@@ -62,6 +66,7 @@ async function fixture() {
         },
       ],
       ['workspaces', { doc: Workspaces }],
+      ['conversations', { submitAfter }],
     ]),
   )
   const host = createTestExtensionHost({
@@ -86,6 +91,7 @@ async function fixture() {
     ...services,
     extensions: () => [{ name: 'subagents', enabled: true }],
     projectSetup: async () => ({ decision: false }),
+    projectSettings: async () => ({}),
     notice: (message: string) => {
       throw new Error(message)
     },
@@ -102,6 +108,10 @@ async function fixture() {
       createChild(host, tx, options),
   })
   prepared.registry.install(automations(host))
+  const { Announce, announce } = answers(host)
+  prepared.registry.install(
+    defineExtension({ name: 'conversations', tasks: [SubmitAfter, Announce], hooks: [announce] }),
+  )
   const owner = eventHost(() => opened.harness, 'update')
   const ownerLifecycle = openers()
   const service = services.provided.get('automations') as AutomationsService
@@ -130,6 +140,11 @@ async function fixture() {
     return child.id
   }, context)
   await lifecycle.open()
+  if (!nudge)
+    await actions.pause({ id: 'compaction-nudge' }, {
+      host,
+      by: { source: 'agent' },
+    } as unknown as ActionContext)
   await events.start()
   await ownerLifecycle.open()
   await owner.start()
@@ -141,15 +156,19 @@ async function fixture() {
     await opened.close()
   })
   const action = (name: keyof typeof actions, args: JsonValue = {}) =>
-    actions[name](args, { host, conversationId: target } as unknown as ActionContext)
+    actions[name](args, {
+      host,
+      conversationId: target,
+      by: { source: 'agent' },
+    } as unknown as ActionContext)
   const records = async () => (await opened.harness.snapshot(Automations, context))!.automations
   const record = async (id: string) => (await records())[id]
   const emit = (name: string, data: JsonValue = {}) =>
     opened.harness.commit((tx) => host.emit(tx, defineEvent(name), data), context)
   const settle = () => until(async () => (await events.settled()) && (await owner.settled()))
-  const usage = (percent: number) =>
+  const usage = (percent: number, id: ConversationId = target) =>
     opened.harness.commit(async (tx) => {
-      Object.assign(await tx.doc(ContextUsageDoc, target), {
+      Object.assign(await tx.doc(ContextUsageDoc, id), {
         percent,
         tokens: percent * 10000,
         window: 1000000,
@@ -197,7 +216,7 @@ async function fixture() {
   }
 }
 
-it('matches only new events, strict filters and excludes its own run conversations', async () => {
+it('matches only new events and strict filters', async () => {
   const f = await fixture()
   await f.stopEvents()
   await f.emit('workspaces.check', { result: 'failed' })
@@ -225,10 +244,57 @@ it('matches only new events, strict filters and excludes its own run conversatio
   expect((await f.record(a.id)).fires).toBe(2)
 })
 
-it("matches @ultimate's compaction by its conversation when the event comes, across a chapter change", async () => {
+it('wakes its subscriber once when a conversation next answers, not for an earlier answer', async () => {
+  const f = await fixture()
+  const target = (await f.harness.conversation(f.target, context))!
+  const { model } = await (await f.harness.conversation(ROOT_CONVERSATION_ID, context))!.agent(
+    context,
+  )
+  await f.harness.commit((tx) => configure(tx, f.target, { model }), context)
+  const ask = async (text: string) =>
+    (await target.submit({ type: 'input', content: text }, context)).wait(context)
+  await ask('Earlier')
+  await f.settle()
+  await expect(
+    f.action('create', {
+      name: 'Loops',
+      event: { name: 'conversations.answered', where: { conversation: `#${f.target}` } },
+    }),
+  ).rejects.toThrow('once: true')
+  const a = (await f.action('create', {
+    name: `#${f.target} finished`,
+    event: {
+      name: 'conversations.answered',
+      where: { conversation: `#${f.target}` },
+      once: true,
+    },
+    subscribers: [ROOT_CONVERSATION_ID],
+  })) as Automation
+  await f.settle()
+  expect((await f.record(a.id)).fires).toBe(0)
+  // Review of aac991c2: an answer settled before creation but announced after it must not use up the one wake.
+  const earlier = (await target.context(context)).entries.findLast(
+    (e) => e.kind === 'pi.assistant',
+  )!
+  await f.emit('conversations.answered', { conversation: f.target, entry: earlier.id })
+  await f.settle()
+  expect((await f.record(a.id)).fires).toBe(0)
+  await ask('Next')
+  await f.settle()
+  await until(async () =>
+    (await f.harness.conversation(ROOT_CONVERSATION_ID, context))!
+      .context(context)
+      .then((view) => view.entries.some((e) => e.kind === 'automations.fired')),
+  )
+  await ask('Later')
+  await f.settle()
+  expect(await f.record(a.id)).toMatchObject({ fires: 1, enabled: false })
+})
+
+it("matches @ultimate's compaction by its conversation when the event comes, after its conversation changes", async () => {
   const f = await fixture()
   const a = (await f.action('create', {
-    name: 'Dream after compaction',
+    name: 'Note after compaction',
     event: { name: 'conversations.compacted', where: { conversation: '@ultimate' } },
   })) as Automation
   // No @ultimate yet: nothing matches, not even an event without a conversation.
@@ -245,7 +311,7 @@ it("matches @ultimate's compaction by its conversation when the event comes, acr
   await f.emit('conversations.compacted', { conversation: f.target, entry: 3 })
   await f.settle()
   expect((await f.record(a.id)).fires).toBe(1)
-  // A new chapter gives @ultimate a new conversation: the old one no longer fires, the new one does.
+  // @ultimate in a new conversation: the old one no longer fires, the new one does.
   await standing(f.target + 100)
   await f.emit('conversations.compacted', { conversation: f.target, entry: 4 })
   await f.emit('conversations.compacted', { conversation: f.target + 100, entry: 5 })
@@ -253,7 +319,7 @@ it("matches @ultimate's compaction by its conversation when the event comes, acr
   expect((await f.record(a.id)).fires).toBe(2)
 })
 
-it('wakes an @name subscriber in the conversation the agent has when it fires, across a chapter change', async () => {
+it('wakes an @name subscriber in the conversation the agent has when it fires, after its conversation changes', async () => {
   const f = await fixture()
   const wake = async (id: ConversationId) =>
     (await (await f.harness.conversation(id, context))!.context(context)).entries.filter(
@@ -273,60 +339,13 @@ it('wakes an @name subscriber in the conversation the agent has when it fires, a
   expect(a.subscribers).toEqual(['@ultimate'])
   await f.action('run', { id: a.id })
   await until(async () => (await wake(f.target)) === 1)
-  // A new chapter gives @ultimate a new conversation: the next fire goes there.
+  // @ultimate in a new conversation: the next fire goes there.
   await f.harness.commit(async (tx) => {
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = next
   }, context)
   await f.action('run', { id: a.id })
   await until(async () => (await wake(next)) === 1)
   expect(await wake(f.target)).toBe(1)
-  // An automation that would reach nobody is refused.
-  await expect(f.action('unsubscribe', { id: a.id, to: '@ultimate' })).rejects.toThrow(
-    'At least one of prompt or subscribers',
-  )
-})
-
-it('returns the automation a key made instead of a second one, as a create that lost its receipt retries', async () => {
-  const f = await fixture()
-  const args = { name: 'Once', schedule: 'every 1d', key: 'caller:1' }
-  const first = (await f.action('create', args)) as Automation
-  const again = (await f.action('create', { ...args, name: 'Renamed' })) as Automation
-  expect(again).toMatchObject({ id: first.id, name: 'Once', key: 'caller:1' })
-  expect(Object.keys(await f.records())).toEqual([first.id])
-})
-
-it('skips events from its own prompt runs, by trace or by the conversation they name, however old', async () => {
-  const f = await fixture()
-  const own = (await f.action('create', {
-    name: 'Own',
-    event: { name: 'conversations.compacted' },
-    prompt: 'Look at the compaction',
-  })) as Automation
-  await f.action('run', { id: own.id })
-  await until(async () => (await f.record(own.id)).runs[0]?.status === 'done')
-  const run = (await f.record(own.id)).runs[0].conversationId!
-  // Pushed out of the bounded run history: ownership, not the history, says it is this automation's run.
-  await f.harness.commit(async (tx) => {
-    ;(await tx.doc(Automations)).automations[own.id].runs = []
-  }, context)
-  await f.emit('conversations.compacted', { conversation: run, reason: 'threshold' })
-  const trace = callTrace(join(f.root, 'trace.sqlite'))
-  await trace.run(
-    { kind: 'action', caller: 'test', callee: 'test', name: 'emit', conversationId: run },
-    () => f.emit('conversations.compacted', { conversation: f.target }),
-  )
-  await f.settle()
-  expect((await f.record(own.id)).fires).toBe(1)
-  // Removing the prompt later does not make its old runs' events its own triggers.
-  await f.action('subscribe', { id: own.id })
-  await f.action('update', { id: own.id, prompt: '' })
-  await f.emit('conversations.compacted', { conversation: run, reason: 'threshold' })
-  await f.settle()
-  expect((await f.record(own.id)).fires).toBe(1)
-  // Another conversation's compaction does fire it.
-  await f.emit('conversations.compacted', { conversation: f.target })
-  await f.settle()
-  expect((await f.record(own.id)).fires).toBe(2)
 })
 
 it("lists an owner's trigger only while it is loaded and keeps its reactor's cursor across a reload", async () => {
@@ -353,30 +372,20 @@ it("lists an owner's trigger only while it is loaded and keeps its reactor's cur
   expect((await f.record(a.id)).fires).toBe(2)
 })
 
-it('fires multiple prompt automations for one event in the same transaction', async () => {
+it('fires multiple automations for one event in the same transaction', async () => {
   const f = await fixture()
   const first = (await f.action('create', {
     name: 'First',
     event: { name: 'update.applied' },
-    prompt: 'First',
   })) as Automation
   const second = (await f.action('create', {
     name: 'Second',
     event: { name: 'update.applied' },
-    prompt: 'Second',
   })) as Automation
   await f.emit('update.applied')
   await f.settle()
   expect((await f.record(first.id)).fires).toBe(1)
   expect((await f.record(second.id)).fires).toBe(1)
-  await until(
-    async () =>
-      (await f.record(first.id)).runs[0]?.status === 'done' &&
-      (await f.record(second.id)).runs[0]?.status === 'done',
-  )
-  expect((await f.record(first.id)).runs[0].conversationId).not.toBe(
-    (await f.record(second.id)).runs[0].conversationId,
-  )
 })
 
 it('uses strict top-level filter equality and bounded one-line event summaries', async () => {
@@ -424,7 +433,7 @@ it('rolls back a fire and its cursor together, then retries exactly once', async
   expect((await f.record(a.id)).fires).toBe(1)
 })
 
-it('uses context hysteresis and cooldown and catches a missed crossing on open once', async () => {
+it('uses context hysteresis and catches a missed crossing on open once', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   const f = await fixture()
   await f.harness.commit(async (tx) => {
@@ -440,113 +449,22 @@ it('uses context hysteresis and cooldown and catches a missed crossing on open o
     [85, 1, false],
     [75, 1, false],
     [69, 1, true],
-    [81, 1, true],
+    [81, 2, false],
   ] as const) {
     await f.usage(percent)
     await until(async () => (await f.record(a.id)).condition?.value === percent)
     expect((await f.record(a.id)).fires).toBe(fires)
     expect((await f.record(a.id)).condition?.armed).toBe(armed)
   }
-  vi.setSystemTime(Date.now() + 3600001)
-  await f.usage(82)
-  await until(async () => (await f.record(a.id)).fires === 2)
   await f.usage(69)
   await until(async () => (await f.record(a.id)).condition?.armed === true)
   await f.closer()
-  vi.setSystemTime(Date.now() + 3600001)
   await f.usage(81)
   expect((await f.record(a.id)).fires).toBe(2)
   await f.opener()
   expect((await f.record(a.id)).fires).toBe(3)
   await f.opener()
   expect((await f.record(a.id)).fires).toBe(3)
-})
-
-it('fires an idle condition only after the pause, at the threshold, and re-arms below the line', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  const f = await fixture()
-  await f.harness.commit(async (tx) => {
-    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = f.target
-  }, context)
-  const HOUR = 3600_000
-  const a = (await f.action('create', {
-    name: 'Pause',
-    condition: { metric: 'context', of: '@ultimate', above: 50, idleFor: 8 * HOUR, cooldownMs: 0 },
-  })) as Automation
-  const plain = (await f.action('create', {
-    name: 'Plain',
-    condition: { metric: 'context', of: '@ultimate', above: 90 },
-  })) as Automation
-  const input = () =>
-    f.harness.commit(
-      (tx) =>
-        f.host.emit(tx, UserInputEvent, { conversation: f.target, kind: 'prompt', length: 1 }),
-      context,
-    )
-  const live = async () =>
-    (await f.harness.commit((tx) => tx.scanTasks({ kind: IDLE_WAKER }, 100), context)).items.filter(
-      (task) => task.state.status !== 'terminal',
-    )
-  const wakers = async () => {
-    await until(async () => (await live()).every((task) => task.state.status === 'sleeping'))
-    return live()
-  }
-  const later = async (ms: number) => {
-    vi.setSystemTime(Date.now() + ms)
-    f.harness.resume()
-    await wakers()
-  }
-  // Above the threshold right away: no pause yet, so it sleeps until 8 h after the automation was made.
-  const createdAt = Date.now()
-  await f.usage(60)
-  await until(async () => (await f.record(a.id)).condition?.value === 60)
-  expect((await f.record(a.id)).fires).toBe(0)
-  expect((await wakers()).map((task) => task.state)).toMatchObject([
-    { status: 'sleeping', until: createdAt + 8 * HOUR },
-  ])
-  // The user writes at 7 h: the sleeper wakes at 8 h, sees the newer input and sleeps until 15 h.
-  await later(7 * HOUR)
-  await input()
-  await f.settle()
-  const inputAt = Date.now()
-  expect((await f.record(a.id)).condition?.inputAt).toBe(inputAt)
-  await later(HOUR)
-  await until(async () =>
-    (await live()).some((task) => (task.input as { until: number }).until === inputAt + 8 * HOUR),
-  )
-  expect((await f.record(a.id)).fires).toBe(0)
-  expect((await wakers()).map((task) => task.state)).toMatchObject([
-    { status: 'sleeping', until: inputAt + 8 * HOUR },
-  ])
-  // The sleeper outlives a restart, then time alone crosses 8 h without input: one fire.
-  await f.reopen()
-  expect(await wakers()).toHaveLength(1)
-  await later(7 * HOUR - 1)
-  expect((await f.record(a.id)).fires).toBe(0)
-  await later(1)
-  await until(async () => (await f.record(a.id)).fires === 1)
-  expect((await f.record(a.id)).condition?.armed).toBe(false)
-  expect((await f.record(plain.id)).fires).toBe(0)
-  expect(await wakers()).toHaveLength(0)
-  // Disarmed: further pauses above the line do not fire again; dropping to 45% does not re-arm.
-  await later(9 * HOUR)
-  await f.usage(45)
-  await until(async () => (await f.record(a.id)).condition?.value === 45)
-  expect((await f.record(a.id)).condition?.armed).toBe(false)
-  // Below 40% re-arms; past the pause but under the threshold stays silent.
-  await f.usage(39)
-  await until(async () => (await f.record(a.id)).condition?.armed === true)
-  expect((await f.record(a.id)).fires).toBe(1)
-  expect(await wakers()).toHaveLength(0)
-  // Back over 50% after the pause: the second fire.
-  await f.usage(51)
-  await until(async () => (await f.record(a.id)).fires === 2)
-  // Retargeted: the old target's input no longer counts; the pause starts afresh from the update.
-  await f.action('update', {
-    id: a.id,
-    condition: { metric: 'context', of: `#${f.target}`, above: 50, idleFor: 8 * HOUR },
-  })
-  expect((await f.record(a.id)).condition?.inputAt).toBe(Date.now())
 })
 
 it('sees a re-arm and the crossing after it even when both commit before evaluation', async () => {
@@ -556,7 +474,7 @@ it('sees a re-arm and the crossing after it even when both commit before evaluat
   }, context)
   const a = (await f.action('create', {
     name: 'Lagging',
-    condition: { metric: 'context', of: '@ultimate', above: 80, cooldownMs: 0 },
+    condition: { metric: 'context', of: '@ultimate', above: 80 },
   })) as Automation
   await f.usage(81)
   await until(async () => (await f.record(a.id)).fires === 1)
@@ -571,7 +489,7 @@ it('evaluates on create and resume, including a numeric conversation target', as
   await f.usage(81)
   const a = (await f.action('create', {
     name: 'Full',
-    condition: { metric: 'context', of: `#${f.target}`, above: 80, cooldownMs: 0 },
+    condition: { metric: 'context', of: `#${f.target}`, above: 80 },
   })) as Automation
   expect((await f.record(a.id)).fires).toBe(1)
   await f.action('pause', { id: a.id })
@@ -582,77 +500,14 @@ it('evaluates on create and resume, including a numeric conversation target', as
   expect((await f.record(a.id)).fires).toBe(2)
 })
 
-it('pauses the seventh fire in an hour and delivers escalation to subscribers', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  const f = await fixture()
-  const a = (await f.action('create', {
-    name: 'Flood',
-    event: { name: 'update.applied' },
-  })) as Automation
-  for (let i = 0; i < 7; i++) await f.action('run', { id: a.id })
-  expect(await f.record(a.id)).toMatchObject({ fires: 6, enabled: false })
-  expect(
-    (await f.host.eventLog.recent({ events: [defineEvent('automations.escalated')] }))[0].data,
-  ).toEqual({ id: a.id, reason: 'Fired more than 6 times in an hour; paused' })
-  await until(async () => {
-    const target = (await f.harness.conversation(f.target, context))!
-    return (await target.context(context)).entries.some((e) => e.kind === 'automations.escalated')
-  })
-  expect(f.send).toHaveBeenCalled()
-  vi.setSystemTime(Date.now() + 3600001)
-  await f.action('run', { id: a.id })
-  expect((await f.record(a.id)).fires).toBe(7)
-  expect((await f.record(a.id)).recentFires).toHaveLength(1)
-})
-
-it('counts only fires that start a run toward the hourly cap', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  const f = await fixture()
-  const a = (await f.action('create', {
-    name: 'Deploy',
-    prompt: 'Deploy',
-    schedule: 'every 1d',
-  })) as Automation
-  const busy = (status: 'running' | 'done') =>
-    f.harness.commit(async (tx) => {
-      const runs = (await tx.doc(Automations)).automations[a.id].runs
-      const run = runs.find((r) => r.id === 'busy')
-      if (run) run.status = status
-      else runs.push({ id: 'busy', firedAt: Date.now(), status })
-    }, context)
-  // A deploy still working: every fire beside it is skipped and starts nothing.
-  await busy('running')
-  for (let i = 0; i < 10; i++) await f.action('run', { id: a.id })
-  expect(await f.record(a.id)).toMatchObject({ fires: 10, enabled: true, recentFires: [] })
-  await busy('done')
-  const fireAndFinish = async () => {
-    await f.action('run', { id: a.id })
-    await until(async () => (await f.record(a.id)).runs.at(-1)!.status !== 'running')
-  }
-  for (let i = 0; i < 7; i++) await fireAndFinish()
-  const paused = await f.record(a.id)
-  expect(paused.enabled).toBe(false)
-  // The seventh real fire pauses instead of starting a run.
-  expect(paused.runs.filter((r) => r.status === 'done' && r.id !== 'busy')).toHaveLength(6)
-  expect(paused.runs.filter((r) => r.status === 'skipped')).toHaveLength(10)
-  expect(
-    (await f.host.eventLog.recent({ events: [defineEvent('automations.escalated')] }))[0].data,
-  ).toEqual({ id: a.id, reason: 'Fired more than 6 times in an hour; paused' })
-})
-
-it('lists the core and registered event definitions and validates trigger inputs and kind changes', async () => {
+it('lists the core and registered event definitions and validates trigger inputs and changes', async () => {
   const f = await fixture()
   const events = (await f.action('events')) as {
     name: string
     description: string
     fields: object
   }[]
-  expect(events).toHaveLength(8)
-  expect(new Set(events.map((e) => e.name)).size).toBe(8)
-  for (const event of events) {
-    expect(event.description).toBeTruthy()
-    expect(event.fields).toBeTypeOf('object')
-  }
+  expect(events.map((event) => event.name)).toContain(Changed.name)
   const invalid: JsonValue[] = [
     { event: { name: 'unknown' } },
     { event: { name: 'health.changed', where: { unknown: 'x' } } },
@@ -672,17 +527,14 @@ it('lists the core and registered event definitions and validates trigger inputs
     event: { name: 'health.changed', where: { provider: 'openai' } },
   })
   expect((await f.record(a.id)).event?.where).toEqual({ provider: 'openai' })
-  // An event may become a condition (one trigger at a time), never a script.
+  // An event may become a condition, one trigger at a time.
   await expect(
     f.action('update', {
       id: a.id,
       event: { name: 'health.changed' },
       condition: { metric: 'context', of: '@ultimate', above: 80 },
     }),
-  ).rejects.toThrow('Cannot change trigger kind')
-  await expect(f.action('update', { id: a.id, ask: 'Watch something' })).rejects.toThrow(
-    'Cannot change trigger kind',
-  )
+  ).rejects.toThrow('at most one')
   await f.action('update', {
     id: a.id,
     condition: { metric: 'context', of: '@ultimate', above: 80 },
@@ -690,4 +542,43 @@ it('lists the core and registered event definitions and validates trigger inputs
   const changed = await f.record(a.id)
   expect(changed.event).toBeUndefined()
   expect(changed.condition).toMatchObject({ of: '@ultimate', above: 80, armed: true })
+})
+
+it('nudges each agent that can compact once per crossing, again after its context dropped', async () => {
+  const f = await fixture({ nudge: true })
+  const nudges = async () =>
+    (await (await f.harness.conversation(f.target, context))!.context(context)).entries.filter(
+      (e) => e.kind === 'automations.fired',
+    )
+  for (const percent of [30, 41, 55]) await f.usage(percent)
+  await until(async () => (await nudges()).length === 1)
+  expect((await nudges())[0].model?.[0]).toMatchObject({
+    content: expect.stringContaining("You're at 41% of your context window"),
+  })
+  await f.usage(12)
+  await f.usage(45)
+  await until(async () => (await nudges()).length === 2)
+  expect((await f.record('compaction-nudge')).fires).toBe(2)
+})
+
+it('skips compaction-nudge on threads while still nudging regular conversations', async () => {
+  const f = await fixture({ nudge: true })
+  const thread = await f.harness.commit(async (tx) => {
+    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+    await configure(tx, child.id, {})
+    ;(await tx.doc(AgentDoc, child.id)).tools = ['compact']
+    ;(await tx.doc(Metadata, child.id)).label = 'thread'
+    return child.id
+  }, context)
+  const nudges = async (id: ConversationId) =>
+    (await (await f.harness.conversation(id, context))!.context(context)).entries.filter(
+      (e) => e.kind === 'automations.fired',
+    )
+  await f.usage(45, thread)
+  await f.usage(45, f.target)
+  await until(async () => (await nudges(f.target)).length === 1)
+  expect(await nudges(thread)).toEqual([])
+  const record = await f.record('compaction-nudge')
+  expect(record.fires).toBe(1)
+  expect(record.condition?.nudged).toEqual([f.target])
 })

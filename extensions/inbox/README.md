@@ -1,61 +1,84 @@
-Everything that waits on the user, oldest first, answered in place: the `inbox` surface, first tab after Agent. Its
-items are the open questions in the live Messages log merged with the items other extensions provide (`items.ts`);
-a question leaves the moment it is answered or dismissed, wherever
-that happened, a provided item when its provider stops listing it. Browser only: no `server.ts`, no documents, no
-actions of its own.
+The Inbox: everything that waits on the user, oldest first, answered in place. It is the first tab after Agent (surface id `board`, kept so a stored surface choice still opens it). Core tier.
 
-## Provided items (`ui.solid.tsx`)
+## Items
 
-Another extension puts its own things to do in the Inbox (a command to run in a terminal, say) by providing the
-`InboxItems` point from its `web.solid.tsx`: `provide(InboxItems, () => items)`, where `items` is an accessor of
-`{ key, at, conversation?, tag, title, gist?, pane }[]`. `key` is unique across providers (`shell:12`), `at` when it
-started waiting, `tag` the row's kind tag, `title` one line of inline Markdown (rendered without images in the
-reading pane, text only in the list), `pane` the reading pane's content below the title, its buttons included;
-with `conversation` the row names it and the pane offers **Open in branch**. Every provider's items count in the
-sidebar row and the To-dos' "For you" row too: they all read `Waiting` from `ui.solid.tsx`. A provider that throws is left
-out behind its inline error card. Items are entries keyed by string; a question's key is `message:<id>`.
+- **Questions** stay on their message in the Messages log (`ask`'s delivery and its guarantees are all Messages'). The
+  inbox only indexes the open ones, live and never copied. A question leaves the moment it is answered, dismissed,
+  replaced or closed, wherever that happened.
+- **To-dos, notices and failed runs** are inbox items in the `todos` document on conversation 1 (conversation scope,
+  latest history, initial on fork). The document holds
+  `{ next, items: [{ id, kind: 'todo' | 'notice' | 'failure', text, owner: 'user' | 'ultimate', at, conversation?, done? }] }`,
+  oldest first. Version 2 added `kind`; a stored version 1 list reads as to-dos. Text is trimmed, nonempty and at most
+  300 characters. Ticking keeps the newest 50 done items and drops older ones; open items are never dropped.
+  - A **to-do** is an item without a card: `todo` adds it, and the user adds one in the inbox's field.
+  - A **notice** is a server notice (an `ultimate.notice` event: an extension's `host.notice`, a failed build or
+    cleanup). One stays open per text until it is dismissed. Toasts still flash for what answers the user's own
+    action in the page (a failed command or action, a refused subscription), from this extension's overlay; they
+    fade, and nothing of them stays.
+  - A **failure** is a run watchdog reported. Watchdog emits `inbox.failed` (`RunFailed`) in the commit that
+    records the report, and the inbox adds the item from that event, so an inbox problem never holds a report back. It is owned by the user when no agent was told of it (@ultimate's own failed run), else
+    by 'ultimate'.
+- **Provided items**: another extension puts its own things to do on the inbox (a command to run in a terminal,
+  say) by providing the `InboxItems` point (`inbox.items`) from its `web.solid.tsx`:
+  `provide(InboxItems, () => items)`, where `items` is an accessor of `{ key, at, conversation?, tag, title, gist?, pane }[]`.
+  `key` is unique across providers (`shell:12`), `at` is when it started waiting, `tag` is the row's kind tag,
+  `title` is one line of inline Markdown, and `pane` is the reading pane's content below the title, its buttons
+  included. A provider that throws is left out behind its inline error card.
 
-## Surface (`web.solid.tsx`)
+What waits on the user is every open question, provided item, notice and failure owned by the user, and the user's own
+to-dos. That is the count on the sidebar row, the surface's tab badge and the app icon. @ultimate's to-dos and
+failures it was told of show only under their filter.
 
-- **List**: one row per item, the asking branch's feature chip and `#id` as the sidebar draws them, a `preview` tag
-  when the text links to a local preview (`http://127.0.0.1:…` or `localhost`), else `question`; the message's bold
-  lead or first line as its title, as plain text (a link's text, never its URL), its first question as the gist,
-  and how long it has waited, amber past an hour.
-- **Reading pane** for the selected item: the title with inline Markdown and working links, without title images,
-  the rest of the text (messages' `Body`), its forwarded images
-  (`MessageImages`), **Open preview** (a new tab) when it links one, **Open in branch #id** (messages'
-  `messages:open {conversation, message}`), and the answer card itself (questions' `MessageQuestions`). An extension
-  providing `QuestionPane` (`ui.solid.tsx`) may take a question's pane over: side-chat shows the question's side chat there
-  while it is in front.
-- **Keys** (desktop): `j`/`k` move the selection, `⇧O` opens the branch (plain `o` is the card's "Something else…"),
-  and the card's own keys (1–9, letters, ↵, ⇧↵) answer the shown item: the Inbox passes `keys` to the card. A
-  branch's transcript keeps its own rule (`keyCard`) when the Inbox is not on screen.
-- **Phone**: the list full width; a tap shows the item full screen with a back arrow, the answer card after the text.
-- **Zero**: "Nothing waits on you", the questions answered or dismissed today, and **Back to @ultimate**.
+## Agents
 
-The durable UI key `ext.inbox.selected` holds `{ key, at, open }`. The list and the reading pane show that key if
-present. If it leaves, they show the next one in the list's order (by age, then key), or the last entry if none is
-that new, and the selection moves to that entry, so a newer arrival never takes its place.
-With no selection they show the oldest entry. Desktop ignores `open`; the phone's back arrow clears `open` without
-forgetting the selection.
+`todo {action: 'add', text, owner} | {action: 'done', id} | {action: 'update', id, text} | {action: 'list'}` belongs
+to @ultimate. It is deferred and named in `agents/ultimate.md`, and any other caller is refused. A coordinator that
+wants something on the list asks @ultimate. `update` rewrites an open to-do's text in place.
 
-`?inbox=<key>` on load opens the surface at that entry and removes the parameter from the address. The
-`inbox:open {key}` event does the same at runtime (a push notification's tap, `extensions/push`). A plain number, in
-either or as `inbox:open {message}`, is a question's message id. A link to an entry that has not loaded yet keeps
-its key with `at: 0`, so the entry shows when it arrives and the selection takes its real age.
+Whenever the open to-do list has changed since @ultimate last heard it, the input that starts its next run goes in
+after a `todos.note` entry listing its open to-dos and the user's, by id (`No to-dos are open.` once the last one is
+ticked). The note is never part of the system prompt, so the prompt cache holds.
+
+Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos', 1, { project })` (see
+[codemode](../codemode/README.md#other-projects)) and asks this project's @ultimate to add a to-do with
+`message {to: 'project:<name>'}`.
+
+## Surface
+
+- **Filter** (a segmented control, `ext.board.filter`, named before the rename and kept so the stored filter holds): For you (what waits on the user,
+  notices and failed runs included), Questions, To-dos, each with its count; a filter stored under an older name shows For you. Under it, **Add a to-do…** with an owner switch (you or @ultimate).
+- **List**: one row per item, with the asking branch's `#id` as the sidebar draws it and a kind tag (`question`,
+  `preview` when a question links a local preview, `to-do`, `notice`, `failure`, or a provider's tag). The title is
+  the message's bold lead or first line, or the item's text, as plain text. Each row also shows the first question
+  as the gist and how long it has waited, amber past an hour.
+- **Reading pane** for the selected item: the title with inline Markdown and working links, then the rest of the text
+  (messages' `Body`) and its forwarded images. A question also gets **Open preview** when it links one, **Open in
+  branch #id**, and the answer card itself (messages' `Answers`). An inbox item
+  gets **Done** (to-do) or **Dismiss** (notice, failure); a to-do also gets ▶ **Ask @ultimate to help** or
+  **Have @ultimate work on it**, which sends @ultimate `Help me with to-do #<id>: …` or `Work on to-do #<id>: …` and
+  opens its conversation. An extension providing `QuestionPane` may take a question's pane over.
+- **Keys** (desktop): `j`/`k` move the selection, `⇧O` opens the branch, and the answer card's own keys answer the
+  shown question.
+- **Phone**: the list full width; a tap shows the item full screen with a back arrow.
+- **Zero**: "Nothing waits on you" (or the filter's own words), the questions answered or dismissed today, and
+  **Back to @ultimate**.
+
+The durable UI key `ext.board.selected` holds `{ key, at, open }`. When its entry leaves, the selection moves to the
+next one by age, so a newer arrival never takes its place. `?inbox=<key>` on load, and the `inbox:open {key}` event
+at runtime (a push notification's tap), open the surface at that entry. A plain number is a question's message id.
+A question's key is `message:<id>`, an inbox item's `<kind>:<id>`. A link to a question switches the filter to Questions, and
+`inbox:open {filter}` (⌘K Show open questions) sets the filter alone.
 
 ## Elsewhere
 
-- **Card links**: "card 125", "card #125" or "message 125" in any transcript, an agent's or the user's, links to that message
-  when it went to the user (`card-link.solid.tsx`, a `link` renderer). A card still waiting opens here; an answered or
-  dismissed one opens in the branch that asked it, at the card with its answer. The words stay as written, with an amber
-  dot while it waits or a check once settled, and the tooltip names the branch, the state and the card's title.
-  Message numbers restart in each chapter, so a number quoted from an earlier chapter links to this chapter's card.
-- **Sidebar**: a row under @ultimate's (`sidebar.under-ultimate`), amber `Inbox · N · oldest 2h` while items wait,
-  a quiet `Inbox` at zero; a click opens the surface. @ultimate's own row then says only `waits on you`.
-- **To-dos**: the panel's "For you" keeps one `Inbox · N` row, provided items counted, that opens it.
-- ⌘K **Open Inbox**.
-- **App icon**: an installed app shows the same count as a badge on its Dock, taskbar or home-screen icon
-  (`navigator.setAppBadge`), cleared at zero and left alone until the open questions have loaded; a browser without
-  the Badging API shows nothing, and iOS shows it only once notifications are allowed. It follows the open pages, so
-  the last count stays on the icon after the last window closes.
+- **Card links**: "card 125", "card #125" or "message 125" in any transcript link to that message when it went to
+  the user (`card-link.solid.tsx`): a waiting card opens here, a settled one in the branch that asked it.
+- **Sidebar**: a row under @ultimate's (`sidebar.under-ultimate`), amber `Inbox · N · oldest 2h` while items wait.
+- ⌘K **Open the inbox** and **Show open questions**.
+- **App icon**: an installed app shows the count as a badge (`navigator.setAppBadge`), cleared at zero.
+
+## Actions
+
+- `add { text, owner, key? }` → the new to-do. A `key` (at most 200 characters) seen among the newest 500 returns the
+  to-do it first filed instead of adding a second, so a retry after a timeout files once.
+- `done { id }` → the item, ticked (a to-do) or dismissed (a notice or failure).

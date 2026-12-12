@@ -1,13 +1,11 @@
 import {
   AppWindow,
-  Bell,
   BookOpen,
   Bot,
   Braces,
   Brain,
   Bug,
   Camera,
-  Clapperboard,
   Cloud,
   FilePen,
   FilePlus,
@@ -20,10 +18,8 @@ import {
   Keyboard,
   ListChecks,
   ListTodo,
-  Megaphone,
   MessageCircleQuestionMark,
   MousePointerClick,
-  Orbit,
   PenLine,
   Plug,
   Reply,
@@ -34,7 +30,6 @@ import {
   Settings2,
   Shrink,
   SquareTerminal,
-  StickyNote,
   Timer,
   Wrench,
   Zap,
@@ -151,7 +146,6 @@ const file: ToolIcon = { icon: FileText }
 const search: ToolIcon = { icon: Search, running: RunningSearch }
 const fetch: ToolIcon = { icon: Globe, running: RunningGlobe }
 const browser: ToolIcon = { icon: AppWindow, running: RunningWindow }
-const video: ToolIcon = { icon: Clapperboard }
 
 const icons: Record<string, ToolIcon> = {
   bash: terminal,
@@ -175,8 +169,6 @@ const icons: Record<string, ToolIcon> = {
   plan: { icon: ListChecks },
   memory: { icon: BookOpen },
   remember: { icon: Brain },
-  note: { icon: StickyNote },
-  notify: { icon: Bell },
   message: { icon: Send },
   ask: { icon: MessageCircleQuestionMark },
   branch: { icon: GitBranch },
@@ -184,17 +176,13 @@ const icons: Record<string, ToolIcon> = {
   instance: { icon: Server },
   restart: { icon: RotateCw },
   automation: { icon: Timer },
-  video,
-  video_ask: video,
   shell: { icon: Keyboard },
-  antigravity: { icon: Orbit },
   debug: { icon: Bug },
   ui: { icon: MousePointerClick },
   compact: { icon: Shrink },
   draft_answers: { icon: PenLine },
   cloudflare_observability: { icon: Cloud },
   action: { icon: Zap },
-  tell: { icon: Megaphone },
   side_chat_handoff: { icon: Reply },
   setup: { icon: Settings2 },
   mcp: { icon: Plug },

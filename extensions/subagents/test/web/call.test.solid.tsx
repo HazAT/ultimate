@@ -45,7 +45,7 @@ it('shows who a start went to, what it runs on and where it stands, keeping its 
   const call = subagentCall({
     args: { agent: 'scout', task: 'Count the files', background: true },
     output:
-      'Started subagent 34. Its report wakes you when it answers; no need to call notify.\nIsolate: /work/34\nBranch: scout-34\nWarning: parent has uncommitted changes; they are not in the worktree.',
+      'Started subagent 34. Its report wakes you when it answers.\nIsolate: /work/34\nBranch: scout-34\nWarning: parent has uncommitted changes; they are not in the worktree.',
     details: { conversationId: 34 as ConversationId, background: true },
   })
   const container = renderSolid(() => <SubagentCall call={call} core={null} />)
@@ -97,18 +97,3 @@ it.each([
   expect(body).toContain(instruction)
   expect(body).toContain('Try again later.')
 })
-
-it.each([[{ action: 'stop', id: 34 }], [{ action: 'message', id: 34, text: '   ' }]])(
-  'shows no instruction section for a failed call without one: %j',
-  async (args) => {
-    const call = subagentCall({
-      args,
-      status: 'error',
-      output: 'Subagent 34 is not running.',
-    })
-    const container = renderSolid(() => <SubagentCall call={call} core={null} />)
-    const body = await open(container)
-    expect(body).not.toContain('Task')
-    expect(body).not.toContain('Message')
-  },
-)

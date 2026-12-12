@@ -8,14 +8,14 @@ existing extension and change it, then open only the [topic](#topics) you need:
 
 - A full-screen app with the agent docked beside it, or server data in the UI (actions):
   [the Commits example](../docs/extensions/example-app.md).
-- A surface made of the shell's own parts: `agent`. A status-line item: `status-line`. A conversation panel with its own fork and composer: [`side-chat`](side-chat/README.md).
+- A surface made of the shell's own parts: `agent`. A status-line item: `status-line`. A panel holding a scoped conversation: [`threads`](threads/README.md).
 - Tool renderers (diffs, terminals, images): `coding-tools`, `browser`, `instance`.
-- A right-panel tab: `info` (key/value sections), `tasks`, `subagents`.
+- A right-panel tab: `subagents`, `documents`.
 - Toolbar buttons, dialogs, commands, a popover: `models`.
 - A status-line action, an entry renderer over core: `self`.
-- An extension document in the UI (`useDoc`): `plan`, `codemode` (renderers), `models` (`useDoc`); a renderer for
-  your document (Documents tab): `plan`.
-- Toasts or other global overlays: `notices`.
+- An extension document in the UI (`useDoc`): `goal`, `codemode` (renderers), `models` (`useDoc`); a renderer for
+  your document (Documents tab): `codemode`.
+- Toasts or other global overlays: `inbox`.
 
 ## An extension's files
 
@@ -123,7 +123,7 @@ One file each in `docs/extensions/`:
 - [events](../docs/extensions/events.md): durable events and reactors, today's events, the browser `events` bus,
   `useReady`.
 - [actions](../docs/extensions/actions.md): server `actions`, `ActionContext`, `useAction` and `api.action`,
-  `userActions`, `pollActions`.
+  `pollActions`.
 - [documents](../docs/extensions/documents.md): exporting documents, Documents tab renderers, the `/api/events`
   stream.
 - [slots](../docs/extensions/slots.md): the `defineWebExtension` keys, the slot table, panels, the surface

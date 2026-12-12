@@ -1,11 +1,21 @@
+import type { TaskId } from '@earendil-works/pi-durable'
 import { GanttChartIcon } from '@lucide/solid'
-import { defineWebExtension, provide, setUiState } from '@/sdk/solid'
+import type { Accessor } from 'solid-js'
+import { createMemo } from 'solid-js'
+import { defineWebExtension, provide, ROOT, RunStart, useAction } from '@/sdk/solid'
 import { NavigationReporter } from './navigation.solid.tsx'
-import { Shortcuts } from './shortcuts.solid.tsx'
 import { System } from './surface.solid.tsx'
-import { SYSTEM_TAB_KEY, SystemTab } from './tab.web.ts'
+import { StartedAction } from './refs.ts'
 
-const shortcuts = { id: 'shortcuts', title: 'Shortcuts', component: Shortcuts }
+function runStart(task: Accessor<TaskId | undefined>) {
+  const read = createMemo(() => {
+    const id = task()
+    if (id === undefined) return () => undefined
+    const { data } = useAction(StartedAction, { id }, { conversation: ROOT })
+    return data
+  })
+  return () => read()()
+}
 
 export default defineWebExtension({
   surfaces: [
@@ -20,15 +30,7 @@ export default defineWebExtension({
   ],
   commands: [
     { id: 'system.open', title: 'Open System', run: (context) => context.showSurface('system') },
-    {
-      id: 'system.shortcuts',
-      title: 'Keyboard shortcuts',
-      run: (context) => {
-        setUiState(SYSTEM_TAB_KEY, 'shortcuts')
-        context.showSurface('system')
-      },
-    },
   ],
-  provides: [provide(SystemTab, () => () => shortcuts)],
+  provides: [provide(RunStart, runStart)],
   slots: { overlay: [NavigationReporter] },
 })

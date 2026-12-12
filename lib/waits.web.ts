@@ -15,8 +15,7 @@ export type WaitFacts = {
 
 export function waitsOn(id: number, facts: WaitFacts): Wait | undefined {
   if (facts.working) return { on: 'work' }
-  const sent = facts.messages.filter((m) => m.from === id)
-  if (sent.some(openQuestion)) return { on: 'user' }
+  if (facts.messages.some((m) => m.from === id && openQuestion(m))) return { on: 'user' }
   const timer = facts.automations?.find((a) => a.nextAt !== undefined && a.subscribers.includes(id))
   if (timer?.nextAt !== undefined) return { on: 'timer', name: timer.name, at: timer.nextAt }
   return undefined

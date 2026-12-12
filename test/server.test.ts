@@ -26,67 +26,6 @@ import { writeSecret } from '../extensions/secrets/store.ts'
 import { UserInputEvent } from '../shared/events.ts'
 
 describe('server', () => {
-  it('tells each page whose view it shows, and tells open pages again when the extension naming viewers goes', async () => {
-    const { server } = await fixture(false, {
-      viewers: `import { defineExtension } from '@earendil-works/pi-durable'
-
-let remove
-export default host => {
-  remove = host.viewers.identify((device) => device.device.replace(' ', '-'))
-  return defineExtension({ name: 'viewers' })
-}
-export const actions = { stop: async () => { remove(); return true } }`,
-    })
-    const stream = await attach(server, { view: false })
-    try {
-      const viewers = () =>
-        stream.events.filter((event) => event.name === 'viewer').map((event) => event.data)
-      await until(() => viewers().length === 1)
-      expect(stream.events.map((event) => event.name).slice(0, 4)).toEqual([
-        'stream',
-        'viewer',
-        'pages',
-        'system',
-      ])
-      expect(viewers()).toEqual([{ viewer: 'desktop-other' }])
-      await post(server, '/api/extensions/viewers/actions/stop', { args: null })
-      await until(() => viewers().length === 2)
-      expect(viewers()[1]).toEqual({})
-    } finally {
-      await stream.close()
-    }
-  })
-  it('lists the pages people announced, with whose view each shows, until their stream closes', async () => {
-    const { server } = await fixture(false, {
-      viewers: `import { defineExtension } from '@earendil-works/pi-durable'
-export default host => {
-  host.viewers.identify(() => 'guest')
-  return defineExtension({ name: 'viewers' })
-}`,
-    })
-    const watcher = await attach(server, { view: false })
-    const guest = await attach(server, { view: false })
-    try {
-      const pages = () =>
-        watcher.events.findLast((event) => event.name === 'pages')?.data as ServerEvents['pages']
-      const announce = async (page: typeof guest, visible: boolean) => {
-        const { id } = page.events.find((event) => event.name === 'stream')!.data as { id: string }
-        const response = await post(server, `/api/events/${id}/presence`, { visible })
-        expect(response).toEqual({ status: 200, data: { ok: true } })
-      }
-      await until(() => pages() !== undefined)
-      expect(pages()).toEqual([])
-      await announce(guest, true)
-      await until(() => pages().length === 1)
-      expect(pages()).toEqual([{ viewer: 'guest', device: 'desktop other', visible: true }])
-      await announce(guest, false)
-      await until(() => !pages()[0]?.visible)
-      await guest.close()
-      await until(() => pages().length === 0)
-    } finally {
-      await Promise.all([watcher.close(), guest.close()])
-    }
-  })
   it('admits registered identities for API, SSE, actions and assets, then revokes on disposal and unload', async () => {
     const origin = 'https://rog.example.ts.net:5799'
     const { server, options } = await fixture(false, {
@@ -158,6 +97,16 @@ export const actions = { ping: async () => 'pong', revoke: async () => { remove(
         'POST',
       ),
     ).toBe(200)
+    // Admission admits a cross-site request that carries this server's own loopback Origin, so the action
+    // endpoint's guard is what has to refuse it: only a same-origin document may drive an action.
+    expect(
+      await wire(
+        '/api/extensions/access/actions/ping',
+        'owner',
+        { host: new URL(server.url).host, origin: server.url, 'sec-fetch-site': 'cross-site' },
+        'POST',
+      ),
+    ).toBe(403)
     // An action call without `args` runs with empty args.
     expect(
       await (
@@ -224,6 +173,22 @@ export const actions = { ping: async () => 'pong', revoke: async () => { remove(
       '{"extensions":{"disable":["access"]}}',
     )
     await until(async () => (await wire('/api/models')) === 403)
+  })
+  it('answers with nosniff and a same-origin referrer policy everywhere, and keeps only the API out of the cache', async () => {
+    const { server } = await fixture(false, {})
+    const headersOf = async (path: string) => {
+      const response = await fetch(server.url + path)
+      await response.text()
+      return response.headers
+    }
+    for (const path of ['/', '/api/models']) {
+      const headers = await headersOf(path)
+      expect(headers.get('X-Content-Type-Options')).toBe('nosniff')
+      expect(headers.get('Referrer-Policy')).toBe('same-origin')
+    }
+    // Only the API is kept out of the browser's disk cache: Vite's modules and assets keep their own revalidation.
+    expect((await headersOf('/api/models')).get('Cache-Control')).toBe('no-store')
+    expect((await headersOf('/')).get('Cache-Control')).not.toBe('no-store')
   })
   it('revokes a deferred verifier in flight', async () => {
     const { server } = await fixture(false, {
@@ -689,7 +654,7 @@ export default host => {
       ],
     ])
   })
-  it('orders live-added sections and tools deterministically across reopen', async () => {
+  it('sends only a live-added section and tool, and nothing after reopen', async () => {
     const { server, options } = await fixture(false, {
       a: orderedSource('a'),
       prompt: orderedSource('prompt', -100),
@@ -711,8 +676,8 @@ export default host => {
     const message = systems.at(-1)!.model![0]
     expect(message.role).toBe('system')
     if (message.role !== 'system') throw new Error('Expected system message')
-    expect(Object.keys(message.sections!)).toEqual(['prompt', 'new', 'a'])
-    expect(message.toolsAdded!.map((tool) => tool.name)).toEqual(['prompt', 'new', 'a'])
+    expect(Object.keys(message.sections!)).toEqual(['new'])
+    expect(message.toolsAdded!.map((tool) => tool.name)).toEqual(['new'])
     const lastId = systems.at(-1)!.id
     await server.vite.watcher.close()
     await server.close()
@@ -817,10 +782,8 @@ export default host => {
   it('streams a SQLite tool turn as ops that exactly replicate the committed view', async () => {
     const { server } = await fixture()
     const stream = await attach(server)
-    expect(stream.events.slice(0, 8).map((event) => event.name)).toEqual([
+    expect(stream.events.slice(0, 6).map((event) => event.name)).toEqual([
       'stream',
-      'viewer',
-      'pages',
       'system',
       'conversations',
       'ui',
@@ -1755,7 +1718,7 @@ export const actions = { value: async () => 'ok' }`,
   })
   it('runs logins in the models extension: prompt, answer, cancel, no credential leak, dead flows cancelled', async () => {
     const { server, options } = await fixture(false, {
-      models: `export { default, actions, docs, userActions, traceSealed } from ${JSON.stringify(resolvePath('extensions/models/server.ts'))}`,
+      models: `export { default, actions, docs, traceSealed } from ${JSON.stringify(resolvePath('extensions/models/server.ts'))}`,
     })
     vi.spyOn(server.host.modelRuntime, 'getProvider').mockReturnValue({
       id: 'stub',

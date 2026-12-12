@@ -13,7 +13,7 @@ export function SpeechSettings(props: { name: string }) {
     <Popover>
       <PopoverTrigger
         aria-label={named('Speech settings')}
-        class="shrink-0 rounded px-1 font-mono text-[11px] text-muted-foreground tabular-nums transition-colors hover:text-foreground data-open:text-foreground"
+        class="shrink-0 rounded px-1 font-mono text-[0.6875rem] text-muted-foreground tabular-nums transition-colors hover:text-foreground data-open:text-foreground"
         title="Voice and speed"
       >
         {speed()}
@@ -21,7 +21,7 @@ export function SpeechSettings(props: { name: string }) {
       <PopoverContent
         align="end"
         aria-label={named('Speech settings options')}
-        class="w-64 p-0 font-mono text-[11.5px]"
+        class="w-64 p-0 font-mono text-[0.7188rem]"
         initialFocus="none"
         side="top"
       >
@@ -72,7 +72,7 @@ export function SpeechOptions(props: { name: string }) {
         </div>
         <Show when={voiceNote()}>
           {(note) => (
-            <span class="text-[10.5px] leading-snug text-muted-foreground/70">{note()}</span>
+            <span class="text-[0.6563rem] leading-snug text-muted-foreground/70">{note()}</span>
           )}
         </Show>
         <Show when={speech.provider() === 'openai'}>

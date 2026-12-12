@@ -20,7 +20,7 @@ The folder name is the extension name. New UI is a new folder, never a change to
 ## 2. Copy the closest extension
 
 Read the table at the top of `extensions/README.md` and open the extension it names for what you build
-(`status-line`, `models`, `info`, `coding-tools`, `plan`, the Commits example in `docs/extensions/example-app.md`). Copy its shape; change the content.
+(`status-line`, `models`, `todos`, `coding-tools`, `goal`, the Commits example in `docs/extensions/example-app.md`). Copy its shape; change the content.
 
 ## 3. Pick the facets
 
@@ -51,8 +51,8 @@ composer renderers), `commands.md`, `documents.md`, `surfaces.md`, `actions.md`,
   undeclared one; `docs/extensions/core-tier.md` has the details.
 - Ids (surface, command, dialog) start with the extension name.
 - An extension that runs its own agent (a fork, a standing helper) ships it as `agents/<name>.md` in its folder, with
-  its family, tools and prompt, and configures conversations from it (`agentDefinitions`): it then shows in the
-  Agents panel, moves between families and takes overlays like every other agent. Lint
+  its family, tools and prompt, and configures conversations from it (`agentDefinitions`): it then shows in
+  Settings under Agents & model families, moves between families and takes overlays like every other agent. Lint
   (`ultimate/instructions-from-definitions`) rejects a prompt written in code.
 - Prompt sections stay stable between turns; anything that changes goes in a `beforeInput` note.
 - An outcome a user waits for gets a card that matches existing ones (`extensions/subagents/messages.solid.tsx`,

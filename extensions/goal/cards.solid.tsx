@@ -1,13 +1,12 @@
-import type { EntryId } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { Bell, BellOff, Check, CircleDashed, CircleSlash, Flag, LoaderCircle } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
-import { For, Show, createSignal } from 'solid-js'
+import { For, Show, createSignal, untrack } from 'solid-js'
 import { ToolImage } from '@/components/ai/tool.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import type { ButtonVariants } from '@/components/ui/button-variants.ts'
 import {
   Card,
-  ROOT,
   api,
   cn,
   errorMessage,
@@ -28,8 +27,8 @@ export function ModelOnlyNote(_props: { entry: EntryRecord }) {
   return null
 }
 
-function useGoal(id: () => number) {
-  const doc = useDocOf(() => ROOT, GoalDoc)
+function useGoal(conversation: () => ConversationId, id: () => number) {
+  const doc = useDocOf(conversation, GoalDoc)
   return () => doc()?.goals.find((goal) => goal.id === id())
 }
 
@@ -41,7 +40,7 @@ function GoalCard(props: {
 }) {
   return (
     <Card data-goal={props.id}>
-      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <Flag class="size-3.5 text-brand" />
         <span class="text-foreground">{props.heading}</span>
         {props.details}
@@ -51,7 +50,7 @@ function GoalCard(props: {
   )
 }
 
-const loading = () => <p class="px-3 py-3 text-[12px] text-muted-foreground">Loading…</p>
+const loading = () => <p class="px-3 py-3 text-[0.75rem] text-muted-foreground">Loading…</p>
 
 export function CriterionRow(props: { item: Criterion; compact?: boolean }) {
   const icon = () => (props.compact ? 'size-3' : 'size-3.5')
@@ -60,8 +59,8 @@ export function CriterionRow(props: { item: Criterion; compact?: boolean }) {
       class={cn(
         'flex items-start',
         props.compact
-          ? 'gap-1.5 font-sans text-[12px] leading-snug'
-          : 'gap-2 text-[13px] leading-5',
+          ? 'gap-1.5 font-sans text-[0.75rem] leading-snug'
+          : 'gap-2 text-[0.8125rem] leading-5',
       )}
       data-goal-criterion={props.item.status}
     >
@@ -79,7 +78,7 @@ export function CriterionRow(props: { item: Criterion; compact?: boolean }) {
         {props.item.text}
         <Show when={props.item.status !== 'met' && props.item.tries}>
           {' '}
-          <span class="ml-1 font-mono text-[11px] text-muted-foreground">
+          <span class="ml-1 font-mono text-[0.6875rem] text-muted-foreground">
             {props.item.status === 'blocked' ? 'blocked after ' : ''}
             {plural(props.item.tries!, 'failed attempt')}
           </span>
@@ -103,7 +102,7 @@ export function EndGoalButton(props: {
   return (
     <>
       <Show when={failure()}>
-        <p class="order-first w-full text-[12px] text-error" role="alert">
+        <p class="order-first w-full text-[0.75rem] text-error" role="alert">
           {failure()}
         </p>
       </Show>
@@ -132,7 +131,7 @@ function Criteria(props: { items: Goal['criteria'] }) {
     <Show
       when={props.items.length}
       fallback={
-        <p class="px-4 py-2 text-[12px] text-muted-foreground">Writing down what done means…</p>
+        <p class="px-4 py-2 text-[0.75rem] text-muted-foreground">Writing down what done means…</p>
       }
     >
       <ol class="space-y-1 px-4 py-2.5" data-goal-criteria>
@@ -144,9 +143,14 @@ function Criteria(props: { items: Goal['criteria'] }) {
   )
 }
 
-function Screenshots(props: { goal: number; entry: EntryId; label: string }) {
+function Screenshots(props: {
+  conversation: ConversationId
+  goal: number
+  entry: EntryId
+  label: string
+}) {
   const { data } = useAction(ImagesAction, () => ({ goal: props.goal, entry: props.entry }), {
-    conversation: ROOT,
+    conversation: untrack(() => props.conversation),
   })
   return (
     <Show when={data()?.length}>
@@ -165,11 +169,16 @@ function Screenshots(props: { goal: number; entry: EntryId; label: string }) {
   )
 }
 
-function DecisionRow(props: { goal: number; decision: Decision; label: string }) {
+function DecisionRow(props: {
+  conversation: ConversationId
+  goal: number
+  decision: Decision
+  label: string
+}) {
   const decision = () => props.decision
   return (
     <li class="space-y-0.5 py-2" data-goal-decision>
-      <p class="flex flex-wrap items-baseline gap-x-2 font-mono text-[11px] text-muted-foreground">
+      <p class="flex flex-wrap items-baseline gap-x-2 font-mono text-[0.6875rem] text-muted-foreground">
         <span>{formatTime(decision().at)}</span>
         <Show when={decision().conversation !== undefined}>
           <Button
@@ -184,19 +193,29 @@ function DecisionRow(props: { goal: number; decision: Decision; label: string })
           </Button>
         </Show>
       </p>
-      <p class="text-[13px] leading-5 text-muted-foreground">{decision().question}</p>
-      <p class="text-[13px] leading-5">
+      <p class="text-[0.8125rem] leading-5 text-muted-foreground">{decision().question}</p>
+      <p class="text-[0.8125rem] leading-5">
         <span class="text-foreground">→ {decision().picked}</span>
         <span class="text-muted-foreground"> · {decision().reason}</span>
       </p>
       <Show when={decision().images !== undefined}>
-        <Screenshots entry={decision().images!} goal={props.goal} label={props.label} />
+        <Screenshots
+          conversation={props.conversation}
+          entry={decision().images!}
+          goal={props.goal}
+          label={props.label}
+        />
       </Show>
     </li>
   )
 }
 
-function Decisions(props: { goal: Goal; latest?: number; entry: number }) {
+function Decisions(props: {
+  conversation: ConversationId
+  goal: Goal
+  latest?: number
+  entry: number
+}) {
   const count = () => props.goal.decisions.length
   const offset = () => Math.max(0, count() - (props.latest ?? count()))
   return (
@@ -211,6 +230,7 @@ function Decisions(props: { goal: Goal; latest?: number; entry: number }) {
           <For each={props.goal.decisions.slice(offset())} keyed={false}>
             {(decision, index) => (
               <DecisionRow
+                conversation={props.conversation}
                 decision={decision()}
                 goal={props.goal.id}
                 label={`decision ${offset() + index + 1}, goal entry #${props.entry}`}
@@ -225,7 +245,7 @@ function Decisions(props: { goal: Goal; latest?: number; entry: number }) {
 
 function Words(props: { text: string }) {
   return (
-    <p class="px-4 pt-3 pb-1 text-[13px] leading-relaxed whitespace-pre-wrap text-foreground">
+    <p class="px-4 pt-3 pb-1 text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground">
       {props.text}
     </p>
   )
@@ -234,13 +254,22 @@ function Words(props: { text: string }) {
 export function StartedCard(props: { entry: EntryRecord; core?: JSX.Element }) {
   return (
     <Show when={GoalStartedEntry.is(props.entry) && props.entry.data} fallback={props.core}>
-      {(data) => <StartedGoal entry={props.entry.id} id={data().goal} />}
+      {(data) => (
+        <StartedGoal
+          conversation={props.entry.conversationId}
+          entry={props.entry.id}
+          id={data().goal}
+        />
+      )}
     </Show>
   )
 }
 
-function StartedGoal(props: { id: number; entry: number }) {
-  const goal = useGoal(() => props.id)
+function StartedGoal(props: { conversation: ConversationId; id: number; entry: number }) {
+  const goal = useGoal(
+    () => props.conversation,
+    () => props.id,
+  )
   return (
     <GoalCard
       id={props.id}
@@ -263,7 +292,12 @@ function StartedGoal(props: { id: number; entry: number }) {
             <Words text={current().text} />
             <Show when={!current().ended}>
               <Criteria items={current().criteria} />
-              <Decisions entry={props.entry} goal={current()} latest={3} />
+              <Decisions
+                conversation={props.conversation}
+                entry={props.entry}
+                goal={current()}
+                latest={3}
+              />
               <Reminder goal={current()} />
               <EndGoal />
             </Show>
@@ -279,7 +313,7 @@ function Reminder(props: { goal: Goal }) {
   return (
     <Show when={waiting() || props.goal.reminder}>
       <p
-        class="flex items-start gap-2 border-t border-border/60 px-4 py-2 text-[12px] leading-snug"
+        class="flex items-start gap-2 border-t border-border/60 px-4 py-2 text-[0.75rem] leading-snug"
         data-goal-reminder={waiting() ? 'paused' : 'active'}
       >
         <Show
@@ -298,7 +332,7 @@ function Reminder(props: { goal: Goal }) {
               <BellOff class="mt-0.5 size-3.5 shrink-0 text-warning" />
               <span class="min-w-0">
                 <span class="text-warning">Waiting on you:</span> {pause().reason}
-                <span class="ml-2 font-mono text-[11px] text-muted-foreground">
+                <span class="ml-2 font-mono text-[0.6875rem] text-muted-foreground">
                   reminder paused since {formatTime(pause().at)}
                 </span>
               </span>
@@ -313,7 +347,7 @@ function Reminder(props: { goal: Goal }) {
 function EndGoal() {
   return (
     <footer class="flex flex-wrap items-center gap-3 border-t border-border/60 px-4 py-2.5">
-      <span class="min-w-0 flex-1 text-[12px] leading-snug text-muted-foreground">
+      <span class="min-w-0 flex-1 text-[0.75rem] leading-snug text-muted-foreground">
         I decide what I would ask you and note each decision here. Pause stops everything at once.
       </span>
       <EndGoalButton size="sm" variant="outline" />
@@ -330,13 +364,22 @@ const outcomes = {
 export function ReportCard(props: { entry: EntryRecord; core?: JSX.Element }) {
   return (
     <Show when={GoalReportEntry.is(props.entry) && props.entry.data} fallback={props.core}>
-      {(data) => <GoalReport entry={props.entry.id} id={data().goal} />}
+      {(data) => (
+        <GoalReport
+          conversation={props.entry.conversationId}
+          entry={props.entry.id}
+          id={data().goal}
+        />
+      )}
     </Show>
   )
 }
 
-function GoalReport(props: { id: number; entry: number }) {
-  const goal = useGoal(() => props.id)
+function GoalReport(props: { conversation: ConversationId; id: number; entry: number }) {
+  const goal = useGoal(
+    () => props.conversation,
+    () => props.id,
+  )
   const ended = () => goal()?.ended
   return (
     <GoalCard
@@ -355,10 +398,12 @@ function GoalReport(props: { id: number; entry: number }) {
         {(finish) => (
           <>
             <div class="space-y-1 px-4 pt-3" data-goal-outcome={finish().outcome}>
-              <p class={['text-[13px]', outcomes[finish().outcome][1]]}>
-                {outcomes[finish().outcome][0]}
+              <p class={['text-[0.8125rem]', outcomes[finish().outcome][1]]}>
+                {finish().outcome === 'ended' && finish().by === 'agent'
+                  ? 'An agent ended it'
+                  : outcomes[finish().outcome][0]}
               </p>
-              <p class="font-mono text-[11px] text-muted-foreground">
+              <p class="font-mono text-[0.6875rem] text-muted-foreground">
                 {formatTime(goal()!.startedAt)}–{formatTime(finish().at)} ·{' '}
                 <Show when={goal()!.criteria.length}>
                   {goal()!.criteria.filter((item) => item.status === 'met').length} of{' '}
@@ -368,7 +413,7 @@ function GoalReport(props: { id: number; entry: number }) {
               </p>
             </div>
             <Show when={finish().summary}>
-              <p class="px-4 pt-2 text-[13px] leading-relaxed whitespace-pre-wrap">
+              <p class="px-4 pt-2 text-[0.8125rem] leading-relaxed whitespace-pre-wrap">
                 {finish().summary}
               </p>
             </Show>
@@ -376,7 +421,7 @@ function GoalReport(props: { id: number; entry: number }) {
             <Show when={goal()!.criteria.length}>
               <Criteria items={goal()!.criteria} />
             </Show>
-            <Decisions entry={props.entry} goal={goal()!} />
+            <Decisions conversation={props.conversation} entry={props.entry} goal={goal()!} />
           </>
         )}
       </Show>

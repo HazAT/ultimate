@@ -14,7 +14,7 @@ import { fetchAssets, sourceFrames } from '../../lib/source-frames.shared.ts'
 import { watchSteer } from '../../lib/steer.ts'
 import { within as withinDeadline } from '../../lib/timers.shared.ts'
 import { safeToRerun } from '../../lib/replay.ts'
-import { errnoCode, inProcess, ignoring, meansNone } from '../../lib/errors.shared.ts'
+import { errnoCode, inProcess, ignoring, isMissing, meansNone } from '../../lib/errors.shared.ts'
 import type { TestHook } from '../../web/src/sdk/test-hook.ts'
 
 declare global {
@@ -38,7 +38,7 @@ export async function playwrightChromiums(
           ],
         ]
       : [join(home, '.cache/ms-playwright'), ['chrome-linux64/chrome']]
-  return (await readdir(cache).catch(() => []))
+  return ((await readdir(cache).catch(ignoring(isMissing))) ?? [])
     .filter((name) => name.startsWith('chromium-'))
     .toSorted((a, b) => b.localeCompare(a, 'en', { numeric: true }))
     .flatMap((name) => executables.map((executable) => join(cache, name, executable)))
@@ -71,6 +71,9 @@ export function screenshotFile(home: string, cwd: string, path?: string) {
     )
   return resolve(cwd, path)
 }
+
+const droppedBrowserHint =
+  "The browser dropped its connection. If this repeats, a managed Mac's Chrome policy may disallow remote debugging (see extensions/browser/README.md): have the user run `npx playwright install chromium`, which Ultimate picks before Google Chrome; retrying does not fix it."
 
 const stepTimeoutMs = 30_000
 const untilTimeoutMs = 10_000
@@ -566,9 +569,13 @@ export default function browserExtension(host: ExtensionHost) {
             })
             return browser
           })
-          .catch((error) => {
+          .catch((error: unknown) => {
             if (state.launched === launched) state.launched = undefined
-            throw error
+            throw String(error).includes('Chromium sandboxing failed')
+              ? new Error(
+                  `${String(error)}\nThis machine cannot run Chromium's sandbox (on Ubuntu, AppArmor's kernel.apparmor_restrict_unprivileged_userns=1 blocks it). Have the user restart the Ultimate host with ULTIMATE_CHROMIUM_SANDBOX=0 (see SECURITY.md), or allow user namespaces for Chromium; launching your own browser does not fix it.`,
+                )
+              : error
           })
         state.launched = launched
       }
@@ -648,10 +655,22 @@ export default function browserExtension(host: ExtensionHost) {
       }
     } catch (error) {
       const notSent = page && !context.abortSignal?.aborted ? await sendUnsavedUiState(page) : []
+      const dropped =
+        !context.abortSignal?.aborted &&
+        isolated?.browser()?.isConnected() === false &&
+        String(error).includes('Target page, context or browser has been closed')
       return {
         isError: true,
         output: [
-          { type: 'text' as const, text: [String(error), ...outcomes, ...notSent].join('\n') },
+          {
+            type: 'text' as const,
+            text: [
+              String(error),
+              ...(dropped ? [droppedBrowserHint] : []),
+              ...outcomes,
+              ...notSent,
+            ].join('\n'),
+          },
         ],
       }
     } finally {

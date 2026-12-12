@@ -138,3 +138,15 @@ export const TreeAction = actionRef<
   { trace: string },
   { calls: SystemCall[]; events: SystemRow[] }
 >('system', 'tree')
+
+/**
+ * `{ id }` → `marked`, or `terminal` when the task had already ended: abort task `id` (Pi's `abortTask`). A task whose
+ * kind no extension defines any more settles as `orphaned` at once when nothing of it runs and it owns no live work.
+ */
+export const AbortTaskAction = actionRef<{ id: number }, 'marked' | 'terminal'>(
+  'system',
+  'abortTask',
+)
+
+/** `{ id }` → when task `id` first ran, epoch ms, for the working indicator's clock; undefined before it runs or once gone. */
+export const StartedAction = actionRef<{ id: number }, number | undefined>('system', 'started')

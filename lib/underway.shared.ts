@@ -19,7 +19,7 @@ export function underwayOf(
     overview?: Readonly<Record<string, { runState?: string }>>
     queue?: readonly { conversationId: number }[]
     started?: Readonly<Record<string, readonly string[]>>
-    pending?: Readonly<Record<string, Readonly<Record<string, 'test' | 'agy'>>>>
+    pending?: Readonly<Record<string, Readonly<Record<string, 'test'>>>>
     live: Readonly<Record<string, unknown>>
   },
 ) {

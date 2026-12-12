@@ -1,5 +1,4 @@
 import { Check, KeyRound, Layers, LogIn, Terminal } from '@lucide/solid'
-import { Dynamic } from '@solidjs/web'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import {
   Command,
@@ -20,8 +19,6 @@ import {
   cn,
   ConversationScope,
   errorMessage,
-  openPanel,
-  useAllProvided,
   useConversationId,
   useDialog,
   useExternal,
@@ -29,8 +26,7 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import { familyTitle } from '../../lib/families.shared.ts'
-import { agentsPanel, familyOf, modelIdOf, runsOn, thinkingOf } from './family-state.web.ts'
-import { PickerRows } from './points.web.ts'
+import { familyOf, modelIdOf, runsOn, thinkingOf } from './family-state.web.ts'
 import { FamilyDot, PickContext, useCurrentModel, useFamilies } from './readers.solid.tsx'
 import type { FamilyView } from './refs.ts'
 import {
@@ -44,9 +40,10 @@ import {
 } from './state.web.ts'
 import type { ModelInfo, ProviderInfo } from './state.web.ts'
 import { ModelRow } from './ui.solid.tsx'
+import { openSettings } from '../settings/ui.solid.tsx'
 
 const LIMIT = 150
-const row = 'gap-2 py-1 font-mono text-[12px]'
+const row = 'gap-2 py-1 font-mono text-[0.75rem]'
 
 function rankModels(models: ModelInfo[], terms: string[]) {
   const claudeCodeIds = new Set(
@@ -118,8 +115,6 @@ function Picker(props: { close: () => void }) {
   const [error, setError] = createSignal<string>()
   const [highlight, setHighlight] = createSignal<string | null>()
   const terms = createMemo(() => termsOf(query()))
-  const extra = useAllProvided(PickerRows, () => ({ query: query() }))
-  const extraRows = createMemo(() => extra().flatMap((group) => group?.rows ?? []))
   const found = createMemo(() => (byId ? rankModels(models()?.models ?? [], terms()) : []))
   const groups = createMemo(() => [...Map.groupBy(found(), (model) => model.provider)])
   const providers = createMemo(
@@ -141,10 +136,9 @@ function Picker(props: { close: () => void }) {
   const firstMatch = () => {
     const family = shownFamilies()[0]
     const model = found()[0]
-    const added = extraRows().find((choice) => !choice.disabled)
     if (family) return `family/${family.name}`
     if (model) return modelKey(model)
-    return added?.value ?? 'accounts/families'
+    return 'accounts/families'
   }
   const startAt = () => {
     if (!query()) {
@@ -174,7 +168,7 @@ function Picker(props: { close: () => void }) {
     if (catalogModel && !catalogModel.available) {
       if (model.provider === 'claude-code') {
         close()
-        openPanel('claude-code')
+        openSettings('claude-code')
       } else login(model.provider)
       return
     }
@@ -198,27 +192,10 @@ function Picker(props: { close: () => void }) {
     )
   }
 
-  async function chooseExtra(run: () => Promise<unknown>, source: string) {
-    const close = props.close
-    setError(undefined)
-    try {
-      await writingAs(source, run)
-      writingAs(source, close)
-    } catch (failure) {
-      setError(errorMessage(failure))
-    }
-  }
-
   function activate(value: string, source: string) {
-    for (const choice of extraRows()) {
-      if (choice.disabled) continue
-      if (value === choice.value) return chooseExtra(choice.activate, source)
-      if (choice.worktree && value === `${choice.value}/worktree`)
-        return chooseExtra(choice.worktree.activate, source)
-    }
     if (value === 'accounts/families') {
       props.close()
-      openPanel(agentsPanel)
+      openSettings('agents')
     } else if (value === 'accounts/login') login()
     else if (value.startsWith('family/')) return chooseFamily(value.slice(7), source)
     else {
@@ -244,10 +221,10 @@ function Picker(props: { close: () => void }) {
     >
       <CommandInput
         aria-label="Search model catalog"
-        class="text-[13px]"
+        class="text-[0.8125rem]"
         placeholder={`Search ${(models()?.models.length ?? 0).toLocaleString()} models…`}
       />
-      <CommandEmpty class="py-6 text-center text-[12px] text-muted-foreground">
+      <CommandEmpty class="py-6 text-center text-[0.75rem] text-muted-foreground">
         No model matches. Log in to a provider to see its models.
       </CommandEmpty>
       <CommandList class="max-h-[55vh]">
@@ -264,7 +241,7 @@ function Picker(props: { close: () => void }) {
                 </span>{' '}
                 <span
                   aria-hidden="true"
-                  class="ml-auto truncate pl-3 text-[11px] text-muted-foreground"
+                  class="ml-auto truncate pl-3 text-[0.6875rem] text-muted-foreground"
                 >
                   {[modelIdOf(runsOn(family())!), thinkingOf(family())].filter(Boolean).join(' · ')}
                 </span>
@@ -272,49 +249,6 @@ function Picker(props: { close: () => void }) {
             )}
           </For>
         </CommandGroup>
-        <For
-          each={extra().flatMap((group) => (group ? [group] : []))}
-          keyed={(group) => group.group}
-        >
-          {(group) => (
-            <CommandGroup heading={group().group}>
-              <For each={group().rows} keyed={(choice) => choice.value}>
-                {(choice) => (
-                  <div class="flex items-center gap-1">
-                    <CommandItem
-                      aria-label={choice().title}
-                      class={cn(row, 'min-w-0 flex-1')}
-                      data-agent-confirm={choice().confirm}
-                      disabled={choice().disabled}
-                      value={choice().value}
-                    >
-                      <Dynamic
-                        class="size-3.5 shrink-0 text-muted-foreground"
-                        component={choice().icon}
-                      />
-                      {choice().title}
-                      <span class="ml-auto truncate text-[11px] text-muted-foreground">
-                        {choice().detail}
-                      </span>
-                    </CommandItem>
-                    <Show when={choice().worktree && !choice().disabled && choice().worktree}>
-                      {(worktree) => (
-                        <CommandItem
-                          aria-label={worktree().title}
-                          class={cn(row, 'shrink-0 text-[11px] text-muted-foreground')}
-                          data-agent-confirm={choice().confirm}
-                          value={`${choice().value}/worktree`}
-                        >
-                          worktree
-                        </CommandItem>
-                      )}
-                    </Show>
-                  </div>
-                )}
-              </For>
-            </CommandGroup>
-          )}
-        </For>
         <For each={groups()} keyed={([provider]) => provider}>
           {(group) => (
             <CommandGroup
@@ -332,20 +266,20 @@ function Picker(props: { close: () => void }) {
           <CommandItem class={row} value="accounts/families">
             <Layers class="size-3.5" />
             Model families…{' '}
-            <span class="ml-auto text-[11px] text-muted-foreground">
+            <span class="ml-auto text-[0.6875rem] text-muted-foreground">
               each agent's family and model
             </span>
           </CommandItem>
           <CommandItem class={row} value="accounts/login">
             <LogIn class="size-3.5" />
             Log in to a provider…{' '}
-            <span class="ml-auto text-[11px] text-muted-foreground">
+            <span class="ml-auto text-[0.6875rem] text-muted-foreground">
               subscriptions and API keys, shared with pi
             </span>
           </CommandItem>
         </CommandGroup>
       </CommandList>
-      <div class="flex items-center gap-3 border-t border-border/70 px-3 py-1.5 text-[11px] text-muted-foreground">
+      <div class="flex items-center gap-3 border-t border-border/70 px-3 py-1.5 text-[0.6875rem] text-muted-foreground">
         <Show
           when={error()}
           fallback={

@@ -8,8 +8,7 @@ import type {
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { InboxDoc } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
-import { reminderTask } from '../reminder.ts'
-import goalExtension, { act, actions, end, Goals, openGoal, start, TRIES } from '../server.ts'
+import goalExtension, { act, actions, end, openGoal, start, TRIES } from '../server.ts'
 import { createTestExtensionHost } from '../../../test/helpers.ts'
 
 const ULTIMATE = 5 as ConversationId
@@ -24,7 +23,10 @@ const overlay = <T extends object>(value: T): T =>
     },
   })
 
-/** A transaction over overlaid documents and a few entries of @ultimate's conversation; @ultimate is conversation 5. */
+/**
+ * A transaction over overlaid documents and a few entries of @ultimate's conversation; @ultimate is conversation 5 and
+ * owns conversation 8.
+ */
 function fakeTx(
   newer: { id: number; conversationId: number; kind?: string; model: object[] }[] = [],
 ) {
@@ -39,17 +41,12 @@ function fakeTx(
     },
     { id: 10, conversationId: 9, model: [{ role: 'user', content: [screenshot] }] },
   ]
-  const tasks: { name: string; input: object }[] = []
   const submitted: { to: number; draft: SubmissionDraft }[] = []
   let head: number | undefined
   return {
-    tasks,
     submitted,
     compact: (at: number) => void (head = at),
     latestHeadMarker: async () => (head === undefined ? undefined : { id: head, head }),
-    createTask: async ({ definition }: { definition: { name: string } }, input: never) => {
-      tasks.push({ name: definition.name, input })
-    },
     doc: async (
       { definition: def }: { definition: { kind: string; initial: () => object } },
       id: number,
@@ -63,123 +60,155 @@ function fakeTx(
       return overlay(docs.get(key)!)
     },
     entry: async (id: number) => entries.find((entry) => entry.id === id),
+    conversation: async (id: number) =>
+      id === 8 ? { id, owner: { conversationId: ULTIMATE } } : { id },
     scanEntries: async ({ conversationId }: { conversationId: number }) => ({
       items: entries.filter((entry) => entry.conversationId === conversationId),
     }),
   } as unknown as Tx & {
-    tasks: typeof tasks
     submitted: typeof submitted
     compact: (at: number) => void
   }
 }
 
-type Reminder = {
-  id: string
-  name: string
-  enabled: boolean
-  subscribers?: (number | string)[]
-  key?: string
-}
+type Reminder = { key: string; name: string; enabled?: boolean; subscribers: string[] }
 
-/** A host over `tx` with an automations ledger, and `sync()`, which runs the queued reminder tasks. */
+/** A host over `tx` with an automations ledger kept as the real `ensure` and `remove` keep it, by key. */
 function fakeHost(tx: ReturnType<typeof fakeTx>) {
-  const ledger = new Map<string, Reminder>()
-  let next = 1
+  const ledger = new Map<string, Reminder & { enabled: boolean }>()
   const service = {
-    // As the real service: a repeated key returns the automation it made.
-    create: async (args: Omit<Reminder, 'id' | 'enabled'>) => {
-      const made = [...ledger.values()].find((item) => args.key && item.key === args.key)
-      if (made) return made
-      const id = `A${next++}`
-      ledger.set(id, { id, ...args, enabled: true })
-      return ledger.get(id)
+    ensure: async (_tx: Tx, def: Reminder) => {
+      const kept = ledger.get(def.key)
+      ledger.set(def.key, { ...def, enabled: def.enabled ?? kept?.enabled ?? true })
     },
-    delete: async (id: string) => void ledger.delete(id),
-    pause: async (id: string) => void (ledger.get(id)!.enabled = false),
-    resume: async (id: string) => void (ledger.get(id)!.enabled = true),
-    read: async (_tx: Tx, id: string) => structuredClone(ledger.get(id)),
+    remove: async (_tx: Tx, key: string) => void ledger.delete(key),
     submitAfter: async (_tx: Tx, to: number, draft: SubmissionDraft) =>
       void tx.submitted.push({ to, draft }),
-    readByKey: async (_tx: Tx, key: string) =>
-      structuredClone([...ledger.values()].find((item) => item.key === key)),
   }
-  const reactors: ((tx: Tx, event: { data: never }) => Promise<void>)[] = []
   const host = createTestExtensionHost({
-    harness: () => ({ commit: (fn: (tx: Tx) => unknown) => fn(tx) }),
+    harness: () => ({
+      commit: (fn: (tx: Tx) => unknown) => fn(tx),
+      snapshot: (def: never, id: ConversationId) => tx.doc(def, id),
+    }),
     need: () => service,
     want: () => service,
-    doc: () => undefined,
-    react: (_name, _events, handler) => void reactors.push(handler as never),
   })
-  const emit = async (data: object) => {
-    for (const reactor of reactors) await reactor(tx, { data } as never)
-  }
-  const sync = async () => {
-    const runtime = { commit: (fn: (tx: Tx) => unknown) => fn(tx) }
-    for (const task of tx.tasks.splice(0).filter((item) => item.name === 'goal.reminder'))
-      await reminderTask(host, Goals).definition.phases.sync(
-        { input: task.input } as never,
-        runtime as never,
-        BACKGROUND_CONTEXT,
-      )
-  }
-  return { host, ledger, service, sync, emit }
+  return { host, ledger }
 }
 
-it('keeps one goal open at a time and ends it once', async () => {
+const COORDINATOR = 8 as ConversationId
+
+/** The goal extension over `tx`: its tool run as conversation `id`, and the note placed before an input there. */
+function goalOf(tx: ReturnType<typeof fakeTx>) {
+  const { host, ledger } = fakeHost(tx)
+  const extension = goalExtension(host)
+  const tool = extension.tools!.find((candidate) => candidate.name === 'goal')!
+  const hooks = extension.hooks![0].handlers as GenerationHooks
+  const run = async (id: ConversationId, args: object) =>
+    (await tool.execute(
+      args as never,
+      { conversationId: id, commit: (fn: (tx: Tx) => unknown) => fn(tx) } as never,
+      undefined as never,
+    )) as { output: { text: string }[]; structuredOutput: Record<string, unknown> }
+  const note = async (id: ConversationId, kind = 'pi.user', data?: object) => {
+    await hooks.prepareInput({ conversationId: id }, BACKGROUND_CONTEXT)
+    const placed = await hooks.beforeInput(
+      { kind, data } as never,
+      { tx, conversationId: id, agent: () => Promise.reject(new Error('Unused')) },
+      BACKGROUND_CONTEXT,
+    )
+    return placed?.entries![0].model![0].content as string | undefined
+  }
+  return { host, ledger, run, note }
+}
+
+it("keeps a coordinator's own goal: criteria, tasks linked to children, decisions, finish", async () => {
   const tx = fakeTx()
-  await expect(start(tx, '  ', 0)).rejects.toThrow('nonempty')
-  expect(await start(tx, ' Ship the sidebar ', 0)).toMatchObject({
-    id: 1,
-    text: 'Ship the sidebar',
-  })
-  await expect(start(tx, 'Another', 0)).rejects.toThrow('Goal 1 is still open')
-  expect(await end(tx, { at: 1, by: 'user', outcome: 'ended' })).toMatchObject({
-    ended: { by: 'user' },
-  })
-  await expect(end(tx, { at: 2, by: 'user', outcome: 'ended' })).rejects.toThrow('No goal')
-  expect((await start(tx, 'Next', 3)).id).toBe(2)
+  const { run, note, ledger } = goalOf(tx)
+  await expect(run(COORDINATOR, { action: 'met', n: 1 })).rejects.toThrow('No goal is open')
+  await run(COORDINATOR, { action: 'start', text: 'Ship the sidebar', criteria: ['Fast', 'Small'] })
+  await expect(run(COORDINATOR, { action: 'start', text: 'Again' })).rejects.toThrow(
+    'Goal 1 is still open',
+  )
+  await run(COORDINATOR, { action: 'task', title: 'Measure', description: 'Profile it' })
+  await run(COORDINATOR, { action: 'task', title: 'Fix', status: 'in_progress', child: 12 })
+  // Relinking a child moves it to the task that names it last.
+  const relinked = await run(COORDINATOR, { action: 'task', n: 1, child: 12, status: 'done' })
+  expect(relinked.structuredOutput.tasks).toEqual([
+    { title: 'Measure', description: 'Profile it', status: 'done', child: 12 },
+    { title: 'Fix', status: 'in_progress' },
+  ])
+  await expect(run(COORDINATOR, { action: 'task', n: 3, status: 'done' })).rejects.toThrow(
+    'No task 3',
+  )
+  await expect(run(COORDINATOR, { action: 'pause', reason: 'x' })).rejects.toThrow(
+    'only for a hands-off goal',
+  )
+  await run(COORDINATOR, { action: 'decide', question: 'Cache?', picked: 'No', reason: 'Simpler' })
+  expect(await note(COORDINATOR)).toContain('Goal 1: Ship the sidebar')
+  expect(await note(COORDINATOR)).toBeUndefined()
+  await run(COORDINATOR, { action: 'met', n: 1 })
+  expect(await note(COORDINATOR)).toContain('1. [met] Fast')
+  // A child reads its owner's goal; its own stays empty.
+  const shown = await run(13 as ConversationId, { action: 'show', conversation: COORDINATOR })
+  expect(shown.structuredOutput).toMatchObject({ id: 1, decisions: [{ picked: 'No' }] })
+  await run(COORDINATOR, { action: 'finish', outcome: 'met', summary: 'Done' })
+  expect(await openGoal(tx, COORDINATOR)).toBeUndefined()
+  expect(await note(COORDINATOR)).toBeUndefined()
+  // Only a hands-off goal reports to @ultimate and keeps a reminder.
+  expect(tx.submitted).toEqual([])
+  expect(ledger.size).toBe(0)
 })
 
-it('proposes without starting, and a start from the card names its proposal', async () => {
+it('reads the goal of the nearest owner from a child', async () => {
   const tx = fakeTx()
-  await expect(act(tx, ULTIMATE, { action: 'propose', text: 'Ship it' }, 0)).resolves.toBeTruthy()
-  expect(await openGoal(tx)).toBeUndefined()
-  expect(await start(tx, 'Ship it', 0, 'call-1')).toMatchObject({ id: 1, proposal: 'call-1' })
-  await end(tx, { at: 1, by: 'user', outcome: 'ended' })
-  await expect(start(tx, 'Ship it', 2, 'call-1')).rejects.toThrow('already started goal 1')
+  const { run } = goalOf(tx)
+  expect((await run(COORDINATOR, { action: 'show' })).output[0].text).toContain('No goal is open')
+  await run(ULTIMATE, { action: 'start', text: 'Root goal' })
+  expect((await run(COORDINATOR, { action: 'show' })).structuredOutput).toMatchObject({
+    text: 'Root goal',
+  })
 })
 
-it('blocks a criterion after repeated failed tries and finishes with the outcome', async () => {
+it('proposes only from @ultimate, and a start from the card names its proposal', async () => {
   const tx = fakeTx()
-  await expect(act(tx, ULTIMATE, { action: 'met', n: 1 }, 0)).rejects.toThrow('No hands-off goal')
-  await start(tx, 'Goal', 0)
+  const { run } = goalOf(tx)
+  await expect(run(COORDINATOR, { action: 'propose', text: 'Ship it' })).rejects.toThrow(
+    'Only @ultimate',
+  )
+  await run(ULTIMATE, { action: 'propose', text: 'Ship it' })
+  expect(await openGoal(tx, ULTIMATE)).toBeUndefined()
+  expect(
+    await start(tx, ULTIMATE, 'Ship it', 0, { handsOff: true, proposal: 'call-1' }),
+  ).toMatchObject({ id: 1, handsOff: true, proposal: 'call-1' })
+  await end(tx, ULTIMATE, { at: 1, by: 'user', outcome: 'ended' })
+  await expect(start(tx, ULTIMATE, 'Ship it', 2, { proposal: 'call-1' })).rejects.toThrow(
+    'already started goal 1',
+  )
+})
+
+it('blocks a criterion after repeated failed tries and keeps what it learned through a rewording', async () => {
+  const tx = fakeTx()
+  await start(tx, ULTIMATE, 'Goal', 0)
   await act(tx, ULTIMATE, { action: 'criteria', criteria: ['Loads in 1s', 'Tests pass'] }, 0)
   await expect(act(tx, ULTIMATE, { action: 'met', n: 3 }, 0)).rejects.toThrow('No criterion 3')
   for (let i = 1; i < TRIES; i++) await act(tx, ULTIMATE, { action: 'failed', n: 1 }, 0)
-  expect((await openGoal(tx))!.criteria[0]).toMatchObject({ status: 'open', tries: TRIES - 1 })
-  const last = await act(tx, ULTIMATE, { action: 'failed', n: 1 }, 0)
-  expect(last.answer).toContain('blocked')
-  expect((await openGoal(tx))!.criteria[0].status).toBe('blocked')
-  // Rewording keeps what was learned about an unchanged criterion.
-  await act(tx, ULTIMATE, { action: 'criteria', criteria: ['Loads in 1s', 'Lint passes'] }, 0)
-  expect((await openGoal(tx))!.criteria.map((item) => item.status)).toEqual(['blocked', 'open'])
-  await expect(act(tx, ULTIMATE, { action: 'finish', summary: 'x' }, 0)).rejects.toThrow('outcome')
-  const done = await act(
-    tx,
-    ULTIMATE,
-    { action: 'finish', outcome: 'blocked', summary: 'Stuck' },
-    4,
-  )
-  expect(done.ended).toMatchObject({
-    ended: { by: 'ultimate', outcome: 'blocked', summary: 'Stuck' },
+  expect((await openGoal(tx, ULTIMATE))!.criteria[0]).toMatchObject({
+    status: 'open',
+    tries: TRIES - 1,
   })
-  expect(await openGoal(tx)).toBeUndefined()
+  expect((await act(tx, ULTIMATE, { action: 'failed', n: 1 }, 0)).answer).toContain('blocked')
+  await act(tx, ULTIMATE, { action: 'criteria', criteria: ['Loads in 1s', 'Lint passes'] }, 0)
+  expect((await openGoal(tx, ULTIMATE))!.criteria.map((item) => item.status)).toEqual([
+    'blocked',
+    'open',
+  ])
+  await expect(act(tx, ULTIMATE, { action: 'finish', summary: 'x' }, 0)).rejects.toThrow('outcome')
 })
 
 it('records decisions with the screenshots of its own conversation only', async () => {
   const tx = fakeTx()
-  await start(tx, 'Goal', 0)
+  await start(tx, ULTIMATE, 'Goal', 0)
   await expect(
     act(tx, ULTIMATE, { action: 'decide', question: 'Go?', picked: 'Yes' }, 0),
   ).rejects.toThrow('reason')
@@ -204,240 +233,83 @@ it('records decisions with the screenshots of its own conversation only', async 
       2,
     ),
   ).rejects.toThrow('has no images')
-  expect((await openGoal(tx))!.decisions).toEqual([
+  expect((await openGoal(tx, ULTIMATE))!.decisions).toEqual([
     { at: 1, question: 'Approve?', picked: 'Yes', reason: 'Meets 1', conversation: 7, images: 20 },
   ])
 })
 
 it('never takes an earlier turn\'s screenshot for images: "latest"', async () => {
   const tx = fakeTx([{ id: 40, kind: 'pi.user', conversationId: ULTIMATE, model: [] }])
-  await start(tx, 'Goal', 0)
+  await start(tx, ULTIMATE, 'Goal', 0)
   const decide = { action: 'decide', question: 'q', picked: 'p', reason: 'r' } as const
   await expect(act(tx, ULTIMATE, { ...decide, images: 'latest' }, 1)).rejects.toThrow(
     'no images in this turn',
   )
   await act(tx, ULTIMATE, { ...decide, images: 20 as EntryId }, 2)
-  expect((await openGoal(tx))!.decisions).toMatchObject([{ images: 20 }])
+  expect((await openGoal(tx, ULTIMATE))!.decisions).toMatchObject([{ images: 20 }])
 })
 
-it("notes the open goal on @ultimate's runs only, and lets only @ultimate keep it", async () => {
+it('puts @ultimate hands-off: a reminder while open, paused while waiting on the user, a report once ended', async () => {
   const tx = fakeTx()
-  const extension = goalExtension(
-    createTestExtensionHost({
-      doc: () => undefined,
-      need: () => ({
-        submitAfter: async (_tx: Tx, to: number, draft: SubmissionDraft) =>
-          void tx.submitted.push({ to, draft }),
-      }),
-      want: () => undefined,
-      react: () => undefined,
-    }),
-  )
-  const hooks = extension.hooks![0].handlers as GenerationHooks
-  const before = (conversationId: ConversationId, kind = 'pi.user') =>
-    hooks.beforeInput(
-      { kind },
-      { tx, conversationId, agent: () => Promise.reject(new Error('Unused')) },
-      BACKGROUND_CONTEXT,
-    )
-  expect(await before(ULTIMATE)).toBeUndefined()
-  await start(tx, 'Make it fast', 0)
-  expect(await before(9 as ConversationId)).toBeUndefined()
-  const note = (await before(ULTIMATE))!.entries![0]
-  expect(note.kind).toBe('goal.note')
-  expect(note.model![0].content).toContain(
-    'Hands-off goal 1, granted by the user, who is away: Make it fast',
-  )
-
-  const tool = extension.tools!.find((candidate) => candidate.name === 'goal')!
-  const run = (conversationId: number, args: object) =>
-    tool.execute(
-      args as never,
-      { conversationId, commit: (fn: (tx: Tx) => unknown) => fn(tx) } as never,
-      undefined as never,
-    )
-  await expect(run(9, { action: 'met', n: 1 })).rejects.toThrow('Only @ultimate')
-  expect(await run(ULTIMATE, { action: 'criteria', criteria: ['Fast'] })).toEqual({
-    output: [{ type: 'text', text: 'Goal 1 has 1 criteria.' }],
+  const { host, ledger, run, note } = goalOf(tx)
+  await actions.start({ text: 'Make it fast' }, { host, by: { source: 'person' } } as never)
+  expect((await openGoal(tx, ULTIMATE))!).toMatchObject({
+    handsOff: true,
+    reminder: 'goal-reminder-1',
   })
-  expect((await tx.doc(Goals, 1 as ConversationId)).goals[0].criteria).toHaveLength(1)
-
-  // Finishing ends the goal and creates the report's submission in the same commit; the note stops.
-  await run(ULTIMATE, { action: 'finish', outcome: 'met', summary: 'Done' })
-  expect(tx.submitted).toEqual([
-    {
-      to: ULTIMATE,
-      draft: {
-        type: 'write',
-        requestId: 'goal.report:1',
-        entry: expect.objectContaining({ kind: 'goal.report', data: { goal: 1 } }),
-      },
-    },
-  ])
-  expect(tx.tasks).toEqual([{ name: 'goal.reminder', input: { goal: 1 } }])
-  expect(await before(ULTIMATE)).toBeUndefined()
-})
-
-it('keeps a reminder while the goal is open: paused while waiting on the user, gone once ended', async () => {
-  const tx = fakeTx()
-  const { host, ledger, service, sync } = fakeHost(tx)
-  const extension = goalExtension(host)
-  const tool = extension.tools!.find((candidate) => candidate.name === 'goal')!
-  const run = (args: object) =>
-    tool.execute(
-      args as never,
-      { conversationId: ULTIMATE, commit: (fn: (tx: Tx) => unknown) => fn(tx) } as never,
-      undefined as never,
-    )
-  await actions.start({ text: 'Make it fast' }, { host } as never)
-  // A crash after creating, before linking, left one; and the goal was paused meanwhile. The task run adopts it by
-  // its key instead of making a second one, and pauses it.
-  await service.create({
-    name: 'Goal reminder · goal 1',
-    subscribers: ['@ultimate'],
-    key: 'goal.reminder:1',
-  })
-  ;(await openGoal(tx))!.waiting = { reason: 'Which account?', at: 0 }
-  await sync()
   expect([...ledger.values()]).toEqual([
     {
-      id: 'A1',
+      key: 'goal-reminder-1',
       name: 'Goal reminder · goal 1',
+      schedule: 'every 30m',
       subscribers: ['@ultimate'],
-      key: 'goal.reminder:1',
-      enabled: false,
+      enabled: true,
     },
   ])
-  expect((await openGoal(tx))!.reminder).toBe('A1')
-  await run({ action: 'resume' })
-  await sync()
-  expect(ledger.get('A1')!.enabled).toBe(true)
-  // The user renamed it: it stays linked by its id.
-  ledger.get('A1')!.name = 'Night check'
-
-  // Its fire tells @ultimate what to check; other inputs do not.
-  const hooks = extension.hooks![0].handlers as GenerationHooks
-  const placement = {
-    tx,
-    conversationId: ULTIMATE,
-    agent: () => Promise.reject(new Error('Unused')),
-  }
-  const note = async (input: object) =>
-    (await hooks.beforeInput(input as never, placement, BACKGROUND_CONTEXT))?.entries![0].model![0]
-      .content as string | undefined
-  expect(await note({ kind: 'automations.fired', data: { id: 'A1' } })).toContain(
+  expect(tx.submitted[0]).toMatchObject({
+    to: ULTIMATE,
+    draft: { type: 'input', requestId: 'goal.started:1', whenBusy: 'followUp' },
+  })
+  expect(await note(ULTIMATE, 'goal.started')).toContain(
+    'Hands-off goal 1, granted by the user, who is away: Make it fast',
+  )
+  expect(await note(ULTIMATE)).toBeUndefined()
+  expect(await note(ULTIMATE, 'automations.fired', { id: 'goal-reminder-1' })).toContain(
     'This is the goal reminder',
   )
-  expect(await note({ kind: 'pi.user' })).toBeUndefined()
+  expect(await note(ULTIMATE, 'automations.fired', { id: 'A2' })).toBeUndefined()
 
-  await expect(run({ action: 'pause' })).rejects.toThrow('reason')
-  await expect(run({ action: 'resume' })).rejects.toThrow('not paused')
-  await run({ action: 'pause', reason: 'Which account to deploy to?' })
-  await sync()
-  expect(ledger.get('A1')!.enabled).toBe(false)
-  expect((await openGoal(tx))!.waiting).toMatchObject({ reason: 'Which account to deploy to?' })
-  expect(await note({ kind: 'pi.user' })).toContain('Waiting on the user')
-  await run({ action: 'resume' })
-  await sync()
-  expect(ledger.get('A1')!.enabled).toBe(true)
-  expect((await openGoal(tx))!.waiting).toBeUndefined()
+  await expect(run(ULTIMATE, { action: 'resume' })).rejects.toThrow('not paused')
+  await run(ULTIMATE, { action: 'pause', reason: 'Which account to deploy to?' })
+  expect(ledger.get('goal-reminder-1')!.enabled).toBe(false)
+  expect(await note(ULTIMATE)).toContain('Waiting on the user')
+  await run(ULTIMATE, { action: 'resume' })
+  expect(ledger.get('goal-reminder-1')!.enabled).toBe(true)
 
-  await run({ action: 'finish', outcome: 'met', summary: 'Done' })
-  await sync()
+  await actions.end(null, { host, by: { source: 'person' } } as never)
   expect(ledger.size).toBe(0)
-  // A start and end whose tasks run only after both committed make nothing.
-  await actions.start({ text: 'Again' }, { host } as never)
-  await actions.end(null, { host } as never)
-  await sync()
-  expect(ledger.size).toBe(0)
-})
-
-it('grants nothing through a start card still queued after the user ended its goal', async () => {
-  const tx = fakeTx()
-  const { host } = fakeHost(tx)
-  const extension = goalExtension(host)
-  await actions.start({ text: 'Make it fast' }, { host } as never)
-  await actions.end(null, { host } as never)
-  const [started, report] = tx.submitted.map(({ draft }) => draft)
-  expect(started).toMatchObject({
-    type: 'input',
-    requestId: 'goal.started:1',
-    content: 'The user started hands-off goal 1.',
-    entry: { kind: 'goal.started' },
-    whenBusy: 'followUp',
+  expect(tx.submitted[1]).toMatchObject({
+    to: ULTIMATE,
+    draft: { type: 'write', requestId: 'goal.report:1', entry: { kind: 'goal.report' } },
   })
-  expect(report).toMatchObject({ type: 'write', entry: { kind: 'goal.report' } })
-  expect(JSON.stringify(report)).toContain('ask them as usual')
-  // The queued start runs now: no goal is open, so no note says to decide for the user.
-  const hooks = extension.hooks![0].handlers as GenerationHooks
-  expect(
-    await hooks.beforeInput(
-      { kind: 'goal.started' },
-      { tx, conversationId: ULTIMATE, agent: () => Promise.reject(new Error('Unused')) },
-      BACKGROUND_CONTEXT,
-    ),
-  ).toBeUndefined()
+  expect(JSON.stringify(tx.submitted[1])).toContain('ask them as usual')
+  // The queued start card runs now: no goal is open, so no note says to decide for the user.
+  expect(await note(ULTIMATE, 'goal.started')).toBeUndefined()
+  await expect(actions.end(null, { host, by: { source: 'person' } } as never)).rejects.toThrow(
+    'No hands-off goal',
+  )
 })
 
-it('notes the goal at its start, when it reads differently, after a compaction and on each reminder', async () => {
+it('notes the goal again after a compaction, also one queued to land before the input', async () => {
   const tx = fakeTx()
-  const { host, sync, emit } = fakeHost(tx)
-  const extension = goalExtension(host)
-  const hooks = extension.hooks![0].handlers as GenerationHooks
-  const tool = extension.tools!.find((candidate) => candidate.name === 'goal')!
-  const run = (args: object) =>
-    tool.execute(
-      args as never,
-      { conversationId: ULTIMATE, commit: (fn: (tx: Tx) => unknown) => fn(tx) } as never,
-      undefined as never,
-    )
-  const placement = {
-    tx,
-    conversationId: ULTIMATE,
-    agent: () => Promise.reject(new Error('Unused')),
-  }
-  const note = async (kind: string, data?: object) =>
-    (await hooks.beforeInput({ kind, data } as never, placement, BACKGROUND_CONTEXT))?.entries![0]
-      .model![0].content as string | undefined
-  const decide = { action: 'decide', question: 'q', picked: 'p', reason: 'r' }
-
-  await actions.start({ text: 'Make it fast' }, { host } as never)
-  await sync()
-  expect(await note('goal.started')).toContain('Hands-off goal 1')
-  expect(await note('pi.user')).toBeUndefined()
-  await run({ action: 'criteria', criteria: ['Fast', 'Small'] })
-  expect(await note('subagents.report')).toContain('1. [open] Fast')
-  // A decision is in the tool result that recorded it; the note reads the same, so none comes.
-  await run(decide)
-  await run(decide)
-  expect(await note('pi.user')).toBeUndefined()
-  await run({ action: 'met', n: 1 })
-  expect(await note('pi.user')).toContain('1. [met] Fast')
-  expect(await note('pi.user')).toBeUndefined()
-  expect(await note('automations.fired', { id: 'A1' })).toContain('This is the goal reminder')
-  expect(await note('automations.fired', { id: 'A2' })).toBeUndefined()
-  expect(await note('pi.user')).toBeUndefined()
-  // The compaction summarised the last note away: the next input brings it back, once.
+  const { run, note } = goalOf(tx)
+  await run(COORDINATOR, { action: 'start', text: 'Make it fast', criteria: ['Fast'] })
+  expect(await note(COORDINATOR)).toContain('1. [open] Fast')
+  expect(await note(COORDINATOR)).toBeUndefined()
   tx.compact(90)
-  expect(await note('pi.user')).toContain('1. [met] Fast')
-  expect(await note('pi.user')).toBeUndefined()
-  // A background compaction finished while busy: its summary is queued to land just before the next input.
-  const inbox = await tx.doc(InboxDoc, ULTIMATE)
+  expect(await note(COORDINATOR)).toContain('1. [open] Fast')
+  expect(await note(COORDINATOR)).toBeUndefined()
+  const inbox = await tx.doc(InboxDoc, COORDINATOR)
   inbox.items.push({ id: 7, mode: 'write', entry: { kind: 'pi.compaction', head: 95 } } as never)
-  expect(await note('pi.user')).toContain('1. [met] Fast')
-  inbox.items.length = 0
-  tx.compact(95)
-  expect(await note('pi.user')).toContain('1. [met] Fast')
-  expect(await note('pi.user')).toBeUndefined()
-  await run({ action: 'failed', n: 2 })
-  expect(await note('pi.user')).toContain(`2. [open, 1/${TRIES} failed tries] Small`)
-  expect(await note('pi.user')).toBeUndefined()
-  // Paused, the reminder stops: going back past the paused note must bring it back with the next reply.
-  await run({ action: 'pause', reason: 'Needs a login' })
-  expect(await note('pi.user')).toContain('Waiting on the user')
-  await emit({ conversation: 99 })
-  expect(await note('pi.user')).toBeUndefined()
-  await emit({ conversation: ULTIMATE })
-  expect(await note('pi.user')).toContain("goal {action: 'resume'}")
-  expect(await note('pi.user')).toBeUndefined()
+  expect(await note(COORDINATOR)).toContain('1. [open] Fast')
 })

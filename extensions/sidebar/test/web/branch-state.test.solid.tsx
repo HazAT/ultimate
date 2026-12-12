@@ -4,7 +4,6 @@ import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { ROOT } from '@/sdk/solid'
-import { provide } from '@/sdk/types.ts'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
 import { SOURCE_HEADER, UI_REVISION } from '../../../../shared/protocol.ts'
 import type { ExtensionActionRequest, UiUpdateRequest } from '../../../../shared/protocol.ts'
@@ -14,8 +13,6 @@ import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import { BackgroundGroupsDoc } from '../../../coding-tools/refs.ts'
 import { OverviewDoc } from '../../../conversations/refs.ts'
-import { ConversationPhase } from '../../../conversations/ui.solid.tsx'
-import { RootsDoc } from '../../../lineage/refs.ts'
 import { MessagesDoc } from '../../../messages/refs.ts'
 import { RunsDoc, StandingDoc } from '../../../subagents/refs.ts'
 import { Conversations, Seen } from '../../sidebar.solid.tsx'
@@ -85,7 +82,7 @@ const conversations = [
   {
     id: branch,
     title: 'A branch',
-    branchOf: { conversationId: ROOT, at: parseEntryId(1) },
+    branchOf: { conversationId: ultimate, at: parseEntryId(1) },
     busy: false,
     inputAt: 2,
   },
@@ -109,7 +106,6 @@ async function mount(onTestFinished: (cleanup: () => void) => void) {
   const container = renderSolid(() => <Conversations />)
   await settle()
   const root = () => harness.server!.of(ROOT)!
-  root().send('doc', { kind: RootsDoc.kind, value: { roots: [ROOT] } })
   root().send('doc', { kind: StandingDoc.kind, value: { ultimate } })
   root().send('doc', { kind: OverviewDoc.kind, value: { conversations: {} } })
   root().send('doc', { kind: MessagesDoc.kind, value: { messages: [], next: 1 } })
@@ -118,7 +114,7 @@ async function mount(onTestFinished: (cleanup: () => void) => void) {
   return { container, root, stream }
 }
 
-it('shows working, a phase word or reviewing for a busy direct reviewer by definition, not label', async ({
+it('shows working or reviewing for a busy direct reviewer by definition, not label', async ({
   onTestFinished,
 }) => {
   await registry.setLoaders({})
@@ -130,21 +126,6 @@ it('shows working, a phase word or reviewing for a busy direct reviewer by defin
   flush()
   const row = container.querySelector(`[data-in-flight="${branch}"]`)!
   expect(row.querySelector('[title="working"]')).not.toBeNull()
-  await registry.setLoaders({
-    'extensions/sample/web.solid.tsx': async () => ({
-      default: {
-        provides: [
-          provide(
-            ConversationPhase,
-            (id) => () => (id() === branch ? { word: 'implementing', waiting: false } : undefined),
-          ),
-        ],
-      },
-    }),
-  })
-  await settle()
-  flush()
-  expect(row.querySelector('[title="implementing"]')).not.toBeNull()
   stream.send('conversations', [
     ...conversations,
     {
@@ -161,14 +142,12 @@ it('shows working, a phase word or reviewing for a busy direct reviewer by defin
       conversations: { [branch]: { runState: 'working' }, [child]: { runState: 'working' } },
     },
   })
-  for (const reviewer of ['reviewer', 'reviewer-simplicity']) {
-    root().send('doc', { kind: RunsDoc.kind, value: { [child]: { agent: reviewer } } })
-    flush()
-    expect(row.querySelector('[title="reviewing"]')).not.toBeNull()
-  }
+  root().send('doc', { kind: RunsDoc.kind, value: { [child]: { agent: 'reviewer' } } })
+  flush()
+  expect(row.querySelector('[title="reviewing"]')).not.toBeNull()
   root().send('doc', { kind: RunsDoc.kind, value: {} })
   flush()
-  expect(row.querySelector('[title="implementing"]')).not.toBeNull()
+  expect(row.querySelector('[title="working"]')).not.toBeNull()
   expect(container.querySelector(`[data-in-flight="${branch}"]`)).toBe(row)
 })
 
@@ -206,6 +185,14 @@ it("shows the coordinator's own turns and calls, the tree's cost, its workers an
   })
   expect(line()?.textContent).toContain('with 1 worker·quiet 20m')
   expect(line()?.querySelector('[data-silent]')).not.toBeNull()
+  const live = harness.server!.of(branch)!
+  live.send('doc', { kind: 'pi.live', value: { run: {}, generation: { attempt: 1 } } })
+  flush()
+  expect(line()?.textContent).not.toContain('quiet')
+  live.send('doc', { kind: 'pi.live', value: { run: {} } })
+  flush()
+  expect(line()?.textContent).toContain('with 1 worker·quiet 20m')
+  expect(line()?.querySelector('[data-silent]')).not.toBeNull()
   root().send('doc', {
     kind: OverviewDoc.kind,
     value: { conversations: { [child]: { runState: 'working' } } },
@@ -217,7 +204,7 @@ it("shows the coordinator's own turns and calls, the tree's cost, its workers an
   root().send('doc', { kind: OverviewDoc.kind, value: { conversations: {} } })
   await vi.waitFor(() => {
     flush()
-    expect(line()?.textContent).toContain('· alone')
+    expect(line()?.textContent).toBe('3 turns · 41 calls · $1.50·quiet 20m')
   })
   expect(line()?.querySelector('[data-silent]')).toBeNull()
   harness.activity = {}
@@ -317,6 +304,116 @@ it('marks a never-opened branch unseen once it answers after seen tracking began
   answered(6_000, 5_000)
   flush()
   expect(status()).toBe('unseen')
+})
+
+it('appends older concluded families below existing rows and keeps the full history count', async ({
+  onTestFinished,
+}) => {
+  await registry.setLoaders({})
+  const { container, stream } = await mount(onTestFinished)
+  const families = Array.from({ length: 143 }, (_, index) => ({
+    id: parseConversationId(100 + index),
+    title: `Finished ${index}`,
+    busy: false,
+  }))
+  const last = families[0].id
+  const descendant = parseConversationId(300)
+  const previous = uiState.snapshot()
+  uiState.receive({ ...previous, 'ext.conversations.concluded': families.map(({ id }) => id) })
+  onTestFinished(() => uiState.receive(previous))
+  stream.send('conversations', [
+    ...conversations,
+    ...families,
+    { id: descendant, busy: false, branchOf: { conversationId: last, at: parseEntryId(1) } },
+  ])
+  flush()
+
+  const history = () => container.querySelector('section[aria-label="Concluded conversations"]')
+  const rows = () => [...history()!.querySelectorAll<HTMLElement>('[data-conversation]')]
+  const older = () => history()?.lastElementChild?.querySelector('button')
+  const act = async (label: string, action: string, args?: unknown[]) => {
+    const ref = agent.snapshot().find((entry) => !entry.offPage && entry.label === label)!.ref
+    expect(await agent.act({ steps: [{ ref, action, args }] })).toMatchObject({ ok: true })
+    flush()
+  }
+  expect(history()).toBeNull()
+  expect(container.textContent).toContain('Concluded · 144')
+  await act('Concluded conversations', 'setOpen', [true])
+  const initial = rows()
+  expect(initial.map((row) => row.dataset.conversation)).toEqual(
+    families
+      .slice(-50)
+      .toReversed()
+      .map(({ id }) => String(id)),
+  )
+  expect(older()?.textContent).toBe('Show 50 older · 93 more')
+  older()?.focus()
+  await act('Show 50 older · 93 more', 'press')
+  expect(rows()).toHaveLength(100)
+  expect(rows()[0]).toBe(initial[0])
+  expect(older()?.textContent).toBe('Show 43 older')
+  expect(document.activeElement).toBe(older())
+
+  await act('Show 43 older', 'press')
+  expect(rows().map((row) => row.dataset.conversation)).toEqual(
+    [...families.toReversed().map(({ id }) => id), descendant].map(String),
+  )
+  expect(
+    history()?.querySelector(`[data-branches-of="${last}"] [data-conversation="${descendant}"]`),
+  ).not.toBeNull()
+  expect(container.textContent).toContain('Concluded · 144')
+  expect(history()?.textContent).not.toMatch(/Show \d+ older/)
+  await act('Earlier conversations', 'setOpen', [true])
+  expect(
+    container.querySelector(
+      `section[aria-label="Earlier conversations"] [data-conversation="${earlier}"]`,
+    ),
+  ).not.toBeNull()
+  await act('Concluded conversations', 'setOpen', [false])
+  expect(history()).toBeNull()
+})
+
+it('shows a question on its branch and counts it for Ultimate until it is answered', async ({
+  onTestFinished,
+}) => {
+  await registry.setLoaders({})
+  const { container, root, stream } = await mount(onTestFinished)
+  const sibling = parseConversationId(25)
+  stream.send('conversations', [
+    ...conversations,
+    {
+      id: sibling,
+      branchOf: { conversationId: ROOT, at: parseEntryId(1) },
+      busy: false,
+      inputAt: 3,
+    },
+  ])
+  const question = {
+    id: 1,
+    from: branch,
+    to: 'user',
+    text: 'Ready to review?',
+    at: 1,
+    reply: true,
+  }
+  const send = (state: 'delivered' | 'answered') => {
+    root().send('doc', {
+      kind: MessagesDoc.kind,
+      value: { messages: [{ ...question, state }], next: 2 },
+    })
+    flush()
+  }
+  const waiting = (id: number) =>
+    container.querySelector(`[data-in-flight="${id}"] [data-status="waiting"]`)
+  const standing = container.querySelector('[data-standing="ultimate"]')
+  send('delivered')
+  expect(waiting(branch)).not.toBeNull()
+  expect(waiting(sibling)).toBeNull()
+  expect(standing?.textContent).toContain('waits')
+
+  send('answered')
+  expect(waiting(branch)).toBeNull()
+  expect(standing?.textContent).not.toContain('waits')
 })
 
 it('lets an agent switch, rename, and persist a folded section', async ({ onTestFinished }) => {

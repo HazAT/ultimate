@@ -1,6 +1,7 @@
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type { ConversationId, Cursor, SubmissionId } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import { activeTasks } from '../../lib/active-tasks.ts'
 import { onCommit } from '../../lib/commits.ts'
 import { defineDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
@@ -21,12 +22,8 @@ import type {
   PauseNote,
   PauseState,
   RateLimit,
-  RunningTask,
 } from './refs.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
-import { hold, release } from '../../lib/harness-hold.ts'
-
-const HOLDER = 'pause'
 
 const State = defineDoc<PauseDocState>({
   kind: PauseDoc.kind,
@@ -39,14 +36,17 @@ const State = defineDoc<PauseDocState>({
 })
 export const docs = [State]
 
-type Host = Pick<ExtensionHost, 'harness' | 'resource' | 'onOpen' | 'implement' | 'conversations'>
+type Host = Pick<
+  ExtensionHost,
+  'harness' | 'hold' | 'release' | 'resource' | 'onOpen' | 'implement' | 'conversations'
+>
 
 const sharedPauseFlag = (host: Pick<ExtensionHost, 'resource'>) =>
   host.resource('pause.flag', () => ({ paused: false }))
 
 function holdRetryDuringPublication(host: Host) {
   sharedPauseFlag(host).paused = true
-  hold(host, HOLDER)
+  host.hold('pause')
 }
 
 const read = async (host: Host) =>
@@ -64,56 +64,6 @@ function serializePause<T>(
   return next
 }
 
-const HELD_WAIT_PHASES: Record<string, string[]> = {
-  'ultimate.subagent-reporter': ['deliver'],
-  'ultimate.automation-run': ['deliver'],
-  'board.delivery': ['deliver'],
-  'lineage.notify': ['wait'],
-}
-export const passive = (record: { kind: string; state: unknown }) => {
-  const phase = (record.state as { checkpoint?: { phase?: string } }).checkpoint?.phase
-  return !!phase && (HELD_WAIT_PHASES[record.kind] ?? []).includes(phase)
-}
-
-async function activeTasks(host: Host): Promise<RunningTask[]> {
-  const harness = host.harness()
-  const { tasks } = await harness.inspect(context)
-  const titles = new Map(host.conversations().map((c) => [c.id, c.label ?? c.title]))
-  const tools = new Map<number, Map<number, string>>()
-  const toolName = async (conversationId: ConversationId, task: number) => {
-    if (!tools.has(conversationId)) {
-      const live = await harness.snapshot(LiveDoc, conversationId, context)
-      const slots = [...(live?.tools ?? []), ...(live?.nestedTools ?? [])]
-      tools.set(
-        conversationId,
-        new Map(
-          slots.flatMap((slot) => (slot.taskId === undefined ? [] : [[slot.taskId, slot.name]])),
-        ),
-      )
-    }
-    return tools.get(conversationId)!.get(task)
-  }
-  const result: RunningTask[] = []
-  for (const { record, state: inspected } of tasks) {
-    if (inspected.kind !== 'running' || (record.background && passive(record))) continue
-    const what =
-      record.kind === 'pi.generation'
-        ? 'model response'
-        : record.kind === 'pi.tool'
-          ? ((await toolName(record.conversationId, record.id)) ?? 'tool call')
-          : record.kind
-    const title = titles.get(record.conversationId)
-    result.push({
-      task: record.id,
-      conversationId: record.conversationId,
-      ...(title ? { title } : {}),
-      what,
-      ...(record.startedAt === undefined ? {} : { startedAt: record.startedAt }),
-    })
-  }
-  return result
-}
-
 async function state(host: Host): Promise<PauseState> {
   const doc = await read(host)
   return {
@@ -122,13 +72,13 @@ async function state(host: Host): Promise<PauseState> {
     ...(doc.limit === undefined ? {} : { limit: doc.limit }),
     ...(autoPlayMinutes(doc) === undefined ? {} : { autoPlay: autoPlayMinutes(doc) }),
     ...(autoPlayAt(doc) === undefined ? {} : { autoPlayAt: autoPlayAt(doc) }),
-    running: await activeTasks(host),
+    running: await activeTasks(host.harness(), host.conversations()),
   }
 }
 
 async function holdAndRecordPause(host: Host, limit?: RateLimit) {
   const harness = host.harness()
-  hold(host, HOLDER)
+  host.hold('pause')
   sharedPauseFlag(host).paused = true
   await harness.commit(async (tx) => {
     const doc = await tx.doc(State, ROOT_CONVERSATION_ID)
@@ -250,7 +200,7 @@ async function holdRetryOrRelease(host: Host, limit: RateLimit) {
   } catch (error) {
     const { paused } = await read(host)
     sharedPauseFlag(host).paused = paused
-    if (!paused) release(host, HOLDER)
+    if (!paused) host.release('pause')
     throw error
   }
   await writePauseLimitOnce(host, await read(host))
@@ -362,7 +312,7 @@ async function noteRunsThenRelease(host: Host, auto = false) {
   }, context)
   rearmAutoPlay(host, await read(host))
   sharedPauseFlag(host).paused = false
-  release(host, HOLDER)
+  host.release('pause')
   return state(host)
 }
 
@@ -374,7 +324,7 @@ export default function pauseExtension(host: Host) {
       const doc = await read(host)
       sharedPauseFlag(host).paused = doc.paused
       if (!doc.paused) return
-      hold(host, HOLDER)
+      host.hold('pause')
       rearmAutoPlay(host, doc)
       await writePauseLimitOnce(host, doc)
     })
@@ -429,4 +379,3 @@ export const actions = {
     serializePause(host, () => setAutoPlay(host, (args as { minutes?: unknown } | null)?.minutes)),
   ),
 }
-export const userActions = ['pause', 'play', 'autoPlay']

@@ -3,7 +3,7 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it } from 'vitest'
-import { backUpChaptersBeforeSwap } from '../server/swap-backup.ts'
+import { backUpBeforeSwap } from '../server/swap-backup.ts'
 import { temp } from './helpers.ts'
 
 function storage(database: string) {
@@ -14,7 +14,7 @@ function storage(database: string) {
 }
 
 async function backUp(home: string) {
-  await backUpChaptersBeforeSwap(home)
+  await backUpBeforeSwap(home, join(home, 'state.sqlite'))
   const [name] = await readdir(join(home, 'backups'))
   const copy = join(home, 'backups', name)
   using db = new DatabaseSync(copy, { readOnly: true })
@@ -27,7 +27,7 @@ async function backUp(home: string) {
   }
 }
 
-it('backs up a closed chapter as a copy of its database file', async () => {
+it('backs up the database as a copy of its database file', async () => {
   const home = await temp('ultimate-swap-backup-')
   const database = join(home, 'state.sqlite')
   storage(database).close()

@@ -1,0 +1,15 @@
+id: replay-safe-by-name
+valid:
+  - 'defineTool({ ...readOnly })'
+  - "defineTool({ ...safeToRerun('the memoized generation'), replay2: 'safe' })"
+  - "defineTool({ replay: 'unsafe' })"
+  - "defineTool({ [replay]: 'safe' })"
+invalid:
+  # Shipped in extensions/self/server.ts until the replay helpers: a comment was the only reason given.
+  - |
+    defineTool({
+      // The target generation is memoized before the swap, so replay reports it without restarting again.
+      replay: 'safe',
+    })
+  - 'defineTool({ ''replay'': "safe" })'
+  - "defineTool({ ['replay']: 'safe' })"

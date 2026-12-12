@@ -10,7 +10,7 @@ const uiSdkSolidBuild = /\/@ui-sdk\/solid\/dist\/solid\/.*\.jsx$/
 const lucideSolidSource = /\/@lucide\/solid\/dist\/source\/.*\.jsx$/
 const solidPlugin = () => solid({ include: [solidFiles, uiSdkSolidBuild, lucideSolidSource] })
 const alias = webAliases(fileURLToPath(new URL('.', import.meta.url)))
-const excludeE2e = ['test/e2e/**', 'extensions/*/test/e2e/**']
+const excludeE2e = ['test/e2e/**', 'extensions/*/test/e2e/**', '.ultimate/extensions/*/test/e2e/**']
 const maxWorkers = 8
 const solidRules = Object.fromEntries(
   Object.entries(solidV2Strict.rules as Record<string, number>)
@@ -71,11 +71,6 @@ export default defineConfig({
         },
       },
       {
-        files: ['test/**', 'extensions/*/test/**'],
-        excludeFiles: ['test/helpers.ts'],
-        rules: { 'ultimate/no-local-test-polling': 'error' },
-      },
-      {
         files: ['test/web/**', 'extensions/*/test/web/**', '**/*.test.solid.tsx'],
         rules: { 'ultimate/no-server-helpers-in-web-tests': 'error' },
       },
@@ -83,11 +78,6 @@ export default defineConfig({
         files: ['**/*'],
         excludeFiles: ['test/**', 'extensions/*/test/**', 'lib/errors.shared.ts'],
         rules: { 'ultimate/no-silent-catch': 'error' },
-      },
-      {
-        files: ['**/*'],
-        excludeFiles: ['test/**', 'extensions/*/test/**', 'lib/replay.ts'],
-        rules: { 'ultimate/replay-safe-by-name': 'error' },
       },
       {
         files: ['server/**', 'lib/**', 'shared/**', 'extensions/**/*.ts'],
@@ -103,24 +93,7 @@ export default defineConfig({
       {
         files: [
           'bin/**',
-          'extensions/**',
-          '.ultimate/extensions/**',
-          'lib/**',
-          'scripts/**',
-          'server/**',
-          'shared/**',
-          'web/**',
-        ],
-        excludeFiles: [
-          'extensions/*/test/**',
-          '.ultimate/extensions/*/test/**',
-          'lib/timers.shared.ts',
-        ],
-        rules: { 'ultimate/no-raw-timer': 'error' },
-      },
-      {
-        files: [
-          'bin/**',
+          'cli/**',
           'extensions/**',
           'lib/**',
           'scripts/**',
@@ -435,7 +408,11 @@ export default defineConfig({
     setupFiles: ['test/setup.ts', 'test/no-group-signals.ts'],
     // Core and integration tests in test/, each extension's own in extensions/<name>/test/: `pnpm test extensions/<name>/`
     // runs one extension's.
-    include: ['test/**/*.test.ts', 'extensions/*/test/**/*.test.ts'],
+    include: [
+      'test/**/*.test.ts',
+      'extensions/*/test/**/*.test.ts',
+      '.ultimate/extensions/*/test/**/*.test.ts',
+    ],
     exclude: excludeE2e,
     projects: [
       { extends: true, test: { name: 'node' } },

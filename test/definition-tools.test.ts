@@ -6,7 +6,6 @@ import type { Agent } from '@earendil-works/pi-durable'
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import { definitionAgent, parseDefinition } from '../lib/agents.ts'
 import automations from '../extensions/automations/server.ts'
-import video from '../extensions/video/server.ts'
 import { context } from '../server/harness.ts'
 import { apis, createTestExtensionHost } from './helpers.ts'
 
@@ -41,7 +40,7 @@ it('gives a definition that lists message the ask tool too, and one without mess
   expect(names(['read'])).toEqual(['read'])
 })
 
-it('loads video when named, keeps automation for coordinators and existing watchers, and denies it to workers', async () => {
+it('keeps automation for coordinators and denies it to workers', async () => {
   const host = createTestExtensionHost({
     ...apis(),
     resource: (_key, create) => create(),
@@ -50,7 +49,6 @@ it('loads video when named, keeps automation for coordinators and existing watch
   })
   const registry = createRegistry()
   registry.install(automations(host))
-  registry.install(video(host))
   const harness = await Harness.open(
     new MemoryStorage(),
     { models: createModels(), registry },
@@ -61,19 +59,14 @@ it('loads video when named, keeps automation for coordinators and existing watch
     const roles = [
       ['agents/worker.md', []],
       ['agents/coordinator.md', ['automation']],
-      ['agents/ultimate.md', ['automation', 'video_ask']],
-      ['agents/watcher.md', ['automation']],
-      ['extensions/side-chat/agents/side-chat.md', ['video_ask']],
+      ['agents/ultimate.md', ['automation']],
     ] as const
     for (const [path, expected] of roles) {
       const { model: _model, ...definition } = parseDefinition(await readFile(path, 'utf8'), path)
       const id = await harness.commit(async (tx) => {
         const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
         const agent = definitionAgent(definition, parent, runtime)
-        await configure(tx, child.id, {
-          ...agent,
-          ...(definition.name === 'watcher' ? { modelTools: { add: [] } } : {}),
-        })
+        await configure(tx, child.id, agent)
         return child.id
       }, context)
       const agent = await (await harness.conversation(id, context))!.agent(context)

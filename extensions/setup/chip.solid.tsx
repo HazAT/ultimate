@@ -15,7 +15,6 @@ import {
   useEvents,
   useSystem,
 } from '@/sdk/solid'
-import { Changed as HealthChanged } from '../health/refs.ts'
 import { LoginChanged } from '../models/refs.ts'
 import { CheckAction } from './refs.ts'
 import type { SetupFix, SetupIssue } from './refs.ts'
@@ -30,7 +29,7 @@ function Fix(props: { fix: SetupFix }) {
   return (
     <Show when={available()}>
       <Button
-        class="h-6 shrink-0 px-2 text-[11px]"
+        class="h-6 shrink-0 px-2 text-[0.6875rem]"
         onClick={() => {
           const { command, secret } = props.fix
           if (secret) events.emit('secrets:open', { name: secret })
@@ -72,7 +71,7 @@ function Row(props: { issue: SetupIssue }) {
 
 export function Chip() {
   const system = useSystem()
-  const latest = useEvents({ events: [LoginChanged, HealthChanged], limit: 1 })
+  const latest = useEvents({ events: [LoginChanged], limit: 1 })
   const { data, refetch } = useAction(CheckAction, null, {
     conversation: ROOT,
     onError: keepLast,
@@ -101,10 +100,10 @@ export function Chip() {
           class="w-[34rem] max-w-[calc(100vw-1rem)] p-0 font-mono"
           side="top"
         >
-          <div class="border-b border-border/70 px-3 py-2 text-[11.5px] text-muted-foreground">
+          <div class="border-b border-border/70 px-3 py-2 text-[0.7188rem] text-muted-foreground">
             What isn't set up on this machine, and what it costs.
           </div>
-          <ul class="max-h-[60vh] overflow-y-auto px-3 py-1.5 text-[11.5px] leading-[1.5]">
+          <ul class="max-h-[60vh] overflow-y-auto px-3 py-1.5 text-[0.7188rem] leading-[1.5]">
             <For each={data()} keyed={false}>
               {(issue) => <Row issue={issue()} />}
             </For>

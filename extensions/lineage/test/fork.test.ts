@@ -11,17 +11,14 @@ const timed = (id: number, conversationId: number, timestamp: number, kind = 'pi
     model: [{ role: 'user', content: '', timestamp }],
   }) as unknown as EntryRecord
 
-it('dates a fork from its last inherited entry and tells a memory brief from a full copy', () => {
+it('dates a fork from its last inherited entry', () => {
   const copy = [timed(40, 1, 1000), timed(50, 1, 2000), timed(60, 1, 9000), timed(100, 9, 3000)]
-  expect(forkStart(copy, 9, 50)).toEqual({ at: 2000, fresh: false, reveal: { entry: 50 } })
-  const brief = [timed(50, 1, 2000), timed(100, 9, 3000, 'pi.reset')]
-  expect(forkStart(brief, 9, 50)).toMatchObject({ at: 2000, fresh: true })
+  expect(forkStart(copy, 9, 50)).toEqual({ at: 2000, reveal: { entry: 50 } })
 })
 
 it('dates a fork that has no entries of its own yet', () => {
   expect(forkStart([timed(50, 1, 2000)], 9, 50)).toEqual({
     at: 2000,
-    fresh: false,
     reveal: { entry: 50 },
   })
 })

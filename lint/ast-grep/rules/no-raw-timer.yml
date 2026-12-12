@@ -1,0 +1,34 @@
+id: no-raw-timer
+language: Tsx
+severity: error
+message: 'A timer guesses when something has happened, so it is slow when it waits too long and wrong when it waits too little. React to the event, document, observer or AbortSignal that says so. When time itself is the reason, use the helper from lib/timers.shared.ts that names it (debounce, batch, deadline, within, retryAfter, every, pace, nextTurn).'
+rule:
+  any:
+    - pattern: setTimeout($$$)
+    - pattern: setInterval($$$)
+    - pattern: window.setTimeout($$$)
+    - pattern: window.setInterval($$$)
+    - pattern: globalThis.setTimeout($$$)
+    - pattern: globalThis.setInterval($$$)
+    - kind: string
+      regex: '^[''"](node:)?timers(/promises)?[''"]$'
+      any:
+        - inside: { kind: import_statement }
+        - inside:
+            {
+              kind: arguments,
+              inside: { kind: call_expression, has: { field: function, kind: import } },
+            }
+files:
+  - 'bin/**'
+  - 'extensions/**'
+  - '.ultimate/extensions/**'
+  - 'lib/**'
+  - 'scripts/**'
+  - 'server/**'
+  - 'shared/**'
+  - 'web/**'
+ignores:
+  - 'extensions/*/test/**'
+  - '.ultimate/extensions/*/test/**'
+  - 'lib/timers.shared.ts'

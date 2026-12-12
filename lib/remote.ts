@@ -1,64 +1,27 @@
 import { machineHostname } from './machine.ts'
 import type { JsonValue } from '@earendil-works/chord/json'
-import { cloudConfig, fetchRegister } from './cloud.ts'
-import type { Register } from './cloud.ts'
+import { cloudConfig } from './cloud.ts'
 import { projectIdentity } from './project-identity.ts'
 import { readSettings, userSettingsPath } from './settings.ts'
 import type { ExtensionHost } from '../server/extensions.ts'
 
 export const REMOTE_BYTES = 1024 * 1024
 
-type LocalProject = { name: string; root?: string; current: boolean; running?: { url: string } }
 export type Target =
   | { current: true }
   | { url: string; label: string; name: string; machine?: string }
 
+type Remote = { machine: string; name: string; url: string }
+
 const naming = (project: string) => (item: { name?: string; key?: string }) =>
   [item.name, item.key].some((value) => value?.toLowerCase() === project.toLowerCase())
 
-export function resolveProject(
-  project: string,
-  local: (LocalProject & { key?: string })[],
-  register: Register | undefined,
-  machine?: { name: string; here: boolean },
-): Target {
-  const named = naming(project)
-  const here = machine && !machine.here ? [] : local.filter(named)
-  if (here.length > 1)
-    throw new Error(
-      `${project} names ${here.length} projects on this machine: ${here.map((item) => item.root).join(', ')}; use its key`,
-    )
-  const [found] = here
-  if (found?.current) return { current: true }
-  if (found?.running)
-    return { url: found.running.url, label: `${found.name} on this machine`, name: found.name }
-  const entry = register?.projects.find(named)
-  if (entry && !machine?.here) {
-    const on = machine?.name ?? entry.latest.machine
-    const tailnet =
-      (on === entry.latest.machine ? entry.latest.tailnet : undefined) ??
-      register!.machines.find((item) => item.machine === on)?.projects[entry.hash]?.tailnet
-    if (tailnet)
-      return { url: tailnet, label: `${entry.name} on ${on}`, name: entry.name, machine: on }
-    throw new Error(
-      machine
-        ? `${entry.name} on ${on} registered no tailnet address`
-        : `${entry.name} was last backed up from ${on}, which registered no tailnet address`,
-    )
-  }
-  if (found) throw new Error(`${found.name} is not running on this machine; start it to query it`)
-  const known = [
-    ...new Set([
-      ...local.map((item) => item.name),
-      ...(register?.projects ?? []).map((item) => item.name),
-    ]),
-  ]
-  throw new Error(
-    `Unknown project ${project}${machine && !machine.here ? ` on ${machine.name}` : ''}${register ? '' : ' (another machine is reached only through remotes in user settings or cloud backups)'}. Known: ${known.join(', ') || 'none'}`,
-  )
+const originOf = (url: string) => {
+  const parsed = URL.canParse(url) ? new URL(url) : undefined
+  return parsed?.protocol === 'https:' || parsed?.protocol === 'http:' ? parsed.origin : undefined
 }
 
-export async function userConfiguredRemotes(host: Pick<ExtensionHost, 'userHome'>) {
+async function userConfiguredRemotes(host: Pick<ExtensionHost, 'userHome'>) {
   const reportedInvalidSettingsMeanUnset = () => ({})
   const settings = await readSettings(userSettingsPath(host.userHome)).catch(
     reportedInvalidSettingsMeanUnset,
@@ -69,9 +32,18 @@ export async function userConfiguredRemotes(host: Pick<ExtensionHost, 'userHome'
       : {}
   return Object.entries(object('remotes' in settings ? settings.remotes : undefined)).flatMap(
     ([machine, projects]) =>
-      Object.entries(object(projects)).flatMap(([name, url]) =>
-        typeof url === 'string' ? [{ machine, name, url }] : [],
-      ),
+      Object.entries(object(projects)).flatMap(([name, address]): Remote[] => {
+        const url = typeof address === 'string' ? originOf(address) : undefined
+        return url ? [{ machine, name, url }] : []
+      }),
+  )
+}
+
+export async function remoteMachines(host: Pick<ExtensionHost, 'userHome' | 'notice'>) {
+  const self = await machineName(host)
+  return Map.groupBy(
+    (await userConfiguredRemotes(host)).filter((remote) => remote.machine !== self),
+    (remote) => remote.machine,
   )
 }
 
@@ -85,41 +57,65 @@ export async function selfAddress(host: ExtensionHost) {
   return { project: current.name, machine: await machineName(host) }
 }
 
-export async function locate(host: ExtensionHost, project: string, machine?: string) {
-  const projects = await host.projects()
+function onlyOne(project: string, found: Remote[]): Target | undefined {
+  if (found.length > 1)
+    throw new Error(
+      `${project} runs on ${found.map((item) => item.machine).join(', ')}; name the machine`,
+    )
+  const [remote] = found
+  return (
+    remote && {
+      url: remote.url,
+      label: `${remote.name} on ${remote.machine}`,
+      name: remote.name,
+      machine: remote.machine,
+    }
+  )
+}
+
+async function listedElsewhere(host: ExtensionHost) {
+  const listed = (await host.invoke('projects', 'list', null, AbortSignal.timeout(10_000))) as {
+    name: string
+    url: string
+    machine?: string
+  }[]
+  return listed.flatMap(({ machine, name, url }) => (machine ? [{ machine, name, url }] : []))
+}
+
+export async function locate(
+  host: ExtensionHost,
+  project: string,
+  machine?: string,
+): Promise<Target> {
+  const named = naming(project)
+  const here = machine === undefined ? undefined : machine === (await machineName(host))
   const local = await Promise.all(
-    projects.map(async (item) => ({
+    (await host.projects()).map(async (item) => ({
       ...item,
       key: project.includes('/') && item.root ? (await projectIdentity(item.root))?.key : undefined,
     })),
   )
-  const here = machine === undefined ? undefined : machine === (await machineName(host))
-  const runsHere = local.some((item) => naming(project)(item) && (item.current || item.running))
-  if (here !== false && runsHere) return resolveProject(project, local, undefined)
-  if (here !== true) {
-    const named = (await userConfiguredRemotes(host)).filter(
-      (item) => naming(project)(item) && (machine === undefined || item.machine === machine),
+  const matches = here === false ? [] : local.filter(named)
+  if (matches.length > 1)
+    throw new Error(
+      `${project} names ${matches.length} projects on this machine: ${matches.map((item) => item.root).join(', ')}; use its key`,
     )
-    if (named.length > 1)
-      throw new Error(
-        `${project} runs on ${named.map((item) => item.machine).join(', ')} in remotes; name the machine`,
-      )
-    const [remote] = named
-    if (remote)
-      return {
-        url: remote.url,
-        label: `${remote.name} on ${remote.machine}`,
-        name: remote.name,
-        machine: remote.machine,
-      }
-  }
-  const cloud = here === true ? undefined : await cloudConfig(host)
-  const requiredCloudRegister = cloud ? await fetchRegister(cloud) : undefined
-  return resolveProject(
-    project,
-    local,
-    requiredCloudRegister,
-    machine === undefined ? undefined : { name: machine, here: here! },
+  const [found] = matches
+  if (found?.current) return { current: true }
+  if (found?.running)
+    return { url: found.running.url, label: `${found.name} on this machine`, name: found.name }
+  const machines = here ? new Map<string, Remote[]>() : await remoteMachines(host)
+  const onMachine = (item: Remote) =>
+    named(item) && (machine === undefined || item.machine === machine)
+  const listed = onlyOne(project, [...machines.values()].flat().filter(onMachine))
+  if (listed) return listed
+  const elsewhere = machines.size ? await listedElsewhere(host) : []
+  const discovered = onlyOne(project, elsewhere.filter(onMachine))
+  if (discovered) return discovered
+  if (found) throw new Error(`${found.name} is not running on this machine; start it to query it`)
+  const known = [...new Set([...local, ...elsewhere].map((item) => item.name))]
+  throw new Error(
+    `Unknown project ${project}${here === false ? ` on ${machine}` : ''}${machines.size || here ? '' : ' (another machine is reached only through remotes in user settings)'}. Known: ${known.join(', ') || 'none'}`,
   )
 }
 
@@ -129,11 +125,16 @@ export async function postAction(
   action: string,
   args: JsonValue,
   signal?: AbortSignal,
+  options?: { source?: 'agent' | 'person' },
 ): Promise<unknown> {
   const admittedOrigin = new URL(target.url).origin
   const response = await fetch(`${target.url}/api/extensions/${extension}/actions/${action}`, {
     method: 'POST',
-    headers: { Origin: admittedOrigin, 'Content-Type': 'application/json' },
+    headers: {
+      Origin: admittedOrigin,
+      'Content-Type': 'application/json',
+      ...(options?.source ? { 'X-Ultimate-Source': options.source } : {}),
+    },
     body: JSON.stringify({ args }),
     signal: AbortSignal.any([AbortSignal.timeout(30000), ...(signal ? [signal] : [])]),
   }).catch((error: unknown) => {

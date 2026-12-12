@@ -1,5 +1,6 @@
 {
   "name": "ultimate",
+  "version": "2026.12.0",
   "private": true,
   "bin": {
     "ultimate": "bin/ultimate.ts"
@@ -8,31 +9,32 @@
   "scripts": {
     "dev": "node server/main.ts",
     "start": "node bin/ultimate.ts",
-    "check": "vp check && node scripts/deps.ts && node scripts/pi-upstream.ts && node scripts/refs.ts",
+    "check": "vp check && node scripts/deps.ts && node scripts/pi-upstream.ts && node scripts/refs.ts && pnpm grep",
+    "grep": "ast-grep test --skip-snapshot-tests && ast-grep scan --no-ignore hidden",
     "deps": "node scripts/deps.ts",
     "weigh": "node scripts/weigh.ts",
     "test": "MIMALLOC_ALLOW_THP=0 MIMALLOC_PURGE_DELAY=0 node scripts/test.ts fast",
     "test:e2e": "MIMALLOC_ALLOW_THP=0 MIMALLOC_PURGE_DELAY=0 node scripts/test.ts e2e",
     "test:affected": "MIMALLOC_ALLOW_THP=0 MIMALLOC_PURGE_DELAY=0 node scripts/test.ts affected",
     "setup:machine": "node scripts/setup-machine.ts",
+    "release": "node scripts/release.ts",
     "reset": "node scripts/reset.ts",
     "restore": "node scripts/restore.ts",
     "fmt": "vp fmt",
     "lint": "vp lint"
   },
   "dependencies": {
-    "@earendil-works/chord": "1.7.0",
-    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/chord": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
     "@earendil-works/pi-claude-code": "github:earendil-works/pi-claude-code#d5b5e04c314d3452d357174d16d10dda34daa2d2",
-    "@earendil-works/pi-codemode": "1.7.0",
-    "@earendil-works/pi-coding-agent": "1.7.0",
-    "@earendil-works/pi-durable": "1.7.0",
-    "@earendil-works/pi-mcp": "1.7.0",
-    "@earendil-works/pi-schema": "1.7.0",
+    "@earendil-works/pi-codemode": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-durable": "1.10.0",
+    "@earendil-works/pi-mcp": "1.10.0",
+    "@earendil-works/pi-schema": "1.10.0",
     "@fontsource-variable/inter": "5.3.0",
     "@jridgewell/trace-mapping": "0.3.31",
     "@lucide/solid": "1.76.0",
-    "@pierre/diffs": "1.5.2",
     "@solidjs/vite-plugin": "3.0.1",
     "@solidjs/web": "2.0.3",
     "@tailwindcss/vite": "4.3.3",
@@ -65,6 +67,7 @@
     "vite-plus": "1.4.0"
   },
   "devDependencies": {
+    "@ast-grep/cli": "0.51.3",
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
     "@types/node": "26.0.0",

@@ -10,19 +10,20 @@ import {
   useConversationId,
   useConversations,
   useConversationSummary,
+  useDoc,
   useTranscript,
 } from '@/sdk/solid'
+import { ThreadDoc } from '../conversations/refs.ts'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { ForkLine } from './fork-line.solid.tsx'
 import { forksOf, forkStart } from './fork.web.ts'
-import { useRoots } from './ui.solid.tsx'
+import { handoffOf } from './handoff.web.ts'
 
 export function forkPoints(source: () => ConversationId | undefined) {
   const conversations = useConversations()
-  const roots = useRoots()
   return createMemo(() => {
     const id = source()
-    if (id === undefined || roots()?.includes(id) !== false) return []
+    if (id === undefined) return []
     return forksOf(conversations(), id).map((fork) => fork.forkOf!.at)
   })
 }
@@ -34,7 +35,7 @@ export function ForkedHere(props: { conversation: ConversationId; entry: EntryId
   return (
     <Show when={forks().length > 0}>
       <div
-        class="flex min-w-0 items-center gap-3 font-mono text-[11px] text-muted-foreground"
+        class="flex min-w-0 items-center gap-3 font-mono text-[0.6875rem] text-muted-foreground"
         data-forked-here={props.entry}
         data-ui="transcript-meta"
       >
@@ -49,7 +50,7 @@ export function ForkedHere(props: { conversation: ConversationId; entry: EntryId
                 </Show>
                 <Button
                   aria-label={`Open fork #${fork.id} of #${props.conversation}${scoped ? ' (docked)' : ''}`}
-                  class="flex h-auto min-w-0 items-center gap-1.5 rounded-none p-0 font-mono text-[11px] font-normal text-foreground/80 hover:text-foreground"
+                  class="flex h-auto min-w-0 items-center gap-1.5 rounded-none p-0 font-mono text-[0.6875rem] font-normal text-foreground/80 hover:text-foreground"
                   onClick={() => {
                     showSurface('agent')
                     switchConversation(fork.id)
@@ -85,6 +86,8 @@ export function ForkMarker() {
     const own = id()
     return fork && own !== undefined ? forkStart(entries(), own, fork.at) : undefined
   })
+  const fresh = createMemo(() => handoffOf(entries(), id()) !== undefined)
+  const thread = useDoc(ThreadDoc)
   const open = () => {
     const fork = forkOf()!
     const { entry, call } = start()!.reveal
@@ -97,11 +100,11 @@ export function ForkMarker() {
     })
   }
   return (
-    <Show when={start()}>
+    <Show when={summary()?.label !== 'thread' && thread()?.source === undefined && start()}>
       {(point) => (
         <ForkLine
           at={point().at}
-          fresh={point().fresh}
+          fresh={fresh()}
           label={`Open fork source #${forkOf()!.conversationId} of #${id()}${scoped ? ' (docked)' : ''}`}
           onOpen={open}
           source={forkOf()!.conversationId}

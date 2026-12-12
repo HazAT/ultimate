@@ -4,15 +4,17 @@ import type { Context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { TaskId } from '@earendil-works/pi-durable'
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { locate, postAction, selfAddress } from '../../lib/remote.ts'
 import { defineEffect, effectResult } from '../../lib/effect.ts'
+import type { EffectOutcome } from '../../lib/effect.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
 import { Messages, MessageSent } from './api.ts'
 import { append } from './log.ts'
-import { remoteLabel, senderName } from './addresses.ts'
+import { actsFor, remoteLabel, senderName } from './addresses.ts'
 import { delivery } from './delivery.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -25,8 +27,6 @@ const UnprunedRemoteReceipts = defineDoc<{ received: Record<string, number> }>({
   fork: 'initial',
   initial: () => ({ received: {} }),
 })
-const ONE_WAY =
-  'tell is one-way: send it without reply: true and end your turn. The other project answers, if it does, with its own tell.'
 const field = (value: unknown, name: string, max: number) => {
   if (typeof value !== 'string' || !value.trim() || value.length > max)
     throw new Error(`${name} must be a nonempty string of at most ${max} characters`)
@@ -49,30 +49,60 @@ export async function projectsSection(
       }),
   )
   if (!lines.length) return undefined
-  return `Other projects on this machine and their standing agents besides their own @ultimate. Reach one with codemode \`tools.tell({project, text, machine?}): Promise<{message, delivered}>\`; its @ultimate routes to the others. A tell is one-way: its answer, if any, arrives later as that project's own tell. machine picks one instance when the project runs on several.\n${lines.join('\n')}`
+  return `Other projects on this machine and their standing agents besides their own @ultimate. Reach one with \`message {to: 'project:<name>', text, machine?}\`; its @ultimate routes to the others. It is one-way: its answer, if any, arrives later as that project's own message. machine picks one instance when the project runs on several.\n${lines.join('\n')}`
 }
+
+const TellReceipts = defineDoc<
+  Record<string, { message: number; posting: TaskId<EffectOutcome<number>> }>
+>({
+  kind: 'board.tell-receipts',
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'task',
+  initial: () => ({}),
+})
 
 export async function tell(
   host: ExtensionHost,
   from: ConversationId,
   input: { project: string; machine?: string; text: string; reply?: boolean },
+  call: { taskId: TaskId; callId: string },
   ctx: Context,
 ) {
   const standing = await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, ctx)
-  if (standing?.ultimate !== from)
-    throw new Error("Only @ultimate tells another project's Ultimate")
-  if (input.reply === true) throw new Error(ONE_WAY)
-  if (!input.text.trim()) throw new Error('Message text must not be empty')
+  if (standing?.ultimate !== (await actsFor(host, from, ctx)))
+    throw new Error(
+      "Only @ultimate messages another project's Ultimate; message @ultimate to relay it",
+    )
+  if (input.reply === true)
+    throw new Error(
+      'A message to another project is one-way: leave out reply: true and end your turn. It answers, if it does, with a message of its own.',
+    )
+  const receipt = (await host.harness().snapshot(TellReceipts, call.taskId, ctx))?.[call.callId]
+  const logged = receipt ?? (await post(host, from, input, call, ctx))
+  const delivered = await effectResult<number>(host.harness(), logged.posting, ctx)
+  return { message: logged.message, delivered }
+}
+
+async function post(
+  host: ExtensionHost,
+  from: ConversationId,
+  input: { project: string; machine?: string; text: string },
+  call: { taskId: TaskId; callId: string },
+  ctx: Context,
+) {
   const target = await locate(host, input.project, input.machine)
   if ('current' in target)
-    throw new Error(`${input.project} is this project; message its agents with message`)
+    throw new Error(`${input.project} is this project; message its agents with #id or @name`)
   const self = await selfAddress(host)
   const remote = {
     project: target.name,
     machine: target.machine ?? self.machine,
     key: randomUUID(),
   }
-  const logged = await host.harness().commit(async (tx) => {
+  return host.harness().commit(async (tx) => {
+    const receipts = await tx.doc(TellReceipts, call.taskId)
+    if (receipts[call.callId]) return { ...receipts[call.callId] }
     const message = await append(tx, {
       from,
       to: 'remote',
@@ -97,10 +127,9 @@ export async function tell(
       },
       { conversationId: from, ownership: { kind: 'conversation' } },
     )
+    receipts[call.callId] = { message: message.id, posting }
     return { message: message.id, posting }
   }, ctx)
-  const delivered = await effectResult(host.harness(), logged.posting, ctx)
-  return { message: logged.message, delivered }
 }
 
 export const tellTask = () =>
@@ -148,7 +177,7 @@ export async function remoteAction(args: JsonValue, { host }: ActionContext) {
   if (input.reply === true) {
     const self = await selfAddress(host)
     throw new Error(
-      `${self.project} on ${self.machine} takes only one-way tells: update Ultimate on ${sender.machine}, or tell with reply: false. Its answer, if any, comes back as its own tell.`,
+      `${self.project} on ${self.machine} takes only one-way messages: update Ultimate on ${sender.machine}, or send with reply: false. Its answer, if any, comes back as its own message.`,
     )
   }
   const to = await host.need(SubagentsApi).standing('ultimate', BACKGROUND_CONTEXT)

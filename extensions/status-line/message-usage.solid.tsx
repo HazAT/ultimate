@@ -104,7 +104,7 @@ export function MessageUsage(props: { entry: EntryRecord }) {
           >
             <span class={current().response ? 'truncate' : undefined}>{current().text}</span>
           </TooltipTrigger>
-          <TooltipContent class="font-mono text-[11px]" side="top">
+          <TooltipContent class="font-mono text-[0.6875rem]" side="top">
             <UsageTip usage={current()} />
           </TooltipContent>
         </Tooltip>

@@ -1,25 +1,19 @@
-import type { ConversationId } from '@earendil-works/pi-durable'
-import { Brain, Search, Trash2 } from '@lucide/solid'
+import { Search, Trash2 } from '@lucide/solid'
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
 import {
-  Header,
-  Provided,
-  Sidebar,
-  StatusLine,
   api,
   cn,
-  column,
   defineWebExtension,
   errorMessage,
   events,
   formatAgo,
-  formatTokens,
   notify,
   provide,
+  ROOT,
   showSurface,
   switchConversation,
   TranscriptMark,
@@ -30,17 +24,16 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import { parseConversationId, parseEntryId } from '../../lib/ids.shared.ts'
-import { ConversationRef, Unsummarized } from '../conversations/ui.solid.tsx'
-import { RootComposer } from './banner.solid.tsx'
+import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { ForkedHere, ForkMarker, forkPoints } from './fork.solid.tsx'
-import { MemoryCall, NotifyCall, RememberCall } from './calls.solid.tsx'
-import { ForgetAction, MemoryDoc, TallyDoc } from './refs.ts'
+import { MemoryCall, RememberCall } from './calls.solid.tsx'
+import { ForgetAction, MemoryDoc } from './refs.ts'
 import type { MemoryItem } from './refs.ts'
-import { GoBackAction, Rewound, RewoundDependent } from './rewind.solid.tsx'
-import { Abstract, Branched, Finished, Note, NoteCall, Reset, Woken } from './rows.solid.tsx'
-import { MEMORY_FOCUS, MEMORY_SURFACE, MemoryHeader, useRoots } from './ui.solid.tsx'
+import { Branched, HandoffReset, Note } from './rows.solid.tsx'
+import { MEMORY_FOCUS, MEMORY_SECTION } from './ui.solid.tsx'
+import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
 
-function MemorySource(props: { root: ConversationId; source: string; slug: string }) {
+function MemorySource(props: { source: string; slug: string }) {
   const parsed = createMemo(() => {
     const [conversation, entry] = props.source.slice(1).split('/')
     return {
@@ -49,11 +42,11 @@ function MemorySource(props: { root: ConversationId; source: string; slug: strin
     }
   })
   return (
-    <p class="mt-1 flex min-w-0 items-center gap-1 font-mono text-[10.5px] text-muted-foreground/70">
+    <p class="mt-1 flex min-w-0 items-center gap-1 font-mono text-[0.6563rem] text-muted-foreground/70">
       <span class="shrink-0">learned in</span>
       <Button
-        aria-label={`Open source ${props.source} for memory ${props.slug} in #${props.root}`}
-        class="flex min-w-0 shrink items-center rounded-sm px-0.5 text-[11px] font-normal text-foreground hover:bg-accent"
+        aria-label={`Open source ${props.source} for memory ${props.slug}`}
+        class="flex min-w-0 shrink items-center rounded-sm px-0.5 text-[0.6875rem] font-normal text-foreground hover:bg-accent"
         data-memory-source={props.source}
         onClick={() => {
           const { conversation, entry } = parsed()
@@ -74,7 +67,7 @@ function MemorySource(props: { root: ConversationId; source: string; slug: strin
   )
 }
 
-function MemoryRow(props: { root: ConversationId; slug: string; item: MemoryItem; now: number }) {
+function MemoryRow(props: { slug: string; item: MemoryItem; now: number }) {
   const [open, setOpen] = createSignal(false)
   const [requestedMemorySlug, consumeMemoryFocusRequest] = useUiState<string | null>(
     MEMORY_FOCUS,
@@ -99,14 +92,14 @@ function MemoryRow(props: { root: ConversationId; slug: string; item: MemoryItem
       <div class="flex min-w-0 items-start">
         <Button
           aria-expanded={open() ? 'true' : 'false'}
-          aria-label={`Show memory ${props.slug} in #${props.root}`}
+          aria-label={`Show memory ${props.slug}`}
           class="flex min-w-0 flex-1 shrink flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left font-normal whitespace-normal outline-none focus-visible:ring-1 focus-visible:ring-ring"
           onClick={() => setOpen((current) => !current)}
           size={null}
           title={open() ? 'Show less' : 'Show the memory'}
           variant={null}
         >
-          <span class="flex w-full min-w-0 items-center gap-1.5 font-mono text-[10.5px] leading-4 text-muted-foreground">
+          <span class="flex w-full min-w-0 items-center gap-1.5 font-mono text-[0.6563rem] leading-4 text-muted-foreground">
             <span class="min-w-0 truncate">{props.slug}</span>
             <span
               class="ml-auto shrink-0 pl-1 text-muted-foreground/60"
@@ -117,7 +110,7 @@ function MemoryRow(props: { root: ConversationId; slug: string; item: MemoryItem
           </span>
           <span
             class={cn(
-              'block text-[13px] leading-snug break-words text-foreground/90',
+              'block text-[0.8125rem] leading-snug break-words text-foreground/90',
               !open() && 'line-clamp-2',
             )}
           >
@@ -126,14 +119,12 @@ function MemoryRow(props: { root: ConversationId; slug: string; item: MemoryItem
         </Button>
         <Tooltip delay={400}>
           <TooltipTrigger
-            aria-label={`Forget ${props.slug} from #${props.root}`}
+            aria-label={`Forget ${props.slug}`}
             class="invisible mt-1.5 mr-1 flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground/70 outline-none group-focus-within/memory:visible group-hover/memory:visible pointer-coarse:visible hover:bg-muted hover:text-error focus-visible:ring-1 focus-visible:ring-ring data-pending:opacity-50"
             onClick={() =>
-              api
-                .action(ForgetAction, { root: props.root, slug: props.slug })
-                .catch((error: unknown) => {
-                  notify({ level: 'error', message: errorMessage(error) })
-                })
+              api.action(ForgetAction, { slug: props.slug }).catch((error: unknown) => {
+                notify({ level: 'error', message: errorMessage(error) })
+              })
             }
             render={(trigger) => (
               <Button {...trigger} size={null} variant={null}>
@@ -141,18 +132,18 @@ function MemoryRow(props: { root: ConversationId; slug: string; item: MemoryItem
               </Button>
             )}
           />
-          <TooltipContent class="font-mono text-[11px]" side="left">
+          <TooltipContent class="font-mono text-[0.6875rem]" side="left">
             Forget this memory
           </TooltipContent>
         </Tooltip>
       </div>
       <Show when={open()}>
         <div class="min-w-0 px-2 pb-3">
-          <div class="min-w-0 text-[13px] leading-relaxed text-muted-foreground">
+          <div class="min-w-0 text-[0.8125rem] leading-relaxed text-muted-foreground">
             <Markdown text={props.item.body} />
           </div>
           <Show when={props.item.source}>
-            {(source) => <MemorySource root={props.root} slug={props.slug} source={source()} />}
+            {(source) => <MemorySource slug={props.slug} source={source()} />}
           </Show>
         </div>
       </Show>
@@ -174,55 +165,18 @@ const kindDots: Record<MemoryItem['kind'], string> = {
   archive: 'bg-muted-foreground/30',
 }
 
-function MemorySurface() {
-  const roots = useRoots()
-  const [filter, setFilter] = createSignal('')
-  return (
-    <>
-      <div class="flex min-h-0 flex-1">
-        <Sidebar />
-        <main class="flex min-w-0 flex-1 flex-col">
-          <Header>
-            <span class="flex shrink-0 items-center gap-2 text-[13px] font-medium">
-              <Brain class="size-4 text-muted-foreground" />
-              Memory
-            </span>
-          </Header>
-          <div class="min-h-0 flex-1 overflow-y-auto" data-lineage-memory-surface>
-            <div class={cn(column(), 'pt-4 pb-10')}>
-              <div class="[&>*]:px-0">
-                <Provided input={{}} last point={MemoryHeader} />
-              </div>
-              <For each={roots()}>
-                {(root, index) => (
-                  <RootMemory
-                    filter={filter()}
-                    label={(roots()?.length ?? 0) > 1}
-                    root={root}
-                    setFilter={index() === 0 ? setFilter : undefined}
-                  />
-                )}
-              </For>
-            </div>
-          </div>
-        </main>
-      </div>
-      <StatusLine />
-    </>
-  )
+export function MemorySummary() {
+  const memory = useDocOf(() => ROOT, MemoryDoc)
+  const count = () => Object.keys(memory()?.memories ?? {}).length
+  return <>{count() === 1 ? '1 memory' : `${count()} memories`}</>
 }
 
-function RootMemory(props: {
-  root: ConversationId
-  label: boolean
-  filter: string
-  setFilter?: (text: string) => void
-}) {
-  const needle = createMemo(() => props.filter.trim().toLowerCase())
-  const memory = useDocOf(() => props.root, MemoryDoc)
+export function MemorySection() {
+  const [filter, setFilter] = createSignal('')
+  const needle = createMemo(() => filter().trim().toLowerCase())
+  const memory = useDocOf(() => ROOT, MemoryDoc)
   const memories = () => memory()?.memories
   const item = (slug: string) => memories()![slug]
-  const tally = useDocOf(() => props.root, TallyDoc)
   const now = useNow(60_000)
   const slugs = createMemo(() =>
     Object.keys(memories() ?? {}).toSorted(
@@ -239,49 +193,36 @@ function RootMemory(props: {
     ),
   )
   return (
-    <section data-lineage-memory={props.root}>
-      <Show when={props.label}>
-        <p class="pt-4 font-mono text-[11px] text-foreground">#{props.root}</p>
-      </Show>
+    <div class="px-3" data-lineage-memory>
       <Show
         when={slugs().length > 0}
         fallback={
-          <p class="py-8 text-[12.5px] text-muted-foreground">
+          <p class="py-2 text-[0.7813rem] text-muted-foreground">
             No memories yet. @ultimate keeps what future branches need here as work lands.
           </p>
         }
       >
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-3">
-          <p class="min-w-0 font-mono text-[10.5px] text-muted-foreground">
-            {needle() ? `${matches().length} of ${slugs().length}` : slugs().length} memories
-            <Show when={tally()?.briefTokens !== undefined}>
-              <span title="Tokens every new branch starts from">
-                {' · '}
-                {formatTokens(tally()!.briefTokens!)} tokens
-              </span>
-            </Show>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p class="min-w-0 text-[0.7813rem] text-muted-foreground">
+            What every new branch starts from. Only @ultimate writes it.
           </p>
-          <Show when={props.setFilter}>
-            {(setFilter) => (
-              <label class="ml-auto flex h-7 min-w-0 items-center gap-1.5 rounded-md border border-border/70 px-2 focus-within:border-ring max-sm:w-full sm:w-56">
-                <Search class="size-3 shrink-0 text-muted-foreground" />
-                <Input
-                  aria-label="Filter memories"
-                  class="h-auto w-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-mono text-[11px] outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0"
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') setFilter()('')
-                  }}
-                  onValueChange={(value) => setFilter()(value)}
-                  placeholder="filter"
-                  value={props.filter}
-                />
-              </label>
-            )}
-          </Show>
+          <label class="ml-auto flex h-7 min-w-0 items-center gap-1.5 rounded-md border border-border/70 px-2 focus-within:border-ring max-sm:w-full sm:w-56">
+            <Search class="size-3 shrink-0 text-muted-foreground" />
+            <Input
+              aria-label="Filter memories"
+              class="h-auto w-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-mono text-[0.6875rem] outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setFilter('')
+              }}
+              onValueChange={setFilter}
+              placeholder="filter"
+              value={filter()}
+            />
+          </label>
         </div>
         <Show when={matches().length === 0}>
-          <p class="py-8 font-mono text-[11.5px] text-muted-foreground/70">
-            No memory mentions “{props.filter.trim()}”.
+          <p class="py-6 font-mono text-[0.7188rem] text-muted-foreground/70">
+            No memory mentions “{filter().trim()}”.
           </p>
         </Show>
         <For each={kindSections}>
@@ -289,7 +230,7 @@ function RootMemory(props: {
             const shown = createMemo(() => matches().filter((slug) => item(slug).kind === kind))
             return (
               <Show when={shown().length > 0}>
-                <div class="mt-6" data-memory-kind={kind}>
+                <div class="mt-5" data-memory-kind={kind}>
                   <h3 class="flex items-center gap-1.5 border-b border-border/60 pb-1.5 section-label">
                     <span class={cn('size-1.5 rounded-full', kindDots[kind])} />
                     {title}
@@ -297,9 +238,7 @@ function RootMemory(props: {
                   </h3>
                   <ul class="-mx-2 flex flex-col pt-1">
                     <For each={shown()}>
-                      {(slug) => (
-                        <MemoryRow item={item(slug)} now={now()} root={props.root} slug={slug} />
-                      )}
+                      {(slug) => <MemoryRow item={item(slug)} now={now()} slug={slug} />}
                     </For>
                   </ul>
                 </div>
@@ -308,48 +247,29 @@ function RootMemory(props: {
           }}
         </For>
       </Show>
-    </section>
+    </div>
   )
 }
 
-const MEMORY_AFTER_REVIEW_ORDER = 70
-function StreamRootsForCommands() {
-  useRoots()
-  return null
-}
-
 export default defineWebExtension({
-  tools: { note: NoteCall, notify: NotifyCall, memory: MemoryCall, remember: RememberCall },
+  tools: { memory: MemoryCall, remember: RememberCall },
   entries: {
     'lineage.branched': Branched,
     'lineage.note': Note,
-    'lineage.finished': Finished,
-    'lineage.woken': Woken,
-    'lineage.abstract': Abstract,
-    'lineage.rewound': Rewound,
-    'lineage.rewound-dependent': RewoundDependent,
-    'pi.reset': Reset,
+    'pi.reset': HandoffReset,
+    'lineage.woken': () => null,
   },
-  messageActions: [GoBackAction],
-  composer: RootComposer,
-  surfaces: [
-    {
-      id: MEMORY_SURFACE,
-      title: 'Memory',
-      icon: Brain,
-      description:
-        'What every new branch starts from: decisions, facts, lessons and archived features',
-      order: MEMORY_AFTER_REVIEW_ORDER,
-      component: MemorySurface,
-    },
-  ],
-  slots: { overlay: [StreamRootsForCommands], 'transcript.start': [ForkMarker] },
+  slots: { 'transcript.start': [ForkMarker] },
   provides: [
-    provide(Unsummarized, (id) => {
-      const roots = useRoots()
-      return () => roots()?.includes(id()) ?? false
-    }),
     provide(TranscriptMarks, forkPoints),
     provide(TranscriptMark, ForkedHere),
+    settingsSection({
+      id: MEMORY_SECTION,
+      title: 'Memory',
+      order: 5,
+      summary: MemorySummary,
+      body: MemorySection,
+    }),
   ],
+  commands: [{ id: 'lineage.memory', title: 'Memory…', run: () => openSettings(MEMORY_SECTION) }],
 })

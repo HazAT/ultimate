@@ -6,14 +6,15 @@ import type { ConversationId, SubmissionDraft, Tx } from '@earendil-works/pi-dur
 import type { Context } from '@earendil-works/chord/context'
 import { defineDoc } from '@earendil-works/pi-durable'
 import { defineApi } from '../../shared/extension-api.ts'
-import { ContextDoc, MarksDoc, OverviewDoc } from './refs.ts'
-import type { AgentMarkStyle, ContextUsage } from './refs.ts'
+import { ContextDoc, MarksDoc, OverviewDoc, ThreadDoc } from './refs.ts'
+import type { AgentMarkStyle, ContextUsage, ThreadState } from './refs.ts'
 import type { ConversationSubject, KeptWork, OverviewState } from './types.ts'
 import type {
   accountResponse,
   askSummaryModel,
+  featureIn,
   setAutomaticSummaries,
-  SummaryRequest,
+  setFeature,
 } from './summary.ts'
 import type { SummaryModel, SummaryModelStatus } from './summary-model.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -25,11 +26,18 @@ export type ConversationsService = {
   concluded: (caller: Context) => Promise<Set<ConversationId>>
   /** Read concluded conversations inside `tx`, including its pending changes. */
   concludedIn(tx: Tx): Promise<Set<ConversationId>>
+  /**
+   * Inside `tx`, who takes what is addressed to `id` now: `id`, or when it is a concluded thread, the first open
+   * conversation up its chain of sources. Resolve it in the commit that places a message, so a thread closing meanwhile
+   * cannot strand it.
+   */
+  ownerIn(tx: Tx, id: ConversationId): Promise<ConversationId>
   /** Read inside `tx` the conversations ever concluded, including those an input or Resume has reopened since. */
   concludedOnceIn(tx: Tx): Promise<Set<ConversationId>>
   /**
-   * Conclude top-level conversations `ids` inside `tx`, as the Conclude action does before it frees their resources
-   * through `Release`; throws for unknown and owned conversations, roots and standing agents. Returns them with every
+   * Conclude conversations `ids` inside `tx`, as the Conclude action does before it frees their resources through
+   * `Release`; throws for unknown conversations, roots and standing agents. The action skips subagents, which conclude
+   * with their owner; an extension may conclude a subagent whose work it knows is over. Returns them with every
    * conversation they own, as the `Concluded` event it emits lists them.
    */
   concludeIn(
@@ -41,18 +49,18 @@ export type ConversationsService = {
   summaryModel(): Promise<SummaryModel | undefined>
   /** The summary model with why: the configured one, a fallback for a default without a login, or why none runs. */
   summaryModelStatus(): Promise<SummaryModelStatus>
-  /** Request a summary of `id` inside the trigger's transaction, with the model resolved before it. */
-  requestSummary(
-    tx: Tx,
-    id: ConversationId,
-    request: SummaryRequest,
-    model: SummaryModel | undefined,
-  ): Promise<void>
   /**
-   * Inside `tx`, turn conversation `id`'s automatic summaries (intent, reply and spawn triggers) on or off; its title
-   * then stays as set. Off for standing agents, landers, side chats and definitions with `summaries: false`.
+   * Inside `tx`, turn conversation `id`'s automatic summaries (intent and reply triggers) on or off; its title
+   * then stays as set. Off for standing agents, landers, threads and definitions with `summaries: false`.
    */
   setAutomaticSummaries: typeof setAutomaticSummaries
+  /** Inside `tx`, read conversation `id`'s current feature tag from its summary document, if set. */
+  featureIn: typeof featureIn
+  /**
+   * Inside `tx`, normalize and write conversation `id`'s feature tag into its summary document so `OverviewDoc`
+   * projects it and future automatic summaries keep it unless the conversation moves on.
+   */
+  setFeature: typeof setFeature
   /**
    * Inside `tx`, mark conversation `id` a standing agent, a fixed part of the project that is never concluded, or
    * (`false`) an ordinary conversation again. Subagents sets it on residents, workspaces on landers.
@@ -74,31 +82,6 @@ export type ConversationsService = {
    */
   submitAfter(tx: Tx, to: ConversationId, draft: SubmissionDraft): Promise<void>
 }
-export type TreesService = {
-  /** Whether conversation `id` is one of the project's roots, read inside `tx`. */
-  isRoot(tx: Tx, id: ConversationId): Promise<boolean>
-  /** The root of the tree conversation `id` belongs to, or undefined outside any tree. */
-  rootOf(id: ConversationId, ctx: Context): Promise<number | undefined>
-  /** The root whose tally lists top-level conversation `id`, with its branch intent; undefined for roots and others. */
-  branchOf(
-    id: ConversationId,
-    ctx: Context,
-  ): Promise<{ root: ConversationId; intent?: string } | undefined>
-  /**
-   * Write the abstract of conversation `id` into its tree root's tally inside `tx`, before the transaction's first
-   * entry; a no-op outside a tree.
-   */
-  abstract(
-    tx: Tx,
-    id: ConversationId,
-    input: { text: string; at: number; title?: string; feature?: string },
-  ): Promise<void>
-}
-/**
- * The extension point through which summaries know a conversation's tree: a root's feature names its whole tree, and
- * a branch's summary writes its abstract into the tally. Lineage provides it.
- */
-export const Trees = defineApi<TreesService>()('conversations.trees')
 export type ReleaseService = {
   /** Free what concluded conversations `ids` and their owned descendants hold; returns the work kept, and why. */
   release(ids: ConversationId[], caller: Context): Promise<KeptWork[]>
@@ -111,10 +94,6 @@ export type PreviewsService = {
 }
 /** The extension point the Conclude action stops previews through; instance provides it. */
 export const Previews = defineApi<PreviewsService>()('conversations.previews')
-/** Stop external sessions and prevent them from restarting until the caller disposes the hold. */
-export const ExternalSessions = defineApi<{
-  stop(ids: readonly ConversationId[]): Promise<Disposable>
-}>()('conversations.external-sessions')
 /**
  * How full a conversation's context is, on that conversation: the one measure the status line and automations' context
  * triggers read. The conversations extension keeps it; a fork starts empty until its first answer.
@@ -139,7 +118,7 @@ export const Overview = defineDoc<OverviewState>({
   fork: 'initial',
   initial: () => ({ conversations: {} }),
 })
-export { Compacted, Concluded } from './refs.ts'
+export { Answered, Compacted, Concluded } from './refs.ts'
 /** How each standing agent's mark looks, on conversation 1; subagents writes it from the definitions. */
 export const Marks = defineDoc<Record<string, AgentMarkStyle>>({
   kind: MarksDoc.kind,
@@ -150,6 +129,20 @@ export const Marks = defineDoc<Record<string, AgentMarkStyle>>({
   fork: 'initial',
   initial: () => ({}),
 })
+/**
+ * A thread's origin (`ThreadState`), on the thread; empty elsewhere. Checks that let only one conversation act (only
+ * @ultimate settles questions) compare `root ?? id`, so a thread acts as the conversation it forked.
+ */
+export const Thread = defineDoc<ThreadState>({
+  kind: ThreadDoc.kind,
+  checkpointWhen: checkpointEvery(100),
+  version: 1,
+  scope: 'conversation',
+  history: 'latest',
+  fork: 'initial',
+  initial: () => ({}),
+})
+export type { ThreadState } from './refs.ts'
 /** Conversation subjects and the summary model; core, so `need` it. */
 export const ConversationsApi = defineApi<ConversationsService>()('conversations')
 export const tier = 'core'

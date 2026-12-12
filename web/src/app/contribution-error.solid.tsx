@@ -13,9 +13,9 @@ export function ContributionError(props: {
     <>
       <div
         class={cn(
-          'flex items-start gap-2 font-mono text-[12px] text-error',
+          'flex items-start gap-2 font-mono text-[0.75rem] text-error',
           props.inline
-            ? 'inline-flex max-w-72 items-center gap-1 rounded-sm bg-error/12 px-1.5 text-[11px]'
+            ? 'inline-flex max-w-72 items-center gap-1 rounded-sm bg-error/12 px-1.5 text-[0.6875rem]'
             : 'rounded-md border border-error/30 bg-error/8 px-2.5 py-2',
         )}
         data-extension-error={props.extension}

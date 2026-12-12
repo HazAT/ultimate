@@ -14,7 +14,7 @@ export function roleOf(label: string | undefined, standing: boolean): Role {
   if (!label) return 'other'
   if (label === 'coordinator') return 'coordinator'
   if (label === 'worker' || label === 'designer') return 'worker'
-  if (label === 'scout' || label === 'dream-pass') return 'scout'
+  if (label === 'scout') return 'scout'
   if (label === 'lander') return 'lander'
   if (label.startsWith('reviewer')) return 'reviewer'
   return 'other'
@@ -23,7 +23,7 @@ export function roleOf(label: string | undefined, standing: boolean): Role {
 export function toolOf(name: string): Tool {
   if (name === 'bash' || name === 'shell') return 'bash'
   if (name === 'edit' || name === 'write') return 'edit'
-  if (name === 'read' || name === 'memory' || name === 'plan') return 'read'
+  if (name === 'read' || name === 'memory' || name === 'goal') return 'read'
   if (['browser', 'screenshot', 'web_search', 'web_fetch'].includes(name)) return 'browser'
   return 'other'
 }

@@ -7,10 +7,8 @@ import { fitImage, thumbnail } from '@/components/image-resize.ts'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { errorMessage, formatBytes } from '../sdk/hooks.ts'
 import type { FileUpload } from '../sdk/hooks.ts'
-import type { ConversationId } from '@earendil-works/pi-durable'
-import type { UploadSource } from '../sdk/types.ts'
 import { imageMimeTypes, maxImages } from '../../../shared/protocol.ts'
-import { attached, uploadFor } from './attachments.ts'
+import { attached } from './attachments.ts'
 import type { DraftFile, PastedImage } from './attachments.ts'
 
 export type Upload = NonNullable<typeof FileUpload.value>
@@ -54,7 +52,6 @@ export function createAttach(options: {
   disabled: () => boolean
   uploads: Accessor<readonly Upload[]>
   inlineImages: Accessor<boolean>
-  conversation: Accessor<ConversationId | undefined>
 }) {
   const [reading, setReading] = createSignal(false)
   let pending = false
@@ -68,7 +65,7 @@ export function createAttach(options: {
       current.map((item) => (item.id === id ? { ...item, ...update } : item)),
     )
 
-  function send(file: File, upload: Upload, source: UploadSource) {
+  function send(file: File, upload: Upload) {
     const id = crypto.randomUUID()
     const mimeType = file.type || 'application/octet-stream'
     const name = file.name || 'file'
@@ -81,20 +78,15 @@ export function createAttach(options: {
     const small = mimeType.startsWith('image/') ? thumbnail(file).catch(noThumbnail) : undefined
     if (small) uploadingThumbnails.set(id, small)
     return upload
-      .upload(file, {
-        source,
-        conversation: options.conversation(),
-        status: (note, progress) => change(id, { note, progress }),
-        signal: controller.signal,
-      })
+      .upload(file, { signal: controller.signal })
       .then(
-        ({ path, line, note, image }) => {
+        ({ path }) => {
           if (small && path) {
             uploadedThumbnails.set(path, small)
             if (uploadedThumbnails.size > keptFileThumbnails)
               uploadedThumbnails.delete(uploadedThumbnails.keys().next().value!)
           }
-          change(id, { path, line, note, image, progress: undefined })
+          change(id, { path })
           uploadingThumbnails.delete(id)
         },
         (failure: unknown) => {
@@ -106,29 +98,27 @@ export function createAttach(options: {
       .finally(() => inFlight.delete(id))
   }
 
-  function sendAll(files: readonly File[], source: UploadSource) {
+  function sendAll(files: readonly File[]) {
     const tooLarge = new Set<number>()
     const sent: Promise<void>[] = []
+    const upload = options.uploads().at(-1)!
     for (const file of files) {
-      const upload = uploadFor(options.uploads(), file.type)!
-      if (file.size <= upload.maxBytes) sent.push(send(file, upload, source))
+      if (file.size <= upload.maxBytes) sent.push(send(file, upload))
       else tooLarge.add(upload.maxBytes)
     }
     return { sent, problems: [...tooLarge].map((bytes) => `Files up to ${limit(bytes)} attach.`) }
   }
 
-  async function attach(dropped: readonly File[], source: UploadSource = 'file', refused?: string) {
-    const busyBoxRefuses = source !== 'recording' && (pending || options.disabled())
-    if (busyBoxRefuses) return false
-    const uploads = options.uploads()
+  async function attach(dropped: readonly File[], refused?: string) {
+    if (pending || options.disabled()) return false
     const uploadable = (file: File) =>
-      !!uploadFor(uploads, file.type) &&
+      options.uploads().length > 0 &&
       !(options.inlineImages() && imageMimeTypes.includes(file.type))
     const files = options.inlineImages() ? dropped.filter((file) => !uploadable(file)) : []
     const others = dropped.filter(uploadable)
     const supported = files.filter((file) => imageMimeTypes.includes(file.type))
     const accepted = supported.slice(0, Math.max(0, maxImages - options.images().length))
-    const uploading = sendAll(others, source)
+    const uploading = sendAll(others)
     const problems = [
       ...(refused ? [refused] : []),
       ...uploading.problems,
@@ -162,8 +152,7 @@ export function createAttach(options: {
   }
 
   const accepts = (file: { type: string }) =>
-    !!uploadFor(options.uploads(), file.type) ||
-    (options.inlineImages() && file.type.startsWith('image/'))
+    options.uploads().length > 0 || (options.inlineImages() && file.type.startsWith('image/'))
 
   async function paste(event: ClipboardEvent) {
     if (options.disabled()) {
@@ -180,24 +169,20 @@ export function createAttach(options: {
     const refused = refusal(items)
     if (!files.length) return refused && options.setError(refused)
     event.preventDefault()
-    await attach(files, 'paste', refused)
+    await attach(files, refused)
   }
 
   async function drop(event: DragEvent) {
     const dropped = Array.from(event.dataTransfer?.files ?? [])
     const files = dropped.filter(accepts)
     const refused = refusal(dropped)
-    if (files.length) await attach(files, 'drop', refused)
+    if (files.length) await attach(files, refused)
     else if (refused) options.setError(refused)
   }
 
   function refusal(items: readonly { type: string }[]) {
     if (items.every(accepts)) return undefined
-    const kinds = [
-      ...(options.inlineImages() ? ['images'] : []),
-      ...options.uploads().flatMap((upload) => (upload.accepts ? [`${upload.accepts}s`] : [])),
-    ].map((kind) => kind.replace('/', ''))
-    return kinds.length ? `Only ${kinds.join(' and ')} attach.` : 'Files do not attach here.'
+    return options.inlineImages() ? 'Only images attach.' : 'Files do not attach here.'
   }
 
   return { paste, drop, attach, reading, busy: () => pending }
@@ -247,6 +232,10 @@ export function Attached(props: {
               }
               thumbnail={imageThumbnail(image)}
               title={image.note}
+              zoom={{
+                src: `data:${image.mimeType};base64,${image.data}`,
+                label: `Zoom image ${index() + 1}${props.name ? ` in ${props.name}` : ''}`,
+              }}
             >
               <Button
                 aria-label={`Remove image ${index() + 1}${props.name ? ` from ${props.name}` : ''}`}
@@ -265,17 +254,14 @@ export function Attached(props: {
           {(file, index) => (
             <FileChip
               busy={!attached(file())}
-              image={file().image}
               thumbnail={fileThumbnail(file())}
               mimeType={file().mimeType}
               name={file().name}
               note={
-                file().note ??
-                (attached(file())
+                attached(file())
                   ? `${file().size} · ${typeLabel(file().name, file().mimeType)}`
-                  : 'Uploading…')
+                  : 'Uploading…'
               }
-              progress={file().progress}
               title={file().path || file().name}
             >
               <Button

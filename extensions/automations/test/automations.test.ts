@@ -1,25 +1,21 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
 import type { JsonValue } from '@earendil-works/chord/json'
-import { awaitWithContext } from '@earendil-works/chord/context'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import { afterEach, expect, it, vi } from 'vitest'
-import { obj } from '@earendil-works/pi-schema'
-import { defineDoc, defineExtension, defineTool, configure } from '@earendil-works/pi-durable'
-import { AgentDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import type { ConversationId, EntryId, JsonObject, TaskId, Tx } from '@earendil-works/pi-durable'
+import { configure } from '@earendil-works/pi-durable'
+import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { ConversationId, JsonObject } from '@earendil-works/pi-durable'
 import { context, prepareHarness } from '../../../server/harness.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
-import { Profile } from '../../subagents/api.ts'
+import { Standing } from '../../subagents/api.ts'
 import { Workspaces } from '../../workspaces/workspaces.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../server.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import type { SubagentsService } from '../../subagents/api.ts'
-import { createChild } from '../../subagents/children.ts'
 import { apis, eventHost, openers, temp, until as waitFor } from '../../../test/helpers.ts'
 
 // Advance scheduler time while the shared helper measures IO against a real deadline.
@@ -37,23 +33,6 @@ async function fixture() {
   const provided = new Map<string, unknown>()
   const root = await temp('ultimate-automations-')
   const userHome = await temp()
-  await mkdir(join(root, 'agents'))
-  await writeFile(
-    join(root, 'agents/writer.md'),
-    '---\nname: writer\ndescription: Writes\ntools: [hold]\nisolate: worktree\n---\nOnly write the report.\n',
-  )
-  await writeFile(
-    join(root, 'agents/watcher.md'),
-    '---\nname: watcher\ndescription: Watches\ntools: []\n---\nShort.\n',
-  )
-  await writeFile(
-    join(root, 'agents/delegator.md'),
-    '---\nname: delegator\ndescription: Delegates\ntools: [hold, subagent]\n---\nDelegate.\n',
-  )
-  await writeFile(
-    join(root, 'agents/inheritor.md'),
-    '---\nname: inheritor\ndescription: Inherits\n---\nInherit.\n',
-  )
   const prepared = await prepareHarness({
     ultimateRoot: root,
     userHome,
@@ -62,37 +41,7 @@ async function fixture() {
   })
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   let opened: OpenHost
-  let enabled = true
-  let release: (() => void) | undefined
-  prepared.registry.install(
-    defineExtension({
-      name: 'subagents',
-      tools: [
-        defineTool({
-          name: 'hold',
-          description: 'Wait',
-          parameters: obj({}),
-          replay: 'safe',
-          execute: async (_args, _api, ctx) => {
-            await awaitWithContext(
-              new Promise<void>((resolve) => {
-                release = resolve
-              }),
-              ctx,
-            )
-            return { output: [{ type: 'text', text: 'Released' }] }
-          },
-        }),
-        defineTool({
-          name: 'subagent',
-          description: 'Delegate',
-          parameters: obj({}),
-          replay: 'safe',
-          execute: async () => ({ output: [{ type: 'text', text: 'Delegated' }] }),
-        }),
-      ],
-    }),
-  )
+  const notices: string[] = []
   const resources = new Map<string, unknown>()
   const lifecycle = openers()
   lifecycles.push(lifecycle)
@@ -104,27 +53,17 @@ async function fixture() {
     },
     ...eventHost(() => opened.harness, 'automations'),
     onOpen: lifecycle.onOpen,
-    notice: (message: string) => {
-      throw new Error(message)
-    },
+    notice: (message: string) => void notices.push(message),
     onClose: () => {},
     projectSetup: async () => ({ decision: false }),
+    projectSettings: async () => ({}),
     harness: () => opened.harness,
     metadata: Metadata,
-    extensions: () => [{ name: 'subagents', enabled }],
     ...apis(provided),
   }
   provided.set('subagents', {
-    createChild: (tx, options) => createChild(host, tx, options),
+    standing: async () => ROOT_CONVERSATION_ID,
   } satisfies Partial<SubagentsService>)
-  provided.set('messages', {
-    answerText: async (tx: Tx, _id: ConversationId, entry: EntryId) => {
-      const answer = (await tx.entry(entry))?.model?.[0]
-      return answer?.role === 'assistant'
-        ? answer.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
-        : ''
-    },
-  })
   provided.set('workspaces', { doc: Workspaces })
   const extension = automations(host as unknown as Parameters<typeof automations>[0])
   prepared.registry.install(extension)
@@ -135,15 +74,11 @@ async function fixture() {
       typeof last.content === 'string'
         ? last.content
         : last.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')
-    if (last.role === 'user' && text === 'FAIL')
-      return fauxAssistantMessage('', { stopReason: 'error', errorMessage: 'Provider exploded' })
-    if (last.role === 'user' && text === 'HOLD')
-      return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
     if (last.role === 'user' && text.startsWith('AUTOMATION '))
       return fauxAssistantMessage([fauxToolCall('automation', JSON.parse(text.slice(11)))], {
         stopReason: 'toolUse',
       })
-    return fauxAssistantMessage([fauxText(`Answer: ${text}\nSecond line`)])
+    return fauxAssistantMessage([fauxText('OK')])
   }
   prepared.faux!.setResponses([route])
   opened = await prepared.open()
@@ -152,25 +87,38 @@ async function fixture() {
     name: keyof typeof actions,
     args: JsonValue = {},
     conversationId?: number,
-  ): Promise<unknown> => actions[name](args, { host, conversationId } as unknown as ActionContext)
+  ): Promise<unknown> =>
+    actions[name](args, {
+      host,
+      conversationId,
+      by: { source: 'agent' },
+    } as unknown as ActionContext)
   const records = async () =>
     Object.values((await opened.harness.snapshot(Automations, context))?.automations ?? {})
+  const subscriber = () =>
+    opened.harness.commit(async (tx) => {
+      const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+      await configure(tx, child.id, {})
+      return child.id
+    }, context)
+  const fired = async (id: ConversationId) =>
+    (await (await opened.harness.conversation(id, context))!.context(context)).entries.filter(
+      (e) => e.conversationId === id && e.kind === 'automations.fired',
+    )
   return {
     prepared,
     provided,
-    extension,
-    disableDependency: () => {
-      enabled = false
-    },
-    removeProfile: () => rm(join(root, 'agents/writer.md')),
+    notices,
+    userHome,
     get opened() {
       return opened
     },
     open: () => lifecycle.open(),
+    close: () => lifecycle.close(),
     action,
     records,
-    held: () => !!release,
-    release: () => release!(),
+    subscriber,
+    fired,
     async reopen() {
       if (hosts.includes(opened)) {
         await opened.close()
@@ -179,57 +127,14 @@ async function fixture() {
       opened = await prepared.open()
       hosts.push(opened)
     },
-    async close() {
+    async shut() {
       await opened.close()
       hosts.splice(hosts.indexOf(opened), 1)
     },
   }
 }
 
-it('fires every 2s into distinct answered conversations and supports pause, resume, run and delete', async () => {
-  const f = await fixture()
-  const a = (await f.action('create', {
-    name: 'Report',
-    prompt: 'Scheduled report',
-    schedule: 'every 2s',
-  })) as Automation
-  await until(
-    async () => (await f.records())[0].runs.filter((r) => r.status === 'done').length >= 2,
-    7000,
-  )
-  await f.action('pause', { id: a.id })
-  await until(async () => (await f.records())[0].runs.every((r) => r.status !== 'running'))
-  const runs = (await f.records())[0].runs
-  const started = runs.filter((r) => r.status !== 'skipped')
-  expect(new Set(started.map((r) => r.conversationId)).size).toBe(started.length)
-  for (const run of started) {
-    expect(run.answer).toBe('Answer: Scheduled report')
-    const child = (await f.opened.harness.conversation(run.conversationId!, context))!
-    const view = await child.context(context)
-    expect(
-      view.entries.some(
-        (e) => e.model?.[0]?.role === 'user' && e.model[0].content === 'Scheduled report',
-      ),
-    ).toBe(true)
-    expect((await child.agent(context)).tools.map((t) => t.name)).not.toContain('automation')
-    expect((await f.opened.harness.snapshot(Metadata, child.id, context))?.label).toBe('automation')
-  }
-  await vi.advanceTimersByTimeAsync(2200)
-  expect((await f.records())[0].runs).toHaveLength(runs.length)
-  await f.action('run', { id: a.id })
-  await until(async () => (await f.records())[0].runs.at(-1)?.status === 'done')
-  expect((await f.records())[0].runs).toHaveLength(runs.length + 1)
-  await f.action('resume', { id: a.id })
-  await until(
-    async () => (await f.records())[0].runs.slice(runs.length + 1).some((r) => r.status === 'done'),
-    3500,
-  )
-  await f.action('delete', { id: a.id })
-  expect(await f.records()).toEqual([])
-  expect(await f.opened.harness.conversation(runs[0].conversationId!, context)).toBeDefined()
-})
-
-it('fires a subscriber-only schedule without creating a run conversation', async () => {
+it('fires a schedule into its subscriber and supports pause, run and delete', async () => {
   const f = await fixture()
   const target = await f.opened.harness.commit(async (tx) => {
     const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
@@ -250,17 +155,32 @@ it('fires a subscriber-only schedule without creating a run conversation', async
   await until(async () => (await fired()).length > 0)
   await f.action('pause', { id: a.id })
   expect((await fired())[0].data).toEqual({ id: a.id, name: 'Wake', text: '' })
-  expect((await f.records())[0].runs).toEqual([])
-  expect((await f.records())[0].fires).toBeGreaterThan(0)
-  const conversations = await f.opened.harness.commit(
-    (tx) => tx.scanConversations({}, 100),
-    context,
-  )
-  for (const child of conversations.items) {
-    expect((await f.opened.harness.snapshot(Metadata, child.id, context))?.label).not.toBe(
-      'automation',
+  const fires = (await f.records())[0].fires
+  expect(fires).toBeGreaterThan(0)
+  await vi.advanceTimersByTimeAsync(2200)
+  expect((await f.records())[0].fires).toBe(fires)
+  await f.action('run', { id: a.id })
+  expect((await f.records())[0].fires).toBe(fires + 1)
+  await f.action('delete', { id: a.id })
+  expect(await f.records()).toEqual([])
+})
+
+it("lists in each conversation's prompt only the automations that concern it", async () => {
+  // A coordinator's one-shot used to change every running conversation's prompt, breaking their caches.
+  const f = await fixture()
+  const [a, b] = [await f.subscriber(), await f.subscriber()]
+  const section = async (conversationId: ConversationId) => {
+    const agent = await (await f.opened.harness.conversation(conversationId, context))!.agent(
+      context,
     )
+    return agent.sections
+      .find((s) => s.key === 'automations')!
+      .render({ conversationId, agent, env: undefined, shown: {}, read: f.opened.harness }, context)
   }
+  const before = await section(b)
+  await f.action('create', { name: 'Recheck', schedule: 'in 30m', subscribers: [a] }, a)
+  expect(await section(a)).toContain('Recheck')
+  expect(await section(b)).toBe(before)
 })
 
 it('wakes a promptless schedule fire without a dangling colon, naming the schedule', async () => {
@@ -287,6 +207,25 @@ it('wakes a promptless schedule fire without a dangling colon, naming the schedu
   expect((await fired())[0].model?.[0]?.content).toBe(
     `Automation ${a.id} "Watch" fired (Every 30 minutes)`,
   )
+})
+
+it('names who set it up in the fire and keeps the last fires with their recipients', async () => {
+  const f = await fixture()
+  const target = await f.subscriber()
+  const a = (await f.action(
+    'create',
+    { name: 'Watch', schedule: 'every 30m', subscribers: [target] },
+    1,
+  )) as Automation
+  for (let fire = 0; fire < 12; fire++) await f.action('run', { id: a.id })
+  await until(async () => (await f.fired(target)).length === 12)
+  const text = `Automation ${a.id} "Watch" fired (Every 30 minutes) · set up by #1`
+  expect((await f.fired(target))[0].model?.[0]?.content).toBe(text)
+  const record = async () => (await f.records()).find((each) => each.id === a.id)!
+  await until(async () => (await record()).history!.every((fire) => fire.to.length))
+  expect((await record()).createdBy).toBe(1)
+  expect((await record()).history).toHaveLength(10)
+  expect((await record()).history![0]).toMatchObject({ fire: 12, text, to: [target] })
 })
 
 it('tells a woken branch that an empty answer sends nothing to its starter', async () => {
@@ -316,50 +255,6 @@ it('tells a woken branch that an empty answer sends nothing to its starter', asy
   expect((await fired())[0].model?.[0]?.content).toBe(
     `Automation ${a.id} "Watch" fired (Every 30 minutes)\nYour final answer reaches #34. When nothing needs its attention, end your turn with no text: an empty answer sends nothing.`,
   )
-  const briefing = (await f.action('create', {
-    name: 'Briefing',
-    prompt: 'Brief me',
-    schedule: 'every 1d',
-    subscribers: [target.id],
-  })) as Automation
-  await f.action('run', { id: briefing.id })
-  const finished = async () => {
-    const conversation = (await f.opened.harness.conversation(target.id, context))!
-    return (await conversation.context(context)).entries.filter(
-      (e) => e.conversationId === target.id && e.kind === 'automations.finished',
-    )
-  }
-  await until(async () => (await finished()).length === 1)
-  expect((await finished())[0].model?.[0]?.content).toMatch(
-    /\nYour final answer reaches #34\. When nothing needs its attention, end your turn with no text: an empty answer sends nothing\.$/,
-  )
-})
-
-it("delivers a prompt run's answer to its subscribers when the run ends", async () => {
-  // A daily briefing's subscriber got only the empty fire notice; the answer stayed in the run conversation.
-  const f = await fixture()
-  const target = await f.opened.harness.commit(async (tx) => {
-    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
-    await configure(tx, child.id, {})
-    return child
-  }, context)
-  const a = (await f.action('create', {
-    name: 'Briefing',
-    prompt: 'Brief me',
-    schedule: 'every 1d',
-    subscribers: [target.id],
-  })) as Automation
-  await f.action('run', { id: a.id })
-  const delivered = async () => {
-    const conversation = (await f.opened.harness.conversation(target.id, context))!
-    return (await conversation.context(context)).entries.filter(
-      (e) => e.conversationId === target.id && e.kind.startsWith('automations.'),
-    )
-  }
-  await until(async () => (await delivered()).length > 0)
-  expect((await delivered()).map((e) => [e.kind, e.data])).toEqual([
-    ['automations.finished', { id: a.id, name: 'Briefing', text: 'Answer: Brief me\nSecond line' }],
-  ])
 })
 
 it('skips the recorded lander conversation whatever its label says', async () => {
@@ -389,232 +284,68 @@ it('skips the recorded lander conversation whatever its label says', async () =>
   await until(async () => (await fired(other)).length > 0)
   await f.action('pause', { id: a.id })
   expect(await fired(lander)).toEqual([])
-})
-
-it('pause keeps a running profile run alive, skips overlap, and abort cancels a run', async () => {
-  const f = await fixture()
-  const a = (await f.action('create', {
-    name: 'Hold',
-    prompt: 'HOLD',
-    schedule: 'every 1s',
-    agent: 'writer',
-  })) as Automation
-  await until(f.held)
-  const run = (await f.records())[0].runs[0]
-  const child = (await f.opened.harness.conversation(run.conversationId!, context))!
-  const agent = await child.agent(context)
-  expect(agent.tools.map((t) => t.name)).toEqual(['hold'])
-  expect(agent.instructions).toBe('Only write the report.')
-  // Labelled 'automation', the run still records the definition it runs, which fast mode reads.
-  expect(await f.opened.harness.snapshot(Profile, child.id, context)).toEqual({
-    definition: 'writer',
-  })
-  await until(async () => (await f.records())[0].runs.some((r) => r.status === 'skipped'), 2500)
-  await f.action('pause', { id: a.id })
-  expect((await f.records())[0].runs[0].status).toBe('running')
-  f.release()
-  await until(async () => (await f.records())[0].runs[0].status === 'done')
-  await f.opened.harness.waitForTask(Number(run.id) as TaskId, context)
-  const manual = (await f.action('run', { id: a.id })) as { id: string }
-  expect(manual.id).not.toMatch(/^skipped:/)
-  await until(async () => !!(await f.records())[0].runs.at(-1)?.conversationId)
-  await f.action('abort', { id: a.id, runId: manual.id })
-  await until(async () => (await f.records())[0].runs.at(-1)?.status === 'aborted')
-  await expect(f.action('update', { id: a.id, agent: 'missing' })).rejects.toThrow('Unknown agent')
-})
-
-it('keeps a run that is still going when 50 later fires skip, so its answer is recorded', async () => {
-  const f = await fixture()
-  await f.action('create', { name: 'Long', prompt: 'HOLD', schedule: 'every 10m', agent: 'writer' })
-  await vi.advanceTimersByTimeAsync(600_000)
-  await until(f.held)
-  const run = (await f.records())[0].runs[0]
-  for (let fires = 2; fires <= 51; fires++) {
-    await vi.advanceTimersByTimeAsync(600_000)
-    await until(async () => (await f.records())[0].fires === fires)
-  }
-  const runs = (await f.records())[0].runs
-  expect(runs).toHaveLength(50)
-  expect(runs[0]).toMatchObject({ id: run.id, status: 'running' })
-  f.release()
-  await until(async () => (await f.records())[0].runs[0].status === 'done')
-  expect((await f.records())[0].runs[0].answer).toBe('Answer: Released')
-})
-
-it('keeps subagent for a definition that lists it, as subagent start does', async () => {
-  // A reviewer whose definition lists subagent to hand deep dives to a helper lost it when an automation ran it.
-  const f = await fixture()
-  const tools = async (agent: string) => {
-    const a = (await f.action('create', {
-      name: agent,
-      prompt: 'Report',
-      schedule: { kind: 'at', time: new Date(Date.now() + 3_600_000).toISOString() },
-      agent,
-    })) as Automation
-    await f.action('run', { id: a.id })
-    await until(async () => {
-      const record = (await f.records()).find((r) => r.id === a.id)!
-      return record.runs[0]?.status === 'done'
-    })
-    const run = (await f.records()).find((r) => r.id === a.id)!.runs[0]
-    const child = (await f.opened.harness.conversation(run.conversationId!, context))!
-    return (await child.agent(context)).tools.map((t) => t.name)
-  }
-  expect(await tools('delegator')).toEqual(['hold', 'subagent'])
-  expect(await tools('inheritor')).not.toContain('subagent')
+  // History named the skipped lander as a recipient when it resolved them at fire time instead of at delivery.
+  await until(async () =>
+    (await f.records()).find((each) => each.id === a.id)!.history!.every((fire) => fire.to.length),
+  )
+  for (const fire of (await f.records()).find((each) => each.id === a.id)!.history!)
+    expect(fire.to).toEqual([other])
 })
 
 it('fires nothing while the host is paused and catches up once after Play', async () => {
   const f = await fixture()
   const a = (await f.action('create', {
     name: 'Report',
-    prompt: 'Scheduled report',
     schedule: 'every 2s',
+    subscribers: [await f.subscriber()],
   })) as Automation
   await until(async () => !!(await f.records())[0].nextAt)
   // The host's pause holds Pi's scheduler; an automation fire is a scheduler task, so it starts nothing.
   f.opened.harness.hold()
   await vi.advanceTimersByTimeAsync(5000)
-  expect((await f.records())[0].runs).toEqual([])
+  expect((await f.records())[0].fires).toBe(0)
   f.opened.harness.release()
-  await waitFor(async () => (await f.records())[0].runs.some((r) => r.status === 'done'))
+  await waitFor(async () => (await f.records())[0].fires > 0)
   await f.action('pause', { id: a.id })
   // One missed fire, not one per period the pause lasted.
-  expect((await f.records())[0].runs.filter((r) => r.status !== 'skipped')).toHaveLength(1)
+  expect((await f.records())[0].fires).toBe(1)
 })
 
 it('catches up a missed fire exactly once after reopening', async () => {
   const f = await fixture()
+  const target = await f.subscriber()
   await f.action('create', {
     name: 'Once',
-    prompt: 'After restart',
-    schedule: { kind: 'at', time: new Date(Date.now() + 1200).toISOString() },
+    schedule: new Date(Date.now() + 1200).toISOString(),
+    subscribers: [target],
   })
   await until(async () => !!(await f.records())[0].nextAt)
-  await f.close()
+  await f.shut()
   await vi.advanceTimersByTimeAsync(1500)
   await f.reopen()
-  await until(async () => (await f.records())[0].runs[0]?.status === 'done')
+  await until(async () => (await f.fired(target)).length === 1)
   await f.reopen()
   await vi.advanceTimersByTimeAsync(300)
   const a = (await f.records())[0]
-  expect(a.runs).toHaveLength(1)
+  expect(a.fires).toBe(1)
   expect(a.enabled).toBe(false)
-})
-
-it('fails removed profiles clearly and requires the subagents extension', async () => {
-  const f = await fixture()
-  const a = (await f.action('create', {
-    name: 'Profile',
-    prompt: 'Hello',
-    schedule: 'every 15m',
-    agent: 'writer',
-  })) as Automation
-  await f.removeProfile()
-  await f.action('run', { id: a.id })
-  await until(async () => (await f.records())[0].runs[0]?.status === 'failed')
-  expect((await f.records())[0].runs[0].answer).toContain('Unknown agent: writer')
-  await f.action('pause', { id: a.id })
-  f.disableDependency()
-  await expect(f.action('list')).rejects.toThrow(
-    'automations needs the subagents extension enabled',
-  )
-})
-
-it('marks a failed run done when a later run in its conversation answers', async () => {
-  const f = await fixture()
-  await f.open()
-  const a = (await f.action('create', {
-    name: 'Flaky',
-    prompt: 'FAIL',
-    schedule: 'every 15m',
-    subscribers: [ROOT_CONVERSATION_ID],
-  })) as Automation
-  await f.action('run', { id: a.id })
-  await until(async () => (await f.records())[0].runs[0]?.status === 'failed')
-  await vi.advanceTimersByTimeAsync(2000)
-  const failed = (await f.records())[0].runs[0]
-  expect(failed).toMatchObject({
-    status: 'failed',
-    answer: 'ended without an answer (model_error)',
-  })
-  expect(failed.firstTurnFailure).toBeUndefined()
-
-  const child = (await f.opened.harness.conversation(failed.conversationId!, context))!
-  await (
-    await child.submit(
-      { type: 'input', content: 'Continue', requestId: 'watchdog-retry:1' },
-      context,
-    )
-  ).wait(context)
-  await until(async () => (await f.records())[0].runs[0].status === 'done')
-  const recovered = (await f.records())[0].runs[0]
-  expect(recovered).toMatchObject({
-    id: failed.id,
-    answer: 'Answer: Continue',
-    firstTurnFailure: 'ended without an answer (model_error)',
-  })
-  expect(recovered.finishedAt).toBeGreaterThan(failed.finishedAt!)
-  const root = (await f.opened.harness.conversation(ROOT_CONVERSATION_ID, context))!
-  await until(async () =>
-    (await root.context(context)).entries.some(
-      (e) =>
-        e.kind === 'automations.finished' &&
-        (e.data as { text?: string }).text === 'Answer: Continue\nSecond line',
-    ),
-  )
-
-  await (
-    await child.submit({ type: 'input', content: 'Again', requestId: 'later' }, context)
-  ).wait(context)
-  await vi.advanceTimersByTimeAsync(500)
-  expect((await f.records())[0].runs[0]).toMatchObject({ answer: 'Answer: Continue' })
-})
-
-it('catches up on a failed run answered while the host was not watching', async () => {
-  const f = await fixture()
-  const a = (await f.action('create', {
-    name: 'Flaky',
-    prompt: 'FAIL',
-    schedule: 'every 15m',
-    subscribers: [ROOT_CONVERSATION_ID],
-  })) as Automation
-  await f.action('run', { id: a.id })
-  await until(async () => (await f.records())[0].runs[0]?.status === 'failed')
-  const { conversationId } = (await f.records())[0].runs[0]
-  const child = (await f.opened.harness.conversation(conversationId!, context))!
-  for (const content of ['Continue', 'Follow-up'])
-    await (
-      await child.submit({ type: 'input', content, requestId: content }, context)
-    ).wait(context)
-  expect((await f.records())[0].runs[0].status).toBe('failed')
-  await f.open()
-  await until(async () => (await f.records())[0].runs[0].status === 'done')
-  expect((await f.records())[0].runs[0].answer).toBe('Answer: Continue')
-  const root = (await f.opened.harness.conversation(ROOT_CONVERSATION_ID, context))!
-  await until(async () =>
-    (await root.context(context)).entries.some(
-      (e) =>
-        e.kind === 'automations.finished' &&
-        (e.data as { text?: string }).text === 'Answer: Continue\nSecond line',
-    ),
-  )
+  expect(await f.fired(target)).toHaveLength(1)
 })
 
 it('refuses resuming a spent one-shot through the action', async () => {
   const f = await fixture()
   const a = (await f.action('create', {
     name: 'Spent',
-    prompt: 'Hello',
     schedule: 'in 1s',
+    subscribers: [await f.subscriber()],
   })) as Automation
-  await until(async () => (await f.records())[0].runs[0]?.status === 'done', 3000)
+  await until(async () => (await f.records())[0].fires === 1, 3000)
   await expect(f.action('resume', { id: a.id })).rejects.toThrow('update the time first')
-  expect((await f.records())[0].runs).toHaveLength(1)
+  expect((await f.records())[0].fires).toBe(1)
   expect((await f.records())[0].enabled).toBe(false)
 })
 
-it('uses subscriber-only fire history to skip the repeated cron hour', async () => {
+it('uses fire history to skip the repeated cron hour', async () => {
   const f = await fixture()
   vi.setSystemTime(new Date('2026-10-25T00:29:59Z'))
   const a = (await f.action('create', {
@@ -624,97 +355,34 @@ it('uses subscriber-only fire history to skip the repeated cron hour', async () 
   })) as Automation
   await until(async () => (await f.records())[0].fires === 1)
   await until(async () => (await f.records())[0].nextAt === Date.parse('2026-10-26T01:30:00Z'))
-  expect((await f.records())[0].runs).toEqual([])
+  expect((await f.records())[0].fires).toBe(1)
   await f.action('pause', { id: a.id })
 })
 
-it('validates one trigger, project script scope and action targets before creating records', async () => {
+it('validates one trigger and its subscribers before creating records, defaulting to the caller', async () => {
   const f = await fixture()
-  await expect(f.action('create', { name: 'Missing', prompt: 'Hello' })).rejects.toThrow(
-    'Exactly one',
-  )
+  await expect(f.action('create', { name: 'Missing' }, 1)).rejects.toThrow('Exactly one')
   await expect(
-    f.action('create', { name: 'Both', schedule: 'every 1d', ask: 'Watch', prompt: 'Hello' }),
+    f.action('create', { name: 'Both', schedule: 'every 1d', event: { name: 'x' } }, 1),
   ).rejects.toThrow('Exactly one')
-  await expect(
-    f.action('create', {
-      name: 'Project',
-      schedule: 'every 1d',
-      prompt: 'Hello',
-      scope: 'project',
-    }),
-  ).rejects.toThrow('only supported for script')
-  await expect(f.action('create', { name: 'No action', schedule: 'every 1d' })).rejects.toThrow(
-    'At least one',
+  await expect(f.action('create', { name: 'No one', schedule: 'every 1d' })).rejects.toThrow(
+    'subscribers are required',
   )
   await expect(
     f.action('create', { name: 'Bad target', schedule: 'every 1d', subscribers: [99999] }),
   ).rejects.toThrow('Unknown subscriber')
   expect(await f.records()).toEqual([])
-  const caller = await f.opened.harness.createConversation(
-    { ownership: { kind: 'ownerless' } },
-    context,
-  )
+  const caller = await f.subscriber()
   const a = (await f.action(
     'create',
     { name: 'Default', schedule: 'every 1d' },
-    caller.id,
+    caller,
   )) as Automation
-  expect(a.subscribers).toEqual([caller.id])
-  const prompt = (await f.action(
-    'create',
-    { name: 'Prompt', prompt: 'Hello', schedule: 'every 1d' },
-    caller.id,
-  )) as Automation
-  expect(prompt.subscribers).toEqual([])
-})
-
-it("starts the watcher in the project root, not in the creating branch's worktree", async () => {
-  const f = await fixture()
-  const branch = await f.opened.harness.createConversation(
-    { ownership: { kind: 'ownerless' } },
-    context,
-  )
-  await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(AgentDoc, branch.id)).cwd = '/removed/worktree'
-  }, context)
-  const a = (await f.action(
-    'create',
-    { name: 'Watch', ask: 'Watch a PR' },
-    branch.id,
-  )) as Automation
-  const watcher = (await f.opened.harness.conversation(a.script!.conversationId, context))!
-  expect((await watcher.agent(context)).cwd).toBe(f.prepared.projectRoot)
-})
-
-it('removes the prompt on an empty update only while subscribers remain', async () => {
-  const f = await fixture()
-  const caller = await f.opened.harness.createConversation(
-    { ownership: { kind: 'ownerless' } },
-    context,
-  )
-  const only = (await f.action('create', {
-    name: 'Prompt only',
-    prompt: 'Hello',
-    schedule: 'every 1d',
-  })) as Automation
-  await expect(f.action('update', { id: only.id, prompt: '' })).rejects.toThrow('At least one')
-  expect((await f.records())[0].prompt).toBe('Hello')
-  const both = (await f.action(
-    'create',
-    { name: 'Both', prompt: 'Hello', schedule: 'every 1d', subscribers: [caller.id] },
-    caller.id,
-  )) as Automation
-  const cleared = (await f.action('update', { id: both.id, prompt: '' })) as Automation
-  expect(cleared.prompt).toBeUndefined()
-  expect(cleared.subscribers).toEqual([caller.id])
-  await expect(
-    f.action('create', { name: 'Empty', prompt: '', schedule: 'every 1d' }),
-  ).rejects.toThrow('At least one')
+  expect(a.subscribers).toEqual([caller])
 })
 
 it('replaces subscribers on update instead of dropping them', async () => {
-  // A prompt automation updated with subscribers: ["@ultimate"] kept none, so its runs reached no one.
+  // An automation updated with subscribers: ["@ultimate"] kept none, so its runs reached no one.
   const f = await fixture()
   const [first, second] = await f.opened.harness.commit(async (tx) => {
     const made = []
@@ -727,81 +395,27 @@ it('replaces subscribers on update instead of dropping them', async () => {
   }, context)
   const a = (await f.action('create', {
     name: 'Briefing',
-    prompt: 'Hello',
     schedule: 'every 1d',
+    subscribers: [first],
   })) as Automation
   const added = (await f.action('update', {
     id: a.id,
-    prompt: 'Hello again',
     subscribers: [`#${first}`, second],
   })) as Automation
   expect(added.subscribers).toEqual([first, second])
-  expect(
-    ((await f.action('update', { id: a.id, subscribers: [] })) as Automation).subscribers,
-  ).toEqual([])
-  await f.action('update', { id: a.id, prompt: '', subscribers: [first] })
-  await expect(f.action('update', { id: a.id, subscribers: [] })).rejects.toThrow('At least one')
   await expect(f.action('update', { id: a.id, subscribers: [99999] })).rejects.toThrow(
     'Unknown subscriber',
   )
   const [kept] = await f.records()
-  expect([kept.prompt, kept.subscribers]).toEqual([undefined, [first]])
-})
-
-it('migrates schedule records saved before scripts and subscribers', async () => {
-  const f = await fixture()
-  const now = Date.now()
-  // The ledger as the previous automations version wrote it: exactly these keys.
-  const Old = defineDoc<{ next: number; automations: Record<string, JsonObject> }>({
-    kind: 'ultimate.automations',
-    checkpointWhen: () => false,
-    version: 1,
-    scope: 'session',
-    initial: () => ({ next: 1, automations: {} }),
-  })
-  const old = (id: string, schedule: JsonObject, firedAt?: number) => ({
-    id,
-    name: `Old ${id}`,
-    prompt: 'Hello',
-    schedule,
-    enabled: false,
-    createdAt: now - 3_600_000,
-    updatedAt: now - 3_600_000,
-    runs: firedAt ? [{ id: `run-${id}`, firedAt, status: 'done', finishedAt: firedAt }] : [],
-    agent: 'writer',
-  })
-  await f.opened.harness.commit(async (tx) => {
-    const ledger = await tx.doc(Old)
-    ledger.next = 3
-    ledger.automations.A1 = old(
-      'A1',
-      { kind: 'at', time: new Date(now - 60_000).toISOString() },
-      now - 60_000,
-    )
-    ledger.automations.A2 = old('A2', { kind: 'every', ms: 600_000 })
-  }, context)
-  await f.reopen()
-
-  const listed = (await f.action('list')) as Automation[]
-  expect(listed.map((a) => [a.id, a.subscribers, a.fires, a.lastFireAt])).toEqual([
-    ['A1', [], 1, now - 60_000],
-    ['A2', [], 0, undefined],
-  ])
-  const renamed = (await f.action('update', { id: 'A2', name: 'Renamed' })) as Automation
-  expect(renamed).toMatchObject({ name: 'Renamed', subscribers: [], fires: 0 })
-  const resumed = (await f.action('resume', { id: 'A2' })) as Automation
-  expect(resumed.enabled).toBe(true)
-  expect(resumed.nextAt).toBe(now + 600_000)
-  expect(((await f.action('pause', { id: 'A2' })) as Automation).enabled).toBe(false)
-  await expect(f.action('resume', { id: 'A1' })).rejects.toThrow('update the time first')
+  expect(kept.subscribers).toEqual([first, second])
 })
 
 it('preserves the next interval fire on rename, even when the same schedule is supplied', async () => {
   const f = await fixture()
   const a = (await f.action('create', {
     name: 'Before',
-    prompt: 'Hello',
     schedule: 'every 1d',
+    subscribers: [await f.subscriber()],
   })) as Automation
   await vi.advanceTimersByTimeAsync(50)
   const renamed = (await f.action('update', {
@@ -810,12 +424,6 @@ it('preserves the next interval fire on rename, even when the same schedule is s
     schedule: 'every 1d',
   })) as Automation
   expect(renamed.nextAt).toBe(a.nextAt)
-  const reordered = (await f.action('update', {
-    id: a.id,
-    prompt: 'Updated',
-    schedule: { ms: 86400000, kind: 'every' },
-  })) as Automation
-  expect(reordered.nextAt).toBe(a.nextAt)
   const changed = (await f.action('update', { id: a.id, schedule: 'every 2d' })) as Automation
   expect(changed.nextAt).toBeGreaterThan(a.nextAt!)
 })
@@ -855,4 +463,113 @@ it('names the next fire in UTC and from now in the tool receipt and list', async
   expect(list[0]).toContain('next: 2026-11-20T13:00:00Z')
   expect(list[1]).not.toContain('next:')
   expect(list[2]).toContain('next: 2026-11-22T19:00:00Z')
+})
+
+it('keeps built-ins in place by key at open: the user’s pause, records of removed kinds gone', async () => {
+  const f = await fixture()
+  await f.opened.harness.commit(async (tx) => {
+    const ledger = await tx.doc(Automations)
+    const old = (id: string, extra: JsonObject) =>
+      ({
+        id,
+        name: `Old ${id}`,
+        enabled: true,
+        createdAt: 0,
+        updatedAt: 0,
+        subscribers: ['@ultimate'],
+        fires: 0,
+        runs: [],
+        ...extra,
+      }) as unknown as Automation
+    ledger.automations.A1 = old('A1', { script: { ask: 'Watch', once: true, state: 'running' } })
+    ledger.automations.A2 = old('A2', { prompt: 'Report', schedule: { kind: 'every', ms: 60_000 } })
+    ledger.automations.A3 = old('A3', {
+      condition: {
+        metric: 'context',
+        of: '@ultimate',
+        above: 50,
+        idleFor: 1,
+        armed: true,
+        cooldownMs: 0,
+      },
+    })
+    ledger.automations.A4 = old('A4', {
+      key: 'goal.reminder:1',
+      schedule: { kind: 'every', ms: 60_000 },
+    })
+    ledger.automations.A5 = old('A5', {
+      key: 'caller:1',
+      schedule: { kind: 'every', ms: 60_000 },
+      recentFires: [1],
+    })
+    ledger.automations.A6 = old('A6', { event: { name: 'automations.escalated', sinceEvent: 0 } })
+    ledger.automations.A8 = old('A8', { event: { name: 'health.changed', sinceEvent: 0 } })
+    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = 5 as ConversationId
+    ledger.automations.A7 = {
+      ...old('A7', { schedule: { kind: 'every', ms: 14 * 86_400_000 } }),
+      name: 'Cleanup',
+      enabled: false,
+      subscribers: [5 as ConversationId],
+    }
+  }, context)
+  await f.open()
+  const ids = async () => (await f.records()).map((a) => [a.id, a.enabled])
+  expect(await ids()).toEqual([
+    ['A5', true],
+    ['cleanup', false],
+    ['night-watch', false],
+    ['compaction-nudge', true],
+  ])
+  expect((await f.records())[0]).not.toHaveProperty('recentFires')
+  expect((await f.records())[0]).not.toHaveProperty('key')
+  expect(f.notices).toEqual([
+    expect.stringContaining('A1 Old A1, A2 Old A2, A3 Old A3, A4 Old A4, A6 Old A6, A8 Old A8'),
+  ])
+  await f.action('resume', { id: 'cleanup' })
+  await f.action('pause', { id: 'cleanup' })
+  await f.action('pause', { id: 'compaction-nudge' })
+  await f.close()
+  await f.open()
+  expect(await ids()).toEqual([
+    ['A5', true],
+    ['cleanup', false],
+    ['night-watch', false],
+    ['compaction-nudge', false],
+  ])
+  expect(f.notices).toHaveLength(1)
+  await f.action('resume', { id: 'night-watch' })
+  await f.action('delete', { id: 'cleanup' })
+  await f.close()
+  await f.open()
+  expect(await ids()).toEqual([
+    ['A5', true],
+    ['night-watch', true],
+    ['compaction-nudge', false],
+    ['cleanup', true],
+  ])
+})
+
+it('keeps compaction-nudge as an editable built-in: 40% by default, the edited percent across a restart, `*` only for it', async () => {
+  const f = await fixture()
+  await f.open()
+  const nudge = async () => (await f.records()).find((a) => a.id === 'compaction-nudge')
+  expect((await nudge())!.condition).toMatchObject({ of: '*', above: 40 })
+  await f.action('update', {
+    id: 'compaction-nudge',
+    condition: { metric: 'context', of: '*', above: 25 },
+  })
+  await f.close()
+  await f.open()
+  expect((await nudge())!.condition).toMatchObject({ of: '*', above: 25 })
+  await expect(
+    f.action('create', { name: 'All', condition: { metric: 'context', of: '*', above: 50 } }, 1),
+  ).rejects.toThrow("of: '*' belongs to the built-in compaction-nudge")
+  // Passing the nudge's id to create got past the check and made an A<n> that nudged every agent.
+  await expect(
+    f.action(
+      'create',
+      { id: 'compaction-nudge', name: 'All', condition: { metric: 'context', of: '*', above: 50 } },
+      1,
+    ),
+  ).rejects.toThrow("of: '*' belongs to the built-in compaction-nudge")
 })

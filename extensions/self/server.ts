@@ -2,13 +2,37 @@ import { realpath } from 'node:fs/promises'
 import { awaitWithContext } from '@earendil-works/chord/context'
 import { obj } from '@earendil-works/pi-schema'
 import type { ToolExecutionResult } from '@earendil-works/pi-durable'
-import { defineExtension, defineTool, section } from '@earendil-works/pi-durable'
+import {
+  defineExtension,
+  defineTool,
+  ROOT_CONVERSATION_ID,
+  section,
+} from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { DEFAULT_DRAIN_TIMEOUT_MS } from '../../shared/protocol.ts'
+import { NoticeEvent } from '../../shared/events.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
+import { ConversationsApi } from '../conversations/api.ts'
+import { Standing } from '../subagents/api.ts'
 import { safeToRerun } from '../../lib/replay.ts'
+import { isWatchFailure } from '../../lib/watch.ts'
+import { WatchFailedEntry } from './entries.shared.ts'
 
 export default function self(host: ExtensionHost) {
   const workspaces = host.need(WorkspacesApi)
+  host.react('watch-failed', [NoticeEvent], async (tx, { at, data }) => {
+    const earlierProcess = Date.parse(at) < performance.timeOrigin
+    if (earlierProcess || data.extension !== 'core' || !isWatchFailure(data.message)) return
+    const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
+    if (ultimate === undefined) return
+    await host.need(ConversationsApi).submitAfter(tx, ultimate, {
+      type: 'input',
+      requestId: `self.watch-failed:${performance.timeOrigin}`,
+      content: `[watch failed] ${data.message}\nFix it (it may need the user for sudo), or tell the user. Other folders that fail before the restart show only in the Activity panel.`,
+      entry: { kind: WatchFailedEntry.kind, data: { message: data.message } },
+      whenBusy: 'followUp',
+    })
+  })
   return defineExtension({
     name: 'self',
     sections: [
@@ -21,7 +45,7 @@ export default function self(host: ExtensionHost) {
           ...(host.projectRoot === host.ultimateRoot
             ? ['The host project is Ultimate itself.']
             : []),
-          `When someone is new to Ultimate or asks how it works, guide them from ${sourceRoot}/README.md (what it is, how to start, what to try) and its "How work is organised" section (roots, branches, notes, landing): explain briefly, in their terms, and point at the UI they will use (@ultimate's row at the top of the sidebar, or the top-bar @ultimate button on phones, and its conversation, Ctrl+K or ⌘K commands, the right panel).`,
+          `When someone is new to Ultimate or asks how it works, guide them from ${sourceRoot}/README.md (what it is, how to start, what to try) and its "How work is organised" section (@ultimate, branches, landing): explain briefly, in their terms, and point at the UI they will use (@ultimate's row at the top of the sidebar, or the top-bar @ultimate button on phones, and its conversation, Ctrl+K or ⌘K commands, the Inbox and Settings).`,
           `Before changing Ultimate, read ${sourceRoot}/AGENTS.md (layers, reloads, durability) and ${sourceRoot}/extensions/README.md (new UI is a new extension folder; it indexes the topic files in docs/extensions/).`,
           ...(restarts
             ? [
@@ -102,17 +126,27 @@ export default function self(host: ExtensionHost) {
               ],
             }
           const error = await awaitWithContext(
-            host.restart(async (generation) => {
-              await api.memo(
-                key,
-                {
-                  generation,
-                  fromGeneration: Number(process.env.ULTIMATE_GENERATION ?? 1),
-                  build: host.build().id,
+            host.restart(
+              async (generation) => {
+                await api.memo(
+                  key,
+                  {
+                    generation,
+                    fromGeneration: Number(process.env.ULTIMATE_GENERATION ?? 1),
+                    build: host.build().id,
+                  },
+                  context,
+                )
+              },
+              {
+                drain: {
+                  timeoutMs: DEFAULT_DRAIN_TIMEOUT_MS,
+                  reason: 'Restart tool',
+                  excludeTaskId: api.taskId,
                 },
-                context,
-              )
-            }),
+                signal: context.abortSignal,
+              },
+            ),
             context,
           )
           return {

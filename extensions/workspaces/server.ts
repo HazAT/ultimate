@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { onCommit } from '../../lib/commits.ts'
@@ -17,20 +18,24 @@ import {
 import { implementAction } from '../../lib/actions.ts'
 import { hostDefault } from '../../lib/agents.ts'
 import type { ActionInput } from '../../lib/actions.ts'
-import { empty, git, isolatable, noCommit, noRepository } from '../../lib/git.ts'
+import { git, isolatable } from '../../lib/git.ts'
+import { installedSince, installOwed } from '../../lib/packages.ts'
 import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
+import { DEFAULT_DRAIN_TIMEOUT_MS } from '../../shared/protocol.ts'
 import { ConversationsApi, Release } from '../conversations/api.ts'
-import { Branches, WorkspacesApi } from './api.ts'
+import { Branches, CheckCache, WorkspacesApi } from './api.ts'
 import {
   DiskAction,
   GithubAction,
   InfoAction,
   IsolationAction,
+  LandingsAction,
   PendingAction,
   ProgressAction,
   RepoAction,
   StatsAction,
+  SubmissionLanded,
 } from './refs.ts'
 import type { GithubRepo } from './refs.ts'
 import { githubRepo, readGithubRepo } from '../../lib/project-identity.ts'
@@ -39,12 +44,18 @@ import { landingPending, Workspaces, workspaces } from './workspaces.ts'
 import { rebuiltOnOpen } from '../../lib/errors.shared.ts'
 export const order = -200
 export const docs = [Workspaces]
-export const userActions = ['setupGit']
 const githubReposOncePerProcess = new Map<string, Promise<GithubRepo>>()
 function readRepo(key: string) {
   let repo = githubReposOncePerProcess.get(key)
   if (!repo) githubReposOncePerProcess.set(key, (repo = readGithubRepo(key)))
   return repo
+}
+
+const services = new WeakMap<ExtensionHost, ReturnType<typeof workspaces>>()
+function serviceFor(host: ExtensionHost) {
+  let service = services.get(host)
+  if (!service) services.set(host, (service = workspaces(host)))
+  return service
 }
 
 const finish = (value: unknown) => ({
@@ -56,17 +67,6 @@ function workspaceId(args: ActionInput<{ id: number }>) {
     throw new Error('Expected a workspace conversation id')
   return parseConversationId(id)
 }
-async function setupGit(host: ExtensionHost) {
-  const checkout = await isolatable(host.projectRoot)
-  if (!('reason' in checkout)) return
-  if (!(await empty(host.projectRoot)))
-    throw new Error('This folder has files; ask the agent to choose what the first commit holds')
-  if (checkout.reason === noRepository) await git(host.projectRoot, 'init')
-  else if (checkout.reason !== noCommit) throw new Error(checkout.reason)
-  await git(host.projectRoot, 'commit', '--allow-empty', '--message', 'Initial commit')
-  await workspaces(host).standLander(context)
-}
-
 export const actions = {
   github: implementAction(
     GithubAction,
@@ -76,6 +76,12 @@ export const actions = {
     const key = await githubRepo(host.projectRoot)
     return key ? readRepo(key) : null
   }),
+  landings: implementAction(LandingsAction, (args, { host }) => {
+    const limit = (args as { limit?: unknown } | null)?.limit ?? 20
+    if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+      throw new Error('limit must be an integer from 1 to 100')
+    return host.eventLog.recent({ events: [SubmissionLanded], limit })
+  }),
   progress: implementAction(ProgressAction, (args, { host }) => {
     const ids = args && typeof args === 'object' && !Array.isArray(args) ? args.ids : undefined
     if (
@@ -84,7 +90,7 @@ export const actions = {
       ids.some((id) => typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1)
     )
       throw new Error('Expected at most 100 conversation ids')
-    return workspaces(host).progress((ids as number[]).map(parseConversationId), context)
+    return serviceFor(host).progress((ids as number[]).map(parseConversationId), context)
   }),
   pending: implementAction(PendingAction, (args, { host }) => {
     const ids = args && typeof args === 'object' && !Array.isArray(args) ? args.ids : undefined
@@ -93,7 +99,7 @@ export const actions = {
       ids.some((id) => typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1)
     )
       throw new Error('Expected workspace conversation ids')
-    return workspaces(host).pending((ids as number[]).map(parseConversationId), context)
+    return serviceFor(host).pending((ids as number[]).map(parseConversationId), context)
   }),
   async create(args: JsonValue, { host }: ActionContext) {
     const input = (args ?? {}) as { cwd?: string; title?: string }
@@ -106,7 +112,7 @@ export const actions = {
       const conversation = await tx.createConversation({ ownership: { kind: 'ownerless' } })
       await configure(tx, conversation.id, agent)
       if (input.title) (await tx.doc(host.metadata, conversation.id)).title = input.title
-      await workspaces(host).create(tx, conversation.id, input.cwd ?? host.projectRoot)
+      await serviceFor(host).create(tx, conversation.id, input.cwd ?? host.projectRoot)
       return conversation.id
     }, context)
     host.harness().resume()
@@ -114,38 +120,67 @@ export const actions = {
   },
   isolation: implementAction(IsolationAction, async (_args, { host }) => {
     const checkout = await isolatable(host.projectRoot)
-    if ('reason' in checkout)
-      return { reason: checkout.reason, empty: await empty(host.projectRoot) }
+    if ('reason' in checkout) return { reason: checkout.reason }
     const index = await host.harness().snapshot(Workspaces, ROOT_CONVERSATION_ID, context)
     if (index?.landerConversations[checkout.source] === undefined)
-      await workspaces(host).standLander(context)
+      await serviceFor(host).standLander(context)
     return {}
   }),
-  async setupGit(_args: JsonValue, { host }: ActionContext) {
-    await setupGit(host)
-    return {}
-  },
   info: implementAction(InfoAction, (args, { host }) =>
-    workspaces(host).info(workspaceId(args), context),
+    serviceFor(host).info(workspaceId(args), context),
   ),
   discard(args: JsonValue, { host }: ActionContext) {
-    return workspaces(host).discard(workspaceId(args), context)
+    return serviceFor(host).discard(workspaceId(args), context)
   },
-  stats: implementAction(StatsAction, (_args, { host }) => workspaces(host).stats(context)),
-  disk: implementAction(DiskAction, (_args, { host }) => workspaces(host).disk()),
+  stats: implementAction(StatsAction, (_args, { host }) => serviceFor(host).stats(context)),
+  disk: implementAction(DiskAction, (_args, { host }) => serviceFor(host).disk()),
 }
+export async function restartAfterLanding(
+  host: Pick<
+    ExtensionHost,
+    'projectRoot' | 'ultimateRoot' | 'coreChanged' | 'system' | 'restart' | 'notice'
+  >,
+) {
+  if (process.env.ULTIMATE_INSTANCE_OWNER) return
+  if ((await realpath(host.projectRoot)) !== (await realpath(host.ultimateRoot))) return
+  if (await installOwed(host.ultimateRoot)) return
+  const stale =
+    host.coreChanged() ||
+    (await installedSince(host.ultimateRoot, Date.parse(host.system().process.startedAt)))
+  if (!stale) return
+  const error = await host.restart(async () => {}, {
+    drain: { timeoutMs: DEFAULT_DRAIN_TIMEOUT_MS, reason: 'Restarting for landed core changes' },
+  })
+  if (!error.startsWith('A core swap is already in progress'))
+    host.notice(`Restart after landing failed: ${error}`)
+}
+
 export default function workspaceExtension(host: ExtensionHost) {
   host.want(Branches)
+  host.want(CheckCache)
   const conversations = host.need(ConversationsApi)
-  const service = workspaces(host)
+  const service = serviceFor(host)
   host.implement(WorkspacesApi, {
     ...service,
     git,
     doc: Workspaces,
     landingPending,
-    setupGit: () => setupGit(host),
   })
   host.implement(Release, { release: (ids, caller) => service.release(ids, caller) })
+  if (!process.env.ULTIMATE_INSTANCE_OWNER)
+    host.react(
+      'restart-landed',
+      [SubmissionLanded],
+      async () => {
+        rebuiltOnOpen(
+          'a new core boots on the landed code, and restarts are idempotent',
+          restartAfterLanding(host).catch((error: unknown) =>
+            host.notice(`Restart after landing: ${String(error)}`),
+          ),
+        )
+      },
+      { from: 'now' },
+    )
   const resume = () =>
     service.resume(context).catch((error: unknown) => {
       host.notice(`Lander resume failed: ${String(error)}`)

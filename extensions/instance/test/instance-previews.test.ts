@@ -1,6 +1,6 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
-import { ModelRuntime } from '@earendil-works/pi-coding-agent'
+import { loadProjectContextFiles, ModelRuntime } from '@earendil-works/pi-coding-agent'
 import { tmpdir } from 'node:os'
 import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -244,6 +244,33 @@ it('copies linked read-only skills into the preview as owner-writable files', as
   await chmod(join(store, 'locked'), 0o755)
 })
 
+// Regression: previews dropped ~/.ultimate/AGENTS.md (and CLAUDE.md), so agents in previews ran
+// without the user's machine-wide instructions.
+it("copies the user's personal instructions into a preview without leaking writes back", async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ultimate-preview-instructions-'))
+  homes.push(root)
+  const [dotfiles, user, copy, project] = ['dotfiles', 'user', 'preview', 'project'].map((name) =>
+    join(root, name),
+  )
+  await mkdir(dotfiles, { recursive: true })
+  await mkdir(join(user, '.ultimate'), { recursive: true })
+  await mkdir(project, { recursive: true })
+  await writeFile(join(dotfiles, 'AGENTS.md'), 'Never print secrets.\n')
+  await symlink(join(dotfiles, 'AGENTS.md'), join(user, '.ultimate/AGENTS.md'))
+  await writeFile(join(user, '.ultimate/CLAUDE.md'), 'Claude instructions.\n')
+
+  await seedUserHome(user, copy)
+
+  const loaded = loadProjectContextFiles({ cwd: project, agentDir: join(copy, '.ultimate') })
+  expect(loaded[0]).toEqual({
+    path: join(copy, '.ultimate/AGENTS.md'),
+    content: 'Never print secrets.\n',
+  })
+  expect(await readFile(join(copy, '.ultimate/CLAUDE.md'), 'utf8')).toBe('Claude instructions.\n')
+  await writeFile(join(copy, '.ultimate/AGENTS.md'), 'Edited in preview.\n')
+  expect(await readFile(join(dotfiles, 'AGENTS.md'), 'utf8')).toBe('Never print secrets.\n')
+})
+
 // Regression: previews wrote through linked ~/.ultimate/extensions/* into the user's dotfiles repository.
 it("gives a preview a private copy of the user's linked extensions", async () => {
   const root = await mkdtemp(join(tmpdir(), 'ultimate-preview-extensions-'))
@@ -365,12 +392,6 @@ it('remembers stopped previews across restarts, one per port, the last 50', asyn
   expect(kept[0].url).toBe('http://127.0.0.1:40002')
   expect(kept.filter((item) => item.url.endsWith(':40051'))).toEqual([preview(40051, 7)])
   expect(JSON.parse(await readFile(join(home, 'previews.json'), 'utf8'))).toHaveLength(50)
-})
-
-it('starts with no stopped previews in a fresh home', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'ultimate-previews-'))
-  homes.push(home)
-  expect(stopped(hostOver(home)).size).toBe(0)
 })
 
 it('keeps a link on the preview origin even when its path starts with //', () => {

@@ -273,3 +273,8 @@ export function bashRefusal(
 
 export const readRefusal = (absolutePath: string, homes: readonly string[]) =>
   secretStores(homes).has(resolve(absolutePath)) ? secretStoreRefusal : undefined
+
+export const urlReadRefusal = (path: string) =>
+  /^https?:\/\//i.test(path)
+    ? `${path} is a URL: read opens local files only. Fetch it with web_fetch when that tool is available, or with curl in bash.`
+    : undefined

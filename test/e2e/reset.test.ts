@@ -18,7 +18,22 @@ async function fixture() {
   const project = join(user, 'app')
   await mkdir(project)
   const home = projectHome(project, user)
-  await mkdir(join(home, 'worktrees', '7'), { recursive: true })
+  const worktree = join(home, 'worktrees', '7')
+  await mkdir(join(home, 'worktrees'), { recursive: true })
+  const git = (...args: string[]) =>
+    run('git', args, { cwd: project, env: cleanEnv({ HOME: user }) })
+  await git('init', '-q', '-b', 'main')
+  await git(
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.com',
+    'commit',
+    '-qm',
+    'init',
+    '--allow-empty',
+  )
+  await git('worktree', 'add', '-q', '-b', 'ultimate/7', worktree)
   for (const name of [
     'state.sqlite',
     'trace.sqlite',
@@ -30,7 +45,7 @@ async function fixture() {
   }
   await writeFile(join(home, 'conversations.json'), '[]')
   await writeFile(join(home, 'project.json'), JSON.stringify({ root: project, name: 'app' }))
-  await writeFile(join(home, 'worktrees', '7', 'keep.txt'), 'work')
+  await writeFile(join(worktree, 'keep.txt'), 'work')
   return { user, project, home }
 }
 const reset = (user: string, ...args: string[]) =>
@@ -42,6 +57,9 @@ it('moves the state into a backup folder and keeps worktrees and project.json', 
   const dry = await reset(user, project, '--dry-run')
   expect(dry.stdout).toContain('move state.sqlite')
   expect(dry.stdout).toContain('move state.stale-2026-10-18T11:01:59.676Z.sqlite')
+  expect(dry.stdout).toContain(
+    `Worktrees with uncommitted changes:\n  ${join(home, 'worktrees', '7')}`,
+  )
   expect(existsSync(join(home, 'state.sqlite'))).toBe(true)
 
   const { stdout } = await reset(user, project, '--yes')
