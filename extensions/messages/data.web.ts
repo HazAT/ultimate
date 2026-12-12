@@ -3,7 +3,7 @@ import { waitsOn } from '../../lib/waits.web.ts'
 import type { Wait, WaitFacts } from '../../lib/waits.web.ts'
 import type { EntryRecord, ConversationId } from '@earendil-works/pi-durable'
 import { closedWord, isOpen, isOwed, openQuestion } from '../../lib/message-state.shared.ts'
-import type { MessagesData, Message, Remote } from './refs.ts'
+import type { DeliveredMessage, MessagesData, Message, Remote } from './refs.ts'
 
 export { closedWord, isOpen, isOwed, openQuestion }
 
@@ -124,6 +124,17 @@ export function reportOf(messages: readonly Message[], entry: EntryRecord) {
 
 export const routedTo = (messages: readonly Message[], entry: EntryRecord) =>
   messages.filter((m) => m.from === entry.conversationId && m.routed === entry.id)
+
+export const isDismissal = (
+  message: Pick<DeliveredMessage, 'reply' | 'dismissed' | 're' | 'text'>,
+) =>
+  message.dismissed ||
+  (message.reply === false &&
+    message.re !== undefined &&
+    (message.text.startsWith(`The user dismissed your question (message ${message.re}):`) ||
+      message.text.startsWith(
+        `Your question (message ${message.re}) is closed without an answer:`,
+      )))
 
 export const answerTo = (messages: readonly Message[], question: Pick<Message, 'id'>) =>
   messages.findLast((m) => m.from === 'user' && m.re === question.id)

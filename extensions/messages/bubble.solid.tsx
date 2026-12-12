@@ -24,7 +24,7 @@ import { AgentMark, AgentTitle, useConcluded } from '../conversations/ui.solid.t
 import { accentOf } from './accent.web.ts'
 import { Address } from './address.solid.tsx'
 import { Answers, Body, Navigate, openMessage, useAccentOf } from './card-parts.solid.tsx'
-import { answerTo, sentStatus } from './data.web.ts'
+import { answerTo, isDismissal, sentStatus } from './data.web.ts'
 import { MessageImages } from './message-images.solid.tsx'
 import { MessagesDoc } from './refs.ts'
 import type { Message, Question } from './refs.ts'
@@ -61,8 +61,12 @@ export function Bubble(props: {
   const concluded = useConcluded()
   const editable = () =>
     props.message && answerable(props.message, !concluded().includes(props.from))
-  const folded = () =>
-    props.message?.state === 'dismissed' || (props.archived && (!answer() || answer()?.dismissed))
+  const folded = () => {
+    const reply = answer()
+    return (
+      props.message?.state === 'dismissed' || (props.archived && (!reply || isDismissal(reply)))
+    )
+  }
   const label = () => {
     if (status() === 'replaced') return 'Superseded'
     if (answer()?.via) return 'Dismissed by @ultimate'

@@ -17,6 +17,7 @@ import { MessageEntry } from '../entries/refs.ts'
 import type { DeliveredMessage } from '../entries/refs.ts'
 import { accentOf } from './accent.web.ts'
 import { callerOf } from './caller.shared.ts'
+import { isDismissal } from './data.web.ts'
 import { Body, Navigate, useAccentOf } from './card-parts.solid.tsx'
 import { InputImages } from './message-images.solid.tsx'
 import { HandoffCard } from './handoff.solid.tsx'
@@ -42,7 +43,7 @@ export function MessageInput(props: { entry: EntryRecord }) {
             </Show>
           }
         >
-          <Show when={!message().dismissed}>
+          <Show when={!isDismissal(message())}>
             <UserTurn entry={props.entry} message={message()} />
           </Show>
         </Show>
@@ -156,7 +157,6 @@ function UserTurn(props: { entry: EntryRecord; message: DeliveredMessage }) {
     const item = props.entry.model?.[0]
     return item?.role === 'user' ? item : undefined
   }
-  const settled = () => (question()?.state === 'dismissed' ? 'dismissed' : 'answered')
   return (
     <Show
       when={caller()}
@@ -183,9 +183,7 @@ function UserTurn(props: { entry: EntryRecord; message: DeliveredMessage }) {
           variant={null}
         >
           <CornerLeftUp class="size-3" />
-          {message().via
-            ? `@ultimate ${settled()} a question for you`
-            : `you ${settled()} a question`}
+          {message().via ? '@ultimate answered a question for you' : 'you answered a question'}
         </Button>
       )}
     </Show>
