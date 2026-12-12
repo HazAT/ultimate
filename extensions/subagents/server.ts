@@ -565,14 +565,17 @@ export default function subagents(
   const failures = () => host.want(ChildFailures)
   const residentDefinitions = async () =>
     (await agentDefinitions(host)).definitions.filter((definition) => definition.resident === true)
+  let reconciled: AgentDiscovery | undefined
   const pruneRetired = async (ctx: Context) => {
-    const { definitions, errors } = await agentDefinitions(host)
-    const kept = new Set(
-      definitions
-        .filter((definition) => definition.resident === true)
-        .map((definition) => definition.name),
-    )
-    await host.harness().commit(async (tx) => {
+    if ((await agentDefinitions(host)) === reconciled) return
+    reconciled = await host.harness().commit(async (tx) => {
+      const discovered = await agentDefinitions(host)
+      const { definitions, errors } = discovered
+      const kept = new Set(
+        definitions
+          .filter((definition) => definition.resident === true)
+          .map((definition) => definition.name),
+      )
       const marks = await tx.doc(Marks, ROOT_CONVERSATION_ID)
       for (const name of Object.keys(marks)) delete marks[name]
       for (const definition of definitions)
@@ -595,6 +598,7 @@ export default function subagents(
           await conversations.setStanding(tx, id, false)
         }
       }
+      return discovered
     }, ctx)
   }
   host.implement(Pin, {
@@ -656,8 +660,8 @@ export default function subagents(
           }
           return { id }
         }, ctx)
+      await pruneRetired(ctx)
       if ('missing' in result) {
-        await pruneRetired(ctx)
         throw new Error(
           `Unknown standing agent @${name}. Standing agents: ${result.missing.join(', ') || 'none'}`,
         )
@@ -756,6 +760,7 @@ export default function subagents(
   }
   const Instruction = createInstruction(host, failures)
   host.onOpen(async () => {
+    reconciled = undefined
     await pruneRetired(BACKGROUND_CONTEXT)
     for (const { name } of await residentDefinitions()) {
       const eagerResident = name !== 'ultimate'
@@ -771,9 +776,7 @@ export default function subagents(
     hooks: [
       hook(GenerationTask, {
         // Pi upstream: @earendil-works/pi-durable@1.10.0 — patched transactional beforeInput hook.
-        prepareInput: async () => {
-          await agentDefinitions(host)
-        },
+        prepareInput: (_input, ctx) => pruneRetired(ctx),
         beforeInput: async (_input, { tx, conversationId, agent }) => {
           await refreshStanding(tx, conversationId, agent)
           return stateNote(tx, conversationId, Date.now())

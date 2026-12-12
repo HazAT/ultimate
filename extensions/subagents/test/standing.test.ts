@@ -287,6 +287,29 @@ it('gives every resident definition its conversation when the project opens, onc
   expect(await host.harness.snapshot(Standing, ROOT_CONVERSATION_ID, ctx)).toEqual(index)
 })
 
+it('retires the old chat when the renamed resident starts without reopening', async () => {
+  const { service, host, file, path } = await fixture()
+  const id = await service.standing('x', ctx)
+  await rm(file)
+  await writeFile(join(path, 'agents/y.md'), definition('New').replace('name: x', 'name: y'))
+  const replacement = await service.standing('y', ctx)
+  expect(await host.harness.snapshot(Standing, ROOT_CONVERSATION_ID, ctx)).toEqual({
+    y: replacement,
+  })
+  expect(await host.harness.snapshot(Metadata, id, ctx)).toEqual({ title: '@x' })
+  expect(await host.harness.conversation(id, ctx)).toBeDefined()
+})
+
+it('retires a deleted resident on the next input without a standing lookup', async () => {
+  const { service, host, file, prepared } = await fixture()
+  const id = await service.standing('x', ctx)
+  await rm(file)
+  prepared.faux!.setResponses([fauxAssistantMessage('Done')])
+  await (await host.root.submit({ type: 'input', content: 'Hello' }, ctx)).wait(ctx)
+  expect(await host.harness.snapshot(Standing, ROOT_CONVERSATION_ID, ctx)).toEqual({})
+  expect(await host.harness.snapshot(Metadata, id, ctx)).toEqual({ title: '@x' })
+})
+
 it('retires a standing agent whose definition is deleted on the next open, only once every definition parses', async () => {
   const { service, host, path, file, reopen } = await fixture()
   const id = await service.standing('x', ctx)
