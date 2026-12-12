@@ -23,8 +23,8 @@ wait on any other name fails at once. `{ fails: '<event>' }` marks an event that
   `{ from: 'now' }` as a fourth argument when past events must not be handled: a reactor without a cursor then starts
   after the newest event instead of replaying the log. `{ from: { cursorOf: '<extension>/<name>' } }` starts it where
   that reactor's cursor is, and after the newest event when that one has none. Hand over by retiring the old name, so
-  nothing advances its cursor after the handover: `automations/triggers` and the `automations` reactors of health,
-  update and cloud all start from the retired `automations/events`, so an event it had not handled yet still fires.
+  nothing advances its cursor after the handover: `automations/triggers`, `update/automations` and `cloud/automations`
+  all start from the retired `automations/events`, so an event it had not handled yet still fires.
 - `host.eventLog.recent({ events?, since?, before?, order?, limit })` reads the newest first (oldest first with
   `order: 'ascending'`) as plain copies, `since` and `before` exclusive event ids; `host.eventLog.reactors()`
   shows each reactor's cursor, lag and last failure. In the browser, `useEvents({ events?, limit })` from `@/sdk/solid` streams
@@ -37,15 +37,15 @@ Keep events few and small: they are history.
 
 The events today: `lineage.branched` (lineage has conversations mark the intent title as generated),
 `workspaces.landed` (the sidebar's Landed section reads them), `conversations.concluded` (coding-tools stops the
-concluded tree's background processes) and `models.login-changed` (health resets
-the provider's record). Recorded for the history and
-the system stream: `ultimate.started` (storage opened: generation, build), `subagents.started` (a subagent,
-new standing agent or branch configured: agent, model, thinking, parent), `board.sent` (a message
-posted: ids, `reply`, `steer`, never the text), `workspaces.check` (each lander check run: command, result, ms),
-`conversations.compacted`, `conversations.answered` (a run ended with a final answer; automations wake on it), `health.changed` (a provider's state flipped), `cloud.backup` (started, done or failed),
-`coding-tools.committed` (a commit made through bash: full sha, repo, worktree, branch). The last four follow state
-outside the caller's commit (Pi's compaction, the machine's health file, an upload, a git repository), so each commits on
-its own right after it. For debugging what the user did: `user.input` (a typed prompt, steer or follow-up, an
+concluded tree's background processes) and `models.login-changed` (Setup rechecks for issues; automations can wake
+on it). Recorded for the history and the system stream: `ultimate.started` (storage opened: generation, build),
+`subagents.started` (a subagent, new standing agent or branch configured: agent, model, thinking, parent),
+`board.sent` (a message posted: ids, `reply`, `steer`, never the text), `workspaces.check` (each lander check run:
+command, result, ms), `conversations.compacted`, `conversations.answered` (a run ended with a final answer;
+automations can wake on it),
+`cloud.backup` (started, done or failed), `coding-tools.committed` (a commit made through bash: full sha, repo,
+worktree, branch). The last four describe changes outside the caller's transaction, so each event gets its own commit.
+For debugging what the user did: `user.input` (a typed prompt, steer or follow-up, an
 answer or dismissal: its conversation, entry or message and length, never the text) and
 `ui.navigated` (the surface or Agent's conversation changed, reported by the browser after a second and deduped) and
 `ui.changed` (core, `ChangedEvent` in `shared/events.ts`: stored UI state changed, in the commit that wrote it: a
