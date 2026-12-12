@@ -103,14 +103,16 @@ and stays open, so it can ask one card after another.
 
 The message stays open until the user answers it: the answer card, or a typed Reply, whose input reads
 `Answer to message N:` so the asker never guesses which card it answers. Dismissing it sends the sender a one-way
-note.
+note. A dismissed card folds in the transcript. Opening it does not put it back in the Inbox: the user can send a
+later answer to the same asker without disturbing a newer question.
 
 **One open card per asker.** A conversation that is not a standing agent has at most one open question: its next `ask`
 closes the open one in the same commit (`state: 'dismissed'`, `closed: { replacedBy }`), and the ask's result names it.
 The replaced card leaves the Inbox and every count but stays answerable, so an answer the user was sending still
 arrives, read as `Answer to message N, which your message M replaced:`. Standing agents keep several, since
-@ultimate's cards cover different branches. When conversations are concluded, the `Concluded` reactor closes their open
-and replaced questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits on the board. A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
+@ultimate's cards cover different branches. When conversations are concluded, the `Concluded` reactor closes their open,
+replaced and dismissed questions (`closed: { concluded: true }`) without a note, so nothing of theirs waits on the board.
+A branch's question also puts an attention pointer (`board.asked`) in the conversation of the standing agent that
 started it (@ultimate when a coordinator or one of its threads started it), and the answer a `board.answered` note there;
 neither starts a run. While questions to the user are open (@ultimate sees every conversation's, anyone else its own),
 an input is preceded by a `board.open` note listing them and pointing to the Inbox when the open set changed since that
@@ -127,7 +129,7 @@ question texts or refs. The card renders exactly what was declared; nothing is e
 Under the outgoing `ask` card in the asker's transcript, and under the selected item in the Inbox. One question is open
 at a time; the others fold to a line with their answer (`1b drop them`) or "not answered". Kinds: `choice`, `multi`,
 `confirm` (Yes/No), `scale` and `text`; options offer "Something else…", and an option's Markdown `preview` shows beside
-it. Recommended options carry a "my pick" chip and start chosen. A note field goes after the answer lines, or alone
+it. Recommended options say "my pick" and start chosen. A note field goes after the answer lines, or alone
 ("Send note"). Sending locks the card and turns Send into **Undo** for 3 s; holding Send for 1 s sends at once.
 Dismiss closes the message without an answer; beside it the `messages.card-actions` point (`CardActions`) takes another
 extension's control. A message without questions gets a one-line answer field.
@@ -135,7 +137,12 @@ On desktop, 1–9 or an option's letter (`y`/`n` for Yes/No, `o` for Something e
 the next question or sends, ⇧Enter sends at once, `/` focuses the note (where Enter breaks a line and ⌘Enter or
 Ctrl+Enter sends), Esc clears an answer or, while Undo fills, undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
 `data-receded`. What the user picked and typed lives in durable UI state by message (`ext.questions.cards`, a name kept from before) until the
-message settles.
+card is answered, closed on conclusion or leaves the log.
+
+The answer stays with the original questions in the transcript. Open a question to inspect its options. The card
+shows each sent answer, skipped questions and the note from the structured reply on the message and its delivered
+`board.message` entry. With an unstructured reply it shows the text as sent. Once the board trims a card, its
+loaded `ask` call and reply remain readable, not editable.
 
 `/?conversation=<c>&message=<m>` (a notification's link) opens at that question while it is open, as
 `messages:open {conversation, message}` does.
@@ -189,7 +196,8 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
 - `answer { messageId, answers: [{ question, answer }], note? }` validates against the message's questions,
   refusing unknown or duplicate answers, and posts the user's reply to the sender in the message's own numbering
   (`1a. Topic: option`, `2a,c. Topic: a, c`, `3: text`, then `Note: …`); `answer { messageId, text }` posts `text`.
-  Returns `{ id }`. Admission verifies the message is still open, so concurrent answers produce exactly one reply.
+  Returns `{ id }`. Superseded cards still take an answer; a manually dismissed card requires `reopen: true`.
+  Admission checks the card in the posting transaction, so concurrent answers produce exactly one reply.
 - `dismiss { messageId }` marks the message `dismissed` and posts a one-way note to the sender, starting no
   run. A message that is no longer open is refused.
 

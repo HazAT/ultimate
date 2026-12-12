@@ -11,6 +11,7 @@ const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
   actions: [] as { name: string; args: unknown; source: string | null }[],
   writers: [] as string[],
+  reject: false,
 }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const [{ createStore }, { createApi }, { createUiState }, { createRegistry }] = await Promise.all(
@@ -32,6 +33,8 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
       args,
       source: new Headers(init!.headers).get('x-ultimate-source'),
     })
+    if (harness.reject)
+      return Response.json({ error: 'These questions are no longer open' }, { status: 400 })
     return Response.json({ result: { id: 100 } })
   }
   const store = createStore({
@@ -60,6 +63,8 @@ import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import { FileUpload, provide } from '../../../../web/src/sdk/solid.ts'
 import { installShortcuts } from '../../../../web/src/app/keyboard.ts'
 import { MessageQuestions } from '../../answer-card.solid.tsx'
+import { Bubble } from '../../bubble.solid.tsx'
+import { parseConversationId } from '../../../../lib/ids.shared.ts'
 
 const agent = createAgent()
 const message: Message = {
@@ -93,6 +98,8 @@ beforeEach(async () => {
   harness.sources.length = 0
   harness.actions.length = 0
   harness.writers.length = 0
+  harness.reject = false
+  uiState.restarted()
   uiState.receive({})
   store.start()
   harness.sources[0].open()
@@ -113,6 +120,29 @@ async function press(label: string) {
   expect(await result).toMatchObject({ ok: true })
 }
 
+it('folds a dismissal and keeps the selected answer if reopening is refused', async () => {
+  const card = renderSolid(() => (
+    <Bubble
+      from={parseConversationId(2)}
+      message={{ ...message, state: 'dismissed' }}
+      running={false}
+    />
+  ))
+  expect(card.querySelector('[data-questions-card]')).toBeNull()
+  await press('Review dismissed question card 5')
+  await press('Option 2 · Status line · question 1 · message 5')
+  harness.reject = true
+  await press('Send 1 of 2: answer to message 5')
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(harness.actions).toMatchObject([
+    { source: 'agent', name: 'answer', args: { messageId: 5, reopen: true } },
+  ])
+  expect(card.querySelector('[role="alert"]')?.textContent).toContain(
+    'These questions are no longer open',
+  )
+  expect(card.querySelector('[data-selected]')?.textContent).toContain('Status line')
+})
+
 it('shows the saved picks, note and open question on a fresh mount', () => {
   uiState.receive({
     [CARDS_KEY]: {
@@ -127,7 +157,7 @@ it('shows the saved picks, note and open question on a fresh mount', () => {
   const card = renderSolid(() => (
     <MessageQuestions message={message} keys={false} withActions={false} />
   ))
-  expect(card.textContent).toContain('2/2')
+  expect(card.textContent).toContain('2 questions')
   expect(card.querySelector<HTMLTextAreaElement>('[data-note-box] textarea')?.value).toBe(
     'Peak colour on the phone too',
   )

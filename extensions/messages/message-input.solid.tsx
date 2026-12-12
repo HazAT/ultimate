@@ -42,7 +42,7 @@ export function MessageInput(props: { entry: EntryRecord }) {
             </Show>
           }
         >
-          <UserTurn entry={props.entry} id={message().id} text={message().text} />
+          <UserTurn entry={props.entry} message={message()} />
         </Show>
       )}
     </Show>
@@ -126,12 +126,26 @@ function Incoming(props: { entry: EntryRecord; message: DeliveredMessage }) {
   )
 }
 
-function UserTurn(props: { entry: EntryRecord; id: number; text: string }) {
+function UserTurn(props: { entry: EntryRecord; message: DeliveredMessage }) {
   const log = useDocOf(() => ROOT, MessagesDoc)
   const transcript = useTranscript()
-  const message = createMemo(() => log()?.messages.find((m) => m.id === props.id))
-  const question = createMemo(() => log()?.messages.find((m) => m.id === message()?.re))
-  const call = () => question()?.call?.split('/')[0]
+  const message = createMemo(
+    () => log()?.messages.find((m) => m.id === props.message.id) ?? props.message,
+  )
+  const question = createMemo(() => log()?.messages.find((m) => m.id === message().re))
+  const call = createMemo(() => {
+    if (question()) return question()?.call?.split('/')[0]
+    const id = message().re
+    if (!id) return undefined
+    for (const entry of transcript()) {
+      const result = entry.model?.[0]
+      if (result?.role !== 'toolResult' || result.toolName !== 'ask') continue
+      const first = result.content[0]
+      if (first?.type === 'text' && first.text.startsWith(`Asked as message ${id}.`))
+        return result.toolCallId
+    }
+    return undefined
+  })
   const caller = createMemo(() => {
     const id = call()
     return id ? callerOf(transcript(), id) : undefined
@@ -140,21 +154,22 @@ function UserTurn(props: { entry: EntryRecord; id: number; text: string }) {
     const item = props.entry.model?.[0]
     return item?.role === 'user' ? item : undefined
   }
-  const settled = () => (question()?.state === 'dismissed' ? 'dismissed' : 'answered')
+  const settled = () =>
+    message().dismissed || question()?.state === 'dismissed' ? 'dismissed' : 'answered'
   return (
     <Show
       when={caller()}
       fallback={
         <Show when={input()}>
-          {(value) => <UserView entry={props.entry} message={value()} text={props.text} />}
+          {(value) => <UserView entry={props.entry} message={value()} text={props.message.text} />}
         </Show>
       }
     >
       {(source) => (
         <Button
-          aria-label={`Show question and answer #${props.id}`}
+          aria-label={`Show question and answer #${props.message.id}`}
           class="ml-auto h-auto gap-1.5 p-0 font-mono text-[0.6875rem] font-normal text-muted-foreground/70 hover:text-muted-foreground"
-          data-compact-answer-ref={props.id}
+          data-compact-answer-ref={props.message.id}
           onClick={() =>
             events.emit('ultimate:reveal-entry', {
               conversationId: source().conversationId,
@@ -167,7 +182,7 @@ function UserTurn(props: { entry: EntryRecord; id: number; text: string }) {
           variant={null}
         >
           <CornerLeftUp class="size-3" />
-          {message()?.via
+          {message().via
             ? `@ultimate ${settled()} a question for you`
             : `you ${settled()} a question`}
         </Button>

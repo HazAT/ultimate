@@ -1,12 +1,6 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { describe, expect, it } from 'vitest'
-import {
-  EMPTY_CARD,
-  forgetSettled,
-  keyCard,
-  newestAsked,
-  openQuestions,
-} from '../../card-state.web.ts'
+import { EMPTY_CARD, forgetSettled, keyCard, newestAsked } from '../../card-state.web.ts'
 
 const question = { text: 'Keep the preview?', kind: 'confirm' as const }
 const open = {
@@ -19,15 +13,6 @@ const open = {
 }
 
 describe('message answer cards', () => {
-  it('shows questions only while the message waits on the user', () => {
-    expect(openQuestions(open)).toEqual([question])
-    expect(openQuestions({ ...open, state: 'answered' })).toEqual([])
-    expect(openQuestions({ ...open, state: 'dismissed' })).toEqual([])
-    expect(openQuestions({ ...open, state: 'sent' })).toEqual([])
-    expect(openQuestions({ ...open, reply: false })).toEqual([])
-    expect(openQuestions({ ...open, to: 3 })).toEqual([])
-    expect(openQuestions({ ...open, questions: undefined })).toEqual([])
-  })
   it('finds the newest message with an open card', () => {
     const later = { ...open, id: 6 }
     expect(newestAsked([open, later, { ...open, id: 7, questions: [] }])).toBe(6)
@@ -46,11 +31,15 @@ describe('message answer cards', () => {
 describe('what the user did on a card', () => {
   const cards = { 'message:5': EMPTY_CARD, 'message:6': EMPTY_CARD }
 
-  it('is dropped once its message settles, wherever that happened', () => {
-    for (const state of ['answered', 'dismissed'] as const)
-      expect(forgetSettled(cards, [open, { ...open, id: 6, state }])).toEqual({
-        'message:5': EMPTY_CARD,
-      })
+  it('keeps drafts for reopening but drops them on answer or conclusion', () => {
+    const dismissed = { ...open, id: 6, state: 'dismissed' as const }
+    expect(forgetSettled(cards, [open, dismissed])).toBe(cards)
+    expect(forgetSettled(cards, [open, { ...dismissed, closed: { concluded: true } }])).toEqual({
+      'message:5': EMPTY_CARD,
+    })
+    expect(forgetSettled(cards, [open, { ...dismissed, state: 'answered' }])).toEqual({
+      'message:5': EMPTY_CARD,
+    })
   })
 
   it('stays, as the same object, while every message still waits on the user', () => {

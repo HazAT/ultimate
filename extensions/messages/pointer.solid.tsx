@@ -21,12 +21,13 @@ export function QuestionPointer(props: { entry: EntryRecord }) {
 function Pointer(props: { asked: QuestionNotice }) {
   const conversation = useConversation()
   const log = useDocOf(() => ROOT, MessagesDoc)
-  const outcome = createMemo(
-    () =>
-      conversation()
-        .entries.filter((candidate) => AnsweredEntry.is(candidate))
-        .find((entry) => entry.data.message === props.asked.message)?.data,
-  )
+  const outcome = createMemo(() => {
+    const id = props.asked.message
+    const entry = conversation().entries.findLast(
+      (e) => AnsweredEntry.is(e) && e.data.message === id,
+    )
+    return AnsweredEntry.is(entry) ? entry.data : undefined
+  })
   const message = () => log()?.messages.find((item) => item.id === props.asked.message)
   const open = () => {
     const asked = message()
@@ -35,14 +36,15 @@ function Pointer(props: { asked: QuestionNotice }) {
   const accent = useAccentOf(() => props.asked.from)
   const state = () => {
     const result = outcome()
-    if (!result) {
-      const asked = message()
-      return asked && (closedWord(asked) ?? (asked.state === 'answered' ? 'answered' : undefined))
-    }
-    return `${result.dismissed ? 'dismissed' : 'answered'}${result.via ? ' for you' : ''}`
+    const asked = message()
+    if (asked?.state === 'answered')
+      return result?.via && !result.dismissed ? 'answered for you' : 'answered'
+    if (result)
+      return `${result.dismissed ? 'dismissed' : 'answered'}${result.via ? ' for you' : ''}`
+    return asked && (closedWord(asked) ?? (asked.state === 'dismissed' ? 'dismissed' : undefined))
   }
   const text = () =>
-    outcome() ? (outcome()?.dismissed ? undefined : outcome()?.summary) : props.asked.summary
+    state() ? (message()?.questions?.[0]?.text ?? outcome()?.summary) : props.asked.summary
   return (
     <Card attention={open()} data-message-pointer={props.asked.message}>
       <header class="flex min-w-0 items-center gap-2 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">

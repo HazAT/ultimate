@@ -125,8 +125,8 @@ export function reportOf(messages: readonly Message[], entry: EntryRecord) {
 export const routedTo = (messages: readonly Message[], entry: EntryRecord) =>
   messages.filter((m) => m.from === entry.conversationId && m.routed === entry.id)
 
-export const answerTo = (messages: readonly Message[], question: Message) =>
-  messages.find((m) => m.from === 'user' && m.re === question.id)
+export const answerTo = (messages: readonly Message[], question: Pick<Message, 'id'>) =>
+  messages.findLast((m) => m.from === 'user' && m.re === question.id)
 
 export function openMessages(messages: readonly Message[], id: number) {
   return {

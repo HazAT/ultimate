@@ -217,9 +217,7 @@ export function QuestionItem(props: {
                   </Show>
                 </span>
                 <Show when={choice().recommended}>
-                  <span class="mt-0.5 shrink-0 rounded-full border border-brand/30 bg-brand/10 px-1.5 py-px font-mono text-[0.625rem] text-brand">
-                    my pick
-                  </span>
+                  <span class="mt-0.5 shrink-0 font-mono text-[0.625rem] text-brand">my pick</span>
                 </Show>
               </OptionControl>
               <Show when={choice().custom && chosen()}>
@@ -277,17 +275,10 @@ export function QuestionItem(props: {
         >
           {props.question.text}
         </span>
-        <Show when={!props.current}>
-          <span
-            class={cn(
-              'ml-auto flex min-w-0 shrink-[2] items-center gap-1.5 font-mono text-[0.6875rem]',
-              words() ? 'text-muted-foreground' : 'text-muted-foreground/60',
-            )}
-          >
-            <Show when={words()} fallback={<span class="whitespace-nowrap">not answered</span>}>
-              <span class="shrink-0 text-brand">{tag()}</span>
-              <span class="truncate font-sans text-xs text-foreground/80">{words()}</span>
-            </Show>
+        <Show when={!props.current && words()}>
+          <span class="ml-auto flex min-w-0 shrink-[2] items-center gap-1.5">
+            <span class="shrink-0 font-mono text-[0.6875rem] text-brand">{tag()}</span>
+            <span class="truncate font-sans text-xs text-foreground/80">{words()}</span>
           </span>
         </Show>
         <Show when={props.current && multi()}>

@@ -19,7 +19,7 @@ import { callerOf } from './caller.shared.ts'
 import { ASK } from './ask.shared.ts'
 import { Answers, Body, Navigate, openMessage } from './card-parts.solid.tsx'
 import { outgoingState } from './data.web.ts'
-import { MessagesDoc } from './refs.ts'
+import { MessagesDoc, type Question } from './refs.ts'
 import { Address } from './ui.solid.tsx'
 
 type CallProps = { call: ToolCallView; core: JSX.Element }
@@ -52,7 +52,13 @@ export function MessageCall(props: CallProps) {
   const sent = createMemo(() => /^(?:Message|Asked as message) (\d+)\b/.exec(props.call.output))
   const message = createMemo(() => log()?.messages.find((m) => m.id === Number(sent()?.[1])))
   const args = () =>
-    props.call.args as { to?: string; text?: string; reply?: boolean; steer?: boolean }
+    props.call.args as {
+      to?: string
+      text?: string
+      reply?: boolean
+      steer?: boolean
+      questions?: Question[]
+    }
   const recipient = () =>
     message()?.to ?? (props.call.name === ASK || args().to === 'user' ? 'user' : undefined)
   const toUser = () => recipient() === 'user'
@@ -138,13 +144,16 @@ export function MessageCall(props: CallProps) {
       >
         <Bubble
           entry={caller()}
+          archived={
+            props.call.name === ASK && sent() && !message() && log()
+              ? { id: Number(sent()![1]), questions: args().questions }
+              : undefined
+          }
           from={sender()!}
           message={message()}
           running={running()}
           text={args().text ?? ''}
-        >
-          <Show when={message()}>{(item) => <Answers message={item()} />}</Show>
-        </Bubble>
+        />
       </Show>
     </Show>
   )

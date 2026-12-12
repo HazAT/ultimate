@@ -9,7 +9,6 @@ import {
 } from '@/components/ui/collapsible.solid.tsx'
 import { ROOT, useCompact, useConversationId, useDocOf } from '@/sdk/solid'
 import { Bubble } from './bubble.solid.tsx'
-import { Answers } from './card-parts.solid.tsx'
 import { answeredMessages, reportOf, sentBy } from './data.web.ts'
 import { MessagesDoc } from './refs.ts'
 import { Address } from './ui.solid.tsx'
@@ -72,9 +71,7 @@ function ScriptMessages(props: {
               message={message()}
               running={false}
               text={message().text}
-            >
-              <Answers message={message()} />
-            </Bubble>
+            />
           )}
         </For>
       </div>

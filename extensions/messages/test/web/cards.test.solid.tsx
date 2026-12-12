@@ -108,6 +108,57 @@ it('shows a forwarded screenshot as a zoomable thumbnail from the loaded transcr
   expect(client.api.history).not.toHaveBeenCalled()
 })
 
+it('keeps questions, options and sent responses together after the board trims them', async () => {
+  const questions = [
+    { text: 'Publish?', kind: 'confirm' },
+    { text: 'When?', kind: 'text' },
+  ]
+  const call: ToolCallView = {
+    id: 'ask-1',
+    name: 'ask',
+    args: { text: 'Release plan', questions },
+    status: 'done',
+    output: 'Asked as message 1. Your run ends with this round.',
+    diagnostics: [],
+    images: [],
+  }
+  const reply = {
+    id: 2,
+    from: 'user',
+    re: 1,
+    text: '2: Monday\n\nNote: Before lunch',
+    response: { answers: [{ question: 'When?', answer: 'Monday' }], note: 'Before lunch' },
+  }
+  const transcript = createTranscriptFrame(() => [
+    {
+      kind: 'board.message',
+      data: reply,
+      model: [{ role: 'user', timestamp: 1 }],
+    } as unknown as EntryRecord,
+  ])
+  server.of()!.send('view', {
+    conversation: { id: sender },
+    entries: [],
+    docs: {},
+  })
+  const view = renderSolid(() => (
+    <Transcript value={transcript.frame}>
+      <MessageCall call={call} core={null} />
+    </Transcript>
+  ))
+  await settle()
+  server.of(1)!.send('doc', { kind: MessagesDoc.kind, value: { next: 302, messages: [] } })
+  await settle()
+  expect(view.textContent).toMatch(/You answered.*Publish\?Skipped.*When\?Monday.*Before lunch/s)
+  expect(view.querySelector('textarea')).toBeNull()
+  const result = await agent.act({
+    steps: [{ ref: 'Options for question 1 · message 1', action: 'press' }],
+  })
+  expect(result.ok).toBe(true)
+  expect(view.textContent).toContain('Yes')
+  expect(view.textContent).toContain('No')
+})
+
 it('opens the delivered message in the recipient conversation from the agent control', async () => {
   const call: ToolCallView = {
     id: 'post-1',
