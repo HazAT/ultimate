@@ -1,6 +1,8 @@
 Pick the interface and code fonts from the ⌘K command "Select font…", with a live preview, kept per browser.
 
-Off by default; turn it on in the Extensions tab or with `"extensions": { "enable": ["fonts"] }`. The command binds no
+A reference extension, not a built-in: copy this folder to `~/.ultimate/extensions/fonts/` (every project) or
+`<project>/.ultimate/extensions/fonts/` (one project), and it is on; `"extensions": { "disable": ["fonts"] }` turns it
+off. It needs core's font rules to read `--font-sans` and `--font-mono` (HazAT/ultimate#713). The command binds no
 hotkey.
 
 Moving through the list previews a font, Enter keeps it, and Escape (or a click outside) closes the picker and puts
