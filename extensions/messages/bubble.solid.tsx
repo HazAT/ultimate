@@ -7,6 +7,7 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
+import { plainLine, plainText } from '@/components/markdown/plain.ts'
 import { MessageEntry } from '../entries/refs.ts'
 import { answerable } from '../../lib/message-state.shared.ts'
 import { choices, position } from './card-state.web.ts'
@@ -267,16 +268,22 @@ function History(props: { id: number; answer?: Receipt; questions: Question[]; c
                 {number()}
               </span>
               <div class="min-w-0 flex-1 break-words">
-                <Show when={question().kind !== 'text'} fallback={question().text}>
+                <Show
+                  when={question().kind !== 'text'}
+                  fallback={<Markdown text={question().text} />}
+                >
                   <Collapsible>
                     <CollapsibleTrigger
                       aria-label={`Options for question ${number()} · message ${props.id}`}
                       class="flex w-full items-start justify-between gap-2 text-left hover:text-brand aria-expanded:[&>svg]:rotate-90"
                     >
-                      {question().text}
+                      {plainLine(question().text)}
                       <ChevronRight class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     </CollapsibleTrigger>
                     <CollapsibleContent class="my-2 space-y-1.5 border-l border-border pl-3 text-xs text-muted-foreground">
+                      <Show when={question().text.includes('\n')}>
+                        <Markdown class="mb-2.5 text-foreground/85" text={question().text} />
+                      </Show>
                       <For each={choices(question())}>
                         {(option) => (
                           <div>
@@ -294,7 +301,7 @@ function History(props: { id: number; answer?: Receipt; questions: Question[]; c
                             {option.label === String(scale()?.max) &&
                               scale()?.high &&
                               ` · ${scale()?.high}`}
-                            {option.detail && ` · ${option.detail}`}
+                            {option.detail && ` · ${plainText(option.detail)}`}
                             {option.recommended && ' · recommended'}
                             {option.preview && <Markdown text={option.preview} />}
                           </div>

@@ -531,3 +531,45 @@ it('holds Send while a note’s file uploads, then sends it to the asker as an a
   ])
   await registry.setLoaders({})
 })
+
+it('renders question text and option details as Markdown, and a link there chooses nothing', async () => {
+  const markdown: Message = {
+    ...message,
+    id: 9,
+    questions: [
+      {
+        text: '**Scope:** the [CLI fix](https://example.com/pr).\n\n- `login` refreshes',
+        kind: 'choice',
+        options: [
+          {
+            label: 'Ship it',
+            key: 'a',
+            detail: 'Touches `contract.rs`; see [notes](https://example.com/n).',
+          },
+          { label: 'Hold', key: 'b' },
+        ],
+      },
+      { text: '**Land it?**\nIt is green.', kind: 'confirm' },
+    ],
+  }
+  const card = renderSolid(() => (
+    <MessageQuestions message={markdown} keys={true} withActions={false} />
+  ))
+  const current = card.querySelector('[data-question="0"] [data-question-text]')!
+  expect(current.querySelector('strong')?.textContent).toBe('Scope:')
+  expect(current.querySelector('li code')?.textContent).toBe('login')
+  expect(current.textContent).not.toContain('**')
+  const detail = card.querySelector('[aria-label="Option 1 · Ship it · question 1 · message 9"]')!
+  expect(detail.querySelector('code')?.textContent).toBe('contract.rs')
+  const folded = card.querySelector('[data-question="1"] button[aria-expanded="false"]')!
+  expect(folded.textContent).toContain('Land it?')
+  expect(folded.textContent).not.toContain('**')
+  expect(folded.textContent).not.toContain('It is green')
+  const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+  current.querySelector('[data-href]')!.dispatchEvent(down)
+  expect(down.defaultPrevented).toBe(true)
+  detail.querySelector<HTMLElement>('[data-href]')!.click()
+  flush()
+  expect(card.querySelector('[data-selected]')).toBeNull()
+  await uiState.flush()
+})

@@ -2,6 +2,7 @@ import { Check } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
+import { plainLine } from '@/components/markdown/plain.ts'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
 import { cn, PromptBox } from '@/sdk/solid'
@@ -12,6 +13,12 @@ import type { Draft } from './card-state.web.ts'
 const mark =
   'size-3 transition-[scale,opacity] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] starting:scale-40 starting:opacity-0'
 const ring = 'outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
+
+const onLink = (event: Event | undefined) =>
+  event?.target instanceof Element && !!event.target.closest('a, [data-href]')
+const linkKeepsFocusOffItself = (event: MouseEvent) => {
+  if (onLink(event)) event.preventDefault()
+}
 
 const optionClass =
   'group/option flex h-auto min-h-9 w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left text-[0.8125rem] leading-snug font-normal whitespace-normal motion-safe:active:scale-[0.995] max-md:min-h-11'
@@ -34,7 +41,7 @@ function OptionControl(props: {
           aria-label={props.name}
           data-selected={props.chosen ? '' : undefined}
           disabled={props.disabled}
-          onClick={() => props.onSelect()}
+          onClick={(event) => onLink(event) || props.onSelect()}
           onFocus={props.onFocus}
           class={cn(optionClass, ring)}
           size={null}
@@ -48,7 +55,9 @@ function OptionControl(props: {
         aria-label={props.name}
         pressed={props.chosen}
         disabled={props.disabled}
-        onPressedChange={(pressed) => props.onSelect(pressed)}
+        onPressedChange={(pressed, details) =>
+          onLink(details.event) ? details.cancel() : props.onSelect(pressed)
+        }
         onFocus={props.onFocus}
         class={cn(optionClass, ring, 'data-pressed:bg-transparent data-pressed:text-inherit')}
         size={null}
@@ -121,6 +130,7 @@ export function QuestionItem(props: {
   const words = createMemo(() => answerOf(props.question, props.draft))
   const number = () => position(props.question, props.index)
   const name = () => `question ${number()} · message ${props.messageId}`
+  const title = createMemo(() => plainLine(props.question.text))
   const multi = () => props.question.kind === 'multi'
   const confirm = () => props.question.kind === 'confirm'
   const previews = createMemo(() => list().some((choice) => choice.preview))
@@ -145,6 +155,22 @@ export function QuestionItem(props: {
             .join(',')
     return `${number()}${keys}`
   }
+  const badge = () => (
+    <span
+      class={cn(
+        'flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[0.625rem] transition-colors duration-200',
+        words()
+          ? 'bg-brand/15 text-brand'
+          : props.current
+            ? 'border border-foreground/30 text-foreground'
+            : 'border border-dashed border-muted-foreground/40 text-muted-foreground',
+      )}
+    >
+      <Show when={words() && !props.current} fallback={number()}>
+        <Check stroke-width={3} class={cn(mark, 'size-2.5')} />
+      </Show>
+    </span>
+  )
   const field = (placeholder: string, focus = false) => (
     <Field
       value={props.draft?.text ?? ''}
@@ -211,9 +237,9 @@ export function QuestionItem(props: {
                     {choice().label}
                   </span>
                   <Show when={choice().detail}>
-                    <span class="mt-0.5 block text-xs text-muted-foreground">
-                      {choice().detail}
-                    </span>
+                    {(detail) => (
+                      <Markdown class="mt-0.5 text-xs text-muted-foreground" text={detail()} />
+                    )}
                   </Show>
                 </span>
                 <Show when={choice().recommended}>
@@ -231,6 +257,7 @@ export function QuestionItem(props: {
   )
   return (
     <fieldset
+      ref={(element) => element.addEventListener('mousedown', linkKeepsFocusOffItself)}
       disabled={props.disabled}
       data-current={props.current ? '' : undefined}
       class={cn(
@@ -238,53 +265,48 @@ export function QuestionItem(props: {
         props.current ? 'border-border/80 bg-background/50' : 'border-transparent',
       )}
     >
-      <legend class="sr-only">{props.question.text}</legend>
-      <Button
-        aria-label={`Open ${name()}: ${props.question.text}`}
-        aria-expanded={props.current ? 'true' : 'false'}
-        tabindex={props.current ? -1 : 0}
-        disabled={props.disabled}
-        onClick={() => props.onOpen()}
-        class={cn(
-          'flex h-auto w-full items-center justify-start gap-2.5 rounded-md px-2.5 py-2 text-left font-normal whitespace-normal',
-          ring,
-          props.current ? 'cursor-default' : 'hover:bg-muted/40',
-        )}
-        size={null}
-        variant={null}
+      <legend class="sr-only">{title()}</legend>
+      <Show
+        when={props.current}
+        fallback={
+          <Button
+            aria-label={`Open ${name()}: ${title()}`}
+            aria-expanded="false"
+            disabled={props.disabled}
+            onClick={() => props.onOpen()}
+            class={cn(
+              'flex h-auto w-full items-center justify-start gap-2.5 rounded-md px-2.5 py-2 text-left font-normal whitespace-normal hover:bg-muted/40',
+              ring,
+            )}
+            size={null}
+            variant={null}
+          >
+            {badge()}
+            <span class="min-w-0 shrink truncate text-[0.8125rem] leading-snug text-foreground/85">
+              {title()}
+            </span>
+            <Show when={words()}>
+              <span class="ml-auto flex min-w-0 shrink-[2] items-center gap-1.5">
+                <span class="shrink-0 font-mono text-[0.6875rem] text-brand">{tag()}</span>
+                <span class="truncate font-sans text-xs text-foreground/80">{words()}</span>
+              </span>
+            </Show>
+          </Button>
+        }
       >
-        <span
-          class={cn(
-            'flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[0.625rem] transition-colors duration-200',
-            words()
-              ? 'bg-brand/15 text-brand'
-              : props.current
-                ? 'border border-foreground/30 text-foreground'
-                : 'border border-dashed border-muted-foreground/40 text-muted-foreground',
-          )}
-        >
-          <Show when={words() && !props.current} fallback={number()}>
-            <Check stroke-width={3} class={cn(mark, 'size-2.5')} />
+        <div class="flex items-start gap-2.5 px-2.5 py-2">
+          {badge()}
+          <div
+            class="min-w-0 flex-1 text-[0.8125rem] leading-snug text-foreground"
+            data-question-text
+          >
+            <Markdown text={props.question.text} />
+          </div>
+          <Show when={multi()}>
+            <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">pick any</span>
           </Show>
-        </span>
-        <span
-          class={cn(
-            'min-w-0 text-[0.8125rem] leading-snug',
-            props.current ? 'flex-1 text-foreground' : 'shrink truncate text-foreground/85',
-          )}
-        >
-          {props.question.text}
-        </span>
-        <Show when={!props.current && words()}>
-          <span class="ml-auto flex min-w-0 shrink-[2] items-center gap-1.5">
-            <span class="shrink-0 font-mono text-[0.6875rem] text-brand">{tag()}</span>
-            <span class="truncate font-sans text-xs text-foreground/80">{words()}</span>
-          </span>
-        </Show>
-        <Show when={props.current && multi()}>
-          <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">pick any</span>
-        </Show>
-      </Button>
+        </div>
+      </Show>
       <div
         class={cn(
           'grid transition-[grid-template-rows] duration-200 ease-out',

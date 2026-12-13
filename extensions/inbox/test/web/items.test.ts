@@ -186,7 +186,12 @@ it('dates each kind by what happened, and warns only about questions left waitin
 
 it('shows a question’s gist as plain text', () => {
   const message = ask(1, 0, {
-    questions: [{ text: '**Pick a release window**', kind: 'text' }],
+    questions: [
+      {
+        text: '**Pick a release window** for `v2`.\n\n- **Friday:** quiet\n- Monday',
+        kind: 'text',
+      },
+    ],
   })
-  expect(toRow({ key: 'message:1', at: 0, message }).gist).toBe('Pick a release window')
+  expect(toRow({ key: 'message:1', at: 0, message }).gist).toBe('Pick a release window for v2.')
 })

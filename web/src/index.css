@@ -609,9 +609,9 @@
 
 /*
  * Conversation prose reads larger than the dense chrome around it: Inter at 15/24 with optical sizing and roomier
- * spacing, across the full card width. Tool output keeps the dense `.markdown` above.
+ * spacing, across the full card width. Tool output and question cards keep the dense `.markdown` above.
  */
-[role='log'] .markdown:not(.group\/tool .markdown) {
+[role='log'] .markdown:not(:is(.group\/tool, [data-questions-card]) .markdown) {
   font-size: 0.9375rem;
   line-height: 1.6;
   letter-spacing: -0.003em;

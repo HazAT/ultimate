@@ -1,8 +1,5 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
-import type { Nodes } from 'mdast'
-import remarkGfm from 'remark-gfm'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
+import { plainLine, plainText } from '@/components/markdown/plain.ts'
 import { closedWord, openQuestion } from '../../lib/message-state.shared.ts'
 import type { Message } from '../messages/refs.ts'
 import type { InboxItem } from './points.web.ts'
@@ -174,19 +171,7 @@ export const asOneParagraph = (title: string) =>
       '\\$&',
     )
 
-const inline = unified().use(remarkParse).use(remarkGfm)
-const textOf = (node: Nodes): string =>
-  node.type === 'html'
-    ? ''
-    : node.type === 'break'
-      ? ' '
-      : 'value' in node
-        ? node.value
-        : 'children' in node
-          ? node.children.map(textOf).join('')
-          : ''
-
-export const readerText = (title: string) => textOf(inline.parse(asOneParagraph(title))).trim()
+export const readerText = (title: string) => plainText(asOneParagraph(title))
 
 export const tagOf = (entry: Entry) =>
   entry.message
@@ -223,7 +208,7 @@ export function toRow(entry: Entry): Row {
     ...senderOf(entry),
     tag: tagOf(entry),
     title: readerText(titleOf(entry)),
-    gist: gist && readerText(gist),
+    gist: gist && plainLine(gist),
     more: Math.max(0, (message?.questions?.length ?? 0) - 1),
     message: message?.id,
     look: lookOf(entry),

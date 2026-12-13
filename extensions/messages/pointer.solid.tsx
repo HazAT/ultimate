@@ -1,6 +1,7 @@
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { MessageCircleQuestion, SquareArrowOutUpRight } from '@lucide/solid'
 import { Show, createMemo } from 'solid-js'
+import { plainLine } from '@/components/markdown/plain.ts'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Card, ROOT, cn, useConversation, useDocOf } from '@/sdk/solid'
 import { openMessage, useAccentOf } from './card-parts.solid.tsx'
@@ -44,7 +45,10 @@ function Pointer(props: { asked: QuestionNotice }) {
     return asked && (closedWord(asked) ?? (asked.state === 'dismissed' ? 'dismissed' : undefined))
   }
   const text = () =>
-    state() ? (message()?.questions?.[0]?.text ?? outcome()?.summary) : props.asked.summary
+    plainLine(
+      (state() ? (message()?.questions?.[0]?.text ?? outcome()?.summary) : props.asked.summary) ??
+        '',
+    )
   return (
     <Card attention={open()} data-message-pointer={props.asked.message}>
       <header class="flex min-w-0 items-center gap-2 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
