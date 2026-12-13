@@ -10,6 +10,7 @@ import {
   api,
   cn,
   errorMessage,
+  isMac,
   registerShortcut,
   ROOT,
   useShortcut,
@@ -279,6 +280,9 @@ function AnswerCard(props: CardProps & { id: number }) {
     const leavesField =
       (event.key === 'ArrowUp' && caretAtEdge(event.currentTarget, 'start')) ||
       (event.key === 'ArrowDown' && caretAtEdge(event.currentTarget, 'end'))
+    const drafted = !!questions()[current()]?.draft
+    const sends = isMac ? event.metaKey : event.ctrlKey
+    if (event.key === 'Enter' && drafted && !sends) return true
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       event.stopPropagation()
@@ -520,7 +524,15 @@ function AnswerCard(props: CardProps & { id: number }) {
                   <Key>↓</Key> move
                 </span>
               </Show>
+              <Show when={questions()[current()]?.draft}>
+                <span class="flex items-center gap-1">
+                  <Key>↵</Key> new line
+                </span>
+              </Show>
               <span class="flex items-center gap-1">
+                <Show when={questions()[current()]?.draft}>
+                  <Key>{isMac ? '⌘' : 'Ctrl'}</Key>
+                </Show>
                 <Key>↵</Key>
                 {beforeLast() ? 'next' : 'send'}
               </span>

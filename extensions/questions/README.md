@@ -18,6 +18,7 @@ type Question = {
   }[]
   scale?: { min: number; max: number; low?: string; high?: string }
   placeholder?: string
+  draft?: string // text only: the field starts with it, for the user to edit
 }
 ```
 
@@ -40,7 +41,10 @@ closes both ("closed when this conversation was concluded").
 Under the outgoing `message` card in the asker's transcript, through messages’ `MessageAnswers` point. One question is
 open at a time; the others fold to a line with their answer (`1b drop them`) or “not answered”, and a dot per question
 shows progress. Kinds: `choice` (one option), `multi` (any), `confirm` (Yes/No), `scale` (numbered steps with end
-labels) and `text` (a field); options offer “Something else…” with an inline field, and an option's Markdown `preview`
+labels) and `text` (a field). A `text` question with a `draft` (a message the agent will post, say) opens with
+the draft in its field and counts as answered; the user edits it in place, "Reset to draft" brings it back, and the answer
+is whatever the field holds, marked `(as drafted)` or `(edited)` in the reply. Clearing the field leaves it unanswered. In
+a drafted field Enter and a phone's Return break a line and ⌘Enter (Ctrl+Enter) goes on or sends; options offer “Something else…” with an inline field, and an option's Markdown `preview`
 shows beside the options for the hovered or chosen one. Recommended options (@ultimate's picks, also on a branch's card) carry a “my pick” chip and
 come already chosen: the card opens with them in its draft, on the first question without a pick. Under the questions,
 a note field is always there: whatever it holds goes after the answer lines, or on its own (“Send note”), and never
@@ -74,7 +78,7 @@ Both are user-only.
 
 - `answer { messageId, answers: [{ question, answer }], note? }`, a multi answer as its list of labels, validates against the message's questions, refusing
   unknown or duplicate answers, and posts a normal user reply to the sender with `re: messageId`, one paragraph per
-  answer in the message's own numbering: `1a. Topic: option` for an option, `2a,c. Topic: a, c` for several, `3: text` for typed text or a rating (`Topic: answer` when the message numbered
+  answer in the message's own numbering: `1a. Topic: option` for an option, `2a,c. Topic: a, c` for several, `3: text` for typed text or a rating (`3 (edited): text` or `3 (as drafted): text` for a drafted one) (`Topic: answer` when the message numbered
   nothing), then `Note: …`; with no answers the note alone is the reply. Returns `{ id }`. `answer { messageId, text }`
   posts `text` instead, for a message with or without questions. Messages admission atomically verifies that the
   original remains open, so concurrent answers produce exactly one reply; normal Messages delivery wakes the sender.

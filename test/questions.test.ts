@@ -525,6 +525,14 @@ describe('answer text', () => {
       ),
     ).toBe('Land it?: Yes')
     expect(answerText([], decisions, 'Just a thought.')).toBe('Just a thought.')
+    // A drafted text answer says whether the user changed the draft.
+    const reply = { text: 'Reply to Ian', kind: 'text', ref: '3', draft: 'See you at 3.' }
+    expect(answerText([{ question: 'Reply to Ian', answer: 'See you at 3.' }], [reply])).toBe(
+      '3 (as drafted): See you at 3.',
+    )
+    expect(answerText([{ question: 'Reply to Ian', answer: 'See you at 4.' }], [reply])).toBe(
+      '3 (edited): See you at 4.',
+    )
   })
 
   it('drops fields that do not apply to a kind and trims what it keeps', () => {
@@ -543,6 +551,8 @@ describe('answer text', () => {
           placeholder: 'no',
         },
         { text: 'Name', kind: 'text', placeholder: ' e.g. Questions ' },
+        { text: 'Reply', kind: 'text', draft: '  Hi Ian,\n\nSee you at 3.\n' },
+        { text: 'Sure?', kind: 'confirm', draft: 'no' },
         {
           text: 'Pick',
           kind: 'choice',
@@ -556,6 +566,8 @@ describe('answer text', () => {
       { text: 'Land it?', kind: 'confirm' },
       { text: 'Rate', kind: 'scale', scale: { min: 1, max: 3, low: 'low' } },
       { text: 'Name', kind: 'text', placeholder: 'e.g. Questions' },
+      { text: 'Reply', kind: 'text', draft: 'Hi Ian,\n\nSee you at 3.' },
+      { text: 'Sure?', kind: 'confirm' },
       {
         text: 'Pick',
         kind: 'choice',

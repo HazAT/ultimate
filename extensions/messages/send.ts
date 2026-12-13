@@ -47,7 +47,9 @@ export async function receiptOf(
 
 const answerSummary = (text: string) => {
   const lines = text.split('\n').filter((line) => line.trim())
-  const picks = lines.flatMap((line) => /^(\d+[a-z,]*)[.:]/.exec(line)?.[1] ?? [])
+  const picks = lines.flatMap(
+    (line) => /^(\d+[a-z,]*)(?: \((?:edited|as drafted)\))?[.:]/.exec(line)?.[1] ?? [],
+  )
   return picks.length ? picks.join(' ') : (lines[0] ?? '')
 }
 

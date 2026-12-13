@@ -35,6 +35,12 @@ export const questionsParameter = arr(
       }),
     ),
     placeholder: opt(str()),
+    draft: opt(
+      str({
+        description:
+          'text only: a draft the field starts with, for the user to edit and send back (a message to post, say).',
+      }),
+    ),
   }),
   {
     description:
@@ -91,8 +97,9 @@ export function checkQuestions(questions: Question[]): Question[] {
         ...(scale.low?.trim() ? { low: scale.low.trim() } : {}),
         ...(scale.high?.trim() ? { high: scale.high.trim() } : {}),
       }
-    } else if (question.kind === 'text' && question.placeholder?.trim()) {
-      kept.placeholder = question.placeholder.trim()
+    } else if (question.kind === 'text') {
+      if (question.placeholder?.trim()) kept.placeholder = question.placeholder.trim()
+      if (question.draft?.trim()) kept.draft = question.draft.trim()
     }
     return kept
   })

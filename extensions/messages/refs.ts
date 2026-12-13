@@ -15,7 +15,7 @@ export type { DeliveredMessage, Remote } from '../entries/refs.ts'
  * One question an agent asks the user with a message, as the `message` tool's `questions` argument declares it: the
  * answer card renders exactly this. `ref` is the number the message gives it ("2") and an option's `key` its letter
  * ("a"), so an answer can name them. An option's `preview` is Markdown shown beside it (a diff, a sketch); `scale`
- * bounds a numbered rating with its end labels; `placeholder` hints a typed answer.
+ * bounds a numbered rating with its end labels; `placeholder` hints a typed answer, and `draft` is the text a typed answer starts as, for the user to edit.
  */
 export type Question = {
   text: string
@@ -30,6 +30,7 @@ export type Question = {
   }[]
   scale?: { min: number; max: number; low?: string; high?: string }
   placeholder?: string
+  draft?: string
 }
 
 /** One message as the log stores it; a user's answer or dismissal carries who clicked it. */

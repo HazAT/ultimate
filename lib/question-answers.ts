@@ -3,6 +3,7 @@ type Question = {
   kind?: string
   ref?: string
   options?: { label: string; key?: string }[]
+  draft?: string
 }
 export type Answer = { question: string; answer: string | string[] }
 export type Reply = { answers?: Answer[]; note?: string; text?: string }
@@ -44,8 +45,13 @@ export function answerText(answers: Answer[], questions: readonly Question[], no
     const labels = [given].flat()
     const keys = keysOf(q, labels)
     const answer = labels.join(', ')
-    if (!q.ref) return `${q.text}: ${answer}`
-    return keys ? `${q.ref}${keys}. ${q.text}: ${answer}` : `${q.ref}: ${answer}`
+    const drafted = q.draft
+      ? answer.trim() === q.draft.trim()
+        ? ' (as drafted)'
+        : ' (edited)'
+      : ''
+    if (!q.ref) return `${q.text}${drafted}: ${answer}`
+    return keys ? `${q.ref}${keys}. ${q.text}: ${answer}` : `${q.ref}${drafted}: ${answer}`
   })
   if (note?.trim()) lines.push(answers.length ? `Note: ${note.trim()}` : note.trim())
   return lines.join('\n\n')

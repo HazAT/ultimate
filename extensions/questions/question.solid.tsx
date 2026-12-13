@@ -119,6 +119,7 @@ export function QuestionItem(props: {
   const list = createMemo(() => choices(props.question))
   const [active, setActive] = createSignal<number>()
   const words = createMemo(() => answerOf(props.question, props.draft))
+  const edited = () => (props.draft?.text ?? '').trim() !== props.question.draft?.trim()
   const number = () => position(props.question, props.index)
   const name = () => `question ${number()} · message ${props.messageId}`
   const multi = () => props.question.kind === 'multi'
@@ -304,7 +305,22 @@ export function QuestionItem(props: {
           <div class="px-2.5 pt-0.5 pb-2.5 @container">
             <Show
               when={props.question.kind !== 'text'}
-              fallback={field(props.question.placeholder ?? 'Your answer…')}
+              fallback={
+                <>
+                  {field(props.question.placeholder ?? 'Your answer…')}
+                  <Show when={props.question.draft !== undefined && edited()}>
+                    <Button
+                      class="mt-1 h-auto px-0 py-0.5 font-mono text-[11px] font-normal text-muted-foreground hover:text-foreground"
+                      disabled={props.disabled}
+                      onClick={() => props.onText(props.question.draft ?? '')}
+                      size={null}
+                      variant={null}
+                    >
+                      Reset to draft
+                    </Button>
+                  </Show>
+                </>
+              }
             >
               <Show
                 when={props.question.kind !== 'scale'}

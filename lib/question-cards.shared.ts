@@ -11,6 +11,7 @@ export type CardQuestion = {
   }[]
   scale?: { min: number; max: number; low?: string; high?: string }
   placeholder?: string
+  draft?: string
 }
 
 export type Choice = {
@@ -38,6 +39,8 @@ export const cardKey = (message: number) => `message:${message}`
 export const EMPTY_CARD: CardState = { drafts: {}, note: '', current: 0, text: '' }
 
 function pickDraft(question: CardQuestion): Draft | undefined {
+  if (question.kind === 'text')
+    return question.draft ? { chosen: [], text: question.draft } : undefined
   const chosen = choices(question).flatMap((choice, index) => (choice.recommended ? [index] : []))
   if (!chosen.length) return undefined
   return { chosen: question.kind === 'multi' ? chosen : chosen.slice(0, 1) }
@@ -54,11 +57,11 @@ export function cardOf(
     const draft = stored?.drafts[index] ?? pickDraft(question)
     if (draft) drafts[index] = draft
   }
-  const firstWithoutPick = Math.max(
+  const firstToLookAt = Math.max(
     0,
-    questions.findIndex((_, index) => !drafts[index]),
+    questions.findIndex((question, index) => !drafts[index] || question.draft),
   )
-  return { ...EMPTY_CARD, current: firstWithoutPick, ...stored, drafts }
+  return { ...EMPTY_CARD, current: firstToLookAt, ...stored, drafts }
 }
 
 const steps = (question: CardQuestion) => {
