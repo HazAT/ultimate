@@ -118,7 +118,7 @@ export function SourceName(props: { place: Place; class?: string }) {
 export const readOnlyOf = (source: InboxSource | undefined) =>
   source?.offline && `${source.label} is offline since ${formatTime(source.offline.since)}`
 
-export async function askUltimate(text: string, source: string) {
+async function askUltimate(text: string, source: string) {
   const id = await api.action(StandingAction, { name: 'ultimate' })
   events.emit('ultimate:sent', { conversationId: id })
   await writingAs(source, () => api.submit(text, 'followUp', id))
@@ -126,6 +126,19 @@ export async function askUltimate(text: string, source: string) {
     showSurface('agent')
     switchConversation(id)
   })
+}
+
+export async function askSource(source: InboxSource, text: string) {
+  const asked = source.ask(text)
+  const tab = source.open({}) ? window.open('', '_blank') : null
+  if (tab) tab.opener = null
+  try {
+    const href = source.open({ conversation: (await asked).conversation })
+    if (tab && href) tab.location.href = href
+  } catch (error) {
+    tab?.close()
+    throw error
+  }
 }
 
 export function ItemActions(props: { item: Item; source?: InboxSource; children?: JSX.Element }) {
@@ -139,11 +152,13 @@ export function ItemActions(props: { item: Item; source?: InboxSource; children?
     const { id } = props.item
     return run(props.source ? props.source.done(id) : api.action(DoneAction, { id }))
   }
-  const start = (item: Item, source: string) =>
-    askUltimate(
-      `${item.owner === 'user' ? 'Help me with' : 'Work on'} ${whose()}to-do #${item.id}: ${item.text}`,
-      source,
-    )
+  const start = (item: Item, writer: string) => {
+    const verb = item.owner === 'user' ? 'Help me with' : 'Work on'
+    if (!props.source) return askUltimate(`${verb} to-do #${item.id}: ${item.text}`, writer)
+    const from = item.conversation === undefined ? '' : ` (from #${item.conversation})`
+    return askSource(props.source, `${verb} to-do #${item.id} in your Inbox${from}: ${item.text}`)
+  }
+  const helper = () => (props.source ? `${props.source.label}'s @ultimate` : '@ultimate')
   return (
     <div class="flex flex-wrap items-center gap-2" data-inbox-actions={props.item.id}>
       <Button
@@ -157,14 +172,18 @@ export function ItemActions(props: { item: Item; source?: InboxSource; children?
       </Button>
       <Show when={props.item.kind === 'todo'}>
         <Button
-          aria-label={`${props.item.owner === 'user' ? 'Ask @ultimate to help with' : 'Have @ultimate work on'} ${whose()}#${props.item.id}`}
+          aria-label={`${props.item.owner === 'user' ? `Ask ${helper()} to help with` : `Have ${helper()} work on`} #${props.item.id}`}
           class="text-muted-foreground"
           onClick={(_, details) => run(start(props.item, details.source))}
           size="sm"
           variant="ghost"
         >
           <Play class="size-3.5" />
-          {props.item.owner === 'user' ? 'Ask @ultimate to help' : 'Have @ultimate work on it'}
+          {props.source
+            ? `Ask ${helper()}`
+            : props.item.owner === 'user'
+              ? 'Ask @ultimate to help'
+              : 'Have @ultimate work on it'}
         </Button>
       </Show>
       <span class="ml-auto empty:hidden">{props.children}</span>

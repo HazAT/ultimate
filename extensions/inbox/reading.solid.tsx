@@ -36,7 +36,7 @@ import {
   LookIcon,
   SourceName,
   UrgentMark,
-  askUltimate,
+  askSource,
   looks,
   readOnlyOf,
 } from './item.solid.tsx'
@@ -188,13 +188,23 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
     },
   }
   const [askError, setAskError] = createSignal<string>()
-  const askAbout = (from: InboxSource, item: Message, writer: string) => {
+  const askAbout = (from: InboxSource, item: Message) => {
     const { conversation } = sender()
     const asker = conversation === undefined ? '' : ` from #${conversation}`
+    const asked = (item.questions ?? []).map(
+      (question) =>
+        `- ${question.text}${(question.options ?? []).map((option, index) => `${index ? ';' : ':'} (${option.key ?? index + 1}) ${option.label}`).join('')}`,
+    )
     setAskError(undefined)
-    return askUltimate(
-      `About ${from.label}'s question (message ${item.id}${asker}): ${titleOf(props.entry)}`,
-      writer,
+    return askSource(
+      from,
+      [
+        `About your open question to me, message ${item.id}${asker}:`,
+        messageText(item),
+        ...(asked.length ? [`Its questions:\n${asked.join('\n')}`] : []),
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
     ).catch((cause: unknown) => setAskError(errorMessage(cause)))
   }
   const time = createMemo(() => new Date(props.entry.at))
@@ -333,13 +343,13 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
         <Show when={source()}>
           {(from) => (
             <Button
-              aria-label={`Ask @ultimate about ${from().label}'s message ${message()!.id}`}
+              aria-label={`Ask ${from().label}'s @ultimate about message ${message()!.id}`}
               class="text-muted-foreground"
-              onClick={(_, details) => askAbout(from(), message()!, details.source)}
+              onClick={() => askAbout(from(), message()!)}
               size="sm"
               variant="ghost"
             >
-              <Bot class="size-3.5" /> Ask @ultimate about it
+              <Bot class="size-3.5" /> Ask {from().label}'s @ultimate about it
             </Button>
           )}
         </Show>

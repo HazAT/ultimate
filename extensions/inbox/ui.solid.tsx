@@ -44,5 +44,6 @@ export { InboxSources } from './points.web.ts'
  * urgent. `messages` are its open questions to the user, `items` its open inbox items, `titles` its conversations'
  * titles by id. `open` returns the URL of a conversation or inbox entry (`message:<id>`, `<kind>:<id>`) in its own
  * app, or undefined when this page cannot reach it; `answer`, `dismiss` and `done` act on its own messages and items.
+ * `ask` sends `text` to its own @ultimate as the user's typed input and resolves to that conversation's id.
  */
 export type { InboxSource } from './points.web.ts'

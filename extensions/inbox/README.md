@@ -27,10 +27,13 @@ The Inbox: everything that waits on the user, oldest first, answered in place. I
 - **Other sources**: another place's open questions and items (another Ultimate instance, say) show here as if they
   were local, drawn by the same rows, reading pane, `OwnCard` and answer card, with only the transport plugged in. An
   extension provides the `InboxSources` point (`inbox.sources`): `provide(InboxSources, () => sources)`, each
-  `{ key, label, offline?, urgent?, messages, items, titles, open, answer, dismiss, done }` (`points.web.ts`). Its
+  `{ key, label, offline?, urgent?, messages, items, titles, open, answer, dismiss, done, ask }` (`points.web.ts`). Its
   entries' keys are `<key>/message:<id>` and `<key>/<kind>:<id>`. The answer card sends through `answer` and
   `dismiss` (messages' `MessageSource` context), Done and Dismiss call `done`, and `open({ conversation?, key? })`
-  gives the URL of that place in its own app, or undefined when this page cannot reach it. What reads this page's own
+  gives the URL of that place in its own app, or undefined when this page cannot reach it. **Ask <label>'s @ultimate**
+  (on a to-do, and about a question) sends a pointer (the to-do's id and text, or the message id, asker and its
+  questions) through `ask`, which types it into that source's own @ultimate, and opens that conversation in a new tab;
+  local entries ask the local @ultimate. What reads this page's own
   data stays out: `MessageExtras` (ShowMe's row) is not shown, forwarded images become a line "N images · Open in
   <label>", and a message whose shape this build does not know (a question kind outside the known set, no usable text)
   shows as its text with **Open in <label> to answer**. An `offline` source's entries are read-only.

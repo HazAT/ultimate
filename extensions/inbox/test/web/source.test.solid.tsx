@@ -1,3 +1,4 @@
+import type { ConversationId } from '@earendil-works/pi-durable'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { createSignal, flush, For } from 'solid-js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -88,6 +89,10 @@ const career = (fields: Partial<InboxSource> = {}): InboxSource => ({
   answer: async (...args) => calls.push(['answer', ...args]),
   dismiss: async (...args) => calls.push(['dismiss', ...args]),
   done: async (...args) => calls.push(['done', ...args]),
+  ask: async (...args) => {
+    calls.push(['ask', ...args])
+    return { conversation: 9 as ConversationId }
+  },
   ...fields,
 })
 
@@ -185,4 +190,35 @@ it('dismisses a source question through its source, never the local action', asy
   await press('Dismiss message 5')
   expect(calls).toEqual([['dismiss', 5]])
   expect(harness.actions).toEqual([])
+})
+
+it("asks a source's own @ultimate with a pointer and opens it there, never the local @ultimate", async () => {
+  const tab = { opener: {}, location: { href: '' }, close: vi.fn<() => void>() }
+  vi.stubGlobal('open', () => tab)
+  const todo = {
+    id: 3,
+    kind: 'todo' as const,
+    text: 'Renew the domain',
+    owner: 'user' as const,
+    at: 0,
+  }
+  const source = career({ items: [{ ...todo, conversation: 4 as ConversationId }] })
+  const [question, item] = inboxItems([], [], [], [source])
+  show(question)
+  await press("Ask career's @ultimate about message 5")
+  show(item)
+  await press("Ask career's @ultimate to help with #3")
+  expect(calls).toEqual([
+    [
+      'ask',
+      'About your open question to me, message 5 from #2:\n\n**Where should it sit?**\n\nPick one.\n\nIts questions:\n- Where should it sit?: (a) Sidebar; (b) Status line\n- Land it?',
+    ],
+    ['ask', 'Help me with to-do #3 in your Inbox (from #4): Renew the domain'],
+  ])
+  expect(harness.actions).toEqual([])
+  expect(tab).toMatchObject({
+    opener: null,
+    location: { href: 'http://127.0.0.1:4800/?conversation=9' },
+  })
+  expect(tab.close).not.toHaveBeenCalled()
 })

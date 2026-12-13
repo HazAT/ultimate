@@ -201,6 +201,7 @@ const source = (key: string, fields: Partial<InboxSource>): InboxSource => ({
   answer: async () => undefined,
   dismiss: async () => undefined,
   done: async () => undefined,
+  ask: async () => ({ conversation: 1 as ConversationId }),
   ...fields,
 })
 

@@ -26,6 +26,7 @@ export type InboxSource = {
   answer(messageId: number, reply: Reply, keepalive?: boolean): Promise<unknown>
   dismiss(messageId: number): Promise<unknown>
   done(id: number): Promise<unknown>
+  ask(text: string): Promise<{ conversation: ConversationId }>
 }
 
 export const InboxItems = definePoint<null, InboxItem[]>('inbox.items')
