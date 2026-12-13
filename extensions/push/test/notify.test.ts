@@ -1,21 +1,25 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import type { JsonObject } from '@earendil-works/pi-durable'
+import { parseEntryId } from '../../../lib/ids.shared.ts'
+import { Messages, MessageSent } from '../../messages/api.ts'
+import { SubmissionLanded } from '../../workspaces/api.ts'
 import pushExtension, { actions, docs } from '../server.ts'
 import { context, prepareHarness } from '../../../server/harness.ts'
 import type { OpenHost } from '../../../server/harness.ts'
 import type { PushService } from '../api.ts'
 import type { Push } from '../rules.ts'
-import { openers, temp, until, createTestExtensionHost } from '../../../test/helpers.ts'
+import { openers, temp, until, createTestExtensionHost, eventHost } from '../../../test/helpers.ts'
 
 const sending = vi.hoisted(() => ({
-  sent: [] as { endpoint: string; payload: object }[],
+  sent: [] as { endpoint: string; payload: { tag: string } }[],
   hang: false,
 }))
 vi.mock('../push.ts', () => ({
   sendPush: async (
     subscription: { endpoint: string },
     _key: string,
-    payload: object,
+    payload: { tag: string },
     _urgency: string,
     signal?: AbortSignal,
   ) => {
@@ -45,19 +49,22 @@ const subscription = (endpoint: string) => ({
   origin: 'https://app.example.com',
 })
 
-async function fixture() {
+async function fixture(projectSettings: JsonObject = {}) {
   const home = await temp('ultimate-push-')
   const prepared = await prepareHarness({ home, ultimateRoot: home, userHome: home })
   let service: PushService | undefined
   let current: OpenHost
   const resources = new Map<string, unknown>()
   const lifecycle = openers()
+  const events = eventHost(() => current.harness, 'push')
   const host = createTestExtensionHost({
     ...prepared,
     harness: () => current.harness,
     need: () => ({}),
     implement: (_api: unknown, value: PushService) => (service = value),
-    react: () => {},
+    react: events.react,
+    conversations: () => [],
+    projectSettings: async () => projectSettings,
     onOpen: lifecycle.onOpen,
     notice: (message: string) => {
       throw new Error(message)
@@ -72,11 +79,21 @@ async function fixture() {
     await lifecycle.close()
     current = await prepared.open()
     opened.push(current)
+    const close = current.close.bind(current)
+    current.close = async () => {
+      await lifecycle.close()
+      await events.stop()
+      await close()
+    }
+    await events.start()
     await lifecycle.open()
   }
   await open()
   return {
     host,
+    events,
+    commit: (work: Parameters<OpenHost['harness']['commit']>[0]) =>
+      current.harness.commit(work, context),
     service: () => service!,
     open,
     close: async () => {
@@ -143,4 +160,52 @@ it('delivers a push a crash cut off once the host opens again', async () => {
   expect(await f.delivered()).toBe(1)
   expect(sending.sent).toHaveLength(2)
   expect(sending.sent[1].payload).toMatchObject({ tag: 'shell:3' })
+})
+
+it('pushes only urgent questions in urgent-only mode without filtering PushApi.notify', async () => {
+  const f = await fixture({ push: { only: 'urgent' } })
+  const ctx = { host: f.host } as Parameters<typeof actions.subscribe>[1]
+  await actions.subscribe({ subscription: subscription('https://push.example.com/away') }, ctx)
+  const from = ROOT_CONVERSATION_ID
+  await f.commit(async (tx) => {
+    const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+    for (const id of [1, 2]) {
+      const message = {
+        id,
+        from,
+        to: 'user' as const,
+        text: `Question ${id}`,
+        reply: true,
+        at: 0,
+        state: 'delivered' as const,
+        ...(id === 2 ? { urgent: true as const } : {}),
+      }
+      log.messages.push(message)
+      await f.events.emit(tx, MessageSent, {
+        message: id,
+        from,
+        to: 'user',
+        reply: true,
+        steer: false,
+      })
+    }
+    await f.events.emit(tx, SubmissionLanded, {
+      submission: 'submission',
+      conversationId: from,
+      at: parseEntryId(1),
+      sha: 'tip',
+      base: 'base',
+      target: 'main',
+      lander: from,
+      divergence: 'None',
+      title: 'A landing',
+      commits: [],
+      commitCount: 0,
+      paths: [],
+    })
+  })
+  await until(f.events.settled)
+  await f.service().notify({ ...push, urgency: 'normal' })
+  await f.delivered()
+  expect(sending.sent.map(({ payload }) => payload.tag).toSorted()).toEqual(['message:2', push.tag])
 })

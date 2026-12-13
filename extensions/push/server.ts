@@ -6,6 +6,7 @@ import { rebuiltOnOpen } from '../../lib/errors.shared.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { onCommit } from '../../lib/commits.ts'
 import { readSecret } from '../../lib/secrets.ts'
+import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Overview } from '../conversations/api.ts'
 import { Messages, MessageSent } from '../messages/api.ts'
@@ -138,6 +139,15 @@ const deliver = (host: ExtensionHost) =>
 
 export default function pushExtension(host: ExtensionHost) {
   host.need(SecretsApi)
+  const urgentOnly = async () => {
+    const project = await host.projectSettings()
+    const user = await readSettings(userSettingsPath(host.userHome))
+    for (const { push } of [project, user]) {
+      if (push && typeof push === 'object' && !Array.isArray(push) && Object.hasOwn(push, 'only'))
+        return push.only === 'urgent'
+    }
+    return false
+  }
   const Deliver = deliver(host)
   const pushToHiddenBrowsers = async (tx: Tx, push: Push) => {
     await tx.createTask(Deliver, push, {
@@ -171,7 +181,7 @@ export default function pushExtension(host: ExtensionHost) {
       if (!message) return
       const ultimate = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
       const title = host.conversations().find((each) => each.id === data.from)?.title
-      const push = questionPush(message, ultimate, title)
+      const push = questionPush(message, ultimate, title, await urgentOnly())
       if (push) await pushToHiddenBrowsers(tx, push)
     },
     { from: 'now' },
@@ -179,7 +189,9 @@ export default function pushExtension(host: ExtensionHost) {
   host.react(
     'landings',
     [SubmissionLanded],
-    (tx, { data }) => pushToHiddenBrowsers(tx, landingPush(data)),
+    async (tx, { data }) => {
+      if (!(await urgentOnly())) await pushToHiddenBrowsers(tx, landingPush(data))
+    },
     {
       from: 'now',
     },
@@ -197,7 +209,7 @@ export default function pushExtension(host: ExtensionHost) {
     }
     if (!push || push.tag === last.tag) return
     last.tag = push.tag
-    await pushToHiddenBrowsers(tx, push)
+    if (!(await urgentOnly())) await pushToHiddenBrowsers(tx, push)
   }
   host.onOpen(async (opened) => {
     await committed(pushNewFailure)

@@ -305,13 +305,19 @@ async function fixture(sendGate?: {
         to,
         text: body,
         images,
+        urgent,
         questions = [{ text: 'Go?', kind: 'confirm' }],
         ...rest
       } = JSON.parse(command.slice(5))
       return fauxAssistantMessage(
         [
           to === 'user'
-            ? fauxToolCall('ask', { text: body, questions, ...(images ? { images } : {}) })
+            ? fauxToolCall('ask', {
+                text: body,
+                questions,
+                ...(images ? { images } : {}),
+                ...(urgent === undefined ? {} : { urgent }),
+              })
             : fauxToolCall('message', { to, text: body, ...(images ? { images } : {}), ...rest }),
         ],
         { stopReason: 'toolUse' },
@@ -1649,6 +1655,18 @@ it("keeps a thread's question answered inside the thread out of main", async () 
   expect(await kinds(thread.id)).toContain('board.message')
   expect(await kinds(ROOT_CONVERSATION_ID)).not.toContain('board.answered')
 })
+
+it('stores urgency only when an ask is marked urgent', async () => {
+  const f = await fixture()
+  for (const urgent of [undefined, false, true]) {
+    await f.send('user', `Question (${urgent})`, { urgent })
+    const message = (await f.log())!.messages.at(-1)!
+    expect(message.text).toBe(`Question (${urgent})`)
+    expect(Object.hasOwn(message, 'urgent')).toBe(urgent === true)
+    expect(message.urgent).toBe(urgent || undefined)
+  }
+})
+
 it('keeps one open card per branch: a new ask replaces the old one, still answerable, and conclusion closes both', async () => {
   const f = await fixture()
   const b = await branched(f)

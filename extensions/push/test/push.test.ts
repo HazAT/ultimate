@@ -92,11 +92,11 @@ it('offers Approve only when every question has a recommended answer', () => {
     ],
   })
   const open = questionPush(
-    { ...asked, questions: [{ text: 'Name?', kind: 'text' }] },
+    { ...asked, urgent: true, questions: [{ text: 'Name?', kind: 'text' }] },
     1,
     undefined,
   )
-  expect(open).toMatchObject({ title: '#12', body: 'Name?', message: 7 })
+  expect(open).toMatchObject({ title: '#12', body: 'Name?', message: 7, urgency: 'high' })
   expect(open?.approve).toBeUndefined()
   expect(questionPush({ ...asked, reply: false }, 1, undefined)).toBeUndefined()
 })

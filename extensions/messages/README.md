@@ -94,12 +94,13 @@ reported, or @ultimate after messaging another project, waits on nothing.
 
 ## Asking the user
 
-`ask { text, questions, images? }` asks the user with an answer card in the caller's own conversation and is the
+`ask { text, questions, images?, urgent? }` asks the user with an answer card in the caller's own conversation and is the
 run's final answer; any conversation except a subagent may call it. It stores a reply-expected message to `user` and
 ends the run after its tool round, even beside other calls (an `afterTools` hook returns `{ terminate: true }`). Routing
 reads the ask's `text` as the run's answer (`answer.ts`), so it goes where the run's final answer goes. A codemode script
 cannot call it, since a script cannot end the run. While a user message it has read is open, @ultimate's ask answers it
-and stays open, so it can ask one card after another.
+and stays open, so it can ask one card after another. Set `urgent: true` only when the question cannot wait (an
+incident, an active blocker, or a deadline within hours): it can interrupt the user on their phone if push is enabled.
 
 The message stays open until the user answers it: the answer card, or a typed Reply, whose input reads
 `Answer to message N:` so the asker never guesses which card it answers. Dismissing it sends the sender a one-way

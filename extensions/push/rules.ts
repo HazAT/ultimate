@@ -40,11 +40,13 @@ export function approval(questions: Question[] | undefined) {
 }
 
 export function questionPush(
-  message: Pick<Message, 'id' | 'from' | 'to' | 'reply' | 'text' | 'questions'>,
+  message: Pick<Message, 'id' | 'from' | 'to' | 'reply' | 'text' | 'questions' | 'urgent'>,
   ultimate: number | undefined,
   title: string | undefined,
+  urgentOnly = false,
 ): Push | undefined {
   if (message.to !== 'user' || !message.reply || typeof message.from !== 'number') return undefined
+  if (urgentOnly && !message.urgent) return undefined
   const approve = approval(message.questions)
   const questions = message.questions ?? []
   return {

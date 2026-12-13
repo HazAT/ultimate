@@ -60,6 +60,8 @@ export type Message = {
   remote?: Remote
   /** The questions a reply-expected message to the user asks, answered on its card. */
   questions?: Question[]
+  /** The asker marked this question as needing the user's immediate attention. */
+  urgent?: true
   /**
    * Why a question to the user closed without the user: its asker replaced it with question `replacedBy` (the user
    * may still answer it), or its asker was concluded.

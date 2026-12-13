@@ -7,7 +7,8 @@ with `extensions.enable: ["push"]` in user or project settings.
   question as its text. It has an inline **Reply** (Chrome's text action) and, when every question has a recommended
   answer (or is a yes/no confirmation), **Approve**, which sends those answers. Both call `messages/answer` from the
   service worker without opening the app; a failure replaces the notification with the reason. Answering on any card
-  closes the notification on open devices.
+  closes the notification on open devices. Questions marked `urgent: true` are sent with high Web Push urgency,
+  the same as other questions by default.
 - **A landing** (`workspaces.landed`).
 - **@ultimate's failed run**, read from the conversation overview as the sounds do (`extensions/sounds/cues.web.ts`).
 
@@ -16,6 +17,10 @@ with `extensions.enable: ["push"]` in user or project settings.
   notification on every device with the app open, as an answered question's closes. The closed tags live in the
   root's `push.closed` document (the newest 50), which open pages read; a new `notify` under a closed tag opens it
   again. A `path` of `/?inbox=<key>` opens the Inbox at that item (`extensions/inbox`).
+
+Set `"push": { "only": "urgent" }` in user or project settings to send only urgent questions, not other questions,
+landings, or @ultimate's failed runs. Project settings take precedence and changes apply without restarting.
+This setting does not filter pushes from other extensions through `PushApi.notify`.
 
 A browser that reported the app on screen in the last 15 s gets nothing. Tapping a notification opens its
 conversation, a question's at the question.

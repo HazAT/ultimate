@@ -54,6 +54,7 @@ export async function send(
     images?: ImagesRef
     dismiss?: boolean
     questions?: Question[]
+    urgent?: boolean
   },
   ctx: Context,
   options: {
@@ -184,6 +185,7 @@ export async function send(
       ...(callId === undefined ? {} : { call: callId }),
       ...(images ? { images } : {}),
       ...(questions ? { questions } : {}),
+      ...(input.urgent ? { urgent: true as const } : {}),
       ...(report ? { report: true as const } : {}),
       ...(options.routed === undefined ? {} : { routed: options.routed }),
       ...(via ? { via } : {}),
