@@ -399,6 +399,46 @@ export function withDefaultTimeout(code: string) {
   return parsed.code.startsWith('\n') ? `${line}${parsed.code}` : `${line}\n${parsed.code}`
 }
 
+function isScriptTypeError(result: ToolExecutionResult) {
+  if (!result.isError) return false
+  const text = result.output?.findLast((item) => item.type === 'text')?.text
+  if (!text) return false
+  const marker = text.lastIndexOf('Script error:\n')
+  return marker !== -1 && text.slice(marker + 'Script error:\n'.length).startsWith('TypeError:')
+}
+
+function unawaitedUltimateCall(code: string, names: readonly string[]) {
+  const pattern = new RegExp(`\\bultimate\\.(${names.join('|')})\\s*\\(`, 'g')
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(code))) {
+    const before = code.slice(0, match.index)
+    const lineStart = before.lastIndexOf('\n') + 1
+    if (/(?:^|[\s;])\/\//.test(before.slice(lineStart))) continue
+    if (!/\bawait\s+$/.test(before)) return `ultimate.${match[1]}`
+  }
+  return undefined
+}
+
+function withAwaitHint(
+  code: unknown,
+  result: ToolExecutionResult,
+  helperNames: readonly string[],
+): ToolExecutionResult | undefined {
+  if (typeof code !== 'string' || !isScriptTypeError(result)) return undefined
+  const missed = unawaitedUltimateCall(code, helperNames)
+  if (!missed) return undefined
+  return {
+    ...result,
+    output: [
+      ...(result.output ?? []),
+      {
+        type: 'text',
+        text: `Hint: missing await on ultimate.*? All ultimate.* globals return promises (saw unawaited ${missed}()).`,
+      },
+    ],
+  }
+}
+
 export default function codemode(host: ExtensionHost) {
   const sandbox = host.resource('codemode.sandbox', () => {
     const created = new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 })
@@ -406,6 +446,7 @@ export default function codemode(host: ExtensionHost) {
     return created
   })
   const ultimateHelpers = helpers(host)
+  const helperNames = ultimateHelpers.map(({ name }) => name)
   const helperCallsByTask = new Map<TaskId, Call[]>()
   const globals: CodemodeGlobal[] = ultimateHelpers.map((helper) => ({
     name: `ultimate.${helper.name}`,
@@ -646,8 +687,9 @@ export default function codemode(host: ExtensionHost) {
             : undefined
         },
         afterTool: async (call, result, api) => {
-          if (topLevelCodemode(call)) await summarize(api, call, result)
-          return undefined
+          if (!topLevelCodemode(call)) return undefined
+          await summarize(api, call, result)
+          return withAwaitHint(call.arguments.code, result, helperNames)
         },
       }),
     ],
@@ -686,10 +728,10 @@ export default function codemode(host: ExtensionHost) {
         return [
           'Use codemode for dependent/parallel calls, filtered results or introspection; single calls use tools directly.' +
             ' Only text(), image() and return values enter context; filter to concise findings.' +
-            ' Discover extension contracts with ultimate.apis() and read one with ultimate.api(name); act on them through tools.action({extension, action, args}).' +
+            ' Discover extension contracts with await ultimate.apis() and read one with await ultimate.api(name); act on them through await tools.action({extension, action, args}).' +
             ' A subagent started from a script runs in the background; wait for it at top level.',
           `A script makes at most ${MAX_MODEL_CALLS} models.classify/generateImages calls; its result ends with a usage line. A script resumes after a restart; keep long-run progress with store() so a later call can continue.`,
-          `Globals over the whole harness (each result is journaled):\n${reference}\nTo change any of it: \`tools.action\` calls every action the UI calls, \`tools.setDoc\` replaces a document and \`tools.sql\` runs SQL on the live database.\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
+          `Globals over the whole harness (all return promises; each result is journaled):\n${reference}\nTo change any of it: \`tools.action\` calls every action the UI calls, \`tools.setDoc\` replaces a document and \`tools.sql\` runs SQL on the live database.\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
           sameTools,
           scriptOnly,
         ]

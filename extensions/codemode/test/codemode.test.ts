@@ -973,3 +973,48 @@ it('gives a script without timeout_ms a 60 s deadline, which stops a spinning sc
   const explicit = '// @options: {"timeout_ms":5}\nreturn 1'
   expect(withDefaultTimeout(explicit)).toBe(explicit)
 })
+
+it('marks ultimate.* globals as returning promises and hints on TypeError when await is missed', async () => {
+  const { server } = await fixture()
+  const agent = await server.root.agent(context)
+  const section = server.host.registry.snapshot().extension('codemode')!.sections![0]
+  const guidance = await section.render(
+    { conversationId: server.root.id, agent } as Parameters<typeof section.render>[0],
+    context,
+  )
+  expect(guidance).toContain('Globals over the whole harness (all return promises;')
+  expect(guidance).toContain('await ultimate.apis()')
+
+  const unawaitedMethod = await run(
+    server,
+    'const list = ultimate.conversations(); return list.filter((c) => c.id > 0);',
+  )
+  expect(unawaitedMethod.data.isError).toBe(true)
+  expect(unawaitedMethod.output).toContain('TypeError:')
+  expect(unawaitedMethod.output).toContain('missing await on ultimate.*?')
+  expect(unawaitedMethod.output).toContain('ultimate.conversations()')
+
+  const unawaitedIter = await run(
+    server,
+    'for (const entry of ultimate.entries(1)) { text(entry.id); }',
+  )
+  expect(unawaitedIter.data.isError).toBe(true)
+  expect(unawaitedIter.output).toContain('TypeError:')
+  expect(unawaitedIter.output).toContain('missing await on ultimate.*?')
+  expect(unawaitedIter.output).toContain('ultimate.entries()')
+
+  const awaitedTypeError = await run(
+    server,
+    'const list = await ultimate.conversations(); return list.notAFunction();',
+  )
+  expect(awaitedTypeError.data.isError).toBe(true)
+  expect(awaitedTypeError.output).toContain('TypeError:')
+  expect(awaitedTypeError.output).not.toContain('missing await on ultimate.*')
+
+  const nonTypeError = await run(
+    server,
+    'const list = ultimate.conversations(); throw new Error("boom");',
+  )
+  expect(nonTypeError.data.isError).toBe(true)
+  expect(nonTypeError.output).not.toContain('missing await on ultimate.*')
+})
