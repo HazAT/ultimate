@@ -1,6 +1,5 @@
 ---
 name: reviewer
-model: claude-code/claude-opus-5-5
 addTools: [diff_scan]
 ---
 
