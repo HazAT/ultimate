@@ -657,6 +657,27 @@ it('summarises values: secret keys redacted, long values cut, unserializable sai
   expect(summary(undefined)).toBe(undefined)
 })
 
+it('records no credential of a models argument, nor of credential-named fields at any depth', async () => {
+  const refresh = 'ghu_' + 'r'.repeat(36)
+  const access = 'tid=' + 'a'.repeat(32)
+  class FileCredentialStore {
+    readState = { data: { 'github-copilot': { type: 'oauth', refresh, access, expires: 1 } } }
+  }
+  const models = createModels({ credentials: new FileCredentialStore() as never })
+  const trace = callTrace(join(await temp(), 'trace.sqlite'))
+  trace.open()
+  const callee = { kind: 'service', caller: 'a', callee: 'conversations' } as const
+  trace.run({ ...callee, name: 'conversations.askSummaryModel', args: [models, 'prompt'] }, () => 1)
+  const login = { 'github-copilot': { type: 'oauth', refresh, access }, Credentials: { refresh } }
+  trace.run({ ...callee, name: 'x.store', args: [login, 'refresh the access list'] }, () => 1)
+  const [asked, stored] = trace.reader.query()
+  expect(asked.args).toBe('["[ModelsImpl]","prompt"]')
+  expect(stored.args).toBe(
+    '[{"github-copilot":{"type":"oauth","refresh":"[redacted]","access":"[redacted]"},"Credentials":"[redacted]"},"refresh the access list"]',
+  )
+  trace.close()
+})
+
 type Execute = (
   args: object,
   api: { conversationId: number; taskId: number; callId: string },
