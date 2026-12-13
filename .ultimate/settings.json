@@ -18,6 +18,7 @@
       { "command": "pnpm check", "timeout": 120 },
       { "command": "pnpm test:affected", "timeout": 900 }
     ],
-    "push": "origin"
+    "push": "origin",
+    "quietWait": 600
   }
 }

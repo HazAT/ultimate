@@ -156,8 +156,11 @@ and the fix. They never block a landing. `node scripts/refs.ts [project]` lists 
 line of `.ultimate/refs-ignore`, as written; a line naming a file accepts all its references. One file, no inline
 markers, so the exceptions of a project are reviewed in one place and the scanned Markdown stays clean.
 
-Settings (`.ultimate/settings.json`), both optional:
-`"lander": { "checks": ["pnpm check", [{ "command": "pnpm test", "timeout": 180 }, "pnpm test:e2e"]], "push": "origin" }`.
+Settings (`.ultimate/settings.json`), all optional:
+`"lander": { "checks": ["pnpm check", [{ "command": "pnpm test", "timeout": 180 }, "pnpm test:e2e"]], "push": "origin", "quietWait": 600 }`.
+With `quietWait`, a check that is about to run first waits, at most that many seconds, while the 1-minute load average
+is above the core count, so outside load does not fail its tests on timeouts; the card shows `waiting for a quieter
+machine (load 210 / 18 cores)`.
 Anything that must follow every landing (a deploy, a notification) is an automation on `workspaces.landed`.
 
 ### Events

@@ -8,14 +8,14 @@ import type {
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { mkdir, readdir, realpath, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { availableParallelism, loadavg, tmpdir } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { copyJson } from '@earendil-works/chord/json'
 import type { Context } from '@earendil-works/chord/context'
 import { withAbortSignal } from '@earendil-works/chord/context'
 import { defineTask, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import { debounce, deadline } from '../../lib/timers.shared.ts'
+import { debounce, deadline, pace } from '../../lib/timers.shared.ts'
 import { contains, git, slowGitTimeoutMs } from '../../lib/git.ts'
 import { overshadowed, retriedLater } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
@@ -130,6 +130,7 @@ type ConcurrentCheckGroup = Check[]
 type Settings = {
   checks: (Check | ConcurrentCheckGroup)[]
   push?: string
+  quietWait?: Seconds
 }
 const maxTargetMoveAttempts = 3
 type CheckLimits = { stall: Seconds; total: Seconds }
@@ -140,6 +141,25 @@ export const limitsFor = (check: Check, limits: CheckLimits): CheckLimits =>
     : { stall: Math.min(limits.stall, check.timeout), total: check.timeout }
 const vitestFailureLine = /^\s*(FAIL|×|✗)\s/
 const queuedLine = 'Waiting for the whole test run'
+
+const quietBeatMs = 15_000
+export async function waitForQuietMachine(
+  maxSeconds: Seconds,
+  signal: AbortSignal,
+  announce: (text: string) => Promise<unknown>,
+  sample = () => ({ load: loadavg()[0], cores: availableParallelism() }),
+) {
+  const giveUpAt = Date.now() + maxSeconds * 1000
+  let announced = false
+  for (;;) {
+    const { load, cores } = sample()
+    if (load <= cores || Date.now() >= giveUpAt) return
+    if (!announced)
+      await announce(`waiting for a quieter machine (load ${Math.round(load)} / ${cores} cores)`)
+    announced = true
+    await pace(quietBeatMs, signal)
+  }
+}
 
 export const checkPids = (home: string) => join(home, 'lander-checks')
 export const sweepChecks = async (home: string) => {
@@ -268,7 +288,7 @@ const parseCheck = (value: unknown): Check | undefined => {
 }
 export const landerSettings = async (host: Pick<Host, 'projectSettings'>): Promise<Settings> => {
   const lander = (await host.projectSettings()).lander as
-    | { checks?: unknown; push?: unknown }
+    | { checks?: unknown; push?: unknown; quietWait?: unknown }
     | undefined
   const entries = lander?.checks ?? []
   const checks = Array.isArray(entries)
@@ -286,11 +306,15 @@ export const landerSettings = async (host: Pick<Host, 'projectSettings'>): Promi
     )
   if (lander?.push !== undefined && typeof lander.push !== 'string')
     throw new Error('lander.push must be a remote name')
+  const quietWait = lander?.quietWait
+  if (quietWait !== undefined && !(typeof quietWait === 'number' && quietWait > 0))
+    throw new Error('lander.quietWait must be a number of seconds above 0')
   const pushOutsidePreview =
     lander?.push && !process.env.ULTIMATE_PREVIEW_BRANCH ? lander.push : undefined
   return {
     checks: checks as Settings['checks'],
     ...(pushOutsidePreview ? { push: pushOutsidePreview } : {}),
+    ...(quietWait ? { quietWait } : {}),
   }
 }
 const lines = (text: string) => text.split('\n').filter(Boolean)
@@ -617,6 +641,7 @@ export function createLander(
     expectedHead: string,
     check: Check,
     key: string,
+    quietWait: Seconds | undefined,
   ) => {
     const memoized = await run.runtime.memo<{ failure?: string }>(key, run.context)
     if (memoized) return memoized
@@ -645,6 +670,8 @@ export function createLander(
       })
       return run.runtime.memo<{ failure?: string }>(key, {}, run.context)
     }
+    if (quietWait)
+      await waitForQuietMachine(quietWait, run.runtime.signal, (text) => step(run, text))
     await step(run, `checking: ${check.command}`, { runs: check.command })
     const began = performance.now()
     const ran = await runLanderCheck(
@@ -800,6 +827,7 @@ export function createLander(
                     mergedBeforeChecks.sha,
                     check,
                     `check-result:${id}:${attempt}:${Array.isArray(group) ? `${position}.${member}` : position}`,
+                    settings.quietWait,
                   ),
                 ),
               )

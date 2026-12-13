@@ -5,7 +5,7 @@ import { withAbortSignal } from '@earendil-works/chord/context'
 import { afterEach, expect, it, vi } from 'vitest'
 import { context } from '../../../server/harness.ts'
 import { runGroup } from '../../../lib/process-group.ts'
-import { landerSettings, limitsFor, runLanderCheck as run } from '../lander.ts'
+import { landerSettings, limitsFor, runLanderCheck as run, waitForQuietMachine } from '../lander.ts'
 
 vi.mock('../../../lib/process-group.ts', () => ({ runGroup: vi.fn<typeof runGroup>() }))
 const runLanderCheck = (
@@ -115,6 +115,31 @@ it('names the failed tests of a check that exits nonzero', async () => {
   expect('cause' in ran && ran.cause).toBe(
     'exit 1: solid-dom test/models.test.ts > falls back on logout',
   )
+})
+
+it('waits for a quieter machine before a check, announcing it once, and gives up at its limit', async () => {
+  vi.useFakeTimers()
+  const announced: string[] = []
+  const announce = async (text: string) => void announced.push(text)
+  const loads = [210, 40, 12]
+  const quieted = waitForQuietMachine(600, new AbortController().signal, announce, () => ({
+    load: loads.shift()!,
+    cores: 18,
+  }))
+  await vi.advanceTimersByTimeAsync(30_000)
+  await quieted
+  expect(announced).toEqual(['waiting for a quieter machine (load 210 / 18 cores)'])
+  expect(loads).toEqual([])
+
+  let samples = 0
+  const busy = waitForQuietMachine(60, new AbortController().signal, announce, () => {
+    samples++
+    return { load: 210, cores: 18 }
+  })
+  await vi.advanceTimersByTimeAsync(60_000)
+  await busy
+  expect(samples).toBe(5)
+  expect(vi.getTimerCount()).toBe(0)
 })
 
 const settings = (checks: unknown) =>
