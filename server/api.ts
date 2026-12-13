@@ -1,3 +1,4 @@
+import { sliceWhole } from '../lib/format.shared.ts'
 import { parseConversationId, parseEntryId, offsetEntryId } from '../lib/ids.shared.ts'
 import type {
   ConversationId,
@@ -250,8 +251,8 @@ async function runAction(
     const clientLeft = controller.signal.aborted
     const aborted = clientLeft || (error as Error)?.name === 'AbortError'
     if (!aborted) console.error(`Extension action ${name}/${key}:`, error)
-    const userFacingActionError = (error instanceof Error ? error.message : String(error)).slice(
-      0,
+    const userFacingActionError = sliceWhole(
+      error instanceof Error ? error.message : String(error),
       500,
     )
     const current = clientLeft ? true : publish({ error: userFacingActionError, status: 500 })

@@ -1,3 +1,4 @@
+import { sliceWholeEnd } from '../../lib/format.shared.ts'
 import type { JsonObject } from '@earendil-works/pi-durable'
 import { exec as execWithClosedInput } from '../../lib/exec.ts'
 
@@ -25,7 +26,7 @@ export async function setup(
     } catch (error) {
       const output = error as Error & { stdout?: string; stderr?: string }
       throw new Error(
-        `Worktree setup failed: ${command}\n${`${output.stdout ?? ''}${output.stderr ?? ''}${output.message}`.slice(-4000)}`,
+        `Worktree setup failed: ${command}\n${sliceWholeEnd(`${output.stdout ?? ''}${output.stderr ?? ''}${output.message}`, 4000)}`,
         { cause: error },
       )
     }

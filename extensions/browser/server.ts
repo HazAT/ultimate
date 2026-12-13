@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { access, mkdir, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -133,7 +134,7 @@ async function namingMatches(page: Page, selector: string, error: unknown): Prom
       matches
         .nth(index)
         .ariaSnapshot()
-        .then((snapshot) => snapshot.split('\n')[0].replace(/^- /, '').slice(0, 120)),
+        .then((snapshot) => sliceWhole(snapshot.split('\n')[0].replace(/^- /, ''), 120)),
     ),
   )
   throw new Error(

@@ -1,3 +1,4 @@
+import { sliceWhole } from '../lib/format.shared.ts'
 import type {
   ConversationId,
   EntryId,
@@ -89,7 +90,7 @@ function toolError(result: ToolExecutionResult) {
   ].join('\n')
   return text.length <= SUMMARY_CHARACTER_LIMIT
     ? text
-    : text.slice(0, SUMMARY_CHARACTER_LIMIT) + '…'
+    : sliceWhole(text, SUMMARY_CHARACTER_LIMIT) + '…'
 }
 
 export function summary(value: unknown) {
@@ -99,13 +100,13 @@ export function summary(value: unknown) {
     const text = JSON.stringify(value, (key, item: unknown) => {
       if (budget <= 0) return undefined
       if (key && SECRET.test(key)) item = '[redacted]'
-      if (typeof item === 'string' && item.length > budget) item = item.slice(0, budget)
+      if (typeof item === 'string' && item.length > budget) item = sliceWhole(item, budget)
       budget -= key.length + (item && typeof item === 'object' ? 2 : String(item).length)
       return item
     })
     return text === undefined || text.length <= SUMMARY_CHARACTER_LIMIT
       ? text
-      : text.slice(0, SUMMARY_CHARACTER_LIMIT) + '…'
+      : sliceWhole(text, SUMMARY_CHARACTER_LIMIT) + '…'
   } catch {
     return '[unserializable]'
   }

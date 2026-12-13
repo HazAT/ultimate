@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import type { GeminiVoice } from './refs.ts'
 
 const MODEL = 'gemini-3.8-flash-tts'
@@ -34,7 +35,7 @@ export async function geminiSpeech(
   })
   const body = await response.text()
   if (!response.ok) {
-    const message = /"message":\s*"([^"]*)"/.exec(body)?.[1] ?? body.slice(0, 200)
+    const message = /"message":\s*"([^"]*)"/.exec(body)?.[1] ?? sliceWhole(body, 200)
     throw new Error(`Gemini voice: HTTP ${response.status}${message ? `: ${message}` : ''}`)
   }
   const audio = (JSON.parse(body) as Interaction).steps

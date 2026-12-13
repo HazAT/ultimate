@@ -657,6 +657,11 @@ it('summarises values: secret keys redacted, long values cut, unserializable sai
   expect(summary(undefined)).toBe(undefined)
 })
 
+it('drops a partial emoji from a capped trace summary', () => {
+  const prefix = 'a'.repeat(298)
+  expect(summary(`${prefix}😀😀`)).toBe(`"${prefix}…`)
+})
+
 type Execute = (
   args: object,
   api: { conversationId: number; taskId: number; callId: string },

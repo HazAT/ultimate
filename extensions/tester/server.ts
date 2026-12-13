@@ -19,7 +19,7 @@ import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { implementAction } from '../../lib/actions.ts'
 import { exec } from '../../lib/exec.ts'
-import { formatAgo, formatDuration } from '../../lib/format.shared.ts'
+import { formatAgo, formatDuration, sliceWhole, sliceWholeEnd } from '../../lib/format.shared.ts'
 import { contains, git } from '../../lib/git.ts'
 import { logTail } from '../../lib/log-tail.ts'
 import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
@@ -196,7 +196,7 @@ async function noAffectedTests(select: string, commit: string, cwd: string, sign
     !files.every((list) => Array.isArray(list))
   )
     throw new Error(
-      `it printed ${stdout.slice(0, 200)}, not {"whole": {"suites": [...]}, "files": {...}}`,
+      `it printed ${sliceWhole(stdout, 200)}, not {"whole": {"suites": [...]}, "files": {...}}`,
     )
   return !selected.whole.suites.length && files.every((list) => !list.length)
 }
@@ -314,12 +314,12 @@ export default function tester(
       const onOutput = (text: string) => {
         silent()
         if (!logFailed) out.write(text)
-        tail = (tail + text).slice(-8000)
+        tail = sliceWholeEnd(tail + text, 8000)
         const lines = (partial + text).split('\n')
-        partial = lines.pop()!.slice(-1000)
+        partial = sliceWholeEnd(lines.pop()!, 1000)
         for (const line of lines) {
           const plain = stripVTControlCharacters(line).trim()
-          if (failureLine.test(plain)) failed.add(plain.slice(0, 300))
+          if (failureLine.test(plain)) failed.add(sliceWhole(plain, 300))
         }
       }
       silent()
@@ -347,7 +347,7 @@ export default function tester(
     const stalled = idle.signal.aborted
       ? `Stopped: no output for ${formatDuration(idleMs)}. A suite that is quiet longer sets tester.idleTimeout (seconds) in .ultimate/settings.json.`
       : undefined
-    const lastLines = tail.trimEnd().split('\n').slice(-20).join('\n').slice(-4000)
+    const lastLines = sliceWholeEnd(tail.trimEnd().split('\n').slice(-20).join('\n'), 4000)
     return {
       run,
       command,
@@ -420,7 +420,7 @@ export default function tester(
               return deliver(reused(earlier, run, earlier.commit.slice(0, 7)))
           } catch (error) {
             runtime.signal.throwIfAborted()
-            note = `Not reused: the selector \`${select}\` failed: ${error instanceof Error ? error.message.slice(0, 500) : String(error)}`
+            note = `Not reused: the selector \`${select}\` failed: ${error instanceof Error ? sliceWhole(error.message, 500) : String(error)}`
           }
         await runtime.commit(
           () => ({ status: 'running', checkpoint: { phase: 'run', ...(note ? { note } : {}) } }),
@@ -560,7 +560,7 @@ export default function tester(
             ])
       const { tree, commit, prefix } = await snapshot(cwd).catch((error: unknown) => {
         throw new Error(
-          `\`test\` keys its runs by a Git snapshot of ${cwd}, which failed (${String(error).slice(0, 300)}); outside a Git checkout with a commit, run it in bash with testReason.`,
+          `\`test\` keys its runs by a Git snapshot of ${cwd}, which failed (${sliceWhole(String(error), 300)}); outside a Git checkout with a commit, run it in bash with testReason.`,
           { cause: error },
         )
       })

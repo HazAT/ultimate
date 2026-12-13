@@ -20,7 +20,7 @@ import { contains, git, slowGitTimeoutMs } from '../../lib/git.ts'
 import { overshadowed, retriedLater } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
 import { installOwed, installOwedPackages } from '../../lib/packages.ts'
-import { formatAgo, formatDuration } from '../../lib/format.shared.ts'
+import { formatAgo, formatDuration, sliceWhole, sliceWholeEnd } from '../../lib/format.shared.ts'
 import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import { landingWeight } from '../../lib/token-weight.ts'
 import { formatStaleRef, projectFiles, staleRefs, touchedBy } from '../../lib/stale-refs.ts'
@@ -208,12 +208,12 @@ export async function runLanderCheck(
     }
   }
   const onOutput = (text: string) => {
-    output = (output + text).slice(-3000)
+    output = sliceWholeEnd(output + text, 3000)
     const split = (partial + text).split('\n')
-    partial = split.pop()!.slice(-1000)
+    partial = sliceWholeEnd(split.pop()!, 1000)
     for (const line of split) {
       const plain = stripVTControlCharacters(line).trim()
-      if (vitestFailureLine.test(plain)) failed.add(plain.slice(0, 300))
+      if (vitestFailureLine.test(plain)) failed.add(sliceWhole(plain, 300))
       if (plain) countTotal(plain.startsWith(queuedLine))
     }
     stallDeadline()
@@ -239,7 +239,7 @@ export async function runLanderCheck(
     if (exit.code !== 0) return report(`exit ${exit.code}`, 'Failed tests:')
     const tail = output.trimEnd().split('\n').slice(-20).join('\n')
     const last = lines(stripVTControlCharacters(output)).findLast((line) => line.trim())
-    return { summary: last?.trim().slice(0, 200), tail }
+    return { summary: last === undefined ? undefined : sliceWhole(last.trim(), 200), tail }
   } finally {
     stallDeadline.cancel()
     cancelTotal()
@@ -296,9 +296,10 @@ export const landerSettings = async (host: Pick<Host, 'projectSettings'>): Promi
 const lines = (text: string) => text.split('\n').filter(Boolean)
 const failure = (error: unknown) => {
   const output = error as Error & { stdout?: string; stderr?: string }
-  return `${output.stdout ?? ''}${output.stderr ?? ''}${output.stdout || output.stderr ? '' : output.message}`
-    .trim()
-    .slice(-3000)
+  return sliceWholeEnd(
+    `${output.stdout ?? ''}${output.stderr ?? ''}${output.stdout || output.stderr ? '' : output.message}`.trim(),
+    3000,
+  )
 }
 const installHint =
   'pnpm install failed in the host clone: run `pnpm install --frozen-lockfile` there before restarting.'

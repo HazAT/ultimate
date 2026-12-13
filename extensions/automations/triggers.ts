@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
@@ -63,15 +64,16 @@ const offers = (list: string[] | { remove?: string[] } | undefined, name: string
 function summary(event: EventRecord): string {
   const data = event.data as Record<string, unknown>
   if (event.name === 'workspaces.landed')
-    return `${event.name} ${String(data.sha).slice(0, 7)} ${JSON.stringify(data.title)}`.slice(
-      0,
+    return sliceWhole(
+      `${event.name} ${String(data.sha).slice(0, 7)} ${JSON.stringify(data.title)}`,
       200,
     )
-  return `${event.name} {${Object.entries(data)
-    .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
-    .join(' ')}}`
-    .replace(/\s+/g, ' ')
-    .slice(0, 200)
+  return sliceWhole(
+    `${event.name} {${Object.entries(data)
+      .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
+      .join(' ')}}`.replace(/\s+/g, ' '),
+    200,
+  )
 }
 
 export function triggers(

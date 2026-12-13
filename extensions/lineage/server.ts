@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import type {
   CompactionResult,
   ConversationId,
@@ -76,7 +77,7 @@ function contentText(content: Message['content']) {
 function transcriptLineWithoutThinking(message: Message) {
   if (message.role === 'user') return `[User]: ${contentText(message.content)}`
   if (message.role === 'toolResult')
-    return `[Tool result]: ${contentText(message.content).slice(0, TRANSCRIPT_TOOL_RESULT_CHARS)}`
+    return `[Tool result]: ${sliceWhole(contentText(message.content), TRANSCRIPT_TOOL_RESULT_CHARS)}`
   if (message.role !== 'assistant') return ''
   const said = message.content.flatMap((part) => (part.type === 'text' ? [part.text] : []))
   const calls = message.content.flatMap((part) =>
@@ -237,7 +238,7 @@ export const BranchReceipts = defineDoc<{ branches: Record<string, ConversationI
 
 function oneLine(text: string, max: number) {
   const flat = text.replace(/\s+/g, ' ').trim()
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
+  return flat.length > max ? `${sliceWhole(flat, max - 1)}…` : flat
 }
 
 function intentLine(prompt: string, title?: string) {

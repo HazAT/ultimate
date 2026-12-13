@@ -32,3 +32,13 @@ export function formatAgo(at: number, now = Date.now(), { ago = false } = {}): s
       : { month: 'short', year: '2-digit' },
   )
 }
+
+export function sliceWhole(text: string, max: number): string {
+  const cut = text.slice(0, max)
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut
+}
+
+export function sliceWholeEnd(text: string, max: number): string {
+  const cut = text.slice(Math.max(0, text.length - max))
+  return /^[\uDC00-\uDFFF]/.test(cut) ? cut.slice(1) : cut
+}

@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../../lib/format.shared.ts'
 import { CompactionEntry } from '@earendil-works/pi-durable'
 import type { EntryRecord, ToolSlot } from '@earendil-works/pi-durable'
 import type { AssistantMessage, ThinkingContent, ToolCall } from '@earendil-works/pi-ai'
@@ -359,11 +360,13 @@ function ThinkingBlock(props: { run: TimedThinking[]; streaming: boolean }) {
   const preview = () => {
     const first = props.run.find((thinking) => !thinking.redacted && thinking.thinking)
     return first && (elapsed() ?? 0) >= PREVIEW_AFTER_MS
-      ? first.thinking
-          .replace(/[*_`#>]/g, '')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 200)
+      ? sliceWhole(
+          first.thinking
+            .replace(/[*_`#>]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim(),
+          200,
+        )
       : undefined
   }
   return (

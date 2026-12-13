@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { spawn } from '../../lib/spawn.ts'
 
 const MAX_AUDIO_BYTES = 24000 * 2 * 60
@@ -60,15 +61,15 @@ export function speakCommand(command: string[], text: string, signal: AbortSigna
         return fail(new Error('Narrator command audio exceeds 60 seconds'))
       chunks.push(chunk)
     })
-    child.stderr.on('data', (chunk: Buffer) => {
-      stderr = (stderr + chunk.toString()).slice(0, 4096)
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      if (stderr.length < 4096) stderr += chunk
     })
     child.on('close', (code) => {
       signal.removeEventListener('abort', abort)
-      if (code !== 0)
-        return reject(
-          new Error(`Narrator command exited ${code}${stderr.trim() ? `: ${stderr.trim()}` : ''}`),
-        )
+      if (code !== 0) {
+        const reason = sliceWhole(stderr, 4096).trim()
+        return reject(new Error(`Narrator command exited ${code}${reason ? `: ${reason}` : ''}`))
+      }
       try {
         resolve(pcmOf(Buffer.concat(chunks)))
       } catch (error) {

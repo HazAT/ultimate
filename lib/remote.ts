@@ -1,3 +1,4 @@
+import { sliceWhole } from './format.shared.ts'
 import { machineHostname } from './machine.ts'
 import type { JsonValue } from '@earendil-works/chord/json'
 import { cloudConfig } from './cloud.ts'
@@ -147,7 +148,7 @@ export async function postAction(
     try {
       return JSON.parse(text) as { result?: unknown; error?: string }
     } catch {
-      return { error: text.slice(0, 200) }
+      return { error: sliceWhole(text, 200) }
     }
   })()
   if (response.status === 403)

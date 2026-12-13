@@ -15,6 +15,7 @@ import {
   summaryBehavior,
   setAutomaticSummaries,
   askSummaryModel,
+  summaryInput,
 } from '../summary.ts'
 import { SummaryDiscarded } from '../entries.shared.ts'
 import { held, launch, luna, work } from './conversations-summary-helpers.ts'
@@ -254,10 +255,26 @@ it.each(['none', 'legacy'])(
   },
 )
 
+it('keeps whole characters when capping the previous summary and the recent transcript', () => {
+  const prefix = 'a'.repeat(419)
+  const recent = 'b'.repeat(2391)
+  const input = summaryInput(
+    ['😀'.repeat(100), ...Array<string>(5).fill(recent)].map((content) => ({
+      role: 'user' as const,
+      content,
+      timestamp: 0,
+    })),
+    `${prefix}😀`,
+  )
+  const [previous, , transcript] = input.split('\n\n', 3)
+  expect([previous, transcript]).toEqual([`Previous summary: ${prefix}`, '😀😀'])
+})
+
 it.each([
   ['  Conversation\n sidebar\t rendering extra words  ', 'Conversation sidebar rendering'],
   ['ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890 extra words', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ123456'],
   ['Conversation-specific Rendering UI', 'Conversation-specific Rendering'],
+  [`${'a'.repeat(31)}😀 title`, 'a'.repeat(31)],
   ['', undefined],
   [' \n\t ', undefined],
   [null, undefined],

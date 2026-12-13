@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { createHash } from 'node:crypto'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import {
@@ -169,7 +170,7 @@ export default function classify(host: ExtensionHost) {
         signal,
       })
       if (!response.ok) {
-        const error = `TypeSafe ${response.status}: ${(await response.text()).slice(0, 1000)}`
+        const error = `TypeSafe ${response.status}: ${sliceWhole(await response.text(), 1000)}`
         await pause(key, response.status)
         throw new Error(error)
       }

@@ -281,6 +281,7 @@ it('a clause longer than one request allows is split at a word boundary', () => 
   expect(parts.every((part) => part.length <= 2000)).toBe(true)
   expect(parts.join('')).toBe(long)
   expect(parts[0].endsWith('word ')).toBe(true)
+  expect(clauses(`${'a'.repeat(1999)}😀b`)).toEqual(['a'.repeat(1999), '😀b'])
   expect(clauses(`${'a'.repeat(1999)}\t${'b'.repeat(2000)}`)).toEqual([
     `${'a'.repeat(1999)}\t`,
     'b'.repeat(2000),

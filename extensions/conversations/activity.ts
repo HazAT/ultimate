@@ -1,3 +1,4 @@
+import { sliceWhole } from '../../lib/format.shared.ts'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { ConversationId, Cursor } from '@earendil-works/pi-durable'
 import { isInput } from '../../lib/entries.shared.ts'
@@ -35,7 +36,7 @@ export function activityBehavior(
         cursor = page.next
       } while (cursor !== undefined && (inputAt === undefined || answerAt === undefined))
     }
-    const inputTitle = title ? title.replace(/\s+/g, ' ').slice(0, 160) : undefined
+    const inputTitle = title ? sliceWhole(title.replace(/\s+/g, ' '), 160) : undefined
     const previous = await host.harness().snapshot(host.metadata, id, context)
     const inheritedInputIsOlder =
       previous?.inputAt !== undefined && (inputAt === undefined || inputAt < previous.inputAt)
