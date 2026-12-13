@@ -336,6 +336,7 @@ type CommittedDeliveryDecision = {
   headline: string
   outcome: WorkspaceIndex['results'][string]
   concluded: boolean
+  underway?: string
   starter?: ConversationId
 }
 type ConcludedBranchRelease = { phase: 'release'; conversationId: ConversationId }
@@ -382,7 +383,7 @@ export function createLander(
   serializeSourceWrites: SerializeSourceWrites,
   after: {
     starter: (id: ConversationId, context: Context) => Promise<ConversationId | undefined>
-    working: (tx: Tx, id: ConversationId) => Promise<boolean>
+    working: (tx: Tx, id: ConversationId) => Promise<string | undefined>
     conclude: (tx: Tx, id: ConversationId) => Promise<void>
     ownerIn: (tx: Tx, id: ConversationId) => Promise<ConversationId>
     release: (id: ConversationId, context: Context) => Promise<unknown>
@@ -935,10 +936,11 @@ export function createLander(
         const starter = await after.starter(branch, context)
         await runtime.commit(async (tx) => {
           let concludedInThisCommit = false
+          let underway: string | undefined
           const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
           const newerSubmissionQueued = index.queue.some((item) => item.conversationId === branch)
           if (newerSubmissionQueued) delete index.items[String(branch)].landedOpen
-          else if (await after.working(tx, branch))
+          else if ((underway = await after.working(tx, branch)))
             index.items[String(branch)].landedOpen = { submission: id }
           else
             try {
@@ -956,6 +958,7 @@ export function createLander(
               headline,
               outcome,
               concluded: concludedInThisCommit,
+              ...(underway ? { underway } : {}),
               ...(starter !== undefined && starter !== branch ? { starter } : {}),
             },
           }
@@ -968,10 +971,14 @@ export function createLander(
           headline,
           outcome,
           concluded: conclusionCommitted,
+          underway,
           starter,
         } = task.state.checkpoint
-        const entry = { kind: LanderReportEntry.kind, data: { id, outcome } }
-        const content = `${headline}\nDiverged: ${outcome.divergence}\n${conclusionCommitted ? `#${conversationId} is concluded.` : `#${conversationId} still has work under way; it reports when it stops and is concluded once a run ends with nothing under way.`}`
+        const entry = {
+          kind: LanderReportEntry.kind,
+          data: { id, outcome, ...(underway ? { underway } : {}) },
+        }
+        const content = `${headline}\nDiverged: ${outcome.divergence}\n${conclusionCommitted ? `#${conversationId} is concluded.` : `#${conversationId} still has work under way${underway ? ` (${underway})` : ''}; it reports when it stops and is concluded once a run ends with nothing under way.`}`
         const owner =
           starter === undefined
             ? undefined

@@ -192,27 +192,30 @@ async function concludeAndStopOtherTrees(
   from?: ConversationId,
 ) {
   const harness = host.harness()
-  const { concluded, skipped, tree, callerWouldWaitForItself } = await harness.commit(
-    async (tx) => {
+  const { concluded, concludedBefore, skipped, tree, callerWouldWaitForItself } =
+    await harness.commit(async (tx) => {
       const topLevel: ConversationId[] = []
+      const again: ConversationId[] = []
       const subagents: { id: ConversationId; owner: ConversationId }[] = []
+      const wasConcluded = await concludedIn(tx)
       for (const id of ids) {
         const owner = (await tx.conversation(id))?.owner?.conversationId
-        if (owner === undefined) topLevel.push(id)
-        else subagents.push({ id, owner })
+        if (owner !== undefined) subagents.push({ id, owner })
+        else if (wasConcluded.has(id)) again.push(id)
+        else topLevel.push(id)
       }
       const owned = topLevel.length
         ? await concludeIn(host, tx, topLevel, from ?? 'user')
         : new Set<ConversationId>()
+      for (const id of again.length ? await ownedTree(tx, again) : []) owned.add(id)
       return {
         concluded: topLevel,
+        concludedBefore: again,
         skipped: subagents,
         tree: owned,
         callerWouldWaitForItself: from !== undefined && owned.has(from),
       }
-    },
-    context,
-  )
+    }, context)
   const stopped: ConversationId[] = []
   if (!callerWouldWaitForItself) {
     const busy = new Set(
@@ -222,14 +225,22 @@ async function concludeAndStopOtherTrees(
     )
     stopped.push(...[...tree].filter((id) => busy.has(id)).toSorted((a, b) => a - b))
     const includeBackgroundTasks = true
-    for (const id of concluded)
+    for (const id of [...concluded, ...concludedBefore])
       await (
         await harness.conversation(id, context)
       )?.abort(context, { background: includeBackgroundTasks })
   }
   const previews = (await host.want(Previews)?.stop([...tree], context)) ?? []
-  const kept = (await host.want(Release)?.release(concluded, context)) ?? []
-  return { concluded, skipped, stopped, previews, kept }
+  const kept =
+    (await host.want(Release)?.release([...concluded, ...concludedBefore], context)) ?? []
+  return {
+    concluded,
+    ...(concludedBefore.length ? { alreadyConcluded: concludedBefore } : {}),
+    skipped,
+    stopped,
+    previews,
+    kept,
+  }
 }
 async function ownedTree(tx: Tx, ids: ConversationId[]) {
   const tree = new Set(ids)

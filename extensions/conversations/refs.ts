@@ -96,12 +96,14 @@ export const RenameAction = actionRef<{ id: ConversationId; title: string }, { o
  * their subagents still run (`stopped` lists the conversations that were busy) and the previews they started
  * (`previews`, by instance id), then free their worktrees; `kept` lists the worktrees kept because they are busy or hold
  * unlanded work. Subagents among the ids are listed in `skipped` with their owner and left alone unless it is listed too: they conclude with it.
+ * Ids that were concluded already are left as they are and listed in `alreadyConcluded`.
  * A caller inside a concluded tree is not stopped: it would wait on itself.
  */
 export const ConcludeAction = actionRef<
   { ids: ConversationId[] },
   {
     concluded: ConversationId[]
+    alreadyConcluded?: ConversationId[]
     skipped: { id: ConversationId; owner: ConversationId }[]
     stopped: ConversationId[]
     previews: string[]

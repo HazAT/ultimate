@@ -115,9 +115,13 @@ export const CheckRan = defineEvent<{
 export const LanderReportEntry = defineEntry<{
   id: string
   outcome: WorkspaceIndex['results'][string]
+  /** What keeps the landed branch open, when the landing left it open. */
+  underway?: string
 }>('workspaces.lander-report')
 
 /** The starter's one wake when branch `id`, whose submission `submission` landed while busy, ended a run still busy. */
-export const StillOpenEntry = defineEntry<{ id: ConversationId; submission: string }>(
-  'workspaces.still-open',
-)
+export const StillOpenEntry = defineEntry<{
+  id: ConversationId
+  submission: string
+  why?: string
+}>('workspaces.still-open')

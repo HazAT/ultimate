@@ -1,4 +1,5 @@
 import { CircleDot } from '@lucide/solid'
+import { Show } from 'solid-js'
 import { Card, renderEntry } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { Open } from './landing.solid.tsx'
@@ -17,5 +18,12 @@ export const StillOpen = renderEntry(StillOpenEntry, (props) => (
         <Open card={props.entry.id} id={props.entry.data.id} />
       </div>
     </header>
+    <Show when={props.entry.data.why}>
+      {(why) => (
+        <p class="px-3 pb-2 pl-8.5 font-sans text-[12.5px] break-words text-muted-foreground">
+          {why()}
+        </p>
+      )}
+    </Show>
   </Card>
 ))

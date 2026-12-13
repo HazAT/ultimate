@@ -44,8 +44,12 @@ export type { LandedData } from './refs.ts'
 export type BranchesService = {
   /** The conversation that started branch `id`, which hears that its submission landed. */
   starter(id: ConversationId, ctx: Context): Promise<ConversationId | undefined>
-  /** Inside `tx`: whether branch `id` has work of its own that will wake it again, so a landing leaves it open. */
-  working(tx: Tx, id: ConversationId): Promise<boolean>
+  /**
+   * Inside `tx`: what branch `id` still has under way that will wake it again (its run, a subagent, a reply it waits for, a
+   * test run, a background command), said in a few words, or undefined when nothing is; a landing leaves it open while
+   * there is something.
+   */
+  working(tx: Tx, id: ConversationId): Promise<string | undefined>
 }
 /** What a landing asks about the branch it landed; messages provides it. `want` it. */
 export const Branches = defineApi<BranchesService>()('workspaces.branches')
