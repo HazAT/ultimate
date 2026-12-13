@@ -16,6 +16,7 @@ import { Started } from '../extensions/messages/addresses.ts'
 import { Messages } from '../extensions/messages/api.ts'
 import type { Message, Question } from '../extensions/messages/api.ts'
 import { checkQuestions } from '../extensions/messages/questions.ts'
+import { answerSummary } from '../extensions/messages/send.ts'
 import questionsExtension, {
   actions,
   answerText,
@@ -533,6 +534,12 @@ describe('answer text', () => {
     expect(answerText([{ question: 'Reply to Ian', answer: 'See you at 4.' }], [reply])).toBe(
       '3 (edited): See you at 4.',
     )
+    // The transcript's summary names the picks, never a numbered line inside a drafted answer.
+    expect(
+      answerSummary(
+        '1a. Scope: all of it\n\n3 (edited): Two things:\n1. merged\n\n2. totals match',
+      ),
+    ).toBe('1a 3')
   })
 
   it('drops fields that do not apply to a kind and trims what it keeps', () => {

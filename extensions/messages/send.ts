@@ -45,12 +45,13 @@ export async function receiptOf(
   ]
 }
 
-const answerSummary = (text: string) => {
-  const lines = text.split('\n').filter((line) => line.trim())
-  const picks = lines.flatMap(
-    (line) => /^(\d+[a-z,]*)(?: \((?:edited|as drafted)\))?[.:]/.exec(line)?.[1] ?? [],
-  )
-  return picks.length ? picks.join(' ') : (lines[0] ?? '')
+export const answerSummary = (text: string) => {
+  const paragraphs = text.split('\n\n').filter((paragraph) => paragraph.trim())
+  const picks = paragraphs.flatMap((paragraph) => {
+    const pick = /^(\d+[a-z,]+)\. |^(\d+)(?: \((?:edited|as drafted)\))?: /.exec(paragraph)
+    return pick ? [pick[1] ?? pick[2]] : []
+  })
+  return picks.length ? picks.join(' ') : (paragraphs[0]?.split('\n')[0] ?? '')
 }
 
 export async function send(

@@ -281,7 +281,7 @@ function AnswerCard(props: CardProps & { id: number }) {
       (event.key === 'ArrowUp' && caretAtEdge(event.currentTarget, 'start')) ||
       (event.key === 'ArrowDown' && caretAtEdge(event.currentTarget, 'end'))
     const drafted = !!questions()[current()]?.draft
-    const sends = isMac ? event.metaKey : event.ctrlKey
+    const sends = event.metaKey || event.ctrlKey
     if (event.key === 'Enter' && drafted && !sends) return true
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
