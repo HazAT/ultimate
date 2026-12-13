@@ -172,11 +172,14 @@ export function WorkRow(props: {
   let header!: HTMLButtonElement
   let footer!: HTMLButtonElement
   const collapseFromBottom = () => {
-    const footerTop = footer.getBoundingClientRect().top
+    const scroll = scrollParent(header)
+    const target = Math.min(
+      footer.getBoundingClientRect().bottom,
+      scroll?.getBoundingClientRect().bottom ?? Infinity,
+    )
     props.onOpenChange(false)
     flush()
-    const scroll = scrollParent(header)
-    if (scroll) scroll.scrollTop += header.getBoundingClientRect().bottom - footerTop
+    if (scroll) scroll.scrollTop += header.getBoundingClientRect().bottom - target
   }
   const where = () =>
     props.runKey === 'work-after:start'
@@ -280,7 +283,7 @@ export function WorkRow(props: {
         </Show>
         <Button
           aria-label={`Collapse work ${props.label ?? where()}`}
-          class="-mt-2 -ml-[18px] h-4 w-[calc(100%+18px)] items-end justify-start rounded-sm p-0 text-muted-foreground/70 before:absolute before:inset-y-0 before:-left-1.5 before:w-3 hover:bg-transparent hover:text-muted-foreground focus-visible:text-muted-foreground focus-visible:ring-0 dark:hover:bg-transparent"
+          class="absolute inset-y-0 -left-[6.5px] h-auto w-3 items-end rounded-sm p-0 pb-1 has-[>svg]:px-0 text-muted-foreground/70 hover:bg-transparent hover:text-muted-foreground focus-visible:text-muted-foreground focus-visible:ring-0 dark:hover:bg-transparent"
           data-ui="work-collapse"
           ref={footer}
           onClick={collapseFromBottom}
