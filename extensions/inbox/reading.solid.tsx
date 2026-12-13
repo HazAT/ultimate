@@ -37,6 +37,7 @@ import {
   SourceName,
   UrgentMark,
   askSource,
+  opensNewTab,
   looks,
   readOnlyOf,
 } from './item.solid.tsx'
@@ -82,7 +83,7 @@ function OpenIn(props: {
         <Button
           class={cn('text-muted-foreground', props.class)}
           render={(attrs) => (
-            <a {...attrs} aria-label={props.name} href={href()} rel="noreferrer" target="_blank" />
+            <a {...attrs} aria-label={props.name} href={href()} rel="noreferrer" />
           )}
           size="sm"
           variant="ghost"
@@ -188,7 +189,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
     },
   }
   const [askError, setAskError] = createSignal<string>()
-  const askAbout = (from: InboxSource, item: Message) => {
+  const askAbout = (from: InboxSource, item: Message, newTab: boolean) => {
     const { conversation } = sender()
     const asker = conversation === undefined ? '' : ` from #${conversation}`
     const asked = (item.questions ?? []).map(
@@ -205,6 +206,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
       ]
         .filter(Boolean)
         .join('\n\n'),
+      newTab,
     ).catch((cause: unknown) => setAskError(errorMessage(cause)))
   }
   const time = createMemo(() => new Date(props.entry.at))
@@ -345,7 +347,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
             <Button
               aria-label={`Ask ${from().label}'s @ultimate about message ${message()!.id}`}
               class="text-muted-foreground"
-              onClick={() => askAbout(from(), message()!)}
+              onClick={(event) => askAbout(from(), message()!, opensNewTab(event))}
               size="sm"
               variant="ghost"
             >

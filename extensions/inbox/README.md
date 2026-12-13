@@ -32,8 +32,8 @@ The Inbox: everything that waits on the user, oldest first, answered in place. I
   `dismiss` (messages' `MessageSource` context), Done and Dismiss call `done`, and `open({ conversation?, key? })`
   gives the URL of that place in its own app, or undefined when this page cannot reach it. **Ask <label>'s @ultimate**
   (on a to-do, and about a question) sends a pointer (the to-do's id and text, or the message id, asker and its
-  questions) through `ask`, which types it into that source's own @ultimate, and opens that conversation in a new tab;
-  local entries ask the local @ultimate. What reads this page's own
+  questions) through `ask`, which types it into that source's own @ultimate, and once it answers goes to that conversation in this window (Back
+  returns; a mod-click opens it in a new tab instead); local entries ask the local @ultimate. What reads this page's own
   data stays out: `MessageExtras` (ShowMe's row) is not shown, forwarded images become a line "N images · Open in
   <label>", and a message whose shape this build does not know (a question kind outside the known set, no usable text)
   shows as its text with **Open in <label> to answer**. An `offline` source's entries are read-only.
@@ -72,8 +72,8 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
   branch #id**, and the answer card itself (messages' `Answers`). An inbox item
   gets **Done** (to-do) or **Dismiss** (notice, failure); a to-do also gets ▶ **Ask @ultimate to help** or
   **Have @ultimate work on it**, which sends @ultimate `Help me with to-do #<id>: …` or `Work on to-do #<id>: …` and
-  opens its conversation. A source's entry names it: **Open in <label> #id** links to its own app (disabled, with a
-  tooltip, when unreachable), its to-dos read `Work on <label>'s to-do #<id>: …`, and its questions add **Ask
+  opens its conversation. A source's entry names it: **Open in <label> #id** links to its own app in this window,
+  like the projects rail (mod-click or middle-click for a new tab; disabled, with a tooltip, when unreachable), its to-dos read `Work on <label>'s to-do #<id>: …`, and its questions add **Ask
   @ultimate about it**, which sends `About <label>'s question (message <id> from #<conversation>): <title>`.
 - **Keys** (desktop): `j`/`k` move the selection, `⇧O` opens the branch, and the answer card's own keys answer the
   shown question.

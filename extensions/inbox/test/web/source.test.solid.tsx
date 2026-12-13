@@ -192,9 +192,9 @@ it('dismisses a source question through its source, never the local action', asy
   expect(harness.actions).toEqual([])
 })
 
-it("asks a source's own @ultimate with a pointer and opens it there, never the local @ultimate", async () => {
-  const tab = { opener: {}, location: { href: '' }, close: vi.fn<() => void>() }
-  vi.stubGlobal('open', () => tab)
+it("asks a source's own @ultimate with a pointer and goes there in this window, never the local @ultimate", async () => {
+  const opened: [string | undefined, string | undefined][] = []
+  vi.stubGlobal('open', (url?: string, target?: string) => opened.push([url, target]))
   const todo = {
     id: 3,
     kind: 'todo' as const,
@@ -216,6 +216,22 @@ it("asks a source's own @ultimate with a pointer and opens it there, never the l
     ['ask', 'Help me with to-do #3 in your Inbox (from #4): Renew the domain'],
   ])
   expect(harness.actions).toEqual([])
+  expect(opened).toEqual([
+    ['http://127.0.0.1:4800/?conversation=9', '_self'],
+    ['http://127.0.0.1:4800/?conversation=9', '_self'],
+  ])
+})
+
+it("opens a source's @ultimate in a new tab on a mod-click", async () => {
+  const tab = { opener: {}, location: { href: '' }, close: vi.fn<() => void>() }
+  const opened: [string | undefined, string | undefined][] = []
+  vi.stubGlobal('open', (url?: string, target?: string) => (opened.push([url, target]), tab))
+  const view = show(inboxItems([], [], [], [career()])[0])
+  view
+    .querySelector<HTMLElement>('[aria-label="Ask career\'s @ultimate about message 5"]')!
+    .dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
+  await vi.advanceTimersByTimeAsync(100)
+  expect(opened).toEqual([['', '_blank']])
   expect(tab).toMatchObject({
     opener: null,
     location: { href: 'http://127.0.0.1:4800/?conversation=9' },

@@ -128,13 +128,16 @@ async function askUltimate(text: string, source: string) {
   })
 }
 
-export async function askSource(source: InboxSource, text: string) {
+export const opensNewTab = (event: MouseEvent) => event.metaKey || event.ctrlKey || event.shiftKey
+
+export async function askSource(source: InboxSource, text: string, newTab: boolean) {
   const asked = source.ask(text)
-  const tab = source.open({}) ? window.open('', '_blank') : null
+  const tab = newTab && source.open({}) ? window.open('', '_blank') : null
   if (tab) tab.opener = null
   try {
     const href = source.open({ conversation: (await asked).conversation })
-    if (tab && href) tab.location.href = href
+    if (href && tab) tab.location.href = href
+    else if (href) window.open(href, '_self')
   } catch (error) {
     tab?.close()
     throw error
@@ -152,11 +155,15 @@ export function ItemActions(props: { item: Item; source?: InboxSource; children?
     const { id } = props.item
     return run(props.source ? props.source.done(id) : api.action(DoneAction, { id }))
   }
-  const start = (item: Item, writer: string) => {
+  const start = (item: Item, writer: string, newTab: boolean) => {
     const verb = item.owner === 'user' ? 'Help me with' : 'Work on'
     if (!props.source) return askUltimate(`${verb} to-do #${item.id}: ${item.text}`, writer)
     const from = item.conversation === undefined ? '' : ` (from #${item.conversation})`
-    return askSource(props.source, `${verb} to-do #${item.id} in your Inbox${from}: ${item.text}`)
+    return askSource(
+      props.source,
+      `${verb} to-do #${item.id} in your Inbox${from}: ${item.text}`,
+      newTab,
+    )
   }
   const helper = () => (props.source ? `${props.source.label}'s @ultimate` : '@ultimate')
   return (
@@ -174,7 +181,7 @@ export function ItemActions(props: { item: Item; source?: InboxSource; children?
         <Button
           aria-label={`${props.item.owner === 'user' ? `Ask ${helper()} to help with` : `Have ${helper()} work on`} #${props.item.id}`}
           class="text-muted-foreground"
-          onClick={(_, details) => run(start(props.item, details.source))}
+          onClick={(event, details) => run(start(props.item, details.source, opensNewTab(event)))}
           size="sm"
           variant="ghost"
         >
