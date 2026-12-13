@@ -3,14 +3,28 @@ import { createAgent } from '@ui-sdk/solid/agent'
 import { settle } from '@ui-sdk/core/testing'
 import { flush } from 'solid-js'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { UiOp } from '../../../../shared/protocol.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 
+const writes = vi.hoisted(() => [] as UiOp[])
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
   const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
-  return { store: createStore(), uiState: createUiState(undefined), api: {} }
+  const { createRegistry } = await import('../../../../web/src/sdk/registry.ts')
+  const uiState = createUiState(async ({ ops }) => {
+    writes.push(...ops)
+    return { ok: true, rev: 1 }
+  })
+  return {
+    store: createStore(),
+    uiState,
+    registry: createRegistry(),
+    api: { action: vi.fn<() => Promise<number>>().mockResolvedValue(77) },
+  }
 })
 
+import { api, registry, uiState } from '../../../../web/src/sdk/client.ts'
+import { StandingAction } from '../../../subagents/refs.ts'
 import { PreviewLink } from '../../link.solid.tsx'
 import { Embedded } from '../../overlays.solid.tsx'
 import { getShown, polled } from '../../previews.web.ts'
@@ -20,6 +34,11 @@ const agent = createAgent()
 afterEach(() => vi.unstubAllGlobals())
 
 it('keeps the highlighted preview across polls and lets an agent switch to it and back', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  await registry.setLoaders({
+    'extensions/subagents/web.solid.tsx': () => import('../../../subagents/web.solid.tsx'),
+  })
+  uiState.receive({ 'shell.conversation': 12, 'shell.surface': 'system' })
   const refetched = vi.fn<() => void>()
   const previews = [
     {
@@ -72,6 +91,12 @@ it('keeps the highlighted preview across polls and lets an agent switch to it an
   expect(back.ok).toBe(true)
   flush()
   expect(getShown()).toBeUndefined()
+  await uiState.flush()
+  expect(api.action).toHaveBeenCalledWith(StandingAction, { name: 'ultimate' })
+  expect(writes).toMatchObject([
+    { key: 'shell.conversation', value: 77, who: 'agent' },
+    { key: 'shell.surface', value: 'agent', who: 'agent' },
+  ])
 })
 
 it('frames the tailnet URL from the switcher or a root link, and leaves local-only previews unavailable', async () => {

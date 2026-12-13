@@ -56,7 +56,7 @@ function useWake() {
     fail(project.root)
     try {
       const result = await api.action(WakeAction, { root: project.root }, { conversationId: ROOT })
-      const href = launchedHref(result, location)
+      const href = launchedHref(result)
       if (href) goTo(result, href)
       else fail(project.root, unreachable(result))
     } catch (error) {

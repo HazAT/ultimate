@@ -18,20 +18,15 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Input, Textarea } from '@/components/ui/input.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import { ROOT, api, errorMessage, keepLast, prettyName, useAction, useDialog } from '@/sdk/solid'
-import { onLoopback, openProject } from '../projects/ui.solid.tsx'
+import { openProject, projectHref } from '../projects/ui.solid.tsx'
 import { ConfigAction, StartAction } from './refs.ts'
 import type { LaunchedInstance, StartArgs, StartMode } from './refs.ts'
 
 export const launchDialog = 'launcher.new'
 
-type Page = { hostname: string; protocol: string }
-
-export function launchedHref(result: LaunchedInstance, page: Page) {
-  if (result.machine) return result.url.startsWith('https:') ? `${result.url}/` : undefined
-  if (onLoopback(page)) return `${result.url}/`
-  return result.tailnetPort
-    ? `${page.protocol}//${page.hostname}:${result.tailnetPort}/`
-    : undefined
+export function launchedHref(result: LaunchedInstance) {
+  if (result.machine && !result.url.startsWith('https:')) return undefined
+  return projectHref({ ...result, current: false }, location)
 }
 
 export const unreachable = (result: LaunchedInstance) =>
@@ -117,7 +112,7 @@ function Launch(props: { close: () => void }) {
     setFailure(undefined)
     try {
       const result = await api.action(StartAction, args(), { conversationId: ROOT })
-      const href = launchedHref(result, location)
+      const href = launchedHref(result)
       if (href && result.promptSent !== false) {
         goTo(result, href)
         props.close()
@@ -331,7 +326,7 @@ function Field(props: { label: string; hint?: string; children: JSX.Element }) {
 }
 
 function Started(props: { result: LaunchedInstance; close: () => void }) {
-  const href = () => launchedHref(props.result, location)
+  const href = () => launchedHref(props.result)
   const title = () => prettyName(props.result.name)
   return (
     <div data-launcher-started>

@@ -1,3 +1,4 @@
+import { runCommand, writingAs } from '@/sdk/solid'
 import type { Preview } from './refs.ts'
 
 export const isLoopback = (hostname: string) =>
@@ -44,6 +45,12 @@ export function show(preview: Preview | undefined, url = preview && previewFrame
   changed()
 }
 
+export function returnToProject() {
+  if (!shown) return
+  show(undefined)
+  runCommand('subagents.ultimate')
+}
+
 export function polled(data: Preview[], again: () => void) {
   refetch = again
   previews = data
@@ -53,6 +60,6 @@ export function polled(data: Preview[], again: () => void) {
       (preview) => preview.running && preview.id === shown?.preview.id && previewFrameUrl(preview),
     )
   )
-    shown = undefined
+    return writingAs('app', returnToProject)
   changed()
 }

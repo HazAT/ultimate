@@ -177,8 +177,12 @@ it('lists projects by name, leaves the current project unfocusable, and an agent
   expect(rows.map((row) => [row.dataset.project, row.getAttribute('href'), row.ariaLabel])).toEqual(
     [
       ['ultimate', null, 'Ultimate · :4747 · working · this tab'],
-      ['ultimate-eval', 'http://127.0.0.1:4748/', 'Ultimate Eval · :4748 · 2 for you'],
-      ['my-app', 'http://127.0.0.1:4750/', 'My App · owner/my-app · :4750'],
+      [
+        'ultimate-eval',
+        'http://127.0.0.1:4748/?conversation=',
+        'Ultimate Eval · :4748 · 2 for you',
+      ],
+      ['my-app', 'http://127.0.0.1:4750/?conversation=', 'My App · owner/my-app · :4750'],
     ],
   )
   const currentRow = container.querySelector<HTMLButtonElement>('button[aria-current="page"]')!
@@ -417,10 +421,10 @@ it('groups other machines under their label, links them to their tailnet address
   const rows = [...container.querySelectorAll<HTMLElement>('[data-project]')]
   expect(rows.map((row) => [row.getAttribute('href'), row.ariaLabel])).toEqual([
     [null, 'Ultimate · :4747 · working · this tab'],
-    ['http://127.0.0.1:4748/', 'Ultimate Eval · :4748 · 2 for you'],
-    ['http://127.0.0.1:4750/', 'My App · owner/my-app · :4750'],
-    ['https://laptop.tail1234.ts.net:4747/', 'My App · laptop · :4747 · working'],
-    ['https://tower.tail1234.ts.net:4748/', 'Game · :4748 · offline'],
+    ['http://127.0.0.1:4748/?conversation=', 'Ultimate Eval · :4748 · 2 for you'],
+    ['http://127.0.0.1:4750/?conversation=', 'My App · owner/my-app · :4750'],
+    ['https://laptop.tail1234.ts.net:4747/?conversation=', 'My App · laptop · :4747 · working'],
+    ['https://tower.tail1234.ts.net:4748/?conversation=', 'Game · :4748 · offline'],
   ])
   expect(container.querySelector('[title="tower · offline"]')?.textContent).toContain('offline')
   expect(container.querySelector('[title="laptop"]')).not.toBeNull()
