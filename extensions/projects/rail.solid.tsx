@@ -34,7 +34,7 @@ const STATS_DELAY_MS = 400
 const waitingClass =
   'opacity-100 shadow-[0_0_0_1.5px_var(--color-warning),0_0_10px_1px_color-mix(in_oklab,var(--color-warning)_55%,transparent)]'
 const workingClass =
-  'animate-glow opacity-100 shadow-[0_0_6px_1px_var(--glow)] [--glow:oklch(0.78_0.14_var(--swatch-h)/0.75)]'
+  'animate-glow opacity-100 shadow-[0_0_3px_0_var(--glow)] [--glow:oklch(0.78_0.14_var(--swatch-h)/0.75)]'
 const titleBarAlignedHeader = 'flex h-9 shrink-0 items-center border-b border-border/70'
 const statusLineAlignedFooter =
   'flex h-7 shrink-0 items-center border-t border-border/70 font-mono text-[0.625rem] text-muted-foreground/70 md:pointer-coarse:box-content md:pointer-coarse:pb-3'
