@@ -424,7 +424,13 @@ export function PromptBox(props: PromptBoxProps) {
   )
   const status = () => value().error ?? props.blocked ?? props.hint
   const editorWithHeard = () => (
-    <div class={cn('grid', minimal() && 'min-w-48 flex-1')}>
+    <div
+      class={cn(
+        'grid',
+        minimal() && 'min-w-48 flex-1',
+        minimal() && text().includes('\n') && 'basis-full',
+      )}
+    >
       {textarea()}
       <Show when={heard()}>
         {(words) => (
