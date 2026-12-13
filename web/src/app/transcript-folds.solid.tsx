@@ -4,6 +4,7 @@ import { ChevronRight } from '@lucide/solid'
 import { cn } from 'cn'
 import { createEffect, createMemo, createSignal, flush, For, Show } from 'solid-js'
 
+import { Button } from '@/components/ui/button.solid.tsx'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { ToolStatusIcon } from '@/components/ai/tool.solid.tsx'
 import {
@@ -169,8 +170,9 @@ export function WorkRow(props: {
   })
   const live = () => props.working || tucking()
   let header!: HTMLButtonElement
-  const collapseFromBottom = (event: MouseEvent) => {
-    const footerTop = (event.currentTarget as HTMLElement).getBoundingClientRect().top
+  let footer!: HTMLButtonElement
+  const collapseFromBottom = () => {
+    const footerTop = footer.getBoundingClientRect().top
     props.onOpenChange(false)
     flush()
     const scroll = scrollParent(header)
@@ -276,15 +278,16 @@ export function WorkRow(props: {
             />
           )}
         </Show>
-        <button
+        <Button
           aria-label={`Collapse work ${props.label ?? where()}`}
-          class="-mt-2 -ml-[18px] flex h-4 w-[calc(100%+18px)] items-end text-muted-foreground/70 transition-colors before:absolute before:inset-y-0 before:-left-1.5 before:w-3 hover:text-muted-foreground focus-visible:text-muted-foreground"
+          class="-mt-2 -ml-[18px] h-4 w-[calc(100%+18px)] items-end justify-start rounded-sm p-0 text-muted-foreground/70 before:absolute before:inset-y-0 before:-left-1.5 before:w-3 hover:bg-transparent hover:text-muted-foreground focus-visible:text-muted-foreground focus-visible:ring-0 dark:hover:bg-transparent"
           data-ui="work-collapse"
+          ref={footer}
           onClick={collapseFromBottom}
-          type="button"
+          variant="ghost"
         >
           <ChevronRight aria-hidden="true" class="size-3 -rotate-90 bg-background" />
-        </button>
+        </Button>
       </CollapsibleContent>
       <Show when={live()}>
         <div
