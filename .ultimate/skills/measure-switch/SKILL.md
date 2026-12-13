@@ -1,6 +1,6 @@
 ---
 name: measure-switch
-description: Measure and profile how fast Ultimate's UI switches conversations, on a paused copy of the project's real database, in a real Chromium with a CDP CPU profile. Use when asked to make conversation switching, the sidebar or the transcript faster, or to check that a change did not make them slower.
+description: Measure and profile how fast Ultimate's UI switches conversations, on a paused copy of the project's real database, in a real Chromium with a CDP CPU profile. Use when asked to make conversation switching, the sidebar or the transcript faster, or to check that a change did not make them slower; also what an open page costs in CPU and GPU while nobody touches it.
 ---
 
 # Measure conversation switches on real data
@@ -58,6 +58,17 @@ node .ultimate/skills/measure-switch/profile-summary.ts ~/switch-perf/a.cpuprofi
   A paused copy streams nothing, so watch the live host (the page only reads) or send a prompt on a fresh preview.
   Many mutations on every `ops` event are a reason to look for a part that rebuilds DOM where a keyed list or a
   narrower read would only update what changed; `--profile` shows which functions the time went to.
+
+- **What a page costs while nobody touches it** (animations, idle streams): `idle.ts` reports renderer and GPU process
+  CPU, main-thread, style and script time per scenario, and the CSS animations running. Scenarios are a JSON list of
+  `{ name, url, surface?, reducedMotion?, css?, js? }`; `css` and `js` toggle a suspect after load (inject 8 working
+  swatches, wait 62 s for the page to rest, turn `animation` off). Use `--headed`: the window opens off screen and draws at the
+  display's rate (120 Hz on ProMotion), as for a person; headless draws a fraction of the frames and hides the cost.
+  It reads the live host safely, since the page only watches.
+
+  ```bash
+  node .ultimate/skills/measure-switch/idle.ts ~/switch-perf/idle.json --headed --seconds 15
+  ```
 
 - Server changes (`server/`, `shared/`) need the instance restarted; web and extension changes hot-reload.
 
