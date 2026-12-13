@@ -26,6 +26,11 @@ it('finds Playwright Chromium in the macOS cache, newest build first', async () 
     join(cache, 'chromium-1208', legacy),
     join(cache, 'chromium-998', app),
     join(cache, 'chromium-998', legacy),
+    join(
+      cache,
+      'chromium_headless_shell-1248',
+      'chrome-headless-shell-mac-arm64/chrome-headless-shell',
+    ),
   ])
   expect(await playwrightChromiums(home, 'linux', 'x64')).toEqual([])
 })
@@ -47,6 +52,11 @@ it('finds Playwright Chromium in the Linux cache, newest build first', async () 
     join(cache, 'chromium-1248', 'chrome-linux64/chrome'),
     join(cache, 'chromium-1208', 'chrome-linux64/chrome'),
     join(cache, 'chromium-998', 'chrome-linux64/chrome'),
+    join(
+      cache,
+      'chromium_headless_shell-1248',
+      'chrome-headless-shell-linux64/chrome-headless-shell',
+    ),
   ])
   expect(await playwrightChromiums(home, 'darwin', 'arm64')).toEqual([])
 })

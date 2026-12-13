@@ -34,6 +34,7 @@ it('kills a browser that drops its connection and keeps running, without a notic
     expect(result.isError).toBe(true)
     // Seven calls failed this way on one Mac before an agent found the fix in the README.
     expect(JSON.stringify(result.output)).toContain('npx playwright install chromium')
+    expect(JSON.stringify(result.output)).toContain('dropping-chrome.ts')
     pid = Number(await readFile(pidFile, 'utf8'))
     await until(() => !groupAlive(pid))
     expect(notices).toEqual([])
