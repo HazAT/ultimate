@@ -226,7 +226,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
   }
   const branchButton = () => (
     <Show
-      when={sender().conversation}
+      when={!props.entry.item && sender().conversation}
       fallback={
         <Show when={props.entry.dismissed && source()}>
           {(from) => (
