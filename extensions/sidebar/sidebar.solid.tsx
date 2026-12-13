@@ -35,6 +35,7 @@ import {
   plural,
   useConversationSummary,
   useDocOf,
+  usePageVisible,
   useStore,
   useSystem,
   writerNow,
@@ -61,6 +62,7 @@ import {
   useShownId,
   useSidebarData,
   useSidebarState,
+  useSurface,
 } from './state.solid.tsx'
 
 export function Conversations() {
@@ -694,6 +696,8 @@ function StandingRow(props: { id?: ConversationId }) {
 export function Seen() {
   const id = useShownId()
   const summary = useConversationSummary(id)
+  const visible = usePageVisible()
+  const surface = useSurface()
   const [seen, setSeen] = useSidebarState<Record<string, number>>('seen', {})
   const [since, setSince] = useSidebarState<number | null>('seenSince', null)
   const hasUiState = useStore((state) => state.shared !== undefined)
@@ -709,6 +713,8 @@ export function Seen() {
       const shown = id()
       if (
         shown === undefined ||
+        !visible() ||
+        surface() !== 'agent' ||
         !current ||
         current.parentConversationId !== undefined ||
         current.busy

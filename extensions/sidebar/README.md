@@ -71,7 +71,8 @@ model's opinion of a reply:
 - **idle**, or `preview up`.
 
 A row's mark pulses while it or any subagent works and is solid when an answer arrived since you last looked
-(`ext.conversations.seen`, the latest answer time seen). An unrecorded branch counts as seen up to
+(`ext.conversations.seen`, the latest answer time seen: recorded only while its transcript is on screen, on the agent
+surface of a visible page, so a tab left open elsewhere does not read answers for you). An unrecorded branch counts as seen up to
 `ext.conversations.seenSince`, recorded once when seen tracking first loads, so a branch that answers without ever
 being opened still reads as unread; any other unrecorded conversation counts as seen. A conversation
 with owned children has an expandable Sub-agents group (`ext.conversations.expanded`) with each child's role, state
