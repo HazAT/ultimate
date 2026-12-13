@@ -338,6 +338,7 @@ export function WorkRow(props: {
               )}
               onClick={() => props.open && collapseKeeping(liveLine, liveLine)}
               ref={liveLine}
+              role="presentation"
             >
               <span class="shrink-0 rounded-full bg-brand/12 px-1.5 text-[0.6563rem] leading-4 font-medium text-brand">
                 {phase()}
