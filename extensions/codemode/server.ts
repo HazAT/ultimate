@@ -401,25 +401,58 @@ export function withDefaultTimeout(code: string) {
 
 function isScriptTypeError(result: ToolExecutionResult) {
   if (!result.isError) return false
-  const text = result.output?.findLast((item) => item.type === 'text')?.text
-  if (!text) return false
-  const marker = text.lastIndexOf('Script error:\n')
-  return marker !== -1 && text.slice(marker + 'Script error:\n'.length).startsWith('TypeError:')
+  for (let index = (result.output?.length ?? 0) - 1; index >= 0; index--) {
+    const item = result.output![index]
+    if (item.type !== 'text' || typeof item.text !== 'string') continue
+    const marker = item.text.lastIndexOf('Script error:\n')
+    if (marker !== -1)
+      return item.text.slice(marker + 'Script error:\n'.length).startsWith('TypeError:')
+  }
+  return false
+}
+
+function awaitedPromiseCombinatorSpans(code: string) {
+  const spans: [number, number][] = []
+  const pattern = /\bawait\s+Promise\.(?:all|allSettled|race|any)\s*\(/g
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(code))) {
+    const start = match.index + match[0].length - 1
+    let depth = 1
+    let index = start + 1
+    while (index < code.length && depth > 0) {
+      if (code[index] === '(') depth++
+      else if (code[index] === ')') depth--
+      index++
+    }
+    spans.push([start, index])
+    pattern.lastIndex = index
+  }
+  return spans
 }
 
 function unawaitedUltimateCall(code: string, names: readonly string[]) {
+  if (code.length > 50_000) return undefined
+  const combinatorSpans = awaitedPromiseCombinatorSpans(code)
   const pattern = new RegExp(`\\bultimate\\.(${names.join('|')})\\s*\\(`, 'g')
   let match: RegExpExecArray | null
   while ((match = pattern.exec(code))) {
-    const before = code.slice(0, match.index)
-    const lineStart = before.lastIndexOf('\n') + 1
-    if (/(?:^|[\s;])\/\//.test(before.slice(lineStart))) continue
-    if (!/\bawait\s+$/.test(before)) return `ultimate.${match[1]}`
+    if (combinatorSpans.some(([start, end]) => match!.index >= start && match!.index < end))
+      continue
+    const lineStart = code.lastIndexOf('\n', match.index - 1) + 1
+    if (/(?:^|[\s;])\/\//.test(code.slice(lineStart, match.index))) continue
+    const before = code.slice(Math.max(0, match.index - 40), match.index)
+    if (/\bawait[\s(]+$/.test(before)) continue
+    const assigned = /(?:^|[\s;,])(?:const|let|var)?\s*([A-Za-z_$][\w$]*)\s*=\s*$/.exec(before)
+    if (assigned) {
+      const name = assigned[1].replaceAll('$', '\\$')
+      if (new RegExp(`\\bawait[\\s(]+${name}\\b`).test(code)) continue
+    }
+    return `ultimate.${match[1]}`
   }
   return undefined
 }
 
-function withAwaitHint(
+export function withAwaitHint(
   code: unknown,
   result: ToolExecutionResult,
   helperNames: readonly string[],

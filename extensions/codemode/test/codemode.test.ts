@@ -22,7 +22,7 @@ import {
   createTestExtensionHost,
 } from '../../../test/helpers.ts'
 import { context } from '../../../server/harness.ts'
-import { SummaryDoc, withDefaultTimeout } from '../server.ts'
+import { SummaryDoc, withAwaitHint, withDefaultTimeout } from '../server.ts'
 import { CodemodeStoreDoc } from '@earendil-works/pi-durable/codemode'
 import { Summarized } from '../refs.ts'
 import goalExtension from '../../goal/server.ts'
@@ -1017,4 +1017,53 @@ it('marks ultimate.* globals as returning promises and hints on TypeError when a
   )
   expect(nonTypeError.data.isError).toBe(true)
   expect(nonTypeError.output).not.toContain('missing await on ultimate.*')
+
+  const promiseAllTypeError = await run(
+    server,
+    'const [convs] = await Promise.all([ultimate.conversations(), ultimate.entries(1)]); return convs.notAFunction();',
+  )
+  expect(promiseAllTypeError.data.isError).toBe(true)
+  expect(promiseAllTypeError.output).toContain('TypeError:')
+  expect(promiseAllTypeError.output).not.toContain('missing await on ultimate.*')
+
+  const promiseAllMapTypeError = await run(
+    server,
+    'const pages = await Promise.all([1].map((id) => ultimate.entries(id))); return pages.notAFunction();',
+  )
+  expect(promiseAllMapTypeError.data.isError).toBe(true)
+  expect(promiseAllMapTypeError.output).toContain('TypeError:')
+  expect(promiseAllMapTypeError.output).not.toContain('missing await on ultimate.*')
+
+  const parenthesizedAwait = await run(
+    server,
+    'const list = await (ultimate.conversations()); return list.notAFunction();',
+  )
+  expect(parenthesizedAwait.data.isError).toBe(true)
+  expect(parenthesizedAwait.output).toContain('TypeError:')
+  expect(parenthesizedAwait.output).not.toContain('missing await on ultimate.*')
+
+  const deferredAwait = await run(
+    server,
+    'const p = ultimate.conversations(); const list = await p; return list.notAFunction();',
+  )
+  expect(deferredAwait.data.isError).toBe(true)
+  expect(deferredAwait.output).toContain('TypeError:')
+  expect(deferredAwait.output).not.toContain('missing await on ultimate.*')
+
+  const withTrailingModelsLine = withAwaitHint(
+    'const list = ultimate.conversations(); return list.filter(Boolean);',
+    {
+      isError: true,
+      output: [
+        { type: 'text', text: 'Script failed\nWall time 0.1 seconds\nOutput:\n' },
+        { type: 'text', text: 'Script error:\nTypeError: not a function' },
+        { type: 'text', text: 'models: 1 call, 10 input tokens, ≈$0.00' },
+      ],
+    },
+    ['conversations'],
+  )
+  expect(withTrailingModelsLine?.output?.at(-1)).toEqual({
+    type: 'text',
+    text: 'Hint: missing await on ultimate.*? All ultimate.* globals return promises (saw unawaited ultimate.conversations()).',
+  })
 })
