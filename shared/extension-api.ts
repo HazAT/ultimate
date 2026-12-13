@@ -42,6 +42,7 @@ export const defaultOff: readonly string[] = [
   'sounds',
   'push',
   'showme',
+  'hub',
 ]
 
 type SortedCycleNames = string[]
