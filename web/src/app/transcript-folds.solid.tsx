@@ -171,15 +171,16 @@ export function WorkRow(props: {
   const live = () => props.working || tucking()
   let header!: HTMLButtonElement
   let footer!: HTMLButtonElement
-  const collapseFromBottom = () => {
+  let liveLine!: HTMLDivElement
+  const collapseKeeping = (from: Element, to: Element) => {
     const scroll = scrollParent(header)
     const target = Math.min(
-      footer.getBoundingClientRect().bottom,
+      from.getBoundingClientRect().bottom,
       scroll?.getBoundingClientRect().bottom ?? Infinity,
     )
     props.onOpenChange(false)
     flush()
-    if (scroll) scroll.scrollTop += header.getBoundingClientRect().bottom - target
+    if (scroll) scroll.scrollTop += to.getBoundingClientRect().bottom - target
   }
   const where = () =>
     props.runKey === 'work-after:start'
@@ -286,7 +287,7 @@ export function WorkRow(props: {
           class="absolute inset-y-0 -left-[6.5px] h-auto w-3 items-end rounded-sm p-0 pb-1 has-[>svg]:px-0 text-muted-foreground/70 hover:bg-transparent hover:text-muted-foreground focus-visible:text-muted-foreground focus-visible:ring-0 dark:hover:bg-transparent"
           data-ui="work-collapse"
           ref={footer}
-          onClick={collapseFromBottom}
+          onClick={() => collapseKeeping(footer, header)}
           variant="ghost"
         >
           <ChevronRight aria-hidden="true" class="size-3 -rotate-90 bg-background" />
@@ -330,7 +331,14 @@ export function WorkRow(props: {
                 </div>
               </div>
             </Show>
-            <div class="flex h-6 min-w-0 items-center gap-2 border-l border-brand/50 pl-3">
+            <div
+              class={cn(
+                'flex h-6 min-w-0 items-center gap-2 border-l border-brand/50 pl-3',
+                props.open && 'cursor-pointer',
+              )}
+              onClick={() => props.open && collapseKeeping(liveLine, liveLine)}
+              ref={liveLine}
+            >
               <span class="shrink-0 rounded-full bg-brand/12 px-1.5 text-[0.6563rem] leading-4 font-medium text-brand">
                 {phase()}
               </span>
