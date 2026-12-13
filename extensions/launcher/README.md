@@ -1,4 +1,4 @@
-Launch, wake, stop, and restart Ultimate instances on this machine or a configured remote.
+Launch, wake, stop, and restart Ultimate instances on this machine or a configured remote. Starting or waking a project in the UI opens its @ultimate on Agent.
 
 ## Actions
 

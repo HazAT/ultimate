@@ -19,8 +19,8 @@ export function openProject(url: string | undefined) {
   if (url) cancelOpening = deadline(NAVIGATION_EXPIRY_MS, () => setOpening())
 }
 
-/** Whether a page opened at `page` reaches loopback addresses: a link to another instance uses its loopback URL. */
-export { onLoopback } from './links.web.ts'
+/** A switch to another project's @ultimate: an empty `?conversation=` clears the saved selection and opens Agent. */
+export { target as projectHref } from './links.web.ts'
 
 /**
  * Whether the rail and the phone's picker button stay shown with fewer than two running projects. Any provider
