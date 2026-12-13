@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { runLanderCheck } from '../../lander.ts'
 import { context } from '../../../../server/harness.ts'
 import { removeTemp, temp } from '../../../../test/helpers.ts'
@@ -30,6 +30,25 @@ it('kills a silent process group on stall and a printing process on the total ca
       expect(stat === '' || stat.split(' ')[2] === 'Z').toBe(true)
     }
   } finally {
+    await removeTemp(directory)
+  }
+})
+
+it("runs a check without the host's NODE_ENV", async () => {
+  vi.stubEnv('NODE_ENV', 'development')
+  const directory = await temp('ultimate-lander-node-env-')
+  try {
+    const command = 'echo "NODE_ENV=${NODE_ENV-unset}"'
+    const result = await runLanderCheck(
+      directory,
+      command,
+      context,
+      join(directory, 'pids'),
+      join(directory, 'tmp'),
+    )
+    expect(result).toMatchObject({ tail: 'NODE_ENV=unset' })
+  } finally {
+    vi.unstubAllEnvs()
     await removeTemp(directory)
   }
 })
