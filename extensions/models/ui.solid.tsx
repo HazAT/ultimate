@@ -13,6 +13,7 @@ export { FamilyDot, useFamilies } from './readers.solid.tsx'
 export { useConversationFamily } from './readers.solid.tsx'
 /** The composer's model and thinking chip over a pick kept outside any conversation (`ModelPick`). */
 export { PickControl } from './toolbar.solid.tsx'
+export { PickContext } from './readers.solid.tsx'
 /**
  * A model and thinking pick kept outside any conversation, such as the model the next voice session starts on: the chip
  * and the picker read `ref` and `thinking` and write through `configure` instead of a conversation's agent. `name` is

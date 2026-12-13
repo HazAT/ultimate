@@ -15,6 +15,8 @@ export type ModelPick = {
   thinking: () => ThinkingLevel | undefined
   family: () => string | undefined
   pickFamily: (family: string) => Promise<unknown>
+  pickModel?: (model: ModelRef, family: string | null) => Promise<unknown>
+  setThinking?: (level: ThinkingLevel) => Promise<unknown>
 }
 export type PickerTarget = ConversationId | ModelPick | undefined
 

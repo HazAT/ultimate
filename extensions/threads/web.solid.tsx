@@ -1,6 +1,7 @@
+import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
 import { MessagesSquare, X } from '@lucide/solid'
-import { createMemo, Show, useContext } from 'solid-js'
+import { createMemo, createSignal, Show, useContext } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   api,
@@ -21,6 +22,7 @@ import {
   switchConversation,
   TranscriptMark,
   TranscriptMarks,
+  useAgent,
   useConversationId,
   useConversationSummary,
   useExtensionUiState,
@@ -41,6 +43,9 @@ import { ThreadDoc } from '../conversations/refs.ts'
 import { handoffOf } from '../lineage/ui.solid.tsx'
 import { ThreadStartCard } from '../messages/ui.solid.tsx'
 import { UnderRow, Unlisted } from '../sidebar/ui.solid.tsx'
+import { FamilyDoc } from '../models/refs.ts'
+import { PickContext } from '../models/ui.solid.tsx'
+import type { ModelPick } from '../models/ui.solid.tsx'
 import { StartAction } from './refs.ts'
 import { NoteRow } from './note.solid.tsx'
 import { RepliesMark, SidebarThreads, ThreadedMessage } from './rows.solid.tsx'
@@ -77,6 +82,28 @@ function ThreadComposer(props: SolidComposerProps) {
   const { shown, allowed, thread } = useComposerMode()
   const { open } = useOpenThread()
   const scoped = useContext(ConversationScope) !== null
+  const agent = useAgent()
+  const recorded = useDoc(FamilyDoc)
+  const [choice, setChoice] = createSignal<{
+    model: { provider: string; modelId: string }
+    thinkingLevel?: ModelThinkingLevel
+    family: string | null
+  }>()
+  const pick: ModelPick = {
+    name: 'Thread',
+    ref: () => choice()?.model ?? agent().model,
+    thinking: () => choice()?.thinkingLevel ?? agent().thinkingLevel,
+    family: () => (choice() ? (choice()!.family ?? undefined) : (recorded()?.name ?? undefined)),
+    pickFamily: async () => undefined,
+    pickModel: async (model, family) => {
+      setChoice({ model, family })
+    },
+    setThinking: async (level) => {
+      const current = pick.ref()
+      if (current)
+        setChoice({ model: current, thinkingLevel: level, family: choice()?.family ?? null })
+    },
+  }
   const target = createMemo((): ComposerTarget | undefined =>
     thread()
       ? {
@@ -86,7 +113,20 @@ function ThreadComposer(props: SolidComposerProps) {
           send: async (text, images) => {
             const source = shown()!
             const who = writerNow()
-            const { id } = await api.action(StartAction, { source, text, images: [...images] })
+            const picked = choice()
+            const { id } = await api.action(StartAction, {
+              source,
+              text,
+              images: [...images],
+              ...(picked
+                ? {
+                    model: picked.model,
+                    thinkingLevel: picked.thinkingLevel,
+                    family: picked.family,
+                  }
+                : {}),
+            })
+            setChoice(undefined)
             writingAs(who, () => open(source, { thread: id }))
           },
         }
@@ -102,7 +142,9 @@ function ThreadComposer(props: SolidComposerProps) {
         )}
         data-thread-mode={thread() ? '' : undefined}
       >
-        <ComposerRedirect value={target}>{props.core}</ComposerRedirect>
+        <ComposerRedirect value={target}>
+          <PickContext value={thread() ? pick : null}>{props.core}</PickContext>
+        </ComposerRedirect>
       </div>
     </Show>
   )

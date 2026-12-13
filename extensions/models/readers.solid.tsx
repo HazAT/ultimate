@@ -120,12 +120,15 @@ function pickedModel(pick: ModelPick) {
     thinking: pick.thinking,
     recorded: pick.family,
     loading: () => pick.ref() === undefined,
-    select: (_model: ModelRef, source: string, family: FamilyView | null = null) =>
-      family
+    select: (model: ModelRef, source: string, family: FamilyView | null = null) => {
+      const { pickModel } = pick
+      if (pickModel) return writingAs(source, () => pickModel(model, family?.name ?? null))
+      return family
         ? writingAs(source, () => pick.pickFamily(family.name))
-        : Promise.reject(new Error(`${pick.name} runs on a family: pick one`)),
-    setThinking: undefined,
-    byId: false,
+        : Promise.reject(new Error(`${pick.name} runs on a family: pick one`))
+    },
+    setThinking: pick.setThinking,
+    byId: !!pick.pickModel,
     cycles: false,
   }
 }
