@@ -55,7 +55,7 @@ export async function landerCheckout(
   const path = await landerPath(home, source, settings)
   return serializeSourceWrites(source, async () => {
     const registered = (await listWorktrees(source)).some((tree) => tree.path === path)
-    if (!registered) {
+    if (!registered || !existsSync(path)) {
       await rm(path, { recursive: true, force: true })
       await git(source, 'worktree', 'prune')
       await addCheckout(settings, source, path, landerName(source), ['--detach', tip])

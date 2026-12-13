@@ -1,5 +1,15 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
-import { cp, mkdir, readdir, readFile, writeFile, access, realpath, unlink } from 'node:fs/promises'
+import {
+  cp,
+  mkdir,
+  readdir,
+  readFile,
+  writeFile,
+  access,
+  realpath,
+  rm,
+  unlink,
+} from 'node:fs/promises'
 import { join } from 'node:path'
 import { obj } from '@earendil-works/pi-schema'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
@@ -374,6 +384,13 @@ it.concurrent('retries lander checkout creation after a failure', async () => {
   expect(await landerCheckout(home, projectRoot, {}, runSourceWrite)).toBe(
     await landerPath(home, projectRoot, {}),
   )
+})
+it.concurrent('re-creates a registered lander checkout whose folder was deleted', async () => {
+  const { home, projectRoot } = await repository()
+  const path = await landerCheckout(home, projectRoot, {}, runSourceWrite)
+  await rm(path, { recursive: true, force: true })
+  expect(await landerCheckout(home, projectRoot, {}, runSourceWrite)).toBe(path)
+  expect(await readFile(join(path, 'base.txt'), 'utf8')).toBe('base')
 })
 it.concurrent('creates through the action; setup receives ULTIMATE_SOURCE and the first model request waits for ready', async () => {
   const f = await fixture()
