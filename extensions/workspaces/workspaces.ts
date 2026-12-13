@@ -128,6 +128,7 @@ async function workLostWithCheckout(
         '--not',
         workspace.target,
         ...branch,
+        '--remotes',
       ),
     ),
   }
