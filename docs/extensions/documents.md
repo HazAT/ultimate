@@ -52,3 +52,9 @@ read subscription gets `read` events, `{ result }` or `{ error, status }`, each 
 `shared/protocol.ts`). `conversations` and `tasks` come as one snapshot, then `conversationsOps` and `tasksOps`. A subscription's
 `view`, `ops`, `doc`, `docOps` and `read` events carry its id on their first data line, so their `data` reads `<sub>\n{…}`:
 parse what follows the first newline.
+
+Another Ultimate's server may follow this instance's documents through the same stream: it sends the target's own
+origin as `Origin` (as `lib/remote.ts` does for actions), which a loopback request or one admitted through Tailscale
+identity passes, subscribes to the documents it follows, applies `docOps` with
+`applyImmutable` from `@earendil-works/chord/delta`, and treats silence past two `heartbeat`s as a dropped stream. A
+reconnect brings full snapshots, so the follower keeps nothing it must reconcile.
