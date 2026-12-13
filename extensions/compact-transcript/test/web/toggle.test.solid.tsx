@@ -345,6 +345,10 @@ it('retains the live work row from streaming thought through commit and the fina
   original!.click()
   flush()
   expect(page.querySelector('[data-ui="transcript-steps"] [data-entry-id="23"]')).not.toBeNull()
+  page.querySelector<HTMLButtonElement>('[aria-label="Collapse work after #21"]')!.click()
+  flush()
+  expect(header()).toBe(original)
+  expect(page.querySelector('[aria-label="Collapse work after #21"]')).toBeNull()
 })
 
 function Narration(props: { input: Accessor<WorkNarratorInput> }) {
