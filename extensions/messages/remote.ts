@@ -65,7 +65,7 @@ const TellReceipts = defineDoc<
 export async function tell(
   host: ExtensionHost,
   from: ConversationId,
-  input: { project: string; machine?: string; text: string; reply?: boolean },
+  input: { project: string; machine?: string; text: string; reply?: boolean; wake?: boolean },
   call: { taskId: TaskId; callId: string },
   ctx: Context,
 ) {
@@ -87,7 +87,7 @@ export async function tell(
 async function post(
   host: ExtensionHost,
   from: ConversationId,
-  input: { project: string; machine?: string; text: string },
+  input: { project: string; machine?: string; text: string; wake?: boolean },
   call: { taskId: TaskId; callId: string },
   ctx: Context,
 ) {
@@ -123,7 +123,13 @@ async function post(
       {
         message: message.id,
         target: { url: target.url, label: target.label },
-        args: { key: remote.key, text: input.text, reply: false, from: self },
+        args: {
+          key: remote.key,
+          text: input.text,
+          reply: false,
+          from: self,
+          ...(input.wake === false ? { note: true as const } : {}),
+        },
       },
       { conversationId: from, ownership: { kind: 'conversation' } },
     )
@@ -142,6 +148,7 @@ export const tellTask = () =>
         text: string
         reply: false
         from: { project: string; machine: string }
+        note?: true
       }
     },
     number
@@ -206,7 +213,7 @@ export async function remoteAction(args: JsonValue, { host }: ActionContext) {
       {
         message,
         steer: true,
-        note: false,
+        note: input.note === true,
         fromLabel: remoteLabel(sender),
         toLabel,
       },

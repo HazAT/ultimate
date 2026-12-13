@@ -437,7 +437,7 @@ export default function messages(host: ExtensionHost) {
       defineTool({
         name: 'message',
         description:
-          "Send a one-way message to another agent, #id or @name: it steers or queues its work, and no answer comes back from it. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate and for your own subagents). wake: false leaves it as a note the recipient reads with its next input, without starting a run; a branch's messages to its starter are notes unless sent with wake: true. to: 'project:<name>' (@ultimate only) reaches another project's @ultimate, on machine when it runs on several; it answers, if it does, with a message of its own. images forwards screenshots or other images from your conversation. The user reads your final answer; ask them a decision with ask.",
+          "Send a one-way message to another agent, #id or @name: it steers or queues its work, and no answer comes back from it. A busy recipient gets it after its current run, or during it with steer: true (the default for @ultimate and for your own subagents). wake: false leaves it as a note the recipient reads with its next input, without starting a run; a branch's messages to its starter are notes unless sent with wake: true. to: 'project:<name>' (@ultimate only) reaches another project's @ultimate, on machine when it runs on several, as a note with wake: false; it answers, if it does, with a message of its own. images forwards screenshots or other images from your conversation. The user reads your final answer; ask them a decision with ask.",
         parameters: obj({
           to: str(),
           text: str({ minLength: 1 }),
@@ -465,9 +465,9 @@ export default function messages(host: ExtensionHost) {
           const call = { taskId: api.taskId, callId: api.callId }
           const project = /^project:(.+)$/.exec(input.to)?.[1]
           if (project !== undefined) {
-            if (input.wake !== undefined || input.steer !== undefined || input.images !== undefined)
+            if (input.steer !== undefined || input.images !== undefined)
               throw new Error(
-                "A message to another project carries only text: leave out wake, steer and images. It always reaches that project's @ultimate as a waking message.",
+                "A message to another project carries only text and wake: leave out steer and images. It reaches that project's @ultimate as a waking message, or as a note with wake: false.",
               )
             const { message, delivered } = await tell(
               host,
@@ -480,7 +480,7 @@ export default function messages(host: ExtensionHost) {
               output: [
                 {
                   type: 'text',
-                  text: `Message ${message} delivered to ${project} as its message ${delivered}.`,
+                  text: `Message ${message} delivered to ${project} as its ${input.wake === false ? 'note' : 'message'} ${delivered}.`,
                 },
               ],
             }
