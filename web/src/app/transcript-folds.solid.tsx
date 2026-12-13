@@ -278,7 +278,7 @@ export function WorkRow(props: {
         </Show>
         <button
           aria-label={`Collapse work ${props.label ?? where()}`}
-          class="-mt-2 -ml-[18px] flex h-4 w-[calc(100%+18px)] items-end text-muted-foreground/50 transition-colors before:absolute before:inset-y-0 before:-left-1.5 before:w-3 hover:text-muted-foreground focus-visible:text-muted-foreground"
+          class="-mt-2 -ml-[18px] flex h-4 w-[calc(100%+18px)] items-end text-muted-foreground/70 transition-colors before:absolute before:inset-y-0 before:-left-1.5 before:w-3 hover:text-muted-foreground focus-visible:text-muted-foreground"
           data-ui="work-collapse"
           onClick={collapseFromBottom}
           type="button"
