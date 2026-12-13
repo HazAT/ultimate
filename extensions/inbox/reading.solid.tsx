@@ -117,6 +117,7 @@ function OwnCard(props: {
   source: InboxSource | undefined
   place: Place | undefined
   urgent: boolean
+  dismissed: boolean
   look: Look
   now: number
   branch: () => JSX.Element
@@ -133,7 +134,7 @@ function OwnCard(props: {
       <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-4 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <LookIcon look={props.look} />
         <Where fallback={null} place={props.place} />
-        <span class="truncate">{looks[props.look].word}</span>
+        <span class="truncate">{props.dismissed ? 'Dismissed' : looks[props.look].word}</span>
         <Show when={props.urgent}>
           <UrgentMark />
         </Show>
@@ -150,11 +151,16 @@ function OwnCard(props: {
         text={asOneParagraph(props.item.text)}
         without={['img']}
       />
-      <footer class="border-t border-border/60 px-3 py-2">
-        <ItemActions item={props.item} source={props.source}>
-          {props.branch()}
-        </ItemActions>
-      </footer>
+      <Show
+        when={!props.dismissed}
+        fallback={<div class="px-3 pb-2 empty:hidden">{props.branch()}</div>}
+      >
+        <footer class="border-t border-border/60 px-3 py-2">
+          <ItemActions item={props.item} source={props.source}>
+            {props.branch()}
+          </ItemActions>
+        </footer>
+      </Show>
     </section>
   )
 }
@@ -219,7 +225,20 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
     switchConversation(conversation)
   }
   const branchButton = () => (
-    <Show when={sender().conversation}>
+    <Show
+      when={sender().conversation}
+      fallback={
+        <Show when={props.entry.dismissed && source()}>
+          {(from) => (
+            <OpenIn
+              href={from().open({ key: props.entry.key.slice(from().key.length + 1) })}
+              label={from().label}
+              name={`Open in ${from().label}`}
+            />
+          )}
+        </Show>
+      }
+    >
       {(conversation) => (
         <Show
           when={source()}
@@ -280,20 +299,27 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
           <UrgentMark />
         </Show>
         <span class="ml-auto flex items-center gap-1">
-          waited
+          <Show when={!props.entry.dismissed && !props.entry.item?.quiet}>waited</Show>
           <time
             class={cn(
               'shrink-0 font-mono text-[0.6875rem] tabular-nums',
-              late(lookOf(props.entry), props.entry.at, props.now) && amber,
+              !props.entry.dismissed &&
+                !props.entry.item?.quiet &&
+                late(lookOf(props.entry), props.entry.at, props.now) &&
+                amber,
             )}
             datetime={time().toISOString()}
-            title={since(lookOf(props.entry), props.entry.at)}
+            title={
+              props.entry.dismissed
+                ? `Dismissed ${time().toLocaleString()}`
+                : since(lookOf(props.entry), props.entry.at)
+            }
           >
             {formatAgo(props.entry.at, props.now)}
           </time>
         </span>
       </header>
-      <Show when={known()}>
+      <Show when={known() || props.entry.dismissed}>
         <h2 class="mt-3 text-[1.0625rem] leading-7 font-semibold tracking-[-0.01em]">
           <Markdown text={asOneParagraph(text().title)} without={['img']} />
         </h2>
@@ -322,7 +348,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
         )}
       </Show>
       <div class="mt-4 flex flex-wrap items-center gap-2">
-        <Show when={preview()}>
+        <Show when={!props.entry.dismissed && preview()}>
           {(url) => (
             <Button
               render={(attrs) => (
@@ -342,7 +368,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
           )}
         </Show>
         {branchButton()}
-        <Show when={source()}>
+        <Show when={!props.entry.dismissed && source()}>
           {(from) => (
             <Button
               aria-label={`Ask ${from().label}'s @ultimate about message ${message()!.id}`}
@@ -361,24 +387,26 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
           </p>
         </Show>
       </div>
-      <div class={props.phone ? 'mt-5' : 'mt-6'}>
-        <Show when={message()} fallback={props.entry.item?.pane}>
-          {(question) => (
-            <Show when={known()} fallback={plainCard(source()!, question())}>
-              <div class="overflow-hidden rounded-lg border border-border/70 bg-card/60">
-                <Show
-                  when={source()}
-                  fallback={<Answers keys={!props.phone} message={question()} />}
-                >
-                  <MessageSource value={transport}>
-                    <Answers keys={!props.phone} message={question()} />
-                  </MessageSource>
-                </Show>
-              </div>
-            </Show>
-          )}
-        </Show>
-      </div>
+      <Show when={!props.entry.dismissed}>
+        <div class={props.phone ? 'mt-5' : 'mt-6'}>
+          <Show when={message()} fallback={props.entry.item?.pane}>
+            {(question) => (
+              <Show when={known()} fallback={plainCard(source()!, question())}>
+                <div class="overflow-hidden rounded-lg border border-border/70 bg-card/60">
+                  <Show
+                    when={source()}
+                    fallback={<Answers keys={!props.phone} message={question()} />}
+                  >
+                    <MessageSource value={transport}>
+                      <Answers keys={!props.phone} message={question()} />
+                    </MessageSource>
+                  </Show>
+                </div>
+              </Show>
+            )}
+          </Show>
+        </div>
+      </Show>
     </>
   )
   return (
@@ -411,6 +439,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
             {(item) => (
               <OwnCard
                 branch={branchButton}
+                dismissed={!!props.entry.dismissed}
                 item={item()}
                 look={lookOf(props.entry)!}
                 now={props.now}

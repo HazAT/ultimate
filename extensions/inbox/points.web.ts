@@ -7,6 +7,7 @@ import type { Item } from './refs.ts'
 export type InboxItem = {
   key: string
   at: number
+  quiet?: true
   conversation?: ConversationId
   tag: string
   title: string

@@ -11,13 +11,15 @@ import type { Item } from './refs.ts'
 export const SURFACE = 'board'
 export const SELECTED = 'ext.board.selected'
 export const FILTER = 'ext.board.filter'
+export const OLDER = 'ext.board.older'
+export const DISMISSED = 'ext.board.dismissed'
 export const OWNER = 'ext.board.owner'
 export const WAIT_WARNING_AFTER_MS = 60 * 60_000
 export const amber = 'text-amber-700 dark:text-amber-300'
 
 export type Anchor = { key: string; at: number; urgent?: true }
 export type Selection = (Anchor & { open: boolean }) | null
-export type Entry = Anchor & { source?: InboxSource } & (
+export type Entry = Anchor & { source?: InboxSource; dismissed?: true } & (
     | { message: Message; item?: undefined; own?: undefined }
     | { item: InboxItem; message?: undefined; own?: undefined }
     | { own: Item; message?: undefined; item?: undefined }
@@ -42,6 +44,7 @@ export type Row = Anchor &
     more?: number
     message?: number
     look?: Look
+    quiet?: true
   }
 export type Answered = Sender & { id: number; at: number; title: string }
 
@@ -99,6 +102,66 @@ const openItems = (own: readonly Item[], source?: InboxSource): Entry[] =>
       own: item,
     }))
 
+const providedEntries = (provided: readonly (readonly InboxItem[])[], quiet: boolean): Entry[] =>
+  provided
+    .flat()
+    .filter((item) => !!item.quiet === quiet)
+    .map((item) => ({ key: item.key, at: item.at, item }))
+
+export const olderItems = (provided: readonly (readonly InboxItem[])[]) =>
+  providedEntries(provided, true).toSorted(byAge)
+
+const replyTo = (messages: readonly Message[], id: number) =>
+  messages.find((reply) => reply.from === 'user' && reply.re === id)
+
+export function dismissedItems(
+  localMessages: readonly Message[],
+  localItems: readonly Item[],
+  sources: readonly InboxSource[],
+  now: number,
+): Entry[] {
+  const cutoff = now - 14 * 24 * 60 * 60_000
+  const recent = (at: number) => at >= cutoff
+  const dismissed = (
+    messages: readonly Message[],
+    items: readonly Item[],
+    source?: InboxSource,
+  ): Entry[] => [
+    ...messages.flatMap((message) => {
+      if (message.to !== 'user' || message.state !== 'dismissed') return []
+      const at = replyTo(messages, message.id)?.at ?? message.at
+      return recent(at)
+        ? [
+            {
+              key: scoped(source, messageKey(message.id)),
+              at,
+              source,
+              message,
+              dismissed: true as const,
+            },
+          ]
+        : []
+    }),
+    ...items.flatMap((own) =>
+      own.kind !== 'todo' && own.done !== undefined && recent(own.done)
+        ? [
+            {
+              key: scoped(source, `${own.kind}:${own.id}`),
+              at: own.done,
+              source,
+              own,
+              dismissed: true as const,
+            },
+          ]
+        : [],
+    ),
+  ]
+  return [
+    ...dismissed(localMessages, localItems),
+    ...sources.flatMap((source) => dismissed(source.messages, source.items, source)),
+  ].toSorted((a, b) => byAge(b, a))
+}
+
 export const inboxItems = (
   messages: readonly Message[],
   provided: readonly (readonly InboxItem[])[] = [],
@@ -107,7 +170,7 @@ export const inboxItems = (
 ): Entry[] =>
   [
     ...questions(messages),
-    ...provided.flat().map((item) => ({ key: item.key, at: item.at, item })),
+    ...providedEntries(provided, false),
     ...openItems(own),
     ...sources.flatMap((source) => [
       ...questions(source.messages, source),
@@ -151,7 +214,7 @@ export const filterFor = (key: string): Filter =>
 
 export const filtered = (entries: readonly Entry[], filter: Filter) =>
   filter === 'all'
-    ? entries.filter(waitsOnUser)
+    ? entries.filter((entry) => entry.dismissed || waitsOnUser(entry))
     : entries.filter((entry) => kindOf(entry) === filter)
 
 const byAge = (a: Anchor, b: Anchor) => a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
@@ -238,17 +301,19 @@ const textOf = (node: Nodes): string =>
 export const readerText = (title: string) => textOf(inline.parse(asOneParagraph(title))).trim()
 
 export const tagOf = (entry: Entry) =>
-  entry.message
-    ? previewUrl(messageText(entry.message))
-      ? 'preview'
-      : 'question'
-    : entry.own
-      ? entry.own.kind === 'todo'
-        ? entry.own.owner === 'ultimate'
-          ? 'to-do · @ultimate'
-          : 'to-do'
-        : entry.own.kind
-      : entry.item.tag
+  entry.dismissed
+    ? 'dismissed'
+    : entry.message
+      ? previewUrl(messageText(entry.message))
+        ? 'preview'
+        : 'question'
+      : entry.own
+        ? entry.own.kind === 'todo'
+          ? entry.own.owner === 'ultimate'
+            ? 'to-do · @ultimate'
+            : 'to-do'
+          : entry.own.kind
+        : entry.item.tag
 
 const sender = (from: Message['from'] | undefined): Sender =>
   typeof from === 'number' ? { conversation: from } : { from }
@@ -290,6 +355,7 @@ export function toRow(entry: Entry): Row {
     more: Math.max(0, asked.length - 1),
     message: message?.id,
     look: lookOf(entry),
+    quiet: entry.dismissed || item?.quiet,
   }
 }
 
@@ -298,7 +364,7 @@ export function answeredToday(messages: readonly Message[], now: number): Answer
   return messages
     .filter((m) => m.to === 'user' && (m.state === 'answered' || m.state === 'dismissed'))
     .flatMap((m) => {
-      const reply = messages.find((r) => r.from === 'user' && r.re === m.id)
+      const reply = replyTo(messages, m.id)
       return reply && reply.at >= midnight
         ? [
             {

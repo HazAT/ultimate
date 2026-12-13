@@ -2,10 +2,13 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import {
   answeredToday,
+  dismissedItems,
+  filtered,
   inboxItems,
   keyOf,
   late,
   lead,
+  olderItems,
   selectionAfterChange,
   shown,
   since,
@@ -240,4 +243,66 @@ it('lists urgent entries first, oldest first among them, flagged by their messag
     urgent: true,
     open: true,
   })
+})
+
+it('separates quiet provided rows from every waiting entry', () => {
+  const provided = [[item('answer:new', 100), { ...item('answer:old', 1), quiet: true as const }]]
+  expect(inboxItems([], provided).map(({ key }) => key)).toEqual(['answer:new'])
+  const older = olderItems(provided)
+  expect(
+    filtered(older, 'all')
+      .map(toRow)
+      .map(({ key }) => key),
+  ).toEqual(['answer:old'])
+  expect(filtered(older, 'question')).toEqual([])
+  expect(filtered(older, 'todo')).toEqual([])
+})
+
+it('lists recent dismissals by dismissal time across the local inbox and its sources', () => {
+  const day = 24 * 60 * 60_000
+  const now = 30 * day
+  const inboxItem = (id: number, kind: Item['kind'], done: number): Item => ({
+    id,
+    kind,
+    done,
+    text: kind,
+    owner: 'user',
+    at: 1,
+  })
+  const entries = dismissedItems(
+    [
+      ask(1, day, { state: 'dismissed' }),
+      ask(2, 29 * day, { from: 'user', re: 1 }),
+      ask(3, 10 * day, { state: 'dismissed' }),
+      ask(4, 25 * day, { state: 'dismissed', to: 7 as ConversationId }),
+    ],
+    [
+      inboxItem(1, 'notice', 28 * day),
+      inboxItem(2, 'todo', 28 * day),
+      inboxItem(3, 'failure', day),
+    ],
+    [
+      source('career', {
+        messages: [ask(5, 16 * day, { state: 'dismissed' })],
+        items: [inboxItem(1, 'failure', 27 * day)],
+        titles: { 45: 'Remote branch' },
+      }),
+    ],
+    now,
+  )
+  expect(entries.map((entry) => [entry.key, entry.at])).toEqual([
+    ['message:1', 29 * day],
+    ['notice:1', 28 * day],
+    ['career/failure:1', 27 * day],
+    ['career/message:5', 16 * day],
+  ])
+  expect(filtered(entries, 'question').map(toRow)).toMatchObject([
+    { key: 'message:1', tag: 'dismissed' },
+    {
+      key: 'career/message:5',
+      tag: 'dismissed',
+      source: { label: 'career', title: 'Remote branch' },
+    },
+  ])
+  expect(filtered(entries, 'todo')).toEqual([])
 })

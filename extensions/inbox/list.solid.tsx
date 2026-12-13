@@ -1,6 +1,13 @@
+import { ChevronRight } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { For, Show, createMemo } from 'solid-js'
+import type { Accessor } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import {
   cn,
@@ -73,10 +80,14 @@ function InboxRow(props: {
         <time
           class={cn(
             'ml-auto shrink-0 pl-2 text-[0.6875rem] tabular-nums',
-            late(props.row.look, props.row.at, props.now) && amber,
+            !props.row.quiet && late(props.row.look, props.row.at, props.now) && amber,
           )}
           datetime={new Date(props.row.at).toISOString()}
-          title={since(props.row.look, props.row.at)}
+          title={
+            props.row.tag === 'dismissed'
+              ? `Dismissed ${new Date(props.row.at).toLocaleString()}`
+              : since(props.row.look, props.row.at)
+          }
         >
           {formatAgo(props.row.at, props.now)}
         </time>
@@ -98,15 +109,31 @@ function InboxRow(props: {
 
 const keyClass = 'h-4 min-w-4 rounded-[3px] px-1 font-mono text-[0.625rem]'
 
-export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.Element }) {
+type Group = {
+  label: string
+  rows: readonly Row[]
+  bind: [Accessor<boolean>, (open: boolean) => void]
+}
+
+export function List(props: {
+  rows: readonly Row[]
+  groups?: readonly Group[]
+  phone: boolean
+  head: JSX.Element
+  empty?: JSX.Element
+}) {
   const now = useNow(60_000)
   const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
-  const current = createMemo(() => shown(props.rows, selected()))
+  const visible = createMemo(() => [
+    ...props.rows,
+    ...(props.groups ?? []).flatMap(({ rows, bind }) => (bind[0]() ? rows : [])),
+  ])
+  const current = createMemo(() => shown(visible(), selected()))
   const select = (row: Anchor) => setSelected({ ...anchorOf(row), open: true })
 
   const move = (step: number) => () => {
     const row = current()
-    const rows = props.rows
+    const rows = visible()
     const at = rows.findIndex((candidate) => candidate.key === row?.key)
     select(rows[Math.max(0, Math.min(rows.length - 1, at + step))])
   }
@@ -135,22 +162,50 @@ export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.El
     description: 'Inbox: open its conversation',
   }))
 
+  const renderRows = (rows: readonly Row[]) => (
+    <For each={rows} keyed={(row) => row.key}>
+      {(row) => (
+        <InboxRow
+          current={!props.phone && row().key === current()?.key}
+          now={now()}
+          row={row()}
+          select={select}
+        />
+      )}
+    </For>
+  )
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       {props.head}
       <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-4" data-inbox-list>
-        <For each={props.rows} keyed={(row) => row.key}>
-          {(row) => (
-            <InboxRow
-              current={!props.phone && row().key === current()?.key}
-              now={now()}
-              row={row()}
-              select={select}
-            />
-          )}
-        </For>
+        <div class="flex min-h-full flex-col">
+          <Show when={props.rows.length} fallback={props.empty}>
+            {renderRows(props.rows)}
+          </Show>
+          <For each={props.groups} keyed={(group) => group.label}>
+            {(group) => (
+              <Show when={group().rows.length}>
+                <Collapsible bind={group().bind} class="flex flex-col gap-0.5">
+                  <CollapsibleTrigger
+                    aria-label={group().label}
+                    class="group/section mx-2 flex h-7 items-center gap-1 rounded-md px-1 section-label outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <ChevronRight class="size-3 transition-transform group-data-open/section:rotate-90" />
+                    {group().label}
+                    <span class="text-muted-foreground/60 tabular-nums">
+                      · {group().rows.length}
+                    </span>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent class="flex flex-col gap-0.5">
+                    {renderRows(group().rows)}
+                  </CollapsibleContent>
+                </Collapsible>
+              </Show>
+            )}
+          </For>
+        </div>
       </div>
-      <Show when={!props.phone}>
+      <Show when={!props.phone && visible().length}>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/70 px-5 py-2 font-mono text-[0.6875rem] text-muted-foreground">
           <span class="flex items-center gap-1">
             <Kbd class={keyClass}>j</Kbd>

@@ -44,7 +44,7 @@ async function backToUltimate(source: string) {
 
 export function Zero(props: { filter: Filter; today: readonly Answered[] }) {
   return (
-    <div class="flex min-h-0 flex-1 overflow-y-auto" data-inbox-zero>
+    <div class="flex min-h-0 flex-1" data-inbox-zero>
       <div class="m-auto flex w-full max-w-md flex-col items-center px-6 py-12 text-center">
         <span class="flex size-10 items-center justify-center rounded-full bg-muted/60">
           <Check class="size-5 text-muted-foreground" />

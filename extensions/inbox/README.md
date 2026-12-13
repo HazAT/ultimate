@@ -3,8 +3,8 @@ The Inbox: everything that waits on the user, oldest first, answered in place. I
 ## Items
 
 - **Questions** stay on their message in the Messages log (`ask`'s delivery and its guarantees are all Messages'). The
-  inbox only indexes the open ones, live and never copied. A question leaves the moment it is answered, dismissed,
-  replaced or closed, wherever that happened.
+  inbox indexes the open ones, live and never copied. A question stops waiting the moment it is answered, dismissed,
+  replaced or closed, wherever that happened. Recent dismissals stay reachable under Dismissed.
 - **To-dos, notices and failed runs** are inbox items in the `todos` document on conversation 1 (conversation scope,
   latest history, initial on fork). The document holds
   `{ next, items: [{ id, kind: 'todo' | 'notice' | 'failure', text, owner: 'user' | 'ultimate', at, conversation?, done? }] }`,
@@ -20,11 +20,12 @@ The Inbox: everything that waits on the user, oldest first, answered in place. I
     by 'ultimate'.
 - **Provided items**: another extension puts its own things to do on the inbox (a command to run in a terminal,
   say) by providing the `InboxItems` point (`inbox.items`) from its `web.solid.tsx`:
-  `provide(InboxItems, () => items)`, where `items` is an accessor of `{ key, at, conversation?, tag, title, gist?, pane }[]`.
+  `provide(InboxItems, () => items)`, where `items` is an accessor of `{ key, at, conversation?, tag, title, gist?, pane, quiet? }[]`.
   `key` is unique across providers (`shell:12`), `at` is when it started waiting, `tag` is the row's kind tag,
   `title` is one line of inline Markdown, and `pane` is the reading pane's content below the title, its buttons
-  included. A provider that throws is left out behind its inline error card.
-- **Other sources**: another place's open questions and items (another Ultimate instance, say) show here as if they
+  included. Set `quiet: true` to put an item under Older without counting it as waiting (for example, an unread
+  answer older than 3 days). A provider that throws is left out behind its inline error card.
+- **Other sources**: another place's questions and items (another Ultimate instance, say) show here as if they
   were local, drawn by the same rows, reading pane, `OwnCard` and answer card, with only the transport plugged in. An
   extension provides the `InboxSources` point (`inbox.sources`): `provide(InboxSources, () => sources)`, each
   `{ key, label, offline?, urgent?, messages, items, titles, open, answer, dismiss, done, ask }` (`points.web.ts`). Its
@@ -36,9 +37,10 @@ The Inbox: everything that waits on the user, oldest first, answered in place. I
   returns; a mod-click opens it in a new tab instead); local entries ask the local @ultimate. What reads this page's own
   data stays out: `MessageExtras` (ShowMe's row) is not shown, forwarded images become a line "N images · Open in
   <label>", and a message whose shape this build does not know (a question kind outside the known set, no usable text)
-  shows as its text with **Open in <label> to answer**. An `offline` source's entries are read-only.
+  shows as its text with **Open in <label> to answer**. An `offline` source's entries are read-only. Sources can
+  include dismissed questions and their user replies in `messages`, and dismissed notices and failures in `items`.
 
-What waits on the user is every open question, provided item, notice and failure owned by the user, and the user's own
+What waits on the user is every open question, non-quiet provided item, notice and failure owned by the user, and the user's own
 to-dos, from every source alike. That is the count on the sidebar row, the surface's tab badge and the app icon. @ultimate's to-dos and
 failures it was told of show only under their filter.
 
@@ -67,6 +69,10 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
   `preview` when a question links a local preview, `to-do`, `notice`, `failure`, or a provider's tag). The title is
   the message's bold lead or first line, or the item's text, as plain text. Each row also shows the first question
   as the gist and how long it has waited, amber past an hour.
+- **Older · N** and **Dismissed · N** sit below the waiting list, even when it is empty, and follow the current
+  filter without adding to its count. Older holds quiet provided items under For you. Dismissed holds the last
+  14 days of dismissed questions, notices and failures, newest dismissal first; ticked to-dos are not included.
+  A question uses the user's reply time (or its own time if no reply is available); a notice or failure uses `done`.
 - **Reading pane** for the selected item: the title with inline Markdown and working links, then the rest of the text
   (messages' `Body`) and its forwarded images. A question also gets **Open preview** when it links one, **Open in
   branch #id**, and the answer card itself (messages' `Answers`). An inbox item
@@ -75,15 +81,17 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
   opens its conversation. A source's entry names it: **Open in <label> #id** links to its own app in this window,
   like the projects rail (mod-click or middle-click for a new tab; disabled, with a tooltip, when unreachable), its to-dos read `Work on <label>'s to-do #<id>: …`, and its questions add **Ask
   @ultimate about it**, which sends `About <label>'s question (message <id> from #<conversation>): <title>`.
-- **Keys** (desktop): `j`/`k` move the selection, `⇧O` opens the branch, and the answer card's own keys answer the
+  Dismissed entries show their text and any branch or source link, without answer or item actions.
+- **Keys** (desktop): `j`/`k` move through visible rows, including open groups, `⇧O` opens the branch, and the answer card's own keys answer the
   shown question.
 - **Phone**: the list full width; a tap shows the item full screen with a back arrow.
 - **Zero**: "Nothing waits on you" (or the filter's own words), the questions answered or dismissed today, and
   **Back to @ultimate**.
 
-The durable UI key `ext.board.selected` holds `{ key, at, open }`. When its entry leaves, the selection moves to the
+The durable UI keys `ext.board.older` and `ext.board.dismissed` hold whether each group is open (both default to
+`false`). `ext.board.selected` holds `{ key, at, open }`. When its entry leaves, the selection moves to the
 next one in list order, so a newer arrival never takes its place. `?inbox=<key>` on load, and the `inbox:open {key}` event
-at runtime (a push notification's tap), open the surface at that entry. A plain number is a question's message id.
+at runtime (a push notification's tap), open the surface at that entry and expand its group if needed. A plain number is a question's message id.
 A question's key is `message:<id>`, an inbox item's `<kind>:<id>`, a source's entries prefix them with `<source key>/`
 (`?inbox=career%2Fmessage%3A12`). A link to a question, a source's included, switches the filter to Questions, and
 `inbox:open {filter}` (⌘K Show open questions) sets the filter alone.
