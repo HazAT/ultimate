@@ -2,7 +2,7 @@ import type { ConversationId, EntryRecord, LiveState, ToolSlot } from '@earendil
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { ChevronRight } from '@lucide/solid'
 import { cn } from 'cn'
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, flush, For, Show } from 'solid-js'
 
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { ToolStatusIcon } from '@/components/ai/tool.solid.tsx'
@@ -168,6 +168,14 @@ export function WorkRow(props: {
     return deadline(tuckMs, () => setTucking(false))
   })
   const live = () => props.working || tucking()
+  let header!: HTMLButtonElement
+  const collapseFromBottom = (event: MouseEvent) => {
+    const footerTop = (event.currentTarget as HTMLElement).getBoundingClientRect().top
+    props.onOpenChange(false)
+    flush()
+    const scroll = scrollParent(header)
+    if (scroll) scroll.scrollTop += header.getBoundingClientRect().bottom - footerTop
+  }
   const where = () =>
     props.runKey === 'work-after:start'
       ? 'at start'
@@ -185,6 +193,7 @@ export function WorkRow(props: {
           !props.open && 'after:absolute after:inset-0 after:z-10',
         )}
         data-ui="transcript-meta"
+        ref={header}
       >
         <span class="relative flex size-3 shrink-0 items-center justify-center">
           <Show when={props.working && !props.open}>
@@ -239,7 +248,7 @@ export function WorkRow(props: {
         </Show>
       </CollapsibleTrigger>
       <CollapsibleContent
-        class="mt-3 ml-[5px] flex flex-col gap-3 border-l border-border/70 pl-3"
+        class="relative mt-3 ml-[5px] flex flex-col gap-3 border-l border-border/70 pl-3 transition-colors has-[[data-ui=work-collapse]:hover]:border-muted-foreground/60"
         data-ui="transcript-steps"
       >
         <For each={props.run.work} keyed={partKey}>
@@ -267,6 +276,15 @@ export function WorkRow(props: {
             />
           )}
         </Show>
+        <button
+          aria-label={`Collapse work ${props.label ?? where()}`}
+          class="-mt-2 -ml-[18px] flex h-4 w-[calc(100%+18px)] items-end text-muted-foreground/50 transition-colors before:absolute before:inset-y-0 before:-left-1.5 before:w-3 hover:text-muted-foreground focus-visible:text-muted-foreground"
+          data-ui="work-collapse"
+          onClick={collapseFromBottom}
+          type="button"
+        >
+          <ChevronRight aria-hidden="true" class="size-3 -rotate-90 bg-background" />
+        </button>
       </CollapsibleContent>
       <Show when={live()}>
         <div
@@ -323,6 +341,12 @@ export function WorkRow(props: {
       </Show>
     </Collapsible>
   )
+}
+
+const scrollParent = (element: Element) => {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent
+  return undefined
 }
 
 const neverKeep = () => false
