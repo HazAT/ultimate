@@ -1,6 +1,6 @@
 /**
  * Conversations in the browser: the overview of what each conversation is about, and the actions that rename,
- * conclude and resume conversations and pick the summary model. Browser-safe.
+ * conclude and resume conversations, mark answers seen and pick the summary model. Browser-safe.
  */
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
@@ -112,6 +112,11 @@ export const ConcludeAction = actionRef<
 export const ResumeAction = actionRef<{ ids: ConversationId[] }, { resumed: ConversationId[] }>(
   'conversations',
   'resume',
+)
+/** `{ id, at }` → `{ seen }`: the person marks conversation `id`'s answer timestamp as seen without moving it back. */
+export const SeenAction = actionRef<{ id: ConversationId; at: number }, { seen: number }>(
+  'conversations',
+  'seen',
 )
 /**
  * `{ ids }` → `{ [id]: { turns, calls, cost, lastAt? } }`: each conversation's own input and tool call counts,

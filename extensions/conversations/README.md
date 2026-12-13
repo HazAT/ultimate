@@ -34,8 +34,9 @@ It provides the core's `ComposerPlaceholder` (an idle standing agent's composer 
 - `ultimate.conversation-summaries` (`Summaries`): current summary, activity, their statuses (`pending`, `ready`,
   `stale`, `error`) and the exchange count.
 - `ultimate.conversation-overview` on the root: one row per conversation with `runState` (`working`, `queued`,
-  `answered`, `error`, `idle`), the exchange's input and answer ids, summary and activity. See
-  [How status flows](#how-status-flows).
+  `answered`, `error`, `idle`), the exchange's input and answer ids, summary and activity. `userInput` is the latest
+  placed input the user typed or answered on a card, as `{ id, at }` (Unix milliseconds). Internal inputs and resets
+  do not clear it. See [How status flows](#how-status-flows).
 - `conversations.agent-marks` (`MarksDoc`) on the root: each standing agent's `title`, `icon` and `tint` from its
   definition, which `AgentMark` draws.
 - `conversations.concluded` `{ conversations, by }` (`Concluded`): emitted in the commit that concludes conversations
@@ -66,6 +67,8 @@ Called from the browser with `api.action`, or from codemode with `tools.action({
   conversation is idle.
 - `resume {ids}`: removes the ids and their concluded ancestors from the list; returns `{ resumed }`. The next input
   recreates a released checkout.
+- `seen {id, at}` → `{ seen }`: marks a conversation's answer timestamp as seen in `ext.conversations.seen`, keeping
+  the higher timestamp. Only the person can call it.
 - `rename {id, title}`: collapses whitespace, trims and cuts to 160 characters. A nonblank title takes manual ownership;
   a blank one removes it, so automatic titles resume.
 - `activity {ids}` → `{ [id]: { turns, calls, cost, lastAt? } }` for the sidebar's in-flight rows: the conversation's

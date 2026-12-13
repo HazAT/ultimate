@@ -1,4 +1,4 @@
-import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
+import type { ConversationId, InputEntry, TaskId } from '@earendil-works/pi-durable'
 import { post, until } from '../../../test/helpers.ts'
 import { awaitWithContext } from '@earendil-works/chord/context'
 import { obj } from '@earendil-works/pi-schema'
@@ -13,6 +13,7 @@ import {
 import { expect, it } from 'vitest'
 import { context } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
+import { MessageEntry } from '../../entries/api.ts'
 import { Overview } from '../api.ts'
 import { summaryBehavior } from '../summary.ts'
 import { FeatureChanged, ReplySummarized, SummaryDiscarded } from '../entries.shared.ts'
@@ -167,6 +168,39 @@ it('keeps an exchange answered across a mid-run compaction and reopen; only a re
   await until(async () => (await row())?.runState === 'idle')
   expect((await row())?.inputId).toBeUndefined()
   expect((await row())?.answerId).toBeUndefined()
+})
+
+it('keeps the person’s last placed input through an internal delivery and a reset', async () => {
+  const fixture = await launch()
+  const { server } = fixture
+  const row = async () =>
+    (await server.harness.snapshot(Overview, ROOT_CONVERSATION_ID, context))?.conversations[
+      server.root.id
+    ]
+  const submit = async (entry: InputEntry) => {
+    server.host.faux!.setResponses([fauxAssistantMessage('Done.')])
+    const submission = await server.root.submit({ type: 'input', content: 'Work', entry }, context)
+    const settled = await submission.wait(context)
+    expect(settled.status).toBe('done')
+    const placed = (await fixture.entries()).find((item) => item.id === settled.entry)!
+    await until(async () => (await row())?.inputId === placed.id)
+    return { id: placed.id, at: placed.model![0].timestamp }
+  }
+  const typed = await submit({ kind: 'pi.user', data: { device: 'browser' } })
+  expect((await row())?.userInput).toEqual(typed)
+  await submit({
+    kind: MessageEntry.kind,
+    data: { id: 1, from: ROOT_CONVERSATION_ID, text: 'Branch report' },
+  })
+  expect(await row()).toMatchObject({ internalInput: true, userInput: typed })
+  const card = await submit({
+    kind: MessageEntry.kind,
+    data: { id: 2, from: 'user', re: 1, text: 'Use the first option' },
+  })
+  expect((await row())?.userInput).toEqual(card)
+  await server.root.reset(undefined, context)
+  await until(async () => (await row())?.runState === 'idle')
+  expect((await row())?.userInput).toEqual(card)
 })
 
 it('derives the same overview rows live and from a fresh open, with no summary model available', async () => {

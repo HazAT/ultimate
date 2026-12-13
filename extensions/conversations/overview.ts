@@ -1,9 +1,10 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { InboxDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import type { ConversationId, Cursor, SubmissionRecord } from '@earendil-works/pi-durable'
+import type { ConversationId, Cursor, SubmissionRecord, Tx } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { resetAfter, Summaries } from './summary.ts'
 import { isInput } from '../../lib/entries.shared.ts'
+import { MessageEntry } from '../entries/api.ts'
 import { Overview } from './api.ts'
 import { projection } from './projection.ts'
 import type { OverviewRow } from './types.ts'
@@ -13,8 +14,10 @@ const queuedFollowUpLookback = 32
 
 async function lastPlacedInput(
   host: Pick<ExtensionHost, 'scanSubmissions'>,
+  tx: Tx,
   id: ConversationId,
-): Promise<SubmissionRecord | undefined> {
+  userInput: OverviewRow['userInput'],
+) {
   let latest: SubmissionRecord | undefined
   let remaining = queuedFollowUpLookback
   let cursor: Cursor | undefined
@@ -27,12 +30,22 @@ async function lastPlacedInput(
     )
     for (const item of page.items) {
       if (latest) remaining--
-      if (item.type === 'input' && item.entry !== undefined && item.entry > (latest?.entry ?? -1))
-        latest = item
+      if (item.type !== 'input' || item.entry === undefined) continue
+      if (item.entry > (latest?.entry ?? -1)) latest = item
+      if (userInput && item.entry <= userInput.id) continue
+      const entry = await tx.entry(item.entry)
+      const at = entry?.model?.[0]?.timestamp
+      if (
+        at !== undefined &&
+        ((entry?.kind === 'pi.user' &&
+          typeof (entry.data as { device?: unknown })?.device === 'string') ||
+          (MessageEntry.is(entry) && entry.data.from === 'user'))
+      )
+        userInput = { id: item.entry, at }
     }
     cursor = page.next
   } while (cursor !== undefined && remaining > 0)
-  return latest
+  return { input: latest, userInput }
 }
 
 export function overviewBehavior(
@@ -75,16 +88,18 @@ export function overviewBehavior(
     },
     async (ids) => {
       const harness = host.harness()
-      const [states, inputs] = await Promise.all([
-        Promise.all(ids.map((id) => harness.snapshot(Summaries, id, context))),
-        Promise.all(ids.map((id) => lastPlacedInput(host, id))),
-      ])
+      const states = await Promise.all(ids.map((id) => harness.snapshot(Summaries, id, context)))
       await harness.commit(async (tx) => {
         const index = await tx.doc(Overview, ROOT_CONVERSATION_ID)
         for (const [position, id] of ids.entries()) {
           if (!(await tx.conversation(id))) continue
           const state = states[position]
-          const input = inputs[position]
+          const { input, userInput } = await lastPlacedInput(
+            host,
+            tx,
+            id,
+            index.conversations[id]?.userInput,
+          )
           const live = await tx.doc(LiveDoc, id)
           const inbox = await tx.doc(InboxDoc, id)
           const active = input !== undefined && !(await resetAfter(tx, id, input.entry!))
@@ -105,6 +120,7 @@ export function overviewBehavior(
             ...(active && (await tx.entry(input.entry!))?.kind !== 'pi.user'
               ? { internalInput: true as const }
               : {}),
+            ...(userInput ? { userInput } : {}),
             ...(answerId !== undefined ? { answerId } : {}),
             ...(state?.summary ? { summary: state.summary } : {}),
             ...(state?.feature ? { feature: state.feature } : {}),

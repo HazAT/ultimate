@@ -24,7 +24,8 @@ import { actionExec } from '../../../server/actions.ts'
 import { currentAnswer, exchangeUser } from '../summary.ts'
 import { Overview, Previews, Release } from '../api.ts'
 import { Concluded } from '../refs.ts'
-import { EventLog } from '../../../server/events.ts'
+import { ChangedEvent } from '../../../shared/events.ts'
+import { EventFeed, EventLog } from '../../../server/events.ts'
 import { Branch } from '../../lineage/api.ts'
 
 type Server = Awaited<ReturnType<typeof fauxServer>>
@@ -607,6 +608,39 @@ it('keeps unmarked Pi input history and makes no metadata writes on an unchanged
   })
   expect(metadataWrites).toEqual([])
   stop?.()
+})
+
+it('marks answers seen as the person without moving timestamps back', async () => {
+  const { server, create, action } = await launch()
+  const first = await create()
+  const second = await create()
+  const key = 'ext.conversations.seen'
+  expect(await action('seen', { id: first, at: 20 })).toMatchObject({
+    status: 200,
+    data: { result: { seen: 20 } },
+  })
+  expect(await action('seen', { id: second, at: 10 })).toMatchObject({ status: 200 })
+  expect(await action('seen', { id: first, at: 15 })).toMatchObject({
+    status: 200,
+    data: { result: { seen: 20 } },
+  })
+  const signal = new AbortController().signal
+  await expect(
+    conversationActions.seen(
+      { id: first, at: 30 },
+      {
+        host: createTestExtensionHost({ harness: () => server.harness }),
+        signal,
+        exec: actionExec('.', signal),
+        by: { source: 'agent' },
+        uiChanged: async () => undefined,
+      },
+    ),
+  ).rejects.toThrow('Agents must not hide unread answers')
+  expect((await server.host.uiState(context))[key]).toEqual({ [first]: 20, [second]: 10 })
+  const feed = await server.harness.snapshot(EventFeed, ROOT_CONVERSATION_ID, context)
+  const changes = feed?.events.filter((event) => ChangedEvent.is(event) && event.data.key === key)
+  expect(changes).toHaveLength(2)
 })
 
 it('conclude merges concurrent additions, deduplicates ids and returns kept checkouts', async () => {

@@ -31,6 +31,7 @@ export type OverviewRow = {
   runState: 'working' | 'queued' | 'idle' | 'answered' | 'error'
   inputId?: number
   internalInput?: true
+  userInput?: { id: EntryId; at: number }
   answerId?: number
   summary?: string
   feature?: string

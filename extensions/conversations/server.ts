@@ -52,6 +52,7 @@ import {
   Concluded,
   RenameAction,
   ResumeAction,
+  SeenAction,
   SetSummaryModelAction,
   SummariesAction,
   SummaryModelAction,
@@ -148,6 +149,32 @@ export const actions = {
     const ids = conversationIds(args)
     const resumed = await resume(host, ids)
     return { resumed }
+  }),
+  seen: implementAction(SeenAction, async (args, ctx) => {
+    if (ctx.by.source !== 'person')
+      throw new Error(
+        'Agents must not hide unread answers; the user marks them in the Inbox or by opening the conversation',
+      )
+    const { id, at } = args && typeof args === 'object' && !Array.isArray(args) ? args : {}
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1)
+      throw new Error('Pass the id of an existing conversation as a positive safe integer')
+    if (typeof at !== 'number' || !Number.isSafeInteger(at))
+      throw new Error('Pass the answer timestamp (Unix milliseconds) as a safe integer in at')
+    return ctx.host.harness().commit(async (tx) => {
+      if (!(await tx.conversation(parseConversationId(id))))
+        throw new Error(`Unknown conversation #${id}; pass the id of an existing conversation`)
+      const ui = await tx.doc(UiState, ROOT_CONVERSATION_ID)
+      const key = 'ext.conversations.seen'
+      const previous = ui[key]
+      const timestamps =
+        previous && typeof previous === 'object' && !Array.isArray(previous) ? previous : {}
+      const current = timestamps[id]
+      if (typeof current === 'number' && current >= at) return { seen: current }
+      const value = { ...timestamps, [id]: at }
+      ui[key] = value
+      await ctx.uiChanged(tx, { key, value, previous })
+      return { seen: at }
+    }, context)
   }),
   rename: implementAction(RenameAction, async (args, { host }) => {
     const id = await topLevelId(host, args)
