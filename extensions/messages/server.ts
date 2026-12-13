@@ -21,7 +21,6 @@ import {
   ToolResultEntry,
   ToolTask,
 } from '@earendil-works/pi-durable'
-import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
 import { Standing, SubagentSettled, SubagentsApi } from '../subagents/api.ts'
@@ -256,22 +255,6 @@ export const actions = {
     return { id: await dismiss(host, data.messageId, ctx, { device: writer && device }) }
   }),
   remote: remoteAction,
-  async addresses(_args: unknown, { host }: ActionContext) {
-    const agents = await host.need(SubagentsApi).residents(BACKGROUND_CONTEXT)
-    const index = await host.harness().snapshot(Standing, ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT)
-    const conversations = host
-      .conversations()
-      .filter((c) => !c.parentConversationId)
-      .toSorted((a, b) => (b.inputAt ?? b.id) - (a.inputAt ?? a.id))
-      .slice(0, 50)
-    return {
-      agents: agents.map((a) => ({
-        ...a,
-        ...(index?.[a.name] === undefined ? {} : { id: index[a.name] }),
-      })),
-      conversations,
-    }
-  },
 }
 
 export default function messages(host: ExtensionHost) {

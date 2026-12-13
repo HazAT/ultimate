@@ -28,8 +28,7 @@ made in the project's settings; all three keys are optional:
 ```
 
 - `path`: where each checkout goes. `{name}` is `ult-<hash>-<conversationId>` (the lander's `ult-lander-<hash>`); the
-  template must contain `{name}` and resolve to an absolute path (`~/` is expanded). Checkouts outside
-  `<home>/worktrees` are not counted in the disk stats.
+  template must contain `{name}` and resolve to an absolute path (`~/` is expanded).
 - `add`: replaces `git worktree add`. It runs with `sh` in the source checkout, `{name}` and `{path}` filled in as
   single shell words, and must leave a worktree of the source registered at `{path}`; Ultimate then checks out the
   branch. After a failure or crash Ultimate clears the half-made checkout and runs it again, so it must be safe to
@@ -77,17 +76,12 @@ below.
   rows. `pending {ids}` → the same for checkouts with work at risk, subagents included, for the warning before
   concluding.
 - `discard {id}`: removes a clean checkout and keeps its branch until reuse.
-- `stats` counts checkouts by state, commits and uncommitted changes; `disk` measures the worktrees directory with
-  `du` (on btrfs also the real size with shared blocks counted once), one at a time and cached for a minute.
 
 `WorkspacesApi` (`api.ts`) exposes the records (`get`, `create`, `ready`, `discard`, `release`) and `land(id)`, which
 fast-forwards a worker's source to its clean tip for `subagent land`; it refuses moved or diverged targets and never
 rebases or pushes. When the project's lander runs checks or pushes, it also refuses the project's own checkout, which
 takes code only through `workspace submit`; a coordinator's worktree still takes its children's tips. Workspaces provides `conversations.release` and wants `workspaces.branches` (messages provides it):
 `starter` and `working`, for the starter's landing wake, and `workspaces.check-cache` (tester provides it): `lookup` and `record`, for reusing and populating cached passing checks.
-
-Info's Workspace section (`Workspaces`, `panel.solid.tsx`) shows the lander queue, the shown conversation's checkout
-and statistics, read-only: landing goes through agents.
 
 ## Lander
 

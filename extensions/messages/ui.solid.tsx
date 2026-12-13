@@ -1,6 +1,6 @@
 /**
  * Messages for other extensions' browser code: its document and sent event, what waits on the user's answer, the pieces
- * a message card is drawn from, and the points where an optional extension adds to a message (its answer card).
+ * a message card is drawn from, and the points where an optional extension adds to a message.
  */
 export {
   conversationState,
@@ -20,17 +20,14 @@ export type { ConversationState } from './data.web.ts'
 export { useUnderway } from './started.solid.tsx'
 /** The answer card of a message to the user; `keys` lets it take the page's keys. */
 export { Answers, Body } from './card-parts.solid.tsx'
-/**
- * The answer card with its own send (a pinned card), the point where an optional extension adds a control
- * beside its Dismiss, and the drafts it keeps by message in UI state.
- */
+/** The answer card with its own send (a pinned card) and the drafts it keeps by message in UI state. */
 export { MessageQuestions } from './answer-card.solid.tsx'
 export { answered, cardKey, cardOf, CARDS_KEY } from './card-state.web.ts'
 export type { CardState } from './card-state.web.ts'
 /** The sender and timestamp header used by message-shaped cards. */
 export { BubbleHeader } from './bubble.solid.tsx'
 export { MessageImages } from './message-images.solid.tsx'
-export { CardActions, MessageExtras, WaitTimers } from './points.web.ts'
+export { MessageExtras, WaitTimers } from './points.web.ts'
 /**
  * The system prompt a branch's handoff card shows: `entry` is the branch's first `pi.system` entry, the full prompt of
  * its first request; the provider renders its sections, skills and tools.

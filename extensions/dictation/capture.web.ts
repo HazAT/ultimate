@@ -338,35 +338,3 @@ export function createCapture(keepOpen = () => false, wantSamples = () => false)
 }
 
 export const capture = createRoot(() => createCapture())
-
-export function drawWave(
-  canvas: HTMLCanvasElement,
-  envelope: readonly number[],
-  color: string,
-  live: boolean,
-) {
-  const context = canvas.getContext('2d')
-  if (!context) return
-  const { width, height } = canvas
-  context.clearRect(0, 0, width, height)
-  const count = live ? 140 : Math.min(Math.max(envelope.length, 1), 160)
-  const values = live
-    ? envelope.slice(-count)
-    : Array.from({ length: count }, (_, index) => {
-        const from = Math.floor((index * envelope.length) / count)
-        const to = Math.max(from + 1, Math.floor(((index + 1) * envelope.length) / count))
-        return Math.max(0, ...envelope.slice(from, to))
-      })
-  const step = width / count
-  const middle = height / 2
-  context.fillStyle = color
-  values.forEach((value, index) => {
-    const half = Math.max(1, Math.min(1, value) * (middle - 2))
-    const x = live ? width - (values.length - index) * step : index * step
-    context.globalAlpha = live ? 0.25 + (0.75 * index) / values.length : 0.85
-    context.beginPath()
-    context.roundRect(x, middle - half, Math.max(1.5, step * 0.55), half * 2, 1.5)
-    context.fill()
-  })
-  context.globalAlpha = 1
-}

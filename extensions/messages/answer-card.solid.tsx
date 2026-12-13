@@ -1,4 +1,3 @@
-import { CardActions } from './points.web.ts'
 import { MessageCircleQuestion } from '@lucide/solid'
 import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
@@ -6,7 +5,6 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import {
   PromptBox,
-  Provided,
   api,
   cn,
   errorMessage,
@@ -54,7 +52,6 @@ type CardProps = {
   message: Message
   keys?: boolean
   class?: string
-  withActions?: boolean
   answerWith?: (answer: Reply, keepalive?: boolean) => Promise<unknown>
   sendLabel?: string
 }
@@ -122,9 +119,6 @@ function AnswerCard(props: CardProps & { id: number }) {
   }
   const Actions = (controls: { disabled: boolean; class?: string }) => (
     <Show when={openQuestion(props.message)}>
-      <Show when={props.withActions !== false}>
-        <Provided point={CardActions} input={{ message: props.message }} last />
-      </Show>
       <Button
         aria-label={`Dismiss message ${props.id}`}
         variant="ghost"

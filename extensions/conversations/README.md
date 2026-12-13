@@ -12,8 +12,7 @@ titles stay fixed), threads are off, and so is every conversation a definition w
 ## Browser
 
 The sidebar lives in the [sidebar](../sidebar/README.md) extension, which reads this extension's overview, titles and
-actions. `points.web.ts` declares the points it renders for optional extensions: `conversations.phase` (a working
-conversation's phase) and `conversations.unsummarized`.
+actions.
 
 It provides the core's `ComposerPlaceholder` (an idle standing agent's composer reads "Message <title>…") and
 `EmptyTranscript` (before its first message, a standing agent's transcript shows its mark, title and `@name`), both in

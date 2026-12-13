@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
 import { useProvided, cn, ParkedRuns, ROOT, useDocOf } from '@/sdk/solid'
 import { OverviewDoc } from '../conversations/refs.ts'
-import { AgentMark, ConversationPhase } from '../conversations/ui.solid.tsx'
+import { AgentMark } from '../conversations/ui.solid.tsx'
 import { MessagesDoc } from '../messages/refs.ts'
 import {
   conversationState,
@@ -20,9 +20,6 @@ import {
 import { StandingDoc } from '../subagents/refs.ts'
 import { talkToUltimate } from '../subagents/ui.solid.tsx'
 import { shell, useShownId, useSurface } from './state.solid.tsx'
-
-export const workingWord = (phase?: { word: string; waiting: boolean }) =>
-  phase && !phase.waiting ? phase.word : 'working'
 
 export function UltimateWordmark() {
   return (
@@ -54,7 +51,6 @@ export function UltimateButton() {
   const underway = useUnderway()
   const paused = () => id() !== undefined && parked()?.has(id()!) === true
   const runState = () => overview()?.conversations[id() ?? -1]?.runState
-  const working = () => !paused() && underway(id() ?? -1) === 'self'
   const facts = createMemo(() => ({
     id: id() ?? -1,
     kind: 'primary' as const,
@@ -64,11 +60,9 @@ export function UltimateButton() {
   }))
   const state = createMemo(() => conversationState(facts(), log(), timers()))
   const waiting = createMemo(() => waitingOnUser(log()))
-  const phase = useProvided(ConversationPhase, () => (working() ? id() : undefined))
-  const word = () => workingWord(phase())
   const label = () =>
     state() === 'working'
-      ? word()
+      ? 'working'
       : stateWord(state(), waiting(), waitLabel(conversationWait(facts(), log(), timers())))
   const active = () => id() !== undefined && shown() === id() && surface() === 'agent'
   return (

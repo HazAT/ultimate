@@ -1,10 +1,10 @@
-/** Workspaces for other extensions' browser code: each conversation's checkout, Info's summary and a landing's links. */
+/** Workspaces for other extensions' browser code: each conversation's checkout and a landing's links. */
 import { ArrowUpRight } from '@lucide/solid'
 import { Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { ROOT, cn, plural, useAction, useDocOf } from '@/sdk/solid'
 import { GithubAction, RepoAction, WorkspacesDoc } from './refs.ts'
-import type { Workspace, WorkspaceIndex } from './types.ts'
+import type { WorkspaceIndex } from './types.ts'
 
 export {
   CheckRan,
@@ -18,7 +18,6 @@ export {
 } from './refs.ts'
 export type { LandedData } from './refs.ts'
 export { Open } from './landing.solid.tsx'
-export { Workspaces, useWorkspacesMeta } from './panel.solid.tsx'
 
 const noWorkspaces: WorkspaceIndex = {
   items: {},
@@ -33,12 +32,6 @@ export function useWorkspaceIndex() {
   const index = useDocOf(() => ROOT, WorkspacesDoc)
   return () => index() ?? noWorkspaces
 }
-
-/** What a checkout's state reads as: `Setting up…`, `Ready`, `Setup failed` or `Removed`. */
-export const stateLabel = (workspace: Workspace) =>
-  ({ preparing: 'Setting up…', ready: 'Ready', failed: 'Setup failed', removed: 'Removed' })[
-    workspace.state
-  ]
 
 const short = (range: string) => range.replace(/\b([0-9a-f]{7})[0-9a-f]{33}\b/g, '$1')
 

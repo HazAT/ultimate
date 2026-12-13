@@ -713,19 +713,13 @@ it('lets an ownerless conversation without a parent or starter message the user'
     { from: f.recipient.id, to: 'user', text: 'Design ready', state: 'delivered' },
   ])
 })
-it('resolves and lists a standing address', async () => {
+it('resolves a standing address', async () => {
   const f = await fixture()
   await f.send('@scout')
   await until(async () => (await f.log())?.messages[0]?.state === 'delivered')
   expect((await f.log())!.messages).toMatchObject([
     { to: f.recipient.id, state: 'delivered', reply: false },
   ])
-  await f.opened.harness.commit(async (tx) => {
-    ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).scout = f.recipient.id
-  }, context)
-  expect(await actions.addresses({}, f.action())).toMatchObject({
-    agents: [{ name: 'scout', description: 'Search', id: f.recipient.id }],
-  })
 })
 it('delivers to a retired standing agent by id without refreshing it', async () => {
   const f = await fixture()

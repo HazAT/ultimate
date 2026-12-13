@@ -27,7 +27,6 @@ import {
 import {
   Provided,
   Slot,
-  useProvided,
   api,
   cn,
   errorMessage,
@@ -43,12 +42,7 @@ import {
 } from '@/sdk/solid'
 import { ConcludeAction, ResumeAction } from '../conversations/refs.ts'
 import type { KeptWork } from '../conversations/types.ts'
-import {
-  AgentMark,
-  ConversationPhase,
-  hiddenConversationIds,
-  useAgentTitle,
-} from '../conversations/ui.solid.tsx'
+import { AgentMark, hiddenConversationIds, useAgentTitle } from '../conversations/ui.solid.tsx'
 import { conversationState, stateTone, stateWord, waitingOnUser } from '../messages/ui.solid.tsx'
 import { StartedDoc } from '../messages/refs.ts'
 import { talkToUltimate } from '../subagents/ui.solid.tsx'
@@ -68,7 +62,6 @@ import {
   useSidebarData,
   useSidebarState,
 } from './state.solid.tsx'
-import { workingWord } from './ultimate.solid.tsx'
 
 export function Conversations() {
   const data = useSidebarData()
@@ -666,14 +659,14 @@ function StandingRow(props: { id?: ConversationId }) {
               fallback={
                 <>
                   <Show
-                    when={state() === 'working' && props.id}
+                    when={state() === 'working'}
                     fallback={
                       <span class={cn('min-w-0 truncate', stateTone[state()])} title={label()}>
                         {stateWord(state(), 0, label())}
                       </span>
                     }
                   >
-                    {(id) => <StandingPhase id={id()} />}
+                    <span class="shrink-0 text-brand">working</span>
                   </Show>
                   <Show when={latest()}>
                     {(at) => (
@@ -696,11 +689,6 @@ function StandingRow(props: { id?: ConversationId }) {
       <Show when={conversation()}>{(row) => <RowMenu conversation={row()} />}</Show>
     </div>
   )
-}
-
-function StandingPhase(props: { id: ConversationId }) {
-  const phase = useProvided(ConversationPhase, () => props.id)
-  return <span class="shrink-0 text-brand">{workingWord(phase())}</span>
 }
 
 export function Seen() {

@@ -7,13 +7,7 @@ import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
 import { defineEvent } from '../../shared/events.ts'
 import type { EventRecord } from '../../shared/events.ts'
-import type {
-  GithubRepo,
-  WorkspaceDisk,
-  WorkspaceIndex,
-  WorkspaceInfo,
-  WorkspaceStats,
-} from './types.ts'
+import type { GithubRepo, WorkspaceIndex, WorkspaceInfo } from './types.ts'
 import type { KeptWork } from '../conversations/types.ts'
 
 /** Why the project cannot isolate conversations (`reason`, absent when it can). */
@@ -40,10 +34,6 @@ export const PendingAction = actionRef<{ ids: ConversationId[] }, KeptWork[]>(
   'workspaces',
   'pending',
 )
-/** No arguments → how many worktrees there are in total and in each state, for the workspaces panel. */
-export const StatsAction = actionRef<null, WorkspaceStats>('workspaces', 'stats')
-/** No arguments → the disk space the worktrees take (on btrfs also with shared blocks counted once), at most a minute old. */
-export const DiskAction = actionRef<null, WorkspaceDisk>('workspaces', 'disk')
 /**
  * No arguments → whether the project can start isolated conversations; once it can, the project's lander is stood up
  * if it has none.

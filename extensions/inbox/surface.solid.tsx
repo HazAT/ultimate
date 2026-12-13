@@ -1,20 +1,11 @@
 import { Inbox as InboxGlyph } from '@lucide/solid'
 import { createEffect, createMemo, For, Show } from 'solid-js'
-import {
-  Header,
-  Sidebar,
-  useProvided,
-  useNow,
-  useSurface,
-  useUiState,
-  useViewport,
-} from '@/sdk/solid'
+import { Header, Sidebar, useNow, useSurface, useUiState, useViewport } from '@/sdk/solid'
 import { Badge, LinkOverlay, SidebarRow, Zero, showOnAppIcon } from './chrome.solid.tsx'
 import { FILTER, SURFACE, answeredToday, asFilter, filtered, toRow } from './items.web.ts'
 import type { Filter } from './items.web.ts'
 import { AddTodo, Filters } from './filters.solid.tsx'
 import { List } from './list.solid.tsx'
-import { QuestionPane } from './points.web.ts'
 import { Reading } from './reading.solid.tsx'
 import { useSelection } from './selection.solid.tsx'
 import { Waiting } from './ui.solid.tsx'
@@ -29,36 +20,22 @@ export function InboxSurface() {
   const now = useNow(60_000)
   const { item, selected, setSelected } = useSelection(entries)
   const rows = createMemo(() => entries().map(toRow))
-  const paneFailures = (<span class="contents" />) as HTMLElement
   const close = () => setSelected((current) => current && { ...current, open: false })
-  const takeover = useProvided(
-    QuestionPane,
-    () => ({ message: item()?.message, phone: phone(), close }),
-    paneFailures,
-  )
   const head = () => (
     <div class="flex flex-col gap-2 px-3 pt-3 pb-2">
       <Filters all={all()} />
       <AddTodo />
     </div>
   )
-  const reading = () => takeover() != null || (!!item() && !!selected()?.open)
+  const reading = () => !!item() && !!selected()?.open
   const openItem = createMemo(() => {
     const entry = item()
     return entry ? [entry] : []
   })
   const pane = () => (
-    <Show
-      when={takeover()}
-      keyed
-      fallback={
-        <For each={openItem()} keyed={(entry) => entry.key}>
-          {(entry) => <Reading entry={entry()} now={now()} onBack={close} phone={phone()} />}
-        </For>
-      }
-    >
-      {(render) => render()}
-    </Show>
+    <For each={openItem()} keyed={(entry) => entry.key}>
+      {(entry) => <Reading entry={entry()} now={now()} onBack={close} phone={phone()} />}
+    </For>
   )
   return (
     <div class="flex min-h-0 flex-1">
@@ -72,12 +49,9 @@ export function InboxSurface() {
             </span>
           </Header>
         </Show>
-        <div class="flex flex-col gap-1 px-3 has-[[data-extension-error]]:py-1.5">
-          {failures}
-          {paneFailures}
-        </div>
+        <div class="flex flex-col gap-1 px-3 has-[[data-extension-error]]:py-1.5">{failures}</div>
         <Show
-          when={entries().length > 0 || takeover() != null}
+          when={entries().length > 0}
           fallback={
             <div class="flex min-h-0 flex-1 flex-col">
               {head()}

@@ -4,7 +4,7 @@ landing on `main` reloads or restarts the instance you are talking to.
 
 ## What it adds
 
-This setup keeps `update` on, enables `showme`, turns `cloud` off, and adds how the repository is landed:
+This setup keeps `update` on, enables `showme`, and adds how the repository is landed:
 
 - `settings.json`: assigns previews to the `fast` family (leaving model choices personal), each worktree isolate installs its dependencies,
   and the lander runs `pnpm check`, then `pnpm test:affected` (the tests the landing reaches, whole suites when a

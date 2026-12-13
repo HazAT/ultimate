@@ -131,8 +131,7 @@ at a time; the others fold to a line with their answer (`1b drop them`) when pic
 `confirm` (Yes/No), `scale` and `text`; options offer "Something else…", and an option's Markdown `preview` shows beside
 it. Recommended options say "my pick" and start chosen. A note field goes after the answer lines, or alone
 ("Send note"). Sending locks the card and turns Send into **Undo** for 3 s; holding Send for 1 s sends at once.
-Dismiss closes the message without an answer; beside it the `messages.card-actions` point (`CardActions`) takes another
-extension's control. A message without questions gets a one-line answer field.
+Dismiss closes the message without an answer. A message without questions gets a one-line answer field.
 On desktop, 1–9 or an option's letter (`y`/`n` for Yes/No, `o` for Something else) chooses, ↑/↓ moves, Enter goes to
 the next question or sends, ⇧Enter sends at once, `/` focuses the note (where Enter breaks a line and ⌘Enter or
 Ctrl+Enter sends), Esc clears an answer or, while Undo fills, undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
@@ -187,8 +186,6 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
 
 ## Actions and service
 
-- `addresses` → `{ agents, conversations }`: residents with an id once created, and up to 50 recent top-level
-  conversations.
 - `settle { messageId, text, dismiss? }`: from @ultimate's conversation, answers the user's open question for them from
   what they said there (the card reads "@ultimate answered for you"), or with `dismiss` closes it, with `text` as the
   reason.
@@ -202,7 +199,7 @@ delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation 
   run. A message that is no longer open is refused.
 
 Browser points (`points.web.ts`): `messages.extras` (additions above a question's answer card, ShowMe's row),
-`messages.card-actions` (a control beside the answer card's Dismiss) and `messages.wait-timers`.
+`messages.wait-timers` and `messages.handoff-prompt`.
 
 There is no user posting action: users type in a conversation or answer a card. `MessagesApi` (`api.ts`) exposes
 `send`, `answer` and the rest other extensions use; this extension provides the `workspaces.branches` point.

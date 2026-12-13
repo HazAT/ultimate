@@ -154,9 +154,7 @@ it('shows the saved picks, note and open question on a fresh mount', () => {
       },
     },
   })
-  const card = renderSolid(() => (
-    <MessageQuestions message={message} keys={false} withActions={false} />
-  ))
+  const card = renderSolid(() => <MessageQuestions message={message} keys={false} />)
   expect(card.textContent).toContain('2 questions')
   expect(card.querySelector<HTMLTextAreaElement>('[data-note-box] textarea')?.value).toBe(
     'Peak colour on the phone too',
@@ -172,9 +170,7 @@ it('announces the current choice and rating, and clears picks without advancing'
     id: 7,
     questions: [...message.questions!, { text: 'How sure are you?', kind: 'scale' }],
   }
-  const card = renderSolid(() => (
-    <MessageQuestions message={withRating} keys={true} withActions={false} />
-  ))
+  const card = renderSolid(() => <MessageQuestions message={withRating} keys={true} />)
   const field = (index: number) => card.querySelector(`[data-question="${index}"] fieldset`)
   const choice = (label: string) => card.querySelector(`[aria-label="${label}"]`)
   const sidebar = 'Option 1 · Sidebar · question 1 · message 7'
@@ -235,7 +231,7 @@ it('Escape undoes the answer, then clears the pick, and only then stops a busy r
   })
   const page = renderSolid(() => (
     <>
-      <MessageQuestions message={message} keys={true} withActions={false} />
+      <MessageQuestions message={message} keys={true} />
       <div data-composer-target="conversation">
         <textarea aria-label="Composer" />
       </div>
@@ -269,7 +265,7 @@ it('Escape undoes the answer, then clears the pick, and only then stops a busy r
 it('in the undo window, Enter and Escape on another control are that control’s, not the card’s', async () => {
   const page = renderSolid(() => (
     <>
-      <MessageQuestions message={{ ...message, id: 12 }} keys={true} withActions={false} />
+      <MessageQuestions message={{ ...message, id: 12 }} keys={true} />
       <button type="button">Elsewhere</button>
     </>
   ))
@@ -304,9 +300,7 @@ it('opens the next question on Enter when recommended picks answer every questio
       },
     ],
   }
-  const card = renderSolid(() => (
-    <MessageQuestions message={recommended} keys={true} withActions={false} />
-  ))
+  const card = renderSolid(() => <MessageQuestions message={recommended} keys={true} />)
   const current = () => card.querySelector('[data-question] fieldset[data-current]')
   expect(current()?.closest('[data-question]')?.getAttribute('data-question')).toBe('0')
   document.body.dispatchEvent(
@@ -336,9 +330,7 @@ it('opens the next question on Enter when recommended picks answer every questio
 
 it('keeps typed drafts without recording them, and records a person picking and sending', async () => {
   const typed: Message = { ...message, id: 8 }
-  const card = renderSolid(() => (
-    <MessageQuestions message={typed} keys={false} withActions={false} />
-  ))
+  const card = renderSolid(() => <MessageQuestions message={typed} keys={false} />)
   const note = card.querySelector<HTMLTextAreaElement>('[data-note-box] textarea')!
   for (const text of ['O', 'Ok', 'Ok!']) {
     note.value = text
@@ -374,9 +366,7 @@ it.each([
   { id: 9, send: { ctrlKey: true } },
   { id: 10, send: { metaKey: true } },
 ])('breaks the line on Enter in the note and sends on $send', async ({ id, send }) => {
-  const card = renderSolid(() => (
-    <MessageQuestions message={{ ...message, id }} keys withActions={false} />
-  ))
+  const card = renderSolid(() => <MessageQuestions message={{ ...message, id }} keys />)
   const note = card.querySelector<HTMLTextAreaElement>('[data-note-box] textarea')!
   note.value = 'First line'
   note.dispatchEvent(new InputEvent('input', { bubbles: true }))
@@ -417,8 +407,8 @@ it('lets an agent choose, undo a send, send again, and dismiss another card', as
   }
   const card = renderSolid(() => (
     <>
-      <MessageQuestions message={message} keys={false} withActions={false} />
-      <MessageQuestions message={folded} keys={false} withActions={false} />
+      <MessageQuestions message={message} keys={false} />
+      <MessageQuestions message={folded} keys={false} />
     </>
   ))
   await vi.advanceTimersByTimeAsync(10)
@@ -487,9 +477,7 @@ it('holds Send while a note’s file uploads, then sends it to the asker as an a
       },
     }),
   })
-  const card = renderSolid(() => (
-    <MessageQuestions message={{ ...message, id: 11 }} keys={false} withActions={false} />
-  ))
+  const card = renderSolid(() => <MessageQuestions message={{ ...message, id: 11 }} keys={false} />)
   await vi.advanceTimersByTimeAsync(10)
   flush()
   const note = card.querySelector<HTMLTextAreaElement>('[data-note-box] textarea')!

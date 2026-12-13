@@ -2,7 +2,6 @@ import { Circle } from '@lucide/solid'
 import {
   createMenuController as createDropdownMenuController,
   MenuContent,
-  MenuContextTrigger as DropdownMenuContextTrigger,
   MenuGroup as DropdownMenuGroup,
   MenuGroupLabel,
   MenuItem,
@@ -129,7 +128,6 @@ export {
   createDropdownMenuController,
   DropdownMenu,
   DropdownMenuTrigger,
-  DropdownMenuContextTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuGroup,

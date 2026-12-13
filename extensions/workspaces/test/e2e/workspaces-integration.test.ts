@@ -1607,36 +1607,6 @@ it.concurrent('fast-forwards the worktree that has the target checked out, past 
   expect(reports.at(-1)).toContain('overlap.txt')
   expect(await git(elsewhere, 'rev-parse', 'HEAD')).toBe(tip)
 })
-it.concurrent('counts checkouts by state, commits and uncommitted changes, and measures their disk once a minute', async () => {
-  const f = await fixture()
-  const landed = await f.create()
-  const ahead = await f.create()
-  const dirty = await f.create()
-  const removed = await f.create()
-  for (const id of [landed, ahead, dirty, removed]) await f.service.ready(id, context)
-  await commit((await f.service.get(landed, context))!.path)
-  await f.service.land(landed, context)
-  await commit((await f.service.get(ahead, context))!.path, 'ahead.txt')
-  await writeFile(join((await f.service.get(dirty, context))!.path, 'dirty.txt'), 'dirty')
-  await f.service.discard(removed, context)
-  const stats = await actions.stats({}, { host: f.host } as ActionContext)
-  expect(stats).toEqual({
-    total: 4,
-    ready: 3,
-    preparing: 0,
-    failed: 0,
-    removed: 1,
-    landed: 1,
-    ahead: 1,
-    fresh: 1,
-    dirty: 1,
-  })
-  const disk = await actions.disk({}, { host: f.host } as ActionContext)
-  expect(disk.bytes).toBeGreaterThan(0)
-  expect(await actions.disk({}, { host: f.host } as ActionContext)).toBe(disk)
-  // Counting never removes anything.
-  expect((await f.service.get(landed, context))!.state).toBe('ready')
-})
 it.concurrent('kills the whole process group of a running check when the lander is aborted', async () => {
   const f = await fixture()
   const pidFile = join(f.directory, 'child.pid')

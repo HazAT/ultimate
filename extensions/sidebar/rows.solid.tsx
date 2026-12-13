@@ -22,10 +22,10 @@ import {
 import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
-import { api, cn, errorMessage, formatAgo, notify, useProvided } from '@/sdk/solid'
+import { api, cn, errorMessage, formatAgo, notify } from '@/sdk/solid'
 import type { Underway } from '../../lib/underway.shared.ts'
 import { RenameAction } from '../conversations/refs.ts'
-import { ConversationPhase, FeatureTag } from '../conversations/ui.solid.tsx'
+import { FeatureTag } from '../conversations/ui.solid.tsx'
 import { conversationState } from '../messages/ui.solid.tsx'
 import type { ConversationState } from '../messages/ui.solid.tsx'
 import { RunName } from '../subagents/ui.solid.tsx'
@@ -212,24 +212,17 @@ export function Row(props: {
   const state = createMemo(() => conversationState(facts(), data.logOf(id()), data.timers()))
   const wait = () => (state() === 'awaiting' ? data.labelOf(facts()) : undefined)
   const working = () => (state() === 'working' ? data.underway(id()) : undefined)
-  const phase = useProvided(ConversationPhase, () => (working() === 'self' ? id() : undefined))
   const unseen = () => data.unseen(props.conversation) && !working()
   const activity = () => data.row(id())?.activity
   const feature = () => data.row(id())?.feature
-  const hasActivity = () => !!(phase() || activity())
+  const hasActivity = () => !!activity()
   const latest = () => Math.max(props.conversation.inputAt ?? 0, props.conversation.answerAt ?? 0)
   const hasMetadata = () => !!(feature() || props.conversation.workspace || latest() > 0 || wait())
   const title = () =>
     props.conversation.title ??
     (draft() || props.conversation.workspace ? 'Untitled conversation' : `#${id()}`)
   const mark = () => (
-    <Mark
-      id={id()}
-      state={state()}
-      wait={wait()}
-      unseen={unseen()}
-      working={phase() ? undefined : working()}
-    />
+    <Mark id={id()} state={state()} wait={wait()} unseen={unseen()} working={working()} />
   )
   return (
     <div
@@ -313,17 +306,6 @@ export function Row(props: {
           </Show>
           <Show when={hasActivity()}>
             <span class="flex w-full min-w-0 items-center gap-1 pr-5 pl-[18px] text-[0.6875rem] leading-4 text-muted-foreground/70">
-              <Show when={phase()}>
-                {(current) => (
-                  <span class="inline-flex shrink-0 items-center gap-1.5 text-brand">
-                    <span class="size-1.5 shrink-0 animate-pulse-dot rounded-full bg-brand" />
-                    {current().word.charAt(0).toUpperCase() + current().word.slice(1)}
-                  </span>
-                )}
-              </Show>
-              <Show when={phase() && activity()}>
-                <span>·</span>
-              </Show>
               <Show when={activity()}>{(text) => <span class="truncate">{text()}</span>}</Show>
             </span>
           </Show>

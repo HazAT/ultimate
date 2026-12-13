@@ -41,8 +41,7 @@ for example `{ "laptop": { "my-app": "https://laptop.tail1234.ts.net:4747" } }`:
 `message {to: 'project:<name>'}` reach a project on another machine at that URL (its Tailscale Serve address; the caller's tailnet login
 must be in its `tailscale.allow`). The projects rail lists every machine named there with all its running projects,
 so one entry per machine is enough for the rail (`extensions/projects/README.md`). A project running on this machine answers here first unless another machine is
-named; a project listed on several machines needs a `machine`. Cloud backups' register is asked only for projects
-`remotes` does not name (`lib/remote.ts`).
+named; a project listed on several machines needs a `machine` (`lib/remote.ts`).
 Compaction thresholds come from Pi's settings (`~/.pi/agent/settings.json`, then `<project>/.pi/settings.json`,
 key `compaction`: `enabled`, `reserveTokens`, `keepRecentTokens`) over Pi Durable's defaults (reserve 16k, keep 20k,
 background compaction 32k below the blocking threshold), which suit a ~200k window. `server/harness.ts`

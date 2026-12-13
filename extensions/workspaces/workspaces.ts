@@ -12,7 +12,6 @@ import {
   LiveDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import { exec } from '../../lib/exec.ts'
 import { contains, git, isolatable } from '../../lib/git.ts'
 import { ignoring, isExitCode, meansNone, overshadowed, settled } from '../../lib/errors.shared.ts'
 import { needsRestart as restartNeeded } from '../../lib/layers.ts'
@@ -38,14 +37,7 @@ import {
   landerSettings,
   log,
 } from './lander.ts'
-import type {
-  LandResult,
-  SubmitResult,
-  WorkspaceIndex,
-  WorkspaceDisk,
-  WorkspaceInfo,
-  WorkspaceStats,
-} from './types.ts'
+import type { LandResult, SubmitResult, WorkspaceIndex, WorkspaceInfo } from './types.ts'
 import type { KeptWork } from '../conversations/types.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 
@@ -194,10 +186,6 @@ export function workspaces(host: Host) {
       if (sourceWriteQueues.get(source) === queued) sourceWriteQueues.delete(source)
     }
   }
-  const disk = host.resource(
-    'workspaces.disk',
-    (): { last?: WorkspaceDisk; running?: Promise<WorkspaceDisk> } => ({}),
-  )
   const working = async (tx: Tx, id: ConversationId) =>
     (await host.want(Branches)?.working(tx, id)) ?? false
   const Lander = createLander(host, Workspaces, serializeSourceWrites, {
@@ -1010,70 +998,6 @@ export function workspaces(host: Host) {
         }
         return { text: `Discarded isolate; kept branch ${workspace.branch}.` }
       })
-    },
-    async stats(context: Context): Promise<WorkspaceStats> {
-      const items = Object.values(
-        (await host.harness().snapshot(Workspaces, ROOT_CONVERSATION_ID, context))?.items ?? {},
-      )
-      const stats: WorkspaceStats = {
-        total: items.length,
-        ready: 0,
-        preparing: 0,
-        failed: 0,
-        removed: 0,
-        landed: 0,
-        ahead: 0,
-        fresh: 0,
-        dirty: 0,
-      }
-      for (const workspace of items) stats[workspace.state]++
-      const gitProcessesAtOnce = 8
-      const queue = items.filter((workspace) => workspace.state === 'ready').values()
-      await Promise.all(
-        Array.from({ length: gitProcessesAtOnce }, async () => {
-          for (const workspace of queue) {
-            if (!(await onDisk(join(workspace.path, '.git')))) continue
-            const tip = await git(workspace.path, 'rev-parse', 'HEAD')
-            if (await git(workspace.path, 'status', '--porcelain')) stats.dirty++
-            if (tip === workspace.base) stats.fresh++
-            else if (await contains(workspace.source, tip, `refs/heads/${workspace.target}`))
-              stats.landed++
-            else stats.ahead++
-          }
-        }),
-      )
-      return stats
-    },
-    disk(): Promise<WorkspaceDisk> {
-      const diskMeasurementCacheMs = 60_000
-      if (disk.last && Date.now() - disk.last.at < diskMeasurementCacheMs)
-        return Promise.resolve(disk.last)
-      if (disk.running) return disk.running
-      const directory = join(host.home, 'worktrees')
-      const promise: Promise<WorkspaceDisk> = Promise.all([
-        exec('du', ['-sk', directory], { timeout: 120_000 }).then(
-          ({ stdout }) => Number(stdout.split('\t')[0]) * 1024,
-          () => null,
-        ),
-        exec('btrfs', ['filesystem', 'du', '-s', '--raw', directory], {
-          timeout: 120_000,
-        }).then(
-          ({ stdout }) => {
-            const [, exclusiveBytes, sharedBytesCountedOnce] = stdout
-              .trim()
-              .split('\n')
-              .at(-1)!
-              .trim()
-              .split(/\s+/)
-            return Number(exclusiveBytes) + Number(sharedBytesCountedOnce)
-          },
-          () => null,
-        ),
-      ])
-        .then(([bytes, real]) => (disk.last = { bytes, real, at: Date.now() }))
-        .finally(() => (disk.running = undefined))
-      disk.running = promise
-      return promise
     },
   }
 }

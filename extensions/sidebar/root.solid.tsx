@@ -19,7 +19,7 @@ import {
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { Committed } from '../coding-tools/refs.ts'
 import { ActivityAction } from '../conversations/refs.ts'
-import { ConversationPhase, FeatureTag } from '../conversations/ui.solid.tsx'
+import { FeatureTag } from '../conversations/ui.solid.tsx'
 import { MemoryDoc } from '../lineage/refs.ts'
 import { conversationState, conversationWait } from '../messages/ui.solid.tsx'
 import { RunsDoc } from '../subagents/refs.ts'
@@ -74,7 +74,6 @@ const appearance = {
 
 function useBranchState(id: () => ConversationId, reviewing: () => boolean) {
   const data = useData()
-  const phase = useProvided(ConversationPhase, () => (data.busy(id()) ? id() : undefined))
   const previewUp = useProvided(PreviewUp, id)
   const facts = createMemo(() => data.facts(id()))
   return createMemo((): { label: string; tone: keyof typeof appearance } => {
@@ -84,16 +83,13 @@ function useBranchState(id: () => ConversationId, reviewing: () => boolean) {
     if (data.parked(id())) return { label: 'paused', tone: 'paused' }
     const state = conversationState(facts(), data.logOf(id()), data.timers())
     if (state === 'working') {
-      const current = phase()
       const work = data.underway(id())
       return {
         label: reviewing()
           ? 'reviewing'
-          : current && !current.waiting
-            ? current.word
-            : work === 'below' || work === 'background'
-              ? workingLabels[work]
-              : 'working',
+          : work === 'below' || work === 'background'
+            ? workingLabels[work]
+            : 'working',
         tone: 'brand',
       }
     }

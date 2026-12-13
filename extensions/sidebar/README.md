@@ -13,8 +13,7 @@ Declared in `points.web.ts`, so optional extensions add to the sidebar without i
 - `sidebar.unlisted`: conversations left out of every list (threads names every thread; `listed.web.ts`).
 - `sidebar.preview-up`: whether a branch has a preview running (instance provides it), shown as `preview up`.
 
-It renders conversations' points (`conversations.phase`) and the
-`sidebar.top` slot. Rows open conversations through `shell.switchConversation`, which brings the Agent surface back from
+It renders the `sidebar.top` slot. Rows open conversations through `shell.switchConversation`, which brings the Agent surface back from
 another surface such as lineage's Memory.
 
 ## Sections

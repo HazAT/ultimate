@@ -112,20 +112,6 @@ export type WorkspaceInfo = Workspace & {
   currentBranch: string | null
   sourceBranch: string | null
 }
-export type WorkspaceStats = Record<Workspace['state'], number> & {
-  total: number
-  landed: number
-  ahead: number
-  fresh: number
-  dirty: number
-}
-type AllocatedBytes = number
-type BtrfsBytesCountingSharedOnce = number
-export type WorkspaceDisk = {
-  bytes: AllocatedBytes | null
-  real: BtrfsBytesCountingSharedOnce | null
-  at: UnixMilliseconds
-}
 export type LandResult = {
   text: string
   landed?: string

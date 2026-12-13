@@ -1,13 +1,6 @@
 import { Pencil } from '@lucide/solid'
 import { For, Show, createMemo } from 'solid-js'
-import {
-  Fold,
-  useProvided,
-  formatTime,
-  useCompact,
-  useTranscript,
-  type EntryRecord,
-} from '@/sdk/solid'
+import { Fold, formatTime, useCompact, useTranscript, type EntryRecord } from '@/sdk/solid'
 import {
   TitleChanged,
   FeatureChanged,
@@ -16,7 +9,6 @@ import {
   ReplySummarized,
   SummaryDiscarded,
 } from './entries.shared.ts'
-import { Unsummarized } from './ui.solid.tsx'
 
 function summary(entry: EntryRecord) {
   if (IntentSummarized.is(entry))
@@ -78,38 +70,35 @@ export function SummaryAction(props: { entry: EntryRecord }) {
 }
 
 function SummaryRun(props: { entry: EntryRecord; run: ReturnType<typeof firstSummaryRun> }) {
-  const unsummarized = useProvided(Unsummarized, () => props.entry.conversationId)
   const names = () => [...new Set(props.run.map((row) => row.name))].join(' · ')
   return (
-    <Show when={!unsummarized()}>
-      <Fold
-        always
-        card={`summaries:${props.entry.id}`}
-        label={`Summary updates for entry #${props.entry.id}`}
-        summary={
-          <>
-            <Pencil aria-hidden="true" class="size-3 shrink-0" />
-            <span>{names()} updated</span>
-            <Stamp at={props.run.at(-1)!.at} />
-          </>
-        }
-      >
-        <div class="flex flex-col gap-2">
-          <For each={props.run} keyed={(row) => row.id}>
-            {(row) => (
-              <div
-                class="flex items-baseline gap-2 font-mono text-[0.6875rem] text-muted-foreground"
-                data-ui="transcript-meta"
-              >
-                <Pencil aria-hidden="true" class="size-3 shrink-0 self-center" />
-                <span class="min-w-0 break-words">{row().text}</span>
-                <Stamp at={row().at} class="shrink-0 text-muted-foreground/70" />
-              </div>
-            )}
-          </For>
-        </div>
-      </Fold>
-    </Show>
+    <Fold
+      always
+      card={`summaries:${props.entry.id}`}
+      label={`Summary updates for entry #${props.entry.id}`}
+      summary={
+        <>
+          <Pencil aria-hidden="true" class="size-3 shrink-0" />
+          <span>{names()} updated</span>
+          <Stamp at={props.run.at(-1)!.at} />
+        </>
+      }
+    >
+      <div class="flex flex-col gap-2">
+        <For each={props.run} keyed={(row) => row.id}>
+          {(row) => (
+            <div
+              class="flex items-baseline gap-2 font-mono text-[0.6875rem] text-muted-foreground"
+              data-ui="transcript-meta"
+            >
+              <Pencil aria-hidden="true" class="size-3 shrink-0 self-center" />
+              <span class="min-w-0 break-words">{row().text}</span>
+              <Stamp at={row().at} class="shrink-0 text-muted-foreground/70" />
+            </div>
+          )}
+        </For>
+      </div>
+    </Fold>
   )
 }
 

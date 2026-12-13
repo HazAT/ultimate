@@ -44,11 +44,6 @@ export type { SpokenText } from './highlight.web.ts'
  */
 export { PlaybackBar } from './bar.solid.tsx'
 /**
- * The speaker's bar while it reads a message, for a box that hides the composer's own (the voice panel); `name` names
- * its controls apart from the composer's.
- */
-export { SpeakerBar } from './reading-bar.solid.tsx'
-/**
  * The Speech setting's controls (Voice, OpenAI or Gemini voice, Speed), for a settings popover that shows them among its own;
  * `name`, where they show, names them apart from another copy on the page. The playback bar opens the same controls from its speed.
  */

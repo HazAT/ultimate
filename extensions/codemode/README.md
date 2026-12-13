@@ -183,9 +183,7 @@ project, read-only; `doc` there reads conversation 1 unless one is named. `proje
 - this project reads its own storage;
 - another running project on this machine answers over loopback (`ultimate.projects()`'s URL);
 - a project in the user's `remotes` (`{ <machine>: { <project>: url } }`; see [settings](../../docs/settings.md))
-  answers at that URL, and a project listed on several machines needs a `machine`;
-- otherwise, with cloud backups on, the cloud's register names the machine that last backed it up, and the tailnet
-  address it registered answers.
+  answers at that URL, and a project listed on several machines needs a `machine`.
 
 The call is the target's `codemode.read {op, args}` action, sent with the target's own `Origin`; on the tailnet,
 Tailscale Serve's identity header and `tailscale.allow` admit it, as for the UI. Nothing falls back to a copy: an

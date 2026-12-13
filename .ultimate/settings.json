@@ -1,5 +1,5 @@
 {
-  "extensions": { "enable": ["showme"], "disable": ["cloud"] },
+  "extensions": { "enable": ["showme"] },
   "modelFamilies": {
     "assign": {
       "preview": "fast"

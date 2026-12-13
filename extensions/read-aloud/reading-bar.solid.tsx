@@ -1,7 +1,4 @@
-import { Show } from 'solid-js'
-import { useExternal } from '@/sdk/solid'
 import { PlaybackBar } from './bar.solid.tsx'
-import * as player from './player.solid.tsx'
 import type { Reading } from './player.solid.tsx'
 import { BLOCKED } from './voice.solid.tsx'
 
@@ -34,14 +31,5 @@ export function ReadingBar(props: {
       stop={props.player.stop}
       toggle={() => (playing() ? props.player.pause() : props.player.resume())}
     />
-  )
-}
-
-export function SpeakerBar(props: { name: string }) {
-  const reading = useExternal(player.current, player.subscribe)
-  return (
-    <Show when={reading()}>
-      {(current) => <ReadingBar name={props.name} player={player} reading={current()} />}
-    </Show>
   )
 }

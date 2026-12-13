@@ -16,9 +16,6 @@ import {
 import { agentMark, agentTitle } from './mark-style.web.ts'
 import { MarksDoc, OverviewDoc } from './refs.ts'
 
-/** A working conversation's phase `word` and whether it is only `waiting` on its subagents. */
-export { ConversationPhase } from './points.web.ts'
-export { Unsummarized } from './points.web.ts'
 export { hiddenConversationIds } from './visible.web.ts'
 export {
   Compacted,
@@ -31,13 +28,6 @@ export {
 } from './refs.ts'
 /** What an agent mark's dot shows: working, waiting on its subagents, awaiting the user, or idle. */
 export type Presence = 'working' | 'waiting' | 'awaiting' | 'idle'
-
-/** Since when each conversation counts as concluded: forever while concluded, otherwise its last conclusion time. */
-export function useConcludedSince() {
-  const [concluded] = useUiState<ConversationId[]>('ext.conversations.concluded', [])
-  const [at] = useUiState<Record<string, number>>('ext.conversations.concludedAt', {})
-  return (id: ConversationId) => (concluded().includes(id) ? Infinity : at()[id])
-}
 
 /** Conversation overview rows from the root document. */
 export function useOverview() {
