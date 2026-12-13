@@ -15,7 +15,7 @@ import {
 } from '../../items.web.ts'
 import type { Anchor, Entry, Selection } from '../../items.web.ts'
 import type { Item } from '../../refs.ts'
-import type { InboxItem } from '../../points.web.ts'
+import type { InboxItem, InboxSource } from '../../points.web.ts'
 import type { Message } from '../../../messages/refs.ts'
 
 const ask = (id: number, at: number, fields: Partial<Message> = {}): Message => ({
@@ -189,4 +189,54 @@ it('shows a question’s gist as plain text', () => {
     questions: [{ text: '**Pick a release window**', kind: 'text' }],
   })
   expect(toRow({ key: 'message:1', at: 0, message }).gist).toBe('Pick a release window')
+})
+
+const source = (key: string, fields: Partial<InboxSource>): InboxSource => ({
+  key,
+  label: key,
+  messages: [],
+  items: [],
+  titles: {},
+  open: () => undefined,
+  answer: async () => undefined,
+  dismiss: async () => undefined,
+  done: async () => undefined,
+  ...fields,
+})
+
+it('lists urgent entries first, oldest first among them, flagged by their message or their source', () => {
+  const todo: Item = { id: 3, kind: 'todo', text: 'Call back', owner: 'user', at: 950 }
+  const entries = inboxItems(
+    [...log, ask(8, 800, { urgent: true })],
+    [],
+    [],
+    [
+      source('career', { urgent: true, messages: [ask(9, 900)], items: [todo] }),
+      source('shop', { messages: [ask(10, 50), ask(11, 1000, { urgent: true })] }),
+    ],
+  )
+  expect(entries.map((entry) => entry.key)).toEqual([
+    'message:8',
+    'career/message:9',
+    'career/todo:3',
+    'shop/message:11',
+    'shop/message:10',
+    'message:1',
+    'message:3',
+    'message:7',
+  ])
+  const left = entries.filter((entry) => entry.key !== 'message:1')
+  expect(shown(left, { key: 'message:1', at: 100, open: true })?.key).toBe('message:3')
+  expect(step(left, { key: 'message:1', at: 100, open: true })).toEqual({
+    key: 'message:3',
+    at: 300,
+    open: true,
+  })
+  const calmer = entries.filter((entry) => entry.key !== 'career/todo:3')
+  expect(step(calmer, { key: 'career/todo:3', at: 950, urgent: true, open: true })).toEqual({
+    key: 'shop/message:11',
+    at: 1000,
+    urgent: true,
+    open: true,
+  })
 })

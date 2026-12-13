@@ -22,6 +22,14 @@ export { useUnderway } from './started.solid.tsx'
 export { Answers, Body } from './card-parts.solid.tsx'
 /** The answer card with its own send (a pinned card) and the drafts it keeps by message in UI state. */
 export { MessageQuestions } from './answer-card.solid.tsx'
+/**
+ * Where a message shown outside its own log lives, provided around `Answers` or `MessageQuestions`: the card sends
+ * its answer through `answer` and its Dismiss through `dismiss` instead of this page's own actions, keeps its draft
+ * under `<key>/message:<id>` (which the page's draft sweep leaves alone) and drops it once either goes through, and
+ * leaves out the additions that read this page's own data (`MessageExtras`). `readOnly` says why Send and Dismiss
+ * are off ("career is offline since 10:32").
+ */
+export { MessageSource } from './answer-card.solid.tsx'
 export { answered, cardKey, cardOf, CARDS_KEY } from './card-state.web.ts'
 export type { CardState } from './card-state.web.ts'
 /** The sender and timestamp header used by message-shaped cards. */

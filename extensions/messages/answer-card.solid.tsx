@@ -1,5 +1,14 @@
 import { MessageCircleQuestion } from '@lucide/solid'
-import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from 'solid-js'
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onSettled,
+  Show,
+  useContext,
+} from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Form } from '@/components/ui/form.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
@@ -38,6 +47,7 @@ import {
   choices,
   keyCard,
   keyOf,
+  sourceCardKey,
 } from './card-state.web.ts'
 import type { CardState, Draft } from './card-state.web.ts'
 
@@ -52,9 +62,17 @@ type CardProps = {
   message: Message
   keys?: boolean
   class?: string
-  answerWith?: (answer: Reply, keepalive?: boolean) => Promise<unknown>
   sendLabel?: string
 }
+
+export type MessageSource = {
+  key: string
+  answer(reply: Reply, keepalive?: boolean): Promise<unknown>
+  dismiss(): Promise<unknown>
+  readOnly?: string
+}
+
+export const MessageSource = createContext<MessageSource | null>(null)
 
 export function MessageQuestions(props: CardProps) {
   return (
@@ -72,8 +90,17 @@ const Key = (props: { children: string; class?: string }) => (
 
 function AnswerCard(props: CardProps & { id: number }) {
   const questions = createMemo(() => props.message.questions ?? [])
-  const card = () => cardKey(props.id)
+  const transport = useContext(MessageSource)
+  const card = () => (transport ? sourceCardKey(transport.key, props.id) : cardKey(props.id))
+  const readOnly = () => transport?.readOnly
   const [cards, setCards] = useUiState<Record<string, CardState>>(CARDS_KEY, {})
+  const forgetSourceDraft = () => {
+    if (!transport) return
+    const key = card()
+    writingAs('app', () =>
+      setCards((old) => Object.fromEntries(Object.entries(old).filter(([kept]) => kept !== key))),
+    )
+  }
   const state = createMemo(() => cardOf(cards(), card(), questions()))
   const change = (edit: (old: CardState) => CardState, unrecorded = false) => {
     const key = card()
@@ -85,23 +112,28 @@ function AnswerCard(props: CardProps & { id: number }) {
   const shownIn = useConversationId()
   const inTranscript = useContext(Transcript) !== null
   const answerRequest = () => {
+    if (transport)
+      return (reply: Reply, keepalive?: boolean) =>
+        transport.answer(reply, keepalive).then(forgetSourceDraft)
     const id = props.id
     const where = inTranscript ? shownIn() : undefined
     const reopen = canReopen(props.message)
-    return (
-      props.answerWith ??
-      ((reply: Reply, keepalive?: boolean) =>
-        api.action(
-          AnswerAction,
-          {
-            messageId: id,
-            ...reply,
-            ...(reopen ? { reopen } : {}),
-            ...(where === undefined ? {} : { in: where }),
-          },
-          { keepalive },
-        ))
-    )
+    return (reply: Reply, keepalive?: boolean) =>
+      api.action(
+        AnswerAction,
+        {
+          messageId: id,
+          ...reply,
+          ...(reopen ? { reopen } : {}),
+          ...(where === undefined ? {} : { in: where }),
+        },
+        { keepalive },
+      )
+  }
+  const dismissRequest = () => {
+    if (transport) return transport.dismiss().then(forgetSourceDraft)
+    const messageId = props.id
+    return api.action(DismissAction, { messageId })
   }
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string>()
@@ -123,11 +155,8 @@ function AnswerCard(props: CardProps & { id: number }) {
         aria-label={`Dismiss message ${props.id}`}
         variant="ghost"
         size="sm"
-        disabled={controls.disabled}
-        onClick={() => {
-          const messageId = props.id
-          return run(() => api.action(DismissAction, { messageId }))
-        }}
+        disabled={controls.disabled || !!readOnly()}
+        onClick={() => run(dismissRequest)}
         title="Close it without an answer; the agent gets a note"
         class={controls.class}
       >
@@ -136,11 +165,16 @@ function AnswerCard(props: CardProps & { id: number }) {
     </Show>
   )
   const alert = () => (
-    <Show when={error()}>
-      <p role="alert" class="w-full text-xs text-error">
-        {error()}
-      </p>
-    </Show>
+    <>
+      <Show when={readOnly()}>
+        {(why) => <p class="w-full text-xs text-muted-foreground">{why()}</p>}
+      </Show>
+      <Show when={error()}>
+        <p role="alert" class="w-full text-xs text-error">
+          {error()}
+        </p>
+      </Show>
+    </>
   )
   const frame = () => props.class ?? 'border-t border-border/60'
   const conversation = shownIn
@@ -241,7 +275,7 @@ function AnswerCard(props: CardProps & { id: number }) {
   const send = (immediately = false, source?: string) => {
     const extra = note().trim()
     const answers = ready()
-    if ((!answers.length && !extra) || committed || busy() || uploading()) return
+    if ((!answers.length && !extra) || committed || busy() || uploading() || readOnly()) return
     const reply = answerRequest()
     committed = true
     advance?.()
@@ -380,7 +414,7 @@ function AnswerCard(props: CardProps & { id: number }) {
   const answerText = () => {
     const reply = answerRequest()
     const text = state().text.trim()
-    return text && !uploading() ? run(() => reply({ text })) : Promise.resolve()
+    return text && !uploading() && !readOnly() ? run(() => reply({ text })) : Promise.resolve()
   }
   const textOnly = () => (
     <Form
@@ -409,7 +443,7 @@ function AnswerCard(props: CardProps & { id: number }) {
         aria-label={`${props.sendLabel ?? 'Send'}: answer to message ${props.id}`}
         size="sm"
         type="submit"
-        disabled={!state().text.trim() || busy() || uploading()}
+        disabled={!state().text.trim() || busy() || uploading() || !!readOnly()}
         onClick={answerText}
       >
         {busy() ? 'Sending…' : (props.sendLabel ?? 'Send')}
@@ -530,7 +564,12 @@ function AnswerCard(props: CardProps & { id: number }) {
             <SendButton
               messageId={props.id}
               phase={phase()}
-              disabled={(!locked() && !ready().length && !note().trim()) || busy() || uploading()}
+              disabled={
+                (!locked() && !ready().length && !note().trim()) ||
+                busy() ||
+                uploading() ||
+                !!readOnly()
+              }
               label={sendLabel()}
               onSend={(source) => send(false, source)}
               onSendNow={() => send(true)}

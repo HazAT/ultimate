@@ -24,9 +24,19 @@ The Inbox: everything that waits on the user, oldest first, answered in place. I
   `key` is unique across providers (`shell:12`), `at` is when it started waiting, `tag` is the row's kind tag,
   `title` is one line of inline Markdown, and `pane` is the reading pane's content below the title, its buttons
   included. A provider that throws is left out behind its inline error card.
+- **Other sources**: another place's open questions and items (another Ultimate instance, say) show here as if they
+  were local, drawn by the same rows, reading pane, `OwnCard` and answer card, with only the transport plugged in. An
+  extension provides the `InboxSources` point (`inbox.sources`): `provide(InboxSources, () => sources)`, each
+  `{ key, label, offline?, urgent?, messages, items, titles, open, answer, dismiss, done }` (`points.web.ts`). Its
+  entries' keys are `<key>/message:<id>` and `<key>/<kind>:<id>`. The answer card sends through `answer` and
+  `dismiss` (messages' `MessageSource` context), Done and Dismiss call `done`, and `open({ conversation?, key? })`
+  gives the URL of that place in its own app, or undefined when this page cannot reach it. What reads this page's own
+  data stays out: `MessageExtras` (ShowMe's row) is not shown, forwarded images become a line "N images · Open in
+  <label>", and a message whose shape this build does not know (a question kind outside the known set, no usable text)
+  shows as its text with **Open in <label> to answer**. An `offline` source's entries are read-only.
 
 What waits on the user is every open question, provided item, notice and failure owned by the user, and the user's own
-to-dos. That is the count on the sidebar row, the surface's tab badge and the app icon. @ultimate's to-dos and
+to-dos, from every source alike. That is the count on the sidebar row, the surface's tab badge and the app icon. @ultimate's to-dos and
 failures it was told of show only under their filter.
 
 ## Agents
@@ -47,7 +57,10 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
 
 - **Filter** (a segmented control, `ext.board.filter`, named before the rename and kept so the stored filter holds): For you (what waits on the user,
   notices and failed runs included), Questions, To-dos, each with its count; a filter stored under an older name shows For you. Under it, **Add a to-do…** with an owner switch (you or @ultimate).
-- **List**: one row per item, with the asking branch's `#id` as the sidebar draws it and a kind tag (`question`,
+- **Order**: urgent entries first (a question asked with `urgent`, or anything from a source marked `urgent`), oldest
+  first among them, then the rest oldest first. Urgent rows and panes carry an urgent mark in the destructive tone.
+- **List**: one row per item, with the asking branch's `#id` as the sidebar draws it (for a source: its label, the
+  conversation's title from `titles` and `#id`; dimmed with "offline" while it is offline) and a kind tag (`question`,
   `preview` when a question links a local preview, `to-do`, `notice`, `failure`, or a provider's tag). The title is
   the message's bold lead or first line, or the item's text, as plain text. Each row also shows the first question
   as the gist and how long it has waited, amber past an hour.
@@ -56,7 +69,9 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
   branch #id**, and the answer card itself (messages' `Answers`). An inbox item
   gets **Done** (to-do) or **Dismiss** (notice, failure); a to-do also gets ▶ **Ask @ultimate to help** or
   **Have @ultimate work on it**, which sends @ultimate `Help me with to-do #<id>: …` or `Work on to-do #<id>: …` and
-  opens its conversation.
+  opens its conversation. A source's entry names it: **Open in <label> #id** links to its own app (disabled, with a
+  tooltip, when unreachable), its to-dos read `Work on <label>'s to-do #<id>: …`, and its questions add **Ask
+  @ultimate about it**, which sends `About <label>'s question (message <id> from #<conversation>): <title>`.
 - **Keys** (desktop): `j`/`k` move the selection, `⇧O` opens the branch, and the answer card's own keys answer the
   shown question.
 - **Phone**: the list full width; a tap shows the item full screen with a back arrow.
@@ -64,9 +79,10 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
   **Back to @ultimate**.
 
 The durable UI key `ext.board.selected` holds `{ key, at, open }`. When its entry leaves, the selection moves to the
-next one by age, so a newer arrival never takes its place. `?inbox=<key>` on load, and the `inbox:open {key}` event
+next one in list order, so a newer arrival never takes its place. `?inbox=<key>` on load, and the `inbox:open {key}` event
 at runtime (a push notification's tap), open the surface at that entry. A plain number is a question's message id.
-A question's key is `message:<id>`, an inbox item's `<kind>:<id>`. A link to a question switches the filter to Questions, and
+A question's key is `message:<id>`, an inbox item's `<kind>:<id>`, a source's entries prefix them with `<source key>/`
+(`?inbox=career%2Fmessage%3A12`). A link to a question, a source's included, switches the filter to Questions, and
 `inbox:open {filter}` (⌘K Show open questions) sets the filter alone.
 
 ## Elsewhere

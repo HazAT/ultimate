@@ -5,7 +5,7 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { closedWord, openQuestion } from '../../lib/message-state.shared.ts'
 import type { Message } from '../messages/refs.ts'
-import type { InboxItem } from './points.web.ts'
+import type { InboxItem, InboxSource } from './points.web.ts'
 import type { Item } from './refs.ts'
 
 export const SURFACE = 'board'
@@ -15,10 +15,9 @@ export const OWNER = 'ext.board.owner'
 export const WAIT_WARNING_AFTER_MS = 60 * 60_000
 export const amber = 'text-amber-700 dark:text-amber-300'
 
-export type Anchor = { key: string; at: number }
+export type Anchor = { key: string; at: number; urgent?: true }
 export type Selection = (Anchor & { open: boolean }) | null
-export type Entry = Anchor &
-  (
+export type Entry = Anchor & { source?: InboxSource } & (
     | { message: Message; item?: undefined; own?: undefined }
     | { item: InboxItem; message?: undefined; own?: undefined }
     | { own: Item; message?: undefined; item?: undefined }
@@ -28,8 +27,15 @@ export type Filter = (typeof filters)[number]
 export const asFilter = (stored: string): Filter =>
   filters.find((filter) => filter === stored) ?? 'all'
 type Sender = { conversation?: ConversationId; from?: string }
+export type Place = {
+  label: string
+  offline: boolean
+  conversation?: ConversationId
+  title?: string
+}
 export type Row = Anchor &
   Sender & {
+    source?: Place
     tag: string
     title: string
     gist?: string
@@ -40,6 +46,15 @@ export type Row = Anchor &
 export type Answered = Sender & { id: number; at: number; title: string }
 
 const messageKey = (id: number) => `message:${id}`
+const scoped = (source: InboxSource | undefined, key: string) =>
+  source ? `${source.key}/${key}` : key
+const urgency = (urgent: boolean | undefined) => (urgent ? { urgent: true as const } : {})
+
+export const anchorOf = (entry: Anchor): Anchor => ({
+  key: entry.key,
+  at: entry.at,
+  ...urgency(entry.urgent),
+})
 
 export function keyOf(value: unknown): string | undefined {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? messageKey(value) : undefined
@@ -47,29 +62,58 @@ export function keyOf(value: unknown): string | undefined {
   return /^\d+$/.test(value) ? messageKey(Number(value)) : value
 }
 
+const questionKinds = new Set<string>(['choice', 'multi', 'confirm', 'text', 'scale'])
+const usableText = (message: Message) =>
+  typeof message.text === 'string' && message.text.trim() !== ''
+
+export const knownShape = (message: Message) =>
+  usableText(message) &&
+  (message.questions === undefined ||
+    (Array.isArray(message.questions) &&
+      message.questions.every(
+        (question) => questionKinds.has(question.kind) && typeof question.text === 'string',
+      )))
+
+export const messageText = (message: Message) => (usableText(message) ? message.text : '')
+
+const questions = (messages: readonly Message[], source?: InboxSource): Entry[] =>
+  messages
+    .filter(openQuestion)
+    .toReversed()
+    .map((message) => ({
+      key: scoped(source, messageKey(message.id)),
+      at: message.at,
+      ...urgency(message.urgent || source?.urgent),
+      ...(source && { source }),
+      message,
+    }))
+
+const openItems = (own: readonly Item[], source?: InboxSource): Entry[] =>
+  own
+    .filter((item) => item.done === undefined)
+    .map((item) => ({
+      key: scoped(source, `${item.kind}:${item.id}`),
+      at: item.at,
+      ...urgency(source?.urgent),
+      ...(source && { source }),
+      own: item,
+    }))
+
 export const inboxItems = (
   messages: readonly Message[],
   provided: readonly (readonly InboxItem[])[] = [],
   own: readonly Item[] = [],
+  sources: readonly InboxSource[] = [],
 ): Entry[] =>
   [
-    ...messages
-      .filter(openQuestion)
-      .toReversed()
-      .map((message) => ({
-        key: messageKey(message.id),
-        at: message.at,
-        message,
-      })),
+    ...questions(messages),
     ...provided.flat().map((item) => ({ key: item.key, at: item.at, item })),
-    ...own
-      .filter((item) => item.done === undefined)
-      .map((item) => ({
-        key: `${item.kind}:${item.id}`,
-        at: item.at,
-        own: item,
-      })),
-  ].toSorted(byAge)
+    ...openItems(own),
+    ...sources.flatMap((source) => [
+      ...questions(source.messages, source),
+      ...openItems(source.items, source),
+    ]),
+  ].toSorted(inboxOrder)
 
 export const waitsOnUser = (entry: Entry) => entry.own?.owner !== 'ultimate'
 
@@ -79,7 +123,7 @@ export type Look = 'question' | 'preview' | 'notice' | 'failure' | 'todo' | 'del
 
 export const lookOf = (entry: Entry): Look | undefined =>
   entry.message
-    ? previewUrl(entry.message.text)
+    ? previewUrl(messageText(entry.message))
       ? 'preview'
       : 'question'
     : entry.own?.kind === 'todo' && entry.own.owner === 'ultimate'
@@ -102,7 +146,8 @@ export const late = (look: Look | undefined, at: number, now: number) =>
   (look === undefined || look === 'question' || look === 'preview') &&
   now - at > WAIT_WARNING_AFTER_MS
 
-export const filterFor = (key: string): Filter => (key.startsWith('message:') ? 'question' : 'all')
+export const filterFor = (key: string): Filter =>
+  /(?:^|\/)message:\d+$/.test(key) ? 'question' : 'all'
 
 export const filtered = (entries: readonly Entry[], filter: Filter) =>
   filter === 'all'
@@ -110,12 +155,13 @@ export const filtered = (entries: readonly Entry[], filter: Filter) =>
     : entries.filter((entry) => kindOf(entry) === filter)
 
 const byAge = (a: Anchor, b: Anchor) => a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
+const inboxOrder = (a: Anchor, b: Anchor) => Number(!!b.urgent) - Number(!!a.urgent) || byAge(a, b)
 
 export function shown<T extends Anchor>(entries: readonly T[], selected: Selection): T | undefined {
   if (!selected) return entries[0]
   return (
     entries.find((entry) => entry.key === selected.key) ??
-    entries.find((entry) => byAge(entry, selected) > 0) ??
+    entries.find((entry) => inboxOrder(entry, selected) > 0) ??
     entries.at(-1)
   )
 }
@@ -128,11 +174,14 @@ export function selectionAfterChange(
 ): Selection | undefined {
   if (!selected) return undefined
   const entry = entries.find((candidate) => candidate.key === selected.key)
-  if (entry) return entry.at === selected.at ? undefined : { ...selected, at: entry.at }
+  if (entry)
+    return entry.at === selected.at && !!entry.urgent === !!selected.urgent
+      ? undefined
+      : { ...anchorOf(entry), open: selected.open }
   const linkStillLoading = selected.at === UNLOADED
   if (linkStillLoading) return undefined
   const successor = shown(entries, selected)
-  return successor && { key: successor.key, at: successor.at, open: selected.open }
+  return successor && { ...anchorOf(successor), open: selected.open }
 }
 
 export type CardMention = {
@@ -190,7 +239,7 @@ export const readerText = (title: string) => textOf(inline.parse(asOneParagraph(
 
 export const tagOf = (entry: Entry) =>
   entry.message
-    ? previewUrl(entry.message.text)
+    ? previewUrl(messageText(entry.message))
       ? 'preview'
       : 'question'
     : entry.own
@@ -211,20 +260,34 @@ export const senderOf = (entry: Entry): Sender =>
       : { conversation: entry.own.conversation }
     : sender(entry.message ? entry.message.from : entry.item.conversation)
 
+export const placeOf = (entry: Entry): Place | undefined => {
+  const { source } = entry
+  if (!source) return undefined
+  const { conversation } = senderOf(entry)
+  return {
+    label: source.label,
+    offline: source.offline !== undefined,
+    ...(conversation !== undefined && { conversation, title: source.titles[conversation] }),
+  }
+}
+
 export const titleOf = (entry: Entry) =>
-  entry.message ? lead(entry.message.text).title : (entry.own?.text ?? entry.item!.title)
+  entry.message
+    ? lead(messageText(entry.message)).title || `Message ${entry.message.id}`
+    : (entry.own?.text ?? entry.item!.title)
 
 export function toRow(entry: Entry): Row {
-  const { key, at, message, item } = entry
-  const gist = message ? message.questions?.[0]?.text : item?.gist
+  const { message, item } = entry
+  const asked = message && knownShape(message) ? (message.questions ?? []) : []
+  const gist = message ? asked[0]?.text : item?.gist
+  const source = placeOf(entry)
   return {
-    key,
-    at,
-    ...senderOf(entry),
+    ...anchorOf(entry),
+    ...(source ? { source } : senderOf(entry)),
     tag: tagOf(entry),
     title: readerText(titleOf(entry)),
     gist: gist && readerText(gist),
-    more: Math.max(0, (message?.questions?.length ?? 0) - 1),
+    more: Math.max(0, asked.length - 1),
     message: message?.id,
     look: lookOf(entry),
   }

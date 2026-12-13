@@ -29,11 +29,14 @@ export const keyCard = (conversation: ConversationId | undefined, messages: read
   return id === undefined ? undefined : cardKey(id)
 }
 
+export const sourceCardKey = (source: string, message: number) => `${source}/${cardKey(message)}`
+const fromSource = (card: string) => card.includes('/')
+
 export function forgetSettled(cards: Record<string, CardState>, messages: readonly Message[]) {
   const open = new Set(
     messages.flatMap((message) => (answerable(message, true) ? [cardKey(message.id)] : [])),
   )
-  const kept = Object.entries(cards).filter(([card]) => open.has(card))
+  const kept = Object.entries(cards).filter(([card]) => fromSource(card) || open.has(card))
   const keepStoreIdentityWhenNothingSettled = kept.length === Object.keys(cards).length
   return keepStoreIdentityWhenNothingSettled ? cards : Object.fromEntries(kept)
 }

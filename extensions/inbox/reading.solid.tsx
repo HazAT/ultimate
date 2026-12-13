@@ -1,28 +1,125 @@
-import { ArrowLeft, ExternalLink, GitBranch } from '@lucide/solid'
-import { createMemo, Show } from 'solid-js'
+import { ArrowLeft, Bot, ExternalLink, GitBranch } from '@lucide/solid'
+import { createMemo, createSignal, Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
-import { Button } from '@/components/ui/button.solid.tsx'
-import { cn, column, events, formatAgo, showSurface, switchConversation } from '@/sdk/solid'
+import { Button, buttonVariants } from '@/components/ui/button.solid.tsx'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
+import {
+  cn,
+  column,
+  errorMessage,
+  events,
+  formatAgo,
+  showSurface,
+  switchConversation,
+} from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { Answers, Body, MessageImages } from '../messages/ui.solid.tsx'
+import { Answers, Body, MessageImages, MessageSource } from '../messages/ui.solid.tsx'
+import type { Message } from '../messages/refs.ts'
 import type { JSX } from '@solidjs/web'
 import {
   amber,
   asOneParagraph,
+  knownShape,
   late,
   lead,
   lookOf,
+  messageText,
+  placeOf,
   previewUrl,
   senderOf,
   since,
   tagOf,
   titleOf,
 } from './items.web.ts'
-import { ItemActions, LookIcon, looks } from './item.solid.tsx'
-import type { Entry, Look } from './items.web.ts'
+import {
+  ItemActions,
+  LookIcon,
+  SourceName,
+  UrgentMark,
+  askUltimate,
+  looks,
+  readOnlyOf,
+} from './item.solid.tsx'
+import type { Entry, Look, Place } from './items.web.ts'
+import type { InboxSource } from './points.web.ts'
 import type { Item } from './refs.ts'
 
-function OwnCard(props: { item: Item; look: Look; now: number; branch: () => JSX.Element }) {
+function OpenIn(props: {
+  href: string | undefined
+  label: string
+  name: string
+  icon?: JSX.Element
+  class?: string
+}) {
+  const reachable = () => (props.href && /^https?:\/\//.test(props.href) ? props.href : undefined)
+  return (
+    <Show
+      when={reachable()}
+      fallback={
+        <Tooltip>
+          <TooltipTrigger
+            aria-label={props.name}
+            render={(trigger) => (
+              <span
+                {...trigger}
+                aria-disabled="true"
+                class={cn(
+                  buttonVariants({ size: 'sm', variant: 'ghost' }),
+                  'text-muted-foreground opacity-50',
+                  props.class,
+                )}
+              />
+            )}
+          >
+            {props.icon}
+            {props.name}
+          </TooltipTrigger>
+          <TooltipContent side="top">{props.label} cannot be reached from this page</TooltipContent>
+        </Tooltip>
+      }
+    >
+      {(href) => (
+        <Button
+          class={cn('text-muted-foreground', props.class)}
+          render={(attrs) => (
+            <a {...attrs} aria-label={props.name} href={href()} rel="noreferrer" target="_blank" />
+          )}
+          size="sm"
+          variant="ghost"
+        >
+          {props.icon}
+          {props.name}
+        </Button>
+      )}
+    </Show>
+  )
+}
+
+function Where(props: { place: Place | undefined; fallback: JSX.Element }) {
+  return (
+    <Show when={props.place} fallback={props.fallback}>
+      {(place) => (
+        <>
+          <SourceName place={place()} />
+          <Show when={place().offline}>
+            <span>offline</span>
+          </Show>
+          <span>·</span>
+        </>
+      )}
+    </Show>
+  )
+}
+
+function OwnCard(props: {
+  item: Item
+  source: InboxSource | undefined
+  place: Place | undefined
+  urgent: boolean
+  look: Look
+  now: number
+  branch: () => JSX.Element
+}) {
   const time = () => new Date(props.item.at)
   return (
     <section
@@ -34,7 +131,11 @@ function OwnCard(props: { item: Item; look: Look; now: number; branch: () => JSX
     >
       <header class="flex min-w-0 items-center gap-2 border-b border-border/60 px-4 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         <LookIcon look={props.look} />
+        <Where fallback={null} place={props.place} />
         <span class="truncate">{looks[props.look].word}</span>
+        <Show when={props.urgent}>
+          <UrgentMark />
+        </Show>
         <time
           class="ml-auto shrink-0 tabular-nums"
           datetime={time().toISOString()}
@@ -49,7 +150,9 @@ function OwnCard(props: { item: Item; look: Look; now: number; branch: () => JSX
         without={['img']}
       />
       <footer class="border-t border-border/60 px-3 py-2">
-        <ItemActions item={props.item}>{props.branch()}</ItemActions>
+        <ItemActions item={props.item} source={props.source}>
+          {props.branch()}
+        </ItemActions>
       </footer>
     </section>
   )
@@ -57,18 +160,43 @@ function OwnCard(props: { item: Item; look: Look; now: number; branch: () => JSX
 
 export function Reading(props: { entry: Entry; now: number; phone: boolean; onBack: () => void }) {
   const message = () => props.entry.message
+  const source = () => props.entry.source
+  const place = createMemo(() => placeOf(props.entry))
+  const known = createMemo(() => !source() || !message() || knownShape(message()!))
   const text = createMemo(() => {
     const item = props.entry
-    return item.message ? lead(item.message.text) : { title: titleOf(item), body: '' }
+    return item.message ? lead(messageText(item.message)) : { title: titleOf(item), body: '' }
   })
-  const preview = createMemo(() => message() && previewUrl(message()!.text))
+  const preview = createMemo(() => message() && previewUrl(messageText(message()!)))
   const images = createMemo(() => {
     const item = message()
-    return item?.images && typeof item.from === 'number'
+    return !source() && item?.images && typeof item.from === 'number'
       ? { from: item.from, entry: item.images.entry }
       : undefined
   })
+  const sourceImages = () => (source() && message()?.images?.count) || 0
   const sender = createMemo(() => senderOf(props.entry))
+  const transport: MessageSource = {
+    get key() {
+      return props.entry.source!.key
+    },
+    answer: (reply, keepalive) =>
+      props.entry.source!.answer(props.entry.message!.id, reply, keepalive),
+    dismiss: () => props.entry.source!.dismiss(props.entry.message!.id),
+    get readOnly() {
+      return readOnlyOf(props.entry.source)
+    },
+  }
+  const [askError, setAskError] = createSignal<string>()
+  const askAbout = (from: InboxSource, item: Message, writer: string) => {
+    const { conversation } = sender()
+    const asker = conversation === undefined ? '' : ` from #${conversation}`
+    setAskError(undefined)
+    return askUltimate(
+      `About ${from.label}'s question (message ${item.id}${asker}): ${titleOf(props.entry)}`,
+      writer,
+    ).catch((cause: unknown) => setAskError(errorMessage(cause)))
+  }
   const time = createMemo(() => new Date(props.entry.at))
   const openBranch = () => {
     const { conversation } = sender()
@@ -81,26 +209,64 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
   const branchButton = () => (
     <Show when={sender().conversation}>
       {(conversation) => (
-        <Button class="text-muted-foreground" onClick={openBranch} size="sm" variant="ghost">
-          <GitBranch class="size-3.5" /> Open in branch #{conversation()}
-        </Button>
+        <Show
+          when={source()}
+          fallback={
+            <Button class="text-muted-foreground" onClick={openBranch} size="sm" variant="ghost">
+              <GitBranch class="size-3.5" /> Open in branch #{conversation()}
+            </Button>
+          }
+        >
+          {(from) => (
+            <OpenIn
+              href={from().open({ conversation: conversation() })}
+              icon={<GitBranch class="size-3.5" />}
+              label={from().label}
+              name={`Open in ${from().label} #${conversation()}`}
+            />
+          )}
+        </Show>
       )}
     </Show>
+  )
+  const plainCard = (from: InboxSource, question: Message) => (
+    <div
+      class="overflow-hidden rounded-lg border border-border/70 bg-card/60"
+      data-inbox-plain={question.id}
+    >
+      <Body text={messageText(question)} />
+      <div class="border-t border-border/60 px-3 py-2.5">
+        <OpenIn
+          href={from.open({ key: `message:${question.id}` })}
+          icon={<ExternalLink class="size-3.5" />}
+          label={from.label}
+          name={`Open in ${from.label} to answer`}
+        />
+      </div>
+    </div>
   )
   const questionView = () => (
     <>
       <header class="flex min-w-0 flex-wrap items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
-        <Show when={sender().conversation} fallback={sender().from}>
-          {(conversation) => (
-            <>
-              <ConversationRef id={conversation()} />
-              <span>·</span>
-            </>
-          )}
-        </Show>
+        <Where
+          fallback={
+            <Show when={sender().conversation} fallback={sender().from}>
+              {(conversation) => (
+                <>
+                  <ConversationRef id={conversation()} />
+                  <span>·</span>
+                </>
+              )}
+            </Show>
+          }
+          place={place()}
+        />
         <span class="shrink-0 rounded border border-border/70 px-1 font-mono text-[0.625rem] leading-4 text-muted-foreground">
           {tagOf(props.entry)}
         </span>
+        <Show when={props.entry.urgent}>
+          <UrgentMark />
+        </Show>
         <span class="ml-auto flex items-center gap-1">
           waited
           <time
@@ -115,17 +281,32 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
           </time>
         </span>
       </header>
-      <h2 class="mt-3 text-[1.0625rem] leading-7 font-semibold tracking-[-0.01em]">
-        <Markdown text={asOneParagraph(text().title)} without={['img']} />
-      </h2>
-      <Show when={text().body}>
-        {(body) => <Body class="mt-1 px-0 py-0 text-[0.9375rem] leading-6" text={body()} />}
+      <Show when={known()}>
+        <h2 class="mt-3 text-[1.0625rem] leading-7 font-semibold tracking-[-0.01em]">
+          <Markdown text={asOneParagraph(text().title)} without={['img']} />
+        </h2>
+        <Show when={text().body}>
+          {(body) => <Body class="mt-1 px-0 py-0 text-[0.9375rem] leading-6" text={body()} />}
+        </Show>
       </Show>
       <Show when={images()}>
         {(image) => (
           <div class="mt-4 overflow-hidden rounded-lg border border-border/70 bg-card/60 [&>div]:border-t-0">
             <MessageImages conversation={image().from} entry={image().entry} />
           </div>
+        )}
+      </Show>
+      <Show when={sourceImages() > 0 && source()}>
+        {(from) => (
+          <p class="mt-4 flex items-center gap-1 font-mono text-[0.6875rem] text-muted-foreground">
+            {sourceImages() === 1 ? '1 image' : `${sourceImages()} images`} ·
+            <OpenIn
+              class="h-auto px-1 py-0 font-mono text-[0.6875rem]"
+              href={from().open({ conversation: sender().conversation })}
+              label={from().label}
+              name={`Open in ${from().label}`}
+            />
+          </p>
         )}
       </Show>
       <div class="mt-4 flex flex-wrap items-center gap-2">
@@ -149,13 +330,40 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
           )}
         </Show>
         {branchButton()}
+        <Show when={source()}>
+          {(from) => (
+            <Button
+              aria-label={`Ask @ultimate about ${from().label}'s message ${message()!.id}`}
+              class="text-muted-foreground"
+              onClick={(_, details) => askAbout(from(), message()!, details.source)}
+              size="sm"
+              variant="ghost"
+            >
+              <Bot class="size-3.5" /> Ask @ultimate about it
+            </Button>
+          )}
+        </Show>
+        <Show when={askError()}>
+          <p role="alert" class="w-full font-mono text-[0.6875rem] text-error">
+            {askError()}
+          </p>
+        </Show>
       </div>
       <div class={props.phone ? 'mt-5' : 'mt-6'}>
         <Show when={message()} fallback={props.entry.item?.pane}>
           {(question) => (
-            <div class="overflow-hidden rounded-lg border border-border/70 bg-card/60">
-              <Answers keys={!props.phone} message={question()} />
-            </div>
+            <Show when={known()} fallback={plainCard(source()!, question())}>
+              <div class="overflow-hidden rounded-lg border border-border/70 bg-card/60">
+                <Show
+                  when={source()}
+                  fallback={<Answers keys={!props.phone} message={question()} />}
+                >
+                  <MessageSource value={transport}>
+                    <Answers keys={!props.phone} message={question()} />
+                  </MessageSource>
+                </Show>
+              </div>
+            </Show>
           )}
         </Show>
       </div>
@@ -164,7 +372,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
   return (
     <div
       class="flex min-h-0 min-w-0 flex-1 flex-col"
-      data-inbox-item={message()?.id ?? props.entry.key}
+      data-inbox-item={source() ? props.entry.key : (message()?.id ?? props.entry.key)}
     >
       <Show when={props.phone}>
         <div class="flex h-10 shrink-0 items-center gap-2 border-b border-border/70 px-2">
@@ -194,6 +402,9 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
                 item={item()}
                 look={lookOf(props.entry)!}
                 now={props.now}
+                place={place()}
+                source={source()}
+                urgent={!!props.entry.urgent}
               />
             )}
           </Show>

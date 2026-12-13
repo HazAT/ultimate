@@ -13,8 +13,8 @@ import {
   useUiState,
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { LookIcon } from './item.solid.tsx'
-import { SELECTED, amber, late, shown, since } from './items.web.ts'
+import { LookIcon, SourceName, UrgentMark } from './item.solid.tsx'
+import { SELECTED, amber, anchorOf, late, shown, since } from './items.web.ts'
 import type { Anchor, Row, Selection } from './items.web.ts'
 
 function InboxRow(props: {
@@ -26,12 +26,13 @@ function InboxRow(props: {
   return (
     <Button
       aria-current={props.current ? 'true' : undefined}
-      aria-label={`Read ${props.row.title} (${props.row.message === undefined ? props.row.key : `#${props.row.message}`})`}
+      aria-label={`Read ${props.row.title} (${props.row.message === undefined ? props.row.key : `${props.row.source ? `${props.row.source.label} ` : ''}#${props.row.message}`})`}
       class={cn(
         'flex w-full flex-col items-stretch gap-1 px-3 py-2.5 text-left font-normal focus-visible:ring-1 hover:bg-accent/40',
         props.current && 'bg-accent/60 hover:bg-accent/60',
+        props.row.source?.offline && 'opacity-60',
       )}
-      data-inbox-row={props.row.message ?? props.row.key}
+      data-inbox-row={props.row.source ? props.row.key : (props.row.message ?? props.row.key)}
       onClick={(event) => {
         if (event?.currentTarget instanceof HTMLElement) event.currentTarget.blur()
         props.select(props.row)
@@ -41,6 +42,19 @@ function InboxRow(props: {
     >
       <span class="flex min-w-0 items-center gap-1.5 font-mono text-[0.6563rem] text-muted-foreground">
         <LookIcon class="size-3" look={props.row.look} />
+        <Show when={props.row.source}>
+          {(place) => (
+            <>
+              <SourceName class="min-w-0 text-muted-foreground/80" place={place()} />
+              <Show when={place().offline}>
+                <span class="shrink-0">offline</span>
+              </Show>
+              <span aria-hidden="true" class="text-muted-foreground/50">
+                ·
+              </span>
+            </>
+          )}
+        </Show>
         <Show when={props.row.conversation ?? props.row.from}>
           <Show
             when={props.row.conversation}
@@ -53,6 +67,9 @@ function InboxRow(props: {
           </span>
         </Show>
         <span class="shrink-0">{props.row.tag}</span>
+        <Show when={props.row.urgent}>
+          <UrgentMark />
+        </Show>
         <time
           class={cn(
             'ml-auto shrink-0 pl-2 text-[0.6875rem] tabular-nums',
@@ -85,7 +102,7 @@ export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.El
   const now = useNow(60_000)
   const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
   const current = createMemo(() => shown(props.rows, selected()))
-  const select = ({ key, at }: Anchor) => setSelected({ key, at, open: true })
+  const select = (row: Anchor) => setSelected({ ...anchorOf(row), open: true })
 
   const move = (step: number) => () => {
     const row = current()

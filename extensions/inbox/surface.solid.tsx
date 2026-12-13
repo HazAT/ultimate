@@ -88,7 +88,7 @@ export function InboxSidebar() {
       <SidebarRow
         active={active() === SURFACE}
         count={entries().length}
-        oldest={entries()[0]?.at}
+        oldest={entries().length ? Math.min(...entries().map((entry) => entry.at)) : undefined}
       />
       {failures}
     </>

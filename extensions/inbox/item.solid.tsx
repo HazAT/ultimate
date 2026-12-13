@@ -7,6 +7,7 @@ import {
   ListTodo,
   MessageCircleQuestionMark,
   Play,
+  Siren,
 } from '@lucide/solid'
 import { Dynamic } from '@solidjs/web'
 import type { JSX } from '@solidjs/web'
@@ -17,12 +18,14 @@ import {
   cn,
   errorMessage,
   events,
+  formatTime,
   showSurface,
   switchConversation,
   writingAs,
 } from '@/sdk/solid'
 import { StandingAction } from '../subagents/refs.ts'
-import type { Look } from './items.web.ts'
+import type { Look, Place } from './items.web.ts'
+import type { InboxSource } from './points.web.ts'
 import { DoneAction } from './refs.ts'
 import type { Item } from './refs.ts'
 
@@ -82,27 +85,71 @@ export function LookIcon(props: { look: Look | undefined; class?: string }) {
   )
 }
 
-export function ItemActions(props: { item: Item; children?: JSX.Element }) {
+export function UrgentMark(props: { class?: string }) {
+  return (
+    <span class={cn('inline-flex shrink-0 items-center gap-1 text-destructive', props.class)}>
+      <Siren aria-hidden="true" class="size-3" />
+      urgent
+    </span>
+  )
+}
+
+export function SourceName(props: { place: Place; class?: string }) {
+  return (
+    <span
+      class={cn('inline-flex max-w-full min-w-0 items-center gap-1.5', props.class)}
+      data-inbox-source={props.place.label}
+    >
+      <span class="shrink-0 text-foreground/70">{props.place.label}</span>
+      <Show when={props.place.title}>
+        {(title) => (
+          <span class="min-w-0 truncate" title={title()}>
+            {title()}
+          </span>
+        )}
+      </Show>
+      <Show when={props.place.conversation}>
+        {(id) => <span class="shrink-0 text-muted-foreground/70">#{id()}</span>}
+      </Show>
+    </span>
+  )
+}
+
+export const readOnlyOf = (source: InboxSource | undefined) =>
+  source?.offline && `${source.label} is offline since ${formatTime(source.offline.since)}`
+
+export async function askUltimate(text: string, source: string) {
+  const id = await api.action(StandingAction, { name: 'ultimate' })
+  events.emit('ultimate:sent', { conversationId: id })
+  await writingAs(source, () => api.submit(text, 'followUp', id))
+  writingAs(source, () => {
+    showSurface('agent')
+    switchConversation(id)
+  })
+}
+
+export function ItemActions(props: { item: Item; source?: InboxSource; children?: JSX.Element }) {
   const [error, setError] = createSignal<string>()
   const run = (action: Promise<unknown>) => {
     setError(undefined)
     return action.catch((cause: unknown) => setError(errorMessage(cause)))
   }
-  const start = async (item: Item, source: string) => {
-    const id = await api.action(StandingAction, { name: 'ultimate' })
-    events.emit('ultimate:sent', { conversationId: id })
-    const text = `${item.owner === 'user' ? 'Help me with' : 'Work on'} to-do #${item.id}: ${item.text}`
-    await writingAs(source, () => api.submit(text, 'followUp', id))
-    writingAs(source, () => {
-      showSurface('agent')
-      switchConversation(id)
-    })
+  const whose = () => (props.source ? `${props.source.label}'s ` : '')
+  const done = () => {
+    const { id } = props.item
+    return run(props.source ? props.source.done(id) : api.action(DoneAction, { id }))
   }
+  const start = (item: Item, source: string) =>
+    askUltimate(
+      `${item.owner === 'user' ? 'Help me with' : 'Work on'} ${whose()}to-do #${item.id}: ${item.text}`,
+      source,
+    )
   return (
     <div class="flex flex-wrap items-center gap-2" data-inbox-actions={props.item.id}>
       <Button
-        aria-label={`${doneWord[props.item.kind]} #${props.item.id}: ${props.item.text}`}
-        onClick={() => run(api.action(DoneAction, { id: props.item.id }))}
+        aria-label={`${doneWord[props.item.kind]} ${whose()}#${props.item.id}: ${props.item.text}`}
+        disabled={!!readOnlyOf(props.source)}
+        onClick={done}
         size="sm"
         variant="outline"
       >
@@ -110,7 +157,7 @@ export function ItemActions(props: { item: Item; children?: JSX.Element }) {
       </Button>
       <Show when={props.item.kind === 'todo'}>
         <Button
-          aria-label={`${props.item.owner === 'user' ? 'Ask @ultimate to help with' : 'Have @ultimate work on'} #${props.item.id}`}
+          aria-label={`${props.item.owner === 'user' ? 'Ask @ultimate to help with' : 'Have @ultimate work on'} ${whose()}#${props.item.id}`}
           class="text-muted-foreground"
           onClick={(_, details) => run(start(props.item, details.source))}
           size="sm"
@@ -121,6 +168,9 @@ export function ItemActions(props: { item: Item; children?: JSX.Element }) {
         </Button>
       </Show>
       <span class="ml-auto empty:hidden">{props.children}</span>
+      <Show when={readOnlyOf(props.source)}>
+        {(why) => <p class="w-full font-mono text-[0.6875rem] text-muted-foreground">{why()}</p>}
+      </Show>
       <Show when={error()}>
         <p role="alert" class="w-full font-mono text-[0.6875rem] text-error">
           {error()}

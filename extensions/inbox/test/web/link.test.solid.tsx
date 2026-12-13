@@ -33,3 +33,18 @@ it('shows the linked question and Show open questions under Questions, whatever 
   flush()
   expect(uiState.get(FILTER)).toBe('question')
 })
+
+it('opens a source’s question from ?inbox=<source key> under Questions', () => {
+  history.replaceState(null, '', '/?inbox=career%2Fmessage%3A12')
+  uiState.receive({ [FILTER]: 'todo' })
+  renderSolid(() => <LinkOverlay entries={[{ key: 'career/message:12', at: 40, urgent: true }]} />)
+  flush()
+  expect(uiState.get(FILTER)).toBe('question')
+  expect(uiState.get(SELECTED)).toEqual({
+    key: 'career/message:12',
+    at: 40,
+    urgent: true,
+    open: true,
+  })
+  expect(location.search).toBe('')
+})

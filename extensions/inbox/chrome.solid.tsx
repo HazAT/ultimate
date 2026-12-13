@@ -21,6 +21,7 @@ import {
   SURFACE,
   UNLOADED,
   amber,
+  anchorOf,
   asFilter,
   filterFor,
   keyOf,
@@ -144,9 +145,9 @@ export function LinkOverlay(props: { entries: readonly Anchor[] }) {
   const [, setFilter] = useUiState<Filter>(FILTER, 'all')
   const open = (key: string | undefined) => {
     if (key !== undefined) {
-      const at = props.entries.find((entry) => entry.key === key)?.at ?? UNLOADED
+      const entry = props.entries.find((candidate) => candidate.key === key)
       setFilter(filterFor(key))
-      setSelected({ key, at, open: true })
+      setSelected({ ...(entry ? anchorOf(entry) : { key, at: UNLOADED }), open: true })
     }
     showSurface(SURFACE)
   }

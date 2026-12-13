@@ -139,6 +139,14 @@ Ctrl+Enter sends), Esc clears an answer or, while Undo fills, undoes (so does `u
 `data-receded`. What the user picked and typed lives in durable UI state by message (`ext.questions.cards`, a name kept from before) until the
 card is answered, closed on conclusion or leaves the log.
 
+**From another source.** A card shown outside its own log (the Inbox shows other Ultimate instances' questions) gets
+a `MessageSource` context (`ui.solid.tsx`) around `Answers` or `MessageQuestions`: `{ key, answer(reply, keepalive?),
+dismiss(), readOnly? }`. The card then sends its answer and its Dismiss through it, never this page's actions, keeps
+its draft under `<key>/message:<id>` and drops that draft once the answer or dismissal goes through; the page's draft
+sweep judges only its own `message:<id>` keys. With `readOnly` (why, such as `career is offline since 10:32`), Send
+and Dismiss are off and the card says why. `Answers` leaves `MessageExtras` out for such a card, since its providers
+read this page's data.
+
 The answer stays with the original questions in the transcript. Open a question to inspect its options. The card
 shows each sent answer, skipped questions and the note from the structured reply on the message and its delivered
 `board.message` entry. With an unstructured reply it shows the text as sent. Once the board trims a card, its

@@ -4,11 +4,12 @@ import { useAllProvided, ROOT, useDocOf } from '@/sdk/solid'
 import { MessagesDoc } from '../messages/refs.ts'
 import { emptyMessages } from '../messages/ui.solid.tsx'
 import { inboxItems, waitsOnUser } from './items.web.ts'
-import { InboxItems } from './points.web.ts'
+import { InboxItems, InboxSources } from './points.web.ts'
 import { InboxDoc } from './refs.ts'
 
 /**
- * The inbox, oldest first: open questions, other extensions' items and the inbox's own open items. `all` holds
+ * The inbox, urgent first and then oldest first: open questions, other extensions' items, the inbox's own open items
+ * and every source's questions and items. `all` holds
  * @ultimate's to-dos too, `entries` only what waits on the user; `failures` holds the inline error card of each
  * provider that throws; `loaded` turns true once the open questions have arrived.
  */
@@ -17,8 +18,9 @@ export function Waiting() {
   const own = useDocOf(() => ROOT, InboxDoc)
   const failures = (<span class="contents" />) as HTMLElement
   const provided = useAllProvided(InboxItems, () => null, failures)
+  const sources = useAllProvided(InboxSources, () => null, failures)
   const messages = () => (log() ?? emptyMessages).messages
-  const all = createMemo(() => inboxItems(messages(), provided(), own()?.items))
+  const all = createMemo(() => inboxItems(messages(), provided(), own()?.items, sources().flat()))
   const entries = createMemo(() => all().filter(waitsOnUser))
   const loaded = () => log() !== undefined
   return { all, entries, messages, failures, loaded }
@@ -30,3 +32,17 @@ export { InboxItems } from './points.web.ts'
  * waiting, in epoch milliseconds, and orders the list oldest first.
  */
 export type { InboxItem } from './points.web.ts'
+/**
+ * Other places whose open questions and items the inbox shows as its own, through its own rows, reading pane and
+ * answer card: another Ultimate instance, say. Provide `provide(InboxSources, () => sources)` from a `web.solid.tsx`.
+ */
+export { InboxSources } from './points.web.ts'
+/**
+ * One source: `key` is unique among sources (`career`, `shop@laptop`) and prefixes its entries' keys
+ * (`<key>/message:<id>`, `<key>/<kind>:<id>`, which `?inbox=` and `inbox:open { key }` select); `label` names it
+ * wherever an asker is named. `offline` makes its entries read-only and dimmed; `urgent` makes every one of them
+ * urgent. `messages` are its open questions to the user, `items` its open inbox items, `titles` its conversations'
+ * titles by id. `open` returns the URL of a conversation or inbox entry (`message:<id>`, `<kind>:<id>`) in its own
+ * app, or undefined when this page cannot reach it; `answer`, `dismiss` and `done` act on its own messages and items.
+ */
+export type { InboxSource } from './points.web.ts'
