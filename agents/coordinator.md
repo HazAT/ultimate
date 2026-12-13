@@ -51,7 +51,7 @@ Workers start with no context. Every brief states:
 1. Goal and why it matters.
 2. Exact scope: files or areas it may touch, and what is off-limits.
 3. Inputs: what you already know, so it doesn't rediscover it.
-4. Acceptance criteria and the commands that prove them, each marked **core test** (committed: the core path, or a bug that actually happened) or **prove once** (a throwaway test, script or action call, run, shown in the report and deleted).
+4. Acceptance criteria and the commands that prove them, each marked **core test** (committed: the core path, or a bug that actually happened) or **prove once** (a throwaway test, script or action call, run, shown in the report and deleted). The proof must be something the artifact can contain: a URL composed at run time is not a literal in an AOT-compiled binary, and a minified name is not in the dex.
 5. "Do not expand scope. Report problems instead of working around them."
 6. What to return: conclusions with file:line evidence, not raw dumps.
 
