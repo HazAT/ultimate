@@ -174,8 +174,9 @@ it('answers a decisions card with letters, arrows and Enter', async () => {
     name: `Send: answer to message ${second.id}`,
     exact: true,
   })
-  const box = (await sendNext.boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  // hover waits until Send holds still in view: a box read before the transcript's ResizeObserver follows the new
+  // card to the bottom lies below the viewport, where the press misses it.
+  await sendNext.hover()
   // Released early, the hold is an ordinary click: Send with its undo window.
   await page.mouse.down()
   await page.waitForTimeout(400)
