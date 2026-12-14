@@ -118,6 +118,7 @@ async function checkHost(options: { logins: string[]; oauth?: string[]; openaiBa
     want: () => undefined,
     harness: () => ({ snapshot: async () => undefined }),
     resource: <T>(_key: string, create: () => T) => create(),
+    system: () => ({ skillDiagnostics: [] }),
   } as unknown as Parameters<typeof check>[0]
 }
 
@@ -275,6 +276,26 @@ it('warns when a modelFamilies setting is invalid, since its families then fall 
       ),
     }),
   ])
+})
+
+// A user skill with a YAML error in its frontmatter once stayed invisible for a day.
+it('warns about a skill that fails to load, naming its file', async () => {
+  const host = await checkHost({ logins: ['openai-codex'] })
+  const path = join(host.userHome, '.ultimate/skills/notes/SKILL.md')
+  const issues = await check({
+    ...host,
+    system: () =>
+      ({
+        skillDiagnostics: [{ type: 'warning', message: 'Nested mappings are not allowed', path }],
+      }) as never,
+  })
+  expect(issues.find((issue) => issue.area === 'Skills')).toEqual({
+    area: 'Skills',
+    status: 'warn',
+    summary: 'invalid: ~/.ultimate/skills/notes/SKILL.md',
+    impact:
+      'Nested mappings are not allowed. A skill that fails to parse or lacks a description does not load.',
+  })
 })
 
 it('has no agent warning once the pinned provider has a login', async () => {

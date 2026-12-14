@@ -50,6 +50,7 @@ type CheckHost = Pick<
   | 'want'
   | 'harness'
   | 'resource'
+  | 'system'
 >
 
 const configured = (host: Pick<CheckHost, 'modelRuntime'>, provider: string) =>
@@ -138,6 +139,19 @@ async function agentsArea(host: AreaHost): Promise<SetupIssue[]> {
   if (!issues.length && loggedIn(host))
     issues.push({ area: 'Agent models', status: 'ok', summary: 'every pinned model has a login' })
   return issues
+}
+
+function skillsArea(host: AreaHost): SetupIssue | undefined {
+  const diagnostics = host.system().skillDiagnostics
+  if (!diagnostics.length) return undefined
+  const [first] = diagnostics
+  const files = [...new Set(diagnostics.map((diagnostic) => diagnostic.path ?? 'a skill'))]
+  return {
+    area: 'Skills',
+    status: 'warn',
+    summary: `invalid: ${files.map((file) => shortPath(host, file)).join(', ')}`,
+    impact: `${first.message.split('\n')[0].replace(/[.:]$/, '')}. A skill that fails to parse or lacks a description does not load.`,
+  }
 }
 
 async function familiesArea(host: AreaHost, { settings }: AreaInputs) {
@@ -350,6 +364,7 @@ export async function check(host: CheckHost): Promise<SetupIssue[]> {
         loginArea,
         summaryArea,
         agentsArea,
+        skillsArea,
         familiesArea,
         secretsArea,
         extensionsArea,
