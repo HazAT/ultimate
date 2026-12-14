@@ -19,6 +19,7 @@ import { projects } from './project.ts'
 import { discoveryRoots } from '../lib/project-paths.ts'
 import type { ProjectInfo } from './project.ts'
 import { extensionSettingsFiles } from '../lib/extension-settings.ts'
+import { readSettings, updateSettings, userSettingsPath } from '../lib/settings.ts'
 import { watchRoots } from './watch-roots.ts'
 import { actionExec } from './actions.ts'
 import type { ExtensionAction } from './actions.ts'
@@ -85,6 +86,8 @@ export type ExtensionHost = Pick<
   extensions(): ExtensionInfo[]
   projectSetup(): ReturnType<typeof projectSetup>
   projectSettings(): Promise<JsonObject>
+  userSettings(): Promise<JsonObject>
+  updateUserSettings(modify: (settings: JsonObject) => void): Promise<void>
   projectExtensions(): Promise<ExtensionInfo[]>
   setProjectDecision(local: boolean): Promise<void>
   reloadExtensions(): Promise<void>
@@ -441,6 +444,22 @@ export async function loadExtensions(
       }),
     )
   }
+  const userSettingsFile = userSettingsPath(host.userHome)
+  let lastUserSettingsError: string | undefined
+  const readUserSettings = async (): Promise<JsonObject> => {
+    try {
+      const value = await readSettings(userSettingsFile)
+      lastUserSettingsError = undefined
+      return value
+    } catch (error) {
+      const message = `${userSettingsFile}: ${String(error)}`
+      if (message !== lastUserSettingsError) {
+        lastUserSettingsError = message
+        notice(message)
+      }
+      return {}
+    }
+  }
   const extensionHost: Omit<ExtensionHost, 'onOpen' | 'onClose' | 'resource'> = {
     invoke: (name, action, args, signal, conversationId) =>
       invoke(name, action, args, signal, conversationId, 'agent'),
@@ -491,6 +510,8 @@ export async function loadExtensions(
     extensions: () => info(),
     projectSetup: () => projectSetup(host.projectRoot, host.userHome),
     projectSettings: () => projectSettings(host.projectRoot, host.userHome, notice),
+    userSettings: readUserSettings,
+    updateUserSettings: (modify) => updateSettings(userSettingsFile, modify),
     projectExtensions: async () => {
       const available = await discoverExtensions(
         host.ultimateRoot,

@@ -260,6 +260,8 @@ async function fixture(
       reloadExtensions: async () => {},
       projectSetup: async () => ({ config: false, decision: null }),
       projectSettings: async () => ({}),
+      userSettings: async () => ({}),
+      updateUserSettings: async () => {},
       projectExtensions: async () => [],
       setProjectDecision: async () => {},
       doc: () => undefined,
