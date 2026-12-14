@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
@@ -31,7 +31,7 @@ import { SubmitAfter, submitAfter } from '../../conversations/submit.ts'
 import { gather } from '../gather.ts'
 import { VerdictEntry } from '../refs.ts'
 import showme, { actions, Scripts } from '../server.ts'
-import { recordingIn, verdictTool, watch } from '../watch.ts'
+import { recordingFile, recordingIn, verdictTool, watch } from '../watch.ts'
 
 const previewUrl = 'http://ultimate.localhost:12345'
 const words = 'Make filtering easy.'
@@ -536,6 +536,29 @@ it('watches a recorded clip through upload, question and delete, and refuses cli
   )
   expect(() => recordingIn(f.root, join(f.root, 'recordings/../secrets.json'))).toThrow(
     'Only clips the browser tool recorded',
+  )
+})
+
+it('refuses recordings that are symlinks leaving the recordings folder', async () => {
+  const f = await fixture()
+  const outside = join(f.root, 'outside')
+  await mkdir(outside, { recursive: true })
+  await writeFile(join(outside, 'secret.webm'), 'secret')
+  const dir = join(f.root, 'recordings', 'run')
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'real.webm'), 'ok')
+  await symlink(join(outside, 'secret.webm'), join(dir, 'file.webm'))
+  await symlink(outside, join(f.root, 'recordings', 'dir'))
+  await symlink(join(outside, 'missing.webm'), join(dir, 'dangling.webm'))
+  await expect(recordingFile(f.root, join(dir, 'file.webm'))).rejects.toThrow(
+    'Only clips the browser tool recorded',
+  )
+  await expect(
+    recordingFile(f.root, join(f.root, 'recordings', 'dir', 'secret.webm')),
+  ).rejects.toThrow('Only clips the browser tool recorded')
+  await expect(recordingFile(f.root, join(dir, 'dangling.webm'))).rejects.toThrow('ENOENT')
+  expect(await recordingFile(f.root, join(dir, 'real.webm'))).toBe(
+    await realpath(join(dir, 'real.webm')),
   )
 })
 

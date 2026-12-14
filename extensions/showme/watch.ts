@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative } from 'node:path'
 import { defineTool } from '@earendil-works/pi-durable'
 import type { EntryId } from '@earendil-works/pi-durable'
@@ -39,6 +39,13 @@ export function recordingIn(home: string, path: string) {
       `Only clips the browser tool recorded can be watched: pass the Video: path a browser call with record: true returned, under ${join(home, 'recordings')}.`,
     )
   return path
+}
+
+export async function recordingFile(home: string, path: string) {
+  recordingIn(home, path)
+  const real = await realpath(path)
+  recordingIn(await realpath(home), real)
+  return real
 }
 
 type Output = {
@@ -148,7 +155,7 @@ export function watchTool(host: Pick<ExtensionHost, 'userHome' | 'home'>) {
     async execute(args, _api, context) {
       const watched = await watch(
         await openAiKey(host),
-        recordingIn(host.home, args.path),
+        await recordingFile(host.home, args.path),
         args.question,
         args.effort ?? 'medium',
         context.abortSignal,
