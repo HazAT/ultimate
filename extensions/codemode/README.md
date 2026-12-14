@@ -26,6 +26,9 @@ naming the model-only ones (`callers: ['model']`, such as `restart`, `write` and
   nested results. The TypeSafe key and the pinned Jev model live in `extensions/classify`.
 - **Timeout.** A script without `timeout_ms` on its `// @options:` line gets 60 seconds: a `beforeTool` hook writes it
   into the line, so the deadline is recorded with the call and a resumed script keeps it.
+- **No timers.** The sandbox has no `setTimeout` or `setInterval`, and none is added: time is never a stand-in for an
+  event. The prompt section says so and points at ending the turn to wait for the event, or `bash` with
+  `interruptible: true` to poll.
 
 Final details are Pi's `CodemodeToolDetails`: `{ calls: [{ id, name, args, status, durationMs?, error? }],
 fullOutputPath? }`, tool calls in call order (globals are not listed).
