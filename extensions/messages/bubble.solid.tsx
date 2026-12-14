@@ -167,7 +167,7 @@ export function BubbleHeader(props: {
       <Show
         when={name()}
         fallback={
-          <span class={cn('flex min-w-0 font-semibold', accent().name)}>
+          <span class={cn('flex min-w-0 shrink-0 font-semibold', accent().name)}>
             <Address id={props.from} mark />
           </span>
         }

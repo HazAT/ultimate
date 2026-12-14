@@ -3,6 +3,11 @@ import { createMemo } from 'solid-js'
 import { ROOT, useDocOf } from '@/sdk/solid'
 import { StandingDoc } from '../subagents/refs.ts'
 
+export function useStandingLoaded() {
+  const standing = useDocOf(() => ROOT, StandingDoc)
+  return () => standing() !== undefined
+}
+
 export function useStandingName(id: () => ConversationId | 'user' | 'remote') {
   const standing = useDocOf(() => ROOT, StandingDoc)
   return createMemo(() => {

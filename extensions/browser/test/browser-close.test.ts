@@ -51,6 +51,7 @@ function makeHost() {
     projectRoot: '/tmp/ultimate-browser-close-test',
     resource: <T>(_name: string, create: () => T) => create(),
     onClose: (close: () => Promise<void>) => closers.push(close),
+    onOpen() {},
     notice: (message: string) => notices.push(message),
     system: () => ({ process: { url: 'http://127.0.0.1:1/' } }),
     implement() {},

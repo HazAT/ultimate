@@ -100,7 +100,7 @@ function conversationModel() {
     model: useCatalogModel(ref),
     thinking: () => agent().thinkingLevel,
     recorded: () => recorded()?.name,
-    loading: () => conversation().loading,
+    loading: () => conversation().loading || recorded() === undefined,
     select: (model: ModelRef, source: string, family: FamilyView | null = null) =>
       selectModel(model, id(), source, family),
     setThinking: (level: ThinkingLevel): Promise<unknown> =>

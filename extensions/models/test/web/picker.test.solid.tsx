@@ -113,6 +113,12 @@ beforeEach(async () => {
   await sync()
 })
 
+const mounted = async (conversation?: number) => {
+  await sync()
+  server.of(conversation)!.send('doc', { kind: 'models.family', value: null })
+  await sync()
+}
+
 afterEach(() => {
   store.stop()
   vi.useRealTimers()
@@ -151,7 +157,7 @@ it('keeps the picked effort pending across closing the popover, then shows its f
     typeof url === 'string' && url.endsWith('/configure') ? pending.promise : respond(url, init),
   )
   const page = renderSolid(() => <ModelControl />)
-  await sync()
+  await mounted()
   expect(await act('Model and thinking', 'setOpen', true)).toMatchObject({ ok: true })
   const level = (name: string) =>
     page.querySelector<HTMLButtonElement>(`[aria-label="${name} effort"]`)!
@@ -180,7 +186,7 @@ it('lets an agent pick a model and a family by name, recording both writes as th
       <ModelPicker />
     </>
   ))
-  await sync()
+  await mounted()
   expect(await act('Model and thinking', 'setOpen', true)).toMatchObject({ ok: true })
   await expectDistinctAgentNames(agent)
   expect(await act('Pick another model', 'press')).toMatchObject({ ok: true })
@@ -265,6 +271,8 @@ it('targets the side chat from thinking controls and the picker, including after
     await sync()
     server.of(side, true)!.send('view', view(side, 'orion', 'low'))
     await sync()
+    server.of(side)!.send('doc', { kind: 'models.family', value: null })
+    await sync()
     expect(container.querySelector('[aria-label="Model and thinking"]')?.textContent).toBe('orion')
     expect(await act('Model and thinking', 'setOpen', true)).toMatchObject({ ok: true })
     await expectDistinctAgentNames(agent)
@@ -342,7 +350,7 @@ it('a pick kept outside any conversation offers only families and writes through
       <ModelPicker />
     </>
   ))
-  await sync()
+  await mounted()
   const chip = () => container.querySelector('[aria-label="Next model"]')
   expect(chip()?.textContent).toContain('orion·low')
   expect(await act('Next model', 'setOpen', true)).toMatchObject({ ok: true })

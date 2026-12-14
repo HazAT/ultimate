@@ -14,6 +14,7 @@ it('refuses an until timeoutMs above 120 s', () => {
   const host = createTestExtensionHost({
     resource: <T>(_name: string, create: () => T) => create(),
     onClose() {},
+    onOpen() {},
   })
   const browser = browserExtension(host).tools!.find((tool) => tool.name === 'browser')!
   const call = (timeoutMs: number) => () =>
