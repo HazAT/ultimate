@@ -143,15 +143,17 @@ export function VerdictCard(props: { entry: EntryRecord }) {
         <p class="text-[0.8125rem] leading-relaxed text-foreground">{verdict().finding}</p>
         <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">{verdict().why}</p>
         <Show when={verdict().clips.length}>
-          <div class="grid max-w-2xl grid-cols-2 gap-2">
+          <div class="grid max-w-2xl grid-flow-row-dense grid-cols-2 gap-2">
             <For each={verdict().clips} keyed={false}>
               {(clip) => (
-                <>
-                  <Show when={earlier(clip())}>
-                    {(before) => <Clip clip={before()} label="Before" />}
-                  </Show>
-                  <Clip clip={clip()} label={earlier(clip()) ? 'After' : undefined} />
-                </>
+                <Show when={earlier(clip())} fallback={<Clip clip={clip()} />}>
+                  {(before) => (
+                    <div class="col-span-2 grid grid-cols-2 gap-2">
+                      <Clip clip={before()} label="Before" />
+                      <Clip clip={clip()} label="After" />
+                    </div>
+                  )}
+                </Show>
               )}
             </For>
           </div>
