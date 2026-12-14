@@ -31,7 +31,7 @@ import { SubmitAfter, submitAfter } from '../../conversations/submit.ts'
 import { gather } from '../gather.ts'
 import { VerdictEntry } from '../refs.ts'
 import showme, { actions, Scripts } from '../server.ts'
-import { recordingIn, verdictTool, watch } from '../watch.ts'
+import { recordingIn, verdictTool, watch, watchTool } from '../watch.ts'
 
 const previewUrl = 'http://ultimate.localhost:12345'
 const words = 'Make filtering easy.'
@@ -495,9 +495,12 @@ it('watches a recorded clip through upload, question and delete, and refuses cli
   await mkdir(dirname(clip), { recursive: true })
   await writeFile(clip, 'webm bytes')
   const calls: string[] = []
+  let upload = ''
   const server = createServer((request, response) => {
     calls.push(`${request.method} ${request.url}`)
-    request.resume()
+    request.on('data', (chunk) => {
+      if (request.url === '/files') upload += chunk.toString('latin1')
+    })
     request.on('end', () => {
       response.writeHead(200, { 'content-type': 'application/json' })
       if (request.url === '/files') response.end(JSON.stringify({ id: 'file-1' }))
@@ -531,6 +534,9 @@ it('watches a recorded clip through upload, question and delete, and refuses cli
     reads: ['0–2 s at 25 fps'],
   })
   expect(calls).toEqual(['POST /files', 'POST /responses', 'DELETE /files/file-1'])
+  expect(upload).toMatch(/name="expires_after\[anchor\]"\r\n\r\ncreated_at\r\n/)
+  expect(upload).toMatch(/name="expires_after\[seconds\]"\r\n\r\n3600\r\n/)
+  expect(watchTool({ userHome: f.root, home: f.root }).replay).toBe('unsafe')
   expect(() => recordingIn(f.root, join(f.root, '.ultimate/settings.json'))).toThrow(
     'Only clips the browser tool recorded',
   )

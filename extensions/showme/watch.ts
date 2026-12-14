@@ -4,7 +4,7 @@ import { defineTool } from '@earendil-works/pi-durable'
 import type { EntryId } from '@earendil-works/pi-durable'
 import { arr, int, num, obj, opt, str } from '@earendil-works/pi-schema'
 import { strEnum } from '../../lib/schema.ts'
-import { readOnly, safeToRerun } from '../../lib/replay.ts'
+import { safeToRerun } from '../../lib/replay.ts'
 import { readSecret } from '../../lib/secrets.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
@@ -66,6 +66,8 @@ export async function watch(
   }
   const form = new FormData()
   form.append('purpose', 'user_data')
+  form.append('expires_after[anchor]', 'created_at')
+  form.append('expires_after[seconds]', '3600')
   form.append(
     'file',
     new Blob([await readFile(path)], { type: path.endsWith('.mp4') ? 'video/mp4' : 'video/webm' }),
@@ -137,7 +139,7 @@ export function watchTool(host: Pick<ExtensionHost, 'userHome' | 'home'>) {
   return defineTool({
     name: 'watch_video',
     deferred: true,
-    ...readOnly,
+    replay: 'unsafe',
     description: `Ask ${watchModel} a question about a clip the browser tool recorded (record: true; its result names the Video: path). It watches the clip, zooming into short windows at full frame rate, and answers with timestamps. Good for flicker, animation, timing and what happens over a flow, which screenshots miss. Name the moment to inspect when you know it; in a long clip it skims at about 1 fps. Billed to OPENAI_API_KEY, a few cents a clip.`,
     parameters: obj({
       path: str({ description: 'The Video: path from a recorded browser call.' }),
