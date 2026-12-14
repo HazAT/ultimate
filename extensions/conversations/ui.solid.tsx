@@ -140,7 +140,7 @@ export function ConversationRef(props: { id: ConversationId; title?: string; cla
       <Show when={parts().tag}>{(tag) => <FeatureTag class="shrink-0" feature={tag()} />}</Show>
       <Show when={parts().name}>
         {(name) => (
-          <span class="min-w-0 truncate" title={name()}>
+          <span class="min-w-0 truncate" data-ref-name title={name()}>
             {name()}
           </span>
         )}

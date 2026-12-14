@@ -21,7 +21,7 @@ export const Branched = renderEntry(BranchedEntry, function BranchedLine(props) 
       type="button"
       variant={null}
     >
-      <span class="flex max-w-[70%] min-w-0 items-center gap-1.5">
+      <span class="flex max-w-[70%] min-w-0 items-center gap-1.5 max-md:[&_[data-feature]+[data-ref-name]]:hidden">
         <GitFork class="size-3 shrink-0" />
         <span class="shrink-0">Branched →</span>
         <ConversationRef id={branch()} title={props.entry.data.intent} />
