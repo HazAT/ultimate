@@ -34,7 +34,7 @@ function useUsage(entry: () => EntryRecord) {
     const many = turn && turn.responses > 1 ? turn : undefined
     const duration =
       many && formatDuration(message.timestamp + (message.durationMs ?? 0) - many.started)
-    const cost = many?.cost ?? message.usage.cost.total
+    const cost = many?.cost ?? message.usage?.cost?.total ?? 0
     const text = [
       ended && message.model,
       context,
@@ -63,7 +63,7 @@ function UsageTip(props: { usage: Usage }): JSX.Element {
             <span>Response</span>
             <span>
               ↑{formatTokens(response().used)} ↓{formatTokens(message().usage.output)} ·{' '}
-              {dollars(message().usage.cost.total)}
+              {dollars(message().usage?.cost?.total ?? 0)}
               {message().durationMs ? ` · ${formatDuration(message().durationMs!)}` : ''}
             </span>
             <Show when={response().many}>

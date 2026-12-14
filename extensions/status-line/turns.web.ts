@@ -13,7 +13,7 @@ export function turnOf(entries: readonly EntryRecord[], entry: EntryRecord) {
       turn.responses++
       turn.prompt += promptTokens(message.usage)
       turn.output += message.usage.output
-      turn.cost += message.usage.cost.total
+      turn.cost += message.usage?.cost?.total ?? 0
     } else if (message && isInput(entries[index])) return { ...turn, started: message.timestamp }
   }
   return undefined

@@ -46,6 +46,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 import { store } from '../../../../web/src/sdk/client.ts'
 import { Connection, GlobalUsage, Tokens } from '../../status.solid.tsx'
+import { turnOf } from '../../turns.web.ts'
 
 harness.server = fakeSubscriptions(harness.sources)
 const usage = (input: number, output: number, cost: number) => ({
@@ -221,4 +222,39 @@ it('combines connection and build in one item, hides the hash during rebuilds, a
   await vi.advanceTimersByTimeAsync(4000)
   flush()
   expect(trigger().querySelector('.text-brand')).toBeNull()
+})
+
+it('renders token usage and computes turns when usage.cost is missing', async ({
+  onTestFinished,
+}) => {
+  store.start()
+  onTestFinished(() => store.stop())
+  const stream = harness.sources.at(-1)!
+  stream.open()
+  stream.send('system', system(1))
+  const container = renderSolid(() => <Tokens />)
+  const partial = { input: 500, output: 120, cacheRead: 0, cacheWrite: 0, totalTokens: 620 }
+  harness.server!.of()!.send('view', {
+    conversation: { id: 7 },
+    entries: [],
+    docs: { 'pi.usage': { models: { 'local-model': partial }, tools: {} } },
+  } as unknown as StreamedView)
+  await settle()
+  flush()
+
+  expect(container.textContent).toContain('↑500')
+  expect(container.textContent).toContain('↓120')
+  expect(container.querySelector('[role="tooltip"]')!.textContent).toContain('$0.0000')
+
+  const entries = [
+    { kind: 'pi.user', model: [{ role: 'user', timestamp: 100 }] },
+    { kind: 'pi.assistant', model: [{ role: 'assistant', timestamp: 200, usage: partial }] },
+  ] as unknown as StreamedView['entries']
+  expect(turnOf(entries, entries[1])).toEqual({
+    responses: 1,
+    prompt: 500,
+    output: 120,
+    cost: 0,
+    started: 100,
+  })
 })

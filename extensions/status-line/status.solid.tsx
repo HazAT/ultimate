@@ -116,7 +116,7 @@ function UsageRows(props: { buckets: Record<string, Usage>; prefix?: string }) {
           </span>
           <span class="text-right">
             ↑{formatTokens(entry()[1].input)} ↓{formatTokens(entry()[1].output)} $
-            {entry()[1].cost.total.toFixed(4)}
+            {(entry()[1]?.cost?.total ?? 0).toFixed(4)}
           </span>
         </>
       )}
