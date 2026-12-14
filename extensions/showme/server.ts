@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { JsonValue } from '@earendil-works/chord/json'
@@ -25,7 +26,9 @@ import type { MessagesService } from '../messages/api.ts'
 import { SubagentsApi } from '../subagents/api.ts'
 import { gather } from './gather.ts'
 import type { BlindInput, IntentBrief } from './gather.ts'
+import { recordingIn, verdictTool, watchTool } from './watch.ts'
 import {
+  ClipAction,
   ParentOriginsAction,
   RepairAction,
   ScriptsDoc,
@@ -470,10 +473,29 @@ export default function showme(host: ExtensionHost) {
     },
     { from: 'now' },
   )
-  return defineExtension({ name: 'showme', tasks: [task], tools: [saveTool(host)] })
+  return defineExtension({
+    name: 'showme',
+    tasks: [task],
+    tools: [saveTool(host), watchTool(host), verdictTool(host)],
+  })
 }
 
+export const secrets = [
+  {
+    name: 'OPENAI_API_KEY',
+    description:
+      'OpenAI platform key for watch_video, which asks gpt-6.3-astra about recorded clips',
+    url: 'https://platform.openai.com/api-keys',
+  },
+]
+
 export const actions = {
+  clip: implementAction(ClipAction, async (args, { host }) => {
+    const path = args && typeof args === 'object' && 'path' in args ? args.path : undefined
+    if (typeof path !== 'string') throw new Error('Expected { path } of a recorded clip.')
+    const bytes = await readFile(recordingIn(host.home, path))
+    return `data:video/webm;base64,${bytes.toString('base64')}`
+  }),
   parentOrigins: implementAction(
     ParentOriginsAction,
     async () => JSON.parse(process.env.ULTIMATE_PREVIEW_PARENT_ORIGINS ?? '[]') as string[],

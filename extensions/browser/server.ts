@@ -1,4 +1,4 @@
-import { access, mkdir, readdir } from 'node:fs/promises'
+import { access, mkdir, readdir, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -74,6 +74,17 @@ export function screenshotFile(home: string, cwd: string, path?: string) {
 
 const droppedBrowserHint =
   "The browser dropped its connection. If this repeats, a managed Mac's Chrome policy may disallow remote debugging (see extensions/browser/README.md): have the user run `npx playwright install chromium`, which Ultimate picks before Google Chrome; retrying does not fix it."
+
+const recordingsKeptMs = 30 * 24 * 60 * 60 * 1000
+
+export async function sweepRecordings(home: string, now = Date.now()) {
+  const dir = join(home, 'recordings')
+  for (const name of (await readdir(dir).catch(ignoring(isMissing))) ?? []) {
+    const recordedAtMs = Number(/^(\d{13})-/.exec(name)?.[1])
+    if (recordedAtMs && now - recordedAtMs > recordingsKeptMs)
+      await rm(join(dir, name), { recursive: true, force: true })
+  }
+}
 
 const stepTimeoutMs = 30_000
 const untilTimeoutMs = 10_000
@@ -320,6 +331,20 @@ export default function browserExtension(host: ExtensionHost) {
             ]),
           ),
           screenshot: opt(bool()),
+          record: opt(
+            bool({
+              description:
+                'Record the page as a WebM video from load to the last step; the result names the clip (Video: <path>), which watch_video can judge.',
+            }),
+          ),
+          slow: opt(
+            int({
+              minimum: 2,
+              maximum: 20,
+              description:
+                'Slow the CPU down this many times, like a slow phone, so a one-frame glitch lasts long enough to see. Only when asked.',
+            }),
+          ),
         }),
         async execute(args, api, context) {
           const waits = args.steps.reduce(
@@ -494,6 +519,8 @@ export default function browserExtension(host: ExtensionHost) {
       height?: number
       theme?: 'light' | 'dark'
       timeoutMs?: number
+      record?: boolean
+      slow?: number
     },
     waits: number,
     api: { output(text: string): void; env?: { cwd: string } },
@@ -581,15 +608,26 @@ export default function browserExtension(host: ExtensionHost) {
       }
       const browser = await within(coldLaunchAndPageSetupMs, state.launched)
       context.abortSignal?.throwIfAborted()
+      const viewport = { width: args.width ?? 1440, height: args.height ?? 900 }
+      const recordings = join(host.home, 'recordings', `${Date.now()}-${randomUUID()}`)
+      if (args.record) await sweepRecordings(host.home)
       isolated = await within(
         coldLaunchAndPageSetupMs,
         browser.newContext({
-          viewport: { width: args.width ?? 1440, height: args.height ?? 900 },
+          viewport,
           colorScheme: args.theme,
+          ...(args.record ? { recordVideo: { dir: recordings, size: viewport } } : {}),
         }),
       )
       context.abortSignal?.addEventListener('abort', abort, { once: true })
       page = await within(coldLaunchAndPageSetupMs, isolated.newPage())
+      if (args.slow)
+        await within(
+          coldLaunchAndPageSetupMs,
+          isolated
+            .newCDPSession(page)
+            .then((cdp) => cdp.send('Emulation.setCPUThrottlingRate', { rate: args.slow! })),
+        )
       deadline = Date.now() + totalMs
       page.setDefaultTimeout(stepMs)
       page.setDefaultNavigationTimeout(stepMs)
@@ -629,6 +667,12 @@ export default function browserExtension(host: ExtensionHost) {
         )),
       )
       context.abortSignal?.throwIfAborted()
+      const video = args.record ? page.video() : null
+      if (video) {
+        await closeContextOrRelaunchBrowser(isolated)
+        isolated = undefined
+        outcomes.push(`Video: ${await within(closeTimeoutMs, video.path())}`)
+      }
       return {
         structuredOutput: {
           title,

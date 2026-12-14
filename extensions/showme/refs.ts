@@ -1,7 +1,8 @@
 /** ShowMe in the browser: each question's recording, its verification, and the action to repair a broken replay. Browser-safe. */
 import type { JsonValue } from '@earendil-works/chord/json'
-import type { ConversationId } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { actionRef, docRef } from '../../shared/extension-api.ts'
+import { defineEntry } from '@earendil-works/pi-durable'
 import { defineEvent } from '../../shared/events.ts'
 
 export type ShowMeStep = {
@@ -65,3 +66,33 @@ export const VerifyFailed = defineEvent<{ verify: string; step: number; reason: 
   'showme.verify-failed',
   { fails: 'showme.verified' },
 )
+
+/** One moment in a clip, in seconds from its start. */
+export type ShowMeMoment = { from: number; to?: number; what: string }
+
+/**
+ * A tester's judgment of one finding from a recorded route: `hit` (a user can reach it; the clip shows it),
+ * `not_hit` (the routes tried did not reach it) or `inconclusive`. `fixed` marks a rerun after a fix, and `before`
+ * is the verdict entry it reran with that one's verdict and clip. `clip` is the recording under the host's
+ * `recordings` folder.
+ */
+export type ShowMeVerdict = {
+  finding: string
+  verdict: 'hit' | 'not_hit' | 'inconclusive'
+  why: string
+  evidence: ShowMeMoment[]
+  unexpected: ShowMeMoment[]
+  routes: string[]
+  clip?: string
+  slow?: number
+  cost?: number
+  tester: ConversationId
+  before?: { entry: EntryId; verdict: ShowMeVerdict['verdict']; clip?: string }
+  fixed?: boolean
+}
+
+/** `showme.verdict` entries in the coordinator's conversation: what the tester found, shown to the user as a card. */
+export const VerdictEntry = defineEntry<ShowMeVerdict>('showme.verdict')
+
+/** `{ path }` → a `data:video/webm;base64,…` URL of a clip the browser tool recorded under the host's recordings. */
+export const ClipAction = actionRef<{ path: string }, string>('showme', 'clip')

@@ -1,5 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { dirname, join, resolve } from 'node:path'
 import {
   fauxAssistantMessage,
   fauxProvider,
@@ -25,8 +27,11 @@ import { Branch } from '../../lineage/api.ts'
 import { Messages, MessageSent } from '../../messages/api.ts'
 import { createChild } from '../../subagents/children.ts'
 import type { SubagentsService } from '../../subagents/api.ts'
+import { SubmitAfter, submitAfter } from '../../conversations/submit.ts'
 import { gather } from '../gather.ts'
+import { VerdictEntry } from '../refs.ts'
 import showme, { actions, Scripts } from '../server.ts'
+import { recordingIn, verdictTool, watch } from '../watch.ts'
 
 const previewUrl = 'http://ultimate.localhost:12345'
 const words = 'Make filtering easy.'
@@ -89,6 +94,7 @@ async function fixture() {
     stopReason: 'stop',
   }))
   services.provided.set('conversations', {
+    submitAfter,
     summaryModel: async () => ({ provider: 'faux', id: 'test', thinking: 'off' }),
     askSummaryModel: rewrite,
     setAutomaticSummaries: async () => {},
@@ -113,6 +119,7 @@ async function fixture() {
   prepared.registry.install(
     defineExtension({ name: 'browser', tools: [fakeTool('browser'), fakeTool('screenshot')] }),
   )
+  prepared.registry.install(defineExtension({ name: 'conversations', tasks: [SubmitAfter] }))
   prepared.registry.install(showme(host))
   opened = await prepared.open()
   await events.start()
@@ -148,6 +155,7 @@ async function fixture() {
   const script = async (id: ConversationId, message: number) =>
     (await opened.harness.snapshot(Scripts, id, context))?.[message]
   return {
+    root,
     host,
     h: opened.harness,
     faux,
@@ -479,4 +487,106 @@ it('ends a recording as reported, never ready, once ShowMe reports a problem wit
   expect(f.sent).toMatchObject([
     { to: `#${branch}`, text: expect.stringContaining('The sort menu throws an error.') },
   ])
+})
+
+it('watches a recorded clip through upload, question and delete, and refuses clips it did not record', async () => {
+  const f = await fixture()
+  const clip = join(f.root, 'recordings', '1797000000000-a', 'page.webm')
+  await mkdir(dirname(clip), { recursive: true })
+  await writeFile(clip, 'webm bytes')
+  const calls: string[] = []
+  const server = createServer((request, response) => {
+    calls.push(`${request.method} ${request.url}`)
+    request.resume()
+    request.on('end', () => {
+      response.writeHead(200, { 'content-type': 'application/json' })
+      if (request.url === '/files') response.end(JSON.stringify({ id: 'file-1' }))
+      else if (request.url === '/responses')
+        response.end(
+          JSON.stringify({
+            output: [
+              { type: 'video_read_call', start_seconds: 0, end_seconds: 2, frames: { fps: 25 } },
+              { type: 'message', content: [{ text: 'It flashes at 1.2 s.' }] },
+            ],
+            usage: { input_tokens: 10_000, output_tokens: 500 },
+          }),
+        )
+      else response.end('{}')
+    })
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  closes.push(() => new Promise((done) => server.close(() => done())))
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const watched = await watch(
+    'key',
+    recordingIn(f.root, clip),
+    'Does it flash?',
+    'low',
+    undefined,
+    base,
+  )
+  expect(watched).toMatchObject({
+    answer: 'It flashes at 1.2 s.',
+    cost: 0.1,
+    reads: ['0–2 s at 25 fps'],
+  })
+  expect(calls).toEqual(['POST /files', 'POST /responses', 'DELETE /files/file-1'])
+  expect(() => recordingIn(f.root, join(f.root, '.ultimate/settings.json'))).toThrow(
+    'Only clips the browser tool recorded',
+  )
+  expect(() => recordingIn(f.root, join(f.root, 'recordings/../secrets.json'))).toThrow(
+    'Only clips the browser tool recorded',
+  )
+})
+
+it("shows a tester's verdict as a card in its owner's conversation, and links the rerun after a fix to it", async () => {
+  const f = await fixture()
+  const coordinator = await f.branch()
+  const tester = await f.h.commit(async (tx) => {
+    const anchor = await tx.createTask(SubmitAfter, { draft: { type: 'continue' } } as never, {
+      ownership: { kind: 'conversation' },
+      conversationId: coordinator,
+      background: true,
+    })
+    return (await tx.createConversation({ ownership: { kind: 'task', taskId: anchor } })).id
+  }, context)
+  const verdict = verdictTool(f.host)
+  let call = 0
+  const say = (args: Record<string, unknown>) =>
+    verdict.execute(
+      {
+        finding: 'The heading flips on load.',
+        why: 'Seen at 1.7 s.',
+        evidence: [{ from: 1.7, to: 1.74, what: '✓ Final answer, then Ultimate' }],
+        unexpected: [],
+        routes: ['Open the conversation'],
+        clip: join(f.root, 'recordings', '1797000000000-a', 'page.webm'),
+        ...args,
+      } as never,
+      { conversationId: tester, callId: `call-${++call}` } as never,
+      context,
+    )
+  const cards = async () =>
+    (
+      await (await f.h.conversation(coordinator, context))!.entries({}, 100, undefined, context)
+    ).items.filter(({ kind }) => kind === VerdictEntry.kind)
+  await say({ verdict: 'hit' })
+  await until(async () => (await cards()).length === 1)
+  const [hit] = await cards()
+  expect(hit.data).toMatchObject({ verdict: 'hit', tester })
+  expect(hit.model).toBeUndefined()
+  await expect(say({ verdict: 'not_hit', before: 1 })).rejects.toThrow('is not a verdict card')
+  await say({ verdict: 'not_hit', fixed: true, before: hit.id })
+  await until(async () => (await cards()).length === 2)
+  expect((await cards()).find((card) => card.id !== hit.id)?.data).toMatchObject({
+    fixed: true,
+    before: { entry: hit.id, verdict: 'hit', clip: expect.stringContaining('page.webm') },
+  })
+  await expect(
+    verdict.execute(
+      { finding: 'x', verdict: 'hit', why: 'x', evidence: [], unexpected: [], routes: ['x'] },
+      { conversationId: coordinator, callId: 'own' } as never,
+      context,
+    ),
+  ).rejects.toThrow('only a tester a coordinator started')
 })

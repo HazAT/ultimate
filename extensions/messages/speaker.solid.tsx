@@ -7,15 +7,23 @@ import { AgentMark, AgentTitle } from '../conversations/ui.solid.tsx'
 import { FamilyDoc } from '../models/refs.ts'
 import { useFamilies } from '../models/ui.solid.tsx'
 import { useAccentOf } from './card-parts.solid.tsx'
-import { useStandingName } from './standing-name.solid.tsx'
+import { useStandingLoaded, useStandingName } from './standing-name.solid.tsx'
 
 const titleClass = 'font-sans text-[0.8125rem] font-semibold tracking-[-0.005em]'
 
 export function Speaker(props: { entry: EntryRecord; core: JSX.Element }) {
+  const loaded = useStandingLoaded()
   const agent = useStandingName(() => props.entry.conversationId)
   const accent = useAccentOf(() => props.entry.conversationId)
   return (
-    <Show when={agent()} fallback={<FamilySpeaker entry={props.entry} core={props.core} />}>
+    <Show
+      when={agent()}
+      fallback={
+        <Show when={loaded()} fallback={<span class={cn(titleClass, 'invisible')}>·</span>}>
+          <FamilySpeaker entry={props.entry} core={props.core} />
+        </Show>
+      }
+    >
       {(name) => (
         <span class="flex min-w-0 items-center gap-2" data-speaker={name()} title={`@${name()}`}>
           <AgentMark name={name()} />
