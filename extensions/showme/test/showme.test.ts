@@ -31,7 +31,7 @@ import { SubmitAfter, submitAfter } from '../../conversations/submit.ts'
 import { gather } from '../gather.ts'
 import { VerdictEntry } from '../refs.ts'
 import showme, { actions, Scripts } from '../server.ts'
-import { recordingIn, verdictTool, watch } from '../watch.ts'
+import { recordingIn, verdictTool, watch, watchTool } from '../watch.ts'
 
 const previewUrl = 'http://ultimate.localhost:12345'
 const words = 'Make filtering easy.'
@@ -537,6 +537,102 @@ it('watches a recorded clip through upload, question and delete, and refuses cli
   expect(() => recordingIn(f.root, join(f.root, 'recordings/../secrets.json'))).toThrow(
     'Only clips the browser tool recorded',
   )
+})
+
+async function hangingServer(
+  f: { root: string },
+  behaviour: Record<string, 'hang' | number>,
+  onRequest: Record<string, () => void> = {},
+) {
+  const clip = join(f.root, 'recordings', '1797000000000-a', 'page.webm')
+  await mkdir(dirname(clip), { recursive: true })
+  await writeFile(clip, 'webm bytes')
+  const calls: string[] = []
+  const server = createServer((request, response) => {
+    const key = `${request.method} ${request.url}`
+    calls.push(key)
+    request.resume()
+    request.on('end', () => {
+      onRequest[key]?.()
+      const how = behaviour[key]
+      if (how === 'hang') return
+      response.writeHead(how ?? 200, { 'content-type': 'application/json' })
+      response.end(request.url === '/files' ? JSON.stringify({ id: 'file-1' }) : '{}')
+    })
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  closes.push(
+    () =>
+      new Promise((done) => {
+        server.closeAllConnections()
+        server.close(() => done())
+      }),
+  )
+  return { clip, calls, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
+}
+
+function controlledTimeout(ms: number) {
+  const controller = new AbortController()
+  const real = AbortSignal.timeout.bind(AbortSignal)
+  const spy = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockImplementation((requested) => (requested === ms ? controller.signal : real(requested)))
+  const expire = () =>
+    controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
+  return { spy, expire }
+}
+
+it('stops watching when timeoutMs passes and still deletes the uploaded clip', async () => {
+  const f = await fixture()
+  const timer = controlledTimeout(1234)
+  const s = await hangingServer(
+    f,
+    { 'POST /responses': 'hang' },
+    { 'POST /responses': timer.expire },
+  )
+  await mkdir(join(f.root, '.ultimate'), { recursive: true })
+  await writeFile(
+    join(f.root, '.ultimate/secrets.json'),
+    JSON.stringify({ secrets: { OPENAI_API_KEY: { value: 'key' } } }),
+    { mode: 0o600 },
+  )
+  vi.stubEnv('ULTIMATE_OPENAI_TEST_URL', s.base)
+  try {
+    await expect(
+      watchTool(f.host).execute(
+        { path: s.clip, question: 'Does it flash?', timeoutMs: 1234 },
+        {} as never,
+        {} as never,
+      ),
+    ).rejects.toMatchObject({ name: 'TimeoutError' })
+    expect(timer.spy).toHaveBeenCalledWith(1234)
+  } finally {
+    vi.unstubAllEnvs()
+    timer.spy.mockRestore()
+  }
+  expect(s.calls).toEqual(['POST /files', 'POST /responses', 'DELETE /files/file-1'])
+})
+
+it.each([
+  ['fails', 503],
+  ['hangs until its timeout', 'hang'],
+] as const)('reports the failed question when deleting the clip %s', async (_name, deleting) => {
+  const f = await fixture()
+  const timer = controlledTimeout(777)
+  const s = await hangingServer(
+    f,
+    { 'POST /responses': 500, 'DELETE /files/file-1': deleting },
+    deleting === 'hang' ? { 'DELETE /files/file-1': timer.expire } : {},
+  )
+  try {
+    await expect(
+      watch('key', s.clip, 'Does it flash?', 'low', undefined, s.base, 777),
+    ).rejects.toThrow('OpenAI video question failed with HTTP 500')
+    expect(timer.spy).toHaveBeenCalledWith(777)
+  } finally {
+    timer.spy.mockRestore()
+  }
+  expect(s.calls).toEqual(['POST /files', 'POST /responses', 'DELETE /files/file-1'])
 })
 
 it("shows a tester's verdict as a card in its owner's conversation, and links the rerun after a fix to it", async () => {

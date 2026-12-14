@@ -5,6 +5,7 @@ import type { EntryId } from '@earendil-works/pi-durable'
 import { arr, int, num, obj, opt, str } from '@earendil-works/pi-schema'
 import { strEnum } from '../../lib/schema.ts'
 import { readOnly, safeToRerun } from '../../lib/replay.ts'
+import { overshadowed } from '../../lib/errors.shared.ts'
 import { readSecret } from '../../lib/secrets.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
@@ -56,6 +57,7 @@ export async function watch(
   effort: 'low' | 'medium' | 'high',
   signal?: AbortSignal,
   base = process.env.ULTIMATE_OPENAI_TEST_URL ?? 'https://api.openai.com/v1',
+  deleteTimeoutMs = 10_000,
 ): Promise<Watched> {
   const started = Date.now()
   const headers = { Authorization: `Bearer ${key}` }
@@ -68,12 +70,15 @@ export async function watch(
   form.append('purpose', 'user_data')
   form.append(
     'file',
-    new Blob([await readFile(path)], { type: path.endsWith('.mp4') ? 'video/mp4' : 'video/webm' }),
+    new Blob([await readFile(path, { signal })], {
+      type: path.endsWith('.mp4') ? 'video/mp4' : 'video/webm',
+    }),
     basename(path),
   )
   const upload = await fetch(`${base}/files`, { method: 'POST', headers, body: form, signal })
   if (!upload.ok) await failed('upload', upload)
   const { id } = (await upload.json()) as { id: string }
+  let failedPrimary = false
   try {
     const response = await fetch(`${base}/responses`, {
       method: 'POST',
@@ -116,9 +121,26 @@ export async function watch(
         .filter((item) => item.type === 'video_read_call')
         .map((item) => `${item.start_seconds}–${item.end_seconds} s at ${item.frames?.fps} fps`),
     }
+  } catch (error) {
+    failedPrimary = true
+    throw error
   } finally {
-    const removed = await fetch(`${base}/files/${id}`, { method: 'DELETE', headers })
-    if (!removed.ok) await failed(`deleting the uploaded clip ${id}`, removed)
+    const cleanup = (async () => {
+      const removed = await fetch(`${base}/files/${id}`, {
+        method: 'DELETE',
+        headers,
+        signal: AbortSignal.timeout(deleteTimeoutMs),
+      })
+      if (!removed.ok) await failed(`deleting the uploaded clip ${id}`, removed)
+    })()
+    await (failedPrimary
+      ? cleanup.catch(overshadowed)
+      : cleanup.catch((error: unknown) => {
+          throw new Error(
+            `The question was answered, but deleting the uploaded clip ${id} failed: ${error instanceof Error ? error.message : String(error)}. Check or delete that file on OpenAI instead of rerunning the billed watch_video call.`,
+            { cause: error },
+          )
+        }))
   }
 }
 
@@ -146,12 +168,15 @@ export function watchTool(host: Pick<ExtensionHost, 'userHome' | 'home'>) {
       timeoutMs: opt(int({ minimum: 1 })),
     }),
     async execute(args, _api, context) {
+      const timeout = args.timeoutMs === undefined ? undefined : AbortSignal.timeout(args.timeoutMs)
       const watched = await watch(
         await openAiKey(host),
         recordingIn(host.home, args.path),
         args.question,
         args.effort ?? 'medium',
-        context.abortSignal,
+        context.abortSignal && timeout
+          ? AbortSignal.any([context.abortSignal, timeout])
+          : (timeout ?? context.abortSignal),
       )
       return { output: [{ type: 'text', text: `${watched.answer}\n\n${usageLine(watched)}` }] }
     },
