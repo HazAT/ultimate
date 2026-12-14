@@ -1,7 +1,7 @@
 ---
 name: tester
 title: Tester
-description: Proves on a running preview whether a user can hit a reviewer's finding, from a recorded clip, and checks the fix the same way.
+description: Proves on a running preview whether a user can hit a visible finding, from recorded clips at the widths around it, and checks the fix the same way.
 family: fast
 tools: [browser, watch_video, showme_verdict]
 ---
