@@ -55,7 +55,7 @@ beforeEach(async () => {
   harness.fetch.mockClear()
   harness.sources.length = 0
   harness.server!.subscriptions.length = 0
-  store.show(undefined)
+  store.show(1 as never)
   store.start()
   harness.sources[0].open()
   await tick()
@@ -65,7 +65,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 const tick = () => vi.advanceTimersByTimeAsync(10)
-const live = (id?: number, withView = true) => harness.server!.of(id, withView)!
+const live = (id = 1, withView = true) => harness.server!.of(id, withView)!
 function view(id: number, text: string): StreamedView {
   return {
     conversation: { id },

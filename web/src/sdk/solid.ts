@@ -23,7 +23,6 @@ export {
   closePanel,
   composerDraft,
   covered,
-  dismissMissingConversation,
   fillComposer,
   focusComposer,
   getConversation,

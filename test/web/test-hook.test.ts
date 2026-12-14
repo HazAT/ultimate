@@ -28,6 +28,7 @@ function setup() {
     },
     fetch,
   })
+  store.show(1 as never)
   store.start()
   const agent = createUiAgent()
   const hook = createTestHook(
@@ -39,7 +40,7 @@ function setup() {
   )
   const main = sources[0]
   main.open()
-  server.of()!.send('view', {
+  server.of(1)!.send('view', {
     conversation: { id: 1 },
     entries: [],
     docs: {},

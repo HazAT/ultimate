@@ -104,16 +104,16 @@ beforeEach(async () => {
     return Response.json({ result: null })
   })
   store.setUi({ dialogs: {} })
-  store.show(undefined)
+  store.show(1 as never)
   store.start()
   harness.sources[0].open()
   await store.refreshModels()
   await sync()
-  server.of()!.send('view', view(1, 'atlas', 'off'))
+  server.of(1)!.send('view', view(1, 'atlas', 'off'))
   await sync()
 })
 
-const mounted = async (conversation?: number) => {
+const mounted = async (conversation = 1) => {
   await sync()
   server.of(conversation)!.send('doc', { kind: 'models.family', value: null })
   await sync()
@@ -230,8 +230,8 @@ it('names a model its provider no longer lists and switches to its family’s mo
   // the dead model, so nothing showed what to fix.
   const page = renderSolid(() => <ModelControl />)
   await sync()
-  server.of()!.send('view', view(1, 'renamed-away', 'high'))
-  server.of()!.send('doc', { kind: 'models.family', value: { name: 'Review' } })
+  server.of(1)!.send('view', view(1, 'renamed-away', 'high'))
+  server.of(1)!.send('doc', { kind: 'models.family', value: { name: 'Review' } })
   await sync()
   const trigger = page.querySelector('[aria-label="Model and thinking"]')!
   expect(trigger.getAttribute('title')).toBe('renamed-away')

@@ -36,10 +36,8 @@ export interface UiState {
 type Docs = Readonly<Record<string, JsonObject | null>>
 export interface State {
   connection: Connection
-  /** The conversation the stream should show; the server's root when absent. */
+  /** The conversation the stream should show; none is streamed while it is absent. */
   requested?: ConversationId
-  /** The last conversation id refused with a 404, retained until dismissed. */
-  missing?: ConversationId
   /** The shown conversation's replica: snapshot plus every applied ops batch. */
   view?: StreamedView
   /** `view` is what this tab showed of the requested conversation before; its stream's snapshot replaces it. */
@@ -76,7 +74,6 @@ export interface StoreOptions {
   ui?: Partial<UiState>
 }
 
-const ROOT = parseConversationId(1)
 const EVENT_SOURCE_CLOSED_NO_RETRY = 2
 const SILENT_STREAM_IS_DEAD_MS = HEARTBEAT_MS * 2 + 5_000
 const STREAM_GONE_RECONNECT_RESUBSCRIBES = 410
@@ -485,7 +482,7 @@ export function createStore(options: StoreOptions = {}) {
     )
   }
 
-  const shownKey = () => `shown:${state.requested ?? 'root'}`
+  const shownKey = () => `shown:${state.requested}`
   function docSubscription(
     conversation: ConversationId | undefined,
     kind: string,
@@ -502,18 +499,20 @@ export function createStore(options: StoreOptions = {}) {
   function wanted() {
     const result = new Map<string, Wanted>()
     const shown = shownKey()
-    result.set(`${shown}:view`, {
-      spec: { conversation: state.requested, docs: [], view: true },
-      handler: (name, raw) =>
-        name === 'view' ? replaceViewFromFreshSnapshot(raw) : handle(name, JSON.parse(raw)),
-    })
-    const shownTarget = state.requested ?? ROOT
-    for (const [kind, watch] of docKinds) {
-      if (watch.refused?.has(shownTarget)) continue
-      result.set(`${shown}:doc:${kind}`, {
-        ...docSubscription(state.requested, kind, (change) => handle('doc', change)),
-        docWatch: { watch, target: shownTarget },
+    const shownTarget = state.requested
+    if (shownTarget !== undefined) {
+      result.set(`${shown}:view`, {
+        spec: { conversation: shownTarget, docs: [], view: true },
+        handler: (name, raw) =>
+          name === 'view' ? replaceViewFromFreshSnapshot(raw) : handle(name, JSON.parse(raw)),
       })
+      for (const [kind, watch] of docKinds) {
+        if (watch.refused?.has(shownTarget)) continue
+        result.set(`${shown}:doc:${kind}`, {
+          ...docSubscription(shownTarget, kind, (change) => handle('doc', change)),
+          docWatch: { watch, target: shownTarget },
+        })
+      }
     }
     for (const conversation of watchedViews.keys())
       result.set(`${conversation}:view`, {
@@ -593,7 +592,7 @@ export function createStore(options: StoreOptions = {}) {
     if (status === 404 && requested !== undefined && key === `${shownKey()}:view`) {
       retireShownUntilReconcile()
       recentViewsWithRawSnapshots.delete(requested)
-      set({ requested: undefined, missing: requested, view: undefined, restored: false, docs: {} })
+      set({ requested: undefined, view: undefined, restored: false, docs: {} })
       options.onFallback?.()
       reconcile()
     } else
@@ -786,10 +785,6 @@ export function createStore(options: StoreOptions = {}) {
         docs: {},
       })
       scheduleReconcile()
-    },
-
-    dismissMissingConversation(id: ConversationId) {
-      if (state.missing === id) set({ missing: undefined })
     },
 
     watchConversation(id: ConversationId) {

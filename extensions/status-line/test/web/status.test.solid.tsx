@@ -58,6 +58,7 @@ const usage = (input: number, output: number, cost: number) => ({
 })
 
 it('updates the closed usage tooltip in place while usage streams', async ({ onTestFinished }) => {
+  store.show(7 as never)
   store.start()
   onTestFinished(() => store.stop())
   const stream = harness.sources.at(-1)!
@@ -69,7 +70,7 @@ it('updates the closed usage tooltip in place while usage streams', async ({ onT
     tools: { search: usage(0, 0, 0.01) },
   })
   const tick = (output: number) =>
-    harness.server!.of()!.send('view', {
+    harness.server!.of(7)!.send('view', {
       conversation: { id: 7 },
       entries: [],
       docs: { 'pi.usage': usageOf(output) },
@@ -142,6 +143,7 @@ it('follows the rate the server samples every second, and forgets it while the s
   vi.useFakeTimers()
   onTestFinished(() => void vi.useRealTimers())
   harness.rates = sample(10)
+  store.show(7 as never)
   store.start()
   onTestFinished(() => store.stop())
   const stream = harness.sources.at(-1)!
@@ -178,6 +180,7 @@ it('combines connection and build in one item, hides the hash during rebuilds, a
 }) => {
   vi.useFakeTimers()
   onTestFinished(() => void vi.useRealTimers())
+  store.show(7 as never)
   store.start()
   onTestFinished(() => store.stop())
   const stream = harness.sources.at(-1)!

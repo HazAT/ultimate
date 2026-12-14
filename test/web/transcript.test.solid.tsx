@@ -123,6 +123,7 @@ it('passes the full transcript entries array to compact workEntries predicates',
     { id: 70, conversationId: 7, kind: 'pi.reset' },
     { id: 71, conversationId: 7, kind: 'probe.start', data: {} },
   ]
+  store.show(7 as never)
   store.start()
   onTestFinished(() => store.stop())
   const source = sources.at(-1)!
@@ -149,7 +150,7 @@ it('passes the full transcript entries array to compact workEntries predicates',
     }),
   })
   source.send('conversations', [{ id: 7 as ConversationId, busy: false }] as never)
-  server.of()!.send('view', {
+  server.of(7)!.send('view', {
     conversation: { id: 7 },
     entries: [inherited, ...own],
     docs: {},

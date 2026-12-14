@@ -49,7 +49,7 @@ beforeEach(async () => {
   vi.useFakeTimers()
   harness.sources.length = 0
   harness.server!.subscriptions.length = 0
-  store.show(undefined)
+  store.show(1 as never)
   store.start()
   harness.sources[0].open()
   await tick()
@@ -61,7 +61,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 const tick = () => vi.advanceTimersByTimeAsync(10)
-const source = (id?: number) => harness.server!.of(id)!
+const source = (id = 1) => harness.server!.of(id)!
 function mount<T>(read: () => T): T {
   return createRoot((dispose) => {
     disposers.push(dispose)

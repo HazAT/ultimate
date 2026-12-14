@@ -68,6 +68,7 @@ const agent = createAgent()
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  store.show(1 as never)
   store.start()
   sources.at(-1)!.open()
 })
@@ -136,7 +137,7 @@ it('keeps questions, options and sent responses together after the board trims t
       model: [{ role: 'user', timestamp: 1 }],
     } as unknown as EntryRecord,
   ])
-  server.of()!.send('view', {
+  server.of(1)!.send('view', {
     conversation: { id: sender },
     entries: [],
     docs: {},
@@ -246,7 +247,7 @@ it('keeps a branch handoff card outside WorkRow while folding a later agent mess
     totalTokens: 110,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
   }
-  const stream = server.of()!
+  const stream = server.of(1)!
   stream.send('view', {
     conversation: { id: branchId },
     entries: [

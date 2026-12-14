@@ -86,12 +86,13 @@ beforeEach(async ({ onTestFinished }) => {
   harness.models = []
   harness.write = undefined
   harness.refresh = undefined
+  store.show(1 as never)
   store.start()
   onTestFinished(() => store.stop())
   harness.sources[0].open()
   await registry.setLoaders({ 'extensions/fast/web.solid.tsx': async () => ({ default: fast }) })
   await store.refreshModels()
-  harness.server!.of()!.send('view', conversation())
+  harness.server!.of(1)!.send('view', conversation())
 })
 
 const toggle = () =>
@@ -102,7 +103,7 @@ const turnOn = () =>
 it('sets Fast for the shown model from the model popover as the agent', async () => {
   renderSolid(() => <ModelControl />)
   await settle()
-  harness.server!.of()!.send('doc', { kind: 'models.family', value: null })
+  harness.server!.of(1)!.send('doc', { kind: 'models.family', value: null })
   await settle()
   expect(toggle()).toBeUndefined()
   expect(

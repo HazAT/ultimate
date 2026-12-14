@@ -10,6 +10,7 @@ function setup(
   retryMs = 5,
   answerRead?: Parameters<typeof fakeSubscriptions>[1],
   flushTimeoutMs?: number,
+  shown: ConversationId | null = 1 as ConversationId,
 ) {
   const sources: FakeSource[] = []
   const server = fakeSubscriptions(sources, answerRead)
@@ -29,6 +30,7 @@ function setup(
     flushTimeoutMs,
     onFallback,
   })
+  if (shown) store.show(shown)
   store.start()
   const models = () => fetch.mock.calls.filter(([path]) => path === '/api/models').length
   return { store, sources, server, fetch, models, onFallback, latest: () => sources.at(-1)! }
@@ -62,7 +64,7 @@ describe('web replica store', () => {
     source.open()
     expect(store.getState().connection.status).toBe('open')
     // The shown conversation (the root) is a subscription on the stream.
-    const main = server.of()!
+    const main = server.of(1)!
     expect(main).toMatchObject({ stream: source.id, docs: [], view: true })
 
     main.send('view', view([user(1, 'hello')], { 'pi.live': {} }))
@@ -96,7 +98,7 @@ describe('web replica store', () => {
     expect(store.getState().connection.status).toBe('reconnecting')
     // EventSource reopened the stream: a new one, whose subscription sends a full snapshot first.
     source.open()
-    const resumed = server.of()!
+    const resumed = server.of(1)!
     expect(resumed.stream).toBe(source.id)
     expect(resumed.sub).not.toBe(main.sub)
     resumed.send('view', view([user(1, 'hello'), user(3, 'steer now'), user(4, 'next')]))
@@ -111,13 +113,13 @@ describe('web replica store', () => {
   it('streams extension documents of the shown conversation', async () => {
     const { store, sources, server, latest } = setup()
     latest().open()
-    const first = server.of(undefined, true)!
+    const first = server.of(1, true)!
     const release = store.watchDoc('test.counter')
     await tick()
     // Documents get their own subscription on the same stream; the view's stays, so it is not sent again.
     expect(sources).toHaveLength(1)
     expect(first.closed).toBe(false)
-    const main = server.of(undefined, false)!
+    const main = server.of(1, false)!
     expect(main).toMatchObject({ docs: ['test.counter'], view: false })
 
     main.send('doc', { kind: 'test.counter', value: { count: 0 } })
@@ -149,7 +151,7 @@ describe('web replica store', () => {
     // Watched again later: a new subscription's snapshot.
     store.watchDoc('test.counter')
     await tick()
-    const reopened = server.of(undefined, false)!
+    const reopened = server.of(1, false)!
     expect(reopened).not.toBe(main)
     reopened.send('doc', { kind: 'test.counter', value: { count: 3 } })
     expect(store.getState().docs['test.counter']).toEqual({ count: 3 })
@@ -181,7 +183,7 @@ describe('web replica store', () => {
       )!
     expect(doc(1, 'test.tasks').docs).toEqual(['test.tasks'])
     expect(doc(1, 'test.overview').docs).toEqual(['test.overview'])
-    expect(doc(undefined, 'test.counter').docs).toEqual(['test.counter'])
+    expect(doc(1, 'test.counter').docs).toEqual(['test.counter'])
     const root = doc(1, 'test.tasks')
     const coordinator = doc(7, 'test.plan')
 
@@ -298,7 +300,7 @@ describe('web replica store', () => {
     expect(sources).toHaveLength(2)
     expect(store.getState().connection.status).toBe('reconnecting')
     latest().open()
-    expect(server.of()?.stream).toBe(latest().id)
+    expect(server.of(1)?.stream).toBe(latest().id)
     expect(store.getState().connection.status).toBe('open')
     store.stop()
   })
@@ -325,31 +327,42 @@ describe('web replica store', () => {
     store.stop()
   })
 
-  it('shows another conversation on the same stream and falls back to the root when it cannot open', async () => {
+  // A project switch opened the root conversation's old entries until @ultimate's id arrived.
+  it('streams no conversation until one is chosen, never the root in its place', async () => {
+    const { store, server, latest } = setup(5, undefined, undefined, null)
+    latest().open()
+    await tick()
+    expect(server.subscriptions).toEqual([])
+    store.show(42 as ConversationId)
+    await tick()
+    expect(server.subscriptions.map((item) => item.conversation)).toEqual([42])
+    store.stop()
+  })
+
+  it('shows another conversation on the same stream, and nothing once it cannot open', async () => {
     const { store, sources, server, latest, onFallback } = setup()
     latest().open()
-    server.of()!.send('view', view([user(1, 'root')]))
+    server.of(1)!.send('view', view([user(1, 'root')]))
     server.refuse(7, 404)
     store.show(7 as ConversationId)
     expect(store.getState().view).toBeUndefined()
     await tick()
-    // The server answered 404: the store subscribes the root instead.
-    expect(store.getState().requested).toBeUndefined()
+    // The server answered 404: the store streams no conversation until another is chosen.
+    expect(store.getState()).toMatchObject({ requested: undefined, view: undefined })
     expect(onFallback).toHaveBeenCalledOnce()
-    expect(server.of()!.closed).toBe(false)
-    expect(server.subscriptions.filter((item) => !item.closed)).toHaveLength(1)
+    expect(server.subscriptions.filter((item) => !item.closed)).toHaveLength(0)
     expect(sources).toHaveLength(1)
     store.stop()
   })
 
-  it('falls back to the root when a restored conversation is refused, and forgets the cached view', async () => {
+  it('shows nothing when a restored conversation is refused, and forgets the cached view', async () => {
     const { store, server, latest, onFallback } = setup()
     latest().open()
     const id = 7 as ConversationId
     store.show(id)
     await tick()
     server.of(7)!.send('view', view([user(2, 'cached')], {}, 7))
-    store.show(undefined)
+    store.show(1 as ConversationId)
     await tick()
     server.refuse(7, 404)
     store.show(id)
@@ -361,36 +374,13 @@ describe('web replica store', () => {
       restored: false,
     })
     expect(onFallback).toHaveBeenCalledOnce()
-    expect(server.of(undefined, true)).toBeDefined()
+    expect(server.subscriptions.filter((item) => !item.closed)).toHaveLength(0)
     store.show(id)
     expect(store.getState()).toMatchObject({ view: undefined, restored: false })
-    expect(store.getState().missing).toBe(id)
-    const continued = 8 as ConversationId
-    const snapshot = view([], {}, continued)
-    store.show(continued)
-    await tick()
-    server.of(continued, true)!.send('view', snapshot)
-    store.show(undefined)
-    expect(store.getState()).toMatchObject({ requested: undefined, missing: id })
-
-    store.show(continued)
-    await tick()
-    const stale = server.of(continued, true)!
-    store.show(undefined)
-    stale.send('view', snapshot)
-    await tick()
-    server.of(undefined, true)!.send('view', view([]))
-    expect(store.getState()).toMatchObject({
-      requested: undefined,
-      missing: id,
-      view: { conversation: { id: 1 } },
-    })
-    store.dismissMissingConversation(id)
-    expect(store.getState().missing).toBeUndefined()
     store.stop()
   })
 
-  it('falls back to the root when the open conversation disappears during reconnect', async () => {
+  it('shows nothing when the open conversation disappears during reconnect', async () => {
     const { store, server, latest, onFallback, fetch } = setup(1000)
     const id = 7 as ConversationId
     store.show(id)
@@ -407,8 +397,7 @@ describe('web replica store', () => {
     expect(store.getState().requested).toBeUndefined()
     expect(store.getState().view).toBeUndefined()
     expect(onFallback).toHaveBeenCalledOnce()
-    server.of(undefined, true)!.send('view', view([user(1, 'root')]))
-    expect(store.getState().view?.conversation.id).toBe(1)
+    expect(server.subscriptions.filter((item) => !item.closed)).toHaveLength(0)
     const batches = subscriptionBatches(fetch).length
     await vi.advanceTimersByTimeAsync(3000)
     expect(subscriptionBatches(fetch)).toHaveLength(batches)
@@ -728,7 +717,7 @@ describe('web replica store', () => {
     expect(server.of(7, false)?.docs).toEqual(['a:doc:b'])
 
     const beforeBackToRoot = fetch.mock.calls.length
-    store.show(undefined)
+    store.show(1 as ConversationId)
     await tick()
     const backToRootDocs = fetch.mock.calls
       .slice(beforeBackToRoot)
@@ -748,7 +737,7 @@ describe('web replica store', () => {
     await tick()
     expect(
       server.subscriptions.some(
-        (item) => !item.closed && item.conversation === undefined && item.docs.includes('a:doc:b'),
+        (item) => !item.closed && item.conversation === 1 && item.docs.includes('a:doc:b'),
       ),
     ).toBe(true)
 
@@ -778,7 +767,7 @@ describe('web replica store', () => {
       .slice(beforeReacquire)
       .filter(([path]) => (path as string).startsWith('/api/events/'))
     expect(reacquirePosts.length).toBeGreaterThanOrEqual(1)
-    expect(server.of(undefined, false)?.docs).toEqual(['late.doc'])
+    expect(server.of(1, false)?.docs).toEqual(['late.doc'])
     releaseSecond()
     await tick()
 
@@ -852,7 +841,7 @@ describe('web replica store', () => {
     latest().open()
     const release = store.watchDoc('test.counter')
     await tick()
-    const counter = server.of(undefined, false)!
+    const counter = server.of(1, false)!
     fetch.mockImplementationOnce(async () => {
       throw new Error('offline')
     })
@@ -867,7 +856,7 @@ describe('web replica store', () => {
     store.stop()
   })
 
-  it('falls back to the root without closing what the server refused alongside the view', async () => {
+  it('shows nothing without closing what the server refused alongside the view', async () => {
     const { store, server, latest, fetch, onFallback } = setup()
     latest().open()
     store.watchDoc('test.counter')
@@ -895,7 +884,7 @@ describe('web replica store', () => {
     ).toEqual([])
     expect(
       server.subscriptions.filter((item) => !item.closed).map((item) => item.conversation),
-    ).toEqual([undefined, undefined])
+    ).toEqual([])
     store.stop()
   })
 
@@ -955,16 +944,16 @@ describe('web replica store', () => {
   it('shows a conversation seen before at once, until its subscription brings a different snapshot', async () => {
     const { store, server, latest } = setup()
     latest().open()
-    server.of()!.send('view', view([user(1, 'root')]))
+    server.of(1)!.send('view', view([user(1, 'root')]))
     store.show(7 as ConversationId)
     await tick()
     const seven = view([user(2, 'seven')], {}, 7)
     server.of(7)!.send('view', seven)
     expect(store.getState().restored).toBe(false)
 
-    // Back to the root, then to 7 again: its last replica shows before any subscription answers.
-    store.show(undefined)
-    expect(store.getState().view).toBeUndefined()
+    // Back to the root, then to 7 again: each one's last replica shows before any subscription answers.
+    store.show(1 as ConversationId)
+    expect(store.getState()).toMatchObject({ restored: true, view: { conversation: { id: 1 } } })
     store.show(7 as ConversationId)
     const kept = store.getState()
     expect(kept.restored).toBe(true)
@@ -979,7 +968,7 @@ describe('web replica store', () => {
 
     // Ops applied since make the replica newer than its snapshot: the next snapshot replaces it again.
     server.of(7)!.send('ops', [['p', ['entries'], 2, 0, [user(5, 'later')]]])
-    store.show(undefined)
+    store.show(1 as ConversationId)
     store.show(7 as ConversationId)
     expect(store.getState().view?.entries.map((entry) => entry.id)).toEqual([2, 4, 5])
     await tick()
@@ -991,14 +980,14 @@ describe('web replica store', () => {
   it('ignores what the conversation shown before still sends once another is shown', async () => {
     const { store, server, latest } = setup()
     latest().open()
-    const root = server.of()!
+    const root = server.of(1)!
     root.send('view', view([user(1, 'root')], { 'pi.live': { tools: [{ id: 'a' }] } }))
     store.show(7 as ConversationId)
     await tick()
     server.of(7)!.send('view', view([user(2, 'seven')], { 'pi.live': {} }, 7))
-    store.show(undefined)
+    store.show(1 as ConversationId)
     await tick()
-    const back = server.of()!
+    const back = server.of(1)!
     back.send('view', view([user(1, 'root')], { 'pi.live': { tools: [{ id: 'a' }] } }))
 
     store.show(7 as ConversationId)

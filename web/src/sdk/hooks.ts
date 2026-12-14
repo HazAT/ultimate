@@ -460,8 +460,6 @@ const selected =
 export function useStore<T>(select: (state: State) => T): Accessor<T> {
   return selected(select)()
 }
-export const dismissMissingConversation = (id: ConversationId) =>
-  store.dismissMissingConversation(id)
 /** Stream state: connecting, open, or reconnecting. */
 export const useConnection = selected((state) => state.connection)
 /** Build identity, machine, process, persistence, code, extensions, skills, context files. */
