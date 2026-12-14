@@ -3,13 +3,15 @@ Keeps @ultimate's prompt cache warm while you are away, so your next message rea
 ## Why
 
 Claude Code caches @ultimate's prompt for an hour (`ttl: "1h"` in `@earendil-works/pi-claude-code`); the Anthropic API
-does too with `PI_CACHE_RETENTION=long`. A one-hour cache write costs twice the input price, a read a tenth of it, and
+does too with `PI_CACHE_RETENTION=long`. This extension also asks for the hour on every Claude request through
+`github-copilot` (pi-ai's `cacheRetention: "long"`, `ttl: "1h"`), for every agent: measured, a 6.7k-token prompt
+idle for 10 minutes was read from that cache, while the same prompt on the 5-minute cache was written again. A one-hour cache write costs twice the input price, a read a tenth of it, and
 each read renews the hour. After a break of over an hour a 500k-token context is written again (~$4 at API prices)
 instead of read (~$0.10).
 
 ## How
 
-- Each final answer of @ultimate on `claude-code` (or `anthropic` with long retention) starts a `keep-warm.renew` task
+- Each final answer of @ultimate on `claude-code`, Claude on `github-copilot` (or `anthropic` with long retention) starts a `keep-warm.renew` task
   on the root conversation that sleeps until 54 minutes after that answer (pi-ai's `getCacheWarmingDelayMs`).
 - When it wakes it pings only while that answer is still @ultimate's newest, @ultimate has no run, your last input to
   it is under 8 hours old, the cache is still inside its hour, and pi-ai's `evaluateCacheWarming` (idle phase) says a

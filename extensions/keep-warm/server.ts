@@ -1,5 +1,6 @@
 import { evaluateCacheWarming, getCacheWarmingDelayMs } from '@earendil-works/pi-ai'
-import type { Message } from '@earendil-works/pi-ai'
+import type { Api, Message, ProviderStreams } from '@earendil-works/pi-ai'
+import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
 import { copyJson } from '@earendil-works/chord/json'
 import type { Context } from '@earendil-works/chord/context'
 import {
@@ -21,9 +22,22 @@ const DELAY = getCacheWarmingDelayMs(TTL)!
 const IDLE_STOP = 8 * 60 * 60_000
 const QUESTION = 'Cache keep-warm check from Ultimate, not from the user. Reply with just: ok'
 
-export const hourLong = (provider: string) =>
+export const hourLong = (provider: string, api: Api) =>
   provider === 'claude-code' ||
+  (provider === 'github-copilot' && api === 'anthropic-messages') ||
   (provider === 'anthropic' && process.env.PI_CACHE_RETENTION === 'long')
+
+type Stream = NonNullable<
+  Parameters<ExtensionHost['modelRuntime']['registerProvider']>[1]['streamSimple']
+>
+
+export const hourCache =
+  (api: ProviderStreams): Stream =>
+  (model, context, options) =>
+    api.streamSimple(model, context, {
+      ...options,
+      cacheRetention: options?.cacheRetention ?? 'long',
+    })
 
 type Input = { conversation: ConversationId; answer: EntryId; at: number }
 type Checkpoint = { phase: 'wait'; renewed: number }
@@ -41,9 +55,8 @@ async function request(host: ExtensionHost, input: Input, now: number, ctx: Cont
   const handle = (await harness.conversation(conversation, ctx))!
   const agent = await handle.agent(ctx)
   const ref = agent.model
-  const model =
-    ref && hourLong(ref.provider) && host.modelRuntime.getModel(ref.provider, ref.modelId)
-  if (!model) return undefined
+  const model = ref && host.modelRuntime.getModel(ref.provider, ref.modelId)
+  if (!model || !hourLong(model.provider, model.api)) return undefined
   const view = await handle.context(ctx)
   const last = view.entries.findLast((entry) => entry.model?.[0]?.role === 'assistant')
   const message = last?.model?.[0]
@@ -119,6 +132,17 @@ function warmer(host: ExtensionHost) {
 }
 
 export default function keepWarm(host: ExtensionHost) {
+  const liveFacetRegistrations = host.resource('keep-warm.facets', () => new Set<symbol>())
+  const facet = Symbol('keep-warm')
+  liveFacetRegistrations.add(facet)
+  host.onClose(async () => {
+    liveFacetRegistrations.delete(facet)
+    if (!liveFacetRegistrations.size) host.modelRuntime.unregisterProvider('github-copilot')
+  })
+  host.modelRuntime.registerProvider('github-copilot', {
+    api: 'anthropic-messages',
+    streamSimple: hourCache(anthropicMessagesApi()),
+  })
   const Warmer = warmer(host)
   host.need(ConversationsApi)
   host.react(
@@ -127,7 +151,7 @@ export default function keepWarm(host: ExtensionHost) {
     async (tx, { data }) => {
       if ((await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== data.conversation) return
       const message = (await tx.entry(data.entry))?.model?.[0]
-      if (message?.role !== 'assistant' || !hourLong(message.provider)) return
+      if (message?.role !== 'assistant' || !hourLong(message.provider, message.api)) return
       await tx.createTask(
         Warmer,
         { conversation: data.conversation, answer: data.entry, at: message.timestamp },

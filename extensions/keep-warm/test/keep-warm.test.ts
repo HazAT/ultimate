@@ -15,7 +15,10 @@ import { Answered } from '../../conversations/api.ts'
 import { accountResponse } from '../../conversations/summary.ts'
 import { Standing } from '../../subagents/api.ts'
 import { apis, createTestExtensionHost, eventHost, openers, until } from '../../../test/helpers.ts'
-import keepWarm from '../server.ts'
+import { GITHUB_COPILOT_MODELS } from '@earendil-works/pi-ai/providers/github-copilot.models'
+import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
+import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
+import keepWarm, { hourCache, hourLong } from '../server.ts'
 
 const MINUTE = 60_000
 const cleanups: (() => Promise<void>)[] = []
@@ -53,9 +56,11 @@ async function fixture(modelId: 'priced' | 'free') {
     ...events,
     harness: () => harness,
     metadata: Metadata,
-    modelRuntime: models,
+    modelRuntime: Object.assign(models, { registerProvider() {}, unregisterProvider() {} }),
     notice: (message: string) => void notices.push(message),
     onOpen: lifecycle.onOpen,
+    onClose: async () => {},
+    resource: <T>(_key: string, create: () => T) => create(),
   })
   registry.install(keepWarm(host))
   const ultimate = await harness.commit(async (tx) => {
@@ -152,4 +157,26 @@ it('sends nothing when pi-ai finds the ping does not pay for itself', async () =
   await f.advance(54 * MINUTE)
   await until(async () => (await f.tasks())[0].state.status === 'terminal')
   expect(f.calls()).toBe(calls)
+})
+
+it('Claude on github-copilot caches for an hour, measured to read after 10 idle minutes where 5-minute caches rewrite', async () => {
+  const model = GITHUB_COPILOT_MODELS['claude-opus-5.5']
+  const sent = async (cacheRetention?: 'none') => {
+    let payload = ''
+    await hourCache(anthropicMessagesApi())(
+      model,
+      normalizeContext({ messages: [{ role: 'user', content: 'hi', timestamp: 0 }] }),
+      {
+        apiKey: 'test',
+        ...(cacheRetention ? { cacheRetention } : {}),
+        onPayload: (body) => void (payload = JSON.stringify(body)),
+        fetch: () => Promise.reject(new Error('offline')),
+      },
+    ).result()
+    return payload.match(/"cache_control":\{[^}]*\}/g)
+  }
+  expect(await sent()).toContain('"cache_control":{"type":"ephemeral","ttl":"1h"}')
+  expect(await sent('none')).toBeNull()
+  expect(hourLong('github-copilot', model.api)).toBe(true)
+  expect(hourLong('github-copilot', 'openai-responses')).toBe(false)
 })
