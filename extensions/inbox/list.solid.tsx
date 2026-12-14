@@ -185,7 +185,10 @@ export function List(props: {
           <For each={props.groups} keyed={(group) => group.label}>
             {(group) => (
               <Show when={group().rows.length}>
-                <Collapsible bind={group().bind} class="flex flex-col gap-0.5">
+                <Collapsible
+                  bind={group().bind}
+                  class="-mx-2 mt-2 flex flex-col gap-0.5 border-t border-border/60 px-2 pt-2"
+                >
                   <CollapsibleTrigger
                     aria-label={group().label}
                     class="group/section mx-2 flex h-7 items-center gap-1 rounded-md px-1 section-label outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
