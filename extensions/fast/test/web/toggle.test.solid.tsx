@@ -102,6 +102,8 @@ const turnOn = () =>
 it('sets Fast for the shown model from the model popover as the agent', async () => {
   renderSolid(() => <ModelControl />)
   await settle()
+  harness.server!.of()!.send('doc', { kind: 'models.family', value: null })
+  await settle()
   expect(toggle()).toBeUndefined()
   expect(
     (await agent.act({ steps: [{ ref: 'Model and thinking', action: 'setOpen', args: [true] }] }))
