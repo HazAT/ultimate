@@ -4,7 +4,13 @@ import {
   fauxProvider,
   fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux'
-import { createRegistry, defineExtension, Harness, MemoryStorage } from '@earendil-works/pi-durable'
+import {
+  configure,
+  createRegistry,
+  defineExtension,
+  Harness,
+  MemoryStorage,
+} from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { expect, it } from 'vitest'
@@ -157,6 +163,14 @@ it('refuses a test command in bash, and runs it with testReason, logging the rea
         reason: 'checking the refusal',
       }),
     ])
+    const testTool = (await root.agent(context)).tools.find((tool) => tool.name === 'test')!
+    await harness.commit(
+      (tx) => configure(tx, root.id, { modelTools: { remove: [testTool] } }),
+      context,
+    )
+    const withoutTestTool = await bash({ command: 'pnpm test && ls' })
+    expect(withoutTestTool.text).toContain('pass `testReason: "<why>"`')
+    expect(withoutTestTool.text).not.toContain('`test` tool')
   } finally {
     await harness.close(context)
   }

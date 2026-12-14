@@ -108,10 +108,16 @@ export const actions = {
 
 const runsInBackground =
   'It runs in the background, survives a restart and delivers the result as your next input (`wait: true` waits until a steer).'
-const refusal = (command: string, { matched, alone }: { matched: string; alone: boolean }) =>
-  alone
-    ? `Run tests with the \`test\` tool: \`test { command: ${JSON.stringify(command.trim())} }\`. ${runsInBackground} To run it in bash yourself, pass \`testReason: "<why>"\` on this bash call.`
-    : `This command runs tests (\`${matched}\`). Run the test command alone with the \`test\` tool, in your working directory; for a package elsewhere use the package manager's own flag (\`pnpm --dir app test\`, \`pnpm -C app test\`). ${runsInBackground} To run this compound command in bash, pass \`testReason: "<why>"\` on this bash call.`
+const refusal = (
+  command: string,
+  { matched, alone }: { matched: string; alone: boolean },
+  hasTestTool: boolean,
+) =>
+  !hasTestTool
+    ? `This command runs tests (\`${matched}\`). To run it in bash, pass \`testReason: "<why>"\` on this bash call.`
+    : alone
+      ? `Run tests with the \`test\` tool: \`test { command: ${JSON.stringify(command.trim())} }\`. ${runsInBackground} To run it in bash yourself, pass \`testReason: "<why>"\` on this bash call.`
+      : `This command runs tests (\`${matched}\`). Run the test command alone with the \`test\` tool, in your working directory; for a package elsewhere use the package manager's own flag (\`pnpm --dir app test\`, \`pnpm -C app test\`). ${runsInBackground} To run this compound command in bash, pass \`testReason: "<why>"\` on this bash call.`
 const notAlone =
   "`test` runs one test command in your working directory, or after `cd <checkout> &&` in a Git checkout inside the project; for a package elsewhere use the package manager's own flag (`pnpm --dir app test`), or run the compound command in bash with `testReason`."
 
@@ -662,7 +668,16 @@ export default function tester(
               testReason?: string
             }
             const matched = testCommand(args.command)
-            if (matched && !testReason?.trim()) throw new Error(refusal(args.command, matched))
+            if (matched && !testReason?.trim()) {
+              const { tools } = await api.agent(context)
+              throw new Error(
+                refusal(
+                  args.command,
+                  matched,
+                  tools.some((tool) => tool.name === 'test'),
+                ),
+              )
+            }
             if (matched && testReason) {
               const profile = await api.snapshot(Profile, api.conversationId, context)
               await api.commit(async (tx) => {
