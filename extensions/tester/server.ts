@@ -538,7 +538,7 @@ export default function tester(
   const testTool = defineTool({
     name: 'test',
     description:
-      "Run a test command (pnpm test, vitest, node --test, …) in your working directory as a durable background run. It returns at once; the result (pass or fail, exit code, log, failing tests, the log's last lines) arrives as your next input, so keep working or end your turn. An identical request while one runs joins it, and a pass of the same files is reused without running. wait: true blocks until the run ends or a steering message arrives; the result still comes as the input. Anything other than a test command goes to bash.",
+      "Run a test command (pnpm test, vitest, node --test, pytest, …) in your working directory as a durable background run. It returns at once; the result (pass or fail, exit code, log, failing tests, the log's last lines) arrives as your next input, so keep working or end your turn. An identical request while one runs joins it, and a pass of the same files is reused without running. wait: true blocks until the run ends or a steering message arrives; the result still comes as the input. Anything other than a test command goes to bash.",
     parameters: obj({
       command: str({ description: 'The test command, as you would type it in bash' }),
       wait: opt(bool({ description: 'Block until the run ends or a steering message arrives' })),
@@ -547,7 +547,7 @@ export default function tester(
       const asked = testCommand(raw.trim())
       if (!asked)
         throw new Error(
-          `\`test\` runs only test commands (pnpm test, vitest, vp test, node --test, node scripts/test.ts); run \`${raw.trim()}\` with bash.`,
+          `\`test\` runs only test commands (pnpm test, vitest, vp test, node --test, node scripts/test.ts, pytest, python -m unittest); run \`${raw.trim()}\` with bash.`,
         )
       if (!asked.alone) throw new Error(notAlone)
       if (!api.env) throw new Error('No execution environment is configured')

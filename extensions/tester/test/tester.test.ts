@@ -37,6 +37,11 @@ it('matches test runners wherever they run in a command, alone only as one plain
     'yarn vitest run',
     'bunx vitest',
     'env -u WATCH_REPORT_DEPENDENCIES npx vitest run a.test.ts',
+    'pytest',
+    'uv run pytest -x tests/',
+    'python -m pytest',
+    'uv run --frozen python -m pytest',
+    'python3 -m unittest discover',
   ])
     expect(testCommand(command)).toEqual(alone(command))
   expect(
@@ -71,6 +76,9 @@ it('matches test runners wherever they run in a command, alone only as one plain
     'npm run build',
     'pnpm vite build',
     'node server.ts',
+    'python3 manage.py runserver',
+    'python -m http.server',
+    'uv run ruff check',
   ])
     expect(testCommand(command)).toBeUndefined()
 })

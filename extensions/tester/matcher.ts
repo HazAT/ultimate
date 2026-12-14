@@ -51,7 +51,17 @@ function runsTests([name = '', ...args]: readonly string[]): boolean {
     const rest = args.slice(args.indexOf(sub) + 1)
     return runsTests(sub === 'exec' || sub === 'dlx' ? rest : [sub, ...rest])
   }
-  if (name === 'vitest') return true
+  if (name === 'vitest' || name === 'pytest') return true
+  if (name === 'uv') {
+    const rest = args.slice(args.indexOf('run') + 1)
+    return (
+      args.includes('run') && runsTests(rest.slice(rest.findIndex((arg) => !arg.startsWith('-'))))
+    )
+  }
+  if (/^python3?$/.test(name)) {
+    const module = args.findIndex((arg) => !arg.startsWith('-'))
+    return args[module - 1] === '-m' && (args[module] === 'pytest' || args[module] === 'unittest')
+  }
   if (name === 'vp') return operands(name, args)[0] === 'test'
   if (name === 'node') {
     const script = args.findIndex((arg) => !arg.startsWith('-'))
