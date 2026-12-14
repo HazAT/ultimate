@@ -71,6 +71,20 @@ it('stops a printing check at its own timeout, not the default cap', async () =>
   })
 })
 
+it('lets a check with a long silent step raise its own stall limit', async () => {
+  hanging()
+  const limits = limitsFor(
+    { command: 'make test', timeout: 1200, stall: 600 },
+    { stall: 120, total: 600 },
+  )
+  expect(limits).toEqual({ stall: 600, total: 1200 })
+  const ran = runLanderCheck('.', 'make test', context, limits)
+  await vi.advanceTimersByTimeAsync(599 * 1000)
+  expect(vi.getTimerCount()).toBeGreaterThan(0)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect((await ran).failure).toMatch(/^Stalled: no output for 10m, stopped/)
+})
+
 it('stops the total clock while the check waits in a queue', async () => {
   vi.useFakeTimers()
   vi.mocked(runGroup).mockImplementation(async (_program, _args, options) => {
@@ -117,6 +131,22 @@ it('names the failed tests of a check that exits nonzero', async () => {
   )
 })
 
+it('names the failed Swift Testing and XCTest tests of a check that exits nonzero', async () => {
+  vi.mocked(runGroup).mockImplementation(async (_program, _args, options) => {
+    options.onOutput(
+      '✔ Test formatsTemperature() passed after 0.002 seconds.\n' +
+        '✘ Test "Dictation stops on silence" recorded an issue at DictationTests.swift:41:5: Expectation failed\n' +
+        '/repo/Tests/KitTests/ParserTests.swift:12: error: -[KitTests.ParserTests testEmpty] : XCTAssertEqual failed\n' +
+        'Test Suite failed. error: nothing\n',
+    )
+    return { code: 1, outOfMemory: false }
+  })
+  const ran = await runLanderCheck('.', 'make test', context)
+  expect(ran.failure).toMatch(
+    /^exit 1\nFailed tests:\n✘ Test "Dictation stops on silence" .*\n\/repo\/Tests\/KitTests\/ParserTests\.swift:12: error: -\[KitTests\.ParserTests testEmpty\] .*\n✔/,
+  )
+})
+
 const settings = (checks: unknown) =>
   landerSettings({
     projectSettings: async () => ({ lander: { checks } }) as never,
@@ -129,15 +159,18 @@ it('reads plain commands and commands with their own timeout from settings', asy
         'pnpm check',
         [{ command: 'pnpm test', timeout: 120 }, 'pnpm test:e2e'],
         { command: 'pnpm build', timeout: 60 },
+        { command: 'make test', timeout: 1200, stall: 600 },
       ])
     ).checks,
   ).toEqual([
     { command: 'pnpm check' },
     [{ command: 'pnpm test', timeout: 120 }, { command: 'pnpm test:e2e' }],
     { command: 'pnpm build', timeout: 60 },
+    { command: 'make test', timeout: 1200, stall: 600 },
   ])
   for (const invalid of [
     [{ command: 'pnpm test', timeout: 0 }],
+    [{ command: 'make test', stall: '10m' }],
     [{ command: 'pnpm test', timeout: '2m' }],
     [{ timeout: 60 }],
     [[]],

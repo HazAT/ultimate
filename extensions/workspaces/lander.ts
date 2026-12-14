@@ -125,7 +125,7 @@ type Host = Pick<
   | 'want'
 >
 type Seconds = number
-type Check = { command: string; timeout?: Seconds }
+type Check = { command: string; timeout?: Seconds; stall?: Seconds }
 type ConcurrentCheckGroup = Check[]
 type Settings = {
   checks: (Check | ConcurrentCheckGroup)[]
@@ -134,11 +134,11 @@ type Settings = {
 const maxTargetMoveAttempts = 3
 type CheckLimits = { stall: Seconds; total: Seconds }
 const defaultCheckLimitsSeconds: CheckLimits = { stall: 2 * 60, total: 10 * 60 }
-export const limitsFor = (check: Check, limits: CheckLimits): CheckLimits =>
-  check.timeout === undefined
-    ? limits
-    : { stall: Math.min(limits.stall, check.timeout), total: check.timeout }
-const vitestFailureLine = /^\s*(FAIL|×|✗)\s/
+export const limitsFor = (check: Check, limits: CheckLimits): CheckLimits => ({
+  stall: check.stall ?? Math.min(limits.stall, check.timeout ?? limits.stall),
+  total: check.timeout ?? limits.total,
+})
+const failureLine = /^(?:(FAIL|×|✗|✘)\s|\S+:\d+(?::\d+)?: error: )/
 const queuedLine = 'Waiting for the whole test run'
 
 export const checkPids = (home: string) => join(home, 'lander-checks')
@@ -213,7 +213,7 @@ export async function runLanderCheck(
     partial = split.pop()!.slice(-1000)
     for (const line of split) {
       const plain = stripVTControlCharacters(line).trim()
-      if (vitestFailureLine.test(plain)) failed.add(plain.slice(0, 300))
+      if (failureLine.test(plain)) failed.add(plain.slice(0, 300))
       if (plain) countTotal(plain.startsWith(queuedLine))
     }
     stallDeadline()
@@ -261,10 +261,19 @@ function createTempBeforeWatchdog(temp: string) {
 const parseCheck = (value: unknown): Check | undefined => {
   if (typeof value === 'string') return { command: value }
   if (!value || typeof value !== 'object') return undefined
-  const { command, timeout } = value as { command?: unknown; timeout?: unknown }
-  if (typeof command !== 'string') return undefined
-  if (timeout === undefined) return { command }
-  return typeof timeout === 'number' && timeout > 0 ? { command, timeout } : undefined
+  const { command, timeout, stall } = value as {
+    command?: unknown
+    timeout?: unknown
+    stall?: unknown
+  }
+  const seconds = (limit: unknown) =>
+    limit === undefined || (typeof limit === 'number' && limit > 0)
+  if (typeof command !== 'string' || !seconds(timeout) || !seconds(stall)) return undefined
+  return {
+    command,
+    ...(timeout === undefined ? {} : { timeout: timeout as Seconds }),
+    ...(stall === undefined ? {} : { stall: stall as Seconds }),
+  }
 }
 export const landerSettings = async (host: Pick<Host, 'projectSettings'>): Promise<Settings> => {
   const lander = (await host.projectSettings()).lander as
@@ -282,7 +291,7 @@ export const landerSettings = async (host: Pick<Host, 'projectSettings'>): Promi
     : undefined
   if (!checks?.every((group) => (Array.isArray(group) ? group.every(Boolean) : group)))
     throw new Error(
-      'lander.checks must be an array of checks or check groups; a check is a command or { "command", "timeout" } with timeout in seconds',
+      'lander.checks must be an array of checks or check groups; a check is a command or { "command", "timeout", "stall" } with timeout and stall in seconds',
     )
   if (lander?.push !== undefined && typeof lander.push !== 'string')
     throw new Error('lander.push must be a remote name')

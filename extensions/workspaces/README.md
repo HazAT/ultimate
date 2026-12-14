@@ -109,7 +109,9 @@ For each submission it:
    version whose snapshot descends from the landing's `base` (rejecting pre-`base` commits that happen to share a tree
    SHA on reverts); a hit skips `checking:` and logs `checked: <command>` with a `cached (<age>)` summary. Otherwise a
    watchdog kills the process group after 2 minutes without output or 10 minutes in total (or the check's own `timeout`,
-   which also caps the silence limit), naming the limit, the failed test lines seen so far and the output tail. Time
+   which also caps the silence limit, and its own `stall`, the silence limit in seconds for a step that prints nothing
+   for long, such as a link), naming the limit, the failed test lines seen so far (vitest `FAIL` and `×`, Swift
+   Testing `✘`, and `file:line: error:` lines from XCTest and compilers) and the output tail. Time
    spent queued behind another whole test run does not count toward the total: from a line starting with `Waiting for
    the whole test run` (`test/whole-suite-lock.ts` prints one at once and every 30 s while it waits) until the next
    other line, `Took the whole test run lock.` once it has it. A passed check records its last output line as `summary`
