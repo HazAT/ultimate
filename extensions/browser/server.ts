@@ -50,7 +50,6 @@ export async function browserBinary() {
     '/usr/bin/chromium',
     '/usr/bin/google-chrome-stable',
     ...(await playwrightChromiums(homedir())),
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ].filter((path): path is string => !!path)
   for (const path of candidates) {
     const available = await access(path)
@@ -59,7 +58,7 @@ export async function browserBinary() {
     if (available) return available
   }
   throw new Error(
-    'No Chromium found. Set ULTIMATE_CHROMIUM, install /usr/bin/chromium or /usr/bin/google-chrome-stable (Google Chrome in /Applications on macOS), or run `npx playwright install chromium` (~/.cache/ms-playwright on Linux, ~/Library/Caches/ms-playwright on macOS).',
+    'No Chromium found. Set ULTIMATE_CHROMIUM, install /usr/bin/chromium or /usr/bin/google-chrome-stable, or run `npx playwright install chromium` (~/.cache/ms-playwright on Linux, ~/Library/Caches/ms-playwright on macOS).',
   )
 }
 
