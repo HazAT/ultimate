@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import type { ChildProcessByStdio, SpawnOptions } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { constants as osConstants } from 'node:os'
@@ -13,6 +14,7 @@ import {
   isAborted,
   isMissing,
   isNoProcess,
+  errnoCode,
   isPermissionDenied,
 } from './errors.shared.ts'
 
@@ -244,6 +246,30 @@ export async function closeOutput(
   }
 }
 
+const runMarker = 'ULTIMATE_RUN_GROUP'
+
+async function killEscaped(marker: string) {
+  if (process.platform !== 'linux') return
+  const tag = Buffer.from(`${runMarker}=${marker}\0`)
+  for (const name of await readdir('/proc')) {
+    const pid = Number(name)
+    if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) continue
+    let environ: Buffer
+    try {
+      environ = await readFile(`/proc/${pid}/environ`)
+    } catch (error) {
+      if (isMissing(error) || isNoProcess(error) || errnoCode(error) === 'EACCES') continue
+      throw error
+    }
+    if (!environ.includes(tag)) continue
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch (error) {
+      if (!isNoProcess(error)) throw error
+    }
+  }
+}
+
 export async function runGroup(
   program: string,
   args: string[],
@@ -260,7 +286,9 @@ export async function runGroup(
   const { signal, grace, onOutput, onStderr = onOutput, ...spawnOptions } = options
   await mkdir(dirname(options.pidFile), { recursive: true })
   signal?.throwIfAborted()
-  const group = spawnGroup(program, args, { ...spawnOptions, grace })
+  const marker = randomUUID()
+  const env = { ...process.env, ...spawnOptions.env, [runMarker]: marker }
+  const group = spawnGroup(program, args, { ...spawnOptions, env, grace })
   const { child } = group
   const exited = new Promise<number>((resolve, reject) => {
     child.once('error', reject)
@@ -285,6 +313,7 @@ export async function runGroup(
   try {
     const code = await Promise.race([exited, stopFailedWhileLeaderRunning.promise])
     await stop()
+    await killEscaped(marker)
     await closeOutput(group)
     return { code, outOfMemory: group.outOfMemory() }
   } finally {

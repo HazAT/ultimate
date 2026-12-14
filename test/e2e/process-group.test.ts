@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -257,7 +258,7 @@ it('runs a group to its exit code and stops it on abort; an aborted signal runs 
   }
 })
 
-it('returns when a process outside the group keeps its output open', async () => {
+it('kills a process that left the group, and returns without waiting for its output', async () => {
   const directory = await temp('ultimate-process-group-')
   const pidFile = join(directory, 'escaped')
   try {
@@ -280,12 +281,9 @@ it('returns when a process outside the group keeps its output open', async () =>
       },
     )
     expect(code).toBe(0)
-    expect(running(Number(await readFile(pidFile, 'utf8')))).toBe(true)
-    expect(Date.now() - began).toBeGreaterThanOrEqual(1000)
-    expect(Date.now() - began).toBeLessThan(5000)
+    await until(() => !running(Number(readFileSync(pidFile, 'utf8'))))
+    expect(Date.now() - began).toBeLessThan(1000)
   } finally {
-    const escaped = Number(await readFile(pidFile, 'utf8').catch(() => '0'))
-    if (escaped) process.kill(escaped, 'SIGKILL')
     await removeTemp(directory)
   }
 })
