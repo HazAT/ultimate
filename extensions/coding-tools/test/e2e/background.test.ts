@@ -2,12 +2,14 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { ConversationId } from '@earendil-works/pi-durable'
+import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ToolExecutionApi } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import type { createBashTool } from '@earendil-works/pi-durable/tools'
 import codingTools from '../../server.ts'
 import { sweepEarlierProcesses } from '../../background.ts'
+import { BackgroundGroups } from '../../api.ts'
 import { BackgroundEndedEntry } from '../../refs.ts'
 import { context } from '../../../../server/harness.ts'
 import { groupAlive, groupTarget, spawnGroup, stopGroup } from '../../../../lib/process-group.ts'
@@ -40,11 +42,19 @@ async function boot() {
   return server
 }
 
-async function background(server: Server, conversation: ConversationId, command: string) {
+async function background(
+  server: Server,
+  conversation: ConversationId,
+  command: string,
+  awaited?: true,
+) {
   server.host.faux!.setResponses([
-    fauxAssistantMessage([fauxToolCall('bash', { command, background: true })], {
-      stopReason: 'toolUse',
-    }),
+    fauxAssistantMessage(
+      [fauxToolCall('bash', { command, background: true, ...(awaited && { awaited }) })],
+      {
+        stopReason: 'toolUse',
+      },
+    ),
     fauxAssistantMessage('Started'),
   ])
   const handle = (await server.harness.conversation(conversation, context))!
@@ -77,7 +87,7 @@ it('starts a command in its own group, logs its output and stops by the returned
   await until(async () => !(await groupsOf(server, id)).some((file) => file.endsWith('.pid')))
 })
 
-it('wakes the idle conversation once, with its exit code and log tail, when a background command ends', async () => {
+it('wakes the idle conversation once, with its exit code and log tail, when an awaited background command ends', async () => {
   const server = await boot()
   const id = await create(server)
   const go = join(directory, 'go')
@@ -85,7 +95,11 @@ it('wakes the idle conversation once, with its exit code and log tail, when a ba
     server,
     id,
     `until [ -e '${go}' ]; do sleep 0.05; done; seq 1 30; echo failing >&2; exit 3`,
+    true,
   )
+  const groups = () => server.harness.snapshot(BackgroundGroups, ROOT_CONVERSATION_ID, context)
+  const [name] = (await groups())!.started[id]
+  expect((await groups())!.awaited).toEqual([name])
   server.host.faux!.setResponses([fauxAssistantMessage('Saw it fail')])
   await writeFile(go, '')
   const handle = (await server.harness.conversation(id, context))!
@@ -107,6 +121,7 @@ it('wakes the idle conversation once, with its exit code and log tail, when a ba
   )
   await until(async () => !(await groupsOf(server, id)).some((file) => file.endsWith('.pid')))
   expect(await ended()).toHaveLength(1)
+  expect(await groups()).toMatchObject({ started: {}, awaited: [] })
 })
 
 it('concluding stops the groups started before it, and a resumed conversation keeps its new ones', async () => {

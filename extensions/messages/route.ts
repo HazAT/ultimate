@@ -33,10 +33,9 @@ async function hasRunQueuedInputOrWakeTask(tx: Tx, id: ConversationId, backgroun
   if ((await tx.doc(LiveDoc, id)).run || (await tx.doc(InboxDoc, id)).items.length) return true
   if ((await scanNonterminalTasks(tx, 'ultimate.subagent-reporter', id)).length) return true
   if (await hasPendingWork(tx, id)) return true
-  return (
-    backgroundGroups &&
-    Boolean((await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[id]?.length)
-  )
+  const { started, awaited } = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
+  const groups = started[id] ?? []
+  return backgroundGroups ? groups.length > 0 : groups.some((name) => awaited?.includes(name))
 }
 
 async function hasPendingWork(tx: Tx, id: ConversationId) {

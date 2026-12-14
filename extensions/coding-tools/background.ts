@@ -80,27 +80,36 @@ export async function startBackground(
   }
 }
 
-export async function recordStarted(tx: Tx, { conversation, name }: Started) {
-  const { started } = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
-  started[conversation] = [...(started[conversation] ?? []), name]
+export async function recordStarted(tx: Tx, { conversation, name }: Started, awaited: boolean) {
+  const doc = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
+  doc.started[conversation] = [...(doc.started[conversation] ?? []), name]
+  if (awaited) doc.awaited = [...(doc.awaited ?? []), name]
+}
+
+const dropAwaited = (doc: { started: Record<string, string[]>; awaited?: string[] }) => {
+  if (!doc.awaited) return
+  const running = new Set(Object.values(doc.started).flat())
+  doc.awaited = doc.awaited.filter((name) => running.has(name))
 }
 
 export async function forgetStarted(tx: Tx, keep: (name: string) => boolean) {
-  const { started } = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
-  for (const [conversation, names] of Object.entries(started)) {
+  const doc = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
+  for (const [conversation, names] of Object.entries(doc.started)) {
     const kept = names.filter(keep)
-    if (kept.length) started[conversation] = kept
-    else delete started[conversation]
+    if (kept.length) doc.started[conversation] = kept
+    else delete doc.started[conversation]
   }
+  dropAwaited(doc)
 }
 
 export async function takeStarted(tx: Tx, conversations: ConversationId[]) {
-  const { started } = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
+  const doc = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
   const taken: Started[] = []
   for (const conversation of conversations) {
-    for (const name of started[conversation] ?? []) taken.push({ conversation, name })
-    delete started[conversation]
+    for (const name of doc.started[conversation] ?? []) taken.push({ conversation, name })
+    delete doc.started[conversation]
   }
+  dropAwaited(doc)
   return taken
 }
 

@@ -1821,6 +1821,31 @@ it("reports a branch's final answer while its background command runs", async ()
   await until(async () => (await b.from()).length === 2)
   expect((await b.from())[1]).toMatchObject({ report: true })
 })
+it("leaves a branch's final answer as a note while its awaited background job runs, then reports once it ends", async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  await f.opened.harness.commit(async (tx) => {
+    const doc = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
+    doc.started[b.id] = ['dev-server', 'review']
+    doc.awaited = ['review']
+  }, context)
+  await b.later('Round 2 review is running; its exit wakes me.')
+  await until(async () => (await b.from()).length === 2)
+  await f.opened.root.waitForIdle(context)
+  const [, whileRunning] = await b.from()
+  expect(whileRunning.report).toBeUndefined()
+  expect((await placed(f, 1, whileRunning.id))?.data).toMatchObject({ delivery: 'note' })
+
+  await f.opened.harness.commit(async (tx) => {
+    const doc = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
+    doc.started[b.id] = ['dev-server']
+    doc.awaited = []
+  }, context)
+  await b.later('Review passed; done, and the dev server keeps running')
+  await until(async () => (await b.from()).length === 3)
+  const [, , afterDone] = await b.from()
+  expect(afterDone).toMatchObject({ to: 1, reply: false, report: true })
+})
 it("leaves a branch's final answer as a note while its pending test runs, then reports once it ends", async () => {
   const f = await fixture()
   const b = await branched(f)

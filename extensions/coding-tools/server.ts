@@ -512,17 +512,25 @@ export default function codingTools(
           'For servers and other long-running processes: start the command in its own process group and return at once with the group id, a log file of its output and the command that stops it. Do not add & yourself. When it ends, its exit code and the last lines of its log arrive as a new input that wakes you: do not poll or sleep on the log to wait for it. Ultimate stops it when this conversation concludes or Ultimate restarts.',
       }),
     ),
+    awaited: opt(
+      bool({
+        description:
+          'With `background: true`, for a job you end your turn to wait for (a review, a build, a measurement), not a server you leave running: until it exits, your final answer reaches whoever started you as a note instead of waking them.',
+      }),
+    ),
   })
   const tracedBashTool = defineTool({
     ...shell,
     parameters,
-    async execute({ interruptible, background, ...args }, api, context) {
+    async execute({ interruptible, background, awaited, ...args }, api, context) {
       const refused = bashRefusal(
         args.command,
         { interruptible, background },
         homesOf(host.userHome),
       )
       if (refused) throw new Error(refused)
+      if (awaited && !background)
+        throw new Error('`awaited: true` marks a background job; pass it with `background: true`')
       if (background) {
         if (!api.env) throw new Error('No execution environment is configured')
         const { pgid, log, started, stop, exited } = await startBackground(
@@ -535,7 +543,7 @@ export default function codingTools(
         const concluded = await api
           .commit(async (tx) => {
             if (await concludedWithOwners(tx, api.conversationId)) return true
-            await recordStarted(tx, started)
+            await recordStarted(tx, started, awaited === true)
             await host.emit(tx, BackgroundStarted, started)
             return false
           }, context)

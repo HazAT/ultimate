@@ -67,8 +67,9 @@ Beyond the tests, these paths were seen working in real use:
   branch to its starter (`board.started`) unless sent with `wake: true`, is a note (`delivery: 'note'`): it starts no
   run, and the recipient reads it with its next request.
 - **Reports.** After each run of a branch, its final answer goes to its starter. When nothing of the branch is under
-  way (run, queued input, busy subagent, pending test run, pending submission, open question to the user) it wakes
-  the starter as a report; otherwise it goes as a note, since the branch will run again. Replies to direct typed user
+  way (run, queued input, busy subagent, pending test run, background job started with `awaited: true`, pending
+  submission, open question to the user) it wakes the starter as a report; a background group started without
+  `awaited` (a server left running) does not hold the report; otherwise it goes as a note, since the branch will run again. Replies to direct typed user
   chat in a branch (`pi.user` with a writer `device`, including diff reviews) always go as notes so back-and-forth with
   the user never wakes the starter (the branch can still `message` its starter with `wake: true` when it must act). In
   a branch that was ever concluded (`concludedOnceIn`), card answers from the user stay notes too, so the starter

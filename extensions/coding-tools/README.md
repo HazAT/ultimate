@@ -38,6 +38,8 @@ group's entry in the root's `coding-tools.background` document (`BackgroundGroup
 `coding-tools.background-started`; a concluded conversation or a failed commit stops the new group at once. The
 document lists the groups that still run: the commit that reports a group's end removes it, and the lander
 counts a conversation with a group there as under way, so a landing leaves it open until the run after the exit.
+A call with `awaited: true` as well also lists the group's name in the document's `awaited`: a job the agent ends its
+turn to wait for, so the branch's final answer reaches its starter as a note until the job exits (`messages`).
 Concluding emits `conversations.concluded` with the conversation and every conversation it owns; the
 `stop-background` reactor takes their groups from the document into a durable effect that stops them and removes
 their files. Each open stops the groups an earlier process started and drops them from the document, so a restart
