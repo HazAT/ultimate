@@ -3,12 +3,14 @@ import { expect, it } from 'vitest'
 import {
   block,
   chain,
+  clockTicks,
   duration,
   label,
   links,
   messageLinks,
   position,
   tree,
+  zoomOf,
 } from '../../layout.web.ts'
 import type { Frame } from '../../layout.web.ts'
 import type { Lane, LaneCall, LaneRun } from '../../refs.ts'
@@ -242,4 +244,31 @@ it('draws a message as a vertical line at its moment between the two rows, insid
       frame,
     ),
   ).toEqual([{ from: 2, to: 1, d: 'M480 72V24', dot: [480, 72] }])
+})
+
+it('ticks an arbitrary range on round clock times, at most six', () => {
+  const utc = (epochMs: number, seconds: boolean) =>
+    new Date(epochMs).toISOString().slice(11, seconds ? 19 : 16)
+  const from = Date.parse('2026-10-19T14:02:10Z')
+  const to = Date.parse('2026-10-19T14:20:40Z')
+  expect(clockTicks(from, to, utc).map((tick) => tick.label)).toEqual([
+    '14:05',
+    '14:10',
+    '14:15',
+    '14:20',
+  ])
+  const short = clockTicks(from, from + 20_000, utc)
+  expect(short.map((tick) => tick.label)).toEqual([
+    '14:02:10',
+    '14:02:15',
+    '14:02:20',
+    '14:02:25',
+    '14:02:30',
+  ])
+  expect(short[1].at).toBeCloseTo(0.25)
+})
+
+it('turns a dragged span into a range, either direction, clamped to the view', () => {
+  expect(zoomOf(0.75, 0.25, since, now)).toEqual({ since: at(22.5), until: at(7.5) })
+  expect(zoomOf(-1, 2, since, now)).toEqual({ since: at(30), until: at(0) })
 })

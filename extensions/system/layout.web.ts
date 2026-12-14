@@ -14,17 +14,66 @@ export const windows = {
 export type WindowName = keyof typeof windows
 
 type WindowWidthFraction = number
+export type Tick = { at: WindowWidthFraction; label: string }
+const clampToWindowFraction = (value: number) => Math.min(1, Math.max(0, value))
 
 export function ticks(window: WindowName) {
   const { ms, step } = windows[window]
-  const found: { at: WindowWidthFraction; label: string }[] = []
+  const found: Tick[] = []
   for (let before = ms - step; before > 0; before -= step)
     found.push({ at: 1 - before / ms, label: `-${formatDuration(before)}` })
   found.push({ at: 1, label: 'now' })
   return found
 }
 
-const clampToWindowFraction = (value: number) => Math.min(1, Math.max(0, value))
+const SECOND = 1000
+const clockSteps = [
+  SECOND,
+  5 * SECOND,
+  15 * SECOND,
+  30 * SECOND,
+  MINUTE,
+  2 * MINUTE,
+  5 * MINUTE,
+  10 * MINUTE,
+  15 * MINUTE,
+  30 * MINUTE,
+  HOUR,
+  2 * HOUR,
+  4 * HOUR,
+]
+const MAX_CLOCK_TICKS = 6
+
+export function clockTicks(
+  sinceEpochMs: number,
+  untilEpochMs: number,
+  format: (atEpochMs: number, seconds: boolean) => string,
+) {
+  const span = untilEpochMs - sinceEpochMs
+  const step = clockSteps.find((item) => span / item <= MAX_CLOCK_TICKS) ?? clockSteps.at(-1)!
+  const found: Tick[] = []
+  for (let at = Math.ceil(sinceEpochMs / step) * step; at <= untilEpochMs; at += step)
+    found.push({ at: (at - sinceEpochMs) / span, label: format(at, step < MINUTE) })
+  return found
+}
+
+export type Zoom = { since: string; until: string }
+const MIN_ZOOM_MS = SECOND
+
+export function zoomOf(
+  startFraction: number,
+  endFraction: number,
+  sinceEpochMs: number,
+  untilEpochMs: number,
+): Zoom {
+  const span = untilEpochMs - sinceEpochMs
+  const [from, to] = [startFraction, endFraction]
+    .map(clampToWindowFraction)
+    .toSorted((a, b) => a - b)
+  const start = Math.round(sinceEpochMs + from * span)
+  const end = Math.max(Math.round(sinceEpochMs + to * span), start + MIN_ZOOM_MS)
+  return { since: new Date(start).toISOString(), until: new Date(end).toISOString() }
+}
 
 export const position = (
   atEpochMs: number,
