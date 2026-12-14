@@ -23,6 +23,7 @@ import { installOwed, installOwedPackages } from '../../lib/packages.ts'
 import { formatAgo, formatDuration } from '../../lib/format.shared.ts'
 import { runGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import { landingWeight } from '../../lib/token-weight.ts'
+import { useProjectSetup } from '../../lib/project-setup.ts'
 import { formatStaleRef, projectFiles, staleRefs, touchedBy } from '../../lib/stale-refs.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { CheckCache, CheckRan, SubmissionFailed, SubmissionLanded } from './api.ts'
@@ -106,6 +107,7 @@ const starterLine = (
     ...(outcome.pushed ? [`pushed`] : []),
     ...(outcome.reason ? [outcome.reason] : []),
     ...(outcome.needsRestart ? [restartBadge(outcome)] : []),
+    ...(outcome.unchecked ? ['no checks ran'] : []),
     ...(outcome.refs?.length ? [`${outcome.refs.length} stale references`] : []),
   ]
     .join(' · ')
@@ -116,6 +118,7 @@ type Host = Pick<
   | 'home'
   | 'ultimateRoot'
   | 'projectRoot'
+  | 'userHome'
   | 'harness'
   | 'projectSettings'
   | 'doc'
@@ -573,10 +576,16 @@ export function createLander(
       installFailed = await installOwedPackages(host.ultimateRoot).then(() => undefined, failure)
     }
     const restartsItself = needsRestart && !installFailed && !process.env.ULTIMATE_INSTANCE_OWNER
+    const unchecked = settings.checks.length
+      ? undefined
+      : useProjectSetup(host.projectRoot, host.userHome)
+        ? 'No checks ran: lander.checks is empty. Set lander.checks in .ultimate/settings.json.'
+        : 'No checks ran: the project settings are not trusted. Trust the project in Settings.'
     return commitLandingOutcome(
       run,
       [
         summary(run.entry.target, landed, sha),
+        ...(unchecked ? [unchecked] : []),
         pushed.text,
         ...(needsRestart ? [restartLine(restartsItself)] : []),
         ...(installFailed ? [`${installHint}\n${installFailed}`] : []),
@@ -587,6 +596,7 @@ export function createLander(
         ...(installFailed ? { hint: installHint, output: installFailed } : {}),
         ...(needsRestart ? { needsRestart } : {}),
         ...(restartsItself ? { restartsItself } : {}),
+        ...(unchecked ? { unchecked } : {}),
       },
       sha,
     )

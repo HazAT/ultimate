@@ -68,6 +68,7 @@ export type LanderOutcome = {
   pushed?: PushedRemoteBranch
   needsRestart?: boolean
   restartsItself?: boolean
+  unchecked?: string
   reason?: string
   output?: OutputTail
   hint?: string

@@ -75,6 +75,9 @@ export function OutcomeBody(props: { outcome: LanderOutcome; context: string }) 
           </For>
         </ul>
       </Show>
+      <Show when={props.outcome.unchecked}>
+        {(unchecked) => <p class="text-warning">{unchecked()}</p>}
+      </Show>
       <For each={props.outcome.refs}>{(ref) => <p class="text-warning">{ref}</p>}</For>
       <Show when={props.outcome.needsRestart}>
         <p class={props.outcome.restartsItself ? 'text-muted-foreground' : 'text-warning'}>

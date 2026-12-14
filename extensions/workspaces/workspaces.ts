@@ -70,6 +70,7 @@ type Host = Pick<
   | 'home'
   | 'ultimateRoot'
   | 'projectRoot'
+  | 'userHome'
   | 'projectSettings'
   | 'need'
   | 'want'

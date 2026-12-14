@@ -11,6 +11,7 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { CodingTools } from '@earendil-works/pi-durable/tools'
+import { ProjectTrustStore } from '@earendil-works/pi-coding-agent'
 import type { ConversationId, JsonObject, Submission, Tx } from '@earendil-works/pi-durable'
 import { afterAll, expect, it, vi } from 'vitest'
 import { context, prepareHarness } from '../../../../server/harness.ts'
@@ -970,6 +971,35 @@ it.concurrent('records neither the submission nor the landing report in the mess
   expect(report!.entry).toBeDefined()
 })
 
+// An untrusted project config made the lander read no checks for a day, and its landing cards never said so.
+it.concurrent('says on the landing report when no checks ran, and why', async () => {
+  const f = await lander({})
+  const land = async (file: string) => {
+    const id = await f.create()
+    await f.service.ready(id, context)
+    await commit((await f.service.get(id, context))!.path, file)
+    const { id: submission } = await f.service.submit(id, 'None', context)
+    const [report] = await submitted(f, id)
+    const index = (await f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context))!
+    return { report, unchecked: index.results[submission].unchecked }
+  }
+  const untrusted =
+    'No checks ran: the project settings are not trusted. Trust the project in Settings.'
+  expect(await land('untrusted.txt')).toEqual({
+    report: expect.stringContaining(untrusted),
+    unchecked: untrusted,
+  })
+  new ProjectTrustStore(join(f.host.userHome, '.ultimate')).set(await realpath(f.projectRoot), true)
+  const empty =
+    'No checks ran: lander.checks is empty. Set lander.checks in .ultimate/settings.json.'
+  expect(await land('trusted.txt')).toEqual({
+    report: expect.stringContaining(empty),
+    unchecked: empty,
+  })
+  f.host.projectSettings = async () => ({ lander: { checks: ['test -f base.txt'] } })
+  expect((await land('checked.txt')).unchecked).toBeUndefined()
+})
+
 // Landing 98e5f4a bumped Pi in the lockfile; with the update extension off nothing installed it, and the restart
 // booted the old packages.
 it.concurrent('installs a landed lockfile into the host clone before its landing card reports', async () => {
@@ -1162,7 +1192,9 @@ it.concurrent('notes a clean landing without a branch run, concludes and release
     expect(reports).toHaveLength(1)
     const sha = (reports[0].data as { outcome: { sha: string } }).outcome.sha.slice(0, 7)
     expect(reports[0].model?.[0]?.content).toMatch(
-      new RegExp(`^#${id} .*landed as ${sha} on main\nDiverged: None\n#${id} is concluded[.]$`),
+      new RegExp(
+        `^#${id} .*landed as ${sha} on main · no checks ran\nDiverged: None\n#${id} is concluded[.]$`,
+      ),
     )
     expect(
       JSON.stringify(entries.find((e) => e.kind === 'workspaces.lander-report')!.model),
