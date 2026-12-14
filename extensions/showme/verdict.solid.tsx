@@ -44,17 +44,21 @@ function Clip(props: { clip: ShowMeClip; label?: string }) {
   const at = () => props.clip.evidence[0]?.from ?? 0
   return (
     <figure class="min-w-0 space-y-1">
-      <figcaption class="flex flex-wrap gap-x-1.5 font-mono text-[0.6875rem] text-muted-foreground">
-        <Show when={props.label}>
-          <span class="text-foreground">{props.label}</span>
-        </Show>
-        <span>{layout(props.clip)}</span>
-        <span class={outcomes[props.clip.verdict].tone}>{outcomes[props.clip.verdict].short}</span>
+      <figcaption class="font-mono text-[0.6875rem] leading-4 text-muted-foreground">
+        <span class="block">
+          <Show when={props.label}>
+            <span class="text-foreground">{props.label} · </span>
+          </Show>
+          <span class={outcomes[props.clip.verdict].tone}>
+            {outcomes[props.clip.verdict].short}
+          </span>
+        </span>
+        <span class="block truncate">{layout(props.clip)}</span>
       </figcaption>
       <Show
         when={url.data()}
         fallback={
-          <div class="flex h-40 items-center justify-center rounded border border-border/60 bg-background/40 font-mono text-[0.6875rem] text-muted-foreground sm:h-56">
+          <div class="flex h-32 items-center justify-center rounded border border-border/60 bg-background/40 font-mono text-[0.6875rem] text-muted-foreground sm:h-48">
             {url.error() ? <span role="alert">{url.error()!.message}</span> : 'Loading clip…'}
           </div>
         }
@@ -62,7 +66,7 @@ function Clip(props: { clip: ShowMeClip; label?: string }) {
         {(src) => (
           <video
             aria-label={`${props.label ?? 'Recorded'} clip at ${layout(props.clip)}`}
-            class="h-40 w-full rounded border border-border/60 bg-black object-contain sm:h-56"
+            class="h-32 w-full rounded border border-border/60 bg-black object-contain sm:h-48"
             controls
             muted
             onLoadedMetadata={(event) => (event.currentTarget.currentTime = at())}
@@ -116,28 +120,30 @@ export function VerdictCard(props: { entry: EntryRecord }) {
   const verdict = () => props.entry.data as ShowMeVerdict
   const head = () => headline(verdict())
   const earlier = (clip: ShowMeClip) =>
-    verdict().before?.clips.find((before) => sameLayout(before, clip))
+    verdict().before?.clips.find((before) => before.verdict === 'hit' && sameLayout(before, clip))
   return (
     <Card data-showme-verdict={verdict().verdict}>
-      <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
+      <header class="flex items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
         {(() => {
           const Icon = head().icon
-          return <Icon class={cn('size-3.5', head().tone)} />
+          return <Icon class={cn('size-3.5 shrink-0', head().tone)} />
         })()}
-        <span class="text-foreground">{head().text}</span>
-        <span>
+        <span class="shrink-0 text-foreground">{head().text}</span>
+        <span class="min-w-0 flex-1 truncate">
           tester <ConversationRef id={verdict().tester} />
         </span>
-        <Show when={verdict().slow}>{(slow) => <span>CPU {slow()}× slower</span>}</Show>
+        <Show when={verdict().slow}>
+          {(slow) => <span class="shrink-0">CPU {slow()}× slower</span>}
+        </Show>
         <Show when={verdict().cost !== undefined}>
-          <span>${verdict().cost!.toFixed(2)}</span>
+          <span class="shrink-0">${verdict().cost!.toFixed(2)}</span>
         </Show>
       </header>
       <div class="space-y-3 px-3 py-3">
         <p class="text-[0.8125rem] leading-relaxed text-foreground">{verdict().finding}</p>
         <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">{verdict().why}</p>
         <Show when={verdict().clips.length}>
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]">
+          <div class="grid max-w-2xl grid-cols-2 gap-2">
             <For each={verdict().clips} keyed={false}>
               {(clip) => (
                 <>
