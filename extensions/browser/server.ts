@@ -199,11 +199,6 @@ async function capture(
 }
 
 export default function browserExtension(host: ExtensionHost) {
-  host.onOpen(async () => {
-    await sweepRecordings(host.home).catch((error: unknown) => {
-      host.notice(`Recordings cleanup failed: ${String(error)}`)
-    })
-  })
   const state = host.resource('browser', () => {
     const resource: { launched?: Promise<Browser>; browser?: Browser } = {}
     host.onClose(async () => {
@@ -615,6 +610,7 @@ export default function browserExtension(host: ExtensionHost) {
       context.abortSignal?.throwIfAborted()
       const viewport = { width: args.width ?? 1440, height: args.height ?? 900 }
       const recordings = join(host.home, 'recordings', `${Date.now()}-${randomUUID()}`)
+      if (args.record) await sweepRecordings(host.home)
       isolated = await within(
         coldLaunchAndPageSetupMs,
         browser.newContext({
