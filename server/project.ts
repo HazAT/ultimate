@@ -50,7 +50,8 @@ export async function projects(userHome: string, currentHome: string): Promise<P
       )
       const lock = await readOwner(join(home, 'ultimate.lock')).catch(meansNone)
       return {
-        ...project,
+        ...(project?.root !== undefined ? { root: project.root } : {}),
+        ...(project?.openedAt !== undefined ? { openedAt: project.openedAt } : {}),
         name: project?.name ?? basename(home),
         home,
         current: home === currentHome,

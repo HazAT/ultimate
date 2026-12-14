@@ -174,3 +174,18 @@ it('leaves the project registration of a running owner alone when a second proce
     root: aRoot,
   })
 })
+
+it('never reports running from project.json without a live lock', async () => {
+  const userHome = await temp('ultimate-project-running-')
+  const running = { pid: process.pid, url: 'http://127.0.0.1:9999' }
+  const bare = join(userHome, '.ultimate/projects/bare')
+  const dead = join(userHome, '.ultimate/projects/dead')
+  for (const home of [bare, dead]) {
+    await mkdir(home, { recursive: true })
+    await writeFile(join(home, 'project.json'), JSON.stringify({ name: home, running }))
+  }
+  await writeFile(join(dead, 'ultimate.lock'), JSON.stringify({ pid: 2147483647, port: 4747 }))
+  const listed = await projects(userHome, bare)
+  expect(listed).toHaveLength(2)
+  for (const project of listed) expect(project.running).toBeUndefined()
+})
